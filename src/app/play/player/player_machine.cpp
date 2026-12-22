@@ -47,11 +47,14 @@ Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
 Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::optional<BenchResult>& measured,
                         const OpeningMachine& opening, const std::filesystem::path& data_dir,
                         const CalibrationHost& now) {
-  if (opening.bench)
-    return machine_of(window, opening.tier, nullptr, std::nullopt, opening.matrices, now.on_cuda);
-  const bool explored = measured && measured_here(*measured, here, now.on_cuda);
-  return machine_of(window, effective_tier(here, measured, now.on_cuda), explored ? &*measured : nullptr,
-                    calibrated_chain(data_dir, now), opening.matrices, now.on_cuda);
+  const bool explored = !opening.bench && measured && measured_here(*measured, here, now.on_cuda);
+  Machine machine =
+      opening.bench
+          ? machine_of(window, opening.tier, nullptr, std::nullopt, opening.matrices, now.on_cuda)
+          : machine_of(window, effective_tier(here, measured, now.on_cuda), explored ? &*measured : nullptr,
+                       calibrated_chain(data_dir, now), opening.matrices, now.on_cuda);
+  machine.cuda_ranked = estimate_tier(here).cuda_ranked;  // the Vulkan penalty counted once (F09-01)
+  return machine;
 }
 
 bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths) {

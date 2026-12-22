@@ -286,6 +286,19 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   }
 }
 
+// --- Near-black ramp ---
+
+namespace {
+
+// The 32 near-black steps of the source (limited 8 bits: step k is k/219 of the range), in levels 0 to 1.
+std::array<float, render::kBlackRampSteps> black_ramp_levels() {
+  std::array<float, render::kBlackRampSteps> levels{};
+  for (std::size_t k = 0; k < levels.size(); ++k) levels[k] = static_cast<float>(k) / 219.0F;
+  return levels;
+}
+
+}  // namespace
+
 // --- Scene light, on each round ---
 
 namespace {

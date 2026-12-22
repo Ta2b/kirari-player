@@ -138,9 +138,10 @@ void UpscaleStage::log_interpolation() const {
                              strong_derived_);
   if (setup_.gmfss.use != GmfssUse::Off) {
     log_channel("gpu")->info(
-        "GMFSS union: {} pairs, {} fusions, {} pairs ahead of which {} reused and {} without fusion",
-        gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.ahead_pairs, gmfss_.ahead_used,
-        gmfss_.ahead_wasted);
+        "GMFSS union: {} pairs, {} fusions ({} on arrival), {} pairs ahead of which {} reused and {} without "
+        "fusion",
+        gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.early_fusions, gmfss_.ahead_pairs,
+        gmfss_.ahead_used, gmfss_.ahead_wasted);
     log_channel("gpu")->info(
         "GMFSS alone: {} advances reused without an instant in time, {} advances avoided (deadline passed)",
         gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);

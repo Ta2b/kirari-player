@@ -181,14 +181,18 @@ constexpr std::array<double, kTierCount> kLevelSpeed{0.0, 0.2, 0.4, 0.7, 1.2};
 // The height of a source that the chain does not interpolate (source_fit.h: not an anime frame rate): SPAN
 // is then the whole network cost, and the level's budget at 24 fps (SPAN and RIFE) no longer applies. Each
 // step is held when SPAN's deduced time, the reference card's on this engine scaled by the pixels and divided
-// by the level's smallest throughput, fits the frame with kRateMargin. Deduced, not measured at 50 or 60 fps:
-// nsys on the RTX 4070 Ti, `kirari --preset=quality` on a 1080p59.94 clip, CUDA then `--engine=vulkan`, the
-// SPAN time per frame against 16.7 ms, settles it. Without matrix units (ArtCNN in Auto) nothing is measured:
+// by the level's smallest throughput, fits the frame with kRateMargin. A card ranked by its CUDA throughput
+// that plays under Vulkan already has its tier lowered for Vulkan (estimate_for_engine): its level is divided
+// into the CUDA time, the Vulkan penalty counted once. Deduced, not measured at 50 or 60 fps: nsys on the RTX
+// 4070 Ti, `kirari --preset=quality` on a 1080p59.94 clip, CUDA then `--engine=vulkan`, the SPAN time per
+// frame against 16.7 ms, settles it. Without matrix units (ArtCNN in Auto) nothing is measured:
 // height_for_rate.
-int span_alone_height(int height, double fps, Tier level, bool on_cuda, std::span<const int> heights) {
+int span_alone_height(int height, double fps, Tier level, const Machine& machine,
+                      std::span<const int> heights) {
   const double speed = kLevelSpeed[static_cast<std::size_t>(level)];
   if (!(fps > kCalibrationFps * kRateMargin) || height <= 0 || speed <= 0.0) return height;
-  const double reference_ms = on_cuda ? kReferenceSpanMsCuda : kReferenceSpanMsVulkan;
+  const double reference_ms =
+      machine.on_cuda || machine.cuda_ranked ? kReferenceSpanMsCuda : kReferenceSpanMsVulkan;
   const double frame_ms = 1000.0 / fps;
   int kept = heights.front();
   for (const int step : heights) {
@@ -207,11 +211,22 @@ int wanted_factor(double display_hz, double fps) {
   return std::min(static_cast<int>(std::floor((display_hz / fps) + 0.01)), core::kAutoMaxStep);
 }
 
+// The height a calibration held at kCalibrationFps, for this source: a source the chain interpolates goes
+// down with its frame rate (height_for_rate); one it does not interpolate only pays SPAN, under the same rule
+// as the estimate (span_alone_height), never above the measured height. One rule, calibrated or not: a
+// calibration no longer lowers a 59.94 fps source below the estimate.
+int calibrated_height(int height, const core::SourceInfo& source, Tier level, const Machine& machine) {
+  if (!anime_rate(source.fps) && machine.matrices)
+    return span_alone_height(height, source.fps, level, machine, kCalibrationHeights);
+  return height_for_rate(height, source.fps, kCalibrationHeights);
+}
+
 // --- Calibrated Auto ---
 
 // Calibrated Auto: the measured chain (SPAN, its height, its model in FP16; RIFE in Instant mode or nothing,
 // with the measured model), adapted to the source like the rest of Auto. SPAN in FP16.
-void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source) {
+void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source,
+                        Tier level, const Machine& machine) {
   out.upscale = cal.span;
   // Without SPAN, calibration measured the chain at the size of the source (candidate_settings): the level's
   // height would downscale the source without upscaling it back, an image loss neither measured nor
@@ -220,7 +235,7 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
   int height = cal.span ? cal.height : 0;
   if (height > 0) {
     // The measurement holds at kCalibrationFps: a faster source goes down accordingly.
-    height = height_for_rate(height, source.fps, kCalibrationHeights);
+    height = calibrated_height(height, source, level, machine);
     out.work_height =
         source.height > 0 ? std::min(height, std::max(source.height, kWorkHeights.front())) : height;
   }
@@ -257,13 +272,14 @@ namespace {
 // The estimate under a calibration that does not give the chain wanted: never above what it proved. SPAN no
 // taller than the height it held (adding RIFE can only lower it), off when it was measured and nothing held,
 // not even SPAN alone (the search's last resort); RIFE off when it was measured and held nowhere.
-void bounded_estimate(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source) {
+void bounded_estimate(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source,
+                      Tier level, const Machine& machine) {
   if (cal.tried_span && !cal.span && !cal.rife) {
     out.upscale = false;
     out.work_height = 0;
   }
   if (cal.span && cal.height > 0 && out.work_height > 0)
-    out.work_height = std::min(out.work_height, height_for_rate(cal.height, source.fps, kCalibrationHeights));
+    out.work_height = std::min(out.work_height, calibrated_height(cal.height, source, level, machine));
   if (cal.tried_rife && !cal.rife) {
     out.rife_auto = false;
     out.rife_factor = 0;
@@ -342,7 +358,7 @@ int preset_work_height(const ChainSettings& settings, const Machine& machine, co
     work = std::max(work, machine.explored_work_height);
   if (source.height > 0) work = std::min(work, std::max(source.height, kWorkHeights.front()));
   return !anime_rate(source.fps) && matrix_span
-             ? span_alone_height(work, source.fps, level, machine.on_cuda, kWorkHeights)
+             ? span_alone_height(work, source.fps, level, machine, kWorkHeights)
              : height_for_rate(work, source.fps, kWorkHeights);
 }
 
@@ -373,9 +389,11 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   out.downscale = Downscale::Hermite;  // sharp on lines, without ringing, four points like Mitchell
   out.span_order = SpanOrder::Auto;
 
-  // Interpolation: multiplier in Auto; a source already at the display rate is not interpolated.
+  // Interpolation: multiplier in Auto; a source already at the display rate is not interpolated, nor one
+  // outside the anime frame rates (source_fit.h): the plan follows the source, without asking for an
+  // interpolation the chain would turn off with a notice at each opening.
   const double fps = source.fps > 0.0 ? source.fps : 24.0;
-  const int factor = kInterpolates[at] ? wanted_factor(display_hz, fps) : 0;
+  const int factor = kInterpolates[at] && anime_rate(source.fps) ? wanted_factor(display_hz, fps) : 0;
   out.rife_auto = factor >= 2;
   out.rife_factor = factor >= 2 ? factor : 0;
   out.rife_factor_den = 1;
@@ -405,9 +423,9 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // (follow_calibration).
   if (settings.preset == Preset::Auto && machine.calibrated) {
     if (covers(*machine.calibrated, settings))
-      follow_calibration(out, *machine.calibrated, source);
+      follow_calibration(out, *machine.calibrated, source, *level, machine);
     else
-      bounded_estimate(out, *machine.calibrated, source);
+      bounded_estimate(out, *machine.calibrated, source, *level, machine);
   }
   if (settings.preset == Preset::Auto) keep_wished(out);
   return out;
@@ -464,7 +482,11 @@ bool display_moves_chain(Preset preset, const DisplayMove& move) {
   }
   if (move.opened_hz <= 0.0 || move.now_hz <= 0.0 || move.source_fps <= 0.0) return false;
   // Only the move from ×1 to ×2 or more changes the chain: beyond that, Auto follows the display without
-  // reopening.
+  // reopening. A level that does not interpolate, or a source outside the anime frame rates, never
+  // interpolates: apply_preset gives the same chain on both displays.
+  const std::optional<Tier> level = chain_level(preset, move.level);
+  if (!level || !kInterpolates[static_cast<std::size_t>(*level)] || !anime_rate(move.source_fps))
+    return false;
   return (wanted_factor(move.opened_hz, move.source_fps) >= 2) !=
          (wanted_factor(move.now_hz, move.source_fps) >= 2);
 }

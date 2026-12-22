@@ -75,7 +75,9 @@ Beyond ×2, a pair whose motion stays under `kSingleRunMotion720` (15 px at 720p
 percentile of the flow, `src/kernels/spec/warp.h`) takes one RIFE pass at the middle: the other instants are warped
 from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) instead of a pass at each instant. A
 pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
-runs RIFE again. The value is inherited from animejanai-inference-rtx.
+runs RIFE again. The value is inherited from animejanai-inference-rtx. Each pair is decided on its own middle,
+read back by the host at its first instant: decided on the previous pair, the first strong pair after a calm one kept
+the instants warped from the middle (doubled outlines). The host wait it costs per pair is not measured.
 
 Loss, measured on the processor (`tools/bench/quality/rife_instants.py`, 13 November 2026): 40 sequences of four
 different 1080p frames of Re:Zero animated on ones, pair (k, k + 3), truths k + 1 and k + 2 at t = ⅓ and ⅔, motion

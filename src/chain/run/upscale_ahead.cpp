@@ -87,7 +87,7 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::pair_scores() {
 
 bool UpscaleStage::next_pair_measured() const {
   if (setup_.live == nullptr) return true;
-  if (setup_.live->hidden()) return false;
+  if (setup_.live->quiet()) return false;  // hidden, or the interface first: plan_grid interpolates nothing
   if (setup_.live->free_active()) return true;
   const Factor factor = setup_.live->factor_now();
   return factor.num > factor.den;
@@ -204,16 +204,16 @@ void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
 }
 
 void UpscaleStage::count_measured(const PairFacts& facts) {
-  if (facts.factor > 1) {  // the counters only move for a pair that interpolates
-    ++pairs_;
-    if (setup_.live) setup_.live->count_pair();
-  }
-  if (pair_cut(facts)) {
-    forget_motion();
+  const bool cut = pair_cut(facts);
+  if (cut) forget_motion();
+  // The counters only move for a pair that interpolates: at ×1 (SPAN alone, tiles), cuts and held drawings
+  // without pairs gave the statistics ratios over nothing.
+  if (facts.factor <= 1) return;
+  ++pairs_;
+  if (setup_.live) setup_.live->count_pair();
+  if (cut) {
     ++cuts_;
-    if (setup_.live) {
-      setup_.live->count_cut();
-    }
+    if (setup_.live) setup_.live->count_cut();
   } else if (facts.scores && kernels::is_held(facts.scores->worst_block)) {
     ++held_;
     if (setup_.live) setup_.live->count_held();

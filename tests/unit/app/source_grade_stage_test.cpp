@@ -224,6 +224,19 @@ TEST_CASE("gpu stage: grade before the warp without SPAN, each source copied the
   for (const RingFrame& frame : frames) CHECK(frame.graded);
 }
 
+// Without SPAN, the copies only serve the grade: refused once, they stop at the next source (F10-10).
+TEST_CASE("gpu stage: grade before the warp without SPAN refused, the copies stop", "[app][stage]") {
+  Rig rig;
+  auto grader = std::make_shared<CountingGrader>(Answer::Refused);
+  const std::vector<RingFrame> frames = play(rig, grader, false, false);
+  CHECK(grader->calls == 1);
+  CHECK(rig.reported().empty());
+  CHECK(frames.size() == 10);
+  // The first source's copy, and at most the second's if it was copied before its arrival saw the refusal;
+  // before, one per source (6).
+  CHECK(rig.backend.count("resample") <= 2);
+}
+
 // Without SPAN, TemporalFix no longer cuts the grade before the warp: each stabilized source is copied then
 // graded once, and the screen has nothing left to grade (the grade right after TemporalFix).
 TEST_CASE("gpu stage: grade before the warp without SPAN with TemporalFix, once per source", "[app][stage]") {

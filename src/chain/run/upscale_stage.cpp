@@ -92,6 +92,8 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
                                                           const gpu::IngestSpec& spec) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   use_lane(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
+  // Without SPAN, a copy per source only served the grade before the warp, refused since.
+  if (std::exchange(drop_graded_copies_, false)) graded_copies_ = false;
   next_source();
   frame_id_ = frame.id;
   head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
@@ -308,8 +310,11 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
     return std::unexpected(std::move(ok.error()));
   const bool runs = grid.on_grid && (smooth_first_ || rife_runs(facts));
   // Auto mode: only the pairs that loaded the GPU say whether it keeps up; at ×1 nothing runs, time alone
-  // counts. Scene cut or held drawing: no verdict, but the engine lives.
-  if (interpolates() && setup_.live && !facts.same_epoch) setup_.live->auto_settle(host_now_us());
+  // counts. Scene cut or held drawing: no verdict, but the engine lives. Only a new epoch (seek, reload)
+  // starts the measurement over: a source skipped for lateness leaves no pair, but the card is still behind.
+  const bool new_epoch = !seen_epoch_ || *seen_epoch_ != frame.epoch;
+  seen_epoch_ = frame.epoch;
+  if (interpolates() && setup_.live && new_epoch) setup_.live->auto_settle(host_now_us());
   uninterpolated_ =
       grid.on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
   resync_grids(grid.on_grid && !runs, grid.free_mode);
@@ -374,7 +379,12 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   drba_.continuous = false;
   keep_skipped(frame);
   ++skipped_;
-  if (setup_.live) setup_.live->count_skipped();
+  if (setup_.live) {
+    setup_.live->count_skipped();
+    // Fast mode: the skipped source owed its pair, which carries nothing ("Turn off interpolation if the
+    // card cannot keep up", motion_cut.h).
+    if (interpolates() && setup_.live->free_active()) setup_.live->count_owed(0);
+  }
   return true;
 }
 

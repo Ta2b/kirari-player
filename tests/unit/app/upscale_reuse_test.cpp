@@ -88,6 +88,10 @@ TEST_CASE("SPAN reuse: the rule against the anchor, and the stage with SPAN alon
     CHECK(shape_of(rig.sink.frames()) ==
           std::vector<std::string>{"1", "2", "3", "4", "5", "6", "7", "8", "9"});
     CHECK(rig.backend.count("engine span") == 4);  // 1, 7, 8, 9
+    // At ×1 no pair interpolates: neither held drawings nor cuts in the statistics (F10-06).
+    CHECK(rig.live->counts().pairs == 0);
+    CHECK(rig.live->counts().held == 0);
+    CHECK(rig.live->counts().cuts == 0);
   }
 }
 

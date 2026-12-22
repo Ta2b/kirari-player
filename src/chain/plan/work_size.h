@@ -24,7 +24,8 @@ constexpr bool even_dimensions(int width, int height) {
   return width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0;
 }
 WorkSize work_size(int width, int height, int work_height);
-// Does SPAN run on this source? Not without "Restore line art" when it would have to be downscaled.
+// Does SPAN run on this source? Not without "Restore line art" when it would have to be downscaled: below the
+// step, or below half of 4K for the "Source" height (0).
 bool span_runs(bool upscale, bool restore_lines, int source_height, int work_height);
 // The largest output the ×2 upscale gives: 4K UHD. A working image larger than half of it (1920x1080) is
 // downscaled before SPAN or Anime4K, never doubled beyond.
@@ -34,7 +35,8 @@ inline constexpr int kMaxOutputHeight = 2160;
 int span_height_cap(int width, int height);
 // The working size the chain plays, the only one to read: the engines, the ring, the stage and the export
 // take it here. It is work_size, except when SPAN does not run (upscaling off, or a source taller than the
-// step without "Restore line art"): the source is then kept as is, never downscaled for nothing. When SPAN
+// step without "Restore line art"): the source is then kept as is, never downscaled for nothing, except
+// beyond 4K, which it is brought down to (the principle "never more than 4K"). When SPAN
 // runs, the working image fits in half of 4K (span_height_cap): a 1440p source with "Source, no downscale" is
 // downscaled to 1080p then doubled to 2160p, not 2880p.
 WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height, int work_height);

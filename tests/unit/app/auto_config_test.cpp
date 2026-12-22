@@ -559,7 +559,8 @@ TEST_CASE("a 60 fps source without interpolation keeps the SPAN-only height", "[
   cuda.on_cuda = true;
   CHECK(apply_preset(with(Preset::Quality), cuda, k1080p60).work_height == 1080);
   CHECK(apply_preset(with(Preset::Auto), cuda, k1080p50).work_height == 1080);
-  // Under Vulkan (15.4 ms at 1080p) the same level only holds 720p at 60 fps, 900p at 50 fps.
+  // A card ranked on its own Vulkan throughput (AMD, Intel, the Vulkan rows: cuda_ranked false), under Vulkan
+  // (15.4 ms at 1080p on the reference): the same level only holds 720p at 60 fps, 900p at 50 fps.
   const Machine vulkan{Tier::Quality, 1440, 144.0};
   CHECK(apply_preset(with(Preset::Quality), vulkan, k1080p60).work_height == 720);
   CHECK(apply_preset(with(Preset::Quality), vulkan, k1080p50).work_height == 900);

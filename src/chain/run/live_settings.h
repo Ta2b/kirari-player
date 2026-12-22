@@ -27,7 +27,6 @@
 #include "core/vsync_phase.h"
 #include "gpu/kernel_ops.h"
 #include "media/live_scenes.h"
-#include "render/grade_params.h"
 
 namespace kirari::app::play {
 
@@ -67,13 +66,6 @@ inline gpu::Reduction reduction_of(Downscale filter) {
       return {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.0F};
   }
   return {};
-}
-
-// The 32 near-black steps of the source (limited 8 bits: step k is k/219 of the range), in levels 0 to 1.
-inline std::array<float, render::kBlackRampSteps> black_ramp_levels() {
-  std::array<float, render::kBlackRampSteps> levels{};
-  for (std::size_t k = 0; k < levels.size(); ++k) levels[k] = static_cast<float>(k) / 219.0F;
-  return levels;
 }
 
 class LiveSettings {
@@ -126,7 +118,7 @@ class LiveSettings {
       e.images = std::max(e.images - count, 0);
       if (e.images == 0) {
         e = Expected{};
-      } else if (free_on_ && e.seen >= e.images) {
+      } else if (e.seen >= e.images) {
         close_expected(e, frame_done_us_);
       }
       return;
@@ -146,7 +138,6 @@ class LiveSettings {
     frame_done_us_ = std::max(frame_done_us_, done_us);
     for (Expected& e : ledger_) {
       if (e.id != right || e.images == 0) continue;
-      if (e.first_us == 0 || submitted_us < e.first_us) e.first_us = submitted_us;
       if (repeated) {
         ++e.repeats;
       } else {
@@ -293,8 +284,6 @@ class LiveSettings {
                        .restarts = restarts_.load(std::memory_order_relaxed)};
   }
   std::uint64_t skipped() const { return skipped_.load(std::memory_order_relaxed); }
-  // Scene cuts seen by RIFE on the frames (while it interpolates): the shot pre-analysis realigns on them.
-  std::uint64_t scene_cuts() const { return cuts_.load(std::memory_order_relaxed); }
   // The window is not visible; the GPU thread does not interpolate.
   void set_hidden(bool hidden) { hidden_.store(hidden, std::memory_order_relaxed); }
   bool hidden() const { return hidden_.load(std::memory_order_relaxed); }
@@ -359,7 +348,6 @@ class LiveSettings {
     std::uint32_t id = 0;
     int images = 0;  // 0: free slot
     std::int64_t lead_us = 0;
-    std::int64_t first_us = 0;
     int seen = 0;              // frames seen written (Fast mode)
     int repeats = 0;           // of which copies, without computation
     std::int64_t busy_us = 0;  // own time of its frames, without the wait for a slot

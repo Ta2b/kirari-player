@@ -1,7 +1,9 @@
 // Temporal stabilization (pifroggi's TemporalFix, docs/temporalfix.md): a network that reads seven working
 // frames (three before, the frame, three after) and returns the frame without the shimmer from one frame to
 // the next. It runs before SPAN and interpolation, at the working size: SPAN receives a stable frame and
-// returns it stable, RIFE estimates its motion on frames that no longer flicker. Its three strengths are
+// returns it stable, and the warp blends stable frames. RIFE estimates its motion on the stabilized frames at
+// the working size; when it estimates on a smaller copy (motion at 720p), that copy is downscaled from the
+// decoded frame, not stabilized. Its three strengths are
 // three models (s1, s2, s3); the gpu stage holds three frames ahead (upscale_temporal.cpp).
 #pragma once
 

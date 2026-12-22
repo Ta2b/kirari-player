@@ -10,6 +10,7 @@
 
 #include "chain/plan/auto_config.h"
 #include "chain/plan/factor.h"
+#include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "chain/plan/hdr_output.h"
 #include "chain/plan/source_fit.h"
@@ -55,11 +56,114 @@ TEST_CASE("plan: a 50 fps source keeps the height SPAN alone holds", "[chain_pla
   Machine cuda{.tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0};
   cuda.on_cuda = true;
   CHECK(apply_preset(quality, cuda, pal50).work_height == 1080);
-  // Calibrated: the whole chain held at 24 fps bounds SPAN alone (not measured at 50 fps).
+  // Calibrated: SPAN alone under the same rule as the estimate, never above the measured height (F09-02).
+  // Before, the whole chain held at 24 fps bounded SPAN alone: 720, below the estimate.
   Machine calibrated = cuda;
   calibrated.calibrated = CalibratedChain{.span = true, .rife = true, .height = 1080};
   ChainSettings automatic;
+  CHECK(apply_preset(automatic, calibrated, pal50).work_height == 1080);
+  calibrated.calibrated->height = 720;
   CHECK(apply_preset(automatic, calibrated, pal50).work_height == 720);
+}
+
+namespace {
+
+// The machine the player builds (player_machine.cpp: machine_playing): the tier for the engine that plays,
+// and whether the card is ranked by its CUDA throughput.
+Machine playing_on(const GpuFacts& gpu, bool on_cuda) {
+  Machine machine{.tier = estimate_for_engine(gpu, on_cuda), .display_height = 1440, .display_hz = 144.0};
+  machine.on_cuda = on_cuda;
+  machine.cuda_ranked = estimate_tier(gpu).cuda_ranked;
+  return machine;
+}
+
+}  // namespace
+
+TEST_CASE("plan: an RTX under Vulkan keeps the height SPAN alone holds (F09-01)", "[chain_plan]") {
+  // estimate_for_engine already lowers an RTX by one tier under Vulkan: the Vulkan time is not counted again.
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 60000.0 / 1001.0};
+  const ChainSettings automatic;
+  const GpuFacts rtx4090{.name = "NVIDIA GeForce RTX 4090",
+                         .vendor = GpuVendor::Nvidia,
+                         .vram_bytes = std::uint64_t{24} << 30U,
+                         .tensor_cores = true};
+  CHECK(apply_preset(automatic, playing_on(rtx4090, false), source).work_height == 1080);  // before: 720
+  CHECK(apply_preset(automatic, playing_on(rtx4090, true), source).work_height == 1080);
+  const GpuFacts rtx4070ti{.name = "NVIDIA GeForce RTX 4070 Ti",
+                           .vendor = GpuVendor::Nvidia,
+                           .vram_bytes = std::uint64_t{12} << 30U,
+                           .tensor_cores = true};
+  CHECK(apply_preset(automatic, playing_on(rtx4070ti, false), source).work_height == 720);  // before: 540
+  // An AMD card is ranked on its own throughput: the Vulkan time is its own, nothing changes.
+  const GpuFacts amd{.name = "AMD Radeon RX 7900 XTX (RADV NAVI31)",
+                     .vendor = GpuVendor::Amd,
+                     .vram_bytes = std::uint64_t{24} << 30U,
+                     .wmma = true};
+  REQUIRE_FALSE(estimate_tier(amd).cuda_ranked);
+}
+
+TEST_CASE("plan: Auto does not ask a source outside the anime rates to be interpolated (F09-03)",
+          "[chain_plan]") {
+  const ChainSettings automatic;
+  const Machine machine{.tier = Tier::Quality, .display_height = 1080, .display_hz = 144.0};
+  const ChainSettings sixty = apply_preset(automatic, machine, {.width = 1920, .height = 1080, .fps = 60.0});
+  CHECK_FALSE(sixty.rife_auto);
+  CHECK(sixty.rife_factor == 0);
+  CHECK_FALSE(motion_off_for_rate(sixty, 60.0));  // no notice at opening
+  const ChainSettings gif = apply_preset(automatic, machine, {.width = 640, .height = 480, .fps = 15.0});
+  CHECK(gif.rife_factor == 0);
+  const ChainSettings anime =
+      apply_preset(automatic, machine, {.width = 1920, .height = 1080, .fps = 23.976});
+  CHECK(anime.rife_factor >= 2);
+}
+
+TEST_CASE("plan: a display move that keeps the same chain does not reopen it (F09-04)", "[chain_plan]") {
+  // 60 Hz to 144 Hz: a 60 fps source is never interpolated, Economy never interpolates.
+  const DisplayMove sixty{
+      .opened_height = 1080, .opened_hz = 60.0, .source_fps = 60.0, .level = Tier::Quality};
+  CHECK_FALSE(display_moves_chain(Preset::Auto, sixty.now(1080, 144.0)));
+  const DisplayMove economy{
+      .opened_height = 1080, .opened_hz = 30.0, .source_fps = 23.976, .level = Tier::Economy};
+  CHECK_FALSE(display_moves_chain(Preset::Auto, economy.now(1080, 144.0)));
+  // An anime source from ×1 to ×2 or more on an interpolating level: reopened.
+  const DisplayMove anime{
+      .opened_height = 1080, .opened_hz = 24.0, .source_fps = 23.976, .level = Tier::Normal};
+  CHECK(display_moves_chain(Preset::Auto, anime.now(1080, 144.0)));
+}
+
+TEST_CASE("plan: without Restore line art, the Source height keeps a tall source as is (F09-05)",
+          "[chain_plan]") {
+  CHECK_FALSE(span_runs(true, false, 1440, 0));
+  CHECK(chain_work_size(true, false, 2560, 1440, 0) == WorkSize{2560, 1440});
+  // With Restore line art, downscaled to half of 4K then doubled, as before.
+  CHECK(span_runs(true, true, 1440, 0));
+  CHECK(chain_work_size(true, true, 2560, 1440, 0) == WorkSize{1920, 1080});
+  // A source within half of 4K: SPAN runs either way.
+  CHECK(span_runs(true, false, 1080, 0));
+}
+
+TEST_CASE("plan: without SPAN the working size stays within 4K (F09-06)", "[chain_plan]") {
+  CHECK(chain_work_size(false, true, 7680, 4320, 0) == WorkSize{3840, 2160});
+  CHECK(chain_work_size(false, true, 3840, 2160, 0) == WorkSize{3840, 2160});
+  const WorkSize wide = chain_work_size(false, true, 10240, 4320, 0);
+  CHECK(wide.width <= kMaxOutputWidth);
+  CHECK(wide.height <= kMaxOutputHeight);
+}
+
+TEST_CASE("plan: matrix units of an RDNA3 card that RADV names by its GFX number (F09-08)", "[chain_plan]") {
+  CHECK(amd_matrix_cores("AMD Radeon RX 7900 XTX (RADV NAVI31)"));
+  CHECK(amd_matrix_cores("AMD Radeon RX 7900 XTX (RADV GFX1100)"));
+  CHECK_FALSE(amd_matrix_cores("AMD Radeon 780M (RADV GFX1103_R1)"));  // Phoenix stays without
+  CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6800 XT (RADV NAVI21)"));
+}
+
+TEST_CASE("plan: a tier table flag of another type is refused (F09-09)", "[chain_plan]") {
+  CHECK(parse_tier_table(
+      R"(rules = [{ vendor = "nvidia", contains = ["gtx 1080"], tier = 1, vulkan = true }])"));
+  CHECK_FALSE(parse_tier_table(
+      R"(rules = [{ vendor = "nvidia", contains = ["gtx 1080"], tier = 1, vulkan = "true" }])"));
+  CHECK_FALSE(
+      parse_tier_table(R"(rules = [{ vendor = "amd", contains = ["780m"], tier = 0, integrated = 1 }])"));
 }
 
 namespace {

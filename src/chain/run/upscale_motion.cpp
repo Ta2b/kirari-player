@@ -4,9 +4,9 @@
 // pair with a single instant outside the middle only has the pass of that instant. When the previous pair
 // moved a lot, the middle pass is skipped: RIFE runs at every instant from the start (×3: two passes instead
 // of three), and the maximum motion of the first instant, scaled to the middle and read back without waiting
-// at the next pair, says whether it takes the middle pass back. Likewise, the maximum motion of the middle is
-// read back at the next pair: the current pair is decided on the measurement of the previous one, without the
-// host waiting for the GPU. Only the first pair of a shot (or after a jump) waits for its own measurement.
+// at the next pair, says whether it takes the middle pass back. Without the poses, every other pair waits for
+// the maximum motion of its own middle, with the poses as without: decided on the previous pair, the first
+// strong pair after a calm one kept the extrapolated middle (doubled outlines).
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -110,11 +110,11 @@ std::expected<void, Refusal> UpscaleStage::settle_motion() {
   return {};
 }
 
-std::expected<bool, Refusal> UpscaleStage::measure_first_pair(const gpu::Motion& middle, float t) {
-  // The first pair of a shot (after a cut or a jump) has no previous pair to decide: its own measurement is
-  // awaited, as without poses, if an instant outside the middle remains. One host wait per shot, SPAN of b
-  // queued before it when the warp follows it.
-  if (!flow_max_async_ || motion_measured_ || (intermediates_ <= 1 && t == 0.5F)) return false;
+std::expected<bool, Refusal> UpscaleStage::measure_own_pair(const gpu::Motion& middle, float t) {
+  // The pair is decided on its own measurement, as without poses, if an instant outside the middle remains:
+  // decided on the previous pair, the first strong pair after a calm one kept the extrapolated middle. One
+  // host wait per such pair, SPAN of b queued before it when the warp follows it.
+  if (!flow_max_async_ || (intermediates_ <= 1 && t == 0.5F)) return false;
   gpu::KernelOps& ops = *setup_.backend->kernels();
   auto ticket = ops.flow_max_start(middle);
   if (!ticket) return false;
@@ -211,12 +211,12 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
   if (auto ok = run_motion(0.5F, middle.flow, middle.mask); !ok) return ok;
   if (poses_) {
     single_run_ = true;
-    // The middle's motion measured in the background, read back at the next pair (settle_motion); a pair that
-    // follows strong motion has RIFE at each instant, and not the extrapolated middle. Measured at each pair,
-    // a single intermediate frame included: in Fast mode on a loaded GPU (or at ×1.5), the single instant
+    // A strong pair has RIFE at each instant, and not the extrapolated middle. Measured at each pair, a
+    // single intermediate frame included: in Fast mode on a loaded GPU (or at ×1.5), the single instant
     // rarely falls at 1/2, and without a measurement it would keep the extrapolated middle in full motion
-    // (hatching, doubled outlines).
-    auto measured = measure_first_pair(middle, t);
+    // (hatching, doubled outlines). A pair whose only instant is the middle measures in the background, for
+    // the next pair's direct decision (settle_motion).
+    auto measured = measure_own_pair(middle, t);
     if (!measured) return std::unexpected(std::move(measured.error()));
     // The middle did not change: the next pair takes back the measurement already read, or the one still in
     // flight.
@@ -229,14 +229,12 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     }
     if (strong_motion_ && (intermediates_ > 1 || t != 0.5F)) ++multi_pairs_;
   } else if (intermediates_ > 1) {
+    // The pair is decided on its own middle, read back here: decided on the previous pair, the first strong
+    // pair after a calm one kept the extrapolated middle (doubled outlines), for a host wait never measured.
     // Warp after SPAN: SPAN of b queued between the measurement and its readback, which does not wait for it.
     auto ticket = ops.flow_max_start(middle);
     std::expected<float, Refusal> biggest;
-    if (ticket && motion_measured_) {
-      // The previous, calm pair decided: this one only has one pass; its measurement decides the next one.
-      motion_ = PendingMotion{.ticket = *ticket, .scale = 1.0F, .known = true};
-      biggest = pair_motion_;
-    } else if (ticket) {
+    if (ticket) {
       if (warps_spanned()) {
         if (auto ok = span_current(); !ok) return ok;
       }

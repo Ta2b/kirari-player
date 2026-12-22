@@ -40,8 +40,10 @@ std::array<std::size_t, kTemporalFixFrames> TemporalWindow::window(std::size_t c
   // The neighbors of the same epoch, the same downscale and the same debanding, on either side of the middle
   // pts, nearest first: after the grade turns debanding on or off, the window mirrors rather than mixing the
   // two kinds of grain.
-  std::vector<std::size_t> before;
-  std::vector<std::size_t> after;
+  std::vector<std::size_t>& before = before_;
+  std::vector<std::size_t>& after = after_;
+  before.clear();
+  after.clear();
   for (std::size_t i = 0; i < raws_.size(); ++i) {
     const Raw& r = raws_[i];
     if (i == center || !r.filled || r.epoch != middle.epoch || !(r.reduce == middle.reduce) ||

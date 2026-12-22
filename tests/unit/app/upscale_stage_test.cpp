@@ -624,6 +624,27 @@ TEST_CASE("gpu stage: an already past frame, with a more recent one behind it, i
   CHECK(rig.reported().empty());
 }
 
+// A source skipped for lateness is not a seek: Fast mode keeps measuring its cost, and "Turn off
+// interpolation if the card cannot keep up" keeps counting (motion_cut.h). The skipped source owes its pair.
+TEST_CASE("gpu stage: a source skipped for lateness is not a restart (F10-01)", "[app][stage]") {
+  Rig rig;
+  test::FakeClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = 10'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  rig.live->set_free(true, 20'000, host_now_us());
+  UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
+  s.clock = &clock;
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1, false));  // the only slot is held: 2 to 5 pile up behind
+  rig.feed(2, 5);
+  (void)rig.collect(3, true, 300ms);
+  rig.stage.reset();
+  REQUIRE(rig.live->skipped() >= 1);
+  CHECK(rig.live->motion_tally().restarts == 1);  // the start, nothing else
+  CHECK(rig.live->motion_tally().owed >= rig.live->skipped());
+}
+
 TEST_CASE("gpu stage: clock stopped or without a clock, nothing is skipped", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
