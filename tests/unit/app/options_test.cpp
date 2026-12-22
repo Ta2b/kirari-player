@@ -100,6 +100,7 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK(options->file == "épisode.mkv");
   CHECK(options->model == std::filesystem::path("/m/span.onnx"));
   CHECK(options->window_width == 960);
+  CHECK(options->window_asked);
   CHECK(options->window_height == 540);
   CHECK(options->stop_after_us == 4'500'000);
   CHECK(options->fullscreen_after_us == 2'000'000);

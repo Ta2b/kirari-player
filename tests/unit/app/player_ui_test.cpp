@@ -1,5 +1,6 @@
 // The interface's screens without a GPU: a hidden SDL window, the frames composed by ImGui and never drawn.
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -39,6 +40,10 @@ class HiddenWindow {
 
  private:
   SDL_Window* window_ = nullptr;
+};
+
+struct WindowCase {
+  int width, height, scale;  // in pixels, and the interface's scale in percent
 };
 
 void point_at(PlayerUi& ui, float x, float y, std::int64_t now_us, std::vector<Input>& actions) {
@@ -152,11 +157,9 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
 }
 
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {
-  struct Size {
-    int width, height, scale;
-  };
-  for (const Size& size : {Size{640, 360, 100}, Size{480, 270, 100}, Size{960, 540, 200}, Size{800, 450, 125},
-                           Size{1280, 720, 100}}) {
+  for (const WindowCase& size :
+       {WindowCase{640, 360, 100}, WindowCase{480, 270, 100}, WindowCase{960, 540, 200},
+        WindowCase{800, 450, 125}, WindowCase{1280, 720, 100}}) {
     INFO(size.width << " x " << size.height << " at " << size.scale << " %");
     PlayedEpisode episode(size.width, size.height, size.scale, 2);
     episode.click_button(3);
@@ -166,11 +169,9 @@ TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]")
 }
 
 TEST_CASE("The track menu stays inside the window and opens on the chosen track", "[app][ui]") {
-  struct Size {
-    int width, height, scale;
-  };
-  for (const Size& size : {Size{1280, 720, 125}, Size{960, 540, 100}, Size{640, 360, 100},
-                           Size{480, 270, 100}, Size{960, 540, 200}, Size{1920, 1080, 150}}) {
+  for (const WindowCase& size :
+       {WindowCase{1280, 720, 125}, WindowCase{960, 540, 100}, WindowCase{640, 360, 100},
+        WindowCase{480, 270, 100}, WindowCase{960, 540, 200}, WindowCase{1920, 1080, 150}}) {
     INFO(size.width << " x " << size.height << " at " << size.scale << " %");
     PlayedEpisode episode(size.width, size.height, size.scale, 40);
     episode.click_button(3);
@@ -181,6 +182,69 @@ TEST_CASE("The track menu stays inside the window and opens on the chosen track"
     CHECK(menu->Pos.y + menu->Size.y <= static_cast<float>(size.height));
     CHECK(menu->ScrollMax.y > 0.0F);
     CHECK(menu->Scroll.y == menu->ScrollMax.y);  // the last of the 40 tracks is the chosen one
+  }
+}
+
+// The home screen with a full "Continue watching" list, in a window of this size.
+class HomeFrames {
+ public:
+  HomeFrames(int width, int height, int scale_percent) : hidden_(width, height) {
+    auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
+    REQUIRE(ui);
+    ui_ = std::move(*ui);
+    PlaySettings settings;
+    settings.ui_scale = scale_percent;
+    ui_->set_running(settings);
+    for (int i = 0; i < 6; ++i)
+      view_.recent.push_back(
+          {.file = "/a/b.mkv", .title = "Show - 05", .remaining = "12 min left", .progress = 0.5F});
+  }
+  PlayerUi& ui() { return *ui_; }
+  // The card, after the frames that measure it.
+  const ImGuiWindow& card() {
+    for (int i = 0; i < 4; ++i) static_cast<void>(ui_->home(now_ += kUiFrameUs, view_, actions_));
+    const ImGuiWindow* card = ImGui::FindWindowByName("##home");
+    REQUIRE(card != nullptr);
+    return *card;
+  }
+
+ private:
+  HiddenWindow hidden_;
+  FontSearch fonts_ = FontSearch::start();
+  std::unique_ptr<PlayerUi> ui_;
+  HomeView view_;
+  std::vector<Input> actions_;
+  std::int64_t now_ = 100'000'000;
+};
+
+constexpr std::array kWindows{WindowCase{1280, 720, 100},  WindowCase{1280, 720, 125},
+                              WindowCase{1280, 720, 150},  WindowCase{1920, 1080, 150},
+                              WindowCase{2304, 1296, 200}, WindowCase{960, 540, 100},
+                              WindowCase{640, 360, 100},   WindowCase{480, 270, 100}};
+
+TEST_CASE("The home screen's card stays in the window and scrolls when it is taller", "[app][ui]") {
+  for (const WindowCase& at : kWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    HomeFrames home(at.width, at.height, at.scale);
+    const ImGuiWindow& card = home.card();
+    CHECK(card.Pos.x >= 0.0F);
+    CHECK(card.Pos.y >= 0.0F);
+    CHECK(card.Pos.x + card.Size.x <= static_cast<float>(at.width));
+    CHECK(card.Pos.y + card.Size.y <= static_cast<float>(at.height));
+    CHECK(card.ScrollbarY == (card.ScrollMax.y > 0.0F));
+  }
+}
+
+TEST_CASE("The menu that opens with the home screen leaves its card in view", "[app][ui]") {
+  for (const WindowCase& at : kWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    HomeFrames home(at.width, at.height, at.scale);
+    home.ui().open_beside_home();
+    const ImGuiWindow& card = home.card();
+    const ImGuiWindow* menu = ImGui::FindWindowByName("###settings");
+    CHECK(home.ui().settings_open() == (static_cast<float>(at.width) / static_cast<float>(at.scale) >= 9.6F));
+    if (home.ui().settings_open()) CHECK(menu != nullptr);
+    if (menu != nullptr) CHECK_FALSE(card.Rect().Overlaps(menu->Rect()));
   }
 }
 

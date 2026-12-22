@@ -29,6 +29,8 @@ double display_refresh_hz(SDL_Window* window);
 int display_height(SDL_Window* window);
 // Its width, in the same units; 0: unknown.
 int display_width(SDL_Window* window);
+// The scale the interface is drawn at in this window (ui_scale.h); percent: PlaySettings::ui_scale.
+float interface_scale(SDL_Window* window, int percent);
 // Peak seen by content (content_peak below); nothing if the screen is not in HDR.
 std::optional<double> content_peak_nits(SDL_Window* window);
 // What only SDL's video calls say (only the main thread makes them): the mode and the name of the window's

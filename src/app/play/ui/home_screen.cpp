@@ -346,7 +346,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   PlaySettings started = running;
   const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
   refresh();
-  h.ui.open_settings();
+  h.ui.open_beside_home();
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
   const RecentStore recent = recent_store(h, st, view);

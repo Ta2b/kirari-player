@@ -96,7 +96,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     const float left = settings->left;
     const float right = io.DisplaySize.x - settings->right;
     const float best = std::max(left, right);
-    if (best >= 420.0F * scale) {
+    if (best >= kHomeCardRoom * scale) {
       from = left >= right ? 0.0F : settings->right;
       room = best;
     }
@@ -104,7 +104,9 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   const float width = std::max(std::min(560.0F * scale * grow, room - 2.0F * pad), 120.0F * scale);
   ImGui::SetNextWindowPos({from + room * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
   ImGui::SetNextWindowSize({width, 0.0F}, ImGuiCond_Always);  // height: its content
-  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+  ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, std::max(io.DisplaySize.y - 2.0F * pad, pad)});
+  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
   if (ImGui::Begin("##home", nullptr, kFlags)) {
     // The logo to the left of the title, the height of two title lines.

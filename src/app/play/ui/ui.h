@@ -129,6 +129,8 @@ class PlayerUi {
   void set_black_status(std::string status);  // true black line, Video > General (Display)
   void toggle_settings();
   void open_settings();
+  // The same with the home screen, if the window is wide enough to show its card next to the menu.
+  void open_beside_home();
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
   // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h). The same video

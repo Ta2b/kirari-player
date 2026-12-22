@@ -62,8 +62,9 @@ struct PlayOptions {
   bool upscale = true;                         // --no-upscale: source image as is
   int window_width = 1280;                     // --window=LxH
   int window_height = 720;
-  bool fullscreen = false;  // --fullscreen: full screen from the opening
-  bool hidden = false;      // --hidden: hidden window (silent benchmark runs)
+  bool window_asked = false;  // --window given: this size, the default one follows the interface's scale
+  bool fullscreen = false;    // --fullscreen: full screen from the opening
+  bool hidden = false;        // --hidden: hidden window (silent benchmark runs)
   // --display-hz: the refresh rate a hidden run simulates (the calibrated screen's, which need not be the one
   // the hidden window lands on); 0: the window's screen.
   double display_hz = 0.0;

@@ -55,6 +55,7 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
   }
   options.window_width = *width;
   options.window_height = *height;
+  options.window_asked = true;
   return {};
 }
 
