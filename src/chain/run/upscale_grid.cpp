@@ -207,6 +207,13 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, const Pair& p
                             .in_pair = at.is_source() ? core::Ratio{.num = 0, .den = 1} : at.t};
     if (!source) ++plan_.intermediates;
   }
+  if (plan_.outputs == 0) {
+    // Smooth, all late at ×1.5 or ×2.5, whose grid misses every other source: the hold goes on at the frame,
+    // where the frame as is would go back to the held drawing.
+    plan_.instants[plan_.outputs++] =
+        OutputPlan::Instant{.t = static_cast<float>(smooth_.instant(1.0)), .pts_us = frame.pts_us};
+    ++plan_.intermediates;
+  }
   ++interpolated_;
   if (setup_.live) setup_.live->count_interpolated();
 }

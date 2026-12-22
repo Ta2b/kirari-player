@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -30,21 +29,6 @@ using namespace upscale_test;
 using namespace std::chrono_literals;
 
 namespace {
-
-// A clock the test moves while the gpu thread reads it.
-struct MovingClock final : MasterClock {
-  mutable std::mutex mutex;
-  ClockSnapshot value;
-  ClockSnapshot snapshot() const override {
-    const std::scoped_lock lock(mutex);
-    return value;
-  }
-  void jump(std::int64_t media_us) {
-    const std::scoped_lock lock(mutex);
-    value.media_us = media_us;
-    value.host_us = host_now_us();
-  }
-};
 
 struct Played {
   std::vector<std::string> shape;

@@ -15,6 +15,7 @@
 
 #include "chain/run/live_settings.h"
 #include "chain/run/rife_plan.h"
+#include "core/clock.h"
 #include "core/film_grain.h"
 #include "core/messages.h"
 #include "upscale_rig.h"
@@ -173,6 +174,39 @@ TEST_CASE("gpu stage: Smooth, no two frames of a hold share their AV1 grain", "[
     drawn.emplace(f.grain->seed, static_cast<double>(f.t_num) / static_cast<double>(f.t_den));
   }
   CHECK(drawn.size() == 11);
+}
+
+TEST_CASE("gpu stage: Smooth at x1.5, a late pair of a hold goes on without going back",
+          "[app][stage][smooth]") {
+  // Every other pair of x1.5 has no instant at its source. Late, pair (3, 4) loses the only one it has.
+  const bool spanned = GENERATE(false, true);
+  INFO("warp after SPAN " << spanned);
+  Rig rig;
+  hold(rig, 4);
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  UpscaleSetup s = smooth_setup(rig, true, spanned);
+  rig.live->set_rife_factor({.num = 3, .den = 2});
+  s.clock = &clock;
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 8);  // the stage waits for five sources behind the pair (3, 4)
+  REQUIRE(rig.collect(4));
+  clock.jump(148'000);
+  rig.feed(9, 9);
+  REQUIRE(rig.collect(5));
+  rig.stage.reset();
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  REQUIRE(frames.size() >= 5);
+  CHECK(frames[3].pts_us == 120'000);
+  // At its source, 3/4 of the way to 5: neither an instant already shown, nor the held drawing.
+  CHECK(frames[4].pts_us == 160'000);
+  CHECK(shape_of(frames)[4] == "3-5");
+  std::vector<float> ts = rig.backend.warp_ts();
+  const std::vector<float> rife = rig.backend.rife_ts();
+  ts.insert(ts.end(), rife.begin(), rife.end());
+  CHECK(has_t(ts, 0.75));
+  for (std::size_t k = 1; k < frames.size(); ++k) CHECK(frames[k].pts_us > frames[k - 1].pts_us);
 }
 
 TEST_CASE("gpu stage: Smooth, a hold of seven sources keeps the copy", "[app][stage][smooth]") {
