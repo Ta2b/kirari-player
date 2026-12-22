@@ -181,6 +181,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   }
   p->video_track_ = *demuxer->track(*choice.video);
   p->duration_us_ = demuxer->duration_us();
+  p->played_duration_us_ = demuxer->played_duration_us();
   for (const media::Chapter& chapter : demuxer->chapters())
     p->chapters_.push_back({.start_us = chapter.start_us, .title = chapter.title});
   std::ranges::sort(p->chapters_, {}, &ChapterMark::start_us);
@@ -585,6 +586,7 @@ SessionConfig Pipeline::session_config() const {
   const bool hd = !kernels::sd_size(video_track_.width, video_track_.height);
   return SessionConfig{
       .duration_us = duration_us_,
+      .played_duration_us = played_duration_us_,
       .audio_end_us = audio_track_ && audio_track_->duration_us > 0 &&
                               audio_track_->duration_us + 1'000'000 < duration_us_
                           ? audio_track_->duration_us

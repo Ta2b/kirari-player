@@ -175,6 +175,7 @@ class Pipeline {
   std::optional<media::TrackInfo> audio_track_;
   std::optional<media::TrackInfo> subtitle_track_;
   std::int64_t duration_us_ = 0;
+  std::int64_t played_duration_us_ = 0;
   std::vector<ChapterMark> chapters_;
   bool chapters_flattened_ = false;
   std::vector<PlayPart> parts_;  // ordered edition played in its order

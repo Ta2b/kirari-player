@@ -64,6 +64,9 @@ class Demuxer {
   ChapterLayout chapter_layout() const;
   const TrackInfo* track(int index) const;  // nullptr if missing
   std::int64_t duration_us() const;         // 0 if unknown
+  // How long the picture and the sound last, by the lengths Matroska muxers write track by track; 0: unknown.
+  // duration_us also counts a line of subtitles left open far past the end.
+  std::int64_t played_duration_us() const;
 
   // The telecine measurement (media/telecine.h) settles what the rate alone had assumed. False: the track is
   // real 30i, deinterlaced without dropping an image and at its original rate (29.97 fps).

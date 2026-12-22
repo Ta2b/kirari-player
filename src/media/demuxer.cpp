@@ -22,6 +22,7 @@ extern "C" {
 #include <libavformat/avio.h>
 #include <libavutil/dict.h>
 #include <libavutil/dovi_meta.h>
+#include <libavutil/parseutils.h>
 #include <libavutil/time.h>
 }
 
@@ -49,6 +50,7 @@ struct Demuxer::State {
   ChapterLayout chapter_layout;  // ordered editions or linked segments, which FFmpeg flattens
   std::int64_t start_us = 0;
   std::int64_t duration_us = 0;
+  std::int64_t played_duration_us = 0;
   PacketPtr scratch;            // receives av_read_frame before being shared
   std::deque<Packet> pushback;  // read by the seek to check its keyframe, returned by read()
   std::shared_ptr<spdlog::logger> log = make_logger();
@@ -142,6 +144,33 @@ std::optional<TrackKind> kind_of(AVMediaType type) {
     default:
       return std::nullopt;
   }
+}
+
+// The length a Matroska muxer writes in a track's tags, "00:23:40.120000000"; FFmpeg appends the tag's
+// language to its name when it has one ("DURATION-eng"). 0: none, or unreadable.
+std::int64_t tagged_duration_us(const AVStream& stream) {
+  const AVDictionaryEntry* entry = av_dict_get(stream.metadata, "DURATION", nullptr, 0);
+  if (entry == nullptr) entry = av_dict_get(stream.metadata, "DURATION-", nullptr, AV_DICT_IGNORE_SUFFIX);
+  std::int64_t length_us = 0;
+  if (entry == nullptr || av_parse_time(&length_us, entry->value, 1) < 0) return 0;
+  return std::max<std::int64_t>(length_us, 0);
+}
+
+// The longest picture or sound track; 0 if one of them does not say.
+std::int64_t played_duration_of(const AVFormatContext& format) {
+  std::int64_t longest_us = 0;
+  for (unsigned i = 0; i < format.nb_streams; ++i) {
+    const AVStream& stream = *format.streams[i];
+    const AVMediaType type = stream.codecpar->codec_type;
+    const bool played =
+        type == AVMEDIA_TYPE_AUDIO ||
+        (type == AVMEDIA_TYPE_VIDEO && (stream.disposition & AV_DISPOSITION_ATTACHED_PIC) == 0);
+    if (!played) continue;
+    const std::int64_t length_us = tagged_duration_us(stream);
+    if (length_us == 0) return 0;
+    longest_us = std::max(longest_us, length_us);
+  }
+  return longest_us;
 }
 
 Rational frame_rate_of(const AVStream& stream) {
@@ -356,6 +385,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) return failed(err);
   state->start_us = raw->start_time == AV_NOPTS_VALUE ? 0 : raw->start_time;
   state->duration_us = raw->duration == AV_NOPTS_VALUE || raw->duration < 0 ? 0 : raw->duration;
+  state->played_duration_us = played_duration_of(*raw);
 
   if (auto described = describe_streams(*raw, state->tracks, *state->log, shown, options); !described)
     return std::unexpected(std::move(described.error()));
@@ -418,6 +448,9 @@ ChapterLayout Demuxer::chapter_layout() const {
 }
 std::int64_t Demuxer::duration_us() const {
   return state_->duration_us;
+}
+std::int64_t Demuxer::played_duration_us() const {
+  return state_->played_duration_us;
 }
 
 const TrackInfo* Demuxer::track(int index) const {

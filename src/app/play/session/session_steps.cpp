@@ -168,8 +168,9 @@ void Session::check_end(std::int64_t host_now) {
 }
 
 // The end falls when the clock has passed the last frame (its pts and its duration) and the file's duration,
-// which covers a sound longer than the video or an end card held for several seconds. A cut file ends with
-// what it holds, and one the source gave up with the sound already read: nothing else is coming. Clock
+// which covers a sound longer than the video or an end card held for several seconds. A file that stops well
+// before it ends with what it holds, and one the source gave up with the sound already read: nothing else is
+// coming. Clock
 // stopped or from another epoch: the one-second grace is enough. A wrong announced duration does not hold
 // back the end for more than kEndWaitMaxUs.
 bool Session::media_over(std::int64_t host_now) const {
@@ -180,7 +181,7 @@ bool Session::media_over(std::int64_t host_now) const {
   std::int64_t end_us = current_->pts_us + source_period();
   if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
-  } else if (cut_short_at()) {
+  } else if (stops_short_of(config_.duration_us)) {
     end_us = std::max(end_us, read_.all_us);
   } else if (!plan_.active()) {
     // An ordered edition (EditionPlan) has its own end; the file's duration does not hold there.
@@ -189,10 +190,17 @@ bool Session::media_over(std::int64_t host_now) const {
   return now.media_at(host_now) >= end_us;
 }
 
+// The file's duration covers a line of subtitles in full, one left open far past the end included: the
+// lengths of the picture and the sound decide when the file gives them.
 std::optional<std::int64_t> Session::cut_short_at() const {
-  const bool whole = !stream_ended_ || failure_from_read_ || plan_.active() || config_.duration_us <= 0 ||
-                     read_.played_us == kNoPts || read_.all_us >= config_.duration_us - kMissingTailUs;
-  return whole ? std::nullopt : std::optional(read_.played_us);
+  std::int64_t whole_us = config_.duration_us;
+  if (config_.played_duration_us > 0) whole_us = std::min(whole_us, config_.played_duration_us);
+  return stops_short_of(whole_us) ? std::optional(read_.played_us) : std::nullopt;
+}
+
+bool Session::stops_short_of(std::int64_t duration_us) const {
+  return stream_ended_ && !failure_from_read_ && !plan_.active() && duration_us > 0 &&
+         read_.played_us != kNoPts && read_.all_us < duration_us - kMissingTailUs;
 }
 
 // The start of the source on screen, the left one of an interpolated frame; 0 without a timed frame.

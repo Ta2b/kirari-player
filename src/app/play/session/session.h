@@ -95,6 +95,8 @@ struct SessionConfig {
   std::function<void(const RingFrame&, std::int64_t)> on_written;
   std::int64_t start_us = 0;     // > 0: exact seek at opening
   std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
+  // Of the picture and the sound alone (media::Demuxer::played_duration_us); 0: unknown.
+  std::int64_t played_duration_us = 0;
   // The end of the audio track when it ends before the video; 0: unknown or not before.
   std::int64_t audio_end_us = 0;
   std::vector<ChapterMark> chapters;  // of the file, in order
@@ -325,6 +327,8 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
+  // The whole stream was read, and ends well before duration_us.
+  bool stops_short_of(std::int64_t duration_us) const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
   void send_play(std::uint32_t epoch, std::int64_t media_us);
   void send_pause();
