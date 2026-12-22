@@ -94,17 +94,26 @@ void skip(Wizard& wizard) {
   if (!skipped(wizard, step)) wizard.skipped.push_back(step);
 }
 
+namespace {
+
+void go_to_bench(Wizard& wizard) {
+  const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
+  wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
+                                          : wizard.steps.size() - 1;
+}
+
+}  // namespace
+
 void keep_recommended(Wizard& wizard) {
   wizard.keep_recommended = true;
   wizard.steadier = wizard.steady_recommended;
+  wizard.steady_declined = false;
   for (const WizardStep step : {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort}) {
     if (!skipped(wizard, step)) wizard.skipped.push_back(step);
   }
   // Straight to the bench, with every stage: the recommended settings are the ones this card holds, the
   // stabilization the same as the picture screen and the menu recommend.
-  const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
-  wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
-                                          : wizard.steps.size() - 1;
+  go_to_bench(wizard);
   wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
 }
 
@@ -115,6 +124,11 @@ void take_estimate(Wizard& wizard) {
 void set_by_hand(Wizard& wizard) {
   wizard.by_hand = true;
   skip(wizard);
+}
+void measure_without_steady(Wizard& wizard) {
+  wizard.steadier = false;
+  wizard.steady_declined = true;
+  go_to_bench(wizard);
 }
 
 std::string progress_text(const Wizard& wizard) {
@@ -206,6 +220,8 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
       settings.temporal_fix = TemporalFix::Off;
     else if (settings.temporal_fix == TemporalFix::Off)
       settings.temporal_fix = TemporalFix::Normal;
+  } else if (wizard.steady_declined) {
+    settings.temporal_fix = TemporalFix::Off;
   }
   if (!skipped(wizard, WizardStep::Picture)) {
     if (wizard.hdr_display) settings.grade = wizard.hdr;
@@ -226,12 +242,17 @@ PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings setting
   return settings;
 }
 
-bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
-                  const PlaySettings& wanted) {
+bool profile_followed(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                      const PlaySettings& wanted) {
   if (!measured) return false;
   const std::optional<CalibratedChain> followed = followed_chain(*measured, host);
-  if (!followed || !covers(*followed, wanted)) return false;
-  return !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
+  return followed && covers(*followed, wanted);
+}
+
+bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                  const PlaySettings& wanted) {
+  return profile_followed(measured, host, wanted) &&
+         !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
          !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda);
 }
 

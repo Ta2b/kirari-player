@@ -184,9 +184,16 @@ enum class LaunchStep : std::uint8_t { Nothing, Offer, Install };
 LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallPlace& place,
                        std::int64_t now_unix);
 
-// A newer version this copy can take at launch without being asked: neither refused here nor waiting after a
-// failure (download_update's rules outside "Check now").
+// A newer version this copy can take at launch without being asked: neither refused here, nor waiting after a
+// failure (download_update's rules outside "Check now"), nor to download while the last check got no answer
+// (check_unanswered): the launch does not wait on a network known to be away. The updates thread checks again
+// in the background, and the launch after an answer installs.
 bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix);
+// An installation at launch that did not get ready: does the screen say why, the video waiting for an answer?
+// Always for one the user asked for ("Install now"). In "Install automatically", not for a download that did
+// not come through (curl_failure: no network, no answer, a cut): nothing to decide, a later launch tries
+// again.
+bool failure_holds_launch(const Refusal& why, bool asked);
 
 // A download left unprepared by a video (DownloadWhen::playing), prepared now that no video plays: the
 // updates thread calls it, so the closing of "Restart to install" only swaps the files. Nothing to do,

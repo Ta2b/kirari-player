@@ -353,15 +353,17 @@ std::expected<std::string, Refusal> check_updates_now(const fs::path& file, cons
   return message;
 }
 
+bool check_unanswered(const UpdateState& state) {
+  return state.last_attempt_unix > state.last_check_unix;
+}
+
 bool update_due(const UpdateState& state, UpdateMode mode, UpdateFrequency frequency, std::int64_t now_unix) {
   if (mode == UpdateMode::Never) return false;
   // A clock that went backwards: check, rather than waiting for it to catch up with the kept date.
   if (now_unix < state.last_check_unix || now_unix < state.last_attempt_unix) return true;
   // A recent attempt that got no answer (no network): a new attempt after an hour, not after the whole
   // period, nor at each launch.
-  if (state.last_attempt_unix > state.last_check_unix &&
-      now_unix - state.last_attempt_unix < kUpdateRetrySeconds)
-    return false;
+  if (check_unanswered(state)) return now_unix - state.last_attempt_unix >= kUpdateRetrySeconds;
   if (frequency == UpdateFrequency::Launch) return true;
   const std::int64_t interval =
       frequency == UpdateFrequency::Weekly ? std::int64_t{7} * 86400 : std::int64_t{86400};
