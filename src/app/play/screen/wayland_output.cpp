@@ -12,8 +12,6 @@
 #include <mutex>
 #include <optional>
 #include <wayland-client.h>
-
-#include <SDL3/SDL_properties.h>
 #endif
 
 namespace kirari::app::play {
@@ -83,27 +81,26 @@ void on_global_remove(void* /*data*/, wl_registry* /*registry*/, std::uint32_t /
 
 constexpr wl_registry_listener kRegistry{.global = on_global, .global_remove = on_global_remove};
 
-// All v4 outputs: one round trip for the globals, a second one for the bound outputs' events. Nothing if a
-// round trip fails.
-std::optional<std::vector<WaylandOutput>> list_outputs(wl_display* display) {
+// All v4 outputs: one round trip for the globals, a second one for the bound outputs' events. Nothing if the
+// connection or a round trip fails.
+//
+// On a connection of its own, never SDL's: a compositor answers a client's new wl_output with
+// wl_surface.enter for each of its surfaces already on that output. On SDL's connection that event would name
+// our wl_output, destroyed by the time SDL reads it, and SDL reads the object without checking it.
+std::optional<std::vector<WaylandOutput>> list_outputs() {
+  wl_display* display = wl_display_connect(nullptr);
+  if (display == nullptr) return std::nullopt;
   std::vector<WaylandOutput> out;
-  bool read = false;
-  wl_event_queue* queue = wl_display_create_queue(display);
-  auto* wrapper = static_cast<wl_display*>(wl_proxy_create_wrapper(display));
-  if (queue != nullptr && wrapper != nullptr) {
-    wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), queue);
-    Listing listing;
-    wl_registry* registry = wl_display_get_registry(wrapper);
-    wl_registry_add_listener(registry, &kRegistry, &listing);
-    read = wl_display_roundtrip_queue(display, queue) >= 0 && wl_display_roundtrip_queue(display, queue) >= 0;
-    for (const auto& bound : listing.outputs) {
-      if (read) out.push_back(bound->facts);
-      wl_output_release(bound->proxy);
-    }
-    wl_registry_destroy(registry);
+  Listing listing;
+  wl_registry* registry = wl_display_get_registry(display);
+  wl_registry_add_listener(registry, &kRegistry, &listing);
+  const bool read = wl_display_roundtrip(display) >= 0 && wl_display_roundtrip(display) >= 0;
+  for (const auto& bound : listing.outputs) {
+    if (read) out.push_back(bound->facts);
+    wl_output_release(bound->proxy);
   }
-  if (wrapper != nullptr) wl_proxy_wrapper_destroy(wrapper);
-  if (queue != nullptr) wl_event_queue_destroy(queue);
+  wl_registry_destroy(registry);
+  wl_display_disconnect(display);
   if (!read) return std::nullopt;
   return out;
 }
@@ -127,11 +124,8 @@ std::string wayland_connector(SDL_DisplayID display) {
   if (const auto it = known.find(display);
       it != known.end() && it->second.x == bounds.x && it->second.y == bounds.y)
     return it->second.connector;
-  auto* wl = static_cast<wl_display*>(SDL_GetPointerProperty(
-      SDL_GetGlobalProperties(), SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER, nullptr));
-  if (wl == nullptr) return {};
   // A failed round trip (slow connection at launch) is not kept: the next read tries again.
-  const std::optional<std::vector<WaylandOutput>> outputs = list_outputs(wl);
+  const std::optional<std::vector<WaylandOutput>> outputs = list_outputs();
   if (!outputs) return {};
   std::string connector = output_at(*outputs, bounds.x, bounds.y);
   known[display] = Known{.x = bounds.x, .y = bounds.y, .connector = connector};
