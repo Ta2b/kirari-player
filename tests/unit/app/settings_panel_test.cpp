@@ -1,0 +1,83 @@
+// The real settings menu, clicked: what goes through at once, what waits for "Apply", what "Discard changes"
+// takes back, and what it writes on screen.
+#include "app/play/ui/menu/settings_panel.h"
+
+#include <string>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "app/play/settings/settings.h"
+#include "app/play/ui/menu/settings_pages.h"
+#include "chain/plan/auto_config.h"
+#include "chain/plan/chain_shape.h"
+#include "panel_rig.h"
+
+namespace kirari::app::play {
+namespace {
+
+using test::PanelRig;
+
+constexpr const char* kApply = "Apply (reloads the video)";
+
+// A 1080p episode on a 144 Hz display of 1440 lines, every model installed, on a card of the Quality level.
+SettingsChoices episode() {
+  SettingsChoices choices;
+  choices.source_width = 1920;
+  choices.source_height = 1080;
+  choices.source_fps = 24000.0 / 1001.0;
+  choices.display_hz = 144.0;
+  choices.display_height = 1440;
+  choices.display_width = 2560;
+  choices.machine_tier = static_cast<int>(Tier::Quality);
+  choices.rife_available = true;
+  choices.distil_drba_available = true;
+  choices.gmfss_available = true;
+  choices.rife_models = {std::string(kRife422LiteFile), std::string(kRife425File)};
+  choices.default_rife_model = kRife425File;
+  return choices;
+}
+
+// The menu over a video that plays with these settings.
+SettingsChoices playing(SettingsChoices choices, const PlaySettings& s) {
+  OpenedChain opened{.display_hz = choices.display_hz,
+                     .source_fps = choices.source_fps,
+                     .output_height = choices.display_height,
+                     .span = s.upscale,
+                     .rife_loaded = s.rife_factor >= 2};
+  if (opened.rife_loaded) opened.loaded = loaded_by(s);
+  opened.shape = chain_shape(s, opened);
+  choices.rife_loaded = opened.rife_loaded;
+  choices.opened = opened;
+  return choices;
+}
+
+}  // namespace
+
+TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video", "[app][settings][panel]") {
+  PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
+  REQUIRE(settings.rife_factor >= 2);
+  settings.preset = Preset::Custom;
+  settings.rife_model.clear();  // the default: RIFE 4.25
+  PanelRig menu(settings, playing(episode(), settings));
+  menu.press("Interpolation", "##onglets");
+  menu.choose("Interpolation", "RIFE 4.22 lite");
+  menu.choose("Interpolation", "Off");
+  CHECK(menu.running.rife_factor == 0);
+  SECTION("the level waiting before: \"Apply\" reloads the video with it") {
+    menu.choose("Interpolation", "RIFE 4.22 lite");
+    CHECK(menu.running.rife_factor == 0);  // the engine loaded is another one: it does not play in its place
+    CHECK(menu.text().contains("the RIFE model loads"));
+    menu.press(kApply);
+    REQUIRE(menu.reopen);
+    CHECK(menu.reopen->rife_model == kRife422LiteFile);
+    CHECK(menu.reopen->rife_factor >= 2);
+  }
+  SECTION("the level loaded: it plays at once, and play.toml keeps it") {
+    menu.choose("Interpolation", "RIFE 4.25 (recommended)");
+    CHECK(menu.running.rife_factor >= 2);
+    CHECK(menu.running.rife_model.empty());
+    CHECK_FALSE(menu.text().contains("To apply:"));
+  }
+}
+
+}  // namespace kirari::app::play
