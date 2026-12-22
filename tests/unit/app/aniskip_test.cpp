@@ -143,6 +143,13 @@ TEST_CASE("JSON: key followed by blanks, escaped string, enclosing object", "[ap
   CHECK(json_quoted("a\nb") == R"("a\u000ab")");
 }
 
+TEST_CASE("JSON: a string value equal to the key's name is not the key (F56-01)", "[app][aniskip]") {
+  CHECK(json_number(R"({"note":"id","id":5})", "id") == 5.0);
+  CHECK(json_text(R"({"type":"name","name":"Bob"})", "name") == "Bob");
+  CHECK(json_string(R"({"a":"x\"b\":1","b":"y"})", "b") == "y");
+  CHECK_FALSE(json_number(R"({"note":"id"})", "id"));
+}
+
 // --- AnimeThemes ---
 
 TEST_CASE("AnimeThemes: opening and ending audio, episodes covered", "[app][aniskip]") {
@@ -182,6 +189,16 @@ TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
   REQUIRE(themes.size() == 1);
   CHECK(themes[0].link.ends_with("ED1.ogg"));
   CHECK(theme_for(themes, false, 13) == nullptr);
+}
+
+TEST_CASE("AnimeThemes: a value that reads \"type\" does not end the theme (F56-01)", "[app][aniskip]") {
+  constexpr std::string_view kAnswer =
+      R"({"animethemes":[{"type":"OP","animethemeentries":[{"episodes":"type","videos":{"nodes":[{"audio":)"
+      R"({"link":"https:\/\/a.animethemes.moe\/X-OP1.ogg"}}]}}]}]})";
+  const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
+  REQUIRE(themes.size() == 1);
+  CHECK(themes[0].opening);
+  CHECK(themes[0].link.ends_with("OP1.ogg"));
 }
 
 TEST_CASE("AnimeThemes: a 1 MiB answer is read in one pass (E56-01)", "[app][aniskip]") {

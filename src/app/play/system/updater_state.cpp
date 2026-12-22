@@ -266,10 +266,11 @@ std::expected<void, Refusal> change_update_state(const fs::path& file,
 namespace {
 
 // The file's state, read under the lock; the network never holds it: "Check now" during a background check,
-// or closing the player, do not wait forty seconds for curl.
-UpdateState load_locked(const fs::path& file) {
+// or closing the player, do not wait forty seconds for curl. An unreadable file is a refusal, not an empty
+// state: a check without the revoked keys would believe a manifest signed by one of them.
+std::expected<UpdateState, Refusal> read_locked(const fs::path& file) {
   const std::scoped_lock lock(update_state_mutex());
-  return load_update_state(file);
+  return read_update_state(file);
 }
 
 // What a check changed (after compared with before) is carried over to the file's state as it is now: another
@@ -292,6 +293,10 @@ void adopt_check(UpdateState& current, const UpdateState& before, const UpdateSt
     current.fetched_section = after.fetched_section;
     current.fetched_sha256 = after.fetched_sha256;
   }
+  // The keys the check purged (unknown to this binary) leave the file too, not only the keys it added.
+  for (const std::string& key : before.revoked_keys)
+    if (std::ranges::find(after.revoked_keys, key) == after.revoked_keys.end())
+      std::erase(current.revoked_keys, key);
   for (const std::string& key : after.revoked_keys)
     if (std::ranges::find(current.revoked_keys, key) == current.revoked_keys.end())
       current.revoked_keys.push_back(key);
@@ -316,17 +321,13 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
   if (!may_check) return;
   // An update.toml that cannot be read this time (antivirus) makes the check skip, rather than run without
   // the revoked keys.
-  std::expected<UpdateState, Refusal> read;
-  {
-    const std::scoped_lock lock(update_state_mutex());
-    read = read_update_state(file);
-  }
+  const std::expected<UpdateState, Refusal> read = read_locked(file);
   if (!read) {
     log_channel("app")->warn("update.toml cannot be read, check postponed: {}",  // i18n-ok: log
                              read.error().detail);
     return;
   }
-  const UpdateState before = std::move(*read);
+  const UpdateState before = *read;
   if (!update_due(before, mode, frequency, now_unix)) return;
   UpdateState after = before;
   const auto message = run_update_check(after, stop, get, now_unix, both);
@@ -342,7 +343,9 @@ std::expected<std::string, Refusal> check_updates_now(const fs::path& file, cons
 
 std::expected<std::string, Refusal> check_updates_now(const fs::path& file, const std::stop_token& stop,
                                                       const UpdateFetch& get, const UpdateFetchPair& both) {
-  const UpdateState before = load_locked(file);
+  auto read = read_locked(file);
+  if (!read) return std::unexpected(std::move(read.error()));
+  const UpdateState before = std::move(*read);
   UpdateState after = before;
   auto message = run_update_check(after, stop, get, core::unix_now_s(), both);
   const auto kept = keep_check(file, before, after);

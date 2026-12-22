@@ -13,14 +13,30 @@
 namespace kirari::app::play {
 namespace {
 
-// The position of the value of ""key":" (whitespace skipped), or npos.
+// The end of the string that opens at text[open] (just past its closing quote), or npos.
+std::size_t string_end(std::string_view text, std::size_t open) {
+  for (std::size_t i = open + 1; i < text.size(); ++i) {
+    if (text[i] == '\\')
+      ++i;
+    else if (text[i] == '"')
+      return i + 1;
+  }
+  return std::string_view::npos;
+}
+
+// The position of the value of ""key":" (whitespace skipped), or npos. String by string: a value that happens
+// to equal the key's name ("note":"id") is not taken for the key.
 std::size_t value_of(std::string_view text, std::string_view key) {
-  const std::string quoted = std::format("\"{}\"", key);
-  const std::size_t at = text.find(quoted);
-  if (at == std::string_view::npos) return at;
-  const std::size_t colon = text.find_first_not_of(" \t\r\n", at + quoted.size());
-  if (colon == std::string_view::npos || text[colon] != ':') return std::string_view::npos;
-  return text.find_first_not_of(" \t\r\n", colon + 1);
+  for (std::size_t open = text.find('"'); open != std::string_view::npos;) {
+    const std::size_t end = string_end(text, open);
+    if (end == std::string_view::npos) return end;
+    const std::size_t after = text.find_first_not_of(" \t\r\n", end);
+    const bool is_key = after != std::string_view::npos && text[after] == ':';
+    if (is_key && text.substr(open + 1, end - open - 2) == key)
+      return text.find_first_not_of(" \t\r\n", after + 1);
+    open = text.find('"', end);
+  }
+  return std::string_view::npos;
 }
 
 // The code point of four hexadecimal digits, or nothing.
@@ -130,6 +146,15 @@ std::optional<std::string_view> json_string(std::string_view text, std::string_v
       return text.substr(i + 1, j - i - 1);
     }
   }
+  return std::nullopt;
+}
+
+std::optional<bool> json_bool(std::string_view text, std::string_view key) {
+  const std::size_t i = value_of(text, key);
+  if (i == std::string_view::npos) return std::nullopt;
+  const std::string_view value = text.substr(i);
+  if (value.starts_with("true")) return true;
+  if (value.starts_with("false")) return false;
   return std::nullopt;
 }
 

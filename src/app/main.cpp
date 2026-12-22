@@ -58,6 +58,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/config_home.h"
+#include "app/play/system/console.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/update_install.h"
 #include "app/play/system/update_thread.h"

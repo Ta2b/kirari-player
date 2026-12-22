@@ -17,6 +17,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/system/update_record.h"
+#include "app/play/system/update_swap.h"
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 
@@ -414,6 +415,78 @@ TEST_CASE("updates: a download left unprepared by the video is prepared once the
   CHECK(read(folder / std::string(kPlayer)) == "new player");
 }
 
+TEST_CASE("updates: a preparation that failed waits its delay (F39-01)", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-prepare-delay");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const std::string archive = "the archive";
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, archive);
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .fetched_version = "99.0.0",
+                                    .fetched_path = kirari::core::to_utf8(file),
+                                    .fetched_section = "linux-x64",
+                                    .fetched_sha256 = kirari::core::sha256_hex(archive)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  int unpacks = 0;
+  const Unpack refusing = [&unpacks](const fs::path&, const fs::path&,
+                                     const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++unpacks;
+    return kirari::refuse(kirari::RefusalCode::IoFailed, "no space left on device");
+  };
+  CHECK_FALSE(prepare_downloaded(state, place, {}, refusing));
+  const UpdateState failed = load_update_state(state);
+  CHECK(failed.attempt_version == "99.0.0");
+  CHECK(failed.attempt_failures == 1);
+  // The next round, 30 seconds later, leaves it alone until the delay has passed.
+  CHECK(prepare_downloaded(state, place, {}, refusing));
+  CHECK(unpacks == 1);
+  CHECK(load_update_state(state).attempt_failures == 1);
+  // "Restart to install" still prepares it at closing: the user asked for it.
+  const auto installed =
+      install_at_close(state, place, kStarts, unpacking("kirari", {{std::string(kPlayer), "new player"}}));
+  REQUIRE(installed);
+  CHECK(*installed);
+}
+
+TEST_CASE("updates: a refused version asked again during a video installs at the restart (F39-02)",
+          "[update-install]") {
+  const kirari::test::ScratchDir dir("update-refused-again");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const std::string archive = "the archive";
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, archive);
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .fetched_version = "99.0.0",
+                                    .fetched_path = kirari::core::to_utf8(file),
+                                    .fetched_section = "linux-x64",
+                                    .fetched_sha256 = kirari::core::sha256_hex(archive),
+                                    .refused_version = "99.0.0"}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  const UpdateFetch no_manifest = [](std::string_view, const fs::path&, int,
+                                     const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    FAIL("no manifest wanted");
+    return {};
+  };
+  int calls = 0;
+  // "Install now" during a video: downloaded (already here), the unpacking left to the closing.
+  const auto asked = download_update(state, place, {.playing = [] { return true; }, .manual = true}, {},
+                                     no_manifest, serving(archive, calls), kNoUnpack);
+  REQUIRE(asked);
+  CHECK(asked->contains("99.0.0"));
+  CHECK(calls == 0);
+  CHECK(installs_at_close(load_update_state(state), place));
+  // "Restart to install": the closing prepares and installs it.
+  const auto installed =
+      install_at_close(state, place, kStarts, unpacking("kirari", {{std::string(kPlayer), "new player"}}));
+  REQUIRE(installed);
+  CHECK(*installed);
+  CHECK(read(folder / std::string(kPlayer)) == "new player");
+}
+
 TEST_CASE("updates: a fetched file that cannot be read this time is kept (E39-02)", "[update-install]") {
   const kirari::test::ScratchDir dir("update-unreadable-fetched");
   const fs::path folder = dir / "player";
@@ -440,6 +513,34 @@ TEST_CASE("updates: a fetched file that cannot be read this time is kept (E39-02
   // Readable again: the next round prepares it.
   REQUIRE(prepare_downloaded(state, place, {}, unpacking("kirari", {{std::string(kPlayer), "new player"}})));
   CHECK(load_update_state(state).ready_version == "99.0.0");
+}
+
+TEST_CASE("updates: a swap that fails is said and keeps the prepared update (F39-04)", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-swap-fails");
+  const fs::path folder = dir / "player";
+  const fs::path prepared = folder / ".kirari-update" / "99.0.0" / "kirari";
+  write(folder / std::string(kPlayer), "old player");
+  write(folder / "held.so", "old");
+  write(prepared / std::string(kPlayer), "new player");
+  write(prepared / "held.so", "new");
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .ready_version = "99.0.0",
+                                    .ready_path = kirari::core::to_utf8(prepared)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  fail_renames_for_tests("held.so");
+  const auto refused = install_at_close(state, place, kStarts, kNoUnpack);
+  fail_renames_for_tests("");
+  CHECK_FALSE(refused);
+  CHECK(read(folder / std::string(kPlayer)) == "old player");
+  const UpdateState after = load_update_state(state);
+  CHECK(after.notice.contains("99.0.0"));
+  CHECK(after.ready_version == "99.0.0");
+  // The file released, the next restart installs it without a new download.
+  const auto installed = install_at_close(state, place, kStarts, kNoUnpack);
+  REQUIRE(installed);
+  CHECK(*installed);
+  CHECK(read(folder / "held.so") == "new");
 }
 
 TEST_CASE("updates: a prepared update that is missing is forgotten, the player stays", "[update-install]") {

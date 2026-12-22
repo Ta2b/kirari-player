@@ -61,10 +61,10 @@ CheckRoundEnd end_of_check_round(UpdateMode mode, UpdateFrequency frequency, boo
 // once, until the server answers: end_of_check_round), later rounds never during a video. A newer version is
 // only announced, nothing is downloaded. Every 30 seconds without a video, a download a video left unprepared
 // is unpacked (prepare_downloaded). The mode and the frequency are read again from play.toml at each round:
-// "Never" applies at once. The leftovers of the last installation go at the first round. The thread stops
-// with the player.
+// "Never" applies at once. The leftovers of the last installation go at the first round. relaunched: a
+// restart of the player, which "at every launch" does not check again. The thread stops with the player.
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                std::atomic<bool>& playing, UpdateNews& news);
+                                std::atomic<bool>& playing, UpdateNews& news, bool relaunched);
 
 // A version in trial (update_trial.h): kTrialProofSeconds of video prove this launch, kTrialPlaySeconds the
 // version, whose old files then go. Nothing to watch otherwise.
@@ -76,7 +76,7 @@ struct UpdateThreads {
   std::jthread trial;
 };
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                   std::atomic<bool>& playing, UpdateNews& news);
+                                   std::atomic<bool>& playing, UpdateNews& news, bool relaunched);
 
 // Something for the closing to do: a trial of this copy to close, or an update the user asked for (installed
 // if the player restarts, forgotten otherwise). Otherwise the closing takes no lock (main.cpp).

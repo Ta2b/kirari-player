@@ -24,6 +24,7 @@ namespace {
 
 constexpr int kSlots = 10;                              // discord-ipc-0 to discord-ipc-9
 constexpr std::chrono::milliseconds kAnswerWait{2000};  // one answer from Discord, at most
+constexpr std::chrono::milliseconds kWriteWait{2000};   // one frame written, at most (as under Linux)
 constexpr std::uint32_t kLongestAnswer = 1U << 20U;     // longer: not Discord, the channel closes
 constexpr int kMostPings = 8;                           // PINGs answered while one answer is awaited
 constexpr std::size_t kLoggedBytes = 200;               // of a refusal's body, in the log
@@ -87,23 +88,49 @@ struct DiscordIpc::Channel {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
   }
   static std::unique_ptr<Channel> join(const std::filesystem::path& path) {
-    const HANDLE pipe =
-        CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    // Overlapped: WriteFile and ReadFile get a timeout, as the socket has under Linux. A frozen Discord with
+    // a full pipe does not hold the thread, nor the player's closing that joins it.
+    const HANDLE pipe = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                                    FILE_FLAG_OVERLAPPED, nullptr);
     if (pipe == INVALID_HANDLE_VALUE) return nullptr;
     auto channel = std::make_unique<Channel>();
     channel->pipe = pipe;
     return channel;
   }
+  // One write (from) or read (into) within timeout; the bytes it moved, or 0 on failure (the operation is
+  // then cancelled).
+  DWORD transfer(const char* from, char* into, DWORD size, std::chrono::milliseconds timeout) const {
+    OVERLAPPED io{};
+    io.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (io.hEvent == nullptr) return 0;
+    const BOOL started = from != nullptr ? WriteFile(pipe, from, size, nullptr, &io)
+                                         : ReadFile(pipe, into, size, nullptr, &io);
+    DWORD moved = 0;
+    if (started != 0 || GetLastError() == ERROR_IO_PENDING) {
+      if (WaitForSingleObject(io.hEvent, static_cast<DWORD>(timeout.count())) == WAIT_OBJECT_0) {
+        if (GetOverlappedResult(pipe, &io, &moved, FALSE) == 0) moved = 0;
+      } else {
+        CancelIoEx(pipe, &io);
+        GetOverlappedResult(pipe, &io, &moved, TRUE);  // the buffer stays ours until the cancel completes
+        moved = 0;
+      }
+    }
+    CloseHandle(io.hEvent);
+    return moved;
+  }
   bool write(std::string_view bytes) const {
+    const auto deadline = std::chrono::steady_clock::now() + kWriteWait;
     while (!bytes.empty()) {
-      DWORD sent = 0;
-      if (WriteFile(pipe, bytes.data(), static_cast<DWORD>(bytes.size()), &sent, nullptr) == 0 || sent == 0)
-        return false;
+      const auto left =
+          std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+      if (left.count() <= 0) return false;
+      const DWORD sent = transfer(bytes.data(), nullptr, static_cast<DWORD>(bytes.size()), left);
+      if (sent == 0) return false;
       bytes.remove_prefix(sent);
     }
     return true;
   }
-  // ReadFile has no timeout: we wait for bytes to be there (PeekNamedPipe), then read them.
+  // We wait for bytes to be there (PeekNamedPipe), then read them.
   bool read(std::span<char> out, std::chrono::milliseconds timeout) const {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (!out.empty()) {
@@ -114,9 +141,9 @@ struct DiscordIpc::Channel {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         continue;
       }
-      DWORD got = 0;
       const DWORD wanted = std::min<DWORD>(ready, static_cast<DWORD>(out.size()));
-      if (ReadFile(pipe, out.data(), wanted, &got, nullptr) == 0 || got == 0) return false;
+      const DWORD got = transfer(nullptr, out.data(), wanted, kWriteWait);
+      if (got == 0) return false;
       out = out.subspan(got);
     }
     return true;

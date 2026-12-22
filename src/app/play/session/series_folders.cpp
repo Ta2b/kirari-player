@@ -19,7 +19,7 @@ struct Entry {
   std::string path;
 };
 
-// tracking, AniList, MyAnimeList, episodes, title, path; separated by tabs.
+// tracking, AniList, MyAnimeList, episodes, title, path, then the name's title and season; separated by tabs.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
   if (fields.size() < 6 || fields[5].empty() || (fields[0] != "0" && fields[0] != "1")) return std::nullopt;
@@ -32,6 +32,8 @@ std::optional<Entry> parse_line(std::string_view line) {
   if (mal > 0) e.series.mal_id = mal;
   e.series.title = std::string(fields[4]);
   e.path = std::string(fields[5]);
+  if (fields.size() >= 8 && tsv::number(fields[7], e.series.name_season))
+    e.series.name_title = std::string(fields[6]);
   return e;
 }
 
@@ -69,9 +71,9 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   tsv::keep_last(entries, kFolderEntries);
   std::string text;
   for (const Entry& e : entries)
-    text +=
-        std::format("{}\t{}\t{}\t{}\t{}\t{}\n", e.series.track ? 1 : 0, e.series.anilist_id,
-                    e.series.mal_id.value_or(-1), e.series.episodes, tsv::one_line(e.series.title), e.path);
+    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", e.series.track ? 1 : 0, e.series.anilist_id,
+                        e.series.mal_id.value_or(-1), e.series.episodes, tsv::one_line(e.series.title),
+                        e.path, tsv::one_line(e.series.name_title), e.series.name_season);
   return core::write_text_atomically(store, text);
 }
 

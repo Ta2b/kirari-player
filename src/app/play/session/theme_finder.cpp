@@ -249,7 +249,8 @@ bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesy
 }
 
 // A request without an answer (the network down for a moment) is asked again, spaced out like the series
-// search, as long as the video stays open; true if it added a theme.
+// search, as long as the video stays open; true if it added a theme. Each addition is announced at once: one
+// source back while the other stays down still gives its theme.
 bool ThemeFinder::retry_online(const std::stop_token& stop, EpisodeThemes& themes) {
   bool added = false;
   for (int failures = 1; outage_ && !complete(themes) && !stop.stop_requested(); ++failures) {
@@ -261,7 +262,10 @@ bool ThemeFinder::retry_online(const std::stop_token& stop, EpisodeThemes& theme
         stop.stop_requested())
       break;
     lock.unlock();
-    added = complete_online(stop, themes, std::nullopt) || added;
+    if (complete_online(stop, themes, std::nullopt)) {
+      added = true;
+      publish(themes, true, false);
+    }
   }
   return added;
 }
@@ -274,7 +278,12 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
   if (themes) publish(*themes, false);
   const bool unfinished = !cached || !cached->finished;
   bool fresh = unfinished && ask_online_first(stop, themes);
-  if (unfinished && sources_.compare && neighbour) fresh = compare_missing(stop, *neighbour, themes) || fresh;
+  // What the comparison found is announced and kept before any wait for the network below, which has no
+  // limit: offline, the ending it found would otherwise never be shown.
+  if (unfinished && sources_.compare && neighbour && compare_missing(stop, *neighbour, themes)) {
+    fresh = true;
+    publish(*themes, true, false);
+  }
   const bool online = sources_.aniskip || sources_.animethemes;
   if (online && duration_us_ > 0 && (!themes || !complete(*themes)) && !stop.stop_requested()) {
     EpisodeThemes completed = themes.value_or(EpisodeThemes{});
@@ -282,6 +291,7 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
     if (complete_online(stop, completed, std::nullopt)) {
       themes = completed;
       fresh = true;
+      publish(completed, true, false);
     }
     if (retry_online(stop, completed)) {
       themes = completed;

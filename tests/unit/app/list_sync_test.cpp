@@ -3,13 +3,17 @@
 
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "app/play/session/anilist.h"
+#include "app/play/session/list_client.h"
+#include "app/play/session/list_queue.h"
 #include "app/play/session/series_folders.h"
+#include "core/utf8_path.h"
 
 using namespace kirari::app::play;
 
@@ -17,12 +21,12 @@ TEST_CASE("Tracking: an episode watched at 85%, a list that only moves forward",
   CHECK_FALSE(episode_watched(84'000'000, 100'000'000));
   CHECK(episode_watched(85'000'000, 100'000'000));
   CHECK_FALSE(episode_watched(85'000'000, 0));
-  CHECK(list_update(5, 4, 12) == ListUpdate{.progress = 5, .completed = false});
-  CHECK(list_update(12, 11, 12) == ListUpdate{.progress = 12, .completed = true});
-  CHECK(list_update(7, 0, 0) == ListUpdate{.progress = 7, .completed = false});
-  CHECK_FALSE(list_update(3, 5, 12));  // rewatched: the list stays at 5
-  CHECK_FALSE(list_update(5, 5, 12));
-  CHECK_FALSE(list_update(15, 4, 12));  // continuous numbering from another season: nothing
+  CHECK(list_update(5, {.progress = 4}, 12) == ListUpdate{.progress = 5, .completed = false});
+  CHECK(list_update(12, {.progress = 11}, 12) == ListUpdate{.progress = 12, .completed = true});
+  CHECK(list_update(7, {}, 0) == ListUpdate{.progress = 7, .completed = false});
+  CHECK_FALSE(list_update(3, {.progress = 5}, 12));  // rewatched: the list stays at 5
+  CHECK_FALSE(list_update(5, {.progress = 5}, 12));
+  CHECK_FALSE(list_update(15, {.progress = 4}, 12));  // continuous numbering from another season: nothing
 }
 
 TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
@@ -30,11 +34,124 @@ TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
             .find("SaveMediaListEntry(mediaId:154587,progress:5,status:CURRENT)") != std::string::npos);
   CHECK(anilist_save_request(1, {.progress = 12, .completed = true}).find("status:COMPLETED") !=
         std::string::npos);
-  CHECK(anilist_progress(R"({"data":{"Media":{"mediaListEntry":{"progress":4}}}})") == 4);
-  CHECK(anilist_progress(R"({"data":{"Media":{"mediaListEntry":null}}})") == 0);
+  CHECK(anilist_entry(R"({"data":{"Media":{"mediaListEntry":{"progress":4}}}})").progress == 4);
+  CHECK(anilist_entry(R"({"data":{"Media":{"mediaListEntry":null}}})") == ListEntry{});
   CHECK(mal_status_body({.progress = 5}) == "status=watching&num_watched_episodes=5");
-  CHECK(mal_progress(R"({"id":52991,"my_list_status":{"status":"watching","num_episodes_watched":3}})") == 3);
-  CHECK(mal_progress(R"({"id":52991})") == 0);
+  CHECK(
+      mal_entry(R"({"id":52991,"my_list_status":{"status":"watching","num_episodes_watched":3}})").progress ==
+      3);
+  CHECK(mal_entry(R"({"id":52991})") == ListEntry{});
+}
+
+TEST_CASE("Tracking: a rewatch stays a rewatch (F26-03)", "[app][list_sync]") {
+  const ListEntry repeating = anilist_entry(R"({"data":{"Media":{"mediaListEntry":{"progress":3,)"
+                                            R"("status":"REPEATING","repeat":1}}}})");
+  CHECK(repeating == ListEntry{.progress = 3, .rewatching = true, .rewatches = 1});
+  const auto fourth = list_update(4, repeating, 12);
+  REQUIRE(fourth);
+  CHECK(anilist_save_request(1, *fourth).find("progress:4,status:REPEATING)") != std::string::npos);
+  // Its last episode completes it, and counts one rewatch more.
+  const auto last = list_update(12, {.progress = 11, .rewatching = true, .rewatches = 1}, 12);
+  REQUIRE(last);
+  CHECK(anilist_save_request(1, *last).find("progress:12,status:COMPLETED,repeat:2)") != std::string::npos);
+  // MyAnimeList: "completed" with is_rewatching, its counter back to zero.
+  const ListEntry mal =
+      mal_entry(R"({"id":52991,"my_list_status":{"status":"completed","is_rewatching":true,)"
+                R"("num_episodes_watched":0,"num_times_rewatched":2}})");
+  CHECK(mal == ListEntry{.progress = 0, .rewatching = true, .rewatches = 2});
+  const auto first = list_update(1, mal, 12);
+  REQUIRE(first);
+  CHECK(mal_status_body(*first) == "is_rewatching=true&num_watched_episodes=1");
+  CHECK(mal_status_body(*list_update(12, {.progress = 11, .rewatching = true, .rewatches = 2}, 12)) ==
+        "status=completed&is_rewatching=false&num_times_rewatched=3&num_watched_episodes=12");
+  // A plain entry is written as before.
+  CHECK(anilist_save_request(1, *list_update(4, {.progress = 3}, 12)).find("status:CURRENT)") !=
+        std::string::npos);
+}
+
+TEST_CASE("Tracking: another title in the same folder is not sent (F26-02)", "[app][list_sync]") {
+  const FolderSeries frieren{
+      .anilist_id = 154587, .title = "Sousou no Frieren", .name_title = "Sousou no Frieren"};
+  CHECK(tracks_file(frieren, EpisodeName{.title = "sousou no frieren", .episode = 3}));
+  CHECK_FALSE(tracks_file(frieren, EpisodeName{.title = "Dandadan", .episode = 7}));
+  CHECK_FALSE(tracks_file(frieren, EpisodeName{.title = "Sousou no Frieren", .season = 2, .episode = 1}));
+  // A line kept before the name was noted follows its folder, as it did.
+  CHECK(tracks_file(FolderSeries{.anilist_id = 154587}, EpisodeName{.title = "Dandadan", .episode = 7}));
+}
+
+TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)", "[app][list_sync]") {
+  const auto watched = [](std::string_view title, int episode) {
+    return ListWatch{.file = std::format("/v/{} - {:02}.mkv", title, episode),
+                     .name = EpisodeName{.title = std::string(title), .episode = episode},
+                     .anilist = true};
+  };
+  const FolderSeries a{.anilist_id = 1};
+  const FolderSeries b{.anilist_id = 2};
+  ListQueue queue;
+  queue.add(watched("A", 5), a);
+  // The send of 5 fails; 6 and 7 are watched meanwhile.
+  const auto failed = queue.next();
+  REQUIRE(failed);
+  queue.add(watched("A", 6), a);
+  queue.add(watched("A", 7), a);
+  queue.add(watched("A", 4), a);  // a rewatched episode does not take its place
+  REQUIRE(queue.next());
+  CHECK(queue.next()->watch.name->episode == 7);
+  // The failed send of 5, ended later, does not drop 7.
+  queue.done(*failed);
+  REQUIRE(queue.next());
+  CHECK(queue.next()->watch.name->episode == 7);
+  // A series refused for good leaves; another series is not held behind it.
+  queue.add(watched("B", 2), b);
+  queue.done(*queue.next());
+  REQUIRE(queue.next());
+  CHECK(queue.next()->series == b);
+  queue.done(*queue.next());
+  CHECK(queue.empty());
+  // No answer from MyAnimeList: A waits behind B, and AniList, which answered, is not asked again.
+  ListWatch both = watched("A", 8);
+  both.mal = true;
+  queue.add(both, a);
+  queue.add(watched("B", 3), b);
+  queue.retry_later(*queue.next(), false, true);
+  REQUIRE(queue.next());
+  CHECK(queue.next()->series == b);
+  queue.done(*queue.next());
+  REQUIRE(queue.next());
+  CHECK_FALSE(queue.next()->watch.anilist);
+  CHECK(queue.next()->watch.mal);
+  // Only a 4xx that asking again cannot change.
+  CHECK(refused_for_good(404));
+  CHECK(refused_for_good(400));
+  CHECK_FALSE(refused_for_good(401));
+  CHECK_FALSE(refused_for_good(403));
+  CHECK_FALSE(refused_for_good(408));
+  CHECK_FALSE(refused_for_good(429));
+  CHECK_FALSE(refused_for_good(500));
+}
+
+TEST_CASE("Tracking: the name's title is kept with the folder's series", "[app][list_sync]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-name";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Downloads");
+  const std::filesystem::path store = dir / "series.tsv";
+  const FolderSeries kept{.anilist_id = 154587,
+                          .title = "Sousou no Frieren",
+                          .name_title = "Sousou no Frieren",
+                          .name_season = 2};
+  REQUIRE(remember_folder_series(store, dir / "Downloads", kept));
+  CHECK(folder_series(store, dir / "Downloads") == kept);
+  // A line from before (six fields) is still read.
+  std::filesystem::remove(store);
+  {
+    std::ofstream old(store);
+    old << "1\t154587\t-1\t28\tFrieren\t" << kirari::core::to_utf8(dir / "Downloads") << "\n";
+  }
+  const auto read = folder_series(store, dir / "Downloads");
+  REQUIRE(read);
+  CHECK(read->anilist_id == 154587);
+  CHECK(read->name_title.empty());
+  std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("Tracking: the candidate series of an AniList search", "[app][list_sync]") {

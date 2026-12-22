@@ -30,20 +30,7 @@ fs::path private_scratch_name(const fs::path& dir, std::string_view prefix, std:
 namespace {
 
 // A scratch file older than this has no writer left: a hard stop left it, with a token in it.
-constexpr auto kOrphanAge = std::chrono::hours(1);
-
-// The scratch files of path's earlier writes that a hard stop left behind.
-void remove_orphans(const fs::path& path, const std::string& prefix) {
-  std::error_code error;
-  const auto now = fs::file_time_type::clock::now();
-  for (fs::directory_iterator it(path.parent_path(), error), end; !error && it != end; it.increment(error)) {
-    const std::string name = core::to_utf8(it->path().filename());
-    if (!name.starts_with(prefix) || !name.ends_with(".tmp")) continue;
-    std::error_code stale;
-    const auto written = it->last_write_time(stale);
-    if (!stale && now - written > kOrphanAge) fs::remove(it->path(), stale);
-  }
-}
+constexpr auto kOrphanAge = std::chrono::minutes(60);
 
 // A failure with its cause when the system gave one; a full disk is told as such, as core::write_atomic does,
 // not as an unwritable file.
@@ -92,31 +79,16 @@ std::expected<void, Refusal> write_private_file(const fs::path& given, std::stri
     fs::remove(scratch, ignored);
     return write_failure(path, what, cause);
   };
-#if defined(_WIN32)
-  {
-    // New, like O_EXCL: a name taken by chance is not truncated.
-    std::ofstream out(scratch, std::ios::binary | std::ios::noreplace);
-    if (!out)
-      return refuse(RefusalCode::FileUnwritable,
-                    std::format("{}: cannot create", core::to_utf8(path.filename())));
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    out.close();
-    if (!out) return failed("cannot write");
-  }
-#else
-  // Created at once as 0600, and new, then written through the same descriptor: no moment where another
-  // account could open it.
-  const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
-  if (fd < 0) return write_failure(path, "cannot create", last_error());
-  if (auto written = write_all(fd, text); !written) return failed("cannot write", written.error());
-#endif
+  // The scratch file created new and private, written, by the one writer below.
+  if (auto written = write_private_scratch(scratch, text); !written) return std::unexpected(written.error());
   // Retried as write_atomic does: under Windows, Defender scanning the new file refuses the flush for a
   // moment.
   if (const std::error_code synced = core::sync_file_retrying(scratch)) return failed("cannot write", synced);
   if (const std::error_code renamed = core::rename_retrying(scratch, path))
     return failed("cannot rename", renamed);
   core::sync_directory(path.parent_path());
-  remove_orphans(path, prefix);
+  // The scratch files of earlier writes that a hard stop left behind.
+  forget_stale_scratch(path.parent_path(), prefix, ".tmp", kOrphanAge);
   return {};
 }
 

@@ -1,8 +1,11 @@
 // List tracking during playback (AniList and MyAnimeList, off by default): the folder's series is confirmed
 // once (the card at the top left, series_card.h, shows the question), then each episode watched at 85 % moves
 // forward the list of the connected accounts (list_accounts.h), in the background. The list only moves
-// forward (list_sync.h). A failed send (no network) is retried like the series search (series_retry_delay); a
-// refused token is not retried, the account needs reconnecting in the menu.
+// forward (list_sync.h). The folder's series follows the title read in the file name when it was confirmed:
+// another anime in the same folder is not sent to it, the question comes back. The episodes waiting are
+// queued per series (list_queue.h); a failed send (no network) is retried like the series search
+// (series_retry_delay); a refused token is not retried, the account needs reconnecting in the menu; an entry
+// the service refuses for good (list_client.h) is dropped with a message.
 #pragma once
 
 #include <chrono>
@@ -18,19 +21,10 @@
 #include "app/play/session/anilist.h"
 #include "app/play/session/episode_name.h"
 #include "app/play/session/list_accounts.h"
+#include "app/play/session/list_queue.h"
 #include "app/play/session/series_folders.h"
 
 namespace kirari::app::play {
-
-// What the player sees at this round.
-struct ListWatch {
-  std::filesystem::path file;
-  std::optional<EpisodeName> name;  // nothing: not an episode (no tracking)
-  std::int64_t position_us = 0;
-  std::int64_t duration_us = 0;
-  bool anilist = false;  // the settings
-  bool mal = false;
-};
 
 // A folder's series to confirm: AniList's candidates, the closest first.
 struct SeriesQuestion {
@@ -45,6 +39,7 @@ struct ListSent {
   int progress = 0;
   bool completed = false;
   bool signed_out = false;
+  bool refused = false;  // the service refuses this entry for good: not sent again
 };
 
 class ListTracker {
@@ -58,7 +53,7 @@ class ListTracker {
   void follow(const ListWatch& watch);
   // The card's question, as long as the folder has no answer.
   std::optional<SeriesQuestion> question() const;
-  // The card's answer: the chosen series, or nothing for "not this folder" (kept too).
+  // The card's answer: the chosen series, or nothing for "not this folder" (kept too, by the thread).
   void answer(const std::filesystem::path& folder, const std::optional<AniListSeries>& chosen);
   // The series kept for the current folder, for the menu; "Change" forgets it and the card comes back.
   std::optional<FolderSeries> folder_series() const;
@@ -72,9 +67,9 @@ class ListTracker {
   void run(const std::stop_token& stop);
   void settle_folder(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
   void send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
-  // Under the lock: the episode being left keeps its due send (follow), and the outcome of a send.
-  void keep_unsent();
-  void sent(const ListWatch& watch, const std::optional<FolderSeries>& series, bool retry);
+  void keep_answer(std::unique_lock<std::mutex>& lock);
+  // Under the lock: the folder's series follows this file (tracks_file), a regular episode of it.
+  bool follows(const ListWatch& watch) const;
 
   std::filesystem::path accounts_file_;
   std::filesystem::path folders_file_;
@@ -88,14 +83,15 @@ class ListTracker {
   bool reask_ = false;  // "Change": the kept answer is ignored, the question comes back
   std::optional<FolderSeries> folder_;
   std::optional<SeriesQuestion> question_;
-  std::filesystem::path sent_file_;  // the episode already sent
-  // An episode whose send failed while another one was opened: retried before it, with its series.
-  struct Unsent {
-    ListWatch watch;
+  std::optional<EpisodeName> question_name_;  // the name the question was asked for
+  // The card's answer, written to series.tsv by the thread, not by the window's.
+  struct Answer {
+    std::filesystem::path folder;
     FolderSeries series;
   };
-  std::optional<Unsent> unsent_;
-  bool send_due_ = false;
+  std::optional<Answer> answered_;
+  std::filesystem::path queued_file_;  // the episode already queued
+  ListQueue queue_;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;

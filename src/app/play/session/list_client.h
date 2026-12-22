@@ -22,6 +22,12 @@ namespace kirari::app::play {
 // The token refused by the service (expired, revoked): the account needs reconnecting, it is not an outage.
 bool signed_out(const Refusal& refusal);
 
+// An answer the service will give again however often it is asked (a 4xx other than 401, 403, 408 and
+// 429: an entry or a series it refuses; a 403 can also be a service that blocks everyone for a while): the
+// send is dropped, not retried every few minutes. Exposed for the tests.
+bool refused_for_good(int status);
+bool refused_for_good(const Refusal& refusal);
+
 // What a token is used for: a question to the list, or the renewal of the MyAnimeList token.
 enum class TokenUse : std::uint8_t { Api, Renewal };
 // Whether an answer refuses the token (exposed for the tests): 401 or "invalid token" for a question; for a

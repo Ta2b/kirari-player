@@ -29,6 +29,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include "app/play/system/update_choice.h"
 #include "app/play/system/updater.h"
@@ -44,6 +45,13 @@ struct InstallPlace {
   InstallKind kind = InstallKind::Elsewhere;
   std::filesystem::path target;  // the .AppImage file, or the player's folder
 };
+
+// Shared by the update's files (update_swap.cpp): a copy that is a folder (archive, zip, setup), a path
+// removed without a word, and an input/output refusal that names the path.
+bool folder_kind(InstallKind kind);
+void remove_quietly(const std::filesystem::path& path);
+std::unexpected<Refusal> io_refusal(std::string_view what, const std::filesystem::path& path,
+                                    const std::error_code& error);
 
 // Written by the packaging at the root of the archives: the manifest section that updates them.
 inline constexpr std::string_view kPackageMarker = "kirari-package.txt";
@@ -195,8 +203,6 @@ std::expected<void, Refusal> prepare_downloaded(const std::filesystem::path& sta
 // update.toml forgets it, the copy keeps the trial (update_trial.h). A swap or a trial that fails puts the
 // old files back. Nothing goes over a version of this copy still in trial or a swap still kept. True when an
 // update was installed. held: the install lock, taken by the caller; without it, it is taken here.
-std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
-                                              const InstallPlace& place, const onnx::KeyLock& held);
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
                                               const InstallPlace& place, const onnx::KeyLock& held,
                                               const SelfTest& self_test, const Unpack& unpack);
