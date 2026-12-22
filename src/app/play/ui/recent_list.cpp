@@ -96,7 +96,7 @@ bool reads_as(std::string_view title, std::string_view folder, const EpisodePlac
 }  // namespace
 
 std::string recent_title(const std::filesystem::path& file) {
-  const std::string stem = core::to_utf8(file.stem());
+  std::string stem = core::to_utf8(file.stem());
   const std::string folder = core::to_utf8(file.parent_path().filename());
   std::string title = without_tags(stem);
   const std::optional<EpisodePlace> place = episode_place(stem, folder);
@@ -109,7 +109,8 @@ std::string recent_title(const std::filesystem::path& file) {
   for (const std::string& series : {title, name ? name->title : std::string()}) {
     if (series.empty()) continue;
     for (const std::string& season : {std::string(), std::format(" S{}", place->season)})
-      if (std::string written = series + season + " - " + number; reads_as(written, folder, *place))
+      if (std::string written = std::format("{}{} - {}", series, season, number);
+          reads_as(written, folder, *place))
         return written;
   }
   return stem;

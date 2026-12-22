@@ -97,7 +97,8 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   // periods); Steady pacing first rounds it to a whole number of periods.
   const std::int64_t spacing = vsync > 0 ? std::min(min_gap, vsync) - vsync / 8 : min_gap;
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
-  alone_ = shown_alone(d, after_last, inputs);
+  const std::int64_t alone = shown_alone(d, after_last, inputs);
+  alone_ = alone;
   // Without vsync (VRR), the instant as is: it is never before after_last.
   const auto on_vsync = [&](std::int64_t x) {
     return up_to_vsync(std::max(x, after_last), vsync, inputs.vsync_origin_us);
@@ -145,9 +146,9 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   }
   if (emitted == 0) {
     // The GPU cannot fit a frame in this pair: the source alone, as without interpolation.
-    out.add({.t = {1, 1}, .pts_us = alone_});
-    last_emitted_ = alone_;
-    base = std::max(base, *alone_ + min_gap);
+    out.add({.t = {1, 1}, .pts_us = alone});
+    last_emitted_ = alone;
+    base = std::max(base, alone + min_gap);
   }
   // Starved by the step: the source alone, while an instant fit at a minimum spacing before it.
   starved_ = interpolated == 0 && inputs.step_us > 0 && unheld <= d - min_gap;

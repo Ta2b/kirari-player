@@ -251,7 +251,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   folder_ = kept;
   question_.reset();
   question_name_.reset();
-  if (!candidates) return;
+  if (!candidates || !watch.name) return;
   if (candidates->empty()) {
     log_channel("app")->warn("lists: \"{}\": {}", watch.name->title,
                              list_outcome_name(ListOutcome::UnknownSeries));
