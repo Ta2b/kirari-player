@@ -390,7 +390,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   };
   using Loaded = decltype(prepare_span());
   std::optional<Loaded> loaded;
-  InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
+  InnerFallbacks inner(p.stages, p.options.file, c.stage_notes, c.fallback_fresh);
   while ((c.span_variant = variants.next())) {
     const std::string_view name = variant_text(c.span_variant->kind);
     const std::string key = inner_key(std::format("span-variant {}", name), library_name(p), c.model->path,
@@ -740,7 +740,7 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }
-  InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
+  InnerFallbacks inner(p.stages, p.options.file, c.stage_notes, c.fallback_fresh);
   const std::string library = library_name(p);
   auto temporal = load_temporal_fix(p, init, c, settings, inner, library);
   if (!temporal) return std::unexpected(std::move(temporal.error()));
