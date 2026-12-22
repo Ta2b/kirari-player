@@ -533,11 +533,13 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.rife_factor = running.rife_factor;
     s.rife_factor_den = running.rife_factor_den;
   }
-  // A preset chosen, or Custom reached, by a gesture whose chain waits for "Apply" (another model, a working
-  // height, a preset that reloads SPAN): the whole gesture waits with it, preset included, so that "Discard
-  // changes" or closing the panel leaves the preset and the chain as they were.
-  if (wanted.preset != running.preset &&
-      change_between(s, with_chain(s, wanted), rife_loaded, opened).cost > ChangeCost::Live) {
+  // A preset chosen, a stage of the Auto ticked or unticked, or Custom reached, by a gesture whose chain
+  // waits for "Apply" (another model, a working height, a preset that reloads SPAN): the whole gesture waits
+  // with it, preset and stages included, so that "Discard changes" or closing the panel leaves them and the
+  // chain as they were.
+  const bool rebuilds = wanted.preset != running.preset || wanted.auto_sharper != running.auto_sharper ||
+                        wanted.auto_smoother != running.auto_smoother;
+  if (rebuilds && change_between(s, with_chain(s, wanted), rife_loaded, opened).cost > ChangeCost::Live) {
     ChainSettings held = static_cast<const ChainSettings&>(running);
     held.true_hdr_peak = s.true_hdr_peak;
     held.hdr_mode = s.hdr_mode;

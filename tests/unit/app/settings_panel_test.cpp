@@ -18,6 +18,7 @@ namespace {
 using test::PanelRig;
 
 constexpr const char* kApply = "Apply (reloads the video)";
+constexpr const char* kDiscard = "Discard changes";
 
 // A 1080p episode on a 144 Hz display of 1440 lines, every model installed, on a card of the Quality level.
 SettingsChoices episode() {
@@ -77,6 +78,34 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
     CHECK(menu.running.rife_factor >= 2);
     CHECK(menu.running.rife_model.empty());
     CHECK_FALSE(menu.text().contains("To apply:"));
+  }
+}
+
+TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain it rebuilds",
+          "[app][settings][panel]") {
+  const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
+  REQUIRE(settings.preset == Preset::Auto);
+  REQUIRE(settings.upscale);
+  PanelRig menu(settings, playing(episode(), settings));
+  menu.press("Auto: sharper picture");
+  REQUIRE(menu.text().contains("To apply:"));
+  CHECK(menu.running == settings);  // nothing of it before "Apply": the next video keeps SPAN
+  SECTION("Discard changes") {
+    menu.press(kDiscard);
+    CHECK_FALSE(menu.text().contains("To apply:"));
+    CHECK(menu.running == settings);
+  }
+  SECTION("closing the menu") {
+    menu.open();
+    CHECK_FALSE(menu.text().contains("To apply:"));
+    CHECK(menu.running == settings);
+  }
+  SECTION("Apply") {
+    menu.press(kApply);
+    REQUIRE(menu.reopen);
+    CHECK_FALSE(menu.reopen->auto_sharper);
+    CHECK_FALSE(menu.reopen->upscale);
+    CHECK(menu.reopen->preset == Preset::Auto);
   }
 }
 

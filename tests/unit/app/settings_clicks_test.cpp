@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -121,6 +122,10 @@ std::optional<std::string> broken(const State& at) {
   if (change_between(live, live, loaded, &at.opened).cost > ChangeCost::Live)
     return "the settings applied are not what the open chain plays";
   if (live_part(live, at.draft, loaded, &at.opened) != live) return "applying twice changes the settings";
+  // Outside Custom, the next video builds its chain again from the preset and the Auto stages: play.toml
+  // keeps those of the chain that plays.
+  if (live.preset != Preset::Custom && with_preset_chain(live, episode()) != live)
+    return "the next episode plays another chain than this one";
   return std::nullopt;
 }
 
@@ -196,6 +201,39 @@ TEST_CASE("Interpolation: whatever the clicks, a choice is applied or announced"
   REQUIRE(start.rife_factor >= 2);
   REQUIRE(start.preset == Preset::Auto);
   check_all(visit_all(start, clicks), 1000);
+}
+
+TEST_CASE("Presets and Auto stages: whatever the clicks, they follow the chain that plays",
+          "[app][settings]") {
+  const auto rebuilt = [](std::string_view name, std::function<void(PlaySettings&)> edit) {
+    return Click{.name = name, .edit = [edit = std::move(edit)](PlaySettings& d) {
+                   edit(d);
+                   d = with_preset_chain(std::move(d), episode());
+                 }};
+  };
+  const auto preset = [&](std::string_view name, Preset chosen) {
+    return rebuilt(name, [chosen](PlaySettings& d) { d.preset = chosen; });
+  };
+  // The two boxes are only drawn under Auto.
+  const auto stage = [&](std::string_view name, bool ChainSettings::* box) {
+    return rebuilt(name, [box](PlaySettings& d) {
+      if (d.preset == Preset::Auto) d.*box = !(d.*box);
+    });
+  };
+  const std::vector<Click> interpolation = levels();
+  const std::vector<Click> clicks{
+      preset("Auto", Preset::Auto),
+      preset("Economy", Preset::Economy),
+      preset("Fast", Preset::Fast),
+      stage("Auto: sharper picture", &ChainSettings::auto_sharper),
+      stage("Auto: smoother motion", &ChainSettings::auto_smoother),
+      {.name = "Upscaling", .edit = [](PlaySettings& d) { d.upscale = !d.upscale; }},
+      interpolation[0],
+      interpolation[4],
+  };
+  const PlaySettings start = with_preset_chain(PlaySettings{}, episode());
+  REQUIRE(start.preset == Preset::Auto);
+  check_all(visit_all(start, clicks), 100);
 }
 
 TEST_CASE("Interpolation: a level chosen while it is off waits for its engine, or plays the loaded one",
