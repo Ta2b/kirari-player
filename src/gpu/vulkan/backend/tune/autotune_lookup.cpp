@@ -225,6 +225,7 @@ Target lowering_trial_target(Target target, const TunerOptions& options) {
 void Autotuner::note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
                               const std::expected<bool, Refusal>& same) {
   ++rejected_;
+  if (!same && same.error().code == RefusalCode::GpuMemoryExhausted) short_of_memory_ = true;
   decisions_.push_back(std::format(
       "node {} ({}): {} {} refused, {}", node, graph.nodes[node].name, choice.variant, tuning_text(choice),
       same ? std::string("mismatching output from the direct kernel") : same.error().detail));

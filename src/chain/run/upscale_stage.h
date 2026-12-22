@@ -94,6 +94,8 @@ class UpscaleStage final : public RingStage {
   std::int64_t planned_gap_us(std::uint32_t output) const override { return plan_.at(output).gap_us; }
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
+  // The instant is past, and leaving it costs the screen nothing (Fate::Late).
+  bool left_late(const DecodedFrame& frame, std::uint32_t output) const;
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<void, Refusal> late(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output, std::uint32_t slot,

@@ -19,7 +19,9 @@ namespace kirari::app::play {
 
 OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchResult>& measured, bool on_cuda,
                                PlayOptions& file_options, PlaySettings& chosen) {
-  OpeningMachine out{.tier = effective_tier(here, measured, on_cuda), .matrices = matrix_units(here)};
+  OpeningMachine out{.tier = effective_tier(here, measured, on_cuda),
+                     .matrices = matrix_units(here),
+                     .fast_precision = chosen.fast_precision};
   if (file_options.bench_level) {
     if (*file_options.bench_level >= 0) out.tier = static_cast<Tier>(*file_options.bench_level);
     file_options.bench_level = static_cast<int>(out.tier);
@@ -48,11 +50,13 @@ Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::opt
                         const OpeningMachine& opening, const std::filesystem::path& data_dir,
                         const CalibrationHost& now) {
   const bool explored = !opening.bench && measured && measured_here(*measured, here, now.on_cuda);
+  CalibrationHost host = now;
+  host.fast_precision = opening.fast_precision;
   Machine machine =
       opening.bench
           ? machine_of(window, opening.tier, nullptr, std::nullopt, opening.matrices, now.on_cuda)
           : machine_of(window, effective_tier(here, measured, now.on_cuda), explored ? &*measured : nullptr,
-                       calibrated_chain(data_dir, now), opening.matrices, now.on_cuda);
+                       calibrated_chain(data_dir, host), opening.matrices, now.on_cuda);
   machine.cuda_ranked = estimate_tier(here).cuda_ranked;  // the Vulkan penalty counted once (F09-01)
   return machine;
 }

@@ -8,11 +8,21 @@
 
 namespace kirari::app::play {
 
+// A source is only left if its pair already put an interpolated frame on screen, and if that saves its SPAN.
+// The one the stage kept (passed) is the newest image there is: a chain slower than the video keeps it just
+// after its pts, and leaving it would freeze the screen, its SPAN done for nothing.
+bool UpscaleStage::left_late(const DecodedFrame& frame, std::uint32_t output) const {
+  if (!late_fate_now_) return false;
+  const bool source = plan_.at(output).t >= 1.0F;
+  if (source && (middles_done_ == 0 || engines_.warps_spanned())) return false;
+  return grid_.late(frame, output);
+}
+
 RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t output) {
   if (held_same_) return Fate::Same;
   // DistilDRBA also leaves an instant already past, before judging its held side; a dropped pass is not
   // amortized over any other instant.
-  if (late_fate_now_ && grid_.late(frame, output)) return Fate::Late;
+  if (left_late(frame, output)) return Fate::Late;
   if (setup_.skip_held && engines_.drba() && !copy_pair_) return drba_fate(output);
   if (!copy_pair_) return Fate::Write;
   // Without an instant from 1/2 on, the last one, the nearest to it, writes b: a next pair that holds b would
@@ -38,10 +48,9 @@ void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
   frames_.close_pair();
 }
 
-// Fast mode at constant step, "one frame at a time" producer (UpscaleSetup::late_fate): the pts of each
-// instant is compared with the predicted clock just before its computation, and not only at the arrival of
-// the pair. A past instant is neither computed nor written; the late source keeps its SPAN when the next pair
-// reads it (warp after SPAN), without being written: no source is computed to be dropped.
+// Fast mode, "one frame at a time" producer (UpscaleSetup::late_fate): the pts of each instant is compared
+// with the predicted clock just before its computation, and not only at the arrival of the pair. A past
+// instant is neither computed nor written (left_late).
 std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::uint32_t output) {
   ++late_dropped_;
   if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1, plan_.at(output).t >= 1.0F);

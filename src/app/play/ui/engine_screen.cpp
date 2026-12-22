@@ -281,6 +281,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   CalibrationHost host = calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
                                           settings_after(shown, engines), s.paths);
   host.kernel_check = base.kernel_check;
+  host.fast_precision = base.fast_precision;
   auto read = load_calibration_at(data_dir, host.display_height, host.display_hz);
   const auto measured = read ? std::optional(std::move(*read)) : std::nullopt;
   shown.profile_followed = profile_followed(measured, host, base);

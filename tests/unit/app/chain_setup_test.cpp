@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/live/chain.h"
 #include "app/play/player/problem_report.h"
@@ -204,6 +205,24 @@ TEST_CASE("A08-03: what fits in the open chain stays direct", "[app][chain]") {
   bare.span = false;
   bare.shape = chain_shape(manual(4), bare);
   CHECK(change_between(manual(4), manual(2), true, &bare).cost == ChangeCost::Live);
+}
+
+TEST_CASE("a chain opened without an interpolation engine takes the live settings", "[app][chain]") {
+  // Interpolation asked for, no engine loaded: a source at 59.94 fps, or an engine that did not open.
+  PlaySettings fast = manual(2);
+  fast.rife_auto = true;
+  const PlaySettings asked = GENERATE_COPY(fast, manual(3), manual(8));
+  INFO("factor " << asked.rife_factor << (asked.rife_auto ? ", Auto" : ""));
+  OpenedChain opened{
+      .display_hz = 144.0, .source_fps = 59.94, .output_height = 960, .span = true, .rife_loaded = false};
+  opened.shape = {.ring = 4, .warp_after_span = false};
+  CHECK(fits(opened, asked));
+  CHECK(change_between(asked, asked, false, &opened).cost == ChangeCost::None);
+  PlaySettings louder = asked;
+  louder.volume = 0.5F;
+  CHECK(change_between(asked, louder, false, &opened).cost == ChangeCost::Live);
+  // Asking for interpolation when it was off still loads an engine.
+  CHECK(change_between(manual(0), asked, false, &opened).cost == ChangeCost::Reopen);
 }
 
 TEST_CASE("B22-03: in Auto, the warp order follows neither the load nor the ceiling", "[app][chain]") {

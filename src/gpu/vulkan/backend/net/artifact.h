@@ -79,6 +79,9 @@ struct ArtifactData {
   std::vector<Dispatch> dispatches;   // the program without its blobs
   std::vector<ShaderHash> shaders;
   PrecisionNotice notice;  // the kept reduced precision, shown on screen at each launch
+  // Not serialized: kernels decided without their check, for lack of GPU memory. The shortage passes (a game
+  // open for a while), so they serve this playback and are not written.
+  bool short_of_memory = false;
 };
 
 std::uint64_t fnv1a(std::span<const std::byte> bytes, std::uint64_t hash = 0xCBF29CE484222325ULL);

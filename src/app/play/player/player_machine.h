@@ -34,6 +34,7 @@ struct OpeningMachine {
   const BenchResult* explored = nullptr;  // in measured
   bool bench = false;
   bool matrices = true;
+  bool fast_precision = true;  // the engines' precision, fixed until the next launch
 };
 OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchResult>& measured, bool on_cuda,
                                PlayOptions& file_options, PlaySettings& chosen);

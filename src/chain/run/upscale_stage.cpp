@@ -251,8 +251,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   KIRARI_TRACE("upscale.produce");
   span_.submitting();
   const OutputPlan::Instant& instant = plan_.at(output);
-  if (late_fate_now_ && grid_.late(frame, output))
-    ++late_computed_;  // between fate and here: must not happen
+  if (left_late(frame, output)) ++late_computed_;  // between fate and here: must not happen
   grid_.served(output);
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant

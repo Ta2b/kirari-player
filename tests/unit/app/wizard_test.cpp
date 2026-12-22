@@ -238,6 +238,12 @@ TEST_CASE("back to the calibrated profile: Auto with the choices it was measured
   calibration.steady = true;
   mine.temporal_fix = TemporalFix::Off;
   CHECK(calibrated_profile(mine, calibration).temporal_fix == TemporalFix::Normal);
+  // The precision of the Vulkan engines only counts for a profile measured under Vulkan.
+  mine.fast_precision = false;
+  calibration.engine = "cuda";
+  CHECK_FALSE(calibrated_profile(mine, calibration).fast_precision);
+  calibration.engine = "vulkan";
+  CHECK(calibrated_profile(mine, calibration).fast_precision);
 }
 
 TEST_CASE("Stop: the screen waits for the run's end without joining it, then keeps a finished profile only",
@@ -533,6 +539,10 @@ TEST_CASE("the calibrated profile is kept only when measured with the stability 
   const CalibrationHost vulkan{.gpu = "RTX 4070 Ti", .display_height = 1440};
   CHECK(profile_kept(measured, vulkan, wanted));
   wanted.kernel_check = false;
+  CHECK_FALSE(profile_kept(measured, vulkan, wanted));
+  // And the precision.
+  wanted.kernel_check = true;
+  wanted.fast_precision = false;
   CHECK_FALSE(profile_kept(measured, vulkan, wanted));
 }
 

@@ -176,6 +176,53 @@ TEST_CASE("End to end: --start places the first video only", "[.e2e][app]") {
   CHECK(first_pts_us(stats) < 1'000'000);
 }
 
+// The grade before the warp follows what the screen last published: an episode opened after another one must
+// not take the previous one's. The screen grades the first sources itself, as in the first video of a
+// session.
+TEST_CASE("End to end: an HDR file opened after a graded SDR one is never graded", "[.e2e][app]") {
+  kirari::media::test::ClipSpec sdr{.name = "e2e-grade-sdr.mkv",
+                                    .width = 320,
+                                    .height = 180,
+                                    .frames = 96,
+                                    .frame_rate = {24, 1},
+                                    .color = {.primaries = AVCOL_PRI_BT709,
+                                              .transfer = AVCOL_TRC_BT709,
+                                              .matrix = AVCOL_SPC_BT709,
+                                              .range = AVCOL_RANGE_MPEG},
+                                    .shot_frames = 96,
+                                    .shot_lumas = {120}};
+  kirari::media::test::ClipSpec hdr = sdr;
+  hdr.name = "e2e-grade-hdr.mkv";
+  hdr.pixel_format = AV_PIX_FMT_YUV420P10LE;
+  hdr.color = {.primaries = AVCOL_PRI_BT2020,
+               .transfer = AVCOL_TRC_SMPTE2084,
+               .matrix = AVCOL_SPC_BT2020_NCL,
+               .range = AVCOL_RANGE_MPEG,
+               .siting = AVCHROMA_LOC_TOPLEFT,
+               .hdr10 = true};
+  hdr.shot_frames = 0;
+  hdr.shot_lumas.clear();
+  const auto first = kirari::media::test::write_clip(sdr);
+  const auto second = kirari::media::test::write_clip(hdr);
+  REQUIRE(first);
+  REQUIRE(second);
+  const fs::path dir = fresh_dir("kirari-e2e-grade");
+  fs::copy_file(*first, dir / "Show - 01.mkv");
+  fs::copy_file(*second, dir / "Show - 02.mkv");
+  const Run run = play(dir / "Show - 01.mkv", dir, {"--rife=2", "--keys=1.5:n"});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  REQUIRE(run.output.contains("next episode: Show - 02.mkv"));
+  // One line per chain, when it closes; none without a model of interpolation on this machine.
+  constexpr std::string_view kLine = "grade before the warp: ";
+  const std::size_t sdr_chain = run.output.find(kLine);
+  if (sdr_chain == std::string::npos) SKIP("no interpolation model on this machine");
+  CHECK_FALSE(run.output.substr(sdr_chain).starts_with("grade before the warp: 0 source"));
+  const std::size_t hdr_chain = run.output.find(kLine, sdr_chain + 1);
+  REQUIRE(hdr_chain != std::string::npos);
+  CHECK(run.output.substr(hdr_chain).starts_with("grade before the warp: 0 source"));
+}
+
 // A capture whose size changes on the way: the chain reopens once, at the new size, and nothing of the second
 // part is lost.
 TEST_CASE("End to end: a source that changes size plays to its end", "[.e2e][app]") {

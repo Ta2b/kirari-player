@@ -21,6 +21,7 @@
 
 #include "app/play/settings/settings.h"
 #include "chain/run/motion_tally.h"
+#include "core/auto_limits.h"
 
 namespace kirari::app::play {
 
@@ -46,6 +47,15 @@ inline InterpolationChoice interpolation_choice(const PlaySettings& s) {
           .strong_middle = poses_kept(s) && s.strong_middle};
 }
 
+// The refresh rate Fast mode takes for a screen that gives none.
+inline constexpr double kUnknownDisplayHz = 60.0;
+
+// Can the screen, or the chosen ceiling (cap, in fps; 0: none), show one interpolated frame per pair? Under
+// twice the source it cannot, and an interpolation that does not come out says nothing about the card.
+inline bool room_for_motion(double display_hz, int cap, double source_fps) {
+  return core::auto_limit_hz(display_hz > 0.0 ? display_hz : kUnknownDisplayHz, cap) >= 2.0 * source_fps;
+}
+
 struct Chain;
 
 // run_chain's guard (motion_cut.cpp): MotionWatch on the chain's counters, the cut-off and its return.
@@ -54,10 +64,9 @@ class MotionGuard {
   // True as long as interpolation is turned off; another interpolation choice in the settings brings it back
   // (the chain's multiplier then returns to the settings'). Called by apply_auto.
   bool held(Chain& chain);
-  // A round of the loop that reads the screen again. `room_hz`: the frame rate the screen (or the chosen
-  // ceiling) allows; under twice the source, no interpolated frame can hold at each pair and nothing is
-  // counted. True when interpolation has just been turned off: up to run_chain to call apply_auto again.
-  bool watch(Chain& chain, double room_hz, double source_fps, std::int64_t now_us);
+  // A round of the loop that reads the screen again; nothing is counted without `room` (room_for_motion).
+  // True when interpolation has just been turned off: up to run_chain to call apply_auto again.
+  bool watch(Chain& chain, bool room, std::int64_t now_us);
 
  private:
   // GMFSS that does not hold the frame rate (gmfss_watch_): one message per video, the choice kept.

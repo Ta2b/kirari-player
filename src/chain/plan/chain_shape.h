@@ -82,8 +82,9 @@ OpenedChain::Loaded loaded_by(const ChainSettings& settings);
 
 // The shape these settings ask for, for the display and the source of at.
 ChainShape chain_shape(const ChainSettings& settings, const OpenedChain& at);
-// Do these settings run in the open chain? Without interpolation, always. A deeper ring than asked fits; the
-// warp order must be the same, in both directions (before SPAN is the quality choice under ×3, keeping it
+// Do these settings run in the open chain? Without interpolation asked for or loaded, always: the ring stays
+// at 4 and nothing is warped (change_between announces the engine to load). A deeper ring than asked fits;
+// the warp order must be the same, in both directions (before SPAN is the quality choice under ×3, keeping it
 // after would be a quality drop without measurement).
 bool fits(const OpenedChain& opened, const ChainSettings& wanted);
 

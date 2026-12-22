@@ -253,7 +253,8 @@ bool profile_kept(const std::optional<MachineCalibration>& measured, const Calib
                   const PlaySettings& wanted) {
   return profile_followed(measured, host, wanted) &&
          !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
-         !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda);
+         !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda) &&
+         !precision_differs(*measured, wanted.fast_precision, host.on_cuda);
 }
 
 PlaySettings settings_by_hand(PlaySettings settings, const Machine& machine) {
