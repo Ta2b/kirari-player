@@ -56,6 +56,7 @@ struct SubtitleSeek {
 };
 struct SetAudioDelay {
   std::int64_t delay_us = 0;
+  bool opening = false;  // the chosen device's saved delay, sent with the first frame; false: set by the user
 };
 struct SetVolume {
   float gain = 1.0F;  // 0 to 2

@@ -15,8 +15,8 @@ IRIS's 0.1, and looked blinding.
 - **A flash**: two opposite transitions of the image's mean luminance. A transition counts if the mean moves in one
   direction by at least 14 cd/m² (IRIS: 20) (differences accumulated over one second at most) and the darker of the two
   frames is below 160 cd/m²; a difference only counts if a quarter of the screen carries it, cells that moved in its
-  direction by at least half of it, so that a moving background does not count (`media/flash_guard.h`, the IRIS
-  transition).
+  direction by at least half of it, or by 7 cd/m² (half the threshold) when that is less: a moving background does not
+  count, and a very bright core does not hide a full-screen flash (`media/flash_guard.h`, the IRIS transition).
 - **Red flash**: the same on the mean of saturated red (R/(R+G+B) ≥ 0.8, (R−G−B)×320), threshold 14 (IRIS: 20).
 - **Frequency**: more than three flashes in one second; or, over five seconds, four transitions per second held for
   four seconds (extended sequence, BT.1702 and IRIS).

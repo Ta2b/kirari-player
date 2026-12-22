@@ -18,8 +18,8 @@
 
 namespace kirari::gpu::vk {
 
-bool drba_tail_float16(bool matrix_units, bool measured_card, const BackendOptions& options) {
-  return matrix_units && measured_card && !options.strict_precision && !options.drba_tail_strict;
+bool drba_tail_float16(bool matrix_units, const BackendOptions& options) {
+  return matrix_units && !options.strict_precision && !options.drba_tail_strict;
 }
 
 std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec& model,
@@ -76,9 +76,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench]) for 0.02 dB less against the float
     // interpreter (62.22 → 62.20 dB at tau 0.5); its loss and gain are announced with the engine's
     // (merge_notices). Unchecked, the setting asks for precision: block 2 stays under the strict gate.
-    // Without matrices, nothing to gain (3.26 ms with the strict gate, 3.24 with the tail allowed). On a card
-    // whose choices are not timed (no table of its own), the gain is unknown: float sums.
-    const bool tail16 = drba_tail_float16(profile_.target.matrix_units, measured_card_, options_);
+    // Without matrices, nothing to gain (3.26 ms with the strict gate, 3.24 with the tail allowed).
+    const bool tail16 = drba_tail_float16(profile_.target.matrix_units, options_);
     request->strict = !(tail16 && i == kernels::kDrbaFusedBlocks && !fixed);
     // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp,
     // XHWC): without the 109-channel copy that the lowering added (net/build.cpp).

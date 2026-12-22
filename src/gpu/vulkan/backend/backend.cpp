@@ -415,12 +415,12 @@ void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver, profile_.stable_key,
                           net::candidate_set(profile_.target), net::kLoweringVersion);
-  measured_card_ = remeasure_ || tables.own != nullptr;
   for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
   log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune: each layer is measured, tables set aside"
                                         : net::describe(tables, profile_.family));
   if (!options_.tuner.verify)
-    log(BackendLogLevel::Info, "kernels not checked (box unticked): sums in float only, without a gate");
+    log(BackendLogLevel::Info,
+        "kernels not checked (box unticked): no gate, float sums only for interpolation and TemporalFix");
 }
 
 // --- Capabilities ---

@@ -212,7 +212,8 @@ std::string library_name(const Player& p) {
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,
                                                                   StageMemory* memory) {
   const auto log = log_channel("app");
-  p.ui.preparing(settings);  // the menu opened during the preparation shows this chain (loading_settings.h)
+  // The menu opened during the preparation shows this chain (loading_settings.h).
+  p.ui.preparing(p.loading.begin(settings));
   // Without session memory (export, benchmark), a memory of this call: the levels fall back, nothing else.
   StageMemory local;
   StageMemory& refused = memory != nullptr ? *memory : local;

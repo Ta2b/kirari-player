@@ -59,10 +59,9 @@ struct BackendOptions {
   bool drba_tail_strict = false;
 };
 
-// DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices whose
-// choices are timed (measured_card: its own preset table, or --vk-autotune), and only when the Precision list
-// is not on "Quality · FP32" (not strict_precision); never under drba_tail_strict.
-bool drba_tail_float16(bool matrix_units, bool measured_card, const BackendOptions& options);
+// DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices, and only
+// when the Precision list is not on "Quality · FP32" (not strict_precision); never under drba_tail_strict.
+bool drba_tail_float16(bool matrix_units, const BackendOptions& options);
 
 // A loaded network: its engine and the names of its inputs and outputs.
 class VulkanEngine final : public Engine {
@@ -185,9 +184,8 @@ class VulkanBackend final : public Backend {
   void take_trials(std::uint32_t trials);         // --vk-no-matrix, --vk-autotune (open)
   void take_f16_dot2(std::optional<bool> bench);  // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
   void settle_tables();                           // preset tables and autotuner mode (open)
-  bool reference_ = false;      // kReferenceKernels: reference kernels everywhere, separate cache
-  bool remeasure_ = false;      // --vk-autotune: the cached artifacts are rebuilt, measured
-  bool measured_card_ = false;  // the card's own preset table, or --vk-autotune (settle_tables)
+  bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
+  bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured
   std::unique_ptr<VkContext> context_;
   std::unique_ptr<MemoryAllocator> memory_;
   std::unique_ptr<PipelineCache> pipelines_;

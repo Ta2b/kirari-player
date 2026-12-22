@@ -64,6 +64,7 @@ kirari_add_unit_tests(vk_backend
     ring_warp_test.cpp
     ../vk_compute/storage_image.cpp
     slice_ops_test.cpp
+    matrix_shared_test.cpp
     spirv_shared.cpp
     stage_clock_test.cpp
     test_models.cpp

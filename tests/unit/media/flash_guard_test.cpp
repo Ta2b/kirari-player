@@ -395,3 +395,23 @@ TEST_CASE("flashes: a tenth of the screen over a moving background (F30-01)", "[
   }
   CHECK_FALSE(limited);
 }
+
+TEST_CASE("flashes: a full-screen flash with a brighter core", "[flash_guard]") {
+  // An explosion: a core of 0 to 24 % of the screen between 5 and 200 cd/m², the rest of the screen lit by 14
+  // to 30 cd/m² with it, 6 flashes per second. The core raises the average: the rest still carries the flash.
+  for (const std::size_t core :
+       {std::size_t{0}, std::size_t{15}, std::size_t{22}, std::size_t{29}, std::size_t{35}}) {
+    for (const float lit : {14.0F, 20.0F, 30.0F}) {
+      FlashGuard guard;
+      bool limited = false;
+      for (int i = 0; i < 96; ++i) {
+        const bool on = (i / 2) % 2 == 1;
+        FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, on ? 5.0F + lit : 5.0F);
+        for (std::size_t c = 0; c < core; ++c) cells.nits.at(c) = on ? 200.0F : 5.0F;
+        limited = guard.push(i * std::int64_t{41'667}, cells) || limited;
+      }
+      INFO(core << " cells of core, the rest lit by " << lit << " cd/m²");
+      CHECK(limited);
+    }
+  }
+}

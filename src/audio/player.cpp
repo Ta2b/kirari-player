@@ -152,11 +152,10 @@ void AudioPlayer::handle(const Command& command) {
       pause();
     }
   } else if (const auto* delay = std::get_if<cmd::SetAudioDelay>(&command)) {
-    if (chosen_delay_us_) {
-      chosen_delay_us_ = delay->delay_us;  // the chosen device's, taken back at its return
-    } else {
-      set_delay(delay->delay_us);
-    }
+    // On the system output for lack of the chosen device: the delay sent at opening is the chosen device's
+    // and waits for its return; one set during playback is heard, like everything the menu sets.
+    if (chosen_delay_us_) chosen_delay_us_ = delay->delay_us;
+    if (!chosen_delay_us_ || !delay->opening) set_delay(delay->delay_us);
   } else if (const auto* volume = std::get_if<cmd::SetVolume>(&command)) {
     if (auto set = output_->set_volume(volume->gain); !set) report(set.error());
   }

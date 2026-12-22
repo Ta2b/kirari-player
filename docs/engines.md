@@ -195,15 +195,17 @@ The deduced choice, in short:
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
   mode always have a float candidate.
 
-Off the cards of the tables, the deduced choice keeps float sums (`Autotuner::default_choice`, audit 6, H05): its
-float16 forms (`coopmat_acc16`, `cN_wino`, packed fp16) come from the RTX 4070 Ti's timings, never timed on the
-card that plays, so their loss had no measured gain. DistilDRBA's block 2 stays in float sums there too
-(`drba_tail_float16`). The card a table records keeps the rule measured on it. Cost on other cards: not measured;
-`tools/bench/bench.sh` under Vulkan, or `table_capture_test.cpp`, on such a card gives the figure that would
-bring the float16 forms back.
+Off the cards of the tables, the deduced choice takes float16 sums on large grids too (`coopmat_acc16`, `cN_wino`),
+from the RTX 4070 Ti's timings: there, float sums take SPAN from 19.4 to 38 ms by this same rule, and from 15.5 ms
+(checked) to 41.9 ms in playback. Each such layer passes the layer check and the end-to-end gate, is announced as
+reduced precision with "gain not measured", and "Quality · FP32" turns it off. Audit 6 (H05) had kept float sums
+there on the premise that nothing measured the gain; that is undone. On another card the gain is still deduced:
+`table_capture_test.cpp`, run on it, gives its own figure.
 
-With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs, and only
-float-sum variants remain candidates, SPAN included, since nothing judges a precision loss any more.
+With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs. Under the strict
+gate (interpolation, TemporalFix), only float-sum variants remain candidates, since nothing judges a precision loss
+any more. SPAN keeps `coopmat_acc16`, its choice with the box ticked too: 19.4 ms, against 41.9 without it and 15.5
+with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 
