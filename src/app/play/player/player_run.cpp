@@ -458,7 +458,6 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   PlaceboScreen& out = p.screen;
   SessionConfig config = pipeline.session_config();
   config.start_us = start_us;
-  out.set_sample_aspect(config.video_sar);
   config.stop_after_us = options.stop_after_us;
   // A benchmark run measures its steady state: the cold start of the child (engines, verdict, first
   // inferences) stays out of its reading (machine_calibration.h: kBenchWarmupUs).

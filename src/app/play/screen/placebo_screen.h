@@ -144,8 +144,6 @@ class PlaceboScreen final : public Screen {
   void release_ring();
   // Colour of the ring's frames: the source's (upscaling does not change it).
   void set_source_color(const ColorInfo& color);
-  // The video's pixel shape (SAR, width / height): the frame is displayed stretched by this ratio.
-  void set_sample_aspect(double sar);
   // Grade (render/grade.h) applied on OUTPUT: the PQ one on an HDR10 output, the SDR one on an SDR BT.709
   // output (sRGB, gamma 2.2 or 2.4); nothing: without a grade.
   void set_grade(const render::GradeChoice& choice);

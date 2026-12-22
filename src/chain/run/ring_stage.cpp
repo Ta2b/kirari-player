@@ -133,6 +133,7 @@ void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
 
 RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
                                 std::uint64_t ready, std::int64_t submitted_us) const {
+  const double shape = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0;
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
@@ -149,6 +150,7 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
                    .epoch = frame.epoch,
                    .ready_value = ready,
                    .submitted_us = submitted_us,
+                   .sample_aspect = shape,
                    .grain = frame.grain};
 }
 

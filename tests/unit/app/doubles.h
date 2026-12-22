@@ -72,6 +72,7 @@ struct Shown {
   bool ui = false;               // an interface was to be drawn
   std::optional<PairTint> tint;  // pair debugging (pair_marks.h)
   bool redraws = false;          // ShowRequest::redraws_expected: the kept composition
+  double sample_aspect = 1.0;
 };
 
 // Screen without a window: each presentation moves forward by a fixed period.

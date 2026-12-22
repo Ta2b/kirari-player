@@ -14,6 +14,7 @@
 
 #include "app/play/player/links.h"
 #include "app/play/player/wiring.h"
+#include "app/play/session/pixel_shape.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/controls.h"
 #include "doubles.h"
@@ -72,6 +73,38 @@ TEST_CASE("Subtitles: the window changes size, the frame on screen requests its 
   CHECK(rig.stages.requests.back().target.height == 1440);
   rig.tick();  // a single request per change
   CHECK(rig.stages.requests.size() == before + 1);
+}
+
+TEST_CASE("Pixel shape: a video that goes from 4:3 to 16:9 at the same size is shown at its new shape",
+          "[app][session]") {
+  FrenchUi french;
+  constexpr double kFull = 8.0 / 9.0, kWide = 32.0 / 27.0;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 720, .video_height = 480, .video_sar = kFull});
+  const auto show = [&](std::uint32_t slot, std::int64_t pts_us, double shape) {
+    RingFrame frame = ring_frame(slot, pts_us);
+    frame.sample_aspect = shape;
+    rig.session.handle(std::move(frame));
+    rig.session.handle(subs::SubtitleFrame{.pts_us = pts_us, .epoch = 0});
+    rig.clock.value = {.media_us = pts_us, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+    rig.tick();
+    return rig.screen.shown.back().sample_aspect;
+  };
+  CHECK(show(0, 0, 10.0 / 11.0) == kFull);  // the same shape, written otherwise
+  CHECK(rig.stages.requests.back().target.sample_aspect == kFull);
+  CHECK(show(1, 41'708, kWide) == kWide);
+  CHECK(rig.stages.requests.back().target.sample_aspect == kWide);
+  CHECK(show(2, 83'417, 0.0) == kWide);  // nothing said, nothing changes
+}
+
+TEST_CASE("Pixel shape: the container's correction holds, an unknown one comes from the frames",
+          "[app][session]") {
+  PixelShape corrected(1.0);
+  corrected.follow(32.0 / 27.0);
+  CHECK(corrected.shown() == 1.0);
+  PixelShape unknown(0.0);
+  CHECK(unknown.shown() == 1.0);
+  unknown.follow(32.0 / 27.0);
+  CHECK(unknown.shown() == 32.0 / 27.0);
 }
 
 TEST_CASE("Subtitles: the bar appears, libass raises the dialogue; it leaves, they go back down (A24-19)",

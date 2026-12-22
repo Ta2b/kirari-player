@@ -126,10 +126,6 @@ void PlaceboScreen::set_source_color(const ColorInfo& color) {
   impl_->source = space;
 }
 
-void PlaceboScreen::set_sample_aspect(double sar) {
-  impl_->sample_aspect = std::isfinite(sar) && sar > 0.0 ? sar : 1.0;
-}
-
 void PlaceboScreen::set_finish(FinalScaler scaler, bool deband, int sharpness) {
   impl_->final_scaler = scaler;
   impl_->deband = deband;
