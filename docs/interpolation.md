@@ -131,7 +131,9 @@ there is none, the one that decides. Options take `--debug`.
 - Interpolation cuts: the pre-analysis shots decide, RIFE's measurement only where they do not cover the pair. Of
   30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
   impacts (10 out of 10), and RIFE missed 6 true cuts; the former fallback that left the cuts to RIFE alone is
-  removed (`--no-shot-cuts` is read without effect).
+  removed (`--no-shot-cuts` is read without effect). The export takes the same cuts: before its first frame, it
+  waits for the rest of the analysis, at full speed (`open_whole_shots`; nothing to wait for a video already in
+  the shot cache).
 - `--no-probe-nvdec` (fallback, until 2027-01-31): the pre-analysis decoded in software at full size instead of
   NVDEC at 256 × 144. NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test
   `[.shot_nvdec]`); its time against software is not measured. Measurement plan: the pre-analysis time on that

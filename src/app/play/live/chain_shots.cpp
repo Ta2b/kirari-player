@@ -16,6 +16,7 @@
 #include "app/play/player/options.h"
 #include "app/play/player/pumped_task.h"
 #include "chain/plan/hdr_output.h"
+#include "chain/run/live_settings.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "media/flash_dimmer.h"
@@ -189,25 +190,34 @@ void ShotJob::retire() noexcept {
   probe.reset();
 }
 
+namespace {
+
+// The analysis of this file from from_us: the one in progress jumps there, otherwise it starts.
+void follow_file(ShotWork& work, const std::filesystem::path& file, std::int64_t from_us) {
+  if (work.current.file == file && work.current.timeline) {
+    if (work.current.complete) return;
+    if (!work.current.probe) {  // stopped when nothing read the shots any more: it resumes
+      start_probe(work, work.current, from_us);
+    } else if (!work.current.probe->failure()) {
+      work.current.probe->seek(from_us);
+    }
+    return;
+  }
+  work.current.retire();  // the other file's analysis stops, its part done goes to the cache
+  work.current = new_job(work, file);
+  start_probe(work, work.current, from_us);
+}
+
+}  // namespace
+
 void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySettings& settings,
                 std::int64_t start_us, const ShotOutput& output) {
   if (file.empty() || !wants_shots(settings, output.source_hdr, output.hdr_output, work.shot_plan)) {
     work.current.probe.reset();
     return;
   }
-  const std::int64_t from = std::max<std::int64_t>(start_us, 0);
-  if (work.current.file == file && work.current.timeline) {
-    if (work.current.complete) return;
-    if (!work.current.probe) {  // stopped when nothing read the shots any more: it resumes
-      start_probe(work, work.current, from);
-    } else if (!work.current.probe->failure()) {
-      work.current.probe->seek(from);
-    }
-    return;
-  }
-  work.current.retire();  // the other file's analysis stops, its part done goes to the cache
-  work.current = new_job(work, file);
-  start_probe(work, work.current, from);
+  follow_file(work, file, std::max<std::int64_t>(start_us, 0));
+  if (work.current.probe) work.current.probe->hurry(false);  // after an export, a playhead again
 }
 
 ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options) {
@@ -219,6 +229,39 @@ ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options) 
 
 void tend_shots(ShotWork& work) {
   keep_if_done(work, work.current);
+}
+
+// --- The whole video, for an export ---
+
+void open_whole_shots(ShotWork& work, const std::filesystem::path& file) {
+  // An analysis in progress goes on from where it is: a jump would cut the shot it is reading in two.
+  if (work.current.file != file || !work.current.probe) follow_file(work, file, 0);
+  if (work.current.probe) work.current.probe->hurry(true);
+}
+
+bool shots_settled(ShotWork& work) {
+  tend_shots(work);
+  return work.current.complete || !work.current.probe || work.current.probe->finished();
+}
+
+std::optional<float> shots_share(const ShotWork& work) {
+  const std::int64_t duration_us = work.current.probe ? work.current.probe->duration_us() : 0;
+  if (duration_us <= 0) return std::nullopt;
+  std::int64_t known_us = 0;
+  for (const media::Shot& shot : *work.current.timeline->shots_snapshot())
+    known_us += shot.end_us - shot.start_us;
+  return std::clamp(static_cast<float>(known_us) / static_cast<float>(duration_us), 0.0F, 1.0F);
+}
+
+std::shared_ptr<const std::vector<media::Shot>> known_shots(const ShotWork& work,
+                                                            const std::filesystem::path& file) {
+  if (work.current.file != file || !work.current.timeline || work.current.timeline->size() == 0) return {};
+  return work.current.timeline->shots_snapshot();
+}
+
+void give_shots(LiveSettings& live, std::shared_ptr<const std::vector<media::Shot>> shots, bool shot_plan) {
+  if (shot_plan) live.shot_plan().set_shots(shots);
+  live.cuts().set_shots(std::move(shots));
 }
 
 // --- The shot of the upcoming frame ---
@@ -290,9 +333,8 @@ void feed_plan_shots(Chain& to) {
   if (version == to.plan_shots_seen) return;
   to.plan_shots_seen = version;
   std::shared_ptr<const std::vector<media::Shot>> shots = timeline.shots_snapshot();
-  to.anime_series_apl = series_apl_of(*shots);             // also for the deep blacks
-  if (to.shot_plan) to.live.shot_plan().set_shots(shots);  // the shot-by-shot Auto (shot_plan.h)
-  to.live.cuts().set_shots(std::move(shots));
+  to.anime_series_apl = series_apl_of(*shots);  // also for the deep blacks
+  give_shots(to.live, std::move(shots), to.shot_plan);
 }
 
 namespace {

@@ -1,9 +1,28 @@
 #include "app/play/live/chain_shots.h"
 
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <thread>
+#include <vector>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "chain/run/live_settings.h"
+#include "clip_writer.h"
+
 namespace kirari::app::play {
+namespace {
+
+// The end of the analysis, as an export waits for it.
+bool settles(ShotWork& work) {
+  for (int i = 0; i < 1200 && !shots_settled(work); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  return shots_settled(work);
+}
+
+}  // namespace
 
 TEST_CASE("Pre-analysis: no shots to read for an HDR source without native grade, limiter or interpolation",
           "[app][shots]") {
@@ -113,6 +132,52 @@ TEST_CASE("Flashes: the gains of a shot still open are used", "[app][shots]") {
   CHECK(chosen_dim(&timeline, 0, live)->gains.at(0) == Catch::Approx(0.3F));
   // No timeline for this video: the ingestion.
   CHECK(chosen_dim(nullptr, 0, live)->gains.at(0) == Catch::Approx(0.6F));
+}
+
+// Playback was at 1 s when the export started: the analysis it had begun goes on to the whole video, without
+// the playhead that held it back.
+TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
+  constexpr std::int64_t kDurationUs = 4'000'000;
+  const auto clip = media::test::write_clip({.name = "export-shots.mkv",
+                                             .width = 320,
+                                             .height = 180,
+                                             .frames = 96,
+                                             .frame_rate = {24, 1},
+                                             .shot_frames = 24,
+                                             .shot_lumas = {60, 120, 60, 180}});
+  REQUIRE(clip);
+  PlaySettings settings;
+  settings.rife_factor = 2;
+  ShotWork work;
+  work.probe.lead_us = 100'000;
+  open_shots(work, *clip, settings, 1'000'000);
+  REQUIRE(work.current.probe != nullptr);
+  open_whole_shots(work, *clip);
+  REQUIRE(settles(work));
+  const auto shots = known_shots(work, *clip);
+  REQUIRE(shots);
+  CHECK(shots->front().start_us == 0);
+  CHECK(shots->back().end_us == Catch::Approx(kDurationUs).margin(42'000));
+  CHECK(shots_share(work).value_or(0.0F) == Catch::Approx(1.0F).margin(0.02));
+  CHECK_FALSE(shots_share(ShotWork{}));
+  CHECK(known_shots(work, "another.mkv") == nullptr);
+  // The chain reads the cuts in them, under --shot-plan its choices too.
+  LiveSettings live;
+  give_shots(live, shots, false);
+  CHECK(live.cuts().cut_between(1'958'333, 2'000'000) == true);
+  CHECK(live.cuts().cut_between(2'000'000, 2'041'667) == false);
+  CHECK_FALSE(live.shot_plan().at(2'000'000));
+  give_shots(live, shots, true);
+  CHECK(live.shot_plan().at(2'000'000));
+}
+
+// A file the analysis cannot read does not hold the export: it goes on with RIFE's own measurement, as
+// playback does.
+TEST_CASE("Pre-analysis: a refused analysis does not hold the export", "[app][shots]") {
+  ShotWork work;
+  open_whole_shots(work, "nonexistent.mkv");
+  CHECK(settles(work));
+  CHECK(known_shots(work, "nonexistent.mkv") == nullptr);
 }
 
 }  // namespace kirari::app::play
