@@ -186,8 +186,11 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
       };
       const bool rendered = trial.lost_percent >= 0.0;
       cell(downscale_text(trial.chain));
-      cell(!trial.chain.span ? i18n::tr("off") : trial.chain.finer ? i18n::tr("on, finer") : i18n::tr("on"));
-      cell(trial.chain.rife ? i18n::tr("on") : i18n::tr("off"));
+      const auto stage = [&](bool on) {
+        return !on ? i18n::tr("off") : trial.chain.finer ? i18n::tr("on, finer") : i18n::tr("on");
+      };
+      cell(stage(trial.chain.span));
+      cell(stage(trial.chain.rife));
       cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
                     : std::string("-"));
       cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{trial.low_fps}) : std::string("-"));

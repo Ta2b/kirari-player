@@ -52,11 +52,12 @@ measures the card: its profile holds under any limit), and Auto follows what it 
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
 is measured in one or two runs, usually one to two minutes. It always goes to its end, never cut for time: a card
-hard to measure takes up to about six minutes (22 runs at worst). Nothing is measured without the user's go-ahead,
-and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers three ways
-(calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now" measures
-whenever the user likes. On a display already measured, the assistant offers to keep the profile Auto follows in place
-of the estimate. Another stabilization since the measure is no reason to leave that profile (`covers` in
+hard to measure takes up to about six minutes (22 runs at worst). A card that holds the highest step is tried once
+more there with the Quality models, also when only SPAN or only interpolation is wanted. Nothing is measured without the
+user's go-ahead, and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers
+three ways (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now"
+measures whenever the user likes. On a display already measured, the assistant offers to keep the profile Auto follows
+in place of the estimate. Another stabilization since the measure is no reason to leave that profile (`covers` in
 `src/chain/plan/auto_config.h`): its bounds may be too high or too low, the assistant says so and recommends measuring
 again. When this display's profile no longer fits the machine (an older version, another card or
 engine, on battery), Auto plays the card's estimate and a notice says so when a video opens, once per change and
