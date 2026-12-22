@@ -150,12 +150,13 @@ fi
 # the system's libva is used at run time. Without bzip2: it only serves bzip2-compressed MKV tracks, and its
 # library does not have the same name everywhere (libbz2.so.1.0 on Debian and Ubuntu, libbz2.so.1 on Fedora:
 # package-linux.sh). Without autodetection, like the vcpkg port (--disable-autodetect): only the options
-# written here go into the libraries, not what the build machine has installed (lzma, alsa, xcb…). libdrm
-# stays wanted (DRM-PRIME export from VA-API to Vulkan, libdrm-dev in APT_PLAYER). zlib is requested on both
-# sides: it opens Matroska tracks whose headers are compressed (ContentCompression).
+# written here go into the libraries, not what the build machine has installed (lzma, alsa, xcb…). A component
+# left out this way is not reported: check-production-package.py refuses a libavcodec without the NVENC
+# encoders. libdrm stays wanted (DRM-PRIME export from VA-API to Vulkan, libdrm-dev in APT_PLAYER). zlib is
+# requested on both sides: it opens Matroska tracks whose headers are compressed (ContentCompression).
 FFMPEG_OPTS=(--prefix="$PREFIX" --enable-shared --disable-static
   --disable-programs --disable-doc --disable-debug --disable-autodetect --disable-bzlib --enable-zlib
-  --enable-ffnvcodec --enable-nvdec --enable-cuvid
+  --enable-ffnvcodec --enable-nvdec --enable-cuvid --enable-nvenc
   --enable-vulkan --enable-vaapi --enable-libdrm --enable-libdav1d --enable-libsvtav1
   --extra-cflags="-I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib")
 signature="$(ref_of ffmpeg) ${FFMPEG_OPTS[*]} nv-codec-headers $(ref_of nv-codec-headers)$(system_libs dav1d SvtAv1Enc libva)"
