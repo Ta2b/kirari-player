@@ -247,7 +247,7 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
   if (auto written = save_settings(play_path, wizard_progress_settings(wizard, std::move(saved))); !written)
     log->warn("{}", written.error().detail);
   engines.first_run_step = std::max(engines.first_run_step, wizard.seen);
-  if (auto written = core::save_settings(engines_path, engines); !written)
+  if (auto written = save_engine_settings(engines_path, engines); !written)
     log->warn("{}", written.error().detail);
 }
 
@@ -357,7 +357,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
-  if (auto written = core::save_settings(s.engines_path, engines); !written)
+  if (auto written = save_engine_settings(s.engines_path, engines); !written)
     log->warn("{}", written.error().detail);
 }
 
@@ -414,7 +414,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     // Closed along the way: the assistant will resume after the last screen seen.
     if (!during_playback && furthest > engines.first_run_step) {
       engines.first_run_step = furthest;
-      if (auto written = core::save_settings(s.engines_path, engines); !written)
+      if (auto written = save_engine_settings(s.engines_path, engines); !written)
         log->warn("{}", written.error().detail);
     }
     return false;
@@ -488,7 +488,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   const auto* use = std::get_if<UseEngine>(&request);
   if (use != nullptr) {
     p.engines = using_engine(std::move(p.engines), use->id);
-    if (auto written = core::save_settings(screen.engines_path, p.engines); !written)
+    if (auto written = save_engine_settings(screen.engines_path, p.engines); !written)
       log->warn("{}", written.error().detail);
   } else {
     auto shown = run_engine_screen(screen, p.engines, true, p.next_key, p.snapshot);

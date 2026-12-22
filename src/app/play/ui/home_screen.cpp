@@ -253,7 +253,7 @@ bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) 
 // The home screen switches to another network engine: settings.toml keeps it for the video that will open.
 void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
   st.engines = using_engine(std::move(st.engines), id);
-  if (auto written = core::save_settings(paths::engine_settings(h.settings_path.parent_path()), st.engines);
+  if (auto written = save_engine_settings(paths::engine_settings(h.settings_path.parent_path()), st.engines);
       !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("network engine: {}", engine_label(id));

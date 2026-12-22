@@ -299,6 +299,12 @@ bool current_settings_file(const std::filesystem::path& path);
 // Windows) is retried before refusing, so that the assistant does not open on defaults.
 std::expected<core::Settings, Refusal> load_engine_settings(const std::filesystem::path& path,
                                                             std::vector<std::string>* skipped = nullptr);
+// settings.toml could not be read at launch: the session runs on the defaults, which are nobody's choice.
+// save_engine_settings then writes what the session changes over what the file says once it reads again.
+void note_engines_unread(const std::filesystem::path& path);
+// core::save_settings for the player's settings.toml. A file that still cannot be read is refused.
+std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& path,
+                                                  const core::Settings& settings);
 // The settings this session started with, after the preset and the options: the merge base when play.toml
 // could not be read at launch, so that the chain Auto chose for this screen does not count as a change of the
 // user once the file reads again. No effect on a file that was read.

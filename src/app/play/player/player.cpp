@@ -421,6 +421,22 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
                                      : std::filesystem::path()};
 }
 
+// settings.toml read, or the defaults with the reason in notes. True when the file is there but cannot be
+// read (a lock held longer than the retries, permissions): its answers hold, the assistant is not opened on
+// the defaults that replace them for this session.
+bool settle_engines(std::expected<core::Settings, Refusal>& engines, const std::filesystem::path& path,
+                    const std::vector<std::string>& skipped, std::vector<std::string>& notes) {
+  const auto log = log_channel("app");
+  for (const std::string& value : skipped) log->warn("settings.toml: {} set aside", value);
+  if (engines) return false;
+  const bool unread = engines.error().code == RefusalCode::FileUnreadable;
+  if (unread) note_engines_unread(path);
+  log->warn("{}; {}", engines.error().detail, unread ? "default engines" : "welcome screen");
+  notes.push_back(set_aside(path, engines.error()));
+  engines = core::Settings{};
+  return unread;
+}
+
 // A relaunch after a lost GPU starts as soon as the teardown ends, while the driver may still be coming back
 // (Windows resets it in 2 to 10 s after a TDR, Linux reloads the module after some Xid): the screen opens
 // again, every kCardRetryStep up to kCardReturnLimit, as long as no card answers or the one play.toml asks
@@ -584,12 +600,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
   std::vector<std::string> engines_skipped;  // the values set aside one by one
   auto engines = load_engine_settings(engines_path, &engines_skipped);
-  for (const std::string& skipped : engines_skipped) log->warn("settings.toml: {} set aside", skipped);
-  if (!engines) {
-    log->warn("{}; welcome screen", engines.error().detail);
-    startup_notes.push_back(set_aside(engines_path, engines.error()));
-    engines = core::Settings{};
-  }
+  const bool engines_unread = settle_engines(engines, engines_path, engines_skipped, startup_notes);
   // A retired engine (MIGraphX, OpenVINO) is set aside as soon as settings.toml is read
   // (core::retired_engine).
   const EngineScreen engine_screen{
@@ -598,7 +609,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, options, reopened_after, launched_s);
   const bool scripted = relaunch_after_loss.scripted;
-  const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted);
+  const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted && !engines_unread);
   if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
     if (!shown && relaunch_after_loss(shown.error(), options.file, asked_start(options), false)) return {};
