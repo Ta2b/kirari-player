@@ -123,6 +123,8 @@ constexpr std::string_view kSpyParts =
     R"({"relationType":"PREQUEL","node":{"id":140960,"type":"ANIME","format":"TV","episodes":12}}]}}}})";
 constexpr std::string_view kNoPart = R"({"data":{"Media":{"relations":{"edges":[]}}}})";
 
+constexpr std::string_view kNoCandidate = R"({"data":{"Page":{"media":[]}}})";
+
 }  // namespace
 
 TEST_CASE("Lists: a refused key is said even when the other list moved", "[app][list_tracker]") {
@@ -237,4 +239,34 @@ TEST_CASE("Lists: a number outside the series is said, not written", "[app][list
         std::vector<ListSent>{
             {.service = ListService::AniList, .outcome = ListOutcome::OutsideSeries, .episode = 25}});
   CHECK(scene.services.asked("SaveMediaListEntry") == 0);
+}
+
+TEST_CASE("Lists: a sequel AniList does not know by its season is asked by its title",
+          "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("Season 4", std::string(kNoCandidate));
+  scene.services.answer("Demon Slayer",
+                        R"({"data":{"Page":{"media":[{"id":166240,"idMal":55701,"title":{"userPreferred":)"
+                        R"("Kimetsu no Yaiba: Hashira Geiko-hen"},"seasonYear":2024,"episodes":8}]}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  tracker.follow(scene.at("Demon.Slayer.Kimetsu.no.Yaiba.S04E01.1080p.WEB.H264-GRP", 0.01));
+  REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+  CHECK(tracker.question()->candidates.front().title == "Kimetsu no Yaiba: Hashira Geiko-hen");
+  CHECK(tracker.take_sent().empty());
+}
+
+TEST_CASE("Lists: a series AniList does not have is said", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("Page", std::string(kNoCandidate));
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  tracker.follow(scene.at("Home Videos S02E01", 0.01));
+  const std::vector<ListSent> unknown{{.outcome = ListOutcome::UnknownSeries, .title = "Home Videos"}};
+  REQUIRE(eventually([&] { return !tracker.troubles().empty(); }));
+  CHECK(tracker.troubles() == unknown);
+  CHECK(tracker.take_sent() == unknown);
+  CHECK_FALSE(tracker.question());
+  // Another title of the folder is its own question.
+  tracker.follow(scene.at("Another Show S01E01", 0.01));
+  const std::vector<ListSent> other{{.outcome = ListOutcome::UnknownSeries, .title = "Another Show"}};
+  CHECK(eventually([&] { return tracker.troubles() == other; }));
 }

@@ -3,7 +3,7 @@
 #pragma once
 
 #include <cstdint>
-#include <span>
+#include <string>
 #include <string_view>
 
 #include "app/play/i18n/i18n.h"
@@ -19,12 +19,14 @@ enum class ListOutcome : std::uint8_t {
   OutsideSeries,  // a number the series does not have, the numbering unknown: nothing is written
   SignedOut,      // the token is refused: the account needs reconnecting
   Refused,        // the service refuses this entry for good: not sent again
+  UnknownSeries,  // AniList, which finds the series of a folder, has none of this title: nothing is tracked
 };
 
 struct ListSent {
   ListService service = ListService::AniList;
   ListOutcome outcome = ListOutcome::Moved;
-  int episode = 0;  // Moved, LeftOpen: its number in the series; OutsideSeries: in the file name
+  int episode = 0;         // Moved, LeftOpen: its number in the series; OutsideSeries: in the file name
+  std::string title = {};  // UnknownSeries: as read in the file name
   bool operator==(const ListSent&) const = default;
 };
 

@@ -34,6 +34,18 @@ void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const List
     log_channel("app")->warn("lists: renewed token not kept: {}", saved.error().detail);
 }
 
+// AniList's candidates for a name, by its title alone when nothing carries its season: a sequel is often
+// named by its arc, and the card offers the seasons it finds.
+std::expected<std::vector<AniListSeries>, Refusal> candidates_of(const EpisodeName& name,
+                                                                 const WebQueries& web,
+                                                                 const std::stop_token& stop) {
+  const std::string search = series_search(name);
+  auto found = ask_candidates(search, web, stop);
+  if (!found || !found->empty() || search == name.title) return found;
+  log_channel("app")->info("lists: AniList has no \"{}\", asking for \"{}\"", search, name.title);
+  return ask_candidates(name.title, web, stop);
+}
+
 }  // namespace
 
 ListTracker::ListTracker(fs::path settings_dir, WebQueries web)
@@ -217,7 +229,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
     // The series kept for another anime of the folder is not this file's: the question comes back for it.
     if (kept && kept->track && !tracks_file(*kept, *watch.name)) kept.reset();
     if (!kept) {
-      auto asked = ask_candidates(series_search(*watch.name), web_, stop);
+      auto asked = candidates_of(*watch.name, web_, stop);
       if (asked)
         candidates = std::move(*asked);
       else
@@ -239,10 +251,18 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   folder_ = kept;
   question_.reset();
   question_name_.reset();
-  if (candidates && !candidates->empty()) {
-    question_ = SeriesQuestion{.folder = folder, .candidates = *candidates};
-    question_name_ = watch.name;
+  if (!candidates) return;
+  if (candidates->empty()) {
+    log_channel("app")->warn("lists: \"{}\": {}", watch.name->title,
+                             list_outcome_name(ListOutcome::UnknownSeries));
+    forget_folder_troubles();
+    const ListSent unknown{.outcome = ListOutcome::UnknownSeries, .title = watch.name->title};
+    sent_.push_back(unknown);
+    troubles_.push_back(unknown);
+    return;
   }
+  question_ = SeriesQuestion{.folder = folder, .candidates = *candidates};
+  question_name_ = watch.name;
 }
 
 void ListTracker::keep_offset(const QueuedSend& queued, int offset) {

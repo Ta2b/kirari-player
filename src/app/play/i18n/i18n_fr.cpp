@@ -50,6 +50,10 @@ constexpr std::array kPlayer{
     Entry{
         "{}: episode {} marked as watched, but not the series as completed: its numbering is uncertain",
         "{} : épisode {} marqué comme vu, mais pas la série comme terminée : sa numérotation est incertaine"},
+    Entry{
+        "AniList knows no series called \"{}\": your lists do not follow it (rename its files to try again)",
+        "AniList ne connaît pas de série « {} » : vos listes ne la suivent pas (renommez ses fichiers pour "
+        "réessayer)"},
     Entry{"{}: this series has no episode {}, the list is not updated",
           "{} : cette série n'a pas d'épisode {}, la liste n'est pas mise à jour"},
     Entry{"{}: the key was refused, connect again in the settings",

@@ -19,6 +19,8 @@ std::string_view list_outcome_name(ListOutcome outcome) {
       return "not in the series, not sent";
     case ListOutcome::SignedOut:
       return "account to reconnect";
+    case ListOutcome::UnknownSeries:
+      return "series unknown to AniList, folder not tracked";
     case ListOutcome::Refused:
       break;
   }
@@ -44,6 +46,11 @@ i18n::Translated list_sentence(const ListSent& sent, std::string_view services) 
       return i18n::ui_tr_format("{}: the key was refused, connect again in the settings", services);
     case ListOutcome::Refused:
       return i18n::ui_tr_format("{}: the service refused this series, the list is not updated", services);
+    case ListOutcome::UnknownSeries:
+      return i18n::ui_tr_format(
+          "AniList knows no series called \"{}\": your lists do not follow it (rename its files to try "
+          "again)",
+          sent.title);
     case ListOutcome::Moved:
       break;
   }
