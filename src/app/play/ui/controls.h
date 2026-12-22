@@ -126,7 +126,7 @@ class Controls {
     return !dismissed_next_.empty() && dismissed_next_ == next;
   }
   // The appearance of the pieces put above the bar (motion.h): the next episode card and "Skip opening".
-  // During their movement, the interface is recomposed (needs_frame).
+  // During their movement, and once at its end, the interface is recomposed (needs_frame).
   Appear& next_card_motion() { return next_card_; }
   Appear& skip_motion() { return skip_pill_; }
   // OLED screen: the pause no longer holds the bar beyond kPausedHideUs without activity.

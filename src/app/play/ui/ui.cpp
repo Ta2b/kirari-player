@@ -567,9 +567,10 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   const bool card_shown =
       lists_ && series_card_.follow(now_us, lists_->question(), panel_.is_open() || look_.keep_visible);
-  // The card asks for frames only while it slides, at most every kUiFrameUs; still, it is drawn with
-  // whatever else recomposes, and an input on it recomposes like any other.
-  const bool card_due = card_shown && series_card_.moving(now_us) && now_us - last_frame_us_ >= kUiFrameUs;
+  // The card asks for frames only while it slides and once more to settle or clear it, at most every
+  // kUiFrameUs; still, it is drawn with whatever else recomposes, and an input on it recomposes like any
+  // other.
+  const bool card_due = lists_ && series_card_.due(now_us) && now_us - last_frame_us_ >= kUiFrameUs;
   if (input_pending_) last_input_us_ = now_us;
   panel_.set_playing(true);
   if (!offer_due && !card_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
@@ -602,6 +603,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   ImGui::Render();
   ++serial_;
   controls_.framed(now_us, view, drawn);
+  series_card_.composed(now_us);
   follow_text_input();
   draw_ = drawn ? ImGui::GetDrawData() : nullptr;
   const float bar = controls_.opacity(now_us, view.paused);
