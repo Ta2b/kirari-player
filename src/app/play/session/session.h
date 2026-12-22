@@ -363,6 +363,7 @@ class Session {
   bool plan_jump_ = false;                       // the seek in progress comes from the plan: it does not
                                                  // recompute it
   std::optional<std::int64_t> pending_seek_us_;  // target of the last seek, until its first frame
+  std::int64_t sought_us_ = kNoPts;              // the same if the seek was exact, kept after that frame
   // The last relative seek (a held arrow): its target and when. The next one of a burst starts from it, not
   // from the keyframe it landed on, which can be behind it (a GOP longer than the step).
   struct RelativeBurst {

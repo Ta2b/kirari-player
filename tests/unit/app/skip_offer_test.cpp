@@ -42,6 +42,20 @@ TEST_CASE("Skip: alone at the start of the credits, then with the bar only", "[a
   CHECK(offer.countdown() < 0.0F);
 }
 
+TEST_CASE("Skip: the theme skipped while paused no longer offers it", "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  const SkipChoice choice{.button = true};
+  offer.follow(0, at(50'000'000), choice, true, actions);
+  REQUIRE(offer.visible());
+  // The image on screen at the start of the next chapter begins just before it.
+  ControlsView view = at(99'970'000);
+  view.paused = true;
+  view.sought_us = 100'000'000;
+  offer.follow(100'000, view, choice, true, actions);
+  CHECK_FALSE(offer.visible());
+}
+
 TEST_CASE("Automatic skip: the delay counts playback, not the clock", "[app][skip_offer]") {
   SkipOffer offer;
   std::vector<Input> actions;

@@ -95,7 +95,7 @@ namespace {
 
 // What the screen says after "Skip": the credits skipped, according to the chapter one was in.
 i18n::Translated skipped_toast(const ControlsView& view) {
-  const auto here = chapter_at(view.chapters, view.position_us);
+  const auto here = chapter_at(view.chapters, view.chapter_us());
   switch (here ? chapter_kind(view.chapters, *here) : ChapterKind::Other) {
     case ChapterKind::Opening:
       return i18n::ui_tr("Opening skipped");
@@ -489,7 +489,7 @@ void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) 
 // Neighbouring chapter; at the edges, the start or the end of the episode.
 void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   const ControlsView view = to.session.view();
-  const auto target = chapter_step_target(view.chapters, view.position_us, view.duration_us, direction);
+  const auto target = chapter_step_target(view.chapters, view.chapter_us(), view.duration_us, direction);
   if (!target) return;
   to.session.command(Command{cmd::Seek{.target_us = *target}});
   Controls& controls = to.ui.controls();
@@ -621,7 +621,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           [&](const SkipCredits&) {
             const ControlsView view = session.view();
             // Only in a credits chapter, never a blind jump.
-            const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
+            const auto credits = credits_skip_target(view.chapters, view.chapter_us(), view.duration_us);
             if (!credits) {
               controls.notify(i18n::ui_tr("No credits chapter here"), now_us);
               return;

@@ -25,8 +25,8 @@ std::int64_t played_step(std::int64_t from_us, std::int64_t to_us, std::int64_t 
 bool SkipOffer::follow(std::int64_t now_us, const ControlsView& view, const SkipChoice& choice,
                        bool bar_shown, std::vector<Input>& actions) {
   std::optional<std::int64_t> key;
-  if (credits_skip_target(view.chapters, view.position_us, view.duration_us))
-    if (const auto here = chapter_at(view.chapters, view.position_us)) key = view.chapters[*here].start_us;
+  if (credits_skip_target(view.chapters, view.chapter_us(), view.duration_us))
+    if (const auto here = chapter_at(view.chapters, view.chapter_us())) key = view.chapters[*here].start_us;
   const bool arrived = key != key_;
   if (arrived) {
     key_ = key;
