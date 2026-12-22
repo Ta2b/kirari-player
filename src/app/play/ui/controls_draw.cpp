@@ -56,12 +56,27 @@ constexpr float kBarZone = 22.0F;
 constexpr float kPanelExtra = 8.0F;
 constexpr float kTitleSize = kUiFontSize * 1.1F;  // title size (interface font × 1.1)
 
+// Places the next track menu above the bar, its right edge on its button's: inside the window whatever its
+// size, a longer list scrolls. A long label pushes it to the right rather than out on the left.
+void place_track_menu(const std::vector<TrackEntry>& entries, float right, float bottom, float scale) {
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float margin = 8.0F * scale;
+  float label = 0.0F;
+  for (const TrackEntry& entry : entries) label = std::max(label, ImGui::CalcTextSize(entry.label.c_str()).x);
+  const float widest = std::min(720.0F * scale, ImGui::GetIO().DisplaySize.x - 2.0F * margin);
+  const float narrowest = std::min(260.0F * scale, widest);
+  const float width =
+      std::clamp(label + 2.0F * style.WindowPadding.x + style.ScrollbarSize, narrowest, widest);
+  const float tallest = std::clamp(bottom - margin, ImGui::GetFrameHeight(), 560.0F * scale);
+  ImGui::SetNextWindowPos({std::max(right, margin + width), bottom}, ImGuiCond_Always, {1.0F, 1.0F});
+  ImGui::SetNextWindowSizeConstraints({narrowest, 0.0F}, {width, tallest});
+}
+
 // Menu of a track list, above its button. none_label: the "none" entry (or nothing).
 void track_popup(const char* id, const char* heading, const std::vector<TrackEntry>& entries,
                  std::optional<int> selected, const char* none_label, float right, float bottom, float scale,
                  std::vector<Input>& actions, bool subtitles) {
-  ImGui::SetNextWindowPos({right, bottom}, ImGuiCond_Always, {1.0F, 1.0F});
-  ImGui::SetNextWindowSizeConstraints({260.0F * scale, 0.0F}, {720.0F * scale, 560.0F * scale});
+  if (ImGui::IsPopupOpen(id)) place_track_menu(entries, right, bottom, scale);
   if (!ImGui::BeginPopup(id)) return;
   ImGui::TextDisabled("%s", heading);
   ImGui::Separator();
@@ -73,6 +88,7 @@ void track_popup(const char* id, const char* heading, const std::vector<TrackEnt
     // therefore drawn apart, without interpretation.
     const ImVec2 row = ImGui::GetCursorPos();
     const bool chosen = ImGui::Selectable("##track", selected == entry.index);
+    if (selected == entry.index && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
     ImGui::SetCursorPos(row);
     ImGui::TextUnformatted(entry.label.c_str());
     if (chosen) {

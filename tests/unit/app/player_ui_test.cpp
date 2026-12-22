@@ -165,6 +165,25 @@ TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]")
   }
 }
 
+TEST_CASE("The track menu stays inside the window and opens on the chosen track", "[app][ui]") {
+  struct Size {
+    int width, height, scale;
+  };
+  for (const Size& size : {Size{1280, 720, 125}, Size{960, 540, 100}, Size{640, 360, 100},
+                           Size{480, 270, 100}, Size{960, 540, 200}, Size{1920, 1080, 150}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    PlayedEpisode episode(size.width, size.height, size.scale, 40);
+    episode.click_button(3);
+    const ImGuiWindow* menu = open_popup();
+    REQUIRE(menu != nullptr);
+    CHECK(menu->Pos.x >= 0.0F);
+    CHECK(menu->Pos.y >= 0.0F);
+    CHECK(menu->Pos.y + menu->Size.y <= static_cast<float>(size.height));
+    CHECK(menu->ScrollMax.y > 0.0F);
+    CHECK(menu->Scroll.y == menu->ScrollMax.y);  // the last of the 40 tracks is the chosen one
+  }
+}
+
 TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volume", "[app][ui]") {
   const HiddenWindow hidden;
   SDL_Window* window = hidden.get();
