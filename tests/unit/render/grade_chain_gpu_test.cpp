@@ -210,6 +210,14 @@ TEST_CASE("HDR chain: true black under RGB 4, nights kept above (decision 17)", 
     CHECK(now > before);
     before = now;
   }
+  // "Deep blacks" at its default, the series not known yet (start of playback): the night keeps its detail.
+  GradeParams factory = params;
+  factory.shadows = 0.5;
+  const double unknown16 = chain_level(gpu, sdr_code_nits(16.0), factory);
+  const double unknown32 = chain_level(gpu, sdr_code_nits(32.0), factory);
+  INFO("series unknown, RGB 16: " << unknown16 << " nit, RGB 32: " << unknown32 << " nit");
+  CHECK(unknown16 > 0.10);
+  CHECK(unknown32 > 0.8 * night32);
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
