@@ -63,6 +63,18 @@ PY
 expect 0 "deps_lag: a port of ports/ is the one shipped" "" shipped dav1d 1.5.4
 expect 0 "deps_lag: without one, the pinned version" "" shipped sdl3 3.4
 
+# OSV files a fix under Debian's version ("1.4.0-1"), which sorts after the bare "1.4.0".
+asked() {  # port version expected-version
+  python3 -I - "$here" "$@" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import deps_vulns
+found = deps_vulns.version_query(sys.argv[2], sys.argv[3])
+sys.exit(0 if found["version"] == sys.argv[4] else f"version_query: {found}")
+PY
+}
+expect 0 "deps_vulns: the release that brings a fix is asked as Debian's" "" asked dav1d 1.4.0 1.4.0-1
+
 # generic_string() and two calls on the same line count.
 script="$(repo ps check-path-string.sh 'auto a = p.string(); auto b = q.string();')"
 expect 1 "check-path-string: two calls on one line count as two" "calls in src/" bash -c \
