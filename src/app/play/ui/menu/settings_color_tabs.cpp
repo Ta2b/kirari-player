@@ -187,9 +187,10 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     const std::string peak_id = panel::left(i18n::tr("Display peak"));
     {
       const panel::BoldIf bold(d.true_hdr_peak != 0);
+      const std::string automatic = i18n::tr_format("Auto ({} nits)", choices.auto_peak);
       if (panel::slider_int(peak_id.c_str(), &peak, kAutoNotch, limits::kTrueHdrPeak.hi,
-                            d.true_hdr_peak == 0 ? i18n::tr_format("Auto ({} nits)", choices.auto_peak)
-                                                 : i18n::tr_format("{} nits", d.true_hdr_peak)))
+                            d.true_hdr_peak == 0 ? automatic : i18n::tr_format("{} nits", d.true_hdr_peak),
+                            ImGuiSliderFlags_AlwaysClamp, automatic))
         d.true_hdr_peak = peak < limits::kTrueHdrPeak.lo ? 0 : peak;
     }
     panel::live_preview();

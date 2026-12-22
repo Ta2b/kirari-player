@@ -3,6 +3,7 @@
 #include "app/play/ui/menu/settings_panel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <variant>
@@ -130,6 +131,23 @@ TEST_CASE("Menu: every value the FPS limit rail gives can be saved", "[app][sett
     });
     CHECK(lowest == kAutoCapMin);  // the whole rail was travelled
     CHECK(refused == 0);
+  }
+}
+
+TEST_CASE("Menu: the FPS limit just under the display is one step away from its maximum",
+          "[app][settings][panel]") {
+  for (const double hz : {144.0, 480.0}) {
+    INFO("display at " << hz << " Hz");
+    SettingsChoices choices = episode();
+    choices.display_hz = hz;
+    const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+    REQUIRE(settings.auto_cap == 0);
+    PanelRig menu(settings, playing(choices, settings));
+    menu.press("Interpolation", "##onglets");
+    // Three pixels past the first value: the frame after it is the one where a rail that grows would jump.
+    int below = 0;
+    menu.drag_left("FPS limit", [&] { return menu.running.auto_cap == 0 || ++below < 3; });
+    CHECK(menu.running.auto_cap >= std::lround(hz * 0.96));
   }
 }
 

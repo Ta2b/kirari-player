@@ -330,15 +330,15 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   // From the lowest cap play.toml accepts: a cap of 30 is shown as 30, not as the rail's first notch.
   const int bottom = std::min(kAutoCapMin, top);
   int shown = d.auto_cap == 0 ? top : std::clamp(d.auto_cap, bottom, top);
-  const std::string value =
-      shown >= top ? i18n::tr_format("Max ({} fps)", screen) : i18n::tr_format("{} fps", shown);
+  const std::string at_most = i18n::tr_format("Max ({} fps)", screen);
+  const std::string value = shown >= top ? at_most : i18n::tr_format("{} fps", shown);
   // The value is written at the end of the rail: the panel holds the label column (left), without a field.
   const std::string id = panel::left(i18n::tr("FPS limit"));
   ImGui::SetNextItemWidth(-1.0F);
-  // The longest text, reserved at the end, so that the rail does not move when the value changes.
   {
     const panel::BoldIf bold(d.auto_cap != panel::defaults().auto_cap);
-    if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
+    if (panel::slider_int(id.c_str(), &shown, bottom, top, value, ImGuiSliderFlags_AlwaysClamp, at_most))
+      d.auto_cap = shown >= top ? 0 : shown;
   }
   panel::reset_on_right_click(d.auto_cap, panel::defaults().auto_cap);
   panel::tip(i18n::tr("FPS limit"),
