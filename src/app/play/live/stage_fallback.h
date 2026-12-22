@@ -154,12 +154,12 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
 bool display_retreats(const Refusal& refusal);
 // A refusal that comes after the preparation retires a stage like a preparation refusal, if it names one
 // (links.h): the ring refused when the pipeline opens (kRingRefusalKey: interpolation first, the deepest ring
-// and the heaviest engine, then SPAN), or a network's refusal during playback (kSpanRefusalKey,
-// kMotionRefusalKey: this stage alone; kTemporalRefusalKey: TemporalFix alone, SPAN stays). A refusal that
-// names no stage (ingestion of a refused format, measurement) retires nothing: it stops the video, and the
-// following ones play their chain. played: the settings the chain was playing; motion and upscale: the loaded
-// stages. Returns the stage remembered in memory, nothing when there is nothing to retire or the refusal is
-// not a stage's (lost device, source that changes size, cancellation).
+// and the heaviest engine, then SPAN, then TemporalFix), or a network's refusal during playback
+// (kSpanRefusalKey, kMotionRefusalKey: this stage alone; kTemporalRefusalKey: TemporalFix alone, SPAN stays).
+// A refusal that names no stage (ingestion of a refused format, measurement) retires nothing: it stops the
+// video, and the following ones play their chain. played: the settings the chain was playing; motion and
+// upscale: the loaded stages. Returns the stage remembered in memory, nothing when there is nothing to retire
+// or the refusal is not a stage's (lost device, source that changes size, cancellation).
 std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refusal,
                                         const PlaySettings& played, bool motion, bool upscale,
                                         int source_width, int source_height, std::string_view library,
