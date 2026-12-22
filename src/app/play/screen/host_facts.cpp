@@ -19,6 +19,7 @@
 #include "app/play/screen/system_peak.h"
 #include "app/play/screen/wayland_output.h"
 #include "app/play/screen/windows_display.h"
+#include "app/play/ui/ui_scale.h"
 #include "core/utf8_path.h"
 #include "render/display_model.h"
 
@@ -173,6 +174,15 @@ int display_width(SDL_Window* window) {
 
 int display_height(SDL_Window* window) {
   return display_pixels(window).height;
+}
+
+float interface_scale(SDL_Window* window, int percent) {
+#if defined(_WIN32) || defined(__APPLE__)
+  constexpr bool kTrustSystem = true;  // the scale the system recommends for the screen
+#else
+  constexpr bool kTrustSystem = false;
+#endif
+  return ui_scale(percent, SDL_GetWindowDisplayScale(window), display_height(window), kTrustSystem);
 }
 
 // --- HDR peak ---

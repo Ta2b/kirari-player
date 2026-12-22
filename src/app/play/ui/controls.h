@@ -150,9 +150,9 @@ class Controls {
   cmd::SetVolume toggle_mute();
   cmd::SetVolume volume_command() const { return {.gain = muted_ ? 0.0F : volume_}; }
 
-  // Click on the image, outside the bar: the single click pauses (or resumes) at once; the second of a double
-  // click (at the system's threshold, counted by SDL) toggles full screen and cancels the first one's pause.
-  // Beyond that, nothing.
+  // Click on the image, outside the bar: the single click pauses (or resumes), once the interval of a double
+  // click has passed (PlayerUi::route_clicks); the second of a double click, counted by SDL, toggles full
+  // screen, and the first one then paused nothing. Beyond that, nothing.
   enum class VideoClick : std::uint8_t { TogglePause, Fullscreen };
   static std::optional<VideoClick> click(int clicks);
 

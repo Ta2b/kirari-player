@@ -1,5 +1,5 @@
-// An error told to the user: a sentence in the interface's language, never the technical detail of a refusal
-// (written in French, in the log). The detail stays in the log: the caller logs it.
+// An error told to the user: a sentence in the interface's language, not the technical detail of a refusal,
+// which the caller writes to the log. Only an update's refusals already carry their sentence (update_error).
 #pragma once
 
 #include <array>

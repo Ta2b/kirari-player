@@ -21,6 +21,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/hover_ink.h"
@@ -28,7 +29,6 @@
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
-#include "app/play/ui/ui_scale.h"
 #include "core/log.h"
 #include "core/thread.h"
 
@@ -249,16 +249,7 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
 }
 
 void PlayerUi::apply_scale() {
-  int display_height = 0;
-  if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_)))
-    display_height = static_cast<int>(static_cast<float>(mode->h) * std::max(mode->pixel_density, 1.0F));
-#if defined(_WIN32) || defined(__APPLE__)
-  constexpr bool kTrustSystem = true;  // the scale the system recommends for the screen
-#else
-  constexpr bool kTrustSystem = false;
-#endif
-  const float scale =
-      ui_scale(running_.ui_scale, SDL_GetWindowDisplayScale(window_), display_height, kTrustSystem);
+  const float scale = interface_scale(window_, running_.ui_scale);
   if (scale == look_.scale && applied_ui_scale_ && applied_accent_ == running_.accent) return;
   applied_ui_scale_ = true;
   applied_accent_ = running_.accent;
@@ -275,7 +266,7 @@ void PlayerUi::apply_scale() {
 // --- ImGui frame and keyboard ---
 
 bool PlayerUi::over_ui() const {
-  return (controls_.drawn() || screen_) && ImGui::GetIO().WantCaptureMouse;
+  return controls_.drawn() && ImGui::GetIO().WantCaptureMouse;
 }
 
 void PlayerUi::begin_frame(std::int64_t now_us) {
@@ -412,12 +403,13 @@ bool PlayerUi::earlier_click(const SDL_Event& press) {
   return false;
 }
 
-// The wheel: scrolling an open menu under the pointer, otherwise the volume.
+// The wheel: scrolling an open menu under the pointer, otherwise the volume; on a screen of its own, only
+// scrolling, even beside its cards: nothing there would show the volume change.
 void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
   controls_.activity(now_us);
   input_pending_ = true;
-  if (over_ui() && (panel_.is_open() || screen_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
+  if (screen_ || (over_ui() && (panel_.is_open() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)))) {
     // Scrolling a menu, like ImGui's SDL3 backend: SDL counts horizontal as positive to the right, ImGui to
     // the left. A touchpad's "natural" direction is kept as the system gives it, as are the notch fractions
     // of two-finger gestures (smooth scrolling); Shift + wheel scrolls horizontally (ImGui, outside macOS).
@@ -831,6 +823,14 @@ void PlayerUi::toggle_settings() {
 
 void PlayerUi::open_settings() {
   if (!panel_.is_open()) toggle_settings();
+}
+
+void PlayerUi::open_beside_home() {
+  // At start-up the window may still be on its way to the size asked for its scale.
+  SDL_SyncWindow(window_);
+  int width = 0;
+  if (!SDL_GetWindowSizeInPixels(window_, &width, nullptr)) return;
+  if (static_cast<float>(width) >= kHomeBesideMenu * look_.scale) open_settings();
 }
 
 void PlayerUi::set_title(std::string title) {

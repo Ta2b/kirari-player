@@ -14,7 +14,7 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr std::size_t kRecentShown = 6;  // a home screen card without scrolling
+constexpr std::size_t kRecentShown = 6;  // a home screen card without scrolling in the default window
 
 }  // namespace
 

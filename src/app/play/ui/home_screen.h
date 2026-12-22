@@ -53,8 +53,8 @@ DropKind drop_kind(const std::filesystem::path& path);
 std::optional<Dropped> dropped(const SDL_Event& event);
 // The window comes to the front when the event is a file forwarded by another launch (single_instance.h).
 void raise_for_forwarded(const SDL_Event& event);
-// The video of an SDL_EVENT_DROP_FILE; nothing for the rest.
-std::optional<std::filesystem::path> dropped_file(const SDL_Event& event);
+// The video dropped on the home screen; nothing for a folder or another file, which its card then names.
+std::optional<std::filesystem::path> dropped_on_home(HomeView& view, Dropped drop);
 
 // The videos dropped on the window, or forwarded by a second launch, during a wait that opens none
 // (assistant, engine installation, calibration): they are kept and given back to SDL's queue at the end, from

@@ -420,6 +420,7 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
       .title = title,
       .width = options.hidden ? 16 : options.window_width,
       .height = options.hidden ? 9 : options.window_height,
+      .interface_size = options.window_asked ? std::nullopt : std::optional(saved.ui_scale),
       .fullscreen = options.fullscreen && !options.hidden,
       .hidden = options.hidden,
       .offscreen = options.hidden,

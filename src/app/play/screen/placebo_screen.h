@@ -53,6 +53,9 @@ struct ScreenOptions {
   std::string title = "kirari";
   int width = 1280;
   int height = 720;
+  // PlaySettings::ui_scale: the window follows the interface it holds (default_window_scale). Nothing: a size
+  // asked with --window, which only follows the desktop's scale.
+  std::optional<int> interface_size;
   bool fullscreen = false;
   bool hidden = false;  // tiny window without border or focus (--window for evaluation without --hidden)
   // The bench runs (--hidden): no visible window. Each frame is rendered whole into an offscreen image of

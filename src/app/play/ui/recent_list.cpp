@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <optional>
 #include <string_view>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/episode_name.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 
@@ -43,14 +45,11 @@ std::string clock(std::int64_t us) {
                    : std::format("{}:{:02}", s / 60, s % 60);
 }
 
-}  // namespace
-
-std::string recent_title(const std::filesystem::path& file) {
-  std::string stem = core::to_utf8(file.stem());
+// The name without the tags around it, its separators changed into spaces; empty when it only has tags.
+std::string without_tags(const std::string& stem) {
   std::string_view text = core::trim(stem, kSpaces);
   while (strip_tag(text)) {
   }
-  if (text.empty()) return stem;
   std::string title(text);
   std::ranges::replace(title, '_', ' ');
   // Dots or hyphens in place of spaces (Show.Name.S01E02, show-name-s01e02); an isolated dot ("Vol. 2") or a
@@ -72,6 +71,48 @@ std::string recent_title(const std::filesystem::path& file) {
     }
   }
   return title;
+}
+
+// "05", "12.5", "01-02" for a file of several episodes, "SP01" for a special.
+std::string episode_text(const EpisodePlace& place) {
+  std::string text = std::format("{}{:02}", place.season == 0 ? "SP" : "", place.episode);
+  if (place.part > 0) {
+    std::string decimals = std::format(".{:03}", place.part);
+    while (decimals.ends_with('0')) decimals.pop_back();
+    text += decimals;
+  }
+  if (place.last > place.episode) text += std::format("-{:02}", place.last);
+  return text;
+}
+
+// Does title read as the episode at this place? The year aside: "(2019)" at the end of a name is a tag.
+bool reads_as(std::string_view title, std::string_view folder, const EpisodePlace& place) {
+  std::optional<EpisodePlace> read = episode_place(title, folder);
+  if (!read) return false;
+  read->year = place.year;
+  return *read == place;
+}
+
+}  // namespace
+
+std::string recent_title(const std::filesystem::path& file) {
+  const std::string stem = core::to_utf8(file.stem());
+  const std::string folder = core::to_utf8(file.parent_path().filename());
+  std::string title = without_tags(stem);
+  const std::optional<EpisodePlace> place = episode_place(stem, folder);
+  if (!place) return title.empty() ? stem : title;
+  if (!title.empty() && reads_as(title, folder, *place)) return title;
+  // The number, or the title itself, was in the brackets: "[Group] Show [05][1080p]", "[Group][Show][05]". It
+  // is written back in the first form that reads as the file.
+  const std::optional<EpisodeName> name = episode_name(stem, folder);
+  const std::string number = episode_text(*place);
+  for (const std::string& series : {title, name ? name->title : std::string()}) {
+    if (series.empty()) continue;
+    for (const std::string& season : {std::string(), std::format(" S{}", place->season)})
+      if (std::string written = series + season + " - " + number; reads_as(written, folder, *place))
+        return written;
+  }
+  return stem;
 }
 
 std::vector<RecentRow> recent_rows(const std::vector<RecentVideo>& videos) {

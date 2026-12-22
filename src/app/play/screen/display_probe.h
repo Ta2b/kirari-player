@@ -23,6 +23,17 @@
 
 namespace kirari::app::play {
 
+// The system's peak and HDR are read again on an event (ContractWatch::take_peak_change,
+// HomeDisplay::handle); this polling is only the safety net, for a system that says nothing. Under Windows,
+// SDL does not always see HDR with Vulkan: the Win+Alt+B toggle is only seen there by polling, and 10 s would
+// leave an HDR10 output on an SDR desktop for as long. The sampling runs on the probe's thread: 2 s cost the
+// presenting thread nothing.
+#if defined(_WIN32)
+inline constexpr std::int64_t kPeakPollUs = 2'000'000;
+#else
+inline constexpr std::int64_t kPeakPollUs = 10'000'000;
+#endif
+
 struct DisplayReading {
   double hz = 0.0;                      // the screen's refresh rate; 0: unknown
   bool peak_read = false;               // the peak was requested, and read again

@@ -3,9 +3,14 @@
 #include "app/play/session/episode_name.h"
 
 #include <array>
+#include <filesystem>
+#include <string>
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "app/play/ui/recent_list.h"
+#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
@@ -135,6 +140,25 @@ TEST_CASE("Episode place: the number, the season and the title of real names", "
     if (!place) continue;
     CHECK(place->series == read.series);
     CHECK(place->year == read.year);
+    CHECK(place->season == read.season);
+    CHECK(place->episode == read.episode);
+    CHECK(place->part == read.part);
+    CHECK(place->last == (read.last > 0 ? read.last : read.episode));
+  }
+}
+
+// The titles of the home screen, of "Next episode" and of the window: cut out of the same names, they must
+// tell one episode from another.
+TEST_CASE("The title shown for a real name reads as the same episode", "[app][episodes]") {
+  for (const Read& read : kRead) {
+    const std::filesystem::path file = core::path_from_utf8(std::string("/anime/") + std::string(kFolder) +
+                                                            "/" + std::string(read.stem) + ".mkv");
+    const std::string title = recent_title(file);
+    INFO(read.stem << " -> " << title);
+    const auto place = episode_place(title, kFolder);
+    CHECK(place.has_value());
+    if (!place) continue;
+    CHECK(place->series == read.series);
     CHECK(place->season == read.season);
     CHECK(place->episode == read.episode);
     CHECK(place->part == read.part);

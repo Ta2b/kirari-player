@@ -17,6 +17,24 @@ TEST_CASE("a video's title loses its team and format tags", "[recent]") {
   CHECK(recent_title("/a/[Only tags].mkv") == "[Only tags]");
 }
 
+TEST_CASE("an episode number in brackets stays in the title", "[recent]") {
+  CHECK(recent_title("/a/[VCB-Studio] Sousou no Frieren [01][Ma10p_1080p][x265_flac].mkv") ==
+        "Sousou no Frieren - 01");
+  CHECK(recent_title("/a/[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p][x265_flac].mkv") ==
+        "Mob Psycho 100 - 01");
+  CHECK(recent_title("/a/[VCB-Studio] Mob Psycho 100 [SP01][Ma10p_1080p].mkv") == "Mob Psycho 100 - SP01");
+  CHECK(recent_title("/a/[VCB-Studio] Fate Zero [00][Hi10p_1080p].mkv") == "Fate Zero - 00");
+  CHECK(recent_title("/a/[Group] Show [12.5][1080p].mkv") == "Show - 12.5");
+  CHECK(recent_title("/a/[Group] Show [01-02][1080p].mkv") == "Show - 01-02");
+  // The title in brackets too, and the season that a tag held.
+  CHECK(recent_title("/a/[Nekomoe kissaten][Sousou no Frieren][05][1080p][JPSC].mkv") ==
+        "Sousou no Frieren - 05");
+  CHECK(recent_title("/a/[Group][Show][S2][05][1080p].mkv") == "Show S2 - 05");
+  // Nothing to add: the number is in the words, or the name has none.
+  CHECK(recent_title("/a/[Group] Detective Conan - 1080 [1080p].mkv") == "Detective Conan - 1080");
+  CHECK(recent_title("/a/[VCB-Studio] Show [OVA][Ma10p_1080p].mkv") == "Show");
+}
+
 TEST_CASE("a line states the remaining time, or the position without a duration", "[recent]") {
   i18n::set_language(i18n::Language::English);
   const std::vector<RecentVideo> videos{

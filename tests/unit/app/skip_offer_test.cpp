@@ -101,6 +101,18 @@ TEST_CASE("Automatic skip: 0 s skips at once, Escape cancels", "[app][skip_offer
   CHECK(later.visible());  // the button stays, as without automatic skipping
 }
 
+TEST_CASE("Automatic skip: without a delay either, it waits for the menu to close", "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  SkipChoice choice{.automatic = true, .delay_s = 0, .menu_open = true};
+  offer.follow(0, at(10'000'000), choice, false, actions);
+  offer.follow(500'000, at(10'500'000), choice, false, actions);
+  CHECK(actions.empty());
+  choice.menu_open = false;
+  offer.follow(1'000'000, at(11'000'000), choice, false, actions);
+  CHECK(skipped(actions));
+}
+
 TEST_CASE("The next episode card holds the end: neither Enter nor the automatic skip act (E37-05)",
           "[app][skip_offer]") {
   SkipOffer offer;

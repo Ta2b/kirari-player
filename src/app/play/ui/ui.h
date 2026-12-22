@@ -123,12 +123,14 @@ class PlayerUi {
   int machine_tier() const { return choices_.machine_tier; }
   void set_motion_note(std::string note) { choices_.motion_note = std::move(note); }
   void set_running(const PlaySettings& running);
-  // The HDR or SDR output and the screen's peak changed during playback (system, screen); the output in Video
-  // > General follows them, without touching the other choices.
+  // The HDR or SDR output and the screen's peak changed (system, screen, the home screen's own menu); the
+  // output in Video > General follows them, without touching the other choices.
   void set_display_output(bool hdr_output, int auto_peak);
   void set_black_status(std::string status);  // true black line, Video > General (Display)
   void toggle_settings();
   void open_settings();
+  // The same with the home screen, if the window is wide enough to show its card next to the menu.
+  void open_beside_home();
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
   // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h). The same video

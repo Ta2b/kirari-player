@@ -21,15 +21,6 @@
 namespace kirari::app::play {
 namespace {
 
-// The system's peak and HDR are read again on an event (ContractWatch::take_peak_change); this polling is
-// only the safety net, for a system that says nothing. Under Windows, SDL does not always see HDR with
-// Vulkan: the Win+Alt+B toggle is only seen there by polling, and 10 s would leave an HDR10 output on an SDR
-// desktop for as long. The sampling runs on the probe's thread: 2 s cost the presenting thread nothing.
-#if defined(_WIN32)
-constexpr std::int64_t kHdrPollUs = 2'000'000;
-#else
-constexpr std::int64_t kHdrPollUs = 10'000'000;
-#endif
 // A screen sample longer than this is reported to the log (it does not hold up presentation, but it says what
 // QueryDisplayConfig, DXGI or NVAPI cost on the machine).
 constexpr std::int64_t kSlowReadingUs = 5'000;
@@ -78,7 +69,7 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
               .opened_width = display_width(p.screen.window())},
       contract_watch_(p.screen.window(), p.display, log_),  // read again on HDR_STATE_CHANGED and KWin
       vrr_watch_(state.vrr_armed, p.display && p.display->vrr_armed.has_value()),
-      hdr_polled_at_(host_now_us() - kHdrPollUs),  // the first round reads the peak again, for the contract
+      hdr_polled_at_(host_now_us() - kPeakPollUs),  // the first round reads the peak again, for the contract
       mode_seen_(chain.running.hdr_mode),
       probe_(p.screen.window(), system_display_readers(), wake, context) {}
 
@@ -86,9 +77,9 @@ void DisplayFollow::poll() {
   PlaceboScreen& out = p_.screen;
   if (const auto contract = contract_watch_.tick()) out.set_contract(*contract);
   // HDR and peak follow the system and the screen (Windows, KDE): read again on an event, otherwise by
-  // polling (kHdrPollUs).
+  // polling (kPeakPollUs).
   const bool changed = contract_watch_.take_peak_change();
-  const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kHdrPollUs);
+  const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kPeakPollUs);
   if (peak) hdr_polled_at_ = host_now_us();
   // Read again even without a connector (window_vrr_armed can read it another way).
   const bool vrr = p_.display.has_value();
@@ -155,7 +146,7 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
 }
 
 void DisplayFollow::follow_windows_hdr(bool display_changed) {
-  // Turned on, HDR is seen by the next sample (at most kHdrPollUs): follow_peak then moves the chain to
+  // Turned on, HDR is seen by the next sample (at most kPeakPollUs): follow_peak then moves the chain to
   // HDR10, as for a toggle made by hand.
   const bool wanted = chain_.running.system_hdr && chain_.running.hdr_mode != HdrMode::Off &&
                       !p_.options.sdr && !p_.options.bench_out;

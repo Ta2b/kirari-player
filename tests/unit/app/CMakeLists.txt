@@ -12,6 +12,7 @@ kirari_add_unit_tests(app
     attached_fonts_test.cpp
     auto_bench_test.cpp
     auto_config_test.cpp
+    bar_layout_test.cpp
     bench_steps_test.cpp
     bridges_test.cpp
     build_history_test.cpp
@@ -41,6 +42,7 @@ kirari_add_unit_tests(app
     e2e_play_test.cpp
     ed25519_test.cpp
     edition_plan_test.cpp
+    ellipsis_test.cpp
     engine_build_test.cpp
     engine_queue_test.cpp
     engine_space_test.cpp
@@ -62,6 +64,7 @@ kirari_add_unit_tests(app
     gpu_telemetry_test.cpp
     gpu_tier_test.cpp
     graded_outputs_test.cpp
+    home_display_test.cpp
     home_idle_test.cpp
     hover_ink_test.cpp
     i18n_test.cpp
