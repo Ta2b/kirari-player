@@ -265,11 +265,13 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
   const auto missing = [] {
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: engine not loaded"});
   };
+  const gpu::Lane motion_lane = played_lane(gpu::Lane::Interpolate, c.one_lane);
   const RifeProbe rife{.geometry = n.geometry,
                        .width = n.size.width,
                        .height = n.size.height,
                        .motion = n.motion,
-                       .play = play};
+                       .play = play,
+                       .lane = motion_lane};
   switch (n.role) {
     case NativeRole::RifeImage:
       if (!c.rife) return missing();
@@ -284,7 +286,8 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
                                 .width = n.size.width,
                                 .height = n.size.height,
                                 .motion = n.motion,
-                                .play = play});
+                                .play = play,
+                                .lane = motion_lane});
     case NativeRole::TemporalFix:
       if (!c.temporal_fix || !c.temporal_encoder) return missing();
       return tfix_verdict_pass(

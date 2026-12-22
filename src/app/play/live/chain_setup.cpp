@@ -512,8 +512,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   const bool unscaled_motion = !settings.upscale && gmfss_wanted(settings) == GmfssUse::Off;
   bool motion = upscaled_motion || unscaled_motion;
   // The motion is estimated at the work size, like the image variant it replaces.
-  auto loaded =
-      prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height, fused, &motion);
+  auto loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height,
+                                    played_lane(gpu::Lane::Interpolate, c.one_lane), fused, &motion);
   c.drba_motion = loaded && *loaded && motion;
   return loaded;
 }
