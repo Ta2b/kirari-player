@@ -31,16 +31,18 @@ TEST_CASE("External subtitles: the video's name, followed by nothing or a dot", 
   touch(dir / "Episode 01.srt");
   touch(dir / "Episode 01.fr.srt");
   touch(dir / "Episode 01.ASS");
+  touch(dir / "Episode 01.ja.vtt");
   touch(dir / "Episode 010.srt");  // another episode
   touch(dir / "Other.srt");
   touch(dir / "Episode 01.txt");
 
   const auto found = find_external_subtitles(dir / "Episode 01.mkv");
-  REQUIRE(found.size() == 3);
+  REQUIRE(found.size() == 4);
   CHECK(found[0].path.filename() == "Episode 01.ASS");
   CHECK(found[1].path.filename() == "Episode 01.fr.srt");
   CHECK(found[1].label.find("French") != std::string::npos);
-  CHECK(found[2].path.filename() == "Episode 01.srt");
+  CHECK(found[2].path.filename() == "Episode 01.ja.vtt");
+  CHECK(found[3].path.filename() == "Episode 01.srt");
 
   CHECK(find_external_subtitles(dir / "Absent.mkv").empty());
   CHECK(find_external_subtitles(dir / "nodir" / "x.mkv").empty());

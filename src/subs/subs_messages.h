@@ -39,7 +39,7 @@ struct TextStream {
   TextMarkup markup = TextMarkup::Srt;
 };
 struct ExternalFile {
-  std::filesystem::path path;  // .ass, .ssa or .srt
+  std::filesystem::path path;  // external_script(path)
 };
 using TrackSource = std::variant<NoTrack, AssStream, TextStream, ExternalFile>;
 

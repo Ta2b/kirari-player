@@ -1,7 +1,7 @@
 // The file and stream readers fed from outside: an ONNX model (the repository's only protobuf reader), an SRT
-// and its encoding, a .cube LUT, the update manifest, update.toml, the command line, and the answers of the
-// online services (AniList, AniSkip, AnimeThemes, read by json_scan.h). Each reads arbitrary bytes without
-// crashing or reading outside the buffer; some also check a property (fuzz_check.h).
+// or WebVTT file and its encoding, a .cube LUT, the update manifest, update.toml, the command line, and the
+// answers of the online services (AniList, AniSkip, AnimeThemes, read by json_scan.h). Each reads arbitrary
+// bytes without crashing or reading outside the buffer; some also check a property (fuzz_check.h).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -89,13 +89,16 @@ int kirari::fuzz::srt(const std::uint8_t* data, std::size_t size) {
       "", "ja", "zh", "zh_TW", "ko", "ru", "chs&jpn.forced", "big5"};
   const std::string_view hint = size > 0 ? kHints[data[0] % kHints.size()] : std::string_view{};
   const std::string utf8 = kirari::subs::to_utf8(text_of(data, size), hint);
-  std::vector<std::string> skipped;
-  if (const auto cues = kirari::subs::parse_srt(utf8, &skipped)) {
+  const auto convert = [](const auto& cues) {
+    if (!cues) return;
     for (const auto& cue : *cues) {
       (void)kirari::subs::srt_text_to_ass(cue.text);
       (void)kirari::subs::webvtt_text_to_ass(cue.text);
     }
-  }
+  };
+  std::vector<std::string> skipped;
+  convert(kirari::subs::parse_srt(utf8, &skipped));
+  convert(kirari::subs::parse_webvtt("WEBVTT\n" + utf8, &skipped));
   return 0;
 }
 

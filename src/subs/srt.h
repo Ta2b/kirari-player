@@ -1,5 +1,5 @@
-// Text subtitles (SRT files, Matroska UTF-8 text and WebVTT packets) converted to ASS, so that libass stays
-// the only renderer. Pure functions.
+// Text subtitles (SRT and WebVTT files, Matroska UTF-8 text and WebVTT packets) converted to ASS, so that
+// libass stays the only renderer. Pure functions.
 #pragma once
 
 #include <cstdint>
@@ -15,7 +15,7 @@ namespace kirari::subs {
 struct SrtCue {
   std::int64_t start_us = 0;
   std::int64_t end_us = 0;
-  std::string text;  // original SRT text, lines separated by '\n'
+  std::string text;  // original SRT or WebVTT text, lines separated by '\n'
 };
 
 // Hours at most in an SRT timestamp.
@@ -39,6 +39,12 @@ std::string_view text_track_header(TextLook look = TextLook::Outline);
 // number.
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped = nullptr);
+
+// Splits a WebVTT file (W3C WebVTT, "file parsing"), under the same terms: a cue runs from its timestamp,
+// hours optional, to a blank line; its name, its settings and the NOTE, STYLE and REGION blocks are left out.
+// SubtitleFormat refusal: no WEBVTT on the first line, or no readable cue.
+std::expected<std::vector<SrtCue>, Refusal> parse_webvtt(std::string_view file,
+                                                         std::vector<std::string>* skipped = nullptr);
 
 // SRT text to ASS event text: <i> <b> <u> <s> and <font color face size> become ASS tags, '\n' and <br> \N.
 // ASS {…} blocks, frequent ({\an8}), pass as is; an unknown tag stays text.

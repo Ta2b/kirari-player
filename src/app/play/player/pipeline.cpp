@@ -257,7 +257,9 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
                           .kind = media::TrackKind::Subtitle,
-                          .codec = extension == ".srt" ? "subrip" : "ass",
+                          .codec = extension == ".srt"   ? "subrip"
+                                   : extension == ".vtt" ? "webvtt"
+                                                         : "ass",
                           .language = externals[k].language,
                           .title = core::to_utf8(externals[k].path.filename()),
                           .forced = externals[k].forced});

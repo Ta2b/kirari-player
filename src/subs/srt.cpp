@@ -1,5 +1,5 @@
-// Reading SRT files and the ASS header of text tracks (srt.h). The splitting follows FFmpeg's SRT demuxer
-// (libavformat/srtdec.c), mpv's: the timestamps delimit the cues.
+// Reading SRT and WebVTT files and the ASS header of text tracks (srt.h). The splitting of SRT follows
+// FFmpeg's demuxer (libavformat/srtdec.c), mpv's: the timestamps delimit the cues.
 #include "subs/srt.h"
 
 #include <algorithm>
@@ -15,7 +15,8 @@ namespace {
 
 // --- Lines ---
 
-std::unexpected<Refusal> refuse_line(std::size_t line, std::string_view what, std::string_view text) {
+std::unexpected<Refusal> refuse_line(TextMarkup markup, std::size_t line, std::string_view what,
+                                     std::string_view text) {
   // The faulty line can be megabytes long (trapped file): 80 bytes are enough to recognize it, cut on the
   // start of a UTF-8 character.
   constexpr std::size_t kQuoted = 80;
@@ -25,7 +26,9 @@ std::unexpected<Refusal> refuse_line(std::size_t line, std::string_view what, st
     text = text.substr(0, cut);
   }
   return std::unexpected(
-      Refusal{RefusalCode::SubtitleFormat, std::format("SRT, line {}: {} \"{}\"", line, what, text)});
+      Refusal{RefusalCode::SubtitleFormat,
+              std::format("{}, line {}: {} \"{}\"", markup == TextMarkup::WebVtt ? "WebVTT" : "SRT", line,
+                          what, text)});
 }
 
 bool is_space(char c) {
@@ -48,8 +51,10 @@ bool is_index(std::string_view line) {
   return true;
 }
 
-// Lines without their ending: '\n', "\r\n" or a lone '\r' (old Mac, some editors).
+// Lines without their ending: '\n', "\r\n" or a lone '\r' (old Mac, some editors); a BOM at the head is
+// dropped.
 std::vector<std::string_view> split_lines(std::string_view text) {
+  if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
   std::vector<std::string_view> lines;
   while (!text.empty()) {
     const std::size_t end = text.find_first_of("\r\n");
@@ -82,15 +87,21 @@ bool take(std::string_view& s, std::string_view token) {
   return true;
 }
 
-// "01:02:03,456" (or ".456") in microseconds, negative after "-".
-std::optional<std::int64_t> take_timestamp(std::string_view& s) {
+// "01:02:03,456" (or ".456") in microseconds, "02:03.456" too in WebVTT; negative after "-".
+std::optional<std::int64_t> take_timestamp(std::string_view& s, TextMarkup markup) {
   const bool negative = take(s, "-");
-  const auto hours = take_number(s, 1, 2);
+  auto hours = take_number(s, 1, 2);
   if (!hours || !take(s, ":")) return std::nullopt;
-  const auto minutes = take_number(s, 2, 2);
-  if (!minutes || !take(s, ":")) return std::nullopt;
-  const auto seconds = take_number(s, 2, 2);
-  if (!seconds || !(take(s, ",") || take(s, "."))) return std::nullopt;
+  auto minutes = take_number(s, 2, 2);
+  std::optional<int> seconds;
+  if (take(s, ":")) {
+    seconds = take_number(s, 2, 2);
+  } else if (markup == TextMarkup::WebVtt) {
+    seconds = minutes;
+    minutes = hours;
+    hours = 0;
+  }
+  if (!minutes || !seconds || !(take(s, ",") || take(s, "."))) return std::nullopt;
   const auto millis = take_number(s, 1, 3);  // an integer of milliseconds, like sscanf in FFmpeg
   if (!millis || *hours > kSrtMaxHours || *minutes > 59 || *seconds > 59) return std::nullopt;
   const std::int64_t total_seconds = (std::int64_t{*hours} * 60 + *minutes) * 60 + *seconds;
@@ -104,14 +115,14 @@ struct Timing {
 };
 
 // "start --> end", possibly followed by coordinates, ignored.
-std::optional<Timing> parse_timing(std::string_view line) {
+std::optional<Timing> parse_timing(std::string_view line, TextMarkup markup) {
   line = core::trim(line);
-  const auto start = take_timestamp(line);
+  const auto start = take_timestamp(line, markup);
   if (!start) return std::nullopt;
   line = core::trim(line);
   if (!take(line, "-->")) return std::nullopt;
   line = core::trim(line);
-  const auto end = take_timestamp(line);
+  const auto end = take_timestamp(line, markup);
   if (!end || !(line.empty() || is_space(line.front()))) return std::nullopt;
   return Timing{*start, *end};
 }
@@ -201,9 +212,22 @@ std::string_view text_track_header(TextLook look) {
 
 // --- Splitting the file ---
 
+namespace {
+
+// Nothing readable and faulty cues: the file is refused, at the first one.
+std::expected<std::vector<SrtCue>, Refusal> read_cues(std::vector<SrtCue>&& cues,
+                                                      std::vector<std::string>&& skipped_lines,
+                                                      std::vector<std::string>* skipped) {
+  if (cues.empty() && !skipped_lines.empty())
+    return std::unexpected(Refusal{RefusalCode::SubtitleFormat, std::move(skipped_lines.front())});
+  if (skipped != nullptr) *skipped = std::move(skipped_lines);
+  return std::move(cues);
+}
+
+}  // namespace
+
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped) {
-  if (file.starts_with("\xEF\xBB\xBF")) file.remove_prefix(3);
   const std::vector<std::string_view> lines = split_lines(file);
 
   // A cue's text runs until the next cue, even without a blank line before its number; its blank lines are
@@ -217,13 +241,13 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
       continue;
     }
     if (const auto timing_line = timing_after_index(lines, i)) i = *timing_line;  // cue number, optional
-    const auto timing = parse_timing(lines[i]);
+    const auto timing = parse_timing(lines[i], TextMarkup::Srt);
     const char* fault = fault_of(timing);
     if (fault != nullptr || !timing) {
       // A line that presents itself as a timestamp and is not one loses its cue, not the file. Text without a
       // timestamp before the first cue: this is not SRT.
-      if (!looks_like_timing(lines[i])) return refuse_line(i + 1, fault, lines[i]);
-      skipped_lines.push_back(refuse_line(i + 1, fault, lines[i]).error().detail);
+      if (!looks_like_timing(lines[i])) return refuse_line(TextMarkup::Srt, i + 1, fault, lines[i]);
+      skipped_lines.push_back(refuse_line(TextMarkup::Srt, i + 1, fault, lines[i]).error().detail);
       for (++i; i < lines.size() && !starts_cue(lines, i); ++i) {
       }
       continue;
@@ -238,11 +262,37 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
     }
     cues.push_back(cue_of(*timing, std::move(text)));
   }
-  // Nothing readable and faulty cues: the file is refused, at the first one.
-  if (cues.empty() && !skipped_lines.empty())
-    return std::unexpected(Refusal{RefusalCode::SubtitleFormat, skipped_lines.front()});
-  if (skipped != nullptr) *skipped = std::move(skipped_lines);
-  return cues;
+  return read_cues(std::move(cues), std::move(skipped_lines), skipped);
+}
+
+std::expected<std::vector<SrtCue>, Refusal> parse_webvtt(std::string_view file,
+                                                         std::vector<std::string>* skipped) {
+  const std::vector<std::string_view> lines = split_lines(file);
+  const std::string_view head = lines.empty() ? std::string_view{} : lines.front();
+  std::string_view after = head;
+  if (!take(after, "WEBVTT") || !(after.empty() || is_space(after.front())))
+    return refuse_line(TextMarkup::WebVtt, 1, "WEBVTT expected", head);
+
+  constexpr std::string_view kArrow = "-->";
+  std::vector<SrtCue> cues;
+  std::vector<std::string> skipped_lines;
+  for (std::size_t i = 1; i < lines.size();) {
+    const std::size_t at = i++;
+    // Everything outside the cues goes the same way: only a timestamp may hold an arrow.
+    if (!lines[at].contains(kArrow)) continue;
+    std::string text;
+    for (; i < lines.size() && !is_blank(lines[i]) && !lines[i].contains(kArrow); ++i) {
+      if (!text.empty()) text += '\n';
+      text += lines[i];
+    }
+    const auto timing = parse_timing(lines[at], TextMarkup::WebVtt);
+    if (const char* fault = fault_of(timing); fault != nullptr || !timing) {
+      skipped_lines.push_back(refuse_line(TextMarkup::WebVtt, at + 1, fault, lines[at]).error().detail);
+      continue;
+    }
+    cues.push_back(cue_of(*timing, std::move(text)));
+  }
+  return read_cues(std::move(cues), std::move(skipped_lines), skipped);
 }
 
 }  // namespace kirari::subs
