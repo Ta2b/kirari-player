@@ -41,16 +41,6 @@ vec4 yuv_scale() {
   return full ? KIRARI_YUV_SCALE_YUV444P16_FULL : KIRARI_YUV_SCALE_YUV444P16_LIMITED;
 }
 
-// quantizer(format) : (qdiv, qmax).
-vec2 quantizer() {
-  if (KIRARI_FORMAT == KIRARI_FORMAT_NV12) return KIRARI_QUANT_NV12;
-  if (KIRARI_FORMAT == KIRARI_FORMAT_P010) return KIRARI_QUANT_P010;
-  if (KIRARI_FORMAT == KIRARI_FORMAT_P016) return KIRARI_QUANT_P016;
-  if (KIRARI_FORMAT == KIRARI_FORMAT_YUV420P) return KIRARI_QUANT_YUV420P;
-  if (KIRARI_FORMAT == KIRARI_FORMAT_YUV420P10) return KIRARI_QUANT_YUV420P10;
-  return KIRARI_QUANT_YUV444P16;
-}
-
 // coefficients(matrix): (kr, kb).
 vec2 coefficients() {
   if (KIRARI_MATRIX == KIRARI_MATRIX_BT601) return vec2(KIRARI_KR_BT601, KIRARI_KB_BT601);
@@ -67,11 +57,6 @@ uint sample_byte(uint offset, uint pitch, uint i, uint y) {
 uint sample_in_word(uint word, uint byte) {
   uint mask = KIRARI_SAMPLE_BYTES == 1u ? 0xFFu : 0xFFFFu;
   return (word >> ((byte & 3u) * 8u)) & mask;
-}
-
-// Places the code of sample s (0 first) in a word.
-uint sample_to_word(uint code, uint s) {
-  return code << (s * 8u * KIRARI_SAMPLE_BYTES);
 }
 
 // Cb (or Cr) sample of column x in an interleaved or planar plane.
@@ -91,28 +76,6 @@ vec3 yuv_to_rgb(float y, float u, float v) {
   precise float g = luma - (2.0 * k.y * (1.0 - k.y) * cb + 2.0 * k.x * (1.0 - k.x) * cr) / kg;
   precise float b = luma + 2.0 * (1.0 - k.y) * cb;
   return vec3(r, g, b);
-}
-
-// to_yuv (spec/color.h, k_post_matrix): normalized Y, Cb and Cr.
-vec3 rgb_to_yuv(vec3 p) {
-  vec2 k = coefficients();
-  precise float luma = k.x * p.r + (1.0 - k.x - k.y) * p.g + k.y * p.b;
-  precise float cb = (p.b - luma) / (2.0 * (1.0 - k.y));
-  precise float cr = (p.r - luma) / (2.0 * (1.0 - k.x));
-  return vec3(luma, cb, cr);
-}
-
-// encode_luma and encode_chroma (spec/color.h).
-uint encode_luma(float luma) {
-  vec4 s = yuv_scale();
-  precise float raw = luma * s.y + s.x;
-  return quantize(raw, quantizer());
-}
-
-uint encode_chroma(float c) {
-  vec4 s = yuv_scale();
-  precise float raw = c * s.w + s.z;
-  return quantize(raw, quantizer());
 }
 
 #endif  // KIRARI_YUV_GLSL

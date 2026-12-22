@@ -17,14 +17,6 @@ float bounded(float v, float lo, float hi) {
   return v > lo ? (v < hi ? v : hi) : lo;
 }
 
-// quantize (spec/color.h): code = clamp(roundEven(raw / qdiv), 0, qmax) × qdiv, q = (qdiv, qmax). NaN and
-// negative values give 0, beyond qmax gives qmax.
-uint quantize(float raw, vec2 q) {
-  precise float x = raw / q.x;
-  precise float code = x >= q.y ? q.y : (x > 0.0 ? roundEven(x) : 0.0);
-  return uint(code * q.x);
-}
-
 // unorm16 (spec/color.h): trunc(clamp(v, 0, 1) × 65535 + 0.5); NaN gives 0.
 uint unorm16(float v) {
   float unit = bounded(v, 0.0, 1.0);

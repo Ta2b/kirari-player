@@ -64,9 +64,6 @@ class Table {
   void unsigned_integer(std::string name, std::uint32_t value, std::string comment = {}) {
     add(std::move(name), GlslType::Uint, {}, value, std::move(comment));
   }
-  void vec2(std::string name, float x, float y, std::string comment = {}) {
-    add(std::move(name), GlslType::Vec2, {x, y}, 0, std::move(comment));
-  }
   void vec4(std::string name, const std::array<float, 4>& v, std::string comment = {}) {
     add(std::move(name), GlslType::Vec4, {v.begin(), v.end()}, 0, std::move(comment));
   }
@@ -107,8 +104,6 @@ void add_color(Table& t) {
       t.vec4(std::format("YUV_SCALE_{}_{}", n, glsl_name(r)), {s.yoff, s.yscale, s.coff, s.cscale},
              r == Range::Limited ? std::format("{}: yoff, yscale, coff, cscale in container codes", n) : "");
     }
-    const Quantizer q = quantizer(f);
-    t.vec2(std::format("QUANT_{}", n), q.qdiv, q.qmax, "code = clamp(roundEven(v / qdiv), 0, qmax) * qdiv");
   }
   t.real("UNORM16_MAX", kUnorm16Max, "RGBA16: uint(clamp(v, 0, 1) * 65535 + 0.5), NaN gives 0");
 }
