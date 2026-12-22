@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/sha256.h"
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
@@ -13,7 +14,6 @@
 #include "gpu/nvidia/tuned_device.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_native.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::cuda {
 

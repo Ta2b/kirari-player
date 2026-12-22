@@ -7,8 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/process.h"
 #include "onnx/cache_io.h"
-#include "onnx/process.h"
 #include "support.h"
 
 using namespace kirari::onnx;
@@ -71,7 +71,7 @@ TEST_CASE("KeyLock: held by another process", "[onnx][cache]") {
   const auto file = dir / "cle.key-lock";
   std::stop_source checked;
   std::atomic<bool> busy_seen = false;
-  const auto exit = run_process(
+  const auto exit = kirari::core::run_process(
       {.program = test::helper_path(), .args = {"hold-lock", file.string(), "300"}, .timeout = 10s},
       [&](std::string_view line) {
         if (line != "lock taken") return;

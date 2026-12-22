@@ -24,7 +24,6 @@
 #include "lower/import.h"
 #include "onnx/drba_split.h"
 #include "onnx/onnx_dims.h"
-#include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
 #include "onnx/rife_split.h"
@@ -50,12 +49,11 @@ int kirari::fuzz::onnx(const std::uint8_t* data, std::size_t size) {
 
 namespace {
 
-// The ONNX readers of prepare/ on a model: nothing must crash or read outside the buffer.
+// The ONNX readers of onnx/ on a model: nothing must crash or read outside the buffer.
 void read_with_prepare(std::span<const std::byte> model) {
   (void)kirari::onnx::scan_onnx(model);
   (void)kirari::onnx::onnx_external_locations(model);
   (void)kirari::onnx::read_onnx_graph(model);
-  (void)kirari::onnx::onnx_nodes(model);
   (void)kirari::onnx::analyze_rife(model);
   (void)kirari::onnx::analyze_drba(model);
   (void)kirari::onnx::with_drba_motion_outputs(model);

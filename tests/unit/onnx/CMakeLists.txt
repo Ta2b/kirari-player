@@ -8,8 +8,8 @@ kirari_add_unit_tests(onnx
     artcnn_native_test.cpp key_lock_test.cpp drba_split_test.cpp onnx_cache_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
     gmflow_mlp_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_pair_test.cpp rife_native_test.cpp rife_split_test.cpp rife_split_guards_test.cpp tfix_split_test.cpp
     gmflow_attention_test.cpp onnx_conv_node_test.cpp
-    conv_weights_test.cpp derived_files_test.cpp process_test.cpp sha256_test.cpp utf8_test.cpp
-  DEPS kirari::lower)
+    conv_weights_test.cpp derived_files_test.cpp model_source_test.cpp one_decoder_test.cpp process_test.cpp
+  DEPS kirari::lower kirari::core_os)
 target_compile_definitions(kirari_onnx_tests PRIVATE KIRARI_ONNX_HELPER="$<TARGET_FILE:kirari_onnx_helper>")
 # The shipped ArtCNNs are stored in the repository: read in place by artcnn_native_test.cpp.
 target_compile_definitions(kirari_onnx_tests PRIVATE KIRARI_ARTCNN_MODEL_DIR="${PROJECT_SOURCE_DIR}/tools/upscale/models")

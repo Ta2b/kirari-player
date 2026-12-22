@@ -213,68 +213,6 @@ std::optional<Command> KeyMap::command_for(const Chord& chord) const {
   return core::command_for(*action);
 }
 
-std::expected<KeyMap, Refusal> KeyMap::rebind(Action action, std::optional<Chord> chord) const {
-  if (chord) {
-    const std::optional<Action> owner = action_for(*chord);
-    if (owner && *owner != action) {
-      return refuse(RefusalCode::KeyConflict,
-                    std::format("{} = \"{}\": already taken by {}", action_name(action), format_chord(*chord),
-                                action_name(*owner)));
-    }
-  }
-  KeyMap map = *this;
-  map.chords_[index(action)] = chord;
-  return map;
-}
-
-// --- Strict reading of [keys] ---
-
-std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
-  auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profile");
-  if (!root) return std::unexpected(root.error());
-  KeyMap map = KeyMap::defaults();
-  const toml::node* keys_node = root->get("keys");
-  if (keys_node == nullptr) return map;
-  const toml::table* keys = keys_node->as_table();
-  if (keys == nullptr) return refuse(RefusalCode::FieldType, "keys");
-
-  // All redefinitions first, then conflicts: swapping two keys stays possible.
-  std::vector<Action> redefined;
-  for (const auto& [key, node] : *keys) {
-    const std::string where = std::format("keys.{}", key.str());
-    // Profile shortcuts (retired) from an old user.toml: irrelevant.
-    if (key.str().starts_with("profile_")) continue;
-    const std::optional<Action> action = parse_action(key.str());
-    if (!action) return refuse(RefusalCode::KeyUnknown, where);
-    const std::optional<std::string> text = node.value_exact<std::string>();
-    if (!text) return refuse(RefusalCode::FieldType, where);
-    std::optional<Chord> chord;
-    if (!text->empty()) {
-      auto parsed_chord = parse_chord(*text);
-      if (!parsed_chord) return refuse(RefusalCode::KeyUnknown, std::format("{} = \"{}\"", where, *text));
-      chord = *parsed_chord;
-    }
-    map.chords_[index(*action)] = chord;
-    redefined.push_back(*action);
-  }
-  for (const Action action : redefined) {
-    const std::optional<Chord>& chord = map.chord(action);
-    if (!chord) continue;
-    for (std::size_t other = 0; other < kActionCount; ++other) {
-      if (other == index(action) || map.chords_[other] != chord) continue;
-      if (file_wins_default(static_cast<Action>(other)) &&
-          std::ranges::find(redefined, static_cast<Action>(other)) == redefined.end()) {
-        map.chords_[other] = std::nullopt;  // a default shortcut that came after the file gives way to it
-        continue;
-      }
-      return refuse(RefusalCode::KeyConflict,
-                    std::format("keys.{} = \"{}\": already taken by {}", action_name(action),
-                                format_chord(*chord), action_name(static_cast<Action>(other))));
-    }
-  }
-  return map;
-}
-
 // --- Keys reserved by the player ---
 
 bool fixed_key(Key key) {

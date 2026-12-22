@@ -1,6 +1,6 @@
 // The SHA-256 of the models and the derived pieces (FIPS 180-4): known values, the padding at the block edges
-// (55, 56, 63, 64, 65 bytes), updates by chunks, a repeated hex(); and the bounds of read_onnx_bytes.
-#include "onnx/sha256.h"
+// (55, 56, 63, 64, 65 bytes), updates by chunks, a repeated hex().
+#include "core/sha256.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,10 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "onnx/model_source.h"
-#include "support.h"
-
-namespace kirari::onnx {
+namespace kirari::core {
 namespace {
 
 std::string pattern(std::size_t length) {
@@ -24,7 +21,7 @@ std::string pattern(std::size_t length) {
 
 }  // namespace
 
-TEST_CASE("Sha256: FIPS 180-4 values", "[onnx][sha256]") {
+TEST_CASE("Sha256: FIPS 180-4 values", "[core][sha256]") {
   CHECK(sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
   CHECK(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   CHECK(sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
@@ -35,7 +32,7 @@ TEST_CASE("Sha256: FIPS 180-4 values", "[onnx][sha256]") {
   CHECK(million.hex() == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
-TEST_CASE("Sha256: block edges, whole and by chunks", "[onnx][sha256]") {
+TEST_CASE("Sha256: block edges, whole and by chunks", "[core][sha256]") {
   // Values of Python's hashlib on pattern(length).
   const std::vector<std::pair<std::size_t, std::string>> known{
       {55, "e7313d333c272e639f790978283f9eb392e843d0f29b7016828bb1daa4aac70b"},
@@ -61,7 +58,7 @@ TEST_CASE("Sha256: block edges, whole and by chunks", "[onnx][sha256]") {
   }
 }
 
-TEST_CASE("Sha256: hex() in the middle, then more bytes", "[onnx][sha256]") {
+TEST_CASE("Sha256: hex() in the middle, then more bytes", "[core][sha256]") {
   Sha256 sha;
   sha.update("ab");
   CHECK(sha.hex() == sha256_hex("ab"));
@@ -69,22 +66,4 @@ TEST_CASE("Sha256: hex() in the middle, then more bytes", "[onnx][sha256]") {
   CHECK(sha.hex() == sha256_hex("abc"));
 }
 
-TEST_CASE("read_onnx_bytes: an empty file, a folder and a missing file are refused", "[onnx][sha256]") {
-  const test::TempDir dir("onnx-bytes");
-  const auto empty = dir.path() / "empty.onnx";
-  test::write_file(empty, "");
-  const auto refused = [](const std::filesystem::path& file) {
-    const auto bytes = read_onnx_bytes(file);
-    return !bytes && bytes.error().code == RefusalCode::ModelUnreadable;
-  };
-  CHECK(refused(empty));
-  CHECK(refused(dir.path()));
-  CHECK(refused(dir.path() / "missing.onnx"));
-  const auto one = dir.path() / "one.onnx";
-  test::write_file(one, "x");
-  const auto bytes = read_onnx_bytes(one);
-  REQUIRE(bytes);
-  CHECK(bytes->size() == 1);
-}
-
-}  // namespace kirari::onnx
+}  // namespace kirari::core

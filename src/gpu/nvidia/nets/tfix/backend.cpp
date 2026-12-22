@@ -8,12 +8,12 @@
 #include <format>
 #include <utility>
 
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::cuda {
@@ -27,7 +27,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
   std::vector<RifeNativePiece> pieces(2 + kernels::kTfixLevels);
   for (std::size_t i = 0; i < manifest.pieces.size(); ++i) {
     const std::filesystem::path onnx = path.parent_path() / core::path_from_utf8(manifest.pieces[i]);
-    auto sha = onnx::sha256_file_known(onnx);
+    auto sha = core::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     if (i < manifest.digests.size() && *sha != manifest.digests[i])
       return refuse(RefusalCode::ModelUnreadable,

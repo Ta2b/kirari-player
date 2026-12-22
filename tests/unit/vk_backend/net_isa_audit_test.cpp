@@ -26,6 +26,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
@@ -37,7 +38,6 @@
 #include "net_rig.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 #include "reading_models.h"
 
@@ -161,7 +161,7 @@ TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   std::map<std::string, std::pair<std::string, bool>> labels;  // piece id → network, strict gate
   for (const ReadingModel& m : list) {
-    const auto sha = require_value(onnx::sha256_file(m.onnx));
+    const auto sha = require_value(core::sha256_file(m.onnx));
     const ModelSpec spec{
         .id = m.onnx.stem().string(), .onnx_path = m.onnx, .sha256 = sha, .precision = TensorType::F16};
     Progress progress;
@@ -250,7 +250,7 @@ TEST_CASE("Machine code audit: all the candidates of the large layers", "[.isa_a
   for (const ReadingModel& m : list) {
     const ModelSpec spec{.id = m.onnx.stem().string(),
                          .onnx_path = m.onnx,
-                         .sha256 = require_value(onnx::sha256_file(m.onnx)),
+                         .sha256 = require_value(core::sha256_file(m.onnx)),
                          .precision = TensorType::F16};
     Progress progress;
     if (auto artifact = backend->build(spec, {.min = m.shape, .opt = m.shape, .max = m.shape}, progress);

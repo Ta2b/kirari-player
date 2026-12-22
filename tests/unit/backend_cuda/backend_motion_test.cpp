@@ -17,6 +17,7 @@
 
 #include "backend_fixture.h"
 #include "backend_frames.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
 #include "gpu/rife_trials.h"
@@ -33,7 +34,6 @@
 #include "lower/import.h"
 #include "lower/interpreter.h"
 #include "node_parity.h"
-#include "onnx/sha256.h"
 
 namespace {
 
@@ -461,7 +461,7 @@ TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP3
   constexpr int w = 96;
   constexpr int h = 64;
   gpu::Progress progress;
-  const auto sha256 = onnx::sha256_file(model);
+  const auto sha256 = core::sha256_file(model);
   REQUIRE(sha256);
   // The package the player draws from the model (span_variants.cpp): the weights as they are, in FP16.
   auto package = gpu::span_fp8::package_from_onnx_file(model);

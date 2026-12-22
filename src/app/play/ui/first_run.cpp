@@ -237,14 +237,12 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
     const std::string_view label = engine_label(row.offer.id);
     // The engine recommended for this card unticked on the screen: playback would take the other one without
     // saying so.
-    if (row.usable && !row.chosen && std::ranges::contains(row.offer.badges, core::Badge::Recommended) &&
-        row.offer.id != core::EngineId::Vulkan)
+    if (row.usable && !row.chosen && row.offer.recommended && row.offer.id != core::EngineId::Vulkan)
       refused.push_back(i18n::tr_format(
           "{}: recommended for this card but not selected. Playback will use a slower engine.", label));
     // The recommended engine this machine cannot take: its reason (driver too old, module missing) is read
     // here.
-    if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan &&
-        std::ranges::contains(row.offer.badges, core::Badge::Recommended))
+    if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan && row.offer.recommended)
       refused.push_back(
           row.waits_for_driver && row.chosen
               ? i18n::tr_format("{} is not available yet: {}. Kirari takes it once the driver is updated.",

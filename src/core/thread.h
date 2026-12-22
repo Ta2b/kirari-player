@@ -77,6 +77,19 @@ inline std::atomic<ThreadStart>& thread_start() noexcept {
   return start;
 }
 
+// The std::terminate handler of the process (install_terminate_flush, core/log.h), set again at the start of
+// each module thread: under MSVC the handler belongs to the thread that sets it, and a module thread would
+// otherwise go straight to abort without logging the cause. Null: the default handler.
+inline std::atomic<std::terminate_handler>& thread_terminate() noexcept {
+  static std::atomic<std::terminate_handler> handler{nullptr};
+  return handler;
+}
+
+inline void enter_module_thread() noexcept {
+  if (const std::terminate_handler handler = thread_terminate().load(std::memory_order_acquire))
+    std::set_terminate(handler);
+}
+
 // The body of a thread: it runs until it is asked to stop or ends by itself.
 template <class Body>
 concept ThreadBody =
@@ -96,6 +109,7 @@ std::expected<std::jthread, Refusal> start_thread(std::string_view name, ThreadR
     return std::jthread([label = std::string(name), where = std::format("thread {}", name),
                          report = std::move(report),
                          body = std::move(body)](const std::stop_token& stop) mutable noexcept {
+      enter_module_thread();
       if (const ThreadStart start = thread_start().load(std::memory_order_acquire)) start(label.c_str());
       try {
         body(stop, std::as_const(report));
@@ -127,6 +141,7 @@ std::shared_ptr<std::future<std::expected<T, Refusal>>> start_task(std::string_v
     return std::make_shared<std::future<Result>>(std::async(
         std::launch::async,
         [label = std::string(name), where = std::format("task {}", name), fn = std::move(fn)]() mutable {
+          enter_module_thread();
           if (const ThreadStart start = thread_start().load(std::memory_order_acquire)) {
 #if defined(_MSC_VER)
             static_cast<void>(label);

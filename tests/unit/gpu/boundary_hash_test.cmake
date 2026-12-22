@@ -26,9 +26,8 @@ message(STATUS "fingerprint ${base}; added virtual: ${added}")
 
 # The kernels/spec headers are part of the boundary: a field of FrameStats changes it.
 list(FIND KIRARI_BOUNDARY_HEADERS "src/kernels/spec/frame_stats.h" spec_found)
-list(FIND KIRARI_BOUNDARY_HEADERS "src/core/moving_area.h" moving_found)
-if(spec_found EQUAL -1 OR moving_found EQUAL -1)
-  message(FATAL_ERROR "kernels/spec/frame_stats.h or core/moving_area.h outside the fingerprint: ${KIRARI_BOUNDARY_HEADERS}")
+if(spec_found EQUAL -1)
+  message(FATAL_ERROR "kernels/spec/frame_stats.h outside the fingerprint: ${KIRARI_BOUNDARY_HEADERS}")
 endif()
 
 # A comment in first or last position (leading or trailing whitespace left by its removal) does not change the

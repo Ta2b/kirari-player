@@ -9,15 +9,15 @@
 #include "app/play/engines/engine_tools.h"
 #include "app/play/system/private_file.h"
 #include "app/play/system/updater.h"
-#include "onnx/process.h"
-#include "onnx/utf8.h"
+#include "core/ansi_path.h"
+#include "core/process.h"
 
 namespace kirari::app::play {
 namespace {
 
 namespace fs = std::filesystem;
 
-// The longest line run_process passes on in one block (LineSplitter, onnx/process.h).
+// The longest line run_process passes on in one block (LineSplitter, core/process.h).
 constexpr std::size_t kProcessLineBytes = std::size_t{64} * 1024;
 
 struct CurlRun {
@@ -31,11 +31,11 @@ struct CurlRun {
 
 std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::string> args, int max_seconds,
                                          const std::stop_token& stop, std::size_t max_bytes) {
-  const onnx::ProcessSpec spec{
+  const core::ProcessSpec spec{
       .program = curl, .args = std::move(args), .timeout = std::chrono::seconds(max_seconds + 5)};
   CurlRun run;
   bool cut = false;
-  auto exit = onnx::run_process(
+  auto exit = core::run_process(
       spec,
       [&](std::string_view line) {
         if (const auto read = curl_status_line(line)) {
@@ -51,9 +51,9 @@ std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::
       },
       stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == onnx::ExitKind::Cancelled) return refuse(RefusalCode::Cancelled, "request cancelled");
-  if (exit->kind != onnx::ExitKind::Exited)
-    return refuse(RefusalCode::DecodeFailed, std::format("request: {}", onnx::describe(*exit)));
+  if (exit->kind == core::ExitKind::Cancelled) return refuse(RefusalCode::Cancelled, "request cancelled");
+  if (exit->kind != core::ExitKind::Exited)
+    return refuse(RefusalCode::DecodeFailed, std::format("request: {}", core::describe(*exit)));
   run.exit_code = static_cast<int>(exit->code);
   return run;
 }
@@ -170,7 +170,7 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
     }
   } erase{file};
   if (auto written = write_private_scratch(file, *config); !written) return std::unexpected(written.error());
-  auto run = run_curl(*curl, private_query_args(query.url, onnx::ansi_safe_path(file), max_seconds),
+  auto run = run_curl(*curl, private_query_args(query.url, core::ansi_safe_path(file), max_seconds),
                       max_seconds, stop, kMaxAnswerBytes);
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));

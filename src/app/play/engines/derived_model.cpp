@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "onnx/model_source.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
@@ -112,7 +112,7 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
                                                             std::string_view suffix,
                                                             const std::filesystem::path& dir,
                                                             const ModelTransform& transform) {
-  auto sha = onnx::sha256_file_known(source);
+  auto sha = core::sha256_file_known(source);
   if (!sha) return std::unexpected(std::move(sha.error()));
   // The transformations' version enters the name: a fix of with_motion_outputs, with_drba_motion_outputs or
   // with_fixed_dims redoes the derivatives instead of taking over the old ones.

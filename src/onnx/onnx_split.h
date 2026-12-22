@@ -1,5 +1,5 @@
-// Reading an ONNX graph more closely (attributes, constants) and extracting a piece of it, at the protobuf
-// format level, without an onnx dependency: enough to cut RIFE into six small models (rife_split.h). The
+// Reading an ONNX graph more closely (attributes, constants) and extracting a piece of it: enough to cut RIFE
+// into six small models (rife_split.h). The graph is decoded by lower's decoder (lower/onnx_model.h); the
 // piece's nodes and weights are copied byte for byte.
 #pragma once
 
@@ -44,9 +44,7 @@ struct OnnxGraph {
   // kMaxConstantElements values), by tensor name.
   std::map<std::string, std::vector<double>, std::less<>> constants;
   std::vector<std::string> outputs;  // names of the main graph's outputs, in order
-  bool has_external_data = false;    // an initializer keeps its weights in another file
-  bool has_sparse_initializers = false;
-  bool has_subgraphs = false;  // a node attribute carries a graph (If, Loop…)
+  bool has_subgraphs = false;        // a node attribute carries a graph (If, Loop…)
 };
 
 inline constexpr std::size_t kMaxConstantElements = 16;
@@ -55,7 +53,8 @@ inline constexpr std::size_t kMaxConstantElements = 16;
 // no graph). Shared with onnx_outputs.
 std::expected<std::span<const std::byte>, Refusal> onnx_graph_field(std::span<const std::byte> model);
 
-// The main graph. Refused: ModelUnreadable (malformed protobuf, no graph).
+// The main graph. Refused: ModelUnreadable (what lower's decoder cannot read), FormatUnsupported (external
+// weights, sparse initializers, a type outside the decoder's subset).
 std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> model);
 
 // A tensor at the boundary of a piece: name, ONNX type (10: FLOAT16) and shape.

@@ -19,6 +19,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "core/types.h"
+#include "onnx/onnx_split.h"
 
 namespace kirari::onnx::test {
 
@@ -56,6 +57,16 @@ template <class T>
 std::optional<kirari::RefusalCode> refusal(const std::expected<T, kirari::Refusal>& result) {
   if (result) return std::nullopt;
   return result.error().code;
+}
+
+// The names of the tensors the main graph's nodes produce, in order; empty if the model does not read.
+inline std::vector<std::string> node_outputs(std::span<const std::byte> model) {
+  std::vector<std::string> names;
+  const auto graph = read_onnx_graph(model);
+  if (!graph) return names;
+  for (const OnnxFullNode& node : graph->nodes)
+    names.insert(names.end(), node.outputs.begin(), node.outputs.end());
+  return names;
 }
 
 // Leftover ".aji-build-*" folders under parent.

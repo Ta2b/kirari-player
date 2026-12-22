@@ -19,10 +19,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/sha256.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
-#include "onnx/sha256.h"
 #include "support.h"
 
 #ifndef KIRARI_DRBA_MODEL_DIR
@@ -521,11 +521,11 @@ TEST_CASE("The DistilDRBA pieces do not change without their version going up (A
   REQUIRE(parsed);
   std::string hashes;
   for (const std::string& piece : parsed->pieces) {
-    const auto sha = kirari::onnx::sha256_file(manifest->parent_path() / piece);
+    const auto sha = kirari::core::sha256_file(manifest->parent_path() / piece);
     REQUIRE(sha);
     hashes += *sha;
   }
-  const std::string fingerprint = kirari::onnx::sha256_hex(hashes);
+  const std::string fingerprint = kirari::core::sha256_hex(hashes);
   INFO("fingerprint of the pieces: " << fingerprint);
   CHECK(std::string(kDrbaFusedDerivation) == "fusion2");
   CHECK(fingerprint == "431dd79645f898ebb89194c9d069bd11b9436241bd3382cd7f605594fa1c3a23");

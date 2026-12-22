@@ -84,6 +84,26 @@ TEST_CASE("start_thread: the body runs until the stop request", "[thread]") {
   CHECK(reports.received().empty());
 }
 
+// Under MSVC the terminate handler belongs to the thread that sets it: a module thread set nothing and went
+// straight to abort, without the cause in kirari.log (F34-04).
+TEST_CASE("start_thread: each module thread takes the process's terminate handler", "[thread]") {
+  const std::terminate_handler handler = [] { std::abort(); };
+  const std::terminate_handler before = std::get_terminate();
+  kirari::thread_terminate().store(handler);
+  Reports reports;
+  std::promise<std::terminate_handler> seen;
+  {
+    auto thread = start_thread("terminate", reports.report(),
+                               [&](const std::stop_token& /*stop*/, const ThreadReport& /*report*/) {
+                                 seen.set_value(std::get_terminate());
+                               });
+    REQUIRE(thread);
+  }
+  CHECK(seen.get_future().get() == handler);
+  kirari::thread_terminate().store(nullptr);
+  std::set_terminate(before);
+}
+
 #if defined(__linux__)
 // sigaltstack only applied to the main thread; a stack overflow on a module thread left nothing in the log.
 TEST_CASE("start_thread: each module thread has its alternate stack", "[thread]") {

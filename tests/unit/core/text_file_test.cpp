@@ -60,3 +60,18 @@ TEST_CASE("Text files: whole read and atomic replacement", "[text_file]") {
   CHECK(blocked.error().code == RefusalCode::FileUnwritable);
   CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator{}) == 2);
 }
+
+TEST_CASE("Text files: a file past the bound is refused, not read whole (F56-04)", "[text_file]") {
+  const fs::path dir = scratch("bound");
+  const fs::path path = dir / "store.tsv";
+  REQUIRE(write_text_atomically(path, std::string(100, 'x')));
+  CHECK(read_text_file(path, 100));
+  const auto over = read_text_file(path, 99);
+  REQUIRE_FALSE(over);
+  CHECK(over.error().code == RefusalCode::FileUnreadable);
+  CHECK_FALSE(read_text_file_if_present(path, 99));
+  // The default bound: far above what the player writes, far below a file that would exhaust memory.
+  CHECK(kMaxTextFileBytes >= (std::uintmax_t{1} << 20U));
+  REQUIRE(write_text_atomically(path, std::string(kMaxTextFileBytes + 1, 'x')));
+  CHECK_FALSE(read_text_file(path));
+}

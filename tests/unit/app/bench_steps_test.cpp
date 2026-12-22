@@ -88,9 +88,9 @@ TEST_CASE("the child's last error line loses its timestamp and its channel", "[b
 
 TEST_CASE("a trial that rendered nothing is always explained in one sentence", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
-  using onnx::ExitKind;
+  using core::ExitKind;
   const auto exit = [](ExitKind kind, std::int64_t code) {
-    return onnx::ProcessExit{.kind = kind, .code = code, .elapsed = std::chrono::seconds(3)};
+    return core::ProcessExit{.kind = kind, .code = code, .elapsed = std::chrono::seconds(3)};
   };
   const std::string what = "des réglages « Rapide »";
   const std::string coded =

@@ -393,4 +393,24 @@ TEST_CASE("native GMFlow: the attention plan holds, its faults are refused", "[o
   CHECK(broken([](GmflowAttention& a) { a.layers[4].gamma[0] = std::numeric_limits<float>::quiet_NaN(); }));
 }
 
+// A node of the right name and operator but without its output: refused at lookup. Before, the reader took
+// outputs[0] of an empty list (a crash under _GLIBCXX_ASSERTIONS, undefined behaviour otherwise) (F13-01).
+TEST_CASE("native GMFlow: a Div of the right name without its output is refused", "[onnx][gmflow]") {
+  Bytes two;
+  integer(two, 2, 7);  // INT64 scalar
+  delimited(two, 8, text("two"));
+  integer(two, 7, 2);
+  Bytes graph;
+  for (const std::string_view name : {"/flownet/transformer/Div", "/flownet/transformer/Div_1"})
+    delimited(graph, 1, node(name, "Div", {"x", "two"}, {}));
+  delimited(graph, 5, two);
+  delimited(graph, 11, value_info("x", 1, {1, 3}));
+  Bytes model;
+  integer(model, 1, 8);
+  delimited(model, 7, graph);
+  const auto read = gmflow_attention(model);
+  REQUIRE_FALSE(read);
+  CHECK(read.error().code == RefusalCode::FieldMissing);
+}
+
 }  // namespace kirari::onnx

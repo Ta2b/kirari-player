@@ -24,16 +24,16 @@
 #include "app/play/system/update_record.h"
 #include "app/play/system/update_selftest.h"
 #include "app/play/system/update_swap.h"
+#include "core/ansi_path.h"
 #include "core/file_sync.h"
 #include "core/log.h"
+#include "core/process.h"
+#include "core/sha256.h"
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 #include "core/wall_clock.h"
 #include "onnx/key_lock.h"
-#include "onnx/process.h"
-#include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 namespace {
@@ -103,16 +103,16 @@ std::expected<void, Refusal> system_unpack(const fs::path& archive, const fs::pa
   if (!tar)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("tar not found: cannot unpack the update"));
   std::string last_line;
-  onnx::ProcessSpec spec{.program = *tar,
-                         .args = {"-xf", onnx::ansi_safe_path(archive), "-C", onnx::ansi_safe_path(into)},
+  core::ProcessSpec spec{.program = *tar,
+                         .args = {"-xf", core::ansi_safe_path(archive), "-C", core::ansi_safe_path(into)},
                          .timeout = std::chrono::minutes(10)};
-  auto exit = onnx::run_process(spec, [&](std::string_view line) { last_line = line; }, stop);
+  auto exit = core::run_process(spec, [&](std::string_view line) { last_line = line; }, stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == onnx::ExitKind::Cancelled)
+  if (exit->kind == core::ExitKind::Cancelled)
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
-  if (exit->kind != onnx::ExitKind::Exited || exit->code != 0)
+  if (exit->kind != core::ExitKind::Exited || exit->code != 0)
     return refuse(RefusalCode::IoFailed, std::format("{}: {} {}", i18n::tr("cannot unpack the update"),
-                                                     onnx::describe(*exit), last_line));
+                                                     core::describe(*exit), last_line));
   return {};
 }
 
@@ -352,7 +352,7 @@ std::expected<fs::path, Refusal> fetch_package(const core::UpdatePackage& packag
     return refuse(RefusalCode::HashMismatch,
                   i18n::tr("the downloaded update does not have the expected size"));
   }
-  const auto hash = onnx::sha256_file(part);
+  const auto hash = core::sha256_file(part);
   if (!hash) return std::unexpected(hash.error());
   if (*hash != package.sha256) {
     remove_quietly(part);
@@ -482,7 +482,7 @@ std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& 
                                                                 const InstallPlace& place) {
   auto file = fetched_file(state, version, place);
   if (!file) return std::nullopt;
-  const auto hash = onnx::sha256_file(*file);
+  const auto hash = core::sha256_file(*file);
   if (!hash) return std::unexpected(hash.error());
   if (*hash == state.fetched_sha256) return file;
   remove_quietly(*file);
@@ -783,7 +783,7 @@ std::expected<void, Refusal> check_prepared(const fs::path& ready, const Install
     std::error_code error;
     if (!fs::is_regular_file(ready, error))
       return refuse(RefusalCode::IoFailed, i18n::tr("the prepared update is missing"));
-    const auto hash = onnx::sha256_file(ready);
+    const auto hash = core::sha256_file(ready);
     if (!hash || *hash != state.ready_sha256) {
       remove_quietly(ready);
       return refuse(RefusalCode::HashMismatch,

@@ -17,8 +17,8 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/system/update_record.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
-#include "onnx/sha256.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -78,7 +78,7 @@ std::string read(const fs::path& file) {
 kirari::core::UpdatePackage package_of(std::string_view name, const std::string& content) {
   return {.section = "test",
           .url = std::format("https://github.com/Ta2b/kirari-player/releases/download/v99.0.0/{}", name),
-          .sha256 = kirari::onnx::sha256_hex(content),
+          .sha256 = kirari::core::sha256_hex(content),
           .size = static_cast<std::int64_t>(content.size())};
 }
 
@@ -226,7 +226,7 @@ TEST_CASE("updates: the AppImage is replaced when the player closes, the old one
   const std::string content = "new player";
   write(dir / "downloads" / "99.0.0" / "kirari.AppImage", content);
   const auto prepared = prepare_package(dir / "downloads" / "99.0.0" / "kirari.AppImage",
-                                        kirari::onnx::sha256_hex(content), "99.0.0", place, kNoUnpack, {});
+                                        kirari::core::sha256_hex(content), "99.0.0", place, kNoUnpack, {});
   REQUIRE(prepared);
   CHECK(prepared->path == dir / "Apps" / ".kirari.AppImage.99.0.0.kirari-new");
   CHECK((fs::status(prepared->path).permissions() & fs::perms::owner_exec) != fs::perms::none);
@@ -260,7 +260,7 @@ TEST_CASE("updates: an AppImage changed since its download is not installed", "[
   REQUIRE(save_update_state(state,
                             {.ready_version = "99.0.0",
                              .ready_path = kirari::core::to_utf8(dir / ".kirari.AppImage.99.0.0.kirari-new"),
-                             .ready_sha256 = kirari::onnx::sha256_hex("truncated")}));
+                             .ready_sha256 = kirari::core::sha256_hex("truncated")}));
   const InstallPlace place{.kind = InstallKind::AppImage, .target = image};
   const auto installed = install_at_close(state, place, kStarts, kNoUnpack);
   REQUIRE_FALSE(installed);
@@ -375,7 +375,7 @@ TEST_CASE("updates: a download left unprepared by the video is prepared at closi
                                     .fetched_version = "99.0.0",
                                     .fetched_path = kirari::core::to_utf8(file),
                                     .fetched_section = "linux-x64",
-                                    .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
+                                    .fetched_sha256 = kirari::core::sha256_hex(archive)}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
   const auto installed =
       install_at_close(state, place, kStarts, unpacking("kirari", {{std::string(kPlayer), "new player"}}));
@@ -398,7 +398,7 @@ TEST_CASE("updates: a download left unprepared by the video is prepared once the
                                     .fetched_version = "99.0.0",
                                     .fetched_path = kirari::core::to_utf8(file),
                                     .fetched_section = "linux-x64",
-                                    .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
+                                    .fetched_sha256 = kirari::core::sha256_hex(archive)}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
   // The updates thread's round, before any closing: the unpacking is done there.
   REQUIRE(prepare_downloaded(state, place, {}, unpacking("kirari", {{std::string(kPlayer), "new player"}})));
@@ -426,7 +426,7 @@ TEST_CASE("updates: a fetched file that cannot be read this time is kept (E39-02
                                     .fetched_version = "99.0.0",
                                     .fetched_path = kirari::core::to_utf8(file),
                                     .fetched_section = "linux-x64",
-                                    .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
+                                    .fetched_sha256 = kirari::core::sha256_hex(archive)}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
   {
     const Unreadable held(file);
@@ -637,7 +637,7 @@ TEST_CASE("updates: only a restart the user asked for installs at closing", "[up
   const std::string content = "new player";
   write(dir / "downloads" / "99.0.0" / "kirari.AppImage", content);
   const auto prepared = prepare_package(dir / "downloads" / "99.0.0" / "kirari.AppImage",
-                                        kirari::onnx::sha256_hex(content), "99.0.0", place, kNoUnpack, {});
+                                        kirari::core::sha256_hex(content), "99.0.0", place, kNoUnpack, {});
   REQUIRE(prepared);
   const fs::path state = dir / "data" / "update.toml";
   const UpdateState ready{.latest_version = "99.0.0",

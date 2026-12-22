@@ -185,6 +185,33 @@ TEST_CASE("Cleaned log: the paths are reduced to their file name (B39-05)", "[lo
   CHECK(kirari::reduce_log_paths("failure '/home/jean/Videos/ep.mkv' (read 1/2)") ==
         "failure '…/ep.mkv' (read 1/2)");
   CHECK(kirari::reduce_log_paths("video /home/jean/Anime (2020)/ep.mkv") == "video …/ep.mkv");
+}
+
+TEST_CASE("Cleaned log: a folder with a comma, colon or parenthesis is reduced whole (F34-01)", "[log]") {
+  CHECK(kirari::reduce_log_paths("video /mnt/nas/Anime/Re: Zero/Season 1/ep01.mkv") == "video …/ep01.mkv");
+  CHECK(kirari::reduce_log_paths("video D:\\Perso (ancien) de Marie\\Anime\\ep01.mkv") == "video …/ep01.mkv");
+  CHECK(kirari::reduce_log_paths("video /mnt/Kaguya-sama, Love Is War/ep01.mkv, 24 fps") ==
+        "video …/ep01.mkv, 24 fps");
+  CHECK(kirari::reduce_log_paths("video /mnt/Oshi no Ko (2023) [1080p]/ep01.mkv") == "video …/ep01.mkv");
+  CHECK(kirari::reduce_log_paths("failure '/mnt/Journey's End/ep01.mkv' (read 1/2)") ==
+        "failure '…/ep01.mkv' (read 1/2)");
+  CHECK(kirari::reduce_log_paths("video /mnt/Jean Dupont; perso/Show/ep.mkv") == "video …/ep.mkv");
+  CHECK(kirari::reduce_log_paths("open (/mnt/Show (old)/ep.mkv) failed") == "open (…/ep.mkv) failed");
+  // What follows a path without a directory still ends it.
+  CHECK(kirari::reduce_log_paths("/mnt/a/ep.mkv: decoder (h264/aac) gone") ==
+        "…/ep.mkv: decoder (h264/aac) gone");
+  CHECK(kirari::reduce_log_paths("/mnt/a/ep.mkv: copied to /mnt/b/ep.mkv") == "…/ep.mkv: copied to …/ep.mkv");
+}
+
+TEST_CASE("Cleaned log: a network path written with slashes (F34-05)", "[log]") {
+  CHECK(kirari::reduce_log_paths("opens //nas-jean/share/Anime/ep01.mkv") == "opens …/ep01.mkv");
+  CHECK(kirari::reduce_log_paths("opens smb://jean:secret@nas/Anime/ep01.mkv") == "opens smb:…/ep01.mkv");
+  // A web address is not a network path.
+  CHECK(kirari::reduce_log_paths("update https://github.com/x") == "update https://github.com/x");
+  CHECK(kirari::reduce_log_paths("a // b") == "a // b");
+}
+
+TEST_CASE("Cleaned log: the sink cleans the home directory, then the paths", "[log]") {
   // The sink: the home directory, then the paths.
   std::vector<std::string> seen;
   kirari::set_log_home("/home/jean");

@@ -25,10 +25,12 @@ kirari::Command command_of(const KeyMap& map, const Chord& chord) {
   return *command;
 }
 
-RefusalCode keys_refusal(const std::string& toml) {
-  auto map = parse_keys(toml);
-  REQUIRE_FALSE(map);
-  return map.error().code;
+// The single faulty entry of toml, as read_keys names it.
+std::string ignored_entry(const std::string& toml) {
+  const KeysRead read = read_keys(toml);
+  REQUIRE(read.ignored.size() == 1);
+  CHECK(read.map == KeyMap::defaults());
+  return read.ignored.front();
 }
 
 }  // namespace
@@ -107,10 +109,10 @@ TEST_CASE("Key bindings: each key, with each modifier, is written then read back
 }
 
 TEST_CASE("Key bindings: those of the retired profiles of an old user.toml are ignored", "[keys]") {
-  auto old = parse_keys("[keys]\nprofile_3 = \"F3\"\ntoggle_osd = \"F1\"\n");
-  REQUIRE(old);
-  CHECK(old->chord(Action::ToggleOsd) == key(Key::F1));
-  CHECK_FALSE(old->action_for(key(Key::F3)));
+  const KeysRead old = read_keys("[keys]\nprofile_3 = \"F3\"\ntoggle_osd = \"F1\"\n");
+  CHECK(old.ignored.empty());
+  CHECK(old.map.chord(Action::ToggleOsd) == key(Key::F1));
+  CHECK_FALSE(old.map.action_for(key(Key::F3)));
 }
 
 TEST_CASE("Key bindings: an unknown key is a named refusal", "[keys]") {
@@ -124,7 +126,7 @@ TEST_CASE("Key bindings: an unknown key is a named refusal", "[keys]") {
 }
 
 TEST_CASE("Key bindings: [keys] redefines, removes or swaps keys", "[keys]") {
-  auto map = parse_keys(R"(
+  const KeysRead read = read_keys(R"(
 version = 5
 [keys]
 toggle_osd = "F1"
@@ -132,32 +134,28 @@ pause = ""
 seek_backward = "Right"
 seek_forward = "Left"
 )");
-  REQUIRE(map);
-  CHECK(map->chord(Action::ToggleOsd) == Chord{.key = Key::F1});
-  CHECK_FALSE(map->chord(Action::TogglePause));
-  CHECK_FALSE(map->action_for(key(Key::Space)));
-  CHECK(map->action_for(key(Key::Right)) == Action::SeekBackward);
-  CHECK(map->action_for(key(Key::Left)) == Action::SeekForward);
-  CHECK(map->chord(Action::ToggleGrade) == ctrl(Key::G));
+  CHECK(read.ignored.empty());
+  const KeyMap& map = read.map;
+  CHECK(map.chord(Action::ToggleOsd) == Chord{.key = Key::F1});
+  CHECK_FALSE(map.chord(Action::TogglePause));
+  CHECK_FALSE(map.action_for(key(Key::Space)));
+  CHECK(map.action_for(key(Key::Right)) == Action::SeekBackward);
+  CHECK(map.action_for(key(Key::Left)) == Action::SeekForward);
+  CHECK(map.chord(Action::ToggleGrade) == ctrl(Key::G));
 
-  auto without_section = parse_keys("version = 5\n");
-  REQUIRE(without_section);
-  CHECK(*without_section == KeyMap::defaults());
+  const KeysRead without_section = read_keys("version = 5\n");
+  CHECK(without_section.ignored.empty());
+  CHECK(without_section.map == KeyMap::defaults());
 }
 
-TEST_CASE("Key bindings: a conflict, an unknown action or key are refused", "[keys]") {
-  auto conflict = parse_keys("[keys]\ntoggle_osd = \"Space\"\n");
-  REQUIRE_FALSE(conflict);
-  CHECK(conflict.error().code == RefusalCode::KeyConflict);
-  CHECK(conflict.error().detail.find("toggle_osd") != std::string::npos);
-  CHECK(conflict.error().detail.find("pause") != std::string::npos);
-
-  CHECK(keys_refusal("[keys]\ntoggle_grade = \"Ctrl+0\"\n") == RefusalCode::KeyConflict);
-  CHECK(keys_refusal("[keys]\nzoom = \"Z\"\n") == RefusalCode::KeyUnknown);
-  CHECK(keys_refusal("[keys]\npause = \"Ctrl+Nope\"\n") == RefusalCode::KeyUnknown);
-  CHECK(keys_refusal("[keys]\npause = 3\n") == RefusalCode::FieldType);
-  CHECK(keys_refusal("keys = 1\n") == RefusalCode::FieldType);
-  CHECK(keys_refusal("[keys\n") == RefusalCode::ProfileUnreadable);
+TEST_CASE("Key bindings: a conflict, an unknown action or key are left out and named", "[keys]") {
+  CHECK(ignored_entry("[keys]\ntoggle_osd = \"Space\"\n") == "toggle_osd = Space (pause)");
+  CHECK(ignored_entry("[keys]\ntoggle_grade = \"Ctrl+0\"\n") == "toggle_grade = Ctrl+0 (processing_off)");
+  CHECK(ignored_entry("[keys]\nzoom = \"Z\"\n") == "zoom = Z");
+  CHECK(ignored_entry("[keys]\npause = \"Ctrl+Nope\"\n") == "pause = Ctrl+Nope");
+  CHECK(ignored_entry("[keys]\npause = 3\n") == "pause");
+  CHECK(ignored_entry("keys = 1\n") == "keys");
+  CHECK_FALSE(ignored_entry("[keys\n").empty());
 }
 
 TEST_CASE("Key bindings: the lenient read loses only the faulty entry (A24-07)", "[keys]") {
@@ -184,10 +182,11 @@ toggle_grade = "Space"
   CHECK(named("seek_forward"));
   CHECK(named("toggle_grade"));
 
-  // A swap stays a swap, with nothing ignored; a sound file reads as with parse_keys.
+  // A swap stays a swap, with nothing ignored.
   const KeysRead swapped = read_keys("[keys]\nseek_backward = \"Right\"\nseek_forward = \"Left\"\n");
   CHECK(swapped.ignored.empty());
-  CHECK(swapped.map == *parse_keys("[keys]\nseek_backward = \"Right\"\nseek_forward = \"Left\"\n"));
+  CHECK(swapped.map.action_for(key(Key::Right)) == Action::SeekBackward);
+  CHECK(swapped.map.action_for(key(Key::Left)) == Action::SeekForward);
   CHECK(read_keys("version = 5\n").map == KeyMap::defaults());
 
   // Unreadable: the default shortcuts, and the reason.
@@ -225,28 +224,6 @@ TEST_CASE("Key bindings: Ctrl+Minus and Ctrl+Plus set the audio delay, [keys] do
   CHECK(fixed_chord(key(Key::Q)));
 }
 
-TEST_CASE("Key bindings: rebind refuses to take another action's key", "[keys]") {
-  const KeyMap map = KeyMap::defaults();
-  auto conflict = map.rebind(Action::ToggleOsd, key(Key::Space));
-  REQUIRE_FALSE(conflict);
-  CHECK(conflict.error().code == RefusalCode::KeyConflict);
-
-  auto moved = map.rebind(Action::ToggleOsd, key(Key::F1));
-  REQUIRE(moved);
-  CHECK(moved->action_for(key(Key::F1)) == Action::ToggleOsd);
-  CHECK_FALSE(moved->action_for(key(Key::Tab)));
-
-  auto same = map.rebind(Action::TogglePause, key(Key::Space));
-  REQUIRE(same);
-  CHECK(*same == map);
-
-  auto unbound = map.rebind(Action::TogglePause, std::nullopt);
-  REQUIRE(unbound);
-  auto taken = unbound->rebind(Action::ToggleOsd, key(Key::Space));
-  REQUIRE(taken);
-  CHECK(taken->action_for(key(Key::Space)) == Action::ToggleOsd);
-}
-
 TEST_CASE("Key bindings: an old user.toml goes before the keys that came after it", "[keys]") {
   // Written before Ctrl+←/→ (subtitle lines) and before the reserved key S (screenshot).
   const std::string old_file = R"(
@@ -261,9 +238,6 @@ toggle_osd = "S"
   CHECK_FALSE(read.map.chord(Action::NextSubtitle));                   // the default shortcut gives way
   CHECK(read.map.chord(Action::PreviousSubtitle) == ctrl(Key::Left));  // the other one stays
   CHECK(read.map.chord(Action::ToggleOsd) == key(Key::S));
-  auto strict = parse_keys(old_file);
-  REQUIRE(strict);
-  CHECK(*strict == read.map);
   // Also redefined in the file, the subtitle-line shortcut stays a conflict.
   const KeysRead both = read_keys("[keys]\nseek_forward = \"Ctrl+Right\"\nnext_subtitle = \"Ctrl+Right\"\n");
   CHECK_FALSE(both.ignored.empty());

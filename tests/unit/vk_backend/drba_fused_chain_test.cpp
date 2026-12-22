@@ -20,11 +20,11 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "fused_reference.h"
 #include "onnx/drba_split.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_dims.h"
-#include "onnx/sha256.h"
 #include "worse.h"
 
 namespace kirari::gpu::vk::test {
@@ -66,7 +66,7 @@ ShapeSet fixed(const Shape& shape) {
 }
 
 ModelSpec spec_of(const fs::path& file) {
-  auto sha = onnx::sha256_file(file);
+  auto sha = core::sha256_file(file);
   REQUIRE(sha);
   return {.id = file.stem().string(), .onnx_path = file, .sha256 = *sha, .precision = TensorType::F16};
 }

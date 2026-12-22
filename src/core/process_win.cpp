@@ -16,10 +16,10 @@
 #include <vector>
 #include <windows.h>
 
+#include "core/process.h"
 #include "core/utf8_path.h"
-#include "onnx/process.h"
 
-namespace kirari::onnx {
+namespace kirari::core {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -191,6 +191,6 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   return exit;
 }
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core
 
 #endif  // _WIN32

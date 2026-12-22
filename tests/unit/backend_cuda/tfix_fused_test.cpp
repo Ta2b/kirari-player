@@ -15,10 +15,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "onnx/onnx_cache.h"
 #include "onnx/onnx_frames.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::test {
@@ -84,7 +84,7 @@ std::vector<float> drawing(int h, int w, int frame) {
 }
 
 std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model, const gpu::Shape& shape) {
-  const auto sha = onnx::sha256_file(model);
+  const auto sha = core::sha256_file(model);
   REQUIRE(sha);
   gpu::Progress progress;
   auto artifact =

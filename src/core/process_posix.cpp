@@ -8,6 +8,7 @@
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
+#include <limits>
 #include <optional>
 #include <poll.h>
 #include <signal.h>
@@ -20,8 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/process.h"
 #include "core/utf8_path.h"
-#include "onnx/process.h"
 
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -31,7 +32,7 @@
 #include <sys/resource.h>
 #endif
 
-namespace kirari::onnx {
+namespace kirari::core {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -142,19 +143,24 @@ class SpawnSetup {
 };
 #endif
 
-// Reads everything available; true when all the writers have closed.
-bool drain(int fd, LineSplitter& lines) {
+// Reads what is available, at most kDrainReads blocks; true when all the writers have closed. Leaving the
+// rest to the next round goes through the timeout and cancellation again even if a child writes faster than
+// us, like the Windows launcher.
+constexpr int kDrainReads = 16;
+bool drain(int fd, LineSplitter& lines, int reads = kDrainReads) {
   std::array<char, 4096> buffer{};
-  for (;;) {
+  while (reads > 0) {
     const ssize_t n = ::read(fd, buffer.data(), buffer.size());
     if (n > 0) {
       lines.feed(std::string_view(buffer.data(), static_cast<std::size_t>(n)));
+      --reads;
     } else if (n == 0) {
       return true;
     } else if (errno != EINTR) {
       return errno != EAGAIN && errno != EWOULDBLOCK;
     }
   }
+  return false;
 }
 
 #ifdef __linux__
@@ -292,7 +298,8 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
       break;
     }
   }
-  if (!eof) drain(pipe->read.get(), lines);
+  // The child and its group are gone: what remains in the pipe is finite.
+  if (!eof) drain(pipe->read.get(), lines, std::numeric_limits<int>::max());
   lines.finish();
 
   ProcessExit exit{.elapsed = std::chrono::duration_cast<milliseconds>(Clock::now() - start)};
@@ -307,4 +314,4 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   return exit;
 }
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core

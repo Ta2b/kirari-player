@@ -1,11 +1,10 @@
-#include "onnx/utf8.h"
+#include "core/ansi_path.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
-#include "core/utf8.h"
 #include "core/utf8_path.h"
 
 #ifdef _WIN32
@@ -17,7 +16,7 @@
 #include <windows.h>
 #endif
 
-namespace kirari::onnx {
+namespace kirari::core {
 
 std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view text) {
   if (text.empty() || page == 65001) return true;
@@ -92,8 +91,4 @@ std::string ansi_safe_path(const std::filesystem::path& path) {
   return core::to_utf8(path);
 }
 
-bool is_utf8(std::string_view text) {
-  return core::is_utf8(text);
-}
-
-}  // namespace kirari::onnx
+}  // namespace kirari::core

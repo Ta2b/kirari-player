@@ -1,8 +1,8 @@
 // Engine choice at first launch, and from Settings (docs/engines.md).
 //
 // Vulkan ships everywhere; CUDA ships in the player archive for NVIDIA RTX cards. recommend_engines() returns
-// the preselection, the badges and the reason for each row. Pure function: GPU detection (through Vulkan)
-// happens elsewhere.
+// the preselection and the recommended engine. Pure function: GPU detection (through Vulkan) happens
+// elsewhere.
 #pragma once
 
 #include <cstdint>
@@ -44,36 +44,9 @@ enum class EngineId : std::uint8_t {
   Cuda,
 };
 
-enum class Delivery : std::uint8_t {
-  Bundled,   // shipped with the player, cannot be uninstalled
-  Download,  // downloaded from the hashed index
-};
-
-enum class Badge : std::uint8_t {
-  Recommended,
-  Compatibility,
-  NvidiaOnly,
-  AmdOnly,
-  IntelOnly,
-  AppleOnly,
-  WindowsOnly,
-  LinuxOnly,
-};
-
-// Why a row is preselected, offered or greyed out.
-enum class Reason : std::uint8_t {
-  AlwaysIncluded,
-  FastestForThisGpu,
-  CompareWithVulkan,  // an engine on trial, useful if Vulkan measures worse
-  NoMatchingGpu,
-};
-
 struct EngineOffer {
   EngineId id;
-  Delivery delivery;
-  std::vector<Badge> badges;
-  Reason reason;
-  bool relevant = false;     // false: greyed out, installable in advanced mode
+  bool recommended = false;  // the engine for this card: CUDA on an RTX, Vulkan otherwise
   bool preselected = false;  // checked by default
 };
 

@@ -9,11 +9,11 @@
 #include <string>
 #include <utility>
 
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/rife.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
@@ -40,7 +40,7 @@ std::expected<int, Refusal> rife_input_planes(const std::filesystem::path& rife_
   // process, per file and as long as it does not change (its SHA-256).
   static std::mutex mutex;
   static std::map<std::string, int, std::less<>> known;
-  auto sha = onnx::sha256_file_known(rife_onnx);
+  auto sha = core::sha256_file_known(rife_onnx);
   if (!sha) return std::unexpected(std::move(sha.error()));
   {
     const std::scoped_lock lock(mutex);

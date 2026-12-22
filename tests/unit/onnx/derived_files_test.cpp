@@ -10,9 +10,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/sha256.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/onnx_scan.h"
-#include "onnx/sha256.h"
 #include "support.h"
 
 namespace kirari::onnx {
@@ -32,7 +32,7 @@ TEST_CASE("read_gmfss_piece checks the bytes it reads", "[onnx][derived]") {
   const test::TempDir dir;
   const fs::path file = dir.path() / "piece.onnx";
   test::write_file(file, "original bytes");
-  const std::string digest = sha256_hex("original bytes");
+  const std::string digest = core::sha256_hex("original bytes");
   REQUIRE(read_gmfss_piece(dir.path(), "piece.onnx", digest).has_value());
   overwrite_keeping_date(file, "replaced bytes");
   CHECK(test::refusal(read_gmfss_piece(dir.path(), "piece.onnx", digest)) == RefusalCode::ModelUnreadable);
@@ -42,24 +42,24 @@ TEST_CASE("sha256_file_known hashes again after a new date", "[onnx][derived]") 
   const test::TempDir dir;
   const fs::path file = dir.path() / "model.onnx";
   test::write_file(file, "first content");
-  REQUIRE(*sha256_file_known(file) == sha256_hex("first content"));
+  REQUIRE(*core::sha256_file_known(file) == core::sha256_hex("first content"));
   test::write_file(file, "other content");
   fs::last_write_time(file, fs::last_write_time(file) + std::chrono::seconds(5));
-  CHECK(*sha256_file_known(file) == sha256_hex("other content"));
+  CHECK(*core::sha256_file_known(file) == core::sha256_hex("other content"));
 }
 
 TEST_CASE("file_matches refuses a piece altered at constant size", "[onnx][derived]") {
   const test::TempDir dir;
   const fs::path file = dir.path() / "piece.onnx";
   test::write_file(file, "piece bytes");
-  CHECK(file_matches(file, 11, sha256_hex("piece bytes")));
+  CHECK(file_matches(file, 11, core::sha256_hex("piece bytes")));
   // sha256_file_known recognizes a file by size and date: the date is moved explicitly, as a rewrite does.
   // Two writes a few milliseconds apart can keep the same date on NTFS, where the date is the coarse
   // system time.
   const auto date = fs::last_write_time(file);
   test::write_file(file, "piece BYTES");
   fs::last_write_time(file, date + std::chrono::seconds(5));
-  CHECK_FALSE(file_matches(file, 11, sha256_hex("piece bytes")));
+  CHECK_FALSE(file_matches(file, 11, core::sha256_hex("piece bytes")));
 }
 
 TEST_CASE("initializer_digests: two names with the same weights share a fingerprint", "[onnx][derived]") {

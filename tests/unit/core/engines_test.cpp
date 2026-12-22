@@ -14,10 +14,6 @@ const EngineOffer* find(const std::vector<EngineOffer>& offers, EngineId id) {
   return it == offers.end() ? nullptr : &*it;
 }
 
-bool has(const EngineOffer& offer, Badge badge) {
-  return std::ranges::contains(offer.badges, badge);
-}
-
 }  // namespace
 
 TEST_CASE("Engines: RTX 4070 Ti under Windows", "[engines]") {
@@ -28,15 +24,13 @@ TEST_CASE("Engines: RTX 4070 Ti under Windows", "[engines]") {
 
   const EngineOffer* vulkan = find(offers, EngineId::Vulkan);
   REQUIRE(vulkan);
-  CHECK(vulkan->delivery == Delivery::Bundled);
   CHECK(vulkan->preselected);
-  CHECK(has(*vulkan, Badge::Compatibility));
+  CHECK_FALSE(vulkan->recommended);
 
   const EngineOffer* trt = find(offers, EngineId::Cuda);
   REQUIRE(trt);
   CHECK(trt->preselected);
-  CHECK(has(*trt, Badge::Recommended));
-  CHECK(has(*trt, Badge::NvidiaOnly));
+  CHECK(trt->recommended);
 
   CHECK(offers.size() == 2);
 }
@@ -51,7 +45,7 @@ TEST_CASE("Engines: AMD and Intel go through Vulkan, the only one offered", "[en
   for (const SystemInfo& system : systems) {
     const auto offers = recommend_engines(system);
     CHECK(offers.size() == 1);  // no Engines checkbox or screen outside RTX
-    CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
+    CHECK(find(offers, EngineId::Vulkan)->recommended);
   }
 }
 
@@ -60,12 +54,12 @@ TEST_CASE("Engines: Mac, Vulkan alone recommended", "[engines]") {
   auto offers = recommend_engines(system);
   CHECK(offers.size() == 1);
   CHECK_FALSE(find(offers, EngineId::Cuda));
-  CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
+  CHECK(find(offers, EngineId::Vulkan)->recommended);
 }
 
 TEST_CASE("Engines: without a recognized GPU, Vulkan alone is recommended", "[engines]") {
   auto offers = recommend_engines(SystemInfo{.os = Os::Linux});
-  CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
+  CHECK(find(offers, EngineId::Vulkan)->recommended);
   CHECK(std::ranges::none_of(offers,
                              [](const EngineOffer& o) { return o.id != EngineId::Vulkan && o.preselected; }));
 }
@@ -83,6 +77,6 @@ TEST_CASE("Engines: an NVIDIA without tensor cores (GTX) has neither TensorRT no
     const auto offers = recommend_engines(system);
     CHECK_FALSE(find(offers, EngineId::Cuda));
     CHECK(offers.size() == 1);
-    CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
+    CHECK(find(offers, EngineId::Vulkan)->recommended);
   }
 }

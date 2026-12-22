@@ -21,9 +21,9 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -46,7 +46,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
   Progress progress;
   const auto manifest = onnx::derive_rife_fused(onnx, dir.path(), height, width, output);
   REQUIRE(manifest);
-  auto sha = onnx::sha256_file(*manifest);
+  auto sha = core::sha256_file(*manifest);
   REQUIRE(sha);
   const ModelSpec spec{
       .id = manifest->stem().string(), .onnx_path = *manifest, .sha256 = *sha, .precision = TensorType::F16};

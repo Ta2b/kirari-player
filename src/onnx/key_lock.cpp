@@ -79,9 +79,9 @@ void close_lock(std::intptr_t handle) {
   ::close(static_cast<int>(handle));
 }
 
-// Does the lock taken still bear this path? Another launch may have removed the file while we were waiting
-// (orphan lock of cache_purge.cpp): the lock then holds an inode nobody finds anymore, and a third one
-// creates a new one. Both would believe they are alone.
+// Does the lock taken still bear this path? The file may have been removed while we were waiting (a cache
+// folder emptied by hand): the lock then holds an inode nobody finds anymore, and a third process creates a
+// new one. Both would believe they are alone.
 bool still_named(std::intptr_t handle, const std::filesystem::path& path) {
   struct stat held{};
   struct stat named{};

@@ -68,7 +68,7 @@ TEST_CASE("An RTX with 12 GiB: TensorRT checked, profile 1", "[app][first_run]")
   REQUIRE(on_cuda != nullptr);
   CHECK(vulkan->chosen);
   CHECK(on_cuda->chosen);
-  CHECK(std::ranges::contains(on_cuda->offer.badges, core::Badge::Recommended));
+  CHECK(on_cuda->offer.recommended);
   CHECK(view.engines.size() == 2);  // Vulkan and TensorRT only
 }
 
@@ -249,7 +249,7 @@ TEST_CASE("Summary: the Engines line, and the recommended engine that is not tak
   // The engine recommended for the card left unticked: stated, playback would take the other.
   trt.chosen = false;
   CHECK(engines_summary({vulkan, trt}).size() == 1);  // without the Recommended badge: nothing to say
-  trt.offer.badges = {kirari::core::Badge::Recommended};
+  trt.offer.recommended = true;
   const auto unchecked = engines_summary({vulkan, trt});
   REQUIRE(unchecked.size() == 2);
   CHECK(unchecked[0].find("CUDA") == std::string::npos);

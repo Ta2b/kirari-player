@@ -90,16 +90,16 @@
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
 #include "chain/run/upscale_stage.h"
+#include "core/ansi_path.h"
 #include "core/auto_limits.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/settings.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "core/vrr_floor.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
-#include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 

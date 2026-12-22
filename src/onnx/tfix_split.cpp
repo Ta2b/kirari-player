@@ -7,13 +7,13 @@
 #include <utility>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/tfix_fused.h"
 #include "onnx/derived_files.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
-#include "onnx/sha256.h"
 #include "onnx/split_index.h"
 
 namespace kirari::onnx {
@@ -138,9 +138,8 @@ std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model)
   }
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
-  if (graph->has_external_data || graph->has_sparse_initializers || graph->has_subgraphs)
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                   "TemporalFix: external, sparse weights or nested graphs not split"});
+  if (graph->has_subgraphs)
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "TemporalFix: nested graphs not split"});
   const Index index(*graph);
   TfixSplit split;
 
@@ -288,7 +287,7 @@ std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::files
                                                                 const std::filesystem::path& dir,
                                                                 TfixRole role, int height, int width,
                                                                 bool half) {
-  auto sha = sha256_file_known(onnx);
+  auto sha = core::sha256_file_known(onnx);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::string stem =
       std::format("{}{}x{}-{}", tfix_fused_family(onnx, role, half), height, width, sha->substr(0, 16));

@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "../../support/scratch_dir.h"
-#include "onnx/process.h"
+#include "core/process.h"
 
 namespace kirari::e2e {
 
@@ -98,14 +98,14 @@ struct Run {
 // The real player, these arguments as they are; its output (log included) kept for INFO.
 inline Run run_player(std::vector<std::string> args) {
   Run run;
-  const auto exit = kirari::onnx::run_process(
+  const auto exit = kirari::core::run_process(
       {.program = fs::path(KIRARI_PLAYER_EXE), .args = std::move(args), .timeout = std::chrono::seconds(120)},
       [&run](std::string_view line) {
         run.output += line;
         run.output += '\n';
       },
       std::stop_token{});
-  if (exit && exit->kind == kirari::onnx::ExitKind::Exited) run.code = exit->code;
+  if (exit && exit->kind == kirari::core::ExitKind::Exited) run.code = exit->code;
   return run;
 }
 

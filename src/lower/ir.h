@@ -2,7 +2,8 @@
 //
 // Common basis of the in-house Vulkan engine and of the CUDA backend's model readers. The operation set is
 // limited to the networks the player runs (SPAN and the AnimeJaNai models, ArtCNN, TemporalFix, RIFE,
-// DistilDRBA, GMFSS); any other operator, or an internal one named in a file, is refused at import.
+// DistilDRBA, GMFSS); any other operator is refused at import. An internal operator is only read from a file
+// in the kirari.internal domain, which the tests use to write one (FakeQuantInt8).
 // The parameters ONNX passes as inputs (Reshape shapes, Slice bounds, Resize scales…) stay inputs: constant
 // folding makes them constant.
 #pragma once
