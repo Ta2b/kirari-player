@@ -69,6 +69,9 @@ class PacketSink {
  public:
   virtual ~PacketSink() = default;
   virtual bool try_push(Packet&& packet) = 0;
+  // The picture follows this sink, and none of the epoch's packets it received reaches pts_us: the source
+  // reads on to its next one even when no image can leave. Called from the source thread.
+  virtual bool lacks(std::uint32_t /*epoch*/, std::int64_t /*pts_us*/) const { return false; }
 };
 
 }  // namespace kirari::media

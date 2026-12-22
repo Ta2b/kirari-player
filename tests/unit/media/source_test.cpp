@@ -6,7 +6,9 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
+#include <mutex>
 #include <string_view>
 #include <thread>
 #include <tuple>
@@ -19,6 +21,7 @@ extern "C" {
 #include <libavutil/error.h>
 }
 
+#include "../../support/eventually.h"
 #include "clips.h"
 #include "packet_queue.h"
 #include "source_harness.h"
@@ -30,6 +33,7 @@ using kirari::Credit;
 using kirari::DecodedFrame;
 using kirari::Flush;
 using kirari::RefusalCode;
+using kirari::test::eventually;
 namespace cmd = kirari::cmd;
 
 namespace {
@@ -194,6 +198,86 @@ TEST_CASE("SourceThread: with audio packets still to deliver, the source is not 
   REQUIRE(source.sink.wait_refusals(1));
   std::this_thread::sleep_for(50ms);
   CHECK_FALSE(source.listener.is_held_back());
+}
+
+// An audio sink the picture follows, as the player's: the last instant it received, per epoch.
+struct FollowedSink final : PacketSink {
+  mutable std::mutex mutex;
+  bool followed = true;
+  std::vector<std::pair<std::uint32_t, std::int64_t>> got;  // epoch, pts
+  bool try_push(Packet&& packet) override {
+    const std::scoped_lock lock(mutex);
+    got.emplace_back(packet.epoch, packet.pts_us);
+    return true;
+  }
+  bool lacks(std::uint32_t epoch, std::int64_t pts_us) const override {
+    const std::scoped_lock lock(mutex);
+    if (!followed) return false;
+    return got.empty() || got.back().first != epoch || got.back().second < pts_us;
+  }
+  bool reaches(std::int64_t pts_us) const { return !lacks(0, pts_us); }
+  std::size_t count() const {
+    const std::scoped_lock lock(mutex);
+    return got.size();
+  }
+};
+
+ClipSpec audio_hole_clip(const std::string& name, std::int64_t from_ms, std::int64_t to_ms, int frames) {
+  return {.name = name,
+          .codec = VideoCodec::Mpeg4,
+          .frames = frames,
+          .audio_hole_ms = {from_ms, to_ms},
+          .audio = {{.language = "jpn", .is_default = true}}};
+}
+
+TEST_CASE("SourceThread: the sound past a hole is read while no frame leaves", "[media][source]") {
+  FollowedSink audio;
+  Running source(audio_hole_clip("source-audio-hole.mkv", 200, 1'600, 75), 2, 0,
+                 {{.track = 1, .sink = &audio}});
+  std::vector<std::int64_t> expected(75);
+  for (std::size_t n = 0; n < expected.size(); ++n) expected[n] = static_cast<std::int64_t>(n) * 40'000;
+  // At 200 ms, then nobody takes the frames.
+  std::vector<std::int64_t> shown = play_count(source, 6);
+  CHECK(eventually([&] { return audio.reaches(1'600'000); }));
+  // What was read ahead is decoded afterwards: nothing lost, nothing twice.
+  std::ranges::copy(play_count(source, 69), std::back_inserter(shown));
+  CHECK(shown == expected);
+  CHECK(source.listener.wait_end(0));
+  CHECK(source.listener.failure_count() == 0);
+  CHECK(audio.count() == 80);  // 3 s in packets of 20 ms, less the hole
+}
+
+TEST_CASE("SourceThread: a sound that does not come back is not looked for up to the end of the file",
+          "[media][source]") {
+  FollowedSink audio;
+  FollowedSink subs;
+  subs.followed = false;
+  ClipSpec spec = audio_hole_clip("source-audio-ends.mkv", 200, 400'000, 1'000);
+  spec.subtitles = {{.language = "fre",
+                     .events = {{.start_ms = 1'000, .duration_ms = 500, .text = "Near"},
+                                {.start_ms = 30'000, .duration_ms = 500, .text = "Far"}}}};
+  spec.interleave_subtitles = true;
+  Running source(spec, 2, 0, {{.track = 1, .sink = &audio}, {.track = 2, .sink = &subs}});
+  CHECK(play_count(source, 6).back() == 200'000);
+  // It stops looking, and says so.
+  CHECK(eventually([&] { return subs.count() == 1 && source.listener.is_held_back(); }));
+  std::this_thread::sleep_for(50ms);
+  CHECK(subs.count() == 1);
+  SECTION("played to the end") {
+    CHECK(play_count(source, 994).back() == 999 * 40'000);
+    CHECK(source.listener.wait_end(0));
+  }
+  SECTION("a seek forgets what was read ahead") {
+    REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
+    REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 80'000, .exact = true}}));
+    std::vector<std::int64_t> pts;
+    while (pts.size() < 5) {
+      const DecodedFrame frame = source.pop();
+      if (frame.epoch == 1) pts.push_back(frame.pts_us);
+    }
+    CHECK(pts == std::vector<std::int64_t>{80'000, 120'000, 160'000, 200'000, 240'000});
+  }
+  CHECK(source.listener.failure_count() == 0);
 }
 
 TEST_CASE("SourceThread: Flush then exact seek deliver the frame visible at the target", "[media][source]") {

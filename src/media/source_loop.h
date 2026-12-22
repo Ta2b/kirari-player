@@ -1,7 +1,10 @@
 // Source thread loop. Internal to the module: SourceThread starts it.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <expected>
 #include <optional>
 #include <stop_token>
 
@@ -32,6 +35,11 @@ class SourceLoop {
   Progress advance();
   Progress decode();
   Progress route(Packet packet);
+  // What the demuxer's read() returns: a packet, nothing at the end of the file, or a refusal.
+  using Reading = std::expected<std::optional<Packet>, Refusal>;
+  Reading read_file();
+  Reading next_packet();  // what was read ahead first, then the file
+  bool read_ahead();
   void note_key(const Packet& packet);
   void keep(DecodedFrame frame);
   void fail(const Refusal& refusal);
@@ -42,6 +50,9 @@ class SourceLoop {
   SourceInbox& inbox_;
   PacketReserve reserve_;  // refused side packets, see media/source.h
 
+  // Read while an image was held back, not yet decoded: video packets, then the end of the file or a refusal.
+  std::deque<Reading> ahead_;
+  std::size_t ahead_bytes_ = 0;
   std::optional<DecodedFrame> held_frame_;   // decoded, not yet accepted
   std::optional<std::int64_t> drop_before_;  // exact seek in progress: target in µs
   // The epoch's side packets carry the instant where playback really resumes, the start of the file, an exact

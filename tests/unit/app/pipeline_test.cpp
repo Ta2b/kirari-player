@@ -14,6 +14,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/wiring.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
@@ -154,7 +155,9 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
 TEST_CASE("The picture goes on when the audio track has nothing to play", "[app][pipeline]") {
   std::string name;
   std::pair<std::int64_t, std::int64_t> silent_ms;
+  bool ends = false;
   SECTION("it ends before the video") {
+    ends = true;
     name = "app-pipeline-short-audio.mkv";
     silent_ms = {1'000, 4'000};
   }
@@ -178,6 +181,10 @@ TEST_CASE("The picture goes on when the audio track has nothing to play", "[app]
   CHECK(longest_hold_us(playing.screen) < 300'000);
   CHECK(playing.session->stats().dropped <= 5);
   CHECK(playing.session->refusals().empty());  // nothing failed: no message
+  // A sound that comes back is found, and still leads.
+  const auto* clock = dynamic_cast<const LeadClock*>(&playing.pipeline->clock());
+  REQUIRE(clock != nullptr);
+  CHECK(clock->host_leads() == ends);
 }
 
 TEST_CASE("The file's chapters come with their kinds, read once", "[app][pipeline]") {
