@@ -136,6 +136,15 @@ std::string upper(std::string_view word) {
   return out;
 }
 
+// The same, without the accent of "É" and "é", composed or not (macOS): "ÉPISODE" is "EPISODE".
+std::string upper_plain(std::string_view word) {
+  std::string out = upper(word);
+  for (const std::string_view accented : {"\xC3\x89", "\xC3\xA9", "E\xCC\x81"})
+    for (std::size_t at = out.find(accented); at != std::string::npos; at = out.find(accented, at + 1))
+      out.replace(at, accented.size(), "E");
+  return out;
+}
+
 // A word of the release, after the title and the number.
 bool release_word(std::string_view word) {
   const std::string w = upper(word);
@@ -284,10 +293,10 @@ std::optional<Number> counted_number(std::string_view w) {
   return std::nullopt;
 }
 
-// "S02E05", "E05", "EP05", "Episode 5", "第05話".
+// "S02E05", "E05", "EP05", "Episode 5", "Épisode 5", "第05話".
 std::optional<Found> marked_episode(const std::vector<std::string>& words) {
   for (std::size_t i = 0; i < words.size(); ++i) {
-    const std::string w = upper(words[i]);
+    const std::string w = upper_plain(words[i]);
     if (std::optional<Found> found = season_and_episode(w)) {
       found->at = i;
       return found;

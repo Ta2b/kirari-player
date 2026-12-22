@@ -171,6 +171,13 @@ constexpr std::array kRead = {
     Read{"Dororo 2019 - 05 [1080p]", "dororo 2019", 5},
     Read{"Show 05 [1080]", "show", 5},
     Read{"Show 05 (1)", "show", 5},
+    // --- "Épisode", composed or not ---
+    Read{"Naruto Épisode 05 VOSTFR", "naruto", 5},
+    Read{"Naruto épisode 5", "naruto", 5},
+    Read{"Naruto \xC3\x89PISODE 05", "naruto", 5},
+    Read{"Naruto E\xCC\x81pisode 05", "naruto", 5},
+    Read{"Naruto - \x65\xCC\x81pisode05", "naruto", 5},
+    Read{"Épisode 05", "my show", 5},
 };
 
 TEST_CASE("Episode place: the number, the season and the title of real names", "[app][episodes]") {
