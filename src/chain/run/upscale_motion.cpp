@@ -155,10 +155,9 @@ std::expected<void, Refusal> RifeMotion::decide(float t) {
   // Keeping the poses asks for the middle's motion at each instant: a single pass, at the middle.
   direct_ = goes_direct(t);
   if (direct_) {
-    ++multi_pairs_;
-    ++direct_pairs_;
     // The middle is not estimated: the next pair does not keep the poses from it.
     now_ = PairMotion::Unknown;
+    count_passes();
     return {};
   }
   // RIFE at the middle; if more than one frame remains to be made, its maximum motion says whether this pass
@@ -171,8 +170,10 @@ std::expected<void, Refusal> RifeMotion::decide(float t) {
   } else if (plan_.intermediates > 1) {
     ok = decide_on_middle(middle);
   }
-  if (ok) now_ = PairMotion::Moving;
-  return ok;
+  if (!ok) return ok;
+  now_ = PairMotion::Moving;
+  count_passes();
+  return {};
 }
 
 std::expected<void, Refusal> RifeMotion::decide_with_poses(const gpu::Motion& middle, float t) {
@@ -185,7 +186,6 @@ std::expected<void, Refusal> RifeMotion::decide_with_poses(const gpu::Motion& mi
   auto measured = measure_own_pair(middle, t);
   if (!measured) return std::unexpected(std::move(measured.error()));
   if (measures_ahead_ && !*measured) measure_for_next(middle, 1.0F);
-  if (strong_ && (plan_.intermediates > 1 || t != 0.5F)) ++multi_pairs_;
   return {};
 }
 
@@ -204,8 +204,17 @@ std::expected<void, Refusal> RifeMotion::decide_on_middle(const gpu::Motion& mid
   motion_ = *biggest;
   single_run_ = *biggest < kernels::single_run_motion(setup_.work_height);
   strong_ = !single_run_;
-  ++(single_run_ ? single_pairs_ : multi_pairs_);
   return {};
+}
+
+void RifeMotion::count_passes() {
+  std::uint32_t passes = direct_ ? 0 : 1;  // the middle
+  for (std::uint32_t k = 0; k < plan_.outputs; ++k) {
+    const float t = plan_.instants[k].t;
+    if (t < 1.0F && own_pass(t)) ++passes;
+  }
+  ++(passes > 1 ? multi_pairs_ : single_pairs_);
+  if (direct_ && passes > 1) ++direct_pairs_;
 }
 
 bool RifeMotion::own_pass(float t) const {

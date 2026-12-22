@@ -218,6 +218,31 @@ TEST_CASE("gpu stage: RIFE motion, each readback of the motion is timed in the l
   CHECK(log.line("host profile · wait from motion").ends_with(readbacks));
 }
 
+TEST_CASE("gpu stage: RIFE motion, the log counts each pair by its passes", "[app][stage]") {
+  struct Case {
+    bool poses;
+    Factor factor;
+    float motion;  // of both pairs, in pixels
+    std::string counts;
+  };
+  const auto played = GENERATE(values<Case>({
+      {true, {.num = 3, .den = 1}, 2.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      {true, {.num = 3, .den = 1}, 40.0F, "6 passes; 0 pairs with one pass, 2 with several (of which 0"},
+      {true, {.num = 2, .den = 1}, 40.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      {false, {.num = 3, .den = 1}, 2.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      // The second pair starts strong: no middle pass.
+      {false, {.num = 3, .den = 1}, 40.0F, "5 passes; 0 pairs with one pass, 2 with several (of which 1"},
+      {false, {.num = 2, .den = 1}, 40.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      // A single instant, off the middle: its pass alone.
+      {false, {.num = 3, .den = 2}, 2.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+  }));
+  const test::CapturedLog log;
+  play_two_pairs(played.poses, played.factor, played.motion);
+  INFO((played.poses ? "poses kept, x" : "without poses, x")
+       << played.factor.num << "/" << played.factor.den);
+  CHECK(log.line("RIFE motion:").starts_with("RIFE motion: " + played.counts));
+}
+
 // Passes on arrival (upscale_early.cpp): a strong pair queues all its RIFE passes before having a slot for
 // its first frame.
 TEST_CASE("gpu stage: strong RIFE motion, the pair's passes queued before its slot", "[app][stage]") {

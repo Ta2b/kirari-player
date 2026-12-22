@@ -93,6 +93,8 @@ class RifeMotion {
   // Does instant t take a RIFE pass of its own, once the pair is decided? False for the middle and the
   // instants derived from it (poses, calm pair).
   bool own_pass(float t) const;
+  // The decided pair in the log's count, by the RIFE passes its instants take.
+  void count_passes();
 
   // The maximum motion of a pass, launched for the next pair; scale: into the maximum motion at the middle.
   void measure_for_next(const gpu::Motion& motion, float scale);
