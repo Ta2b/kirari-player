@@ -3,6 +3,7 @@
 #include "export/muxer.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -50,6 +51,12 @@ std::int64_t to_us(std::int64_t ts, AVRational time_base) {
 const char* tag(const AVDictionary* metadata, const char* key) {
   const AVDictionaryEntry* entry = av_dict_get(metadata, key, nullptr, 0);
   return entry != nullptr ? entry->value : nullptr;
+}
+
+// A write the mux or the file refused. A full disk is said as such: the other codes read as a file that
+// cannot be opened, or an encoder that failed.
+std::unexpected<Refusal> write_refused(RefusalCode code, std::string_view where, int err) {
+  return refuse_av(err == AVERROR(ENOSPC) ? RefusalCode::InsufficientSpace : code, where, err);
 }
 
 // --- What the container carries ---
@@ -357,7 +364,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     claim.close();
     if (!claim) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial_path_));
     if (const int err = avio_open(&out.pb, out.url, AVIO_FLAG_WRITE); err < 0)
-      return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
+      return write_refused(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
   }
   AVDictionary* options = nullptr;
   if (const int timescale = video_timescale(encoder.framerate.num, encoder.framerate.den);
@@ -368,7 +375,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   if (container_ != Container::Matroska) av_dict_set(&options, "movflags", "+faststart", 0);
   const int header = avformat_write_header(&out, &options);
   av_dict_free(&options);
-  if (header < 0) return refuse_av(RefusalCode::EncodeFailed, "mux: header", header);
+  if (header < 0) return write_refused(RefusalCode::EncodeFailed, "mux: header", header);
   // No track to copy: read_copy would read the whole source file for nothing.
   if (std::ranges::all_of(map_, [](int index) { return index < 0; })) {
     copies_done_ = true;
@@ -466,7 +473,7 @@ std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const st
       // A packet the mux refuses (EINVAL: a dts that goes back in a damaged source) is dropped and the
       // track goes on: reading errors of these tracks do not stop the export either. A write error (full
       // disk) stops it.
-      if (err != AVERROR(EINVAL)) return refuse_av(RefusalCode::EncodeFailed, "mux: copied packet", err);
+      if (err != AVERROR(EINVAL)) return write_refused(RefusalCode::EncodeFailed, "mux: copied packet", err);
       av_packet_unref(pending_.get());
       if (dropped_copies_++ == 0)
         log_channel("export")->warn("copied track {}: packet refused by the mux ({}), dropped", index,
@@ -501,7 +508,7 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
     last_dts_ = std::max(last_dts_, packet.dts);
   }
   if (const int err = av_interleaved_write_frame(output_, &packet); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux: video packet", err);
+    return write_refused(RefusalCode::EncodeFailed, "mux: video packet", err);
   return {};
 }
 
@@ -577,11 +584,11 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (dropped_copies_ > 1)
     log_channel("export")->warn("{} copied packets refused by the mux, dropped", dropped_copies_);
   if (const int err = av_write_trailer(output_); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux: end of file", err);
+    return write_refused(RefusalCode::EncodeFailed, "mux: end of file", err);
   written_ = bytes();
   if (const int err = close_output(); err < 0) {  // the last buffer flush failed: truncated file
     abandon();
-    return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
+    return write_refused(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
   // Cancelled while the end was written (an MP4 index moved on a slow disk takes seconds): the destination
   // is not touched.

@@ -146,7 +146,7 @@ class ExportWriter {
  public:
   // Opens the source, the encoder (the first candidate that accepts) and the file, writes the header and
   // starts the thread. Refused: MediaUnreadable (source), EncoderUnavailable (with the encoders tried),
-  // FileUnwritable, EncodeFailed, ThreadUnavailable.
+  // FileUnwritable, InsufficientSpace (a full disk), EncodeFailed, ThreadUnavailable.
   static std::expected<std::unique_ptr<ExportWriter>, Refusal> open(const WriterConfig& config);
   // Likewise with an encoder already opened in place of FFmpeg's (video_encoder.h): the writing tests give it
   // a fake encoder that keeps N images (export_writer_test.cpp).

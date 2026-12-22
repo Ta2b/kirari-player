@@ -16,6 +16,7 @@
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "clip_writer.h"
@@ -157,6 +158,51 @@ TEST_CASE("Mux: a requested stop cuts the wait of a failure", "[export][muxer]")
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
   CHECK(w.copy_error.empty());  // the export is abandoned: nothing to report
   CHECK(w.cancelled);           // and its file with it (F41-06)
+}
+
+TEST_CASE("Mux: a full disk is said as such, another failure as the file's or the mux's", "[export][muxer]") {
+  const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer-full.mkv";
+  std::filesystem::remove(output);
+  const int error = GENERATE(AVERROR(ENOSPC), AVERROR(EIO));
+  const RefusalCode expected =
+      error == AVERROR(ENOSPC) ? RefusalCode::InsufficientSpace : RefusalCode::EncodeFailed;
+  auto muxer = Muxer::open(source_with_audio(), output);
+  REQUIRE(muxer);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_FFV1;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {25, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  std::expected<void, Refusal> written;
+  const auto write = [&](int n) {
+    REQUIRE(av_new_packet(packet.get(), 16) == 0);
+    packet->pts = packet->dts = n * kFrameUs;
+    packet->flags = AV_PKT_FLAG_KEY;
+    written = muxer->write_video(*packet);
+    av_packet_unref(packet.get());
+  };
+  SECTION("While writing") {
+    for (int n = 0; n < kFrames && written; ++n) {
+      if (n == 5) muxer->fail_writes(error);
+      write(n);
+    }
+  }
+  SECTION("At the end of the file") {
+    for (int n = 0; n < kFrames; ++n) write(n);
+    REQUIRE(written);
+    muxer->fail_writes(error);
+    written = muxer->finish();
+  }
+  REQUIRE_FALSE(written);
+  CHECK(written.error().code == expected);
+  muxer->abandon();
+  CHECK_FALSE(std::filesystem::exists(output));
 }
 
 // F41-06: a cancellation during the end of the file leaves the destination as it was.

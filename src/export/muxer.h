@@ -57,7 +57,7 @@ class Muxer {
   ColorInfo source_color() const;    // its color (av_handles.h: color_of)
 
   // The encoder's video track, then the copied tracks, the header and the file. Refused: FileUnwritable,
-  // EncodeFailed.
+  // EncodeFailed; here and below, InsufficientSpace on a full disk.
   std::expected<void, Refusal> begin(const AVCodecContext& encoder);
   // An encoder packet, dated in its time base: the copied packets up to its instant go before it. The packet
   // is consumed. A failing read of the copied tracks is retried like the video's (av/read_retry.h); stop cuts
@@ -83,6 +83,8 @@ class Muxer {
   void fail_copy_reads(CopyReadFault fault) { fault_ = fault; }
   // For the tests: the next `count` renames to the destination fail as if the old file were locked.
   void fail_renames(int count) { failed_renames_ = count; }
+  // For the tests, after begin(): the writes to the file fail from now on, with this AVERROR code.
+  void fail_writes(int error) { output_->pb->error = error; }
 
  private:
   Muxer() = default;
