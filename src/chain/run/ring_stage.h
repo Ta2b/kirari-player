@@ -63,10 +63,11 @@ class RingStage : public VideoStage, public FrameSink {
     std::int64_t pts_us = 0;
     SourceId left;
     SourceId right;
-    bool uninterpolated = false;  // RingFrame::uninterpolated
-    bool debanded = false;        // RingFrame::debanded
-    std::uint32_t graded = 0;     // RingFrame::graded
-    bool repeated = false;        // RingFrame::repeated: copy of a frame already computed
+    core::Ratio t{.num = 0, .den = 1};  // RingFrame::t_num / t_den: 0 for a source shown as is
+    bool uninterpolated = false;        // RingFrame::uninterpolated
+    bool debanded = false;              // RingFrame::debanded
+    std::uint32_t graded = 0;           // RingFrame::graded
+    bool repeated = false;              // RingFrame::repeated: copy of a frame already computed
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.
@@ -130,9 +131,8 @@ class RingStage : public VideoStage, public FrameSink {
   void run(const std::stop_token& stop, const ThreadReport& report);
   void emit(const ThreadReport& report);
   std::uint32_t next_free_slot() const;
-  RingFrame ring_frame(const Output& produced, std::uint32_t epoch, std::uint32_t slot, std::uint64_t ready,
-                       std::int64_t submitted_us) const;
-  std::shared_ptr<const Av1Grain> grain_of(const Output& produced) const;
+  RingFrame ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
+                       std::uint64_t ready, std::int64_t submitted_us) const;
   void fail(const ThreadReport& report, const Refusal& refusal);
 
   // True: the head frame still waits for frames behind it (frames_ahead).

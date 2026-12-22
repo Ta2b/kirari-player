@@ -28,6 +28,8 @@ struct OutputPlan {
     float t = 1.0F;
     std::int64_t pts_us = 0;
     std::int64_t gap_us = 0;  // free Fast mode: the planned gap since the previous instant (RingFrame)
+    core::Ratio in_pair{.num = 0,
+                        .den = 1};  // the instant between its two sources, 0 at a source (RingFrame)
   };
   std::array<Instant, core::kMaxInstantsPerPair> instants{};
   std::uint32_t outputs = 1;

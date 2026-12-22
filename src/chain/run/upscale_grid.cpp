@@ -180,7 +180,10 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bo
     }
     const double t = smooth_.instant(static_cast<double>(at.t.num) / static_cast<double>(at.t.den));
     plan_.instants[plan_.outputs++] =
-        OutputPlan::Instant{.t = source ? 1.0F : static_cast<float>(t), .pts_us = pts, .gap_us = gap};
+        OutputPlan::Instant{.t = source ? 1.0F : static_cast<float>(t),
+                            .pts_us = pts,
+                            .gap_us = gap,
+                            .in_pair = at.is_source() ? core::Ratio{.num = 0, .den = 1} : at.t};
     if (!source) ++plan_.intermediates;
   }
   ++interpolated_;

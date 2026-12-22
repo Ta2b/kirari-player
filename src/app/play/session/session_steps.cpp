@@ -44,7 +44,9 @@ void Session::resume() {
 }
 
 // While paused, the held frame recomputed by the chain with the current settings (Session::refresh_held). The
-// seek targets its left source: an interpolated frame would otherwise give the next source back.
+// seek targets the middle of the source on screen, the left one of an interpolated frame: at its start, a
+// timestamp rounded to the millisecond, or a source shown at a vsync before its pts, would give back the
+// source before it.
 void Session::refresh_held(std::int64_t host_now, bool chain) {
   present_requested_ = true;
   if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
@@ -57,8 +59,11 @@ void Session::refresh_due(std::int64_t host_now) {
   refresh_at_us_.reset();
   if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
   std::int64_t target = pending_seek_us_.value_or(current_->pts_us);
-  if (!pending_seek_us_ && current_->t_num > 0 && current_->t_den > 0)
-    target -= source_period() * current_->t_num / current_->t_den;
+  if (!pending_seek_us_) {
+    const std::int64_t period = source_period();
+    target += period / 2;
+    if (current_->t_num > 0 && current_->t_den > 0) target -= period * current_->t_num / current_->t_den;
+  }
   seek_to(std::max<std::int64_t>(target, 0), true);
 }
 

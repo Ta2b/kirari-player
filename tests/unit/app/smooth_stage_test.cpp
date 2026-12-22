@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +15,7 @@
 
 #include "chain/run/live_settings.h"
 #include "chain/run/rife_plan.h"
+#include "core/film_grain.h"
 #include "core/messages.h"
 #include "upscale_rig.h"
 
@@ -147,6 +150,29 @@ TEST_CASE("gpu stage: Smooth, a hold of three to six sources melts into a single
   if (spanned) CHECK(rig.backend.count("engine span") == 3);
   // A new drawing looked for behind the next one: one measurement per copy beyond the second, and b.
   CHECK(rig.backend.count("scores_now 2 " + std::to_string(b)) == 1);
+}
+
+TEST_CASE("gpu stage: Smooth, no two frames of a hold share their AV1 grain", "[app][stage][smooth]") {
+  Rig rig;
+  hold(rig, 4);
+  rig.start(smooth_setup(rig, true));
+  for (std::uint32_t id = 1; id <= 6; ++id) {
+    DecodedFrame frame = test::host_frame(id, kWidth, kHeight, id * kPeriodUs);
+    Av1Grain grain;
+    grain.seed = id;
+    frame.grain = std::make_shared<const Av1Grain>(grain);
+    REQUIRE(rig.push(std::move(frame)));
+  }
+  REQUIRE(rig.stage->post(StreamEnd{.epoch = 0}));
+  REQUIRE(rig.collect(11));
+  rig.stage.reset();
+  // What the display draws the grain from (render/film_grain.h).
+  std::set<std::pair<std::uint64_t, double>> drawn;
+  for (const RingFrame& f : rig.sink.frames()) {
+    REQUIRE(f.grain);
+    drawn.emplace(f.grain->seed, static_cast<double>(f.t_num) / static_cast<double>(f.t_den));
+  }
+  CHECK(drawn.size() == 11);
 }
 
 TEST_CASE("gpu stage: Smooth, a hold of seven sources keeps the copy", "[app][stage][smooth]") {

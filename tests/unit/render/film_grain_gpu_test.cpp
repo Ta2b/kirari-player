@@ -3,6 +3,7 @@
 // rendered first without grain. Lavapipe is enough; without a Vulkan device, the test is skipped.
 #include <cmath>
 #include <cstdint>
+#include <set>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -219,6 +220,33 @@ TEST_CASE("AV1 grain: an intermediate frame receives fresh grain", "[render][gpu
   const std::vector<std::uint16_t> again = render_rgb(gpu, clean, hook.hook_for(&grain, 0));
   CHECK(mean_gap(source, again) == 0.0);
   CHECK(mean_gap(source, between) > 1.0);
+}
+
+TEST_CASE("AV1 grain: every instant of a pair has its own seed", "[render][grain]") {
+  const Av1Grain grain = test_grain();
+  // libplacebo reads the low 16 bits only.
+  const auto seed = [&grain](std::int64_t num, std::int64_t den) {
+    return static_cast<std::uint16_t>(film_grain_data(grain, grain_salt(num, den)).seed);
+  };
+  for (std::int64_t den = 2; den <= 10; ++den) {
+    std::set<std::uint16_t> seeds{static_cast<std::uint16_t>(grain.seed)};  // the source
+    for (std::int64_t num = 1; num < den; ++num) seeds.insert(seed(num, den));
+    INFO("x" << den);
+    CHECK(seeds.size() == static_cast<std::size_t>(den));
+  }
+  CHECK(seed(0, 5) == grain.seed);
+}
+
+TEST_CASE("AV1 grain: two instants of the same pair do not share their grain", "[render][gpu][grain]") {
+  Gpu gpu;
+  require_device(gpu);
+  const Av1Grain grain = test_grain();
+  const std::vector<std::uint16_t> clean = render_ycc(gpu, ycc_pixels(), nullptr);
+  FilmGrain hook;
+  const std::vector<std::uint16_t> first = render_rgb(gpu, clean, hook.hook_for(&grain, grain_salt(1, 5)));
+  const std::vector<std::uint16_t> second = render_rgb(gpu, clean, hook.hook_for(&grain, grain_salt(2, 5)));
+  CHECK(mean_gap(first, clean) > 1.0);
+  CHECK(mean_gap(first, second) > 1.0);
 }
 
 TEST_CASE("AV1 grain: the Grain setting doses the added deviation", "[render][gpu][grain]") {

@@ -258,6 +258,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   Output made{.pts_us = instant.pts_us,
               .left = frames_.previous->id,
               .right = smooth_.right_at().id,
+              .t = instant.in_pair,
               .debanded = frames_.debanded};
   shown_.reset();
   lane_.use(gpu::Lane::Interpolate);
@@ -281,6 +282,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   if (setup_.skip_held && made.repeated && instant.t >= 0.5F) {
     made.left = frame.id;
     made.right = frame.id;
+    made.t = {.num = 0, .den = 1};
     shown_ = frame.id;
   }
   return made;
