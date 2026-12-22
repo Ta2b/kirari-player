@@ -337,6 +337,44 @@ TEST_CASE("Demuxer: back to the start of an AVI, which refuses an aim before its
   CHECK(next_key(demuxer).dts_us == 0);
 }
 
+TEST_CASE("Demuxer: the exact seek without an index passes a dense audio track", "[media][demuxer]") {
+  // 1200 packets of TrueHD for the 25 images of a second, which is also the GOP, as on a Blu-ray.
+  Demuxer demuxer = open_clip({.name = "truehd.m2ts",
+                               .container = "mpegts",
+                               .m2ts = true,
+                               .codec = test::VideoCodec::Mpeg4,
+                               .frames = 1500,
+                               .gop = 25,
+                               .audio = {{.truehd = true}}});
+  REQUIRE(std::ranges::contains(demuxer.tracks(), "truehd", &TrackInfo::codec));
+  constexpr std::int64_t kGopUs = 25 * test::kFrameUs;
+  for (int n = 7; n < 1500; n += 61) {
+    const std::int64_t target = n * test::kFrameUs;
+    INFO("target " << target << " µs");
+    REQUIRE(demuxer.seek(target, 0, SeekTarget::PreviousKeyframe));
+    CHECK(next_key(demuxer).pts_us == target / kGopUs * kGopUs);
+  }
+}
+
+TEST_CASE("Demuxer: the steps back of a seek without an index do not read the same images again",
+          "[media][demuxer]") {
+  // Four GOPs of 10 s, the target 6 s into the second: its keyframe is found on the fifth landing. Reading on
+  // to the third GOP from each of them would cost more than two GOPs.
+  const test::ClipSpec spec{.name = "steps_back.ts",
+                            .container = "mpegts",
+                            .codec = test::VideoCodec::Mpeg2,
+                            .width = 320,
+                            .height = 180,
+                            .frames = 1000,
+                            .gop = 250};
+  Demuxer demuxer = open_clip(spec);
+  const auto whole = static_cast<std::int64_t>(std::filesystem::file_size(test::require_clip(spec)));
+  const std::int64_t before = demuxer.bytes_read();
+  REQUIRE(demuxer.seek(400 * test::kFrameUs, 0, SeekTarget::PreviousKeyframe));
+  CHECK(next_key(demuxer).pts_us == 250 * test::kFrameUs);
+  CHECK(demuxer.bytes_read() - before < whole / 2);
+}
+
 TEST_CASE("Demuxer: before the first video frame, the seek renders the first keyframe", "[media][demuxer]") {
   // Audio starts at 0, video at image 5: the first keyframe is displayed after the target, and stepping back
   // further finds nothing earlier.
