@@ -76,7 +76,7 @@ std::string describe_choice(std::size_t node, const vk::net::KernelChoice& c) {
 
 }  // namespace
 
-// FLUSH as constant 38, after SPLIT, for direct_f16p only; the sum of the K slices and the other variants
+// FLUSH as constant 36, after SPLIT, for direct_f16p only; the sum of the K slices and the other variants
 // keep their constants; without the trial, nothing changes.
 TEST_CASE("Network: packed fp16 flush lowered only under a trial", "[vk_backend][conv][f16p_flush]") {
   const kirari::lower::Graph graph = build(chain_model(16, 64));
@@ -98,9 +98,9 @@ TEST_CASE("Network: packed fp16 flush lowered only under a trial", "[vk_backend]
           CHECK(da == db);
           continue;
         }
-        REQUIRE(da.constants.size() == 38U);
-        REQUIRE(db.constants.size() == 39U);
-        CHECK(db.constants[38] == 32U);
+        REQUIRE(da.constants.size() == 36U);
+        REQUIRE(db.constants.size() == 37U);
+        CHECK(db.constants[36] == 32U);
         CHECK(std::equal(da.constants.begin(), da.constants.end(), db.constants.begin()));
       }
     }

@@ -161,6 +161,12 @@ TEST_CASE("Preset tables: the shipped tables serve the cards they were recorded 
   CHECK_FALSE(net::records_card(ada, ""));
 }
 
+// The shipped tables and the users' caches are looked up by signature: a change of this value loses them all,
+// without another test seeing it.
+TEST_CASE("Preset tables: the signature of a layer does not move", "[vk_backend][autotune]") {
+  CHECK(net::layer_signature(conv_graph(), 0) == 0x7f8f4f71e72678c3ULL);
+}
+
 TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backend][autotune]") {
   const std::array<net::PresetEntry, 1> entries{{
       {.signature = 7, .ranked = {{{"coopmat", "64,2", 1.0}, {"absent", "", 1.1}, {"pix", "x", 1.2}}}},

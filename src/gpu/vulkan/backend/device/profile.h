@@ -62,13 +62,12 @@ DeviceProfile profile_device(const VkContext& context);
 
 // The product tiles per subgroup that the driver advertises
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and that a kernel uses: 16 × 16 × 16 with float sums
-// (net_conv_coopmat.glsl) or float16 sums (_acc16), FP8 and INT8 in 16 × 16 × 16, and 8 × 16 × 16 with float
-// sums (_m8).
+// (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 with float sums (_m8); FP8 in 16 × 16 × 16
+// only places a card in its family (device/family.h, family_from_tiles).
 struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;
   bool f8_e4m3 = false;  // FP8 E4M3 × E4M3 → float32 (VK_EXT_shader_float8) : RDNA 4, Blackwell
-  bool s8 = false;       // INT8 × INT8 → int32: RDNA 3 and 4, GeForce; not the Arc (M = 8)
   // float16 × float16 → float32 in 8 × 16 × 16 (M = 8): Intel Xe2 under ANV. The Arc A (DG2) advertise 8 × 8
   // × 16 there (N = 8), which no kernel tiles.
   bool m8_f32_sums = false;

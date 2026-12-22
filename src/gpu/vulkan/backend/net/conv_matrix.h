@@ -56,6 +56,10 @@ struct MatrixShape {
 // (matrix_fill_first).
 void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out);
 
+// Subgroup size of the cooperative matrices: 32 required when the device allows it (the WMMA of RDNA in
+// wave32, like llama.cpp; the AMD driver advertises 64 by default), otherwise the driver's.
+std::uint32_t matrix_subgroup(const Target& target);
+
 // Subgroups that a setting without halo launches: pixel tiles × images × channel groups × K slices, times the
 // subgroups of a group (the grid of net_conv_coopmat.glsl).
 std::uint64_t matrix_subgroups_launched(const MatrixShape& shape, const MatrixTuning& t);
@@ -83,7 +87,7 @@ std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgro
 bool matrix_split_fits(const MatrixTuning& t, std::uint32_t steps);
 
 // Constants of net_conv_reduce after a split coopmat Conv: the first 30 of the Conv, then those of the direct
-// Conv (quads, group of 256, one pixel, DepthToSpace, without FP8 grid, slices).
+// Conv (quads, group of 256, one pixel, DepthToSpace, slices).
 std::vector<std::uint32_t> matrix_reduce_constants(std::span<const std::uint32_t> conv,
                                                    const lower::Epilogue& e, std::uint32_t split);
 

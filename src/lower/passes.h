@@ -1,8 +1,7 @@
 // Passes on the IR, after shape inference. Each one preserves the interpreter's outputs (up to FP32 rounding)
 // and the topological order of the nodes, except: fold_float_casts, which writes a graph for the engine's
 // typed kernels and not for the interpreter (see below); and, up to float16 rounding, the weight fusions in
-// half precision (fuse_conv_bias with round_half), fuse_luma_chroma and the INT8 fusion (the Conv reads
-// q × scale in FP32 where a float16 FakeQuantInt8 rounded it).
+// half precision (fuse_conv_bias with round_half) and fuse_luma_chroma.
 #pragma once
 
 #include <expected>
@@ -42,11 +41,6 @@ int fuse_residuals(Graph& graph);
 
 // Conv followed by Relu, LeakyRelu, PRelu, Sigmoid, Tanh or Clip: the activation enters the epilogue.
 int fuse_activations(Graph& graph);
-
-// FakeQuantInt8 with a constant scale that the neighboring Conv absorbs: single reader of a Conv
-// (ConvAttrs::in_quant), otherwise output of a Conv without residual or activation (out_quant). Before
-// fuse_residuals: the residual and the activation that follow the node fuse afterwards.
-int fuse_int8_quant(Graph& graph);
 
 // Gate of SPAN's blocks, Mul(Add(x, r), Conv(x)) where the Conv keeps x's shape: the Mul and the Add enter
 // the Conv's epilogue (Epilogue::gate). After fuse_activations: the Conv's activation (Tanh in SPAN) is
@@ -143,7 +137,6 @@ struct PassStats {
   int identities = 0;
   int pixel_shuffles = 0;
   int bias = 0;
-  int quants = 0;
   int residuals = 0;
   int activations = 0;
   int gates = 0;

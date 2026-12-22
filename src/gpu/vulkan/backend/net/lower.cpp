@@ -11,7 +11,6 @@
 
 #include "gpu/vulkan/backend/net/alias.h"
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
-#include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -48,8 +47,6 @@ std::uint32_t activation_code(lower::OpKind op) {
       return 6;
     case lower::OpKind::Reciprocal:
       return 7;
-    case lower::OpKind::FakeQuantInt8:
-      return 9;
     case lower::OpKind::Abs:
       return 10;
     case lower::OpKind::Neg:
@@ -79,7 +76,6 @@ bool unary_kernel(lower::OpKind op) {
     case lower::OpKind::Erf:
     case lower::OpKind::Sin:
     case lower::OpKind::Cos:
-    case lower::OpKind::FakeQuantInt8:
     case lower::OpKind::Cast:
     case lower::OpKind::Identity:
     case lower::OpKind::Reshape:
@@ -210,7 +206,6 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
 
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
-  if (choice.variant == detail::kDot4Int8) return conv_dot4(index, choice);
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);
   if (detail::wino_tiles_base(choice.variant)) return conv_wino_tiles(index, choice);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
@@ -293,7 +288,7 @@ bool Lowerer::viewed(const lower::Node& node) const {
 
 namespace {
 
-// Slope (LeakyRelu), scale (FakeQuantInt8) and bounds (Clip) of an element-wise operation.
+// Slope (LeakyRelu) and bounds (Clip) of an element-wise operation.
 struct UnaryParams {
   float alpha = 0.0F;
   float lo = -std::numeric_limits<float>::infinity();
@@ -311,12 +306,6 @@ std::expected<UnaryParams, Refusal> unary_params(const lower::Graph& graph, cons
         return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant bounds");
       (k == 1 ? p.lo : p.hi) = (*bound)[0];
     }
-  }
-  if (n.op == lower::OpKind::FakeQuantInt8) {
-    auto scale = const_floats(graph, n, 1);
-    if (!scale || scale->size() != 1 || !((*scale)[0] > 0.0F))
-      return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant scale");
-    p.alpha = (*scale)[0];
   }
   return p;
 }

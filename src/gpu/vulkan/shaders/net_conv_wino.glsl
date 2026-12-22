@@ -56,8 +56,7 @@ layout(constant_id = 30) const uint QUADS = 1;
 // 31: the workgroup size; 32 (PIX of net_conv.glsl): 1.
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
 layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
-// 35 and 36 (IN_Q, OUT_Q of net_conv.glsl): 0, Winograd does not quantize.
-layout(constant_id = 37) const uint WT = 1;  // 2 × 2 tiles per invocation, side by side on the row
+layout(constant_id = 35) const uint WT = 1;  // 2 × 2 tiles per invocation, side by side on the row
 
 const uint BLOCKS = (COUT + 4u * QUADS - 1u) / (4u * QUADS);
 const uint TILES_W = (WOUT + 2u * WT - 1u) / (2u * WT);  // groups of WT tiles

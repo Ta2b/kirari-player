@@ -21,15 +21,13 @@ struct Features {
   bool storage_buffer_16bit = false;  // "_f16" variants of the kernels (float16_t tensors)
   bool shader_float16 = false;        // fp16 compute (networks)
   bool shader_int16 = false;
-  bool shader_int8 = false;             // 8-bit integers in shaders: INT8 tiles (net_conv_coopmat_int8.glsl)
   bool subgroup_size_control = false;   // Vulkan 1.3
   bool compute_full_subgroups = false;  // Vulkan 1.3
   bool vulkan_memory_model = false;     // required by the cooperative matrix shaders
   // With the memory model enabled, any Device scope (atomics of block_diff, flow_max) requires this feature:
   // the two go together, or neither.
   bool vulkan_memory_model_device_scope = false;
-  bool cooperative_matrix = false;   // VK_KHR_cooperative_matrix (matrix units)
-  bool integer_dot_product = false;  // Vulkan 1.3: integer dot products (net_conv_dot4_int8)
+  bool cooperative_matrix = false;  // VK_KHR_cooperative_matrix (matrix units)
   // VK_VALVE_shader_mixed_float_dot_product: two float16 products added to a float sum in one instruction
   // (v_dot2_f32_f16 of RDNA 2 and later), net_conv_tiled_dot2_f16.
   bool mixed_float_dot = false;
@@ -75,9 +73,7 @@ struct DeviceCaps {
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
   // Present on the device, without being enabled by the base.
-  bool cooperative_matrix = false;  // VK_KHR_cooperative_matrix
-  // Dot products of four signed bytes packed into a word, executed by the hardware (Vulkan 1.3).
-  bool int_dot4_accelerated = false;
+  bool cooperative_matrix = false;      // VK_KHR_cooperative_matrix
   std::vector<std::string> extensions;  // extensions enabled on the VkDevice
 };
 

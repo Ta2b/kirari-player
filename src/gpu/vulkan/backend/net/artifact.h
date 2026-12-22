@@ -53,8 +53,10 @@ namespace kirari::gpu::vk::net {
 // final ConvTranspose (with matrices); 46: blocks of fused RIFE without their final ConvTranspose (with
 // matrices); 47: stride-2 halo tiles of the block heads on small grids; 48: ArtifactData::strict and
 // half_storage, PrecisionNotice::gain_from_table and half_storage (a reloaded artifact is judged by the gate
-// of its build; the float16 computation of a float32 network is announced)
-inline constexpr std::uint32_t kArtifactVersion = 48;
+// of its build; the float16 computation of a float32 network is announced); 49: INT8 removed
+// (ConvAttrs::in_quant and out_quant, the FakeQuantInt8 operation and their constants in the Conv kernels go,
+// the following operation numbers shift)
+inline constexpr std::uint32_t kArtifactVersion = 49;
 
 struct ShaderHash {
   std::string shader;

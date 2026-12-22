@@ -300,36 +300,6 @@ TEST_CASE("Network: SPAN-like graph end to end", "[vk_backend][net][graph]") {
   check_all_variants(rig, graph, inputs, kFp16);
 }
 
-// INT8 Q/DQ pairs fused into the Convs (in_quant, out_quant): the direct float kernel rounds like the
-// interpreter, with residual and activation fused after the output rounding.
-TEST_CASE("Network: Conv with input and output rounded to INT8", "[vk_backend][net][conv][int8]") {
-  NetRig rig = make_net_rig();
-  ModelBuilder m;
-  m.input("x", {1, 6, 10, 12});
-  add_weight(m, "w1", {8, 6, 3, 3}, false, 71, 0.3F);
-  add_weight(m, "b1", {8}, false, 72);
-  add_weight(m, "w2", {8, 8, 1, 1}, false, 73, 0.3F);
-  m.initializer(kirari::lower::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
-  m.initializer(kirari::lower::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
-  m.node("FakeQuantInt8", {"x", "s1"}, {"xq"}, {}, kirari::lower::kInternalDomain);
-  m.node("Conv", {"xq", "w1", "b1"}, {"t1"}, {attr_ints("pads", {1, 1, 1, 1})});
-  m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"}, {}, kirari::lower::kInternalDomain);
-  m.node("Conv", {"t1q", "w2"}, {"t2"});
-  m.node("Add", {"t2", "t1q"}, {"sum"});
-  m.node("Relu", {"sum"}, {"y"});
-  m.output("y");
-  const kirari::lower::Graph graph = build(m);
-  std::size_t quantized = 0;
-  for (const kirari::lower::Node& node : graph.nodes) {
-    const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&node.attrs);
-    if (attrs != nullptr && (attrs->in_quant > 0.0F || attrs->out_quant > 0.0F)) ++quantized;
-  }
-  REQUIRE(quantized == 1);
-  const std::vector<kirari::lower::NamedValue> inputs{
-      {"x", test_values(kirari::lower::DataType::F32, {1, 6, 10, 12}, 74)}};
-  check_all_variants(rig, graph, inputs, kFp32);
-}
-
 TEST_CASE("Network: RIFE-like graph end to end", "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(rife_like());

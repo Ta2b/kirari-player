@@ -17,7 +17,6 @@ namespace kirari::lower::onnx {
 
 // TensorProto.DataType values read by the decoder; the others are refused.
 inline constexpr std::int32_t kFloat = 1;
-inline constexpr std::int32_t kInt8 = 3;  // weights and zero points of INT8 Q/DQ: decoded as exact floats
 inline constexpr std::int32_t kInt32 = 6;
 inline constexpr std::int32_t kInt64 = 7;
 inline constexpr std::int32_t kBool = 9;  // types and Cast only: lived as I64, 0 or 1

@@ -28,8 +28,8 @@ def luma(x):
 
 
 def ssim(ref, test):
-    """SSIM over disjoint 8×8 blocks of the BT.709 luminance. tools/span/quantize_span.py uses another one
-    (Gaussian 11, σ 1.5): each threshold was set with its own, do not compare them from one tool to the other."""
+    """SSIM over disjoint 8×8 blocks of the BT.709 luminance: not the usual Gaussian window (11, σ 1.5), whose
+    values do not compare with these."""
     a, b = luma(ref), luma(test)
     h, w = (a.shape[0] // 8) * 8, (a.shape[1] // 8) * 8
 

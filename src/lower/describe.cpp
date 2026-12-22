@@ -48,8 +48,6 @@ std::string node_params(const Graph& graph, const Node& node) {
     std::string out = w.size() == 4 ? std::format("k{}x{} ", w[2], w[3]) : std::string{};
     out += std::format("s{}x{} g{}", conv->strides[0], conv->strides[1], conv->group);
     if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +bias";
-    if (conv->in_quant > 0.0F) out += std::format(" +INT8 input {}", conv->in_quant);
-    if (conv->out_quant > 0.0F) out += std::format(" +INT8 output {}", conv->out_quant);
     if (conv->epilogue.residual) out += " +residual";
     if (conv->epilogue.act != Activation::None)
       out += std::format(" +{}", activation_name(conv->epilogue.act));
@@ -115,12 +113,12 @@ std::string describe_nodes(const Graph& graph) {
 
 std::string describe_stats(const PassStats& stats) {
   return std::format(
-      "  folded {}, dead {}, no-op {}, rearrangements {}, biases {}, INT8 folded {}, residuals {}, "
+      "  folded {}, dead {}, no-op {}, rearrangements {}, biases {}, residuals {}, "
       "activations {}, gates {}, DepthToSpace fused {}, luma and colour ends {}, grids folded {}, "
       "ConvTranspose as Conv {}, DepthToSpace and SpaceToDepth pairs cancelled {}, Gathers as Slices {}, "
       "rank-5 tensors brought down {}, Tiles as Expands {}, inputs copied to NHWC16 {}, NHWC16 tensors {}\n",
-      stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
-      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
+      stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.residuals,
+      stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
       stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.input_copies,
       stats.nhwc);
 }

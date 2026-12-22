@@ -11,9 +11,7 @@
 #include <variant>
 
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
-#include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/conv_float_twins.h"
-#include "gpu/vulkan/backend/net/conv_int8.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
@@ -102,10 +100,8 @@ namespace {
 
 using detail::conv_constants;
 using detail::ConvConstants;
-using detail::int8_matrix_eligible;
 using detail::kMatrix;
 using detail::kMatrixAcc16;
-using detail::kMatrixInt8;
 using detail::matrix_b_blob;
 using detail::matrix_halo_step_channels;
 using detail::matrix_step_channels;
@@ -147,19 +143,11 @@ lower::Dims result_dims(const lower::Node& node, const lower::Dims& dims) {
   return attrs != nullptr ? lower::conv_result_dims(dims, attrs->epilogue) : dims;
 }
 
-// A Conv that rounds its input or its output to the INT8 grid (ConvAttrs::in_quant and out_quant): only the
-// direct float kernel and the INT8 variants can do it.
-bool quantized(const lower::Node& node) {
-  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
-  return attrs != nullptr && (attrs->in_quant > 0.0F || attrs->out_quant > 0.0F);
-}
-
 // Does the coopmat variant suit this node? float16 input in Nhwc16, single group.
 constexpr std::uint32_t kMatrixFirstMinChannels = 4;
 
 bool matrix_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
-  if (!target.matrix_units || target.subgroup_size == 0 || groups_of(node) != 1 || quantized(node))
-    return false;
+  if (!target.matrix_units || target.subgroup_size == 0 || groups_of(node) != 1) return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!x.known || !y.known || y.dims.size() != 4) return false;
@@ -235,7 +223,7 @@ std::string_view matrix_tuning_problem(const MatrixTuning& t, bool no_direct) {
 // Winograd F(2×2, 3×3) (net_conv_wino.glsl): 3 × 3 Conv with stride 1 without dilation or groups, float16
 // input in Nhwc16 (read two channels per uint), constant weights.
 bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
-  if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 || quantized(node) ||
+  if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 ||
       constant_input(graph, node, lower::kConvW) == nullptr) {
     return false;
   }
@@ -252,7 +240,7 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
 // Conv by tiles in shared memory (without groups, float16 input in Nhwc16, float sums): {quads, invocations,
 // quads per invocation, 0, K slices}, then the packs of 4 pixels per invocation when there are two.
 bool tiled_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
-  if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 || quantized(node) ||
+  if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 ||
       constant_input(graph, node, lower::kConvW) == nullptr)
     return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
@@ -262,7 +250,7 @@ bool tiled_eligible(const lower::Graph& graph, const lower::Node& node, const Ta
 // Depthwise Conv (one input channel per output channel, float16 input in Nhwc16, float sums): {1,
 // invocations}.
 bool depthwise_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
-  if (node.op != lower::OpKind::Conv || !target.f16_storage || quantized(node) ||
+  if (node.op != lower::OpKind::Conv || !target.f16_storage ||
       constant_input(graph, node, lower::kConvW) == nullptr)
     return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
@@ -328,17 +316,14 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
 }
 
 // The variants that only the autotuner picks, behind the direct kernel, which stays the default choice and
-// its reference: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes them on small grids), INT8
-// (quantized Convs, net/conv_int8.h), INT8 through dot4 products (net/conv_dot4.h), 8 × 16 × 16 tiles (the
-// others, net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.h), Winograd with
-// several tiles per invocation (net/conv_wino_tiles.h), float-sum twins (net/conv_float_twins.h).
+// its reference: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes them on small grids), 8 ×
+// 16 × 16 tiles (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.h), Winograd
+// with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins (net/conv_float_twins.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   add_tiled_candidates(graph, node, target, out);  // just behind the direct kernel and Winograd
   detail::add_wino_tiles_candidates(out);          // just behind the winograd ones, before any matrix variant
   detail::add_float_twins(target, out);            // behind them: the earlier candidates keep their order
-  detail::add_int8_matrix_candidates(graph, node, target, out);
-  detail::add_dot4_candidates(graph, node, target, out);
   detail::add_matrix_m8_candidates(graph, node, target, out);
   detail::add_cn_wino_candidates(graph, node, target, out);
 }
@@ -507,7 +492,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   // per-dispatch profile, RTX 4070 Ti).
   const bool matrix_first = target.matrix_first && cout_g >= kMatrixFirstMinChannels;
   if (matrix_first) std::swap(out, matrix);
-  const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&
+  const bool packed = conv && target.f16_math && target.f16_storage &&
                       graph.tensors[node.inputs[0]].type == lower::DataType::F16 &&
                       y.type == lower::DataType::F16;
   add_direct_candidates(graph, node, target, result, cout_g, quads, packed, out);
@@ -515,7 +500,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   if (!matrix_eligible(graph, node, target) && winograd_eligible(graph, node, target))
     add_winograd_candidates(target, cout_g, packed, out);
   if (!matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
-  // FP8, INT8, 8 × 16 × 16 tiles: behind the direct kernel, default choice and reference of the autotuner.
+  // 8 × 16 × 16 tiles: behind the direct kernel, default choice and reference of the autotuner.
   if (conv) add_trailing_candidates(graph, node, target, out);
   return out;
 }
@@ -600,7 +585,6 @@ std::string_view conv_feature_problem(const lower::Graph& graph, const lower::No
   if (t.tiled && !tiled_eligible(graph, n, target)) return "tiles: Conv without groups on float16 in Nhwc16";
   if (t.sg != 0 && (t.sg < target.subgroup_min || t.sg > target.subgroup_max || t.wg % t.sg != 0))
     return "subgroup size outside the device";
-  if ((t.packed || t.winograd) && quantized(n)) return "FP8 or INT8: direct kernel in float only";
   if (t.packed && !(target.f16_math && target.f16_storage)) return "compute fp16 missing";
   if (t.winograd && (t.pix != 1 || !winograd_eligible(graph, n, target)))
     return "Winograd: 3 × 3 Conv of stride 1 in float16 only";
@@ -616,7 +600,7 @@ struct ConvModule {
 };
 
 // A variant apart from the direct one, or `direct` (net_conv according to the tensors). Under
-// Target::f16_dot2, the tiles and the unquantized direct kernel reading x in float16 take their variant with
+// Target::f16_dot2, the tiles and the direct kernel reading x in float16 take their variant with
 // paired float16 products (KIRARI_CONV_DOT2), through Valve's extension or in ordinary GLSL
 // (Target::f16_dot2_glsl).
 ConvModule conv_module(const ConvTuning& t, const Target& target, std::string direct, bool half_pairs) {
@@ -676,8 +660,8 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   if (!slope) return std::unexpected(slope.error());
   auto direct = shader("net_conv", tensors);
   if (!direct) return std::unexpected(direct.error());
-  // Pairs read as x stores them: x in float16 (type 1), never a quantized Conv (IN_Q).
-  const ConvModule module = conv_module(*tuning, target_, std::move(*direct), !quantized(n) && x->type == 1);
+  // Pairs read as x stores them: x in float16 (type 1).
+  const ConvModule module = conv_module(*tuning, target_, std::move(*direct), x->type == 1);
   const std::string& name = module.name;
   const std::uint32_t z = depthwise ? x->desc.n : x->desc.n * groups * blocks * split;
   if (yc.h > kMaxGroups || z > kMaxGroups)
@@ -688,8 +672,6 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   constants.push_back(wg);
   constants.push_back(pix);
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
-  constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
-  constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
   // Weights in float16: packed fp16 and paired products (rounded, exact for a float16 model).
   const Binding w{.kind = BindingKind::Blob,
                   .index = add_blob(conv_blob(*weights, module.weights, winograd, groups, 4 * quads))};
@@ -709,7 +691,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const Binding scratch = split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{};
   constants.push_back(split);
   std::vector<std::uint32_t> reduce_constants = reduce_then_flush(constants, target_, packed);
-  // Tiles with two pixel packs per invocation: TPG (39), behind FLUSH's place (38); with one pack, the
+  // Tiles with two pixel packs per invocation: TPG (37), behind FLUSH's place (36); with one pack, the
   // earlier constants.
   if (tiled && groups4 > 1) constants.insert(constants.end(), {0U, groups4});
   // Tiles: TM output pixels in a row per workgroup, all rows together. Per channel: the channel quads of each
@@ -768,14 +750,12 @@ std::string_view matrix_grid_problem(const MatrixTuning& t, const Desc4& yc, con
 std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant == kMatrixAcc16;
-  const bool low_bit = choice.variant == kMatrixInt8;
-  if ((!acc16 && !low_bit && choice.variant != kMatrix) || choice.tuning.size() < 2 ||
-      choice.tuning.size() > (low_bit ? 3U : 8U))
+  if ((!acc16 && choice.variant != kMatrix) || choice.tuning.size() < 2 || choice.tuning.size() > 8U)
     return refuse_node(RefusalCode::InputMismatch, n, "incomplete coopmat tuning");
   if (acc16 && !target_.matrix_f16_acc) {
     return refuse_node(RefusalCode::FeatureUnavailable, n, "tiles with float16 sums missing from the driver");
   }
-  if (low_bit ? !int8_matrix_eligible(graph_, n, target_) : !matrix_eligible(graph_, n, target_)) {
+  if (!matrix_eligible(graph_, n, target_)) {
     return refuse_node(RefusalCode::FeatureUnavailable, n, "cooperative matrices unavailable for this node");
   }
   const MatrixTuning t = detail::matrix_tuning(choice);
@@ -825,33 +805,19 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   constants.insert(constants.end(), {tm, wg, sgs, kc});
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
   constants.push_back(shared_b);
-  if (!low_bit) add_matrix_tail(constants, {direct, halo, ntg, split}, target_);
+  add_matrix_tail(constants, {direct, halo, ntg, split}, target_);
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
-  Binding w;
-  Binding b;
-  if (low_bit) {
-    // INT8 bytes and scales recovered from the weights; the rounded input is q × in_quant.
-    auto blobs = detail::int8_blobs(*weights, constant_input(graph_, n, lower::kConvB), attrs->in_quant,
-                                    ckp(x->desc), tiles * 16);
-    if (!blobs) return refuse_node(RefusalCode::ShapeInvalid, n, "INT8 weights not found");
-    constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
-    constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
-    w = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->weights))};
-    b = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->bias))};
-  } else {
-    w = {.kind = BindingKind::Blob,
-         .index = add_blob(matrix_b_blob(*weights, ckp(x->desc), tiles * 16, tiled_b == 1, target_))};
-    auto bias = channel_floats(constant_input(graph_, n, lower::kConvB), yc.c);
-    if (direct == 1) bias = replicated_bias(bias, tiles * 16);
-    b = {.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
-  }
+  const Binding w{
+      .kind = BindingKind::Blob,
+      .index = add_blob(matrix_b_blob(*weights, ckp(x->desc), tiles * 16, tiled_b == 1, target_))};
+  auto bias = channel_floats(constant_input(graph_, n, lower::kConvB), yc.c);
+  if (direct == 1) bias = replicated_bias(bias, tiles * 16);
+  const Binding b{.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
   if (x->desc.n > kMaxGroups) return refuse_node(RefusalCode::ShapeInvalid, n, "too many frames");
-  std::vector<Binding> bindings{x->binding, w, b, *slope, *residual, y->binding};
   // The seventh binding of net_conv_coopmat.glsl: the partial sums of the K split.
-  if (!low_bit) bindings.push_back(split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{});
-  emit(index,
-       low_bit ? std::string(detail::kMatrixInt8Shader) : std::string(detail::matrix_shader(acc16, tiled_b)),
-       constants, std::move(bindings), {},
+  const Binding scratch = split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{};
+  emit(index, std::string(detail::matrix_shader(acc16, tiled_b)), constants,
+       {x->binding, w, b, *slope, *residual, y->binding, scratch}, {},
        halo == 1
            ? std::array<std::uint32_t, 3>{div_up(yc.w, 16), div_up(yc.h, rows), x->desc.n * (tiles / ntw)}
            : std::array<std::uint32_t, 3>{div_up(pixels, bm), 1, x->desc.n * (tiles / ntw) * split});

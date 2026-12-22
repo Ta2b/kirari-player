@@ -193,11 +193,6 @@ bool matrix_units_unlisted(GpuFamily family, DriverKind driver) {
   return family == GpuFamily::Unknown && matrix_units_allowed(family, driver);
 }
 
-bool int8_graphs_allowed(GpuFamily family) {
-  return family == GpuFamily::AmdRdna4 || family == GpuFamily::NvidiaTuring ||
-         family == GpuFamily::NvidiaAmpere || family == GpuFamily::NvidiaAda;
-}
-
 bool matrix_b_columns_suited(GpuFamily family) {
   return family == GpuFamily::AmdRdna3 || family == GpuFamily::AmdRdna4;
 }
