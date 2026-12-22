@@ -857,9 +857,16 @@ TEST_CASE("a trial whose child played less than its chain does not hold", "[mach
   const auto trials = run_calibration_trials(play, std::stop_token{}, {}, {.height = 720, .steady = true});
   REQUIRE(trials);
   CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 720});
+  // The notice says so, not that its frames came late, and the file keeps it.
+  const MachineCalibration kept{.chosen = {.span = true, .rife = true, .height = 720},
+                                .tried = trials->tried};
+  CHECK(calibration_notice(kept).contains("could not run in full"));
+  const auto read = parse_calibration(format_calibration(kept));
+  REQUIRE(read);
+  CHECK(calibration_notice(*read).contains("could not run in full"));
 }
 
-// F12-03: "Check the kernels" nearly doubles SPAN's cost under Vulkan: a profile measured with it is not
+// F12-03: "Check the kernels" off nearly doubles SPAN's cost under Vulkan: a profile measured with it is not
 // followed without it, nor the reverse; under CUDA it only runs once at opening.
 TEST_CASE("a Vulkan profile is only followed with the kernel check it was measured with",
           "[machine_calibration]") {

@@ -105,6 +105,7 @@ struct CandidateTrial {
   // per size and model, so a search can play both: each trial counts on the engine that playback will use
   // for that chain.
   std::string engine;
+  std::string unplayed;  // what the run left out of the chain (unplayed_part); empty: nothing
 };
 
 // The new frames per second of a playback, credited with its instants without a frame on purpose; 0: nothing
@@ -183,7 +184,7 @@ struct MachineCalibration {
   // half size): its cost is in the bounds. Unknown in older files.
   std::optional<bool> steady;
   bool steady_full = false;
-  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan it nearly doubles SPAN's
+  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan, off nearly doubles SPAN's
   // cost (docs/interpolation.md), so the bounds only hold with the same choice. An older file: checked, the
   // default.
   bool kernel_check = true;
@@ -288,8 +289,8 @@ struct SearchStart {
   CalibrationModels models;  // the level's, for the chains that are not finer
   CalibrationModels finer;   // finer_models, for family 2's run
 };
-// What a run left out of the chain it was asked for, as its reading says (BenchReading::played): "SPAN",
-// "interpolation", "stabilization", or a model played in place of the one asked. Empty: it played the chain,
+// What a run did not play as asked, as its reading says (BenchReading::played): "SPAN", "interpolation",
+// "stabilization" left out, or the model played in place of the one asked. Empty: it played the chain,
 // or an older player does not say. Such a run measured a lighter chain: it does not hold.
 std::string unplayed_part(const ChainCandidate& chain, const BenchReading& reading, const SearchStart& asked);
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or

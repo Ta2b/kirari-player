@@ -299,6 +299,8 @@ std::vector<std::string> lowered_parts(const MachineCalibration& calibration) {
 // or neither: its frames came too late on screen. A file without lost_per_image: the losses per
 // presentation, the closest figure it has.
 std::string heavier_reason(const CandidateTrial& heavier) {
+  if (!heavier.unplayed.empty())
+    return i18n::tr("The next heavier setting could not run in full in this test.");
   const double lost = heavier.lost_per_image >= 0.0 ? heavier.lost_per_image : heavier.lost_percent / 100.0;
   if (lost > kMaxLossPerImage)
     return i18n::tr_format("The next heavier setting lost {:.1f} % of its frames in this test.",
@@ -403,6 +405,7 @@ std::string format_calibration(const MachineCalibration& c) {
     t.insert("target_fps", trial.target_fps);
     if (trial.lost_per_image >= 0.0) t.insert("lost_per_image", trial.lost_per_image);
     if (!trial.engine.empty()) t.insert("engine", trial.engine);
+    if (!trial.unplayed.empty()) t.insert("unplayed", trial.unplayed);
     trials.push_back(std::move(t));
   }
   root.insert("trials", std::move(trials));
@@ -457,7 +460,8 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
                            .low_fps = (*t)["low_fps"].value_or(0.0),
                            .target_fps = (*t)["target_fps"].value_or(0.0),
                            .lost_per_image = (*t)["lost_per_image"].value_or(-1.0),
-                           .engine = (*t)["engine"].value_or(std::string())});
+                           .engine = (*t)["engine"].value_or(std::string()),
+                           .unplayed = (*t)["unplayed"].value_or(std::string())});
     }
   }
   if (out.tried.empty())
@@ -640,9 +644,10 @@ CandidateTrial measured_trial(const ChainCandidate& chain,
     out.engine = reading->engine;
   }
   trial.holds = trial_holds(chain, *reading, trial.target_fps);
-  if (const std::string left = unplayed_part(chain, *reading, asked); !left.empty()) {
-    log_channel("app")->warn("machine calibration: {} played without {}: it does not hold", describe(chain),
-                             left);
+  trial.unplayed = unplayed_part(chain, *reading, asked);
+  if (!trial.unplayed.empty()) {
+    log_channel("app")->warn("machine calibration: {} not played as asked ({}): it does not hold",
+                             describe(chain), trial.unplayed);
     trial.holds = false;
   }
   trial.lost_per_image = loss_per_image(*reading, trial.target_fps);
