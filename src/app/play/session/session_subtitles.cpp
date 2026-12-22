@@ -30,7 +30,7 @@ void Session::place_subtitles(const UiFrame& ui) {
   if (lift == line_lift_ && (size == placed_size_ || placed_size_ == OutputSize{})) return;
   line_lift_ = lift;
   placed_size_ = size;  // a single request per change, even if it must wait for an answer
-  if (current_) request_subtitles(*current_);
+  if (current_) request_subtitles(content_us(*current_), current_->epoch);
 }
 
 // The track is read while its images are already being requested (a jump, a negative delay): a line that
@@ -38,20 +38,20 @@ void Session::place_subtitles(const UiFrame& ui) {
 void Session::note_outdated_subtitles() {
   const RingFrame* newest = newest_frame();
   if (newest == nullptr) return;  // about an answer from before a seek
-  outdated_until_us_ = std::max(newest->pts_us, subtitle_pts_.value_or(newest->pts_us));
+  const std::int64_t newest_us = content_us(*newest);
+  outdated_until_us_ = std::max(newest_us, subtitle_pts_.value_or(newest_us));
   renewed_us_ = kNoPts;
 }
 
 void Session::renew_outdated_subtitles() {
   if (!outdated_until_us_ || !config_.subtitles || prerolling_ || !current_) return;
-  RingFrame at = *current_;
-  if (held_subtitle_pts_) at.pts_us = *held_subtitle_pts_;
-  if (at.pts_us > *outdated_until_us_) return outdated_until_us_.reset();
-  if (!paused_ || at.pts_us == renewed_us_) return;
+  const std::int64_t at_us = held_subtitle_pts_.value_or(content_us(*current_));
+  if (at_us > *outdated_until_us_) return outdated_until_us_.reset();
+  if (!paused_ || at_us == renewed_us_) return;
   if (subtitle_requests_ > 0) return;  // one at a time, however many lines arrive
-  subtitles_.drop_after(at.pts_us);    // the ring's answers miss the line too
-  request_subtitles(at);
-  if (subtitle_requests_ > 0) renewed_us_ = at.pts_us;  // refused (mailbox full): at the next round
+  subtitles_.drop_after(at_us);        // the ring's answers miss the line too
+  request_subtitles(at_us, current_->epoch);
+  if (subtitle_requests_ > 0) renewed_us_ = at_us;  // refused (mailbox full): at the next round
 }
 
 // Ctrl+arrows. A container's lines arrive with the picture, a second or two ahead: beyond, the next one is

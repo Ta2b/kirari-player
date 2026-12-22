@@ -134,6 +134,37 @@ TEST_CASE("Subtitles: the bar moving during a jump's preroll does not block requ
   }
 }
 
+// A sign drawn over a shot ends at the cut, another starts there. The first source of the new shot is shown
+// at the vsync before its pts.
+TEST_CASE("Subtitles: a source shown at a vsync before its pts takes the lines of its own instant",
+          "[app][session]") {
+  FrenchUi french;
+  constexpr std::int64_t kCutUs = 1'042'000;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  RingFrame cut = ring_frame(1, kCutUs - 8'000);
+  cut.source_us = kCutUs;
+  rig.session.handle(cut);
+  REQUIRE(rig.stages.requests.size() == 2);
+  CHECK(rig.stages.requests[1].pts_us == kCutUs);
+  const auto drawn = [](std::int64_t pts_us) {
+    auto atlas = std::make_shared<subs::SubtitleAtlas>();
+    atlas->generation = static_cast<std::uint64_t>(pts_us);
+    return subs::SubtitleFrame{.pts_us = pts_us, .atlas = std::move(atlas), .rects = {subs::SubtitleRect{}}};
+  };
+  rig.session.handle(drawn(1'000'000));
+  rig.session.handle(drawn(kCutUs));
+  rig.tick();
+  REQUIRE(rig.screen.shown.back().subtitles_pts == 1'000'000);
+  // The vsync before the cut's pts: the picture and its line change together.
+  const std::int64_t due_us = kCutUs - 8'000 - rig.session.visible_delay_us();
+  rig.clock.value = {.media_us = due_us, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+  rig.tick();
+  REQUIRE(rig.screen.shown.back().frame->slot == 1);
+  CHECK(rig.screen.shown.back().subtitles_pts == kCutUs);
+  CHECK(rig.session.view().position_us == kCutUs);
+}
+
 TEST_CASE("Subtitles: turned on while paused, the frame on screen requests its own", "[app][session]") {
   FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});

@@ -107,6 +107,22 @@ TEST_CASE("Demuxer: chapters and duration in microseconds", "[media][demuxer]") 
   CHECK(demuxer.track(42) == nullptr);
 }
 
+TEST_CASE("Demuxer: the picture and the sound last what their tracks say, not the subtitles",
+          "[media][demuxer]") {
+  test::ClipSpec spec{.name = "open-line.mkv",
+                      .frames = 50,
+                      .audio = {{.language = "jpn", .is_default = true}},
+                      .subtitles = {{.language = "fre",
+                                     .events = {{.start_ms = 1000, .duration_ms = 299'000, .text = "ad"}}}}};
+  const Demuxer matroska = open_clip(spec);
+  CHECK(matroska.duration_us() == 300'000'000);
+  CHECK(matroska.played_duration_us() == 2'000'000);
+  // A container without these lengths says nothing.
+  const Demuxer mp4 =
+      open_clip({.name = "no-lengths.mp4", .container = "mp4", .codec = test::VideoCodec::Mpeg4});
+  CHECK(mp4.played_duration_us() == 0);
+}
+
 TEST_CASE("Demuxer: repeated chapters discarded, at most a thousand kept (A35-02)", "[media][demuxer]") {
   test::ClipSpec spec{.name = "many-chapters.mkv", .frames = 5};
   for (int i = 0; i < 1500; ++i) spec.chapters.push_back({.start_ms = i, .end_ms = i + 1, .title = "c"});

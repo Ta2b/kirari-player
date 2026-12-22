@@ -100,12 +100,15 @@ struct Ending {
   std::optional<std::int64_t> cut_at_us;
   bool failed = false;
 };
-Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost = false) {
+Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost = false,
+              std::int64_t played_duration_us = 0) {
   FakeStages stages;
   FakeScreen screen;
   FakeClock clock;
-  Session session(SessionConfig{.duration_us = duration_us, .display_period_us = 16'667}, stages, screen,
-                  clock);
+  Session session(
+      SessionConfig{
+          .duration_us = duration_us, .played_duration_us = played_duration_us, .display_period_us = 16'667},
+      stages, screen, clock);
   session.handle(ring_frame(0, 0));
   session.handle(ring_frame(1, kSourceUs));
   if (lost)
@@ -157,6 +160,23 @@ TEST_CASE("A held end card or a longer track is not a cut file", "[app][session]
   const Ending credits = ending(31'000'000, {.played_us = 1'000'000, .all_us = 31'000'000});
   CHECK(credits.at_us >= 31'000'000);
   CHECK_FALSE(credits.cut_at_us);
+}
+
+// A sign left open to five minutes in a file of eight seconds: the container's duration is the sign's.
+TEST_CASE("A line of subtitles left open past the end is not a cut file", "[app][session]") {
+  constexpr std::int64_t kSign = 300'000'000;
+  const Ending whole = ending(kSign, {.played_us = 8'000'000, .all_us = 11'000'000}, false, 8'000'000);
+  CHECK_FALSE(whole.cut_at_us);
+  // Nor held on its last image until the sign's end.
+  CHECK(whole.at_us >= 8'000'000);
+  CHECK(whole.at_us < 11'200'000);
+  // Cut for good, under the same sign.
+  const Ending cut = ending(kSign, {.played_us = 3'000'000, .all_us = 3'000'000}, false, 60'000'000);
+  CHECK(cut.cut_at_us == 3'000'000);
+  CHECK(cut.at_us < 3'200'000);
+  // Lengths copied from a longer file: the container's duration still bounds them.
+  const Ending copied = ending(8'000'000, {.played_us = 7'900'000, .all_us = 7'900'000}, false, 60'000'000);
+  CHECK_FALSE(copied.cut_at_us);
 }
 
 TEST_CASE("C13-07: previous frame from an interpolated one, the left source", "[app][session]") {

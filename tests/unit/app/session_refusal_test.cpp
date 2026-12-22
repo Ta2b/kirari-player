@@ -82,6 +82,18 @@ TEST_CASE("A refusal is in the log as soon as it arrives, once if it repeats", "
   CHECK(rig.session.refusals().size() == 3);
 }
 
+TEST_CASE("The count of a refusal that comes back until playback ends is in the log", "[app][session]") {
+  Rig rig;
+  const CapturedLog log;
+  for (int k = 0; k < 240; ++k)
+    rig.session.handle(StageRefusal{
+        .stage = "subs", .refusal = {RefusalCode::LibassFailed, std::format("frame at {} µs", k * 41'708)}});
+  CHECK(log.lines.size() == 1);
+  rig.session.end();
+  REQUIRE(log.lines.size() == 2);
+  CHECK(log.lines.back().contains("239 more times"));
+}
+
 TEST_CASE("A fatal refusal is a failure, not an end of episode; a non-fatal refusal is not",
           "[app][session]") {
   Rig rig;

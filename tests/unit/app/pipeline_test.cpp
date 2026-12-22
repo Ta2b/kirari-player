@@ -286,6 +286,22 @@ TEST_CASE("A cut file ends with its last frame, and says where", "[app][pipeline
   std::filesystem::remove(cut);
 }
 
+// A group's sign left open to five minutes over two seconds of video.
+TEST_CASE("A line left open past the end does not lengthen the picture and the sound", "[app][pipeline]") {
+  const auto file = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-open-line.mkv",
+      .frames = 50,
+      .audio = {{.language = "jpn", .is_default = true}},
+      .subtitles = {{.language = "fre",
+                     .is_default = true,
+                     .events = {{.start_ms = 1000, .duration_ms = 299'000, .text = "Hello"}}}}});
+  REQUIRE(file);
+  const Playing playing(*file);
+  const SessionConfig config = playing.pipeline->session_config();
+  CHECK(config.duration_us == 300'000'000);
+  CHECK(config.played_duration_us == 2'000'000);
+}
+
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
 // afterwards into one channel.
 TEST_CASE("Audio output: its channels are the device's, whatever the first track", "[app][pipeline]") {

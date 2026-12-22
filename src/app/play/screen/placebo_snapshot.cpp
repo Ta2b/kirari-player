@@ -162,7 +162,7 @@ std::string clock_ms(std::int64_t pts_us) {
 // The log always identifies the frame's real PTS and type, for visual comparisons.
 void PlaceboScreen::Impl::note_snapshot_frame(const std::string& name) const {
   channel->info("snapshot {} (frame {} at {}): {}", name, shown_source ? "source" : "interpolated",
-                clock_ms(shown_pts), frame_graded ? "grade before the warp" : "screen");
+                clock_ms(shown_us), frame_graded ? "grade before the warp" : "screen");
 }
 
 }  // namespace kirari::app::play

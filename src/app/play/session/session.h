@@ -95,6 +95,8 @@ struct SessionConfig {
   std::function<void(const RingFrame&, std::int64_t)> on_written;
   std::int64_t start_us = 0;     // > 0: exact seek at opening
   std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
+  // Of the picture and the sound alone (media::Demuxer::played_duration_us); 0: unknown.
+  std::int64_t played_duration_us = 0;
   // The end of the audio track when it ends before the video; 0: unknown or not before.
   std::int64_t audio_end_us = 0;
   std::vector<ChapterMark> chapters;  // of the file, in order
@@ -269,6 +271,8 @@ class Session {
   const RingFrame* newest_frame() const { return newest_ && newest_->epoch == epoch_ ? &*newest_ : nullptr; }
   const FrameStats& stats() const { return stats_; }
   const std::vector<std::string>& refusals() const { return refusals_; }
+  // The target of an exact seek that shows the frame on screen again (that of the seek in progress, if any).
+  std::int64_t shown_target_us() const;
   std::vector<std::string> osd_lines() const;
   // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);
@@ -299,7 +303,7 @@ class Session {
       failure_from_read_ = true;
     }
   }
-  void request_subtitles(const RingFrame& frame);
+  void request_subtitles(std::int64_t pts_us, std::uint32_t epoch);
   void retire(const RingFrame& frame);
   void retire_written();                        // the frames returned before being written, which are now
   void measure_latency(std::int64_t host_now);  // the frames written since the previous round
@@ -323,6 +327,8 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
+  // The whole stream was read, and ends well before duration_us.
+  bool stops_short_of(std::int64_t duration_us) const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
   void send_play(std::uint32_t epoch, std::int64_t media_us);
   void send_pause();
@@ -332,6 +338,7 @@ class Session {
   std::optional<cmd::SetAudioDelay> pending_audio_delay_;
   void resume();                                            // cmd::Play
   void step_frame(int direction);                           // cmd::StepFrame
+  std::int64_t shown_source_us() const;                     // where the source on screen starts
   void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
   void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
   struct ClockRetry {
@@ -417,9 +424,9 @@ class Session {
   // The subtitles change look (delay, size, turned on): the answers ahead of the screen and those still owed
   // are out of date, the frame on screen requests its own again (while paused too).
   void redo_subtitles();
-  // The most recent frame whose request had to wait for an answer: the only one that counts, the previous
+  // The most recent instant whose request had to wait for an answer: the only one that counts, the previous
   // ones would have given subtitles already out of date.
-  std::optional<RingFrame> subtitle_waiting_;
+  std::optional<std::int64_t> subtitle_waiting_;
   // Subtitles of a held frame: without a new frame, a still shot would freeze them. The pts of the last
   // request moves forward on the source grid as long as the clock is ahead of the shown frame by more than
   // one period.

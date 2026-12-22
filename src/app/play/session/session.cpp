@@ -99,7 +99,7 @@ void Session::command(const Command& command) {
                    if (pending_seek_us_) {
                      base = *pending_seek_us_;
                    } else if (current_ && current_->pts_us != kNoPts) {
-                     base = current_->pts_us;
+                     base = content_us(*current_);
                    }
                    if (burst)
                      base = forward ? std::max(base, burst_->target_us) : std::min(base, burst_->target_us);
@@ -151,10 +151,10 @@ void Session::set_subtitle_scale(float scale) {
 
 void Session::redo_subtitles() {
   // The answer of the frame on screen stays until its replacement arrives: no frame without subtitles.
-  subtitles_.drop_after(current_ ? current_->pts_us : kNoPts);
+  subtitles_.drop_after(current_ ? content_us(*current_) : kNoPts);
   held_subtitle_pts_.reset();
   stale_subtitle_answers_ = subtitle_requests_;
-  if (current_) request_subtitles(*current_);
+  if (current_) request_subtitles(content_us(*current_), current_->epoch);
 }
 
 void Session::set_stats(const StatsSettings& stats) {
@@ -279,17 +279,14 @@ void Session::on_frame(const RingFrame& frame) {
   screen_.watch(frame);
   queue_.push(frame);
   newest_ = frame;
-  request_subtitles(frame);
+  request_subtitles(content_us(frame), frame.epoch);
 }
 
 void Session::on_subtitles(subs::SubtitleFrame&& frame) {
   if (frame.epoch != epoch_) return;  // request from before a seek: the atlas goes back to subs
   if (subtitle_requests_ > 0) --subtitle_requests_;
-  if (subtitle_waiting_) {
-    const RingFrame waiting = *subtitle_waiting_;
-    subtitle_waiting_.reset();
-    request_subtitles(waiting);
-  }
+  if (const auto waiting = std::exchange(subtitle_waiting_, std::nullopt))
+    request_subtitles(*waiting, epoch_);
   if (stale_subtitle_answers_ > 0) {
     --stale_subtitle_answers_;
     return;
@@ -297,12 +294,13 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
   if (!config_.subtitles) return;  // disabled since the request
   // The neighbouring lines (Ctrl+arrows) are those of the instant on screen: an answer requested ahead (ring
   // frames, line changes) gives them only once it is shown (subtitles_now).
-  if (!current_ || frame.pts_us <= current_->pts_us) {
+  const std::int64_t shown_us = current_ ? content_us(*current_) : kNoPts;
+  if (!current_ || frame.pts_us <= shown_us) {
     previous_line_us_ = frame.previous_line_us;
     next_line_us_ = frame.next_line_us;
   }
   note_subtitle_change(frame.next_change_us);
-  subtitles_.push(std::move(frame), current_ ? current_->pts_us : kNoPts);
+  subtitles_.push(std::move(frame), shown_us);
 }
 
 void Session::on_refusal(const StageRefusal& refusal) {
@@ -406,24 +404,24 @@ void Session::retry_clock() {
 
 // --- Subtitle requests and slot returns ---
 
-void Session::request_subtitles(const RingFrame& frame) {
+void Session::request_subtitles(std::int64_t pts_us, std::uint32_t epoch) {
   // A frame from before a seek (the screen keeps it during preroll): subs drops its request without
   // answering, and it would stay counted in subtitle_requests_. Three would be enough to request nothing more
   // until the next seek: no more subtitles (bar that appears during preroll).
-  if (!config_.subtitles || frame.pts_us == kNoPts || frame.epoch != epoch_) return;
+  if (!config_.subtitles || pts_us == kNoPts || epoch != epoch_) return;
   if (subtitle_requests_ >= kMaxSubtitleRequests) {
-    subtitle_waiting_ = frame;
+    subtitle_waiting_ = pts_us;
     return;
   }
   const OutputSize size = screen_.size();
   if (size.width <= 0 || size.height <= 0) return;  // window minimised: nothing to place, nothing refused
-  const subs::RenderRequest request{.pts_us = frame.pts_us,
-                                    .epoch = frame.epoch,
+  const subs::RenderRequest request{.pts_us = pts_us,
+                                    .epoch = epoch,
                                     .delay_us = config_.subtitle_delay_us,
                                     .target = subtitle_target(size)};
   // The grid only moves with a request sent: a refused one is asked again (follow_subtitles).
   if (stages_.request_subtitles(request)) {
-    subtitle_pts_ = frame.pts_us;
+    subtitle_pts_ = pts_us;
     ++subtitle_requests_;
   }
 }
@@ -471,7 +469,7 @@ void Session::choose(std::int64_t host_now) {
     // so as not to be shown without them and then recomposed.
     if (!preroll_since_us_) preroll_since_us_ = host_now;
     if (config_.subtitles && head->pts_us != kNoPts && subtitle_requests_ > 0 &&
-        subtitles_.for_pts(head->pts_us) == nullptr &&
+        subtitles_.for_pts(content_us(*head)) == nullptr &&
         host_now - *preroll_since_us_ < kPrerollSubtitleWaitUs) {
       return;
     }
@@ -493,6 +491,9 @@ void Session::choose(std::int64_t host_now) {
   const ClockSnapshot now = clock_.snapshot();
   watch_clock(now, host_now);
   if (!now.valid || now.epoch != epoch_) return;  // clock not started yet: the frame stays
+  // A stopped clock is still valid: with the display's lead, it would call for the frames after the one a
+  // pause, a step or a seek holds. They stay in the queue (step_from_queue, resume).
+  if (paused_) return;
   // The frame chosen now appears after display_delay_us; it must be the one whose pts is closest to that
   // instant, within half a period.
   const std::int64_t period = display_period();
@@ -566,7 +567,7 @@ bool Session::same_look(const SubtitleLook& shown, const subs::SubtitleFrame* fr
 }
 
 std::int64_t Session::subtitle_time(std::int64_t host_now) const {
-  const std::int64_t shown = held_subtitle_pts_ ? *held_subtitle_pts_ : current_ ? current_->pts_us : kNoPts;
+  const std::int64_t shown = held_subtitle_pts_.value_or(current_ ? content_us(*current_) : kNoPts);
   const ClockSnapshot now = clock_.snapshot();
   if (paused_ || prerolling_ || !now.valid || now.epoch != epoch_ || now.rate <= 0.0 || shown == kNoPts)
     return shown;
@@ -601,15 +602,13 @@ void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
   if (!now.valid) return;
   const std::int64_t media = now.media_at(host_now);
   int asked = 0;
-  const RingFrame shown = *current_;  // request_subtitles does not change the shown frame
   while (subtitle_requests_ < kMaxSubtitleRequests && asked < 4) {
     const std::optional<std::int64_t> last = subtitle_pts_;
     if (!last || media - *last < period) break;
-    RingFrame next = shown;
-    next.pts_us = *last + period;
-    request_subtitles(next);
-    if (subtitle_pts_ != next.pts_us) break;  // refused: retried at the next round
-    held_subtitle_pts_ = std::max(shown.pts_us, std::min(media, next.pts_us));
+    const std::int64_t next_us = *last + period;
+    request_subtitles(next_us, current_->epoch);
+    if (subtitle_pts_ != next_us) break;  // refused: retried at the next round
+    held_subtitle_pts_ = std::max(content_us(*current_), std::min(media, next_us));
     ++asked;
   }
 }
@@ -625,16 +624,14 @@ void Session::note_subtitle_change(std::optional<std::int64_t> change_us) {
 // it. The request keeps the source grid (subtitle_pts_) where it was.
 void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
   if (!current_ || !now.valid || now.epoch != epoch_ || paused_ || prerolling_) return;
-  const RingFrame shown = *current_;  // request_subtitles does not touch current_
   const std::int64_t horizon = now.media_at(host_now) + kSubtitleChangeLeadUs;
   while (!subtitle_changes_.empty() && subtitle_changes_.front() <= horizon &&
          subtitle_requests_ < kMaxSubtitleRequests) {
-    RingFrame at = shown;
-    at.pts_us = subtitle_changes_.front();
+    const std::int64_t at_us = subtitle_changes_.front();
     subtitle_changes_.erase(subtitle_changes_.begin());
     const std::optional<std::int64_t> grid = subtitle_pts_;
-    request_subtitles(at);
-    if (grid) subtitle_pts_ = std::max(*grid, at.pts_us);
+    request_subtitles(at_us, current_->epoch);
+    if (grid) subtitle_pts_ = std::max(*grid, at_us);
   }
 }
 
@@ -832,6 +829,7 @@ void Session::end() {
   if (current_) stages_.slot_free(screen_.retire(*current_));
   current_.reset();
   subtitles_.clear();
+  for (const std::string& line : refusal_lines_.take_counts()) log_channel("app")->warn("{}", line);
   stages_.quit();
 }
 

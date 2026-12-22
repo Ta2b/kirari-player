@@ -136,6 +136,7 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
+                   .source_us = produced.left == produced.right ? frame.pts_us : kNoPts,
                    .left = produced.left,
                    .right = produced.right,
                    .t_num = produced.t.num,

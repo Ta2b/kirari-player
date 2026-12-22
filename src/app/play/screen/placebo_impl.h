@@ -355,11 +355,11 @@ struct PlaceboScreen::Impl {
     frame_grain = frame != nullptr ? frame->grain : nullptr;
     // An intermediate frame receives new grain, the same for the same instant of the same pair.
     frame_grain_salt = frame != nullptr ? render::grain_salt(frame->t_num, frame->t_den) : 0;
-    shown_pts = frame != nullptr ? frame->pts_us : kNoPts;
+    shown_us = frame != nullptr ? content_us(*frame) : kNoPts;
     shown_source = frame != nullptr && frame->t_num == 0;
   }
-  std::int64_t shown_pts = kNoPts;  // the shown frame, for a snapshot's log
-  bool shown_source = false;        // a source, not an interpolated instant
+  std::int64_t shown_us = kNoPts;  // what the frame shows, for the flash limiter and a snapshot's log
+  bool shown_source = false;       // a source, not an interpolated instant
   // Graded before the warp, the frame is in the space of the output it was graded for: the current one,
   // neither conversion nor compression; another one after an HDR/SDR switch, which libplacebo converts.
   pl_color_space frame_color() const {

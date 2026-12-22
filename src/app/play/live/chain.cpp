@@ -120,7 +120,7 @@ void keep_for_file(Chain& to, bool grade, bool rife) {
 // Audio track: the bridge switches track at the epoch of the following seek, at the current position.
 void switch_audio(Chain& to, int track, std::int64_t now_us) {
   if (to.pipeline.tracks().audio_selected == track) return;
-  const std::int64_t position = std::max<std::int64_t>(to.session.view().position_us, 0);
+  const std::int64_t position = to.session.shown_target_us();
   auto switched = to.pipeline.select_audio(track, to.session.epoch() + 1, [&] {
     to.session.command(cmd::Seek{.target_us = position, .exact = true});
   });
@@ -163,8 +163,7 @@ void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) 
     }
   }
   if (track && *track < kExternalSubtitleBase) {
-    const std::int64_t position = std::max<std::int64_t>(to.session.view().position_us, 0);
-    to.session.command(cmd::Seek{.target_us = position, .exact = true});
+    to.session.command(cmd::Seek{.target_us = to.session.shown_target_us(), .exact = true});
   }
   to.ui.set_tracks(to.pipeline.tracks());
   to.session.set_tracks(to.pipeline.describe());
