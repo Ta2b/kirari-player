@@ -17,14 +17,19 @@ namespace kirari::app::play {
 
 // Should play.toml be written now? Also picks up the write failure the writing thread reported: a notice,
 // once per writer; if it is play.toml, it is set to be written again (`dirty`), after a longer pause
-// (`saved_at` moves forward accordingly).
+// (`saved_at` moves forward accordingly). A value play.toml refuses is named and left there: the rest is
+// written.
 inline bool settings_save_due(LatestWriter& writer, PlayerUi& ui, bool& dirty, std::int64_t& saved_at,
                               std::int64_t now_us) {
   for (const auto& failed : writer.take_failures()) {
-    if (writer.failures_said.insert(failed.key).second)
-      ui.controls().warn(i18n::ui_tr_format("Settings cannot be saved: {}", visible_error(failed.refusal)),
-                         now_us);
-    if (failed.key == "play.toml") {
+    const bool one_value = refused_value(failed.refusal);
+    if (writer.failures_said.insert(one_value ? failed.refusal.key : failed.key).second)
+      ui.controls().warn(
+          one_value ? i18n::ui_tr_format("This setting cannot be saved, its value is out of range: {}",
+                                         failed.refusal.key)
+                    : i18n::ui_tr_format("Settings cannot be saved: {}", visible_error(failed.refusal)),
+          now_us);
+    if (failed.key == "play.toml" && !one_value) {
       dirty = true;
       saved_at = now_us + kSettingsRetryUs - kSettingsSaveEveryUs;
     }

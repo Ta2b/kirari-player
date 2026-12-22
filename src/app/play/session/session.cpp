@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/pumped_task.h"  // kNoAnswerKey
 #include "app/play/ui/visible_error.h"
 #include "core/frame.h"
 #include "core/log.h"
@@ -37,6 +38,14 @@ constexpr std::int64_t kOsdPeriodUs = 250'000;
 constexpr std::int64_t kPrerollSubtitleWaitUs = 100'000;
 
 using core::Overloaded;
+
+// A read of the video the source gave up. A lost disk or network is said as at the opening: "a file could not
+// be read or written" would point at neither.
+Refusal lost_read(const StageRefusal& refusal) {
+  Refusal lost{refusal.refusal.code, std::format("{}: {}", refusal.stage, refusal.refusal.detail)};
+  if (lost.code == RefusalCode::IoFailed) lost.key = kNoAnswerKey;
+  return lost;
+}
 
 }  // namespace
 
@@ -329,7 +338,7 @@ void Session::on_refusal(const StageRefusal& refusal) {
   if (!refusal.fatal && refusal.stage == "subs") on_subtitle_refusal(refusal.refusal);
   // The source returns an end of stream after this refusal (media/source.h): kept for on_stream_ended.
   if (!refusal.fatal && refusal.refusal.recoverable && source_lost) {
-    read_lost_ = Refusal{refusal.refusal.code, std::format("{}: {}", refusal.stage, refusal.refusal.detail)};
+    read_lost_ = lost_read(refusal);
   }
   // The source did not find a position again after a refused seek: nothing will come before another seek. It
   // is replayed at the round where its delay passes.

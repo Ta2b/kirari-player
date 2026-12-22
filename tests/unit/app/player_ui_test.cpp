@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -13,6 +15,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "app/play/player/latest_writer.h"
+#include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
@@ -154,6 +158,66 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
   turn_wheel(**ui, -1.0F, host_now_us(), actions);
   compose();
   CHECK(std::ranges::none_of(actions, changes_volume));
+}
+
+// Whether this frame draws over the windows, where the short messages and the notices go.
+bool drawn_over(const ImDrawData* data) {
+  const ImDrawList* over = ImGui::GetForegroundDrawList();
+  return data != nullptr && std::ranges::find(data->CmdLists, over) != data->CmdLists.end() &&
+         over->VtxBuffer.Size > 0;
+}
+
+TEST_CASE("The home screen shows the notice of settings that cannot be saved", "[app][ui]") {
+  for (const bool menu : {false, true}) {
+    INFO("menu open: " << menu);
+    const HiddenWindow hidden(1920, 1080);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+    REQUIRE(ui);
+    if (menu) (*ui)->open_settings();
+    std::vector<Input> actions;
+    HomeView view;
+    std::int64_t now = 100'000'000;
+    const auto compose = [&] {
+      const ImDrawData* data = nullptr;
+      for (int i = 0; i < 3; ++i) data = (*ui)->home(now += kUiFrameUs, view, actions);
+      return drawn_over(data);
+    };
+    CHECK_FALSE(compose());
+    (*ui)->controls().warn(i18n::ui_tr("Settings cannot be saved: {}"), now);
+    CHECK(compose());
+    now += kNoticeMaxUs;
+    CHECK_FALSE(compose());
+  }
+}
+
+TEST_CASE("A setting play.toml refuses is named, and its write is not tried again", "[app][ui][settings]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  LatestWriter writer;
+  const auto fail = [&writer](Refusal refusal) {
+    writer.post("play.toml",
+                [refusal]() -> std::expected<void, Refusal> { return std::unexpected(refusal); });
+    REQUIRE(writer.flush());
+  };
+  bool dirty = false;
+  std::int64_t saved_at = 0;
+  std::int64_t now = 100'000'000;
+  fail({.code = RefusalCode::FieldOutOfRange, .detail = "481", .key = "interpolation.fps_limit"});
+  CHECK_FALSE(settings_save_due(writer, **ui, dirty, saved_at, now));
+  CHECK_FALSE(dirty);  // the same value would be refused again, the others are written
+  const auto notice = (*ui)->controls().toast(now);
+  REQUIRE(notice);
+  CHECK(notice->contains("interpolation.fps_limit"));
+  // A full disk after it: said too, and tried again.
+  now += kNoticeMaxUs;
+  fail({.code = RefusalCode::InsufficientSpace, .detail = "disk full"});
+  CHECK_FALSE(settings_save_due(writer, **ui, dirty, saved_at, now));
+  CHECK(dirty);
+  CHECK((*ui)->controls().toast(now) != std::nullopt);
+  CHECK(settings_save_due(writer, **ui, dirty, saved_at, now + kSettingsRetryUs));
 }
 
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {

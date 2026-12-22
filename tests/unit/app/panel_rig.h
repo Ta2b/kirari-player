@@ -69,6 +69,29 @@ class PanelRig {
     press(line);
   }
 
+  // Drags the handle of the slider named label with the mouse, a pixel at a time, from the right end of its
+  // rail to the left end or until seen, called after each step, returns false.
+  template <class Seen>
+  void drag_left(const char* label, Seen seen) {
+    // The keyboard activation notes the control's rectangle, which ImGui keeps for its navigation highlight.
+    press(("##" + std::string(label)).c_str());
+    ImGuiWindow* window = ImGui::GetCurrentContext()->NavWindow;
+    const ImRect rail = ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]);
+    ImGui::ClearActiveID();
+    ImGuiIO& io = ImGui::GetIO();
+    const float y = rail.GetCenter().y;
+    io.AddMousePosEvent(rail.Max.x - 1.0F, y);
+    frame();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frame();
+    for (float x = rail.Max.x - 1.0F; x >= rail.Min.x && seen(); x -= 1.0F) {
+      io.AddMousePosEvent(x, y);
+      frame();
+    }
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    settle();
+  }
+
   // The text of one frame of the menu.
   std::string text() {
     logged().clear();

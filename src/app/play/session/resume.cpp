@@ -28,23 +28,13 @@ struct Entry {
   std::string path;
 };
 
-// The file as it is kept: absolute path without . or .., and its size.
-std::optional<Entry> identify(const std::filesystem::path& file) {
-  std::optional<std::string> path = tsv::path_field(file);
-  if (!path) return std::nullopt;
-  std::error_code error;
-  const std::uintmax_t size = std::filesystem::file_size(core::path_from_utf8(*path), error);
-  if (error) return std::nullopt;
-  return Entry{.size = size, .path = std::move(*path)};
-}
-
 // The file's name in a kept path (after the last separator).
 std::string_view file_name(std::string_view path) {
   const std::size_t slash = path.find_last_of("/\\");
   return slash == std::string_view::npos ? path : path.substr(slash + 1);
 }
 
-// One line: position, size, duration and path, separated by tabs. The path never contains any (identify):
+// One line: position, size, duration and path, separated by tabs. The path never contains any (path_field):
 // three tabs mean a line with its duration, two a line from before it.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
@@ -112,9 +102,18 @@ bool same_video_file(const std::filesystem::path& a, const std::filesystem::path
   return tsv::same_path(core::to_utf8(first), core::to_utf8(second));
 }
 
+std::optional<VideoIdentity> video_identity(const std::filesystem::path& file) {
+  std::optional<std::string> path = tsv::path_field(file);
+  if (!path) return std::nullopt;
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(core::path_from_utf8(*path), error);
+  if (error) return std::nullopt;
+  return VideoIdentity{.path = std::move(*path), .size = size};
+}
+
 std::optional<std::int64_t> resume_position(const std::filesystem::path& store,
                                             const std::filesystem::path& file) {
-  const std::optional<Entry> wanted = identify(file);
+  const std::optional<VideoIdentity> wanted = video_identity(file);
   if (!wanted) return std::nullopt;
   const std::vector<Entry> entries = load(store);
   auto found =
@@ -131,24 +130,22 @@ std::optional<std::int64_t> resume_position(const std::filesystem::path& store,
   return found->position_us;
 }
 
-std::expected<void, Refusal> remember_position(const std::filesystem::path& store,
-                                               const std::filesystem::path& file, std::int64_t position_us,
-                                               std::int64_t duration_us) {
-  std::optional<Entry> entry = identify(file);
-  if (!entry) return {};  // file gone, or a path a line cannot carry
+std::expected<void, Refusal> remember_position(const std::filesystem::path& store, const VideoIdentity& video,
+                                               std::int64_t position_us, std::int64_t duration_us) {
   return update(store, [&](std::vector<Entry>& entries) {
     const std::size_t before = entries.size();
     std::erase_if(entries, [&](const Entry& e) {
-      return tsv::same_path(e.path, entry->path) ||
-             (e.size == entry->size && tsv::same_path(file_name(e.path), file_name(entry->path)));  // moved
+      return tsv::same_path(e.path, video.path) ||
+             (e.size == video.size && tsv::same_path(file_name(e.path), file_name(video.path)));  // moved
     });
     const std::int64_t tail = std::clamp(duration_us / 10, kResumeTailMinUs, kResumeTailUs);
     const bool near_end = duration_us > 0 && position_us >= duration_us - tail;
     if (near_end || position_us < kResumeMinUs)
       return entries.size() != before;  // nothing to forget: nothing
-    entry->position_us = position_us;
-    entry->duration_us = std::max<std::int64_t>(duration_us, 0);
-    entries.push_back(std::move(*entry));
+    entries.push_back({.position_us = position_us,
+                       .size = video.size,
+                       .duration_us = std::max<std::int64_t>(duration_us, 0),
+                       .path = video.path});
     tsv::keep_last(entries, kResumeEntries);
     return true;
   });

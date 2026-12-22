@@ -1,12 +1,14 @@
 // The player's restart: relaunch.txt written then read back, its expiry, the restarted process that takes it,
 // and the arguments replayed with their quoting for _spawnv.
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,11 +18,15 @@
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/player_notices.h"
+#include "app/play/player/player_probe.h"
+#include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/session/external_subtitles.h"
 #include "app/play/session/tracks.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/visible_error.h"
+#include "clip_writer.h"
 #include "core/log.h"
 #include "core/wall_clock.h"
 
@@ -466,6 +472,39 @@ TEST_CASE("Relaunch: _spawnv quoting follows CommandLineToArgvW", "[app][relaunc
   // A quote in the argument: preceded by its doubled backslashes and a backslash.
   CHECK(windows_quoted("a\\\"b c") == "\"a\\\\\\\"b c\"");
   CHECK(windows_quoted("tab\there") == "\"tab\there\"");
+}
+
+// A wake-up can lose the GPU and leave the share away for some seconds more: the relaunched player waits for
+// the file it was playing. A file opened by hand is refused at once.
+TEST_CASE("Relaunch: a file still away is waited for", "[app][relaunch]") {
+  using namespace std::chrono_literals;
+  const test::ScratchDir dir("relaunch-away");
+  const auto made = media::test::write_clip({.name = "app-relaunch-away.mkv", .frames = 10});
+  REQUIRE(made);
+  const std::filesystem::path away = dir / "episode.mkv";
+
+  auto by_hand = start_given_probe(away, RelaunchedFor::None);
+  REQUIRE(by_hand);
+  const auto refused = by_hand->task.wait(20s, false, false);
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().key == kFileMissingKey);
+
+  auto relaunched = start_given_probe(away, RelaunchedFor::GpuLost);
+  REQUIRE(relaunched);
+  std::this_thread::sleep_for(600ms);
+  std::filesystem::copy_file(*made, dir / "episode.part");
+  std::filesystem::rename(dir / "episode.part", away);
+  const auto found = relaunched->task.wait(20s, false, false);
+  REQUIRE(found);
+  CHECK(found->width > 0);
+
+  // The window closed during the wait: the probe's thread does not hold the exit.
+  std::filesystem::remove(away);
+  auto closed = start_given_probe(away, RelaunchedFor::GpuLost);
+  REQUIRE(closed);
+  std::this_thread::sleep_for(50ms);
+  closed.reset();
+  CHECK(settle_abandoned_threads(5s));
 }
 
 TEST_CASE("Relaunch: --first-run is not replayed (D19-03)", "[app][relaunch]") {

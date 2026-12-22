@@ -231,6 +231,7 @@ constexpr std::array kSystemPages{
           "Ce disque est en FAT32 : un fichier s'y arrête à 4 Gio, trop peu pour un export. Choisissez un "
           "dossier sur un disque NTFS, exFAT ou ext4."},
     Entry{"This is a file, not a folder.", "C'est un fichier, pas un dossier."},
+    Entry{"Waiting for the folder…", "En attente du dossier…"},
     Entry{"This folder cannot be written to.", "Ce dossier n'accepte pas l'écriture."},
     Entry{"Give a full path (starting at the root of a drive).",
           "Donnez un chemin complet (depuis la racine d'un disque)."},

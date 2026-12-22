@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/log.h"
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/span_fp8/onnx_weights.h"
@@ -138,6 +139,17 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
 }
 
 // --- Order of the variants, file names ---
+
+std::optional<SpanVariant> SpanVariantQueue::next() {
+  while (at_ < wanted_.size()) {
+    const SpanVariantKind kind = wanted_[at_++];
+    auto made = native_variant(kind, span_, dir_);
+    if (made) return std::move(*made);
+    log_channel("app")->warn("SPAN {}: {}", variant_text(kind), made.error().detail);
+    refusal_ = std::move(made.error());
+  }
+  return std::nullopt;
+}
 
 std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVariantCaps& caps) {
   if (!caps.native16) return {};

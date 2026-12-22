@@ -4,18 +4,37 @@
 #pragma once
 
 #include <array>
-#include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "app/play/export/export_job.h"
+#include "app/play/player/disk_question.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
 
 namespace kirari::app::play {
+
+// What the disk says of the output file.
+struct OutputQuestion {
+  std::filesystem::path output;
+  std::filesystem::path source;  // the video being played
+  friend bool operator==(const OutputQuestion&, const OutputQuestion&) = default;
+};
+enum class OutputState : std::uint8_t { New, Exists, NoFolder, Source, Fat32 };
+OutputState output_state(const OutputQuestion& asked);
+
+// What the proposed name depends on, besides the names already taken next to the video (default_export_path).
+struct NameQuestion {
+  std::filesystem::path source;
+  ExportSize size;
+  media::Rational rate;
+  friend bool operator==(const NameQuestion&, const NameQuestion&) = default;
+};
+std::filesystem::path proposed_name(const NameQuestion& asked);
 
 struct ExportDraft {
   ExportJob job;
@@ -25,23 +44,18 @@ struct ExportDraft {
   bool path_edited = false;       // as long as it is not, the name follows the size and the frame rate
   std::string named_for;          // the size and the frame rate of the proposed name
   std::filesystem::path source;   // the video whose chain and name the tab took
-  // What the file system said about the output file: read again when the path or the codec change, or once
-  // per second, not at each frame of the panel.
-  struct PathCheck {
-    std::filesystem::path output;
-    std::filesystem::path source;
-    exporter::Codec codec = exporter::Codec::Lossless;
-    std::string problem;
-    bool exists = false;
-    std::chrono::steady_clock::time_point at{};
-    bool valid = false;
-  } check;
+  DiskQuestion<NameQuestion, std::filesystem::path> naming{&proposed_name};
+  DiskQuestion<OutputQuestion, OutputState> disk{&output_state};
+  bool waiting() const { return naming.waiting() || disk.waiting(); }
+  // The last verdict on the output file, kept on screen while the disk answers for the one being typed.
+  std::string problem;
+  bool exists = false;
   // The Export button lives in the panel's footer, always visible whatever the page's height: the tab
   // prepares the job, the footer starts it (export_button).
   struct Ready {
     ExportJob job;
     bool replace = false;  // the file exists: the button says so
-    bool blocked = true;   // path or size refused
+    bool blocked = true;   // path or size refused, or path not checked yet
   };
   std::optional<Ready> ready;
 };

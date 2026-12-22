@@ -73,6 +73,9 @@ struct PrepareView {
 };
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us);
 
+// The short message or the notice alone, on a screen without the bar. slot: the footer of the open menu.
+void draw_message(Controls& controls, float scale, std::int64_t now_us, const std::optional<ToastSlot>& slot);
+
 // Draws the bar, the title and the short message if they are visible; returns true if something is. Sizes are
 // in output pixels, multiplied by look.scale.
 bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& look, std::int64_t now_us,

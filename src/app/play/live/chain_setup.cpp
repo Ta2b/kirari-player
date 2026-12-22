@@ -367,27 +367,19 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 
 // --- SPAN ---
 
-// The variant of this kind: the native package drawn from the ONNX; nothing if it cannot be made (ArtCNN,
-// disk).
-std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoice& model,
-                                          const std::filesystem::path& variants) {
-  auto native = native_variant(kind, model.path, variants);
-  if (!native) log_channel("app")->info("SPAN {}: {}", variant_text(kind), native.error().detail);
-  return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
-}
-
 // The level's SPAN variant (precision.h, span_variants.h), with the native kernels: Balance the native FP16,
 // Quality the f32 sums, then the native FP16 as a fallback (RTX 40 and 50).
 // Each variant refused at load time (another GPU, a size the kernels do not take, a CUDA error, a load-time
-// check) gives way to the next, and the last to the chosen SPAN as is. False: the window closed.
+// check) gives way to the next, and the refusal of the last retires SPAN. Without native kernels, the chosen
+// SPAN as is. False: the window closed.
 std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings) {
   if (!c.model) return true;  // nothing to load: the caller only comes with a model
   const auto log = log_channel("app");
-  const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
   const SpanVariantCaps span_caps = span_loading_caps(caps, *c.model, c.work);
-  const std::vector<SpanVariantKind> wanted = span_variant_order(settings.span_precision, span_caps);
+  SpanVariantQueue variants(span_variant_order(settings.span_precision, span_caps), c.model->path,
+                            paths::derived_models(p.paths));
   const auto prepare_span = [&] {
     return prepare_engine(
         p, init, *c.backend, c.span_variant ? c.span_variant->onnx : c.model->path,
@@ -402,27 +394,29 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   using Loaded = decltype(prepare_span());
   std::optional<Loaded> loaded;
   InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
-  for (const SpanVariantKind kind : wanted) {
-    std::optional<SpanVariant> found = usable_variant(kind, *c.model, variants);
-    if (!found) continue;
-    const std::string key = inner_key(std::format("span-variant {}", variant_text(kind)), library_name(p),
-                                      c.model->path, c.work.width, c.work.height);
-    if (inner.refused(ChainStage::Upscale, key) != nullptr) continue;
-    c.span_variant = std::move(found);
+  while ((c.span_variant = variants.next())) {
+    const std::string_view name = variant_text(c.span_variant->kind);
+    const std::string key = inner_key(std::format("span-variant {}", name), library_name(p), c.model->path,
+                                      c.work.width, c.work.height);
+    if (const Refusal* kept = inner.refused(ChainStage::Upscale, key); kept != nullptr) {
+      variants.refuse(*kept);
+      continue;
+    }
     loaded = prepare_span();
     if (*loaded) break;
     // "Cancel and watch" is not a refusal of the variant: no other is built.
     if (!engine_may_retry(loaded->error()))
       return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
-    log->warn("SPAN {} refused ({}): next variant or FP16 SPAN", variant_text(kind), loaded->error().detail);
+    log->warn("SPAN {} refused ({}): next variant, if there is one", name, loaded->error().detail);
     inner.failed(ChainStage::Upscale, key, loaded->error());
-    c.span_variant.reset();
+    variants.refuse(loaded->error());
     loaded.reset();
   }
   // The native FP16, Quality's fallback (span_variant_order), does not deliver the f32 sums.
   const bool f32_kept = c.span_variant && c.span_variant->kind == SpanVariantKind::Fp32Native;
   const bool f32_asked = settings.span_precision == PrecisionTier::Quality && span_caps.acc32;
   if (f32_asked && !f32_kept) warn_span_fallback(*log);
+  if (!loaded && variants.refusal()) return stage_refused(*variants.refusal(), ChainStage::Upscale);
   if (!loaded) loaded = prepare_span();
   if (!*loaded) return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
   if (!**loaded) return false;

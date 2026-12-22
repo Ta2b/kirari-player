@@ -9,12 +9,14 @@
 // ("-fp32-"); an old file is no longer read.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "chain/plan/precision.h"
@@ -49,6 +51,29 @@ std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVa
 // Refusals: unreadable ONNX, disk, Fp32Native for ArtCNN.
 std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const std::filesystem::path& span,
                                                    const std::filesystem::path& dir);
+
+// The wanted variants of span, made one after the other in dir as the engine refuses the previous one.
+class SpanVariantQueue {
+ public:
+  SpanVariantQueue(std::vector<SpanVariantKind> wanted, std::filesystem::path span, std::filesystem::path dir)
+      : wanted_(std::move(wanted)), span_(std::move(span)), dir_(std::move(dir)) {}
+
+  // The next one, skipping those that cannot be made (ArtCNN, disk); nothing after the last.
+  std::optional<SpanVariant> next();
+  // The engine refused the one next() gave.
+  void refuse(const Refusal& refusal) { refusal_ = refusal; }
+  // Why the last one does not play. The engine of the native kernels reads no other SPAN: asked for the ONNX
+  // itself, it would answer that the card cannot, whatever the disk or the memory lacked. Nothing when no
+  // variant is wanted: the ONNX is then the SPAN to load.
+  const std::optional<Refusal>& refusal() const { return refusal_; }
+
+ private:
+  std::vector<SpanVariantKind> wanted_;
+  std::filesystem::path span_;
+  std::filesystem::path dir_;
+  std::size_t at_ = 0;
+  std::optional<Refusal> refusal_;
+};
 
 // The ".span8" package of the native kernels only knows AnimeJaNai's SPANs (gpu/span_fp8/onnx_weights.h):
 // ArtCNN, wrapped in RGB, is not one. Read from the file name, like the catalogue (model_choice.h).

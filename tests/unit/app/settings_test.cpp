@@ -524,10 +524,10 @@ TEST_CASE("Write then read back play.toml; missing: the defaults", "[app][settin
   const auto back = load_settings(path);
   REQUIRE(back);
   CHECK(back->rife_factor == 2);
-  PlaySettings bad;
+  PlaySettings bad = s;
   bad.true_hdr_peak = 5;
   CHECK_FALSE(save_settings(path, bad));
-  CHECK(load_settings(path)->rife_factor == 2);  // the old file stays
+  CHECK(*load_settings(path) == s);  // the refused value is not in the file
   std::filesystem::remove_all(dir);
 }
 

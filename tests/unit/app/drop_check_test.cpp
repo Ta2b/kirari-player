@@ -6,6 +6,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -100,6 +101,27 @@ TEST_CASE("dropped video: a silent share does not hold the window", "[app][drop]
   CHECK_FALSE(check.pending());
   CHECK_FALSE(check.give_up());
   release = true;
+  CHECK(settle_abandoned_threads(5s));
+}
+
+TEST_CASE("dropped video: a current file whose share is silent does not refuse a local one", "[app][drop]") {
+  REQUIRE(settle_abandoned_threads(5s));
+  const Folder at;
+  const auto released = std::make_shared<std::atomic<bool>>(false);
+  DropCheck check([released](const std::filesystem::path& video, const std::filesystem::path& current) {
+    return replaces_video(video, current, [released](const auto&, const auto&) {
+      for (int i = 0; i < 10'000 && !released->load(); ++i) std::this_thread::sleep_for(1ms);
+      return false;
+    });
+  });
+  const auto start = std::chrono::steady_clock::now();
+  check.start(at.dir / "ep02.mkv", "/share/ep01.mkv");
+  const auto answer = answer_of(check);
+  CHECK(std::chrono::steady_clock::now() - start < 5s);
+  *released = true;
+  REQUIRE(answer);
+  CHECK_FALSE(answer->refused);
+  CHECK(answer->video == at.dir / "ep02.mkv");
   CHECK(settle_abandoned_threads(5s));
 }
 

@@ -6,7 +6,10 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <stop_token>
+#include <utility>
 
+#include "app/play/player/options.h"
 #include "app/play/player/pumped_task.h"
 #include "core/types.h"
 #include "media/track.h"
@@ -33,8 +36,24 @@ std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path
 // The probe of the file given at launch starts before the window opens, then is waited for once the window is
 // open (finish_given_probe), pumped: a file on a NAS or a sleeping disk does not leave up to 20 s with
 // nothing on screen. Nothing if the thread is refused: the probe then happens at the first video.
-using GivenProbe = PumpedTask<media::TrackInfo>;
-std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file);
+class GivenProbe {
+ public:
+  GivenProbe(PumpedTask<media::TrackInfo> started, std::stop_source given_up)
+      : task(std::move(started)), given_up_(std::move(given_up)) {}
+  GivenProbe(GivenProbe&&) noexcept = default;
+  GivenProbe& operator=(GivenProbe&&) noexcept = default;
+  GivenProbe(const GivenProbe&) = delete;
+  GivenProbe& operator=(const GivenProbe&) = delete;
+  ~GivenProbe() { given_up_.request_stop(); }  // the window closed: the wait for the file ends
+
+  PumpedTask<media::TrackInfo> task;
+
+ private:
+  std::stop_source given_up_;
+};
+// relaunched: the file was playing a moment ago. After a wake-up that lost the GPU, its share or its USB disk
+// may come back after the player: it is waited for, as at the reopening of a chain (kSourceReturnLimit).
+std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file, RelaunchedFor relaunched);
 std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe);
 
 // Wait for the probe with the window open, then pass its track or its refusal to the home screen. False if

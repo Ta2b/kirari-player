@@ -594,7 +594,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (!video) return std::unexpected(std::move(video.error()));
     given = std::move(*video);
   } else if (!options.file.empty()) {
-    given_probe = start_given_probe(options.file);
+    given_probe = start_given_probe(options.file, options.relaunched);
   }
   std::atomic<bool> playing{false};  // the update check waits for the end of the video
   UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it

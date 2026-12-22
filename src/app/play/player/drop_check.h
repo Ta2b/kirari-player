@@ -10,14 +10,18 @@
 #include <utility>
 
 #include "app/play/player/pumped_task.h"
+#include "app/play/session/resume.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
 
-// On the calling thread: true if video plays in place of current, false if it is the same file; refused when
-// it is missing or a folder (check_video_path).
+// On the calling thread: true if video plays in place of current, false if it is the same file (same);
+// refused when it is missing or a folder (check_video_path).
+using SameFile =
+    std::function<bool(const std::filesystem::path& video, const std::filesystem::path& current)>;
 std::expected<bool, Refusal> replaces_video(const std::filesystem::path& video,
-                                            const std::filesystem::path& current);
+                                            const std::filesystem::path& current,
+                                            const SameFile& same = same_video_file);
 
 class DropCheck {
  public:
@@ -27,7 +31,10 @@ class DropCheck {
   };
   using Look = std::function<std::expected<bool, Refusal>(const std::filesystem::path& video,
                                                           const std::filesystem::path& current)>;
-  DropCheck() : DropCheck(replaces_video) {}
+  DropCheck()
+      : DropCheck([](const std::filesystem::path& video, const std::filesystem::path& current) {
+          return replaces_video(video, current);
+        }) {}
   explicit DropCheck(Look look) : look_(std::move(look)) {}  // the question to the disk, for the tests
 
   // The last dropped video is the one that counts: a season dropped at once is a single question.

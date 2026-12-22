@@ -60,7 +60,9 @@ int kirari::fuzz::resume(const std::uint8_t* data, std::size_t size) {
   std::ofstream(p.store, std::ios::binary | std::ios::trunc) << text;
   static_cast<void>(play::resume_position(p.store, p.video));
   constexpr std::int64_t kPosition = play::kResumeMinUs + 1'000'000;
-  kirari::fuzz::require(play::remember_position(p.store, p.video, kPosition, 0).has_value(),
+  const auto identity = play::video_identity(p.video);
+  kirari::fuzz::require(identity.has_value(), "the video is there");
+  kirari::fuzz::require(play::remember_position(p.store, *identity, kPosition, 0).has_value(),
                         "the position is written");
   kirari::fuzz::require(play::resume_position(p.store, p.video) == kPosition,
                         "the kept position is read back");
