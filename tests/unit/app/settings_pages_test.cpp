@@ -1,5 +1,7 @@
 // The settings tree (settings_panel.h: settings_pages): its size, its consistency, and the references the
 // other screens (first-run assistant) make to it.
+#include "app/play/ui/menu/settings_pages.h"
+
 #include <algorithm>
 #include <set>
 #include <string>
@@ -180,6 +182,33 @@ TEST_CASE("a confirmed choice carrying a new graphics card restarts", "[settings
   SettingsPanel::confirm(running, louder, choices, plain);
   CHECK(plain.reopen.has_value());
   CHECK_FALSE(plain.restart.has_value());
+}
+
+TEST_CASE("Reset all during playback plays the chain of the preset it puts back", "[settings][pages]") {
+  // An Economy card: Auto turns off the upscale and the interpolation that the raw defaults ask for.
+  SettingsChoices choices{.source_width = 1920,
+                          .source_height = 1080,
+                          .source_fps = 24000.0 / 1001.0,
+                          .display_hz = 144.0,
+                          .machine_tier = 0,
+                          .display_height = 1080,
+                          .display_width = 1920};
+  PlaySettings current;
+  current.preset = Preset::Custom;
+  current.language = "fr";
+  current.look_contrast = 20;
+  const PlaySettings reset = reset_settings(current, choices);
+  CHECK(reset.preset == Preset::Auto);
+  CHECK(reset.language == "fr");
+  CHECK(reset.look_contrast == PlaySettings{}.look_contrast);
+  CHECK_FALSE(reset.upscale);
+  CHECK(reset.rife_factor == 0);
+  // An RTX: the working height of its level, and nothing to reload when Auto already plays the defaults.
+  choices.machine_tier = 3;
+  choices.display_height = 2160;
+  choices.display_width = 3840;
+  const PlaySettings opened = with_preset_chain(PlaySettings{}, choices);
+  CHECK(reset_settings(opened, choices) == opened);
 }
 
 // D36-03: the export's chain follows playback until it is changed in the Export tab.
