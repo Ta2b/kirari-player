@@ -212,3 +212,41 @@ TEST_CASE("SubsWorker: cmd::Quit stops the loop, the other commands do not", "[w
   CHECK(harness.send(kirari::Command{kirari::cmd::Pause{}}));
   CHECK_FALSE(harness.send(kirari::Command{kirari::cmd::Quit{}}));
 }
+
+// The answer went out before the track was read up to its instant (a jump, a negative delay): the requester
+// learns that a line came since, or a paused video would stay without it.
+TEST_CASE("SubsWorker: a line received after the answer outdates it", "[worker]") {
+  Harness harness;
+  harness.send(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::TextStream{}});
+  const auto line = [&](double start, double duration, std::string text) {
+    harness.send(
+        kirari::subs::TrackPacket{.track = 1,
+                                  .packet = {.start_us = static_cast<std::int64_t>(start * 1e6),
+                                             .duration_us = static_cast<std::int64_t>(duration * 1e6),
+                                             .data = std::move(text)}});
+  };
+  line(100.0, 1.0, "Before any answer");
+  CHECK(harness.sink.outdated_count() == 0);
+
+  auto request = at(105.0);  // libass draws the track's 110 s
+  request.delay_us = -5'000'000;
+  harness.send(kirari::subs::RenderRequest(request));
+  line(100.0, 1.0, "Before any answer");  // seen again: nothing new
+  line(50.0, 1.0, "Older than the previous line");
+  CHECK(harness.sink.outdated_count() == 0);
+  line(109.0, 3.0, "On screen");
+  CHECK(harness.sink.outdated_count() == 1);
+  line(109.5, 3.0, "On screen too");  // once per answer: the next one will hold both
+  CHECK(harness.sink.outdated_count() == 1);
+
+  harness.send(kirari::subs::RenderRequest(request));
+  const auto frames = harness.sink.take_frames();
+  REQUIRE(frames.size() == 2);
+  CHECK(frames[0].rects.empty());
+  CHECK_FALSE(frames[1].rects.empty());
+  line(120.0, 1.0, "The next line");  // none was known: Ctrl+right needs it
+  CHECK(harness.sink.outdated_count() == 2);
+  harness.send(kirari::subs::RenderRequest(request));
+  line(130.0, 1.0, "The one after");
+  CHECK(harness.sink.outdated_count() == 2);
+}

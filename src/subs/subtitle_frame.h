@@ -100,6 +100,9 @@ class SubtitleSink {
   // Refusal without an answer of its own: unreadable track, packet out of range, font refused, or the cause
   // of an empty answer. To display as is.
   virtual void refused(const Refusal& refusal) = 0;
+  // A line received after the last answer changes what it said, the image or the neighbouring lines. At most
+  // once per answer; whoever asks for a new image at each frame can ignore it.
+  virtual void outdated() {}
 };
 
 }  // namespace kirari::subs

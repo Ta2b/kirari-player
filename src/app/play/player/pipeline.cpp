@@ -14,7 +14,6 @@
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/session/subtitle_lead.h"
 #include "app/play/ui/visible_error.h"
-#include "audio/devices.h"
 #include "audio/output.h"
 #include "core/log.h"
 #include "core/pacing.h"
@@ -107,26 +106,6 @@ std::optional<int> container_track(std::optional<int> track) {
 // The audio drift correction covers any speed adjustment, with margin.
 static_assert(audio::limits::kMaxSpeedChangeCovered == core::pacing::kMaxSpeedChange);
 
-// The output takes the device's format when it is known, and libswresample does the only conversion of each
-// track to it: a 5.1 track chosen after a 2.0 one keeps its channels on a 5.1 amplifier, a 44.1 kHz track is
-// not resampled twice. A stereo device receives stereo (libswresample downmixes the surround). Without a
-// known format, the track's, capped: beyond what SDL opens, the device chooses (0).
-audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name) {
-  std::optional<audio::AudioDevice> device = audio::resolve_device(audio::playback_devices(), name);
-  // The list does not name the system default: the format SDL gives it rather than the track's.
-  if (!device) device = audio::system_default_device();
-  const auto in_limits = [](int rate) {
-    return rate >= audio::limits::kMinSampleRate && rate <= audio::limits::kMaxSampleRate;
-  };
-  const int rate = device && in_limits(device->sample_rate) ? device->sample_rate
-                   : in_limits(track.sample_rate)           ? track.sample_rate
-                                                            : 0;
-  const bool stereo_device = !device || device->channels <= 2;
-  const int channels = stereo_device ? std::clamp(track.channels, 0, 2)
-                                     : std::clamp(device->channels, 1, audio::limits::kMaxChannels);
-  return {.sample_rate = rate, .channels = channels, .device = name};
-}
-
 // The wanted subtitle languages, presets first: the order of the external files.
 std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& languages) {
   std::vector<std::string> wanted;
@@ -137,6 +116,21 @@ std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& langu
 }
 
 }  // namespace
+
+// The output takes the device's format when it is known, and libswresample does the only conversion of each
+// track to it: a 5.1 track chosen after a 2.0 one keeps its channels on a 5.1 amplifier, a 44.1 kHz track is
+// not resampled twice. The queue reads the channels itself (audio::queue_channels), at each opening: never
+// the track's, which would hold for all those chosen afterwards. Without a known rate, the track's.
+audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name,
+                                    const std::optional<audio::AudioDevice>& device) {
+  const auto in_limits = [](int rate) {
+    return rate >= audio::limits::kMinSampleRate && rate <= audio::limits::kMaxSampleRate;
+  };
+  const int rate = device && in_limits(device->sample_rate) ? device->sample_rate
+                   : in_limits(track.sample_rate)           ? track.sample_rate
+                                                            : 0;
+  return {.sample_rate = rate, .device = name};
+}
 
 // --- Opening ---
 
@@ -305,7 +299,11 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
         Refusal{RefusalCode::TrackUnavailable, std::format("audio track {} unreadable", track.index)};
   }
   if (!audio_failure) {
-    audio::OutputRequest request = output_request(track, config.audio_device);
+    std::optional<audio::AudioDevice> device =
+        audio::resolve_device(audio::playback_devices(), config.audio_device);
+    // The list does not name the system default: the format SDL gives it rather than the track's.
+    if (!device) device = audio::system_default_device();
+    audio::OutputRequest request = output_request(track, config.audio_device, device);
     request.night = config.audio_night;
     auto output = audio::AudioOutput::open_sdl(request);
     if (!output) {

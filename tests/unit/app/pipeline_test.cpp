@@ -49,16 +49,31 @@ std::filesystem::path clip() {
   return *path;
 }
 
+// 10 s with a single line, at 8 s: neither the source nor the reading ahead reaches it from the start.
+std::filesystem::path silent_clip() {
+  static const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-silent.mkv",
+      .frames = 250,
+      .audio = {{.language = "jpn", .is_default = true}},
+      .subtitles = {{.language = "fre",
+                     .is_default = true,
+                     .events = {{.start_ms = 8000, .duration_ms = 1000, .text = "Hello"}}}},
+      .interleave_subtitles = true,
+  });
+  REQUIRE(path);
+  return *path;
+}
+
 struct Playing {
   std::unique_ptr<Pipeline> pipeline;
   RealtimeScreen screen;
   std::optional<Session> session;
 
-  Playing() {
+  explicit Playing(const std::filesystem::path& file = clip()) {
     SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
     auto opened =
-        Pipeline::open(PipelineConfig{.file = clip(), .decoder = {.attempts = {media::HwApi::Software}}},
+        Pipeline::open(PipelineConfig{.file = file, .decoder = {.attempts = {media::HwApi::Software}}},
                        [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
     REQUIRE(opened);
     pipeline = std::move(*opened);
@@ -150,6 +165,46 @@ TEST_CASE("External subtitles: a kept index that no longer exists is forgotten (
     CHECK((*opened)->tracks().subtitle_selected != kExternalSubtitleBase + 5);
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+TEST_CASE("Paused, the line a negative delay reaches is drawn once read", "[app][pipeline]") {
+  Playing playing(silent_clip());
+  REQUIRE(playing.run([&] { return playing.session->stats().new_frames >= 5; }));
+  playing.session->command(cmd::Pause{});
+  playing.session->set_subtitle_delay(-8'200'000);
+  CHECK(playing.run([&] { return playing.screen.record.shown.back().subtitles_drawn; }, 5s));
+}
+
+TEST_CASE("Ctrl+right reaches a line the playback has not read yet", "[app][pipeline]") {
+  Playing playing(silent_clip());
+  REQUIRE(playing.run([&] { return playing.session->stats().new_frames >= 5; }));
+  SECTION("paused") {
+    playing.session->command(cmd::Pause{});
+  }
+  SECTION("playing") {}
+  playing.session->command(cmd::SubtitleSeek{.direction = 1});
+  CHECK(playing.run(
+      [&] {
+        const auto& shown = playing.screen.record.shown.back();
+        return shown.subtitles_drawn && shown.frame && shown.frame->pts_us >= 8'000'000;
+      },
+      5s));  // far less than playing up to it
+}
+
+// The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
+// afterwards into one channel.
+TEST_CASE("Audio output: its channels are the device's, whatever the first track", "[app][pipeline]") {
+  const media::TrackInfo mono{.kind = media::TrackKind::Audio, .sample_rate = 48'000, .channels = 1};
+  const media::TrackInfo surround{.kind = media::TrackKind::Audio, .sample_rate = 44'100, .channels = 6};
+  const audio::AudioDevice headphones{.id = 1, .name = "Headphones", .channels = 2, .sample_rate = 48'000};
+  // 0: left to the queue, which takes the device's (audio::queue_channels).
+  CHECK(output_request(mono, "", headphones).channels == 0);
+  CHECK(output_request(surround, "", headphones).channels == 0);
+  CHECK(output_request(mono, "", std::nullopt).channels == 0);
+  // The rate stays the device's when it is known, otherwise the track's.
+  CHECK(output_request(surround, "Headphones", headphones).sample_rate == 48'000);
+  CHECK(output_request(surround, "Headphones", headphones).device == "Headphones");
+  CHECK(output_request(surround, "", std::nullopt).sample_rate == 44'100);
 }
 
 TEST_CASE("Seek during playback: new epoch, frames of the target", "[app][pipeline]") {

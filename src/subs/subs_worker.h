@@ -60,6 +60,16 @@ class SubsWorker {
   void deliver_empty(const RenderRequest& request);
   void report(const Refusal& refusal);
 
+  // What the last answer said, on the track's clock; empty once SubtitleSink::outdated has been called for
+  // it.
+  struct Answered {
+    std::int64_t at_us = 0;
+    std::optional<std::int64_t> previous_line_us;
+    std::optional<std::int64_t> next_line_us;
+  };
+  static bool outdates(const SubtitlePacket& line, const Answered& answered);
+  std::optional<Answered> answered_;
+
   std::shared_ptr<spdlog::logger> log_;
   SubtitleSink& sink_;
   // Destruction order: the track, then the renderer (which releases its atlas into the still-living reserve),

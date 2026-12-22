@@ -26,6 +26,10 @@ OpenedTrack opened(std::expected<T, Refusal>&& track) {
   return std::optional<SubtitleTrack>(std::move(*track));
 }
 
+// The frame on screen is behind the last answer by the depth of the ring, a few frames: a line that ended
+// this little before the answered instant can still be the one it shows.
+constexpr std::int64_t kScreenLagUs = 1'000'000;
+
 OpenedTrack open_track(const AssLibrary& library, const TrackSource& source, TextLook look) {
   if (std::holds_alternative<NoTrack>(source)) return std::optional<SubtitleTrack>{};
   if (const auto* ass = std::get_if<AssStream>(&source)) {
@@ -106,8 +110,19 @@ bool SubsWorker::on(TrackPacket&& packet) {
     log_->debug("packet of track {} ignored: chosen track {}", packet.track, track_id_);
     return true;
   }
+  const int events = track_->event_count();
   if (auto added = track_->add_packet(packet.packet); !added) report(added.error());
+  if (track_->event_count() > events && answered_ && outdates(packet.packet, *answered_)) {
+    answered_.reset();
+    sink_.outdated();
+  }
   return true;
+}
+
+bool SubsWorker::outdates(const SubtitlePacket& line, const Answered& answered) {
+  if (line.start_us > answered.at_us) return !answered.next_line_us || line.start_us < *answered.next_line_us;
+  return line.start_us + line.duration_us > answered.at_us - kScreenLagUs || !answered.previous_line_us ||
+         line.start_us > *answered.previous_line_us;
 }
 
 bool SubsWorker::on(AttachFont&& font) {
@@ -146,6 +161,7 @@ bool SubsWorker::on(Flush&& flush) {
     return true;
   }
   epoch_ = flush.epoch;
+  answered_.reset();
   std::erase_if(pending_, [this](const RenderRequest& request) { return request.epoch < epoch_; });
   serve();
   return true;
@@ -163,6 +179,7 @@ void SubsWorker::serve() {
   starved_ = false;
   while (!pending_.empty()) {
     const RenderRequest request = pending_.front();
+    Answered answered{.at_us = request.pts_us - request.delay_us};
     if (!track_) {
       deliver_empty(request);
     } else {
@@ -182,13 +199,20 @@ void SubsWorker::serve() {
         }
         SubtitleFrame frame = std::get<SubtitleFrame>(std::move(*outcome));
         // Ctrl+← and Ctrl+→ (cmd::SubtitleSeek): the neighboring lines, at the instant libass rendered.
-        const std::int64_t at = request.pts_us - request.delay_us;
-        if (const auto back = track_->step_us(at, -1)) frame.previous_line_us = request.pts_us + *back;
-        if (const auto ahead = track_->step_us(at, 1)) frame.next_line_us = request.pts_us + *ahead;
+        const std::int64_t at = answered.at_us;
+        if (const auto back = track_->step_us(at, -1)) {
+          answered.previous_line_us = at + *back;
+          frame.previous_line_us = request.pts_us + *back;
+        }
+        if (const auto ahead = track_->step_us(at, 1)) {
+          answered.next_line_us = at + *ahead;
+          frame.next_line_us = request.pts_us + *ahead;
+        }
         if (const auto change = track_->change_us(at)) frame.next_change_us = request.pts_us + *change;
         deliver(std::move(frame));
       }
     }
+    answered_ = answered;
     pending_.pop_front();
   }
 }

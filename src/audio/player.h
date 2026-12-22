@@ -44,6 +44,9 @@ struct DeviceRemoved {};
 // the default output, it comes back to it; if the output was missing, it is reopened right away.
 struct DeviceReturned {};
 
+// The device under the queue changed format (another default output, a setting of the system).
+struct DeviceReformatted {};
+
 // Master choice: without a clock, audio is master; otherwise it follows this one.
 struct SyncTo {
   std::shared_ptr<const MasterClock> master;
@@ -92,6 +95,7 @@ class AudioPlayer {
   void handle(const SyncTo& sync);
   void handle(const DeviceRemoved& removed);
   void handle(const DeviceReturned& returned);
+  void handle(const DeviceReformatted& reformatted);
 
   // State, for the tests and the OSD.
   const AudioOutput& output() const { return *output_; }

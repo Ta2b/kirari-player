@@ -8,7 +8,8 @@
 //   then, second and at a restrained pace, from kSubtitleBackfillUs before the target up to the start of
 //   this first range: the lines started well before the target and still on screen (scrolling credits, a
 //   scene's sign). A range already read is not read again;
-// - as long as the delay is negative, up to |delay| + kSubtitleLeadUs after the requested instant.
+// - as long as the delay is negative, up to |delay| + kSubtitleLeadUs after the requested instant;
+// - on request, up to the next line (Ctrl+right), kNextLineSearchUs further at most.
 // The packets the source also delivers are duplicates the track sets aside (SubtitleTrack::add_packet). An
 // external file does not need it: it is read in full.
 #pragma once
@@ -28,6 +29,8 @@ namespace kirari::app::play {
 inline constexpr std::int64_t kSubtitlePrerollUs = 10'000'000;    // read again before the target of a seek
 inline constexpr std::int64_t kSubtitleBackfillUs = 120'000'000;  // read second, before the preroll
 inline constexpr std::int64_t kSubtitleLeadUs = 1'000'000;        // read beyond the wanted instant
+// Read at most to find the next line: longer than an opening without subtitles, not the end of a remux.
+inline constexpr std::int64_t kNextLineSearchUs = 120'000'000;
 inline constexpr std::chrono::milliseconds kSubtitleStopLimit{2000};
 
 struct SubtitleLeadConfig {
@@ -53,6 +56,8 @@ class SubtitleLead {
   void seek(std::int64_t target_us);
   // A render request at pts_us, with the subtitle delay: a negative delay reads ahead.
   void follow(std::int64_t pts_us, std::int64_t delay_us);
+  // Reads up to the first line that starts after the one shown at pts_us, with the subtitle delay.
+  void find_next_line(std::int64_t pts_us, std::int64_t delay_us);
 
   // For the tests: packets sent to subs since the start.
   std::uint64_t sent() const;

@@ -378,6 +378,33 @@ TEST_CASE(
   CHECK(rig.clock().media_us == heard + frames_to_us(4'800, 48'000));
 }
 
+// The system's default output goes from 5.1 to stereo headphones: SDL moves the queue without removing
+// anything, and its normalized matrix would play even a stereo track 10.6 dB lower.
+TEST_CASE("AudioPlayer: the queue takes the channels of the output it is moved to", "[audio][player]") {
+  Rig rig(PlayerConfig{.fallback_delay_us = 80'000}, PcmFormat{.sample_rate = 48'000, .channels = 6});
+  rig.feed(encode_sine({.seconds = 1.0}));
+  rig.player->handle(Command{cmd::Play{}});
+  const std::int64_t t = rig.now_us() + 100'000;
+  rig.player->handle(rig.fake->play(4'800, t));
+  const std::int64_t heard = rig.clock().media_us;
+
+  rig.fake->set_next_channels(2);
+  rig.player->handle(DeviceReformatted{});
+  CHECK(rig.fake->in_place_reopens() == 1);
+  CHECK(rig.player->output().format().channels == 2);
+  CHECK_FALSE(rig.fake->paused());
+  CHECK(rig.refusals.empty());                  // no device was lost
+  CHECK(rig.player->output().delay_us() == 0);  // nor changed for the fallback one
+  // Nothing is lost or skipped, and what comes next is decoded in stereo.
+  rig.player->handle(rig.fake->play(4'800, t + 100'000));
+  CHECK(rig.clock().media_us == heard + frames_to_us(4'800, 48'000));
+  CHECK(rig.fake->pushed_frames() >= 9'600);
+
+  // Same channels (only the rate moved): the queue stays.
+  rig.player->handle(DeviceReformatted{});
+  CHECK(rig.fake->in_place_reopens() == 1);
+}
+
 // The output lost then reopened without the host leading restarts cleanly, without a silence filling the gap
 // with the old end of playback.
 TEST_CASE("AudioPlayer: the output that comes back does not fill the gap with the old playback (C16-06)",

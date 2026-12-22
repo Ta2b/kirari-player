@@ -1,6 +1,7 @@
 // The playback session: commands, seek, frame choice and presentation round; the contract is in session.h.
 // The screen's period is in session_display.cpp, the OSD in session_osd.cpp, resume, frame stepping and the
-// end in session_steps.cpp, the placement of subtitles in session_subtitles.cpp.
+// end in session_steps.cpp, the placement of subtitles, the lines read late and the jumps to a line in
+// session_subtitles.cpp.
 #include "app/play/session/session.h"
 
 #include <algorithm>
@@ -58,6 +59,7 @@ void Session::handle(MainInbox::Message&& message) {
   std::visit(Overloaded{[this](RingFrame& frame) { on_frame(frame); },
                         [this](subs::SubtitleFrame& frame) { on_subtitles(std::move(frame)); },
                         [this](const StreamEnded& end) { on_stream_ended(end); },
+                        [this](const SubtitlesOutdated&) { note_outdated_subtitles(); },
                         [this](const StageRefusal& refusal) { on_refusal(refusal); }},
              message);
 }
@@ -124,17 +126,7 @@ void Session::command(const Command& command) {
                                  .refusal = {RefusalCode::PacketBacklog, "audio delay: audio mailbox full"}});
                    }
                  },
-                 [this](const cmd::SubtitleSeek& line) {
-                   const auto target = subtitle_line(line.direction);
-                   if (!target) return;
-                   // The neighbours from before the jump are no longer valid: a second press waits for the
-                   // next frame.
-                   previous_line_us_.reset();
-                   next_line_us_.reset();
-                   // An exact seek shows the frame on screen at its target, which starts before the line:
-                   // aim at the first frame that shows it.
-                   seek_to(*target + source_period() - 1, true);
-                 },
+                 [this](const cmd::SubtitleSeek& line) { seek_line(line.direction); },
                  [this](const cmd::ToggleOsd&) {
                    show_stats_.all = !show_stats_.all;
                    osd_at_us_.reset();  // read again at the next round
@@ -263,6 +255,8 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   subtitle_pts_.reset();
   held_subtitle_pts_.reset();
   subtitle_changes_.clear();
+  outdated_until_us_.reset();
+  line_wanted_until_us_.reset();
   prerolling_ = true;
   preroll_since_us_.reset();
   stream_ended_ = false;
@@ -370,6 +364,13 @@ void Session::retry_pending(std::int64_t host_now) {
       queue_.first_of(epoch_) == nullptr) {
     seek_lost_wait_us_ = std::min(seek_lost_wait_us_ * 2, kSeekLostMaxUs);
     seek_to(*pending_seek_us_, true);  // keeps the doubled delay: seek_lost_at_us_ is still set
+  }
+  if (line_wanted_until_us_) {
+    if (host_now > *line_wanted_until_us_) {
+      line_wanted_until_us_.reset();
+    } else if (next_line_us_) {
+      seek_line(1);
+    }
   }
   retry_clock();
   // A refused volume or audio delay: the last value is sent again at each round until it passes.
@@ -579,6 +580,7 @@ Session::SubtitleTick Session::subtitles_now(std::int64_t host_now) {
 void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
   place_subtitles(ui);
   if (fresh_) held_subtitle_pts_.reset();
+  renew_outdated_subtitles();
   if (config_.subtitles && current_) request_changes(clock_.snapshot(), host_now);
   if (!config_.subtitles || !current_ || !subtitle_pts_ || config_.extra == nullptr) return;
   const std::int64_t period = config_.extra->source_period_us();

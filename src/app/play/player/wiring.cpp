@@ -179,6 +179,10 @@ bool ThreadStages::request_subtitles(const subs::RenderRequest& request) {
   return links_.subs && links_.subs->try_push(subs::RenderRequest{request});
 }
 
+void ThreadStages::find_next_line(std::int64_t pts_us, std::int64_t delay_us) {
+  if (links_.subs_lead != nullptr) links_.subs_lead->find_next_line(pts_us, delay_us);
+}
+
 bool ThreadStages::audio(const Command& command) {
   if (const auto* delay = std::get_if<cmd::SetAudioDelay>(&command)) {
     const bool before = host_must_lead(speed_, audio_lost_, audio_delay_us_);
