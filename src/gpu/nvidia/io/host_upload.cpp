@@ -56,14 +56,15 @@ HostUploads::~HostUploads() {
 }
 
 std::expected<void, Refusal> HostUploads::reserve(Slot& slot, std::size_t bytes) {
-  if (slot.copied == nullptr) {
-    if (auto ok =
-            cuda_check(cudaEventCreateWithFlags(&slot.copied, cudaEventDisableTiming), "cudaEventCreate");
-        !ok)
+  // Each event on its own: one refused creation is retried at the next frame, never left null for the
+  // session.
+  for (cudaEvent_t* event : {&slot.copied, &slot.read}) {
+    if (*event != nullptr) continue;
+    if (auto ok = cuda_check(cudaEventCreateWithFlags(event, cudaEventDisableTiming), "cudaEventCreate");
+        !ok) {
+      *event = nullptr;
       return ok;
-    if (auto ok = cuda_check(cudaEventCreateWithFlags(&slot.read, cudaEventDisableTiming), "cudaEventCreate");
-        !ok)
-      return ok;
+    }
   }
   if (bytes <= slot.bytes) return {};
   // Larger image: cudaFree and cudaFreeHost would synchronize the whole device in the middle of playback. The

@@ -17,6 +17,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/slice_kernels.h"
+#include "gpu/nvidia/nets/span/kernel_trial.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
@@ -49,20 +50,20 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width) * 2;
   const std::size_t out_bytes = in_bytes * 4;
   Scratch scratch;
+  // Out of memory comes up as GpuMemoryExhausted, a lost context as DeviceLost (trial_cuda_refusal).
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return refuse(RefusalCode::VendorCallFailed,
-                  std::format("SPAN: trial at load ({}): {}", step, cudaGetErrorString(error)));
+    return std::unexpected(trial_cuda_refusal(error, std::format("SPAN: trial at load ({})", step)));
   };
   if (cudaError_t e = cudaMalloc(&scratch.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch.output, out_bytes); e != cudaSuccess)
     return failed(e, "cudaMalloc");
-  if (cudaError_t e = cudaMemset(scratch.input, 0, in_bytes); e != cudaSuccess)
-    return failed(e, "cudaMemset");
-  if (cudaError_t e = cudaMemset(scratch.output, 0xFF, out_bytes); e != cudaSuccess)
-    return failed(e, "cudaMemset");
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
+  // On the trial's stream: a non-blocking stream is not ordered after the legacy default stream.
+  if (cudaError_t e = cudaMemsetAsync(scratch.input, 0, in_bytes, scratch.stream); e != cudaSuccess)
+    return failed(e, "cudaMemsetAsync");
+  if (cudaError_t e = cudaMemsetAsync(scratch.output, 0xFF, out_bytes, scratch.stream); e != cudaSuccess)
+    return failed(e, "cudaMemsetAsync");
   if (std::string why; !net.launch(scratch.stream, scratch.input, scratch.output, why))
     return refuse(RefusalCode::VendorCallFailed, "SPAN: trial at load: " + why);
   if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess) return failed(e, "run");
@@ -81,7 +82,8 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
   return {};
 }
 
-constexpr double kKernelTrialDb = 50.0;
+using span_trial::KernelTrial;
+constexpr double kKernelTrialDb = span_trial::kParityDb;
 // CRC of the FP16 package derived from 2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.
 constexpr std::uint32_t kPerformanceFp16Crc = 0x30469c4eU;
 constexpr std::uint32_t kPerformanceSharp1Fp16Crc = 0x29ac8c66U;
@@ -90,13 +92,6 @@ struct PreciseTrial {
   const SpanFp8Weights& weights;
   void* workspace;
 };
-struct KernelTrial {
-  double db = 0.0;
-  std::optional<double> fp32_gain_db;
-  float reference_ms = 0.F, native_ms = 0.F;
-  bool same_bits = false;
-};
-
 // Three patterns in the same image: dithered edges, saturated colours and shadow details.
 std::vector<std::uint16_t> trial_image(int height, int width) {
   constexpr int kTile = 64;
@@ -418,12 +413,12 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
     if (compared.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(compared.error()));
     return reject(compared.error().detail);
   }
-  // The choice does not depend on the timer: on Ada at 1080p, vertical Winograd is kept as soon as it passes
-  // parity, so that the image does not change from one launch to the next. The time stays in the log.
+  // Its sums differ from the direct kernel's: kept only for a measured gain (kernel_trial.h).
   auto result = std::format("{:.2f} ms against {:.2f} ms, parity {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
   if (compared->fp32_gain_db)
     result += std::format(", gain of {:.2f} dB or more over the FP32 sums", *compared->fp32_gain_db);
+  if (!span_trial::faster_enough(*compared)) return reject(result + ", less than 2 % faster");
 
   auto checked = try_kernels(*candidate, package, height, width);
   if (!checked) {
@@ -465,7 +460,7 @@ std::expected<void, Refusal> SpanFp8Engine::try_direct_relu(SpanFp8Weights weigh
   }
   if (!compared->same_bits) return retain("the FP16 codes differ in the trial bands");
   const auto times = std::format("{:.2f} ms against {:.2f} ms", compared->native_ms, compared->reference_ms);
-  if (compared->native_ms >= 0.98F * compared->reference_ms) return retain(times);
+  if (!span_trial::faster_enough(*compared)) return retain(times);
   winograd_notice_ += std::format("; {} kept, {}", label, times);
   net_ = std::move(candidate);
   return {};

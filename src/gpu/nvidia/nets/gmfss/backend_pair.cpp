@@ -104,7 +104,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_gmfss_pair(GmfssPairEngine& en
     aliased = count < outputs.size();
     written = std::span(writes).first(count);
   }
-  if (auto ok = order_engine(&engine, ordered, written, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, ordered, written); !ok) return ok;
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
   const char* mode = reuse.empty() ? "CUDA direct" : "CUDA direct, A reused";
   const char* access = aliased ? " without a copy" : "";

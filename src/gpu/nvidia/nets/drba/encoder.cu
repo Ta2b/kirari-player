@@ -104,7 +104,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
 
   template <int Kh, int Step, int Rows, rn::In In, rn::Out Out>
   static void launch(cudaStream_t stream, dim3 grid, int smem, const rn::BatchParams& params) {
-    rn::conv_kernel<16, 16, Kh, Step, Rows, In, Out, rn::Acc::kF32, false, true>
+    rn::conv_kernel<16, 16, Kh, Step, Rows, In, Out, rn::Acc::kF32, true>
         <<<grid, rn::kThreads, static_cast<std::size_t>(smem), stream>>>(params);
   }
 };

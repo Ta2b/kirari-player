@@ -4,7 +4,8 @@
 
 namespace kirari::gpu::cuda {
 
-// Exact shape kept for a layer: contract shared by the network and the verdict on disk.
+// Exact shape kept for a layer: a compiled preset of the measurement card (nets/rife/engine.cpp), or the
+// shape the trial bench chose.
 struct RifeNativeTuned {
   int piece = 0;
   int layer = 0;
@@ -13,8 +14,6 @@ struct RifeNativeTuned {
   int ct = 16;
   int rows = 2;
   int ksplit = 1;
-  bool ahead = false;
-  int bands = 0;
   bool compact_encoder = false;
   bool resident_residual = false;
 };

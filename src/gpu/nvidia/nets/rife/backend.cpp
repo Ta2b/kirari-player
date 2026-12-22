@@ -34,7 +34,6 @@
 // --- RIFE input and measurements ---
 
 namespace kirari::gpu::cuda {
-namespace {}  // namespace
 
 std::expected<void, Refusal> CudaBackend::rife_input(const Tensor& a, const Tensor& b, float t,
                                                      const Tensor& input) {
@@ -86,7 +85,7 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
   std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
   // The image's window in this input, which fused RIFE's final warp does not leave.
   std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
-  if (rife_windows_.size() >= kStaleTimes) rife_windows_.erase(rife_windows_.begin());
+  if (rife_windows_.size() >= kRifeWindows) rife_windows_.erase(rife_windows_.begin());
   rife_windows_.push_back(
       {.key = key, .window = {.x = g.left, .y = g.top, .width = g.width, .height = g.height}});
   GpuTiming& timing = stage("RIFE input");
@@ -112,22 +111,6 @@ void CudaBackend::forget_rife_input(std::uintptr_t key) {
   std::erase(compact_rife_inputs_, key);
   std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
   std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
-}
-
-std::expected<void, Refusal> CudaBackend::restore_rife_times(std::span<const Tensor> inputs) {
-  for (const Tensor& input : inputs) {
-    const std::uintptr_t key = input.handle + input.offset;
-    const auto found = std::ranges::find(stale_times_, key, &StaleTime::key);
-    if (found == stale_times_.end()) continue;
-    const StaleTime stale = *found;
-    stale_times_.erase(found);
-    const CUresult set =
-        cuMemsetD16Async(static_cast<CUdeviceptr>(stale.plane), stale.half, stale.count, stream_);
-    if (set != CUDA_SUCCESS)
-      return refuse(RefusalCode::VendorCallFailed,
-                    std::format("cuMemsetD16Async: error {}", static_cast<int>(set)));
-  }
-  return {};
 }
 
 std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t) {
@@ -157,8 +140,7 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
   if (set != CUDA_SUCCESS)
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("cuMemsetD16Async: error {}", static_cast<int>(set)));
-  // Compact, the rest of the plane keeps the previous instant: a whole engine that reads this input
-  // afterwards will have it set again (restore_rife_times).
+  // Compact, the rest of the plane keeps the previous instant (stale_times_).
   const std::uintptr_t key = input.handle + input.offset;
   std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
   if (compact) {
@@ -369,15 +351,19 @@ RifeFusedKey rife_key(const onnx::RifeFusedManifest& manifest) {
 std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& manifest_path,
                                                                    const onnx::RifeFusedManifest& manifest) {
   std::vector<RifeNativePiece> pieces;
+  // Each piece is a file of the manifest's folder, checked by its fingerprint: nothing unchecked is loaded.
+  if (manifest.digests.size() != manifest.pieces.size())
+    return refuse(RefusalCode::ModelUnreadable, "native RIFE: one fingerprint per piece expected");
   for (std::size_t i = 0; i < manifest.pieces.size(); ++i) {
-    const std::filesystem::path onnx = manifest_path.parent_path() / core::path_from_utf8(manifest.pieces[i]);
-    if (i < manifest.digests.size()) {
-      auto sha = core::sha256_file_known(onnx);
-      if (!sha) return std::unexpected(std::move(sha.error()));
-      if (*sha != manifest.digests[i])
-        return refuse(RefusalCode::ModelUnreadable,
-                      std::format("native RIFE: {} changed", manifest.pieces[i]));
-    }
+    const std::filesystem::path name = core::path_from_utf8(manifest.pieces[i]);
+    if (name.empty() || name.has_parent_path() || name.is_absolute() || name == "." || name == "..")
+      return refuse(RefusalCode::ModelUnreadable,
+                    std::format("native RIFE: piece {} outside the manifest's folder", manifest.pieces[i]));
+    const std::filesystem::path onnx = manifest_path.parent_path() / name;
+    auto sha = core::sha256_file_known(onnx);
+    if (!sha) return std::unexpected(std::move(sha.error()));
+    if (*sha != manifest.digests[i])
+      return refuse(RefusalCode::ModelUnreadable, std::format("native RIFE: {} changed", manifest.pieces[i]));
     auto bytes = onnx::read_onnx_bytes(onnx);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
     auto layers = onnx::rife_native_layers(*bytes);
@@ -441,7 +427,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_rife_fused(RifeFusedEngine& en
   }
   // The chain reads the input, writes the outputs, the activation zone and its own context.
   const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) {
+  if (auto ok = order_engine(&engine, inputs, outputs); !ok) {
     engine.drop_hint();
     return ok;
   }

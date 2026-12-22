@@ -10,8 +10,8 @@
 #include <initializer_list>
 #include <string_view>
 
-#include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
+#include "gpu/nvidia/kernels/conv/tile.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda::tfix_plan {
@@ -37,8 +37,8 @@ constexpr int slice_of(Kind kind, int cin) {
 
 // The pixel tiles of one image of the batch: kTW columns by kWarps · rows rows.
 constexpr std::int64_t cells_of(Kind kind, int oh, int ow) {
-  const int th = conv_stream::band_rows(rows_of(kind));
-  return std::int64_t{(ow + conv_stream::kTW - 1) / conv_stream::kTW} * ((oh + th - 1) / th);
+  const int th = conv_tile::tile_rows(rows_of(kind));
+  return std::int64_t{(ow + conv_tile::kTW - 1) / conv_tile::kTW} * ((oh + th - 1) / th);
 }
 
 // The widest output tile (64, or 32 outside f16 sums: the 64-column tile's f32 accumulators spill) that

@@ -32,7 +32,7 @@ inline constexpr int kChroma422 = 1;  // half width, full height
 inline constexpr int kChroma444 = 2;  // full: read at the point, without resampling
 
 struct IngestParams {
-  const void* luma = nullptr;      // plan Y
+  const void* luma = nullptr;      // Y plane
   const void* chroma = nullptr;    // interleaved CbCr plane, or Cb alone in planar 4:2:0
   const void* chroma_v = nullptr;  // Cr plane in planar 4:2:0 (software decoding); null: interleaved
   std::size_t luma_pitch = 0;      // bytes

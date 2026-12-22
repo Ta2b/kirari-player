@@ -34,7 +34,7 @@ using tfix_plan::Kind;
 using tfix_plan::rows_of;
 using tfix_plan::stride_of;
 // The plan (tfix_plan.h) counts the grid with the host copies of the tile's geometry.
-static_assert(cn::kWarps == conv_stream::kWarps && cn::kTW == conv_stream::kTW);
+static_assert(cn::kWarps == conv_tile::kWarps && cn::kTW == conv_tile::kTW);
 
 // --- Buffers and sizes ---
 
@@ -51,7 +51,7 @@ using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const cn::Batc
 
 template <int Kc, int CT, int S, int Rows, cn::In I, cn::Acc A>
 void launch_one(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p) {
-  cn::conv_kernel<Kc, CT, 3, S, Rows, I, cn::Out::kNhwc, A, false, true>
+  cn::conv_kernel<Kc, CT, 3, S, Rows, I, cn::Out::kNhwc, A, true>
       <<<grid, cn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 

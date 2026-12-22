@@ -343,7 +343,7 @@ TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][spa
 // The paths the player loads for a 1080p source (SpanFp8Engine::try_vertical_net, try_direct_relu): vertical
 // Winograd unrolled (b8f64, and b5f48 Performance), its second convolution direct (Sharp1), the C48 ReLU
 // stores, and the direct path, at 1920 × 1080, where the gated epilogues, the L1 halos and the compact second
-// convolution are only taken (fw 960, fh 540; Ada for the gates, 60 SMs for the compact one). Each against
+// convolution are only taken (fw 960, fh 540, on the measurement card: tuned_card). Each against
 // the FP16 reference by check_node; the ReLU stores must also give the bits of the unrolled path (the
 // engine keeps them only then).
 TEST_CASE("Parity: the native FP16 SPAN's 1080p paths follow the FP16 reference",

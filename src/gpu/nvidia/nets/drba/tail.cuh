@@ -706,8 +706,7 @@ __global__ void __launch_bounds__(cn::kThreads, Width == kNarrowWidth ? 4 : (Xor
     if constexpr (Xor)
       accumulate_xor<true, Width>(acc, tile, p.w, q, warp, lane);
     else
-      cn::accumulate<kKc, kCt, kKh, kS, kRows, cn::Acc::kF32, false>(acc, tile, p.w, q, kChunks, 0, 9, warp,
-                                                                     lane);
+      cn::accumulate<kKc, kCt, kKh, kS, kRows, cn::Acc::kF32>(acc, tile, p.w, q, kChunks, 0, 9, warp, lane);
   }
   __syncthreads();
   if constexpr (Width == kNarrowWidth) {

@@ -126,7 +126,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& en
   }
   // The chain reads the inputs, writes the output, the activation zone and its own context.
   const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) {
+  if (auto ok = order_engine(&engine, inputs, outputs); !ok) {
     engine.drop_hint();
     return ok;
   }
@@ -135,8 +135,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& en
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
   // On pair01, all the consumers of the time can read the scalar set by rife_time. An ordinary input keeps
-  // its dense plane. Another chain that read the input would set the whole plane again (restore_rife_times),
-  // which also removes the mark.
+  // its dense plane.
   const bool scalar_time =
       !inputs.empty() && std::ranges::find(stale_times_, inputs[0].handle + inputs[0].offset,
                                            &StaleTime::key) != stale_times_.end();

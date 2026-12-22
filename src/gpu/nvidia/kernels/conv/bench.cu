@@ -119,9 +119,12 @@ std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
     return std::nullopt;
   }
   run();
-  if (cudaGetLastError() != cudaSuccess) {
-    if (cudaPeekAtLastError() == cudaSuccess) return Timing{};  // resources: the shape does not launch
-    failed("launch", cudaPeekAtLastError(), error);
+  if (const cudaError_t launched = cudaGetLastError(); launched != cudaSuccess) {
+    // A shape whose registers or shared memory the card lacks does not launch: set aside. Any other refusal
+    // (a shape sized wrong, a lost context) is an error, not a slow shape.
+    if (launched == cudaErrorLaunchOutOfResources || launched == cudaErrorInvalidConfiguration)
+      return Timing{};
+    failed("launch", launched, error);
     return std::nullopt;
   }
   Timing timing;

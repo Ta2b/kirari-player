@@ -14,7 +14,6 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/layer.h"
-#include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
 
 namespace kirari::gpu::cuda::conv_native {
@@ -30,16 +29,12 @@ enum class Kind : std::uint8_t {
 };
 
 // The shape of a layer: slice of the input channels (kc), tile of the output channels (ct), rows per warp
-// (rows: the pixel tile is 4 · rows rows by 32 columns), parts of K (ksplit), weights of the whole next tap
-// loaded during the current tap (ahead), at the cost of a second set of registers. bands: the streaming shape
-// (kernels/conv/stream.cuh), at most bands bands per block; 0, the tile of conv_kernel.
+// (rows: the pixel tile is 4 · rows rows by 32 columns), parts of K (ksplit).
 struct Config {
   int kc = 16;
   int ct = 16;
   int rows = 2;
   int ksplit = 1;
-  bool ahead = false;
-  int bands = 0;
   bool compact_encoder = false;
   bool resident_residual = false;
 };
@@ -63,28 +58,20 @@ struct Extent {
   int phases = 1;
 };
 
-// The kernel of this shape, or null if it does not exist: 64-column tile except with f16 sums (its 128 f32
-// accumulator registers spill), one row per warp in f32 or with stride 2 (not built), weights ahead only with
-// stride 1 (kSame), slice of 32 or 64, except f32: the ResConv of the blocks, where the weights of a wide
-// layer come from L2.
-Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows, bool ahead = false);
-// ResConv K32 and C32: one row per warp with FP16 sums, two with FP32 sums. See can_reside for the interface.
+// The kernel of this shape, or null if it does not exist: 64-column tile only with f16 sums (its 128 f32
+// accumulator registers spill), one row per warp at stride 1 only outside f32 sums, and only one at stride 2.
+Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows);
+// ResConv K32 and C32, two rows per warp, FP32 sums (native RIFE). See can_reside for the interface.
 Launch pick_resident_residual(ConvSums sums);
 // Exact encoder shapes: RGB without padding in shared memory, transposed without zero taps.
 Launch pick_compact_encoder(ConvSums sums, Kind kind, const Config& cfg);
 // The first three convolutions of the GridNet can read the planes of groups of eight channels.
 Launch pick_blocked8(ConvSums sums, const Config& cfg);
-// The shapes to try when tuning: every slice, tile, height and ahead that a kernel does, each without
+// The shapes to try when tuning: every slice, tile and height that a kernel does, each without
 // splitting K, and split enough for two waves on sms multiprocessors when its grid makes fewer (the coarse
 // blocks, 30 × 17 pixels at 1/32 of 1080p), at most one part per tap and slice. Neither the encoder nor a
 // layer read from the frame splits K: at full size, their grid already fills the card.
 std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
-// The streaming shape (Config::bands > 0): its kernel, or null if it does not exist (3 × 3 with stride 1,
-// slice of 64 and one row per warp; tile of 64 with f16 sums, of 32 with f16 or mixed sums); its shapes to
-// try, when the whole input fits in one slice (bands per block: conv_stream::band_counts). Native GMFSS and
-// the ResConv 64 of native RIFE add them to those of configs.
-Launch pick_stream(ConvSums sums, Kind kind, const Config& cfg);
-std::vector<Config> stream_configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
 const char* sums_name(ConvSums sums);
 // The end of a layer with K split (reduce_kernel), width: channels of the z grid.
 void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);

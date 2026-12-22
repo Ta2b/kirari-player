@@ -1,8 +1,8 @@
 // The first convolution of a block of the native RIFE with its input computed on the fly (nets/rife/plan.h,
-// pick_glue, pick_d2_taps): the relay layout that gathers the flow and the attributes of the previous blocks,
-// then the glue kernels at full resolution (D1) and at half (D2). Same roundings and same order of the sums
-// as fused_glue followed by conv_kernel (nets/rife/fused.cuh, kernels/conv/conv.cuh). Sections: Glue relay;
-// Native glue.
+// pick_glue, pick_d2_direct32, pick_d1_direct32): the relay layout that gathers the flow and the attributes
+// of the previous blocks, then the glue kernels at full resolution (D1) and at half (D2). Same roundings and
+// same order of the sums as fused_glue followed by conv_kernel (nets/rife/fused.cuh, kernels/conv/conv.cuh).
+// Sections: Glue relay; Native glue.
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -183,7 +183,7 @@ __device__ __forceinline__ std::uint32_t half_bits(float lo, float hi) {
 
 // The 16 channels of slice Half of X at a full-resolution point (x, y): slice 0, warps, instant, mask; slice
 // 1, attributes, flow × 1/d, padding zeros. fl: the accumulated flow at the point.
-template <int K, int Half, bool Reuse, bool Packed, bool Fixed = false, class Relay = warp::Staged>
+template <int K, int Half, bool Reuse, bool Fixed = false, class Relay = warp::Staged>
 __device__ __forceinline__ void glue_point(const FusedGlueParams& g, const Relay (&src)[K], int x, int y,
                                            float flow_scale, float (&v)[16], float (&fl)[4],
                                            const __half* cached = nullptr) {
@@ -201,7 +201,7 @@ __device__ __forceinline__ void glue_point(const FusedGlueParams& g, const Relay
   }
   if constexpr (Half == 0) {
     float w[28];
-    glue::warp_images<Packed>(g, x, y, fl, w);
+    glue::warp_images<true>(g, x, y, fl, w);
 #pragma unroll
     for (int c = 0; c < 14; ++c) v[c] = w[c];
     v[14] = glue::instant(g);
@@ -221,7 +221,7 @@ __device__ __forceinline__ __half* flow_slot(const FusedGlueParams& params, std:
 }
 
 // At half, each pixel keeps the same four full-resolution taps and the same order of summation.
-template <int K, int Half, bool Reuse, bool Packed>
+template <int K, int Half, bool Reuse>
 __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGlueParams& g,
                                                      const warp::Staged (&src)[K], int x, int y,
                                                      float (&v)[16]) {
@@ -229,24 +229,24 @@ __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGl
   float top[16];
   float a[16];
   float top_flow[4], bottom_flow[4];
-  glue_point<K, Half, Reuse, Packed>(g, src, 2 * x, 2 * y, 0.5F, top, fl);
+  glue_point<K, Half, Reuse>(g, src, 2 * x, 2 * y, 0.5F, top, fl);
   if constexpr (Reuse && Half == 0) {
 #pragma unroll
     for (int k = 0; k < 4; ++k) top_flow[k] = warp::rounded(fl[k] * 0.5F);
   }
-  glue_point<K, Half, Reuse, Packed>(g, src, 2 * x + 1, 2 * y, 0.5F, a, fl);
+  glue_point<K, Half, Reuse>(g, src, 2 * x + 1, 2 * y, 0.5F, a, fl);
   if constexpr (Reuse && Half == 0) {
 #pragma unroll
     for (int k = 0; k < 4; ++k) top_flow[k] += warp::rounded(fl[k] * 0.5F);
   }
 #pragma unroll
   for (int c = 0; c < 16; ++c) top[c] += a[c];
-  glue_point<K, Half, Reuse, Packed>(g, src, 2 * x, 2 * y + 1, 0.5F, v, fl);
+  glue_point<K, Half, Reuse>(g, src, 2 * x, 2 * y + 1, 0.5F, v, fl);
   if constexpr (Reuse && Half == 0) {
 #pragma unroll
     for (int k = 0; k < 4; ++k) bottom_flow[k] = warp::rounded(fl[k] * 0.5F);
   }
-  glue_point<K, Half, Reuse, Packed>(g, src, 2 * x + 1, 2 * y + 1, 0.5F, a, fl);
+  glue_point<K, Half, Reuse>(g, src, 2 * x + 1, 2 * y + 1, 0.5F, a, fl);
 #pragma unroll
   for (int c = 0; c < 16; ++c) v[c] = (top[c] + (v[c] + a[c])) * 0.25F;
   if constexpr (Reuse && Half == 0) {
@@ -266,8 +266,7 @@ __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGl
 // pixels into g.x: all except those of the first row and the first column, which belong to the neighbouring
 // tiles. D = 2: the mean of points (2x + tx, 2y + ty), summed in the order of warp::sum_quad (fused_glue):
 // ((00 + 10) + (01 + 11)) / 4.
-template <int K, int D, int Half, bool Reuse, bool Packed, class Geo = G, bool Fixed = false,
-          class Relay = warp::Staged>
+template <int K, int D, int Half, bool Reuse, class Geo = G, bool Fixed = false, class Relay = warp::Staged>
 __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, const Relay (&src)[K], int y0,
                                           int x0) {
   static_assert(D == 1 || D == 2, "full resolution or half");
@@ -281,7 +280,7 @@ __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, c
     if (y >= 0 && y < xh && x >= 0 && x < xw) {
       if constexpr (D == 1) {
         float fl[4];
-        glue_point<K, Half, Reuse, Packed, Fixed>(g, src, x, y, 1.F, v, fl, slot + 16);
+        glue_point<K, Half, Reuse, Fixed>(g, src, x, y, 1.F, v, fl, slot + 16);
         if constexpr (Reuse && Half == 0) {
           // flow_at rounds its last Add to FP16. The padding is outside the slice accumulate reads.
           *reinterpret_cast<uint2*>(slot + 16) = make_uint2(half_bits(fl[0], fl[1]), half_bits(fl[2], fl[3]));
@@ -293,7 +292,7 @@ __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, c
               make_uint2(half_bits(v[8], v[9]), half_bits(v[10], v[11]));
         }
       } else {
-        glue_half_resolution<K, Half, Reuse, Packed>(slot, g, src, x, y, v);
+        glue_half_resolution<K, Half, Reuse>(slot, g, src, x, y, v);
       }
     }
     auto* to = reinterpret_cast<uint4*>(slot);
@@ -310,33 +309,24 @@ struct QuadAxes {
   warp::Axis left, right, above, below;
 };
 
-template <bool Fixed>
+// The scales of RIFE's fixed splits are dyadic: the change of texel falls between two pairs (2x, 2x + 1).
 __device__ __forceinline__ QuadAxes d2_axes(const FusedFlowSource& source, int x, int y, int scale) {
   const float inv = 1.F / static_cast<float>(scale);
-  if constexpr (!Fixed) {
-    return {.left = warp::coarse_axis(2 * x, inv, 2 * source.width),
-            .right = warp::coarse_axis(2 * x + 1, inv, 2 * source.width),
-            .above = warp::coarse_axis(2 * y, inv, 2 * source.height),
-            .below = warp::coarse_axis(2 * y + 1, inv, 2 * source.height)};
-  } else {
-    // For these dyadic scales, the change of texel falls between two pairs (2x, 2x + 1).
-    const auto pair = [&](int at, int n, warp::Axis& a, warp::Axis& b) {
-      const float raw = (static_cast<float>(2 * at) + 0.5F) * inv - 0.5F;
-      const float limit = static_cast<float>(n - 1);
-      const float lo = fminf(fmaxf(raw, 0.F), limit), hi = fminf(fmaxf(raw + inv, 0.F), limit);
-      const int i0 = static_cast<int>(lo), i1 = min(i0 + 1, n - 1);
-      a = {i0, i1, lo - static_cast<float>(i0)};
-      b = {i0, i1, hi - static_cast<float>(i0)};
-    };
-    QuadAxes axes{};
-    pair(x, 2 * source.width, axes.left, axes.right);
-    pair(y, 2 * source.height, axes.above, axes.below);
-    return axes;
-  }
+  const auto pair = [&](int at, int n, warp::Axis& a, warp::Axis& b) {
+    const float raw = (static_cast<float>(2 * at) + 0.5F) * inv - 0.5F;
+    const float limit = static_cast<float>(n - 1);
+    const float lo = fminf(fmaxf(raw, 0.F), limit), hi = fminf(fmaxf(raw + inv, 0.F), limit);
+    const int i0 = static_cast<int>(lo), i1 = min(i0 + 1, n - 1);
+    a = {i0, i1, lo - static_cast<float>(i0)};
+    b = {i0, i1, hi - static_cast<float>(i0)};
+  };
+  QuadAxes axes{};
+  pair(x, 2 * source.width, axes.left, axes.right);
+  pair(y, 2 * source.height, axes.above, axes.below);
+  return axes;
 }
 
-[[maybe_unused]] __device__ __forceinline__ float4 d2_sample(const warp::Staged& source, int c,
-                                                             const QuadAxes& q) {
+__device__ __forceinline__ float4 d2_sample(const warp::Staged& source, int c, const QuadAxes& q) {
   const auto& axis_x = q.left;
   const auto& axis_y = q.above;
   const float a = glue::z_at(source, c, axis_y.i0, axis_x.i0),
@@ -349,25 +339,24 @@ __device__ __forceinline__ QuadAxes d2_axes(const FusedFlowSource& source, int x
           warp::rounded(warp::lerp2(a, b, d, e, q.right, q.below))};
 }
 
-[[maybe_unused]] __device__ __forceinline__ float d2_average(float4 v) {
+__device__ __forceinline__ float d2_average(float4 v) {
   return ((v.x + v.y) + (v.z + v.w)) * 0.25F;
 }
 
 // Each thread keeps its four flows and the mask in the slot it will use for its warps.
-template <int K, bool Fixed, class Geo>
+template <int K, class Geo>
 __device__ __forceinline__ void d2_stage_motion(__half* s, const FusedGlueParams& g,
                                                 const warp::Staged (&src)[K], int x0, int y0) {
   for (int q = static_cast<int>(threadIdx.x); q < Geo::kIR * Geo::kIC; q += kThreads) {
     const int r = q / Geo::kIC, c = q % Geo::kIC, x = x0 + c, y = y0 + r;
     if (x < 0 || y < 0 || x >= g.out_width || y >= g.out_height) continue;
     auto* slot = s + (r * Geo::kIC + smem_col<2, Geo::kIC>(c)) * kLds;
-    const auto last = d2_axes<Fixed>(g.source[K - 1], x, y, Fixed ? 4 : g.source[K - 1].scale);
+    const auto last = d2_axes(g.source[K - 1], x, y, 4);
     float4 flow[4];
 #pragma unroll
     for (int i = 0; i < K; ++i) {
-      int source_scale = g.source[i].scale;
-      if constexpr (Fixed) source_scale = glue::last_scales<K + 1>(i);
-      const auto axes = i == K - 1 ? last : d2_axes<Fixed>(g.source[i], x, y, source_scale);
+      const int source_scale = glue::last_scales<K + 1>(i);
+      const auto axes = i == K - 1 ? last : d2_axes(g.source[i], x, y, source_scale);
       const auto scale = static_cast<float>(source_scale);
 #pragma unroll
       for (int ch = 0; ch < 4; ++ch) {
@@ -392,16 +381,15 @@ __device__ __forceinline__ void d2_stage_motion(__half* s, const FusedGlueParams
   }
 }
 
-template <bool Packed>
 __device__ __forceinline__ void d2_warp_point(float (&v)[28], const FusedGlueParams& g, const __half* slot,
                                               int x, int y, int sample) {
   float fl[4];
 #pragma unroll
   for (int ch = 0; ch < 4; ++ch) fl[ch] = __half2float(slot[4 * ch + sample]);
-  glue::warp_images<Packed>(g, x, y, fl, v);
+  glue::warp_images<true>(g, x, y, fl, v);
 }
 
-template <bool Packed, class Geo>
+template <class Geo>
 __device__ __forceinline__ void d2_warp_staged(__half* s, const FusedGlueParams& g, int x0, int y0) {
   for (int q = static_cast<int>(threadIdx.x); q < Geo::kIR * Geo::kIC; q += kThreads) {
     const int r = q / Geo::kIC, c = q % Geo::kIC, x = x0 + c, y = y0 + r;
@@ -409,12 +397,12 @@ __device__ __forceinline__ void d2_warp_staged(__half* s, const FusedGlueParams&
     float v[16]{};
     if (x >= 0 && y >= 0 && x < g.out_width && y < g.out_height) {
       float top[28], other[28], bottom[28];
-      d2_warp_point<Packed>(top, g, slot, 2 * x, 2 * y, 0);
-      d2_warp_point<Packed>(other, g, slot, 2 * x + 1, 2 * y, 1);
+      d2_warp_point(top, g, slot, 2 * x, 2 * y, 0);
+      d2_warp_point(other, g, slot, 2 * x + 1, 2 * y, 1);
 #pragma unroll
       for (int ch = 0; ch < 14; ++ch) top[ch] += other[ch];
-      d2_warp_point<Packed>(bottom, g, slot, 2 * x, 2 * y + 1, 2);
-      d2_warp_point<Packed>(other, g, slot, 2 * x + 1, 2 * y + 1, 3);
+      d2_warp_point(bottom, g, slot, 2 * x, 2 * y + 1, 2);
+      d2_warp_point(other, g, slot, 2 * x + 1, 2 * y + 1, 3);
 #pragma unroll
       for (int ch = 0; ch < 14; ++ch) v[ch] = (top[ch] + (bottom[ch] + other[ch])) * 0.25F;
       const float t = glue::instant(g);
@@ -430,7 +418,7 @@ __device__ __forceinline__ void d2_warp_staged(__half* s, const FusedGlueParams&
 }
 
 // The attributes and the mean flows form the second slice of the D2 kernel.
-template <int K, bool Fixed, class Geo>
+template <int K, class Geo>
 __device__ __forceinline__ void d2_attributes(__half* s, const FusedGlueParams& g,
                                               const warp::Staged (&src)[K], int x0, int y0) {
   for (int q = static_cast<int>(threadIdx.x); q < Geo::kIR * Geo::kIC; q += kThreads) {
@@ -439,7 +427,7 @@ __device__ __forceinline__ void d2_attributes(__half* s, const FusedGlueParams& 
     uint4 attributes{};
     uint2 flow{};
     if (x >= 0 && y >= 0 && x < g.out_width && y < g.out_height) {
-      const auto last = d2_axes<Fixed>(g.source[K - 1], x, y, Fixed ? 4 : g.source[K - 1].scale);
+      const auto last = d2_axes(g.source[K - 1], x, y, 4);
       float values[8];
 #pragma unroll
       for (int ch = 0; ch < 8; ++ch) values[ch] = d2_average(d2_sample(src[K - 1], 5 + ch, last));
@@ -454,16 +442,10 @@ __device__ __forceinline__ void d2_attributes(__half* s, const FusedGlueParams& 
 }
 
 // The layer: 32 input channels (28 of X and 4 zero) to CT outputs, in one tile (blockIdx.z = 0).
-template <int K, int D, int CT, Acc A, bool Reuse, bool Packed, bool D2Taps = false, bool FixedD1 = false,
-          bool CrdRelay = false>
+template <int K, int D, int CT, Acc A, bool Reuse, bool FixedD1 = false, bool CrdRelay = false>
 __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedGlueParams g) {
   static_assert(!FixedD1 || D == 1);
   static_assert(!CrdRelay || FixedD1);
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
-  constexpr bool kTaps = D2Taps;
-#else
-  constexpr bool kTaps = false;
-#endif
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
@@ -506,14 +488,11 @@ __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedG
 #pragma unroll
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
   // The two slices, like the two rounds of conv_kernel<16, …>: taps 0 to 8 of each.
-  glue_half<K, D, 0, Reuse, Packed, G, FixedD1>(s, g, src, y0, x0);
+  glue_half<K, D, 0, Reuse, G, FixedD1>(s, g, src, y0, x0);
   __syncthreads();
   accumulate<16, CT, 3, 2, 1, A>(acc, s, p.w, 0, 2, 0, 9, warp, lane);
   __syncthreads();
-  if constexpr (kTaps)
-    d2_attributes<K, false, G>(s, g, src, x0, y0);
-  else
-    glue_half<K, D, 1, Reuse, Packed, G, FixedD1>(s, g, src, y0, x0);
+  glue_half<K, D, 1, Reuse, G, FixedD1>(s, g, src, y0, x0);
   __syncthreads();
   accumulate<16, CT, 3, 2, 1, A>(acc, s, p.w, 1, 2, 0, 9, warp, lane);
   __syncthreads();  // the input tile is no longer read: shared memory receives the output
@@ -529,8 +508,8 @@ struct Narrow {
 };
 
 // The 16 × 4 tile keeps a single M16 fragment per warp. With the warp and flow computations in two steps,
-// their register use is no longer simultaneous. D2 only (pick_d2_taps).
-template <int K, bool Packed, bool Fixed, int D, Acc A>
+// their register use is no longer simultaneous. D2 only, RIFE's fixed splits (pick_d2_direct32).
+template <int K, int D, Acc A>
 __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGlueParams g) {
   using N = Narrow;
   static_assert(D == 2);
@@ -549,9 +528,8 @@ __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGluePa
 #pragma unroll
   for (int i = 0; i < K; ++i) {
     const auto& f = g.source[i];
-    int scale = f.scale;
-    if constexpr (Fixed) scale = glue::last_scales<K + D - 1>(i);
-    src[i] = glue::stage_source(f, i == K - 1, px, py, relay, Fixed ? scale : 0);
+    const int scale = glue::last_scales<K + D - 1>(i);
+    src[i] = glue::stage_source(f, i == K - 1, px, py, relay, scale);
     relay += (i == K - 1 ? glue::kLastStride : glue::kFlowStride) * glue_span(D * N::kIC - 1, scale) *
              glue_span(D * N::kIR - 1, scale);
   }
@@ -584,12 +562,12 @@ __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGluePa
     }
   };
   // The two loops give the same slots to the same threads: each reads back its own flow.
-  d2_stage_motion<K, Fixed, N>(s, g, src, x0, y0);
-  d2_warp_staged<Packed, N>(s, g, x0, y0);
+  d2_stage_motion<K, N>(s, g, src, x0, y0);
+  d2_warp_staged<N>(s, g, x0, y0);
   __syncthreads();
   conv(0);
   __syncthreads();
-  d2_attributes<K, Fixed, N>(s, g, src, x0, y0);
+  d2_attributes<K, N>(s, g, src, x0, y0);
   __syncthreads();
   conv(1);
   __syncthreads();
@@ -618,41 +596,33 @@ __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGluePa
   }
 }
 
-template <int K, int D, int CT, Acc A>
+// The native glue reads the encodings grouped per pixel (encode_hwc4), as the engine stores them; glue_fits
+// refuses the planes.
+template <int K, int D, int CT>
 void glue_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, const FusedGlueParams& g) {
-  if (g.encode_hwc4)
-    glue_conv_kernel<K, D, CT, A, true, true>
-        <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
-  else
-    glue_conv_kernel<K, D, CT, A, true, false>
-        <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
+  glue_conv_kernel<K, D, CT, Acc::kF32, true>
+      <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
 }
 
-template <int K, int D, Acc A>
+template <int K, int D>
 GlueLaunch by_tile(int ct) {
-  if (ct == 16) return glue_one<K, D, 16, A>;
-  if (ct == 32) return glue_one<K, D, 32, A>;
+  if (ct == 16) return glue_one<K, D, 16>;
+  if (ct == 32) return glue_one<K, D, 32>;
   return nullptr;
 }
 
 // RIFE's splits: 4.25 (8, 8, 4, 2, 1) and 4.22 lite (8, 4, 2, 1). The last block after three or four flows,
 // the one before at half after two or three.
-template <int K, bool Fixed, Acc A = Acc::kF16>
-void d2_taps_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, const FusedGlueParams& g) {
-  if (g.encode_hwc4) {
-    int halves = Narrow::kIR * Narrow::kIC * kLds;
-    for (int j = 0; j < K; ++j) {
-      const int scale = g.source[j].scale;
-      halves += (j + 1 == K ? glue::kLastStride : glue::kFlowStride) * glue_span(2 * Narrow::kIC - 1, scale) *
-                glue_span(2 * Narrow::kIR - 1, scale);
-    }
-    grid.x = static_cast<unsigned>((p.ow + Narrow::kWidth - 1) / Narrow::kWidth);
-    glue_staged<K, true, Fixed, 2, A><<<grid, kThreads, static_cast<std::size_t>(halves) * 2, stream>>>(p, g);
-  } else {
-    // In planes, the wide tile keeps the original evaluation of the flow.
-    glue_conv_kernel<K, 2, 32, A, true, false, true>
-        <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
+template <int K>
+void d2_direct_one(dim3 grid, int, cudaStream_t stream, const Params& p, const FusedGlueParams& g) {
+  int halves = Narrow::kIR * Narrow::kIC * kLds;
+  for (int j = 0; j < K; ++j) {
+    const int scale = g.source[j].scale;
+    halves += (j + 1 == K ? glue::kLastStride : glue::kFlowStride) * glue_span(2 * Narrow::kIC - 1, scale) *
+              glue_span(2 * Narrow::kIR - 1, scale);
   }
+  grid.x = static_cast<unsigned>((p.ow + Narrow::kWidth - 1) / Narrow::kWidth);
+  glue_staged<K, 2, Acc::kF32><<<grid, kThreads, static_cast<std::size_t>(halves) * 2, stream>>>(p, g);
 }
 
 template <int K>
@@ -680,45 +650,30 @@ bool match_d1_sources(const FusedGlueParams& g) {
 template <int K>
 void d1_direct_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, const FusedGlueParams& g) {
   if (match_d1_sources<K>(g)) {
-    glue_conv_kernel<K, 1, 16, Acc::kF32, true, true, false, true, true>
+    glue_conv_kernel<K, 1, 16, Acc::kF32, true, true, true>
         <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
   } else {
-    glue_one<K, 1, 16, Acc::kF32>(grid, smem, stream, p, g);
+    glue_one<K, 1, 16>(grid, smem, stream, p, g);
   }
 }
 
-template <Acc A>
 GlueLaunch by_flows(int flows, int reduce, int ct) {
-  if (reduce == 1 && flows == 3) return by_tile<3, 1, A>(ct);
-  if (reduce == 1 && flows == 4) return by_tile<4, 1, A>(ct);
-  if (reduce == 2 && flows == 2) return by_tile<2, 2, A>(ct);
-  if (reduce == 2 && flows == 3) return by_tile<3, 2, A>(ct);
+  if (reduce == 1 && flows == 3) return by_tile<3, 1>(ct);
+  if (reduce == 1 && flows == 4) return by_tile<4, 1>(ct);
+  if (reduce == 2 && flows == 2) return by_tile<2, 2>(ct);
+  if (reduce == 2 && flows == 3) return by_tile<3, 2>(ct);
   return nullptr;
 }
 
 }  // namespace
 
 GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct) {
-  switch (sums) {
-    case ConvSums::kF16:
-      return by_flows<Acc::kF16>(flows, reduce, ct);
-    case ConvSums::kMixed:
-      return by_flows<Acc::kMixed>(flows, reduce, ct);
-    case ConvSums::kF32:
-      return by_flows<Acc::kF32>(flows, reduce, ct);
-  }
-  return nullptr;
-}
-
-GlueLaunch pick_d2_taps(std::span<const int> scales) {
-  if (scales.size() == 2) return match_scales<3>(scales) ? d2_taps_one<2, true> : d2_taps_one<2, false>;
-  if (scales.size() == 3) return match_scales<4>(scales) ? d2_taps_one<3, true> : d2_taps_one<3, false>;
-  return nullptr;
+  return sums == ConvSums::kF32 ? by_flows(flows, reduce, ct) : nullptr;
 }
 
 GlueLaunch pick_d2_direct32(std::span<const int> scales) {
-  if (scales.size() == 2 && match_scales<3>(scales)) return d2_taps_one<2, true, Acc::kF32>;
-  if (scales.size() == 3 && match_scales<4>(scales)) return d2_taps_one<3, true, Acc::kF32>;
+  if (scales.size() == 2 && match_scales<3>(scales)) return d2_direct_one<2>;
+  if (scales.size() == 3 && match_scales<4>(scales)) return d2_direct_one<3>;
   return nullptr;
 }
 

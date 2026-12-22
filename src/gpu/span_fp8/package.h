@@ -9,9 +9,9 @@
 //   sums in f32, Quality level, with bit 1 only; 0 in version 1, the other bits refused); payload: the
 //   1 + 3·blocks E4M3 activation scales (f32, see below), then conv_1, the blocks, conv_cat and
 //   to_pixel. A 48-channel model (b5f48) is stored as 64 channels filled with zeros: Relu(0) = 0 and
-//   (t + x)·tanh(0) = 0, the added channels stay zero from end to end. Weights in FP16 (those of the
-//   model, lossless), stored [output][row][column][input]; biases in f32: the package only carries
-//   values that the original model contains.
+//   (t + x)·tanh(0) = 0, the added channels stay zero from end to end. Weights in FP16 (lossless for an
+//   FP16 model, rounded for an FP32 one), stored [output][row][column][input]; biases in f32: the package
+//   only carries values that the original model contains, up to that rounding.
 //
 // Scales: [0] output of conv_1; for block b (0 to 7): [1+3b] output of the first Relu, [2+3b] of the second,
 // [3+3b] output of the block. They only served FP8; the FP16 package sets them to 1.
