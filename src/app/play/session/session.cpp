@@ -225,6 +225,9 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   const bool retrying = retry_seek_.has_value();
   retry_seek_.reset();
   clock_stalled_since_us_.reset();
+  // The frame on screen keeps its subtitles until the jump's first frame, or until that of the last jump of a
+  // burst. Before the pause and the new epoch, which move their instant.
+  if (!prerolling_) subtitles_.hold(subtitle_time(last_tick_us_));
   // A step keeps its mark until its first frame; any other seek forgets it.
   last_step_.reset();
   stepped_in_queue_ = false;
@@ -261,7 +264,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   // Returned, their slots go back: their writing is no longer measured.
   std::erase_if(unmeasured_, [this](const RingFrame& frame) { return frame.epoch < epoch_; });
   stats_.restart_pacing();
-  subtitles_.clear();
+  subtitles_.drop_after(kNoPts);
   subtitle_requests_ = 0;
   stale_subtitle_answers_ = 0;
   subtitle_waiting_.reset();
@@ -312,7 +315,9 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
     next_line_us_ = frame.next_line_us;
   }
   note_subtitle_change(frame.next_change_us);
-  subtitles_.push(std::move(frame), shown_us);
+  // Until the jump's first frame, the one on screen comes from before it: its instant says nothing of these
+  // answers.
+  subtitles_.push(std::move(frame), prerolling_ ? kNoPts : shown_us);
 }
 
 void Session::on_refusal(const StageRefusal& refusal) {
@@ -498,6 +503,7 @@ void Session::choose(std::int64_t host_now) {
     target_host_us_ = 0;
     fresh_ = true;
     prerolling_ = false;
+    subtitles_.release();
     // The clock starts when it is rendered (shown_at). An untimed first frame starts it at the seek's target
     // (or 0): from INT64_MIN, no timed frame would ever be due.
     start_pts_ = first->pts_us != kNoPts ? first->pts_us : pending_seek_us_.value_or(0);
@@ -593,7 +599,9 @@ std::int64_t Session::subtitle_time(std::int64_t host_now) const {
 
 Session::SubtitleTick Session::subtitles_now(std::int64_t host_now) {
   SubtitleTick tick;
-  if (current_) {
+  if (prerolling_) {
+    tick.frame = subtitles_.held();
+  } else if (current_) {
     tick.frame = subtitles_.for_pts(subtitle_time(host_now));
     tick.gap = tick.frame == nullptr && subtitles_.size() > 0;
     if (tick.frame != nullptr) {

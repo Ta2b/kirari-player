@@ -11,6 +11,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/player/links.h"
 #include "app/play/player/wiring.h"
@@ -324,6 +325,52 @@ TEST_CASE("Subtitles: paused, a late line waits for the frame of the jump", "[ap
   rig.rounds(3);
   CHECK(rig.screen.shown.back().subtitles_drawn);
   CHECK(rig.screen.shown.back().subtitles_pts == 5'000'000);
+}
+
+// An animated line gives every frame an answer of its own, and the ring can deliver the frame after the
+// jump's first one before that one is written.
+TEST_CASE("Subtitles: paused, a jump over an animated line keeps the lines of both its frames",
+          "[app][session]") {
+  FrenchUi french;
+  SubsRig rig;
+  rig.worker->handle(subs::SelectTrack{
+      .id = 1, .source = subs::AssStream{.header = std::string(subs::text_track_header())}});
+  rig.worker->handle(
+      subs::TrackPacket{.track = 1,
+                        .packet = {.start_us = 1'000'000,
+                                   .duration_us = 8'000'000,
+                                   .data = R"(0,0,Default,,0,0,0,,{\move(100,300,540,300)}Move)"}});
+  const bool forward = GENERATE(false, true);
+  const bool ahead =
+      GENERATE(false, true);  // the next frame and its answer come before the first one's write
+  CAPTURE(forward, ahead);
+  const std::int64_t from_us = forward ? 2'000'000 : 6'000'000;
+  rig.session.command(cmd::Pause{});
+  rig.session.handle(ring_frame(0, from_us));
+  rig.rounds(3);
+  REQUIRE(rig.screen.shown.back().subtitles_pts == from_us);
+  REQUIRE(rig.screen.shown.back().subtitles_drawn);
+
+  rig.session.command(cmd::Seek{.target_us = 5'000'000, .exact = true});
+  rig.worker->handle(Flush{1});
+  rig.screen.unwritten = {1};
+  rig.session.handle(ring_frame(1, 5'000'000, 1));
+  if (ahead) rig.session.handle(ring_frame(2, 5'041'000, 1));
+  rig.rounds(2);
+  // The frame from before the jump is still on screen, with its own line.
+  CHECK(rig.screen.shown.back().frame->pts_us == from_us);
+  CHECK(rig.screen.shown.back().subtitles_pts == from_us);
+
+  rig.screen.write(1);
+  rig.rounds(1);
+  if (!ahead) rig.session.handle(ring_frame(2, 5'041'000, 1));
+  for (int i = 0; i < 20; ++i) {
+    rig.screen.now_us += 16'667;
+    rig.rounds(1);
+  }
+  CHECK(rig.screen.shown.back().frame->pts_us == 5'000'000);
+  CHECK(rig.screen.shown.back().subtitles_pts == 5'000'000);
+  CHECK(rig.screen.shown.back().subtitles_drawn);
 }
 
 // Lines are read a second or two ahead of the picture throughout playback: only the frames requested before
