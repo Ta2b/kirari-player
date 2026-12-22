@@ -180,11 +180,22 @@ ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const
     }
     return concluded(std::move(result));
   }
+  bool lost = false;  // a native pass lost the CUDA context
   for (std::size_t n = 0; n < pending.size(); ++n) {
     const std::size_t i = pending[n];
     NetworkJudgement& judged = result.networks[i];
-    if (const auto record = judge_one(judged, (*references)[n], [&] { return runs.native(i); }, runs, now))
-      keep(i, *record);
+    // Every later CUDA call returns the same error (gpu/nvidia/cuda_status.h): the networks left cannot run,
+    // and a crash kept under their keys would refuse them alone at the next opening.
+    if (lost) {
+      judged.reason = "CUDA context lost by an earlier network";
+      continue;
+    }
+    const auto native = [&] {
+      auto shots = runs.native(i);
+      lost = !shots && shots.error().code == RefusalCode::DeviceLost;
+      return shots;
+    };
+    if (const auto record = judge_one(judged, (*references)[n], native, runs, now)) keep(i, *record);
     const bool refuses =
         judged.outcome == NetworkOutcome::Refused || judged.outcome == NetworkOutcome::DidNotRun;
     if (refuses && result.refused.empty()) {

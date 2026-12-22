@@ -357,7 +357,7 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
-    onnx::RifeFusedOutput output) {
+    onnx::RifeFusedOutput output, gpu::Lane lane) {
   auto manifest =
       onnx::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height, geometry.padded_width, output);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
@@ -373,14 +373,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
                   .model = core::to_utf8(rife_onnx.stem()),
                   .width = geometry.padded_width,
                   .height = geometry.padded_height},
-      gpu::Lane::Interpolate);
+      lane);
 }
 
 namespace {
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
-    int work_width, int work_height, DrbaFusedUse* fused) {
+    int work_width, int work_height, gpu::Lane lane, DrbaFusedUse* fused) {
   // All sizes and all levels: the dedicated kernels at 1920×1088, the shared engine elsewhere, their sums
   // fixed (the precision level changes nothing there).
   if (!found)
@@ -399,7 +399,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                                            .width = g.padded_width,
                                            .height = g.padded_height,
                                            .first_build_s = 1.0},
-                               gpu::Lane::Interpolate);
+                               lane);
   if (engine && *engine && fused) fused->used = true;
   return engine;
 }
@@ -408,11 +408,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
-    std::span<const std::filesystem::path> dirs, int work_width, int work_height, DrbaFusedUse* fused,
-    bool* motion) {
+    std::span<const std::filesystem::path> dirs, int work_width, int work_height, gpu::Lane lane,
+    DrbaFusedUse* fused, bool* motion) {
   std::optional<DrbaModel> found = find_distil_drba(dirs);
   if (backend.capabilities().name == "cuda")
-    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, fused);
+    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, lane, fused);
   if (!found) {
     std::string tried;
     for (const std::filesystem::path& dir : dirs)
@@ -444,7 +444,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                                                .model = label.model,
                                                .width = g.padded_width,
                                                .height = g.padded_height},
-                                   gpu::Lane::Interpolate);
+                                   lane);
       if (!engine && !engine_may_retry(engine.error())) return engine;  // no fallback to the whole one
       if (!engine) {
         fused->declined = engine.error().detail;
@@ -476,7 +476,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   }
   auto fixed = static_distil_drba(source, g.padded_width, g.padded_height, paths::derived_models(p.paths));
   if (!fixed) return std::unexpected(std::move(fixed.error()));
-  return prepare_engine(p, init, backend, *fixed, shape, label, gpu::Lane::Interpolate);
+  return prepare_engine(p, init, backend, *fixed, shape, label, lane);
 }
 
 // --- Reading the file and initializing the backend ---

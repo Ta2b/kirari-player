@@ -13,6 +13,7 @@
 #include "core/clock.h"
 #include "core/ring.h"
 #include "gpu/backend.h"
+#include "gpu/lanes.h"
 #include "kernels/spec/warp.h"
 
 namespace kirari::app::play {
@@ -26,6 +27,13 @@ struct GmfssSetup {
   gpu::Engine* fusion = nullptr;
   bool direct_splats = false;
 };
+
+// The backend lane (gpu/lanes.h) of the work named lane: its own, or the upscaling one in a chain that keeps
+// a single lane (UpscaleSetup::one_lane). An engine must load on the lane where it plays: its activations are
+// placed in that lane's area, which stays allocated when the engine moves to another.
+constexpr gpu::Lane played_lane(gpu::Lane lane, bool one_lane) {
+  return one_lane ? gpu::Lane::Upscale : lane;
+}
 
 struct UpscaleSetup {
   gpu::Backend* backend = nullptr;  // outlives the stage

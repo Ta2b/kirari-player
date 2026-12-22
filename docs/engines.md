@@ -56,7 +56,8 @@ measure on the card. A refusal moves the whole chain to Vulkan, with a notice on
 preset, the chain is derived again for Vulkan's tier before it loads there. Without a Vulkan module to take over,
 the refused network's stage goes (SPAN, TemporalFix or interpolation) until "Retry". A network the native side
 could not run is refused without being kept, unless it lost the CUDA context on a kernel fault (kept as a
-crash). A device lost while the CUDA chain loads is kept like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
+crash); the networks after it are then left without a verdict. A device lost while the CUDA chain loads is kept
+like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
 an error that names a kernel fault (illegal address, assert) on a screen that still answers is kept as our crash
 for 30 days; a TDR or an error of the environment (timeout, 999, ECC) is kept as a first loss, and a second one
 with the same chain within 30 minutes keeps it for 3 days; a loss on waking from sleep is not held. A kept crash
