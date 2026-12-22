@@ -52,6 +52,18 @@ std::span<const std::byte> CodecParameters::extradata() const {
   return std::as_bytes(std::span(params_->extradata, static_cast<std::size_t>(params_->extradata_size)));
 }
 
+void follow_resize(TrackInfo& track, const DecodedFrame& seen) {
+  track.width = seen.width;
+  track.height = seen.height;
+  // Without a shape in the frame, the container's own still holds; the one the stream gave before the change
+  // does not.
+  const bool from_stream = track.parameters && track.parameters->av().sample_aspect_ratio.num > 0;
+  if (seen.sar_num > 0 || from_stream) track.sample_aspect = {seen.sar_num, seen.sar_den};
+  track.resized_color = seen.color;
+  track.color_matrix = seen.color.matrix;
+  track.full_range = seen.color.range == ColorRange::Full;
+}
+
 // Like attachment_is_font (sd_ass.c:166-186): name and data required, then the MIME type, then the extension
 // for badly tagged MKVs.
 bool is_font_attachment(std::string_view filename, std::string_view mime_type) {

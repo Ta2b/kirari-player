@@ -107,8 +107,11 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_header(const AssLibrar
   return create(library, TrackKind::Ass, header);
 }
 
-std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& library, TextLook look) {
-  return create(library, TrackKind::Text, text_track_header(look));
+std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& library, TextLook look,
+                                                          TextMarkup markup) {
+  auto track = create(library, TrackKind::Text, text_track_header(look));
+  if (track) track->markup_ = markup;
+  return track;
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& library,
@@ -186,8 +189,9 @@ std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& pac
   // Text: one ReadOrder per distinct packet, and the Matroska line of a Default event.
   if (!seen_text_.emplace(packet.start_us, packet.duration_us, packet.data).second) return {};
   bytes_ += packet.data.size();
-  const std::string line =
-      std::format("{},0,Default,,0,0,0,,{}", seen_text_.size() - 1, srt_text_to_ass(packet.data));
+  const std::string line = std::format(
+      "{},0,Default,,0,0,0,,{}", seen_text_.size() - 1,
+      markup_ == TextMarkup::WebVtt ? webvtt_text_to_ass(packet.data) : srt_text_to_ass(packet.data));
   ass_process_chunk(track_.get(), line.data(), static_cast<int>(line.size()), start_ms, duration_ms);
   return {};
 }

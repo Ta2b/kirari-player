@@ -21,7 +21,7 @@ constexpr std::size_t kMaxPacketBound = 4096;
 // Packets, tracks, ends of stream, commands, Flush, readings, master choice. A single reading waits: the next
 // one, refused, would bring nothing more.
 AudioInbox::Bounds bounds(std::size_t max_packets) {
-  return {max_packets, 2, 2, 32, 4, 1, 2, 1, 1};
+  return {max_packets, 2, 2, 32, 4, 1, 2, 1, 1, 1};
 }
 
 }  // namespace
@@ -63,6 +63,7 @@ AudioThread::AudioThread(std::unique_ptr<AudioOutput> output, AudioThreadOptions
   // SDL thread: only notify. A removal already pending is enough.
   output->on_removed([this] { std::ignore = inbox_.try_push(DeviceRemoved{}); });
   output->on_returned([this] { std::ignore = inbox_.try_push(DeviceReturned{}); });
+  output->on_reformatted([this] { std::ignore = inbox_.try_push(DeviceReformatted{}); });
   player_ = std::make_unique<AudioPlayer>(
       std::move(output), options.player,
       PlayerEvents{.packet_released = [this] { release_packet(); }, .refused = std::move(options.refused)});
@@ -82,6 +83,7 @@ bool AudioThread::push_packet(AudioPacket&& packet) {
 void AudioThread::run(const std::stop_token& stop) {
   const std::shared_ptr<spdlog::logger> log = make_logger();
   while (auto message = inbox_.wait(stop)) {
+    dry_.store(false);  // a packet gives its place back before its sound is counted
     // No exception leaves the loop: the faulty message is lost, the thread continues.
     try {
       std::visit([this](auto&& m) { player_->handle(std::forward<decltype(m)>(m)); }, std::move(*message));
@@ -90,6 +92,7 @@ void AudioThread::run(const std::stop_token& stop) {
     } catch (...) {
       log->error("message lost (unknown exception)");
     }
+    dry_.store(player_->dry());
   }
 }
 

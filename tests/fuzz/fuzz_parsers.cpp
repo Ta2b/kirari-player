@@ -91,7 +91,10 @@ int kirari::fuzz::srt(const std::uint8_t* data, std::size_t size) {
   const std::string utf8 = kirari::subs::to_utf8(text_of(data, size), hint);
   std::vector<std::string> skipped;
   if (const auto cues = kirari::subs::parse_srt(utf8, &skipped)) {
-    for (const auto& cue : *cues) (void)kirari::subs::srt_text_to_ass(cue.text);
+    for (const auto& cue : *cues) {
+      (void)kirari::subs::srt_text_to_ass(cue.text);
+      (void)kirari::subs::webvtt_text_to_ass(cue.text);
+    }
   }
   return 0;
 }

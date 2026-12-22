@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "captured_log.h"
 #include "chain/run/live_settings.h"
 #include "upscale_rig.h"
 
@@ -183,6 +184,63 @@ TEST_CASE("gpu stage: RIFE motion with poses, the middle of a strong pair after 
   REQUIRE(rig.collect(10));
   rig.stage.reset();
   CHECK(rig.backend.count("warp_blend_poses") + rig.backend.count("warp_blend_poses_ring") == 0);
+}
+
+namespace {
+
+// Two pairs of RIFE motion, played to the end: the final log says what they took.
+void play_two_pairs(bool poses, Factor factor, float motion) {
+  Rig rig;
+  rig.live->set_keep_poses(poses);
+  UpscaleSetup s = rig.setup(true, factor);
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  rig.start(std::move(s));
+  rig.backend.motion_max(motion);
+  rig.feed(1, 3);
+  REQUIRE(rig.collect(static_cast<std::size_t>((2 * factor.num / factor.den) + 1)));
+}
+
+}  // namespace
+
+TEST_CASE("gpu stage: RIFE motion, each readback of the motion is timed in the log", "[app][stage]") {
+  const auto [poses, factor, readbacks] = GENERATE(table<bool, Factor, std::string>({
+      // Each pair waits for its own measurement.
+      {true, {.num = 3, .den = 1}, "(2)"},
+      // Read back at the next pair: the last measurement never is.
+      {true, {.num = 2, .den = 1}, "(1)"},
+      // Each pair is decided on its middle.
+      {false, {.num = 3, .den = 1}, "(2)"},
+  }));
+  const test::CapturedLog log;
+  play_two_pairs(poses, factor, 2.0F);
+  INFO((poses ? "poses kept, x" : "without poses, x") << factor.num);
+  CHECK(log.line("host profile · wait from motion").ends_with(readbacks));
+}
+
+TEST_CASE("gpu stage: RIFE motion, the log counts each pair by its passes", "[app][stage]") {
+  struct Case {
+    bool poses;
+    Factor factor;
+    float motion;  // of both pairs, in pixels
+    std::string counts;
+  };
+  const auto played = GENERATE(values<Case>({
+      {true, {.num = 3, .den = 1}, 2.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      {true, {.num = 3, .den = 1}, 40.0F, "6 passes; 0 pairs with one pass, 2 with several (of which 0"},
+      {true, {.num = 2, .den = 1}, 40.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      {false, {.num = 3, .den = 1}, 2.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      // The second pair starts strong: no middle pass.
+      {false, {.num = 3, .den = 1}, 40.0F, "5 passes; 0 pairs with one pass, 2 with several (of which 1"},
+      {false, {.num = 2, .den = 1}, 40.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+      // A single instant, off the middle: its pass alone.
+      {false, {.num = 3, .den = 2}, 2.0F, "2 passes; 2 pairs with one pass, 0 with several (of which 0"},
+  }));
+  const test::CapturedLog log;
+  play_two_pairs(played.poses, played.factor, played.motion);
+  INFO((played.poses ? "poses kept, x" : "without poses, x")
+       << played.factor.num << "/" << played.factor.den);
+  CHECK(log.line("RIFE motion:").starts_with("RIFE motion: " + played.counts));
 }
 
 // Passes on arrival (upscale_early.cpp): a strong pair queues all its RIFE passes before having a slot for

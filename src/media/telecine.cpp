@@ -180,4 +180,17 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   return result;
 }
 
+// Real 30i does not have to lose one frame in five; without a conclusion, the assumed telecine (the anime
+// case) stays. The two fields of each frame from the same instant (2:2 from a PAL DVD, progressive MBAFF):
+// fieldmatch stitches them back before bwdif. Real interlaced keeps bwdif alone.
+void settle_fields(Demuxer& demuxer, int video_track) {
+  const TrackInfo* track = demuxer.track(video_track);
+  if (track == nullptr || !track->interlaced) return;
+  const InterlaceMeasure measured = measure_interlace(demuxer, *track);
+  if (track->inverse_telecine && measured.telecine)
+    demuxer.set_inverse_telecine(video_track, *measured.telecine);
+  if (!demuxer.track(video_track)->inverse_telecine && measured.aligned.value_or(false))
+    demuxer.set_field_match(video_track, true);
+}
+
 }  // namespace kirari::media

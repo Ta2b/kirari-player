@@ -1,4 +1,4 @@
-// The tools of the GPU grade tests (grade_gpu_test.cpp, grade_gpu_local_test.cpp): a windowless Vulkan,
+// The tools of the GPU grade tests (*_gpu_test.cpp, grade_gpu_anime_test.cpp): a windowless Vulkan,
 // synthetic images in PQ BT.2020 or SDR, and their pass through the grade hooks.
 #pragma once
 

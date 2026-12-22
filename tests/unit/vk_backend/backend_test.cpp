@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -15,12 +16,14 @@
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../lower/onnx_builder.h"
 #include "backend_rig.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "lower/interpreter.h"
 #include "net_rig.h"
 
@@ -561,6 +564,36 @@ TEST_CASE("Backend: an artifact that cannot be written still loads", "[vk_backen
   CHECK_FALSE(std::filesystem::exists(artifact->path));
   CHECK(journal.text().contains("engine not kept on disk"));
   CHECK(backend->load(*artifact).has_value());
+}
+
+// A GPU memory filled for a moment, by a game for instance, during the first opening of a network: the checks
+// cannot be played, and what they decide for lack of memory only serves this playback.
+TEST_CASE("Backend: a gate short of memory does not keep the reference kernels", "[vk_backend][backend]") {
+  const bool layers = GENERATE(false, true);  // the memory is missing during the layer checks, or the gate
+  INFO((layers ? "layer checks" : "end-to-end gate"));
+  TempDir dir("gate-memory");
+  const std::filesystem::path cache = dir.path() / "cache";
+  Journal journal;
+  auto backend = make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = true});
+  if (!backend->profile().target.f16_storage) SKIP("no float16 storage");
+  const ModelSpec model = write_model(dir.path(), "span_memory", span_model(true), TensorType::F16);
+  constexpr std::uint32_t kAll = 1'000'000;
+  Progress progress{.report = [&](float, const std::string& stage) {
+    if (stage == "lowered") backend->context().fail_next_submits(layers ? 0 : kAll);
+  }};
+  if (layers) backend->context().fail_next_submits(kAll);
+  const Artifact first = require_value(backend->build(model, shapes(64, 64), progress));
+  backend->context().fail_next_submits(0);
+  INFO(journal.text());
+  CHECK(backend->load(first).has_value());
+
+  auto next = make_backend(cache, {.autotune = true});
+  const Artifact again = build(*next, model, shapes(64, 64));
+  CHECK_FALSE(again.reused);
+  const vk::net::ArtifactData data =
+      require_value(vk::net::deserialize(require_value(vk::net::read_file(again.path))));
+  CHECK(data.choices != require_value(vk::net::reference_choices(data.graph, next->profile().target)));
+  CHECK(build(*next, model, shapes(64, 64)).reused);
 }
 
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",

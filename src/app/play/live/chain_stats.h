@@ -24,6 +24,10 @@ namespace kirari::app::play {
 // The state of Fast mode: its planned frame rate, apart from the displayed frame rate, then the GPU limit,
 // the service gap, the pressure and the lost frames.
 std::string free_status_text(const core::FreeInfo& info);
+// Whether `now` tells the log something that `written`, the last reading it got, does not: a service gap
+// moved by a quarter (another scene, the card, the pressure), or losses that grew by half. The planned rate
+// and the GPU limit are no news: held drawings move them at every shot.
+bool free_status_news(const core::FreeInfo& written, const core::FreeInfo& now);
 
 // The chain's measurements for the OSD. interpolates false: no counter line; engine, the interpolation engine
 // (ChainEngines::motion_name), at the head of this line. source_fps: the source's frames per second (0:
@@ -56,8 +60,8 @@ class ChainStats final : public StatsSource {
   void stop();
   std::int64_t source_period_us() const override;
   std::uint64_t skipped() const override { return live_.skipped(); }
-  std::optional<PairVerdict> pair_verdict(std::uint32_t epoch, std::int64_t pts_us) const override {
-    return live_.pair_marks().at(epoch, pts_us);
+  std::optional<PairVerdict> pair_verdict(const RingFrame& frame) const override {
+    return live_.pair_marks().of(frame);
   }
 
  private:

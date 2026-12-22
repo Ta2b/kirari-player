@@ -37,6 +37,12 @@ void OutputShaper::process(std::span<float> samples, const Pass& pass) {
   const auto channels = static_cast<std::size_t>(pass.channels);
   const std::size_t frames = samples.size() / channels;
   const auto ramp = static_cast<std::size_t>(std::max(1, pass.sample_rate * kRampMs / 1000));
+  // Nothing has been heard yet: a ramp from 1 would let a muted sound through for its duration.
+  if (!started_) {
+    started_ = true;
+    applied_ = target_ = pass.gain;
+    ramp_done_ = ramp;
+  }
   // A new target starts from the reached gain, not from the old target; a requested fade starts over.
   if (pass.gain != target_) {
     ramp_from_ = applied_;

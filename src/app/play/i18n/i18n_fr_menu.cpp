@@ -203,11 +203,12 @@ constexpr std::array kMenuTexts{
     Entry{
         "How bright whites and skin are, in % of the display peak. 40 % keeps colours dense and leaves the "
         "top for lights. Higher is brighter but paler, and the brightest highlights clip at the peak. Lower "
-        "makes the picture calmer, and spares OLED panels that dim large bright areas. Recommended: 40 %.",
+        "makes the picture calmer, and spares OLED panels that dim large bright areas, but never goes below "
+        "SDR white. Recommended: 40 %.",
         "La luminosité des blancs et de la peau, en % du pic de l'écran. 40 % garde des couleurs denses et "
         "laisse le haut aux lumières. Plus haut, l'image est plus claire mais plus pâle, et les éclats les "
         "plus vifs s'écrêtent au pic. Plus bas, l'image est plus calme et ménage les OLED qui baissent les "
-        "grandes zones claires. Recommandé : 40 %."},
+        "grandes zones claires, sans jamais passer sous le blanc SDR. Recommandé : 40 %."},
     Entry{"Calm", "Calme"},
     Entry{
         "Dims the whole picture during flashing that could trigger seizures (more than three flashes a "
@@ -229,6 +230,9 @@ constexpr std::array kMenuTexts{
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
     Entry{"Backend", "Moteur de calcul"},
+    Entry{"This graphics card can play with CUDA, faster than Vulkan: Video > General > Backend.",
+          "Cette carte graphique peut jouer avec CUDA, plus rapide que Vulkan : Vidéo > Général > Moteur de "
+          "calcul."},
     Entry{"What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, the "
           "fastest there, with nothing to build. Vulkan works on every graphics card. Recommended: CUDA on "
           "NVIDIA RTX, Vulkan elsewhere.",

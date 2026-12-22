@@ -4,6 +4,8 @@
 
 #include <format>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 
 #include <SDL3/SDL_video.h>
@@ -21,8 +23,21 @@
 
 namespace kirari::app::play {
 
+std::expected<void, Refusal> check_video_path(const std::filesystem::path& file) {
+  std::error_code error;
+  const std::filesystem::file_status status = std::filesystem::status(file, error);
+  std::string_view key;
+  if (status.type() == std::filesystem::file_type::not_found) key = kFileMissingKey;
+  if (status.type() == std::filesystem::file_type::directory) key = kFolderKey;
+  if (key.empty()) return {};  // anything else is for the demuxer to say
+  return std::unexpected(Refusal{.code = RefusalCode::MediaUnreadable,
+                                 .detail = std::format("{}: {}", core::to_utf8(file), key),
+                                 .key = std::string(key)});
+}
+
 // The video track the source will choose, read ahead: its size fixes the engine and the ring.
 std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path& file) {
+  if (auto readable = check_video_path(file); !readable) return std::unexpected(std::move(readable.error()));
   auto demuxer = media::Demuxer::open(file, {.attachments = false});
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
   const media::TrackChoice choice = media::choose_tracks(demuxer->tracks(), {});

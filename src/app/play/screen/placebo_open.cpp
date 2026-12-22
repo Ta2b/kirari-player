@@ -61,9 +61,13 @@ VkPresentModeKHR vk_present_mode(SwapMode mode, spdlog::logger& channel) {
 }
 
 // The window in screen points under Windows and X11 too (window_size.h), centred on its screen.
-void fit_display_scale(spdlog::logger& log, SDL_Window* window, int width, int height) {
+void fit_display_scale(spdlog::logger& log, SDL_Window* window, const ScreenOptions& options) {
+  const int width = options.width;
+  const int height = options.height;
   const float density = SDL_GetWindowPixelDensity(window);
-  const float scale = SDL_GetWindowDisplayScale(window);
+  float scale = SDL_GetWindowDisplayScale(window);
+  if (options.interface_size)
+    scale = default_window_scale(scale, interface_scale(window, *options.interface_size));
   if (!(density > 0.0F) || !(scale > 0.0F)) return;
   const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
   SDL_Rect usable{};
@@ -73,7 +77,7 @@ void fit_display_scale(spdlog::logger& log, SDL_Window* window, int width, int h
   if (!SDL_SetWindowSize(window, size.width, size.height)) return;
   SDL_SetWindowPosition(window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)),
                         static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)));
-  log.info("window {} × {}: desktop scale {:.0f} %", size.width, size.height, scale / density * 100.0F);
+  log.info("window {} × {}: scale {:.0f} %", size.width, size.height, scale / density * 100.0F);
 }
 
 // The same message repeated endlessly (an acquisition that fails at each round) is written once, then its
@@ -690,7 +694,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   impl->offscreen_size = {options.offscreen_width, options.offscreen_height};
   if (const double hz = display_refresh_hz(impl->window); hz > 1.0)
     impl->period_us = static_cast<std::int64_t>(1e6 / hz);
-  if (!options.fullscreen) fit_display_scale(*impl->channel, impl->window, options.width, options.height);
+  if (!options.fullscreen) fit_display_scale(*impl->channel, impl->window, options);
 
   pl_log_params log_params{};
   log_params.log_cb = placebo_log;

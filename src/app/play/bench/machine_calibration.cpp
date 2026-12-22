@@ -81,6 +81,21 @@ std::optional<int> climb(const std::vector<CandidateTrial>& tried, ChainCandidat
 }
 
 constexpr ChainCandidate kRifeOnly{.span = false, .rife = true, .height = 0};
+constexpr ChainCandidate kFinerRifeOnly{.span = false, .rife = true, .height = 0, .finer = true};
+
+bool holds_in(const std::vector<CandidateTrial>& tried, const ChainCandidate& chain) {
+  const CandidateTrial* trial = find(tried, chain);
+  return trial != nullptr && trial->holds;
+}
+
+// A family that holds at the highest step (top) tries the Quality models there, once.
+std::optional<ChainCandidate> finer_step(const std::vector<CandidateTrial>& tried, ChainCandidate family,
+                                         int top) {
+  if (top != calibration_heights().front()) return std::nullopt;
+  family.height = top;
+  family.finer = true;
+  return find(tried, family) == nullptr ? std::optional(family) : std::nullopt;
+}
 
 // The measured heights hold at the sequence's frame rate (auto_config.cpp, height_for_rate).
 static_assert(media::BenchClipSpec{}.fps == kCalibrationFps);
@@ -169,6 +184,10 @@ CalibrationModels finer_models(bool matrices) {
   return calibration_models(Tier::Quality, matrices);
 }
 
+bool moves_up(const CalibrationModels& models, const CalibrationModels& finer, const CalibrationWish& wish) {
+  return (wish.span && models.span != finer.span) || (wish.rife && models.rife != finer.rife);
+}
+
 int calibration_start_height(Tier tier, int display_height) {
   // The height that the estimated Auto of this level plays on this screen (auto_config.cpp), on the
   // calibration's steps; Economy, which plays no SPAN, from the lowest step.
@@ -182,17 +201,13 @@ int calibration_start_height(Tier tier, int display_height) {
 
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height,
                                              bool try_finer) {
-  const std::vector<int> heavy_first = calibration_heights();
   // 1. The chain the user wants, SPAN + RIFE, from the estimated level's step.
   int both_top = 0;
   if (const auto height = climb(tried, ChainCandidate{.span = true, .rife = true}, start_height, both_top))
     return ChainCandidate{.span = true, .rife = true, .height = *height};
-  if (both_top > 0) {
-    // 2. It holds at the highest step: the Quality models are tried there once.
-    const ChainCandidate finer{.span = true, .rife = true, .height = heavy_first.front(), .finer = true};
-    if (try_finer && both_top == heavy_first.front() && find(tried, finer) == nullptr) return finer;
-    return std::nullopt;
-  }
+  // 2. It holds at the highest step: the Quality models are tried there.
+  if (both_top > 0)
+    return try_finer ? finer_step(tried, ChainCandidate{.span = true, .rife = true}, both_top) : std::nullopt;
   // 3. SPAN + RIFE holds nowhere: RIFE alone (SPAN off), the smoothness fallback; SPAN alone only if RIFE
   //    alone does not hold either (best_candidate prefers RIFE alone).
   const CandidateTrial* rife = find(tried, kRifeOnly);
@@ -209,8 +224,7 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried) {
   // otherwise RIFE alone if it holds; SPAN alone last. A whole rank (step, then RIFE) rather than a
   // std::optional compared field by field: MSVC 14.51 at /O2 loses the tie-break by RIFE at equal step
   // (calibration test, under Windows).
-  const CandidateTrial* rife = find(tried, kRifeOnly);
-  const bool rife_holds = rife != nullptr && rife->holds;
+  const bool rife_holds = holds_in(tried, kRifeOnly);
   const CandidateTrial* best = nullptr;
   int best_rank = -1;
   for (const CandidateTrial& trial : tried) {
@@ -225,21 +239,25 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried) {
     }
   }
   if (best != nullptr) return best->chain;
-  if (rife_holds) return kRifeOnly;
+  if (rife_holds) return holds_in(tried, kFinerRifeOnly) ? kFinerRifeOnly : kRifeOnly;
   return ChainCandidate{.span = false, .rife = false, .height = 0};
 }
 
 std::optional<ChainCandidate> next_wished(const std::vector<CandidateTrial>& tried, int start_height,
                                           bool try_finer, const CalibrationWish& wish) {
   if (!wish.span) {
-    if (!wish.rife || find(tried, kRifeOnly) != nullptr) return std::nullopt;
-    return kRifeOnly;
+    if (!wish.rife) return std::nullopt;
+    if (find(tried, kRifeOnly) == nullptr) return kRifeOnly;
+    if (try_finer && holds_in(tried, kRifeOnly) && find(tried, kFinerRifeOnly) == nullptr)
+      return kFinerRifeOnly;
+    return std::nullopt;
   }
   if (!wish.rife) {
+    constexpr ChainCandidate kSpanOnly{.span = true, .rife = false};
     int top = 0;
-    const auto height = climb(tried, ChainCandidate{.span = true, .rife = false}, start_height, top);
-    if (!height) return std::nullopt;
-    return ChainCandidate{.span = true, .rife = false, .height = *height};
+    if (const auto height = climb(tried, kSpanOnly, start_height, top))
+      return ChainCandidate{.span = true, .rife = false, .height = *height};
+    return try_finer ? finer_step(tried, kSpanOnly, top) : std::nullopt;
   }
   return next_candidate(tried, start_height, try_finer);
 }
@@ -361,6 +379,11 @@ PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
   return base;
 }
 
+PlaySettings trial_settings(const ChainCandidate& chain, PlaySettings base, const CalibrationModels& models) {
+  base.auto_cap = 0;
+  return candidate_settings(chain, std::move(base), models);
+}
+
 std::string describe(const ChainCandidate& chain) {
   std::string out = chain.span ? std::format("{}p · SPAN", chain.height) : std::string(i18n::tr("SPAN off"));
   out += chain.rife ? i18n::tr(" · RIFE (auto Instant)") : i18n::tr(" · no interpolation");
@@ -386,6 +409,7 @@ std::string format_calibration(const MachineCalibration& c) {
   if (c.steady) root.insert("temporal_fix", *c.steady);
   if (c.steady.value_or(false)) root.insert("temporal_fix_full", c.steady_full);
   root.insert("kernel_check", c.kernel_check);
+  root.insert("speed_before_precision", c.fast_precision);  // the name play.toml gives it
   const auto chain_table = [](const ChainCandidate& chain) {
     toml::table t;
     t.insert("span", chain.span);
@@ -447,7 +471,8 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   out.display_hz = std::max(0.0, root["display_hz"].value_or(0.0));  // absent from older files
   out.steady = root["temporal_fix"].value<bool>();                   // likewise
   out.steady_full = root["temporal_fix_full"].value_or(false);
-  out.kernel_check = root["kernel_check"].value_or(true);  // absent from older files: the default
+  out.kernel_check = root["kernel_check"].value_or(true);              // absent from older files: the default
+  out.fast_precision = root["speed_before_precision"].value_or(true);  // likewise
   if (const toml::table* chosen = root["chosen"].as_table()) out.chosen = chain_of(*chosen);
   if (const toml::array* trials = root["trials"].as_array()) {
     for (const toml::node& node : *trials) {
@@ -556,6 +581,8 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   }
   if (host.kernel_check && kernel_check_differs(calibration, *host.kernel_check, host.on_cuda))
     return CalibrationUse::OtherChecks;
+  if (host.fast_precision && precision_differs(calibration, *host.fast_precision, host.on_cuda))
+    return CalibrationUse::OtherPrecision;
   return CalibrationUse::Followed;
 }
 
@@ -587,6 +614,10 @@ bool stability_differs(const MachineCalibration& calibration, bool steady, bool 
 
 bool kernel_check_differs(const MachineCalibration& calibration, bool kernel_check, bool on_cuda) {
   return !on_cuda && calibration.kernel_check != kernel_check;
+}
+
+bool precision_differs(const MachineCalibration& calibration, bool fast_precision, bool on_cuda) {
+  return !on_cuda && calibration.fast_precision != fast_precision;
 }
 
 CalibrationWish tried_stages(const MachineCalibration& calibration) {
@@ -911,7 +942,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     }
     const std::filesystem::path settings = plan.work_dir / std::format("chain-{}.toml", index);
     const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
-    if (auto written = save_settings(settings, candidate_settings(chain, base, models)); !written)
+    if (auto written = save_settings(settings, trial_settings(chain, base, models)); !written)
       return std::unexpected(std::move(written.error()));
     return play_variant(plan, Variant{.name = describe(chain), .settings = settings}, index, stop,
                         first ? plan.first_allowance : plan.build_allowance);
@@ -919,7 +950,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   const bool steady = base.temporal_fix != TemporalFix::Off;
   auto trials = run_calibration_trials(play, stop, watch,
                                        {.height = calibration_start_height(tier, display_height),
-                                        .try_finer = out.models != finer_models(plan.matrices),
+                                        .try_finer = moves_up(out.models, finer_models(plan.matrices), wish),
                                         .wish = wish,
                                         .steady = steady,
                                         .models = out.models,
@@ -933,6 +964,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.steady = steady;
   out.steady_full = steady && base.temporal_fix_full;
   out.kernel_check = base.kernel_check;
+  out.fast_precision = base.fast_precision;
   out.chosen = best_wished(out.tried, wish);
   // The engine of the chosen chain's trial: the one playback will use for it (calibration_use).
   if (const auto chosen = std::ranges::find_if(

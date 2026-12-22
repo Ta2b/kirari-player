@@ -157,9 +157,16 @@ TEST_CASE("gpu stage: DistilDRBA does not ingest a next frame of another size", 
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     reported = rig.reported();
   }
+  // What the chain reopens on: the size and the instant of the refused frame, without its pixels.
+  REQUIRE(rig.stage->resized());
+  const std::pair resized_size{rig.stage->resized()->width, rig.stage->resized()->height};
+  const std::int64_t resized_pts = rig.stage->resized()->pts_us;
+  CHECK(rig.stage->resized()->data == nullptr);
   rig.stage.reset();
   REQUIRE(reported.size() == 1);
   CHECK(reported.front().code == RefusalCode::SourceResized);
+  CHECK(resized_size == std::pair{kWidth / 2, kHeight / 2});
+  CHECK(resized_pts == 3 * kPeriodUs);
   CHECK(rig.backend.count("ingest 3") == 0);
   const std::vector<std::string> shape = shape_of(rig.sink.frames());
   REQUIRE_FALSE(shape.empty());
@@ -182,6 +189,8 @@ TEST_CASE("gpu stage: during playback, DistilDRBA writes b once when (b, after) 
   const std::vector<RingFrame> frames = rig.sink.frames();
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4"});
   CHECK(frames[5].pts_us == 140'000);
+  CHECK(frames[3].t_num != 0);
+  CHECK(frames[5].t_num == 0);  // source 4 itself, not an instant toward it
   CHECK(rig.backend.count("engine drba") == 2);
 }
 

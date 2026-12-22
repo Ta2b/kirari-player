@@ -22,11 +22,8 @@
 #endif
 
 namespace kirari::subs {
-namespace {
 
-// --- UTF-8 ---
-
-void append(std::string& out, char32_t code) {
+void append_utf8(std::string& out, char32_t code) {
   if (code < 0x80) {
     out.push_back(static_cast<char>(code));
   } else if (code < 0x800) {
@@ -43,6 +40,10 @@ void append(std::string& out, char32_t code) {
     out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
   }
 }
+
+namespace {
+
+// --- UTF-8 ---
 
 // A UTF-8 file that carries a few faulty bytes (cut, two sources pasted together) stays UTF-8: each invalid
 // sequence becomes U+FFFD. Beyond 1% faulty high bytes, or without any valid multibyte sequence, the file is
@@ -86,7 +87,7 @@ std::string from_cp1252(std::string_view bytes) {
   out.reserve(bytes.size() + bytes.size() / 8);
   for (const char c : bytes) {
     const auto byte = static_cast<unsigned char>(c);
-    append(out, byte >= 0x80 && byte <= 0x9F ? kCp1252High[byte - 0x80] : static_cast<char32_t>(byte));
+    append_utf8(out, byte >= 0x80 && byte <= 0x9F ? kCp1252High[byte - 0x80] : static_cast<char32_t>(byte));
   }
   return out;
 }
@@ -111,7 +112,7 @@ std::string from_utf16(std::string_view bytes, bool big_endian) {
         code = 0xFFFD;
       }
     }
-    append(out, code);
+    append_utf8(out, code);
   }
   return out;
 }
@@ -217,7 +218,7 @@ std::string decode_single_byte(std::string_view bytes, unsigned code_page) {
   }
   std::string out;
   out.reserve(bytes.size() * 2);
-  for (const char byte : bytes) append(out, table[static_cast<unsigned char>(byte)]);
+  for (const char byte : bytes) append_utf8(out, table[static_cast<unsigned char>(byte)]);
   return out;
 }
 #endif

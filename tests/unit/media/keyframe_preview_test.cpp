@@ -2,15 +2,20 @@
 // time) at several instants.
 #include "media/keyframe_preview.h"
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "media/bench_clip.h"
+#include "media/shot_probe.h"
+#include "media/shot_timeline.h"
 
 using namespace kirari::media;
 using kirari::ColorInfo;
@@ -130,4 +135,34 @@ TEST_CASE("an anamorphic DVD gives a thumbnail at its displayed aspect ratio (F2
   // An unknown or absurd pixel shape counts as square.
   CHECK(preview_of(halves(), 160, 0.0)->height == 90);
   CHECK(preview_of(halves(), 160, 100.0)->height == 90);
+}
+
+TEST_CASE("the thumbnails and the shot analysis read the video track that is played",
+          "[media][preview][shots]") {
+  kirari::media::test::ClipSpec spec{.name = "second-video.mkv", .frames = 48};
+  spec.extra_videos.emplace_back(32, 32);  // first in the file, but without the default flag
+  spec.extra_videos_first = true;
+  spec.shot_frames = 24;
+  spec.shot_lumas = {40, 200};
+  const std::filesystem::path clip = kirari::media::test::require_clip(spec);
+
+  SECTION("thumbnails") {
+    auto previews = KeyframePreview::open(clip, 160);
+    INFO((previews ? std::string() : previews.error().detail));
+    REQUIRE(previews);
+    const auto preview = previews->at(0);
+    INFO((preview ? std::string() : preview.error().detail));
+    REQUIRE(preview);
+    CHECK(preview->height == 48);  // the played track, not the 32x32 one
+  }
+  SECTION("shot analysis") {
+    const auto shots = std::make_shared<ShotTimeline>();
+    const auto probe = ShotProbe::start(clip, shots, 0, {.pace = 0.0});
+    REQUIRE(kirari::test::eventually([&] { return probe->finished(); }, std::chrono::seconds(60)));
+    CHECK_FALSE(probe->failure());
+    const auto first = shots->at(0);
+    const auto second = shots->at(1'500'000);
+    REQUIRE((first && second));
+    CHECK(first->serial != second->serial);
+  }
 }

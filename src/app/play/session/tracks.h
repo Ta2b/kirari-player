@@ -50,11 +50,13 @@ std::optional<int> next_subtitle(const TrackMenu& menu);
 // The next audio track, looping (a key); nothing without an audio track.
 std::optional<int> next_audio(const TrackMenu& menu);
 
-// A track chosen by hand, kept by its language and its title: the next episode does not have the same stream
-// numbers.
+// A track chosen by hand, kept by what the next episode has in common with this one: the language, the title
+// and the forced flag. The stream number changes from one release to the next: it only settles a tie.
 struct TrackLike {
   std::string language;  // container tag; empty: the track says nothing about it
   std::string title;
+  bool forced = false;
+  int index = -1;
 };
 
 // The tracks chosen by hand during the session: they hold for the following videos as long as a track of the
@@ -67,9 +69,9 @@ struct ManualTracks {
 
 // The kept choice of a track; nothing if it does not say its language (nothing to recognise elsewhere).
 std::optional<TrackLike> track_like(const media::TrackInfo& track);
-// In tracks, the track of this type that resembles wanted: same language and same title, otherwise fallback
-// if it is of the same language, otherwise the first one of the same language; nothing if none has this
-// language.
+// In tracks, the track of this type that resembles wanted, among those of its language that can be read: the
+// same title, then the same forced flag. Tracks that nothing tells apart: the one at the same place, then
+// fallback, then the first. Nothing if none has this language.
 std::optional<int> matching_track(std::span<const media::TrackInfo> tracks, media::TrackKind kind,
                                   const TrackLike& wanted, std::optional<int> fallback);
 

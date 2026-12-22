@@ -1,18 +1,22 @@
-// FFmpeg's messages in the log (ffmpeg_log.h): the callback set on av_log, and the folding of repeated or too
-// many lines.
+// FFmpeg's messages in the log (ffmpeg_log.h): the callback set on av_log.
 #include "media/ffmpeg_log.h"
 
 #include <array>
+#include <chrono>
 #include <cstdarg>
-#include <format>
+#include <cstddef>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 extern "C" {
+#include <libavcodec/avcodec.h>
 #include <libavutil/log.h>
 }
 
+#include "core/error_folder.h"
 #include "media/log.h"
 
 namespace kirari::media {
@@ -20,7 +24,7 @@ namespace {
 
 struct Folded {
   std::mutex mutex;
-  ErrorFolder folder;
+  ErrorFolder folder{"ffmpeg: "};
 };
 
 Folded& folded() {
@@ -28,19 +32,36 @@ Folded& folded() {
   return state;
 }
 
-// The line without its numbers: "Invalid NAL unit size (123 > 45)" and "(124 > 50)" are the same.
-std::string without_numbers(const std::string& line) {
-  std::string key;
-  key.reserve(line.size());
-  for (const char c : line) {
-    if (c >= '0' && c <= '9') {
-      if (key.empty() || key.back() != '#') key.push_back('#');
-    } else {
-      key.push_back(c);
-    }
-  }
-  return key;
+// "Codec (pgssub) not on whitelist '…'", written twice per track at each opening of a file.
+bool image_subtitle_refused(std::string_view line) {
+  static constexpr std::string_view kBefore = "Codec (";
+  const std::size_t before = line.find(kBefore);
+  const std::size_t after = line.find(") not on whitelist");
+  if (before == std::string_view::npos || after == std::string_view::npos || after < before) return false;
+  const std::string name(line.substr(before + kBefore.size(), after - before - kBefore.size()));
+  const AVCodec* codec = avcodec_find_decoder_by_name(name.c_str());
+  const AVCodecDescriptor* description = codec != nullptr ? avcodec_descriptor_get(codec->id) : nullptr;
+  return description != nullptr && (description->props & AV_CODEC_PROP_BITMAP_SUB) != 0;
 }
+
+}  // namespace
+
+std::optional<std::string> journal_line(std::string_view line) {
+  while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.remove_suffix(1);
+  if (line.empty() || image_subtitle_refused(line)) return std::nullopt;
+  // "[hevc @ 0x7f8c6c011c80] …", the parent's context before it when there is one; no 0x on Windows.
+  constexpr std::string_view kAt = " @ ";
+  constexpr std::size_t kShortest = 8;  // digits: a shorter number between "@" and "]" is part of the message
+  std::string kept(line);
+  for (std::size_t at = kept.find(kAt); at != std::string::npos; at = kept.find(kAt, at + 1)) {
+    const std::size_t digits = at + kAt.size();
+    const std::size_t end = kept.find_first_not_of("0123456789abcdefABCDEFx", digits);
+    if (end != std::string::npos && kept[end] == ']' && end - digits >= kShortest) kept.erase(at, end - at);
+  }
+  return kept;
+}
+
+namespace {
 
 void on_ffmpeg_log(void* context, int level, const char* format, std::va_list args) {
   if (level > AV_LOG_ERROR) return;
@@ -49,48 +70,27 @@ void on_ffmpeg_log(void* context, int level, const char* format, std::va_list ar
   // decoding thread, otherwise two threads fight over it and each call starts again from 1.
   thread_local int prefix = 1;
   av_log_format_line2(context, level, format, args, buffer.data(), static_cast<int>(buffer.size()), &prefix);
-  std::string line = buffer.data();
-  while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
-  if (line.empty()) return;
+  const std::optional<std::string> line = journal_line(buffer.data());
+  if (!line) return;
   static const auto log = make_logger();
   Folded& state = folded();
   std::vector<std::string> out;
   {
     const std::scoped_lock lock(state.mutex);
-    out = state.folder.push(line, std::chrono::steady_clock::now());
+    out = state.folder.push(*line, std::chrono::steady_clock::now());
   }
   for (const std::string& text : out) log->error("{}", text);
 }
 
 }  // namespace
 
-std::vector<std::string> ErrorFolder::push(const std::string& line,
-                                           std::chrono::steady_clock::time_point now) {
-  std::vector<std::string> out;
-  const std::string key = without_numbers(line);
-  if (key == last_) {
-    ++(last_shown_ ? repeats_ : omitted_);
-    return out;
+void write_ffmpeg_counts() {
+  std::vector<std::string> counts;
+  {
+    const std::scoped_lock lock(folded().mutex);
+    counts = folded().folder.take_counts();
   }
-  if (now - window_start_ >= std::chrono::seconds(1)) {
-    window_start_ = now;
-    window_lines_ = 0;
-  }
-  if (repeats_ > 0) out.push_back(std::format("ffmpeg: the previous line, {} more times", repeats_));
-  repeats_ = 0;
-  last_ = key;
-  last_shown_ = window_lines_ < kMaxLinesPerSecond;
-  if (!last_shown_) {
-    ++omitted_;
-    return out;
-  }
-  ++window_lines_;
-  if (omitted_ > 0)
-    out.push_back(std::format("ffmpeg: {} error lines omitted (more than {} per second)", omitted_,
-                              kMaxLinesPerSecond));
-  omitted_ = 0;
-  out.push_back("ffmpeg: " + line);
-  return out;
+  for (const std::string& text : counts) make_logger()->error("{}", text);
 }
 
 void route_ffmpeg_log_to_journal() {

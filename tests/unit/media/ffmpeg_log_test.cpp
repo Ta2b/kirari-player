@@ -1,40 +1,32 @@
 #include "media/ffmpeg_log.h"
 
 #include <chrono>
-#include <format>
 
 #include <catch2/catch_test_macros.hpp>
 
-using kirari::media::ErrorFolder;
-using Clock = std::chrono::steady_clock;
+#include "core/error_folder.h"
 
-// A damaged stream changes a number at each image; that is not a new line each time.
-TEST_CASE("ErrorFolder: lines that differ only by their numbers are a single line", "[media][log]") {
-  ErrorFolder folder;
-  const auto start = Clock::now();
-  CHECK(folder.push("Invalid NAL unit size (123 > 45)", start).size() == 1);
-  for (int i = 0; i < 100; ++i)
-    CHECK(folder
-              .push(std::format("Invalid NAL unit size ({} > {})", 100 + i, 40 + i),
-                    start + std::chrono::milliseconds(i))
-              .empty());
-  const auto next = folder.push("Error splitting the input into NAL units.", start + std::chrono::seconds(2));
-  REQUIRE(next.size() == 2);
-  CHECK(next[0].find("100 more times") != std::string::npos);
+using kirari::media::journal_line;
+
+TEST_CASE("FFmpeg's log: image subtitles, never decoded, are not an error", "[media][log]") {
+  CHECK_FALSE(journal_line("[matroska,webm @ 0x55d0c8a3f2c0] Codec (pgssub) not on whitelist 'h264,hevc'\n"));
+  CHECK_FALSE(journal_line("[pgssub @ 0x55d0c8a3f2c0] Codec (pgssub) not on whitelist 'h264,hevc'\n"));
+  CHECK_FALSE(journal_line("[dvdsub @ 0x55d0c8a3f2c0] Codec (dvdsub) not on whitelist 'h264,hevc'\n"));
+  // Another codec the player does not open says why a track has no picture or no sound.
+  CHECK(journal_line("[rv40 @ 0x55d0c8a3f2c0] Codec (rv40) not on whitelist 'h264,hevc'\n"));
 }
 
-TEST_CASE("ErrorFolder: at most five new lines per second, the rest is counted", "[media][log]") {
-  ErrorFolder folder;
-  const auto start = Clock::now();
-  int written = 0;
-  for (int i = 0; i < 40; ++i)
-    written += static_cast<int>(folder
-                                    .push(std::format("error {}", static_cast<char>('a' + i % 26)) +
-                                              std::string(static_cast<std::size_t>(i), 'x'),
-                                          start + std::chrono::milliseconds(10 * i))
-                                    .size());
-  CHECK(written == ErrorFolder::kMaxLinesPerSecond);
-  const auto after = folder.push("other", start + std::chrono::seconds(3));
-  REQUIRE(after.size() == 2);
-  CHECK(after[0].find("omitted") != std::string::npos);
+TEST_CASE("FFmpeg's log: a line repeated by several decoding threads is one line", "[media][log]") {
+  CHECK(journal_line("[hevc @ 0x7f8c6c011c80] Could not find ref with POC 12\r\n") ==
+        "[hevc] Could not find ref with POC 12");
+  // Windows writes the address without 0x; two contexts, the parent first.
+  CHECK(journal_line("[mov,mp4 @ 000001C6011C80AF] [h264 @ 000001C6011C8AAF] error\n") ==
+        "[mov,mp4] [h264] error");
+  CHECK(journal_line("track @ 12] of a list\n") == "track @ 12] of a list");
+  CHECK_FALSE(journal_line("\n"));
+
+  kirari::ErrorFolder folder;
+  const auto now = std::chrono::steady_clock::now();
+  CHECK(folder.push(*journal_line("[hevc @ 0x7f8c6c011c80] damaged NAL\n"), now).size() == 1);
+  CHECK(folder.push(*journal_line("[hevc @ 0x7f8c6c0e2a40] damaged NAL\n"), now).empty());
 }

@@ -13,11 +13,13 @@
 namespace kirari::app::play {
 
 // What KWin keeps for an output: the peak set by hand ("maxPeakBrightnessOverride") and the reference white
-// ("sdrBrightness", or "referenceLuminance" depending on the version), in nits.
+// it shows in HDR, in nits: "sdrBrightness" (or "referenceLuminance" depending on the version) under the
+// brightness slider ("brightness", 0 to 1), which brings it down to 5 nits.
 struct KwinOutput {
   std::optional<double> peak_override;
   std::optional<double> reference;
-  bool hdr = false;  // "highDynamicRange": KWin sends HDR to this output
+  bool hdr = false;          // "highDynamicRange": KWin sends HDR to this output
+  bool this_screen = false;  // the entry of the connected screen (edid), not of another one seen on this port
 };
 // The peak seen by content on the window's screen (content_peak, host_facts.h) and where it comes from:
 // Compositor only for the peak the system calibrated (DXGI, KDE), Headroom for SDL's headroom (× white), Edid

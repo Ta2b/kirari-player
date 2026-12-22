@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/live/chain.h"
 #include "app/play/player/problem_report.h"
@@ -76,6 +77,12 @@ TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work si
   CHECK(label.find("motion estimated at") == std::string::npos);
 }
 
+TEST_CASE("the option --vk-autotune under CUDA is announced as without effect", "[app][chain]") {
+  CHECK(idle_autotune_notice(true, "cuda").str().contains("measures nothing under CUDA"));
+  CHECK(idle_autotune_notice(true, "vulkan").empty());
+  CHECK(idle_autotune_notice(false, "cuda").empty());
+}
+
 TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
   ChainEngines chain;
   chain.rife_model = "rife425.onnx";
@@ -91,7 +98,9 @@ TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
 
 TEST_CASE("Interpolation: only at anime frame rates", "[app][chain]") {
   for (const double fps : {23.976, 24.0, 25.0, 29.97, 30.0, 23.975, 29.971}) CHECK(anime_rate(fps));
-  for (const double fps : {12.0, 15.0, 47.952, 48.0, 50.0, 59.94, 60.0, 120.0, 24.5})
+  // The averages of an episode that mixes 23.976 and 29.97.
+  for (const double fps : {24.2, 24.5, 25.17, 26.5, 29.0}) CHECK(anime_rate(fps));
+  for (const double fps : {12.0, 15.0, 20.0, 23.8, 30.2, 47.952, 48.0, 50.0, 59.94, 60.0, 120.0})
     CHECK_FALSE(anime_rate(fps));
   CHECK(anime_rate(0.0));  // unknown frame rate: nothing changes
   PlaySettings s = fast_settings();
@@ -198,6 +207,24 @@ TEST_CASE("A08-03: what fits in the open chain stays direct", "[app][chain]") {
   bare.span = false;
   bare.shape = chain_shape(manual(4), bare);
   CHECK(change_between(manual(4), manual(2), true, &bare).cost == ChangeCost::Live);
+}
+
+TEST_CASE("a chain opened without an interpolation engine takes the live settings", "[app][chain]") {
+  // Interpolation asked for, no engine loaded: a source at 59.94 fps, or an engine that did not open.
+  PlaySettings fast = manual(2);
+  fast.rife_auto = true;
+  const PlaySettings asked = GENERATE_COPY(fast, manual(3), manual(8));
+  INFO("factor " << asked.rife_factor << (asked.rife_auto ? ", Auto" : ""));
+  OpenedChain opened{
+      .display_hz = 144.0, .source_fps = 59.94, .output_height = 960, .span = true, .rife_loaded = false};
+  opened.shape = {.ring = 4, .warp_after_span = false};
+  CHECK(fits(opened, asked));
+  CHECK(change_between(asked, asked, false, &opened).cost == ChangeCost::None);
+  PlaySettings louder = asked;
+  louder.volume = 0.5F;
+  CHECK(change_between(asked, louder, false, &opened).cost == ChangeCost::Live);
+  // Asking for interpolation when it was off still loads an engine.
+  CHECK(change_between(manual(0), asked, false, &opened).cost == ChangeCost::Reopen);
 }
 
 TEST_CASE("B22-03: in Auto, the warp order follows neither the load nor the ceiling", "[app][chain]") {
@@ -459,6 +486,9 @@ TEST_CASE("Trial options: one lane by default, the tile control passed to the st
   take_trials(c, o);
   CHECK(c.one_lane);
   CHECK(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).one_lane);
+  // RIFE and DistilDRBA load where they play: on the single lane, not in an area of their own.
+  CHECK(played_lane(gpu::Lane::Interpolate, c.one_lane) == gpu::Lane::Upscale);
+  CHECK(played_lane(gpu::Lane::Interpolate, false) == gpu::Lane::Interpolate);
   CHECK_FALSE(c.span_tiles_check);
   o.span_tiles_check = true;
   take_trials(c, o);

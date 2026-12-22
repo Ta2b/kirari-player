@@ -18,8 +18,11 @@
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__linux__)
+#include <array>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <sys/eventfd.h>
 #include <unistd.h>
 #endif
 
@@ -104,7 +107,8 @@ struct SdBus {
   int (*message_read)(Message*, const char*, ...) = nullptr;
   Message* (*message_unref)(Message*) = nullptr;
   int (*process)(Bus*, Message**) = nullptr;
-  int (*wait)(Bus*, std::uint64_t) = nullptr;
+  int (*get_fd)(Bus*) = nullptr;
+  int (*get_events)(Bus*) = nullptr;
   void (*error_free)(Error*) = nullptr;
   void* library = nullptr;
 
@@ -118,7 +122,8 @@ struct SdBus {
     return get(open_system, "sd_bus_open_system") && get(flush_close_unref, "sd_bus_flush_close_unref") &&
            get(match_signal, "sd_bus_match_signal") && get(call_method, "sd_bus_call_method") &&
            get(message_read, "sd_bus_message_read") && get(message_unref, "sd_bus_message_unref") &&
-           get(process, "sd_bus_process") && get(wait, "sd_bus_wait") && get(error_free, "sd_bus_error_free");
+           get(process, "sd_bus_process") && get(get_fd, "sd_bus_get_fd") &&
+           get(get_events, "sd_bus_get_events") && get(error_free, "sd_bus_error_free");
   }
   ~SdBus() {
     if (library != nullptr) dlclose(library);
@@ -136,6 +141,7 @@ struct SleepNotice::Listener {
   SdBus sd;
   SdBus::Bus* bus = nullptr;
   int lock_fd = -1;  // logind's "delay" lock; -1: none
+  int stop_fd = -1;  // eventfd: a stop request wakes the thread's waits
   std::atomic<bool> sleeping{false};
   std::jthread thread;  // last
 
@@ -144,7 +150,8 @@ struct SleepNotice::Listener {
       log_channel("app")->info("sleep: libsystemd missing, the pause will happen on wake-up");
       return;
     }
-    if (!connect()) return;
+    stop_fd = eventfd(0, EFD_CLOEXEC);
+    if (stop_fd < 0 || !connect()) return;
     // Through start_thread: without a thread, the sleep is seen on waking, as without a bus.
     auto started = start_thread("sleep", ThreadReport([](const Refusal&) {}),
                                 [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
@@ -181,29 +188,35 @@ struct SleepNotice::Listener {
     bus = nullptr;
   }
 
+  // Until the descriptor is ready (-1: none), the time has passed, or a stop is requested: the player joins
+  // this thread at the end of every chain, on the window's thread.
+  void wait(int fd, int events, std::chrono::milliseconds limit) const {
+    std::array<pollfd, 2> watched{{{.fd = stop_fd, .events = POLLIN, .revents = 0},
+                                   {.fd = fd, .events = static_cast<short>(events), .revents = 0}}};
+    poll(watched.data(), watched.size(), static_cast<int>(limit.count()));
+  }
+
   // The listening thread. A bus error (logind or D-Bus restarted, systemd update on a rolling-release
   // distribution) does not kill it: it reconnects, with a delay that doubles up to half a minute, and says so
   // in the log. Without this, no sleep would be announced any more, without a word.
   void run(const std::stop_token& stop) {
-    constexpr std::uint64_t kWaitUs = 200'000;  // the thread checks stop again at this pace
+    constexpr std::chrono::seconds kBusWait{1};  // no sd-bus deadline of its own to follow: no call in flight
     constexpr std::chrono::seconds kFirstRetry{1};
     constexpr std::chrono::seconds kLastRetry{30};
-    constexpr std::chrono::milliseconds kSlice{200};
     while (!stop.stop_requested()) {
       int r = 0;
       do {
         r = sd.process(bus, nullptr);
       } while (r > 0 && !stop.stop_requested());
       if (r >= 0) {
-        sd.wait(bus, kWaitUs);
+        wait(sd.get_fd(bus), sd.get_events(bus), kBusWait);
         continue;
       }
       log_channel("app")->warn("sleep: the logind bus answered {}; new connection", r);
       disconnect();
       std::chrono::seconds delay = kFirstRetry;
       while (!stop.stop_requested()) {
-        for (std::chrono::milliseconds waited{0}; waited < delay && !stop.stop_requested(); waited += kSlice)
-          std::this_thread::sleep_for(kSlice);
+        wait(-1, 0, delay);
         if (stop.stop_requested()) return;
         if (connect()) {
           log_channel("app")->info("sleep: reconnected to logind");
@@ -216,8 +229,10 @@ struct SleepNotice::Listener {
 
   ~Listener() {
     thread.request_stop();
+    if (stop_fd >= 0) eventfd_write(stop_fd, 1);
     if (thread.joinable()) thread.join();
     disconnect();
+    if (stop_fd >= 0) close(stop_fd);
   }
 
   Listener(const Listener&) = delete;

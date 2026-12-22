@@ -1,6 +1,8 @@
 #include "chain/run/live_settings.h"
 
 #include <cmath>
+#include <cstdint>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -116,6 +118,35 @@ TEST_CASE("Fast mode: a one-frame pair only counts if it is interpolated (A12-12
   CHECK(live.free_info(now).service_us == 17'600);
 }
 
+TEST_CASE("Fast mode: what is left of a pair is measured if it is interpolated", "[app][free]") {
+  LiveSettings live;
+  live.set_free(true, 1000, 0);
+  std::int64_t now = 20'000'000;
+  const auto written = [&](std::uint32_t pair, std::int64_t cost_us) {
+    const std::int64_t submitted = std::exchange(now, now + cost_us);
+    live.auto_written(pair - 1, pair, submitted, now);
+  };
+  // Its source dropped after its interpolated frame was seen, then before.
+  live.auto_expect(2, 2, 0);
+  written(2, 20'000);
+  live.auto_unexpect(2, 1, true);
+  CHECK(live.free_info(now).service_us == 20'000);
+  live.auto_expect(3, 2, 0);
+  live.auto_unexpect(3, 1, true);
+  written(3, 40'000);
+  CHECK(live.free_info(now).service_us == 32'000);
+  // A pair without a source that loses one of its two interpolated frames.
+  live.auto_expect(4, 2, 0, false, LonePair::Interpolated);
+  written(4, 52'000);
+  live.auto_unexpect(4, 1);
+  CHECK(live.free_info(now).service_us == 44'000);
+  // The interpolated frame dropped: the source left says nothing.
+  live.auto_expect(5, 2, 0);
+  live.auto_unexpect(5, 1);
+  written(5, 1'000);
+  CHECK(live.free_info(now).service_us == 44'000);
+}
+
 TEST_CASE("Fast mode: a pair's service time counts the wait for measurements, not the copies",
           "[app][free]") {
   LiveSettings live;
@@ -139,6 +170,10 @@ TEST_CASE("Fast mode: a pair's service time counts the wait for measurements, no
   // (1 + 22 + 3 × 4) / 4 ms.
   CHECK(info.service_us == 8'750);
   CHECK(step == std::llround(8'750 * core::FreeRate::kMargin));
+  // At 60 Hz the display sets the step; the card's need stays what it takes.
+  live.set_free(true, 16'667, now);
+  CHECK(live.free_step(now).first == 16'667);
+  CHECK(live.free_need(now) == step);
 }
 
 }  // namespace kirari::app::play

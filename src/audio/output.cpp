@@ -127,15 +127,18 @@ std::vector<PcmBlock> AudioOutput::take_back() {
 }
 
 std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen_default() {
-  return reopen(false);
+  return reopen(&AudioSink::reopen_default, true);
 }
 
 std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen_chosen() {
-  return reopen(true);
+  return reopen(&AudioSink::reopen_chosen, false);
 }
 
-std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(bool chosen) {
-  // The refusal before any flush: a missing chosen device leaves the current sound intact.
+std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen_in_place() {
+  return reopen(&AudioSink::reopen_in_place, false);
+}
+
+std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(Reopening reopening, bool lost) {
   const std::int64_t consumed = sink_->reading().consumed_frames;
   std::vector<PcmBlock> back;
   // Copy of what is not yet heard, without dropping anything until the new queue is there.
@@ -145,8 +148,8 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(bool chosen) {
     block.drop_front(std::max<std::int64_t>(consumed - unplayed.start, 0), format_.sample_rate);
     back.push_back(std::move(block));
   }
-  if (auto reopened = chosen ? sink_->reopen_chosen() : sink_->reopen_default(); !reopened) {
-    if (!chosen) {  // the removed device no longer plays: what it held is lost, like the elapsed time
+  if (auto reopened = (*sink_.*reopening)(); !reopened) {
+    if (lost) {  // what the removed device held is lost, like the elapsed time
       sink_->clear();
       timeline_.clear();
       unplayed_.clear();

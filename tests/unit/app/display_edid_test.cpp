@@ -2,7 +2,10 @@
 
 #include <array>
 #include <cstdint>
+#include <format>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -98,6 +101,17 @@ TEST_CASE("EDID of the reference QD-OLED: known model, OLED", "[app][display]") 
   CHECK(d.panel == "QD-OLED");
   CHECK(d.oled);
   CHECK(describe(d).find("QD-OLED (modèle connu)") != std::string::npos);
+}
+
+// The compositor or the driver may have turned VRR off on a display that supports it (vrr_armed).
+TEST_CASE("Display line: VRR says what the display supports, not what is on", "[app][display]") {
+  kirari::app::play::FrenchUi french;
+  DisplayFacts d = parse_edid(kQdOledEdid);
+  d.vrr = true;
+  d.vrr_armed = false;
+  CHECK(describe(d).ends_with(" · VRR pris en charge"));
+  d.vrr = false;
+  CHECK(describe(d).ends_with(" · pas de VRR"));
 }
 
 TEST_CASE("Heuristic: black code ≤ 2 and a full-screen limiter give OLED, otherwise not", "[app][display]") {
@@ -220,6 +234,31 @@ TEST_CASE("KWin: the entry of the connected display goes before that of an old d
   // "MSI 1506" is not "MSI 15066".
   CHECK(parse_kwin_output(json, "DP-1", "MSI 1506")->peak_override == 1500.0);
   CHECK_FALSE(parse_kwin_output(json, "DP-2", "MSI 15066"));
+}
+
+TEST_CASE("KWin: the brightness slider scales the reference white", "[app][display]") {
+  const auto output = [](std::string_view keys) {
+    return parse_kwin_output(
+        std::format(R"([{{"name":"outputs","data":[{{"connectorName":"DP-1",)"
+                    R"("edidIdentifier":"CND 36055 0 1 2025 0","highDynamicRange":true,{}}}]}}])",
+                    keys),
+        "DP-1", "CND 36055");
+  };
+  const auto half = output(R"("maxPeakBrightnessOverride":1000,"sdrBrightness":300,"brightness":0.5)");
+  REQUIRE(half);
+  CHECK(half->this_screen);
+  REQUIRE(half->reference);
+  CHECK_THAT(*half->reference, WithinAbs(152.5, 1e-9));  // 5 + 295 × 0.5
+  // The peak set in KDE is reached: 1331 nits of content are 1000 on the panel.
+  CHECK_THAT(contract_of(DisplayFacts{}, half, 1000.0 / 152.5).content_peak_nits(),
+             WithinAbs(1000.0 * 203.0 / 152.5, 1e-6));
+  // Slider at the top, or absent from an older file: the white as set. At the bottom, 5 nits.
+  CHECK(output(R"("sdrBrightness":300,"brightness":1)")->reference == 300.0);
+  CHECK(output(R"("sdrBrightness":300)")->reference == 300.0);
+  CHECK(output(R"("sdrBrightness":300,"brightness":0)")->reference == 5.0);
+  // Another screen's entry on the port says so.
+  CHECK_FALSE(parse_kwin_output(R"({"connectorName":"DP-1","edidIdentifier":"SAM 1 2"})", "DP-1", "CND 36055")
+                  ->this_screen);
 }
 
 TEST_CASE("Display contract: the window changes display, the contract follows the new EDID (A11-01)",
@@ -414,6 +453,28 @@ TEST_CASE("Content peak without a calibrated peak: each system's rule (A11-12)",
         Catch::Approx(1000.0));
   CHECK(uncalibrated_peak_nits({.windows = true, .system_hdr_active = true}) == Catch::Approx(600.0));
   CHECK_FALSE(uncalibrated_peak_nits({.windows = true, .edid_peak = 1000.0}));
+}
+
+// KWin publishes a maximum of 200 nits over a white it lowers by software: a headroom of 1.94 on an SDR
+// output at half brightness.
+TEST_CASE("KDE with HDR off: the headroom of a dimmed SDR screen is not HDR", "[app][edid]") {
+  using kirari::app::play::kwin_hdr;
+  using kirari::app::play::peak_of;
+  CHECK_FALSE(peak_of({.sdl_hdr = true, .headroom = 1.94, .system_hdr_active = false}));
+  CHECK_FALSE(peak_of({.sdl_hdr = true, .headroom = 1.94, .system_hdr_active = false, .system_peak = 700.0}));
+  // This screen's entry in KWin's file decides, in both directions.
+  const auto entry = [](bool hdr, bool this_screen) {
+    return std::optional(KwinOutput{.hdr = hdr, .this_screen = this_screen});
+  };
+  CHECK(kwin_hdr(entry(false, true), true) == std::optional(false));
+  CHECK(kwin_hdr(entry(true, true), true) == std::optional(true));
+  CHECK(kwin_hdr(entry(true, true), false) == std::optional(true));
+  // Without it (another compositor, another screen's entry on the port), SDL decides as before; that entry
+  // only tells of an HDR SDL does not see.
+  CHECK_FALSE(kwin_hdr(std::nullopt, true).has_value());
+  CHECK_FALSE(kwin_hdr(entry(false, false), true).has_value());
+  CHECK(kwin_hdr(entry(true, false), false) == std::optional(true));
+  CHECK(peak_of({.sdl_hdr = true, .headroom = 4.0})->nits == Catch::Approx(812.0));
 }
 
 TEST_CASE("KDE HDR that SDL does not see: the EDID's peak in content units (D22-02)", "[app][edid]") {

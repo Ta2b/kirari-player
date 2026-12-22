@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <string>
+#include <vector>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
@@ -32,22 +34,26 @@ std::string_view tier_label(Tier tier) {
   return i18n::tr("Normal");
 }
 
-std::string tier_summary(Tier tier, int display_height) {
-  switch (tier) {
-    case Tier::Economy:
-      return i18n::tr(
-          "HDR grade only: upscaling and interpolation stay off, the card keeps up with any video.");
-    case Tier::Fast:
-    case Tier::Normal:
-      return i18n::tr_format("HDR grade, upscaling from {} and interpolation up to the display refresh rate.",
-                             resolution_text(level_work_height(tier, display_height)));
-    case Tier::Quality:
-    case Tier::Ultra:
-      return i18n::tr(
-          "HDR grade, upscaling from the source up to 1080p with the finest models, and interpolation "
-          "up to the display refresh rate.");
+std::string tier_summary(Tier tier, int display_height, const PlaySettings& settings, bool hdr_screen) {
+  const bool stages = tier != Tier::Economy;
+  std::vector<std::string> played;
+  if (settings.grade && hdr_screen) played.emplace_back(i18n::tr("HDR grade"));
+  if (settings.temporal_fix != TemporalFix::Off) played.emplace_back(i18n::tr("temporal stabilization"));
+  if (stages && settings.auto_sharper)
+    played.push_back(
+        tier >= Tier::Quality
+            ? std::string(i18n::tr("upscaling from the source up to 1080p with the finest models"))
+            : i18n::tr_format("upscaling from {}", resolution_text(level_work_height(tier, display_height))));
+  if (stages && settings.auto_smoother)
+    played.emplace_back(i18n::tr("interpolation up to the display refresh rate"));
+  std::string list;
+  for (const std::string& part : played) list += (list.empty() ? "" : ", ") + part;
+  std::string out = list.empty() ? std::string() : i18n::tr_format("Auto plays: {}.", list);
+  if (!stages && (settings.auto_sharper || settings.auto_smoother)) {
+    if (!out.empty()) out += ' ';
+    out += i18n::tr("Upscaling and interpolation stay off: the card keeps up with any video.");
   }
-  return {};
+  return out;
 }
 
 std::string factor_text(Factor factor) {

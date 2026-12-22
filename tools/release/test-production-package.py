@@ -44,7 +44,7 @@ class ProductionTests(unittest.TestCase):
         player = ["kirari" if platform == "linux" else "kirari.exe", "kirari-package.txt", "LICENSE",
                   "THIRD_PARTY_NOTICES.md", "luts/Anime.cube"]
         if platform == "linux":
-            player += ["lib/libSDL3.so.0", "fonts/NotoSansCJKjp-Regular.otf"]
+            player += ["fonts/NotoSansCJKjp-Regular.otf"]
             player += [f"licenses/{name}/LICENSE" for name in ("ffmpeg", "libplacebo", "libass", "sdl3")]
         else:
             player += [f"licenses/{name}.txt" for name in ("ffmpeg", "libplacebo", "libass", "sdl3")]
@@ -52,7 +52,14 @@ class ProductionTests(unittest.TestCase):
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(b"fixture")
+        library = self.avcodec(root, platform)
+        library.parent.mkdir(exist_ok=True)
+        library.write_bytes(b"\0hevc_vulkan\0hevc_nvenc\0av1_nvenc\0h264_nvenc\0")
         self.relist(root)
+
+    @staticmethod
+    def avcodec(root, platform):
+        return root / ("lib/libavcodec.so.63" if platform == "linux" else "avcodec-63.dll")
 
     @staticmethod
     def relist(root):
@@ -60,6 +67,20 @@ class ProductionTests(unittest.TestCase):
         names = sorted(p.relative_to(root).as_posix() for p in root.rglob("*")
                        if (p.is_file() or p.is_symlink()) and p.name != "kirari-files.txt")
         (root / "kirari-files.txt").write_text("".join(name + "\n" for name in names))
+
+    @staticmethod
+    def pack(root, platform):
+        if platform == "linux":
+            archive = root.with_suffix(".tar.gz")
+            with tarfile.open(archive, "w:gz") as dest:
+                dest.add(root, arcname=root.name)
+        else:
+            archive = root.with_suffix(".zip")
+            with zipfile.ZipFile(archive, "w") as dest:
+                for path in root.rglob("*"):
+                    if path.is_file():
+                        dest.write(path, path.relative_to(root.parent).as_posix())
+        return archive
 
     def test_production_stage_and_archives(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,18 +91,26 @@ class ProductionTests(unittest.TestCase):
                     self.stage(root, platform)
                     result = self.check("--stage", root, platform)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    if platform == "linux":
-                        archive = root.with_suffix(".tar.gz")
-                        with tarfile.open(archive, "w:gz") as dest:
-                            dest.add(root, arcname=top)
-                    else:
-                        archive = root.with_suffix(".zip")
-                        with zipfile.ZipFile(archive, "w") as dest:
-                            for path in root.rglob("*"):
-                                if path.is_file():
-                                    dest.write(path, path.relative_to(root.parent).as_posix())
-                    result = self.check("--archive", archive, platform)
+                    result = self.check("--archive", self.pack(root, platform), platform)
                     self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_refuses_an_ffmpeg_without_nvenc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for platform, top in [("linux", "kirari-linux-x64"), ("windows", "kirari")]:
+                with self.subTest(platform=platform):
+                    root = Path(tmp) / top
+                    root.mkdir()
+                    self.stage(root, platform)
+                    self.avcodec(root, platform).write_bytes(b"\0hevc_vulkan\0--disable-nvenc\0h264_nvenc\0")
+                    for kind, path in [("--stage", root), ("--archive", self.pack(root, platform))]:
+                        result = self.check(kind, path, platform)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn("libavcodec built without hevc_nvenc, av1_nvenc", result.stderr)
+                    self.avcodec(root, platform).rename(self.avcodec(root, platform).with_name("renamed.bin"))
+                    self.relist(root)
+                    result = self.check("--stage", root, platform)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("libavcodec missing", result.stderr)
 
     def test_refuses_extra_and_missing_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -111,7 +140,7 @@ class ProductionTests(unittest.TestCase):
                 self.stage(root, platform)
                 self.assertEqual(self.check("--stage", root, platform).returncode, 0)
                 needed = ["luts/Anime.cube", "kirari-package.txt", "LICENSE"]
-                needed += ["lib/libSDL3.so.0", "fonts/NotoSansCJKjp-Regular.otf"] if platform == "linux" else ["kirari.exe"]
+                needed += ["lib/libavcodec.so.63", "fonts/NotoSansCJKjp-Regular.otf"] if platform == "linux" else ["kirari.exe"]
                 # The LGPL text of FFmpeg, beside its libraries.
                 needed += ["licenses/ffmpeg/LICENSE"] if platform == "linux" else ["licenses/ffmpeg.txt"]
                 for name in needed:

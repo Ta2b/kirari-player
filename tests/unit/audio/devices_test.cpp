@@ -7,6 +7,7 @@
 
 using kirari::audio::AudioDevice;
 using kirari::audio::mark_default_device;
+using kirari::audio::queue_channels;
 using kirari::audio::resolve_device;
 
 namespace {
@@ -51,4 +52,13 @@ TEST_CASE("resolve_device: by its name, otherwise the system's default", "[audio
   CHECK_FALSE(resolve_device(list, "Headset"));
   REQUIRE(resolve_device(list, "HDMI"));
   CHECK(resolve_device(list, "HDMI")->id == 1);
+}
+
+TEST_CASE("queue_channels: the device's, never a mono queue", "[audio][devices]") {
+  CHECK(queue_channels(0) == 2);  // unknown
+  CHECK(queue_channels(1) == 2);  // a headset in call mode: SDL folds by the mean, without overshoot
+  CHECK(queue_channels(2) == 2);
+  CHECK(queue_channels(6) == 6);
+  CHECK(queue_channels(8) == 8);
+  CHECK(queue_channels(16) == 8);  // beyond what SDL3 places
 }

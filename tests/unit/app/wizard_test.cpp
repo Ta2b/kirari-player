@@ -136,6 +136,31 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK_FALSE(bench_wanted(wizard));
 }
 
+TEST_CASE("the picture screen skipped: the Auto stages in place stay, turned off included", "[wizard]") {
+  PlaySettings saved;
+  saved.auto_smoother = false;  // turned off by the user, who runs the assistant again for something else
+  Wizard wizard = begin_wizard({}, 0);
+  resume_choices(wizard, saved);
+  next(wizard);
+  next(wizard);
+  REQUIRE(current(wizard) == WizardStep::Picture);
+  SECTION("untouched") {}
+  SECTION("ticked then skipped: nothing of the screen is taken") {
+    wizard.sharper = false;
+    wizard.smoother = true;
+  }
+  skip(wizard);
+  const PlaySettings written = wizard_play_settings(wizard, saved);
+  CHECK(written.auto_sharper);
+  CHECK_FALSE(written.auto_smoother);
+  // The calibration measures what plays.
+  CHECK(calibration_wish(wizard) == CalibrationWish{.span = true, .rife = false});
+  // "Keep the recommended settings" promises every stage.
+  wizard.at = 0;
+  keep_recommended(wizard);
+  CHECK(wizard_play_settings(wizard, saved).auto_smoother);
+}
+
 TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or removed", "[wizard]") {
   kirari::app::play::FrenchUi french;
   Wizard wizard = begin_wizard({}, 0);
@@ -238,6 +263,12 @@ TEST_CASE("back to the calibrated profile: Auto with the choices it was measured
   calibration.steady = true;
   mine.temporal_fix = TemporalFix::Off;
   CHECK(calibrated_profile(mine, calibration).temporal_fix == TemporalFix::Normal);
+  // The precision of the Vulkan engines only counts for a profile measured under Vulkan.
+  mine.fast_precision = false;
+  calibration.engine = "cuda";
+  CHECK_FALSE(calibrated_profile(mine, calibration).fast_precision);
+  calibration.engine = "vulkan";
+  CHECK(calibrated_profile(mine, calibration).fast_precision);
 }
 
 TEST_CASE("Stop: the screen waits for the run's end without joining it, then keeps a finished profile only",
@@ -416,6 +447,53 @@ TEST_CASE("Stabilization: one recommendation, whichever way the assistant is wal
   CHECK(wizard_play_settings(back, PlaySettings{}).temporal_fix == TemporalFix::Off);
 }
 
+TEST_CASE("the wizard follows \"Measure without stabilization\" after \"Skip\" on the picture screen",
+          "[wizard]") {
+  // An RTX card: "Customize" writes the recommended stabilization to play.toml before the picture screen.
+  Wizard wizard = begin_wizard({.steady_recommended = true}, 0);
+  next(wizard);
+  PlaySettings saved = wizard_progress_settings(wizard, PlaySettings{});
+  REQUIRE(saved.temporal_fix == TemporalFix::Normal);
+  next(wizard);
+  REQUIRE(current(wizard) == WizardStep::Picture);
+  skip(wizard);
+  next(wizard);
+  // Skipped, the screen leaves the settings in place: the first measure plays the stabilization.
+  REQUIRE(current(wizard) == WizardStep::Bench);
+  CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
+  next(wizard);
+  measure_without_steady(wizard);
+  CHECK(current(wizard) == WizardStep::Bench);
+  const PlaySettings plain = wizard_play_settings(wizard, saved);
+  CHECK(plain.temporal_fix == TemporalFix::Off);
+  // Only the stabilization: the screen skipped still leaves the grade and the lines as they were.
+  saved.natural_lines = !wizard.natural_lines;
+  CHECK(wizard_play_settings(wizard, saved).natural_lines == saved.natural_lines);
+  // Back on the picture screen, its own box decides again.
+  wizard.at = static_cast<std::size_t>(WizardStep::Picture) - 1;
+  wizard.steadier = true;
+  next(wizard);
+  CHECK(wizard_play_settings(wizard, plain).temporal_fix == TemporalFix::Normal);
+}
+
+TEST_CASE("the wizard forgets \"Measure without stabilization\" once the recommended settings are kept",
+          "[wizard]") {
+  Wizard wizard = begin_wizard({.steady_recommended = true}, 0);
+  keep_recommended(wizard);
+  measure_without_steady(wizard);
+  CHECK(wizard_play_settings(wizard, PlaySettings{}).temporal_fix == TemporalFix::Off);
+  wizard.at = 0;
+  keep_recommended(wizard);
+  const PlaySettings recommended = wizard_play_settings(wizard, PlaySettings{});
+  CHECK(recommended.temporal_fix == TemporalFix::Normal);
+  // "Customize" from there, then "Skip" on the picture screen: the settings in place stay.
+  wizard.at = 0;
+  next(wizard);
+  next(wizard);
+  skip(wizard);
+  CHECK(wizard_play_settings(wizard, recommended).temporal_fix == TemporalFix::Normal);
+}
+
 // D38-13: what a preparation stopped by the menu reopens with: a restart before a reload before the live
 // part.
 TEST_CASE("a stopped preparation reopens with restart, then reopen, then live settings", "[wizard]") {
@@ -486,6 +564,10 @@ TEST_CASE("the calibrated profile is kept only when measured with the stability 
   const CalibrationHost vulkan{.gpu = "RTX 4070 Ti", .display_height = 1440};
   CHECK(profile_kept(measured, vulkan, wanted));
   wanted.kernel_check = false;
+  CHECK_FALSE(profile_kept(measured, vulkan, wanted));
+  // And the precision.
+  wanted.kernel_check = true;
+  wanted.fast_precision = false;
   CHECK_FALSE(profile_kept(measured, vulkan, wanted));
 }
 

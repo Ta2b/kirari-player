@@ -204,4 +204,46 @@ TEST_CASE("Subtitles ahead: playback does not wait for the next subtitle packet"
   CHECK_FALSE(has(starts, 80'000'000));  // read before: the file interleaves the tracks by timestamp
 }
 
+TEST_CASE("Subtitles ahead: the next line is looked for in the file, and nothing after it", "[app][subs]") {
+  SECTION("nothing read yet") {
+    Rig rig;
+    rig.lead.select(kSubtitles);
+    rig.lead.find_next_line(2'000'000, 0);
+    const std::vector<std::int64_t> starts = rig.starts();
+    CHECK(has(starts, 6'500'000));
+    CHECK_FALSE(has(starts, 9'000'000));
+  }
+  SECTION("a delay shows the lines of another instant") {
+    Rig rig;
+    rig.lead.select(kSubtitles);
+    rig.lead.find_next_line(8'000'000, 2'000'000);  // the track's 6 s
+    const std::vector<std::int64_t> starts = rig.starts();
+    CHECK(has(starts, 6'500'000));
+    CHECK_FALSE(has(starts, 9'000'000));
+  }
+  SECTION("after a jump, across a long silence") {
+    Rig rig(long_clip());
+    rig.lead.select(kSubtitles);
+    rig.lead.seek(40'000'000);
+    REQUIRE_FALSE(has(rig.starts(), 80'000'000));
+    rig.lead.find_next_line(41'000'000, 0);
+    CHECK(has(rig.starts(), 80'000'000));
+  }
+  SECTION("during the reading of the older range, which resumes afterwards") {
+    Rig rig(long_clip());
+    rig.lead.select(kSubtitles);
+    rig.lead.seek(40'000'000);
+    rig.lead.find_next_line(41'000'000, 0);
+    const std::vector<std::int64_t> starts = rig.starts();
+    CHECK(has(starts, 5'000'000));
+    CHECK(has(starts, 80'000'000));
+  }
+  SECTION("an external file holds all its lines") {
+    Rig rig;
+    rig.lead.select(std::nullopt);
+    rig.lead.find_next_line(2'000'000, 0);
+    CHECK(rig.starts().empty());
+  }
+}
+
 }  // namespace kirari::app::play

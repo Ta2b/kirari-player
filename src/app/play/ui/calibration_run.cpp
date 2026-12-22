@@ -232,6 +232,8 @@ PlaySettings calibrated_profile(PlaySettings current, const MachineCalibration& 
     current.temporal_fix_full = calibration.steady_full;
   }
   current.kernel_check = calibration.kernel_check;
+  // CUDA does not read it, and changing it restarts the player.
+  if (calibration.engine != "cuda") current.fast_precision = calibration.fast_precision;
   return settings_after_calibration(std::move(current), calibration);
 }
 

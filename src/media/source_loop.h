@@ -1,7 +1,10 @@
 // Source thread loop. Internal to the module: SourceThread starts it.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <expected>
 #include <optional>
 #include <stop_token>
 
@@ -32,28 +35,47 @@ class SourceLoop {
   Progress advance();
   Progress decode();
   Progress route(Packet packet);
+  // What the demuxer's read() returns: a packet, nothing at the end of the file, or a refusal.
+  using Reading = std::expected<std::optional<Packet>, Refusal>;
+  Reading read_file();
+  Reading next_packet();  // what was read ahead first, then the file
+  bool read_ahead();
+  void note_key(const Packet& packet);
   void keep(DecodedFrame frame);
   void fail(const Refusal& refusal);
+  void tell_held_back(bool on);
 
   SourceMedia media_;
   SourceLinks links_;
   SourceInbox& inbox_;
   PacketReserve reserve_;  // refused side packets, see media/source.h
 
+  // Read while an image was held back, not yet decoded: video packets, then the end of the file or a refusal.
+  std::deque<Reading> ahead_;
+  std::size_t ahead_bytes_ = 0;
   std::optional<DecodedFrame> held_frame_;   // decoded, not yet accepted
   std::optional<std::int64_t> drop_before_;  // exact seek in progress: target in µs
-  // The epoch's side packets carry the instant where playback really resumes, an exact seek's target or the
-  // position found again after a failure: audio drops what precedes it.
+  // The epoch's side packets carry the instant where playback really resumes, the start of the file, an exact
+  // seek's target or the position found again after a failure: audio drops what precedes it, and waits for
+  // its first sound when it comes later.
   std::optional<std::int64_t> trim_before_;
   std::optional<std::int64_t> last_pts_us_;   // pts of the last held image: where to go back if a seek fails
   std::optional<DecodedFrame> last_dropped_;  // exact seek: delivered if the end comes before the target
   int untimed_drops_ = 0;                     // untimed images dropped in a row by the exact seek
+  ReadExtent read_;                           // since the last seek
+  // The keyframes the decoder still holds, the oldest first: DecodedFrame::file_pos when they come out.
+  struct KeyPacket {
+    std::int64_t pts_us = 0;
+    std::int64_t file_pos = 0;
+  };
+  std::vector<KeyPacket> keys_;
   std::uint32_t epoch_ = 0;
-  std::uint32_t next_id_ = 1;   // 0 stays "no source"
-  bool primed_ = false;         // gpu accepted an image of the epoch at this position
-  bool idle_ = false;           // end of stream or failure
-  bool input_ended_ = false;    // end of the file, or unreadable remainder, passed to the decoder
-  bool awaiting_seek_ = false;  // Flush received: nothing leaves before the Seek
+  std::uint32_t next_id_ = 1;  // 0 stays "no source"
+  bool primed_ = false;        // gpu accepted an image of the epoch at this position
+  bool idle_ = false;          // end of stream or failure
+  bool held_back_ = false;     // last SourceListener::held_back
+  bool input_ended_ = false;   // end of the file, or unreadable remainder, passed to the decoder
+  bool awaiting_seek_;         // Flush received, or SourceLinks::from_seek: nothing leaves before the Seek
   bool quit_ = false;
 };
 

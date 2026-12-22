@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -13,6 +14,7 @@
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "chain/plan/hdr_output.h"
+#include "chain/plan/model_choice.h"
 #include "chain/plan/source_fit.h"
 #include "chain/plan/work_size.h"
 
@@ -44,9 +46,18 @@ TEST_CASE("plan: interpolation factors, whole or half", "[chain_plan]") {
 TEST_CASE("plan: anime frame rates only are interpolated", "[chain_plan]") {
   CHECK(anime_rate(23.976));
   CHECK(anime_rate(25.0));
-  CHECK_FALSE(anime_rate(24.5));
+  CHECK(anime_rate(25.17));  // an episode that mixes 23.976 and 29.97
   CHECK_FALSE(anime_rate(59.94));
   CHECK(anime_rate(0.0));  // unknown: nothing changes
+}
+
+TEST_CASE("plan: a variable 24/30 fps source is interpolated in Auto", "[chain_plan]") {
+  ChainSettings quality;
+  quality.preset = Preset::Quality;
+  Machine cuda{.tier = Tier::Quality, .display_height = 1080, .display_hz = 144.0};
+  cuda.on_cuda = true;
+  CHECK(apply_preset(quality, cuda, {.width = 1920, .height = 1080, .fps = 25.17}).rife_factor == 5);
+  CHECK(apply_preset(quality, cuda, {.width = 1920, .height = 1080, .fps = 50.0}).rife_factor == 0);
 }
 
 TEST_CASE("plan: a 50 fps source keeps the height SPAN alone holds", "[chain_plan]") {
@@ -251,6 +262,35 @@ TEST_CASE("plan: an Economy card calibrated with RIFE alone interpolates (E09-01
   CHECK(bounded.rife_factor == 0);
 }
 
+TEST_CASE("plan: a level where the Auto tastes change nothing says so", "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 23.976};
+  // Does Auto upscale or interpolate under one of the tastes?
+  const auto plays_a_stage = [&](const Machine& machine) {
+    for (const bool sharper : {true, false}) {
+      for (const bool smoother : {true, false}) {
+        ChainSettings settings;
+        settings.auto_sharper = sharper;
+        settings.auto_smoother = smoother;
+        const ChainSettings out = apply_preset(settings, machine, source);
+        if (out.upscale || out.rife_factor > 0) return true;
+      }
+    }
+    return false;
+  };
+  for (int level = 0; level < kTierCount; ++level) {
+    CAPTURE(level);
+    Machine machine{.tier = static_cast<Tier>(level), .display_height = 1080, .display_hz = 144.0};
+    CHECK(auto_plays_source(machine) == !plays_a_stage(machine));
+    CHECK(auto_plays_source(machine) == (level == 0));
+    // A calibration that held a stage gives the tastes their effect back.
+    for (const auto& [span, rife] : {std::pair{true, true}, std::pair{true, false}, std::pair{false, true}}) {
+      machine.calibrated = CalibratedChain{.span = span, .rife = rife, .height = span ? 720 : 0};
+      CHECK_FALSE(auto_plays_source(machine));
+      CHECK(plays_a_stage(machine));
+    }
+  }
+}
+
 TEST_CASE("plan: the Auto tastes keep the Auto preset (E36-01)", "[chain_plan]") {
   const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 23.976};
   const Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0};
@@ -276,6 +316,57 @@ TEST_CASE("plan: the Auto tastes keep the Auto preset (E36-01)", "[chain_plan]")
   quality.upscale = false;
   CHECK(preset_after_edit(before, quality) == Preset::Quality);
   CHECK(preset_after_edit(before, before) == Preset::Auto);
+}
+
+TEST_CASE("plan: Custom keeps nothing that a preset fitted to the open source", "[chain_plan]") {
+  const core::SourceInfo episode{.width = 1920, .height = 1080, .fps = 23.976};
+  const Machine machine{.tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0, .on_cuda = true};
+  const auto edited = [&](Preset preset, const core::SourceInfo& source, const auto& edit) {
+    ChainSettings settings;
+    settings.preset = preset;
+    const ChainSettings before = apply_preset(settings, machine, source);
+    ChainSettings after = before;
+    edit(after);
+    after.preset = preset_after_edit(before, after);
+    REQUIRE(after.preset == Preset::Custom);
+    // The next episode opens with what is kept: Custom, nothing derives it again.
+    return apply_preset(without_source_fit(after, {preset, machine, source}), machine, episode);
+  };
+  const auto model = [](ChainSettings& s) { s.model = std::string(kSpanCatalogue[0]); };
+  // A DVD, then its model changed: the next 1080p episode is not reduced to 480 lines.
+  const core::SourceInfo dvd{.width = 720, .height = 480, .fps = 23.976};
+  for (const Preset preset : {Preset::Auto, Preset::Quality, Preset::Ultra}) {
+    const ChainSettings kept = edited(preset, dvd, model);
+    CHECK(kept.model == kSpanCatalogue[0]);
+    CHECK(kept.work_height == 1080);
+    CHECK(kept.rife_auto);
+  }
+  // A 59.94 fps clip: the next episode is interpolated.
+  const core::SourceInfo clip{.width = 1920, .height = 1080, .fps = 60000.0 / 1001.0};
+  const ChainSettings after_clip = edited(Preset::Auto, clip, model);
+  CHECK(after_clip.rife_auto);
+  CHECK(after_clip.rife_factor >= 2);
+  // What the edit itself chose stays, next to what the preset had fitted.
+  const ChainSettings height = edited(Preset::Auto, dvd, [](ChainSettings& s) { s.work_height = 540; });
+  CHECK(height.work_height == 540);
+  const ChainSettings still = edited(Preset::Auto, dvd, [](ChainSettings& s) {
+    s.rife_auto = false;
+    s.rife_factor = 0;
+  });
+  CHECK(still.work_height == 1080);
+  CHECK(still.rife_factor == 0);
+  // Interpolation chosen off in Auto stays off, whatever the source.
+  ChainSettings steady;
+  steady.auto_smoother = false;
+  const ChainSettings before = apply_preset(steady, machine, dvd);
+  CHECK(without_source_fit(before, {Preset::Auto, machine, dvd}).rife_factor == 0);
+  // A Custom chain that no preset derived is left alone.
+  ChainSettings own;
+  own.preset = Preset::Custom;
+  own.work_height = 480;
+  own.rife_auto = false;
+  own.rife_factor = 0;
+  CHECK(without_source_fit(own, {Preset::Custom, machine, dvd}) == own);
 }
 
 TEST_CASE("plan: SPAN never doubles beyond 4K, whatever the source", "[chain_plan]") {

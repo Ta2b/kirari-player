@@ -39,7 +39,7 @@ enum class NetworkOutcome : std::uint8_t {
   DidNotRun,
   NoReference,  // its Vulkan reference was missing or refused (kept a day)
   MemoryFull,   // its CUDA pass or its reference ran out of video memory: neither judged, refused nor kept
-  NotJudged,    // the check is turned off
+  NotJudged,    // the check is turned off, the window closed, or an earlier network lost the CUDA context
 };
 
 struct NetworkJudgement {

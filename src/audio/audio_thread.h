@@ -28,7 +28,7 @@
 namespace kirari::audio {
 
 using AudioInbox = Inbox<AudioPacket, AudioTrack, EndOfStream, Command, Flush, DeviceReading, SyncTo,
-                         DeviceRemoved, DeviceReturned>;
+                         DeviceRemoved, DeviceReturned, DeviceReformatted>;
 
 struct AudioThreadOptions {
   std::size_t max_packets = 256;  // packets in flight; covers the interleaving of common files
@@ -58,6 +58,9 @@ class AudioThread {
     return inbox_.try_push(std::forward<M>(message));
   }
 
+  // Every packet pushed has been played, and the next one would be heard (AudioPlayer::dry). Any thread.
+  bool dry() const { return in_flight_.load() == 0 && dry_.load(); }
+
   // Audio clock, master except when the host leads (alignment on the screen, host_must_lead in wiring.h).
   std::shared_ptr<const MasterClock> clock() const { return clock_; }
 
@@ -69,7 +72,8 @@ class AudioThread {
   std::size_t max_packets_;
   std::function<void(Credit)> credit_;
   std::atomic<std::size_t> in_flight_{0};
-  AudioInbox inbox_;  // lives longer than the output, whose callback writes into it
+  std::atomic<bool> dry_{false};  // of the player, between two messages
+  AudioInbox inbox_;              // lives longer than the output, whose callback writes into it
   std::unique_ptr<AudioPlayer> player_;
   std::shared_ptr<const MasterClock> clock_;
   ThreadReport report_;  // log and options.refused

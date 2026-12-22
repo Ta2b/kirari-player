@@ -5,11 +5,13 @@
 #include <array>
 #include <cctype>
 #include <format>
+#include <tuple>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
 #include "core/text.h"
 #include "media/language.h"
+#include "media/selection.h"
 #include "media/track_language.h"
 
 namespace kirari::app::play {
@@ -107,24 +109,26 @@ std::optional<TrackLike> track_like(const media::TrackInfo& track) {
   // track).
   std::string language = media::track_language(track);
   if (language_name(language).empty()) return std::nullopt;  // missing or "und"
-  return TrackLike{.language = std::move(language), .title = track.title};
+  return TrackLike{
+      .language = std::move(language), .title = track.title, .forced = track.forced, .index = track.index};
 }
 
 std::optional<int> matching_track(std::span<const media::TrackInfo> tracks, media::TrackKind kind,
                                   const TrackLike& wanted, std::optional<int> fallback) {
-  const auto alike = [&](const media::TrackInfo& track) {
-    return track.kind == kind && same_language(media::track_language(track), wanted.language);
-  };
-  const auto same_title = std::ranges::find_if(
-      tracks, [&](const media::TrackInfo& track) { return alike(track) && track.title == wanted.title; });
-  if (same_title != tracks.end()) return same_title->index;
-  if (fallback) {
-    const auto chosen = std::ranges::find(tracks, *fallback, &media::TrackInfo::index);
-    if (chosen != tracks.end() && alike(*chosen)) return chosen->index;
+  std::optional<int> best;
+  std::tuple<bool, bool, bool, bool, bool> best_rank;
+  for (const media::TrackInfo& track : tracks) {
+    if (track.kind != kind || !same_language(media::track_language(track), wanted.language)) continue;
+    if (kind == media::TrackKind::Subtitle && !media::subtitle_readable(track.codec)) continue;
+    const bool same_title = track.title == wanted.title;
+    // Two empty titles say nothing: the flag goes before them.
+    const std::tuple rank{same_title && !track.title.empty(), track.forced == wanted.forced, same_title,
+                          same_title && track.index == wanted.index, track.index == fallback};
+    if (best && rank <= best_rank) continue;
+    best = track.index;
+    best_rank = rank;
   }
-  const auto first = std::ranges::find_if(tracks, alike);
-  if (first != tracks.end()) return first->index;
-  return std::nullopt;
+  return best;
 }
 
 }  // namespace kirari::app::play

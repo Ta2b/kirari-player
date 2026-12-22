@@ -153,8 +153,11 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
   const bool upscale_on = upscale && played.upscale;
   // Only the stage the refusal names goes; the ring or the display, interpolation first.
   const std::string_view blamed = blamed_stage_key(refusal.key);
-  // TemporalFix refused: it alone goes, SPAN stays (plan_stages turns it off at the reopening).
-  if (blamed == kTemporalRefusalKey && upscale_on && played.temporal_fix != TemporalFix::Off) {
+  const bool whole_chain = blamed == kRingRefusalKey || display_retreats(refusal);
+  // TemporalFix refused: it alone goes, SPAN stays (plan_stages turns it off at the reopening). Last to go
+  // for a refusal that names no stage: without SPAN, it runs at the source's size.
+  if (played.temporal_fix != TemporalFix::Off &&
+      (blamed == kTemporalRefusalKey || (whole_chain && !motion_on && !upscale_on))) {
     memory->remember({.stage = ChainStage::Upscale,
                       .signature = temporal_refusal_signature(library, source_width, source_height),
                       .refusal = refusal,
@@ -170,7 +173,7 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
     stage = ChainStage::Motion;
   } else if (blamed == kSpanRefusalKey && upscale_on) {
     stage = ChainStage::Upscale;
-  } else if (blamed == kRingRefusalKey || display_retreats(refusal)) {
+  } else if (whole_chain) {
     if (motion_on)
       stage = ChainStage::Motion;
     else if (upscale_on)

@@ -44,8 +44,19 @@ struct WizardFacts {
 // The assistant's screens, in order: the same on every machine.
 std::vector<WizardStep> wizard_steps();
 
+// The boxes of the picture screen: tastes, not models or notches.
+struct PictureTastes {
+  bool sharper = true;         // upscaling (SPAN, or Anime4K on a small card)
+  bool natural_lines = false;  // AnimeJaNai's line drawing: natural, or Sharp1 (the default)
+  bool smoother = true;        // interpolation up to the screen's refresh rate
+  bool steadier = false;       // TemporalFix
+  bool hdr = true;             // anime HDR grade, when the screen is in HDR
+};
+
 // The assistant's state: the current screen, what is chosen, what is skipped.
-struct Wizard {
+struct Wizard : PictureTastes {
+  // The boxes as they were before the visit of the picture screen: "Skip" gives them back.
+  PictureTastes in_place;
   std::vector<WizardStep> steps;
   std::size_t at = 0;
   std::vector<WizardStep> skipped;
@@ -64,12 +75,9 @@ struct Wizard {
   bool skip_offer = true;      // offer to skip the opening and the ending
   bool online_themes = false;  // complete with AniSkip and AnimeThemes (the title goes over the network)
   bool autoplay_next = true;   // the next episode at the end
-  // Your picture: tastes, not models or notches.
-  bool sharper = true;         // upscaling (SPAN, or Anime4K on a small card)
-  bool natural_lines = false;  // AnimeJaNai's line drawing: natural, or Sharp1 (the default)
-  bool smoother = true;        // interpolation up to the screen's refresh rate
-  bool steadier = false;       // TemporalFix
-  bool hdr = true;             // anime HDR grade, when the screen is in HDR
+  // "Measure without stabilization" pressed on the result: it holds even when the picture screen, which
+  // otherwise decides, was skipped.
+  bool steady_declined = false;
   // Fitting this PC: "I'll set it myself" (Custom settings that Kirari never changes by itself); otherwise
   // Auto, calibrated or estimated.
   bool by_hand = false;
@@ -100,10 +108,13 @@ void keep_recommended(Wizard& wizard);
 // without a measure) and "I'll set it myself".
 void take_estimate(Wizard& wizard);
 void set_by_hand(Wizard& wizard);
+// "Measure without stabilization", on the result: back to the bench, which measures without it, even when the
+// picture screen was skipped.
+void measure_without_steady(Wizard& wizard);
 // "Step 3 of 6": the rank among this machine's screens.
 std::string progress_text(const Wizard& wizard);
 
-// The stages the bench tries: the ones the tastes keep.
+// The stages the bench tries: the ones the tastes keep, every one with "Keep the recommended settings".
 CalibrationWish calibration_wish(const Wizard& wizard);
 // Does the bench have anything to measure? Neither sharpness nor smoothness: nothing.
 bool bench_wanted(const Wizard& wizard);
@@ -115,18 +126,22 @@ std::vector<std::string> wizard_summary(const Wizard& wizard);
 core::Settings wizard_settings(core::Settings settings);
 // The chosen playback settings: languages, openings and endings, picture tastes, comfort, and the Auto preset
 // (the estimated tier, or the calibrated chain calibration_run then applies). A skipped screen overwrites
-// nothing, except the Auto stages: skipping the picture screen ("Keep the recommended settings") keeps the
-// recommended ones, every stage, which its bench measures; an unticked stage stays off in Auto
-// (auto_sharper, auto_smoother).
+// nothing, except "Measure without stabilization", asked on the result, and "Keep the recommended settings",
+// which plays every stage, as its bench measures them; an unticked stage stays off in Auto (auto_sharper,
+// auto_smoother).
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
 // What each "Next", "Skip" or "Back" writes: the choices made so far, under the preset read (Custom stays
 // Custom). Auto is only chosen on the fitting screen, and written at the end: an assistant closed or opened
 // to look does not replace the user's own settings.
 PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings settings);
-// Without a new measure, does Auto keep a profile already measured on this display ("Keep the calibrated
-// profile", recommended)? Only one Auto follows here and measured for these choices: the stages ticked
-// (covers), the stability and, under Vulkan, the kernel check. Otherwise its bounds would be those of
-// another chain, and measuring again is the recommended way.
+// Without a new measure, does Auto play a profile already measured on this display? As playback decides it:
+// one Auto follows here, that measured the stages ticked (covers). One measured with another stability is
+// followed too, and the assistant says so instead of announcing the estimate.
+bool profile_followed(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                      const PlaySettings& wanted);
+// Is keeping that profile the recommended way? Only one measured for these choices, the stability and, under
+// Vulkan, the kernel check included. Otherwise its bounds are those of another chain, and measuring again is
+// the recommended way.
 bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                   const PlaySettings& wanted);
 // "I'll set it myself": the chain Auto estimates for this card and these tastes, kept as Custom settings,

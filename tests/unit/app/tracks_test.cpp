@@ -133,5 +133,49 @@ TEST_CASE("A track chosen by hand is found in the next video by its language", "
   CHECK_FALSE(track_like(track(2, TrackKind::Audio, "aac", "und", "")));
 }
 
+// Tracks without a title: the language alone would take the first one.
+TEST_CASE("A subtitle track chosen by hand keeps its forced flag, its codec readable", "[app][tracks]") {
+  using media::TrackKind;
+  std::vector<media::TrackInfo> episode{
+      track(2, TrackKind::Subtitle, "ass", "fre", ""),
+      track(3, TrackKind::Subtitle, "ass", "fre", ""),
+      track(4, TrackKind::Subtitle, "ass", "eng", ""),
+  };
+  episode[0].forced = true;
+  const auto full = track_like(episode[1]);
+  const auto forced = track_like(episode[0]);
+  REQUIRE(full);
+  REQUIRE(forced);
+  CHECK(matching_track(episode, TrackKind::Subtitle, *full, 3) == 3);
+  CHECK(matching_track(episode, TrackKind::Subtitle, *full, 4) == 3);
+  CHECK(matching_track(episode, TrackKind::Subtitle, *forced, 3) == 2);
+  // The title goes before the flag, which one release sets and the next forgets.
+  std::vector<media::TrackInfo> titled = episode;
+  titled[0].title = "Dialogue";
+  CHECK(matching_track(titled, TrackKind::Subtitle, {.language = "fre", .title = "Dialogue"}, 3) == 2);
+
+  // Image subtitles, which nothing reads, before the text ones.
+  episode[0].forced = false;
+  episode[0].codec = "hdmv_pgs_subtitle";
+  CHECK(matching_track(episode, TrackKind::Subtitle, *full, 3) == 3);
+  episode.erase(episode.begin() + 1);
+  CHECK_FALSE(matching_track(episode, TrackKind::Subtitle, *full, 4));  // the presets decide
+}
+
+TEST_CASE("Two tracks alike: the place in the file, then the automatic choice", "[app][tracks]") {
+  using media::TrackKind;
+  const std::vector<media::TrackInfo> episode{
+      track(2, TrackKind::Subtitle, "ass", "fre", ""),
+      track(3, TrackKind::Subtitle, "ass", "fre", ""),
+      track(4, TrackKind::Subtitle, "ass", "fre", ""),
+  };
+  const auto second = track_like(episode[1]);
+  REQUIRE(second);
+  CHECK(matching_track(episode, TrackKind::Subtitle, *second, 2) == 3);
+  const TrackLike elsewhere{.language = "fre", .title = "", .index = 9};
+  CHECK(matching_track(episode, TrackKind::Subtitle, elsewhere, 4) == 4);
+  CHECK(matching_track(episode, TrackKind::Subtitle, elsewhere, std::nullopt) == 2);
+}
+
 }  // namespace
 }  // namespace kirari::app::play

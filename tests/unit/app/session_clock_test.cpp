@@ -91,6 +91,112 @@ TEST_CASE("C13-03: clock stopped, the end comes after a one-second grace", "[app
   CHECK(screen.now_us < 1'100'000);
 }
 
+namespace {
+
+// The media time where playback ends, for a file of duration_us whose stream ended after two frames, `read`
+// far into the file; the source gave it up first if lost.
+struct Ending {
+  std::int64_t at_us = 0;
+  std::optional<std::int64_t> cut_at_us;
+  bool failed = false;
+  bool played_out = false;
+};
+Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost = false,
+              std::int64_t played_duration_us = 0) {
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(
+      SessionConfig{
+          .duration_us = duration_us, .played_duration_us = played_duration_us, .display_period_us = 16'667},
+      stages, screen, clock);
+  session.handle(ring_frame(0, 0));
+  session.handle(ring_frame(1, kSourceUs));
+  if (lost)
+    session.handle(StageRefusal{
+        .stage = "source",
+        .refusal = {
+            .code = RefusalCode::IoFailed, .detail = "packet read, after 24 attempts", .recoverable = true}});
+  session.handle(StreamEnded{.epoch = 0, .read = read});
+  std::int64_t media = 0;
+  for (; !session.finished() && media < 90'000'000; media += 10'000, screen.now_us += 10'000) {
+    clock.value = {.media_us = media, .host_us = screen.now_us, .rate = 1.0, .valid = true};
+    (void)session.tick(screen.now_us);
+  }
+  return {.at_us = media,
+          .cut_at_us = session.cut_short_at(),
+          .failed = session.failure().has_value(),
+          .played_out = session.played_out()};
+}
+
+}  // namespace
+
+TEST_CASE("A file the source gives up ends once what it read is played", "[app][session]") {
+  constexpr std::int64_t kDuration = 600'000'000;
+  // Only the picture: the one-second grace, not the rest of the episode.
+  const Ending at_once = ending(kDuration, {.played_us = 2 * kSourceUs, .all_us = 2 * kSourceUs}, true);
+  CHECK(at_once.failed);  // said, and no next episode
+  CHECK_FALSE(at_once.played_out);
+  CHECK(at_once.at_us < 1'200'000);
+  CHECK_FALSE(at_once.cut_at_us);  // the file itself may be whole
+  // The sound read further than the picture is heard to its end; a sign drawn over the whole episode does not
+  // hold the frozen picture.
+  const Ending heard = ending(kDuration, {.played_us = 4'000'000, .all_us = kDuration}, true);
+  CHECK(heard.at_us >= 4'000'000);
+  CHECK(heard.at_us < 4'200'000);
+}
+
+TEST_CASE("A file cut before its end stops where it stops", "[app][session]") {
+  constexpr std::int64_t kDuration = 600'000'000;
+  const Ending cut = ending(kDuration, {.played_us = 3'000'000, .all_us = 5'000'000});
+  CHECK_FALSE(cut.failed);
+  CHECK(cut.played_out);
+  CHECK(cut.at_us >= 5'000'000);  // its last line of subtitles stays its time
+  CHECK(cut.at_us < 5'200'000);
+  CHECK(cut.cut_at_us == 3'000'000);
+}
+
+TEST_CASE("Quitting is not the end of the file", "[app][session]") {
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.duration_us = 0, .display_period_us = 16'667}, stages, screen, clock);
+  session.handle(ring_frame(0, 0));
+  CHECK_FALSE(session.played_out());
+  session.command(cmd::Quit{});
+  CHECK(session.finished());
+  CHECK_FALSE(session.played_out());
+}
+
+TEST_CASE("A held end card or a longer track is not a cut file", "[app][session]") {
+  // Seven seconds that no packet covers: played to the announced duration.
+  const Ending card = ending(8'000'000, {.played_us = 1'000'000, .all_us = 1'000'000});
+  CHECK(card.at_us >= 8'000'000);
+  CHECK(card.at_us < 8'200'000);
+  CHECK_FALSE(card.cut_at_us);
+  // Credits in the subtitles over a picture that ended thirty seconds before.
+  const Ending credits = ending(31'000'000, {.played_us = 1'000'000, .all_us = 31'000'000});
+  CHECK(credits.at_us >= 31'000'000);
+  CHECK_FALSE(credits.cut_at_us);
+}
+
+// A sign left open to five minutes in a file of eight seconds: the container's duration is the sign's.
+TEST_CASE("A line of subtitles left open past the end is not a cut file", "[app][session]") {
+  constexpr std::int64_t kSign = 300'000'000;
+  const Ending whole = ending(kSign, {.played_us = 8'000'000, .all_us = 11'000'000}, false, 8'000'000);
+  CHECK_FALSE(whole.cut_at_us);
+  // Nor held on its last image until the sign's end.
+  CHECK(whole.at_us >= 8'000'000);
+  CHECK(whole.at_us < 11'200'000);
+  // Cut for good, under the same sign.
+  const Ending cut = ending(kSign, {.played_us = 3'000'000, .all_us = 3'000'000}, false, 60'000'000);
+  CHECK(cut.cut_at_us == 3'000'000);
+  CHECK(cut.at_us < 3'200'000);
+  // Lengths copied from a longer file: the container's duration still bounds them.
+  const Ending copied = ending(8'000'000, {.played_us = 7'900'000, .all_us = 7'900'000}, false, 60'000'000);
+  CHECK_FALSE(copied.cut_at_us);
+}
+
 TEST_CASE("C13-07: previous frame from an interpolated one, the left source", "[app][session]") {
   FrenchUi french;
   Rates rates;

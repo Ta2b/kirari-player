@@ -62,6 +62,11 @@ class Appear {
   float amount(std::int64_t now_us) const;
   bool moving(std::int64_t now_us) const;
   bool wanted() const { return wanted_; }
+  // An interface frame was composed with the element as it is at this instant.
+  void composed(std::int64_t now_us) { composed_ = amount(now_us); }
+  // Another frame is due: it moves, or the last one composed shows it short of where it has arrived. Without
+  // that last frame, an element on its way out stays on screen, pale, for as long as nothing else recomposes.
+  bool due(std::int64_t now_us) const { return moving(now_us) || amount(now_us) != composed_; }
   // Starts again from zero: a new appearance, even if the element was already shown (page change).
   void restart(std::int64_t now_us);
 
@@ -72,6 +77,7 @@ class Appear {
   std::int64_t out_us_;
   bool wanted_ = false;
   float from_ = 0.0F;
+  float composed_ = 0.0F;
   std::int64_t changed_us_ = 0;
 };
 

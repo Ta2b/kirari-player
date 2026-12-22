@@ -48,28 +48,33 @@ TEST_CASE("SubsThread: renders on its thread and returns at cmd::Quit", "[thread
   thread->reset();  // waits for the thread to end
 }
 
-TEST_CASE("SubsThread: the 9th rendering waits for the return of an atlas held by render", "[thread]") {
+TEST_CASE("SubsThread: a rendering past the reserve waits for the return of an atlas held by render",
+          "[thread]") {
   RecordingSink sink;
   auto inbox = std::make_shared<SubsInbox>(kirari::subs::kSubsInboxBounds);
   auto thread = SubsThread::start({}, sink, inbox);
   REQUIRE(thread);
 
-  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::numbered_script(10));
+  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::numbered_script(20));
   REQUIRE(
       inbox->try_push(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}}));
-  // At most kMaxPendingRequests requests without an answer: eight, then the 9th.
-  for (int i = 0; i < 8; ++i) REQUIRE(inbox->try_push(at(i + 0.5)));
-  REQUIRE(sink.wait_for_frames(8, kTimeout));
-  std::vector<SubtitleFrame> held = sink.take_frames();
-  REQUIRE(inbox->try_push(at(8.5)));
+  // At most kMaxPendingRequests requests without an answer: one at a time, then the one too many.
+  std::vector<SubtitleFrame> held;
+  double seconds = 0.5;
+  for (; held.size() < kirari::subs::kMaxAtlasesInFlight; seconds += 1.0) {
+    REQUIRE(inbox->try_push(at(seconds)));
+    REQUIRE(sink.wait_for_frames(1, kTimeout));
+    held.push_back(std::move(sink.take_frames().front()));
+  }
+  REQUIRE(inbox->try_push(at(seconds)));
   std::this_thread::sleep_for(100ms);
-  CHECK(sink.frame_count() == 0);  // the 9th waits
+  CHECK(sink.frame_count() == 0);
 
   held.erase(held.begin());  // render releases an image: its atlas comes back through the mailbox
   REQUIRE(sink.wait_for_frames(1, kTimeout));
-  const auto ninth = sink.take_frames();
-  CHECK(ninth.front().pts_us == 8'500'000);
-  kirari::subs::test::check_atlas(ninth.front());
+  const auto served = sink.take_frames();
+  CHECK(served.front().pts_us == at(seconds).pts_us);
+  kirari::subs::test::check_atlas(served.front());
 }
 
 TEST_CASE("SubsThread: stopping the std::jthread wakes the loop", "[thread]") {

@@ -21,6 +21,8 @@ using kirari::subs::test::RecordingSink;
 
 namespace {
 
+constexpr int kReserve = static_cast<int>(kirari::subs::kMaxAtlasesInFlight);
+
 RenderRequest at(double seconds, std::uint32_t epoch = 0) {
   return {.pts_us = static_cast<std::int64_t>(seconds * 1e6),
           .epoch = epoch,
@@ -85,23 +87,24 @@ TEST_CASE("SubsWorker: external track rendered at the requested pts", "[worker]"
   CHECK(harness.sink.refusals().empty());
 }
 
-TEST_CASE("SubsWorker: the 9th rendering waits for an atlas to come back from render", "[worker]") {
+TEST_CASE("SubsWorker: a rendering past the reserve waits for an atlas to come back from render",
+          "[worker]") {
   Harness harness;
-  harness.select_script(kirari::subs::test::numbered_script(12));
-  for (int i = 0; i < 9; ++i) harness.send(at(i + 0.5));
+  harness.select_script(kirari::subs::test::numbered_script(kReserve + 4));
+  for (int i = 0; i <= kReserve; ++i) harness.send(at(i + 0.5));
   std::vector<SubtitleFrame> held = harness.sink.take_frames();
   REQUIRE(held.size() == kirari::subs::kMaxAtlasesInFlight);
   CHECK(harness.worker->waiting() == 1);
   CHECK(harness.worker->atlases_in_flight() == kirari::subs::kMaxAtlasesInFlight);
 
-  harness.send(at(9.5));  // the next one waits behind, in order
+  harness.send(at(kReserve + 1.5));  // the next one waits behind, in order
   CHECK(harness.worker->waiting() == 2);
 
   held.erase(held.begin());
   harness.pump();
   auto served = harness.sink.take_frames();
   REQUIRE(served.size() == 1);
-  CHECK(served.front().pts_us == 8'500'000);
+  CHECK(served.front().pts_us == at(kReserve + 0.5).pts_us);
   kirari::subs::test::check_atlas(served.front());
   CHECK(harness.worker->waiting() == 1);
 
@@ -109,7 +112,7 @@ TEST_CASE("SubsWorker: the 9th rendering waits for an atlas to come back from re
   harness.pump();
   served = harness.sink.take_frames();
   REQUIRE(served.size() == 1);
-  CHECK(served.front().pts_us == 9'500'000);
+  CHECK(served.front().pts_us == at(kReserve + 1.5).pts_us);
   CHECK(harness.worker->waiting() == 0);
 }
 
@@ -117,7 +120,7 @@ TEST_CASE("SubsWorker: beyond kMaxPendingRequests, empty answer and refusal", "[
   Harness harness;
   harness.select_script(kirari::subs::test::numbered_script(20));
   std::vector<SubtitleFrame> held;
-  for (int i = 0; i < 8; ++i) harness.send(at(i + 0.5));
+  for (int i = 0; i < kReserve; ++i) harness.send(at(i + 0.5));
   held = harness.sink.take_frames();
   for (std::size_t i = 0; i < kirari::subs::kMaxPendingRequests; ++i) harness.send(at(10.5));
   CHECK(harness.worker->waiting() == kirari::subs::kMaxPendingRequests);
@@ -131,8 +134,8 @@ TEST_CASE("SubsWorker: beyond kMaxPendingRequests, empty answer and refusal", "[
 
 TEST_CASE("SubsWorker: Flush throws away the requests of a past epoch", "[worker]") {
   Harness harness;
-  harness.select_script(kirari::subs::test::numbered_script(12));
-  for (int i = 0; i < 9; ++i) harness.send(at(i + 0.5));
+  harness.select_script(kirari::subs::test::numbered_script(kReserve + 4));
+  for (int i = 0; i <= kReserve; ++i) harness.send(at(i + 0.5));
   std::vector<SubtitleFrame> held = harness.sink.take_frames();
   CHECK(harness.worker->waiting() == 1);
 
@@ -211,4 +214,42 @@ TEST_CASE("SubsWorker: cmd::Quit stops the loop, the other commands do not", "[w
   Harness harness;
   CHECK(harness.send(kirari::Command{kirari::cmd::Pause{}}));
   CHECK_FALSE(harness.send(kirari::Command{kirari::cmd::Quit{}}));
+}
+
+// The answer went out before the track was read up to its instant (a jump, a negative delay): the requester
+// learns that a line came since, or a paused video would stay without it.
+TEST_CASE("SubsWorker: a line received after the answer outdates it", "[worker]") {
+  Harness harness;
+  harness.send(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::TextStream{}});
+  const auto line = [&](double start, double duration, std::string text) {
+    harness.send(
+        kirari::subs::TrackPacket{.track = 1,
+                                  .packet = {.start_us = static_cast<std::int64_t>(start * 1e6),
+                                             .duration_us = static_cast<std::int64_t>(duration * 1e6),
+                                             .data = std::move(text)}});
+  };
+  line(100.0, 1.0, "Before any answer");
+  CHECK(harness.sink.outdated_count() == 0);
+
+  auto request = at(105.0);  // libass draws the track's 110 s
+  request.delay_us = -5'000'000;
+  harness.send(kirari::subs::RenderRequest(request));
+  line(100.0, 1.0, "Before any answer");  // seen again: nothing new
+  line(50.0, 1.0, "Older than the previous line");
+  CHECK(harness.sink.outdated_count() == 0);
+  line(109.0, 3.0, "On screen");
+  CHECK(harness.sink.outdated_count() == 1);
+  line(109.5, 3.0, "On screen too");  // once per answer: the next one will hold both
+  CHECK(harness.sink.outdated_count() == 1);
+
+  harness.send(kirari::subs::RenderRequest(request));
+  const auto frames = harness.sink.take_frames();
+  REQUIRE(frames.size() == 2);
+  CHECK(frames[0].rects.empty());
+  CHECK_FALSE(frames[1].rects.empty());
+  line(120.0, 1.0, "The next line");  // none was known: Ctrl+right needs it
+  CHECK(harness.sink.outdated_count() == 2);
+  harness.send(kirari::subs::RenderRequest(request));
+  line(130.0, 1.0, "The one after");
+  CHECK(harness.sink.outdated_count() == 2);
 }

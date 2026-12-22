@@ -74,7 +74,8 @@ class Lowerer {
     const lower::Tensor* tensor = nullptr;
   };
 
-  // any_rank: an Nchw tensor of rank 5 to 8 seen flat (1, 1, 1, elements), for net_strided.comp.
+  // any_rank: an Nchw tensor of rank 5 to 8 seen flat (1, 1, 1, elements), for net_strided.comp and
+  // concat_high_rank.
   std::expected<Bound, Refusal> bind(lower::TensorId id, bool any_rank = false);
   // Is the node's output a view of its first input (nothing to emit)?
   bool viewed(const lower::Node& node) const;
@@ -89,6 +90,8 @@ class Lowerer {
   std::expected<void, Refusal> unary(std::size_t index);
   std::expected<void, Refusal> binary(std::size_t index);
   std::expected<void, Refusal> concat(std::size_t index);
+  // Rank 5 to 8, one copy per input: GMFlow's window coordinates, too large for folding from 1080p on.
+  std::expected<void, Refusal> concat_high_rank(std::size_t index);
   // The Concat of the four phases of a stride-2 ConvTranspose read only by a DCR 2 × 2 DepthToSpace: both in
   // one pass (net_phase_space.comp), the DepthToSpace absorbed. Nothing if the pattern is not there.
   std::optional<std::expected<void, Refusal>> phase_space(std::size_t index);

@@ -45,17 +45,20 @@ struct CalibrationHost {
   std::optional<bool> asks_cuda;
   // "Check the kernels" now (PlaySettings::kernel_check); unknown: not compared.
   std::optional<bool> kernel_check;
+  // The precision of the Vulkan engines now (PlaySettings::fast_precision); unknown: not compared.
+  std::optional<bool> fast_precision;
 };
 
 // What Auto does with a calibration. Followed: its bounds apply. The others: Auto keeps its estimate, and the
 // bench table says why.
 enum class CalibrationUse : std::uint8_t {
   Followed,
-  OldVersion,    // written by a version whose trials or verdict differ from these
-  OnBattery,     // measured on battery: throttled card
-  OtherMachine,  // another card or another display (its height, its refresh rate)
-  OtherEngine,   // measured under Vulkan and played under CUDA, or the reverse: its bounds do not hold
-  OtherChecks,   // measured under Vulkan with "Check the kernels" the other way: another cost per frame
+  OldVersion,      // written by a version whose trials or verdict differ from these
+  OnBattery,       // measured on battery: throttled card
+  OtherMachine,    // another card or another display (its height, its refresh rate)
+  OtherEngine,     // measured under Vulkan and played under CUDA, or the reverse: its bounds do not hold
+  OtherChecks,     // measured under Vulkan with "Check the kernels" the other way: another cost per frame
+  OtherPrecision,  // measured under Vulkan at another precision: likewise
 };
 
 }  // namespace kirari::app::play

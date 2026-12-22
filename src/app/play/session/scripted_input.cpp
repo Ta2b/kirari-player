@@ -10,6 +10,8 @@
 #include <SDL3/SDL_keyboard.h>
 
 #include "app/play/live/chain.h"
+#include "app/play/live/chain_setup.h"
+#include "chain/plan/source_fit.h"
 #include "core/charconv.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
@@ -147,7 +149,9 @@ std::optional<ExportJob> scripted_export(std::string_view name, const PlaySettin
   if (name != key && !name.starts_with(std::string(key) + "=")) return std::nullopt;
   ExportJob job{.chain = running};
   if (lossless) job.codec = exporter::Codec::Lossless;
-  const ExportSize size = export_size(chain_output(job.chain, video.width, video.height),
+  // The size the export will really have: the default file name carries it.
+  const PlaySettings played = fit_upscaling(running, hdr_source(video));
+  const ExportSize size = export_size(chain_output(played, video.width, video.height),
                                       {.width = video.width, .height = video.height}, job.height);
   const Factor factor = export_factor(job.chain, fps_of(video.frame_rate));
   job.output = name.size() > key.size() + 1

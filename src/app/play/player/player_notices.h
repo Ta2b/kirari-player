@@ -1,13 +1,18 @@
-// The notices shown on the video or on the home screen after a relaunch or a replaced engine.
+// The notices shown on the video or on the home screen after a relaunch or a replaced engine, and the engine
+// offered on a new card.
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <string>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/options.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/ui/first_run.h"
+#include "chain/plan/gpu_facts.h"
 #include "core/engines.h"
+#include "core/settings.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -21,5 +26,11 @@ i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional
 // The chosen engine replaced at opening; a driver too old is said as such.
 i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, core::EngineId wanted,
                                  core::EngineId in_use);
+
+// CUDA offered on a card that arrived after the engine was chosen: the assistant only presents the engines at
+// the first launch, and Vulkan would play for good without a word. Once per card (notices.toml), whatever the
+// answer; the engine only changes from the Backend box. Empty for whoever had CUDA at hand and kept Vulkan.
+i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFacts& gpu,
+                              const EnginesHere& here, const core::Settings& engines);
 
 }  // namespace kirari::app::play

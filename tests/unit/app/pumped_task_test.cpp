@@ -3,10 +3,16 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <filesystem>
+#include <future>
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
+#include "app/play/player/single_instance.h"
 
 using namespace kirari;
 using namespace kirari::app::play;
@@ -105,6 +111,28 @@ TEST_CASE("C30-01: the window closed during a job without a timeout waits for it
   CHECK(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(150));
 }
 
+// A video opened from the file manager while the hidden player waits for its backend: acknowledged, it went
+// into a queue nobody reads any more.
+TEST_CASE("The window closed during a job without a timeout takes no more videos", "[app][pumped]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-pumped-closing";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  auto player = claim_instance(dir, instance_key(dir), {});
+  REQUIRE(player.listener != nullptr);
+  auto opened = std::async(std::launch::async, [&dir] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));  // after the close button
+    return claim_instance(dir, instance_key(dir), {"/x/b.mkv"});
+  });
+  const auto from = std::chrono::steady_clock::now();
+  finish_after_close("engine-load",
+                     [&from] { return std::chrono::steady_clock::now() - from > std::chrono::seconds(1); });
+  player.listener.reset();  // the process leaves
+  CHECK_FALSE(opened.get().forwarded);
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {
   // Ten jobs that return at once: a 16 ms sleeping poll cost at least 160 ms; woken by the body, a few
   // thread starts. The bound leaves room for a loaded machine.
@@ -115,4 +143,33 @@ TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pump
     CHECK(*quick == i);
   }
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(80));
+}
+
+TEST_CASE("PumpedTask: a loop that keeps turning asks for the answer without waiting for it",
+          "[app][pumped]") {
+  REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
+  std::atomic<bool> release = false;
+  const auto blocked = [&release] {
+    while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return 5;
+  };
+  auto task = PumpedTask<int>::start("share", true, blocked);
+  REQUIRE(task);
+  CHECK_FALSE(task->poll(std::chrono::seconds(5)));  // still at work
+  release = true;
+  std::optional<std::expected<int, Refusal>> got;
+  while (!(got = task->poll(std::chrono::seconds(5))))
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  CHECK(*got == 5);
+  // Past the limit: a refusal that names the silence, and the thread left to its fate like a probe.
+  release = false;
+  auto silent = PumpedTask<int>::start("share", true, blocked);
+  REQUIRE(silent);
+  const auto refused = silent->poll(std::chrono::milliseconds(0));
+  REQUIRE(refused);
+  REQUIRE_FALSE(*refused);
+  CHECK(refused->error().key == kNoAnswerKey);
+  CHECK(abandoned_running(Abandoned::Probe) == 1);
+  release = true;
+  CHECK(settle_abandoned_threads(std::chrono::seconds(5)));
 }

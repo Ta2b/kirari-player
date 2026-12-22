@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Known vulnerabilities of the shipped libraries that read bytes from outside: FFmpeg, libass, dav1d, FreeType,
 HarfBuzz, fribidi, zlib, SDL, libplacebo. Each shipped version is brought back to its commit, then asked of OSV
-(https://osv.dev), which files security advisories (CVE, OSS-Fuzz) by affected commits.
+(https://osv.dev), which files security advisories (CVE, OSS-Fuzz) by affected commits; those of dav1d name no
+commit, it is asked by its version (BY_VERSION).
 
   tools/ci/deps_vulns.py
 
-Versions read: tools/deps/linux-from-source.sh (Linux), the ports of vcpkg.json (the override before the baseline:
-it is what Windows ships) and ports/libass (Windows); libdav1d and libsvtav1enc of the Linux package come from
+Versions read: tools/deps/linux-from-source.sh (Linux), the ports of Windows (deps_lag.py, shipped_version: ports/,
+then the overrides of vcpkg.json, then its baseline) and ports/libass (Windows); libdav1d and libsvtav1enc of the Linux package come from
 Ubuntu 24.04 (APT_PLAYER of versions.env): their installed version is asked of dpkg, then of OSV in the Ubuntu
 ecosystem. The advisories set aside on purpose, with their reason, are in tools/ci/deps-vulns-ignore.txt. Writes a
 Markdown table; code 0 if nothing is open, 1 otherwise, 2 if the survey could not be made (network).
@@ -29,7 +30,6 @@ PORTS = {
     "freetype": ("https://github.com/freetype/freetype", lambda v: "VER-" + v.replace(".", "-")),
     "harfbuzz": ("https://github.com/harfbuzz/harfbuzz", lambda v: v),
     "fribidi": ("https://github.com/fribidi/fribidi", lambda v: f"v{v}"),
-    "dav1d": ("https://code.videolan.org/videolan/dav1d.git", lambda v: v),
     "zlib": ("https://github.com/madler/zlib", lambda v: f"v{v}"),
     "sdl3": ("https://github.com/libsdl-org/SDL", lambda v: f"release-{v}"),
     # Shipped under Windows too: through libass (libunibreak), libplacebo (lcms2) and FreeType (libpng).
@@ -37,6 +37,10 @@ PORTS = {
     "lcms": ("https://github.com/mm2/Little-CMS", lambda v: f"lcms{v}"),
     "libpng": ("https://github.com/pnggroup/libpng", lambda v: f"v{v}"),
 }
+# Asked by version, in a distribution of OSV: a question by commit finds nothing for them, not even in a version
+# known to be vulnerable (dav1d 1.3.0 and CVE-2024-1580). Debian's testing suite takes the fixes with upstream's
+# releases: its versions compare with upstream's.
+BY_VERSION = {"dav1d": "Debian:14"}
 # What linux-from-source.sh builds and the package ships.
 LINUX = {"ffmpeg", "libass", "libplacebo", "sdl3", "libunibreak"}
 
@@ -83,8 +87,7 @@ def shipped():
             out.append((f"{name} (Linux)", ref, url, {"commit": commit}))
     manifest = json.loads((ROOT / "vcpkg.json").read_text())
     baseline = manifest["builtin-baseline"]
-    for port, (url, tag_of) in PORTS.items():
-        # The shipped version: vcpkg.json's override before the baseline.
+    for port in [*PORTS, *BY_VERSION]:
         version = shipped_version(manifest, port, baseline)
         if not version:
             # Offline, 404 or slow GitHub: the library was not checked. It is reported as not found (code 1)
@@ -92,6 +95,11 @@ def shipped():
             out.append((f"{port} (Windows)", "?", "vcpkg port unreadable", None))
             continue
         version = re.sub(r"#\d+$", "", str(version))
+        if port in BY_VERSION:
+            query = {"package": {"name": port, "ecosystem": BY_VERSION[port]}, "version": version}
+            out.append((f"{port} (Windows)", version, BY_VERSION[port], query))
+            continue
+        url, tag_of = PORTS[port]
         commit = tag_commit(url, tag_of(version))
         out.append((f"{port} (Windows)", version, url, {"commit": commit} if commit else None))
     portfile = (ROOT / "ports/libass/portfile.cmake").read_text()

@@ -22,9 +22,11 @@
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_shots.h"
 #include "app/play/live/stage_fallback.h"
+#include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/told_once.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/windows_hdr.h"
@@ -115,9 +117,13 @@ struct Player {
   // The subtitles dropped on the window during this video: added back at each reopening of the chain, in the
   // same order, hence at the same numbers.
   std::vector<std::filesystem::path> dropped_subtitles;
-  // The three above, for a relaunch on this video (relaunch_target.h).
+  // The three above and the session's choices, for a relaunch on this video (relaunch_target.h).
   RelaunchTracks relaunch_tracks() const {
-    return {.audio = audio_track, .subtitle = subtitle_track, .dropped_subtitles = dropped_subtitles};
+    return {.audio = audio_track,
+            .subtitle = subtitle_track,
+            .dropped_subtitles = dropped_subtitles,
+            .subtitle_delay_ms = subtitle_delay_ms,
+            .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{}};
   }
   core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
   std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)
@@ -131,7 +137,7 @@ struct Player {
   bool back_home = false;               // the end of the video brings back to the home screen
   int subtitle_delay_ms = 0;            // "This session only": the last opening's, for the next videos
   // Settings of a requested reopening: written to play.toml once the chain is open, not before (a chain that
-  // does not open must not become the next launch's).
+  // does not open must not become the next launch's), or when the user closes the window meanwhile.
   std::optional<PlaySettings> unsaved;
   // Session shortcuts (Chain::kept): they survive the reopenings of this video's chain, and everything
   // playback writes to play.toml goes through with_kept_choices.
@@ -139,15 +145,25 @@ struct Player {
   // Shot pre-analysis (chain_shots.h): the player's, which survives the chain's reopenings and the following
   // videos.
   ShotWork* shots = nullptr;
-  // The reopenings for a source that changes size, for this video only (they survive its chain's reopenings,
-  // not the next video).
+  // A source that changes size, for this video only (both survive its chain's reopenings, not the next
+  // video): the last reopenings, and the frame that gave the current size, which video follows and which
+  // every reading of the file must be told (PipelineConfig::resized).
   std::deque<std::int64_t> resizes;
+  std::optional<DecodedFrame> resized;
+  bool ordered_edition = false;  // the last opening plays the file's parts in another order (PlayPart)
+  // The timestamps started over at the change: where the next opening reads from (source_resize.h).
+  std::optional<std::int64_t> start_byte;
+  i18n::Translated cut_short;  // the file ended before the duration it announces: said on what follows
+  ToldOnce told;               // what this video already told on screen, kept through its chain's reopenings
   // The session's refused or cancelled stages (stage_fallback.h): the player's, which survive the following
   // videos. Null: no fallback, a refusal stops playback.
   StageMemory* stages = nullptr;
   ManualTracks* manual_tracks = nullptr;  // play(): the tracks chosen by hand in the session
   // A video dropped on the window during an engine build: the preparation stops and playback moves to it.
   std::optional<std::filesystem::path> dropped_video;
+  // A video dropped during playback or a build, while the disk has not said yet whether it is one: it
+  // survives the chain's reopenings, the current playback goes on meanwhile.
+  DropCheck drop_check;
   // The settings menu opened during the preparation (loading_settings.h): what it requested.
   LoadingChange loading;
   // Where the last opening of the chain was when it closed: the relaunch after a GPU loss resumes there.
@@ -238,11 +254,11 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
 // then loaded as one, which is enqueued like the whole RIFE engine. output: the image (bilinear or
 // Catmull-Rom warp) or the motion variant (flow and mask). Nothing if the user closes the window. Refusals:
 // the split (unrecognized structure, a size the kernels do not take), the build, the load or the chain's
-// check; the caller then keeps the whole RIFE.
+// check; the caller then keeps the whole RIFE. lane: as for prepare_engine.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
-    onnx::RifeFusedOutput output);
+    onnx::RifeFusedOutput output, gpu::Lane lane);
 // The fused one's output: the flow and mask for the motion variant (its warp is the stage's), otherwise the
 // image, its warp in Catmull-Rom if cubic_warp (PlaySettings).
 constexpr onnx::RifeFusedOutput rife_fused_output(bool motion, bool cubic_warp) {
@@ -265,17 +281,18 @@ struct DrbaFusedUse {
 // FieldMissing (missing graph), and those of the derivation and the backend. motion: requested, the "motion"
 // variant (flow and mask, warp after SPAN): the fused one knows it, the whole graph derives it
 // (drba_motion_model); on output, true if the returned engine serves it. A cancelled build ("Cancel and
-// watch") is returned as is, without another attempt.
+// watch") is returned as is, without another attempt. lane: as for prepare_engine.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
-    std::span<const std::filesystem::path> dirs, int work_width, int work_height,
+    std::span<const std::filesystem::path> dirs, int work_width, int work_height, gpu::Lane lane,
     DrbaFusedUse* fused = nullptr, bool* motion = nullptr);
 
 // --- Reading the file ---
 
-// Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening.
+// Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening, and where
+// it starts (start_us, or Player::start_byte).
 struct ChainEngines;
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
-                               const ChainEngines& engines);
+                               const ChainEngines& engines, std::int64_t start_us);
 
 }  // namespace kirari::app::play

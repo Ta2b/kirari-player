@@ -14,6 +14,7 @@
 
 #include "app/play/player/close_watch.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/single_instance.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
@@ -96,6 +97,7 @@ void stop_or_abandon(std::string_view name, std::jthread thread, std::function<b
 }
 
 void finish_after_close(std::string_view name, const std::function<bool()>& finished) {
+  mark_instance_closing();
   // The windows hide: the close button has answered. SDL_GetWindows returns a copy to free.
   const bool video = SDL_WasInit(SDL_INIT_VIDEO) != 0;
   int count = 0;

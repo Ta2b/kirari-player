@@ -2,6 +2,8 @@
 // start windows do not find it, the middle of the episode does (theme_search.h).
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -78,6 +80,18 @@ TEST_CASE("Credits: the neighbour in a mixed folder is not an episode of the sam
                           "/dl/Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p.DS4K.DUAL.AV1-Sokudo.mkv"));
   CHECK_FALSE(same_series("/dl/[Erai-raws] Black Clover - 09 [1080p].mkv",
                           "/dl/[Erai-raws] Komi-san - 01 [1080p].mkv"));
+}
+
+TEST_CASE("Credits: the last episode of a series is compared with the one before it", "[app][credits]") {
+  const std::filesystem::path last = "/dl/[SubsPlease] Sousou no Frieren - 21 (1080p).mkv";
+  const std::filesystem::path before = "/dl/[SubsPlease] Sousou no Frieren - 20 (1080p).mkv";
+  const std::filesystem::path after = "/dl/[SubsPlease] Sousou no Frieren - 22 (1080p).mkv";
+  const std::filesystem::path other = "/dl/[SubsPlease] Zom 100 - 01 (1080p).mkv";
+  CHECK(theme_neighbour(last, other, before) == before);
+  CHECK(theme_neighbour(last, after, before) == after);
+  CHECK(theme_neighbour(last, std::nullopt, before) == before);
+  CHECK_FALSE(theme_neighbour(last, other, std::nullopt));
+  CHECK_FALSE(theme_neighbour(last, other, other));
 }
 
 }  // namespace kirari::app::play
