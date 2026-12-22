@@ -146,6 +146,8 @@ class Controls {
   float volume() const { return volume_; }
   bool muted() const { return muted_; }
   cmd::SetVolume set_volume(float volume);  // bounds, and leaves mute
+  // The saved volume, applied when a video or the home screen opens: no gesture of the user, mute stays.
+  void restore_volume(float volume);
   cmd::SetVolume step_volume(float delta);
   cmd::SetVolume toggle_mute();
   cmd::SetVolume volume_command() const { return {.gain = muted_ ? 0.0F : volume_}; }

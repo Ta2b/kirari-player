@@ -243,6 +243,18 @@ TEST_CASE("Volume: bounds, regular steps, mute", "[app][controls]") {
   CHECK_FALSE(controls.muted());
 }
 
+TEST_CASE("Volume: the saved volume applied when a video opens keeps mute", "[app][controls]") {
+  Controls controls;
+  controls.toggle_mute();
+  controls.restore_volume(0.85F);  // the next episode, or the first one after a mute on the home screen
+  CHECK(controls.muted());
+  CHECK(controls.volume_command().gain == 0.0F);
+  CHECK_THAT(controls.toggle_mute().gain, WithinAbs(0.85, 1e-5));
+  controls.restore_volume(3.0F);
+  CHECK(controls.volume() == kMaxVolume);
+  CHECK_FALSE(controls.muted());
+}
+
 TEST_CASE("Click on the frame: a single one asks for a pause, a double one for full screen (P3.77)",
           "[app][controls]") {
   CHECK(Controls::click(1) == Controls::VideoClick::TogglePause);

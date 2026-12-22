@@ -7,8 +7,8 @@
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
 // epoch), "fullscreen" (the window was in full screen: the relaunched one opens so), then the tracks:
 // "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
-// window; and what holds for the session: "subtitle_delay_ms", "manual_audio" and "manual_subtitle" (the
-// language, the title, "forced" and the stream index separated by tabs, or "none").
+// window; and what holds for the session: "muted", "subtitle_delay_ms", "manual_audio" and "manual_subtitle"
+// (the language, the title, "forced" and the stream index separated by tabs, or "none").
 #pragma once
 
 #include <chrono>
@@ -43,6 +43,7 @@ struct RelaunchTracks {
   std::vector<std::filesystem::path> dropped_subtitles;
   int subtitle_delay_ms = 0;  // "This session only"
   ManualTracks manual;        // chosen by hand, for the next videos too
+  bool muted = false;         // held by the bar (Controls): filled in when the relaunch is asked
 };
 
 // The same after the assistant rerun during playback, which may have changed the languages: the tracks are

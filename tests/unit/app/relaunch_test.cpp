@@ -161,6 +161,21 @@ TEST_CASE("A relaunch keeps the subtitle delay and the tracks chosen by hand for
   CHECK(read->tracks.subtitle_delay_ms == limits::kSubtitleDelayMs.hi);
 }
 
+TEST_CASE("A relaunch keeps the sound muted, from a video or from the home screen", "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-muted") / "relaunch.txt";
+  for (const std::filesystem::path& file : {std::filesystem::path("/v/e01.mkv"), std::filesystem::path()}) {
+    REQUIRE(write_relaunch_target(
+        store, RelaunchTarget{.file = file, .written_s = 1000, .tracks = {.muted = true}}));
+    const auto read = take_relaunch_target(store, 1001);
+    REQUIRE(read);
+    CHECK(read->tracks.muted);
+  }
+  REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/e01.mkv", .written_s = 1000}));
+  const auto audible = take_relaunch_target(store, 1001);
+  REQUIRE(audible);
+  CHECK_FALSE(audible->tracks.muted);
+}
+
 TEST_CASE("The assistant rerun during playback keeps the dropped subtitles, not the tracks",
           "[app][relaunch]") {
   RelaunchTracks playing{.audio = 2,
