@@ -66,9 +66,9 @@ class SpanStage {
   WarpSources sources() const {
     return {.a = spanned(frames_.current() ^ 1U), .b = spanned_[right_buf()]->tensor()};
   }
-  // sources() ready for a warp: current(), then both graded or neither. When the grade turned on or off
-  // between them (setting, HDR/SDR output, refusal), a is redone as b is: the screen would grade again the
-  // half of the blend that already was.
+  // sources() ready for a warp: current(), then both graded for the same output, or neither. When the grade
+  // changed between them (setting, HDR/SDR output, refusal), a is redone as b is: the screen would grade
+  // again the half of the blend that already was, or read SDR codes and PQ codes as one.
   std::expected<void, Refusal> pair();
 
   // --- Outputs ---
@@ -83,8 +83,7 @@ class SpanStage {
   // The source is not written: the upscaled output is no longer the previous frame's.
   void source_dropped() { output_has_source_ = false; }
   // The grade's output (RingFrame::graded) of the current source, and of an intermediate frame, whose two
-  // sources are graded alike (pair). Graded for two outputs (an HDR/SDR switch between them), it is tagged
-  // with the second one's.
+  // sources are graded alike (pair).
   std::uint32_t source_graded() const;
   std::uint32_t before_graded() const;  // the same for the source before it
   std::uint32_t pair_graded() const;
