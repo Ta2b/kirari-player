@@ -172,6 +172,20 @@ TEST_CASE("An end of stream after playback was abandoned is a failure, not an en
   CHECK(rig.session.failure()->detail == "source: lecture d'un paquet, après 6 essais");
 }
 
+TEST_CASE("A read lost to the disk or the network says so, a damaged file does not", "[app][session]") {
+  const auto shown = [](RefusalCode code) {
+    Rig rig;
+    Refusal lost{code, "packet read, after 9 attempts"};
+    lost.recoverable = true;
+    rig.session.handle(StageRefusal{.stage = "source", .refusal = lost});
+    rig.session.handle(StreamEnded{.epoch = rig.session.epoch()});
+    REQUIRE(rig.session.failure().has_value());
+    return visible_error(*rig.session.failure());
+  };
+  CHECK(shown(RefusalCode::IoFailed) == "its disk or network share does not answer");
+  CHECK(shown(RefusalCode::DecodeFailed) == visible_error(Refusal{RefusalCode::DecodeFailed, ""}));
+}
+
 TEST_CASE("A read the source abandons is not announced as playback going on", "[app][session]") {
   Rig rig;
   Refusal lost{RefusalCode::IoFailed, "packet read, after 9 attempts"};
