@@ -462,9 +462,18 @@ TEST_CASE("SourceThread: a read error that does not heal is refused at once", "[
 
 // An MP4 demuxer returns AVERROR_EOF after an I/O error, the error staying in the AVIOContext. It is not an
 // end: retries, then a refusal that says so.
+ClipSpec long_mp4_clip() {
+  ClipSpec spec = long_clip();
+  spec.name = "long.mp4";
+  spec.container = "mp4";
+  spec.codec = VideoCodec::Ffv1;  // heavy enough for the file not to fit in one read
+  spec.audio.clear();
+  return spec;
+}
+
 TEST_CASE("SourceThread: an end of file on a sticky I/O error is retried", "[media][source]") {
-  Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
-                 ReadFault{.after_packets = 60, .count = 3, .error = AVERROR(EIO), .sticky_eof = true});
+  Running source(require_clip(long_mp4_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
+                 ReadFault{.after_packets = 60, .count = 3, .error = AVERROR(EIO)});
   const std::vector<std::int64_t> pts = play_count(source, 100);
   CHECK(source.listener.wait_end(0));
   REQUIRE(pts.size() == 100);
@@ -473,12 +482,8 @@ TEST_CASE("SourceThread: an end of file on a sticky I/O error is retried", "[med
 }
 
 TEST_CASE("SourceThread: an end of file on a lasting I/O error is reported", "[media][source]") {
-  Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
-                 ReadFault{.after_packets = 60,
-                           .count = 1000,
-                           .error = AVERROR(EIO),
-                           .sticky_eof = true,
-                           .io_budget_ms = 200});
+  Running source(require_clip(long_mp4_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
+                 ReadFault{.after_packets = 60, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 200});
   const std::vector<std::int64_t> pts = play_to_end(source);
   CHECK(source.listener.wait_end(0));
   CHECK(pts.size() < 100);

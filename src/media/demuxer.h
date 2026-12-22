@@ -28,15 +28,13 @@ enum class SeekTarget : std::uint8_t {
   NearestKeyframe,  // closest keyframe, before or after: fast seek
 };
 
-// For the tests: from packet `after_packets`, the next `count` reads of the file fail with `error`, like a
-// hesitating disk or network share.
+// For the tests: from packet `after_packets`, the next `count` reads of the file, under the demuxer, fail
+// with `error`, like a hesitating disk or network share. AVERROR_INVALIDDATA: the demuxer itself fails that
+// many times, as on damaged data.
 struct ReadFault {
   std::uint64_t after_packets = 0;
   int count = 0;
   int error = 0;
-  // True: the error is set in the AVIOContext and the read returns AVERROR_EOF, as an MP4 demuxer does after
-  // an I/O error.
-  bool sticky_eof = false;
   // Cumulated wait beyond which an I/O error ends playback; 0: the player's value.
   int io_budget_ms = 0;
 };
@@ -83,9 +81,9 @@ class Demuxer {
   // destruction.
   void interrupt();
 
-  // Next packet in file order; std::nullopt at the end of the file. A read error is retried; if it lasts, the
-  // refusal is `recoverable`: the rest of the file is unreadable, playback stops there as at the end of the
-  // file. After interrupt(), the refusal is not.
+  // Next packet in file order; std::nullopt at the end of the file. A read error is retried, without losing a
+  // packet; if it lasts, the refusal is `recoverable`: the rest of the file is unreadable until a seek,
+  // playback stops there as at the end of the file. After interrupt(), the refusal is not.
   std::expected<std::optional<Packet>, Refusal> read();
 
   // For the tests: makes reads of the file fail, see ReadFault.
