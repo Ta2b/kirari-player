@@ -23,9 +23,18 @@ OutputGrid::Pace OutputGrid::pace() const {
 std::expected<std::optional<core::CadenceStep>, Refusal> OutputGrid::push(const DecodedFrame& frame,
                                                                           const Pace& pace) {
   const Factor factor = pace.factor;
+  behind_ = false;
   if (pace.free) {
     cadence_.reset();
-    return free_grid_.push(core::stamp_of(frame), free_inputs(frame));
+    const core::FreeInputs inputs = free_inputs(frame);
+    const core::CadenceStep step = free_grid_.push(core::stamp_of(frame), inputs);
+    if (step.event == core::GridEvent::Pair && step.instants().front().is_source()) {
+      // The spacing, or the predicted clock less than two minimum spacings before the source (on a fixed-rate
+      // display the instant moves up to the next vsync). With a clock further back, only the phase of the
+      // grid left the source alone: the card is not late.
+      behind_ = free_grid_.starved() || inputs.ready_us > frame.pts_us - 2 * inputs.min_gap_us;
+    }
+    return step;
   }
   free_grid_.reset();
   if (factor.num <= factor.den || !valid_factor(factor)) {
@@ -106,6 +115,8 @@ core::FreeInputs OutputGrid::free_inputs(const DecodedFrame& frame) const {
   };
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
   inputs.step_us = media(step_real);
+  inputs.need_us = media(setup_.live->free_need(at, heavy_));
+  inputs.source_reach_us = media(core::kSourceReachUs);
   inputs.max_instants = free_instants_limit(shared_.engines.kind());
   inputs.steady = setup_.live->steady_pacing();
   if (running) {
@@ -136,11 +147,15 @@ std::int64_t planned_gap(std::int64_t before_us, std::int64_t pts_us) {
 
 }  // namespace
 
+std::int64_t OutputGrid::alone_at(const DecodedFrame& frame, const Step& step) {
+  if (cadence_ && step.on_grid) cadence_->resync();
+  if (!step.free || !step.instants || step.instants->instants().empty()) return frame.pts_us;
+  const std::optional<std::int64_t> pts =
+      step.on_grid ? free_grid_.resync() : step.instants->instants().front().pts_us;
+  return pts.value_or(frame.pts_us);
+}
+
 void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bool same_epoch) {
-  if (step.on_grid && !runs) {
-    if (cadence_) cadence_->resync();
-    if (step.free) free_grid_.resync();
-  }
   // Free Fast mode: main counts an instant skipped or dropped as missed, never the gap wanted by the grid (a
   // heavy step of two vsyncs at 165 Hz, a starved pair): each output carries the gap since the previous
   // planned instant, including one skipped for being late.
@@ -149,11 +164,12 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bo
   const auto gap_to = [&](std::int64_t pts) {
     return gaps ? planned_gap(std::exchange(planned_pts_, pts), pts) : 0;
   };
+  owes_ = false;
   plan_.outputs = 1;
   plan_.intermediates = 0;
-  plan_.instants[0] = OutputPlan::Instant{.t = 1.0F, .pts_us = frame.pts_us};
   if (!runs || !step.instants) {
-    plan_.instants[0].gap_us = gap_to(frame.pts_us);
+    const std::int64_t pts = alone_at(frame, step);
+    plan_.instants[0] = OutputPlan::Instant{.t = 1.0F, .pts_us = pts, .gap_us = gap_to(pts)};
     return;
   }
   plan_.outputs = 0;
@@ -170,7 +186,10 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bo
     }
     const double t = smooth_.instant(static_cast<double>(at.t.num) / static_cast<double>(at.t.den));
     plan_.instants[plan_.outputs++] =
-        OutputPlan::Instant{.t = source ? 1.0F : static_cast<float>(t), .pts_us = pts, .gap_us = gap};
+        OutputPlan::Instant{.t = source ? 1.0F : static_cast<float>(t),
+                            .pts_us = pts,
+                            .gap_us = gap,
+                            .in_pair = at.is_source() ? core::Ratio{.num = 0, .den = 1} : at.t};
     if (!source) ++plan_.intermediates;
   }
   ++interpolated_;
@@ -178,28 +197,28 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bo
 }
 
 void OutputGrid::account(const DecodedFrame& frame, const PairFacts& facts, int written, std::int64_t lead_us,
-                         bool copied) const {
-  // A pair with one frame. Reduced to its source by the step alone (FreeGrid::starved), it brings down the
-  // service time estimate, which nothing measures any more. An interpolated and computed frame is measured.
-  // Any other lone frame (cut, held drawing, copy of a pose) says nothing.
-  const bool starved = free_grid_.starved();
+                         bool copied) {
+  // A pair with one frame, or that loses the others. Reduced to its source by the step alone
+  // (FreeGrid::starved), it brings down the service time estimate, which nothing measures any more. An
+  // interpolated and computed frame is measured. Any other lone frame (cut, held drawing, copy of a pose)
+  // says nothing.
   LonePair lone = LonePair::Source;
-  if (starved) {
+  if (free_grid_.starved()) {
     lone = LonePair::Starved;
-  } else if (plan_.outputs == 1 && plan_.intermediates == 1 && !copied) {
+  } else if (plan_.intermediates == plan_.outputs && !copied) {
     lone = LonePair::Interpolated;
   }
   setup_.live->auto_expect(frame.id.value, written, lead_us, heavy_, lone);
   if (written > 0) setup_.live->free_produced(written, host_now_us());
   // A moving pair owes at least one interpolated frame. A cut or a held drawing owes none; a pair reduced to
-  // its source because RIFE is late (the Fast mode spacing, or N = 1 at constant step) owes one without
-  // carrying it.
-  if (plan_.intermediates > 0) {
-    setup_.live->count_owed(plan_.intermediates);
-    return;
-  }
+  // its source because the card is late (the Fast mode spacing, or the clock) owes one without carrying it.
   const bool by_design = facts.scores && (pair_cut(facts) || pair_held(facts));
-  if (starved && !by_design) setup_.live->count_owed(0);
+  owes_ = plan_.intermediates > 0 || (behind_ && !by_design);
+  if (owes_) setup_.live->count_owed();
+}
+
+void OutputGrid::served(std::uint32_t output) const {
+  if (owes_ && plan_.at(output).t < 1.0F) setup_.live->count_made();
 }
 
 // --- The master clock ---

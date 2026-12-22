@@ -22,6 +22,7 @@
 #include "core/ring.h"
 #include "core/types.h"
 #include "gpu/backend.h"
+#include "gpu/lanes.h"
 #include "kernels/image.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/warp.h"
@@ -113,6 +114,7 @@ struct RifeProbe {
   int planes = kernels::kRifeInputChannels;
   bool motion = true;
   WarpPlay play;
+  gpu::Lane lane = gpu::Lane::Interpolate;  // where the engine loaded and plays (played_lane)
 };
 std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gpu::Engine& engine,
                                                        const RifeProbe& probe);
@@ -126,6 +128,7 @@ struct DrbaProbe {
   int height = 0;
   bool motion = true;
   WarpPlay play;
+  gpu::Lane lane = gpu::Lane::Interpolate;  // like RifeProbe's
 };
 std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gpu::Engine& engine,
                                                        const DrbaProbe& probe);

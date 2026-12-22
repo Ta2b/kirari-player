@@ -171,3 +171,18 @@ TEST_CASE("PcmConverter: 5.1 to stereo without normalizing, peaks limited below 
   CHECK(peak < 1.0F);
   CHECK(peak > 0.9F);
 }
+
+// libswresample alone puts a mono source at −3 dB on each speaker.
+TEST_CASE("PcmConverter: a mono track keeps its level on both speakers", "[audio][converter]") {
+  PcmConverter converter({.sample_rate = 48'000, .channels = 2});
+  const auto frame = sine_frame(AV_SAMPLE_FMT_S16, 48'000, 1, 480, 1'000.0, 0.9, 0);
+  const auto block = converter.convert(*frame, 0);
+  REQUIRE(block);
+  REQUIRE(block->frames() == 480);
+  const auto* source = reinterpret_cast<const std::int16_t*>(frame->data[0]);
+  for (std::size_t i = 0; i < 480; ++i) {
+    const float expected = static_cast<float>(source[i]) / 32768.0F;
+    CHECK(std::abs(block->samples[2 * i] - expected) < 1e-6F);
+    CHECK(std::abs(block->samples[(2 * i) + 1] - expected) < 1e-6F);
+  }
+}

@@ -51,6 +51,7 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
     out_ = std::move(returned);
   }
   last_pts_ = pts_us;
+  if (delay_us_ > 0) turns_.push(pts_us, cells);
   if (cells.empty()) return;
   if (danger_from && danger_until > *danger_from) {
     // Merged with the last sequence it touches or nearly (kDimJoinUs): the limiter extends it at each
@@ -62,6 +63,7 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
     } else {
       spans_.push_back({.from_us = *danger_from, .until_us = danger_until, .red = danger_red});
     }
+    spans_.back().last_turn_us = turns_.last_turn();
   }
   frames_.push_back({.pts_us = pts_us,
                      .w = cells.w,
@@ -90,6 +92,7 @@ std::optional<std::int64_t> FlashDimmer::pending_from() const {
 
 void FlashDimmer::reset() {
   last_pts_ = INT64_MIN;
+  turns_.reset();
   frames_.clear();
   spans_.clear();
   cuts_.clear();
@@ -107,8 +110,10 @@ double FlashDimmer::strength(std::int64_t pts_us) const {
     const auto before = std::ranges::find_if(cuts_ | std::views::reverse, [&](std::int64_t c) {
       return c <= span.from_us && span.from_us - c <= kDimCutLeadUs;
     });
+    // The cut is itself the last transition when the next shot has another light.
+    const std::int64_t calm_us = delay_us_ > 0 ? span.last_turn_us : span.until_us;
     const auto after = std::ranges::find_if(
-        cuts_, [&](std::int64_t c) { return c >= span.until_us && c - span.until_us <= kDimSceneUs; });
+        cuts_, [&](std::int64_t c) { return c >= calm_us && c - span.until_us <= kDimSceneUs; });
     const bool cut_from = before != (cuts_ | std::views::reverse).end();
     const bool cut_until = after != cuts_.end();
     const std::int64_t from = cut_from ? *before : span.from_us;
@@ -202,19 +207,31 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
   const double fall = (1.0 - kDimSceneFloor) * static_cast<double>(frame.pts_us - scene.last_us) / kDimFallUs;
   scene.gain = std::min({scene.gain, now, std::max(ahead, scene.gain - fall)});
   scene.last_us = frame.pts_us;
-  // A flash too strong for kDimSceneFloor: the image's ceiling, above the sequence's low.
+  // A flash too strong for kDimSceneFloor: the image's ceilings, above what the sequence's lowest image
+  // shows.
+  const bool red_cap = red && scene.red_low < 1e29;
+  const double red_ceiling = (std::pow(scene.gain, 1.0 / kRedPower) * scene.red_low) + kDimRedStep;
+  const auto under_red = [&](double gain, double r) {
+    return r * std::pow(gain, 1.0 / kRedPower) > red_ceiling ? std::pow(red_ceiling / r, kRedPower) : gain;
+  };
+  if (red_cap) {
+    // The red cap puts a red image far under the sequence's gain: a white one next to it, held above the low
+    // times that gain, would keep flashing.
+    for (std::size_t i = 0; i < frames_.size(); ++i) {
+      const Frame& other = frames_[i];
+      if (strengths[i] <= 0.0 || !other.red || std::abs(other.pts_us - frame.pts_us) > kDimWindowUs) continue;
+      const double shown =
+          other.nits * std::max(under_red(scene.gain, *other.red), static_cast<double>(kDimFloor));
+      scene.shown_low = std::min(scene.shown_low, shown);
+    }
+  }
   double g = scene.gain;
   const double l = frame.nits;
-  if (scene.low < kFlashDarkNits) {
-    const double ceiling = (scene.gain * scene.low) + kDimStepNits;
+  if (std::min(scene.low, scene.shown_low) < kFlashDarkNits) {
+    const double ceiling = std::min(scene.gain * scene.low, scene.shown_low) + kDimStepNits;
     if (g * l > ceiling) g = ceiling / l;
   }
-  if (red && scene.red_low < 1e29) {
-    const double r = *frame.red;
-    const double scale = std::pow(g, 1.0 / kRedPower);
-    const double ceiling = (std::pow(scene.gain, 1.0 / kRedPower) * scene.red_low) + kDimRedStep;
-    if (r * scale > ceiling) g = std::pow(ceiling / r, kRedPower);
-  }
+  if (red_cap) g = under_red(g, *frame.red);
   g = std::max(g, static_cast<double>(kDimFloor));
   const auto shown = static_cast<float>(1.0 - (s * (1.0 - g)));
   if (shown < 0.999F) out_.push_back(FlashDim{.pts_us = frame.pts_us, .w = 1, .h = 1, .gains = {shown}});

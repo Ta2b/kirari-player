@@ -45,6 +45,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
+#include "app/play/player/single_instance.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/host_facts.h"
@@ -156,13 +157,28 @@ void follow_engine(const Player& player, const EngineChange& request, std::optio
 
 // The wizard rerun during playback wrote play.toml (languages, updates, calibrated chain). The video reopens
 // like a file being opened, at the same place: settings read again, preset replayed, and the old chain in
-// memory does not rewrite its choices (Reopen::settings_written).
-void follow_wizard(const EngineChange& request, Reopen& reopen, const std::filesystem::path& file) {
+// memory does not rewrite its choices (Reopen::settings_written). tracks: its dropped subtitles.
+void follow_wizard(const Player& player, const EngineChange& request, Reopen& reopen,
+                   const std::filesystem::path& file, std::optional<RelaunchTracks>& tracks) {
   if (!std::holds_alternative<OpenWizard>(request)) return;
   reopen.next_file = file;
   reopen.next_start_us = reopen.position_us;
   reopen.next_paused = reopen.paused;
   reopen.settings_written = true;
+  tracks = tracks_after_wizard(player.relaunch_tracks());
+}
+
+// Does the preset build its chain again: for another screen or engine (Reopen::rederive), or because "Check
+// the kernels" changed, with which Auto follows the calibration or no longer does? checks: those machine_now
+// compares the calibration with, brought up to date.
+bool rebuilds_chain(const Reopen& reopen, bool& checks) {
+  const bool changed = std::exchange(checks, reopen.settings.kernel_check) != reopen.settings.kernel_check;
+  return changed || reopen.rederive;
+}
+
+// Reopened under another preset, or the same one for another machine. Custom keeps the preset it comes from.
+void refit(KeptChoices& kept, PresetFit fit) {
+  if (fit.preset != Preset::Custom) kept.fit = std::move(fit);
 }
 
 // The playback's settings into play.toml, without the session shortcuts.
@@ -178,6 +194,22 @@ void save_playing(const Player& player, const PlaySettings& settings, const Play
 void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
                       const PlayOptions& file_options) {
   if (!reopen.settings_written) save_playing(player, settings, file_options);
+}
+
+// What was applied from the menu before the chain opened (outcome: what run_chain returned) is written now
+// when the user closes the window, or opens the assistant, which starts from play.toml. A chain that does not
+// open on its own writes nothing (Player::unsaved).
+void save_before_leaving(Player& player, const std::expected<std::optional<Reopen>, Refusal>& outcome,
+                         const PlaySettings& asked, const PlayOptions& file_options) {
+  if (outcome && *outcome) {
+    const std::optional<EngineChange>& request = (*outcome)->engines;
+    if (request && std::holds_alternative<OpenWizard>(*request))
+      save_before_next(player, **outcome, (*outcome)->settings, file_options);
+    return;
+  }
+  if (!outcome && outcome.error().key != kWindowClosedKey) return;
+  if (const auto left = player.loading.left_by_close(player.unsaved, asked))
+    save_playing(player, *left, file_options);
 }
 
 // "Calibrate now" in playback: the chain is closed, its video memory freed; the calibration measures the
@@ -232,8 +264,13 @@ void announce_first(i18n::Translated& notice, i18n::Translated& first) {
 
 // Announced once per launch, not at each video.
 struct Announced {
-  bool calibration = false;
+  bool machine = false;  // what this card and this display call for
 };
+
+void add_notice(Player& player, const i18n::Translated& notice) {
+  if (notice.empty()) return;
+  player.notice = player.notice.empty() ? notice : player.notice + i18n::Translated::data(" · ") + notice;
+}
 
 // The calibrated profile no longer fits this machine (calibration_offer.h): Auto plays the card's estimate,
 // said once per change, when a video opens; nothing blocks the episode.
@@ -252,20 +289,25 @@ void announce_profile(Player& player, const PlaySettings& saved, const Calibrati
   if (auto written = save_noticed(file, key); !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("calibration: the profile no longer fits ({}), announced once", key);
-  const i18n::Translated redo = i18n::ui_tr_format(
-      "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
-      profile_reason(state, measured, host, wanted));
-  player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
+  add_notice(player,
+             i18n::ui_tr_format(
+                 "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
+                 profile_reason(state, measured, host, wanted)));
 }
 
 // An update installed or undone, a version ready to install, or a newer version the launch screen did not
-// offer; a profile that no longer fits.
+// offer; an engine this card was never offered, ahead of a profile that no longer fits: calibrating comes
+// after that choice. A scripted run (a trial of the calibration, a snapshot) uses up no offer.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
-                   const PlaySettings& saved, const CalibrationHost& host) {
+                   const PlaySettings& saved, const CalibrationHost& host, const GpuFacts& gpu,
+                   bool scripted) {
   player.update_news = &news;
   if (auto notice = take_update_notice(news, mode)) player.notice = std::move(*notice);
-  if (!announced.calibration) {
-    announced.calibration = true;
+  if (!announced.machine) {
+    announced.machine = true;
+    if (!scripted)
+      add_notice(player, engine_offer(paths::notices(player.settings_path.parent_path()), gpu,
+                                      engines_here(player.paths), player.engines));
     announce_profile(player, saved, host);
   }
 }
@@ -297,8 +339,7 @@ struct LossRelaunch {
   LossRelaunch(const PlayerPaths& at, const PlayOptions& options,
                const std::optional<RelaunchTarget>& reopened, std::int64_t now_s)
       : paths(at),
-        scripted(options.stop_after_us > 0 || options.snapshot || !options.keys.empty() ||
-                 options.bench_out || options.data_dir),
+        scripted(scripted_run(options) || options.data_dir),
         lost_recently(relaunched_after_loss(options, reopened)),
         launched_s(now_s) {}
 
@@ -337,11 +378,6 @@ std::string joined_notes(const std::vector<std::string>& notes) {
   return line;
 }
 
-// A scripted run (benchmark, snapshot, keys, hidden window): its exit code says an unreadable file.
-bool scripted_open(const PlayOptions& options) {
-  return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
-}
-
 // The resume position (resume_from) is only read further down: the relaunch computes it here, otherwise the
 // reopened video would start again from 0:00 (the relaunch target always counts as "forced").
 std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
@@ -367,6 +403,11 @@ std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
   return problem;
 }
 
+// Where --start places the launch's video, for a relaunch before it opens; nothing: the resume point.
+std::optional<std::int64_t> asked_start(const PlayOptions& options) {
+  return options.start_us > 0 ? std::optional(options.start_us) : std::nullopt;
+}
+
 // The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
@@ -374,6 +415,7 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
       .title = title,
       .width = options.hidden ? 16 : options.window_width,
       .height = options.hidden ? 9 : options.window_height,
+      .interface_size = options.window_asked ? std::nullopt : std::optional(saved.ui_scale),
       .fullscreen = options.fullscreen && !options.hidden,
       .hidden = options.hidden,
       .offscreen = options.hidden,
@@ -389,6 +431,22 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
       .shader_cache = paths::shader_cache(paths),
       .screen_stamps = options.stats ? std::filesystem::path(*options.stats).replace_extension(".screen.tsv")
                                      : std::filesystem::path()};
+}
+
+// settings.toml read, or the defaults with the reason in notes. True when the file is there but cannot be
+// read (a lock held longer than the retries, permissions): its answers hold, the assistant is not opened on
+// the defaults that replace them for this session.
+bool settle_engines(std::expected<core::Settings, Refusal>& engines, const std::filesystem::path& path,
+                    const std::vector<std::string>& skipped, std::vector<std::string>& notes) {
+  const auto log = log_channel("app");
+  for (const std::string& value : skipped) log->warn("settings.toml: {} set aside", value);
+  if (engines) return false;
+  const bool unread = engines.error().code == RefusalCode::FileUnreadable;
+  if (unread) note_engines_unread(path);
+  log->warn("{}; {}", engines.error().detail, unread ? "default engines" : "welcome screen");
+  notes.push_back(set_aside(path, engines.error()));
+  engines = core::Settings{};
+  return unread;
 }
 
 // A relaunch after a lost GPU starts as soon as the teardown ends, while the driver may still be coming back
@@ -436,6 +494,7 @@ bool start_updates(const EngineScreen& at, bool scripted, std::atomic<bool>& pla
                                      .paths = at.paths,
                                      .settings_path = settings_path,
                                      .file = at.options.file,
+                                     .start_us = asked_start(at.options),
                                      .relaunched = at.options.relaunched != RelaunchedFor::None},
                                     news) != LaunchUpdate::Go)
     return false;
@@ -459,6 +518,18 @@ class ReleaseUi {
   PlaceboScreen& screen_;
 };
 
+// The player leaves: its teardown takes up to seconds, and a video another launch hands over meanwhile would
+// be acknowledged without ever opening.
+class RefuseFiles {
+ public:
+  RefuseFiles() = default;
+  RefuseFiles(const RefuseFiles&) = delete;
+  RefuseFiles& operator=(const RefuseFiles&) = delete;
+  RefuseFiles(RefuseFiles&&) = delete;
+  RefuseFiles& operator=(RefuseFiles&&) = delete;
+  ~RefuseFiles() { mark_instance_closing(); }
+};
+
 // A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
 // loss may relaunch (armed).
 class StallRelaunchArmed {
@@ -473,6 +544,15 @@ class StallRelaunchArmed {
   StallRelaunchArmed& operator=(StallRelaunchArmed&&) = delete;
   ~StallRelaunchArmed() { clear_stall_relaunch(); }
 };
+
+core::SourceInfo source_of(const media::TrackInfo& video) {
+  return {.width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
+}
+
+// What the session keeps from one video to the next: the subtitle delay and the tracks chosen by hand.
+RelaunchTracks session_of(const RelaunchTracks& tracks) {
+  return {.subtitle_delay_ms = tracks.subtitle_delay_ms, .manual = tracks.manual};
+}
 
 // The tracks of the video a relaunch reopens (relaunch_target.h), for its first opening only.
 void take_relaunch_tracks(Player& player, std::optional<RelaunchTracks>& tracks) {
@@ -503,10 +583,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
   // open.
   std::optional<media::TrackInfo> given;
-  std::optional<Refusal> unreadable_why;  // the given file does not read: said on the home screen, in its
-                                          // place
+  std::optional<Refusal> unreadable_why;  // the given file does not read: said on the home screen
   std::optional<GivenProbe> given_probe;
-  if (!options.file.empty() && scripted_open(options)) {
+  if (!options.file.empty() && scripted_run(options)) {
     auto video = probe_video(options.file, false);
     if (!video) return std::unexpected(std::move(video.error()));
     given = std::move(*video);
@@ -538,6 +617,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
+  const RefuseFiles leaving_early;  // from the wizard or the update screen
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
                         .frames = options.snapshot_frames,
@@ -549,24 +629,18 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
   std::vector<std::string> engines_skipped;  // the values set aside one by one
   auto engines = load_engine_settings(engines_path, &engines_skipped);
-  for (const std::string& skipped : engines_skipped) log->warn("settings.toml: {} set aside", skipped);
-  if (!engines) {
-    log->warn("{}; welcome screen", engines.error().detail);
-    startup_notes.push_back(set_aside(engines_path, engines.error()));
-    engines = core::Settings{};
-  }
-  // A retired engine (MIGraphX, OpenVINO) is set aside as soon as settings.toml is read
-  // (core::retired_engine).
+  const bool engines_unread = settle_engines(engines, engines_path, engines_skipped, startup_notes);
+  // A retired engine is set aside as soon as settings.toml is read (core::retired_engine).
   const EngineScreen engine_screen{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .engines_path = engines_path};
   // The wizard opens at the first launch in all cases, double-click included: the requested video waits, then
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, options, reopened_after, launched_s);
   const bool scripted = relaunch_after_loss.scripted;
-  const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted);
+  const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted && !engines_unread);
   if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
-    if (!shown && relaunch_after_loss(shown.error(), options.file, std::nullopt, false)) return {};
+    if (!shown && relaunch_after_loss(shown.error(), options.file, asked_start(options), false)) return {};
     if (!shown) return std::unexpected(std::move(shown.error()));
     if (!*shown) return {};
     // The wizard has just written play.toml (HDR, calibrated chain, Fast auto): the home screen starts from
@@ -579,7 +653,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // --- Videos, one by one ---
   // Launched without a file, the home screen chooses the video, and it comes back at the end of each one. A
   // video dropped on the window during playback takes the place of the current one.
-  const bool from_home = !given || (reopened_after && launch_options.file.empty());
+  bool from_home = !given || (reopened_after && launch_options.file.empty());
   std::filesystem::path file = unreadable.empty() ? options.file : std::filesystem::path();
   std::string problem = unreadable;  // the chosen video does not read: said on the home screen
   std::string set_aside_notes = joined_notes(startup_notes);  // play.toml or settings.toml set aside
@@ -595,34 +669,39 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
   // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;
-  ManualTracks manual_tracks;         // from one episode to the next
-  int session_subtitle_delay_ms = 0;  // likewise: "for the session", never in play.toml
-  i18n::Translated engine_fallback;   // the chosen engine replaced at opening: to say on the video
+  RelaunchTracks session;            // session_of: from one video to the next, never in play.toml
+  i18n::Translated engine_fallback;  // the chosen engine replaced at opening: to say on the video
   // PlayFile: the next file's instant and pause, in place of the resume point.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
-  i18n::Translated relaunch_note;                 // said on the video reopened after a GPU loss
-  std::optional<RelaunchTracks> relaunch_tracks;  // the relaunched video's tracks, for its first opening
+  i18n::Translated relaunch_note;                 // said on the next video: a GPU loss, a cut file before it
+  std::optional<RelaunchTracks> relaunch_tracks;  // of a video opened again, for its first opening
   if (reopened_after && given) {
     forced_start = reopened_after->start_us;
     forced_paused = reopened_after->paused;
     relaunch_tracks = reopened_after->tracks;
   }
+  if (reopened_after) session = session_of(reopened_after->tracks);
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  WindowsHdr windows_hdr;  // destroyed before the window: its thread joined, then the screen restored
+  WindowsHdr windows_hdr;     // destroyed before the window: its thread joined, then the screen restored
+  const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
       // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
       windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
+      state.session = session;
       auto picked = run_home(home, state, problem);
-      if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false)) return {};
+      if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false, session)) return {};
       if (!picked) return std::unexpected(std::move(picked.error()));
       if (!*picked) return {};
       file = std::move(**picked);
+      relaunch_tracks.reset();
+      from_home = true;  // whatever the launch opened: the end of this one comes back here
+      show_loading(**screen, **ui, i18n::ui_tr("Loading"));  // its probe may wait kProbeLimit
       if (state.start) {
         forced_start = state.start->start_us;
         forced_paused = state.start->paused;
@@ -653,11 +732,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     (*ui)->set_file(file);
     PlayOptions file_options = options;
     file_options.file = file;
-    const core::SourceInfo source{
-        .width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
+    file_options.start_us = take_launch_start(options.start_us, options.file, file);
+    core::SourceInfo source = source_of(video);
 
     PlaySettings chosen = *saved;
-    chosen.subtitle_delay_ms = session_subtitle_delay_ms;
+    chosen.subtitle_delay_ms = session.subtitle_delay_ms;
     // The tier measured by "Calibrate this machine" (bench.toml), if it is from this card.
     std::optional<BenchResult> measured_tier;
     if (auto bench = load_bench(paths::bench(settings_path.parent_path()))) measured_tier = std::move(*bench);
@@ -691,7 +770,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       auto opened = open_backend(paths, *engines, probe);
       if (!opened) {
         if (opened.error().code == RefusalCode::Cancelled) return {};  // window closed
-        if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
+        if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused,
+                                relaunch_tracks.value_or(session)))
+          return {};
         if (scripted) return std::unexpected(std::move(opened.error()));
         // The video, chosen on the home screen or by double-click, brings back there with the reason.
         problem = drop_unopened(file, opened.error(), forced_start, forced_paused);
@@ -715,10 +796,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       return machine_playing((*screen)->window(), here, measured_tier, opening, settings_path.parent_path(),
                              host());
     };
-    chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
+    KeptChoices kept{.fit = PresetFit{chosen.preset, machine_now(), source}};
+    chosen = with_chain(chosen, apply_preset(chosen, kept.fit->machine, source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
-    note_session_start(settings_path, settings);
+    note_session_start(settings_path, with_kept_choices(kept, settings));
     static_cast<void>((*ui)->controls().set_volume(settings.volume));
     Player player{.options = file_options,
                   .paths = paths,
@@ -736,19 +818,20 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .display = window_display((*screen)->window()),
                   .windows_hdr = windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
+    player.kept = std::move(kept);
     player.display_of = SDL_GetDisplayForWindow((*screen)->window());
     library_now = &player.library;
     engines_now = &player.engines;
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
     player.stages = &stage_memory;
-    player.manual_tracks = &manual_tracks;
-    player.subtitle_delay_ms = session_subtitle_delay_ms;
+    player.manual_tracks = &session.manual;
+    player.subtitle_delay_ms = session.subtitle_delay_ms;
     player.back_home = from_home;
     take_relaunch_tracks(player, relaunch_tracks);
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
     const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks());
-    announce_once(player, announced, update_news, saved->update_mode, *saved, hosted);
+    announce_once(player, announced, update_news, saved->update_mode, *saved, hosted, here, scripted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.
@@ -770,11 +853,13 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       playing.store(true);
       auto outcome = run_chain(player, settings, start_us, start_paused);
       playing.store(false);
+      save_before_leaving(player, outcome, settings, file_options);
       if (!outcome) {
         result = std::unexpected(std::move(outcome.error()));
         break;
       }
       if (!*outcome) break;
+      player.subtitle_delay_ms = (*outcome)->settings.subtitle_delay_ms;  // changed during a preparation too
       if (const std::optional<EngineChange>& request = (*outcome)->engines) {
         const std::optional<core::EngineId> before = engine_of_library(player.library->path());
         auto handled = handle_engine_change(player, *request);
@@ -791,12 +876,12 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           break;
         }
         follow_engine(player, *request, before, **outcome, library_wanted);
-        follow_wizard(*request, **outcome, file);  // the wizard's settings read again
+        follow_wizard(player, *request, **outcome, file, relaunch_tracks);
       }
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
-      player.subtitle_delay_ms = settings.subtitle_delay_ms;  // changed during a preparation included
-      if ((*outcome)->rederive)
+      source = source_of(player.video);  // its size may have changed on the way (Player::resized)
+      if (rebuilds_chain(**outcome, chosen.kernel_check))
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
       if ((*outcome)->calibrate &&
           !calibrate_in_playback(player, settings, machine_now, source, file_options)) {
@@ -814,6 +899,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         forced_paused = (*outcome)->next_paused;
         break;
       }
+      refit(player.kept, PresetFit{settings.preset, machine_now(), source});
       player.unsaved = settings;  // written when the reopened chain is open (run_chain)
       log->info("reopening at {}", format_position(start_us));
     }
@@ -838,20 +924,17 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // What playback changed carries over to the next video or the home screen.
     library = std::move(player.library);
     cuda_set_aside = player.cuda_set_aside;
-    session_subtitle_delay_ms = player.subtitle_delay_ms;
+    session.subtitle_delay_ms = player.subtitle_delay_ms;
     snapshot = std::move(player.snapshot);
     next_key = player.next_key;
     *engines = std::move(player.engines);
-    if (!failed.empty()) {
-      problem = std::move(failed);
-      file.clear();
-    } else if (next_file) {
-      file = std::move(*next_file);  // empty (PlayFile): the home screen
-    } else if (from_home && !player.quit) {
-      file.clear();  // end of the video: back to the home screen
-    } else {
+    if (!follow_video({.failed = std::move(failed),
+                       .cut_short = std::move(player.cut_short),
+                       .next = std::move(next_file),
+                       .back_home = player.back_home,
+                       .quit = player.quit},
+                      file, problem, relaunch_note))
       return {};
-    }
     if (auto reread = load_settings(settings_path)) {
       saved = std::move(*reread);
       i18n::set_language(interface_language(saved->language));

@@ -68,7 +68,7 @@ struct Deinterlacer::Graph {
   int format = -1;
 };
 
-Deinterlacer::Deinterlacer(FieldMode mode) : mode_(mode) {}
+Deinterlacer::Deinterlacer(FieldMode mode, bool centred) : mode_(mode), centred_(centred) {}
 Deinterlacer::~Deinterlacer() = default;
 Deinterlacer::Deinterlacer(Deinterlacer&&) noexcept = default;
 Deinterlacer& Deinterlacer::operator=(Deinterlacer&&) noexcept = default;
@@ -179,7 +179,9 @@ std::expected<FramePtr, Refusal> Deinterlacer::take() {
 // VOBs) would vanish, and a portion already at 23.976 would shrink by a fifth, the image running ahead of the
 // sound. Its even spacing is kept (in a 3:2 cycle, a kept image's source instant is up to 33 ms off it), and
 // realigned on the source's instant as soon as they drift apart by more than one image, and at the first
-// image (decimate rounds it to its grid).
+// image (decimate rounds it to its grid). The place of the first image in the cycle thus shifts all the
+// following ones, by up to 25 ms from one start to another; centred_, they follow the mean of a whole cycle,
+// the same from any start.
 void Deinterlacer::resync(AVFrame& out) {
   std::int64_t source = AV_NOPTS_VALUE;
   if (out.opaque_ref != nullptr && out.opaque_ref->size == sizeof(std::int64_t))
@@ -190,8 +192,17 @@ void Deinterlacer::resync(AVFrame& out) {
     return;
   const std::int64_t image = std::max<std::int64_t>(out.duration, 1);
   if (!offset_us_ ||
-      time_distance(add_saturated(out.pts, *offset_us_), source) > static_cast<std::uint64_t>(image))
+      time_distance(add_saturated(out.pts, *offset_us_), source) > static_cast<std::uint64_t>(image)) {
     offset_us_ = source - out.pts;
+    cycle_seen_ = 0;
+  }
+  if (centred_) {
+    cycle_us_.at(cycle_seen_++ % cycle_us_.size()) = source - out.pts;
+    const std::size_t known = std::min(cycle_seen_, cycle_us_.size());
+    std::int64_t drift_us = 0;  // from the last offset: a sum of instants could overflow
+    for (std::size_t i = 0; i < known; ++i) drift_us += cycle_us_.at(i) - *offset_us_;
+    offset_us_ = *offset_us_ + drift_us / static_cast<std::int64_t>(known);
+  }
   out.pts = add_saturated(out.pts, *offset_us_);
 }
 

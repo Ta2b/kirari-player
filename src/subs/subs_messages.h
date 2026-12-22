@@ -35,7 +35,9 @@ struct NoTrack {};
 struct AssStream {
   std::string header;  // the container's CodecPrivate
 };
-struct TextStream {};
+struct TextStream {
+  TextMarkup markup = TextMarkup::Srt;
+};
 struct ExternalFile {
   std::filesystem::path path;  // .ass, .ssa or .srt
 };

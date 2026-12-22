@@ -141,17 +141,74 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   return std::expected<void, Refusal>{};
 }
 
-std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
-  if (auto fused = phase_space(index)) return *fused;
-  const lower::Node& n = graph_.nodes[index];
-  auto y = bind(n.outputs[0]);
-  if (!y) return std::unexpected(y.error());
+namespace {
+
+// A tensor of rank 5 to 8 seen at rank 4 around axis: the axes before it merged into c, axis in h, the axes
+// after it merged into w. The caller has bound the tensor: its elements fit in 32 bits.
+Desc4 around_axis(const lower::Dims& dims, std::size_t axis) {
+  const auto product = [&](std::size_t from, std::size_t to) {
+    std::int64_t count = 1;
+    for (std::size_t k = from; k < to; ++k) count *= dims[k];
+    return static_cast<std::uint32_t>(count);
+  };
+  const std::uint32_t before = product(0, axis);
+  return {.n = 1,
+          .c = before,
+          .h = product(axis, axis + 1),
+          .w = product(axis + 1, dims.size()),
+          .order = 0,
+          .cp = before};
+}
+
+// The axis a Concat joins, counted from 0.
+std::expected<std::size_t, Refusal> joined_axis(const lower::Node& n, std::size_t rank) {
   const auto* attrs = std::get_if<lower::AxisAttrs>(&n.attrs);
   if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
-  auto axis = axis4(n, attrs->axis, y->tensor->dims.size());
+  const auto r = static_cast<std::int64_t>(rank);
+  const std::int64_t axis = attrs->axis < 0 ? attrs->axis + r : attrs->axis;
+  if (axis < 0 || axis >= r) return refuse_node(RefusalCode::ShapeInvalid, n, "axis outside the rank");
+  return static_cast<std::size_t>(axis);
+}
+
+}  // namespace
+
+std::expected<void, Refusal> Lowerer::concat_high_rank(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  auto y = bind(n.outputs[0], true);
+  if (!y) return std::unexpected(y.error());
+  const lower::Dims& out = y->tensor->dims;
+  auto axis = joined_axis(n, out.size());
   if (!axis) return std::unexpected(axis.error());
-  const auto rank = static_cast<std::int64_t>(y->tensor->dims.size());
-  const auto logical = static_cast<std::size_t>(attrs->axis < 0 ? attrs->axis + rank : attrs->axis);
+  y->desc = around_axis(out, *axis);
+  std::uint32_t start = 0;
+  for (const lower::TensorId id : n.inputs) {
+    auto x = bind(id, true);
+    if (!x) return std::unexpected(x.error());
+    x->desc = around_axis(x->tensor->dims, *axis);
+    CopyPush c{.iter = dims_of(x->desc)};
+    c.out_offset[2] = start;
+    const auto bytes = slab_offset(*y->tensor, *axis, start);
+    start += x->desc.h;
+    if (bytes && aliased(aliases_, id, n.outputs[0], *bytes)) continue;  // written in place by its producer
+    const std::array tensors{*x, *y};
+    auto name = shader("net_copy", tensors);
+    if (!name) return std::unexpected(name.error());
+    emit_linear(index, *name, {x->type, y->type}, {x->binding, y->binding}, copy_push(x->desc, y->desc, c),
+                count_of(x->desc));
+  }
+  return {};
+}
+
+std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  if (graph_.tensors[n.outputs[0]].dims.size() > 4) return concat_high_rank(index);
+  if (auto fused = phase_space(index)) return *fused;
+  auto y = bind(n.outputs[0]);
+  if (!y) return std::unexpected(y.error());
+  const std::size_t rank = y->tensor->dims.size();
+  const auto logical = joined_axis(n, rank);
+  if (!logical) return std::unexpected(logical.error());
+  const std::size_t axis = *logical + 4 - rank;  // in the rank-4 view
   struct Part {
     Bound x;
     CopyPush c;
@@ -164,22 +221,22 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
     auto x = bind(id);
     if (!x) return std::unexpected(x.error());
     CopyPush c{.iter = dims_of(x->desc)};
-    c.out_offset[*axis] = offset;
-    offset += c.iter[*axis];
+    c.out_offset[axis] = offset;
+    offset += c.iter[axis];
     // Input already written in place by its producer.
-    const auto bytes = slab_offset(*y->tensor, logical, start);
-    start += x->tensor->dims[logical];
+    const auto bytes = slab_offset(*y->tensor, *logical, start);
+    start += x->tensor->dims[*logical];
     // Or Nhwc16 input written in place by its Conv, in its channel slice.
     const bool in_place = (bytes && aliased(aliases_, id, n.outputs[0], *bytes)) ||
-                          (*axis == 1 && channel_slab_of(aliases_, id, n.outputs[0],
-                                                         static_cast<std::uint64_t>(c.out_offset[1]) *
-                                                             lower::element_size(x->tensor->type)));
+                          (axis == 1 && channel_slab_of(aliases_, id, n.outputs[0],
+                                                        static_cast<std::uint64_t>(c.out_offset[1]) *
+                                                            lower::element_size(x->tensor->type)));
     parts.push_back({.x = *x, .c = c, .in_place = in_place});
   }
   const auto copied = std::ranges::count(parts, false, &Part::in_place);
   // On the channels, two or more inputs to copy: one pass over the output per pack of 8 inputs
   // (net_concat.comp).
-  if (*axis == 1 && copied >= 2) {
+  if (axis == 1 && copied >= 2) {
     for (std::size_t from = 0; from < parts.size(); from += kConcatInputs) {
       const std::size_t count = std::min(kConcatInputs, parts.size() - from);
       if (std::ranges::all_of(parts.begin() + static_cast<std::ptrdiff_t>(from),

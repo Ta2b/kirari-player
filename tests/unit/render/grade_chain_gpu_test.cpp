@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -18,6 +20,20 @@ namespace kirari::render {
 using namespace gpu_test;
 
 namespace {
+
+// A gray image, its 8-bit SDR code at each pixel.
+template <typename Code>
+std::vector<std::uint16_t> gray_codes(Code&& code_at) {
+  std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4, 65535);
+  for (int y = 0; y < kSide; ++y) {
+    for (int x = 0; x < kSide; ++x) {
+      std::uint16_t* px = &pixels[((static_cast<std::size_t>(y) * kSide) + static_cast<std::size_t>(x)) * 4];
+      px[0] = px[1] = px[2] =
+          static_cast<std::uint16_t>(std::lround(nits_to_pq(sdr_code_nits(code_at(x, y))) * 65535.0));
+    }
+  }
+  return pixels;
+}
 
 // A 48-column light flat area (195 nits by default) on a dark background (3 nits): what the old anime pass
 // took for an emitter.
@@ -194,6 +210,116 @@ TEST_CASE("HDR chain: true black under RGB 4, nights kept above (decision 17)", 
     CHECK(now > before);
     before = now;
   }
+  // "Deep blacks" at its default, the series not known yet (start of playback): the night keeps its detail.
+  GradeParams factory = params;
+  factory.shadows = 0.5;
+  const double unknown16 = chain_level(gpu, sdr_code_nits(16.0), factory);
+  const double unknown32 = chain_level(gpu, sdr_code_nits(32.0), factory);
+  INFO("series unknown, RGB 16: " << unknown16 << " nit, RGB 32: " << unknown32 << " nit");
+  CHECK(unknown16 > 0.10);
+  CHECK(unknown32 > 0.8 * night32);
+  gpu.grade->set_kwin_match(std::nullopt);
+}
+
+// The look keeps the relief of a neighborhood 13 pixels wide as it is (look_clean), so that the stack does
+// not stretch grain. An edge is not relief: a flat keeps its level up to it.
+TEST_CASE("HDR chain: an edge between two flats makes no band", "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile stack;
+  set_player_output(gpu, stack, 1000.0);
+  const GradeParams params = player_params(1000.0);
+  for (const auto& [dark, light] : {std::pair{170, 185}, {100, 110}, {150, 200}, {210, 240}}) {
+    const std::vector<double> row =
+        graded(gpu, gray_codes([&](int x, int /*y*/) { return x < kSide / 2 ? dark : light; }), params);
+    double worst = 0.0;
+    for (int x = 8; x < kSide - 8; ++x) {
+      const double flat = row[x < kSide / 2 ? 32 : kSide - 32];
+      worst = std::max(worst, std::abs((row[static_cast<std::size_t>(x)] / flat) - 1.0));
+    }
+    INFO("RGB " << dark << " and " << light << ": worst deviation from the flat " << 100.0 * worst << " %");
+    CHECK(worst < 0.02);
+  }
+  // A blurred edge stays an edge: no pixel darker than the ones before it.
+  const std::vector<double> row = graded(
+      gpu, gray_codes([](int x, int /*y*/) { return 170 + std::clamp(x - (kSide / 2), 0, 15); }), params);
+  for (std::size_t x = 9; x < row.size() - 8; ++x) {
+    INFO("column " << x << ": " << row[x - 1] << " then " << row[x] << " nits");
+    CHECK(row[x] > 0.99 * row[x - 1]);
+  }
+  gpu.grade->set_kwin_match(std::nullopt);
+}
+
+TEST_CASE("HDR chain: a small dark dot leaves no ghost around it", "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile stack;
+  set_player_output(gpu, stack, 1000.0);
+  constexpr int kDot = kSide / 2;  // the row graded() reads crosses it
+  for (const int dot : {60, 150}) {
+    const std::vector<double> row = graded(gpu, gray_codes([&](int x, int y) {
+                                             const bool inside =
+                                                 x >= kDot && x < kDot + 4 && y >= kDot - 2 && y < kDot + 2;
+                                             return inside ? dot : 170;
+                                           }),
+                                           player_params(1000.0));
+    double worst = 0.0;
+    for (int x = 8; x < kSide - 8; ++x) {
+      if (x >= kDot && x < kDot + 4) continue;
+      worst = std::max(worst, std::abs((row[static_cast<std::size_t>(x)] / row[32]) - 1.0));
+    }
+    INFO("dot at RGB " << dot << ": worst deviation of the flat " << 100.0 * worst << " %");
+    CHECK(worst < 0.02);
+  }
+  gpu.grade->set_kwin_match(std::nullopt);
+}
+
+TEST_CASE("HDR chain: grain and 8-bit steps keep their contrast", "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile stack;
+  set_player_output(gpu, stack, 1000.0);
+  // The contrast between neighboring pixels of a row (mean difference of logarithms), the display's over the
+  // source's.
+  const auto gain = [&](const std::vector<std::uint16_t>& source, double clean) {
+    GradeParams params = player_params(1000.0);
+    params.look_clean = clean;
+    const auto contrast = [](const std::vector<double>& row) {
+      double sum = 0.0;
+      for (std::size_t x = 17; x < row.size() - 16; ++x) sum += std::abs(std::log(row[x] / row[x - 1]));
+      return sum;
+    };
+    std::vector<double> before;
+    for (std::size_t x = 0; x < kSide; ++x)
+      before.push_back(pq_to_nits(source[(((kSide / 2) * std::size_t{kSide}) + x) * 4] / 65535.0));
+    return contrast(graded(gpu, source, params)) / contrast(before);
+  };
+  std::minstd_rand random(7);
+  std::normal_distribution<double> grain(0.0, 1.5);
+  const auto noisy =
+      gray_codes([&](int /*x*/, int /*y*/) { return 170 + static_cast<int>(std::lround(grain(random))); });
+  const double grain_kept = gain(noisy, 1.0);
+  const double grain_stretched = gain(noisy, 0.0);
+  INFO("grain: " << grain_kept << " times the source's contrast, " << grain_stretched
+                 << " by the stack alone");
+  CHECK(grain_stretched > 1.5);
+  CHECK(grain_kept < 1.05);
+  // Each side of a step takes its own level a few pixels away; at the step itself, the jump is the source's.
+  const auto step = gray_codes([](int x, int /*y*/) { return x < kSide / 2 ? 170 : 171; });
+  const auto jump = [&](double clean) {
+    GradeParams params = player_params(1000.0);
+    params.look_clean = clean;
+    const std::vector<double> row = graded(gpu, step, params);
+    return std::log(row[kSide / 2] / row[(kSide / 2) - 1]) / (2.4 * std::log(171.0 / 170.0));
+  };
+  const double step_kept = jump(1.0);
+  const double step_stretched = jump(0.0);
+  INFO("step: " << step_kept << " times the source's, " << step_stretched << " by the stack alone");
+  CHECK(step_stretched > 1.5);
+  CHECK(step_kept < 1.05);
   gpu.grade->set_kwin_match(std::nullopt);
 }
 

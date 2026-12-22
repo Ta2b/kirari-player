@@ -70,6 +70,9 @@ class AudioOutput {
   // not on the default output, or the device is not there; nothing has moved.
   std::expected<std::vector<PcmBlock>, Refusal> reopen_chosen();
   void on_returned(std::function<void()> callback) { sink_->on_returned(std::move(callback)); }
+  // The device under the queue has other channels: same contract as reopen_chosen(), on this same device.
+  std::expected<std::vector<PcmBlock>, Refusal> reopen_in_place();
+  void on_reformatted(std::function<void()> callback) { sink_->on_reformatted(std::move(callback)); }
 
  private:
   // Copy of a pushed block, from queue index start.
@@ -78,7 +81,9 @@ class AudioOutput {
     PcmBlock block;
   };
   void forget_consumed(std::int64_t consumed);
-  std::expected<std::vector<PcmBlock>, Refusal> reopen(bool chosen);
+  using Reopening = std::expected<void, Refusal> (AudioSink::*)();
+  // lost: the current device no longer plays; otherwise a refusal leaves the current sound intact.
+  std::expected<std::vector<PcmBlock>, Refusal> reopen(Reopening reopening, bool lost);
 
   std::unique_ptr<AudioSink> sink_;
   PcmFormat format_;

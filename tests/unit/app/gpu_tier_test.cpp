@@ -266,10 +266,30 @@ TEST_CASE("NVIDIA generations: one line per generation", "[app][gpu_tier]") {
 
 TEST_CASE("F37-04: the level summary gives the working resolution Auto takes on this display",
           "[app][gpu_tier]") {
-  CHECK(tier_summary(Tier::Fast, 1080).find("480p") != std::string::npos);
-  CHECK(tier_summary(Tier::Normal, 1080).find("540p") != std::string::npos);
-  CHECK(tier_summary(Tier::Normal, 2160).find(resolution_text(level_work_height(Tier::Normal, 2160))) !=
-        std::string::npos);
+  const PlaySettings every;
+  CHECK(tier_summary(Tier::Fast, 1080, every, true).find("480p") != std::string::npos);
+  CHECK(tier_summary(Tier::Normal, 1080, every, true).find("540p") != std::string::npos);
+  CHECK(tier_summary(Tier::Normal, 2160, every, true)
+            .find(resolution_text(level_work_height(Tier::Normal, 2160))) != std::string::npos);
+}
+
+TEST_CASE("The level summary only names what Auto plays with the choices made", "[app][gpu_tier]") {
+  PlaySettings chosen;
+  CHECK(tier_summary(Tier::Fast, 1080, chosen, true) ==
+        "Auto plays: HDR grade, upscaling from 480p, interpolation up to the display refresh rate.");
+  // An SDR screen does not get the grade, whatever its box says.
+  CHECK_FALSE(tier_summary(Tier::Fast, 1080, chosen, false).contains("HDR"));
+  chosen.temporal_fix = TemporalFix::Normal;
+  CHECK(tier_summary(Tier::Quality, 1080, chosen, false).contains("temporal stabilization"));
+  chosen.auto_smoother = false;
+  CHECK_FALSE(tier_summary(Tier::Quality, 1080, chosen, false).contains("interpolation"));
+  chosen.auto_sharper = false;
+  chosen.temporal_fix = TemporalFix::Off;
+  CHECK(tier_summary(Tier::Quality, 1080, chosen, false).empty());
+  // At the Economy level, Auto plays neither stage, ticked or not.
+  CHECK(tier_summary(Tier::Economy, 1080, PlaySettings{}, false) ==
+        "Upscaling and interpolation stay off: the card keeps up with any video.");
+  CHECK(tier_summary(Tier::Economy, 1080, PlaySettings{}, true).starts_with("Auto plays: HDR grade. "));
 }
 
 }  // namespace

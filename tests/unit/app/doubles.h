@@ -37,6 +37,7 @@ struct FakeStages final : Stages {
   int refuse_flushes = 0;      // the next n Flush are refused (box full), the Seek goes through
   int refuse_clock = 0;        // the next n Play or Pause are refused (audio box full)
   int refuse_audio = 0;        // the next n sound settings are refused (audio box full)
+  int refuse_subtitles = 0;    // the next n subtitle requests are refused (subs box full)
   bool quit_called = false;
 
   bool flush(std::uint32_t epoch) override;
@@ -45,6 +46,9 @@ struct FakeStages final : Stages {
   bool pause() override;
   bool slot_free(const SlotFree& free) override;
   bool request_subtitles(const subs::RenderRequest& request) override;
+  void find_next_line(std::int64_t pts_us, std::int64_t delay_us) override {
+    log.push_back(std::format("next line {} {}", pts_us, delay_us));
+  }
   bool audio(const Command& command) override;
   bool set_speed(double speed) override {
     if (refuse_speed) return false;
@@ -55,12 +59,15 @@ struct FakeStages final : Stages {
     log.push_back(std::format("audio lost {} {}", epoch, media_us));
     return true;
   }
+  bool exhausted = false;  // sound_exhausted
+  bool sound_exhausted() const override { return exhausted; }
   void quit() override { quit_called = true; }
 };
 
 struct Shown {
   std::optional<RingFrame> frame;
   std::optional<std::int64_t> subtitles_pts;
+  bool subtitles_drawn = false;  // they hold at least one rectangle
   std::vector<std::string> osd;
   bool ui = false;               // an interface was to be drawn
   std::optional<PairTint> tint;  // pair debugging (pair_marks.h)

@@ -5,7 +5,7 @@
 // Decoding by NVDEC at reduced size (256 × 144, --probe-nvdec, the default; a decoder separate from
 // playback's), or in software at full size when NVDEC does not take the format (10-bit H.264) or is missing.
 // The analysis runs at full speed up to a few seconds ahead, then at a few times real time, and waits when it
-// is far enough ahead.
+// is far enough ahead. An export, which has no playhead, asks for the whole video at full speed (hurry).
 #pragma once
 
 #include <chrono>
@@ -79,6 +79,9 @@ class ShotProbe {
 
   // The displayed instant: the analysis aligns its lead on it.
   void set_playhead(std::int64_t us);
+  // For who reads the whole video at once (an export): neither lead nor pace, the analysis runs to its end at
+  // full speed. Off: the playhead rules again.
+  void hurry(bool on);
   // A playback jump: the analysis starts again from at_us, unless that place is already analyzed.
   void seek(std::int64_t at_us);
   // The analysis reached the end of the file, or stopped on a refusal (failure()).
@@ -86,6 +89,8 @@ class ShotProbe {
   std::optional<Refusal> failure() const;
   // The last measured image.
   std::int64_t frontier_us() const;
+  // The end of the file: the container's duration, then the end reached; 0 as long as neither is known.
+  std::int64_t duration_us() const;
 
   struct State;  // the state the thread shares (shot_probe.cpp)
 

@@ -66,7 +66,7 @@ TEST_CASE("HDR output: surface white near 70% of the peak, moved by the stack sl
 TEST_CASE("HDR output: the Surface white slider sets the white as a share of the peak, lower or higher",
           "[render][tune]") {
   const gpu_test::Pile stack;
-  for (const double peak : {400.0, 1000.0}) {
+  for (const double peak : {600.0, 1000.0}) {
     GradeParams p = gpu_test::player_params(peak);
     const OutputTune pile = output_tune(p, stack.luts, 203.0, peak);
     CHECK(pile.curve_peak == Approx(peak));  // 0: rc.4's curve, toward the peak
@@ -100,17 +100,45 @@ TEST_CASE("HDR output: the Surface white slider sets the white as a share of the
   CHECK(output_tune(bare, {}, 203.0, 1000.0).curve_peak == Approx(identity_curve_peak(203.0)));
 }
 
-// Below Reinhard alone, the curve no longer went down; all the slider's steps rendered the same white (61%
-// from 60 to 50% on 400 nits, 82% from 80 to 50% under a KDE SDR white of 300 nits).
+// On a 400-nit display, the default 40 % put white at 160 nits, darker than the desktop's.
+TEST_CASE("Surface white: never under the reference white, whatever the display and the slider",
+          "[render][tune]") {
+  const gpu_test::Pile stack;
+  const LookToe toe = look_toe(203.0 * kAnimeLift);
+  for (const double reference : {203.0, 300.0}) {
+    for (const double peak : {250.0, 350.0, 400.0, 500.0, 600.0, 1000.0}) {
+      if (peak < reference) continue;  // a panel that does not reach it keeps the share of its peak
+      GradeParams p = gpu_test::player_params(peak);
+      for (const double level : {0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0}) {
+        p.white_level = level;
+        const OutputTune tune = output_tune(p, stack.luts, reference, peak);
+        CAPTURE(reference, peak, level, tune.white, tune.curve_peak, tune.curve_gain);
+        CHECK(tune.white == Approx(std::max(level * peak, reference)).epsilon(0.02));
+        // The order of the levels under white is kept.
+        double before = 0.0;
+        for (const double code : {64.0, 128.0, 192.0, 224.0, 255.0}) {
+          const double lifted = std::pow(code / 255.0, 2.4) * 203.0 * kAnimeLift;
+          const double now =
+              compress_neutral(look_neutral(stack.chain(), toe, lifted), reference, tune.curve_peak) *
+              tune.curve_gain;
+          CHECK(now > before);
+          before = now;
+        }
+      }
+    }
+  }
+}
+
+// Above the reference white, each step of the slider changes something.
 TEST_CASE("Surface white: each step lowers the white, also under KDE (SDR white 300 nits)",
           "[render][tune]") {
   const gpu_test::Pile stack;
   for (const double reference : {203.0, 300.0}) {
-    for (const double peak : {400.0, 600.0}) {
+    for (const double peak : {600.0, 1000.0}) {
       GradeParams p = gpu_test::player_params(peak);
       double before = output_tune(p, stack.luts, reference, peak).white;
       for (const double level : {0.6, 0.5, 0.4, 0.3, 0.2}) {
-        if (level * peak >= before) continue;
+        if (level * peak >= before || level * peak < reference) continue;
         p.white_level = level;
         const OutputTune tune = output_tune(p, stack.luts, reference, peak);
         CAPTURE(reference, peak, level, tune.white, before, tune.curve_gain);

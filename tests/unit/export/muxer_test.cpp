@@ -1,5 +1,5 @@
 // An export's copied tracks (export/muxer.h) facing a hesitating source: a transient I/O failure, a damaged
-// block or an error MP4 hides behind an end of file are retried like the video read (av/read_retry.h), and
+// block or an error MP4 hides behind an end of file are retried like the video read (av/file_input.h), and
 // audio goes to the end; a failure that lasts, or does not heal, stops the copies and says so (copy_error),
 // the encoded video stays; a requested stop cuts the wait. A source that does not start at 0 gives a file
 // that does. The finished file survives a refused final rename.
@@ -16,6 +16,7 @@
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "clip_writer.h"
@@ -32,12 +33,19 @@ constexpr int kHeight = 48;
 constexpr int kFrames = 30;
 constexpr std::int64_t kFrameUs = 40'000;
 
-std::filesystem::path source_with_audio() {
-  static const auto path = media::test::write_clip(media::test::ClipSpec{.name = "export-muxer-source.mkv",
-                                                                         .width = kWidth,
-                                                                         .height = kHeight,
-                                                                         .frames = kFrames,
-                                                                         .audio = {{.language = "jpn"}}});
+// container: FFmpeg's name; MOV does not carry the clips' FFV1.
+std::filesystem::path source_with_audio(const std::string& container = "matroska") {
+  media::test::ClipSpec spec{.name = "export-muxer-source.mkv",
+                             .width = kWidth,
+                             .height = kHeight,
+                             .frames = kFrames,
+                             .audio = {{.language = "jpn"}}};
+  if (container != "matroska") {
+    spec.name = "export-muxer-source." + container;
+    spec.container = container;
+    spec.codec = media::test::VideoCodec::Mpeg4;
+  }
+  const auto path = media::test::write_clip(spec);
   REQUIRE(path);
   return *path;
 }
@@ -64,10 +72,11 @@ int count_packets(const std::filesystem::path& file, AVMediaType type) {
 }
 
 // An export of kFrames fake video packets on the source, its copied reads skewed by fault.
-Written export_with(const CopyReadFault& fault, const std::stop_token& stop = {}) {
+Written export_with(const CopyReadFault& fault, const std::stop_token& stop = {},
+                    const std::string& container = "matroska") {
   const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer.mkv";
   std::filesystem::remove(output);
-  auto muxer = Muxer::open(source_with_audio(), output);
+  auto muxer = Muxer::open(source_with_audio(container), output);
   REQUIRE(muxer);
   muxer->fail_copy_reads(fault);
   // An encoder's context, without opening it: the mux only reads the track's description from it.
@@ -121,9 +130,11 @@ TEST_CASE("Mux: a hesitant read is retried, the audio goes to the end", "[export
     CHECK(w.copy_error.empty());
   }
   SECTION("I/O error hidden behind an end of file") {
-    const Written w =
-        export_with({.after_packets = 4, .count = 2, .error = AVERROR(ETIMEDOUT), .sticky_eof = true});
-    CHECK(w.audio_packets == clean.audio_packets);
+    // MOV turns the failed read of a sample into an end of file, and has already stepped past the sample.
+    const Written whole = export_with({}, {}, "mov");
+    REQUIRE(whole.audio_packets > 4);
+    const Written w = export_with({.after_packets = 4, .count = 2, .error = AVERROR(ETIMEDOUT)}, {}, "mov");
+    CHECK(w.audio_packets == whole.audio_packets);
     CHECK(w.copy_error.empty());
   }
 }
@@ -157,6 +168,51 @@ TEST_CASE("Mux: a requested stop cuts the wait of a failure", "[export][muxer]")
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
   CHECK(w.copy_error.empty());  // the export is abandoned: nothing to report
   CHECK(w.cancelled);           // and its file with it (F41-06)
+}
+
+TEST_CASE("Mux: a full disk is said as such, another failure as the file's or the mux's", "[export][muxer]") {
+  const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer-full.mkv";
+  std::filesystem::remove(output);
+  const int error = GENERATE(AVERROR(ENOSPC), AVERROR(EIO));
+  const RefusalCode expected =
+      error == AVERROR(ENOSPC) ? RefusalCode::InsufficientSpace : RefusalCode::EncodeFailed;
+  auto muxer = Muxer::open(source_with_audio(), output);
+  REQUIRE(muxer);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_FFV1;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {25, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  std::expected<void, Refusal> written;
+  const auto write = [&](int n) {
+    REQUIRE(av_new_packet(packet.get(), 16) == 0);
+    packet->pts = packet->dts = n * kFrameUs;
+    packet->flags = AV_PKT_FLAG_KEY;
+    written = muxer->write_video(*packet);
+    av_packet_unref(packet.get());
+  };
+  SECTION("While writing") {
+    for (int n = 0; n < kFrames && written; ++n) {
+      if (n == 5) muxer->fail_writes(error);
+      write(n);
+    }
+  }
+  SECTION("At the end of the file") {
+    for (int n = 0; n < kFrames; ++n) write(n);
+    REQUIRE(written);
+    muxer->fail_writes(error);
+    written = muxer->finish();
+  }
+  REQUIRE_FALSE(written);
+  CHECK(written.error().code == expected);
+  muxer->abandon();
+  CHECK_FALSE(std::filesystem::exists(output));
 }
 
 // F41-06: a cancellation during the end of the file leaves the destination as it was.

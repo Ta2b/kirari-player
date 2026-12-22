@@ -60,6 +60,8 @@ constexpr std::array kStatsTexts{
     Entry{"{:.0f} MB", "{:.0f} Mo"},
     Entry{"free", "libre"},
     Entry{"Finishing the export", "Finalisation de l'export"},
+    Entry{"Analyzing the shots · Esc to cancel", "Analyse des plans · Échap pour annuler"},
+    Entry{"Press Esc again to cancel the export", "Appuyez encore sur Échap pour annuler l'export"},
     Entry{"Playback goes on after an error: {}", "La lecture continue après une erreur : {}"},
 };
 

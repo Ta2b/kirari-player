@@ -63,10 +63,10 @@ void HostClock::flush(std::uint32_t epoch) {
 
 // --- Mail to main ---
 
-void MainMail::end_of_stream(std::uint32_t epoch) {
+void MainMail::end_of_stream(std::uint32_t epoch, const media::ReadExtent& read) {
   if (audio_ != nullptr) audio_->post(audio::EndOfStream{.epoch = epoch});
   if (video_ != nullptr) video_->post(StreamEnd{.epoch = epoch});
-  if (!inbox_.try_push(StreamEnded{.epoch = epoch}))
+  if (!inbox_.try_push(StreamEnded{.epoch = epoch, .read = read}))
     log_channel("app")->warn("end of stream {} lost, inbox full", epoch);
 }
 
@@ -74,6 +74,15 @@ void MainMail::failed(const Refusal& refusal) {
   // The source says itself whether it goes on (seek refused, Flush ignored, rest of the file unreadable
   // treated as its end); any other refusal stops it, and playback with it.
   report("source", refusal, !refusal.recoverable);
+}
+
+void MainMail::held_back(bool on) {
+  held_back_since_us_.store(on ? host_now_us() : kNoPts);
+}
+
+std::int64_t MainMail::source_held_back_us(std::int64_t host_us) const {
+  const std::int64_t since = held_back_since_us_.load();
+  return since == kNoPts ? 0 : host_us - since;
 }
 
 ThreadReport MainMail::reporter(std::string stage) {
@@ -89,6 +98,9 @@ void MainMail::report(std::string stage, const Refusal& refusal, bool fatal) {
 }
 
 // --- Orders to the threads ---
+
+// The source stops at each frame while playback runs, for one frame at most: beyond, nobody takes them.
+constexpr std::int64_t kSourceStuckUs = 80'000;
 
 bool ThreadStages::flush(std::uint32_t epoch) {
   flushed_epoch_ = epoch;
@@ -174,9 +186,18 @@ bool ThreadStages::audio_lost(std::uint32_t epoch, std::int64_t media_us) {
   return true;
 }
 
+bool ThreadStages::sound_exhausted() const {
+  return links_.audio != nullptr && links_.mail->source_held_back_us(host_now_us()) >= kSourceStuckUs &&
+         links_.audio->dry();
+}
+
 bool ThreadStages::request_subtitles(const subs::RenderRequest& request) {
   if (links_.subs_lead != nullptr) links_.subs_lead->follow(request.pts_us, request.delay_us);
   return links_.subs && links_.subs->try_push(subs::RenderRequest{request});
+}
+
+void ThreadStages::find_next_line(std::int64_t pts_us, std::int64_t delay_us) {
+  if (links_.subs_lead != nullptr) links_.subs_lead->find_next_line(pts_us, delay_us);
 }
 
 bool ThreadStages::audio(const Command& command) {

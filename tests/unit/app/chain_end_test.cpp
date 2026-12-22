@@ -1,9 +1,15 @@
 // The end of an opening of the chain and the change of engine, decided apart from the window (chain_end.h).
 #include "app/play/player/chain_end.h"
 
+#include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "app/play/session/session.h"
+#include "doubles.h"
 
 using namespace kirari;
 using namespace kirari::app::play;
@@ -24,6 +30,94 @@ TEST_CASE("A reopening and a failure are not a departure", "[app][chain_end]") {
   CHECK(after_chain(false, false, true, false) == AfterChain::Fails);
   CHECK(after_chain(false, false, true, true) == AfterChain::Fails);
   CHECK(after_chain(false, true, true, true) == AfterChain::Leaves);
+}
+
+// Decoded again from a keyframe, a telecined source comes back a few milliseconds later or earlier: its
+// former start belongs to the source before it one time in six, its middle almost never.
+TEST_CASE("A chain that reopens aims inside the source on screen", "[app][chain_end]") {
+  constexpr std::int64_t kStart = 1'042'000;
+  constexpr std::int64_t kEnd = 1'083'708;
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  session.handle(test::ring_frame(0, kStart));
+  REQUIRE(session.tick(screen.now_us));
+  REQUIRE(session.view().position_us == kStart);
+  CHECK(reopen_start_us(session, std::nullopt) > kStart + 10'000);
+  CHECK(reopen_start_us(session, std::nullopt) < kEnd - 10'000);
+  // A change of size says where.
+  CHECK(reopen_start_us(session, 0) == 0);
+  CHECK(reopen_start_us(session, 5'000'000) == 5'000'000);
+}
+
+TEST_CASE("A relaunched player aims inside the source that was on screen", "[app][chain_end]") {
+  constexpr std::int64_t kStart = 1'042'000;
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  CHECK(session.kept_target_us() == kNoPts);  // nothing shown yet: the position known before stays
+  session.handle(test::ring_frame(0, kStart));
+  REQUIRE(session.tick(screen.now_us));
+  CHECK(session.kept_target_us() == reopen_start_us(session, std::nullopt));
+  CHECK(session.kept_target_us() > kStart + 10'000);
+}
+
+TEST_CASE("A cut file is said on what follows it", "[app][chain_end]") {
+  std::filesystem::path file = "e1.mkv";
+  std::string problem;
+  i18n::Translated notice;
+  const i18n::Translated cut = i18n::Translated::data("e1.mkv stops at 10:00");
+  SECTION("On the next episode") {
+    CHECK(follow_video({.cut_short = cut, .next = "e2.mkv"}, file, problem, notice));
+    CHECK(file == "e2.mkv");
+    CHECK(problem.empty());
+    CHECK(notice.str() == cut.str());
+  }
+  SECTION("On the home screen") {
+    CHECK(follow_video({.cut_short = cut, .back_home = true}, file, problem, notice));
+    CHECK(file.empty());
+    CHECK(problem == cut.str());
+    CHECK(notice.empty());
+  }
+}
+
+TEST_CASE("What follows a video that is over", "[app][chain_end]") {
+  std::filesystem::path file = "e1.mkv";
+  std::string problem;
+  i18n::Translated notice;
+  // A failure goes back home with its reason, even opened on a file, and starts no other video.
+  CHECK(follow_video({.failed = "lost", .next = "e2.mkv"}, file, problem, notice));
+  CHECK(file.empty());
+  CHECK(problem == "lost");
+  problem.clear();
+  // Opened on a file, the end closes the player; from the home screen, it goes back there, unless quit.
+  file = "e1.mkv";
+  CHECK_FALSE(follow_video({}, file, problem, notice));
+  CHECK_FALSE(follow_video({.back_home = true, .quit = true}, file, problem, notice));
+  CHECK(follow_video({.back_home = true}, file, problem, notice));
+  CHECK(file.empty());
+  file = "e1.mkv";
+  CHECK(follow_video({.next = std::filesystem::path()}, file, problem, notice));  // asked for the home screen
+  CHECK(file.empty());
+  CHECK(problem.empty());
+  CHECK(notice.empty());
+}
+
+TEST_CASE("Launch: --start places the first video only", "[app][chain_end]") {
+  std::int64_t start_us = 600'000'000;
+  CHECK(take_launch_start(start_us, "e1.mkv", "e1.mkv") == 600'000'000);
+  // The next episode, or a dropped video: its resume point decides, not the launch.
+  CHECK(take_launch_start(start_us, "e1.mkv", "e2.mkv") == 0);
+  CHECK(take_launch_start(start_us, "e1.mkv", "e1.mkv") == 0);
+  // The named file did not open: the video chosen on the home screen instead is not the one to place.
+  start_us = 600'000'000;
+  CHECK(take_launch_start(start_us, "damaged.mkv", "e2.mkv") == 0);
+  // Launched without a file: the first video opened.
+  start_us = 600'000'000;
+  CHECK(take_launch_start(start_us, {}, "e2.mkv") == 600'000'000);
+  CHECK(take_launch_start(start_us, {}, "e3.mkv") == 0);
 }
 
 TEST_CASE("Another engine rebuilds the preset's chain, the same one keeps it", "[app][chain_end]") {

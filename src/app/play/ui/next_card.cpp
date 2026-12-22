@@ -8,6 +8,7 @@
 #include "app/play/ui/card_button.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/controls_icons.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/theme.h"
 
 namespace kirari::app::play {
@@ -18,7 +19,7 @@ bool next_card_due(const ControlsView& view, const std::string& next_episode) {
   if (view.position_us >= view.duration_us - std::min(kNextEpisodeLeadUs, view.duration_us / 4)) return true;
   // A theme that runs to the end ("Ending", "Credits") announces it. An ending followed by a scene or a
   // preview keeps "Skip ending" and the automatic skip: the card waits for the last seconds.
-  const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
+  const auto credits = credits_skip_target(view.chapters, view.chapter_us(), view.duration_us);
   return credits && *credits >= view.duration_us;
 }
 
@@ -62,11 +63,7 @@ NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& pla
     ImGui::Dummy({inner, image_h + pad - ImGui::GetStyle().ItemSpacing.y});
   }
   ImGui::TextColored(ImVec4(1, 1, 1, 0.6F), "%s", i18n::tr("Next episode"));
-  ImGui::PushClipRect(ImGui::GetCursorScreenPos(),
-                      {ImGui::GetCursorScreenPos().x + inner, ImGui::GetCursorScreenPos().y + line + 2.0F},
-                      true);
-  ImGui::TextUnformatted(card.title.c_str());
-  ImGui::PopClipRect();
+  ImGui::TextUnformatted(ellipsize_title(card.title, inner).c_str());
   if (card.starts_in_us) {
     const std::string clock = format_clock(*card.starts_in_us, *card.starts_in_us);
     ImGui::TextColored(ImVec4(1, 1, 1, 0.6F), "%s", i18n::tr_format("Starts in {}", clock).c_str());

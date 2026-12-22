@@ -2,7 +2,6 @@
 // does, what you see, the recommendation).
 #include "app/play/ui/wizard_screens.h"
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -177,7 +176,7 @@ void read_battery(FirstRunView& view) {
   view.battery_read_us = now;
 }
 
-// The measure, the primary way, or a second one when a profile Auto already follows is kept.
+// The measure, the primary way, or a second one when a profile measured for these choices is kept.
 void draw_calibrate(FirstRunView& view, Wizard& wizard, bool primary, float tall) {
   ImGui::BeginDisabled(view.bench_on_battery);
   if (view.focus_way && primary && !view.bench_on_battery) ImGui::SetKeyboardFocusHere();
@@ -203,17 +202,39 @@ void draw_calibrate(FirstRunView& view, Wizard& wizard, bool primary, float tall
         "time."));
 }
 
+// The way without a measure, named after what Auto then plays: the profile it already follows on this display
+// (measured for these choices or not), otherwise the estimate.
+void draw_no_measure(const FirstRunView& view, Wizard& wizard, float tall) {
+  if (view.profile_kept) {
+    if (accent_button(i18n::tr("Keep the calibrated profile"), tall)) take_estimate(wizard);
+    note(i18n::tr(
+        "Recommended. No measure: Auto keeps following the profile already measured on this display, "
+        "at once. Calibrate now, in Video > General, measures whenever you like."));
+  } else if (view.profile_followed) {
+    if (ImGui::Button(i18n::tr("Keep the calibrated profile"), {0.0F, tall})) take_estimate(wizard);
+    note(
+        i18n::tr("No measure: Auto keeps following the profile already measured on this display, at once. It "
+                 "was measured with a different stabilization setting: it may ask too much of this card, or "
+                 "less than it can do. Calibrate now, in Video > General, measures whenever you like."));
+  } else {
+    if (ImGui::Button(i18n::tr("Use the estimated settings"), {0.0F, tall})) take_estimate(wizard);
+    note(
+        i18n::tr("No measure: Auto plays the settings estimated for this card, at once. Calibrate now, in "
+                 "Video > General, measures whenever you like."));
+  }
+}
+
 // The three ways, each one click: the measure stays on this screen, the two others move on. The measure is
-// the primary way, unless a profile Auto already follows on this display is kept: measuring again is then the
-// user's idea, not a recommendation.
+// the primary way, unless Auto already follows a profile measured for these choices: measuring again is then
+// the user's idea, not a recommendation.
 void draw_ways(FirstRunView& view, Wizard& wizard) {
   note(
       i18n::tr("How should Kirari set the picture on this PC? Settings (p) > Video > General can change it "
                "later."));
-  const bool keep = view.profile_followed;
+  const bool keep = view.profile_kept;
   if (view.video_waiting)
     note(
-        keep
+        view.profile_followed
             ? i18n::tr("Your video starts when the assistant ends: Keep the calibrated profile gets there at "
                        "once.")
             : i18n::tr("Your video starts when the assistant ends: Use the estimated settings gets there at "
@@ -223,17 +244,7 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
   draw_calibrate(view, wizard, !keep, tall);
   ImGui::Spacing();
   if (view.focus_way && (keep || view.bench_on_battery)) ImGui::SetKeyboardFocusHere();
-  if (keep) {
-    if (accent_button(i18n::tr("Keep the calibrated profile"), tall)) take_estimate(wizard);
-    note(i18n::tr(
-        "Recommended. No measure: Auto keeps following the profile already measured on this display, "
-        "at once. Calibrate now, in Video > General, measures whenever you like."));
-  } else {
-    if (ImGui::Button(i18n::tr("Use the estimated settings"), {0.0F, tall})) take_estimate(wizard);
-    note(
-        i18n::tr("No measure: Auto plays the settings estimated for this card, at once. Calibrate now, in "
-                 "Video > General, measures whenever you like."));
-  }
+  draw_no_measure(view, wizard, tall);
   ImGui::Spacing();
   if (ImGui::Button(i18n::tr("I'll set it myself"), {0.0F, tall})) set_by_hand(wizard);
   note(i18n::tr(
@@ -320,9 +331,7 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
       const bool again = ImGui::Button(i18n::tr("Measure without stabilization"));
       ImGui::EndDisabled();
       if (again) {
-        wizard.steadier = false;
-        const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
-        wizard.at = static_cast<std::size_t>(bench - wizard.steps.begin());
+        measure_without_steady(wizard);
         view.bench_asked = true;
       }
       note(
@@ -339,6 +348,10 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
   } else if (view.profile_followed && bench_wanted(wizard)) {
     ImGui::BulletText("%s", i18n::tr("Auto, calibrated: the profile measured on this display stays followed "
                                      "(Video > General)"));
+    if (!view.profile_kept)
+      note(
+          i18n::tr("It was measured with a different stabilization setting. Calibrate now, in Video > "
+                   "General, measures again with yours."));
   } else {
     ImGui::BulletText("%s", view.tier_line.c_str());
     if (!view.tier_detail.empty()) note(view.tier_detail);
@@ -357,7 +370,9 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
   ImGui::PushStyleColor(ImGuiCol_Text, panel::kWarn);
   for (std::size_t i = 1; i < engines.size(); ++i) panel::wrapped(engines[i]);
   ImGui::PopStyleColor();
-  note(i18n::tr("Everything can be changed later in Settings (p). To redo this: kirari --first-run."));
+  note(
+      i18n::tr("Everything can be changed later in Settings (p). To redo this: Run the wizard again, in "
+               "General > Application."));
 }
 
 }  // namespace kirari::app::play

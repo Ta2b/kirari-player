@@ -5,8 +5,8 @@
 // The LUT stack is tuned by eye under the compression KWin applied without metadata: the last pass applies
 // the same curve, from 10,000 nits toward the display's peak. A surface's white therefore comes out where the
 // stack puts it (around 70% of the peak), and the stack's sliders move it; the "Surface white" setting puts
-// it as a share of the peak (GradeParams::white_level), lower or higher. True black for pure black (below
-// about RGB 4), softened toe above it to keep night scenes.
+// it as a share of the peak (GradeParams::white_level), lower or higher, never under the reference white.
+// True black for pure black (below about RGB 4), softened toe above it to keep night scenes.
 #pragma once
 
 #include <array>
@@ -49,8 +49,8 @@ double identity_curve_peak(double reference);
 // Reinhard-alone curve (target too low), never above the identity (nothing is compressed).
 double curve_peak_for(double content_nits, double target, double reference);
 // The curve that renders `content_nits` at `target` displayed nits, without an end stop: the top from
-// curve_peak_for, then, below Reinhard alone, a gain (< 1) on the whole output. Each step of the "Surface
-// white" slider thus lowers white, even on a dim display or under a high KDE SDR white.
+// curve_peak_for, then, below Reinhard alone, a gain (< 1) on the whole output: a panel whose peak is under
+// the reference white.
 struct SurfaceCurve {
   double peak = 1000.0;  // top of the curve, displayed nits
   double gain = 1.0;     // factor on the curve's output: 1, except below Reinhard alone

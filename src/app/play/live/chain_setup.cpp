@@ -47,12 +47,6 @@ void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const Gpu
   if (device.vendor() == GpuVendor::Nvidia) note_report_fact("NVIDIA driver", device.driver_version);
 }
 
-// The facts of a previous chain (another video, a retry of the user) would read as this one's in the report.
-// "CUDA lanes" stays: it belongs to the backend, which outlives the chain.
-void forget_chain_facts() {
-  for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
-}
-
 // The Quality level's f32 sums are not held (span_variant_order): the log and the report say so.
 void warn_span_fallback(spdlog::logger& log) {
   log.warn("SPAN: no usable package with f32 sums, f16 sums instead");
@@ -129,8 +123,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .work_width = sized.width,
       .work_height = sized.height,
       .warp_after_span = warp_after_span(settings.span_order, sized.height * kSpanFactor, order_factor),
-      // In playback (clock present), an instant already past is neither computed nor written, in Fast as at a
-      // constant step: the frame would be thrown away by presentation.
+      // In playback (clock present), Fast mode neither computes nor writes an instant already past.
       .late_fate = clock != nullptr,
       .smooth_drawings = held_extras().smooth_drawings,
       .gmfss = {.use = gmfss_use, .pair = gmfss_pair.get(), .fusion = gmfss_fusion.get()},
@@ -188,6 +181,14 @@ void note_decode_crop(Player& p) {
   p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
 }
 
+// A tester's command (--vk-autotune) on a card where CUDA plays: said, instead of a report without its table.
+void note_idle_autotune(Player& p, const ChainEngines& c) {
+  const i18n::Translated said = idle_autotune_notice(p.options.vk_autotune, c.backend_name);
+  if (said.empty()) return;
+  log_channel("app")->warn("--vk-autotune: no effect under CUDA, nothing is measured (it is a Vulkan tool)");
+  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+}
+
 // What the preparation leaves aside, in the log: the stage or the part (TemporalFix) and what happened.
 void log_stage_note(spdlog::logger& log, const StageNote& note) {
   const bool temporal = note.part == StagePart::TemporalFix;
@@ -201,6 +202,11 @@ void log_stage_note(spdlog::logger& log, const StageNote& note) {
 
 }  // namespace
 
+bool hdr_source(const media::TrackInfo& video) {
+  const std::optional<ColorInfo> color = media::track_color(video);
+  return color && (color->transfer == Transfer::Pq || color->transfer == Transfer::Hlg);
+}
+
 std::string library_name(const Player& p) {
   return p.library ? core::to_utf8(p.library->path().filename()) : std::string();
 }
@@ -213,7 +219,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
   // Without session memory (export, benchmark), a memory of this call: the levels fall back, nothing else.
   StageMemory local;
   StageMemory& refused = memory != nullptr ? *memory : local;
-  forget_report_fact("Kernel verdict");  // this opening's, set again if it runs under CUDA
+  forget_chain_facts(p.cuda_set_aside);
   // One build instance for the whole opening, returned on the way out (not during playback).
   p.builder = std::make_shared<BackendLibrary::Instance>();
   const struct BuilderRelease {
@@ -241,7 +247,10 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       p.notice =
           i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
   }
-  forget_chain_facts();
+  if (anime4k_off_for_hdr(settings, hdr_source(p.video)))
+    log->info(
+        "Anime4K: HDR source, kept at its size and scaled by the display (Anime4K only applies to SDR)");
+  fitted = fit_upscaling(std::move(fitted), hdr_source(p.video));
   // Each round remembers one more refusal: TemporalFix, SPAN and interpolation, each possibly once under CUDA
   // and once more under Vulkan after a verdict move, then a last attempt without them. The move itself is not
   // a refusal and takes no round.
@@ -265,6 +274,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
         // The fused one falling back to the whole network is said on screen, not only in the log; once, at
         // its refusal, not at each reopening that takes up the remembered fallback.
         if (p.notice.empty() && c.fallback_fresh) p.notice = fused_refusal_notice(c.opened);
+        note_idle_autotune(p, c);
         c.played = std::move(plan->settings);
         c.stage_notes.insert(c.stage_notes.begin(), plan->notes.begin(), plan->notes.end());
       }
@@ -509,8 +519,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   const bool unscaled_motion = !settings.upscale && gmfss_wanted(settings) == GmfssUse::Off;
   bool motion = upscaled_motion || unscaled_motion;
   // The motion is estimated at the work size, like the image variant it replaces.
-  auto loaded =
-      prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height, fused, &motion);
+  auto loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height,
+                                    played_lane(gpu::Lane::Interpolate, c.one_lane), fused, &motion);
   c.drba_motion = loaded && *loaded && motion;
   return loaded;
 }

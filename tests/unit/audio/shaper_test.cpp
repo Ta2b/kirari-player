@@ -27,6 +27,12 @@ float peak(const std::vector<float>& samples) {
   return result;
 }
 
+// A sound already playing at gain 1.
+void settle(OutputShaper& shaper) {
+  std::vector<float> samples(2, 0.5F);
+  shaper.process(samples, {});
+}
+
 }  // namespace
 
 TEST_CASE("OutputShaper: gain 1 settled, the buffer goes through as is", "[audio][shaper]") {
@@ -53,8 +59,26 @@ TEST_CASE("OutputShaper: above 100%, the peaks are rounded, never clipped", "[au
   CHECK(peak(next) < 1.0F);
 }
 
+TEST_CASE("OutputShaper: the first buffer starts at the requested gain", "[audio][shaper]") {
+  OutputShaper muted;
+  std::vector<float> samples(1'024 * 2, 0.7F);
+  muted.process(samples, {.gain = 0.0F, .fade_in = true});
+  CHECK(peak(samples) == 0.0F);
+
+  OutputShaper low;
+  samples.assign(1'024 * 2, 0.7F);
+  low.process(samples, {.gain = 0.1F, .fade_in = true});
+  CHECK(peak(samples) < 0.0701F);
+  // The rest changes by a ramp, from there.
+  samples.assign(1'024 * 2, 0.7F);
+  low.process(samples, {.gain = 1.0F});
+  CHECK(samples[0] < 0.08F);
+  CHECK(samples.back() == 0.7F);
+}
+
 TEST_CASE("OutputShaper: a changing gain rises by a ramp, not by a step", "[audio][shaper]") {
   OutputShaper shaper;
+  settle(shaper);
   std::vector<float> samples(4'800 * 2, 0.5F);
   shaper.process(samples, {.gain = 0.0F});  // sound cut
   // 10 ms at 48 kHz: 480 frames of ramp, then silence.
@@ -106,6 +130,7 @@ TEST_CASE("OutputShaper: an empty or inconsistent request touches nothing", "[au
 // A buffer shorter than the ramp (5 ms at 48 kHz) does not shorten it, the ramp continues in the next one.
 TEST_CASE("OutputShaper: the gain ramp continues from a short buffer to the next", "[audio][shaper]") {
   OutputShaper shaper;
+  settle(shaper);
   constexpr std::size_t kFrames = 240;  // 5 ms
   float previous = 1.0F;
   float worst = 0.0F;

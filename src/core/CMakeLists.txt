@@ -2,10 +2,10 @@
 # gpu_device.h, ring.h…), with no dependency outside the standard library.
 kirari_add_module(core_types)
 
-# core_log: each module's log channel and the installation of sinks by app. Only dependency: spdlog. Modules
-# link it privately.
+# core_log: each module's log channel and the installation of sinks by app, the folding of repeated error lines
+# (error_folder.h). Only dependency: spdlog. Modules link it privately.
 kirari_add_module(core_log
-  SOURCES log.cpp log_file.cpp log_redact.cpp
+  SOURCES log.cpp log_file.cpp log_redact.cpp error_folder.cpp
   DEPS kirari::core_types kirari::dep::spdlog)
 
 # core_os: the threads' place relative to playback (thread_role.h), MMCSS on Windows; libraries opened at run

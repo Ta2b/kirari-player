@@ -500,6 +500,65 @@ TEST_CASE("free grid vsync: the lone source of a pair without an instant lands o
   CHECK(alone > 30);
 }
 
+TEST_CASE("free grid vsync: after a held drawing, the first vsync after the source is served",
+          "[free][vsync]") {
+  FreeGrid grid;
+  const FreeInputs inputs{
+      .min_gap_us = kVsync, .step_us = 12'000, .vsync_period_us = kVsync, .vsync_origin_us = 36'708};
+  grid.push(stamp(1, 0), {});
+  grid.push(stamp(2, kSourcePeriod), inputs);
+  grid.resync();  // shown at 36 708, the vsync 5 ms before it
+  const CadenceStep step = grid.push(stamp(3, 2 * kSourcePeriod), inputs);
+  REQUIRE_FALSE(step.instants().empty());
+  CHECK(step.instants()[0].pts_us == 36'708 + kVsync);
+}
+
+TEST_CASE("free grid vsync: whatever the phase, the vsync after a held drawing is served", "[free][vsync]") {
+  for (const std::int64_t period : {16'667, 13'333, 8'333, 6'944, 6'061}) {
+    for (int phase = 0; phase < 40; ++phase) {
+      INFO("period " << period << " us, phase " << phase << "/40");
+      const std::int64_t origin = phase * period / 40;
+      const FreeInputs inputs{
+          .min_gap_us = period, .step_us = period, .vsync_period_us = period, .vsync_origin_us = origin};
+      FreeGrid grid;
+      grid.push(stamp(1, 0), {});
+      for (std::uint32_t k = 1; k <= 20; k += 2) {
+        const std::int64_t held = k * kSourcePeriod;
+        grid.push(stamp(k + 1, held), inputs);
+        grid.resync();
+        const auto nearest =
+            origin + period * std::llround(static_cast<double>(held - origin) / static_cast<double>(period));
+        const CadenceStep step = grid.push(stamp(k + 2, held + kSourcePeriod), inputs);
+        REQUIRE_FALSE(step.instants().empty());
+        CHECK(step.instants()[0].pts_us == nearest + period);
+      }
+    }
+  }
+}
+
+TEST_CASE("free grid vsync: a source without a pair is shown at a vsync, the next one is served",
+          "[free][vsync]") {
+  // A source skipped before computation: the next one restarts the grid, the clock running.
+  FreeGrid grid;
+  const FreeInputs inputs{
+      .min_gap_us = kVsync, .step_us = 12'000, .vsync_period_us = kVsync, .vsync_origin_us = 36'708};
+  grid.push(stamp(1, 0), {});
+  grid.reset();
+  const CadenceStep alone = grid.push(stamp(3, kSourcePeriod), inputs);
+  REQUIRE(alone.instants().size() == 1);
+  CHECK(alone.instants()[0].is_source());
+  CHECK(alone.instants()[0].pts_us == 36'708);
+  CHECK(grid.push(stamp(4, 2 * kSourcePeriod), inputs).instants()[0].pts_us == 36'708 + kVsync);
+  // The clock has passed that vsync, not the source: the next vsync, as for a frame written late.
+  grid.reset();
+  FreeInputs late = inputs;
+  late.ready_us = 40'000;
+  CHECK(grid.push(stamp(5, kSourcePeriod), late).instants()[0].pts_us == 36'708 + kVsync);
+  // Without a vsync grid (VRR, clock stopped), its own pts.
+  grid.reset();
+  CHECK(grid.push(stamp(6, kSourcePeriod), {.min_gap_us = 6'061}).instants()[0].pts_us == kSourcePeriod);
+}
+
 TEST_CASE("vsync phase: follows the phase of the presentations and returns the nearest vsync",
           "[free][vsync]") {
   VsyncPhase phase;

@@ -24,7 +24,6 @@
 #include "app/play/player/sleep_watch.h"
 #include "app/play/session/input.h"
 #include "app/play/session/loop_wait.h"
-#include "app/play/session/resume.h"
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/build_history.h"
@@ -59,26 +58,27 @@ constexpr std::int64_t kQuietBuildUs = 250'000;
 // During a build, the still overlay is redrawn 10 times per second: the GPU is busy measuring tactics.
 constexpr std::int32_t kBuildFrameMs = 100;
 
-// A video dropped during a preparation: kept for playback, which moves to it. True if it is one; subtitles or
-// anything else are set aside in the log, the chain is not open yet.
-bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dropped_video,
-               const std::filesystem::path& current) {
+// A file dropped during a preparation. True if it is one: a video goes to drops, which asks the disk about it
+// (the build in progress goes on meanwhile); subtitles or anything else are set aside in the log, the chain
+// is not open yet.
+bool keep_drop(const SDL_Event& event, DropCheck& drops, const std::filesystem::path& current) {
   const std::optional<Dropped> drop = dropped(event);
   if (!drop) return false;
-  // The video already being prepared (an impatient second double-click): nothing to change, the build in
-  // progress, minutes of work, must not be destroyed to start again on the same file.
-  if (drop->kind == DropKind::Video && same_video_file(drop->path, current)) {
-    log_channel("app")->info("dropped video already being prepared, ignored: {}",
-                             core::to_utf8(drop->path.filename()));
-    return false;
-  }
-  if (drop->kind != DropKind::Video) {
+  if (drop->kind == DropKind::Video) {
+    drops.start(drop->path, current);
+  } else {
     log_channel("app")->info("file dropped during a build, set aside: {}",
                              core::to_utf8(drop->path.filename()));
-    return false;
   }
-  log_channel("app")->info("video dropped during a build: {}", core::to_utf8(drop->path.filename()));
-  dropped_video = drop->path;
+  return true;
+}
+
+// The dropped video, once the disk has said that it takes the place of the current one: playback moves to it.
+bool moves_to_drop(DropCheck& drops, std::optional<std::filesystem::path>& dropped_video) {
+  auto answer = drops.take();
+  if (!answer || answer->refused) return false;
+  log_channel("app")->info("video dropped during a build: {}", core::to_utf8(answer->video.filename()));
+  dropped_video = std::move(answer->video);
   return true;
 }
 
@@ -127,15 +127,25 @@ std::string planned_build(const EngineLabel& engine) {
   return std::format(" (build planned {:.0f} s)", engine.expected_s);
 }
 
+// The events of one waiting round: a dropped file, the interface, a shortcut.
+void take_build_events(PlayerUi& ui, DropCheck& drops, const std::filesystem::path& current,
+                       std::vector<Input>& actions) {
+  SDL_Event event;
+  while (SDL_PollEvent(&event)) {
+    if (keep_drop(event, drops, current)) continue;
+    if (ui.handle(event, host_now_us(), actions)) continue;
+    if (auto input = input_of(event, configured_keys())) actions.push_back(*input);
+  }
+}
+
 // Main's waiting rounds during an engine build: the window stays alive and the overlay shows the preparation.
 // Nothing if the user closes the window or quits (q); Tab shows the details (details, taken up afterwards by
 // the playback's statistics).
 std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     EngineBuild& build, PlaceboScreen& screen, PlayerUi& ui, const EngineLabel& engine, bool& details,
-    SnapshotPlan& snapshot, std::optional<std::filesystem::path>& dropped_video,
+    SnapshotPlan& snapshot, std::optional<std::filesystem::path>& dropped_video, DropCheck& drops,
     const std::filesystem::path& current, LoadingChange& loading, std::optional<double>& built_s,
     const std::vector<PreparedStep>& done) {
-  const core::KeyMap& keys = configured_keys();
   const std::int64_t started = host_now_us();
   BuildProgress progress(engine.expected_s, started);
   const AwakeWhile awake;  // a build lasts minutes without a key press
@@ -151,12 +161,8 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
                                      .detail = i18n::tr("engine build cancelled"),
                                      .key = std::string(kWatchNowKey)});
     }
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      if (keep_drop(event, dropped_video, current)) return std::unexpected(dropped_video_refusal());
-      if (ui.handle(event, host_now_us(), actions)) continue;
-      if (auto input = input_of(event, keys)) actions.push_back(*input);
-    }
+    take_build_events(ui, drops, current, actions);
+    if (moves_to_drop(drops, dropped_video)) return std::unexpected(dropped_video_refusal());
     take_loading_inputs(ui, actions, loading);
     if (loading.stops()) return std::unexpected(settings_changed_refusal());
     for (const Input& input : actions) {
@@ -305,7 +311,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   note_crash_stage(std::format("building engine {} ({})", label.name, label.backend));
   std::optional<double> built_s;
   auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
-                              p.options.file, p.loading, built_s, p.prepared);
+                              p.drop_check, p.options.file, p.loading, built_s, p.prepared);
   if (artifact && *artifact && built_s) {
     record_build(p.paths.engines, key, *built_s);
     p.prepared.push_back(PreparedStep{.name = label.name, .seconds = *built_s});
@@ -356,7 +362,7 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
-    onnx::RifeFusedOutput output) {
+    onnx::RifeFusedOutput output, gpu::Lane lane) {
   auto manifest =
       onnx::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height, geometry.padded_width, output);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
@@ -372,14 +378,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
                   .model = core::to_utf8(rife_onnx.stem()),
                   .width = geometry.padded_width,
                   .height = geometry.padded_height},
-      gpu::Lane::Interpolate);
+      lane);
 }
 
 namespace {
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
-    int work_width, int work_height, DrbaFusedUse* fused) {
+    int work_width, int work_height, gpu::Lane lane, DrbaFusedUse* fused) {
   // All sizes and all levels: the dedicated kernels at 1920×1088, the shared engine elsewhere, their sums
   // fixed (the precision level changes nothing there).
   if (!found)
@@ -398,7 +404,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                                            .width = g.padded_width,
                                            .height = g.padded_height,
                                            .first_build_s = 1.0},
-                               gpu::Lane::Interpolate);
+                               lane);
   if (engine && *engine && fused) fused->used = true;
   return engine;
 }
@@ -407,11 +413,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
-    std::span<const std::filesystem::path> dirs, int work_width, int work_height, DrbaFusedUse* fused,
-    bool* motion) {
+    std::span<const std::filesystem::path> dirs, int work_width, int work_height, gpu::Lane lane,
+    DrbaFusedUse* fused, bool* motion) {
   std::optional<DrbaModel> found = find_distil_drba(dirs);
   if (backend.capabilities().name == "cuda")
-    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, fused);
+    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, lane, fused);
   if (!found) {
     std::string tried;
     for (const std::filesystem::path& dir : dirs)
@@ -443,7 +449,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                                                .model = label.model,
                                                .width = g.padded_width,
                                                .height = g.padded_height},
-                                   gpu::Lane::Interpolate);
+                                   lane);
       if (!engine && !engine_may_retry(engine.error())) return engine;  // no fallback to the whole one
       if (!engine) {
         fused->declined = engine.error().detail;
@@ -475,14 +481,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   }
   auto fixed = static_distil_drba(source, g.padded_width, g.padded_height, paths::derived_models(p.paths));
   if (!fixed) return std::unexpected(std::move(fixed.error()));
-  return prepare_engine(p, init, backend, *fixed, shape, label, gpu::Lane::Interpolate);
+  return prepare_engine(p, init, backend, *fixed, shape, label, lane);
 }
 
 // --- Reading the file and initializing the backend ---
 
 // Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening.
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
-                               const ChainEngines& engines) {
+                               const ChainEngines& engines, std::int64_t start_us) {
   media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
                                                   p.screen.shared_devices(), engines.held_extras());
   // AV1 grain always removed at decode time: the chain works on the clean frame, the screen puts it back at
@@ -494,8 +500,11 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                         .audio_device = settings.audio_device,
                         .audio_night = settings.audio_night,
                         .audio_fallback_delay_us = audio_fallback_delay_us(settings),
+                        .from_seek = !p.start_byte && start_us > 0,
+                        .start_byte = p.start_byte,
                         .audio_track = p.audio_track,
                         .subtitle_track = p.subtitle_track,
+                        .resized = p.resized,
                         .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
   config.subs.text_look = settings.subtitle_box ? subs::TextLook::Box : subs::TextLook::Outline;
   return config;

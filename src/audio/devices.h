@@ -1,7 +1,7 @@
 // The system's output devices (SDL3): the list, their channels, the default one. The player opens the device
-// chosen in the settings (OutputRequest::device) or the system's. The queue format does not change when the
-// default changes: SDL converts, and the postmix callback's soft limiter covers mixing to another channel
-// count.
+// chosen in the settings (OutputRequest::device) or the system's. The queue follows the channels of the
+// device it plays on, also when the default changes (AudioSink::reopen_in_place): libswresample mixes to them
+// at its levels, where SDL's normalized matrix would lower a 5.1 queue by 10.6 dB on a stereo device.
 #pragma once
 
 #include <cstdint>
@@ -30,6 +30,11 @@ void mark_default_device(std::vector<AudioDevice>& devices, std::string_view def
 
 // The system default as SDL describes it (its preferred format), for when the list does not name it.
 std::optional<AudioDevice> system_default_device();
+
+// The channels of a queue on a device with this many (0: unknown): the device's, up to those SDL3 places, and
+// never fewer than two. libswresample would fold stereo into a mono queue above full scale (L + R at −3 dB
+// each), where SDL folds a stereo queue onto a mono device by the mean.
+int queue_channels(int device_channels);
 
 // The device with this name; the system's if name is empty or no longer exists.
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name);

@@ -8,15 +8,27 @@
 
 namespace kirari::app::play {
 
+// A source is only left if its pair already put an interpolated frame on screen, and if that saves its SPAN.
+// The one the stage kept (passed) is the newest image there is: a chain slower than the video keeps it just
+// after its pts, and leaving it would freeze the screen, its SPAN done for nothing.
+bool UpscaleStage::left_late(const DecodedFrame& frame, std::uint32_t output) const {
+  if (!late_fate_now_) return false;
+  const bool source = plan_.at(output).t >= 1.0F;
+  if (source && (middles_done_ == 0 || engines_.warps_spanned())) return false;
+  return grid_.late(frame, output);
+}
+
 RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t output) {
   if (held_same_) return Fate::Same;
   // DistilDRBA also leaves an instant already past, before judging its held side; a dropped pass is not
   // amortized over any other instant.
-  if (late_fate_now_ && grid_.late(frame, output)) return Fate::Late;
-  if (setup_.skip_held && engines_.drba()) return drba_fate(output);
+  if (left_late(frame, output)) return Fate::Late;
+  if (setup_.skip_held && engines_.drba() && !copy_pair_) return drba_fate(output);
   if (!copy_pair_) return Fate::Write;
+  // Without an instant from 1/2 on, the last one, the nearest to it, writes b: a next pair that holds b would
+  // bring it one source late.
   const OutputPlan::Instant& instant = plan_.at(output);
-  if (poses_copy(true, true, instant.t) == PoseCopy::Before) return Fate::Same;
+  if (poses_copy(true, true, instant.t) == PoseCopy::Before && !plan_.last(output)) return Fate::Same;
   if (copy_written_) return output == b_output_ ? Fate::Write : Fate::Same;
   copy_written_ = true;
   b_output_ = output;  // the first instant after 1/2: b, at its pts; the following ones are already on screen
@@ -24,44 +36,35 @@ RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t outp
 }
 
 void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
-  if (setup_.skip_held && engines_.drba()) {
-    if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1);
-    // The source, or the last output of a pair without a source (like late()): this frame stays the frame
-    // before the next one.
-    if (plan_.at(output).t >= 1.0F || plan_.last(output)) {
-      frames_.close_pair();
-    }
-    return;
-  }
-  // The held source is not written: the stage holds it as the last one seen, as after a write.
-  if (!held_same_) return;
-  // SpanStage::reused: the upscale of the previous frame serves this one, without computation (cannot fail).
+  grid_.served(output);
+  // The copy of a pose only announced the frame that writes b.
+  if (engines_.drba() && !copy_pair_ && setup_.live)
+    setup_.live->auto_unexpect(frame.id.value, 1, plan_.at(output).t >= 1.0F);
+  if (held_same_) shown_ = frame.id;  // bit for bit the image on screen
+  if (!plan_.last(output)) return;
+  // The next pair warps from this frame, written or not. Its SPAN was done by the output that wrote it, or is
+  // the previous frame's (SpanStage::reused): current() computes nothing here, and cannot fail.
   if (auto ok = span_.current(); !ok) return;
   frames_.close_pair();
 }
 
-// Fast mode at constant step, "one frame at a time" producer (UpscaleSetup::late_fate): the pts of each
-// instant is compared with the predicted clock just before its computation, and not only at the arrival of
-// the pair. A past instant is neither computed nor written; the late source keeps its SPAN when the next pair
-// reads it (warp after SPAN), without being written: no source is computed to be dropped.
+// Fast mode, "one frame at a time" producer (UpscaleSetup::late_fate): the pts of each instant is compared
+// with the predicted clock just before its computation, and not only at the arrival of the pair. A past
+// instant is neither computed nor written (left_late).
 std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::uint32_t output) {
   ++late_dropped_;
-  if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1);
+  if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1, plan_.at(output).t >= 1.0F);
   // DistilDRBA, side b held: the output in charge of writing b was judged Write, then became late while
   // waiting for a slot. b is not on screen: the next output (the source) writes it. The copy of a pose
   // (copy_written_) does not have this case: late_fate_now_ is off for it.
   if (b_shown_ && output == b_output_) b_shown_ = false;
-  const OutputPlan::Instant& instant = plan_.at(output);
-  const bool last = plan_.last(output);
+  if (!plan_.last(output)) return {};
   // If no output has materialized B yet, the warp of the next pair needs its SPAN, even when the grid had
-  // only scheduled intermediate frames and all of them are past.
-  if (instant.t >= 1.0F || (last && span_.awaited())) {
-    if (auto ok = span_.current(); !ok) return ok;
-    span_.source_dropped();
-    shown_source_ = false;
-  }
-  // The last output of the pair: the source stays the frame before the next one, written or not.
-  if (last) frames_.close_pair();
+  // only scheduled intermediate frames and all of them are past. The source stays the frame before the next
+  // one, written or not.
+  if (auto ok = span_.current(); !ok) return ok;
+  span_.source_dropped();
+  frames_.close_pair();
   return {};
 }
 
@@ -73,7 +76,7 @@ RingStage::Fate UpscaleStage::drba_fate(std::uint32_t output) {
   if (instant.t >= 1.0F) return b_shown_ && output != b_output_ ? Fate::Same : Fate::Write;
   const auto held = drba_.side_held(instant.t);
   if (!held || !*held) return Fate::Write;  // an error comes out at produce
-  if (!kernels::drba_call(instant.t).on_b) return shown_source_ ? Fate::Same : Fate::Write;
+  if (!kernels::drba_call(instant.t).on_b) return before_shown() ? Fate::Same : Fate::Write;
   if (b_shown_) return output == b_output_ ? Fate::Write : Fate::Same;
   b_shown_ = true;
   b_output_ = output;

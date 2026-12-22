@@ -187,8 +187,8 @@ TEST_CASE("The tastes an older version kept only in its calibrations", "[calibra
   CHECK(display_key(1080, 0.0) == "1080p");
 }
 
-// F12-03: under Vulkan, "Check the kernels" off nearly doubles SPAN's cost: a profile measured with it
-// checked is not up to date once it is unchecked; under CUDA it is not a cost per frame.
+// F12-03: under Vulkan, "Check the kernels" off can take slower kernels: a profile measured with it checked
+// is not up to date once it is unchecked; under CUDA it is not a cost per frame.
 TEST_CASE("a profile measured with the kernels checked is not fresh once they are unchecked",
           "[calibration_offer]") {
   MachineCalibration vulkan = followed_here();
@@ -205,4 +205,26 @@ TEST_CASE("a profile measured with the kernels checked is not fresh once they ar
   PlaySettings settings;
   settings.kernel_check = false;
   CHECK_FALSE(wanted_of(settings).kernel_check);
+}
+
+// Under Vulkan, full precision doubles SPAN's cost: a profile measured at one precision says nothing of the
+// other; CUDA does not read this setting.
+TEST_CASE("a Vulkan profile measured in FP16 is not fresh once the precision is FP32",
+          "[calibration_offer]") {
+  MachineCalibration vulkan = followed_here();
+  vulkan.engine = "vulkan";
+  vulkan.version = kCalibrationVersion;
+  CalibrationHost host = kHost;
+  host.on_cuda = false;
+  const WantedMeasure full{.fast_precision = false};
+  CHECK(profile_state(vulkan, host, kBoth) == ProfileState::Fresh);
+  CHECK(profile_state(vulkan, host, full) == ProfileState::OtherChoices);
+  host.fast_precision = false;
+  CHECK(profile_state(vulkan, host, full) == ProfileState::OtherChoices);
+  vulkan.fast_precision = false;
+  CHECK(profile_state(vulkan, host, full) == ProfileState::Fresh);
+  CHECK(profile_state(followed_here(), kHost, full) == ProfileState::Fresh);
+  PlaySettings settings;
+  settings.fast_precision = false;
+  CHECK_FALSE(wanted_of(settings).fast_precision);
 }

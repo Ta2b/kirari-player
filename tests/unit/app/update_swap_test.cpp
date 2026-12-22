@@ -1,12 +1,15 @@
 #include "app/play/system/update_swap.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -88,6 +91,42 @@ TEST_CASE("update swap: a rollback gives back exactly the old copy", "[update-sw
   CHECK_FALSE(fs::exists(dir / "old" / "lib" / "libnew.so.kirari-bad"));
   CHECK(read(dir / "old" / "mine.txt") == "the user's");
   CHECK_FALSE(swap_kept(place));
+}
+
+TEST_CASE("update swap: a swap that fails gives the new files back to where they came from",
+          "[update-swap]") {
+  // Each file held in turn, so the swap stops at every place of the folder's order.
+  for (const std::string& held : {kP, std::string("liba.so"), std::string("libgone.so"),
+                                  std::string("libnew.so"), std::string("kirari-files.txt")}) {
+    INFO(held);
+    const kirari::test::ScratchDir dir("swap-given-back");
+    two_versions(dir.path());
+    fail_renames_for_tests(held);
+    const auto refused = swap_files(dir / "new", dir / "old", false);
+    fail_renames_for_tests("");
+    CHECK_FALSE(refused);
+    CHECK_FALSE(swap_kept({.kind = InstallKind::LinuxArchive, .target = dir / "old"}));
+    CHECK(read(dir / "old" / kP) == "old player");
+    CHECK(read(dir / "old" / "lib" / "liba.so") == "old lib");
+    CHECK(read(dir / "old" / "lib" / "libgone.so") == "dropped");
+    CHECK_FALSE(fs::exists(dir / "old" / "lib" / "libnew.so"));
+    CHECK(read(dir / "new" / kP) == "new player");
+    CHECK(read(dir / "new" / "lib" / "liba.so") == "new lib");
+    CHECK(read(dir / "new" / "lib" / "libnew.so") == "added");
+    CHECK(read(dir / "new" / "kirari-files.txt").contains("libnew.so"));
+    // The second attempt, the file released, puts the whole version in.
+    REQUIRE(swap_files(dir / "new", dir / "old", false));
+    CHECK(read(dir / "old" / kP) == "new player");
+    CHECK(read(dir / "old" / "lib" / "liba.so") == "new lib");
+    CHECK(read(dir / "old" / "lib" / "libnew.so") == "added");
+  }
+}
+
+TEST_CASE("update swap: Windows lists the player by its name and its version in place", "[update-swap]") {
+  const auto listed = listed_values("99.0.0");
+  CHECK(std::ranges::contains(listed, std::pair<std::string_view, std::string>("DisplayVersion", "99.0.0")));
+  CHECK(std::ranges::contains(listed,
+                              std::pair<std::string_view, std::string>("DisplayName", "Kirari Player")));
 }
 
 TEST_CASE("update swap: a swap cut in the middle is undone from its journal", "[update-swap]") {

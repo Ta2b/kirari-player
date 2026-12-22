@@ -67,7 +67,8 @@ void PairJudge::mark(const DecodedFrame& frame, const PairFacts& facts) const {
   const PairMark mark{.epoch = frame.epoch,
                       .from_us = frames_.previous->pts_us,
                       .to_us = frame.pts_us,
-                      .verdict = cut ? PairVerdict::Cut : PairVerdict::Held};
+                      .verdict = cut ? PairVerdict::Cut : PairVerdict::Held,
+                      .right = frame.id};
   setup_.live->pair_marks().add(mark);
   log_channel("gpu")->info("{}",
                            pair_mark_line(mark, *facts.scores, facts.known_cut, analysis_.useful_area()));

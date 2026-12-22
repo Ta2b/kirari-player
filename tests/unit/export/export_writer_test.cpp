@@ -457,9 +457,10 @@ TEST_CASE("Writer: an MP4 keeps each instant on its step, at 120000/1001 fps (E5
   if (!writer) FAIL(writer.error().detail);
   // F41-11: the tracks left out are said with the export's end, not only in the log.
   const std::vector<std::string>& left_out = (*writer)->left_out();
-  REQUIRE(left_out.size() == 2);
+  REQUIRE(left_out.size() == 3);
   CHECK(left_out[0].starts_with("audio "));
   CHECK(left_out[1] == "subtitles ass");
+  CHECK(left_out[2] == "attachments");  // the fonts, once however many
   Buffers buffers;
   for (std::int64_t n = 0; n < static_cast<std::int64_t>(kBuffers); ++n) {
     const auto i = buffers.take();

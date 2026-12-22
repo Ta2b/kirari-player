@@ -82,6 +82,9 @@ struct RingFrame {
   std::uint32_t slot = 0;
   std::uint32_t generation = 0;
   std::int64_t pts_us = kNoPts;  // presentation timestamp, microseconds
+  // A source shown as is: its own pts, which pts_us leaves for a vsync in Fast mode at a fixed rate, or for
+  // an earlier instant of its pair (a pose copied). kNoPts: an interpolated frame. See content_us.
+  std::int64_t source_us = kNoPts;
   // The pair the frame comes from: left == right for a source shown as is.
   SourceId left;
   SourceId right;
@@ -109,10 +112,17 @@ struct RingFrame {
   // Host instant (host_now_us) when gpu submitted the write of the slot; 0: unknown. main derives the frame
   // latency from it (chain/run/frame_latency.h).
   std::int64_t submitted_us = 0;
-  // The AV1 grain of the left source, set aside at decoding (DecodedFrame::grain): the display resynthesizes
-  // it on the shown frame (render/film_grain.h). Nothing without --grain-split or without grain.
+  // The AV1 grain of the source that ends the pair, set aside at decoding (DecodedFrame::grain): the display
+  // resynthesizes it on the shown frame, with a seed of its own at each instant (render/film_grain.h).
+  // Nothing without grain.
   std::shared_ptr<const Av1Grain> grain;
 };
+
+// The instant of the video the frame shows, for what goes with the picture (flash limiter, subtitles, shots,
+// position, seeks). pts_us is when it is due on screen, for what paces it.
+constexpr std::int64_t content_us(const RingFrame& frame) {
+  return frame.source_us != kNoPts ? frame.source_us : frame.pts_us;
+}
 
 // The SlotFree that returns the slot of a received frame, presented or dropped (step 2 of the protocol).
 constexpr SlotFree release_of(const RingFrame& frame) {

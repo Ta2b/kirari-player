@@ -19,8 +19,12 @@ class PlayerUi;
 // A network share that no longer answers returns after this delay, with a reason.
 inline constexpr auto kProbeLimit = std::chrono::seconds(20);
 
-// On the calling thread: the demuxer opened, the video track chosen, and the early refusals (Dolby Vision 5,
-// audio only, a format the chain would refuse).
+// On the calling thread: a missing file (kFileMissingKey) or a folder (kFolderKey), refused before the
+// demuxer, whose error would not tell them apart.
+std::expected<void, Refusal> check_video_path(const std::filesystem::path& file);
+
+// On the calling thread: check_video_path, then the demuxer opened, the video track chosen, and the early
+// refusals (Dolby Vision 5, audio only, a format the chain would refuse).
 std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path& file);
 
 // probe_once on a thread, bounded to kProbeLimit; window_open: the window is pumped and can close.

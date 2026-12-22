@@ -55,6 +55,7 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
   }
   options.window_width = *width;
   options.window_height = *height;
+  options.window_asked = true;
   return {};
 }
 
@@ -312,6 +313,11 @@ std::expected<void, Refusal> path_value(std::string_view name, std::string_view 
 }  // namespace
 
 // --- Reading "play" ---
+
+bool scripted_run(const PlayOptions& options) {
+  return !options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
+         options.stop_after_us > 0;
+}
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args) {

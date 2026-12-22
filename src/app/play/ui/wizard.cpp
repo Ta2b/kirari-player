@@ -11,6 +11,14 @@
 
 namespace kirari::app::play {
 
+namespace {
+
+PictureTastes& tastes(Wizard& wizard) {
+  return wizard;
+}
+
+}  // namespace
+
 std::string_view title(WizardStep step) {
   switch (step) {
     case WizardStep::Welcome:
@@ -41,6 +49,7 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   wizard.hdr_display = facts.hdr_display;
   wizard.steady_recommended = facts.steady_recommended;
   wizard.steadier = facts.steady_recommended;
+  wizard.in_place = tastes(wizard);
   wizard.reduce_motion = system_reduced_motion();  // the desktop first; play.toml, if it exists, wins
   // The one after the last screen seen: the first screen of this machine whose rank exceeds last_step_seen.
   // The bench does not resume midway: an assistant closed during the bench comes back to the tastes screen.
@@ -74,6 +83,7 @@ void next(Wizard& wizard) {
   // Leaving Welcome by "Customize" or "Next" walks the taste screens: the recommended way, taken before then
   // left by "Back", is forgotten.
   if (current(wizard) == WizardStep::Welcome) wizard.keep_recommended = false;
+  if (current(wizard) == WizardStep::Picture) wizard.in_place = tastes(wizard);
   // "Next" on a screen passed then seen again through "Previous": it no longer counts as passed.
   std::erase(wizard.skipped, current(wizard));
   wizard.seen = std::max(wizard.seen, static_cast<int>(current(wizard)));
@@ -81,6 +91,8 @@ void next(Wizard& wizard) {
 }
 void previous(Wizard& wizard) {
   if (is_first(wizard)) return;
+  if (current(wizard) == WizardStep::Picture)
+    wizard.in_place = tastes(wizard);  // "Back" keeps the choices too
   --wizard.at;
   // The fitting screen is a choice, seen again on the way back. The taste screens "Keep the recommended
   // settings" skipped were never seen: back goes past them to Welcome, which offers them.
@@ -90,21 +102,32 @@ void previous(Wizard& wizard) {
 }
 void skip(Wizard& wizard) {
   const WizardStep step = current(wizard);
+  if (step == WizardStep::Picture) tastes(wizard) = wizard.in_place;
   next(wizard);
   if (!skipped(wizard, step)) wizard.skipped.push_back(step);
 }
 
+namespace {
+
+void go_to_bench(Wizard& wizard) {
+  const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
+  wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
+                                          : wizard.steps.size() - 1;
+}
+
+}  // namespace
+
 void keep_recommended(Wizard& wizard) {
   wizard.keep_recommended = true;
   wizard.steadier = wizard.steady_recommended;
+  wizard.in_place.steadier = wizard.steadier;
+  wizard.steady_declined = false;
   for (const WizardStep step : {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort}) {
     if (!skipped(wizard, step)) wizard.skipped.push_back(step);
   }
   // Straight to the bench, with every stage: the recommended settings are the ones this card holds, the
   // stabilization the same as the picture screen and the menu recommend.
-  const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
-  wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
-                                          : wizard.steps.size() - 1;
+  go_to_bench(wizard);
   wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
 }
 
@@ -116,13 +139,19 @@ void set_by_hand(Wizard& wizard) {
   wizard.by_hand = true;
   skip(wizard);
 }
+void measure_without_steady(Wizard& wizard) {
+  wizard.steadier = false;
+  wizard.in_place.steadier = false;
+  wizard.steady_declined = true;
+  go_to_bench(wizard);
+}
 
 std::string progress_text(const Wizard& wizard) {
   return i18n::tr_format("Step {} of {}: {}", wizard.at + 1, wizard.steps.size(), title(current(wizard)));
 }
 
 CalibrationWish calibration_wish(const Wizard& wizard) {
-  if (skipped(wizard, WizardStep::Picture)) return {};
+  if (wizard.keep_recommended) return {};
   return CalibrationWish{.span = wizard.sharper, .rife = wizard.smoother};
 }
 
@@ -185,7 +214,7 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
   // The tier estimated for the card (gpu_tier.h), or the chain the bench calibrated: Auto takes it when the
   // video opens.
   settings.preset = Preset::Auto;
-  // The stages Auto plays and measures: those ticked, every one when the picture screen was skipped.
+  // The stages Auto plays and measures.
   const CalibrationWish wish = calibration_wish(wizard);
   settings.auto_sharper = wish.span;
   settings.auto_smoother = wish.rife;
@@ -206,6 +235,8 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
       settings.temporal_fix = TemporalFix::Off;
     else if (settings.temporal_fix == TemporalFix::Off)
       settings.temporal_fix = TemporalFix::Normal;
+  } else if (wizard.steady_declined) {
+    settings.temporal_fix = TemporalFix::Off;
   }
   if (!skipped(wizard, WizardStep::Picture)) {
     if (wizard.hdr_display) settings.grade = wizard.hdr;
@@ -226,13 +257,19 @@ PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings setting
   return settings;
 }
 
-bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
-                  const PlaySettings& wanted) {
+bool profile_followed(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                      const PlaySettings& wanted) {
   if (!measured) return false;
   const std::optional<CalibratedChain> followed = followed_chain(*measured, host);
-  if (!followed || !covers(*followed, wanted)) return false;
-  return !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
-         !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda);
+  return followed && covers(*followed, wanted);
+}
+
+bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                  const PlaySettings& wanted) {
+  return measured && profile_followed(measured, host, wanted) &&
+         !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
+         !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda) &&
+         !precision_differs(*measured, wanted.fast_precision, host.on_cuda);
 }
 
 PlaySettings settings_by_hand(PlaySettings settings, const Machine& machine) {
@@ -260,6 +297,7 @@ void resume_choices(Wizard& wizard, const PlaySettings& saved) {
   wizard.smoother = saved.auto_smoother;
   wizard.hdr = saved.grade;
   wizard.natural_lines = saved.natural_lines;
+  wizard.in_place = tastes(wizard);
   wizard.accent = saved.accent;
   wizard.reduce_motion = saved.reduce_motion;
 }

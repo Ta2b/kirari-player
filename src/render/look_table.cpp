@@ -1,5 +1,5 @@
-// The single-table look (look_table.h, docs/anime-hdr.md "The look in a single table"): the compute pass that
-// evaluates the stack's GLSL at the nodes of the 3D table, and the look pass that reads it.
+// The single-table look (look_table.h, docs/luts.md): the compute pass that evaluates the stack's GLSL at the
+// nodes of the 3D table, and the look pass that reads it.
 #include "render/look_table.h"
 
 #include <atomic>

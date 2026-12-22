@@ -71,6 +71,21 @@ TEST_CASE("resume: forgotten near the start and toward the end", "[app][resume]"
   CHECK(resume_position(place.store, a) == 50 * kMinute);
 }
 
+TEST_CASE("resume: a file that ends before its announced duration is forgotten", "[app][resume]") {
+  const Place place("cut");
+  const auto a = place.video("a.mkv");
+  // Closed on the way: resumed there.
+  REQUIRE(remember_position(place.store, a, 7 * kMinute, resume_duration(7 * kMinute, kEpisode, false)));
+  CHECK(resume_position(place.store, a) == 7 * kMinute);
+  // Played to its last frame, seventeen minutes before the announced end, or without an announced one.
+  REQUIRE(remember_position(place.store, a, 7 * kMinute, resume_duration(7 * kMinute, kEpisode, true)));
+  CHECK_FALSE(resume_position(place.store, a));
+  REQUIRE(remember_position(place.store, a, 7 * kMinute, resume_duration(7 * kMinute, 0, false)));
+  CHECK(resume_position(place.store, a) == 7 * kMinute);
+  REQUIRE(remember_position(place.store, a, 7 * kMinute, resume_duration(7 * kMinute, 0, true)));
+  CHECK_FALSE(resume_position(place.store, a));
+}
+
 TEST_CASE("resume: a moved video is found by its name and size (P3.83)", "[app][resume]") {
   const Place place("moved");
   const auto a = place.video("a.mkv");

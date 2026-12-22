@@ -18,12 +18,15 @@ void PairMarks::add(const PairMark& mark) {
 
 std::optional<PairVerdict> PairMarks::at(std::uint32_t epoch, std::int64_t pts_us) const {
   const std::scoped_lock lock(mutex_);
-  // From the most recent to the oldest: a redone pair (same interval) answers with its last verdict.
-  for (std::size_t k = 1; k <= count_; ++k) {
-    const PairMark& mark = marks_[(next_ + kKept - k) % kKept];
-    if (mark.epoch == epoch && pts_us > mark.from_us && pts_us <= mark.to_us) return mark.verdict;
-  }
-  return std::nullopt;
+  return last([&](const PairMark& mark) {
+    return mark.epoch == epoch && pts_us > mark.from_us && pts_us <= mark.to_us;
+  });
+}
+
+std::optional<PairVerdict> PairMarks::of(const RingFrame& frame) const {
+  if (frame.left != frame.right) return at(frame.epoch, frame.pts_us);
+  const std::scoped_lock lock(mutex_);
+  return last([&](const PairMark& mark) { return mark.epoch == frame.epoch && mark.right == frame.right; });
 }
 
 void PairMarks::clear() {

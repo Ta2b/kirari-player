@@ -148,7 +148,7 @@ struct PlaySettings : ChainSettings {
   // "Check kernels" at the first opening of a model and a size: under CUDA, the native kernels' verdict
   // (live/chain_verdict.h); under Vulkan, each layer against its direct kernel and the end-to-end gate
   // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
-  // kernels serve without being judged, and Vulkan only keeps float sums.
+  // kernels serve without being judged, and Vulkan keeps float sums for interpolation and TemporalFix.
   bool kernel_check = true;
   // At the end of the video, play the next one in the folder (natural order of names), whether the video was
   // opened from the home screen or not; applies live, with the end card.
@@ -205,9 +205,10 @@ struct PlaySettings : ChainSettings {
   // The white of surfaces in HDR, in % of the screen's peak. 40, the default (the level of the old Auto): at
   // equal saturation, higher whites wash out the image (the Oklab chroma / lightness ratio drops by 20 %
   // between 400 and 690 nits); the top of the peak stays for bright lights and future detected lights
-  // (docs/anime-hdr.md). Higher, whites take this margin, and the top of the bright lights clips at the peak.
-  // To watch: the average luminance limiter of OLEDs on large bright flat areas. white_level key of
-  // play.toml; the old surface_level (in % of the stack) and surface_white keys are ignored.
+  // (docs/anime-hdr.md). Never under the reference white (output_tune). Higher, whites take this margin, and
+  // the top of the bright lights clips at the peak. To watch: the average luminance limiter of OLEDs on large
+  // bright flat areas. white_level key of play.toml; the old surface_level (in % of the stack) and
+  // surface_white keys are ignored.
   int white_level = 40;
   // Flash limiter (docs/flash-limiter.md): during a sequence of dangerous flashes (IRIS rules), the whole
   // image is attenuated at display, on any source and any output. Off, nothing changes.
@@ -299,6 +300,12 @@ bool current_settings_file(const std::filesystem::path& path);
 // Windows) is retried before refusing, so that the assistant does not open on defaults.
 std::expected<core::Settings, Refusal> load_engine_settings(const std::filesystem::path& path,
                                                             std::vector<std::string>* skipped = nullptr);
+// settings.toml could not be read at launch: the session runs on the defaults, which are nobody's choice.
+// save_engine_settings then writes what the session changes over what the file says once it reads again.
+void note_engines_unread(const std::filesystem::path& path);
+// core::save_settings for the player's settings.toml. A file that still cannot be read is refused.
+std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& path,
+                                                  const core::Settings& settings);
 // The settings this session started with, after the preset and the options: the merge base when play.toml
 // could not be read at launch, so that the chain Auto chose for this screen does not count as a change of the
 // user once the file reads again. No effect on a file that was read.
@@ -339,7 +346,8 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
 // new launch takes (the graphics card, the precision of the Vulkan engines: restart_reasons).
 PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted);
 // The part of wanted that applies live: running, with wanted's direct settings. With opened, wanted's factor,
-// Auto, Fast and cap only go through if the open chain suits them.
+// Auto, Fast and cap only go through if the open chain suits them. What it leaves out is what change_between
+// announces: an interpolation turned on again for another engine than the loaded one stays off until then.
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened = nullptr);
 // The panel's draft when running changed elsewhere (seen: running as seen before): each setting running

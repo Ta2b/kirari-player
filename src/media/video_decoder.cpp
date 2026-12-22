@@ -81,6 +81,7 @@ struct VideoDecoder::State {
   int safe_extra_hw_frames = 0;    // the attempt's extra surfaces when the safety copy stays
   std::vector<Attempt> rejected;
   std::optional<Packet> pending;  // refused by EAGAIN, sent again at the next receive()
+  bool starved = false;           // next_image(): the codec wants a packet first
   bool drained = false;
   std::int64_t next_pts_us = kNoPts;
   std::int64_t nominal_duration_us = 0;
@@ -347,6 +348,11 @@ struct VideoDecoder::State {
 
   // --- Image output and replay ---
 
+  // One image asked of the codec: nothing, with starved set, when it wants a packet first.
+  std::expected<std::optional<DecodedFrame>, Refusal> next_image();
+  std::expected<bool, Refusal> resubmit();
+  std::expected<std::optional<DecodedFrame>, Refusal> last_images();
+
   // Timestamp and end-of-copy event of a ready image. A timestamp gap is filled by the previous image plus
   // its duration. Without a previous image (start, or after a flush), it stays unknown: kNoPts, never an
   // invented 0.
@@ -533,7 +539,7 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   state->host_422 = options.host_422;
   state->grain_split = options.grain_split;
   if (track.inverse_telecine) {
-    state->deinterlacer = Deinterlacer(FieldMode::InverseTelecine);
+    state->deinterlacer = Deinterlacer(FieldMode::InverseTelecine, options.centred_telecine);
   } else if (track.field_match) {
     state->deinterlacer = Deinterlacer(FieldMode::MatchFields);
   }
@@ -658,27 +664,68 @@ std::expected<void, Refusal> VideoDecoder::send_end() {
   return {};
 }
 
+// Without an image, the caller sends the next packet: not while the one refused by EAGAIN still waits. The
+// codec gives several images back in a row after a closed GOP (HEVC) or with frame threads (AV1), and an
+// image before a seek's target gives nothing to the caller: the codec is asked again until it takes that
+// packet. A starved codec has just emptied its own packet: it has room, so the packet is sent once more.
 std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   State& s = *state_;
-  if (auto resent = s.resend(); !resent) return std::unexpected(resent.error());
-  if (s.pending && s.replay.empty()) {
-    const int err = s.submit(*s.pending);
-    if (s.reopen) {
-      if (err != AVERROR(EAGAIN)) s.pending.reset();  // received: already in sent
-      if (s.reopen_software()) return std::nullopt;
-    }
-    if (err == AVERROR_INVALIDDATA) s.data_error("sending a pending packet");
-    if (err >= 0 || err == AVERROR_INVALIDDATA) s.pending.reset();
-    if (err < 0 && err != AVERROR(EAGAIN) && err != AVERROR_INVALIDDATA) {
-      if (s.recover(err, "sending a pending packet")) return std::nullopt;
-      return refuse_av(RefusalCode::DecodeFailed, "sending a pending packet", err);
+  for (bool starved = false;;) {
+    auto out = s.next_image();
+    if (!out || *out || !s.pending || s.drained || (starved && s.starved)) return out;
+    starved = s.starved;
+  }
+}
+
+// The packet refused by EAGAIN, sent again. False when the decoder has just switched to software: nothing to
+// receive before the replay.
+std::expected<bool, Refusal> VideoDecoder::State::resubmit() {
+  if (!pending) return true;
+  const int err = submit(*pending);
+  if (reopen) {
+    if (err != AVERROR(EAGAIN)) pending.reset();  // received: already in sent
+    if (reopen_software()) return false;
+  }
+  if (err == AVERROR_INVALIDDATA) data_error("sending a pending packet");
+  if (err >= 0 || err == AVERROR_INVALIDDATA) pending.reset();
+  if (err < 0 && err != AVERROR(EAGAIN) && err != AVERROR_INVALIDDATA) {
+    if (recover(err, "sending a pending packet")) return false;
+    return refuse_av(RefusalCode::DecodeFailed, "sending a pending packet", err);
+  }
+  return true;
+}
+
+// End of stream in the codec: the images still held here, one per call, then drained.
+std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::last_images() {
+  if (held) return deliver(std::move(held));  // the last one, at the average period
+  if (deinterlacer.active() && !deinterlace_flushed) {
+    deinterlace_flushed = true;
+    if (auto flushed = deinterlacer.flush(); !flushed) return std::unexpected(flushed.error());
+    if (auto last_frame = deinterlacer.pull(); !last_frame) {
+      return std::unexpected(last_frame.error());
+    } else if (*last_frame) {
+      return finish(std::move(*last_frame));
     }
   }
+  if (last_skipped) return deliver(std::move(last_skipped));
+  drained = true;
+  return std::nullopt;
+}
+
+std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::next_image() {
+  State& s = *this;
+  s.starved = false;
+  if (auto resent = s.resend(); !resent) return std::unexpected(resent.error());
+  if (s.pending && s.replay.empty()) {
+    const auto taken = s.resubmit();
+    if (!taken) return std::unexpected(taken.error());
+    if (!*taken) return std::nullopt;
+  }
   // An image held by bwdif (the end of stream, or an image ahead) comes out before another is decoded.
-  if (auto held = s.deinterlacer.pull(); !held) {
-    return std::unexpected(held.error());
-  } else if (*held) {
-    return s.finish(std::move(*held));
+  if (auto ready = s.deinterlacer.pull(); !ready) {
+    return std::unexpected(ready.error());
+  } else if (*ready) {
+    return s.finish(std::move(*ready));
   }
   FramePtr frame(av_frame_alloc());
   if (!frame) return refuse(RefusalCode::DecodeFailed, "frame: out of memory");
@@ -691,22 +738,11 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   }
   // The switched context's possible image will come out again from the replay.
   if (s.reopen && s.reopen_software()) return std::nullopt;
-  if (err == AVERROR(EAGAIN)) return std::nullopt;
-  if (err == AVERROR_EOF) {
-    if (s.held) return s.deliver(std::move(s.held));  // the last one, at the average period
-    if (s.deinterlacer.active() && !s.deinterlace_flushed) {
-      s.deinterlace_flushed = true;
-      if (auto flushed = s.deinterlacer.flush(); !flushed) return std::unexpected(flushed.error());
-      if (auto last_frame = s.deinterlacer.pull(); !last_frame) {
-        return std::unexpected(last_frame.error());
-      } else if (*last_frame) {
-        return s.finish(std::move(*last_frame));
-      }
-    }
-    if (s.last_skipped) return s.deliver(std::move(s.last_skipped));
-    s.drained = true;
+  if (err == AVERROR(EAGAIN)) {
+    s.starved = true;
     return std::nullopt;
   }
+  if (err == AVERROR_EOF) return s.last_images();
   if (err < 0 && s.recover(err, "receiving a frame")) return std::nullopt;
   if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "receiving a frame", err);
   s.note_host_frame(*frame);
@@ -827,6 +863,14 @@ void VideoDecoder::flush() {
   s.last_skipped.reset();
   s.held.reset();
   avcodec_flush_buffers(s.codec.get());
+  // On one thread (all hardware decoding), FFmpeg's HEVC decoder keeps its queue of ready images through the
+  // flush: they belong to the old position. Reading them sets the pts correction again, hence the second
+  // flush.
+  if (FramePtr stale(av_frame_alloc()); stale && avcodec_receive_frame(s.codec.get(), stale.get()) == 0) {
+    while (avcodec_receive_frame(s.codec.get(), stale.get()) == 0) {
+    }
+    avcodec_flush_buffers(s.codec.get());
+  }
   s.pending.reset();
   s.replay.clear();
   s.sent.clear();

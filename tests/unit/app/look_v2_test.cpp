@@ -1,5 +1,5 @@
-// The v2 contract's look: ver9-couleur.cube replaces the default stack, and its greys stay grey (the curve is
-// the grade's, tools/look/split_hdr_lut.py).
+// The anime HDR look (look_catalog.h): the LUTs of its stack, their order and their strengths under the two
+// sliders, and the shipped files.
 #include <algorithm>
 #include <filesystem>
 #include <string>

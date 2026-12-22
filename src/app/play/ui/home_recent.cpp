@@ -3,11 +3,9 @@
 
 #include <cstddef>
 #include <expected>
-#include <system_error>
 #include <utility>
 #include <vector>
 
-#include "app/play/i18n/i18n.h"
 #include "app/play/session/resume.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/home_screen.h"
@@ -16,7 +14,7 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr std::size_t kRecentShown = 6;  // a home screen card without scrolling
+constexpr std::size_t kRecentShown = 6;  // a home screen card without scrolling in the default window
 
 }  // namespace
 
@@ -42,11 +40,7 @@ std::optional<std::filesystem::path> recent_actions(HomeView& view, const Recent
   if (std::exchange(view.forget_all, false)) changed(forget_all_videos(store.file));
   const auto index = std::exchange(view.open_recent, std::nullopt);
   if (!index || *index >= view.recent.size()) return std::nullopt;
-  std::error_code error;
-  if (std::filesystem::is_regular_file(view.recent[*index].file, error)) return view.recent[*index].file;
-  view.problem =
-      i18n::tr_format("{} is no longer there (moved, or its drive is unplugged).", view.recent[*index].title);
-  return std::nullopt;
+  return view.recent[*index].file;
 }
 
 }  // namespace kirari::app::play

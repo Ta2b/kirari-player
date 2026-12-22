@@ -33,6 +33,7 @@
 #include "chain/run/frame_latency.h"
 #include "chain/run/pair_marks.h"
 #include "core/clock.h"
+#include "core/error_folder.h"
 #include "core/messages.h"
 #include "core/phase_trim.h"
 #include "core/ring.h"
@@ -47,15 +48,18 @@ namespace kirari::app::play {
 // Fixed cadence: margin under the screen's period, to present before the targeted vsync.
 inline constexpr std::int64_t kCadenceSlackUs = 500;
 // Subtitle requests in flight at most, and kept answers: together, render never holds more than
-// kMaxAtlasesInFlight − 1 atlases (contract of subs/subtitle_frame.h). The kept answers are the subtitle
-// changes of the frame on screen and of those ahead (SubtitleQueue merges identical answers): the ring can be
-// deeper than them.
+// kMaxAtlasesInFlight − 1 atlases (contract of subs/subtitle_frame.h). A moving sign or a karaoke changes at
+// every frame: the kept answers cover the deepest ring, each frame shows its own subtitles.
 inline constexpr std::size_t kMaxSubtitleRequests = 3;
 // Subtitles follow the clock, not the frame: a change in the track is requested at its exact instant, early
 // enough for libass to have rendered it (a new line in 4K, with its glyphs to draw).
 inline constexpr std::int64_t kSubtitleChangeLeadUs = 250'000;
 inline constexpr std::size_t kMaxSubtitleChanges = 8;
+// How long a jump to the next line waits for the track to be read up to it (Stages::find_next_line): a later
+// one would surprise.
+inline constexpr std::int64_t kNextLineWaitUs = 5'000'000;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
+static_assert(kMaxKeptSubtitles >= kGmfssRingSlots);
 
 // Measurements the session does not hold itself (RIFE counters, video memory), read at each OSD refresh;
 // nothing when the measurement does not exist.
@@ -79,11 +83,9 @@ class StatsSource {
   virtual std::int64_t source_period_us() const { return 0; }
   // Source frames gpu skipped before computing them, already past: the chain is not keeping up.
   virtual std::uint64_t skipped() const { return 0; }
-  // Pair debugging: the verdict of the pair the frame of epoch epoch at pts_us comes from (pair_marks.h);
-  // nothing outside a noted pair.
-  virtual std::optional<PairVerdict> pair_verdict(std::uint32_t /*epoch*/, std::int64_t /*pts_us*/) const {
-    return std::nullopt;
-  }
+  // Pair debugging: the verdict of the pair the shown frame comes from (pair_marks.h); nothing outside a
+  // noted pair.
+  virtual std::optional<PairVerdict> pair_verdict(const RingFrame& /*frame*/) const { return std::nullopt; }
 };
 
 // --- Configuration ---
@@ -93,8 +95,8 @@ struct SessionConfig {
   std::function<void(const RingFrame&, std::int64_t)> on_written;
   std::int64_t start_us = 0;     // > 0: exact seek at opening
   std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
-  // The end of the audio track when it ends before the video; 0: unknown or not before.
-  std::int64_t audio_end_us = 0;
+  // Of the picture and the sound alone (media::Demuxer::played_duration_us); 0: unknown.
+  std::int64_t played_duration_us = 0;
   std::vector<ChapterMark> chapters;  // of the file, in order
   std::vector<PlayPart> parts;        // ordered edition played in its order; empty: the file
   std::int64_t stop_after_us = 0;     // quits after this playback time; 0 never
@@ -229,12 +231,22 @@ class Session {
   void end();
 
   bool finished() const { return finished_; }
+  // Playback went by itself to the end of what the file holds: not q, a failure, nor a change of size.
+  bool played_out() const { return finished_ && !quit_ && !failure_ && !resized_; }
   // The fatal refusal of a stage that ended playback (the first one): an error, not an end of file.
   // std::nullopt after a normal end, a requested stop or a size change.
   const std::optional<Refusal>& failure() const { return failure_; }
-  // The last transient refusal that affects playback (a file read resumed, a refused seek), to be said on
-  // screen by a short message; returned once. Internal refusals stay in the log and the OSD.
-  std::optional<Refusal> take_notice() { return std::exchange(notice_, std::nullopt); }
+  // Where the file stops, when it ends well before the duration it announces: an unfinished download, or a
+  // damaged end. Nothing for a file the source gave up (failure).
+  std::optional<std::int64_t> cut_short_at() const;
+  // The oldest refusal to say on screen by a short message, what playback goes on without (a refused seek,
+  // no sound, no subtitles); returned once. Internal refusals stay in the log and the OSD.
+  std::optional<Refusal> take_notice() {
+    if (notices_.empty()) return std::nullopt;
+    Refusal oldest = std::move(notices_.front());
+    notices_.erase(notices_.begin());
+    return oldest;
+  }
   // The delay between presenting a frame and its display, as chosen for frame selection.
   std::int64_t visible_delay_us() const { return display_delay_us(display_period()); }
   // After a round without presentation, how long the loop can sleep: until the next frame's deadline if it is
@@ -247,8 +259,9 @@ class Session {
   // (164.78 Hz and not the announced 165), otherwise those given to set_display; 0: unknown.
   double display_hz() const { return config_.display_hz; }
   std::int64_t display_period_us() const { return config_.display_period_us; }
-  bool resize_asked() const { return resized_; }  // the source changed size: reopen the chain
-  bool quit_asked() const { return quit_; }       // q or window closed, not the end of the file
+  bool resize_asked() const { return resized_; }                 // the source changed size: reopen the chain
+  bool seeking() const { return pending_seek_us_.has_value(); }  // until the first frame of the last seek
+  bool quit_asked() const { return quit_; }  // q or window closed, not the end of the file
   bool paused() const { return paused_; }
   // Windowed, the image goes through the compositor, one more frame before the screen.
   void set_composited(bool composited) { composited_ = composited; }
@@ -258,6 +271,10 @@ class Session {
   const RingFrame* newest_frame() const { return newest_ && newest_->epoch == epoch_ ? &*newest_ : nullptr; }
   const FrameStats& stats() const { return stats_; }
   const std::vector<std::string>& refusals() const { return refusals_; }
+  // The target of an exact seek that shows the frame on screen again (that of the seek in progress, if any).
+  std::int64_t shown_target_us() const;
+  // That target for what comes back to it later, a resync or a relaunch; kNoPts before any frame.
+  std::int64_t kept_target_us() const;
   std::vector<std::string> osd_lines() const;
   // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);
@@ -276,17 +293,19 @@ class Session {
   void on_subtitles(subs::SubtitleFrame&& frame);
   void on_refusal(const StageRefusal& refusal);
   void on_subtitle_refusal(const Refusal& refusal);  // a non-fatal refusal of the subs thread
+  void tell(Refusal refusal);                        // to notices_
   // The source abandoned playback (drive unplugged, share lost): its end of stream is not the end of the
   // video. A failure, which says so and does not move on to the next episode.
   void on_stream_ended(const StreamEnded& end) {
     if (end.epoch != epoch_) return;
     stream_ended_ = true;
+    read_ = end.read;
     if (read_lost_ && !failure_) {
       failure_ = std::move(read_lost_);
       failure_from_read_ = true;
     }
   }
-  void request_subtitles(const RingFrame& frame);
+  void request_subtitles(std::int64_t pts_us, std::uint32_t epoch);
   void retire(const RingFrame& frame);
   void retire_written();                        // the frames returned before being written, which are now
   void measure_latency(std::int64_t host_now);  // the frames written since the previous round
@@ -294,7 +313,7 @@ class Session {
   bool step_from_queue();  // next frame of the queue, while paused, without a seek
   void check_end(std::int64_t host_now);
   ShowRequest show_request(const UiFrame& ui, const subs::SubtitleFrame* subtitles) const;
-  bool repeats_expected() const;
+  bool repeats_expected(bool overlay) const;
   std::optional<PairTint> pair_tint_now() const;
   // A presentation has just been rendered. If it is the first frame of an epoch, the clock starts from its
   // pts now, and --seconds counts from here: started at the frame choice, it would run during this first
@@ -310,6 +329,8 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
+  // The file was read to its end, in its own order: read_ then says how far it goes.
+  bool read_whole() const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
   void send_play(std::uint32_t epoch, std::int64_t media_us);
   void send_pause();
@@ -319,6 +340,7 @@ class Session {
   std::optional<cmd::SetAudioDelay> pending_audio_delay_;
   void resume();                                            // cmd::Play
   void step_frame(int direction);                           // cmd::StepFrame
+  std::int64_t shown_source_us() const;                     // where the source on screen starts
   void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
   void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
   struct ClockRetry {
@@ -353,6 +375,7 @@ class Session {
   bool stepped_ = false;  // a frame stepped forward while paused, to show at the next round
   bool paused_ = false;   // pause requested by the user
   bool stream_ended_ = false;
+  media::ReadExtent read_;  // what the source read up to that end
   bool finished_ = false;
   std::optional<Refusal> failure_;
   std::optional<Refusal> read_lost_;  // playback abandoned by the source in the current epoch
@@ -363,6 +386,7 @@ class Session {
   bool plan_jump_ = false;                       // the seek in progress comes from the plan: it does not
                                                  // recompute it
   std::optional<std::int64_t> pending_seek_us_;  // target of the last seek, until its first frame
+  std::int64_t sought_us_ = kNoPts;              // the same if the seek was exact, kept after that frame
   // The last relative seek (a held arrow): its target and when. The next one of a burst starts from it, not
   // from the keyframe it landed on, which can be behind it (a GOP longer than the step).
   struct RelativeBurst {
@@ -402,9 +426,9 @@ class Session {
   // The subtitles change look (delay, size, turned on): the answers ahead of the screen and those still owed
   // are out of date, the frame on screen requests its own again (while paused too).
   void redo_subtitles();
-  // The most recent frame whose request had to wait for an answer: the only one that counts, the previous
+  // The most recent instant whose request had to wait for an answer: the only one that counts, the previous
   // ones would have given subtitles already out of date.
-  std::optional<RingFrame> subtitle_waiting_;
+  std::optional<std::int64_t> subtitle_waiting_;
   // Subtitles of a held frame: without a new frame, a still shot would freeze them. The pts of the last
   // request moves forward on the source grid as long as the clock is ahead of the shown frame by more than
   // one period.
@@ -413,6 +437,8 @@ class Session {
   // The track changes announced by the answers (SubtitleFrame::next_change_us), not yet requested: each one
   // is requested at its exact instant, kSubtitleChangeLeadUs before the clock reaches it.
   std::vector<std::int64_t> subtitle_changes_;
+  // The last one requested: every frame before it still announces it.
+  std::int64_t change_asked_us_ = kNoPts;
   void note_subtitle_change(std::optional<std::int64_t> change_us);
   void request_changes(const ClockSnapshot& now, std::int64_t host_now);
   // The subtitle instant of this round's presentation: the clock's when it appears, never before the shown
@@ -424,6 +450,15 @@ class Session {
   // appears or disappears (libass lifts the dialogue, not the signs).
   subs::RenderTarget subtitle_target(OutputSize size);
   void place_subtitles(const UiFrame& ui);
+  // SubtitlesOutdated received: the frame held by a pause requests its own again, once, which nothing else
+  // would do. Up to outdated_until_us_, the frames were requested before the line was read.
+  void note_outdated_subtitles();
+  void renew_outdated_subtitles();
+  std::optional<std::int64_t> outdated_until_us_;
+  std::int64_t renewed_us_ = kNoPts;  // the last frame renewed since
+  void seek_line(int direction);      // cmd::SubtitleSeek
+  // The next line was not known when asked for: the jump goes out as soon as it is, before this time.
+  std::optional<std::int64_t> line_wanted_until_us_;
   OutputSize placed_size_;  // size of the last request
   float line_lift_ = 0.0F;  // lift requested from libass (controls.h, line_lift)
   // The held image is presented again at equal intervals under the VRR floor: the wanted interval, 0 if
@@ -485,7 +520,8 @@ class Session {
   FrameStats stats_;
   ReadySeen ready_seen_;               // the time each frame was seen written (cadence_watch.h)
   std::vector<std::string> refusals_;  // last refusals, for the OSD
-  std::optional<Refusal> notice_;      // see take_notice()
+  ErrorFolder refusal_lines_;          // all of them, for the log
+  std::vector<Refusal> notices_;       // see take_notice()
 
   // The expected period between two new frames, 0 if unknown; and the measurement of a new frame, at the
   // instant it appears.

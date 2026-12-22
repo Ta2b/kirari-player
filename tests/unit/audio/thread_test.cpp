@@ -11,6 +11,7 @@
 #include "core/clock.h"
 #include "core/clock_pll.h"
 #include "dummy_audio.h"
+#include "fake_sink.h"
 #include "sine.h"
 
 using kirari::ClockSnapshot;
@@ -20,6 +21,7 @@ using kirari::host_now_us;
 using kirari::RefusalCode;
 using namespace kirari::audio;
 using kirari::audio::test::encode_sine;
+using kirari::audio::test::FakeSink;
 using kirari::audio::test::use_dummy_audio;
 using kirari::test::eventually;
 using namespace std::chrono_literals;
@@ -134,6 +136,16 @@ TEST_CASE("AudioThread: packet bound reached, a credit comes back when a place f
     pushed = (*thread)->push_packet(std::move(next));
   }
   CHECK(pushed);
+}
+
+TEST_CASE("AudioThread: a device that changes format reaches the audio thread", "[audio][thread]") {
+  auto sink = std::make_unique<FakeSink>(PcmFormat{.sample_rate = 48'000, .channels = 6});
+  FakeSink* fake = sink.get();
+  auto thread = AudioThread::start(std::make_unique<AudioOutput>(std::move(sink)), {});
+  REQUIRE(thread);
+  fake->set_next_channels(2);
+  fake->reformat();
+  CHECK(eventually([&] { return fake->in_place_reopens() == 1; }));
 }
 
 TEST_CASE("AudioThread: settings refused out of bounds, reported to the OSD", "[audio][thread][sdl]") {

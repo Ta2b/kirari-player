@@ -55,6 +55,8 @@ struct SubtitleLead::Core {
   bool wanted() const;                                        // under mutex
   bool is_covered(std::int64_t from, std::int64_t to) const;  // under mutex
   void note_covered(std::int64_t to);                         // under mutex
+  void place_at(std::int64_t at);                             // under mutex
+  void read_on(std::int64_t from, std::int64_t want);         // under mutex
   bool prepare(const Job& job, const std::stop_token& stop);
   void read_one(const Job& job, const std::stop_token& stop);
   void note_video(std::int64_t pts_us, std::uint64_t at_generation);
@@ -74,9 +76,10 @@ struct SubtitleLead::Core {
   std::optional<int> track;
   std::optional<std::int64_t> place;  // seek received, not done yet
   std::int64_t want_us = kNothingRead;
-  std::int64_t read_us = kNothingRead;  // pts of the last packet read since the last placement
-  std::int64_t at_us = kNothingRead;    // where reading is in the file: the placement, then any packet read
-  bool backfilling = false;             // the range being read is the older one
+  std::optional<std::int64_t> line_after_us;  // find_next_line: reading stops at the first line after it
+  std::int64_t read_us = kNothingRead;        // pts of the last packet read since the last placement
+  std::int64_t at_us = kNothingRead;  // where reading is in the file: the placement, then any packet read
+  bool backfilling = false;           // the range being read is the older one
   std::int64_t forward_us = kNothingRead;  // how far the forward range was wanted when the older one started
   std::int64_t delay_us = 0;
   std::optional<Range> backfill;  // the older range, read when the first one is done
@@ -154,6 +157,7 @@ void SubtitleLead::select(std::optional<int> track) {
     if (c.track == track) return;
     c.track = track;
     ++c.generation;
+    c.line_after_us.reset();
     // The new track is read at the seek that follows the choice (Pipeline::select_subtitles).
     c.place.reset();
     c.backfill.reset();
@@ -173,6 +177,7 @@ void SubtitleLead::seek(std::int64_t target_us) {
     const std::int64_t later = std::max<std::int64_t>(c.delay_us, 0);
     c.place = std::max<std::int64_t>(target_us - later - kSubtitlePrerollUs, 0);
     c.want_us = target_us + std::max<std::int64_t>(-c.delay_us, 0) + kSubtitleLeadUs;
+    c.line_after_us.reset();
     c.read_us = Core::kNothingRead;
     c.at_us = *c.place;
     c.backfilling = false;
@@ -192,37 +197,55 @@ void SubtitleLead::follow(std::int64_t pts_us, std::int64_t delay_us) {
     const std::scoped_lock lock(c.mutex);
     c.delay_us = delay_us;
     if (delay_us >= 0) return;  // the source delivers in time: nothing to read ahead
-    const std::int64_t want = pts_us - delay_us + kSubtitleLeadUs;
+    std::int64_t want = pts_us - delay_us + kSubtitleLeadUs;
     if (c.backfilling) {
       // The older range gives way once the instant shown goes past the forward one; not before, or the file
-      // would be placed back and forth at each frame. What remains of it is read afterwards.
+      // would be placed back and forth at each frame.
       if (c.forward_us != Core::kNothingRead && pts_us - delay_us <= c.forward_us) return;
-      if (c.at_us < c.want_us) c.backfill = Core::Range{.from = c.at_us, .to = c.want_us};
-      const std::int64_t from = c.forward_us >= pts_us - kSubtitlePrerollUs ? c.forward_us : pts_us;
-      c.backfilling = false;
-      ++c.generation;
-      c.place = from;
-      c.at_us = from;
-      c.want_us = want + kSubtitlePrerollUs;  // a margin, so that the older range resumes for a while
-      c.read_us = Core::kNothingRead;
-      c.ended = false;
-    } else {
-      if (want <= c.want_us) return;
-      c.want_us = want;
-      // Reading resumes at the requested instant only far behind it (a delay that became negative in the
-      // middle of playback, or nothing read yet), not where it stopped: the whole file in between. Never
-      // during a seek's preroll, which would lose the lines started before the keyframe and place the file
-      // again at each frame on a slow source.
-      if (!c.place && c.at_us < pts_us - kSubtitlePrerollUs - kSubtitleLeadUs) {
-        ++c.generation;
-        c.place = pts_us;
-        c.at_us = pts_us;
-        c.read_us = Core::kNothingRead;
-        c.ended = false;
-      }
+      want += kSubtitlePrerollUs;  // a margin, so that the older range resumes for a while
     }
+    c.read_on(pts_us, want);
   }
   c.wake.notify_all();
+}
+
+void SubtitleLead::find_next_line(std::int64_t pts_us, std::int64_t delay_us) {
+  Core& c = *core_;
+  {
+    const std::scoped_lock lock(c.mutex);
+    if (!c.track) return;  // an external file, read whole
+    const std::int64_t shown = pts_us - delay_us;
+    c.line_after_us = shown;
+    c.read_on(shown, shown + kNextLineSearchUs);
+  }
+  c.wake.notify_all();
+}
+
+void SubtitleLead::Core::place_at(std::int64_t at) {
+  ++generation;
+  place = at;
+  at_us = at;
+  read_us = kNothingRead;
+  ended = false;
+}
+
+// Reads forward up to want, from where reading is or from `from` if it is far from there. An older range
+// being read gives way; what remains of it is read afterwards.
+void SubtitleLead::Core::read_on(std::int64_t from, std::int64_t want) {
+  if (backfilling) {
+    if (at_us < want_us) backfill = Range{.from = at_us, .to = want_us};
+    backfilling = false;
+    place_at(forward_us >= from - kSubtitlePrerollUs ? forward_us : from);
+    want_us = want;
+    return;
+  }
+  if (want <= want_us) return;
+  want_us = want;
+  // Reading resumes at the requested instant only far behind it (a delay that became negative in the middle
+  // of playback, or nothing read yet), not where it stopped: the whole file in between. Never during a seek's
+  // preroll, which would lose the lines started before the keyframe and place the file again at each frame on
+  // a slow source.
+  if (!place && at_us < from - kSubtitlePrerollUs - kSubtitleLeadUs) place_at(from);
 }
 
 std::uint64_t SubtitleLead::sent() const {
@@ -366,6 +389,10 @@ void SubtitleLead::Core::read_one(const Job& job, const std::stop_token& stop) {
   const std::scoped_lock lock(mutex);
   if (generation != job.generation) return;
   read_us = std::max(read_us, read.pts_us);
+  if (line_after_us && read.pts_us > *line_after_us) {  // the next line is found
+    line_after_us.reset();
+    want_us = std::min(want_us, read.pts_us);
+  }
   if (read_us >= want_us) note_covered(read_us);  // the range is only kept once read in full
   if (pushed) ++sent;
 }
@@ -377,6 +404,7 @@ void SubtitleLead::Core::note_video(std::int64_t pts_us, std::uint64_t at_genera
   if (generation != at_generation || pts_us == kNoPts) return;
   at_us = std::max(at_us, pts_us);
   if (pts_us < want_us + kGuardSlackUs) return;
+  line_after_us.reset();
   read_us = std::max(read_us, want_us);
   note_covered(read_us);
 }

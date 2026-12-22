@@ -1,6 +1,8 @@
 // Chapters: current chapter, step to the next and the previous, label of the short message.
 #include "app/play/session/chapters.h"
 
+#include <ctime>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -167,4 +169,39 @@ TEST_CASE("Chapters: an Intro before the OP is the cold open (F25-04)", "[app][c
   CHECK(chapter_kind(intro, 0) == ChapterKind::Opening);
   CHECK(credits_skip_target(intro, 10'000'000, kLength) == 90'000'000);
   CHECK(themes_missing_from(cold_open).opening == false);
+}
+
+TEST_CASE("The kinds of a thousand titled chapters are read once", "[app][chapters]") {
+  // The largest list the demuxer keeps, with its longest titles: asked for every drawn frame and four times
+  // per second, a million titles read each time froze the window for seconds.
+  std::vector<ChapterMark> season;
+  for (int k = 0; k < 1000; ++k) {
+    std::string title = "Chapter " + std::to_string(k) + " ";
+    while (title.size() < 256) title += "partie ";
+    season.push_back({.start_us = k * 60'000'000LL, .title = std::move(title)});
+  }
+  season[3].title = "Intro";
+  season[999].title = "Opening";
+  const std::clock_t start = std::clock();  // the processor time: other work on the machine does not count
+  read_chapter_kinds(season);
+  CHECK_FALSE(themes_missing_from(season).opening);
+  for (std::size_t k = 0; k < season.size(); ++k)
+    CHECK((chapter_kind(season, k) == ChapterKind::Opening) == (k == 999));
+  CHECK(std::clock() - start < CLOCKS_PER_SEC);
+}
+
+TEST_CASE("The kinds read once are those of the titles, found themes included", "[app][chapters]") {
+  std::vector<ChapterMark> file{{.start_us = 0, .title = "Intro"},
+                                {.start_us = 90'000'000, .title = "Partie A"},
+                                {.start_us = 1'300'000'000, .title = "ED"}};
+  read_chapter_kinds(file);
+  CHECK(file[0].kind == ChapterKind::Opening);
+  CHECK(file[1].kind == ChapterKind::Other);
+  CHECK(file[2].kind == ChapterKind::Ending);
+  // An opening found by the search makes "Intro" the cold open: the kinds follow the new list.
+  const auto played =
+      with_themes(file, {.opening = ThemeRange{.start_us = 200'000'000, .end_us = 290'000'000}});
+  REQUIRE(played.size() == 5);
+  CHECK(played[0].kind == ChapterKind::Other);
+  CHECK(played[2].kind == ChapterKind::Opening);
 }

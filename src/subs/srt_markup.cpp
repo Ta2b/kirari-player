@@ -1,6 +1,8 @@
-// Light HTML tags of text subtitles, translated into ASS tags.
+// Light HTML tags of text subtitles (SRT, WebVTT), translated into ASS tags.
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -8,6 +10,7 @@
 
 #include "core/text.h"
 #include "subs/srt.h"
+#include "subs/text_encoding.h"
 
 namespace kirari::subs {
 namespace {
@@ -152,22 +155,74 @@ void close_font(std::vector<FontTag>& stack, std::string& out) {
   emit_font(restore, out);
 }
 
+// --- WebVTT character references ---
+
+struct NamedReference {
+  std::string_view name;  // after the "&"
+  char32_t code;
+};
+
+constexpr std::array kNamedReferences{
+    NamedReference{"amp;", U'&'},       NamedReference{"lt;", U'<'},       NamedReference{"gt;", U'>'},
+    NamedReference{"nbsp;", U'\u00A0'}, NamedReference{"lrm;", U'\u200E'}, NamedReference{"rlm;", U'\u200F'},
+    NamedReference{"quot;", U'"'},      NamedReference{"apos;", U'\''},
+};
+
+struct Reference {
+  char32_t code;
+  std::size_t length;  // of what follows the "&", semicolon included
+};
+
+// The reference that `text`, what follows a "&", opens. Without its semicolon, unknown, or for a control
+// character or a code that is not a character: nothing, it stays text.
+std::optional<Reference> reference(std::string_view text) {
+  for (const NamedReference& named : kNamedReferences) {
+    if (text.starts_with(named.name)) return Reference{.code = named.code, .length = named.name.size()};
+  }
+  if (!text.starts_with('#')) return std::nullopt;
+  const bool hex = text.size() > 1 && core::ascii_lower(text[1]) == 'x';
+  const char* const first = text.data() + (hex ? 2 : 1);
+  std::uint32_t code = 0;
+  const auto [end, error] = std::from_chars(first, text.data() + text.size(), code, hex ? 16 : 10);
+  if (error != std::errc{} || end == text.data() + text.size() || *end != ';') return std::nullopt;
+  if (code < 0x20 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) return std::nullopt;
+  return Reference{.code = code, .length = static_cast<std::size_t>(end - text.data()) + 1};
+}
+
 // --- Translating the text ---
 
-// The longest SRT tag read (<font face="…" color="…" size="…"> fits easily).
+// The longest tag read (<font face="…" color="…" size="…"> fits easily).
 constexpr std::size_t kMaxTag = 256;
 
-// Translates a tag (without < or >); false if it is unknown.
-bool convert_tag(std::string_view tag, std::vector<FontTag>& fonts, std::string& out) {
+// "<" opens a WebVTT tag before a letter or "/", or around a timestamp (<00:01.500>); elsewhere ("I <3 you"),
+// it is text.
+bool webvtt_tag(std::string_view tag) {
+  if (tag.empty()) return false;
+  const char first = core::ascii_lower(tag.front());
+  return first == '/' || (first >= 'a' && first <= 'z') ||
+         tag.find_first_not_of("0123456789:.") == std::string_view::npos;
+}
+
+// Translates a tag (without < or >); false if it is text. An unknown tag is text in an SRT; WebVTT gives it
+// no place on the screen: a voice, a class, a language, a timestamp.
+bool convert_tag(std::string_view tag, TextMarkup markup, std::vector<FontTag>& fonts, std::string& out) {
+  const bool webvtt = markup == TextMarkup::WebVtt;
+  if (webvtt && !webvtt_tag(tag)) return false;
   const bool closing = tag.starts_with('/');
   if (closing) tag.remove_prefix(1);
-  const std::size_t name_end = tag.find(' ');
+  // The classes of a WebVTT tag follow its name: <i.loud>.
+  const std::size_t name_end = tag.find_first_of(webvtt ? " .\t\n" : " ");
   const std::string name = core::ascii_lower(tag.substr(0, name_end));
   const std::string_view rest = name_end == std::string_view::npos ? "" : tag.substr(name_end);
 
   if ((name == "i" || name == "b" || name == "u" || name == "s") &&
-      rest.find_first_not_of(' ') == std::string_view::npos) {
-    out += "{\\" + name + (closing ? "0}" : "1}");
+      (webvtt || rest.find_first_not_of(' ') == std::string_view::npos)) {
+    // Without a value, libass goes back to the style, which may be bold itself.
+    out += "{\\" + name + (closing ? "}" : "1}");
+    return true;
+  }
+  if (name == "br" || name == "br/") {
+    out += "\\N";
     return true;
   }
   if (name == "font") {
@@ -179,12 +234,10 @@ bool convert_tag(std::string_view tag, std::vector<FontTag>& fonts, std::string&
     }
     return true;
   }
-  return false;
+  return webvtt;
 }
 
-}  // namespace
-
-std::string srt_text_to_ass(std::string_view text) {
+std::string text_to_ass(std::string_view text, TextMarkup markup) {
   std::string out;
   out.reserve(text.size());
   std::vector<FontTag> fonts;
@@ -200,8 +253,16 @@ std::string srt_text_to_ass(std::string_view text) {
       // quadratic, freezing the subtitle thread for minutes.
       const std::string_view window = text.substr(i + 1, kMaxTag + 1);
       const std::size_t close = window.find('>');
-      if (close != std::string_view::npos && convert_tag(window.substr(0, close), fonts, out)) {
+      if (close != std::string_view::npos && convert_tag(window.substr(0, close), markup, fonts, out)) {
         i += close + 1;
+        continue;
+      }
+    }
+    if (c == '&' && markup == TextMarkup::WebVtt) {
+      if (const std::optional<Reference> found = reference(text.substr(i + 1, kMaxTag))) {
+        if (found->code == U'{') out += '\\';  // text, as below
+        append_utf8(out, found->code);
+        i += found->length;
         continue;
       }
     }
@@ -214,6 +275,16 @@ std::string srt_text_to_ass(std::string_view text) {
     out += c;
   }
   return out;
+}
+
+}  // namespace
+
+std::string srt_text_to_ass(std::string_view text) {
+  return text_to_ass(text, TextMarkup::Srt);
+}
+
+std::string webvtt_text_to_ass(std::string_view text) {
+  return text_to_ass(text, TextMarkup::WebVtt);
 }
 
 }  // namespace kirari::subs

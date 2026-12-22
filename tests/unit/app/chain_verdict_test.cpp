@@ -13,8 +13,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/engines/gmfss_model.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
+#include "onnx_builder.h"
 
 namespace kirari::app::play {
 namespace {
@@ -176,6 +178,41 @@ TEST_CASE(
   // A judgement that passes, or that judged nothing, keeps CUDA.
   CHECK_FALSE(moves_to_vulkan(ChainJudgement{.check = KernelCheck::Passed}));
   CHECK_FALSE(moves_to_vulkan(ChainJudgement{.check = KernelCheck::Skipped}));
+}
+
+// Each opening refreshes the date of the fixed graphs it serves (purge_sized_derivatives keeps the last sizes
+// served): that date must not enter the key, or the verdict runs again at every opening.
+TEST_CASE("Chain verdict: GMFSS opened again reads its kept verdict", "[app][kernel_verdict]") {
+  const Folder folder("gmfss-again");
+  const std::filesystem::path file = folder.dir / "kernel-verdicts.tsv";
+  const std::filesystem::path derived = folder.dir / "derived";
+  std::filesystem::create_directories(derived);
+  const GmfssModels models{.pair = folder.dir / kGmfssPairFile, .fusion = folder.dir / kGmfssFusionFile};
+  const auto write = [](const std::filesystem::path& path, const std::string& op) {
+    lower::test::ModelBuilder graph;
+    graph.input("x", {1, 3, 8, 8}).node(op, {"x"}, {"y"}).output("y");
+    const std::vector<std::byte> bytes = graph.bytes();
+    std::ofstream(path, std::ios::binary)
+        .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  };
+  write(models.pair, "Relu");
+  write(models.fusion, "Tanh");
+  const auto opened = [&](WorkSize work) {
+    const auto g = kernels::rife_geometry(work.width, work.height, kernels::kGmfssAlign);
+    auto fixed = fixed_gmfss(models, work, g, derived);
+    INFO((fixed ? "" : fixed.error().detail));
+    REQUIRE(fixed);
+    ChainEngines c;
+    c.work = work;
+    c.native_networks.push_back(fixed->judged);
+    return plan_verdict(base_key(), c).networks.front().network.key;
+  };
+  REQUIRE(keep_verdict(file, opened({1920, 1080}), {.state = VerdictState::Passed, .psnr_db = 60.0}));
+  CHECK(cached_verdict(file, opened({1920, 1080})));
+  // Another size, then other weights of either graph: a verdict of their own.
+  CHECK_FALSE(cached_verdict(file, opened({1280, 720})));
+  write(models.fusion, "Sigmoid");
+  CHECK_FALSE(cached_verdict(file, opened({1920, 1080})));
 }
 
 TEST_CASE("Chain verdict: the ingestion is judged under the key of its settings", "[app][kernel_verdict]") {

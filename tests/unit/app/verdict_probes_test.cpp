@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "core/frame.h"
 #include "core/ring.h"
@@ -61,6 +62,7 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
  public:
   bool ring_targets = true;
   std::vector<Warped> warps;
+  std::vector<gpu::Lane> ran;  // the lane of each engine call
 
   gpu::BackendCaps capabilities() const override { return {.name = "host", .ring_targets = ring_targets}; }
   gpu::DeviceMatch match(const DeviceUuid& /*render_device*/) const override {
@@ -79,8 +81,10 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
     return std::make_unique<HostTensor>(gpu::Tensor{.type = type, .shape = shape, .handle = next_++});
   }
   gpu::KernelOps* kernels() override { return this; }
+  void use_lane(gpu::Lane lane) override { lane_ = lane; }
   std::expected<void, Refusal> enqueue(gpu::Engine& /*engine*/, std::span<const gpu::Tensor> /*inputs*/,
                                        std::span<gpu::Tensor> /*outputs*/) override {
+    ran.push_back(lane_);
     return {};
   }
   std::expected<gpu::Fence, Refusal> signal() override { return gpu::Fence{.handle = 1, .value = 1}; }
@@ -170,6 +174,7 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
 
  private:
   std::uintptr_t next_ = 1;
+  gpu::Lane lane_ = gpu::Lane::Upscale;
 };
 
 constexpr int kWidth = 64;
@@ -252,6 +257,33 @@ TEST_CASE("Verdict passes: DistilDRBA takes the call that only changes the insta
   }
   CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
   CHECK(backend.count("warp_blend_ring") == 1);
+}
+
+// An engine called on another lane than its own moves to that lane's activation area, and the area it leaves
+// stays allocated for the whole playback (gpu/nvidia/sched/lanes.cpp).
+TEST_CASE("Verdict passes: the motion networks run on the lane where the chain plays them",
+          "[app][kernel_verdict]") {
+  const gpu::Lane lane = GENERATE(gpu::Lane::Upscale, gpu::Lane::Interpolate);
+  const auto on_lane = [&](const RecordingBackend& backend) {
+    return !backend.ran.empty() &&
+           std::ranges::all_of(backend.ran, [&](gpu::Lane ran) { return ran == lane; });
+  };
+  RecordingBackend rife;
+  Engine rife_engine({"input"}, {"flow", "mask"});
+  REQUIRE(rife_verdict_pass(rife, rife_engine,
+                            {.geometry = kernels::rife_geometry(kWidth, kHeight),
+                             .width = kWidth,
+                             .height = kHeight,
+                             .lane = lane}));
+  CHECK(on_lane(rife));
+  RecordingBackend drba;
+  Engine drba_engine({"pair01", "pair12"}, {"flow", "mask"});
+  REQUIRE(drba_verdict_pass(drba, drba_engine,
+                            {.geometry = kernels::rife_geometry(kWidth, kHeight),
+                             .width = kWidth,
+                             .height = kHeight,
+                             .lane = lane}));
+  CHECK(on_lane(drba));
 }
 
 TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the first one's features",

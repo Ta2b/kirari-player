@@ -92,9 +92,30 @@ std::optional<Tier> chain_level(Preset preset, Tier detected);
 ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine,
                            const core::SourceInfo& source);
 
+// The source assumed when none is open, the most common: a 1080p episode at 23.976 frames per second.
+inline constexpr core::SourceInfo kTypicalSource{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
+
+// What a preset's chain was derived for: apply_preset's arguments, the preset apart from the settings.
+struct PresetFit {
+  Preset preset = Preset::Auto;
+  Machine machine;
+  core::SourceInfo source;
+};
+// The chain to keep for the videos to come. A preset fits its chain to the open source (a height brought down
+// to it, no interpolation outside the anime rates): right for this video, wrong for the next one as soon as
+// an edit switches to Custom, which nothing derives again. These values become those of a typical source; a
+// value that is not the preset's any more (edited, a session shortcut, an option) stays. settings: the chain
+// in use, under a preset, or Custom since an edit under fit.preset.
+ChainSettings without_source_fit(const ChainSettings& settings, const PresetFit& fit);
+
 // Does this calibration give the chain wanted, having measured every stage wanted? apply_preset follows it
 // then, and otherwise plays an estimate it bounds.
 bool covers(const CalibratedChain& calibration, const ChainSettings& wanted);
+
+// Auto plays the source as it is on this machine, whatever its tastes (auto_sharper, auto_smoother): the
+// Economy level, until a calibration holds SPAN or RIFE. The tastes then only say what a calibration
+// measures.
+bool auto_plays_source(const Machine& machine);
 
 // Does the chain (the one apply_preset writes) differ between a and b? A chain setting changed by hand while
 // a preset is chosen switches the settings to Custom.

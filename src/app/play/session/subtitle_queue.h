@@ -4,8 +4,9 @@
 // (Session::subtitle_time), never before the shown frame: a line appears at its time even between two frames.
 // A given instant takes the last answer with a lower or equal pts; the answer the frame on screen needs is
 // never thrown away because others, further ahead, have arrived. When room runs out, it is the answer
-// furthest ahead that goes: its frame will take the previous one, at worst one frame early, never a frame
-// without subtitles.
+// furthest ahead that goes: its frame will take the previous one, never a frame without subtitles. Nothing
+// asks for it again, so the capacity covers the whole ring (kMaxKeptSubtitles): with less, a sign that moves
+// at every frame lags behind the picture.
 //
 // Throwing away the oldest one would make the subtitles flicker: with 3 kept answers and 4 slots in the ring
 // (the frame on screen plus 3 ahead), the 3 answers ahead would chase out the one of the displayed frame,

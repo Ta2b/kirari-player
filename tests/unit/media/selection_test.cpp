@@ -2,9 +2,13 @@
 // player/loadfile.c:561-733).
 #include "media/selection.h"
 
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "clip_writer.h"
+#include "media/demuxer.h"
 
 using kirari::media::choose_tracks;
 using kirari::media::LanguagePriorities;
@@ -172,4 +176,43 @@ TEST_CASE("selection: S&S and Forced titles are not the dialogue track (F27-03)"
   TrackInfo inside = track(2, TrackKind::Subtitle, "eng", true);
   inside.title = "Kiss&Sing Fansub";
   CHECK(kirari::media::is_full_dialogue(inside));
+}
+
+TEST_CASE("selection: karaoke and commentaries by their French and plural titles", "[media][selection]") {
+  const LanguagePriorities fr{.audio = {"jpn"}, .subtitles = {"fr"}};
+  for (const char* title : {"Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
+    INFO(title);
+    TrackInfo partial = track(2, TrackKind::Subtitle, "fre", true);
+    partial.title = title;
+    TrackInfo dialogue = track(3, TrackKind::Subtitle, "fre");
+    dialogue.title = "Complets";
+    CHECK_FALSE(kirari::media::is_full_dialogue(partial));
+    CHECK(choose_tracks(std::vector<TrackInfo>{track(1, TrackKind::Audio, "jpn"), partial, dialogue}, fr)
+              .subtitle == 3);
+  }
+}
+
+TEST_CASE("selection: the container's commentary and hearing impaired flags, without a title",
+          "[media][selection]") {
+  using kirari::media::test::ClipSpec;
+  using kirari::media::test::SubtitleSpec;
+  const LanguagePriorities fr{.audio = {"jpn"}, .subtitles = {"fr"}};
+  const auto chosen = [&](const char* name, std::vector<SubtitleSpec> subtitles) {
+    auto clip = kirari::media::test::write_clip(
+        ClipSpec{.name = name, .audio = {{.language = "jpn"}}, .subtitles = std::move(subtitles)});
+    REQUIRE(clip);
+    auto demuxer = kirari::media::Demuxer::open(*clip);
+    REQUIRE(demuxer);
+    return choose_tracks(demuxer->tracks(), fr).subtitle;  // 0: video, 1: audio
+  };
+  const SubtitleSpec plain{.language = "fre"};
+  const SubtitleSpec commentary{.language = "fre", .is_default = true, .commentary = true};
+  const SubtitleSpec impaired{.language = "fre", .is_default = true, .hearing_impaired = true};
+  const SubtitleSpec signs{.language = "fre", .title = "Panneaux", .is_default = true};
+  CHECK(chosen("flag-commentary.mkv", {commentary, plain}) == 3);
+  CHECK(chosen("flag-impaired.mkv", {impaired, plain}) == 3);
+  // For the hard of hearing, the dialogue is still whole: before signs alone, forced lines or a commentary.
+  CHECK(chosen("flag-impaired-signs.mkv", {signs, impaired}) == 3);
+  CHECK(chosen("flag-impaired-forced.mkv", {{.language = "fre", .forced = true}, impaired}) == 3);
+  CHECK(chosen("flag-impaired-commentary.mkv", {commentary, impaired}) == 3);
 }

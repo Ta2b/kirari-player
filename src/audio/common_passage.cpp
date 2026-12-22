@@ -68,10 +68,11 @@ Run trim_edges(const Fingerprint& a, const Fingerprint& b, Run run, double max_b
   return Run{.start = start, .length = end - start, .shift = run.shift};
 }
 
-// The edge in frames, moved to the quietest frame within kSnapFrames if it is under kSilenceDb.
-long snap_to_silence(const Fingerprint& print, long edge) {
-  const long lo = std::max(0L, edge - kSnapFrames);
-  const long hi = std::min(static_cast<long>(print.loudness.size()) - 1, edge + kSnapFrames);
+// The edge in frames, moved to the quietest frame within kSnapFrames and [from, to] if it is under
+// kSilenceDb.
+long snap_to_silence(const Fingerprint& print, long edge, long from, long to) {
+  const long lo = std::max(from, edge - kSnapFrames);
+  const long hi = std::min({static_cast<long>(print.loudness.size()) - 1, to, edge + kSnapFrames});
   long quietest = edge;
   // The threshold to start with: a retained frame, even the edge itself, only yields to a quieter one.
   float level = kSilenceDb;
@@ -107,8 +108,11 @@ std::optional<Passage> longest_common_passage(const Fingerprint& a, const Finger
   if (best.length > 0) best = trim_edges(a, b, best, spec.max_bits);
   const double length_s = static_cast<double>(best.length) * kFingerprintFrameS;
   if (length_s < spec.min_s || length_s > spec.max_s) return std::nullopt;
-  const long a_start = snap_to_silence(a, best.start);
-  const long a_end = snap_to_silence(a, best.start + best.length);
+  // The part of `a` that `b` has too: an edge outside it would fall before the start or after the end of `b`.
+  const long from = std::max(0L, best.shift);
+  const long to = std::min(na, nb + best.shift);
+  const long a_start = snap_to_silence(a, best.start, from, to);
+  const long a_end = snap_to_silence(a, best.start + best.length, from, to);
   const auto seconds = [](long frame) { return static_cast<double>(frame) * kFingerprintFrameS; };
   return Passage{.a_start = seconds(a_start),
                  .a_end = seconds(a_end),

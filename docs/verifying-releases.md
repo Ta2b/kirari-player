@@ -38,8 +38,9 @@ waits for the network; after an attempt without an answer (no network), the next
 the player does not check again. A version found this way is announced during playback; at the next launch, in
 *Ask before installing*, the default, it is offered on a screen: Install now, Skip this version, Remind me later
 (the next day), and a What's new link. In *Install automatically*, it is installed without the question, with the
-same screen and its progress bar. *Never* checks nothing. "Install now" in General > Application downloads it; a
-download made during a video is unpacked once the video ends, then "Restart to install" installs it.
+same screen and its progress bar; without network, the video starts all the same, and the version is installed at a
+launch after a check that got an answer. *Never* checks nothing. "Install now" in General > Application downloads
+it; a download made during a video is unpacked once the video ends, then "Restart to install" installs it.
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive), `windows-x64` (the zip, which also updates a copy installed by the setup) and `windows-setup` (the

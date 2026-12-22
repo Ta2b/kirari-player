@@ -22,9 +22,11 @@ extern "C" {
 #include <libavformat/avio.h>
 #include <libavutil/dict.h>
 #include <libavutil/dovi_meta.h>
+#include <libavutil/parseutils.h>
 #include <libavutil/time.h>
 }
 
+#include "av/file_input.h"
 #include "av/input_whitelist.h"
 #include "av/read_retry.h"
 #include "core/frame.h"
@@ -33,6 +35,7 @@ extern "C" {
 #include "media/frame_rate.h"
 #include "media/log.h"
 #include "media/mkv_chapters.h"
+#include "media/selection.h"
 #include "media/tag_text.h"
 #include "media/video_bounds.h"
 
@@ -41,12 +44,14 @@ namespace kirari::media {
 // --- State ---
 
 struct Demuxer::State {
+  std::unique_ptr<av::FileInput> input;  // read by format, closed after it
   FormatPtr format;
   std::vector<TrackInfo> tracks;
   std::vector<Chapter> chapters;
   ChapterLayout chapter_layout;  // ordered editions or linked segments, which FFmpeg flattens
   std::int64_t start_us = 0;
   std::int64_t duration_us = 0;
+  std::int64_t played_duration_us = 0;
   PacketPtr scratch;            // receives av_read_frame before being shared
   std::deque<Packet> pushback;  // read by the seek to check its keyframe, returned by read()
   std::shared_ptr<spdlog::logger> log = make_logger();
@@ -58,9 +63,10 @@ struct Demuxer::State {
   std::expected<std::optional<Packet>, Refusal> read_file();
   int read_frame(AVPacket* packet);
   std::expected<bool, Refusal> on_read_error(int err, av::ReadRetry& retry);
-  std::expected<std::optional<Packet>, Refusal> peek_keyframe(int reference);
+  std::expected<std::optional<Packet>, Refusal> peek_keyframe(int reference, std::int64_t until_us);
+  int reposition(int reference, std::int64_t ts, int flags);
   std::expected<void, Refusal> seek_stream(int reference, std::int64_t ts, int flags, std::string_view what);
-  std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference);
+  std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference, SeekTarget where);
   std::expected<std::optional<std::int64_t>, Refusal> seek_after(std::int64_t target_us, int reference);
   std::int64_t indexed_before(std::int64_t target_us, int reference) const;
   std::int64_t known_extent_us(int reference) const;
@@ -72,21 +78,28 @@ namespace {
 
 // --- Read bounds and failures ---
 
-// At most this many packets read to find the first keyframe after a seek.
-constexpr int kMaxPeekPackets = 1024;
+// At most this many images read to find the first keyframe after a seek, and this much memory for them and
+// for the packets of the other tracks between them. The other tracks are not counted: TrueHD alone has 1200
+// packets per second, and a count of all packets would stop before the end of a GOP.
+constexpr int kMaxPeekImages = 1024;
+constexpr std::size_t kMaxPeekBytes = std::size_t{256} << 20;
 // At most this many steps back to find a keyframe displayed at or before the target. A container without a
 // keyframe index steps back by kFirstRewindStepUs, doubled at each step: 0.5 s, 1 s… past a GOP of 60 s.
 constexpr int kMaxRewinds = 12;
 constexpr std::int64_t kFirstRewindStepUs = 500'000;
+// An aim before the first dts of any file: with B-frames, the first keyframe decodes before the first image
+// is displayed, and an aim at 0 lands after it in a container without an index.
+constexpr std::int64_t kBeforeStartUs = -60'000'000;
+constexpr std::int64_t kAnywhere = std::numeric_limits<std::int64_t>::max();
+// How long after its dts a keyframe can be displayed, for a container that does not say when (AVI, old MPEG-4
+// in MKV): 16 images at 24 fps, the most a codec decodes after it and displays before it.
+constexpr std::int64_t kMaxReorderUs = 700'000;
 
 // The file read through an AVIOContext opened separately: FFmpeg's interrupt cuts it.
 class AvioSource final : public ByteSource {
  public:
   AvioSource(const std::string& url, const AVIOInterruptCB& interrupt) {
-    AVDictionary* options = nullptr;
-    av_dict_set(&options, "protocol_whitelist", "file", 0);
-    if (avio_open2(&io_, url.c_str(), AVIO_FLAG_READ, &interrupt, &options) < 0) io_ = nullptr;
-    av_dict_free(&options);
+    if (av::open_file(&io_, url, 0, interrupt) < 0) io_ = nullptr;
   }
   ~AvioSource() override {
     if (io_ != nullptr) avio_closep(&io_);
@@ -142,6 +155,45 @@ std::optional<TrackKind> kind_of(AVMediaType type) {
     default:
       return std::nullopt;
   }
+}
+
+// The length a Matroska muxer writes in a track's tags, "00:23:40.120000000"; FFmpeg appends the tag's
+// language to its name when it has one ("DURATION-eng"). 0: none, or unreadable.
+std::int64_t tagged_duration_us(const AVStream& stream) {
+  const AVDictionaryEntry* entry = av_dict_get(stream.metadata, "DURATION", nullptr, 0);
+  if (entry == nullptr) entry = av_dict_get(stream.metadata, "DURATION-", nullptr, AV_DICT_IGNORE_SUFFIX);
+  std::int64_t length_us = 0;
+  if (entry == nullptr || av_parse_time(&length_us, entry->value, 1) < 0) return 0;
+  return std::max<std::int64_t>(length_us, 0);
+}
+
+// The longest picture or sound track; 0 if one of them does not say.
+std::int64_t played_duration_of(const AVFormatContext& format) {
+  std::int64_t longest_us = 0;
+  for (unsigned i = 0; i < format.nb_streams; ++i) {
+    const AVStream& stream = *format.streams[i];
+    const AVMediaType type = stream.codecpar->codec_type;
+    const bool played =
+        type == AVMEDIA_TYPE_AUDIO ||
+        (type == AVMEDIA_TYPE_VIDEO && (stream.disposition & AV_DISPOSITION_ATTACHED_PIC) == 0);
+    if (!played) continue;
+    const std::int64_t length_us = tagged_duration_us(stream);
+    if (length_us == 0) return 0;
+    longest_us = std::max(longest_us, length_us);
+  }
+  return longest_us;
+}
+
+// FFmpeg writes the lengths of a Matroska file from the instant 0; mkvmerge, from the first timestamp, as the
+// player counts. The file is FFmpeg's by its tag, which a remux can keep: the index must agree, its last
+// point before that length.
+bool lengths_from_zero(const AVFormatContext& format, AVStream* video) {
+  const AVDictionaryEntry* writer = av_dict_get(format.metadata, "encoder", nullptr, 0);
+  if (writer == nullptr || !std::string_view(writer->value).starts_with("Lavf")) return false;
+  const int count = avformat_index_get_entries_count(video);
+  const AVIndexEntry* last = count > 0 ? avformat_index_get_entry(video, count - 1) : nullptr;
+  return last != nullptr &&
+         av_rescale_q(last->timestamp, video->time_base, AV_TIME_BASE_Q) <= format.duration;
 }
 
 Rational frame_rate_of(const AVStream& stream) {
@@ -200,6 +252,8 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
       .forced = (stream.disposition & AV_DISPOSITION_FORCED) != 0,
       .attached_picture = (stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0,
       .original = (stream.disposition & AV_DISPOSITION_ORIGINAL) != 0,
+      .commentary = (stream.disposition & AV_DISPOSITION_COMMENT) != 0,
+      .hearing_impaired = (stream.disposition & AV_DISPOSITION_HEARING_IMPAIRED) != 0,
       .duration_us = duration_to_us(stream.duration, stream.time_base),
       .parameters = std::move(parameters),
   };
@@ -325,18 +379,25 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   const std::stop_callback cancel(std::move(stop), [flag = &state->interrupted] { flag->store(true); });
   const std::string where = open_url(path);
   const std::string shown = core::to_utf8(path.filename());  // the log only has the file name
-  AVFormatContext* raw = avformat_alloc_context();
-  if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  // Closed during opening: said as such, not as a damaged file.
+  const auto failed = [&state, &shown](int err) {
+    return refuse_av(err == AVERROR_EXIT || state->interrupted.load() ? RefusalCode::Cancelled
+                                                                      : RefusalCode::MediaUnreadable,
+                     shown, err);
+  };
   // The interrupt callback reads the state's flag, which keeps its address when the Demuxer moves.
-  raw->interrupt_callback = {
+  const AVIOInterruptCB interrupt{
       .callback = [](void* opaque) { return static_cast<State*>(opaque)->interrupted.load() ? 1 : 0; },
       .opaque = state.get()};
-  // rw_timeout only applies to FFmpeg's network protocols (HTTP, TCP): a file, even on a mounted SMB or NFS
-  // share, goes through the "file" protocol, a kernel read() that neither this timeout nor the interrupt
-  // callback cut. It stays set for network streams. Only "file" is allowed: the player does not open URLs,
-  // and a playlist file must not follow one.
+  auto input = av::FileInput::open(where, interrupt);
+  if (!input) return failed(input.error());
+  state->input = std::move(*input);
+  AVFormatContext* raw = avformat_alloc_context();
+  if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  raw->interrupt_callback = interrupt;
+  raw->pb = state->input->context();
+  // Only "file" is allowed: the player does not open URLs, and a playlist file must not follow one.
   AVDictionary* av_options = nullptr;
-  av_dict_set(&av_options, "rw_timeout", "30000000", 0);
   av_dict_set(&av_options, "protocol_whitelist", "file", 0);
   // Only episode containers and decoders (input_whitelist.h); a .mkv file that is actually an ffconcat list
   // or an obscure format is refused as an unknown format.
@@ -344,17 +405,12 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   av_dict_set(&av_options, "codec_whitelist", av::kAllowedDecoders, 0);
   const int opened = avformat_open_input(&raw, where.c_str(), nullptr, &av_options);
   av_dict_free(&av_options);
-  // Closed during opening: said as such, not as a damaged file.
-  const auto failed = [&state, &shown](int err) {
-    return refuse_av(err == AVERROR_EXIT || state->interrupted.load() ? RefusalCode::Cancelled
-                                                                      : RefusalCode::MediaUnreadable,
-                     shown, err);
-  };
   if (opened < 0) return failed(opened);
   state->format.reset(raw);
   if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) return failed(err);
   state->start_us = raw->start_time == AV_NOPTS_VALUE ? 0 : raw->start_time;
   state->duration_us = raw->duration == AV_NOPTS_VALUE || raw->duration < 0 ? 0 : raw->duration;
+  state->played_duration_us = played_duration_of(*raw);
 
   if (auto described = describe_streams(*raw, state->tracks, *state->log, shown, options); !described)
     return std::unexpected(std::move(described.error()));
@@ -375,24 +431,27 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   if (std::string_view(raw->iformat->name).find("matroska") != std::string_view::npos) {
     // The Cues (the MKV's index) are only read at the first seek; a seek to the start, without effect since
     // nothing is read yet, loads them so that known_extent_us sees how far the file really goes, without
-    // touching the position of a seek refused later.
-    for (unsigned i = 0; i < raw->nb_streams; ++i) {
-      if (raw->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO ||
-          raw->streams[i]->discard == AVDISCARD_ALL)
-        continue;
-      static_cast<void>(av_seek_frame(raw, static_cast<int>(i),
-                                      from_us(0, raw->streams[i]->time_base, state->start_us),
-                                      AVSEEK_FLAG_BACKWARD));
-      break;
+    // touching the position of a seek refused later. On the track that is played: on one the index ignores,
+    // the seek fails and loses what the opening has already read.
+    if (const std::optional<int> video = played_video(state->tracks)) {
+      AVStream* stream = raw->streams[*video];
+      static_cast<void>(
+          av_seek_frame(raw, *video, from_us(0, stream->time_base, state->start_us), AVSEEK_FLAG_BACKWARD));
+      if (state->start_us > 0 && lengths_from_zero(*raw, stream)) {
+        state->duration_us = std::max<std::int64_t>(state->duration_us - state->start_us, 0);
+        state->played_duration_us = std::max<std::int64_t>(state->played_duration_us - state->start_us, 0);
+      }
     }
     // Through a separate AVIOContext, which carries the closing's interrupt callback, and not through a
     // std::ifstream nothing cuts. The demuxer's read position is not touched.
-    AvioSource chapters_source(where, raw->interrupt_callback);
+    AvioSource chapters_source(where, interrupt);
     state->chapter_layout = read_chapter_layout(chapters_source);
     state->note_chapter_layout(shown);
   }
   state->scratch.reset(av_packet_alloc());
   if (!state->scratch) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  state->input->retry_reads(
+      [log = state->log](int err) { log->warn("file read: {}, retrying", av_error_text(err)); });
   state->log->debug("{}: {} tracks, {} chapters, {} µs", shown, state->tracks.size(), state->chapters.size(),
                     state->duration_us);
   return Demuxer(std::move(state));
@@ -416,6 +475,9 @@ ChapterLayout Demuxer::chapter_layout() const {
 std::int64_t Demuxer::duration_us() const {
   return state_->duration_us;
 }
+std::int64_t Demuxer::played_duration_us() const {
+  return state_->played_duration_us;
+}
 
 const TrackInfo* Demuxer::track(int index) const {
   const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
@@ -432,6 +494,11 @@ void Demuxer::set_inverse_telecine(int index, bool telecine) {
 void Demuxer::set_field_match(int index, bool match) {
   const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
   if (it != state_->tracks.end()) it->field_match = match;
+}
+
+void Demuxer::set_resized(int index, const DecodedFrame& seen) {
+  const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
+  if (it != state_->tracks.end()) follow_resize(*it, seen);
 }
 
 std::expected<void, Refusal> Demuxer::keep_only(std::span<const int> tracks) {
@@ -460,71 +527,62 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::read() {
 
 void Demuxer::fail_reads(ReadFault fault) {
   state_->fault = fault;
+  if (fault.io_budget_ms > 0) state_->input->set_budget(fault.io_budget_ms);
 }
 
 int Demuxer::State::read_frame(AVPacket* packet) {
   if (fault.count > 0 && packets_read >= fault.after_packets) {
-    --fault.count;
-    if (!fault.sticky_eof || format->pb == nullptr) return fault.error;
-    // Like mov_read_packet after an I/O error: the error stays in the AVIOContext and the read returns an end
-    // of file.
-    format->pb->error = fault.error;
-    format->pb->eof_reached = 1;
-    return AVERROR_EOF;
+    if (fault.error == AVERROR_INVALIDDATA) {
+      --fault.count;
+      return fault.error;
+    }
+    input->fail_reads(std::exchange(fault.count, 0), fault.error);
   }
   const int err = av_read_frame(format.get(), packet);
   if (err >= 0) ++packets_read;
   return err;
 }
 
-// A read error does not stop the video: retried, then, if it lasts, a `recoverable` refusal. Returns true for
-// a real end of file, false for "retry", a refusal otherwise.
+// What av_read_frame's error means. Returns true for a real end of file, false for "retry", a refusal
+// otherwise. Three causes, three codes: an interruption (closing), Cancelled; a disk or network failure,
+// IoFailed; damaged data, DecodeFailed.
 std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetry& retry) {
-  const AVFormatContext& ctx = *format;
-  // An I/O error also sets eof_reached: many demuxers (MP4 through avio_feof, AVI, MPEG-TS) then return
-  // AVERROR_EOF. The error stuck to the AVIOContext tells the real cause, which goes through the retries
-  // instead of ending the episode silently.
-  if (err == AVERROR_EOF && ctx.pb != nullptr && ctx.pb->error < 0 && ctx.pb->error != AVERROR_EOF)
-    err = ctx.pb->error;
-  if (err == AVERROR_EOF) return true;
-  // Three causes, three codes. An interruption (closing): Cancelled; a disk or network failure: IoFailed;
-  // damaged data: DecodeFailed.
   if (err == AVERROR_EXIT || interrupted.load())
-    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", err);
-  const bool data = err == AVERROR_INVALIDDATA;
-  // Only the I/O failures that can heal (a disk waking up, Wi-Fi changing access point) are retried
-  // (av/read_retry.h).
-  if (!av::ReadRetry::heals(err, packets_read > 0)) {
-    auto refused = refuse_av(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
-    refused.error().recoverable = true;
-    return refused;
+    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", AVERROR_EXIT);
+  const auto refused = [](RefusalCode code, std::string_view where, int cause) {
+    auto refusal = refuse_av(code, where, cause);
+    refusal.error().recoverable = true;
+    return refusal;
+  };
+  // Many demuxers turn a lost file into an end of file (matroska from the second read, MP4 through avio_feof,
+  // AVI, MPEG-TS): the file itself tells the cause, or the episode would end silently.
+  if (const int lost = input->lost(); lost < 0) {
+    if (av::io_error_may_heal(lost, true))
+      return refused(RefusalCode::IoFailed, std::format("packet read, after {} attempts", input->attempts()),
+                     lost);
+    return refused(RefusalCode::DecodeFailed, "packet read, error that does not heal", lost);
   }
+  if (err == AVERROR_EOF) return true;
+  if (err != AVERROR_INVALIDDATA)
+    return refused(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
   const int attempts = retry.attempts(err);
-  if (!retry.may_retry(err)) {
-    auto refused = refuse_av(data ? RefusalCode::DecodeFailed : RefusalCode::IoFailed,
-                             std::format("packet read, after {} attempts", attempts + 1), err);
-    refused.error().recoverable = true;
-    return refused;
-  }
+  if (!retry.may_retry(err))
+    return refused(RefusalCode::DecodeFailed, std::format("packet read, after {} attempts", attempts + 1),
+                   err);
   // A single warning per series: a damaged block can cost dozens of retries.
   if (attempts == 0) log->warn("packet read: {}, retrying", av_error_text(err));
-  if (!retry.wait(err, [this] { return interrupted.load(); }))
-    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", AVERROR_EXIT);
-  // An AVIOContext error stays stuck: unless cleared, every retry would return it.
-  if (!data && ctx.pb != nullptr) {
-    ctx.pb->error = 0;
-    ctx.pb->eof_reached = 0;
-  }
+  retry.wait(err, [] { return false; });
   return false;
 }
 
-// A read error does not stop the video: it is retried, then, if it lasts, playback stops there as at the end
-// of the file, through a `recoverable` refusal that the source treats as an end of stream. Only an
-// interruption (closing) stays a refusal that stops the source.
+// A read error does not stop the video: a failing file is retried under the demuxer (av/file_input.h),
+// damaged data here; if it lasts, playback stops there as at the end of the file, through a `recoverable`
+// refusal that the source treats as an end of stream. Only an interruption (closing) stays a refusal that
+// stops the source.
 std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
   const AVFormatContext& ctx = *format;
   AVPacket* raw = scratch.get();
-  av::ReadRetry retry(fault.io_budget_ms > 0 ? fault.io_budget_ms : av::kIoRetryBudgetMs);
+  av::ReadRetry retry;
   while (true) {
     if (const int err = read_frame(raw); err < 0) {
       auto verdict = on_read_error(err, retry);
@@ -562,23 +620,34 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
 // --- Seek ---
 
 // Reads up to the first keyframe of `reference`; everything read stays in pushback, in file order.
-// std::nullopt: end of the file or bound reached.
-std::expected<std::optional<Packet>, Refusal> Demuxer::State::peek_keyframe(int reference) {
-  for (int count = 0; count < kMaxPeekPackets; ++count) {
+// std::nullopt: none decoded up to `until_us`, end of the file or bound reached.
+std::expected<std::optional<Packet>, Refusal> Demuxer::State::peek_keyframe(int reference,
+                                                                            std::int64_t until_us) {
+  std::size_t held = 0;
+  for (int images = 0; images < kMaxPeekImages && held < kMaxPeekBytes;) {
     auto packet = read_file();
     if (!packet) return std::unexpected(packet.error());
     if (!*packet) return std::nullopt;
     pushback.push_back(**packet);
-    if ((*packet)->track == reference && (*packet)->keyframe) return packet;
+    held += (*packet)->footprint();
+    if ((*packet)->track != reference) continue;
+    if ((*packet)->keyframe) return packet;
+    if ((*packet)->dts_us != kNoPts && (*packet)->dts_us > until_us) return std::nullopt;
+    ++images;
   }
   return std::nullopt;
 }
 
-std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int64_t ts, int flags,
-                                                         std::string_view what) {
+int Demuxer::State::reposition(int reference, std::int64_t ts, int flags) {
   pushback.clear();
   ++file_seeks;
-  if (const int err = av_seek_frame(format.get(), reference, ts, flags); err < 0) {
+  input->resume();
+  return av_seek_frame(format.get(), reference, ts, flags);
+}
+
+std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int64_t ts, int flags,
+                                                         std::string_view what) {
+  if (const int err = reposition(reference, ts, flags); err < 0) {
     return refuse_av(RefusalCode::SeekFailed, what, err);
   }
   return {};
@@ -586,57 +655,66 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
 
 // av_seek_frame can return a keyframe displayed after the target: index in dts (MP4 with B-frames), open GOP,
 // no index at all (MPEG-TS, M2TS, MPEG-PS: the keyframe after the aimed dts). The images between the target
-// and it would never decode. So we step back before its dts, then by growing steps while the same keyframe
-// comes back, at most kMaxRewinds times, or until the start of the file: the target precedes the first image.
+// and it would never decode. So we step back before its dts, then by growing steps while no keyframe comes
+// before the previous aim, at most kMaxRewinds times, or until the start of the file: the target precedes the
+// first image. Each landing only reads up to the previous one, which has already seen what follows.
 // Returns the pts of the keyframe where reading resumes, kNoPts if unknown.
-std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference) {
+std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference,
+                                                                 SeekTarget where) {
   const AVRational time_base = format->streams[reference]->time_base;
-  const auto land = [&](std::int64_t aim_us) -> std::expected<std::optional<Packet>, Refusal> {
+  const bool reorders = format->streams[reference]->codecpar->video_delay > 0;
+  const auto land = [&](std::int64_t aim_us,
+                        std::int64_t until_us) -> std::expected<std::optional<Packet>, Refusal> {
     auto moved = seek_stream(reference, from_us(aim_us, time_base, start_us), AVSEEK_FLAG_BACKWARD,
                              std::format("seek to {} µs", aim_us));
     if (!moved) return std::unexpected(moved.error());
-    return peek_keyframe(reference);
+    return peek_keyframe(reference, until_us);
+  };
+  // Without a pts, an exact seek does not count on a keyframe whose image could come out after the target.
+  const auto shown_by_target = [&](const Packet& key) {
+    if (key.pts_us != kNoPts) return key.pts_us <= target_us;
+    if (key.dts_us == kNoPts || !reorders || where != SeekTarget::PreviousKeyframe) return true;
+    return key.dts_us <= target_us - kMaxReorderUs;
   };
   std::int64_t aim_us = target_us;
+  std::int64_t until_us = target_us;
   std::int64_t landed_us = target_us;  // aim of the last successful seek
-  std::int64_t last_key_us = kNoPts;
   std::int64_t step_us = kFirstRewindStepUs;
   for (int rewind = 0; rewind <= kMaxRewinds; ++rewind) {
-    auto key = land(aim_us);
+    auto key = land(aim_us, until_us);
     if (!key && rewind > 0) {
       // A container can refuse to aim before its first keyframe (avidec, generic search): the one already
       // found is the first, we start again from it.
       log->debug("seek to {} µs: step back refused ({}), back to {} µs", target_us, key.error().detail,
                  landed_us);
-      key = land(landed_us);
+      key = land(landed_us, kAnywhere);
       if (!key) return std::unexpected(key.error());
       return *key ? (*key)->pts_us : kNoPts;
     }
     if (!key) return std::unexpected(key.error());
     const std::int64_t key_pts = *key ? (*key)->pts_us : kNoPts;
-    if (*key && (key_pts == kNoPts || key_pts <= target_us)) return key_pts;
-    if (!*key || key_pts == last_key_us) {
-      // No keyframe up to the end, or the same keyframe again: either the target precedes the first image, or
-      // the container has no keyframe index and seeks by dts (MPEG-TS, M2TS, MPEG-PS), landing after the
-      // keyframe before each aim. Step back by growing steps until a keyframe at or before the target, or the
-      // start of the file.
-      if (aim_us <= 0) return key_pts;
-      landed_us = aim_us;
-      aim_us = std::max<std::int64_t>(0, aim_us - step_us);
-      step_us *= 2;
-      log->debug("seek to {} µs: no keyframe at or before it from {} µs, stepping back to {} µs", target_us,
-                 landed_us, aim_us);
+    if (*key && shown_by_target(**key)) return key_pts;
+    if (aim_us <= kBeforeStartUs) return key_pts;
+    landed_us = aim_us;
+    const std::int64_t key_us = !*key ? kNoPts : (*key)->dts_us != kNoPts ? (*key)->dts_us : key_pts;
+    if (key_us != kNoPts && key_us <= aim_us) {
+      aim_us = key_us - 1;
+      until_us = aim_us;
+      log->debug("seek to {} µs: keyframe shown at {} µs, stepping back to {} µs", target_us, key_pts,
+                 aim_us);
       continue;
     }
-    last_key_us = key_pts;
-    landed_us = aim_us;
-    const std::int64_t key_us = (*key)->dts_us != kNoPts ? (*key)->dts_us : key_pts;
-    aim_us = std::min(aim_us, key_us);
-    if (aim_us <= kNoPts + 1) return key_pts;
-    --aim_us;
-    log->debug("seek to {} µs: keyframe shown at {} µs, stepping back to {} µs", target_us, key_pts, aim_us);
+    // No keyframe between this aim and the previous one: either the target precedes the first image, or the
+    // container has no keyframe index and seeks by dts (MPEG-TS, M2TS, MPEG-PS), landing after the keyframe
+    // before each aim. Step back by growing steps until a keyframe at or before the target, or the start of
+    // the file.
+    until_us = aim_us <= 0 ? kAnywhere : aim_us;
+    aim_us = aim_us <= 0 ? kBeforeStartUs : std::max<std::int64_t>(0, aim_us - step_us);
+    step_us *= 2;
+    log->debug("seek to {} µs: no keyframe at or before it from {} µs, stepping back to {} µs", target_us,
+               landed_us, aim_us);
   }
-  return last_key_us;
+  return kNoPts;
 }
 
 // First keyframe at or after the target, by the pts read; std::nullopt if there is none (target after the
@@ -644,12 +722,13 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
 std::expected<std::optional<std::int64_t>, Refusal> Demuxer::State::seek_after(std::int64_t target_us,
                                                                                int reference) {
   const AVRational time_base = format->streams[reference]->time_base;
-  pushback.clear();
-  ++file_seeks;
-  if (av_seek_frame(format.get(), reference, from_us(target_us, time_base, start_us), 0) < 0) {
+  if (const int err = reposition(reference, from_us(target_us, time_base, start_us), 0); err < 0) {
+    // A file lost during the search is not a missing keyframe: a second search would wait as long.
+    if (input->lost() < 0)
+      return refuse_av(RefusalCode::SeekFailed, std::format("seek to {} µs", target_us), err);
     return std::nullopt;
   }
-  auto key = peek_keyframe(reference);
+  auto key = peek_keyframe(reference, kAnywhere);
   if (!key) return std::unexpected(key.error());
   if (!*key || (*key)->pts_us == kNoPts) return std::nullopt;
   return (*key)->pts_us;
@@ -691,7 +770,7 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
   }
 
   if (where == SeekTarget::PreviousKeyframe) {
-    auto before = state_->seek_before(target_us, reference);
+    auto before = state_->seek_before(target_us, reference, where);
     if (!before) return std::unexpected(before.error());
     return {};
   }
@@ -707,7 +786,7 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
         time_distance(**after, target_us) < time_distance(indexed, target_us))
       return {};
   }
-  auto before = state_->seek_before(target_us, reference);
+  auto before = state_->seek_before(target_us, reference, where);
   if (!before) return std::unexpected(before.error());
   if (!*after || *before == kNoPts || time_distance(**after, target_us) >= time_distance(*before, target_us))
     return {};
@@ -721,8 +800,19 @@ std::expected<void, Refusal> Demuxer::seek_file(std::int64_t target_us, int refe
     return refuse(RefusalCode::TrackUnavailable, std::format("track {}", reference));
   const std::int64_t aim_us = std::max<std::int64_t>(target_us, 0);
   const AVRational time_base = state_->format->streams[reference]->time_base;
+  // The start of the file, except for the containers that refuse an aim before their first keyframe (AVI),
+  // where 0 is that keyframe.
+  if (aim_us == 0 && state_->reposition(reference, from_us(kBeforeStartUs, time_base, state_->start_us),
+                                        AVSEEK_FLAG_BACKWARD) >= 0)
+    return {};
   return state_->seek_stream(reference, from_us(aim_us, time_base, state_->start_us), AVSEEK_FLAG_BACKWARD,
                              std::format("file seek to {} µs", aim_us));
+}
+
+std::expected<void, Refusal> Demuxer::seek_byte(std::int64_t file_pos) {
+  if (const int err = state_->reposition(-1, file_pos, AVSEEK_FLAG_BYTE); err < 0)
+    return refuse_av(RefusalCode::SeekFailed, std::format("seek to byte {}", file_pos), err);
+  return {};
 }
 
 std::uint32_t Demuxer::file_seeks() const {

@@ -53,6 +53,9 @@ struct ScreenOptions {
   std::string title = "kirari";
   int width = 1280;
   int height = 720;
+  // PlaySettings::ui_scale: the window follows the interface it holds (default_window_scale). Nothing: a size
+  // asked with --window, which only follows the desktop's scale.
+  std::optional<int> interface_size;
   bool fullscreen = false;
   bool hidden = false;  // tiny window without border or focus (--window for evaluation without --hidden)
   // The bench runs (--hidden): no visible window. Each frame is rendered whole into an offscreen image of
@@ -184,9 +187,10 @@ class PlaceboScreen final : public Screen {
   // "name-002.pq.ppm"…
   void snapshot_next(std::filesystem::path path, int count = 1);
   // Screenshot (mpv's s and Shift+S keys): the next presentation is rendered once more, in SDR, without the
-  // interface or the messages, with or without the subtitles; take_capture then returns it.
+  // interface or the messages, with or without the subtitles; take_capture then returns it, or why there is
+  // none (nothing on screen, the render or its readback refused by the card).
   void screenshot_next(bool subtitles);
-  std::optional<ScreenCapture> take_capture();
+  std::optional<std::expected<ScreenCapture, Refusal>> take_capture();
   // Destroys the interface's textures (placebo_imgui.h): before the screen, with the ImGui context alive.
   void release_ui(ImGuiPlatformIO& platform);
 

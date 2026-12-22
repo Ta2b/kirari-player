@@ -29,6 +29,8 @@ double display_refresh_hz(SDL_Window* window);
 int display_height(SDL_Window* window);
 // Its width, in the same units; 0: unknown.
 int display_width(SDL_Window* window);
+// The scale the interface is drawn at in this window (ui_scale.h); percent: PlaySettings::ui_scale.
+float interface_scale(SDL_Window* window, int percent);
 // Peak seen by content (content_peak below); nothing if the screen is not in HDR.
 std::optional<double> content_peak_nits(SDL_Window* window);
 // What only SDL's video calls say (only the main thread makes them): the mode and the name of the window's
@@ -55,9 +57,10 @@ struct PeakFacts {
   bool sdl_hdr = false;           // SDL says HDR is active, with a headroom above 1
   double headroom = 1.0;          // SDL's HDR headroom
   double sdr_white_nits = 203.0;  // Windows: the "SDR content brightness" slider
-  // The system says HDR is active, which SDL does not always see: "Use HDR" under Windows, the output's
-  // "highDynamicRange" in KWin's file under Linux.
-  bool system_hdr_active = false;
+  // What the system says of HDR on this screen: "Use HDR" under Windows, the output's "highDynamicRange" in
+  // KWin's file under Linux. It goes before SDL, which does not always see an active HDR, and whose headroom
+  // also passes 1 on an SDR screen KWin dims by software. Nothing: the system does not say.
+  std::optional<bool> system_hdr_active;
   std::optional<double> edid_peak;  // the peak the EDID announces
   // Linux: the compositor's reference white (KWin's "SDR brightness"). KWin shows content × reference / 203,
   // so a peak in displayed nits (the EDID's) is brought back to content units with it.
@@ -69,6 +72,9 @@ struct PeakFacts {
 // not see HDR, Windows's "HDR Calibration" would be ignored); otherwise uncalibrated_peak_nits's estimate.
 std::optional<ContentPeak> peak_of(const PeakFacts& facts);
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts);
+// What KWin's entry says of HDR on the window's screen (PeakFacts::system_hdr_active): its own entry decides;
+// that of another screen seen on the same port only adds the HDR SDL does not see. Pure.
+std::optional<bool> kwin_hdr(const std::optional<KwinOutput>& kwin, bool sdl_hdr);
 // The HDR output and the grade's peak deduced from these samples: chain/plan/hdr_output.h.
 
 // An unplugged laptop (SDL_GetPowerInfo): the card is throttled there, the benchmark notes it. Auto is not

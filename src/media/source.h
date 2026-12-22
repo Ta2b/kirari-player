@@ -19,7 +19,7 @@
 // position, into an absolute cmd::Seek.
 //
 // Side tracks (audio, subtitles): the video is decoded in the same loop as the file reading, so a full side
-// queue would also stop the video. Two rules keep it from blocking playback:
+// queue would also stop the video. Three rules keep it from blocking playback:
 // - Priming: from the start, or from a Seek, until gpu accepts the epoch's first image, the source never
 //   waits for a side queue. A refused packet goes into a FIFO reserve per track, offered again at each round,
 //   capped in bytes (SourceLinks::reserve_bytes) and emptied at Flush and Seek. The decoder still holds back
@@ -29,6 +29,10 @@
 // - Afterwards, a full queue makes the source wait for its Credit as soon as gpu refuses an image, or the
 //   reserve reaches half its cap: this is what aligns file reading on the audio clock, without starving the
 //   video of packets on a badly interleaved file.
+// - Read-ahead: an image gpu refuses waits for the clock, which can wait for a sound further in the file (a
+//   hole, a late start, a broadcast or a Blu-ray that puts the picture up to a second before its sound).
+//   While the audio sink lacks packets up to that image, the source reads on, bounded, and keeps the video
+//   packets for later.
 // In return, each consumer removes its packets at its own pace, never according to the video (PacketSink's
 // contract in media/packet.h): an audio module that waited for the first image to empty its queue would block
 // the source as soon as priming ends.
@@ -47,6 +51,7 @@
 #include "core/types.h"
 #include "media/demuxer.h"
 #include "media/packet.h"
+#include "media/read_extent.h"
 #include "media/video_decoder.h"
 
 namespace kirari::media {
@@ -61,8 +66,11 @@ inline constexpr SourceInbox::Bounds kSourceInboxBounds{8, 16, 4};
 class SourceListener {
  public:
   virtual ~SourceListener() = default;
-  virtual void end_of_stream(std::uint32_t epoch) = 0;
+  virtual void end_of_stream(std::uint32_t epoch, const ReadExtent& read) = 0;
   virtual void failed(const Refusal& refusal) = 0;
+  // on: an image finds no room and every packet read before it is delivered, so nothing more is read; false
+  // once it has left. Called for each change.
+  virtual void held_back(bool /*on*/) {}
 };
 
 struct PacketRoute {
@@ -83,9 +91,15 @@ struct SourceLinks {
   FrameSink* frames = nullptr;
   SourceListener* listener = nullptr;
   std::vector<PacketRoute> packets;  // audio and subtitle tracks to deliver
+  // The sound and subtitle tracks nobody takes are read too, for the end of stream to say how far the file
+  // goes (ReadExtent): without them, a picture that ends before its sound looks like a file cut there.
+  bool measure_all = false;
   // Cap of the priming reserve, all side tracks included (packet footprint): 10 s of TrueHD fit in 64 MiB.
   // [64 KiB, 1 GiB].
   std::size_t reserve_bytes = kDefaultReserveBytes;
+  // A Flush and a Seek are on their way: nothing leaves before them. The start of the file would be decoded
+  // for nothing, and its frames, at another size than those of the target, would refuse the chain.
+  bool from_seek = false;
 };
 
 // What the thread owns: the open file and the decoder of its video track.
