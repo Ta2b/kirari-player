@@ -47,11 +47,14 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   return {};
 }
 
-std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFrame& frame, PairFacts& facts) {
+std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFrame& frame, PairFacts& facts,
+                                                                bool free_mode) {
   if (!facts.same_epoch) motion_.forget();  // start or jump: the previous motion no longer says anything
-  // DistilDRBA also measures a "source only" pair (factor 1): without it, the next pair would not have the
-  // measurements of the side before. SPAN alone and SPAN tiles: every pair, at N = 1 too.
-  if (!(facts.factor > 1 || engines_.drba() || span_.measures_pairs()) || !facts.same_epoch) return 0;
+  // A "source only" pair (factor 1) is measured too by DistilDRBA, or the next pair would not have the
+  // measurements of the side before; in Fast mode, where a held drawing or a cut that the card reduced to its
+  // source is not one more interpolated frame missing (OutputGrid::account); by SPAN alone and SPAN tiles.
+  const bool wanted = facts.factor > 1 || free_mode || engines_.drba() || span_.measures_pairs();
+  if (!wanted || !facts.same_epoch) return 0;
   const auto asked = std::chrono::steady_clock::now();
   auto scores = engines_.drba() ? drba_.scores(frame) : ahead_.scores();
   // Only the last waits: the final log summarizes them, memory stays bounded.
@@ -172,7 +175,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
                   .same_epoch = frames_.follows(frame),
                   .gap_us = frames_.previous ? pts_gap_us(frames_.previous->pts_us, frame.pts_us) : 0,
                   .useful_area = analysis_.useful_area()};
-  const auto lead_us = measure_pair(frame, facts);
+  const auto lead_us = measure_pair(frame, facts, grid->free);
   if (!lead_us) return std::unexpected(lead_us.error());
   // Smooth: decisions from the pair measurements (upscale_smooth.cpp).
   // b's SPAN buffer may receive that of a copy that no longer takes over a's: b redoes its own.

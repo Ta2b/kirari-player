@@ -77,7 +77,8 @@ class UpscaleStage final : public RingStage {
   bool fits(const DecodedFrame& frame) const;  // of the size the chain was built for
   std::expected<OutputGrid::Step, Refusal> plan_grid(const DecodedFrame& frame);
   // The pair measured, if something uses it; returns the host wait (µs).
-  std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
+  std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts,
+                                                    bool free_mode);
   std::expected<void, Refusal> settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                            const PairFacts& facts);
   void record_pair_flags(const DecodedFrame& frame, const PairFacts& facts, bool free_mode, bool runs,

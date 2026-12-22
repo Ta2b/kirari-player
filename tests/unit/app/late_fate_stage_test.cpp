@@ -650,6 +650,29 @@ TEST_CASE("gpu stage: Fast, a pair that the clock reduces to its source owes its
   if (!behind) CHECK(tally.made >= 5);
 }
 
+TEST_CASE("gpu stage: Fast, a held drawing or a cut that the clock reduces to its source owes nothing",
+          "[app][stage][free]") {
+  // The card interpolates each new drawing: the pairs in between must not turn interpolation off.
+  const bool cut = GENERATE(false, true);
+  INFO("cut " << cut);
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  for (std::uint32_t id = 1; id < 6; ++id)
+    rig.backend.score(SourceId{id}, SourceId{id + 1}, cut ? 0.5 : 0.0, cut ? 1000 : 0);
+  rig.start(one_by_one(rig, clock, 6'060, 8), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1));
+  for (std::uint32_t id = 2; id <= 6; ++id) {
+    clock.jump(id * kPeriodUs - 3'000);  // less than one spacing before the source
+    rig.feed(id, id);
+    REQUIRE(drained(rig));
+  }
+  rig.stage.reset();
+  CHECK(rig.live->motion_tally().owed == 0);
+}
+
 TEST_CASE("gpu stage: Fast, a pair that the vsyncs reduce to its source owes nothing", "[app][stage][free]") {
   // 30 fps at 50 Hz: five vsyncs for three sources, so that one pair in three only has the vsync that shows
   // its source. The clock is far back: the card is not late, and must not lose interpolation over it.
