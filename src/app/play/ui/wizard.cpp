@@ -2,6 +2,8 @@
 #include "app/play/ui/wizard.h"
 
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 #include "app/play/i18n/system_language.h"
 #include "app/play/session/tracks.h"
@@ -27,7 +29,7 @@ std::string_view title(WizardStep step) {
   return {};
 }
 
-std::vector<WizardStep> wizard_steps(const WizardFacts& /*facts*/) {
+std::vector<WizardStep> wizard_steps() {
   std::vector<WizardStep> steps;
   for (int i = 1; i <= kWizardSteps; ++i) steps.push_back(static_cast<WizardStep>(i));
   return steps;
@@ -35,7 +37,7 @@ std::vector<WizardStep> wizard_steps(const WizardFacts& /*facts*/) {
 
 Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   Wizard wizard;
-  wizard.steps = wizard_steps(facts);
+  wizard.steps = wizard_steps();
   wizard.hdr_display = facts.hdr_display;
   wizard.steady_recommended = facts.steady_recommended;
   wizard.steadier = facts.steady_recommended;
@@ -215,6 +217,22 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.update_mode = wizard.update_mode;
   }
   return settings;
+}
+
+PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings settings) {
+  const Preset kept = settings.preset;
+  settings = wizard_play_settings(wizard, std::move(settings));
+  settings.preset = kept;
+  return settings;
+}
+
+bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                  const PlaySettings& wanted) {
+  if (!measured) return false;
+  const std::optional<CalibratedChain> followed = followed_chain(*measured, host);
+  if (!followed || !covers(*followed, wanted)) return false;
+  return !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
+         !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda);
 }
 
 PlaySettings settings_by_hand(PlaySettings settings, const Machine& machine) {

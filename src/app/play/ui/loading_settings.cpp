@@ -37,11 +37,16 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
             change.restart = std::move(value.settings);
           } else if constexpr (std::is_same_v<T, UseEngine> || std::is_same_v<T, OpenWizard>) {
             change.engines = EngineChange(value);
+          } else if constexpr (std::is_same_v<T, StartCalibration>) {
+            // The preparation is the one thing that would hold the calibration back: it stops, as playback
+            // closes for it (chain.cpp: start_calibration).
+            ui.close_settings();
+            change.calibrate = true;
           }
           // A single return: MSVC considers unreachable a "return true" that follows an else branch.
           return std::is_same_v<T, ToggleSettings> || std::is_same_v<T, ApplySettings> ||
                  std::is_same_v<T, RestartPlayer> || std::is_same_v<T, UseEngine> ||
-                 std::is_same_v<T, OpenWizard>;
+                 std::is_same_v<T, OpenWizard> || std::is_same_v<T, StartCalibration>;
         },
         input);
     if (!taken) kept.push_back(std::move(input));
@@ -64,6 +69,7 @@ std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, con
                 .position_us = start_us,
                 .paused = start_paused,
                 .engines = change.engines,
+                .calibrate = change.calibrate,
                 .restart = change.restart.has_value()};
   return reopen;
 }

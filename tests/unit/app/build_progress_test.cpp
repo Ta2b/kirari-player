@@ -61,6 +61,10 @@ TEST_CASE("The Vulkan builder's steps make the bar and the countdown follow", "[
   CHECK(progress.remaining_seconds(120 * kS) > 0.0);
   CHECK(build_stage_text("kernels: 12 / 37") == "Measuring kernels");
   CHECK(build_stage_text("gate: 2 / 3") == "Checking quality");
+  // F38-11: the builder's other words are translated too, an unknown one is not shown raw.
+  CHECK(build_stage_text("import") == "Reading the model");
+  CHECK(build_stage_text("lowered") == "Writing the kernels");
+  CHECK(build_stage_text("something new").empty());
 }
 
 TEST_CASE("Without builder steps, only the start and end marks serve as a floor", "[app][build]") {

@@ -250,6 +250,17 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
     return;
   }
   if (!bench_running(view)) read_battery(view);
+  if (view.bench_stopping) {
+    // The stopped measure's trial player still holds the card: no new measure until it has ended.
+    if (view.bench && !view.bench->finished()) {
+      ImGui::BeginDisabled();
+      ImGui::Button(i18n::tr("Stopping…"));
+      ImGui::EndDisabled();
+      return;
+    }
+    view.bench_stopping = false;
+    view.bench.reset();
+  }
   if (!view.bench) {
     draw_ways(view, wizard);
     return;
@@ -269,9 +280,9 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
   if (shown.running) {
     ImGui::Spacing();
     if (ImGui::Button(i18n::tr("Stop"))) {
-      // Nothing written: back to the three ways.
+      // Nothing written: back to the three ways once the trial in progress has ended.
       view.bench->cancel();
-      view.bench.reset();
+      view.bench_stopping = true;
       return;
     }
     panel::tip(
@@ -290,6 +301,7 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
 
 void draw_result(FirstRunView& view, Wizard& wizard) {
   section(i18n::tr("Your settings"));
+  read_battery(view);  // plugged in on this screen: "Measure without stabilization" wakes up
   const auto result = view.bench && !skipped(wizard, WizardStep::Bench) ? view.bench->result() : std::nullopt;
   if (result && *result) {
     const MachineCalibration& calibration = **result;
@@ -301,6 +313,8 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
       ImGui::TextUnformatted(stage.name.c_str());
       if (!stage.detail.empty()) note(stage.detail);
     }
+    // As on the calibration screen: measured on battery, nothing held, or what was lowered for speed.
+    note(result_note(calibration));
     if (view.bench->steady() && stage_dropped(calibration.chosen, view.bench->wish())) {
       ImGui::BeginDisabled(view.bench_on_battery);  // no measure starts on battery
       const bool again = ImGui::Button(i18n::tr("Measure without stabilization"));

@@ -1,7 +1,9 @@
-// "Calibrate this machine" (docs/ARCHITECTURE.md): the decision. The player plays a few seconds of video with
-// a level's chain (auto_config.h) and records what presentation made of it; the search goes up one level as
-// long as the machine holds, comes back down otherwise, and keeps the highest level that holds. The result
-// replaces the card's estimated tier (gpu_tier.h) and is kept in bench.toml. Nothing plays here: these are
+// "kirari bench" (docs/ARCHITECTURE.md), the command-line level bench, and the readings every bench child
+// returns. The player plays a few seconds of video with a level's chain (auto_config.h) and records what
+// presentation made of it; the search goes up one level as long as the machine holds, comes back down
+// otherwise, and keeps the highest level that holds. The result replaces the card's estimated tier
+// (gpu_tier.h) and is kept in bench.toml. It is not the machine's calibration (machine_calibration.h,
+// calibration.toml, "Calibrate now"), which measures chains rather than levels. Nothing plays here: these are
 // the measurements, the decision rule and the file. Launching the runs is in auto_bench_run.h.
 #pragma once
 
@@ -51,6 +53,20 @@ std::optional<Tier> next_level(const std::vector<BenchRun>& runs, Tier estimated
 // The highest level that holds; Economy if none holds.
 Tier best_level(const std::vector<BenchRun>& runs);
 
+// The stages a run really played, which can be lighter than the chain asked for: a bench run refuses a whole
+// stage rather than dropping it (player_run.cpp: retreat), but TemporalFix refused at preparation plays
+// without it, and a missing model plays the default one.
+struct PlayedStages {
+  bool span = false;  // SPAN (or Anime4K) upscaled
+  bool rife = false;  // an interpolation engine ran
+  // TemporalFix was asked and refused (stage_notes); unavailable at this size or not installed is not a
+  // refusal: playback goes without it the same way.
+  bool temporal_fix_refused = false;
+  std::string span_model;  // file names; empty: unknown
+  std::string rife_model;
+  friend bool operator==(const PlayedStages&, const PlayedStages&) = default;
+};
+
 // What a run (a "kirari play --bench-out") returns to whoever launches it: the card and the driver that
 // played, and the measurements. The measurement's level is the one the run really played (the estimated
 // level, for a run asked as "auto").
@@ -77,6 +93,8 @@ struct BenchReading {
   std::int64_t uninterpolated = 0;
   // The run's GPU profile: one [[gpu_stage]] table per step; empty: backend without a profile.
   std::vector<gpu::GpuStageSummary> gpu_stages;
+  // What the run really played; nothing: an older player, which does not say.
+  std::optional<PlayedStages> played;
 };
 
 std::string format_reading(const BenchReading& reading);

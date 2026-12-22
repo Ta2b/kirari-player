@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <deque>
 #include <format>
 #include <fstream>
 #include <system_error>
@@ -101,18 +102,53 @@ Trial unprepared(const std::string& what, const std::error_code& error) {
   return trial;
 }
 
-// A run: the child plays, returns its reading; a missing reading is an empty run (does not hold), said in one
-// sentence (what: "the "Fast" settings"). allowance: the delay on top of the run's duration.
-Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Variant* variant, int index,
-               const std::stop_token& stop, std::chrono::seconds allowance, const std::string& what,
-               const std::vector<std::string>& extra = {}) {
-  Trial trial;
-  const std::filesystem::path dir = plan.work_dir / std::format("trial-{}", index);
+}  // namespace
+
+std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& data,
+                              int index) {
   std::error_code error;
-  std::filesystem::remove_all(dir, error);
-  const std::filesystem::path out = dir / "measures.toml";
-  // The run's throwaway settings folder: the engines chosen by the user and the wizard already seen
-  // (otherwise each run would reopen the welcome screen and not move forward), then the variant's play.toml.
+  // The child's minidumps (crash_dump.cpp) move to the user's crashes folder, which "Report a problem"
+  // reads, named after the run so that two runs never overwrite each other.
+  if (!data.empty()) {
+    for (const auto& entry : std::filesystem::directory_iterator(child_data / "crashes", error)) {
+      if (!entry.is_regular_file(error)) continue;
+      const std::filesystem::path kept = data / "crashes";
+      std::filesystem::create_directories(kept, error);
+      std::filesystem::path name(std::format("trial-{}-", index));
+      name += entry.path().filename();
+      const std::filesystem::path to = kept / name;
+      std::filesystem::rename(entry.path(), to, error);
+      if (error) {
+        std::filesystem::copy_file(entry.path(), to, std::filesystem::copy_options::overwrite_existing,
+                                   error);
+      }
+      if (error)
+        log_channel("app")->warn("trial {}: minidump not kept ({})", index, error.message());
+      else
+        log_channel("app")->warn("trial {}: minidump kept in crashes as {}", index,
+                                 core::to_utf8(to.filename()));
+    }
+  }
+  // The end of its log: the "crash" line, its step and the Linux stack only went there, not to stderr.
+  std::ifstream in(child_data / "kirari.log", std::ios::binary);
+  std::deque<std::string> lines;
+  for (std::string line; std::getline(in, line);) {
+    lines.push_back(std::move(line));
+    if (lines.size() > kKeptTrialLogLines) lines.pop_front();
+  }
+  std::string tail;
+  for (const std::string& line : lines) tail += line + '\n';
+  return tail;
+}
+
+namespace {
+
+// The run's throwaway settings folder: the engines chosen by the user and the wizard already seen (otherwise
+// each run would reopen the welcome screen and not move forward), then the variant's play.toml. A trial that
+// says why when the folder could not be prepared.
+std::optional<Trial> prepare_folder(const BenchPlan& plan, const Variant* variant,
+                                    const std::filesystem::path& dir, const std::string& what) {
+  std::error_code error;
   std::filesystem::create_directories(dir / "settings", error);
   if (error) return unprepared(what, error);
   if (plan.engines) {
@@ -137,6 +173,20 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     std::filesystem::copy_file(variant->settings, dir / "settings" / "play.toml", error);
     if (error) return unprepared(what, error);
   }
+  return std::nullopt;
+}
+
+// A run: the child plays, returns its reading; a missing reading is an empty run (does not hold), said in one
+// sentence (what: "the "Fast" settings"). allowance: the delay on top of the run's duration.
+Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Variant* variant, int index,
+               const std::stop_token& stop, std::chrono::seconds allowance, const std::string& what,
+               const std::vector<std::string>& extra = {}) {
+  Trial trial;
+  const std::filesystem::path dir = plan.work_dir / std::format("trial-{}", index);
+  std::error_code error;
+  std::filesystem::remove_all(dir, error);
+  const std::filesystem::path out = dir / "measures.toml";
+  if (auto refused = prepare_folder(plan, variant, dir, what)) return std::move(*refused);
   const std::chrono::seconds limit = std::chrono::seconds(plan.seconds) + allowance;
   core::ProcessSpec spec{.program = plan.executable,
                          .args = variant != nullptr
@@ -156,7 +206,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
         if (event->event == "refusal") refused = event->detail.empty() ? event->code : event->detail;
         if (event->event == "build" && plan.shown != nullptr)
           plan.shown->set_note(
-              i18n::tr("Building a compute engine: first time only, probably several minutes on a laptop."));
+              i18n::tr("Preparing the compute engines: the first time only, it can take a few minutes."));
       },
       stop);
   const std::string problem = refused.empty() ? tail.problem() : refused;
@@ -180,6 +230,11 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     }
   }
   if (!trial.why.empty()) log->warn("{}", trial.why);
+  // Its folder goes; a run that failed leaves its trace first (keep_trial_traces).
+  if (!trial.reading && !trial.cancelled) {
+    if (const std::string kept = keep_trial_traces(dir / "settings", plan.data, index); !kept.empty())
+      log->warn("trial {}: end of the child's log:\n{}", what, kept);
+  }
   std::filesystem::remove_all(dir, error);
   return trial;
 }
@@ -187,19 +242,6 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
 std::string level_what(const std::optional<Tier>& level) {
   return level ? i18n::tr_format("of the \"{}\" settings", tier_label(*level))
                : std::string(i18n::tr("of preparation"));
-}
-
-// The worse of two passes: more losses, more delay, longer.
-BenchReading worse(const BenchReading& x, const BenchReading& y) {
-  BenchReading out = x;
-  out.run.dropped = std::max(x.run.dropped, y.run.dropped);
-  out.run.missing = std::max(x.run.missing, y.run.missing);
-  out.run.lag_p95_us = std::max(x.run.lag_p95_us, y.run.lag_p95_us);
-  out.run.presents = std::min(x.run.presents, y.run.presents);
-  out.interval_median_us = std::max(x.interval_median_us, y.interval_median_us);
-  out.interval_p95_us = std::max(x.interval_p95_us, y.interval_p95_us);
-  out.render_median_us = std::max(x.render_median_us, y.render_median_us);
-  return out;
 }
 
 // Does an exploration run hold? A run that returned nothing (model not found, refusal) is said in the
@@ -250,6 +292,39 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
 
 // --- A/B comparator ---
 
+namespace {
+
+// A compared variant's verdict, the calibration's (trial_holds): its losses per target frame, and with RIFE
+// its credited frame rate. The chain is read from what the variant played.
+bool compare_holds(const BenchReading& r) {
+  const ChainCandidate chain{
+      .span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height};
+  return trial_holds(chain, r, trial_target_fps(chain, r.run.period_us));
+}
+
+double loss_rate(const BenchReading& r) {
+  return r.run.presents > 0
+             ? static_cast<double>(r.run.dropped + r.run.missing) / static_cast<double>(r.run.presents)
+             : 1.0;
+}
+
+}  // namespace
+
+BenchReading worse_pass(const BenchReading& x, const BenchReading& y) {
+  // Each pass judged whole, as the verdict reads it: mixing the presentations of one with the losses of the
+  // other made a rate neither pass had, and the frame rate RIFE's verdict reads came from the first pass
+  // only.
+  const bool x_holds = compare_holds(x);
+  if (x_holds != compare_holds(y)) return x_holds ? y : x;
+  BenchReading out = loss_rate(y) > loss_rate(x) ? y : x;
+  // Shown side by side in the report: the longer of each.
+  out.run.lag_p95_us = std::max(x.run.lag_p95_us, y.run.lag_p95_us);
+  out.interval_median_us = std::max(x.interval_median_us, y.interval_median_us);
+  out.interval_p95_us = std::max(x.interval_p95_us, y.interval_p95_us);
+  out.render_median_us = std::max(x.render_median_us, y.render_median_us);
+  return out;
+}
+
 std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const Variant& a, const Variant& b,
                                                    const std::stop_token& stop,
                                                    const std::function<void(const std::string&)>& progress) {
@@ -266,7 +341,7 @@ std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const 
                     trial.why.empty() ? i18n::tr_format("the \"{}\" variant produced nothing", variant.name)
                                       : trial.why);
     std::optional<BenchReading>& slot = got[&variant == &a ? 0 : 1];
-    slot = slot ? worse(*slot, *trial.reading) : std::move(trial.reading);
+    slot = slot ? worse_pass(*slot, *trial.reading) : std::move(trial.reading);
   }
   const std::optional<BenchReading>& first = got[0];
   const std::optional<BenchReading>& second = got[1];
@@ -274,18 +349,6 @@ std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const 
     return refuse(RefusalCode::DecodeFailed, i18n::tr("comparison: a variant produced nothing"));
   return CompareOutcome{.a = a, .b = b, .reading_a = *first, .reading_b = *second};
 }
-
-namespace {
-
-// A compared variant's verdict, the calibration's (trial_holds): its losses per target frame, and with RIFE
-// its credited frame rate. The chain is read from what the variant played.
-bool compare_holds(const BenchReading& r) {
-  const ChainCandidate chain{
-      .span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height};
-  return trial_holds(chain, r, trial_target_fps(chain, r.run.period_us));
-}
-
-}  // namespace
 
 std::string format_compare_report(const CompareOutcome& outcome) {
   const auto line = [](const Variant& variant, const BenchReading& r) {

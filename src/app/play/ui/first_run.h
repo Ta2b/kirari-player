@@ -78,14 +78,15 @@ struct FirstRunView {
   std::string tier_line;     // "Estimated level: Fast"
   std::string tier_detail;   // what this level sets: upscaling, interpolation, grade (tier_summary)
   std::string display_line;  // "Display 2160p · 165 Hz"
-  bool laptop = false;       // a laptop
   // Remakes the texts translated at construction (GPU line, level, screen, engine state) when the interface
   // language changes at the Welcome screen.
   std::function<void(FirstRunView&)> retranslate;
   // The calibration of the "Settings for this PC" screen (calibration_run.h), started by its button only;
   // empty before that.
   std::shared_ptr<CalibrationRun> bench;
-  bool bench_asked = false;          // "Calibrate this PC" pressed, not yet started
+  bool bench_asked = false;  // "Calibrate this PC" pressed, not yet started
+  // "Stop" pressed: the trial player in progress ends before a new measure may start on the same card.
+  bool bench_stopping = false;
   bool bench_on_battery = false;     // on battery on that screen: the calibration waits for mains power
   std::int64_t battery_read_us = 0;  // read again every few seconds there: plugged in, the button wakes up
   bool report_copied = false;        // "Copy the results" pressed
@@ -128,8 +129,8 @@ std::string chosen_line(const core::Settings& engines);
 
 std::string_view engine_label(core::EngineId id);
 
-// Draws the assistant in the current ImGui frame; view.done becomes true on "Finish", view.cancelled on
-// "Cancel".
-void draw_first_run(FirstRunView& view, float scale);
+// Draws the assistant's screens (wizard.h), centred in the current ImGui frame; view.done becomes true on
+// "Finish", view.cancelled on "Cancel".
+void draw_wizard(FirstRunView& view, float scale);
 
 }  // namespace kirari::app::play

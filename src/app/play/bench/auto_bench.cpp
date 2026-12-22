@@ -157,6 +157,13 @@ std::string format_reading(const BenchReading& reading) {
   root.insert("engine", reading.engine);
   root.insert("new_frames", reading.new_frames);
   root.insert("uninterpolated", reading.uninterpolated);
+  if (reading.played) {
+    root.insert("played", toml::table{{"span", reading.played->span},
+                                      {"rife", reading.played->rife},
+                                      {"temporal_fix_refused", reading.played->temporal_fix_refused},
+                                      {"span_model", reading.played->span_model},
+                                      {"rife_model", reading.played->rife_model}});
+  }
   if (!reading.gpu_stages.empty()) {
     toml::array stages;
     for (const gpu::GpuStageSummary& s : reading.gpu_stages) {
@@ -185,16 +192,21 @@ std::expected<BenchReading, Refusal> parse_reading(std::string_view text) {
   if (level < 0 || level >= kTierCount)
     return refuse(RefusalCode::FieldOutOfRange, "trial: level outside 0 to 4");
   reading.run.level = static_cast<Tier>(level);
-  reading.run.presents = root["presents"].value_or(std::int64_t{0});
-  reading.run.dropped = root["dropped"].value_or(std::int64_t{0});
-  reading.run.missing = root["missing"].value_or(std::int64_t{0});
-  reading.run.lag_p95_us = root["lag_p95_us"].value_or(std::int64_t{0});
-  reading.run.period_us = root["period_us"].value_or(std::int64_t{0});
-  reading.interval_median_us = root["interval_median_us"].value_or(std::int64_t{0});
-  reading.interval_p95_us = root["interval_p95_us"].value_or(std::int64_t{0});
-  reading.interval_p99_us = root["interval_p99_us"].value_or(std::int64_t{0});
-  reading.interval_mean_us = root["interval_mean_us"].value_or(std::int64_t{0});
-  reading.render_median_us = root["render_median_us"].value_or(std::int64_t{0});
+  // Counts and durations are never negative: a negative loss read from a damaged file would make a lossy run
+  // hold.
+  const auto count = [&](std::string_view key) {
+    return std::max<std::int64_t>(root[key].value_or(std::int64_t{0}), 0);
+  };
+  reading.run.presents = count("presents");
+  reading.run.dropped = count("dropped");
+  reading.run.missing = count("missing");
+  reading.run.lag_p95_us = count("lag_p95_us");
+  reading.run.period_us = count("period_us");
+  reading.interval_median_us = count("interval_median_us");
+  reading.interval_p95_us = count("interval_p95_us");
+  reading.interval_p99_us = count("interval_p99_us");
+  reading.interval_mean_us = count("interval_mean_us");
+  reading.render_median_us = count("render_median_us");
   const std::int64_t work_height = root["work_height"].value_or(std::int64_t{0});
   if (work_height < 0 || work_height > 4320)
     return refuse(RefusalCode::FieldOutOfRange, "trial: work_height out of range");
@@ -202,8 +214,15 @@ std::expected<BenchReading, Refusal> parse_reading(std::string_view text) {
   reading.rife_model = root["rife_model"].value_or(std::string());
   reading.span_variant = root["span_variant"].value_or(std::string());
   reading.engine = root["engine"].value_or(std::string());
-  reading.new_frames = std::max<std::int64_t>(root["new_frames"].value_or(std::int64_t{0}), 0);
-  reading.uninterpolated = std::max<std::int64_t>(root["uninterpolated"].value_or(std::int64_t{0}), 0);
+  reading.new_frames = count("new_frames");
+  reading.uninterpolated = count("uninterpolated");
+  if (const toml::table* played = root["played"].as_table()) {
+    reading.played = PlayedStages{.span = (*played)["span"].value_or(false),
+                                  .rife = (*played)["rife"].value_or(false),
+                                  .temporal_fix_refused = (*played)["temporal_fix_refused"].value_or(false),
+                                  .span_model = (*played)["span_model"].value_or(std::string()),
+                                  .rife_model = (*played)["rife_model"].value_or(std::string())};
+  }
   if (const toml::array* stages = root["gpu_stage"].as_array()) {
     for (const toml::node& node : *stages) {
       const toml::table* s = node.as_table();

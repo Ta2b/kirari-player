@@ -659,8 +659,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     const std::shared_ptr<BackendLibrary>* library_now = &library;
     const core::Settings* engines_now = &*engines;
     const auto host = [&] {
-      return calibration_host(here, (*screen)->window(), library_now->get(), library_wanted, *engines_now,
-                              paths);
+      CalibrationHost now = calibration_host(here, (*screen)->window(), library_now->get(), library_wanted,
+                                             *engines_now, paths);
+      now.kernel_check = chosen.kernel_check && options.kernel_check;
+      return now;
     };
     const auto relaunch_start_us = [&] {
       return relaunch_position(forced_start, file_options, *engines, settings_path, file);

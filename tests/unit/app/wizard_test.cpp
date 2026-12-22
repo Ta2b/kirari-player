@@ -17,7 +17,7 @@
 using namespace kirari::app::play;
 
 TEST_CASE("the wizard: six screens, preferences before the bench, the result at the end", "[wizard]") {
-  const auto all = wizard_steps({});
+  const auto all = wizard_steps();
   CHECK(all == std::vector<WizardStep>{WizardStep::Welcome, WizardStep::Watching, WizardStep::Picture,
                                        WizardStep::Comfort, WizardStep::Bench, WizardStep::Result});
 }
@@ -444,4 +444,80 @@ TEST_CASE("a running measure draws at most twice a second", "[wizard]") {
   CHECK_FALSE(measuring_frame_due(1'200'000, 1'000'000, false));
   CHECK(measuring_frame_due(1'200'000, 1'000'000, true));
   CHECK(measuring_frame_due(1'500'000, 1'000'000, false));
+}
+
+// F38-01: each "Next" writes the choices made so far, but not Auto over the user's own settings: the preset
+// is chosen on the fitting screen and written at the end.
+TEST_CASE("progress keeps Custom until the end of the assistant", "[wizard]") {
+  Wizard wizard = begin_wizard({}, 0);
+  next(wizard);
+  wizard.update_mode = UpdateMode::Never;
+  PlaySettings custom;
+  custom.preset = Preset::Custom;
+  const PlaySettings written = wizard_progress_settings(wizard, custom);
+  CHECK(written.preset == Preset::Custom);
+  CHECK(written.update_mode == UpdateMode::Never);
+  CHECK(wizard_play_settings(wizard, custom).preset == Preset::Auto);  // the end
+}
+
+// F38-03: "Keep the calibrated profile" is only recommended for a profile measured with these choices.
+TEST_CASE("the calibrated profile is kept only when measured with the stability wanted", "[wizard]") {
+  MachineCalibration measured{
+      .chosen = {.span = true, .rife = true, .height = 720},
+      .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
+      .gpu = "RTX 4070 Ti",
+      .display_height = 1440,
+      .version = kCudaCalibrationVersion,
+      .engine = "cuda",
+      .steady = false};
+  const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
+  PlaySettings wanted;
+  wanted.temporal_fix = TemporalFix::Off;
+  CHECK(profile_kept(measured, host, wanted));
+  CHECK_FALSE(profile_kept(std::nullopt, host, wanted));
+  wanted.temporal_fix = TemporalFix::Normal;  // "Keep the recommended settings" turned it on
+  CHECK_FALSE(profile_kept(measured, host, wanted));
+  // Another card: not followed at all.
+  wanted.temporal_fix = TemporalFix::Off;
+  CHECK_FALSE(profile_kept(measured, {.gpu = "RTX 3060", .display_height = 1440, .on_cuda = true}, wanted));
+  // Under Vulkan, the kernel check it was measured with.
+  measured.engine = "vulkan";
+  measured.version = kCalibrationVersion;
+  const CalibrationHost vulkan{.gpu = "RTX 4070 Ti", .display_height = 1440};
+  CHECK(profile_kept(measured, vulkan, wanted));
+  wanted.kernel_check = false;
+  CHECK_FALSE(profile_kept(measured, vulkan, wanted));
+}
+
+// F38-04: "Calibrate now" during a preparation stops it, the calibration runs, then the video reopens.
+TEST_CASE("Calibrate now during a preparation stops it for the calibration", "[wizard]") {
+  LoadingChange change;
+  CHECK_FALSE(change.stops());
+  change.calibrate = true;
+  CHECK(change.stops());
+}
+
+// F38-05, F38-06, F12-04: a measure on battery saves nothing and says so on both screens; nothing to apply
+// after it or after a failure.
+TEST_CASE(
+    "the result says a measure on battery or that nothing held, and offers Apply only after a saved one",
+    "[wizard][calibration]") {
+  MachineCalibration done;
+  done.chosen = {.span = true, .rife = true, .height = 720};
+  done.tried = {{.chain = done.chosen, .holds = true, .fps = 48.0, .target_fps = 48.0}};
+  CHECK(result_note(done).contains("Calibration done"));
+  done.on_battery = true;
+  CHECK(result_note(done).contains("battery"));
+  done.on_battery = false;
+  done.chosen = {.span = false, .rife = false};
+  CHECK(result_note(done).contains("Nothing held"));
+  CalibrationView view{.custom = true};
+  view.stage = CalibrationStage::Done;
+  CHECK(apply_offered(view));
+  view.failed = true;
+  CHECK_FALSE(apply_offered(view));
+  view.failed = false;
+  view.measured_on_battery = true;
+  CHECK_FALSE(apply_offered(view));
+  CHECK_FALSE(apply_offered(CalibrationView{}));  // Auto: "Continue"
 }
