@@ -1,6 +1,6 @@
 // Contract of GMFSS Fortuna Union (docs/interpolation.md): the network cut into two ONNX graphs around the
-// softmax splatting, which the backends run themselves (the only piece without an ONNX export). The blend
-// uses it at the middle of strong pairs (RIFE then does the half pairs), "GMFSS only" at every instant.
+// softmax splatting, which the backends run themselves (the only piece without an ONNX export). GMFSS runs
+// at every instant.
 //
 // Taken from vsgmfss_fortuna 1.0.0 (HolyWu, MIT), GMFSS_union.py and softsplat.py:
 //   reuse(): FeatureNet on both images, GMFlow in both directions at full flow, MetricNet

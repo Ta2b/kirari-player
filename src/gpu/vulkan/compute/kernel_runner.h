@@ -10,7 +10,6 @@
 
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
-#include "gpu/vulkan/compute/image.h"
 #include "gpu/vulkan/compute/kernel_types.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -101,10 +100,6 @@ class KernelRunner {
   // The same debanding of in into out, of the same shape and precision, in one pass (the ingestion that
   // debands, KernelOps::debands_on_ingest).
   Done deband_into(Recorder& recorder, const TensorView& in, const TensorView& out);
-
-  // Transfer function or primaries conversion, pixel by pixel (ref transfer).
-  Done transfer(Recorder& recorder, TransferOp op, const TensorView& src, const TensorView& dst,
-                const DisplayParams& display = {});
 
   // 16 × 16 blocks of the pair measurement (rgb_pair_diff), truncated at the edges.
   static std::uint32_t block_count(std::uint32_t width, std::uint32_t height);

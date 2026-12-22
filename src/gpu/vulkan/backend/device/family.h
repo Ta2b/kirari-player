@@ -76,7 +76,8 @@ bool int8_graphs_allowed(GpuFamily family);
 bool matrix_b_columns_suited(GpuFamily family);
 
 // The vertical cN_wino Winograd first among the C → C 3 × 3 (net::Target::wino_cn): measured as a win on Ada
-// only, set on the NVIDIA families with cooperative matrices (Turing and later).
+// only (ABBA on the RTX 4070 Ti), so Ada only. Winograd is not bit-identical: another family takes it once an
+// ABBA measures it there.
 bool cn_wino_first_suited(GpuFamily family);
 
 // Allowed on an unknown family (chip outside the PCI ranges): offered and checked by the autotuner, never

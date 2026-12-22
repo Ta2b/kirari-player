@@ -1,6 +1,5 @@
-// YUV → RGB ingestion, RGB → YUV and RGBA16 output, separable resampling. The order of the passes is that of
-// kernels/spec/resample.h and kernels/ref/color.cpp: the input chroma is resampled in raw codes before the
-// matrix; the output one, normalized, after.
+// YUV → RGB ingestion and separable resampling. The order of the passes is that of kernels/spec/resample.h
+// and kernels/ref/color.cpp: the input chroma is resampled in raw codes before the matrix.
 #include <array>
 #include <format>
 

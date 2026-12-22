@@ -1,8 +1,8 @@
-// Direct read of a decoded image's planes: FFmpeg's multiplanar VkImage (NV12, P010, P016: luma in plane 0,
-// interleaved CbCr in plane 1), viewed plane by plane as UNORM at the container's size (R8, R16: P010 too,
-// kernel_image.cpp) and read without filtering by texelFetch. The container code comes back by multiplying by
-// the plane's maximum; P010 thus keeps its 10 bits in the high bits (kernels/spec/color.h: shift = 6). Same
-// results as yuv.glsl's reads in a tightly laid out buffer. Included after yuv.glsl; KIRARI_INTERLEAVED and
+// Direct read of a decoded image's planes: FFmpeg's multiplanar VkImage (NV12, P010, P016: luma in plane 0, interleaved
+// CbCr in plane 1), viewed plane by plane as UNORM at the container's size (R8, R16: P010 too,
+// gpu/vulkan/backend/io/image.cpp) and read without filtering by texelFetch. The container code comes back by
+// multiplying by the plane's maximum; P010 thus keeps its 10 bits in the high bits (kernels/spec/color.h: shift = 6).
+// Same results as yuv.glsl's reads in a tightly laid out buffer. Included after yuv.glsl; KIRARI_INTERLEAVED and
 // KIRARI_SUBSAMPLED always hold here.
 #ifndef KIRARI_PLANES_GLSL
 #define KIRARI_PLANES_GLSL

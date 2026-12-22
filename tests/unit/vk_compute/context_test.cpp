@@ -23,6 +23,7 @@
 #include "gpu/vulkan/compute/sync.h"
 #include "kernels/spec/transfer.h"
 #include "rig.h"
+#include "transfer_kernel.h"
 
 using namespace kirari;
 using namespace kirari::gpu::vk;
@@ -223,9 +224,8 @@ TEST_CASE("adoption: the test's device used then left intact", "[vk_compute][con
     const kernels::RgbImage image = synthetic_rgb(8, 6, 3);
     TensorBuffer src = upload_rgb(rig, image, Precision::F32);
     TensorBuffer dst = tensor_target(rig, 8, 6, 3, Precision::F32);
-    record_and_run(rig, [&](Recorder& r) {
-      return rig.kernels().transfer(r, TransferOp::Bt709ToBt2020, src.view, dst.view);
-    });
+    record_and_run(
+        rig, [&](Recorder& r) { return transfer(rig, r, TransferOp::Bt709ToBt2020, src.view, dst.view); });
     // The output compared with the matrix applied on the host: an adopted device that launched nothing would
     // leave the target as it is.
     kernels::RgbImage expected = image;
@@ -324,7 +324,12 @@ TEST_CASE("context: a stalled GPU leaves the pipelines in place, destruction tou
   auto timeline = require_value(TimelineSemaphore::create(*ctx));
   {
     auto cache = require_value(kirari::gpu::vk::PipelineCache::create(*ctx));
-    REQUIRE(cache->get({.shader = "transfer", .constants = {}, .buffers = 2, .images = 0, .push_bytes = 32}));
+    REQUIRE(cache->get({.shader = "transfer",
+                        .constants = {},
+                        .buffers = 2,
+                        .images = 0,
+                        .push_bytes = 32,
+                        .spirv = transfer_spirv("transfer")}));
     CHECK(cache->size() == 1);
     CHECK_FALSE(ctx->settle(timeline.at(1)));
     REQUIRE(ctx->stalled());

@@ -203,8 +203,7 @@ bool matrix_b_columns_suited(GpuFamily family) {
 }
 
 bool cn_wino_first_suited(GpuFamily family) {
-  return family == GpuFamily::NvidiaTuring || family == GpuFamily::NvidiaAmpere ||
-         family == GpuFamily::NvidiaAda || family == GpuFamily::NvidiaBlackwell;
+  return family == GpuFamily::NvidiaAda;
 }
 
 }  // namespace kirari::gpu::vk

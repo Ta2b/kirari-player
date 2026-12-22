@@ -8,6 +8,29 @@
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
+
+bool writes_through_descriptor(lower::OpKind op) {
+  switch (op) {
+    case lower::OpKind::Conv:
+    case lower::OpKind::Relu:
+    case lower::OpKind::LeakyRelu:
+    case lower::OpKind::Sigmoid:
+    case lower::OpKind::Tanh:
+    case lower::OpKind::Clip:
+    case lower::OpKind::Reciprocal:
+    case lower::OpKind::Add:
+    case lower::OpKind::Sub:
+    case lower::OpKind::Mul:
+    case lower::OpKind::Div:
+    case lower::OpKind::PRelu:
+    case lower::OpKind::Resize:
+    case lower::OpKind::GridSample:
+      return true;
+    default:
+      return false;
+  }
+}
+
 namespace {
 
 // Stored without padding, in logical order: a contiguous slice is a byte interval there.
@@ -114,30 +137,6 @@ class Planner {
     link(out, in, offset, always);
   }
 
-  // The kernels that write their output through its descriptor (index t_index, at pixel stride cp): a Concat
-  // child receives its channel slice there without the kernel knowing.
-  static bool slab_writer(lower::OpKind op) {
-    switch (op) {
-      case lower::OpKind::Conv:
-      case lower::OpKind::Relu:
-      case lower::OpKind::LeakyRelu:
-      case lower::OpKind::Sigmoid:
-      case lower::OpKind::Tanh:
-      case lower::OpKind::Clip:
-      case lower::OpKind::Reciprocal:
-      case lower::OpKind::Add:
-      case lower::OpKind::Sub:
-      case lower::OpKind::Mul:
-      case lower::OpKind::Div:
-      case lower::OpKind::PRelu:
-      case lower::OpKind::Resize:
-      case lower::OpKind::GridSample:
-        return true;
-      default:
-        return false;
-    }
-  }
-
   // Outputs of a Split on Nhwc16 channels: views of the input, read at its pixel stride at a channel offset
   // that is a multiple of 16 (an output's padding channels, read in the next slice, do not count: the weights
   // and the loops stop at the logical channels).
@@ -194,13 +193,14 @@ class Planner {
   }
 
   // The other readers of a Concat child read it in its slice, at the parent's pixel stride (Lowerer::bind):
-  // only the kernels that read through their descriptor, those that also write there (slab_writer). A SPAN
-  // thus reads in place the output of conv_1 and those of the blocks that its final Concat takes back, like
-  // the CUDA FP8 engine (docs/engines.md).
+  // only the kernels that read through their descriptor, those that also write there
+  // (writes_through_descriptor). A SPAN thus reads in place the output of conv_1 and those of the blocks that
+  // its final Concat takes back, like the CUDA FP8 engine (docs/engines.md).
   bool read_in_slab(lower::TensorId id, const lower::Node& concat) const {
     if (readers_[id] == 1) return true;
     return std::ranges::all_of(graph_.nodes, [&](const lower::Node& reader) {
-      return &reader == &concat || std::ranges::count(reader.inputs, id) == 0 || slab_writer(reader.op);
+      return &reader == &concat || std::ranges::count(reader.inputs, id) == 0 ||
+             writes_through_descriptor(reader.op);
     });
   }
 
@@ -223,7 +223,7 @@ class Planner {
       if (offset % 16 != 0 || (channels % 16 != 0 && k + 1 != node.inputs.size())) continue;
       const std::uint64_t bytes = static_cast<std::uint64_t>(offset) * lower::element_size(y.type);
       const lower::Node* maker = producer_[in];
-      if (maker == nullptr || !slab_writer(maker->op) || !read_in_slab(in, node) ||
+      if (maker == nullptr || !writes_through_descriptor(maker->op) || !read_in_slab(in, node) ||
           std::ranges::count(node.inputs, in) != 1 || x.kind != lower::TensorKind::Activation || io_[in] ||
           aliases_[in].parent != lower::kNoTensor || x.layout != lower::Layout::Nhwc16 || x.type != y.type ||
           !x.known || bytes % alignment_ != 0 || x.dims[0] != y.dims[0] || x.dims[2] != y.dims[2] ||

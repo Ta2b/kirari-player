@@ -1,7 +1,7 @@
-// RGBA16 UNORM storage images, the output of the ring. The image is created with a mutable format: the
-// kernels write it through an R16G16B16A16_UINT view (exact unorm16 codes, without the hardware's float
-// conversion), the consumers read it through a UNORM view. It stays in VK_IMAGE_LAYOUT_GENERAL for its whole
-// life.
+// RGBA16 UNORM storage images for the tests of the ring writes (the player writes libplacebo's images). The
+// image is created with a mutable format: the kernels write it through an R16G16B16A16_UINT view (exact
+// unorm16 codes, without the hardware's float conversion), read back through a UNORM view. It stays in
+// VK_IMAGE_LAYOUT_GENERAL for its whole life.
 #pragma once
 
 #include <cstdint>

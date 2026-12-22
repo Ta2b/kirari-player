@@ -14,6 +14,11 @@
 
 namespace kirari::gpu::vk::net {
 
+// The kernels that write their output through its descriptor (index t_index, at pixel stride cp): a Concat
+// child receives its channel slice there without the kernel knowing, and an input that they alone produce
+// does not need to be copied (net/hoist.cpp).
+bool writes_through_descriptor(lower::OpKind op);
+
 // One alias per graph tensor; alignment: alignment of the device's buffer views. concat_in_place: the Conv
 // inputs of a Concat on Nhwc16 channels are stored in the output. split_views: the outputs of a Split on
 // Nhwc16 channels are views of its input.

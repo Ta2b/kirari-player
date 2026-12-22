@@ -127,6 +127,26 @@ TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
   }
 }
 
+// cN_wino goes first only where an ABBA measured it (Ada, RTX 4070 Ti): Winograd is not bit-identical, a
+// path of the reference card does not serve another family without its measurement.
+TEST_CASE("Families: cN_wino first only where measured", "[vk_backend][family]") {
+  CHECK(cn_wino_first_suited(GpuFamily::NvidiaAda));
+  for (const GpuFamily family : {GpuFamily::NvidiaTuring, GpuFamily::NvidiaAmpere, GpuFamily::NvidiaBlackwell,
+                                 GpuFamily::AmdRdna3, GpuFamily::AmdRdna4, GpuFamily::IntelXe2}) {
+    INFO(name(family));
+    CHECK_FALSE(cn_wino_first_suited(family));
+    DeviceProfile profile{.family = family};
+    profile.target.matrix_units = true;
+    take_lowering_recipes(profile);
+    CHECK_FALSE(profile.target.wino_cn);
+    CHECK(profile.target.tile_weights);
+  }
+  DeviceProfile ada{.family = GpuFamily::NvidiaAda};
+  ada.target.matrix_units = true;
+  take_lowering_recipes(ada);
+  CHECK(ada.target.wino_cn);
+}
+
 TEST_CASE("Families: matrix variant chosen or set aside by device", "[vk_backend][family]") {
   NetRig rig = make_net_rig();
   require_f16(rig);

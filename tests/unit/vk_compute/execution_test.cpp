@@ -7,10 +7,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "gpu/vulkan/compute/descriptors.h"
+#include "gpu/vulkan/compute/refuse.h"
 #include "gpu/vulkan/compute/spirv_access.h"
 #include "gpu/vulkan/compute/sync.h"
 #include "kirari_vk_compute_spirv.h"
 #include "rig.h"
+#include "transfer_kernel.h"
 
 using namespace kirari;
 using namespace kirari::gpu::vk;
@@ -22,8 +24,8 @@ namespace {
 std::unique_ptr<Recording> round_trip(Rig& rig, const TensorView& src, const TensorView& middle,
                                       const TensorView& dst) {
   return record(rig, [&](Recorder& r) -> Done {
-    if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src, middle); !ok) return ok;
-    return rig.kernels().transfer(r, TransferOp::PqEotf, middle, dst);
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src, middle); !ok) return ok;
+    return transfer(rig, r, TransferOp::PqEotf, middle, dst);
   });
 }
 
@@ -65,8 +67,8 @@ TEST_CASE("execution: a recording larger than its first descriptor pool", "[vk_c
   // One set and two buffers per pool: the second dispatch opens the second pool.
   Recorder recorder =
       require_value(Recorder::begin(*rig.context, *rig.memory, {.sets = 1, .buffers = 2, .images = 1}));
-  require_ok(rig.kernels().transfer(recorder, TransferOp::PqInverseEotf, src.view, middle.view));
-  require_ok(rig.kernels().transfer(recorder, TransferOp::PqEotf, middle.view, dst.view));
+  require_ok(transfer(rig, recorder, TransferOp::PqInverseEotf, src.view, middle.view));
+  require_ok(transfer(rig, recorder, TransferOp::PqEotf, middle.view, dst.view));
   const std::unique_ptr<Recording> recording = require_value(recorder.finish());
   CHECK(recording->dispatches() == 2);
   for (int replay = 0; replay < 2; ++replay) {
@@ -100,6 +102,26 @@ TEST_CASE("execution: a retired recording lives until the end of its last run", 
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
 }
 
+// A refused flush (the upload thread gone) cancels its batch: the signals go out without the commands, so
+// that a wait does not hang, and no recording destroyed afterwards stays in the batch.
+TEST_CASE("execution: a refused flush cancels its batch", "[vk_compute][execution]") {
+  Rig rig = make_rig();
+  const kernels::RgbImage image = synthetic_rgb(16, 8, 5, 0.0F, 1000.0F);
+  TensorBuffer src = upload_rgb(rig, image, Precision::F32);
+  TensorBuffer middle = tensor_target(rig, 16, 8, 3, Precision::F32);
+  TensorBuffer dst = tensor_target(rig, 16, 8, 3, Precision::F32);
+  std::unique_ptr<Recording> recording = round_trip(rig, src.view, middle.view, dst.view);
+  require_ok(rig.context->enqueue(*recording));
+  const TimelinePoint last = recording->last_run();
+  rig.context->before_flush([]() -> Done { return refuse(RefusalCode::DeviceLost, "upload thread gone"); });
+  require_refusal(rig.context->flush(), RefusalCode::DeviceLost);
+  // Nothing left to submit: the hook is not called again, and the signal already went out.
+  require_ok(rig.context->wait_on_host(last));
+  recording.reset();
+  rig.context->before_flush({});
+  require_ok(rig.context->flush());
+}
+
 TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(24, 20, 3, 0.0F, 1000.0F);
@@ -112,9 +134,9 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
   // Three dispatches: the second touches nothing of the first (no barrier), the third reads what the first
   // wrote (one barrier).
   const std::unique_ptr<Recording> recording = record(rig, [&](Recorder& r) -> Done {
-    if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
-    if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src2.view, aside.view); !ok) return ok;
-    return rig.kernels().transfer(r, TransferOp::PqEotf, middle.view, dst.view);
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src2.view, aside.view); !ok) return ok;
+    return transfer(rig, r, TransferOp::PqEotf, middle.view, dst.view);
   });
   CHECK(recording->dispatches() == 3);
   CHECK(recording->barriers() == 1);
@@ -122,7 +144,7 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
   // A fill of a touched range places its barrier; of another range, none.
   const std::unique_ptr<Recording> fills = record(rig, [&](Recorder& r) -> Done {
-    if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
     if (auto ok = r.fill(aside.view.buffer, 0); !ok) return ok;
     return r.fill(middle.view.buffer, 0);
   });
@@ -130,9 +152,9 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
   // Two reads of the same buffer (readonly binding of the shader) do not get in each other's way; writing
   // what an earlier dispatch only read needs the barrier.
   const std::unique_ptr<Recording> reads = record(rig, [&](Recorder& r) -> Done {
-    if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
-    if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, aside.view); !ok) return ok;
-    return rig.kernels().transfer(r, TransferOp::PqEotf, src2.view, src.view);
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, aside.view); !ok) return ok;
+    return transfer(rig, r, TransferOp::PqEotf, src2.view, src.view);
   });
   CHECK(reads->dispatches() == 3);
   CHECK(reads->barriers() == 1);
@@ -142,7 +164,7 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
 
 TEST_CASE("execution: the readonly bindings read in the SPIR-V", "[vk_compute][execution]") {
   // transfer: readonly source (0), writeonly destination (1).
-  CHECK(spirv_readonly_bindings(spirv::words("transfer")) == 0b01U);
+  CHECK(spirv_readonly_bindings(transfer_spirv()) == 0b01U);
   // rife_fused_glue: input, encoding and Y_0 to Y_3 read (0, 1, 3 to 6), X written (2).
   CHECK(spirv_readonly_bindings(spirv::words("rife_fused_glue_f16")) == 0b1111011U);
   CHECK(spirv_readonly_bindings({}) == 0U);
@@ -311,8 +333,12 @@ TEST_CASE("execution: refusals of the Recorder and of the submissions", "[vk_com
   Rig rig = make_rig();
   TensorBuffer a = tensor_target(rig, 16, 16, 3, Precision::F32);
   TensorBuffer b = tensor_target(rig, 16, 16, 3, Precision::F32);
-  const Pipeline& pipeline = *require_value(rig.pipelines->get(
-      {.shader = "transfer", .constants = {}, .buffers = 2, .images = 0, .push_bytes = 32}));
+  const Pipeline& pipeline = *require_value(rig.pipelines->get({.shader = "transfer",
+                                                                .constants = {},
+                                                                .buffers = 2,
+                                                                .images = 0,
+                                                                .push_bytes = 32,
+                                                                .spirv = transfer_spirv("transfer")}));
   const std::array<std::byte, 32> push{};
   const std::array buffers{a.view.buffer, b.view.buffer};
 
@@ -355,8 +381,12 @@ TEST_CASE("execution: a misaligned view is refused", "[vk_compute][execution]") 
   const VkDeviceSize alignment = rig.context->caps().min_storage_buffer_alignment;
   if (alignment <= 4) SKIP("minStorageBufferOffsetAlignment of " << alignment << ": any word offset fits");
   Buffer buffer = make_buffer(rig, 4096);
-  const Pipeline& pipeline = *require_value(rig.pipelines->get(
-      {.shader = "transfer", .constants = {}, .buffers = 2, .images = 0, .push_bytes = 32}));
+  const Pipeline& pipeline = *require_value(rig.pipelines->get({.shader = "transfer",
+                                                                .constants = {},
+                                                                .buffers = 2,
+                                                                .images = 0,
+                                                                .push_bytes = 32,
+                                                                .spirv = transfer_spirv("transfer")}));
   const std::array<std::byte, 32> push{};
   const std::array buffers{BufferView{.buffer = buffer.handle(), .offset = 4, .size = 1024}, buffer.view()};
   Recorder recorder = require_value(Recorder::begin(*rig.context, *rig.memory));
@@ -368,7 +398,12 @@ TEST_CASE("pipelines: in-memory cache by shader and constants", "[vk_compute][ex
   PipelineCache& cache = *rig.pipelines;
   const std::array pq{0U};
   const std::array srgb{5U};
-  const PipelineDesc desc{.shader = "transfer", .constants = pq, .buffers = 2, .images = 0, .push_bytes = 32};
+  const PipelineDesc desc{.shader = "transfer",
+                          .constants = pq,
+                          .buffers = 2,
+                          .images = 0,
+                          .push_bytes = 32,
+                          .spirv = transfer_spirv("transfer")};
   const Pipeline* first = require_value(cache.get(desc));
   CHECK(require_value(cache.get(desc)) == first);
   CHECK(cache.size() == 1);
@@ -381,9 +416,15 @@ TEST_CASE("pipelines: in-memory cache by shader and constants", "[vk_compute][ex
   wrong.buffers = 3;
   require_refusal(cache.get(wrong), RefusalCode::InputMismatch);
   require_refusal(cache.get({.shader = "absent", .buffers = 1}), RefusalCode::FeatureUnavailable);
-  require_refusal(cache.get({.shader = "transfer_f16", .buffers = 2, .push_bytes = 30}),
+  require_refusal(cache.get({.shader = "transfer_f16",
+                             .buffers = 2,
+                             .push_bytes = 30,
+                             .spirv = transfer_spirv("transfer_f16")}),
                   RefusalCode::InputMismatch);
   const std::uint32_t over = rig.context->caps().max_push_constants + 4U;
-  require_refusal(cache.get({.shader = "transfer_f16", .buffers = 2, .push_bytes = over}),
+  require_refusal(cache.get({.shader = "transfer_f16",
+                             .buffers = 2,
+                             .push_bytes = over,
+                             .spirv = transfer_spirv("transfer_f16")}),
                   RefusalCode::FeatureUnavailable);
 }

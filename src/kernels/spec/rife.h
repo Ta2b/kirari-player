@@ -81,9 +81,6 @@ constexpr float rife_mesh_step(int n) {
   return 2.0F / static_cast<float>(n - 1);
 }
 
-// Output: padded RGB → padded YUV (same conversion as at the input), then crop of the window (left, top,
-// width, height).
-
 }  // namespace kirari::kernels
 
 #include "kernels/spec/fp_off_end.h"  // IWYU pragma: keep

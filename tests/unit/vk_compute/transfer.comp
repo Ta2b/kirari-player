@@ -1,12 +1,12 @@
 #version 450
-// Transfer functions (PQ, HLG, sRGB, BT.1886) and BT.709 ↔ BT.2020 primaries, applied to each pixel of a
-// planar RGB tensor. The operation is a specialization constant; the display parameters (HLG, BT.1886) come
-// from the host, validated and precomputed. Contract: kernels/spec/transfer.h; reference:
-// kernels/ref/transfer.cpp.
+// Test kernel of the execution engine (recordings, barriers, pipeline cache): transfer functions (PQ, HLG,
+// sRGB, BT.1886) and BT.709 ↔ BT.2020 primaries, applied to each pixel of a planar RGB tensor. The player does
+// not run it. The operation is a specialization constant; the display parameters (HLG, BT.1886) come from the
+// host, validated and precomputed. Contract: kernels/spec/transfer.h; reference: kernels/ref/transfer.cpp.
 #extension GL_GOOGLE_include_directive : require
-#include "tensor.glsl"
+#include "../../../src/kernels/glsl/tensor.glsl"
 #include "kirari_kernels_spec.glsl"
-#include "common.glsl"
+#include "../../../src/kernels/glsl/common.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 

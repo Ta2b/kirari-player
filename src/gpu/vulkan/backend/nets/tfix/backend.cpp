@@ -73,16 +73,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_fused(const Artifact& artifact) {
   const std::optional<TfixFusedKey> key = tfix_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: unreadable artifact key");
-  std::vector<std::unique_ptr<VulkanEngine>> pieces;
-  for (const std::string& path : key->artifacts) {
-    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
-    if (piece == nullptr)
-      return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: piece from another engine");
-    pieces.emplace_back(piece);
-    [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
-  }
+  auto loaded_pieces = load_pieces(key->artifacts, "fused TemporalFix");
+  if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
+  std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   auto engine = TfixFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,

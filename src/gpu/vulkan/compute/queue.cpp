@@ -307,9 +307,6 @@ void VkContext::merge(Group& group, const Batched& entry) {
 
 Done VkContext::flush() {
   if (batched_ == 0) return {};
-  if (before_flush_) {
-    if (auto ok = before_flush_(); !ok) return ok;
-  }
   batch_buffers_.resize(batched_);
   std::size_t groups = 0;
   std::size_t buffers = 0;
@@ -354,6 +351,14 @@ Done VkContext::flush() {
   }
   const std::size_t count = batched_;
   batched_ = 0;
+  // A refusal cancels the submission: the batch empties, its signals go out without the command buffers
+  // (recover_signals), and no recording destroyed afterwards stays in it.
+  if (before_flush_) {
+    if (auto refused = before_flush_(); !refused) {
+      recover_signals(0, groups, count);
+      return refused;
+    }
+  }
   // One vkQueueSubmit per run of groups of the same lane, in batch order: a signal always goes out before
   // another lane's wait on it.
   Done ok;
@@ -502,7 +507,16 @@ Done VkContext::run_once(const std::function<void(VkCommandBuffer)>& record) {
                           .pSignalSemaphores = &once_done_};
   if (auto ok = queue_submit(std::span(&info, 1)); !ok) return ok;
   once.pending = true;
-  if (auto ok = wait_on_host({.semaphore = once_done_, .value = value}); !ok) return ok;
+  if (auto ok = wait_on_host({.semaphore = once_done_, .value = value}); !ok) {
+    // The copy may still be in flight: like a settle waited in vain, the GPU is taken as stuck, so that the
+    // caller's staging buffer and the pool outlive it.
+    if (!lost() && !stalled()) {
+      stalled_.store(true, std::memory_order_release);
+      log().error("host copy: the GPU did not reach value {} ({}); its resources stay in place", value,
+                  ok.error().detail);
+    }
+    return ok;
+  }
   once.pending = false;
   return {};
 }

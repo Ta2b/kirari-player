@@ -1,8 +1,13 @@
-// Reference of the source debanding before SPAN (KernelOps::deband): libplacebo's algorithm
-// (pl_shader_deband, one iteration, without grain), as the CUDA kernel (gpu/nvidia/io/deband_kernels.cuh) and
-// the Vulkan shader (kernels/glsl/deband.comp) do it. Here rather than in spec/: debanding does not cross the
-// engines' boundary (KernelOps::deband only takes a tensor), and one more spec/ header would change the
-// boundary's fingerprint.
+// Reference of the source debanding before SPAN (KernelOps::deband), as the CUDA kernel
+// (gpu/nvidia/io/deband_kernels.cuh) and the Vulkan shader (kernels/glsl/deband.comp) do it. It follows
+// libplacebo's rule (pl_shader_deband, one iteration, without grain: the mean of four points unless it
+// departs by more than the threshold) and its radius and threshold, but not its points: libplacebo reads the
+// four corners of a rectangle (±dx, ±dy) drawn again at each frame; here a cross ((±dx, ±dy) and (∓dy, ±dx)),
+// rounded to the pixel and fixed per pixel, so the smoothing does not flicker from one frame to the next. The
+// threshold applies to the ingested RGB, not to the source plane as in mpv. The smoothing therefore differs
+// from mpv's on gradients; that difference is not measured. Here rather than in spec/: debanding does not
+// cross the engines' boundary (KernelOps::deband only takes a tensor), and one more spec/ header would change
+// the boundary's fingerprint.
 //
 // A port reads the same four points in a cross and follows the same rule; only the offset draw goes through
 // sin and cos, which GLSL does not pin down to the bit: an offset can land one pixel off on a half unit, and

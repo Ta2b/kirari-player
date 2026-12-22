@@ -1,6 +1,6 @@
-// The tables and displays of kernels/ref (resample.h, transfer.h), taken as they are: the tables of the
-// Vulkan ingestion and export are those of the CPU reference, without copying its formulas. The reference's
-// errors become the base's refusals.
+// The tables of kernels/ref (resample.h), taken as they are: the tables of the Vulkan ingestion and export
+// are those of the CPU reference, without copying its formulas. The reference's errors become the base's
+// refusals.
 #include "gpu/vulkan/compute/weights.h"
 
 #include <cstddef>
@@ -29,18 +29,6 @@ std::expected<WeightTable, Refusal> compute_weights(int src, int dst, double shi
                   .start = std::vector<std::int32_t>(ref->start.begin(), ref->start.end()),
                   .w = std::move(ref->w)};
   return out;
-}
-
-std::expected<HlgDisplay, Refusal> hlg_display(float peak_nits) {
-  auto display = kernels::ref::hlg_display(peak_nits);
-  if (!display) return refused(display.error());
-  return *display;
-}
-
-std::expected<Bt1886Display, Refusal> bt1886_display(float white, float black) {
-  auto display = kernels::ref::bt1886_display(white, black);
-  if (!display) return refused(display.error());
-  return *display;
 }
 
 }  // namespace kirari::gpu::vk
