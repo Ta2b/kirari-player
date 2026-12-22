@@ -657,6 +657,23 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   return relaunch(executable, argc, argv, play::RelaunchedFor::Settings, log_file);
 }
 
+// This account's folders, and the language of all that is said from here on: the commands, and the refusal of
+// an option, speak it too.
+struct Account {
+  std::filesystem::path home;
+  std::filesystem::path data;  // empty: refused, for the reason below
+  std::string no_data;
+};
+Account settle_account() {
+  namespace play = kirari::app::play;
+  Account account{.home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)), .data = play::prefs_dir()};
+  if (account.data.empty()) account.no_data = SDL_GetError();
+  // The system's language and reduced motion, before any setting: the defaults take them.
+  play::read_system_preferences(account.home);
+  if (!account.data.empty()) play::set_launch_language(play::paths::play_settings(account.data));
+  return account;
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv) {
   // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
@@ -690,6 +707,8 @@ int run_player(int argc, char** argv) {
 #endif
 #endif
   kirari::app::play::leave_lone_console();
+  const Account account = settle_account();
+  const std::filesystem::path& data = account.data;
   std::vector<std::string_view> args(argv + 1, argv + argc);
   if (!args.empty() && args.front() == "bench") {
     args.erase(args.begin());
@@ -716,19 +735,15 @@ int run_player(int argc, char** argv) {
   quiet_failures() = scripted_trial(*options);
   const auto base = sdl_path(SDL_GetBasePath());
   const bool normal_launch = !options->data_dir && !options->bench_out;
-  const auto data = kirari::app::play::prefs_dir();  // before SDL_Init: the registration uses it
   if (data.empty())  // without a data folder, play.toml and engines/ would go into the folder
                      // courant
-    return fail_shown(
-        {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath: ") + SDL_GetError()}, *options);
+    return fail_shown({kirari::RefusalCode::FileUnwritable, "SDL_GetPrefPath: " + account.no_data}, *options);
   const kirari::app::play::PlayerPlace place{
       .executable = base / std::string(kExecutable),
-      .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
+      .home = account.home,
       .data = kirari::app::play::user_data(data),
       .config = kirari::app::play::config_home().value_or(std::filesystem::path()),
       .app_data = data};
-  // The system's language and reduced motion, before any setting: the defaults take them.
-  kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)
     return run_registration(options->registration, place);
   // Returned before each relaunch.
@@ -741,13 +756,13 @@ int run_player(int argc, char** argv) {
     settings_dir = *options->data_dir;
     std::error_code made;
     std::filesystem::create_directories(settings_dir, made);
+    kirari::app::play::set_launch_language(kirari::app::play::paths::play_settings(settings_dir));
   }
   const std::filesystem::path log_file =
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path(),
                    instance != nullptr, options->log_debug);
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
-  kirari::app::play::set_launch_language(kirari::app::play::paths::play_settings(settings_dir));
   if (normal_launch) {
     if (const auto stopped = update_step(instance, data, place.executable, argc, argv, log_file))
       return *stopped;
