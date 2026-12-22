@@ -45,6 +45,7 @@ class TemporalIngest {
   // What the pair decisions (held drawing, SPAN taken over) measure: the raw frame before temporal
   // stabilization when t is one of its outputs still kept, otherwise t itself.
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const;
+  const gpu::Tensor& decision_source(const gpu::Tensor&& t) const = delete;  // it may be handed back
   void log() const;
 
  private:

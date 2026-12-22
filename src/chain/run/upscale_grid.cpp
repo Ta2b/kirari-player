@@ -67,12 +67,13 @@ std::expected<OutputGrid::Step, Refusal> OutputGrid::advance(const DecodedFrame&
 // be past by the time they are ready (one output period further, or after the measured frame latency) are
 // skipped, the following ones done; the frame alone if none remains.
 void OutputGrid::skip_late(const DecodedFrame& frame, const Factor& factor, Step& step) {
-  if (setup_.clock == nullptr || !frames_.follows(frame)) return;
+  const std::optional<SourceAt>& previous = frames_.previous;
+  if (setup_.clock == nullptr || !step.instants || !previous || previous->epoch != frame.epoch) return;
   const ClockSnapshot now = setup_.clock->snapshot();
   if (!now.valid || now.epoch != frame.epoch || now.rate <= 0.0) return;
   // A frame without a timestamp (kNoPts) is not subtracted: the difference would overflow.
   const std::int64_t period =
-      std::max<std::int64_t>(pts_gap_us(frames_.previous->pts_us, frame.pts_us), 0) * factor.den / factor.num;
+      std::max<std::int64_t>(pts_gap_us(previous->pts_us, frame.pts_us), 0) * factor.den / factor.num;
   const std::int64_t ready = ready_media_us(now, host_now_us(), period, shared_.latency_us());
   std::size_t middles = 0;
   for (const core::OutputInstant& at : step.instants->instants()) {

@@ -141,6 +141,19 @@ std::expected<void, Refusal> UpscaleStage::run_early() {
   return gmfss_.run_ahead(allowed);  // behind all the work of the current pair
 }
 
+std::expected<OutputGrid::Step, Refusal> UpscaleStage::plan_grid(const DecodedFrame& frame) {
+  const OutputGrid::Pace pace = grid_.pace();
+  // Fast mode, anticipated strong motion: the middle measurement of the previous pair, read back before this
+  // one's grid, says whether it will be heavy (RIFE at every instant).
+  const bool anticipates = pace.free && engines_.by_motion();
+  if (anticipates) {
+    if (auto ok = motion_.settle(); !ok) return std::unexpected(std::move(ok.error()));
+  }
+  auto step = grid_.advance(frame, pace, anticipates && motion_.strong());
+  if (step && step->all_late) gmfss_.all_late();
+  return step;
+}
+
 std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& frame) {
   KIRARI_TRACE("upscale.outputs");
   if (frame.width != setup_.source_width || frame.height != setup_.source_height) {
@@ -150,16 +163,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   }
   const gpu::IngestSpec spec{.reduce = setup_.live ? setup_.live->reduction() : gpu::Reduction{}};
   if (auto ok = ingest_arrival(frame, spec); !ok) return std::unexpected(std::move(ok.error()));
-  const OutputGrid::Pace pace = grid_.pace();
-  // Fast mode, anticipated strong motion: the middle measurement of the previous pair, read back before this
-  // one's grid, says whether it will be heavy (RIFE at every instant).
-  const bool anticipates = pace.free && engines_.by_motion();
-  if (anticipates) {
-    if (auto ok = motion_.settle(); !ok) return std::unexpected(std::move(ok.error()));
-  }
-  const auto grid = grid_.advance(frame, pace, anticipates && motion_.strong());
+  const auto grid = plan_grid(frame);
   if (!grid) return std::unexpected(grid.error());
-  if (grid->all_late) gmfss_.all_late();
   PairFacts facts{.factor = grid->wanted,
                   .same_epoch = frames_.follows(frame),
                   .gap_us = frames_.previous ? pts_gap_us(frames_.previous->pts_us, frame.pts_us) : 0,

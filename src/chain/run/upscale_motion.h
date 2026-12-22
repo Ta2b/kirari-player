@@ -75,7 +75,7 @@ class RifeMotion {
   // Unknown after a cut, a jump, a non-interpolated pair: the warp is then the simple one.
   enum class PairMotion : std::uint8_t { Unknown, Still, Moving };
 
-  std::expected<void, Refusal> allocate(Buffers& into);  // those it does not have yet
+  std::expected<void, Refusal> allocate(Buffers& into) const;  // those it does not have yet
   gpu::Motion motion_of(const Buffers& buffers) const;
   // A pass at instant t into the buffers of into; returns into.
   std::expected<gpu::Motion, Refusal> run(float t, const gpu::Motion& into);

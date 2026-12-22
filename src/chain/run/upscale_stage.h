@@ -74,6 +74,7 @@ class UpscaleStage final : public RingStage {
   // Per-shot Auto changes the engine: what the one being left had launched ahead for the arriving frame is
   // read back and forgotten; the frame is ingested again.
   std::expected<void, Refusal> leave_engine();
+  std::expected<OutputGrid::Step, Refusal> plan_grid(const DecodedFrame& frame);
   // The pair measured, if something uses it; returns the host wait (µs).
   std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
   std::expected<void, Refusal> settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,

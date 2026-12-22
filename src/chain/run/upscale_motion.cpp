@@ -25,7 +25,7 @@ gpu::Motion at_instant(const gpu::Motion& motion) {
 
 // --- Buffers and passes ---
 
-std::expected<void, Refusal> RifeMotion::allocate(Buffers& into) {
+std::expected<void, Refusal> RifeMotion::allocate(Buffers& into) const {
   const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
   if (!into.flow) {
     if (auto ok = alloc_planes(*setup_.backend, into.flow, 4, g.padded_width, g.padded_height); !ok)

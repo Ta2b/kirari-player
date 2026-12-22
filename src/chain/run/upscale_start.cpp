@@ -149,7 +149,6 @@ std::expected<void, Refusal> UpscaleStage::allocate_middles(int factor) {
   return {};
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<void, Refusal> UpscaleStage::allocate() {
   gpu::Backend& backend = *setup_.backend;
   copies_ = backend.capabilities().lanes > 1 && !setup_.one_lane ? 2U : 1U;
