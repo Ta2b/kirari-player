@@ -30,8 +30,9 @@ Retired for a loss without a measured gain (audit 5, G04):
 
 ## When it runs
 
-- Only at anime frame rates, 23.976 to 30 fps within 0.5 % (`anime_rate`, `src/chain/plan/source_fit.h`); a source at
-  50/60 or 12/15 fps plays without it, in playback as in export.
+- From 23.976 to 30 fps, within 0.5 % at both ends (`anime_rate`, `src/chain/plan/source_fit.h`). The average decides,
+  once for the file: an episode that mixes 23.976 and 29.97 is interpolated from start to end, each pair over its own
+  gap. A source at 50/60 or 12/15 fps plays without it, in playback as in export.
 - SPAN upscales each source frame once; the network outputs a flow and a mask, and the warp deforms the upscaled
   frames at the output size.
 - Held drawings (a frame identical to the previous one) do not run another pass; the cuts found by the pre-analysis

@@ -98,7 +98,9 @@ TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
 
 TEST_CASE("Interpolation: only at anime frame rates", "[app][chain]") {
   for (const double fps : {23.976, 24.0, 25.0, 29.97, 30.0, 23.975, 29.971}) CHECK(anime_rate(fps));
-  for (const double fps : {12.0, 15.0, 47.952, 48.0, 50.0, 59.94, 60.0, 120.0, 24.5})
+  // The averages of an episode that mixes 23.976 and 29.97.
+  for (const double fps : {24.2, 24.5, 25.17, 26.5, 29.0}) CHECK(anime_rate(fps));
+  for (const double fps : {12.0, 15.0, 20.0, 23.8, 30.2, 47.952, 48.0, 50.0, 59.94, 60.0, 120.0})
     CHECK_FALSE(anime_rate(fps));
   CHECK(anime_rate(0.0));  // unknown frame rate: nothing changes
   PlaySettings s = fast_settings();
