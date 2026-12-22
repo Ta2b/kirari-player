@@ -11,6 +11,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -56,6 +57,7 @@
 #include "app/play/player/single_instance.h"
 #include "app/play/player/sleep_notice.h"
 #include "app/play/player/sleep_watch.h"
+#include "app/play/player/source_return.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/display_follow.h"
 #include "app/play/screen/host_facts.h"
@@ -208,6 +210,9 @@ constexpr std::int32_t kPausedWaitMs = 33;
 constexpr std::int64_t kDisplayPollUs = 500'000;
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
+// Within that bound, how long a reopening waits for a file that no longer answers (source_return.h): the last
+// refusal still has the time to come back.
+constexpr std::chrono::seconds kSourceReturnLimit{18};
 // Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 
@@ -377,8 +382,13 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
   const auto log = log_channel("app");
   // The demuxer, the telecine measurement and the folder's subtitles off the window's thread, bounded like
   // the probe: a sleeping network share does not freeze the window.
-  auto read = run_pumped_for<Pipeline::SourceRead>("source-open", kSourceOpenLimit, true,
-                                                   [config] { return Pipeline::read_source(config); });
+  const std::chrono::seconds patience = p.began_us != 0 ? kSourceReturnLimit : std::chrono::seconds{0};
+  std::stop_source given_up;
+  auto read = run_pumped_for<Pipeline::SourceRead>(
+      "source-open", kSourceOpenLimit, true, [config, patience, stop = given_up.get_token()] {
+        return read_until_back(patience, stop, [&config] { return Pipeline::read_source(config); });
+      });
+  given_up.request_stop();
   if (!read &&
       read.error().code == RefusalCode::Cancelled) {  // the window closed while the file was being read
     p.quit = true;

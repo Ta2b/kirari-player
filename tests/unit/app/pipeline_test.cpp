@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <expected>
 #include <filesystem>
 #include <fstream>
+#include <stop_token>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -14,6 +17,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/source_return.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
@@ -284,6 +288,59 @@ TEST_CASE("A cut file ends with its last frame, and says where", "[app][pipeline
     CHECK_FALSE(playing.session->failure());
   }
   std::filesystem::remove(cut);
+}
+
+// A share or a USB disk that comes back after the wake-up: the chain reopens on a file still away.
+TEST_CASE("A file missing at the reopening after a sleep is waited for", "[app][pipeline]") {
+  const std::filesystem::path away = clip().parent_path() / "app-pipeline-away.mkv";
+  std::filesystem::remove(away);
+  const PipelineConfig config{.file = away};
+  const auto read = [&config] { return Pipeline::read_source(config); };
+
+  // The first opening refuses at once.
+  CHECK_FALSE(read_until_back(0ms, {}, read));
+  std::jthread back([&away] {
+    std::this_thread::sleep_for(600ms);
+    const std::filesystem::path part = away.parent_path() / "app-pipeline-away.part";
+    std::filesystem::copy_file(clip(), part, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::rename(part, away);
+  });
+  const auto found = read_until_back(20s, {}, read);
+  back.join();
+  REQUIRE(found);
+  CHECK(found->choice.video);
+  std::filesystem::remove(away);
+}
+
+TEST_CASE("The wait for a file ends with its last refusal, on a stop, or at once if nothing can heal",
+          "[app][pipeline]") {
+  int reads = 0;
+  RefusalCode code = RefusalCode::MediaUnreadable;
+  const auto refused = [&]() -> std::expected<int, Refusal> {
+    ++reads;
+    return refuse(code, "refusal " + std::to_string(reads));
+  };
+  const auto lasting = read_until_back(300ms, {}, refused);
+  REQUIRE_FALSE(lasting);
+  CHECK(reads >= 2);
+  CHECK(lasting.error().detail == "refusal " + std::to_string(reads));
+
+  reads = 0;
+  std::stop_source stop;
+  std::jthread closing([&stop] {
+    std::this_thread::sleep_for(50ms);
+    stop.request_stop();
+  });
+  const auto began = std::chrono::steady_clock::now();
+  CHECK_FALSE(read_until_back(20s, stop.get_token(), refused));
+  CHECK(std::chrono::steady_clock::now() - began < 5s);
+
+  for (const RefusalCode lasting_code : {RefusalCode::TrackUnavailable, RefusalCode::Cancelled}) {
+    reads = 0;
+    code = lasting_code;
+    CHECK_FALSE(read_until_back(20s, {}, refused));
+    CHECK(reads == 1);
+  }
 }
 
 // A group's sign left open to five minutes over two seconds of video.
