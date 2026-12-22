@@ -5,7 +5,7 @@
 #include <string>
 #include <tuple>
 
-#include "app/play/i18n/i18n.h"
+#include "app/play/system/update_outcome.h"
 #include "app/play/system/update_record.h"
 #include "app/play/system/update_swap.h"
 #include "core/log.h"
@@ -51,10 +51,7 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
 }
 
 std::string failed_message(const CopyRecord& record) {
-  return i18n::tr_format(
-      "Kirari {} stopped before playing a video {} times: the previous version is back "
-      "until the next one",
-      record.version, kTrialFailures);
+  return kept_outcome(UpdateOutcome::StoppedEarly, record.version, kTrialFailures);
 }
 
 // A version other than the two the record knows runs: installed by hand over the copy. What the record kept
@@ -85,9 +82,7 @@ TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlac
   }
   if (record.launches >= kTrialLaunches)
     return roll_back(state_file, place, record, record.version,
-                     i18n::tr_format("Kirari {} played no video in {} launches: the previous version is back "
-                                     "until the next one",
-                                     record.version, kTrialLaunches));
+                     kept_outcome(UpdateOutcome::PlayedNothing, record.version, kTrialLaunches));
   ++record.launches;
   record.failures = failures;
   record.pending = true;
@@ -104,11 +99,9 @@ TrialStep judge(const std::filesystem::path& state_file, const InstallPlace& pla
     // A self-test that failed, its rollback unfinished, or an installation cut in the middle.
     if (record.did_not_start)
       return roll_back(state_file, place, record, record.swapping,
-                       i18n::tr_format("Kirari {} does not start on this computer", record.swapping));
-    return roll_back(
-        state_file, place, record, {},
-        i18n::tr_format("the installation of Kirari {} was interrupted: the previous version is back",
-                        record.swapping));
+                       kept_outcome(UpdateOutcome::DoesNotStart, record.swapping));
+    return roll_back(state_file, place, record, {},
+                     kept_outcome(UpdateOutcome::Interrupted, record.swapping));
   }
   if (!record.version.empty()) return judge_trial(state_file, place, record, installed);
   // A swap kept that no record names (the record lost): the version in place is the one that runs.

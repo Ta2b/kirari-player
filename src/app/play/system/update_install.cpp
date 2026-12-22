@@ -21,6 +21,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/system/update_outcome.h"
 #include "app/play/system/update_record.h"
 #include "app/play/system/update_selftest.h"
 #include "app/play/system/update_swap.h"
@@ -919,7 +920,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   const auto failed = [&](Refusal why, bool keep = false) -> std::expected<bool, Refusal> {
     std::ignore = change_update_state(state_file, [&](UpdateState& s) {
       if (!keep) forget_ready(s);
-      s.notice = i18n::tr_format("Kirari {} could not be installed", version);
+      s.notice = kept_outcome(UpdateOutcome::NotInstalled, version);
     });
     note_failure(state_file, version, why);
     return std::unexpected(std::move(why));
@@ -949,7 +950,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
       forget_ready(s);
       s.refused_version = version;
       s.last_error = tried.error().detail;
-      s.notice = i18n::tr_format("Kirari {} does not start on this computer", version);
+      s.notice = kept_outcome(UpdateOutcome::DoesNotStart, version);
     });
     log_channel("app")->warn("update: {} set aside: {}", version, tried.error().detail);  // i18n-ok: log
     return std::unexpected(tried.error());
@@ -973,7 +974,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     forget_ready(s);
     s.last_error.clear();
-    s.notice = i18n::tr_format("Kirari {} is installed", version);
+    s.notice = kept_outcome(UpdateOutcome::Installed, version);
   });
   log_channel("app")->info("update: {} installed", version);  // i18n-ok: log
   return true;
