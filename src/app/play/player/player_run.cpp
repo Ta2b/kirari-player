@@ -575,6 +575,8 @@ struct LoopRunner {
   ScreenSaverHold screen_saver;      // turned off only while a video advances
   InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
   std::int64_t kept_us = kNoPts;
+  // What follow_tracks compares beside the tracks themselves: the dropped subtitles, the mute.
+  std::optional<std::pair<std::size_t, bool>> track_marks;
   DiskQuestion<std::filesystem::path, std::optional<VideoIdentity>> identity_look{&video_identity};
   std::int64_t remembered_at = host_now_us();
   std::int64_t saved_at = remembered_at;
@@ -599,6 +601,21 @@ struct LoopRunner {
                            duration = resume_duration(view.position_us, view.duration_us, over)] {
       return remember_position(store, video, at, duration);
     });
+  }
+
+  // The tracks now playing go to Player and to the guard of a frozen presentation, whose relaunch reads
+  // nothing from this thread. Every round compares, only a change copies.
+  void follow_tracks() {
+    const TrackMenu& menu = pipeline.tracks();
+    const std::pair marks{p.dropped_subtitles.size(), p.ui.controls().muted()};
+    if (p.audio_track == menu.audio_selected && p.subtitle_track == std::optional(menu.subtitle_selected) &&
+        p.subtitle_delay_ms == chain.running.subtitle_delay_ms && track_marks == marks)
+      return;
+    p.audio_track = menu.audio_selected;
+    p.subtitle_track = menu.subtitle_selected;
+    p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
+    track_marks = marks;
+    update_stall_relaunch(p.relaunch_tracks());
   }
 
   void apply_auto() { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }
@@ -740,9 +757,12 @@ struct LoopRunner {
                                   : "not armed");
     // Under Windows, the window dragged or resized: the video advances anyway (modal_repaint.h).
     ModalRepaint modal(ModalTurn{sleep_watch, pipeline, session, chain.live, p.screen, stats_sink});
+    follow_tracks();
     while (!session.finished() && !chain.reopen) {
       if (!tick_once(follow, modal, failure)) break;
+      follow_tracks();
     }
+    follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
   }
 };
@@ -917,8 +937,6 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
                 .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
   p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
-  p.audio_track = pipeline.tracks().audio_selected;
-  p.subtitle_track = pipeline.tracks().subtitle_selected;
   p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), chain.running, reopen.settings));
   return reopen;
 }
@@ -1067,7 +1085,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
   p.stop_at(session.kept_target_us(), session.paused() || loop.lost_paused);  // relaunch paused
-  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                      // before the relaunch, too
   // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
   // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
   // loss around a sleep is not held against CUDA.
@@ -1075,12 +1092,9 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
       loop.lost_on_gap || (p.woke_us != 0 && suspend_aware_now_us() - p.woke_us < kLossAfterSleepUs);
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
   if (failure) classify_chain_loss(p, c, *failure, near_sleep);
-  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss) {
-    p.audio_track = (*pipeline)->tracks().audio_selected;  // the relaunch reopens the same tracks
-    p.subtitle_track = (*pipeline)->tracks().subtitle_selected;
+  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
-  }
   const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);
   guard_teardown(teardown, p, after);
   session.end();

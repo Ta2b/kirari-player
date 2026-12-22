@@ -297,8 +297,21 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(target->reason == RelaunchReason::GpuLost);
   CHECK_FALSE(target->start_us);  // the remembered resume point applies
   CHECK(target->tracks.audio == 1);
+  // Another audio track, subtitles dropped and shifted since the opening: the relaunch gives those back.
+  update_stall_relaunch(
+      RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250});
+  CHECK(ask_stall_relaunch());
+  const auto changed = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(changed);
+  CHECK(changed->file == dir / "e01.mkv");
+  CHECK(changed->tracks.audio == 2);
+  CHECK(changed->tracks.dropped_subtitles == std::vector<std::filesystem::path>{dir / "e01.ass"});
+  CHECK(changed->tracks.subtitle_delay_ms == -250);
   clear_stall_relaunch();
   relaunch = false;
+  CHECK_FALSE(ask_stall_relaunch());
+  // Nothing armed stays unarmed.
+  update_stall_relaunch(RelaunchTracks{.audio = 2});
   CHECK_FALSE(ask_stall_relaunch());
   CHECK_FALSE(relaunch);
 }

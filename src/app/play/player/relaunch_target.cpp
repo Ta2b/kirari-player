@@ -342,6 +342,12 @@ void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& f
   stall.tracks = tracks;
 }
 
+void update_stall_relaunch(const RelaunchTracks& tracks) {
+  StallRelaunch& stall = stall_relaunch();
+  const std::scoped_lock lock(stall.mutex);
+  if (stall.paths != nullptr) stall.tracks = tracks;
+}
+
 void clear_stall_relaunch() {
   StallRelaunch& stall = stall_relaunch();
   const std::scoped_lock lock(stall.mutex);
