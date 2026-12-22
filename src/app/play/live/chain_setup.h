@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "app/play/engines/backend_library.h"
+#include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/span_variants.h"
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/options.h"
@@ -110,8 +111,8 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
 enum class NativeRole : std::uint8_t { TemporalFix, RifeImage, RifeMotion, Drba, Gmfss };
 struct NativeNetwork {
   NativeRole role = NativeRole::RifeMotion;
-  std::filesystem::path model;     // RIFE's ONNX, DistilDRBA's, TemporalFix's; GMFSS: its pair graph fixed
-  std::filesystem::path fusion;    // GMFSS: its fusion graph fixed to the same planes
+  std::filesystem::path model;     // RIFE's ONNX, DistilDRBA's, TemporalFix's; GMFSS: its pair graph
+  std::filesystem::path fusion;    // GMFSS: its fusion graph
   WorkSize size;                   // the frames the network reads
   kernels::RifeGeometry geometry;  // RIFE, DistilDRBA, GMFSS: its padded planes
   bool motion = false;             // RIFE, DistilDRBA: flow and mask (warp after), otherwise the image
@@ -249,6 +250,16 @@ GmfssUse gmfss_wanted(const PlaySettings& settings);
 // work (a fusion of 11 to 13 ms per instant, a pair of 35 ms) instead of going up to ×8: GMFSS alone, ×2 the
 // source. cap, the chosen ceiling.
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
+// GMFSS's two graphs fixed to the padded planes g of size, derived in dir (static_gmfss), and the network the
+// verdict judges for them: the source models, since a derivative's date changes at each opening
+// (purge_sized_derivatives) and would replay the verdict every time.
+struct FixedGmfss {
+  GmfssModels graphs;
+  NativeNetwork judged;
+};
+std::expected<FixedGmfss, Refusal> fixed_gmfss(const GmfssModels& models, WorkSize size,
+                                               const kernels::RifeGeometry& g,
+                                               const std::filesystem::path& dir);
 std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                              const PlaySettings& settings, InnerFallbacks& inner,
                                              const std::string& library);

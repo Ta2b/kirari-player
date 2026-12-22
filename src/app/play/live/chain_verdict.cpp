@@ -238,12 +238,15 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
                                 .packed_planes = kernels::tfix_packed_planes(net_height, net_width, n.half)});
     }
     case NativeRole::Gmfss: {
-      auto pair = reference_engine(backend, n.model,
+      auto fixed =
+          static_gmfss({.pair = n.model, .fusion = n.fusion}, g.padded_width, g.padded_height, derived);
+      if (!fixed) return std::unexpected(std::move(fixed.error()));
+      auto pair = reference_engine(backend, fixed->pair,
                                    {.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
                                    gpu::Lane::Pair);
       if (!pair) return std::unexpected(std::move(pair.error()));
       auto fusion =
-          reference_engine(backend, n.fusion, {.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
+          reference_engine(backend, fixed->fusion, {.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
                            gpu::Lane::Interpolate);
       if (!fusion) return std::unexpected(std::move(fusion.error()));
       return gmfss_verdict_pass(backend, **pair, **fusion,
