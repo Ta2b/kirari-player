@@ -93,7 +93,7 @@ std::vector<std::string> Session::osd_lines() const {
 std::optional<PairTint> Session::pair_tint_now() const {
   if (!show_stats_.pairs || config_.extra == nullptr || !current_ || current_->pts_us == kNoPts)
     return std::nullopt;
-  const auto verdict = config_.extra->pair_verdict(current_->epoch, current_->pts_us);
+  const auto verdict = config_.extra->pair_verdict(*current_);
   if (!verdict) return std::nullopt;
   return pair_tint(*verdict);
 }

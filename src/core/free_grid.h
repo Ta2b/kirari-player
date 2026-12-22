@@ -52,8 +52,9 @@ class FreeGrid {
   CadenceStep push(const SourceStamp& source, const FreeInputs& inputs);
 
   // The pair was not interpolated (cut, held drawing, missing engine): the grid restarts from the right
-  // source.
-  void resync();
+  // source, shown alone. Returns the pts to show it at: its own, or on a fixed-rate display that of its vsync
+  // (nothing before the first source, or without a pts).
+  std::optional<std::int64_t> resync();
 
   // A source skipped before computation, seek or plan change: the next source becomes the origin again.
   void reset();
@@ -80,7 +81,7 @@ class FreeGrid {
                          std::int64_t min_gap);
   // The step rounded to a whole number of periods, with the hysteresis; updates periods_.
   std::int64_t steady_step(std::int64_t step, std::int64_t vsync);
-  CadenceStep origin(const SourceStamp& source, GridEvent event);
+  CadenceStep origin(const SourceStamp& source, GridEvent event, const FreeInputs& inputs);
   // The (left_, source) pair; without a pair (stale or new epoch, missing or decreasing pts), the step to
   // return.
   struct Pair {
@@ -88,11 +89,12 @@ class FreeGrid {
     std::int64_t g = 0;  // pts of the left source
     std::int64_t d = 0;  // pts of the right source
   };
-  std::expected<Pair, CadenceStep> pair_with(const SourceStamp& source);
+  std::expected<Pair, CadenceStep> pair_with(const SourceStamp& source, const FreeInputs& inputs);
 
   std::optional<SourceStamp> left_;
   std::optional<std::int64_t> next_due_;      // where the next instant would fall, at the current step
   std::optional<std::int64_t> last_emitted_;  // last emitted pts
+  std::optional<std::int64_t> alone_;         // where left_ is shown without the instants of its pair
   std::uint32_t epoch_ = 0;
   bool started_ = false;
   bool starved_ = false;

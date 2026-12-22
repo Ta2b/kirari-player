@@ -79,11 +79,9 @@ class StatsSource {
   virtual std::int64_t source_period_us() const { return 0; }
   // Source frames gpu skipped before computing them, already past: the chain is not keeping up.
   virtual std::uint64_t skipped() const { return 0; }
-  // Pair debugging: the verdict of the pair the frame of epoch epoch at pts_us comes from (pair_marks.h);
-  // nothing outside a noted pair.
-  virtual std::optional<PairVerdict> pair_verdict(std::uint32_t /*epoch*/, std::int64_t /*pts_us*/) const {
-    return std::nullopt;
-  }
+  // Pair debugging: the verdict of the pair the shown frame comes from (pair_marks.h); nothing outside a
+  // noted pair.
+  virtual std::optional<PairVerdict> pair_verdict(const RingFrame& /*frame*/) const { return std::nullopt; }
 };
 
 // --- Configuration ---

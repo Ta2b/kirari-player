@@ -95,6 +95,9 @@ class OutputGrid {
   std::expected<std::optional<core::CadenceStep>, Refusal> push(const DecodedFrame& frame, const Pace& pace);
   void skip_late(const DecodedFrame& frame, const Factor& factor, Step& step);
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
+  // The frame alone of its pair: the grid restarts from it, and says when it is shown (Fast mode on a
+  // fixed-rate display: at a vsync).
+  std::int64_t alone_at(const DecodedFrame& frame, const Step& step);
 
   const StageShared& shared_;
   const UpscaleSetup& setup_ = shared_.setup;

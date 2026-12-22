@@ -31,6 +31,20 @@ TEST_CASE("Noted pairs: found by the epoch and the interval (a, b], most recent 
   CHECK_FALSE(marks.at(0, 100'000));
 }
 
+TEST_CASE("Noted pairs: a source moved to a vsync past its pts still ends its own pair", "[app][pairs]") {
+  PairMarks marks;
+  marks.add(
+      {.epoch = 0, .from_us = 40'000, .to_us = 80'000, .verdict = PairVerdict::Cut, .right = SourceId{2}});
+  marks.add(
+      {.epoch = 0, .from_us = 80'000, .to_us = 120'000, .verdict = PairVerdict::Held, .right = SourceId{3}});
+  RingFrame shown{.pts_us = 86'000, .left = SourceId{2}, .right = SourceId{2}};
+  CHECK(marks.of(shown) == PairVerdict::Cut);
+  shown.epoch = 1;
+  CHECK_FALSE(marks.of(shown));
+  // An interpolated frame, by its instant.
+  CHECK(marks.of({.pts_us = 100'000, .left = SourceId{2}, .right = SourceId{3}}) == PairVerdict::Held);
+}
+
 TEST_CASE("Noted pairs: the oldest give way", "[app][pairs]") {
   PairMarks marks;
   for (std::int64_t k = 0; k < static_cast<std::int64_t>(PairMarks::kKept) + 4; ++k)
@@ -68,8 +82,8 @@ TEST_CASE("Noted pairs: blue for a held drawing, red for a cut, the frame crispe
 struct Verdicts final : StatsSource {
   std::optional<std::string> rife() const override { return std::nullopt; }
   std::optional<std::string> memory() override { return std::nullopt; }
-  std::optional<PairVerdict> pair_verdict(std::uint32_t epoch, std::int64_t pts_us) const override {
-    if (epoch == 0 && pts_us == 80'000) return PairVerdict::Held;
+  std::optional<PairVerdict> pair_verdict(const RingFrame& frame) const override {
+    if (frame.epoch == 0 && frame.pts_us == 80'000) return PairVerdict::Held;
     return std::nullopt;
   }
 };

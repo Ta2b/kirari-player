@@ -145,11 +145,15 @@ std::int64_t planned_gap(std::int64_t before_us, std::int64_t pts_us) {
 
 }  // namespace
 
+std::int64_t OutputGrid::alone_at(const DecodedFrame& frame, const Step& step) {
+  if (cadence_ && step.on_grid) cadence_->resync();
+  if (!step.free || !step.instants || step.instants->instants().empty()) return frame.pts_us;
+  const std::optional<std::int64_t> pts =
+      step.on_grid ? free_grid_.resync() : step.instants->instants().front().pts_us;
+  return pts.value_or(frame.pts_us);
+}
+
 void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bool same_epoch) {
-  if (step.on_grid && !runs) {
-    if (cadence_) cadence_->resync();
-    if (step.free) free_grid_.resync();
-  }
   // Free Fast mode: main counts an instant skipped or dropped as missed, never the gap wanted by the grid (a
   // heavy step of two vsyncs at 165 Hz, a starved pair): each output carries the gap since the previous
   // planned instant, including one skipped for being late.
@@ -161,9 +165,9 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bo
   owes_ = false;
   plan_.outputs = 1;
   plan_.intermediates = 0;
-  plan_.instants[0] = OutputPlan::Instant{.t = 1.0F, .pts_us = frame.pts_us};
   if (!runs || !step.instants) {
-    plan_.instants[0].gap_us = gap_to(frame.pts_us);
+    const std::int64_t pts = alone_at(frame, step);
+    plan_.instants[0] = OutputPlan::Instant{.t = 1.0F, .pts_us = pts, .gap_us = gap_to(pts)};
     return;
   }
   plan_.outputs = 0;
