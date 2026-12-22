@@ -67,7 +67,7 @@ TEST_CASE("Trials decided by their measurement: removed, still read", "[app][opt
 }
 
 // The former path of a decided default: a fallback with a date, not a tool (F62-03).
-TEST_CASE("--rife-image is a fallback with a date", "[app][options][trials]") {
+TEST_CASE("The fallback --rife-image has a date", "[app][options][trials]") {
   const auto line = std::ranges::find(kTrialOptions, std::string_view("--rife-image"), &TrialOption::name);
   REQUIRE(line != std::ranges::end(kTrialOptions));
   CHECK(line->kind == Trial::Secours);
