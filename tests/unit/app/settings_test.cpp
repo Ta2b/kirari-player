@@ -494,7 +494,7 @@ TEST_CASE("SPAN, RIFE and DistilDRBA: the precision step reloads the chain", "[a
   wanted.span_precision = PrecisionTier::Quality;
   const Change span = change_between(running, wanted, true);
   CHECK(span.cost == ChangeCost::Reopen);
-  CHECK(span.reason.find("SPAN") != std::string::npos);
+  CHECK(span.reason.find("precision") != std::string::npos);
   CHECK(span.reason.find("f32 sums") != std::string::npos);
   // Without SPAN, nothing to reload.
   running.upscale = false;

@@ -70,7 +70,7 @@ TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the p
 TEST_CASE("gpu stage: DistilDRBA renders b without a pass when (b, after) is a held drawing",
           "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // held drawing
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 0);  // held drawing
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
@@ -171,7 +171,7 @@ TEST_CASE("gpu stage: DistilDRBA does not ingest a next frame of another size", 
 TEST_CASE("gpu stage: during playback, DistilDRBA writes b once when (b, after) is held, without the source",
           "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // held drawing
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 0);  // held drawing
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;

@@ -52,7 +52,7 @@ class CountingGrader final : public SourceGrader {
 // Without SPAN (span false): slots at the working size.
 std::vector<RingFrame> play(Rig& rig, std::shared_ptr<SourceGrader> grader, bool warp_after_span = true,
                             bool span = true) {
-  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 0);
   UpscaleSetup s = rig.setup(true);
   if (!span) {
     s.engine = nullptr;
@@ -123,8 +123,8 @@ TEST_CASE("gpu stage: Smooth grades the future drawing at its own pts", "[app][s
   const std::uint32_t hold = GENERATE(2U, 4U);
   Rig rig;
   rig.live->set_keep_poses(false);
-  for (std::uint32_t k = 1; k < hold; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 10);
-  for (std::uint32_t k = 3; k <= hold; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 10);
+  for (std::uint32_t k = 1; k < hold; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 0);
+  for (std::uint32_t k = 3; k <= hold; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 0);
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;

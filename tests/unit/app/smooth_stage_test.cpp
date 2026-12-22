@@ -24,8 +24,8 @@ namespace {
 // The hold 1, 2 … n (source 1 held for n frames), then a new n + 1: the held pairs, and Smooth's measurements
 // against the first copy (2) up to the last.
 void hold(Rig& rig, std::uint32_t n) {
-  for (std::uint32_t k = 1; k < n; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 10);
-  for (std::uint32_t k = 3; k <= n; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 10);
+  for (std::uint32_t k = 1; k < n; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 0);
+  for (std::uint32_t k = 3; k <= n; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 0);
 }
 
 // Motion RIFE, ×2, with or without a warp after SPAN.
@@ -76,7 +76,7 @@ TEST_CASE("gpu stage: Smooth, the hold (1, 2) melts into the motion from 1 to 3"
   const bool spanned = GENERATE(false, true);  // warp after SPAN: SPAN of 3 done ahead, once
   INFO("smooth " << smooth << ", warp after SPAN " << spanned);
   Rig rig;
-  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);  // 2 holds 1's drawing; 3 is new
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 0);  // 2 holds 1's drawing; 3 is new
   rig.start(smooth_setup(rig, smooth, spanned));
   play(rig, 4);
   const std::size_t expected = smooth ? 7 : 6;

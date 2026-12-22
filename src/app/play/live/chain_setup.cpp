@@ -375,8 +375,7 @@ std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoic
 // as a fallback (RTX 40 and 50).
 // Each variant refused at load time (another GPU, a size the kernels do not take, a CUDA error, a load-time
 // check) gives way to the next, and the last to the chosen SPAN as is. False: the window closed.
-std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                            const PlaySettings& settings) {
+std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c) {
   if (!c.model) return true;  // nothing to load: the caller only comes with a model
   const auto log = log_channel("app");
   const std::filesystem::path variants = paths::derived_models(p.paths);
@@ -452,9 +451,8 @@ std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& i
 
 // SPAN, then a refusal of its kernels already kept on this card: the other networks are not loaded under CUDA
 // for nothing.
-std::expected<bool, StageFailure> load_judged_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                                   const PlaySettings& settings) {
-  auto loaded = load_span(p, init, c, settings);
+std::expected<bool, StageFailure> load_judged_span(Player& p, const gpu::BackendInit& init, ChainEngines& c) {
+  auto loaded = load_span(p, init, c);
   if (!loaded || !*loaded || !span_refusal_kept(p, init, c)) return loaded;
   const std::string label = std::format("SPAN {}x{} (verdict kept)", c.work.width, c.work.height);
   const ChainVerdict kept{
@@ -738,12 +736,11 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
 
 Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, const PlaySettings& settings,
                       const WantedMotion& wanted) {
-  const media::TrackInfo& video = p.video;
   const bool want_drba = wanted.drba;
   const bool shots_drba = wanted.shots_drba;
   const bool want_gmfss_only = wanted.gmfss_only;
   if (c.model) {
-    auto upscaled = load_judged_span(p, init, c, settings);
+    auto upscaled = load_judged_span(p, init, c);
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }
