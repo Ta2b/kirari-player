@@ -36,13 +36,17 @@ TEST_CASE("SPAN: the old quantized variants no longer read", "[app][span_variant
     CHECK_FALSE(span_variant_source(std::string(old)));
 }
 
-// F63-04: under CUDA, Balanced summed SPAN in f16 without condition (loss on a real picture not measured)
-// where its cost in f32 is measured (about 3 ms per frame, docs/engines.md): f32 sums at every level.
-TEST_CASE("SPAN: the native variants, f32 sums first at every level", "[app][span_variants]") {
+// Both losses are measured on a real picture (docs/engines.md): the f16 sums at Balance, 62.8 dB, the f32
+// sums at Quality for 3.8 ms more per frame, with the f16 package if the f32 one is refused.
+TEST_CASE("SPAN: the order of the native variants per level, and the offered levels",
+          "[app][span_variants]") {
   using enum SpanVariantKind;
-  CHECK(span_variant_order({.native16 = true, .acc32 = true}) == std::vector{Fp32Native, Fp16Native});
-  CHECK(span_variant_order({.native16 = true}) == std::vector{Fp16Native});  // native ArtCNN: FP16 only
-  CHECK(span_variant_order({}).empty());                                     // the shipped SPAN
+  constexpr SpanVariantCaps span{.native16 = true, .acc32 = true};
+  constexpr SpanVariantCaps artcnn{.native16 = true};  // native ArtCNN: FP16 only
+  CHECK(span_variant_order(PrecisionTier::Balanced, span) == std::vector{Fp16Native});
+  CHECK(span_variant_order(PrecisionTier::Quality, span) == std::vector{Fp32Native, Fp16Native});
+  CHECK(span_variant_order(PrecisionTier::Quality, artcnn) == std::vector{Fp16Native});
+  CHECK(span_variant_order(PrecisionTier::Quality, {}).empty());  // the shipped SPAN
   CHECK(span_tiers("2x_AnimeJaNai_HD_V3.1_Sharp1_Balanced.onnx", {.native = true}).quality);
   CHECK_FALSE(span_tiers("2x_AnimeJaNai_HD_V3.1_Sharp1_Balanced.onnx").quality);
   CHECK_FALSE(span_tiers("1x_ArtCNN_C4F16.onnx", {.native = true}).quality);  // not an AnimeJaNai SPAN
