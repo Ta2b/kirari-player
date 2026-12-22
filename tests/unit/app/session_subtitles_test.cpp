@@ -1,8 +1,11 @@
 // The subtitles of the frame on screen (session_subtitles.cpp): the output size and the player's bar go into
-// the requests to subs, and it asks for its own again when either changes or when a line is read late.
+// the requests to subs, it asks for its own again when either changes or when a line is read late, and
+// Ctrl+arrows jump to the neighbouring lines.
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -291,6 +294,68 @@ TEST_CASE("Subtitles: a pause asks nothing again for a frame requested after the
   rig.tick();
   rig.tick();
   CHECK(rig.stages.requests.size() == expected);
+}
+
+TEST_CASE("Subtitles: the next line learnt while the same image stays on screen", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 1'000'000});
+  rig.tick();
+  CHECK_FALSE(rig.session.subtitle_line(1));
+  rig.session.handle(ring_frame(1, 1'041'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 1'041'000, .next_line_us = 5'000'000});
+  rig.clock.value = {.media_us = 1'041'000, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+  rig.tick();
+  CHECK(rig.session.subtitle_line(1) == 5'000'000);
+}
+
+// A container's lines are only read a second or two ahead of the picture: during a silence, the next one is
+// unknown when Ctrl+right is pressed.
+TEST_CASE("Ctrl+right: an unknown next line is looked for, and the jump follows", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.duration_us = 60'000'000, .subtitles = true, .subtitle_delay_us = 250'000});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 1'000'000});
+  rig.session.command(cmd::Pause{});
+  rig.tick();
+  const auto jumped = [&rig] {
+    return std::ranges::any_of(rig.stages.log,
+                               [](const std::string& line) { return line.starts_with("seek"); });
+  };
+
+  SECTION("found") {
+    rig.session.command(cmd::SubtitleSeek{.direction = 1});
+    CHECK(rig.stages.log.back() == "next line 1000000 250000");
+    rig.tick();
+    CHECK_FALSE(jumped());
+    rig.session.handle(subs::SubtitleFrame{.pts_us = 1'000'000, .next_line_us = 40'000'000});
+    rig.tick();
+    CHECK(jumped());
+    CHECK(rig.session.view().position_us >= 40'000'000);
+  }
+  SECTION("found too late: no surprise jump") {
+    rig.session.command(cmd::SubtitleSeek{.direction = 1});
+    rig.screen.now_us += kNextLineWaitUs + 1;
+    rig.tick();
+    rig.session.handle(subs::SubtitleFrame{.pts_us = 1'000'000, .next_line_us = 40'000'000});
+    rig.tick();
+    CHECK_FALSE(jumped());
+  }
+  SECTION("another jump replaces it") {
+    rig.session.command(cmd::SubtitleSeek{.direction = 1});
+    rig.session.command(cmd::Seek{.target_us = 10'000'000});
+    rig.session.handle(ring_frame(1, 10'000'000, 1));
+    rig.session.handle(subs::SubtitleFrame{.pts_us = 10'000'000, .epoch = 1, .next_line_us = 40'000'000});
+    rig.tick();
+    rig.tick();
+    CHECK(rig.session.view().position_us == 10'000'000);
+  }
+  SECTION("nothing to look for backward") {
+    rig.session.command(cmd::SubtitleSeek{.direction = -1});
+    CHECK(std::ranges::none_of(rig.stages.log,
+                               [](const std::string& line) { return line.starts_with("next line"); }));
+  }
 }
 
 }  // namespace kirari::app::play

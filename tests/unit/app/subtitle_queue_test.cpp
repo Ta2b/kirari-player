@@ -113,6 +113,20 @@ TEST_CASE("Subtitles: identical answers merge, the ring can be deeper", "[app][s
   CHECK(late.for_pts(41'000)->pts_us == 41'000);
 }
 
+// During a silence, every answer is the same empty image; the next line, read meanwhile, is only in the later
+// ones.
+TEST_CASE("Subtitles: an identical image that names another next line is kept", "[app][subtitles]") {
+  SubtitleQueue queue(kMaxKeptSubtitles);
+  queue.push(subs::SubtitleFrame{.pts_us = 0}, kNoPts);
+  queue.push(subs::SubtitleFrame{.pts_us = 41'000, .next_line_us = 5'000'000}, 0);
+  queue.push(subs::SubtitleFrame{.pts_us = 83'000, .next_line_us = 5'000'000}, 0);
+  CHECK(queue.size() == 2);
+  REQUIRE(queue.for_pts(0) != nullptr);
+  CHECK_FALSE(queue.for_pts(0)->next_line_us);
+  REQUIRE(queue.for_pts(83'000) != nullptr);
+  CHECK(queue.for_pts(83'000)->next_line_us == 5'000'000);
+}
+
 // The same frame rendered with dialogue raised is not discarded as a duplicate.
 TEST_CASE("Subtitles: an answer rendered with the raise is not thrown away as identical",
           "[app][subtitles]") {

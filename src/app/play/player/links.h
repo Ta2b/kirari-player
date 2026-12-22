@@ -82,6 +82,9 @@ class Stages {
   virtual bool idle() const { return true; }
   // Requests the subtitle image for an output pts; the answer arrives in MainInbox.
   virtual bool request_subtitles(const subs::RenderRequest& request) = 0;
+  // No next line is known after pts_us (delay_us: the subtitle delay): the subtitle track is read ahead up to
+  // it. It arrives like the other lines, in a later answer or through SubtitlesOutdated.
+  virtual void find_next_line(std::int64_t /*pts_us*/, std::int64_t /*delay_us*/) {}
   // Sound setting (cmd::SetVolume, cmd::SetAudioDelay) to the audio thread; true without an audio track.
   virtual bool audio(const Command& command) = 0;
   // Sync to the screen: the playback speed that aligns the output with the vsyncs. Other than 1, the host

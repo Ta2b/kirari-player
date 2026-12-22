@@ -137,6 +137,7 @@ class ThreadStages final : public Stages {
   bool slot_free(const SlotFree& free) override { return links_.video->post(free); }
   bool idle() const override { return links_.video->idle(); }
   bool request_subtitles(const subs::RenderRequest& request) override;
+  void find_next_line(std::int64_t pts_us, std::int64_t delay_us) override;
   bool audio(const Command& command) override;
   bool set_speed(double speed) override;
   bool audio_lost(std::uint32_t epoch, std::int64_t media_us) override;

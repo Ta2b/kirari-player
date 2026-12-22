@@ -55,6 +55,9 @@ inline constexpr std::size_t kMaxSubtitleRequests = 3;
 // enough for libass to have rendered it (a new line in 4K, with its glyphs to draw).
 inline constexpr std::int64_t kSubtitleChangeLeadUs = 250'000;
 inline constexpr std::size_t kMaxSubtitleChanges = 8;
+// How long a jump to the next line waits for the track to be read up to it (Stages::find_next_line): a later
+// one would surprise.
+inline constexpr std::int64_t kNextLineWaitUs = 5'000'000;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
 
 // Measurements the session does not hold itself (RIFE counters, video memory), read at each OSD refresh;
@@ -430,8 +433,11 @@ class Session {
   void renew_outdated_subtitles();
   std::optional<std::int64_t> outdated_until_us_;
   std::int64_t renewed_us_ = kNoPts;  // the last frame renewed since
-  OutputSize placed_size_;            // size of the last request
-  float line_lift_ = 0.0F;            // lift requested from libass (controls.h, line_lift)
+  void seek_line(int direction);      // cmd::SubtitleSeek
+  // The next line was not known when asked for: the jump goes out as soon as it is, before this time.
+  std::optional<std::int64_t> line_wanted_until_us_;
+  OutputSize placed_size_;  // size of the last request
+  float line_lift_ = 0.0F;  // lift requested from libass (controls.h, line_lift)
   // The held image is presented again at equal intervals under the VRR floor: the wanted interval, 0 if
   // inactive.
   std::int64_t floor_step_us_now(std::int64_t host_now) const;

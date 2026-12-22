@@ -45,6 +45,9 @@ struct FakeStages final : Stages {
   bool pause() override;
   bool slot_free(const SlotFree& free) override;
   bool request_subtitles(const subs::RenderRequest& request) override;
+  void find_next_line(std::int64_t pts_us, std::int64_t delay_us) override {
+    log.push_back(std::format("next line {} {}", pts_us, delay_us));
+  }
   bool audio(const Command& command) override;
   bool set_speed(double speed) override {
     if (refuse_speed) return false;

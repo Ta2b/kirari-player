@@ -175,6 +175,22 @@ TEST_CASE("Paused, the line a negative delay reaches is drawn once read", "[app]
   CHECK(playing.run([&] { return playing.screen.record.shown.back().subtitles_drawn; }, 5s));
 }
 
+TEST_CASE("Ctrl+right reaches a line the playback has not read yet", "[app][pipeline]") {
+  Playing playing(silent_clip());
+  REQUIRE(playing.run([&] { return playing.session->stats().new_frames >= 5; }));
+  SECTION("paused") {
+    playing.session->command(cmd::Pause{});
+  }
+  SECTION("playing") {}
+  playing.session->command(cmd::SubtitleSeek{.direction = 1});
+  CHECK(playing.run(
+      [&] {
+        const auto& shown = playing.screen.record.shown.back();
+        return shown.subtitles_drawn && shown.frame && shown.frame->pts_us >= 8'000'000;
+      },
+      5s));  // far less than playing up to it
+}
+
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
 // afterwards into one channel.
 TEST_CASE("Audio output: its channels are the device's, whatever the first track", "[app][pipeline]") {
