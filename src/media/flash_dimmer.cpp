@@ -202,19 +202,31 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
   const double fall = (1.0 - kDimSceneFloor) * static_cast<double>(frame.pts_us - scene.last_us) / kDimFallUs;
   scene.gain = std::min({scene.gain, now, std::max(ahead, scene.gain - fall)});
   scene.last_us = frame.pts_us;
-  // A flash too strong for kDimSceneFloor: the image's ceiling, above the sequence's low.
+  // A flash too strong for kDimSceneFloor: the image's ceilings, above what the sequence's lowest image
+  // shows.
+  const bool red_cap = red && scene.red_low < 1e29;
+  const double red_ceiling = (std::pow(scene.gain, 1.0 / kRedPower) * scene.red_low) + kDimRedStep;
+  const auto under_red = [&](double gain, double r) {
+    return r * std::pow(gain, 1.0 / kRedPower) > red_ceiling ? std::pow(red_ceiling / r, kRedPower) : gain;
+  };
+  if (red_cap) {
+    // The red cap puts a red image far under the sequence's gain: a white one next to it, held above the low
+    // times that gain, would keep flashing.
+    for (std::size_t i = 0; i < frames_.size(); ++i) {
+      const Frame& other = frames_[i];
+      if (strengths[i] <= 0.0 || !other.red || std::abs(other.pts_us - frame.pts_us) > kDimWindowUs) continue;
+      const double shown =
+          other.nits * std::max(under_red(scene.gain, *other.red), static_cast<double>(kDimFloor));
+      scene.shown_low = std::min(scene.shown_low, shown);
+    }
+  }
   double g = scene.gain;
   const double l = frame.nits;
-  if (scene.low < kFlashDarkNits) {
-    const double ceiling = (scene.gain * scene.low) + kDimStepNits;
+  if (std::min(scene.low, scene.shown_low) < kFlashDarkNits) {
+    const double ceiling = std::min(scene.gain * scene.low, scene.shown_low) + kDimStepNits;
     if (g * l > ceiling) g = ceiling / l;
   }
-  if (red && scene.red_low < 1e29) {
-    const double r = *frame.red;
-    const double scale = std::pow(g, 1.0 / kRedPower);
-    const double ceiling = (std::pow(scene.gain, 1.0 / kRedPower) * scene.red_low) + kDimRedStep;
-    if (r * scale > ceiling) g = std::pow(ceiling / r, kRedPower);
-  }
+  if (red_cap) g = under_red(g, *frame.red);
   g = std::max(g, static_cast<double>(kDimFloor));
   const auto shown = static_cast<float>(1.0 - (s * (1.0 - g)));
   if (shown < 0.999F) out_.push_back(FlashDim{.pts_us = frame.pts_us, .w = 1, .h = 1, .gains = {shown}});

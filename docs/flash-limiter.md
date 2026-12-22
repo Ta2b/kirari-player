@@ -44,8 +44,9 @@ IRIS's 0.1, and looked blinding.
 - The whole image goes down by one gain for the whole sequence, the way Japanese broadcasters lower the light of a
   whole passage: the difference between the darkest and brightest frames of the sequence brought down to 10 nits,
   never below 20 %. The gain only goes down until the end of the sequence; a flash too strong for 20 % is capped on
-  top of that, frame by frame, at the bottom of the sequence plus 10 nits (10 for red), never below 2 %. A per-cell
-  gain (the first version) made moving blotches; the whole image was chosen instead.
+  top of that, frame by frame, at the bottom of the sequence plus 10 nits (10 for red), never below 2 %. The bottom is
+  the one shown: in a red strobe, the red frame, under its own cap, is far darker than 20 % and the white one follows
+  it down. A per-cell gain (the first version) made moving blotches; the whole image was chosen instead.
 - The gain only lowers the light, the same on R, G and B: hue and lines are kept.
 - Edges: the pre-analysis knows the sequence ahead (it delivers each frame 7.15 s after reading it, the time to
   conclude an extended sequence and go back to the cut before it). A known shot whose gains are still held back takes
