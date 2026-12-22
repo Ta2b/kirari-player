@@ -122,7 +122,7 @@ void PlaceboScreen::screenshot_next(bool subtitles) {
   impl_->capture_wanted = subtitles;
 }
 
-std::optional<ScreenCapture> PlaceboScreen::take_capture() {
+std::optional<std::expected<ScreenCapture, Refusal>> PlaceboScreen::take_capture() {
   return std::exchange(impl_->captured, std::nullopt);
 }
 

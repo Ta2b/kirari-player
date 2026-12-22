@@ -200,7 +200,7 @@ struct PlaceboScreen::Impl {
                                                                      const ImDrawData* ui, bool pq);
   std::expected<void, Refusal> save_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
                                              const ImDrawData* ui, const std::filesystem::path& path);
-  // The requested screenshot (screenshot_next), kept for take_capture; a refusal is written to the log.
+  // The requested screenshot (screenshot_next), or its refusal, kept for PlaceboScreen::take_capture.
   void take_capture(const pl_frame* image, const pl_frame& target, OutputSize out,
                     std::span<const pl_overlay> subtitles);
   // The requested snapshot (--snapshot), numbered if there are several; a refusal is written to the log.
@@ -280,7 +280,7 @@ struct PlaceboScreen::Impl {
   int snapshot_index = 0;
   std::optional<bool> capture_wanted;  // true: with the subtitles
   bool capture_sdr_noted = false;      // a screenshot of an HDR10 output said once to come out SDR
-  std::optional<ScreenCapture> captured;
+  std::optional<std::expected<ScreenCapture, Refusal>> captured;
   std::optional<render::Grade> grade;  // absent if the hooks do not read (said in the log)
   render::GradeChoice grade_choice;    // set by set_grade
   // Set by set_grade_after: the grade waiting for its first frame, and since when.
