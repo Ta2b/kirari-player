@@ -103,6 +103,17 @@ TEST_CASE("EDID of the reference QD-OLED: known model, OLED", "[app][display]") 
   CHECK(describe(d).find("QD-OLED (modèle connu)") != std::string::npos);
 }
 
+// The compositor or the driver may have turned VRR off on a display that supports it (vrr_armed).
+TEST_CASE("Display line: VRR says what the display supports, not what is on", "[app][display]") {
+  kirari::app::play::FrenchUi french;
+  DisplayFacts d = parse_edid(kQdOledEdid);
+  d.vrr = true;
+  d.vrr_armed = false;
+  CHECK(describe(d).ends_with(" · VRR pris en charge"));
+  d.vrr = false;
+  CHECK(describe(d).ends_with(" · pas de VRR"));
+}
+
 TEST_CASE("Heuristic: black code ≤ 2 and a full-screen limiter give OLED, otherwise not", "[app][display]") {
   kirari::app::play::FrenchUi french;
   std::array<std::uint8_t, 384> edid = kQdOledEdid;
