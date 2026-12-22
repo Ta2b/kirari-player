@@ -14,6 +14,7 @@ extern "C" {
 #include <libavcodec/packet.h>
 }
 
+#include "av/input_whitelist.h"
 #include "core/frame.h"
 
 namespace kirari::app::play {
@@ -29,6 +30,11 @@ std::expected<audio::AudioCodecInfo, Refusal> audio_codec_info(const media::Trac
     return std::unexpected(Refusal{
         RefusalCode::AudioCodecUnavailable,
         std::format("track {}: codec {} unknown to FFmpeg", track.index, static_cast<int>(par.codec_id))});
+  }
+  if (!av::decoder_allowed(par.codec_id)) {
+    return std::unexpected(
+        Refusal{RefusalCode::AudioCodecUnavailable,
+                std::format("track {}: no decoder for \"{}\"", track.index, descriptor->name)});
   }
   audio::AudioCodecInfo info{
       .codec = descriptor->name,

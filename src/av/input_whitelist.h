@@ -7,6 +7,11 @@
 // Adding a name here opens that demuxer or decoder to any file: only for a format that real episodes carry.
 #pragma once
 
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/avstring.h>
+}
+
 namespace kirari::av {
 
 // Demuxer names (AVInputFormat::name, including each name of a list like "matroska,webm").
@@ -25,5 +30,11 @@ inline constexpr const char* kAllowedDecoders =
     "s32be,"
     "pcm_f32le,pcm_f32be,pcm_f64le,pcm_u8,pcm_bluray,pcm_dvd,"
     "ass,ssa,subrip,srt,text,webvtt,mov_text";
+
+// Whether a track of this codec can be opened, known before trying.
+inline bool decoder_allowed(AVCodecID codec) {
+  const AVCodec* decoder = avcodec_find_decoder(codec);
+  return decoder != nullptr && av_match_list(decoder->name, kAllowedDecoders, ',') > 0;
+}
 
 }  // namespace kirari::av

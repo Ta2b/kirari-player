@@ -59,6 +59,7 @@ std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path&
   }
   // A format or a colour the chain would refuse is said here, before building the chain.
   if (std::optional<Refusal> unreadable = media::unreadable_video(video)) {
+    if (unreadable->code == RefusalCode::DecoderUnavailable) unreadable->key = kVideoCodecKey;
     unreadable->detail = std::format("{}: {}", core::to_utf8(file.filename()), unreadable->detail);
     return std::unexpected(std::move(*unreadable));
   }

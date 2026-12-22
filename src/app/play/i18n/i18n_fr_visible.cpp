@@ -122,6 +122,7 @@ constexpr std::array kVisibleTexts{
           "les sous-titres n'ont pas pu être dessinés : la lecture continue sans eux"},
     Entry{"image subtitles (PGS, VobSub) are not supported: no subtitles",
           "sous-titres image (PGS, VobSub) non pris en charge : lecture sans sous-titres"},
+    Entry{"this video format is not supported", "ce format vidéo n'est pas pris en charge"},
     Entry{"the file cannot be read (unknown format, damaged or missing)",
           "le fichier ne se lit pas (format inconnu, abîmé ou absent)"},
     Entry{"the graphics card stopped responding: restart the player",

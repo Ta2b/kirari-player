@@ -325,6 +325,28 @@ TEST_CASE("track_color: the stream's color, guessed like a frame's", "[media][co
   CHECK_FALSE(track_color(TrackInfo{.kind = TrackKind::Video}));
 }
 
+TEST_CASE("unreadable_video: a codec without an allowed decoder is refused before the chain",
+          "[media][color]") {
+  const auto refused = [](AVCodecID codec) {
+    AVCodecParameters* par = avcodec_parameters_alloc();
+    par->codec_type = AVMEDIA_TYPE_VIDEO;
+    par->codec_id = codec;
+    par->width = 640;
+    par->height = 480;
+    par->format = AV_PIX_FMT_YUV420P;
+    auto copy = CodecParameters::copy_of(*par);
+    avcodec_parameters_free(&par);
+    REQUIRE(copy);
+    return unreadable_video(TrackInfo{.kind = TrackKind::Video, .parameters = *copy});
+  };
+  CHECK_FALSE(refused(AV_CODEC_ID_H264));
+  CHECK_FALSE(refused(AV_CODEC_ID_WMV3));
+  const auto wmv2 = refused(AV_CODEC_ID_WMV2);
+  REQUIRE(wmv2);
+  CHECK(wmv2->code == RefusalCode::DecoderUnavailable);
+  CHECK(wmv2->detail.contains("wmv2"));
+}
+
 TEST_CASE("color: without a matrix, BT.2020 primaries or a PQ or HLG transfer give BT.2020 (A15-08)",
           "[media][color]") {
   const auto matrix = [](AVColorPrimaries primaries, AVColorTransferCharacteristic transfer) {
