@@ -125,6 +125,7 @@ std::string without_trailing_groups(std::string key) {
 // The name without its version ("01v2" gives "01") and the version (1 without a mark): two versions of the
 // same episode are not played one after the other.
 std::pair<std::string, int> without_version(std::string_view stem) {
+  constexpr int kMaxVersion = 9999;  // whatever its number of digits
   std::string key;
   int version = 1;
   for (std::size_t i = 0; i < stem.size(); ++i) {
@@ -132,7 +133,8 @@ std::pair<std::string, int> without_version(std::string_view stem) {
     if (after_digit && folded(stem[i]) == 'v' && i + 1 < stem.size() && digit(stem[i + 1])) {
       std::size_t end = i + 1;
       int value = 0;
-      while (end < stem.size() && digit(stem[end])) value = (value * 10) + (stem[end++] - '0');
+      while (end < stem.size() && digit(stem[end]))
+        value = std::min((value * 10) + (stem[end++] - '0'), kMaxVersion);
       if (end == stem.size() || std::isalnum(static_cast<unsigned char>(stem[end])) == 0) {
         version = value;
         i = end - 1;
