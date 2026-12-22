@@ -20,18 +20,22 @@ struct EpisodeName {
 };
 
 // The title and the episode of a name (without extension); without an episode number, a film if a year
-// follows the title ("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p"); nothing otherwise.
+// follows the title ("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p"); nothing otherwise, nor for an episode 00,
+// a file of several episodes ("S01E01E02") or a special ("SP01"), which no single number names online.
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
 
 // The place of an episode in its series, to order a folder whatever the release group: the title in lower
-// case, the season (an unwritten one is the first), the number and its decimals in thousandths ("12.5": 500).
-// Nothing for a name without an episode number, a film included.
+// case, the season (an unwritten one is the first, 0 holds the specials, "SP01" included), the number and its
+// decimals in thousandths ("12.5": 500), the last number of a file of several episodes ("01-02"). Nothing for
+// a name without an episode number, a film included.
 struct EpisodePlace {
   std::string series;
+  int year = 0;  // "(2019)", which tells a series from its first version; 0: not written
   int season = 1;
   int episode = 0;
   int part = 0;
+  int last = 0;  // episode for a single one
   auto operator<=>(const EpisodePlace&) const = default;
 };
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder = {});
