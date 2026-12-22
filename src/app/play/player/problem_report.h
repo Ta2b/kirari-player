@@ -92,9 +92,12 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
 // session stopped abruptly (crash, power cut, forced stop). Sets the mark in dir; true if it was already
 // there. Also keeps dir for end_session().
 bool begin_session(const std::filesystem::path& dir);
-void end_session();
+// on_error: the player closes by itself, on an error it tells. The next session's report then attaches this
+// one's log, where the cause is (a "session.failed" file left in place of the mark).
+void end_session(bool on_error = false);
 // The result of begin_session, read again during the session.
 bool previous_session_crashed();
+bool previous_session_failed();
 // The current step (note_crash_stage, crash_dump.h), written to "session.step" beside the mark this session
 // owns, removed with it: a session that ended badly leaves its last step there, even after a freeze and a
 // kill. Empty: removed. One write per call.

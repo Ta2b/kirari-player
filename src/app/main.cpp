@@ -867,7 +867,7 @@ int main(int argc, char** argv) {
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
     }
   } else {
-    kirari::app::play::end_session();  // an exit that comes back up to here is not a crash
+    kirari::app::play::end_session(code != 0);  // an exit that comes back up to here is not a crash
   }
   // A file probe stuck on a silent share (run_pumped_for): an instant to finish, otherwise the process ends
   // without it, before it logs after close_log.

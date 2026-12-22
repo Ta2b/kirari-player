@@ -226,6 +226,32 @@ TEST_CASE("Report: open session, found at the next launch only if it did not clo
   end_session();
 }
 
+// "Playback stopped": the player closes by itself, the cause is in its log.
+TEST_CASE("Report: a session that stopped on an error is attached to the next one's report only",
+          "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-error");
+  write(dir / "kirari.log", "fresh session\n");
+  write(dir / "kirari.log.1", "[error] DeviceLost: the device was lost\n");
+  fs::create_directories(dir / "crashes");
+  write(dir / "crashes" / "kirari-1.dmp", "x");
+  set_report_log_file(dir / "kirari.log");
+  clear_report_facts();
+  end_session();
+  begin_session(dir);
+  end_session(true);
+  CHECK_FALSE(begin_session(dir));  // not a crash
+  CHECK(previous_session_failed());
+  const std::string report = current_report("");
+  CHECK(report.find("previous session (stopped on an error)") != std::string::npos);
+  CHECK(report.find("the device was lost") != std::string::npos);
+  CHECK(report.find("kirari-1.dmp") == std::string::npos);
+  end_session();
+  CHECK_FALSE(begin_session(dir));
+  CHECK_FALSE(previous_session_failed());
+  CHECK(current_report("").find("the device was lost") == std::string::npos);
+  end_session();
+}
+
 TEST_CASE("Report: the full report attaches the previous session when it crashed", "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-full");
   write(dir / "kirari.log", "fresh session\n");

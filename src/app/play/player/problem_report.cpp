@@ -53,6 +53,7 @@ struct State {
   fs::path session_dir;
   fs::path log_file;
   bool previous_crashed = false;
+  bool previous_failed = false;     // it closed by itself, on an error (session.failed)
   bool owns_mark = false;           // session.open carries this process's PID: only it removes it
   std::string previous_step;        // session.step left by a session that stopped abruptly
   std::string previous_relaunched;  // the reason for the intended relaunch that started this session; empty:
@@ -472,6 +473,8 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   // takes nor removes the mark of the player that may be running next to it.
   if (!scripted && !settings_dir.empty() && begin_session(settings_dir))
     log_channel("app")->warn("the previous session stopped abruptly: its log is kirari.log.1");
+  if (previous_session_failed())
+    log_channel("app")->warn("the previous session stopped on an error: its log is kirari.log.1");
   if (const std::string step = previous_session_step(); !step.empty())
     log_channel("app")->warn("the previous session's last step: {}", step);
 #if defined(_WIN32)
@@ -512,6 +515,7 @@ bool begin_session(const fs::path& dir) {
   if (existed && other != 0 && other != own_pid() && same_process()) {
     s.owns_mark = false;
     s.previous_crashed = false;
+    s.previous_failed = false;
     return false;
   }
   {
@@ -522,12 +526,13 @@ bool begin_session(const fs::path& dir) {
   }
   std::ofstream(mark, std::ios::binary) << own_pid() << ' ' << process_start(own_pid()).value_or(0) << '\n';
   fs::remove(dir / "session.step", error);
+  s.previous_failed = fs::remove(dir / "session.failed", error) && !existed;
   s.owns_mark = true;
   s.previous_crashed = existed;
   return existed;
 }
 
-void end_session() {
+void end_session(bool on_error) {
   State& s = state();
   const std::scoped_lock lock(s.mutex);
   if (s.session_dir.empty()) return;
@@ -535,6 +540,7 @@ void end_session() {
   if (s.owns_mark) {
     fs::remove(s.session_dir / "session.step", error);
     fs::remove(s.session_dir / "session.open", error);
+    if (on_error) const std::ofstream left(s.session_dir / "session.failed");
   }
   s.owns_mark = false;
   s.session_dir.clear();
@@ -556,6 +562,12 @@ bool previous_session_crashed() {
   State& s = state();
   const std::scoped_lock lock(s.mutex);
   return s.previous_crashed;
+}
+
+bool previous_session_failed() {
+  State& s = state();
+  const std::scoped_lock lock(s.mutex);
+  return s.previous_failed;
 }
 
 void note_session_step(std::string_view step) {
@@ -616,9 +628,10 @@ std::string current_report(std::string_view home) {
     };
     parts.current_log = session_log("");
     const std::string relaunched = previous_session_relaunched();
-    if (previous_session_crashed() || !relaunched.empty()) {
+    if (previous_session_crashed() || previous_session_failed() || !relaunched.empty()) {
       parts.previous_log = session_log(".1");
-      if (!previous_session_crashed()) parts.previous_title = "restarted: " + relaunched;
+      if (!previous_session_crashed())
+        parts.previous_title = relaunched.empty() ? "stopped on an error" : "restarted: " + relaunched;
     }
     // The minidump is only named if the previous session crashed: an old unrelated .dmp would make one ask
     // for a file for nothing.
