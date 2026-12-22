@@ -25,7 +25,6 @@
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
 #include "cross_parity.h"
-#include "gpu/gmfss_trials.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 #include "onnx/gmfss_fused.h"
@@ -185,8 +184,8 @@ struct GmfssRig {
   std::unique_ptr<gpu::TensorBuffer> padded;
 };
 
-GmfssRig gmfss_rig(Side side, const GmfssFiles& files, std::uint32_t cuda_trials, Size size) {
-  GmfssRig rig{.loaded = open_side(side, cuda_trials),
+GmfssRig gmfss_rig(Side side, const GmfssFiles& files, Size size) {
+  GmfssRig rig{.loaded = open_side(side),
                .size = size,
                .g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign)};
   gpu::Backend& backend = *rig.loaded->backend;
@@ -285,9 +284,8 @@ std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows
 }
 
 // One side through the player's verdict pass: a first pair, then the image at each instant of kInstants.
-std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, std::uint32_t cuda_trials,
-                                          Size size) {
-  GmfssRig rig = gmfss_rig(side, files, cuda_trials, size);
+std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, Size size) {
+  GmfssRig rig = gmfss_rig(side, files, size);
   return images_of(
       app::play::gmfss_verdict_pass(*rig.loaded->backend, *rig.pair, *rig.fusion,
                                     {.geometry = rig.g, .width = size.width, .height = size.height}));
@@ -303,30 +301,30 @@ std::optional<GmfssFiles> usable_files() {
   return files;
 }
 
-void gmfss_parity(std::uint32_t cuda_trials, const std::string& path, Size size = kSmall) {
+void gmfss_parity(Size size) {
   const std::optional<GmfssFiles> files = usable_files();
-  const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, 0, size);
-  const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, cuda_trials, size);
+  const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, size);
+  const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, size);
   REQUIRE(cuda.size() == reference.size());
   const std::string at = size.width == kWidth ? std::string() : std::format(".{}p", size.height);
   for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(std::format("gmfss_union.{}{}.t{:.2f}", path, at, kInstants[i]), reference[i], cuda[i]);
+    judge(std::format("gmfss_union{}.t{:.2f}", at, kInstants[i]), reference[i], cuda[i]);
 }
 
 // The second pair of a shot, its A's features taken over from the first pair's B (the default reuse: the
 // backbone's slots swapped, the FeatureNet aliased), against the same pair computed from scratch on a fresh
 // backend. Above 60 dB: the reuse only changes the order of GMFlow's statistics, never the features read.
-void gmfss_reuse(std::uint32_t cuda_trials, Size size) {
+void gmfss_reuse(Size size) {
   const std::optional<GmfssFiles> files = usable_files();
   std::vector<kernels::RgbImage> taken_over;
   {  // one backend at a time, as the player holds it
-    GmfssRig shot = gmfss_rig(Side::Cuda, *files, cuda_trials, size);
+    GmfssRig shot = gmfss_rig(Side::Cuda, *files, size);
     static_cast<void>(gmfss_pass(shot, 0, false));
     bool reused = false;
     taken_over = gmfss_pass(shot, 1, true, &reused);
     REQUIRE(reused);  // otherwise this compares nothing
   }
-  GmfssRig alone = gmfss_rig(Side::Cuda, *files, cuda_trials, size);
+  GmfssRig alone = gmfss_rig(Side::Cuda, *files, size);
   const std::vector<kernels::RgbImage> fresh = gmfss_pass(alone, 1, false);
   REQUIRE(taken_over.size() == fresh.size());
   for (std::size_t i = 0; i < kInstants.size(); ++i) {
@@ -340,34 +338,21 @@ void gmfss_reuse(std::uint32_t cuda_trials, Size size) {
 
 TEST_CASE("Cross parity: GMFSS union, native CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
-  SECTION("splats then fusion") {
-    gmfss_parity(0, "common");
+  SECTION("640 x 360") {
+    gmfss_parity(kSmall);
   }
-  // The reference card's path (chain_backend_init): the splats into the native GridNet's input, which the
-  // backend only keeps at sm 8.9 and at its measured sizes; elsewhere, the same path as above.
-  SECTION("direct splats") {
-    gmfss_parity(gpu::kTrialGmfssDirectSplats, "splats_directs");
-  }
-  // 1080p: the fusion at 960 × 544 or so, where the native GridNet's fixed mask, the ring tail, the
-  // FeatureNet's mask and the compact MLP take over (the default paths at the sizes the player plays).
-  SECTION("splats then fusion, 1080p") {
-    gmfss_parity(0, "common", k1080);
-  }
-  SECTION("direct splats, 1080p") {
-    gmfss_parity(gpu::kTrialGmfssDirectSplats, "splats_directs", k1080);
+  SECTION("1080p") {
+    gmfss_parity(k1080);
   }
 }
 
 TEST_CASE("Cross parity: GMFSS union, the second pair with reused features equals a fresh pair",
           "[.cross_parity][backend_cuda][cuda][parity]") {
-  SECTION("1080p") {
-    gmfss_reuse(0, k1080);
-  }
-  SECTION("1080p, direct splats") {
-    gmfss_reuse(gpu::kTrialGmfssDirectSplats, k1080);
-  }
   SECTION("640 x 360") {
-    gmfss_reuse(0, kSmall);
+    gmfss_reuse(kSmall);
+  }
+  SECTION("1080p") {
+    gmfss_reuse(k1080);
   }
 }
 

@@ -27,7 +27,6 @@
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/fused_choice.h"
-#include "chain/plan/reference_card.h"
 #include "chain/plan/source_fit.h"
 #include "core/ansi_path.h"
 #include "core/auto_limits.h"
@@ -134,10 +133,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       // constant step: the frame would be thrown away by presentation.
       .late_fate = clock != nullptr,
       .smooth_drawings = held_extras().smooth_drawings,
-      .gmfss = {.use = gmfss_use,
-                .pair = gmfss_pair.get(),
-                .fusion = gmfss_fusion.get(),
-                .direct_splats = reference_card},
+      .gmfss = {.use = gmfss_use, .pair = gmfss_pair.get(), .fusion = gmfss_fusion.get()},
       .warp =
           settings.cubic_warp && rife_motion ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear,
       // Global motion (kernels/spec/warp_pan.h), always: the warp of motion RIFE and of motion DistilDRBA.
@@ -674,7 +670,6 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const GpuFacts gpu = gpu_facts(p.screen);
   log->info("GPU: {}", gpu_line(gpu));
   note_gpu_facts(gpu, settings, p.screen.device());
-  c.reference_card = reference_card(gpu.name);
   if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
                                      p.screen.device());
       told && p.notice.empty())
@@ -693,7 +688,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     return stage_refused(std::move(rife_found.error()), ChainStage::Motion);
   const WantedMotion wanted{.drba = want_drba, .shots_drba = shots_drba, .gmfss_only = want_gmfss_only};
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading"));
-  const gpu::BackendInit init = chain_backend_init(p, settings, c.order_factor, c.reference_card);
+  const gpu::BackendInit init = chain_backend_init(p, settings);
   // On a refusal, the backend outlives its engines in p.spare_backend.
   const struct SpareBackend {
     Player& p;

@@ -21,7 +21,6 @@
 #include "gpu/nvidia/nets/gmfss/splat_stage.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
-#include "gpu/nvidia/tuned_device.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 
@@ -352,13 +351,12 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   const std::size_t sums_bytes = staging ? staging->bytes : total;
   // The fusion's eight splats can come out in planes or directly in C8. stage_splats checked that the outputs
   // overlap no input, since the jobs finish one after the other.
-  // The indexed splats change the order of the FP32 sums: measurement card only (tuned_card).
-  // reserved path: gmfss_indexed_splats
-  const std::size_t indexed_bytes = !splat_index_oom_ && staging && staging->in_l2 &&
-                                            tuned_card(properties_) && time.handle != 0 &&
-                                            jobs.size() == static_cast<std::size_t>(kMaxSplatJobs)
-                                        ? index_splats(jobs)
-                                        : 0;
+  // The fusion's splats gather their contributions by destination: one index per motion serves all its
+  // channels, in less memory than the sums of the largest job.
+  const std::size_t indexed_bytes =
+      !splat_index_oom_ && staging && jobs.size() == static_cast<std::size_t>(kMaxSplatJobs)
+          ? index_splats(jobs)
+          : 0;
   const auto indexed = choose_splat_sums(sums_bytes, indexed_bytes);
   if (!indexed) return std::unexpected(indexed.error());
   const std::size_t bytes = *indexed ? indexed_bytes : sums_bytes;

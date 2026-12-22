@@ -298,16 +298,12 @@ class CudaBackend final : public Backend, public KernelOps {
   };
   std::expected<void, Refusal> warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                     const Poses& poses, float t, const Target& target);
-  // The global motion of the pair (kernels/spec/warp_pan.h), a and b from params in FP16 planes, so before
-  // pack_warp_sources: params.pan then points there.
+  // The global motion of the pair (kernels/spec/warp_pan.h), read in a and b: params.pan then points there.
   std::expected<void, Refusal> estimate_pan(const Tensor& a, const Tensor& b, WarpBlendParams& params);
-  // The warp kernel, FP16 planes or interleaved RGB layout (packed).
-  std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, bool packed);
-  std::expected<bool, Refusal> pack_warp_sources(const Tensor& a, const Tensor& b, const Tensor* out,
-                                                 WarpBlendParams& params);
-  bool can_pack_warp(const WarpBlendParams& params) const;
-  std::expected<bool, Refusal> alloc_warp_pack();
-  void invalidate_warp_pack(std::span<const std::uintptr_t> writes);
+  // The pose field if it is on, then the warp kernel.
+  std::expected<void, Refusal> launch_warp(const WarpBlendParams& params);
+  // Forgets the estimate kept in pan_estimate_ once one of its frames is written or freed.
+  void forget_pan(std::span<const std::uintptr_t> writes);
   // launch(surface) timed under name: null surface (object 0) to a tensor; to a slot, the wait on wait_value
   // before and the signal after, like write_ring.
   template <typename Launch>
@@ -332,23 +328,11 @@ class CudaBackend final : public Backend, public KernelOps {
   int runtime_version_ = 0;
   int driver_version_ = 0;
   std::filesystem::path cache_dir_;
-  bool packed_warp_ = false;  // RTX 4070 Ti only: the player only turns it on there (reference_card.h)
-  struct PackedWarpSource {
-    std::uintptr_t handle = 0;
-    std::uint64_t offset = 0;
-    Shape shape{};
-    bool operator==(const PackedWarpSource&) const = default;
-  };
-  // A double allocation and a single queue, invalidated by any write or release of the source.
-  void* warp_rgb_memory_ = nullptr;
-  cudaStream_t warp_rgb_stream_ = nullptr;
-  std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
   bool warp_pan_once_ = false;           // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
   ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
-  bool gmflow_fast_ = true;              // fast GMFlow unless strict_precision_ (docs/engines.md)
-  bool gmfss_direct_splats_ = false;     // RTX 4070 Ti only, like packed_warp_
+  bool gmflow_fast_ = true;              // fast GMFlow unless kStrictPrecision (docs/engines.md)
   bool sharp1_winograd_ = true;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // the queue of the current lane, one of streams_
@@ -504,19 +488,22 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<bool, Refusal> choose_splat_sums(std::size_t sums_bytes, std::size_t indexed_bytes);
   float* pan_estimate_ = nullptr;  // global motion of the pair of the current warp (4 floats)
   // The frames whose estimate pan_estimate_ holds (KIRARI_AB_WARP_PAN_ONCE): pan_global only reads them.
-  // Forgotten as soon as one of them is written or freed (invalidate_warp_pack), like the RGB layout of the
-  // warp; the queue is part of it, since the estimate is only ordered on its own.
+  // Forgotten as soon as one of them is written or freed (forget_pan); the queue is part of it, since the
+  // estimate is only ordered on its own.
+  struct PanFrame {
+    std::uintptr_t handle = 0;
+    std::uint64_t offset = 0;
+    Shape shape{};
+    bool operator==(const PanFrame&) const = default;
+  };
   struct PanSource {
-    PackedWarpSource a, b;
+    PanFrame a, b;
     cudaStream_t stream = nullptr;
     bool operator==(const PanSource&) const = default;
   };
   PanSource pan_source_{};
   // Instant of the poses from the flow (kPoseField): the field of a warp, pose_field_points_ floats.
   bool pose_field_on_ = false;
-  // "Speed over precision" unchecked (kStrictPrecision): the f32 sums where the native kernels offer them,
-  // DistilDRBA's dedicated tail and fast GMFlow's f16 sums turned off.
-  bool strict_precision_ = false;
   float* pose_field_ = nullptr;
   std::size_t pose_field_points_ = 0;
   std::size_t ingest_rows_size_ = 0;

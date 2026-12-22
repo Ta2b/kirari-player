@@ -19,7 +19,6 @@ Reads the registry src/app/play/player/trial_options.h and refuses:
 - a call to tuned_card or tuned_device under src/gpu/nvidia (a path reserved to the reference card) without a
   "reserved path: name" marker on its line or the three above, or whose name is not in the registry; a line of
   kTrialReservedPaths that src/gpu no longer names;
-- a Retenu (measured and kept) outside kTrialReservedPaths, or with a date;
 - a dated entry whose document says it is not measured ("no figure", "not measured"...) in the paragraph that
   names it, without a "// Measure:" recipe above its registry line.
 A date within seven days is reported without failing. --today=YYYY-MM-DD sets the day (the script's trials).
@@ -218,9 +217,7 @@ def main(argv):
         if name in names:
             errors.append(f"{name}: twice in the registry")
         names.add(name)
-        if kind == "Retenu" and name not in reserved:
-            errors.append(f"{name}: Retenu outside kTrialReservedPaths")
-        if kind in ("Outil", "Retenu"):
+        if kind == "Outil":
             if until:
                 errors.append(f"{name}: a {kind.lower()} line has no date")
         elif not until:

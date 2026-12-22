@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cuda_fp16.h>
+#include <limits>
 
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "kernels/spec/gmfss.h"
@@ -13,7 +14,8 @@ namespace {
 constexpr unsigned kSlots = 12;
 constexpr unsigned kDenseThreshold = 128;
 constexpr int kDensePlanes = kMaxIndexedSplatChannels + 1;
-constexpr std::size_t kMaxPixels = 960U * 576U;
+// The offset of a sample in a source of so many channels fits in an int.
+constexpr std::size_t kMaxPixels = std::numeric_limits<int>::max() / kMaxIndexedSplatChannels;
 
 std::size_t dense_capacity(std::size_t pixels) {
   // At most four corners per source and at least 129 contributions per dense destination.

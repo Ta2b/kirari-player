@@ -3,8 +3,8 @@
 // each convolution of a network of onnx/gmfss_grid.h types planned once, its weights packed in the order of
 // the mma's B fragments, and the tensors placed in a zone by lifetime: two that live together never overlap
 // (the residual is therefore never the output), two that follow each other share the memory. The kernels are
-// those of kernels/conv (pick.cu), in FP32 sums; each convolution takes a fixed shape there (conv_shape.cu):
-// the reference one, or the wide tile that the fixed plan's mask marks. For the pair
+// those of kernels/conv (pick.cu), in FP32 sums; each convolution takes a fixed shape there (conv_shape.cu),
+// the widest tile of outputs that fits. For the pair
 // (nets/gmfss/pair_native_net.cu): external tensors, given at launch; an image in three planes read by
 // In::kImage at stride 2; the zone given at launch, which two networks share. Read by nvcc only (C++20).
 #include <cstdint>
@@ -71,15 +71,8 @@ struct Io {
   int image = -1;
   std::vector<int> written;
   std::vector<int> kept;
-  int rgb = -1;              // optional final image, in kept
-  bool features_c8 = false;  // GridNet: the three feature inputs
-};
-
-// The loading lane, where the weights go; fixed_large_mask: the wide-tile layers of the fixed plan (one bit
-// per convolution, ConvNet::select_plan).
-struct Tuner {
-  cudaStream_t stream = nullptr;
-  std::uint64_t fixed_large_mask = 0;
+  int rgb = -1;       // optional final image, in kept
+  bool grid = false;  // the GridNet: its three feature inputs come in C8 groups
 };
 
 // The launched rows and ih, the input rows they read (beyond, the zero border of a lower image).
@@ -96,11 +89,12 @@ cn::Params params_of(const Layer& layer, Rows rows, const __half* from, __half* 
 // A network planned for a size: height × width at level 0 (kGmfssFullLevel at twice that).
 class ConvNet {
  public:
-  ConvNet(int height, int width);
+  ConvNet(int height, int width) : height_(height), width_(width) {}
 
   // The placed tensors, then each convolution planned at its fixed shape. False and error filled if a
   // convolution goes beyond what the kernels do, or on a CUDA error (weight upload).
-  bool plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner, std::string& error);
+  // The weights go through stream.
+  bool plan(const onnx::GmfssGrid& grid, const Io& io, cudaStream_t stream, std::string& error);
 
   // Bytes of the tensor zone.
   std::int64_t zone_bytes() const { return zone_bytes_; }
@@ -110,32 +104,28 @@ class ConvNet {
     return reinterpret_cast<__half*>(static_cast<std::uint8_t*>(zone) + t.offset);
   }
 
-  bool tail_ready() const;
-  void use_tail(bool enabled) { tail_on_ = enabled && tail_ready(); }
+  // The last two convolutions run by bands (nets/gmfss/grid.cuh).
+  bool tail() const { return tail_; }
 
   // The convolutions on stream; bound: the memory of the external tensors, in the order of Io::external. With
   // rgb, tries to write directly into three planes. Returns true if these planes were written.
   bool run(cudaStream_t stream, void* zone, std::span<const void* const> bound, __half* rgb = nullptr) const;
 
  private:
-  Tuner select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner);
-  bool fp32_tail_shape(const Layer& first, const Layer& last) const;
-  bool tune_fixed(std::uint64_t wide_mask, Layer& layer, std::string& error);
+  bool pick_shape(Layer& layer, std::string& error) const;
+  bool tail_fits() const;
   void lifetimes(const onnx::GmfssGrid& grid, const Io& io);
   void place(const onnx::GmfssGrid& grid, const Io& io);
   void pack();
   bool layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const;
   bool validate_layout(Layer& layer, std::string& error) const;
-  bool build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error);
-  bool separate_tail_output(std::size_t index, const __half* rgb) const;
+  bool build(const onnx::GmfssGridStep& step, cudaStream_t stream, Layer& layer, std::string& error);
   __half* address(int id, void* zone, std::span<const void* const> bound) const;
 
   int height_;
   int width_;
-  int sms_ = 1;
   std::vector<Placed> tensors_;
-  bool try_tail_ = false;
-  bool tail_on_ = false;
+  bool tail_ = false;
   std::vector<Layer> layers_;
   std::int64_t zone_bytes_ = 0;
 };

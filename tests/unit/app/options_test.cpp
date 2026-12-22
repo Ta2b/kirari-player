@@ -73,12 +73,11 @@ TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"épisode.mkv", "--exact-pose-time"}));
   PlaySettings rife;
   rife.motion_engine = MotionEngine::Rife;
-  CHECK((warp_trials(rife, 2, false, false) & gpu::kPoseField) != 0);
-  CHECK((warp_trials(rife, 2, false, true) & gpu::kPoseField) == 0);
-  CHECK((warp_trials(rife, 3, true, true) & gpu::kTrialPackedWarp) != 0);
+  CHECK(warp_trials(rife, false) == gpu::kPoseField);
+  CHECK(warp_trials(rife, true) == 0);
   PlaySettings drba;
   drba.motion_engine = MotionEngine::DistilDrba;
-  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kPoseField)) == 0);
+  CHECK(warp_trials(drba, false) == 0);
   const auto bit = std::ranges::find(kTrialBits, std::string_view("kPoseField"), &TrialBit::name);
   REQUIRE(bit != std::ranges::end(kTrialBits));
   CHECK(bit->set_by == "--exact-pose-time");
@@ -203,7 +202,7 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK(profiled->profile_dispatches);
   // The texture warp and persistent L2 trials, removed: read without effect.
   CHECK(parse({"épisode.mkv", "--filtered-warp", "--l2-keep", "--warp-l2"})->retired_flags.size() == 3);
-  // The compact warp and direct splats are no longer options: the RTX 4070 Ti has them, the others do not.
+  // The compact warp is deleted and every card has the direct splats: no longer options.
   CHECK(parse({"épisode.mkv", "--packed-warp", "--gmfss-direct-splats"})->retired_flags.size() == 2);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--tiled-warp"}));
   // The trials against TensorRT, gone with it: read without --debug, without effect.

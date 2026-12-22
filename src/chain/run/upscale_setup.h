@@ -24,7 +24,6 @@ struct GmfssSetup {
   GmfssUse use = GmfssUse::Off;
   gpu::Engine* pair = nullptr;
   gpu::Engine* fusion = nullptr;
-  bool direct_splats = false;
 };
 
 struct UpscaleSetup {

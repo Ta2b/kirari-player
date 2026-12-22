@@ -11,7 +11,6 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
-#include "gpu/nvidia/tuned_device.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_native.h"
 
@@ -54,7 +53,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
 }
 
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
-    const std::filesystem::path& path, const GmfssFusedKey& key, bool splats) {
+    const std::filesystem::path& path, const GmfssFusedKey& key) {
   auto manifest = onnx::load_gmfss_manifest(path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
@@ -68,8 +67,7 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
                            "CUDA GMFSS fusion: loading lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
-  return GmfssFusedEngine::load_direct(*grid, *ifnet, manifest->height, manifest->width, loading.stream,
-                                       splats);
+  return GmfssFusedEngine::load_direct(*grid, *ifnet, manifest->height, manifest->width, loading.stream);
 }
 
 }  // namespace
@@ -94,18 +92,14 @@ std::expected<Artifact, Refusal> CudaBackend::build_gmfss_fused(const ModelSpec&
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(const Artifact& artifact) {
   const std::optional<GmfssFusedKey> key = gmfss_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "native GMFSS: unreadable artifact key");
-  // reserved path: gmfss_direct_splats
-  const bool splats =
-      gmfss_direct_splats_ && tuned_card(properties_) && key->height == 576 && key->width == 960;
   if (key->engines[0] == kGmfssCudaTag) {
     const auto started = std::chrono::steady_clock::now();
-    auto direct = load_direct_fusion(artifact.path, *key, splats);
+    auto direct = load_direct_fusion(artifact.path, *key);
     if (!direct) return std::unexpected(std::move(direct.error()));
     const auto ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     log(BackendLogLevel::Info,
-        std::format("direct CUDA GMFSS: fusion, {:.3f} ms, direct splats {}, FP32 tail {}", ms, splats,
-                    (*direct)->direct_tail()));
+        std::format("direct CUDA GMFSS: fusion, {:.3f} ms, tail by bands {}", ms, (*direct)->banded_tail()));
     return std::unique_ptr<Engine>(std::move(*direct));
   }
   return refuse(RefusalCode::FormatUnsupported, "GMFSS: artifact of a retired engine");

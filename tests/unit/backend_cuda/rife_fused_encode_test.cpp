@@ -13,7 +13,6 @@
 #include <cuda_runtime_api.h>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -293,53 +292,6 @@ TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the
   SECTION("4.25, image") {
     kept_encoding_is_exact("rife_v4.25.onnx", false);
   }
-}
-
-// D04-03, D02-01: without a preset (640 × 384 has none), KIRARI_AB_RIFE_TUNE=1 tunes each layer on the bench,
-// which only keeps the shapes that return the reference shape's bits: it chooses the speed, never the image.
-// The reference shape everywhere and the tuned shapes give the same bytes. Hidden test, on the NVIDIA card
-// and the player's models.
-TEST_CASE("Native RIFE: the tuned shapes render the bytes of the reference shape",
-          "[.][backend_cuda][cuda][rife_fused][parity]") {
-  const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
-  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  constexpr int h = 384;
-  constexpr int w = 640;
-  std::array<std::vector<std::uint16_t>, 2> runs;
-  for (std::size_t run = 0; run < runs.size(); ++run) {
-    const fs::path dir = kirari::test::scratch_root() / ("kirari-rife-tuning-" + std::to_string(run));
-    fs::remove_all(dir);
-    std::optional<BenchVariable> tune;
-    if (run > 0) tune.emplace("KIRARI_AB_RIFE_TUNE", "1");
-    Loaded loaded(0, dir);
-    REQUIRE(loaded.backend != nullptr);
-    gpu::Backend& backend = *loaded.backend;
-    const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, dir, h, w, true);
-    const gpu::Shape rgb{.dims = {1, 3, h, w}};
-    std::array<std::unique_ptr<gpu::TensorBuffer>, 2> images;
-    for (std::size_t i = 0; i < images.size(); ++i) {
-      auto made = backend.alloc_tensor(gpu::TensorType::F16, rgb);
-      REQUIRE(made);
-      images[i] = std::move(*made);
-      upload(images[i]->tensor(), drawing(h, w, 6 * static_cast<int>(i)));
-    }
-    auto input = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, 11, h, w}});
-    auto flow = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, 4, h, w}});
-    auto mask = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, 1, h, w}});
-    REQUIRE((input && flow && mask));
-    REQUIRE(
-        backend.kernels()->rife_input(images[0]->tensor(), images[1]->tensor(), 0.5F, (*input)->tensor()));
-    const std::array ins{(*input)->tensor()};
-    std::array outs{(*flow)->tensor(), (*mask)->tensor()};
-    REQUIRE(backend.enqueue(*fused, ins, outs));
-    runs[run] = bytes_of(outs[0]);
-    const auto m = bytes_of(outs[1]);
-    runs[run].insert(runs[run].end(), m.begin(), m.end());
-  }
-  CHECK(runs[0] == runs[1]);
-  for (std::size_t run = 0; run < runs.size(); ++run)
-    fs::remove_all(kirari::test::scratch_root() / ("kirari-rife-tuning-" + std::to_string(run)));
 }
 
 }  // namespace kirari::test

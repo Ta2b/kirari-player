@@ -1,8 +1,8 @@
-// The dedicated CUDA kernels of fused DistilDRBA v2 lite at 1920 × 1088 with a downscale of 4, on the
-// measurement card only (DrbaFusedEngine::dedicated): the batched encoder, blocks B0 and B1, and the last
-// block. Reference: the pieces of the DistilDRBA ONNX graph (onnx/drba_split.h), checked against the Vulkan
-// engine (drba_fused_test.cpp) and per piece (drba_native_kernel_test.cpp).
-// Sections: Coarse network; Batched encoder; Tail.
+// The dedicated CUDA kernels of fused DistilDRBA v2 lite at 1920 × 1088 with a downscale of 4
+// (DrbaFusedEngine::load_cuda): the batched encoder, blocks B0 and B1, and the last block. Reference: the
+// pieces of the DistilDRBA ONNX graph (onnx/drba_split.h), checked against the Vulkan engine
+// (drba_fused_test.cpp) and per piece (drba_native_kernel_test.cpp). Sections: Coarse network; Batched
+// encoder; Tail.
 #pragma once
 
 #include <memory>

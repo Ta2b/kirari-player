@@ -42,9 +42,8 @@ constexpr int kPackPixels = 32;
 constexpr int kPackChannels = 32;
 constexpr int kPackThreads = kPackPixels * (kPackChannels / 8);
 
-// A tile reads 32 consecutive pixels in each plane and writes 32 contiguous channels per pixel. A tile reads
-// a single source: the boundary between the two images is a multiple of 32 channels.
-template <bool Blocked8>
+// A tile reads 32 consecutive pixels in each plane and writes four C8 groups of them. A tile reads a single
+// source: the boundary between the two images is a multiple of 32 channels.
 __global__ void pack_features(const __half* a, const __half* b, long plane, int channels, __half* out) {
   __shared__ __half tile[kPackChannels][kPackPixels + 1];
   const long x = static_cast<long>(blockIdx.x) * kPackPixels;
@@ -67,8 +66,7 @@ __global__ void pack_features(const __half* a, const __half* b, long plane, int 
 #pragma unroll
   for (int j = 0; j < 4; ++j)
     w[j] = pair_bits(tile[group + 2 * j][local_pixel], tile[group + 2 * j + 1][local_pixel]);
-  const long at = Blocked8 ? (c + group) * plane + pixel * 8 : pixel * (2 * channels) + c + group;
-  *reinterpret_cast<uint4*>(out + at) = make_uint4(w[0], w[1], w[2], w[3]);
+  *reinterpret_cast<uint4*>(out + (c + group) * plane + pixel * 8) = make_uint4(w[0], w[1], w[2], w[3]);
 }
 
 // The inputs as pack_head and pack_features fill them: level and channels of x0 to x3.
@@ -94,22 +92,17 @@ __global__ void unpack_image(const __half* in, long plane, __half* out) {
 
 class Net final : public GmfssNativeNet {
  public:
-  Net(int height, int width, bool features_c8)
-      : height_(height), width_(width), features_c8_(features_c8), net_(height, width) {}
+  Net(int height, int width) : height_(height), width_(width), net_(height, width) {}
 
-  bool plan(const GmfssGrid& grid, const gmfss_plan::Tuner& tuner, std::string& error) {
+  bool plan(const GmfssGrid& grid, cudaStream_t stream, std::string& error) {
     if (grid.tensors.size() <= static_cast<std::size_t>(onnx::kGmfssGridInputs) || grid.steps.empty()) {
       error = "empty network";
       return false;
     }
     out_ = static_cast<int>(grid.tensors.size()) - 1;
-    const gmfss_plan::Io io{.external = {},
-                            .image = -1,
-                            .written = {0, 1, 2, 3},
-                            .kept = {out_},
-                            .rgb = out_,
-                            .features_c8 = features_c8_};
-    if (!net_.plan(grid, io, tuner, error) || !check(error)) return false;
+    const gmfss_plan::Io io{
+        .external = {}, .image = -1, .written = {0, 1, 2, 3}, .kept = {out_}, .rgb = out_, .grid = true};
+    if (!net_.plan(grid, io, stream, error) || !check(error)) return false;
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
@@ -119,8 +112,7 @@ class Net final : public GmfssNativeNet {
     return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_.zone_bytes(), 256))));
   }
 
-  bool tail_ready() const override { return net_.tail_ready(); }
-  void use_tail(bool enabled) override { net_.use_tail(enabled); }
+  bool tail() const override { return net_.tail(); }
   std::array<void*, 3> feature_inputs() const override {
     void* zone = zone_.as<void>();
     return {gmfss_plan::ConvNet::at(zone, net_.tensor(1)), gmfss_plan::ConvNet::at(zone, net_.tensor(2)),
@@ -141,13 +133,8 @@ class Net final : public GmfssNativeNet {
       const auto planes = [&](const void* a, const void* b, long n, int count, int tensor) {
         const dim3 grid(static_cast<unsigned>((n + kPackPixels - 1) / kPackPixels),
                         static_cast<unsigned>(2 * count / kPackChannels));
-        if (features_c8_) {
-          pack_features<true><<<grid, kPackThreads, 0, stream>>>(
-              static_cast<const __half*>(a), static_cast<const __half*>(b), n, count, at(tensor));
-        } else {
-          pack_features<false><<<grid, kPackThreads, 0, stream>>>(
-              static_cast<const __half*>(a), static_cast<const __half*>(b), n, count, at(tensor));
-        }
+        pack_features<<<grid, kPackThreads, 0, stream>>>(static_cast<const __half*>(a),
+                                                         static_cast<const __half*>(b), n, count, at(tensor));
       };
       planes(w01 + 3 * p0, w11 + 3 * p0, p0, features, 1);
       for (int level = 1; level <= 2; ++level) {
@@ -186,7 +173,6 @@ class Net final : public GmfssNativeNet {
 
   int height_;
   int width_;
-  bool features_c8_;
   gmfss_plan::ConvNet net_;
   int out_ = 0;
   DeviceBuffer zone_;
@@ -195,14 +181,13 @@ class Net final : public GmfssNativeNet {
 }  // namespace
 
 std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const onnx::GmfssGrid& grid, int height, int width,
-                                                       cudaStream_t stream, std::string& error,
-                                                       bool features_c8) {
+                                                       cudaStream_t stream, std::string& error) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
     error = "fusion size: multiples of 32 expected";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(height, width, features_c8);
-  if (!net->plan(grid, gmfss_plan::Tuner{.stream = stream}, error)) return nullptr;
+  auto net = std::make_unique<Net>(height, width);
+  if (!net->plan(grid, stream, error)) return nullptr;
   // The uploads on stream finished before another lane (playback) launches the network.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());

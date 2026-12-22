@@ -160,7 +160,6 @@ struct ChainEngines {
   std::optional<std::filesystem::path> rife_model;
   std::vector<std::filesystem::path> model_places;  // DistilDRBA's and GMFSS's graph folders
   bool drba_found = false;
-  bool reference_card = false;     // the RTX 4070 Ti: compact warp and direct splats (reference_card.h)
   kernels::RifeGeometry geometry;  // RIFE's, of work
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)

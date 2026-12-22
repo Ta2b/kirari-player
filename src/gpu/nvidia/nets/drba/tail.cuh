@@ -134,8 +134,8 @@ inline void launch(const cn::Params& p, cudaStream_t stream) {
 
 // --- Tail hot path ---
 
-// The X2 glue supplies the four moving slices to the last block's first Conv, on the measurement card at
-// 1920 × 1088 only (DrbaFusedEngine::dedicated): a narrow tile of 16 output columns, each pixel's two K8
+// The X2 glue supplies the four moving slices to the last block's first Conv, at 1920 × 1088
+// (DrbaFusedEngine::load_cuda): a narrow tile of 16 output columns, each pixel's two K8
 // half-fragments swapped by bit 2 of the pixel (vector_xor), its two flows kept as compact taps.
 
 namespace kirari::gpu::cuda::drba_hot {
@@ -387,10 +387,6 @@ __device__ __forceinline__ void store_narrow(const cn::Frag<cn::Acc::kF32> (&acc
 // from it, the same MMA sequence, so the same bits.
 template <bool Cold>
 __global__ void __launch_bounds__(cn::kThreads, 4) conv_glue(cn::Params p, DrbaGlueParams g, float4* cache) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 890
-  // This fusion is selected only with the native Ada fine block.
-  __trap();
-#else
   constexpr int kCells = GlueTile::kCells;
   g.height = p.ih = kInputHeight;
   g.width = p.iw = kInputWidth;
@@ -466,7 +462,6 @@ __global__ void __launch_bounds__(cn::kThreads, 4) conv_glue(cn::Params p, DrbaG
   }
   __syncthreads();
   store_narrow(acc, tile, p, ty, tx, warp, lane, tid);
-#endif
 }
 }  // namespace
 }  // namespace kirari::gpu::cuda::drba_hot
