@@ -530,6 +530,19 @@ TEST_CASE("Demuxer: a relative path containing \":\" opens", "[media][demuxer]")
 }
 #endif
 
+// An excerpt cut without moving its timestamps: FFmpeg writes the length from 0, the player counts from the
+// first timestamp.
+TEST_CASE("Demuxer: the duration of an MKV whose timestamps start late", "[media][demuxer]") {
+  const Demuxer demuxer = open_clip({.name = "late-timestamps.mkv",
+                                     .codec = test::VideoCodec::Mpeg4,
+                                     .frames = 100,
+                                     .video_delay = 375,
+                                     .audio_start_ms = 15'000,
+                                     .audio = {{.language = "jpn"}}});
+  CHECK(demuxer.duration_us() == 4'000'000);
+  CHECK(demuxer.played_duration_us() == 4'000'000);
+}
+
 // A side video track outside the bounds is set aside, the file stays readable.
 TEST_CASE("Demuxer: an additional video track outside the bounds is discarded, not the file",
           "[media][demuxer]") {

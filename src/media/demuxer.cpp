@@ -184,6 +184,18 @@ std::int64_t played_duration_of(const AVFormatContext& format) {
   return longest_us;
 }
 
+// FFmpeg writes the lengths of a Matroska file from the instant 0; mkvmerge, from the first timestamp, as the
+// player counts. The file is FFmpeg's by its tag, which a remux can keep: the index must agree, its last
+// point before that length.
+bool lengths_from_zero(const AVFormatContext& format, AVStream* video) {
+  const AVDictionaryEntry* writer = av_dict_get(format.metadata, "encoder", nullptr, 0);
+  if (writer == nullptr || !std::string_view(writer->value).starts_with("Lavf")) return false;
+  const int count = avformat_index_get_entries_count(video);
+  const AVIndexEntry* last = count > 0 ? avformat_index_get_entry(video, count - 1) : nullptr;
+  return last != nullptr &&
+         av_rescale_q(last->timestamp, video->time_base, AV_TIME_BASE_Q) <= format.duration;
+}
+
 Rational frame_rate_of(const AVStream& stream) {
   AVRational rate = stream.avg_frame_rate;
   if (rate.num <= 0 || rate.den <= 0) rate = stream.r_frame_rate;
@@ -421,9 +433,15 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
     // nothing is read yet, loads them so that known_extent_us sees how far the file really goes, without
     // touching the position of a seek refused later. On the track that is played: on one the index ignores,
     // the seek fails and loses what the opening has already read.
-    if (const std::optional<int> video = played_video(state->tracks))
-      static_cast<void>(av_seek_frame(
-          raw, *video, from_us(0, raw->streams[*video]->time_base, state->start_us), AVSEEK_FLAG_BACKWARD));
+    if (const std::optional<int> video = played_video(state->tracks)) {
+      AVStream* stream = raw->streams[*video];
+      static_cast<void>(
+          av_seek_frame(raw, *video, from_us(0, stream->time_base, state->start_us), AVSEEK_FLAG_BACKWARD));
+      if (state->start_us > 0 && lengths_from_zero(*raw, stream)) {
+        state->duration_us = std::max<std::int64_t>(state->duration_us - state->start_us, 0);
+        state->played_duration_us = std::max<std::int64_t>(state->played_duration_us - state->start_us, 0);
+      }
+    }
     // Through a separate AVIOContext, which carries the closing's interrupt callback, and not through a
     // std::ifstream nothing cuts. The demuxer's read position is not touched.
     AvioSource chapters_source(where, interrupt);
