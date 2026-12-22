@@ -97,22 +97,24 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   // stage the profile did not measure), and the Calibration box says the profile was measured otherwise.
   // At a level that plays neither, both are greyed: a ticked box would promise what the video does not show.
   const std::string_view unavailable = auto_stages_unavailable(choices, d);
-  const bool sharper = panel::check(
-      i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
-      {.title = i18n::tr("Auto: sharper picture"),
-       .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto upscales the "
-                        "picture. Unticked, the video plays at its own size. Recommended: on."),
-       .apply = panel::Apply::Reload,
-       .unavailable = unavailable});
-  const bool smoother = panel::check(
-      i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
-      {.title = i18n::tr("Auto: smoother motion"),
-       .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto adds frames up to "
+  // The chain is rebuilt before the next row, which would otherwise pass for the setting changed (note_row).
+  if (panel::check(
+          i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
+          {.title = i18n::tr("Auto: sharper picture"),
+           .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto upscales the "
+                            "picture. Unticked, the video plays at its own size. Recommended: on."),
+           .apply = panel::Apply::Reload,
+           .unavailable = unavailable}))
+    d = with_preset_chain(std::move(d), choices);
+  if (panel::check(i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
+                   {.title = i18n::tr("Auto: smoother motion"),
+                    .body = i18n::tr(
+                        "From the Fast level up, or once a calibration has held it, Auto adds frames up to "
                         "the screen's refresh rate (RIFE). Unticked, the video keeps its own frame rate. "
                         "Recommended: on."),
-       .apply = panel::Apply::Reload,
-       .unavailable = unavailable});
-  if (sharper || smoother) d = with_preset_chain(std::move(d), choices);
+                    .apply = panel::Apply::Reload,
+                    .unavailable = unavailable}))
+    d = with_preset_chain(std::move(d), choices);
 }
 
 }  // namespace
@@ -203,6 +205,7 @@ bool before_wizard(PlaySettings& draft, const SettingsChoices& choices) {
   if (missing) return false;
   if (seen.path != copy || seen.written != written) seen = {copy, written, current_settings_file(copy)};
   if (!seen.current) return false;
+  panel::note_row(i18n::tr("Restore the settings from before the assistant"));
   const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
   panel::tip(i18n::tr("Restore the settings from before the assistant"),
              i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
@@ -227,6 +230,7 @@ PlaySettings reset_settings(const PlaySettings& current, const SettingsChoices& 
 bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
   bool reset_all = false;
   section(i18n::tr("All settings"));
+  panel::note_row(i18n::tr("Reset all settings"));
   // A confirmation before losing everything: the first click asks, the second resets.
   ImGuiStorage* storage = ImGui::GetStateStorage();
   const ImGuiID asking_id = ImGui::GetID("reset-all-asking");

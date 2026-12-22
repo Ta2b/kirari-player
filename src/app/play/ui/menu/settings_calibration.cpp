@@ -107,6 +107,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
     // back the estimate, not what it says: "Calibrate now" instead.
     if (d.preset != Preset::Auto && auto_follows(choices, calibrated_profile(d, *profile))) {
       note(i18n::tr("Your own settings play: the profile stays saved."));
+      panel::note_row(i18n::tr("Back to the calibrated profile"));
       if (ImGui::Button(i18n::tr("Back to the calibrated profile"))) {
         d = with_preset_chain(calibrated_profile(d, *profile), choices);
         applied = true;
@@ -140,6 +141,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
 bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
   if (!choices.profile || choices.profile->tried.empty()) return false;
   section(i18n::tr("Calibration trials"));
+  panel::note_row(i18n::tr("Calibration trials"));
   bool applied = false;
   const MachineCalibration& r = *choices.profile;
   note(i18n::tr_format("SPAN: {} in FP16 · RIFE: {}",

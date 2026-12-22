@@ -226,4 +226,23 @@ TEST_CASE("Menu: \"Calibrate now\" can be pressed while a video is prepared", "[
       menu.actions, [](const Input& input) { return std::holds_alternative<StartCalibration>(input); }));
 }
 
+TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][panel]") {
+  const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
+  PanelRig menu(settings, playing(episode(), settings));
+  SECTION("an Auto stage box, which rebuilds the chain") {
+    menu.press("Auto: sharper picture");
+    CHECK(menu.text().contains("Undo: Auto: sharper picture"));
+  }
+  SECTION("\"Reset all settings\"") {
+    menu.running.sharpness = 40;
+    menu.open();
+    menu.category(0);
+    menu.press("Reset all settings");
+    menu.press("Yes, reset everything");
+    REQUIRE(menu.reopen);
+    CHECK(menu.reopen->sharpness == PlaySettings{}.sharpness);
+    CHECK(menu.text().contains("Undo: Reset all settings"));
+  }
+}
+
 }  // namespace kirari::app::play
