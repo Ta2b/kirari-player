@@ -24,6 +24,7 @@ extern "C" {
 #include <libavutil/rational.h>
 }
 
+#include "av/input_whitelist.h"
 #include "kernels/spec/color.h"
 #include "media/av_util.h"
 #include "media/log.h"
@@ -398,7 +399,7 @@ FramePtr track_frame(const AVCodecParameters& par) {
 }  // namespace
 
 std::optional<ColorInfo> track_color(const TrackInfo& track) {
-  if (track.resized_color) return track.resized_color;
+  if (track.frame_color) return track.frame_color;
   if (track.kind != TrackKind::Video || !track.parameters) return std::nullopt;
   const AVCodecParameters& par = track.parameters->av();
   const FramePtr frame = track_frame(par);
@@ -411,6 +412,9 @@ std::optional<ColorInfo> track_color(const TrackInfo& track) {
 std::optional<Refusal> unreadable_video(const TrackInfo& track) {
   if (track.kind != TrackKind::Video || !track.parameters) return std::nullopt;
   const AVCodecParameters& par = track.parameters->av();
+  if (!av::decoder_allowed(par.codec_id))
+    return Refusal{RefusalCode::DecoderUnavailable,
+                   std::format("no decoder for \"{}\"", avcodec_get_name(par.codec_id))};
   const auto format = static_cast<AVPixelFormat>(par.format);
   if (format == AV_PIX_FMT_NONE) return std::nullopt;  // the container does not say: the first image will
   auto mapped = map_pixel_format(format);

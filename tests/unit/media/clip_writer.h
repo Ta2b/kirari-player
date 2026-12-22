@@ -23,6 +23,16 @@ enum class VideoCodec : std::uint8_t { Mpeg4, Mpeg2, Ffv1 };
 // four of the film for five of the video; or from two instants, as a camera films them.
 enum class Fields : std::uint8_t { Progressive, Telecined, Native };
 
+// A coded picture of an NTSC DVD: the instant each of its fields shows, and the flags its header carries. It
+// lasts two fields, three with repeat_first.
+struct CodedPicture {
+  int top = 0;
+  int bottom = 0;
+  bool progressive = true;
+  bool top_first = true;
+  bool repeat_first = false;
+};
+
 struct AudioSpec {
   std::string language;
   std::string title;
@@ -110,6 +120,9 @@ struct ClipSpec {
   // Not Progressive: a moving pattern instead of the gradient, top field first, and shot_frames counts the
   // instants filmed.
   Fields fields = Fields::Progressive;
+  // Mpeg2 only: the clip picture by picture instead of `frames`, at 30000/1001, each picture stamped where
+  // the fields before it end. A bright square tells the instant of each line (square_slot).
+  std::vector<CodedPicture> pictures;
 };
 
 // Writes the clip (temporary file then rename) and returns its path.
@@ -131,6 +144,11 @@ int pattern(int plane, int x, int y, int n, int bits);
 int flat_luma(int n);
 // Image whose decoded uniform luma equals `value` (within ±3), or -1.
 int frame_of_flat_luma(int value);
+
+// Clip of coded pictures: the square moves by one slot of kSquareSlot pixels per instant, and comes back
+// after kSquareSlots.
+inline constexpr int kSquareSlot = 16;
+inline constexpr int kSquareSlots = 16;
 
 inline constexpr char kAssHeader[] =
     "[Script Info]\nScriptType: v4.00+\nPlayResX: 64\nPlayResY: 48\n\n"

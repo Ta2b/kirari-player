@@ -78,15 +78,19 @@ struct Playing {
   RealtimeScreen screen;
   std::optional<Session> session;
 
-  explicit Playing(const std::filesystem::path& file = clip()) {
+  explicit Playing(const std::filesystem::path& file = clip(), std::int64_t audio_delay_us = 0) {
     SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
     auto opened =
-        Pipeline::open(PipelineConfig{.file = file, .decoder = {.attempts = {media::HwApi::Software}}},
+        Pipeline::open(PipelineConfig{.file = file,
+                                      .decoder = {.attempts = {media::HwApi::Software}},
+                                      .audio_delay_us = audio_delay_us},
                        [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
     REQUIRE(opened);
     pipeline = std::move(*opened);
     session.emplace(pipeline->session_config(), pipeline->stages(), screen, pipeline->clock());
+    // The player still has work to do between the two (window, chain): the sound is already read by then.
+    if (audio_delay_us != 0) std::this_thread::sleep_for(300ms);
     session->begin(host_now_us());
   }
   ~Playing() {
@@ -152,6 +156,26 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
   CHECK(stats.frame_interval.median() < 50'000);
+}
+
+// A delay that reached the sound after its first block would move the clock under the first frames.
+TEST_CASE("A positive audio delay lets the picture start at its pace", "[app][pipeline]") {
+  Playing playing(clip(), 600'000);
+  REQUIRE(playing.run([] { return false; }));
+  const auto frames = shown_frames(playing.screen);
+  REQUIRE(frames.size() > 1);
+  CHECK(frames.front().pts_us == 0);
+  CHECK(playing.session->stats().dropped <= 5);
+  // 50 frames at 25 fps: nothing is caught up.
+  const std::vector<std::int64_t>& at_us = playing.screen.shown_at_us;
+  std::int64_t first_us = 0;
+  std::int64_t last_us = 0;
+  for (std::size_t i = 0; i < at_us.size(); ++i) {
+    const auto& frame = playing.screen.record.shown[i].frame;
+    if (frame && frame->pts_us == frames.front().pts_us && first_us == 0) first_us = at_us[i];
+    if (frame && frame->pts_us == frames.back().pts_us && last_us == 0) last_us = at_us[i];
+  }
+  CHECK(last_us - first_us > frames.back().pts_us - 200'000);
 }
 
 // With the source stopped on a frame nobody takes, the packets after a hole are never read: the frame would

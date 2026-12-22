@@ -463,6 +463,11 @@ void Session::measure_latency(std::int64_t host_now) {
 
 // --- Frame choice ---
 
+void Session::take(const RingFrame& frame) {
+  current_ = frame;
+  shape_.follow(frame.sample_aspect);
+}
+
 void Session::choose(std::int64_t host_now) {
   if (prerolling_) {
     const RingFrame* head = queue_.first_of(epoch_);
@@ -480,7 +485,7 @@ void Session::choose(std::int64_t host_now) {
     const std::optional<RingFrame> first = queue_.pop_front();
     if (!first) return;
     if (current_) retire(*current_);
-    current_ = first;
+    take(*first);
     target_host_us_ = 0;
     fresh_ = true;
     prerolling_ = false;
@@ -515,7 +520,7 @@ void Session::choose(std::int64_t host_now) {
   }
   if (!picked) return;
   if (current_) retire(*current_);
-  current_ = picked;
+  take(*picked);
   fresh_ = true;
   last_fresh_host_us_ = host_now;
 }

@@ -4,6 +4,11 @@
 //   HEVC: -c:v libx265 -preset slow -x265-params
 //     info=0:keyint=12:min-keyint=12:open-gop=0:bframes=8:b-adapt=0:scenecut=0:crf=16
 //   AV1: -c:v libaom-av1 -cpu-used 4 -crf 30 -b:v 0 -g 12 -lag-in-frames 10
+// Three images whose luma is 16+2*X, lossless (libx264 -qp 0 -bf 0), cropped without encoding them again:
+//   -bsf:v filter_units=remove_types=6,h264_metadata=crop_left=6:crop_top=2
+// Three gray images in 10 bits, without B-frames (bframes=0:info=0):
+//   HLG: -x265-params atc-sei=18:colorprim=bt2020:transfer=bt2020-10:colormatrix=bt2020nc:range=limited
+//   PQ: no colour given to x265, the Colour element of the MKV then written by libavformat
 #include "encoded_clips.h"
 
 #include <cstdint>
@@ -76,6 +81,41 @@ constexpr std::string_view kAv1 =
     "ADITMBJBDmIvRrwAAAJAAAFAAI3MwKOXgQWKADIRMBQICcI3RrwAAAJAAAHAAJijmIEFtAAyEjAWABUyJ0a8AAACQAAAgACwkBxT"
     "u2u9v4TlPOqNu4+zgQC3iveBAfGCA3jwgQm7kbOCAfW3i/eBAfGCA3jwggF7u5GzggPpt4v3gQHxggN48IICww==";
 
+constexpr std::string_view kSignalledHlg =
+    "GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAACexFNm3TAv4Sg21hBTbuLU6uEFUmpZlOsgaFN"
+    "u4tTq4QWVK5rU6yBzE27jFOrhBJUw2dTrIIBrE27jFOrhBxTu2tTrIICX+wBAAAAAAAAUwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hB+Jp54q17GDD0JATYCE"
+    "TGF2ZldBhExhdmZEiYhAX0AAAAAAABZUrmtA2r+EwpSEGa4BAAAAAAAAy9eBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaQVl9NUEVH"
+    "SC9JU08vSEVWQ4OBASPjg4QCfGst4JCwgUC6gUCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAY6LvAQIgAAAAkAAAAAAAHvAA/P36+gAA"
+    "DwMgAAEAGEABDAH//wIgAAADAJAAAAMAAAMAHpKAkCEAAQAqQgEBAiAAAAMAkAAAAwAAAwAeoCCBBNlkqSTK8BahIcEggAAB9IAALuAE"
+    "IgABAAdEAcFytCJAElTDZ9e/hFZM7Ttzc85jwItjxYgAAAAAAAAAAWfImUWjh0VOQ09ERVJEh4xMYXZjIGxpYngyNjVnyKFFo4hEVVJB"
+    "VElPTkSHkzAwOjAwOjAwLjEyNTAwMDAwMAAfQ7Z10r+E4dLmvueBAKOegQAAgAAAAAZOAZMBEoAAAAAMKAGvHYD3Agn619meo5KBACoA"
+    "AAAACgIB0Al+EMY7+oSjk4EAUwAAAAALAgHQEf/UQwY5+oQcU7trl7+EzPmEuruPs4EAt4r3gQHxggII8IEJ";
+
+constexpr std::string_view kContainerPq =
+    "GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAAC0RFNm3TAv4Q7ywBgTbuLU6uEFUmpZlOsgaFN"
+    "u4tTq4QWVK5rU6yBzE27jFOrhBJUw2dTrIIBvk27jFOrhBxTu2tTrIICtewBAAAAAAAAUwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hB+Jp54q17GDD0JATYCE"
+    "TGF2ZldBhExhdmZEiYhAX0AAAAAAABZUrmtA7L+E371Vea4BAAAAAAAA3deBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaQVl9NUEVH"
+    "SC9JU08vSEVWQ4OBASPjg4QCYloA4KWwgUC6gUBUsoEEVbCYVbqBEFWxgQlVu4EJVbmBAVW3gQFVuIECVe6BAOwBAAAAAAAAAgAAY6Ls"
+    "AQIgAAAAkAAAAAAAHvAA/P36+gAADwMgAAEAGEABDAH//wIgAAADAJAAAAMAAAMAHpKAkCEAAQAnQgEBAiAAAAMAkAAAAwAAAwAeoCCB"
+    "BNlkqSTK8BaAgAAB9IAALuAEIgABAAdEAcFytCJAElTDZ7u/hI1nX/hzc7JjwItjxYgAAAAAAAAAAWfIoUWjiERVUkFUSU9ORIeTMDA6"
+    "MDA6MDAuMTI1MDAwMDAwAB9DtnVAsb+EPyi7j+eBAKDsoeeBAAAAAAAAGEABDAH//wIgAAADAJAAAAMAAAMAHpKAkAAAACdCAQECIAAA"
+    "AwCQAAADAAADAB6gIIEE2WSpJMrwFoCAAAH0gAAu4AQAAAAHRAHBcrQiQAAAAA0oAa8dgPcCCfrX2Z4Am4EqoJuhk4EAKgAAAAALAgHQ"
+    "CX4Qxjv6hACbgSr7gdagm6GTgQBTAAAAAAsCAdAR/9RDBjn6hJuBKvuB1xxTu2uXv4Rnyileu4+zgQC3iveBAfGCAf7wgQk=";
+
+constexpr std::string_view kCroppedH264 =
+    "GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAACpBFNm3TAv4QRVE6MTbuLU6uEFUmpZlOsgaFN"
+    "u4tTq4QWVK5rU6yBzE27jFOrhBJUw2dTrIIBYE27jFOrhBxTu2tTrIICiOwBAAAAAAAAUwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hB+Jp54q17GDD0JATYCE"
+    "TGF2ZldBhExhdmZEiYhAX0AAAAAAABZUrmtAjr+ELwE1Jq4BAAAAAAAAf9eBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaPVl9NUEVH"
+    "NC9JU08vQVZDg4EBI+ODhAJ8ay3gibCBQLqBQJqBAlXugQDsAQAAAAAAAAIAAGOiqwH0AAr/4QAXZ/QACq6yCE5K4CIAAAfSAAF3AB4k"
+    "TJABAAVo68Bry/34+AASVMNn17+ESVsdu3NzzmPAi2PFiAAAAAAAAAABZ8iZRaOHRU5DT0RFUkSHjExhdmMgbGlieDI2NGfIoUWjiERV"
+    "UkFUSU9ORIeTMDA6MDA6MDAuMTI1MDAwMDAwAB9DtnVAxr+EeAQbSueBAKNAkIEAAIAAAACIZYiEr9hfalCn6vbfyrBDs0eyKLKC4J/0"
+    "9FiHsJZe1B2hQiM9D6bzWzAUqxlvoUj7o3Ic5rs8ooAAVlhIAElEaedt8YlMgABshgAcUH/gAKomAnX+1NM8VOAACdvgMDb5AB5Jgb+T"
+    "KE4gKggABuAQoAAAAwAAAwNf3Z70YnKfrtg/egAipsISzaORgQAqAAAAAAlBmjsa/tqmo0CjlYEAUwAAAAANQZpPCGTKYa/+2qajQRxT"
+    "u2uXv4TRWjRvu4+zgQC3iveBAfGCAbzwgQk=";
+
 std::filesystem::path written(const char* name, std::string_view base64) {
   std::vector<std::uint8_t> bytes(AV_BASE64_DECODE_SIZE(base64.size()));
   const int size = av_base64_decode(bytes.data(), base64.data(), static_cast<int>(bytes.size()));
@@ -95,6 +135,18 @@ std::filesystem::path written(const char* name, std::string_view base64) {
 
 std::filesystem::path closed_gop_hevc() {
   return written("closed_gop_hevc.mkv", kClosedGopHevc);
+}
+
+std::filesystem::path signalled_hlg_hevc() {
+  return written("signalled_hlg_hevc.mkv", kSignalledHlg);
+}
+
+std::filesystem::path container_pq_hevc() {
+  return written("container_pq_hevc.mkv", kContainerPq);
+}
+
+std::filesystem::path cropped_h264() {
+  return written("cropped_h264.mkv", kCroppedH264);
 }
 
 std::filesystem::path av1() {

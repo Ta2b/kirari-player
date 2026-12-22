@@ -458,7 +458,6 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   PlaceboScreen& out = p.screen;
   SessionConfig config = pipeline.session_config();
   config.start_us = start_us;
-  out.set_sample_aspect(config.video_sar);
   config.stop_after_us = options.stop_after_us;
   // A benchmark run measures its steady state: the cold start of the child (engines, verdict, first
   // inferences) stays out of its reading (machine_calibration.h: kBenchWarmupUs).
@@ -810,11 +809,8 @@ std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session
   session.begin(host_now_us());
   p.start_byte.reset();  // reading has started there: another reopening is on an instant again
   announce_chain_notices(p, c, start_us, session.view().duration_us);
-  // Sound: the bar's volume and the settings' delay hold from the first frame.
+  // Sound: the bar's volume holds from the first frame, as the delay does (PipelineConfig::audio_delay_us).
   session.command(Command{p.ui.controls().volume_command()});
-  if (settings.audio_delay_ms != 0)
-    session.command(
-        cmd::SetAudioDelay{.delay_us = std::int64_t{settings.audio_delay_ms} * 1000, .opening = true});
   p.ui.controls().show_deferred(host_now_us());
   return actions;
 }

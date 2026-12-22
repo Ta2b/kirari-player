@@ -103,7 +103,7 @@ bool Session::step_from_queue() {
   late_.clear();
   if (!next) return false;
   retire(shown);
-  current_ = next;
+  take(*next);
   target_host_us_ = 0;       // the previous frame's target date does not hold for this one
   stepped_ = true;           // shown at the next round
   stepped_in_queue_ = true;  // the audio stayed paused: the resume realigns it

@@ -226,12 +226,18 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                                          .lead = p->lead_.get(),
                                                          .subs_lead = p->subs_lead_.get()});
 
+  // Before the source runs: the first block pushed places the clock, and a delay that comes after it would
+  // make the picture jump.
+  if (config.audio_delay_us != 0)
+    p->stages_->audio(cmd::SetAudioDelay{.delay_us = config.audio_delay_us, .opening = true});
+
   auto source = media::SourceThread::start(std::move(*media),
                                            media::SourceLinks{.frames = &p->video_->frames(),
                                                               .listener = &p->mail_,
                                                               .packets = std::move(routes),
                                                               .measure_all = config.measure_all,
-                                                              .from_seek = config.from_seek},
+                                                              .from_seek = config.from_seek,
+                                                              .mid_file = config.start_byte.has_value()},
                                            p->source_inbox_);
   if (!source) return std::unexpected(std::move(source.error()));
   p->source_ = std::move(*source);
@@ -586,7 +592,7 @@ SessionConfig Pipeline::session_config() const {
       .video_height = video_track_.height,
       .video_sar = video_track_.sample_aspect.num > 0
                        ? static_cast<double>(video_track_.sample_aspect.num) / video_track_.sample_aspect.den
-                       : 1.0,
+                       : 0.0,
       .video_matrix =
           subs::VideoMatrix{
               .matrix = video_track_.color_matrix.value_or(hd ? ColorMatrix::Bt709 : ColorMatrix::Bt601),

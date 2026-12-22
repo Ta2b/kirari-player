@@ -618,6 +618,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.hdr_output = target.color.transfer == PL_COLOR_TRC_PQ;
   s.target_color = target.color;
   const RingFrame* frame = request.frame;
+  s.sample_aspect = request.sample_aspect;
   // The marks of the frame about to be shown first: the grade before the warp is published from its grain.
   s.take_frame_marks(frame);
   s.ready_grade(frame);

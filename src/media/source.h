@@ -100,6 +100,9 @@ struct SourceLinks {
   // A Flush and a Seek are on their way: nothing leaves before them. The start of the file would be decoded
   // for nothing, and its frames, at another size than those of the target, would refuse the chain.
   bool from_seek = false;
+  // Reading starts in the middle of the file (Demuxer::seek_byte): the timestamps there have an origin of
+  // their own, playback starts at the first sound or frame and not at 0.
+  bool mid_file = false;
 };
 
 // What the thread owns: the open file and the decoder of its video track.

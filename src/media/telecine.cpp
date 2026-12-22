@@ -6,13 +6,13 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <memory>
 #include <tuple>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/dict.h>
 #include <libavutil/frame.h>
-#include <libavutil/pixdesc.h>
 }
 
 #include "av/input_whitelist.h"
@@ -44,18 +44,17 @@ constexpr int kMaxFrames = 120;
 constexpr int kMaxPackets = 600;
 constexpr auto kBudget = std::chrono::seconds(4);
 
+// The picture headers read: two seconds. Too few say nothing.
+constexpr int kMaxPictures = 60;
+constexpr int kMinPictures = 12;
+
 // The images the decoder returns, measured; their number.
 int drain(AVCodecContext& ctx, AVFrame& frame, TelecineMeter& meter, FieldAlignmentMeter& alignment) {
   int measured = 0;
   while (avcodec_receive_frame(&ctx, &frame) >= 0) {
-    const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame.format));
-    const int blocked = AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_RGB;
-    if (desc != nullptr && frame.data[0] != nullptr && (desc->flags & blocked) == 0 &&
-        (desc->flags & AV_PIX_FMT_FLAG_PLANAR) != 0 && desc->comp[0].depth >= 8 &&
-        desc->comp[0].depth <= 16) {
-      const int depth = desc->comp[0].depth;
-      meter.push(frame.data[0], frame.linesize[0], frame.width, frame.height, depth > 8 ? 2 : 1, depth);
-      alignment.push(frame.data[0], frame.linesize[0], frame.width, frame.height, depth > 8 ? 2 : 1, depth);
+    if (const auto luma = luma_plane_of(frame)) {
+      meter.push(luma->data, luma->stride, luma->width, luma->height, luma->sample_bytes, luma->bits);
+      alignment.push(luma->data, luma->stride, luma->width, luma->height, luma->sample_bytes, luma->bits);
       ++measured;
     }
     av_frame_unref(&frame);
@@ -63,12 +62,45 @@ int drain(AVCodecContext& ctx, AVFrame& frame, TelecineMeter& meter, FieldAlignm
   return measured;
 }
 
+// Reads the track alone from around the first quarter: credits or a still logo at the start show no motion.
+bool aim_at_quarter(Demuxer& demuxer, const TrackInfo& track) {
+  const std::array<int, 1> keep{track.index};
+  if (!demuxer.keep_only(keep)) return false;
+  if (const std::int64_t duration = demuxer.duration_us(); duration > 0)
+    std::ignore = demuxer.seek(duration / 4, track.index, SeekTarget::NearestKeyframe);
+  return true;
+}
+
+// 29.97 fps, as the container averages it: a short VOB says 29.75, and one that assumes a telecine
+// says 23.976.
+bool ntsc_rate(const TrackInfo& track) {
+  const std::int64_t num = track.frame_rate.num, den = track.frame_rate.den;
+  return track.inverse_telecine || (num > den * 29 && 2 * num < den * 61);
+}
+
+// The codecs whose pictures say they repeat a field, and whose FFmpeg parser reads it.
+bool flags_fields(AVCodecID codec) {
+  return codec == AV_CODEC_ID_MPEG2VIDEO || codec == AV_CODEC_ID_H264 || codec == AV_CODEC_ID_VC1;
+}
+
+struct ParserClose {
+  void operator()(AVCodecParserContext* parser) const { av_parser_close(parser); }
+};
+
 }  // namespace
 
-void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height,
-                         int sample_bytes, int bits) {
+void TelecineMeter::Count::add(Change change) {
+  if (change == Change::Unknown) return;
+  ++compared;
+  if (change == Change::Still) return;
+  ++moving;
+  if (change == Change::Repeated) ++repeats;
+}
+
+TelecineMeter::Change TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int width,
+                                          int height, int sample_bytes, int bits) {
   if (luma == nullptr || width < 16 || height < 2 * kRowStep || (sample_bytes != 1 && sample_bytes != 2))
-    return;
+    return Change::Unknown;
   const int shift = std::max(bits - 8, 0);
   std::vector<std::uint16_t> top;
   std::vector<std::uint16_t> bottom;
@@ -84,6 +116,7 @@ void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int wi
       }
     }
   }
+  Change change = Change::Unknown;
   if (top_.size() == top.size() && !top.empty()) {
     const auto mean_difference = [](const std::vector<std::uint16_t>& a,
                                     const std::vector<std::uint16_t>& b) {
@@ -96,19 +129,17 @@ void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int wi
     const double d_bottom = mean_difference(bottom, bottom_);
     const double high = std::max(d_top, d_bottom);
     const double low = std::min(d_top, d_bottom);
-    ++compared_;
-    if (high >= kMoving) {
-      ++moving_;
-      if (low <= kRepeatShare * high) ++repeats_;
-    }
+    change = high < kMoving ? Change::Still : low <= kRepeatShare * high ? Change::Repeated : Change::Moved;
   }
   top_ = std::move(top);
   bottom_ = std::move(bottom);
+  count_.add(change);
+  return change;
 }
 
-TelecineMeter::Verdict TelecineMeter::verdict() const {
-  if (compared_ < kMinCompared || moving_ < kMinMoving) return Verdict::Unknown;
-  const double share = static_cast<double>(repeats_) / static_cast<double>(moving_);
+TelecineMeter::Verdict TelecineMeter::Count::verdict() const {
+  if (compared < kMinCompared || moving < kMinMoving) return Verdict::Unknown;
+  const double share = static_cast<double>(repeats) / static_cast<double>(moving);
   if (share >= kTelecineShare) return Verdict::Telecine;
   if (share <= kNativeShare) return Verdict::Native;
   return Verdict::Unknown;
@@ -135,11 +166,7 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   FramePtr frame(av_frame_alloc());
   if (!frame) return {};
 
-  const std::array<int, 1> keep{track.index};
-  if (!demuxer.keep_only(keep)) return {};
-  // Around the first quarter: credits or a still logo at the start show no motion.
-  if (const std::int64_t duration = demuxer.duration_us(); duration > 0)
-    std::ignore = demuxer.seek(duration / 4, track.index, SeekTarget::NearestKeyframe);
+  if (!aim_at_quarter(demuxer, track)) return {};
 
   TelecineMeter meter;
   FieldAlignmentMeter alignment;
@@ -180,13 +207,71 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   return result;
 }
 
-// Real 30i does not have to lose one frame in five; without a conclusion, the assumed telecine (the anime
-// case) stays. The two fields of each frame from the same instant (2:2 from a PAL DVD, progressive MBAFF):
-// fieldmatch stitches them back before bwdif. Real interlaced keeps bwdif alone.
+// --- Picture headers ---
+
+// One picture in five at least: a passage of 24 images out of 60 pictures read is enough to call the film
+// one.
+bool PulldownFlags::soft_telecine() const {
+  return pictures >= kMinPictures && repeating * 5 >= pictures;
+}
+bool PulldownFlags::has_interlaced() const {
+  return pictures >= kMinPictures && interlaced * 5 >= pictures;
+}
+
+PulldownFlags measure_pulldown(Demuxer& demuxer, const TrackInfo& track) {
+  if (track.kind != TrackKind::Video || !track.parameters || !ntsc_rate(track)) return {};
+  const AVCodecParameters& av = track.parameters->av();
+  if (!flags_fields(av.codec_id)) return {};
+  const std::unique_ptr<AVCodecParserContext, ParserClose> parser(av_parser_init(av.codec_id));
+  CodecContextPtr ctx(avcodec_alloc_context3(nullptr));
+  if (!parser || !ctx || avcodec_parameters_to_context(ctx.get(), &av) < 0) return {};
+  parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
+  if (!aim_at_quarter(demuxer, track)) return {};
+  PulldownFlags seen;
+  const auto started = std::chrono::steady_clock::now();
+  while (seen.pictures < kMaxPictures && std::chrono::steady_clock::now() - started <= kBudget) {
+    auto packet = demuxer.read();
+    if (!packet || !*packet) break;
+    if ((*packet)->track != track.index) continue;
+    const AVPacket& data = *(*packet)->av;
+    std::uint8_t* parsed = nullptr;
+    int size = 0;
+    av_parser_parse2(parser.get(), ctx.get(), &parsed, &size, data.data, data.size, data.pts, data.dts,
+                     data.pos);
+    ++seen.pictures;
+    // The parser counts the fields beyond the first; the decoder, those beyond the second.
+    if (parser->field_order == AV_FIELD_PROGRESSIVE)
+      seen.repeating += parser->repeat_pict == 2 ? 1 : 0;
+    else if (parser->field_order != AV_FIELD_UNKNOWN)
+      ++seen.interlaced;
+  }
+  std::ignore = demuxer.seek_file(0, track.index);  // reading starts again from the beginning
+  make_logger()->info("track {}: {} picture headers read, {} repeat a field, {} interlaced", track.index,
+                      seen.pictures, seen.repeating, seen.interlaced);
+  return seen;
+}
+
+// A soft telecine says so itself, and its interlaced passages are judged as they come (film_passages.h). A
+// track can also be announced progressive on its first pictures alone, and be hard telecine further on: only
+// a measurement that concludes changes it. Real 30i does not have to lose one frame in five; without a
+// conclusion, the assumed telecine (the anime case) stays. The two fields of each frame from the same instant
+// (2:2 from a PAL DVD, progressive MBAFF): fieldmatch stitches them back before bwdif. Real interlaced keeps
+// bwdif alone.
 void settle_fields(Demuxer& demuxer, int video_track) {
   const TrackInfo* track = demuxer.track(video_track);
-  if (track == nullptr || !track->interlaced) return;
+  if (track == nullptr) return;
+  const PulldownFlags flags = measure_pulldown(demuxer, *track);
+  if (flags.soft_telecine()) {
+    demuxer.set_soft_telecine(video_track);
+    return;
+  }
+  const bool announced = track->interlaced;
+  if (!announced && !flags.has_interlaced()) return;
   const InterlaceMeasure measured = measure_interlace(demuxer, *track);
+  if (!announced) {
+    if (measured.telecine.value_or(false)) demuxer.set_inverse_telecine(video_track, true);
+    return;
+  }
   if (track->inverse_telecine && measured.telecine)
     demuxer.set_inverse_telecine(video_track, *measured.telecine);
   if (!demuxer.track(video_track)->inverse_telecine && measured.aligned.value_or(false))

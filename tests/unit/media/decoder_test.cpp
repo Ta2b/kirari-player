@@ -16,8 +16,10 @@ extern "C" {
 }
 
 #include "clips.h"
+#include "encoded_clips.h"
 #include "media/av_util.h"
 #include "media/demuxer.h"
+#include "media/signalled_color.h"
 
 using namespace kirari::media;
 using kirari::ChromaSiting;
@@ -59,13 +61,17 @@ std::vector<DecodedFrame> drain(Demuxer& demuxer, VideoDecoder& decoder) {
 }
 
 // Decodes the clip's whole track 0.
+std::vector<DecodedFrame> decode_all(Demuxer& demuxer, const DecoderOptions& options = software()) {
+  auto decoder = VideoDecoder::open(demuxer.tracks()[0], options);
+  INFO((decoder ? std::string() : decoder.error().detail));
+  REQUIRE(decoder.has_value());
+  return drain(demuxer, *decoder);
+}
+
 std::vector<DecodedFrame> decode_all(const test::ClipSpec& spec, const DecoderOptions& options = software()) {
   auto demuxer = Demuxer::open(test::require_clip(spec));
   REQUIRE(demuxer.has_value());
-  auto decoder = VideoDecoder::open(demuxer->tracks()[0], options);
-  INFO((decoder ? std::string() : decoder.error().detail));
-  REQUIRE(decoder.has_value());
-  return drain(*demuxer, *decoder);
+  return decode_all(*demuxer, options);
 }
 
 // Same size and same timestamps as `model`, meaningless bytes.
@@ -226,6 +232,45 @@ TEST_CASE("VideoDecoder: HDR10 ColorInfo from the side data, 10-bit pixels", "[m
   CHECK(hdr.min_luminance == Catch::Approx(0.0001).margin(1e-6));
   CHECK(hdr.max_cll == Catch::Approx(1000.0));
   CHECK(hdr.max_fall == Catch::Approx(400.0));
+}
+
+TEST_CASE("VideoDecoder: the container's colour completes a stream that says nothing", "[media][decoder]") {
+  auto demuxer = Demuxer::open(test::container_pq_hevc());
+  REQUIRE(demuxer);
+  const auto tagged = kirari::media::track_color(demuxer->tracks()[0]);
+  REQUIRE(tagged);
+  CHECK(tagged->transfer == Transfer::Pq);
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE_FALSE(frames.empty());
+  CHECK(frames[0].color.transfer == Transfer::Pq);
+  CHECK(frames[0].color.matrix == ColorMatrix::Bt2020Ncl);
+  CHECK(frames[0].color.primaries == Primaries::Bt2020);
+}
+
+TEST_CASE("settle_color: HLG given beside the images is the colour of the track", "[media][decoder]") {
+  auto demuxer = Demuxer::open(test::signalled_hlg_hevc());
+  REQUIRE(demuxer);
+  CHECK(kirari::media::track_color(demuxer->tracks()[0])->transfer == Transfer::Bt1886);
+  kirari::media::settle_color(*demuxer, 0);
+  const auto settled = kirari::media::track_color(demuxer->tracks()[0]);
+  REQUIRE(settled);
+  CHECK(settled->transfer == Transfer::Hlg);
+  CHECK(settled->primaries == Primaries::Bt2020);
+  // Reading starts again from the first image.
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 3);
+  CHECK(frames[0].color.transfer == Transfer::Hlg);
+}
+
+TEST_CASE("VideoDecoder: the stream's left and top cropping is exact", "[media][decoder]") {
+  auto demuxer = Demuxer::open(test::cropped_h264());
+  REQUIRE(demuxer);
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 3);
+  CHECK(frames[0].width == demuxer->tracks()[0].decoded_width());
+  CHECK(frames[0].height == demuxer->tracks()[0].decoded_height());
+  CHECK(sample(frames[0], 0, 0, 0, 8) == 16 + 2 * 6);
+  CHECK(sample(frames[0], 0, 57, 61, 8) == 16 + 2 * 63);
 }
 
 TEST_CASE("VideoDecoder: B frames put back in order, exact pts at 24000/1001", "[media][decoder]") {

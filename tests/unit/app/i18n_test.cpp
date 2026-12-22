@@ -343,7 +343,8 @@ TEST_CASE("i18n: no printf-style ImGui text receives a non-literal string", "[i1
 
 }  // namespace kirari::app::play
 
-TEST_CASE("Dolby Vision 5 and audio only: stated plainly at open (P3.26, P3.28)", "[i18n]") {
+TEST_CASE("Dolby Vision 5, audio only and an unopened codec: stated plainly at open (P3.26, P3.28)",
+          "[i18n]") {
   const kirari::app::play::FrenchUi french;
   kirari::Refusal dolby{kirari::RefusalCode::FormatUnsupported, "x"};
   dolby.key = std::string(kirari::app::play::kDolbyVision5Key);
@@ -351,6 +352,9 @@ TEST_CASE("Dolby Vision 5 and audio only: stated plainly at open (P3.26, P3.28)"
   kirari::Refusal audio{kirari::RefusalCode::TrackUnavailable, "x"};
   audio.key = std::string(kirari::app::play::kAudioOnlyKey);
   CHECK(kirari::app::play::visible_error(audio).contains("que du son"));
+  kirari::Refusal codec{kirari::RefusalCode::DecoderUnavailable, "x"};
+  codec.key = std::string(kirari::app::play::kVideoCodecKey);
+  CHECK(kirari::app::play::visible_error(codec).contains("format vidéo"));
 }
 
 TEST_CASE("The refusal families each have a translated sentence (A20-09, A24-09)", "[i18n]") {

@@ -46,6 +46,27 @@ std::shared_ptr<const media::CodecParameters> no_extradata() {
   return *copy;
 }
 
+// Refused here, the track is not in the menu and the missing sound is told; its decoder would only refuse it
+// once the video plays.
+TEST_CASE("audio_codec_info: a codec without an allowed decoder is refused", "[app][audio]") {
+  const auto info_of = [](AVCodecID codec) {
+    AVCodecParameters* raw = avcodec_parameters_alloc();
+    REQUIRE(raw != nullptr);
+    raw->codec_type = AVMEDIA_TYPE_AUDIO;
+    raw->codec_id = codec;
+    raw->sample_rate = 48'000;
+    auto copy = media::CodecParameters::copy_of(*raw);
+    avcodec_parameters_free(&raw);
+    REQUIRE(copy);
+    return audio_codec_info(
+        media::TrackInfo{.index = 1, .kind = media::TrackKind::Audio, .parameters = *copy});
+  };
+  CHECK(info_of(AV_CODEC_ID_FLAC));
+  const auto tta = info_of(AV_CODEC_ID_TTA);
+  REQUIRE_FALSE(tta);
+  CHECK(tta.error().code == RefusalCode::AudioCodecUnavailable);
+}
+
 TEST_CASE("WebVTT: its track is read with its own markup, the other texts as SRT", "[app][subs]") {
   const auto markup_of = [](std::string_view codec) {
     const media::TrackInfo track{.index = 2,

@@ -127,6 +127,7 @@ ShowRequest Session::show_request(const UiFrame& ui, const subs::SubtitleFrame* 
                      .ui_serial = shown ? ui.serial : 0,
                      .ui_bottom = shown ? ui.bottom : 0,
                      .ui_top = shown ? ui.top : 0,
+                     .sample_aspect = shape_.shown(),
                      .redraws_expected = repeats_expected(shown || !osd_.empty()),
                      .target_us = fresh_ ? target_host_us_ : 0,
                      .tint = pair_tint_now()};

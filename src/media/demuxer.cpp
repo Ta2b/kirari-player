@@ -66,6 +66,7 @@ struct Demuxer::State {
   std::expected<std::optional<Packet>, Refusal> peek_keyframe(int reference, std::int64_t until_us);
   int reposition(int reference, std::int64_t ts, int flags);
   std::expected<void, Refusal> seek_stream(int reference, std::int64_t ts, int flags, std::string_view what);
+  std::expected<void, Refusal> seek_start(int reference);
   std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference, SeekTarget where);
   std::expected<std::optional<std::int64_t>, Refusal> seek_after(std::int64_t target_us, int reference);
   std::int64_t indexed_before(std::int64_t target_us, int reference) const;
@@ -194,6 +195,35 @@ bool lengths_from_zero(const AVFormatContext& format, AVStream* video) {
   const AVIndexEntry* last = count > 0 ? avformat_index_get_entry(video, count - 1) : nullptr;
   return last != nullptr &&
          av_rescale_q(last->timestamp, video->time_base, AV_TIME_BASE_Q) <= format.duration;
+}
+
+// The track the start of the file is aimed on: the sound that begins before `reference`, or `reference`.
+// FFmpeg aims at a keyframe of the track it is given, and what the others hold before it is dropped
+// (Matroska) or skipped (MP4).
+int start_track(const AVFormatContext& format, const std::vector<TrackInfo>& tracks, int reference) {
+  int first = reference;
+  for (const TrackInfo& track : tracks) {
+    const AVStream& stream = *format.streams[track.index];
+    const AVStream& best = *format.streams[first];
+    if (track.kind != TrackKind::Audio || stream.start_time == AV_NOPTS_VALUE ||
+        best.start_time == AV_NOPTS_VALUE)
+      continue;
+    if (av_compare_ts(stream.start_time, stream.time_base, best.start_time, best.time_base) < 0)
+      first = track.index;
+  }
+  return first;
+}
+
+// The Cues (the MKV's index) are only read at the first seek; a seek to the start loads them so that
+// known_extent_us sees how far the file really goes, without touching the position of a seek refused later.
+// On a track the index ignores, the seek fails and loses what the opening has already read: the played one
+// then takes over.
+void load_cues(AVFormatContext& format, int first, int played, std::int64_t start_us) {
+  const auto to_start = [&](int index) {
+    return av_seek_frame(&format, index, from_us(0, format.streams[index]->time_base, start_us),
+                         AVSEEK_FLAG_BACKWARD) >= 0;
+  };
+  if (!to_start(first) && first != played) static_cast<void>(to_start(played));
 }
 
 Rational frame_rate_of(const AVStream& stream) {
@@ -429,15 +459,9 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   if (raw->nb_chapters > kMaxChapters && state->chapters.size() == kMaxChapters)
     state->log->info("{}: {} chapters, {} kept", shown, raw->nb_chapters, kMaxChapters);
   if (std::string_view(raw->iformat->name).find("matroska") != std::string_view::npos) {
-    // The Cues (the MKV's index) are only read at the first seek; a seek to the start, without effect since
-    // nothing is read yet, loads them so that known_extent_us sees how far the file really goes, without
-    // touching the position of a seek refused later. On the track that is played: on one the index ignores,
-    // the seek fails and loses what the opening has already read.
     if (const std::optional<int> video = played_video(state->tracks)) {
-      AVStream* stream = raw->streams[*video];
-      static_cast<void>(
-          av_seek_frame(raw, *video, from_us(0, stream->time_base, state->start_us), AVSEEK_FLAG_BACKWARD));
-      if (state->start_us > 0 && lengths_from_zero(*raw, stream)) {
+      load_cues(*raw, start_track(*raw, state->tracks, *video), *video, state->start_us);
+      if (state->start_us > 0 && lengths_from_zero(*raw, raw->streams[*video])) {
         state->duration_us = std::max<std::int64_t>(state->duration_us - state->start_us, 0);
         state->played_duration_us = std::max<std::int64_t>(state->played_duration_us - state->start_us, 0);
       }
@@ -491,9 +515,22 @@ void Demuxer::set_inverse_telecine(int index, bool telecine) {
   it->frame_rate = telecine ? Rational{24000, 1001} : Rational{30000, 1001};
 }
 
+void Demuxer::set_soft_telecine(int index) {
+  const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
+  if (it == state_->tracks.end()) return;
+  it->soft_telecine = true;
+  it->inverse_telecine = false;
+  it->frame_rate = {24000, 1001};
+}
+
 void Demuxer::set_field_match(int index, bool match) {
   const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
   if (it != state_->tracks.end()) it->field_match = match;
+}
+
+void Demuxer::set_frame_color(int index, const ColorInfo& color) {
+  const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
+  if (it != state_->tracks.end()) it->frame_color = color;
 }
 
 void Demuxer::set_resized(int index, const DecodedFrame& seen) {
@@ -653,6 +690,13 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
   return {};
 }
 
+// The start of the file, with the sound that begins before the image.
+std::expected<void, Refusal> Demuxer::State::seek_start(int reference) {
+  const int first = start_track(*format, tracks, reference);
+  return seek_stream(first, from_us(kBeforeStartUs, format->streams[first]->time_base, start_us),
+                     AVSEEK_FLAG_BACKWARD, "seek to the start");
+}
+
 // av_seek_frame can return a keyframe displayed after the target: index in dts (MP4 with B-frames), open GOP,
 // no index at all (MPEG-TS, M2TS, MPEG-PS: the keyframe after the aimed dts). The images between the target
 // and it would never decode. So we step back before its dts, then by growing steps while no keyframe comes
@@ -665,8 +709,10 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
   const bool reorders = format->streams[reference]->codecpar->video_delay > 0;
   const auto land = [&](std::int64_t aim_us,
                         std::int64_t until_us) -> std::expected<std::optional<Packet>, Refusal> {
-    auto moved = seek_stream(reference, from_us(aim_us, time_base, start_us), AVSEEK_FLAG_BACKWARD,
-                             std::format("seek to {} µs", aim_us));
+    auto moved = aim_us <= kBeforeStartUs
+                     ? seek_start(reference)
+                     : seek_stream(reference, from_us(aim_us, time_base, start_us), AVSEEK_FLAG_BACKWARD,
+                                   std::format("seek to {} µs", aim_us));
     if (!moved) return std::unexpected(moved.error());
     return peek_keyframe(reference, until_us);
   };
@@ -802,9 +848,7 @@ std::expected<void, Refusal> Demuxer::seek_file(std::int64_t target_us, int refe
   const AVRational time_base = state_->format->streams[reference]->time_base;
   // The start of the file, except for the containers that refuse an aim before their first keyframe (AVI),
   // where 0 is that keyframe.
-  if (aim_us == 0 && state_->reposition(reference, from_us(kBeforeStartUs, time_base, state_->start_us),
-                                        AVSEEK_FLAG_BACKWARD) >= 0)
-    return {};
+  if (aim_us == 0 && state_->seek_start(reference)) return {};
   return state_->seek_stream(reference, from_us(aim_us, time_base, state_->start_us), AVSEEK_FLAG_BACKWARD,
                              std::format("file seek to {} µs", aim_us));
 }

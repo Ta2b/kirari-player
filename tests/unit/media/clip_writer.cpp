@@ -164,6 +164,52 @@ int pad_packet(AVPacket& packet) {
   return err;
 }
 
+// The start of the header `code` in an MPEG-2 packet, past its start code: an extension when `extension` is
+// its number. nullptr: none.
+std::uint8_t* find_extension(AVPacket& packet, int extension) {
+  for (int i = 0; i + 8 < packet.size; ++i) {
+    std::uint8_t* at = packet.data + i;
+    if (at[0] == 0 && at[1] == 0 && at[2] == 1 && at[3] == 0xB5 && (at[4] >> 4) == extension) return at + 4;
+  }
+  return nullptr;
+}
+
+void set_bit(std::uint8_t& byte, int bit, bool on) {
+  byte = static_cast<std::uint8_t>(on ? byte | (1U << bit) : byte & ~(1U << bit));
+}
+
+// The flags of a DVD, which the encoder does not write: the sequence is not progressive, the picture says its
+// field order, whether it repeats a field, and whether it is progressive. frame_pred_frame_dct stays set, so
+// that the syntax of the slices does not change; the height must be a multiple of 32.
+bool flag_picture(AVPacket& packet, const CodedPicture& picture) {
+  constexpr int kSequenceExtension = 1;
+  constexpr int kPictureCodingExtension = 8;
+  if (std::uint8_t* sequence = find_extension(packet, kSequenceExtension); sequence != nullptr)
+    set_bit(sequence[1], 3, false);
+  std::uint8_t* coding = find_extension(packet, kPictureCodingExtension);
+  if (coding == nullptr) return false;
+  set_bit(coding[3], 7, picture.top_first);
+  set_bit(coding[3], 1, picture.repeat_first);
+  set_bit(coding[4], 7, picture.progressive);
+  return true;
+}
+
+// The first field of each picture, counted in fields, and where the last one ends.
+std::vector<std::int64_t> field_starts(const std::vector<CodedPicture>& pictures) {
+  std::vector<std::int64_t> starts{0};
+  for (const CodedPicture& picture : pictures)
+    starts.push_back(starts.back() + (picture.repeat_first ? 3 : 2));
+  return starts;
+}
+
+// A bright square, over a texture that does not move.
+int square_value(const CodedPicture& picture, int plane, int x, int y) {
+  if (plane != 0) return 128;
+  const int instant = y % 2 == 0 ? picture.top : picture.bottom;
+  const int left = (instant % kSquareSlots) * kSquareSlot;
+  return x >= left && x < left + 3 * kSquareSlot ? 220 : 40 + (x * 5 + y * 3) % 40;
+}
+
 // The instant the line y of image n was filmed at.
 int filmed_at(Fields fields, int y, int n) {
   constexpr std::array<std::array<int, 2>, 5> kPulldown{{{0, 0}, {1, 1}, {1, 2}, {2, 3}, {3, 3}}};
@@ -202,9 +248,11 @@ void fill_frame(AVFrame& frame, const ClipSpec& spec, int n) {
     for (int y = 0; y < h; ++y) {
       std::uint8_t* row = frame.data[plane] + static_cast<std::ptrdiff_t>(y) * frame.linesize[plane];
       for (int x = 0; x < w; ++x) {
-        const int value = spec.shot_frames > 0 ? shot_value(spec, plane, x, y, n)
-                          : is_flat(spec)      ? (plane == 0 ? flat_luma(n) : 128)
-                                               : pattern(plane, x, y, n, bits);
+        const int value = !spec.pictures.empty()
+                              ? square_value(spec.pictures.at(static_cast<std::size_t>(n)), plane, x, y)
+                          : spec.shot_frames > 0 ? shot_value(spec, plane, x, y, n)
+                          : is_flat(spec)        ? (plane == 0 ? flat_luma(n) : 128)
+                                                 : pattern(plane, x, y, n, bits);
         if (bits > 8) {
           row[2 * x] = static_cast<std::uint8_t>(value & 0xFF);
           row[2 * x + 1] = static_cast<std::uint8_t>(value >> 8);
@@ -371,7 +419,11 @@ class Writer {
       const int err = avcodec_receive_packet(out_.encoder, out_.packet);
       if (err == AVERROR(EAGAIN) || err == AVERROR_EOF) return {};
       if (err < 0) return fail("video packet", err);
-      av_packet_rescale_ts(out_.packet, out_.encoder->time_base, video_->time_base);
+      if (!spec_.pictures.empty()) {
+        if (!stamp_picture()) return fail("picture header");
+      } else {
+        av_packet_rescale_ts(out_.packet, out_.encoder->time_base, video_->time_base);
+      }
       out_.packet->stream_index = video_->index;
       if (spec_.codec == VideoCodec::Mpeg2) {
         if (const int grown = pad_packet(*out_.packet); grown < 0) return fail("video padding", grown);
@@ -381,6 +433,19 @@ class Writer {
     }
   }
 
+  // The packet of one of spec_.pictures, that the encoder numbered: its header, then its place in fields.
+  bool stamp_picture() {
+    const auto at = static_cast<std::size_t>(out_.packet->pts);
+    if (!flag_picture(*out_.packet, spec_.pictures.at(at))) return false;
+    const std::int64_t before = std::min<std::int64_t>(out_.packet->dts, 0);  // the delay of the B-frames
+    const std::int64_t start = starts_.at(at);
+    out_.packet->dts = before * 2 + starts_.at(static_cast<std::size_t>(out_.packet->dts - before));
+    out_.packet->pts = start;
+    out_.packet->duration = starts_.at(at + 1) - start;
+    av_packet_rescale_ts(out_.packet, {1'001, 60'000}, video_->time_base);
+    return true;
+  }
+
   std::expected<void, std::string> encode_video() {
     out_.frame = av_frame_alloc();
     if (out_.packet == nullptr) out_.packet = av_packet_alloc();
@@ -388,7 +453,9 @@ class Writer {
     out_.frame->width = spec_.width;
     out_.frame->height = spec_.height;
     if (const int err = av_frame_get_buffer(out_.frame, 0); err < 0) return fail("frame", err);
-    for (int n = 0; n < spec_.frames; ++n) {
+    starts_ = field_starts(spec_.pictures);
+    const int count = spec_.pictures.empty() ? spec_.frames : static_cast<int>(spec_.pictures.size());
+    for (int n = 0; n < count; ++n) {
       av_frame_make_writable(out_.frame);
       fill_frame(*out_.frame, spec_, n);
       if (spec_.fields != Fields::Progressive)
@@ -425,6 +492,9 @@ class Writer {
         return fail("audio encoding", err);
       while (avcodec_receive_packet(&enc, out_.packet) >= 0) {
         av_packet_rescale_ts(out_.packet, enc.time_base, st.time_base);
+        const std::int64_t start = av_rescale_q(spec_.audio_start_ms, {1, 1000}, st.time_base);
+        out_.packet->pts += start;
+        out_.packet->dts += start;
         out_.packet->stream_index = st.index;
         if (const int err = av_interleaved_write_frame(out_.ctx, out_.packet); err < 0)
           return fail("audio", err);
@@ -485,6 +555,7 @@ class Writer {
   const ClipSpec& spec_;
   Output out_;
   AVStream* video_ = nullptr;
+  std::vector<std::int64_t> starts_;  // of spec_.pictures
   std::vector<AVStream*> audio_;
   std::vector<AVCodecContext*> audio_encoders_;  // one per audio track, nullptr: PCM
   std::vector<AVStream*> subtitles_;
