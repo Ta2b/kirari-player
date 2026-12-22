@@ -101,7 +101,7 @@ void SettingsPanel::open(const PlaySettings& running) {
   history_.reset(running);
   engine_draft_.reset();
   // A calibration made since (the assistant run again, the profile removed) is read again.
-  if (calibration_) calibration_->read = false;
+  if (calibration_) calibration_->read_for.clear();
 }
 // A connection to a list in progress: its state changes without user input.
 bool SettingsPanel::lists_busy() const {

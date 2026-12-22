@@ -763,6 +763,11 @@ void PlayerUi::set_black_status(std::string status) {
   input_pending_ = true;
 }
 
+void PlayerUi::set_screen(const MenuScreen& screen) {
+  fill_screen_choices(choices_, screen);
+  input_pending_ = true;
+}
+
 void PlayerUi::set_display_output(bool hdr_output, int auto_peak) {
   if (choices_.hdr_output == hdr_output && choices_.auto_peak == auto_peak) return;
   choices_.hdr_output = hdr_output;

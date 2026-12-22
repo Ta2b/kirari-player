@@ -13,6 +13,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/host_facts.h"
+#include "app/play/ui/menu/host_choices.h"
 #include "chain/plan/auto_config.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -191,6 +192,14 @@ DisplayMove DisplayFollow::moved_to(int height, int width) const {
   return move;
 }
 
+void DisplayFollow::show_in_menu() {
+  SDL_Window* window = p_.screen.window();
+  p_.ui.set_screen({.hz = state_.known_hz,
+                    .height = display_height(window),
+                    .width = display_width(window),
+                    .facts = p_.display});
+}
+
 void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   // KDE only arms VRR in full screen: it is read again when the window changes state.
   const PlaceboScreen& out = p_.screen;
@@ -213,6 +222,8 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
       chain_.reopen = chain_.running;
     }
   }
+  // Its size and refresh rate now; what its EDID says comes with the sample asked below.
+  if (display_changed) show_in_menu();
   vrr_fullscreen_ = fullscreen;
   session_.set_composited(!fullscreen);
   // The EDID, the registry and NVAPI are read on the probe's thread: under Windows, at each full-screen
@@ -241,13 +252,16 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
         hooks_.apply_floor();
         hooks_.apply_auto();
       }
+      p_.ui.set_display_vrr(false, std::nullopt, fullscreen_of(p_.screen.window()));
+      show_in_menu();
     }
     return;
   }
   // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
   // same sample. An EDID that did not read at the opening (dock, screen waking slowly) is taken as soon as it
   // reads, without waiting for the window to move.
-  if (moved || !p_.display) {
+  const bool replaced = moved || !p_.display;
+  if (replaced) {
     contract_watch_.set_display(p_.display = display);
     p_.display_of = known_display_;
     hooks_.apply_floor();  // the new screen's VRR floor, even when the arming does not change
@@ -258,6 +272,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
   // presentation stays the priority.
   p_.ui.set_display_vrr(display->vrr.value_or(false), vrr_watch_.known_armed(),
                         fullscreen_of(p_.screen.window()));
+  if (replaced) show_in_menu();
   follow_vrr(display->vrr_armed);
 }
 

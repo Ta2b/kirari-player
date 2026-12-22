@@ -15,7 +15,6 @@
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/model_lookup.h"
 #include "app/play/screen/display_contract.h"
-#include "app/play/screen/display_edid.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/settings/paths.h"
@@ -70,7 +69,6 @@ std::string with_cuda_note(std::string note, bool cuda_set_aside) {
 SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, bool source_hdr) {
   const media::TrackInfo& video = p.video;
   const double source_fps = fps_of(video.frame_rate);
-  const PlaceboScreen& out = p.screen;
   const bool rife_loaded = c.interpolates();
   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
   const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
@@ -86,12 +84,8 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .source_fps = source_fps,
       .source_hdr = source_hdr,
       .source_rate = video.frame_rate,
-      .display_hz = display_period_us(out.window()) > 0
-                        ? 1e6 / static_cast<double>(display_period_us(out.window()))
-                        : 0.0,
       .display_vrr = p.display && p.display->vrr.value_or(false),
       .display_vrr_armed = p.display ? p.display->vrr_armed : std::nullopt,
-      .display_oled = p.display && p.display->oled,
       .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers = span ? span_tiers(span->path, span_engine(c)) : TierSupport{},
       .distil_drba_available = c.drba_found,
@@ -110,10 +104,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .engine_in_use = engine_of_library(p.library->path()),
       .engine_note =
           fallback_note(p.engines, p.library->path(), gpu_facts(p.screen), p.library->passed_over_code()),
-      .display_text =
-          p.display ? describe(*p.display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = p.options.file,
-      .display_height = display_height(out.window()),
       .stage_note = with_cuda_note(stage_panel_note(c.stage_notes), p.cuda_set_aside)};
 }
 

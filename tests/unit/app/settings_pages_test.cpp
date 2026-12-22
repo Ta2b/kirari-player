@@ -3,6 +3,8 @@
 #include "app/play/ui/menu/settings_pages.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -11,10 +13,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/loading_settings.h"
+#include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -209,6 +215,50 @@ TEST_CASE("Reset all during playback plays the chain of the preset it puts back"
   choices.display_width = 3840;
   const PlaySettings opened = with_preset_chain(PlaySettings{}, choices);
   CHECK(reset_settings(opened, choices) == opened);
+}
+
+TEST_CASE("the menu follows a screen change without a reopen", "[settings][pages]") {
+  const auto dir = kirari::test::scratch_root() / "kirari-menu-screen";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  // Calibrated on the second screen only.
+  REQUIRE(save_calibration(
+      calibration_file(dir, 1440, 60.0),
+      MachineCalibration{.chosen = {.span = true, .rife = true, .height = 540},
+                         .tried = {{.chain = {.span = true, .rife = true, .height = 540}, .holds = true}},
+                         .gpu = "RTX 4070 Ti",
+                         .display_height = 1440,
+                         .version = kCudaCalibrationVersion,
+                         .models = calibration_models(Tier::Quality, true),
+                         .engine = "cuda",
+                         .display_hz = 60.0}));
+  SettingsChoices choices{.calibration_host = {.gpu = "RTX 4070 Ti", .on_cuda = true}, .settings_dir = dir};
+  fill_screen_choices(choices, {.hz = 144.0, .height = 2160, .width = 3840, .facts = DisplayFacts{}});
+  CHECK(choices.display_hz == 144.0);
+  CHECK_FALSE(choices.calibrated);
+  CHECK_FALSE(choices.display_oled);
+  CalibrationNote note;
+  read_profile(choices, note);
+  CHECK_FALSE(note.profile);
+
+  DisplayFacts oled;
+  oled.name = "OLED 27";
+  oled.oled = true;
+  fill_screen_choices(choices, {.hz = 60.0, .height = 1440, .width = 2560, .facts = oled});
+  CHECK(choices.display_hz == 60.0);
+  CHECK(choices.display_height == 1440);
+  CHECK(choices.display_width == 2560);
+  CHECK(choices.display_oled);
+  CHECK(choices.display_text.contains("OLED 27"));
+  CHECK(choices.calibrated);    // "Auto (calibrated)", and the chain it builds
+  read_profile(choices, note);  // the Calibration box, open or not during the move
+  CHECK(note.profile);
+
+  // A screen that does not read (dock): unknown, not the previous one's.
+  fill_screen_choices(choices, {.hz = 60.0, .height = 1080, .width = 1920, .facts = std::nullopt});
+  CHECK_FALSE(choices.display_oled);
+  CHECK_FALSE(choices.display_text.contains("OLED 27"));
+  std::filesystem::remove_all(dir);
 }
 
 // D36-03: the export's chain follows playback until it is changed in the Export tab.
