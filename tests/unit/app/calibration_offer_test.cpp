@@ -206,3 +206,25 @@ TEST_CASE("a profile measured with the kernels checked is not fresh once they ar
   settings.kernel_check = false;
   CHECK_FALSE(wanted_of(settings).kernel_check);
 }
+
+// Under Vulkan, full precision doubles SPAN's cost: a profile measured at one precision says nothing of the
+// other; CUDA does not read this setting.
+TEST_CASE("a Vulkan profile measured in FP16 is not fresh once the precision is FP32",
+          "[calibration_offer]") {
+  MachineCalibration vulkan = followed_here();
+  vulkan.engine = "vulkan";
+  vulkan.version = kCalibrationVersion;
+  CalibrationHost host = kHost;
+  host.on_cuda = false;
+  const WantedMeasure full{.fast_precision = false};
+  CHECK(profile_state(vulkan, host, kBoth) == ProfileState::Fresh);
+  CHECK(profile_state(vulkan, host, full) == ProfileState::OtherChoices);
+  host.fast_precision = false;
+  CHECK(profile_state(vulkan, host, full) == ProfileState::OtherChoices);
+  vulkan.fast_precision = false;
+  CHECK(profile_state(vulkan, host, full) == ProfileState::Fresh);
+  CHECK(profile_state(followed_here(), kHost, full) == ProfileState::Fresh);
+  PlaySettings settings;
+  settings.fast_precision = false;
+  CHECK_FALSE(wanted_of(settings).fast_precision);
+}

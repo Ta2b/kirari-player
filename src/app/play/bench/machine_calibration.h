@@ -193,6 +193,9 @@ struct MachineCalibration {
   // kernels (SPAN: 19.4 ms against 15.5, docs/engines.md), so the bounds only hold with the same choice. An
   // older file: checked, the default.
   bool kernel_check = true;
+  // The precision of the Vulkan engines during the runs (PlaySettings::fast_precision): full precision
+  // doubles SPAN's cost (docs/engines.md). An older file: FP16 where invisible, the default.
+  bool fast_precision = true;
 };
 
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
@@ -221,6 +224,8 @@ bool stability_differs(const MachineCalibration& calibration, bool steady, bool 
 // "Check the kernels" measured differs from the one wanted, under Vulkan (on_cuda false), where it changes
 // the cost of every frame; under CUDA it only runs the verdict once at opening.
 bool kernel_check_differs(const MachineCalibration& calibration, bool kernel_check, bool on_cuda);
+// The same for the precision of the Vulkan engines, which CUDA does not read.
+bool precision_differs(const MachineCalibration& calibration, bool fast_precision, bool on_cuda);
 
 // --- Files ---
 
@@ -251,7 +256,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
 std::expected<MachineCalibration, Refusal> load_calibration(const std::filesystem::path& file);
 // What Auto does with this calibration on this machine: followed if it is from this version, measured on
 // mains power, on this card, at this screen height, by the engine in service and, under Vulkan, with "Check
-// the kernels" as it is now (host.kernel_check, when known).
+// the kernels" and the precision as they are now (host.kernel_check and host.fast_precision, when known).
 CalibrationUse calibration_use(const MachineCalibration& calibration, const CalibrationHost& host);
 // The chain of calibration.toml (data_dir folder) if Auto follows it (calibration_use): the calibrated Auto's
 // bounds. std::nullopt otherwise.

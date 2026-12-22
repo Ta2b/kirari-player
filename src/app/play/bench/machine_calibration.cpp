@@ -391,6 +391,7 @@ std::string format_calibration(const MachineCalibration& c) {
   if (c.steady) root.insert("temporal_fix", *c.steady);
   if (c.steady.value_or(false)) root.insert("temporal_fix_full", c.steady_full);
   root.insert("kernel_check", c.kernel_check);
+  root.insert("speed_before_precision", c.fast_precision);  // the name play.toml gives it
   const auto chain_table = [](const ChainCandidate& chain) {
     toml::table t;
     t.insert("span", chain.span);
@@ -452,7 +453,8 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   out.display_hz = std::max(0.0, root["display_hz"].value_or(0.0));  // absent from older files
   out.steady = root["temporal_fix"].value<bool>();                   // likewise
   out.steady_full = root["temporal_fix_full"].value_or(false);
-  out.kernel_check = root["kernel_check"].value_or(true);  // absent from older files: the default
+  out.kernel_check = root["kernel_check"].value_or(true);              // absent from older files: the default
+  out.fast_precision = root["speed_before_precision"].value_or(true);  // likewise
   if (const toml::table* chosen = root["chosen"].as_table()) out.chosen = chain_of(*chosen);
   if (const toml::array* trials = root["trials"].as_array()) {
     for (const toml::node& node : *trials) {
@@ -561,6 +563,8 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   }
   if (host.kernel_check && kernel_check_differs(calibration, *host.kernel_check, host.on_cuda))
     return CalibrationUse::OtherChecks;
+  if (host.fast_precision && precision_differs(calibration, *host.fast_precision, host.on_cuda))
+    return CalibrationUse::OtherPrecision;
   return CalibrationUse::Followed;
 }
 
@@ -592,6 +596,10 @@ bool stability_differs(const MachineCalibration& calibration, bool steady, bool 
 
 bool kernel_check_differs(const MachineCalibration& calibration, bool kernel_check, bool on_cuda) {
   return !on_cuda && calibration.kernel_check != kernel_check;
+}
+
+bool precision_differs(const MachineCalibration& calibration, bool fast_precision, bool on_cuda) {
+  return !on_cuda && calibration.fast_precision != fast_precision;
 }
 
 CalibrationWish tried_stages(const MachineCalibration& calibration) {
@@ -938,6 +946,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.steady = steady;
   out.steady_full = steady && base.temporal_fix_full;
   out.kernel_check = base.kernel_check;
+  out.fast_precision = base.fast_precision;
   out.chosen = best_wished(out.tried, wish);
   // The engine of the chosen chain's trial: the one playback will use for it (calibration_use).
   if (const auto chosen = std::ranges::find_if(

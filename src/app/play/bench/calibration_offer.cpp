@@ -15,7 +15,8 @@ WantedMeasure wanted_of(const PlaySettings& settings) {
   return {.wish = {.span = settings.auto_sharper, .rife = settings.auto_smoother},
           .steady = settings.temporal_fix != TemporalFix::Off,
           .steady_full = settings.temporal_fix_full,
-          .kernel_check = settings.kernel_check};
+          .kernel_check = settings.kernel_check,
+          .fast_precision = settings.fast_precision};
 }
 
 ProfileState profile_state(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
@@ -33,13 +34,15 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
     case CalibrationUse::OtherEngine:
       return ProfileState::OtherEngine;
     case CalibrationUse::OtherChecks:
+    case CalibrationUse::OtherPrecision:
       return ProfileState::OtherChoices;
     case CalibrationUse::Followed:
       break;
   }
   if (tried_stages(*measured) != wanted.wish ||
       stability_differs(*measured, wanted.steady, wanted.steady_full) ||
-      kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda))
+      kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda) ||
+      precision_differs(*measured, wanted.fast_precision, host.on_cuda))
     return ProfileState::OtherChoices;
   return ProfileState::Fresh;
 }
