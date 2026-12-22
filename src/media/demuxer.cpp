@@ -504,6 +504,11 @@ void Demuxer::set_field_match(int index, bool match) {
   if (it != state_->tracks.end()) it->field_match = match;
 }
 
+void Demuxer::set_frame_color(int index, const ColorInfo& color) {
+  const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
+  if (it != state_->tracks.end()) it->frame_color = color;
+}
+
 void Demuxer::set_resized(int index, const DecodedFrame& seen) {
   const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
   if (it != state_->tracks.end()) follow_resize(*it, seen);

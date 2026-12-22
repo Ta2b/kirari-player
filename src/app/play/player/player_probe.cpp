@@ -20,6 +20,7 @@
 #include "core/utf8_path.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
+#include "media/signalled_color.h"
 
 namespace kirari::app::play {
 
@@ -64,6 +65,7 @@ std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path&
   if (video.dolby_vision_profile > 0)
     log_channel("app")->info("Dolby Vision profile {}: read through its base layer, without RPU",
                              video.dolby_vision_profile);
+  media::settle_color(*demuxer, *choice.video);  // the chain and the screen are built for this colour
   return video;
 }
 

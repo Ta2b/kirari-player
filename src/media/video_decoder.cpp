@@ -364,6 +364,7 @@ struct VideoDecoder::State {
   // Timestamp and end-of-copy event of a ready image. A timestamp gap is filled by the previous image plus
   // its duration. Without a previous image (start, or after a flush), it stays unknown: kNoPts, never an
   // invented 0.
+  void complete_color(AVFrame& frame) const;
   bool skipped(FramePtr& frame);
   void release_covering(const AVFrame& next);
   bool already_shown(const AVFrame& frame);
@@ -758,10 +759,22 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::next_im
     s.sent.shrink_to_fit();
   }
 
+  s.complete_color(*frame);
   s.pulldown.time(*frame);
   if (s.skipped(frame)) return std::nullopt;
   s.release_covering(*frame);
   return s.timed(std::move(frame));
+}
+
+// The container's colour, for what the stream leaves out: FFmpeg's HEVC decoder clears it from its context
+// when the SPS has none, while the screen follows it.
+void VideoDecoder::State::complete_color(AVFrame& frame) const {
+  if (!opened.parameters) return;
+  const AVCodecParameters& tagged = opened.parameters->av();
+  if (frame.colorspace == AVCOL_SPC_UNSPECIFIED) frame.colorspace = tagged.color_space;
+  if (frame.color_primaries == AVCOL_PRI_UNSPECIFIED) frame.color_primaries = tagged.color_primaries;
+  if (frame.color_trc == AVCOL_TRC_UNSPECIFIED) frame.color_trc = tagged.color_trc;
+  if (frame.color_range == AVCOL_RANGE_UNSPECIFIED) frame.color_range = tagged.color_range;
 }
 
 // --- Timestamp and output of an image ---

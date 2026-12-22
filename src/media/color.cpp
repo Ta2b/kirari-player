@@ -398,7 +398,7 @@ FramePtr track_frame(const AVCodecParameters& par) {
 }  // namespace
 
 std::optional<ColorInfo> track_color(const TrackInfo& track) {
-  if (track.resized_color) return track.resized_color;
+  if (track.frame_color) return track.frame_color;
   if (track.kind != TrackKind::Video || !track.parameters) return std::nullopt;
   const AVCodecParameters& par = track.parameters->av();
   const FramePtr frame = track_frame(par);

@@ -75,6 +75,8 @@ class Demuxer {
   void set_soft_telecine(int index);
   // The track's fields are from the same instant (measured): fieldmatch before bwdif.
   void set_field_match(int index, bool match);
+  // The colour of the track's frames, read from one of them (media/signalled_color.h).
+  void set_frame_color(int index, const ColorInfo& color);
   // follow_resize on the track: the container only knows its size at the start.
   void set_resized(int index, const DecodedFrame& seen);
 

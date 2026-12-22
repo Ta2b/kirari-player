@@ -80,8 +80,9 @@ struct TrackInfo {
   // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;
   bool full_range = false;
-  // The colour of the frames after a change of size (follow_resize): it replaces what the container tags.
-  std::optional<ColorInfo> resized_color;
+  // The colour of the decoded frames where it is not the one the container tags, which it replaces: after a
+  // change of size (follow_resize), or given beside the images (media/signalled_color.h).
+  std::optional<ColorInfo> frame_color;
   int dolby_vision_profile = 0;  // the container's Dolby Vision configuration; 0: none
 
   int sample_rate = 0;  // audio
