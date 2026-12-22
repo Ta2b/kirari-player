@@ -21,7 +21,6 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
-#include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/nets/rife/net.h"
 
@@ -50,29 +49,27 @@ using GlueLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Para
                             const FusedGlueParams& g);
 // The kernel of this first layer: flows earlier blocks, reduction reduce (the last block of 4.25 or of the
 // lite after 4 or 3 flows, d = 1; the one before after 3 or 2, d = 2), a tile of ct outputs (16 or 32, the
-// whole layer); null otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
+// whole layer), FP32 sums (native RIFE has no other), encodings grouped per pixel (encode_hwc4); null
+// otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
 GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct);
-// D2 in FP16 on Ada: sources that are multiples of 4 share texels per 2×2 square.
-GlueLaunch pick_d2_taps(std::span<const int> scales);
 // D2 in direct FP32 CUDA: fixed plans of the Lite (8, 4) and of 4.25 (8, 8, 4).
 GlueLaunch pick_d2_direct32(std::span<const int> scales);
 // These two D1 splits at 1080p keep FP32 sums, with known scales and steps.
 GlueLaunch pick_d1_direct32(std::span<const int> scales);
 // Its shared memory bytes, for sources of scales scales (the last carries 52 channels).
 int glue_smem(std::span<const int> scales, int reduce);
-// The narrow tile of the D2 glue (pick_d2_taps, pick_d2_direct32): the flow and the warp in two steps of
-// the same CUDA block.
+// The narrow tile of the D2 glue (pick_d2_direct32): the flow and the warp in two steps of the same CUDA
+// block.
 inline constexpr int kStagedGlueWidth = 16;
 
 // The last layer of the last block (the transposed), end included (nets/rife/finish.cu): only its first tile
 // of 32 channels (the block's flow and the mask are there), then fused_finish in its epilogue instead of
-// writing Y. The kernel of slice kc and of rows rows per warp, for head sums (f16 or f32, one row per warp in
-// f16 only); null otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / (4 · rows)⌉, 4); its parameters those of the layer,
-// weights stored for a tile of 32, without splitting K.
+// writing Y. The kernel of slice kc, two rows per warp, FP32 sums; null otherwise. Its grid: (⌈ow / 32⌉,
+// ⌈oh / 8⌉, 4); its parameters those of the layer, weights stored for a tile of 32, without splitting K.
 using FinishLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
                               const FusedFinishParams& f);
-// shared_phases: the four phases in one CTA (finish_four), requested with FP32 sums only for RIFE 4.22 lite
-// at 1920 × 1088 on a 60-SM Ada card (net.cu, finish_layer).
+// shared_phases: the four phases in one CTA (finish_four), requested only for RIFE 4.22 lite at 1920 × 1088
+// on the measurement card (net.cu, finish_layer).
 FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases = false);
 
 }  // namespace kirari::gpu::cuda::rife_native
@@ -86,7 +83,7 @@ namespace kirari::gpu::cuda::rife_native {
 
 struct Layer {
   Kind kind = Kind::kSame;
-  ConvSums sums = ConvSums::kF16;
+  ConvSums sums = ConvSums::kF32;
   Config cfg;
   Launch launch = nullptr;
   int phases = 1, cout = 16, tiles = 1;  // cout: padded to 16, tiles = cout / cfg.ct
@@ -125,50 +122,35 @@ struct Layer {
   }
 };
 
-// Streaming only changes the schedule of the 3 × 3 ResConv on 64 channels, outside phases and transposed
-// borders.
-inline bool can_stream(const Layer& layer) {
-  return layer.kind == Kind::kSame && layer.residual && layer.cin == 64 && layer.cout == 64 &&
-         layer.phases == 1 && layer.ih == layer.oh && layer.iw == layer.ow;
-}
-
 inline bool can_reside(const Layer& layer, const Config& cfg) {
   const int channels = layer.cin;
-  const bool sums_fit =
-      (layer.sums == ConvSums::kF16 && cfg.rows == 1) || (layer.sums == ConvSums::kF32 && cfg.rows == 2);
-  return layer.kind == Kind::kSame && sums_fit && layer.residual && layer.activation && channels == 32 &&
-         layer.cout == channels && layer.in_ld == channels && layer.out_ld == channels &&
-         layer.out_ch == channels && layer.phases == 1 && layer.ih == layer.oh && layer.iw == layer.ow &&
-         cfg.kc == 32 && cfg.ct == channels && cfg.ksplit == 1 && !cfg.ahead && cfg.bands == 0 &&
+  return layer.kind == Kind::kSame && layer.sums == ConvSums::kF32 && cfg.rows == 2 && layer.residual &&
+         layer.activation && channels == 32 && layer.cout == channels && layer.in_ld == channels &&
+         layer.out_ld == channels && layer.out_ch == channels && layer.phases == 1 && layer.ih == layer.oh &&
+         layer.iw == layer.ow && cfg.kc == 32 && cfg.ct == channels && cfg.ksplit == 1 &&
          !cfg.compact_encoder;
 }
 
 // The shape cfg for this layer: launch, grid, shared memory; false if no kernel does it.
 inline bool shape(Layer& layer, const Config& cfg) {
-  const bool stream = cfg.bands > 0;
-  if (stream && !can_stream(layer)) return false;
   if (cfg.resident_residual && !can_reside(layer, cfg)) return false;
   const Launch launch = cfg.resident_residual ? pick_resident_residual(layer.sums)
                         : cfg.compact_encoder ? pick_compact_encoder(layer.sums, layer.kind, cfg)
-                        : stream              ? pick_stream(layer.sums, layer.kind, cfg)
-                                 : pick_for(layer.sums, layer.kind, cfg.kc, cfg.ct, cfg.rows, cfg.ahead);
+                                              : pick_for(layer.sums, layer.kind, cfg.kc, cfg.ct, cfg.rows);
   if (launch == nullptr || layer.cin % cfg.kc != 0 || layer.cout % cfg.ct != 0) return false;
   layer.cfg = cfg;
   layer.launch = launch;
   layer.tiles = layer.cout / cfg.ct;
   const int th = kWarps * cfg.rows;
   const int tiles_y = (layer.oh + th - 1) / th;
-  const int grid_y = stream ? conv_stream::strips_for(tiles_y, cfg.bands) : tiles_y;
-  layer.grid = dim3(static_cast<unsigned>((layer.ow + kTW - 1) / kTW), static_cast<unsigned>(grid_y),
+  layer.grid = dim3(static_cast<unsigned>((layer.ow + kTW - 1) / kTW), static_cast<unsigned>(tiles_y),
                     static_cast<unsigned>(layer.phases * layer.tiles * cfg.ksplit));
   if (cfg.compact_encoder && layer.kind == Kind::kImage) {
     using Input = Geometry<3, 2, 1>;
     layer.smem = std::max(Input::kIR * Input::kIC * static_cast<int>(sizeof(uint2)),
                           th * kTW * (cfg.ct + 8) * static_cast<int>(sizeof(__half)));
   } else {
-    layer.smem = stream
-                     ? conv_stream::smem_bytes(cfg.kc, cfg.rows)
-                     : smem_bytes(cfg.kc, cfg.ct, kernel_size(layer.kind), stride_of(layer.kind), cfg.rows);
+    layer.smem = smem_bytes(cfg.kc, cfg.ct, kernel_size(layer.kind), stride_of(layer.kind), cfg.rows);
   }
   return true;
 }
@@ -204,13 +186,13 @@ inline void enqueue(const Layer& layer, cudaStream_t stream, const Params& p) {
   if (layer.cfg.ksplit > 1) launch_reduce(layer.kind == Kind::kPhase, layer.phases * layer.cout, stream, p);
 }
 
-// Does glue g suit the computed-input kernel of layer: same reduction, X at the size of the layer's input and
-// the frame d times larger, X with pitch 32 or compact flow at full resolution, sources at the expected
-// scales, stored with pitch 56?
+// Does glue g suit the computed-input kernel of layer: encodings grouped per pixel, same reduction, X at the
+// size of the layer's input and the frame d times larger, X with pitch 32 or compact flow at full resolution,
+// sources at the expected scales, stored with pitch 56?
 inline bool glue_fits(const Layer& layer, const FusedGlueParams& g) {
   const int d = layer.glue_reduce;
   const bool valid_pitch = g.x_pitch == 32 || (d == 1 && g.x_pitch == kRifeCompactFlowPitch);
-  if (layer.glue == nullptr || g.reduce != d || !valid_pitch || g.out_height != layer.ih ||
+  if (layer.glue == nullptr || !g.encode_hwc4 || g.reduce != d || !valid_pitch || g.out_height != layer.ih ||
       g.out_width != layer.iw || g.height != d * layer.ih || g.width != d * layer.iw ||
       g.flows != static_cast<int>(layer.glue_scales.size()))
     return false;

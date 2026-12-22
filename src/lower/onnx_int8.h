@@ -1,4 +1,4 @@
-// ONNX INT8 Q/DQ (models quantized by Model Optimizer, tools/span/quantize_span.py): each QuantizeLinear →
+// ONNX INT8 Q/DQ (models quantized by Model Optimizer): each QuantizeLinear →
 // DequantizeLinear pair with a zero INT8 zero point and the same scalar scale becomes a single
 // FakeQuantInt8(x, scale) node, which rounds x / scale to the grid then multiplies back; per channel, on
 // constant weights, a rounded initializer; a lone INT8 DequantizeLinear of integer weights, the initializer q

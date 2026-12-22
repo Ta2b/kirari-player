@@ -19,6 +19,8 @@
 #include <spdlog/sinks/sink.h>
 #include <spdlog/spdlog.h>
 
+#include "core/thread.h"
+
 namespace kirari {
 
 // --- Dispatchers and channel cache ---
@@ -283,7 +285,7 @@ bool flush_log(std::chrono::milliseconds limit) {
 }
 
 void install_terminate_flush() {
-  std::set_terminate([] {
+  const std::terminate_handler handler = [] {
     try {
       const std::string cause = current_exception_text();
       log_channel("app")->critical("std::terminate{}{}", cause.empty() ? "" : ": ", cause);
@@ -291,7 +293,10 @@ void install_terminate_flush() {
     }
     close_log();
     std::abort();
-  });
+  };
+  std::set_terminate(handler);
+  // Each module thread sets it again (start_thread): under MSVC the handler is per thread.
+  thread_terminate().store(handler, std::memory_order_release);
 }
 
 }  // namespace kirari

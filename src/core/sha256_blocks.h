@@ -1,5 +1,5 @@
-// The core of SHA-256 (FIPS 180-4): the compression of 64-byte blocks, shared by core::Sha256 and
-// onnx::Sha256. The x86 SHA instructions when the processor has them (cpuid), otherwise the portable code.
+// The core of SHA-256 (FIPS 180-4): the compression of 64-byte blocks, under core::Sha256 (sha256.h).
+// The x86 SHA instructions when the processor has them (cpuid), otherwise the portable code.
 #pragma once
 
 #include <array>

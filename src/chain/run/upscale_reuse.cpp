@@ -38,7 +38,7 @@ ReuseKind SpanReuse::decide(const ReuseFacts& facts) {
     return compute();
   }
   if (facts.anchor) {
-    if (!kernels::is_held(facts.anchor->worst_block)) {
+    if (!kernels::is_held(facts.anchor->worst_block, kThreshold)) {
       if (in_row_ > 0) ++stopped_anchor_;  // at 0, the measurement is the pair's
       return compute();
     }

@@ -69,15 +69,13 @@ TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][cha
   CHECK(chain.motion_label(settings).find("×10") != std::string::npos);
 }
 
-TEST_CASE("GMFSS with its motion at 720p says so in its label, like RIFE", "[app][chain][gmfss]") {
+TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work size", "[app][chain][gmfss]") {
   ChainEngines chain;
   chain.gmfss_use = GmfssUse::Only;
   chain.work = {.width = 1920, .height = 1080};
-  CHECK(chain.motion_label(PlaySettings{}).find("720p") == std::string::npos);
-  chain.gmfss_motion_720p = true;
   const std::string label = chain.motion_label(PlaySettings{});
   CHECK(label.starts_with("GMFSS union"));
-  CHECK(label.find("motion estimated at 720p (speed gain not measured)") != std::string::npos);
+  CHECK(label.find("motion estimated at") == std::string::npos);
 }
 
 TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
@@ -167,9 +165,20 @@ TEST_CASE("A08-03: manual ×2 open, Auto at 165 Hz reopens", "[app][chain]") {
   // The panel's draft keeps the waiting choice when another setting moves elsewhere.
   PlaySettings louder = x2;
   louder.volume = 0.5F;
-  const PlaySettings draft = follow_running(fast, x2, louder, true);
+  const PlaySettings draft = follow_running(fast, x2, louder);
   CHECK(draft.rife_auto);
   CHECK(draft.volume == 0.5F);
+}
+
+TEST_CASE("F36-01: the preset waits with a multiplier the open chain does not hold", "[app][chain]") {
+  PlaySettings x2 = manual(2);
+  x2.preset = Preset::Auto;
+  const OpenedChain opened = opened_for(x2);
+  PlaySettings x8 = x2;
+  x8.rife_factor = 8;
+  x8.preset = Preset::Custom;
+  REQUIRE(change_between(x2, x8, true, &opened).cost == ChangeCost::Reopen);
+  CHECK(live_part(x2, x8, true, &opened) == x2);
 }
 
 TEST_CASE("A08-03: what fits in the open chain stays direct", "[app][chain]") {
@@ -406,6 +415,7 @@ TEST_CASE("ChainEngines::upscale wires the Catmull-Rom warp and the trial option
   CHECK_FALSE(plain.smooth_drawings);
   CHECK_FALSE(plain.skip_held);
   CHECK_FALSE(plain.span_reuse.check);
+  CHECK_FALSE(plain.span_reuse.tiles);  // F59-01: no tile taken over in playback, its loss is not measured
 }
 
 // In playback, the clock is present, which is what the stage receives; at export, without it, these decisions
@@ -456,7 +466,9 @@ TEST_CASE("Trial options: one lane by default, the tile control passed to the st
   take_trials(c, o);
   CHECK(c.one_lane);
   CHECK(c.span_tiles_check);
-  CHECK(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).span_reuse.check);
+  const UpscaleSetup checked = c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {});
+  CHECK(checked.span_reuse.check);
+  CHECK(checked.span_reuse.tiles);  // the measurement tool turns them on
 }
 
 }  // namespace kirari::app::play

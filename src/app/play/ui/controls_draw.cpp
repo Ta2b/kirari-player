@@ -264,15 +264,24 @@ std::string pause_tooltip(bool paused) {
   return paused ? i18n::tr_format("Play ({})", shown) : i18n::tr_format("Pause ({})", shown);
 }
 
+// The progress bar held: the mouse moved, or stopped on a target whose seek is still due.
+bool drags(const Controls& controls, const ControlsView& view, float scale, std::int64_t now_us) {
+  return ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0F * scale) ||
+         controls.drag_seek_due(now_us, view.duration_us);
+}
+
 // At the bottom, centred, above the bar when it is there: the top carries the title and the OSD lines
-// (statistics), which a message at the top right used to hide.
-void draw_toast(const Controls& controls, float width, float height, float bottom, float scale,
+// (statistics), which a message at the top right used to hide. The subtitles rise above it (toast_reserve).
+void draw_toast(Controls& controls, float width, float height, float bar_opacity, float scale,
                 std::int64_t now_us, const std::optional<ToastSlot>& slot) {
   const auto toast = controls.toast(now_us);
+  controls.set_toast_reserve(0.0F);
   if (!toast) return;
   // French typography of short messages: ":", "%" do not go alone at the start of a line.
   std::string text = localized_spaces(*toast);
   const float opacity = controls.toast_opacity(now_us);
+  // Above the bar, following its fade rather than its whole height at once.
+  const auto bottom = static_cast<float>(bar_reserve(controls_height(scale), bar_opacity));
   ImDrawList* list = ImGui::GetForegroundDrawList();
   const ImVec2 pad{16.0F * scale, 8.0F * scale};
   // A long message wraps instead of leaving the window on the left: at most 60 % of the width, and each
@@ -294,6 +303,7 @@ void draw_toast(const Controls& controls, float width, float height, float botto
                                                        slot->bottom - size.y - 2.0F * pad.y)}
                          : ImVec2{(width - size.x - 2.0F * pad.x) * 0.5F,
                                   height - bottom - size.y - 2.0F * pad.y - kPad * scale};
+  if (!slot) controls.set_toast_reserve(height - p0.y);
   list->AddRectFilled(p0, {p0.x + size.x + 2.0F * pad.x, p0.y + size.y + 2.0F * pad.y},
                       black(0.72F * opacity), (font_size + 2.0F * pad.y) * 0.5F);
   list->AddText(font, font_size, {p0.x + pad.x, p0.y + pad.y}, white(opacity), text.data(),
@@ -369,7 +379,8 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   // The card slides in from the right when appearing, and leaves the same way ("Watch credits", end of the
   // theme).
   Appear& card_motion = controls.next_card_motion();
-  const bool due = !controls.next_dismissed(look.next_episode) && next_card_due(view, look.next_episode);
+  const bool due = !controls.next_dismissed(look.next_episode) && next_card_due(view, look.next_episode) &&
+                   !controls.oled_rest(now_us, view.paused);
   card_motion.follow(due, now_us);
   if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
     NextCardView card{.title = look.next_episode, .image = look.next_image};
@@ -614,7 +625,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     if (seekable) {
       if (ImGui::IsItemActivated()) {
         controls.press(pointer);
-      } else if (bar_active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0F * s)) {
+      } else if (bar_active && drags(controls, view, s, now_us)) {
         if (auto seek = controls.drag_to(pointer, view.duration_us, now_us))
           actions.emplace_back(Command{*seek});
       }
@@ -712,7 +723,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   const Pills pills = draw_pills(controls, view, look, {width, height}, s, opacity, now_us, actions);
   held |= pills.hovered;
   controls.set_held(held);
-  draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us, view.toast_slot);
+  draw_toast(controls, width, height, opacity, s, now_us, view.toast_slot);
   return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 

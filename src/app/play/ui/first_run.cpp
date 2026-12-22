@@ -173,6 +173,10 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
 }
 
 core::Settings settings_after(const FirstRunView& view, core::Settings settings) {
+  // Run again, the assistant keeps the engine of the Engine box (using_engine) when it stays chosen: Vulkan
+  // picked on an RTX is not turned back into CUDA, which prefer_chosen would do.
+  const bool again = settings.first_run_done;
+  const auto before = settings.preferred;
   settings.first_run_done = true;
   settings.chosen_engines.clear();
   settings.installed_engines.clear();
@@ -184,6 +188,11 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
     if (row.chosen || row.offer.id == core::EngineId::Vulkan) settings.chosen_engines.push_back(row.offer.id);
   }
   prefer_chosen(settings);
+  if (!again) return settings;
+  for (const core::Usage u : {core::Usage::Upscale, core::Usage::Interpolate}) {
+    const std::optional<core::EngineId>& kept = before[static_cast<std::size_t>(u)];
+    if (kept && chosen(settings, *kept)) settings.preferred[static_cast<std::size_t>(u)] = kept;
+  }
   return settings;
 }
 
@@ -237,14 +246,12 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
     const std::string_view label = engine_label(row.offer.id);
     // The engine recommended for this card unticked on the screen: playback would take the other one without
     // saying so.
-    if (row.usable && !row.chosen && std::ranges::contains(row.offer.badges, core::Badge::Recommended) &&
-        row.offer.id != core::EngineId::Vulkan)
+    if (row.usable && !row.chosen && row.offer.recommended && row.offer.id != core::EngineId::Vulkan)
       refused.push_back(i18n::tr_format(
           "{}: recommended for this card but not selected. Playback will use a slower engine.", label));
     // The recommended engine this machine cannot take: its reason (driver too old, module missing) is read
     // here.
-    if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan &&
-        std::ranges::contains(row.offer.badges, core::Badge::Recommended))
+    if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan && row.offer.recommended)
       refused.push_back(
           row.waits_for_driver && row.chosen
               ? i18n::tr_format("{} is not available yet: {}. Kirari takes it once the driver is updated.",
@@ -257,12 +264,6 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
   out.push_back(i18n::tr_format("Engines: {}", kept));
   out.insert(out.end(), refused.begin(), refused.end());
   return out;
-}
-
-// --- Drawing the screen ---
-
-void draw_first_run(FirstRunView& view, float scale) {
-  draw_wizard(view, scale);
 }
 
 }  // namespace kirari::app::play

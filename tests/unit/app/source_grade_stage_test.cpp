@@ -52,7 +52,7 @@ class CountingGrader final : public SourceGrader {
 // Without SPAN (span false): slots at the working size.
 std::vector<RingFrame> play(Rig& rig, std::shared_ptr<SourceGrader> grader, bool warp_after_span = true,
                             bool span = true) {
-  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 0);
   UpscaleSetup s = rig.setup(true);
   if (!span) {
     s.engine = nullptr;
@@ -123,8 +123,8 @@ TEST_CASE("gpu stage: Smooth grades the future drawing at its own pts", "[app][s
   const std::uint32_t hold = GENERATE(2U, 4U);
   Rig rig;
   rig.live->set_keep_poses(false);
-  for (std::uint32_t k = 1; k < hold; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 10);
-  for (std::uint32_t k = 3; k <= hold; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 10);
+  for (std::uint32_t k = 1; k < hold; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 0);
+  for (std::uint32_t k = 3; k <= hold; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 0);
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
@@ -302,6 +302,7 @@ TEST_CASE("gpu stage: grade before the warp, SPAN's tiles start from the output 
   s.warp_after_span = true;
   s.grader = grader;
   s.clock = &clock;
+  s.span_reuse.tiles = true;  // off in playback (upscale_tiles.h)
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
   REQUIRE(rig.collect(11));  // six sources and one frame between each pair
@@ -326,6 +327,7 @@ TEST_CASE("gpu stage: SPAN alone, the tiles are done in place", "[app][stage]") 
   UpscaleSetup s = rig.setup(false);
   s.grader = std::make_shared<CountingGrader>(Answer::Graded);
   s.clock = &clock;
+  s.span_reuse.tiles = true;  // off in playback (upscale_tiles.h)
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
   REQUIRE(rig.collect(6));

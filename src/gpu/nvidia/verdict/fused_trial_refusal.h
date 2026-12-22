@@ -25,16 +25,6 @@ inline Refusal merge(Refusal initial, Refusal cleanup) {
   return initial;
 }
 
-// A quality/memory refusal can return the fallback route, only if its resources have finished.
-constexpr bool may_fallback(RefusalCode code, bool drain_clean) {
-  return drain_clean && !fatal(code);
-}
-
-// A tuning index may be at fault; only invalidate it if the trial has given back its resources.
-constexpr bool may_discard_hint(RefusalCode code, bool drain_clean, bool had_hint) {
-  return had_hint && may_fallback(code, drain_clean);
-}
-
 template <class T>
 std::expected<T, Refusal> finish_outcome(std::expected<T, Refusal>&& outcome, Result&& drained) {
   // Move only the active members (GCC 16 -Wmaybe-uninitialized on the move of some unions).

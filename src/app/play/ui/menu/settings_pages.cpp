@@ -161,7 +161,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
   if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
   if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
-  panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
+  panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Apply and start\"."));
   panel::next_box();
   report_problem_section(choices.place, choices.gpu_name, system.report);
   panel::end_boxes();
@@ -182,12 +182,22 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
 namespace {
 
 // The settings the assistant found when it started (engine_screen.cpp copies them): a click takes them back,
-// the interface language included. Nothing without a copy (first launch, or never run again).
+// the interface language included. Nothing without a copy (first launch, or never run again), nor with a copy
+// of an older version, which would only give back the defaults.
 bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_dir) {
   if (settings_dir.empty()) return false;
   const std::filesystem::path copy = paths::play_before_wizard(settings_dir);
+  // Read again only when the copy changes: the page is drawn at each frame.
+  static struct {
+    std::filesystem::path path;
+    std::filesystem::file_time_type written;
+    bool current = false;
+  } seen;
   std::error_code missing;
-  if (!std::filesystem::is_regular_file(copy, missing)) return false;
+  const auto written = std::filesystem::last_write_time(copy, missing);
+  if (missing) return false;
+  if (seen.path != copy || seen.written != written) seen = {copy, written, current_settings_file(copy)};
+  if (!seen.current) return false;
   const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
   panel::tip(i18n::tr("Restore the settings from before the assistant"),
              i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
@@ -360,8 +370,13 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
       d.oled_black == OledBlack::On || (d.oled_black == OledBlack::Auto && choices.display_oled);
   // The threshold only shows where it acts.
   if (oled) {
-    grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
+    const double steps = panel::defaults().oled_black_steps;
+    {
+      const panel::BoldIf bold(d.oled_black_steps != steps);
+      grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
+    }
     panel::live_preview();
+    panel::reset_on_right_click(d.oled_black_steps, steps);
   }
   panel::check(
       i18n::tr("Hide the bar when paused (burn-in)"), d.oled_care, panel::defaults().oled_care,

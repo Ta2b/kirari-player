@@ -73,7 +73,8 @@ bool wait_done(const std::atomic<std::uint64_t>& done, std::uint64_t value) {
 
 }  // namespace
 
-TEST_CASE("CUDA backend: YUV output of the export against the reference", "[backend_cuda][cuda][export]") {
+TEST_CASE("CUDA backend: YUV output of the export against the reference",
+          "[backend_cuda][cuda][export][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   const Format format = GENERATE(Format::Nv12, Format::P010);
   const Dither dither = GENERATE(Dither::None, Dither::Bayer8);

@@ -1,15 +1,16 @@
-// Roundings and sampling shared by the two exact paths of DistilDRBA.
+// Roundings and sampling shared by the two exact paths of DistilDRBA: the bilinear taps of the shared warp
+// (kernels/warp/warp.cuh) as indices into one plane, the graph's DepthToSpace read on the fly and its Resize.
 #pragma once
 
 #include <cstddef>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
+#include "gpu/nvidia/kernels/warp/warp.cuh"
+
 namespace kirari::gpu::cuda::drba_sample {
 
-__device__ __forceinline__ float rounded(float v) {
-  return __half2float(__float2half_rn(v));
-}
+using warp::rounded;
 
 // The graph's chosen side: true if tau < 1 (image 0), false otherwise (image 2). tau = 2 × plane 6 of pair01;
 // the graph's Clip, ((1 - tau) × 4096) clamped to [0, 1], is 0 or 1 for an FP16 tau (tau = 1 is never sent).
@@ -83,30 +84,13 @@ struct Tap {
 };
 
 __device__ __forceinline__ Tap tap_of(int x, int y, float flow_x, float flow_y, int w, int h) {
-  float ix = __fadd_rn(static_cast<float>(x), flow_x);
-  float iy = __fadd_rn(static_cast<float>(y), flow_y);
-  ix = fminf(fmaxf(ix, 0.0F), static_cast<float>(w - 1));
-  iy = fminf(fmaxf(iy, 0.0F), static_cast<float>(h - 1));
-  const int x0 = static_cast<int>(ix);
-  const int y0 = static_cast<int>(iy);
-  const int x1 = min(x0 + 1, w - 1);
-  const int y1 = min(y0 + 1, h - 1);
-  Tap t;
-  t.i00 = y0 * w + x0;
-  t.i01 = y0 * w + x1;
-  t.i10 = y1 * w + x0;
-  t.i11 = y1 * w + x1;
-  t.wx = ix - static_cast<float>(x0);
-  t.wy = iy - static_cast<float>(y0);
-  return t;
+  const warp::Tap t = warp::tap_at(x, y, flow_x, flow_y, warp::Bounds{0, 0, w, h});
+  return {t.y0 * w + t.x0, t.y0 * w + t.x1, t.y1 * w + t.x0, t.y1 * w + t.x1, t.wx, t.wy};
 }
 
 __device__ __forceinline__ float sample(const __half* plane, const Tap& t) {
-  const float a = __half2float(plane[t.i00]);
-  const float b = __half2float(plane[t.i01]);
-  const float d = __half2float(plane[t.i10]);
-  const float e = __half2float(plane[t.i11]);
-  return (a * (1.0F - t.wx) + b * t.wx) * (1.0F - t.wy) + (d * (1.0F - t.wx) + e * t.wx) * t.wy;
+  return warp::blend(__half2float(plane[t.i00]), __half2float(plane[t.i01]), __half2float(plane[t.i10]),
+                     __half2float(plane[t.i11]), t.wx, t.wy);
 }
 
 }  // namespace kirari::gpu::cuda::drba_sample

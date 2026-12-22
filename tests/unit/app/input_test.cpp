@@ -32,8 +32,9 @@ TEST_CASE("Keys: each key of [keys] has an SDL code that renders it (A24-04)", "
 }
 
 TEST_CASE("Keys: a key redefined to \";\" reaches the player (A24-04)", "[app][input]") {
-  const auto keys = core::parse_keys("[keys]\nstep_forward = \";\"\n");
-  REQUIRE(keys);
+  const core::KeysRead read = core::read_keys("[keys]\nstep_forward = \";\"\n");
+  REQUIRE(read.ignored.empty());
+  const core::KeyMap* keys = &read.map;
   SDL_Event down{};
   down.type = SDL_EVENT_KEY_DOWN;
   down.key.key = SDLK_SEMICOLON;

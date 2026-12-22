@@ -133,7 +133,7 @@ Enlarge enlarge_at(uint s, uint px, uint py) {
 vec4 enlarged_flow(uint s, Enlarge e) {
   vec4 a = z_flow(s, e.y0, e.x0), b = z_flow(s, e.y0, e.x1), d = z_flow(s, e.y1, e.x0), f = z_flow(s, e.y1, e.x1);
   vec4 r;
-  [[unroll]] for (uint k = 0u; k < 4u; ++k) r[k] = rounded(mix4(a[k], b[k], d[k], f[k], e.wx, e.wy));
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) r[k] = rounded(bilinear_blend(a[k], b[k], d[k], f[k], e.wx, e.wy));
   return r;
 }
 
@@ -172,7 +172,7 @@ void warped(uint px, uint py, float fl[4], out float v[14]) {
     source_texel(n, tap.x1, tap.y1, f);
     [[unroll]] for (uint ch = 0u; ch < 7u; ++ch) {
       uint dst = ch >= 3u ? 6u + 4u * n + ch - 3u : 3u * n + ch;
-      v[dst] = rounded(mix4(a[ch], b[ch], d[ch], f[ch], tap.wx, tap.wy));
+      v[dst] = rounded(bilinear_blend(a[ch], b[ch], d[ch], f[ch], tap.wx, tap.wy));
     }
   }
 }
@@ -200,7 +200,7 @@ void x_point(uint px, uint py, out float v[28]) {
     z_rest(last, e.y0, e.x1, b);
     z_rest(last, e.y1, e.x0, d);
     z_rest(last, e.y1, e.x1, f);
-    [[unroll]] for (uint k = 0u; k < 9u; ++k) v[15u + k] = rounded(mix4(a[k], b[k], d[k], f[k], e.wx, e.wy));
+    [[unroll]] for (uint k = 0u; k < 9u; ++k) v[15u + k] = rounded(bilinear_blend(a[k], b[k], d[k], f[k], e.wx, e.wy));
   }
   float flow_scale = 1.0 / float(REDUCE);
   [[unroll]] for (uint k = 0u; k < 4u; ++k) v[24u + k] = rounded(fl[k] * flow_scale);
@@ -217,7 +217,7 @@ void x_motion(uint px, uint py, out float v[16], out float flow[4]) {
   v[14] = instant(px, py);
   const uint last = FLOWS - 1u;
   const Enlarge e = enlarge_at(last, px, py);
-  v[15] = rounded(mix4(z_mask(last, e.y0, e.x0), z_mask(last, e.y0, e.x1), z_mask(last, e.y1, e.x0),
+  v[15] = rounded(bilinear_blend(z_mask(last, e.y0, e.x0), z_mask(last, e.y0, e.x1), z_mask(last, e.y1, e.x0),
                        z_mask(last, e.y1, e.x1), e.wx, e.wy));
   float flow_scale = 1.0 / float(REDUCE);
   [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(fl[k] * flow_scale);
@@ -232,7 +232,7 @@ void x_attributes(uint px, uint py, out float v[8]) {
   z_attributes(last, e.y0, e.x1, b);
   z_attributes(last, e.y1, e.x0, d);
   z_attributes(last, e.y1, e.x1, f);
-  [[unroll]] for (uint k = 0u; k < 8u; ++k) v[k] = rounded(mix4(a[k], b[k], d[k], f[k], e.wx, e.wy));
+  [[unroll]] for (uint k = 0u; k < 8u; ++k) v[k] = rounded(bilinear_blend(a[k], b[k], d[k], f[k], e.wx, e.wy));
 }
 
 // Point t (0 to 3, columns then rows) that the input Resize reads for output (ox, oy).

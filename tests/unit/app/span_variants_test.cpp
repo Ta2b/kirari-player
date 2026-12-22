@@ -1,6 +1,5 @@
-// A SPAN's variants: native ("-fp16c2-", "-fp32n2-") and INT8 ("-int8-", under Vulkan); their names, the
-// order of the notches, the notches offered. The FP8 variants ("-fp8c-", "-fp8-") and TensorRT's FP32
-// ("-fp32-") are no longer read.
+// A SPAN's variants: native ("-fp16c2-", "-fp32n2-"); their names, their order, the notches offered. The
+// INT8 ("-int8-"), FP8 ("-fp8c-", "-fp8-") and TensorRT's FP32 ("-fp32-") variants are no longer read.
 #include "app/play/engines/span_variants.h"
 
 #include <filesystem>
@@ -13,8 +12,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
-#include "core/utf8_path.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
@@ -39,56 +36,41 @@ TEST_CASE("SPAN: the old quantized variants no longer read", "[app][span_variant
     CHECK_FALSE(span_variant_source(std::string(old)));
 }
 
-TEST_CASE("SPAN: the order of variants per step, and the offered steps", "[app][span_variants]") {
+// F63-04: under CUDA, Balanced summed SPAN in f16 without condition (loss on a real picture not measured)
+// where its cost in f32 is measured (about 3 ms per frame, docs/engines.md): f32 sums at every level.
+TEST_CASE("SPAN: the native variants, f32 sums first at every level", "[app][span_variants]") {
   using enum SpanVariantKind;
-  CHECK(span_variant_order(PrecisionTier::Balanced, {.native16 = true}) == std::vector{Fp16Native});
-  CHECK(span_variant_order(PrecisionTier::Quality, {.native16 = true}) ==
-        std::vector{Fp32Native, Fp16Native});
-  CHECK(span_variant_order(PrecisionTier::Quality, {}).empty());  // the shipped SPAN
-  // INT8 at the Performance notch only, under Vulkan (int8); Balanced stays FP16.
-  CHECK(span_variant_order(PrecisionTier::Performance, {.int8 = true}) == std::vector{Int8});
-  CHECK(span_variant_order(PrecisionTier::Balanced, {.int8 = true}).empty());
-  CHECK(span_variant_order(PrecisionTier::Performance, {}).empty());
+  CHECK(span_variant_order({.native16 = true, .acc32 = true}) == std::vector{Fp32Native, Fp16Native});
+  CHECK(span_variant_order({.native16 = true}) == std::vector{Fp16Native});  // native ArtCNN: FP16 only
+  CHECK(span_variant_order({}).empty());                                     // the shipped SPAN
   CHECK(span_tiers("2x_AnimeJaNai_HD_V3.1_Sharp1_Balanced.onnx", {.native = true}).quality);
   CHECK_FALSE(span_tiers("2x_AnimeJaNai_HD_V3.1_Sharp1_Balanced.onnx").quality);
   CHECK_FALSE(span_tiers("1x_ArtCNN_C4F16.onnx", {.native = true}).quality);  // not an AnimeJaNai SPAN
 }
 
-TEST_CASE("SPAN INT8: found next to the SPAN or in \"modeles\", by the model's SHA-256",
-          "[app][span_variants]") {
-  const std::filesystem::path root = kirari::test::scratch_root() / "kirari-span-int8-test";
+// F08-01: the INT8 SPAN (Performance under Vulkan) is retired; its files are no longer read.
+TEST_CASE("SPAN INT8: an \"-int8-\" file is no longer a variant", "[app][span_variants]") {
+  CHECK_FALSE(span_variant_source("2x_AnimeJaNai_HD_V3.1_Sharp1_Performance-int8-0123456789abcdef.onnx"));
+}
+
+// F08-10: a replaced model leaves no package of its former SHA-256 behind.
+TEST_CASE("SPAN: writing a native package removes those of a replaced model", "[app][span_variants]") {
+  const std::filesystem::path root = kirari::test::scratch_root() / "kirari-span-purge-test";
   std::filesystem::remove_all(root);
-  const std::filesystem::path models = root / "models";
-  const std::filesystem::path derived = root / "modeles";
-  std::filesystem::create_directories(models);
-  std::filesystem::create_directories(derived);
-  const std::filesystem::path span = models / "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx";
-  std::ofstream(span, std::ios::binary) << "span";
-  const TierEngine vulkan{.int8 = true, .int8_dir = derived};
-  CHECK_FALSE(span_tiers(span, vulkan).performance);
-  CHECK_FALSE(int8_variant(span, derived));
-
-  // A file from another SPAN (another SHA-256): offered in the menu, refused on loading.
-  std::ofstream(derived / "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance-int8-0000000000000000.onnx") << "x";
-  CHECK(span_tiers(span, vulkan).performance);
-  CHECK_FALSE(span_tiers(span, {.int8_dir = derived}).performance);  // not under Vulkan
-  CHECK_FALSE(int8_variant(span, derived));
-
-  // The right file, shipped next to the SPAN.
-  const auto sha = kirari::onnx::sha256_file_known(span);
-  REQUIRE(sha);
-  const std::filesystem::path shipped = span_variant_path(SpanVariantKind::Int8, span, models, *sha);
-  CHECK(shipped.extension() == ".onnx");
-  std::ofstream(shipped) << "int8";
-  const auto found = int8_variant(span, derived);
-  REQUIRE(found);
-  CHECK(found->kind == SpanVariantKind::Int8);
-  CHECK(found->onnx == shipped);
-  SpanVariantKind kind = SpanVariantKind::Fp16Native;
-  CHECK(span_variant_source(kirari::core::to_utf8(shipped.filename()), &kind) ==
-        "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx");
-  CHECK(kind == SpanVariantKind::Int8);
-  CHECK(variant_text(SpanVariantKind::Int8) == "INT8");
+  std::filesystem::create_directories(root);
+  const std::filesystem::path artcnn = root / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
+  std::ofstream(artcnn, std::ios::binary) << "ArtCNN graph";
+  const std::filesystem::path dir = root / "modeles";
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path old = dir / "2x_ArtCNN_C4F16_rgb_fp16-fp16c2-0000000000000000.artcnn";
+  const std::filesystem::path other = dir / "2x_ArtCNN_C4F32_rgb_fp16-fp16c2-0000000000000000.artcnn";
+  std::ofstream(old) << "old";
+  std::ofstream(other) << "another model";
+  const auto native = native_variant(SpanVariantKind::Fp16Native, artcnn, dir);
+  REQUIRE(native);
+  CHECK(std::filesystem::exists(native->onnx));
+  CHECK_FALSE(std::filesystem::exists(old));
+  CHECK(std::filesystem::exists(other));
   std::filesystem::remove_all(root);
 }
 

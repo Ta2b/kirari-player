@@ -19,10 +19,14 @@ constexpr std::string_view kAniListApi = "https://graphql.anilist.co";
 constexpr std::string_view kMalToken = "https://myanimelist.net/v1/oauth2/token";
 constexpr std::string_view kMalApi = "https://api.myanimelist.net/v2";
 constexpr std::string_view kSignedOut = "account to reconnect";
+constexpr std::string_view kRefusedForGood = "entry refused by the service";
 
 constexpr int kHttpOk = 200;
 constexpr int kHttpBadRequest = 400;
 constexpr int kHttpUnauthorized = 401;
+constexpr int kHttpForbidden = 403;
+constexpr int kHttpTimeout = 408;
+constexpr int kHttpTooMany = 429;
 
 std::expected<std::string, Refusal> ask(const PrivateQuery& query, const fs::path& private_dir,
                                         const std::stop_token& stop, std::string_view what,
@@ -31,6 +35,9 @@ std::expected<std::string, Refusal> ask(const PrivateQuery& query, const fs::pat
   if (!answer) return std::unexpected(answer.error());
   if (refused_token(answer->status, answer->body, use))
     return refuse(RefusalCode::ReceiptInvalid, std::format("{}: {}", what, kSignedOut));
+  if (refused_for_good(answer->status))
+    return refuse(RefusalCode::DecodeFailed,
+                  std::format("{}: HTTP {}, {}", what, answer->status, kRefusedForGood));
   if (answer->status != kHttpOk)
     return refuse(RefusalCode::DecodeFailed, std::format("{}: HTTP {}", what, answer->status));
   return std::move(answer->body);
@@ -72,6 +79,15 @@ bool refused_token(int status, std::string_view body, TokenUse use) {
 
 bool signed_out(const Refusal& refusal) {
   return refusal.code == RefusalCode::ReceiptInvalid && refusal.detail.ends_with(kSignedOut);
+}
+
+bool refused_for_good(int status) {
+  return status >= 400 && status < 500 && status != kHttpUnauthorized && status != kHttpForbidden &&
+         status != kHttpTimeout && status != kHttpTooMany;
+}
+
+bool refused_for_good(const Refusal& refusal) {
+  return refusal.code == RefusalCode::DecodeFailed && refusal.detail.ends_with(kRefusedForGood);
 }
 
 // --- Connections ---
@@ -124,7 +140,7 @@ std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService servi
   if (service == ListService::AniList) {
     auto current = ask_anilist(account, anilist_progress_request(series_id), private_dir, stop);
     if (!current) return std::unexpected(current.error());
-    const auto update = list_update(episode, anilist_progress(*current), episodes);
+    const auto update = list_update(episode, anilist_entry(*current), episodes);
     if (!update) return std::nullopt;
     auto saved = ask_anilist(account, anilist_save_request(series_id, *update), private_dir, stop);
     if (!saved) return std::unexpected(saved.error());
@@ -134,7 +150,7 @@ std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService servi
   const std::string read = std::format("{}?fields=my_list_status", entry);
   auto current = ask({.url = read, .bearer = account.token}, private_dir, stop, "MyAnimeList");
   if (!current) return std::unexpected(current.error());
-  const auto update = list_update(episode, mal_progress(*current), episodes);
+  const auto update = list_update(episode, mal_entry(*current), episodes);
   if (!update) return std::nullopt;
   const std::string write = std::format("{}/my_list_status", entry);
   auto saved = ask({.url = write,

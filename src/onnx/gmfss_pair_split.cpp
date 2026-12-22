@@ -8,11 +8,11 @@
 #include <utility>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "onnx/derived_files.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/onnx_scan.h"
-#include "onnx/sha256.h"
 
 namespace kirari::onnx {
 namespace {
@@ -101,7 +101,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
           {.height = height, .width = width, .motion_height = motion_height, .motion_width = motion_width}))
     return refuse(RefusalCode::ShapeInvalid, std::format("native GMFSS: motion of {}x{} outside the fusion",
                                                          motion_width, motion_height));
-  auto sha = sha256_file_known(pair);
+  auto sha = core::sha256_file_known(pair);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path dir = pair.parent_path();
   const std::string stem = piece_stem(pair);

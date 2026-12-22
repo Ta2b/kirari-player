@@ -61,7 +61,7 @@ std::expected<VkImageView, Refusal> VulkanKernelOps::ring_slot(const RingSlotDes
                                                                const RingWrite& sync, std::uint32_t width,
                                                                std::uint32_t height) {
   if (slot.format != RingFormat::Rgba16Unorm) {
-    return refuse_ring(RefusalCode::FormatUnsupported, "ring: Yuv444p16 slot, only Rgba16Unorm is written");
+    return refuse_ring(RefusalCode::FormatUnsupported, "ring: only an Rgba16Unorm slot is written");
   }
   if (std::cmp_not_equal(slot.width, width) || std::cmp_not_equal(slot.height, height)) {
     return refuse_ring(RefusalCode::ShapeInvalid,

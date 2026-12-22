@@ -51,7 +51,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_artcnn(ArtcnnEngine& engine, s
                                                          std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
   const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, inputs, outputs); !ok) return ok;
   const Shape shape = engine.input_shape();
   GpuTiming& timing =
       stage_named("native ArtCNN engine {}×{}×{}", shape.dims[1], shape.dims[2], shape.dims[3]);

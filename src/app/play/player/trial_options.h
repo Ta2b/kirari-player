@@ -86,9 +86,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/engines.md"},
     {"--vk-autotune",            Trial::Outil,   "",           "docs/engines.md"},
-    // Measure: bench.sh --a="--debug --vk-no-matrix" --b="--debug --vk-no-matrix --vk-int8-dot4", Vulkan, SPAN
-    // Performance, 1080p, RTX 4070 Ti.
-    {"--vk-int8-dot4",           Trial::Essai,   "2027-01-22", "docs/engines.md"},
     {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/engines.md"},
     // Measure: ABBA on a Radeon 860M, bench.sh --b="--debug --vk-weights-columns", Vulkan, SPAN; deleted at the
     // date without that card.
@@ -130,8 +127,8 @@ inline constexpr TrialOption kTrialEnv[]{
     // Measure: ABBA of its cost with --b-env="KIRARI_AB_ORDERED_REDUCTIONS=1", and two playbacks of the same
     // clip bit-identical with it (--snapshot at the same PTS).
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2027-01-31", "docs/engines.md"},
-    // CUDA TemporalFix: the sums of its convolutions, "mixed" or "f32" instead of f16, to measure the quality
-    // f16 costs against the Vulkan reference and the time each option takes (docs/temporalfix.md).
+    // CUDA TemporalFix: the sums of its convolutions, "f16" or "mixed" instead of the default f32, to measure
+    // the quality each costs against the Vulkan reference and the time it saves (docs/temporalfix.md).
     {"KIRARI_AB_TFIX_SUMS",                   Trial::Essai, "2027-01-31", "docs/temporalfix.md"},
     // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     // Measure: ABBA and the strict gate on an RX 6500 XT; deleted at the date without that card.
@@ -231,7 +228,6 @@ inline constexpr TrialBit kTrialBits[]{
     {"kDisableSharp1Winograd",   "experimental.sharp1_winograd", "docs/engines.md"},
     {"kTrialVkNoMatrix",         "--vk-no-matrix",           "docs/engines.md"},
     {"kTrialVkAutotune",         "--vk-autotune",            "docs/engines.md"},
-    {"kTrialVkInt8Dot4",         "--vk-int8-dot4",           "docs/engines.md"},
     {"kTrialVkCoopmatM8",        "--vk-coopmat-m8",          "docs/engines.md"},
     {"kTrialVkWeightsColumns",   "--vk-weights-columns",     "docs/engines.md"},
 };

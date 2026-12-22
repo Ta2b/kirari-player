@@ -19,10 +19,20 @@ kirari_add_unit_tests(vk_compute
     resample_test.cpp
     rife_test.cpp
     rig.cpp
+    storage_image.cpp
+    transfer_kernel.cpp
     transfer_test.cpp
     warp_test.cpp
   DEPS kirari::kernels
   MAIN kirari_test_vulkan)
+
+# The test kernel of the execution engine (transfer_kernel.h): the player does not ship it.
+kirari_add_spirv(kirari_vk_compute_tests
+  NAMESPACE kirari::gpu::vk::test_shaders
+  SHADERS transfer.comp
+  VARIANT f16
+  DEFINES KIRARI_TENSOR_F16
+  VARIANT_SHADERS transfer.comp)
 
 target_compile_definitions(kirari_vk_compute_tests PRIVATE
   KIRARI_TEST_FAKE_VULKAN="$<TARGET_FILE:kirari_vk_compute_fake_loader>")

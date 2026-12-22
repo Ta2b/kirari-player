@@ -16,8 +16,7 @@
 
 int kirari::fuzz::keys(const std::uint8_t* data, std::size_t size) {
   const std::string_view text(reinterpret_cast<const char*>(data), size);
-  // The strict read, then the lenient one: the second never refuses, whatever the file contains.
-  (void)kirari::core::parse_keys(text);
+  // The read never refuses, whatever the file contains.
   const kirari::core::KeysRead read = kirari::core::read_keys(text);
   // A shortcut of the map finds its action again: one key does not open two actions.
   for (std::size_t index = 0; index < kirari::core::kActionCount; ++index) {

@@ -32,6 +32,10 @@ PORTS = {
     "dav1d": ("https://code.videolan.org/videolan/dav1d.git", lambda v: v),
     "zlib": ("https://github.com/madler/zlib", lambda v: f"v{v}"),
     "sdl3": ("https://github.com/libsdl-org/SDL", lambda v: f"release-{v}"),
+    # Shipped under Windows too: through libass (libunibreak), libplacebo (lcms2) and FreeType (libpng).
+    "libunibreak": ("https://github.com/adah1972/libunibreak", lambda v: "libunibreak_" + v.replace(".", "_")),
+    "lcms": ("https://github.com/mm2/Little-CMS", lambda v: f"lcms{v}"),
+    "libpng": ("https://github.com/pnggroup/libpng", lambda v: f"v{v}"),
 }
 # What linux-from-source.sh builds and the package ships.
 LINUX = {"ffmpeg", "libass", "libplacebo", "sdl3", "libunibreak"}

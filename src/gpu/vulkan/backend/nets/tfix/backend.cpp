@@ -6,12 +6,12 @@
 
 #include <format>
 
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk {
@@ -36,7 +36,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
   bool reused = true;
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);
-    auto sha = onnx::sha256_file_known(onnx);
+    auto sha = core::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
@@ -73,16 +73,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_fused(const Artifact& artifact) {
   const std::optional<TfixFusedKey> key = tfix_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: unreadable artifact key");
-  std::vector<std::unique_ptr<VulkanEngine>> pieces;
-  for (const std::string& path : key->artifacts) {
-    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
-    if (piece == nullptr)
-      return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: piece from another engine");
-    pieces.emplace_back(piece);
-    [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
-  }
+  auto loaded_pieces = load_pieces(key->artifacts, "fused TemporalFix");
+  if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
+  std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   auto engine = TfixFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,

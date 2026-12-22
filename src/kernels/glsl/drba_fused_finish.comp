@@ -36,8 +36,8 @@ float source_tap(uint which, uint p, FusedTap t) {
   uint i10 = base + t.y1 * pc.width + t.x0;
   uint i11 = base + t.y1 * pc.width + t.x1;
   if (which == 0u)
-    return mix4(float(pair01.v[i00]), float(pair01.v[i01]), float(pair01.v[i10]), float(pair01.v[i11]), t.wx, t.wy);
-  return mix4(float(pair12.v[i00]), float(pair12.v[i01]), float(pair12.v[i10]), float(pair12.v[i11]), t.wx, t.wy);
+    return bilinear_blend(float(pair01.v[i00]), float(pair01.v[i01]), float(pair01.v[i10]), float(pair01.v[i11]), t.wx, t.wy);
+  return bilinear_blend(float(pair12.v[i00]), float(pair12.v[i01]), float(pair12.v[i10]), float(pair12.v[i11]), t.wx, t.wy);
 }
 
 // The Z tile of a group of 16 × 16 pixels: 16 / t + 2 points per side, five channels.
@@ -73,7 +73,7 @@ void main() {
   float r[2][5];
   [[unroll]] for (uint k = 0u; k < 5u; ++k) {
     const uint at = k * kCells;
-    // The order of mix4: the two rows of Z first, then the vertical.
+    // The order of bilinear_blend: the two rows of Z first, then the vertical.
     precise float upper = tile[at + y0 + x0] * (1.0 - e.wx) + tile[at + y0 + x1] * e.wx;
     precise float lower = tile[at + y1 + x0] * (1.0 - e.wx) + tile[at + y1 + x1] * e.wx;
     [[unroll]] for (uint j = 0u; j < 2u; ++j) {

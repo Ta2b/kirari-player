@@ -9,6 +9,9 @@
 #include <string>
 #include <string_view>
 
+#include "app/play/session/episode_name.h"
+#include "app/play/session/series_folders.h"
+
 namespace kirari::app::play {
 
 inline constexpr double kWatchedShare = 0.85;
@@ -16,28 +19,43 @@ inline constexpr double kWatchedShare = 0.85;
 // The episode is watched at this position (unknown duration: never).
 bool episode_watched(std::int64_t position_us, std::int64_t duration_us);
 
+// The user's entry for the series, as the list holds it before the send.
+struct ListEntry {
+  int progress = 0;         // episodes watched; 0 without an entry
+  bool rewatching = false;  // AniList REPEATING, MyAnimeList is_rewatching
+  int rewatches = 0;        // AniList repeat, MyAnimeList num_times_rewatched
+  bool operator==(const ListEntry&) const = default;
+};
+
 struct ListUpdate {
-  int progress = 0;        // episodes watched
-  bool completed = false;  // the last episode of the series: the series becomes "completed"
+  int progress = 0;         // episodes watched
+  bool completed = false;   // the last episode of the series: the series becomes "completed"
+  bool rewatching = false;  // a rewatch stays one, and its end counts one more rewatch
+  int rewatches = 0;        // written when a rewatch is completed
   bool operator==(const ListUpdate&) const = default;
 };
 
 // What to write after watching episode, the list being at current; nothing if it is already that far.
 // episodes: the number of episodes of the series (0: unknown, never "completed").
-std::optional<ListUpdate> list_update(int episode, int current, int episodes);
+std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes);
+
+// The folder's series follows this file: the title and the season read in the name when the series was
+// confirmed are this file's, regardless of case. A series kept before that was noted (no title) follows every
+// file of its folder, as it did. Another anime in the same folder is not sent to the confirmed series.
+bool tracks_file(const FolderSeries& series, const EpisodeName& name);
 
 // --- AniList (GraphQL, user's token) ---
 
-// The user's progress on this series; nothing in the answer: not in their list yet (0).
+// The user's entry on this series; nothing in the answer: not in their list yet.
 std::string anilist_progress_request(int media_id);
-int anilist_progress(std::string_view answer);
+ListEntry anilist_entry(std::string_view answer);
 std::string anilist_save_request(int media_id, const ListUpdate& update);
 
 // --- MyAnimeList (API v2, user's token) ---
 
 // The body of PATCH /v2/anime/{id}/my_list_status, as application/x-www-form-urlencoded.
 std::string mal_status_body(const ListUpdate& update);
-// num_watched_episodes from the answer of GET /v2/anime/{id}?fields=my_list_status; 0 without an entry.
-int mal_progress(std::string_view answer);
+// my_list_status from the answer of GET /v2/anime/{id}?fields=my_list_status; empty without an entry.
+ListEntry mal_entry(std::string_view answer);
 
 }  // namespace kirari::app::play

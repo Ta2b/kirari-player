@@ -9,7 +9,7 @@
 
 float plane_tap(uint p, FusedTap t) {
   uint base = p * pc.height * pc.width;
-  return mix4(float(input_planes.v[base + t.y0 * pc.width + t.x0]),
+  return bilinear_blend(float(input_planes.v[base + t.y0 * pc.width + t.x0]),
               float(input_planes.v[base + t.y0 * pc.width + t.x1]),
               float(input_planes.v[base + t.y1 * pc.width + t.x0]),
               float(input_planes.v[base + t.y1 * pc.width + t.x1]), t.wx, t.wy);

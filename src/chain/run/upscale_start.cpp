@@ -69,6 +69,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
   graded_copies_ = graded_copies(setup_);
   note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.check = setup_.span_reuse.check;
+  reuse_.tiles.enabled = setup_.span_reuse.tiles;
   if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
   // SPAN alone: the pair for reuse or tiles is measured ahead (look_ahead), as under RIFE.
   reuse_.alone = setup_.engine != nullptr && !interpolates() && setup_.distil_drba == nullptr;
@@ -78,6 +79,8 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
     if (reuse_.tiles.active())
       log_channel("gpu")->info("tiled SPAN: grid of {} × {} tiles of {} × {} work pixels", grid.cols,
                                grid.rows, grid.tile_w, grid.tile_h);
+    else if (!reuse_.tiles.enabled)
+      log_channel("gpu")->info("tiled SPAN: off (only an identical frame is taken over, whole)");
     else
       log_channel("gpu")->info(
           "tiled SPAN: this engine only computes the whole frame (only the native SPAN computes them)");
@@ -145,13 +148,6 @@ void UpscaleStage::log_interpolation() const {
     log_channel("gpu")->info(
         "GMFSS alone: {} advances reused without an instant in time, {} advances avoided (deadline passed)",
         gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
-  }
-  if (moving_.pairs > 0) {
-    const auto pairs = static_cast<double>(moving_.pairs);
-    log_channel("gpu")->info(
-        "Moving area over {} pairs: changed blocks {:.0f} %, box {:.0f} %, box under half {} times",
-        moving_.pairs, 100.0 * moving_.block_sum / pairs, 100.0 * moving_.box_sum / pairs,
-        moving_.small_boxes);
   }
   if (const std::string reuse = reuse_.summary(); !reuse.empty()) log_channel("gpu")->info("{}", reuse);
   if (const std::string tiles = reuse_.tiles.summary(); !tiles.empty()) log_channel("gpu")->info("{}", tiles);

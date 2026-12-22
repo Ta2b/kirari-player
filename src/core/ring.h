@@ -38,9 +38,8 @@
 namespace kirari {
 
 // Rgba16Unorm by default; Rgb10a2Unorm (VK_FORMAT_A2B10G10R10_UNORM_PACK32, half the memory) with
-// --ring-rgb10a2; Yuv444p16 stays reserved to the slot contract, with no path that writes it. Rgb10a2Unorm
-// comes last: the values of the other two stay what they are.
-enum class RingFormat : std::uint8_t { Rgba16Unorm, Yuv444p16, Rgb10a2Unorm };
+// --ring-rgb10a2. The values cross the backend ABI (gpu/backend.h): 1 stays unused.
+enum class RingFormat : std::uint8_t { Rgba16Unorm = 0, Rgb10a2Unorm = 2 };
 
 // Layout of a slot when it passes from main to gpu or from gpu to main: VK_IMAGE_LAYOUT_GENERAL.
 inline constexpr std::uint32_t kRingLayout = 1;

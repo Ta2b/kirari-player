@@ -1,9 +1,13 @@
 #include "kernels/glsl.h"
 
 #include <bit>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <set>
 #include <string>
@@ -57,7 +61,7 @@ TEST_CASE("GLSL: float literals read back to the bit", "[glsl]") {
 
 TEST_CASE("GLSL: each constant reads back identically", "[glsl]") {
   const std::vector<GlslConstant> constants = glsl_constants();
-  REQUIRE(constants.size() > 100);
+  REQUIRE(constants.size() > 50);
   std::set<std::string> names;
   for (const GlslConstant& c : constants) {
     CAPTURE(c.name);
@@ -77,12 +81,10 @@ TEST_CASE("GLSL: the numbers are those of spec.h", "[glsl]") {
   CHECK(find(constants, "KIRARI_QUANT_P010").values == std::vector<float>{64, 1023});
   CHECK(find(constants, "KIRARI_PQ_M1").values.at(0) == pq::kM1);
   CHECK(find(constants, "KIRARI_BLEND_LAW_B").values.at(0) == kBlendLawB);
-  CHECK(find(constants, "KIRARI_SCENE_NORM_NV12").values.at(0) == scene_norm(Format::Nv12));
-  CHECK(find(constants, "KIRARI_CHROMA_SHIFT_UP_TOPLEFT").values == std::vector<float>{0.25F, 0.25F});
-  const GlslConstant& held = find(constants, "KIRARI_HELD_THRESHOLD");
-  CHECK(held.type == GlslType::Uint);
-  CHECK(held.integer == kHeldThreshold);
-  CHECK(find(constants, "KIRARI_RIFE_ALIGN").integer == kRifeAlign);
+  const GlslConstant& held = find(constants, "KIRARI_HELD_BLOCK");
+  CHECK(held.type == GlslType::Int);
+  CHECK(held.integer == kHeldBlock);
+  CHECK(find(constants, "KIRARI_RIFE_CHANNEL_TIME").integer == kRifeChannelTime);
   // mat3 column by column: the second value is row 1 of column 0.
   const GlslConstant& m = find(constants, "KIRARI_BT709_TO_BT2020");
   REQUIRE(m.values.size() == 9);
@@ -152,4 +154,36 @@ TEST_CASE("GLSL: a malformed constant is refused, never written", "[glsl]") {
         "const int KIRARI_I = -2147483647;");
   // −2³¹ would be written "-2147483648": the minus applies to 2147483648, too large for an int.
   refused({.name = "KIRARI_I", .type = GlslType::Int, .integer = -2147483648});
+}
+
+// The generated header only carries what a shader reads: a constant that no kernel reads is a contract that
+// the ports believe they must keep. The shaders of the player (src) and the test kernels count; the header's
+// own compile check (spec_check.comp) does not.
+TEST_CASE("GLSL: each generated constant is read by a shader", "[glsl]") {
+  namespace fs = std::filesystem;
+  std::string shaders;
+  for (const char* folder : {"src", "tests"}) {
+    for (const auto& entry : fs::recursive_directory_iterator(fs::path(KIRARI_SOURCE_ROOT) / folder)) {
+      const fs::path& p = entry.path();
+      const fs::path ext = p.extension();
+      if (!entry.is_regular_file() || p.filename() == "spec_check.comp") continue;
+      if (ext != ".comp" && ext != ".glsl" && ext != ".hook") continue;
+      std::ifstream in(p, std::ios::binary);
+      shaders.append(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+      shaders += '\n';
+    }
+  }
+  REQUIRE_FALSE(shaders.empty());
+  const auto read = [&shaders](const std::string& name) {
+    for (std::size_t at = shaders.find(name); at != std::string::npos; at = shaders.find(name, at + 1)) {
+      const std::size_t end = at + name.size();
+      const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+      if ((at == 0 || !word(shaders[at - 1])) && (end == shaders.size() || !word(shaders[end]))) return true;
+    }
+    return false;
+  };
+  for (const GlslConstant& c : glsl_constants()) {
+    CAPTURE(c.name);
+    CHECK(read(c.name));
+  }
 }

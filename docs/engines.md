@@ -18,10 +18,11 @@ reason to keep another engine. An old `settings.toml` that says `tensorrt` reads
 The module links neither TensorRT nor any NVIDIA library except cudart, statically: every network runs on our
 kernels (`src/gpu/nvidia/nets/<network>`), with no engine build at first launch. Convolutions share
 `kernels/conv` (`conv_native`). RIFE and GMFSS use fixed shapes (presets of the RTX 4070 Ti at 1080p, otherwise
-the reference shape), with no bench and no bit check (GMFSS: `nets/gmfss/conv_shape.cu`). Only the generic path
-of DistilDRBA tunes each layer at load time, with a bench that requires the same bits as the reference shape. It
-only tries the shapes that sum in the reference order (slice of 16 channels, K not split, no streaming), varying
-the tile and the rows per warp; a shape that differs is rejected before being timed. Wider slices and split K
+the reference shape), with no bench and no bit check (GMFSS: `nets/gmfss/conv_shape.cu`); RIFE's trial
+`KIRARI_AB_RIFE_TUNE` benches its layers instead. The generic path of DistilDRBA tunes each layer at load time,
+with a bench that requires the same bits as the reference shape. It only tries the shapes that sum in the
+reference order (slice of 16 channels, K not split), varying the tile and the rows per warp; a shape that differs
+is rejected before being timed. Native RIFE, GMFSS's IFNet and that generic path sum in f32 only. Wider slices and split K
 change the order of the sums, so they cannot keep the bits; they come back only with a reference that contains
 them. A model without native kernels is refused at load time.
 
@@ -43,9 +44,9 @@ the playback paths: the ingestion of NV12 and P010 host frames in the source's c
 and the debanding; for SPAN the ring epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
-call that only changes the instant and GMFSS's second pair. GMFSS with its motion at 720p has no Vulkan
-counterpart: it is not judged, which the log, the report and the checkbox's tooltip say. A verdict's key also
-holds "Speed over precision" for DistilDRBA and GMFSS, whose CUDA kernels read it, and the `KIRARI_AB_*` bench
+call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
+at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
+holds "Speed over precision" for GMFSS, whose CUDA kernels read it, and the `KIRARI_AB_*` bench
 variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image must pass every
 criterion: PSNR, worst
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
@@ -80,12 +81,12 @@ Two paths only run on the RTX 4070 Ti, the measurement card, on by default and w
 - **Direct GMFSS splats** (`kTrialGmfssDirectSplats`, `gmfss_direct_splats`): splats written directly into the
   input of the native GridNet, at 960 × 576; no time recorded.
 
-Every other kernel choice tuned on that card is guarded by its traits, sm 8.9 and 60 SMs, through one rule
-(`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090 takes
-the common paths. They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
+Every other kernel choice tuned on that card is guarded by its name and its traits, sm 8.9 and 60 SMs, through
+one rule (`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090
+takes the common paths, and so does the RTX 4500 Ada Generation (the same chip with 60 SMs, never measured). They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
 L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the DistilDRBA kernels dedicated to
-1920 × 1088 (hot and cold glue, interleaved B0 → B1 glue, shared finish tile, narrow tail grid, coarse blocks;
-`nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
+1920 × 1088 (batched encoder, coarse blocks, hot and cold glue, interleaved B0 → B1 glue, shared finish tile,
+narrow tail grid: the whole dedicated engine, `DrbaFusedEngine::dedicated`; `nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
 (`nets/gmfss`); fast GMFlow, its paired MLP and skipped padding
 rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
@@ -129,35 +130,34 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 
 | Where | Sums | Loss | Gain | With precision asked for |
 |---|---|---|---|---|
-| SPAN, Balanced notch | f16 | not measured on a real picture (the verdict accepts it against the Vulkan reference) | Quality costs about 3 ms per frame (b8f64, 1080p → 4K, RTX 4070 Ti) | the Quality notch: f32 |
-| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load, in the log | the Quality notch: direct kernel, f32 |
-| DistilDRBA at 1920×1088, eight residual Convs of block 2 (`nets/drba/tail.cuh`) | f16, transforms in f16 | not measured under CUDA (the same choice under Vulkan: 0.02 dB) | not measured under CUDA (the same choice under Vulkan: window 0.998 → 0.930 ms) | f32 sums, transforms and transformed weights still in f16: announced |
-| Fast GMFlow, sm 8.9, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
-| TemporalFix (`nets/tfix`) | f16 | not measured | not measured | unchanged: f16 only (the f32 form is the trial `KIRARI_AB_TFIX_SUMS`, never run on a card) |
+| SPAN, fallback only (`-fp16c2-` package, when the f32 package is refused at load) | f16 | not measured on a real picture | the f32 sums cost about 3 ms per frame (b8f64, 1080p → 4K, RTX 4070 Ti) | f32 at both notches since audit 6 (H04): the default |
+| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the f32 package, the default at both notches since audit 6 (H04): direct kernel, f32; the Winograd only serves the f16 fallback |
+| Fast GMFlow, measurement card, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
 
-The DistilDRBA tail and TemporalFix's f16 sums are announced on screen when they load (`Artifact::reduced`), with
-precision asked for too where it keeps f16; fast GMFlow is said in the log.
+Fast GMFlow is said in the log.
 
-Decisions (audit 5, G04), without a new measurement: all kept. The vertical Winograd only runs on the measurement
-card, where each load times it and checks it; the DistilDRBA tail took 0.02 dB and −7 % on its window under Vulkan,
-the same transform; TemporalFix keeps f16 because its f32 form has never run on a card, and changing kernels without
-parity is refused here. Each stays announced until `ctest -L parity` and the protocols above put figures in this
-table.
-To measure the tail: `ctest -L parity` and the DistilDRBA sections of `kirari_backend_cuda_tests "[.cross_parity]"`
-with and without the Quality notch (PSNR against the Vulkan reference), then nsys in ABBA on playback (the
-method of `tools/bench/pr_bench.sh`) at 1080p with DistilDRBA, A in Balanced, B in Quality.
+Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
+measurement card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6,
+H02).
+
+Returned to f32 sums (audit 6, H03), as nothing measured what f16 gained: the eight residual Convs of DistilDRBA's
+block 2 at 1920×1088 (the vertical Winograd F(2,3) in f16, input transform and transformed weights in f16, is
+deleted; they run on the shared direct kernel, the residual's β folded into the weights like every native ResConv;
+under Vulkan the same Winograd took 0.02 dB and saved 0.07 ms on a 0.998 ms window), and every TemporalFix
+convolution (f16 and mixed sums stay the bench trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md). Their cost is not
+measured: `tools/bench/pr_bench.sh` at 1080p with DistilDRBA, and `tools/bench/bench.sh` with Stability Strong,
+against the commit before; if playback no longer keeps up, the faster form comes back with its measurement here.
 
 ## Vulkan
 
 The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Winograd and cooperative matrices
-in FP16; INT8 by tiles or dot4 products for a Q/DQ INT8 graph (the Performance level of SPAN; dot4 only as a
-trial, `--vk-int8-dot4`). The INT8 SPAN loses 38.5 to 41.8 dB on average against FP16 and 36.1 dB on its worst
-frame (receipts in `tools/span/models`, 12 frames at 960 × 540); its speed gain is not measured, which the menu
-says. Kept (audit 5, G04): the Performance level is never a default nor taken by Auto, only picked by hand with
-its loss and "gain not measured" next to it, and removing it would remove the INT8 lowering without a figure
-either way; `--vk-int8-dot4`'s date brings the measurement below. To measure it: nsys in ABBA on playback under Vulkan (the method of `tools/bench/pr_bench.sh`), A
-Balanced, B Performance, on an RTX 4070 Ti with and without `--vk-no-matrix`. Kernel variants are chosen at load time and checked twice: each layer against the
-direct kernel, then the whole network by the end-to-end gate.
+in FP16; INT8 by tiles or dot4 products for a Q/DQ INT8 graph. The INT8 SPAN (SPAN's Performance level under
+Vulkan, `tools/span/quantize_span.py`) is retired (audit 6, H04): it lost 38.5 to 41.8 dB on average against FP16
+and 36.1 dB on its worst frame for a speed gain never measured, and the RTX 4070 Ti plays SPAN under CUDA. Its
+models, the `--vk-int8-dot4` trial and the Performance notch went with it (a `play.toml` that names it reads as
+Balance); the player no longer loads an INT8 graph, so the INT8 lowering and kernels only serve their tests until
+their own decision. Kernel variants are chosen at load time and checked twice: each layer against the direct
+kernel, then the whole network by the end-to-end gate.
 
 ### How a layer picks its kernel
 
@@ -194,14 +194,15 @@ The deduced choice, in short:
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
   mode always have a float candidate.
 
-Off the cards of the tables, the deduced choice takes float16 sums on large grids (`coopmat_acc16`, `cN_wino`)
-from the RTX 4070 Ti's timings, never timed on the card that plays. Kept (audit 5, G04): each such layer passes
-the layer check and the end-to-end gate, is announced as reduced precision with "gain not measured", and "Quality ·
-FP32" turns it off; the float twins on the same card have no timing either, so neither side has a figure that
-would justify a switch. `table_capture_test.cpp` on another card gives that figure.
+Off the cards of the tables, the deduced choice keeps float sums (`Autotuner::default_choice`, audit 6, H05): its
+float16 forms (`coopmat_acc16`, `cN_wino`, packed fp16) come from the RTX 4070 Ti's timings, never timed on the
+card that plays, so their loss had no measured gain. DistilDRBA's block 2 stays in float sums there too
+(`drba_tail_float16`). The card a table records keeps the rule measured on it. Cost on other cards: not measured;
+`tools/bench/bench.sh` under Vulkan, or `table_capture_test.cpp`, on such a card gives the figure that would
+bring the float16 forms back.
 
 With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs, and only
-float-sum variants remain candidates, since nothing judges a precision loss any more.
+float-sum variants remain candidates, SPAN included, since nothing judges a precision loss any more.
 
 ### Fused networks
 
@@ -226,8 +227,8 @@ audited off-card (below). FP8 is retired everywhere: an ONNX with FP8 Q/DQ is re
 The recipes of the native CUDA path are applied by default on cooperative matrices (`take_lowering_recipes`),
 with their own artifacts and autotuner cache key, as a variant that the layer check and the gate judge like any
 other: 16-byte stores (`Target::store16`), weights by tiles (`Target::tile_weights`), both bit-identical, and
-`cN_wino` first on NVIDIA for each C → C 3 × 3 except at 64 channels (`Target::wino_cn`), where it made SPAN
-b8f64 slower. `cN_wino` is not proposed under the strict gate for TemporalFix, whose end-to-end gate it failed.
+`cN_wino` first on NVIDIA Ada, the only family an ABBA measured, for each C → C 3 × 3 except at 64 channels
+(`Target::wino_cn`), where it made SPAN b8f64 slower. `cN_wino` is not proposed under the strict gate for TemporalFix, whose end-to-end gate it failed.
 
 ### Paired float16 products
 
@@ -300,23 +301,22 @@ still to be measured.
 
 ## SPAN reuse on held drawings
 
-Always on, on both backends (`src/chain/run/upscale_reuse.h`, `upscale_tiles.h`): a frame whose input does not move
-takes over SPAN's output of the anchor, the last frame really upscaled, instead of a new pass. The rule: no 16 × 16
-block of the input deviates from the anchor's by more than `kHeldThreshold` (0.70 of an 8-bit level, mean gap of
-the block), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor. When the frame
-is not taken over whole, the moving tiles recompute only the tiles past the same threshold, at most 24 frames per
-tile, with a whole frame at least every `kFullEvery` (120) frames and when the changed region passes 70 %.
+Always on, on both backends (`src/chain/run/upscale_reuse.h`): a frame whose input is identical to the anchor's,
+the last frame really upscaled, takes over SPAN's output of the anchor instead of a new pass. The rule: no 16 × 16
+block of the input deviates from the anchor's at all (`SpanReuse::kThreshold`, zero: under 1/256 of an 8-bit level,
+the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor.
+Each reused frame skips a SPAN pass (about 8.3 ms for 1080p → 4K under CUDA, 15.4 ms under Vulkan, RTX 4070 Ti)
+without changing the picture; the playback total is not measured. The Upscaling panel says so.
 
-It is a precision given up for speed: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85
-level). The gap on the output is not measured; the only published figure is the share of pairs reused
-(`av1-grain.md`: 99 % on a clean source, 82 % with the AV1 grain applied). Each reused frame skips a SPAN pass
-(about 8.3 ms for 1080p → 4K under CUDA, 15.4 ms under Vulkan, RTX 4070 Ti); the playback total is not measured. The
-Upscaling panel says both. Kept (audit 5, G04): the threshold sits under one 8-bit level of the input, on the
-worst block and not the image's mean, against the anchor and not only the previous frame, with at least one
-refresh per second; without it, a held drawing recomputes the same picture on every frame. To measure, on the RTX 4070 Ti with a held clip of
-`tools/bench/clips.toml`: `--span-tiles-check --debug` for the worst block of the frames by tiles, and the replay
-bench `tools/bench/quality/tiles_replay` (which turns `SpanReuse::enabled` off) against playback, then nsys in
-ABBA on playback, SPAN alone and SPAN + RIFE, reuse on against off.
+Decision (audit 6, H04): the former threshold, `kHeldThreshold` (0.70 level, the held drawings of interpolation),
+gave up a precision never measured: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85
+level). The moving tiles (`upscale_tiles.h`), which recomputed only the tiles past that threshold, are off in
+playback: their bound adds 1/256 of a level per pair for the measurement's truncation, so it cannot prove a tile
+identical and at threshold zero would never take one over. They run only under `--span-tiles-check`. To bring a
+looser threshold back, measure on the RTX 4070 Ti with a held clip of `tools/bench/clips.toml`: the replay bench
+`tools/bench/quality/tiles_replay` (dB against a full computation at 0.70 level), `--span-tiles-check --debug` for
+the worst block of the frames by tiles, then nsys in ABBA on playback, SPAN alone and SPAN + RIFE, threshold 0
+against 0.70.
 
 ## Native TemporalFix (CUDA)
 
@@ -374,9 +374,6 @@ to compare or fall back.
   consecutive pair at 19.47 ms median against 21.95 ms, same FP16 codes: always on, `--no-gmfss-feature-reuse` is
   read without effect) and FeatureNet's tile widths (`gmfss_feature_width`, above).
 - **Vulkan**:
-  - `--vk-int8-dot4` (bit `kTrialVkInt8Dot4`): SPAN Performance (INT8) in dot4 on a card without cooperative
-    matrices; measured by `tools/bench/bench.sh --a="--debug --vk-no-matrix" --b="--debug --vk-no-matrix
-    --vk-int8-dot4"` under Vulkan, SPAN Performance, 1080p, on the RTX 4070 Ti;
   - `--vk-coopmat-m8` (bit `kTrialVkCoopmatM8`): the `coopmat_m8` variant (8 × 16 × 16 tiles of Intel Xe2 XMX
     under ANV, `net/conv_m8.h`), no longer proposed by default since it never ran on a B580 or a Lunar Lake;
   - `--vk-weights-columns` (bit `kTrialVkWeightsColumns`): on RDNA 3 and 4, coopmat and `cN_wino` weights stored

@@ -287,7 +287,7 @@ struct ComputeFeatures {
                                        .pNext = &matrix,
                                        .subgroupSizeControl = VK_TRUE,
                                        .computeFullSubgroups = VK_TRUE,
-                                       // net_conv_dot4_int8 (--vk-int8-dot4); in Vulkan 1.2, libplacebo moves
+                                       // net_conv_dot4_int8; in Vulkan 1.2, libplacebo moves
                                        // it onto the VK_KHR_shader_integer_dot_product structure.
                                        .shaderIntegerDotProduct = VK_TRUE};
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,

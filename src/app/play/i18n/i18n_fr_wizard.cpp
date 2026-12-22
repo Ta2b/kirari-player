@@ -175,10 +175,8 @@ constexpr std::array kWizardTexts{
     Entry{"HDR grade only: upscaling and interpolation stay off, the card keeps up with any video.",
           "Le grade HDR seul : l'agrandissement et l'interpolation restent éteints, la carte suit toute "
           "vidéo."},
-    Entry{"HDR grade, upscaling from 540p and interpolation up to the display refresh rate.",
-          "Grade HDR, agrandissement depuis 540p et interpolation jusqu'à la fréquence de l'écran."},
-    Entry{"HDR grade, upscaling from 720p and interpolation up to the display refresh rate.",
-          "Grade HDR, agrandissement depuis 720p et interpolation jusqu'à la fréquence de l'écran."},
+    Entry{"HDR grade, upscaling from {} and interpolation up to the display refresh rate.",
+          "Grade HDR, agrandissement depuis {} et interpolation jusqu'à la fréquence de l'écran."},
     Entry{"HDR grade, upscaling from the source up to 1080p with the finest models, and interpolation up to "
           "the display refresh rate.",
           "Grade HDR, agrandissement depuis la source jusqu'à 1080p avec les modèles les plus fins, et "
@@ -193,10 +191,13 @@ constexpr std::array kWizardTexts{
     Entry{"Nothing held on this PC: Kirari plays the videos as they are, without upscaling or interpolation.",
           "Rien n'a tenu sur ce PC : Kirari lit les vidéos telles quelles, sans agrandissement ni "
           "interpolation."},
-    Entry{"The PC ran on battery during the measure, which slows the card down: Auto keeps its estimate and "
-          "offers to measure again on mains power.",
-          "Le PC était sur batterie pendant la mesure, ce qui ralentit la carte : Auto garde son estimation "
-          "et proposera de mesurer à nouveau sur secteur."},
+    Entry{"Measured on battery: the profile is not saved",
+          "Mesuré sur batterie : le profil n'est pas enregistré"},
+    Entry{
+        "The PC ran on battery during the measure, which slows the card down: this profile is not saved and "
+        "Auto keeps what it played. Measure again on mains power.",
+        "Le PC était sur batterie pendant la mesure, ce qui ralentit la carte : ce profil n'est pas "
+        "enregistré et Auto garde ce qu'il jouait. Mesurez à nouveau sur secteur."},
     Entry{"Sharper from {}p, smoother motion", "Plus net depuis {}p, mouvement plus fluide"},
     Entry{"Sharper from {}p", "Plus net depuis {}p"},
     Entry{"Smoother motion, the picture at its own size",
@@ -211,12 +212,16 @@ constexpr std::array kWizardTexts{
     Entry{"smoother motion unticked", "mouvement plus fluide décoché"},
     Entry{"stabilization at full size", "stabilisation en pleine taille"},
     Entry{"stabilization at half size", "stabilisation en demi-taille"},
+    Entry{"kernel check turned on", "vérification des noyaux activée"},
+    Entry{"kernel check turned off", "vérification des noyaux désactivée"},
     Entry{"Kirari has not measured this PC yet.", "Kirari n'a pas encore mesuré ce PC."},
     Entry{"Kirari has not measured this PC on this display yet ({}).",
           "Kirari n'a pas encore mesuré ce PC sur cet écran ({})."},
-    Entry{"Kirari was updated and its engines compute differently: the last measure no longer applies.",
-          "Kirari a été mis à jour et ses moteurs calculent autrement : la dernière mesure ne s'applique "
-          "plus."},
+    Entry{
+        "The last measure was made by another version of Kirari, whose engines compute differently: it no "
+        "longer applies.",
+        "La dernière mesure vient d'une autre version de Kirari, dont les moteurs calculent autrement : elle "
+        "ne s'applique plus."},
     Entry{"The graphics card changed since the last measure: {} instead of {}.",
           "La carte graphique a changé depuis la dernière mesure : {} au lieu de {}."},
     Entry{"Kirari now plays through CUDA instead of Vulkan: the measure made with Vulkan no longer applies.",

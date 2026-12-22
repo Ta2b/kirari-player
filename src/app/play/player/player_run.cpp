@@ -90,16 +90,16 @@
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
 #include "chain/run/upscale_stage.h"
+#include "core/ansi_path.h"
 #include "core/auto_limits.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/settings.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "core/vrr_floor.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
-#include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -781,6 +781,19 @@ DisplayState make_display_state(const Player& p) {
                                    p.display->vrr_armed.value_or(false)};
 }
 
+// What the preparation kept of the chain asked for: TemporalFix refused plays without it, a missing model
+// plays the default one. The calibration does not take such a run for the chain it asked for.
+PlayedStages played_stages(const ChainEngines& c) {
+  const bool interpolates = c.interpolates();
+  return {.span = c.engine != nullptr || c.anime4k.has_value(),
+          .rife = interpolates,
+          .temporal_fix_refused = std::ranges::any_of(
+              c.stage_notes, [](const StageNote& note) { return note.part == StagePart::TemporalFix; }),
+          .span_model = c.model ? core::to_utf8(c.model->path.filename()) : std::string(),
+          .rife_model =
+              interpolates && c.rife_choice ? core::to_utf8(c.rife_choice->path.filename()) : std::string()};
+}
+
 void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, const Session& session,
                    const LateTelemetry& telemetry, const CadenceWatch& cadence,
                    const std::string& span_variant, std::int64_t bench_period_us) {
@@ -803,7 +816,8 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
                                    .work_height = chain.running.work_height,
                                    .rife_model = chain.running.rife_model,
                                    .span_variant = span_variant,
-                                   .engine = c.backend_name});
+                                   .engine = c.backend_name,
+                                   .played = played_stages(c)});
   }
   for (const std::string& refusal : session.refusals()) log->warn("{}", refusal);
 }

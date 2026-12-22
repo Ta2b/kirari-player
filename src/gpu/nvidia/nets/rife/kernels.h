@@ -14,7 +14,9 @@
 // X_k and Y_k are stored in planes (pitch 0, NCHW) or per pixel (pitch > 0: the pixel's channels follow each
 // other, padded with zeros up to pitch, a multiple of 8). The second, HWC8 in FP16, is that of the native
 // convolution blocks: they read and write them as they are, without the reformatting copies that took 41 % of
-// the last block in TensorRT's time (docs/interpolation.md).
+// the last block in TensorRT's time (docs/interpolation.md). The engine always stores them per pixel, with
+// the encodings grouped per pixel (encode_hwc4); the planes only serve the parity tests against the
+// reference.
 
 #pragma once
 

@@ -174,10 +174,9 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> order(std::span<const std::uintptr_t> reads,
                                      std::span<const std::uintptr_t> writes);
   // order for an engine (integer, fused, FP8): it reads its inputs, writes its outputs, the lane's activation
-  // area and its own context. restores: it will go through restore_rife_times, which writes the instant plane
-  // of its compact inputs. No allocation per frame: order_reads_ and order_writes_ keep their capacity.
+  // area and its own context. No allocation per frame: order_reads_ and order_writes_ keep their capacity.
   std::expected<void, Refusal> order_engine(const void* engine, std::span<const Tensor> inputs,
-                                            std::span<const Tensor> outputs, bool restores);
+                                            std::span<const Tensor> outputs);
   std::vector<std::uintptr_t> order_reads_;
   std::vector<std::uintptr_t> order_writes_;
   // The current lane follows all the work already queued on the others.
@@ -349,7 +348,7 @@ class CudaBackend final : public Backend, public KernelOps {
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
   bool warp_pan_once_ = false;           // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
-  ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
+  ConvSums tfix_sums_ = ConvSums::kF32;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
   bool gmflow_fast_ = true;              // fast GMFlow unless strict_precision_ (docs/engines.md)
   bool gmfss_direct_splats_ = false;     // RTX 4070 Ti only, like packed_warp_
   bool sharp1_winograd_ = true;
@@ -408,9 +407,9 @@ class CudaBackend final : public Backend, public KernelOps {
   // that reads the same address removes it.
   std::vector<std::uintptr_t> compact_rife_inputs_;
   void note_rife_reader(const Tensor& input, bool compact);
-  // The instant planes that rife_time only wrote at element 0: an integer engine that then reads the same
-  // input needs the whole plane, set again just before it (restore_rife_times). Forgotten when rife_input or
-  // rife_pair rewrite the plane, and when the buffer is freed.
+  // The instant planes that rife_time only wrote at element 0 (fused DistilDRBA reads the scalar there).
+  // Forgotten when rife_input or rife_pair rewrite the plane, and when the buffer is freed; the oldest,
+  // evicted, has its whole plane set again (rife_time).
   static constexpr std::size_t kStaleTimes = 8;
   struct StaleTime {
     std::uintptr_t key = 0;     // address of the input tensor
@@ -420,14 +419,16 @@ class CudaBackend final : public Backend, public KernelOps {
     std::uint16_t half = 0;     // the instant, as a half-float
   };
   std::vector<StaleTime> stale_times_;
-  // The frame's window in each RIFE input filled by rife_input or rife_pair.
+  // The frame's window in each RIFE input filled by rife_input or rife_pair: the inputs alive together (the
+  // pair, its half size, the verdict's probes) stay well under this count; an evicted one falls back to the
+  // whole tensor.
+  static constexpr std::size_t kRifeWindows = 16;
   struct RifeWindow {
     std::uintptr_t key = 0;
     kernels::Window window;
   };
   std::vector<RifeWindow> rife_windows_;
   void forget_rife_input(std::uintptr_t key);
-  std::expected<void, Refusal> restore_rife_times(std::span<const Tensor> inputs);
   GpuTiming& stage(std::string_view name);
   // The stage of a name formatted on the stack ("engine 3×1088×1920"): nothing allocated once the stage is
   // created.
@@ -545,11 +546,14 @@ class CudaBackend final : public Backend, public KernelOps {
     float* full = nullptr;  // the vertical pass ahead of the debanding (chroma_full)
   };
   ChromaTables chroma_;
-  // Sets in params the chroma layout (layout, slice_kernels.h) and its tables, params.width and params.height
-  // already set; refuses a filter that does not upsample (Area only downscales).
+  // Sets in params the chroma layout (layout, slice_kernels.h) and its tables, params.width, params.height
+  // and params.deband already set; refuses a filter that does not upsample (Area only downscales).
   std::expected<void, Refusal> chroma_tables(IngestParams& params, int layout, kernels::Siting siting,
                                              kernels::Filter filter);
   void release_chroma_tables(bool behind_lanes = false);  // true when reading: behind the lanes
+  // The 4:2:0 chroma at the image's pixel, which only the debanding in the ingestion reads: allocated at its
+  // first use, not for every 4:2:0 source (16.6 MB at 1080p, 66 MB in 4K).
+  std::expected<void, Refusal> chroma_full_for_deband(IngestParams& params);
   // write_yuv: the chroma downscale tables for a size and a siting, in device memory, and the rows reduced in
   // width (export_kernels.h); redone on a change.
   struct YuvTables {

@@ -5,10 +5,11 @@
 # come back unseen).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# Calls, not lines (two on a line count as two), and generic_string() with string(): on Windows, both go
-# through the ANSI code page. native() stays free: it returns the wstring onnx/utf8.cpp converts itself.
+# Calls, not lines (two on a line count as two), through . or ->, and generic_string() with string(): on
+# Windows, both go through the ANSI code page. native() stays free: it returns the wstring core/ansi_path.cpp
+# converts itself.
 readonly kMax=6
-readonly pattern='\.(generic_)?string\(\)'
+readonly pattern='(\.|->)(generic_)?string\(\)'
 count="$({ git grep -h -o -E "$pattern" -- 'src/*.cpp' 'src/*.h' || true; } | wc -l)"
 if ((count > kMax)); then
   echo "path::string(): $count calls in src/, at most $kMax; write core::to_utf8(path) (src/core/utf8_path.h)" >&2

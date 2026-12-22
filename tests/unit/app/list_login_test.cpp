@@ -2,6 +2,7 @@
 // off curl's command line (web_query.h) and the return on 127.0.0.1 (loopback_http.h).
 #include "app/play/session/list_login.h"
 
+#include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -265,6 +266,51 @@ TEST_CASE("Lists: another page's request on the return address does not end the 
   const auto query = waited.get();
   REQUIRE(query);
   CHECK(*query == "state=good&code=z");
+}
+
+TEST_CASE("Lists: the return page arrives whole and the connection closes cleanly (F26-05)",
+          "[app][list_login]") {
+  constexpr std::uint16_t kPort = 47897;
+  std::stop_source stop;
+  const std::string page(600, 'k');
+  auto waited = std::async(std::launch::async, [&] {
+    return await_loopback_return(kPort, "/kirari", page, stop.get_token(), std::chrono::seconds(10));
+  });
+  // A browser's return: a long code and its headers, past the first 1024 bytes read.
+  std::string request =
+      std::format("GET /kirari?code={}&state=s HTTP/1.1\r\nHost: 127.0.0.1\r\n", std::string(900, 'c'));
+  for (int i = 0; request.size() < 2048; ++i)
+    request += std::format("X-Header-{}: {}\r\n", i, std::string(60, 'h'));
+  request += "\r\n";
+  std::string reply;
+  int last_error = 0;
+  for (int attempt = 0; attempt < 50 && reply.empty(); ++attempt) {
+    const int s = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(kPort);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (::connect(s, reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0) {
+      ::close(s);
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      continue;
+    }
+    REQUIRE(::send(s, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+    // The reply is read only after a pause: a reset sent meanwhile would discard it.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    char buffer[512];
+    for (;;) {
+      const auto got = ::recv(s, buffer, sizeof buffer, 0);
+      if (got < 0) last_error = errno;
+      if (got <= 0) break;
+      reply.append(buffer, static_cast<std::size_t>(got));
+    }
+    ::close(s);
+  }
+  CHECK(last_error == 0);
+  CHECK(reply.starts_with("HTTP/1.1 200"));
+  CHECK(reply.ends_with(page));
+  REQUIRE(waited.get());
 }
 
 TEST_CASE("Lists: the wait run out says so, it is not a cancellation", "[app][list_login]") {

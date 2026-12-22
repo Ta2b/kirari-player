@@ -124,7 +124,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
-          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
+          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'tools/release/versions.env', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.deps-cache.outputs.cache-hit != 'true'
@@ -176,21 +176,15 @@ jobs:
       - name: Skipped tests
         if: ${{ !inputs.skip_tests }}
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" linux-release
-      # The shipped models go through the fused path's split (RIFE 4.25, 4.22 lite, DistilDRBA and its half
-      # flow, GMFSS Fortuna Union, the GMFlow of its pair and TemporalFix s1 to s3): a graph the split no
+      # The shipped models (models-production.txt) go through the fused path's split (RIFE 4.25, 4.22 lite, DistilDRBA,
+      # GMFSS Fortuna Union, the GMFlow of its pair and TemporalFix s1 to s3): a graph the split no
       # longer recognises stops the release instead of slowing the user down. A skip counts as a failure.
       - name: Split of the shipped models
         if: env.KIRARI_TAG != '' && !inputs.skip_tests
         run: |
           models="$RUNNER_TEMP/package/kirari-linux-x64/models/rife"
-          for f in rife_v4.25.onnx rife_v4.22_lite.onnx distil_drba_v2_lite.onnx \
-            distil_drba_v2_lite_s05.onnx gmfss_fortuna_union_pair.onnx gmfss_fortuna_union_fusion.onnx; do
-            [ -f "$models/$f" ] || { echo "::error::shipped model missing: $f"; exit 1; }
-          done
+          tools/release/check-shipped-models.sh "$RUNNER_TEMP/package/kirari-linux-x64/models" rife temporalfix
           tfix="$RUNNER_TEMP/package/kirari-linux-x64/models/temporalfix"
-          for f in temporalfix_s1_v1.1_op18_fp16.onnx temporalfix_s2_v1_op18_fp16.onnx temporalfix_s3_v1_op18_fp16.onnx; do
-            [ -f "$tfix/$f" ] || { echo "::error::shipped model missing: temporalfix/$f"; exit 1; }
-          done
           cmake --preset linux-release -DKIRARI_RIFE_MODEL_DIR="$models" -DKIRARI_DRBA_MODEL_DIR="$models" \
             -DKIRARI_TFIX_MODEL_DIR="$tfix"
           cmake --build --preset linux-release --target kirari_onnx_tests

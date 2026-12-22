@@ -18,8 +18,8 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "onnx/drba_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -61,7 +61,7 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
   Progress progress;
   const auto manifest = onnx::derive_drba_fused(onnx, dir.path(), kHeight, kWidth);
   REQUIRE(manifest);
-  auto sha = onnx::sha256_file(*manifest);
+  auto sha = core::sha256_file(*manifest);
   REQUIRE(sha);
   const ModelSpec spec{
       .id = manifest->stem().string(), .onnx_path = *manifest, .sha256 = *sha, .precision = TensorType::F16};

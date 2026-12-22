@@ -23,14 +23,14 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
+#include "core/ansi_path.h"
 #include "core/binary_file.h"
 #include "core/file_sync.h"
+#include "core/process.h"
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
-#include "onnx/process.h"
-#include "onnx/utf8.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -39,16 +39,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <io.h>
 #include <windows.h>
 // The shell after windows.h.
 #include <shlobj.h>
 #include <shlwapi.h>
 
 #include <SDL3/SDL_misc.h>
-#else
-#include <sys/stat.h>
-#include <unistd.h>
 #endif
 
 namespace kirari::app::play {
@@ -56,12 +52,14 @@ namespace {
 
 // --- Video types and .desktop texts ---
 
-// The common video containers, all read by FFmpeg. AVI has two names in shared-mime-info.
-constexpr std::array<std::string_view, 16> kMimeTypes{
-    "video/x-matroska", "video/webm",      "video/mp4",          "video/x-m4v",
-    "video/quicktime",  "video/x-msvideo", "video/vnd.avi",      "video/mpeg",
-    "video/mp2t",       "video/x-flv",     "video/x-ms-wmv",     "video/ogg",
-    "video/3gpp",       "video/x-ogm+ogg", "video/x-theora+ogg", "video/x-ms-asf"};
+// The common video containers, all read by FFmpeg. AVI has two names in shared-mime-info, and so has
+// Matroska since shared-mime-info 2.5 (Arch, CachyOS), which made video/matroska (RFC 9559) the canonical
+// one: both are declared, associated and asked.
+constexpr std::array<std::string_view, 17> kMimeTypes{
+    "video/matroska",     "video/x-matroska", "video/webm",    "video/mp4",  "video/x-m4v",
+    "video/quicktime",    "video/x-msvideo",  "video/vnd.avi", "video/mpeg", "video/mp2t",
+    "video/x-flv",        "video/x-ms-wmv",   "video/ogg",     "video/3gpp", "video/x-ogm+ogg",
+    "video/x-theora+ogg", "video/x-ms-asf"};
 // The only table of video extensions: registration, episodes, dropped files, "Open" dialog. .ogm (declared
 // x-ogm+ogg type), .vob, .asf and .divx: old anime files that FFmpeg reads.
 constexpr std::array<std::string_view, 19> kExtensions{
@@ -181,9 +179,9 @@ void refresh_desktop_database(const std::filesystem::path& dir) {
   for (const char* tool : {"/usr/bin/update-desktop-database", "/usr/local/bin/update-desktop-database"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    const onnx::ProcessSpec spec{
+    const core::ProcessSpec spec{
         .program = tool, .args = {core::to_utf8(dir)}, .timeout = std::chrono::seconds(15)};
-    const bool refreshed = onnx::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
+    const bool refreshed = core::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
     static_cast<void>(refreshed);  // best effort, see above
     return;
   }
@@ -227,7 +225,7 @@ std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& e
     const auto byte = static_cast<unsigned char>(c);
     return byte < 0x20 || byte == 0x7F;
   });
-  if (path.empty() || control || !onnx::is_utf8(path)) {
+  if (path.empty() || control || !core::is_utf8(path)) {
     return refuse(RefusalCode::FieldOutOfRange,
                   "default player: the player's path does not fit in a .desktop file");
   }
@@ -392,6 +390,19 @@ bool names_other_live_executable(const std::string& command) {
 }
 #endif
 
+#ifdef _WIN32
+// The command the ProgId opens videos with, as registered (any copy's); empty if there is none.
+std::string registered_command() {
+  const std::wstring key = wide(std::format("{}{}\\shell\\open\\command", kClasses, kProgId));
+  std::array<wchar_t, 2048> data{};
+  DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
+  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, data.data(), &size) !=
+      ERROR_SUCCESS)
+    return {};
+  return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
+}
+#endif
+
 std::filesystem::path user_data(std::filesystem::path pref) {
   if (pref.empty()) return {};
   if (!pref.has_filename()) pref = pref.parent_path();  // SDL's trailing separator
@@ -518,18 +529,15 @@ bool refresh_registration(const PlayerPlace& place) {
     return value.key.ends_with("Kirari.Video\\shell\\open\\command");
   });
   if (command == values.end()) return false;
-  const std::wstring key = wide(command->key);
-  std::array<wchar_t, 2048> data{};
-  DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, data.data(), &size) !=
-      ERROR_SUCCESS)
-    return false;
-  const std::string current = core::to_utf8(std::filesystem::path(std::wstring(data.data())));
-  // The same executable: written again only if this version's Capabilities differ (an extension, the icon,
-  // the description in another language), like the Linux entry compared whole.
+  const std::string current = registered_command();
+  if (current.empty()) return false;
+  // The same executable: written again only if this version's Capabilities differ (an extension, the icon),
+  // like the Linux entry compared whole. Not on the translated description: this runs at launch, before the
+  // interface's language is set, and would rewrite a French registration in English at each launch.
   if (current == command->data)
     return !std::ranges::all_of(values, [](const RegistryValue& value) {
-      return !value.key.starts_with(kCapabilities) || registry_holds(value);
+      return !value.key.starts_with(kCapabilities) || value.name == "ApplicationDescription" ||
+             registry_holds(value);
     }) && write_registry(values).has_value();
   // A command that still names another present kirari.exe (a published version and a development folder) is
   // not taken over: two installations that alternate would rewrite it, and Explorer would reload its icons
@@ -582,6 +590,12 @@ bool make_window_known(const PlayerPlace& place) {
 std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) {
   forget_default_player();
 #if defined(_WIN32)
+  // Another copy registered and still there (a portable one beside the installed one): its "Open with" and
+  // default app stay; the uninstaller of this copy does not take them away.
+  const std::string registered = registered_command();
+  const std::string mine = std::format("\"{}\" \"%1\"", core::to_utf8(place.executable));
+  if (!registered.empty() && registered != mine && names_other_live_executable(registered))
+    return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   if (auto erased = erase_registry(core::to_utf8(place.executable)); !erased)
     return std::unexpected(std::move(erased.error()));
   return std::string(i18n::tr("Kirari is no longer in \"Open with\"."));
@@ -635,19 +649,19 @@ std::expected<std::string, Refusal> make_default([[maybe_unused]] const std::str
 #elif defined(__APPLE__)
   return registered;
 #else
-  // No search in PATH (onnx/process.h): the locations of the xdg-utils packages.
+  // No search in PATH (core/process.h): the locations of the xdg-utils packages.
   for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    onnx::ProcessSpec spec{
+    core::ProcessSpec spec{
         .program = tool, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
     for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
     std::string last;
-    auto run = onnx::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
+    auto run = core::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
     if (!run) return std::unexpected(std::move(run.error()));
-    if (run->kind != onnx::ExitKind::Exited || run->code != 0) {
+    if (run->kind != core::ExitKind::Exited || run->code != 0) {
       return refuse(RefusalCode::FileUnwritable,
-                    std::format("xdg-mime: {}{}{}", onnx::describe(*run), last.empty() ? "" : ": ", last));
+                    std::format("xdg-mime: {}{}{}", core::describe(*run), last.empty() ? "" : ": ", last));
     }
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }
@@ -707,26 +721,29 @@ std::string associated_executable(std::string_view extension) {
   return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
 }
 #elif !defined(__APPLE__)
-constexpr std::array<std::string_view, 2> kAskedMimes{"video/x-matroska", "video/mp4"};
+constexpr std::array<std::string_view, 3> kAskedMimes{"video/matroska", "video/x-matroska", "video/mp4"};
 
 bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
-  const onnx::ProcessSpec spec{
+  const core::ProcessSpec spec{
       .program = tool, .args = {"query", "default", std::string(mime)}, .timeout = std::chrono::seconds(10)};
   // All the lines (stdout and stderr mixed): a Qt or KDE warning written after the identifier must not make
   // it compare anything other than the .desktop entry.
   bool found = false;
-  auto run = onnx::run_process(
+  auto run = core::run_process(
       spec, [&](std::string_view line) { found = found || default_handler_is_kirari(line); },
       std::stop_token());
-  return run && run->kind == onnx::ExitKind::Exited && run->code == 0 && found;
+  return run && run->kind == core::ExitKind::Exited && run->code == 0 && found;
 }
 #endif
 
 bool query_default_player() {
 #if defined(_WIN32)
+  // The system's answer first (it follows UserChoiceLatest on recent Windows 11): a UserChoice key left on
+  // Kirari after the user chose another player does not win over it. UserChoice only without an answer.
   return std::ranges::all_of(kAskedExtensions, [](std::string_view extension) {
-    return user_choice_is_kirari(user_choice(extension)) ||
-           executable_is_kirari(associated_executable(extension));
+    const std::string executable = associated_executable(extension);
+    if (!executable.empty()) return executable_is_kirari(executable);
+    return user_choice_is_kirari(user_choice(extension));
   });
 #elif defined(__APPLE__)
   return false;  // the Finder does not say it without LaunchServices: the checkbox is enough
@@ -796,54 +813,6 @@ bool is_default_player(const PlayerPlace& place) {
     }
   }
   return stale_answer;
-}
-
-// --- Console and output ---
-
-void leave_lone_console() {
-#ifdef _WIN32
-  // kirari.exe is a windowed application: a double click does not open a console (a console that appears for
-  // a moment then closes would suggest two openings). Launched from a terminal, the player writes into that
-  // terminal's console; a redirected output (pipe, file) stays its own.
-  const auto missing = [](DWORD which) {
-    const HANDLE handle = GetStdHandle(which);
-    return handle == nullptr || handle == INVALID_HANDLE_VALUE;
-  };
-  const bool out = missing(STD_OUTPUT_HANDLE);
-  const bool err = missing(STD_ERROR_HANDLE);
-  if ((out || err) && AttachConsole(ATTACH_PARENT_PROCESS) != 0) {
-    FILE* reopened = nullptr;
-    if (out && freopen_s(&reopened, "CONOUT$", "w", stdout) == 0)
-      SetStdHandle(STD_OUTPUT_HANDLE, reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stdout))));
-    if (err && freopen_s(&reopened, "CONOUT$", "w", stderr) == 0)
-      SetStdHandle(STD_ERROR_HANDLE, reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stderr))));
-  }
-  // The log is in UTF-8. The code page is the console's, which the parent terminal keeps after us: it is
-  // given back to it at exit.
-  if (GetConsoleWindow() != nullptr) {
-    static UINT previous = GetConsoleOutputCP();
-    if (previous != CP_UTF8 && SetConsoleOutputCP(CP_UTF8) != 0)
-      std::atexit([] { SetConsoleOutputCP(previous); });
-  }
-#endif
-}
-
-bool output_captured() {
-#ifdef _WIN32
-  const auto captured = [](DWORD which) {
-    const HANDLE handle = GetStdHandle(which);
-    if (handle == nullptr || handle == INVALID_HANDLE_VALUE) return false;
-    const DWORD type = GetFileType(handle);
-    return type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK;
-  };
-  return captured(STD_OUTPUT_HANDLE) || captured(STD_ERROR_HANDLE);
-#else
-  const auto captured = [](int fd) {
-    struct stat st{};
-    return fstat(fd, &st) == 0 && (S_ISFIFO(st.st_mode) || S_ISREG(st.st_mode));
-  };
-  return captured(STDOUT_FILENO) || captured(STDERR_FILENO);
-#endif
 }
 
 }  // namespace kirari::app::play

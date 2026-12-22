@@ -9,9 +9,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../vk_compute/storage_image.h"
 #include "backend_rig.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
-#include "gpu/vulkan/compute/image.h"
 #include "gpu/vulkan/compute/sync.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/detect.h"

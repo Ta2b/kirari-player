@@ -50,17 +50,21 @@ def link_(video: Path, folder: Path) -> None:
 
 
 def memory_handles_threads(pid: int):
-    """Memory (MiB: resident on Linux, private commit on Windows), handles (open files on Linux), threads."""
+    """Memory (MiB: private on Linux, RssAnon + VmSwap as the player judges it, resource_usage.cpp; private
+    commit on Windows), handles (open files on Linux), threads."""
     if sys.platform.startswith("linux"):
-        rss = 0.0
-        threads = -1
+        fields = {}
         with open(f"/proc/{pid}/status", encoding="utf-8") as status:
             for line in status:
-                if line.startswith("VmRSS:"):
-                    rss = int(line.split()[1]) / 1024
-                elif line.startswith("Threads:"):
-                    threads = int(line.split()[1])
-        return rss, len(os.listdir(f"/proc/{pid}/fd")), threads
+                key, _, value = line.partition(":")
+                if key in ("RssAnon", "VmSwap", "VmRSS", "Threads"):
+                    fields[key] = int(value.split()[0])
+        # Mapped files and GPU buffers (VmRSS) are not a leak, and pages swapped out (zram) still are.
+        if "RssAnon" in fields:
+            private = fields["RssAnon"] + fields.get("VmSwap", 0)
+        else:
+            private = fields.get("VmRSS", 0)
+        return private / 1024, len(os.listdir(f"/proc/{pid}/fd")), fields.get("Threads", -1)
     if sys.platform == "win32":
         output = subprocess.run(
             ["powershell", "-NoProfile", "-Command",

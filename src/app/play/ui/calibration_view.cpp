@@ -59,6 +59,9 @@ std::string changed_choices(const MachineCalibration& measured, const WantedMeas
   else if (measured.steady && wanted.steady && measured.steady_full != wanted.steady_full)
     parts.emplace_back(wanted.steady_full ? i18n::tr("stabilization at full size")
                                           : i18n::tr("stabilization at half size"));
+  if (measured.engine != "cuda" && measured.kernel_check != wanted.kernel_check)
+    parts.emplace_back(wanted.kernel_check ? i18n::tr("kernel check turned on")
+                                           : i18n::tr("kernel check turned off"));
   std::string out;
   for (const std::string& part : parts) out += (out.empty() ? "" : ", ") + part;
   return out;
@@ -77,8 +80,10 @@ std::string profile_reason(ProfileState state, const std::optional<MachineCalibr
       return i18n::tr_format("Kirari has not measured this PC on this display yet ({}).", display);
     }
     case ProfileState::OldVersion:
+      // An update or its undoing: the measure is from another version, newer or older.
       return i18n::tr(
-          "Kirari was updated and its engines compute differently: the last measure no longer applies.");
+          "The last measure was made by another version of Kirari, whose engines compute differently: it "
+          "no longer applies.");
     case ProfileState::OtherCard:
       return i18n::tr_format("The graphics card changed since the last measure: {} instead of {}.", host.gpu,
                              measured ? measured->gpu : std::string());
@@ -163,6 +168,22 @@ std::string failure_words(const Refusal& refusal) {
   return visible_error(refusal);
 }
 
+bool apply_offered(const CalibrationView& view) {
+  return view.custom && !view.failed && !view.measured_on_battery;
+}
+
+std::string result_note(const MachineCalibration& calibration) {
+  if (calibration.on_battery)
+    return i18n::tr(
+        "The PC ran on battery during the measure, which slows the card down: this profile is not saved and "
+        "Auto keeps what it played. Measure again on mains power.");
+  if (!calibration.chosen.span && !calibration.chosen.rife)
+    return i18n::tr(
+        "Nothing held on this PC: Kirari plays the videos as they are, without upscaling or "
+        "interpolation.");
+  return calibration_notice(calibration);
+}
+
 void draw_copy_results(const std::string& report, bool& copied) {
   if (ImGui::Button(i18n::tr("Copy the results"))) {
     ImGui::SetClipboardText(report.c_str());
@@ -239,7 +260,7 @@ void draw_done(CalibrationView& view, float tall) {
   ImGui::Spacing();
   // Escape leaves by the choice that keeps the user's own settings; the running measure has no such key, so
   // that an Escape meant for full screen does not throw minutes of measure away.
-  if (view.custom) {
+  if (apply_offered(view)) {
     if (primary(i18n::tr("Apply the calibrated profile"), tall)) view.close = true;
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Keep my settings"), {0.0F, tall}) || escape_pressed()) view.keep_mine = true;
@@ -248,7 +269,9 @@ void draw_done(CalibrationView& view, float tall) {
   }
   if (view.offer_without_steady) {
     ImGui::SameLine();
+    ImGui::BeginDisabled(view.on_battery);  // no measure starts on battery
     if (ImGui::Button(i18n::tr("Measure without stabilization"), {0.0F, tall})) view.without_steady = true;
+    ImGui::EndDisabled();
     note(
         i18n::tr("Stabilization costs the card a lot: without it, the stage removed above may fit. About one "
                  "more minute."));

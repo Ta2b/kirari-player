@@ -21,12 +21,12 @@
 #include "app/play/engines/engine_tools.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/system/ed25519.h"
+#include "core/ansi_path.h"
 #include "core/log.h"
+#include "core/process.h"
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
-#include "onnx/process.h"
-#include "onnx/utf8.h"
 
 #ifndef KIRARI_RELEASE_REPO
 #define KIRARI_RELEASE_REPO "Ta2b/kirari-player"
@@ -126,25 +126,25 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     return static_cast<unsigned char>(c) < 0x80;
   });
   for (std::string arg : {std::string("--write-out"), std::string(kCurlStatusFormat), std::string("-o"),
-                          relative ? name : onnx::ansi_safe_path(file), std::string(url)})
+                          relative ? name : core::ansi_safe_path(file), std::string(url)})
     args.push_back(std::move(arg));
-  onnx::ProcessSpec spec{.program = *curl,
+  core::ProcessSpec spec{.program = *curl,
                          .args = std::move(args),
                          .timeout = std::chrono::seconds((2 * max_seconds) + 10),
                          .working_dir = relative ? file.parent_path() : fs::path()};
   int status = 0;
-  auto exit = onnx::run_process(
+  auto exit = core::run_process(
       spec,
       [&](std::string_view line) {
         if (const auto read = curl_status_line(line)) status = *read;
       },
       stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == onnx::ExitKind::Cancelled)
+  if (exit->kind == core::ExitKind::Cancelled)
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
-  if (exit->kind != onnx::ExitKind::Exited)
+  if (exit->kind != core::ExitKind::Exited)
     return refuse(RefusalCode::DecodeFailed,
-                  std::format("{}: {}", i18n::tr("download"), onnx::describe(*exit)));
+                  std::format("{}: {}", i18n::tr("download"), core::describe(*exit)));
   if (exit->code != 0) return std::unexpected(curl_failure(static_cast<int>(exit->code), status));
   // --max-filesize does not cut a body without Content-Length (chunked transfer): the size is checked here,
   // before reading it loads the file into memory.
@@ -255,12 +255,12 @@ bool fetch_https_pair(std::string_view manifest_url, const fs::path& manifest, c
                           std::string("-o"), core::to_utf8(manifest.filename()), std::string(manifest_url),
                           std::string("-o"), core::to_utf8(signature.filename()), signature_url})
     args.push_back(std::move(arg));
-  const onnx::ProcessSpec spec{.program = *curl,
+  const core::ProcessSpec spec{.program = *curl,
                                .args = std::move(args),
                                .timeout = std::chrono::seconds(max_seconds + 10),
                                .working_dir = manifest.parent_path()};
-  const auto exit = onnx::run_process(spec, [](std::string_view) {}, stop);
-  if (!exit || exit->kind != onnx::ExitKind::Exited || exit->code != 0) return false;
+  const auto exit = core::run_process(spec, [](std::string_view) {}, stop);
+  if (!exit || exit->kind != core::ExitKind::Exited || exit->code != 0) return false;
   // --max-filesize does not cut a chunked body: the sizes are checked here, as fetch does.
   return std::ranges::all_of(std::array{manifest, signature}, [](const fs::path& file) {
     std::error_code error;

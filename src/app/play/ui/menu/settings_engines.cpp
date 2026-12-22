@@ -117,12 +117,13 @@ namespace {
 void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
   if (gpus.size() < 2) return;
   const char* shown = gpu.empty() ? i18n::tr("Automatic (dedicated card first)") : gpu.c_str();
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Graphics card")).c_str(), shown)) {
+  if (panel::combo(i18n::tr("Graphics card"), shown, !gpu.empty())) {
     if (panel::option(i18n::tr("Automatic (dedicated card first)"), gpu.empty())) gpu.clear();
     for (const std::string& name : gpus)
       if (panel::option(name.c_str(), gpu == name)) gpu = name;
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(gpu, std::string());
   panel::tip(i18n::tr("Graphics card"), i18n::tr("The card that plays the video. Recommended: Automatic."),
              panel::Apply::Restart);
 }
@@ -162,8 +163,7 @@ void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
       {.body = cuda ? i18n::tr("The first time a model opens at a given size (upscaler, stabilization, "
                                "interpolation), its picture is compared with the Vulkan engine's reference. "
                                "If our CUDA kernels give a wrong picture on this card, Vulkan takes over; a "
-                               "wrong picture already found stays refused with this box off. GMFSS with "
-                               "its motion at 720p has no Vulkan counterpart and is not compared. "
+                               "wrong picture already found stays refused with this box off. "
                                "Recommended: on.")
                     : i18n::tr("The first time a model opens at a given size, each layer is compared "
                                "with the plain kernel and the network's precision is judged; a wrong "
@@ -179,7 +179,9 @@ void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {
   if (!choices.stage_note.empty()) panel::wrapped(choices.stage_note);
   if (!choices.motion_note.empty()) panel::wrapped(choices.motion_note);
   ImGui::PopStyleColor();
+  ImGui::BeginDisabled(choices.preparing);
   if (ImGui::Button(i18n::tr("Retry"))) actions.emplace_back(RetryStages{});
+  ImGui::EndDisabled();
   panel::tip(i18n::tr("Retry"), i18n::tr("Prepares these engines again."), panel::Apply::Reload);
 }
 

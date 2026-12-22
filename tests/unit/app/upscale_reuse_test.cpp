@@ -16,7 +16,7 @@ namespace kirari::app::play {
 using namespace upscale_test;
 
 TEST_CASE("SPAN reuse: the rule against the anchor, and the stage with SPAN alone", "[app][stage]") {
-  const AnchorGap still{.worst_block = 10};  // below the 0.70 level
+  const AnchorGap still{.worst_block = 0};  // identical to the anchor
   const AnchorGap moved{.worst_block = 1000};
   const ReuseFacts base{.same_epoch = true, .has_output = true, .pair_held = true};
   const auto with = [&](const AnchorGap& gap) {
@@ -70,10 +70,10 @@ TEST_CASE("SPAN reuse: the rule against the anchor, and the stage with SPAN alon
   {
     Rig rig;
     for (std::uint32_t k = 2; k <= 6; ++k) {
-      rig.backend.score(SourceId{1}, SourceId{k}, 0.0, 10);
-      rig.backend.score(SourceId{k - 1}, SourceId{k}, 0.0, 10);
+      rig.backend.score(SourceId{1}, SourceId{k}, 0.0, 0);
+      rig.backend.score(SourceId{k - 1}, SourceId{k}, 0.0, 0);
     }
-    rig.backend.score(SourceId{8}, SourceId{9}, 0.0, 10);
+    rig.backend.score(SourceId{8}, SourceId{9}, 0.0, 0);
     rig.start(rig.setup(false));
     rig.feed(1, 5);
     REQUIRE(rig.collect(5));
@@ -93,6 +93,29 @@ TEST_CASE("SPAN reuse: the rule against the anchor, and the stage with SPAN alon
     CHECK(rig.live->counts().held == 0);
     CHECK(rig.live->counts().cuts == 0);
   }
+}
+
+// F40-03: a held drawing whose input moved by less than the 0.70 level of interpolation's held drawings (a
+// slide on a sharp edge, grain) is no longer taken over: only an identical input is, whole or by pair.
+TEST_CASE("SPAN reuse: only an input identical to the anchor takes over its output", "[app][stage]") {
+  CHECK(SpanReuse::kThreshold == 0);
+  CHECK(SpanReuse::pair_identical(0));
+  CHECK_FALSE(SpanReuse::pair_identical(10));  // 0.04 level: under kHeldThreshold, still a different input
+  SpanReuse r;
+  ReuseFacts near{.same_epoch = true, .has_output = true, .pair_held = true};
+  near.anchor = AnchorGap{.worst_block = 10};
+  CHECK(r.decide(near) == ReuseKind::Compute);
+  near.anchor = AnchorGap{.worst_block = 0};
+  CHECK(r.decide(near) == ReuseKind::Whole);
+
+  // The stage, SPAN alone: 2 holds 1 within 0.04 level, it is computed again.
+  Rig rig;
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);
+  rig.start(rig.setup(false));
+  rig.feed(1, 2);
+  REQUIRE(rig.collect(2));
+  rig.stage.reset();
+  CHECK(rig.backend.count("engine span") == 2);
 }
 
 }  // namespace kirari::app::play

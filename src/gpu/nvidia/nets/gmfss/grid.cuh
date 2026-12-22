@@ -60,7 +60,7 @@ __device__ __forceinline__ void rgb(cn::Params p, int first_y, int last_y, __hal
   if constexpr (Ring)
     ring_sums<Kc, Rows, A>(acc, input, p, y0, x0, warp, lane);
   else
-    cn::conv_sums<Kc, 16, 3, 1, Rows, cn::In::kNhwc, A, false>(acc, input, p, y0, x0, 0, 0, warp, lane);
+    cn::conv_sums<Kc, 16, 3, 1, Rows, cn::In::kNhwc, A>(acc, input, p, y0, x0, 0, 0, warp, lane);
 
   const int channel = 2 * (lane % 4);
   if (channel >= 3) return;

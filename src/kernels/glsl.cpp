@@ -17,7 +17,6 @@ namespace {
 constexpr std::array kFormats{Format::Nv12,    Format::P010,      Format::P016,
                               Format::Yuv420p, Format::Yuv420p10, Format::Yuv444p16};
 constexpr std::array kMatrices{Matrix::Bt601, Matrix::Bt709, Matrix::Bt2020Ncl};
-constexpr std::array kSitings{Siting::Left, Siting::Center, Siting::TopLeft};
 
 std::string_view glsl_name(Format f) {
   switch (f) {
@@ -45,18 +44,6 @@ std::string_view glsl_name(Matrix m) {
       return "BT709";
     case Matrix::Bt2020Ncl:
       return "BT2020";
-  }
-  return "UNKNOWN";
-}
-
-std::string_view glsl_name(Siting s) {
-  switch (s) {
-    case Siting::Left:
-      return "LEFT";
-    case Siting::Center:
-      return "CENTER";
-    case Siting::TopLeft:
-      return "TOPLEFT";
   }
   return "UNKNOWN";
 }
@@ -122,36 +109,12 @@ void add_color(Table& t) {
     }
     const Quantizer q = quantizer(f);
     t.vec2(std::format("QUANT_{}", n), q.qdiv, q.qmax, "code = clamp(roundEven(v / qdiv), 0, qmax) * qdiv");
-    t.unsigned_integer(std::format("MAX_CODE_{}", n), max_code(f));
-    t.unsigned_integer(std::format("LEVEL_UNIT_{}", n), level_unit(f), "Codes for one 8-bit level");
   }
   t.real("UNORM16_MAX", kUnorm16Max, "RGBA16: uint(clamp(v, 0, 1) * 65535 + 0.5), NaN gives 0");
-  t.unsigned_integer("OPAQUE_ALPHA16", kOpaqueAlpha16);
-  t.integer("SD_WIDTH_LIMIT", kSdWidthLimit, "Untagged matrix: BT.601 below this width");
-  t.integer("SD_MAX_HEIGHT", kSdMaxHeight, "and up to this height");
-}
-
-void add_resample(Table& t) {
-  t.real("SPLINE36_SUPPORT", static_cast<float>(support(Filter::Spline36)),
-         "Kernel supports, in source pixels");
-  t.real("BILINEAR_SUPPORT", static_cast<float>(support(Filter::Bilinear)));
-  for (const Siting s : kSitings) {
-    const ChromaShift up = chroma_shift_up(s);
-    const ChromaShift down = chroma_shift_down(s);
-    t.vec2(std::format("CHROMA_SHIFT_UP_{}", glsl_name(s)), static_cast<float>(up.x),
-           static_cast<float>(up.y),
-           std::format("Siting {}: pos(i) offsets, 4:2:0 to luma then the reverse", glsl_name(s)));
-    t.vec2(std::format("CHROMA_SHIFT_DOWN_{}", glsl_name(s)), static_cast<float>(down.x),
-           static_cast<float>(down.y));
-  }
-  t.integer("MAX_DIMENSION", kMaxDimension);
 }
 
 void add_rife_warp(Table& t) {
-  t.integer("RIFE_ALIGN", kRifeAlign, "RIFE: dimensions padded to a multiple of 64, even centred edges");
-  t.integer("RIFE_INPUT_CHANNELS", kRifeInputChannels);
-  t.integer("RIFE_CHANNEL_A", kRifeChannelA);
-  t.integer("RIFE_CHANNEL_B", kRifeChannelB);
+  t.integer("RIFE_INPUT_CHANNELS", kRifeInputChannels, "RIFE: input planes and their places");
   t.integer("RIFE_CHANNEL_TIME", kRifeChannelTime);
   t.integer("RIFE_CHANNEL_MESH_X", kRifeChannelMeshX);
   t.integer("RIFE_CHANNEL_MESH_Y", kRifeChannelMeshY);
@@ -163,7 +126,6 @@ void add_rife_warp(Table& t) {
   t.real("BLEND_LAW_B", kBlendLawB);
   t.real("BLEND_LAW_C", kBlendLawC);
   t.real("MASK_EPSILON", kMaskEpsilon, "mm = clamp(mask, epsilon, 1 - epsilon)");
-  t.real("SINGLE_RUN_MOTION_720", kSingleRunMotion720, "Motion pixels at 720p");
   t.integer("POSE_ITERATIONS", kPoseIterations, "Keep poses (spec/poses.h)");
   t.real("POSE_EPSILON", kPoseEpsilon);
   t.real("POSE_TIME_LIMIT", kPoseTimeLimit);
@@ -200,7 +162,6 @@ void add_transfer(Table& t) {
   t.real("HLG_C", hlg::kC);
   t.real("HLG_KNEE", hlg::kKnee);
   t.real("HLG_GAMMA_AT_1000", hlg::kGammaAt1000);
-  t.real("HLG_GAMMA_SLOPE", hlg::kGammaSlope);
   t.real("SRGB_ENCODED_KNEE", srgb::kEncodedKnee, "sRGB (IEC 61966-2-1)");
   t.real("SRGB_LINEAR_KNEE", srgb::kLinearKnee);
   t.real("SRGB_SLOPE", srgb::kSlope);
@@ -213,13 +174,7 @@ void add_transfer(Table& t) {
 }
 
 void add_detect(Table& t) {
-  t.real("SCENE_CUT_THRESHOLD", static_cast<float>(kSceneCutThreshold),
-         "Cut if sum / (w * h) > threshold (compared in double on the host)");
-  for (const Format f : kFormats) t.real(std::format("SCENE_NORM_{}", glsl_name(f)), scene_norm(f));
-  t.integer("HELD_BLOCK", kHeldBlock, "Held drawings: held if worst * 100 <= threshold * 256");
-  t.unsigned_integer("HELD_THRESHOLD", kHeldThreshold);
-  for (const Format f : kFormats)
-    t.unsigned_integer(std::format("HELD_SCALE_{}", glsl_name(f)), held_scale(f));
+  t.integer("HELD_BLOCK", kHeldBlock, "Held drawings: blocks of the pair measurement (spec/detect.h)");
 }
 
 // Source deband (ref/deband.h), outside spec/: it does not cross the engine boundary.
@@ -302,7 +257,6 @@ bool integer_fits(const GlslConstant& c) {
 std::vector<GlslConstant> glsl_constants() {
   Table t;
   add_color(t);
-  add_resample(t);
   add_rife_warp(t);
   add_luma(t);
   add_transfer(t);

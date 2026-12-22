@@ -148,20 +148,11 @@ std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted) {
   return scripted || since_event_us < kWelcomeIdleAfterUs ? kWelcomeFrameMs : kWelcomeIdleFrameMs;
 }
 
-namespace {
-
-// "Laptop GPU" since the RTX 30, "with Max-Q Design" on RTX 20 laptops.
-bool laptop_gpu(std::string_view name) {
-  return name.find("Laptop") != std::string_view::npos || name.find("Max-Q") != std::string_view::npos;
-}
-
-}  // namespace
-
 // --- Assistant choices, saving and integration ---
 
 namespace {
 
-// What the assistant says about this host: the screen, and whether it is a laptop.
+// What the assistant says about this host: the screen.
 std::string display_text(int height, double hertz) {
   if (height <= 0) return {};
   // An unread frequency (0) is not stated: "0 Hz" would read as a screen turned off.
@@ -169,8 +160,7 @@ std::string display_text(int height, double hertz) {
                      : i18n::tr_format("Display {}p", height);
 }
 
-void host_notes(FirstRunView& view, const GpuFacts& gpu, SDL_Window* window) {
-  view.laptop = laptop_gpu(gpu.name);
+void host_notes(FirstRunView& view, SDL_Window* window) {
   const int height = display_height(window);
   if (height > 0) view.display_line = display_text(height, display_refresh_hz(window));
 }
@@ -184,8 +174,10 @@ void start_from_saved(Wizard& wizard, const std::filesystem::path& play_path) {
   if (auto play = load_settings(play_path)) resume_choices(wizard, *play);
 }
 
-// The settings from before the assistant, kept when it starts at the first screen (not when it resumes along
-// the way: the copy of its real start stays); General > Application > Advanced takes them back.
+// The settings from before the assistant, kept when it started at the first screen (not when it resumes along
+// the way: the copy of its real start stays), at its first write: an assistant opened then cancelled or
+// closed before any choice leaves the copy of the last real one. General > Application > Advanced takes them
+// back.
 void keep_before_wizard(const std::filesystem::path& play_path) {
   std::error_code error;
   if (!std::filesystem::is_regular_file(play_path, error)) return;
@@ -240,7 +232,7 @@ std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here,
     }
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, saved));
     shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = std::string(tier_summary(tier));
+    shown.tier_detail = tier_summary(tier, height);
     shown.display_line = display_text(height, hertz);
   };
 }
@@ -252,7 +244,7 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
   const Wizard& wizard = shown.wizard;
   PlaySettings saved;
   if (auto play = load_settings(play_path)) saved = std::move(*play);
-  if (auto written = save_settings(play_path, wizard_play_settings(wizard, std::move(saved))); !written)
+  if (auto written = save_settings(play_path, wizard_progress_settings(wizard, std::move(saved))); !written)
     log->warn("{}", written.error().detail);
   engines.first_run_step = std::max(engines.first_run_step, wizard.seen);
   if (auto written = core::save_settings(engines_path, engines); !written)
@@ -286,11 +278,13 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   };
   if (!asked) {
     // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
-    // if it measured the stages ticked (covers); otherwise it plays the estimate.
-    const std::optional<CalibratedChain> followed =
-        calibrated_chain(data_dir, calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
-                                                    settings_after(shown, engines), s.paths));
-    shown.profile_followed = followed && covers(*followed, wizard_play_settings(wizard, PlaySettings{}));
+    // if it measured these choices (profile_kept); otherwise it plays the estimate.
+    CalibrationHost host = calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
+                                            settings_after(shown, engines), s.paths);
+    host.kernel_check = base.kernel_check;
+    auto measured = load_calibration_at(data_dir, host.display_height, host.display_hz);
+    shown.profile_followed =
+        profile_kept(measured ? std::optional(std::move(*measured)) : std::nullopt, host, base);
     // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
     // other tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;
@@ -302,8 +296,8 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
     if (shown.bench && stale()) shown.bench.reset();
     return;
   }
-  // The engines ticked on the Engines screen, saved at the end: an RTX measures under the CUDA it will play,
-  // not under the Vulkan of settings.toml before the assistant.
+  // The engines the assistant chose, saved at the end: an RTX measures under the CUDA it will play, not under
+  // the Vulkan of settings.toml before the assistant.
   BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
   // Written by finish_wizard if the measure is kept: "Cancel" or the estimate leave the profile as it was.
   plan.write_profile = false;
@@ -337,7 +331,10 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
   chosen_play = settings_after_calibration(wizard_play_settings(wizard, std::move(chosen_play)), calibration);
-  if (calibration) {
+  if (calibration && calibration->on_battery) {
+    // Auto would not follow it, and it would replace this display's profile measured on mains power.
+    log->info("machine calibration on battery: this display's profile is left as it was");
+  } else if (calibration) {
     log->info("machine calibration: {}", calibration_notice(*calibration));
     // The profile the calibrated Auto follows, written now that the measure is kept (follow_bench).
     if (auto saved = save_calibration(
@@ -388,18 +385,24 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
-  host_notes(view, gpu, s.screen.window());
+  host_notes(view, s.screen.window());
   view.retranslate = retranslation(gpu, here, engines, display_height(s.screen.window()),
                                    display_refresh_hz(s.screen.window()));
   view.retranslate(view);
   start_from_saved(view.wizard, play_path);
-  if (view.wizard.at == 0) keep_before_wizard(play_path);
+  bool keep_before = view.wizard.at == 0;
+  const auto before_first_write = [&] {
+    if (std::exchange(keep_before, false)) keep_before_wizard(play_path);
+  };
   const auto on_step = [&](FirstRunView& shown) {
-    if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
+    if (!during_playback) {
+      before_first_write();
+      save_wizard_progress(s.engines_path, play_path, shown, engines);
+    }
     // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
     shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = std::string(tier_summary(tier));
+    shown.tier_detail = tier_summary(tier, display_height(s.screen.window()));
     follow_bench(s, shown, play_path, tier, engines);
   };
   int furthest = engines.first_run_step;
@@ -420,6 +423,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     return true;
   }
   engines = settings_after(**chosen_view, engines);
+  before_first_write();
   finish_wizard(s, **chosen_view, engines, play_path);
   log->info("engines chosen: {}", chosen_line(engines));
   return true;

@@ -23,7 +23,13 @@ status=0
 ctest --preset linux-prefix-cuda --output-junit "$PWD/$junit" || status=$?
 ctest --preset linux-prefix-cuda-hardware --output-junit "$PWD/build/linux-prefix-cuda/junit-pc-hardware.xml" || status=$?
 # No skipped hardware test: a missing driver or a wrong models path does not pass for a success.
-skipped="$(grep -c '<skipped' build/linux-prefix-cuda/junit-pc-hardware.xml || true)"
+hardware_junit="build/linux-prefix-cuda/junit-pc-hardware.xml"
+# A report that was not written counts no skip: without it, nothing says the hardware tests ran.
+if ! grep -q '<testsuite' "$hardware_junit" 2>/dev/null; then
+  echo "test-pc: failed, no hardware JUnit report ($hardware_junit)" >&2
+  exit 1
+fi
+skipped="$(grep -c '<skipped' "$hardware_junit" || true)"
 echo "hardware tests skipped: $skipped"
 if [ "$skipped" -gt 0 ] || [ "$status" -ne 0 ]; then
   echo "test-pc: failed (ctest status $status, $skipped skipped)" >&2

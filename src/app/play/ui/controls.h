@@ -126,6 +126,10 @@ class Controls {
   Appear& skip_motion() { return skip_pill_; }
   // OLED screen: the pause no longer holds the bar beyond kPausedHideUs without activity.
   void set_oled_care(bool on) { oled_care_ = on; }
+  // OLED care, paused for kPausedHideUs without activity: the bar and the cards above it leave the screen.
+  bool oled_rest(std::int64_t now_us, bool paused) const {
+    return paused && oled_care_ && active_at_ && now_us - *active_at_ >= kPausedHideUs;
+  }
 
   // Bar opacity: 1 visible, 0 faded out, in between during a fade.
   float opacity(std::int64_t now_us, bool paused) const;
@@ -155,6 +159,8 @@ class Controls {
   std::optional<cmd::Seek> drag_to(double fraction, std::int64_t duration_us, std::int64_t now_us);
   cmd::Seek release(std::optional<double> fraction, std::int64_t duration_us);
   bool dragging() const { return dragging_; }
+  // The mouse stopped, button held, on a target the pace of kDragSeekUs had refused: its seek is now due.
+  bool drag_seek_due(std::int64_t now_us, std::int64_t duration_us) const;
   void cancel_drag() { dragging_ = false; }  // its release fell outside the bar's frames
   // Fraction displayed while dragging (the head follows the mouse, not the frame).
   std::optional<double> drag_fraction() const {
@@ -172,6 +178,9 @@ class Controls {
   void show_deferred(std::int64_t now_us);
   std::optional<std::string_view> toast(std::int64_t now_us) const;
   float toast_opacity(std::int64_t now_us) const;
+  // The height the message took from the bottom of the last frame (0: none there): the subtitles stay above.
+  void set_toast_reserve(float height) { toast_reserve_ = height; }
+  float toast_reserve() const { return toast_reserve_; }
 
   // Should the interface be recomposed at this round? Yes after an input (input_pending), during a fade or a
   // message, when the displayed position changes by a step, and once after the bar has faded out (to take it
@@ -192,6 +201,8 @@ class Controls {
 
  private:
   bool fading_in(std::int64_t now_us) const;
+  // Something changes at each frame: a fade, the play icon or a card in motion; not a still message.
+  bool fading(std::int64_t now_us, bool paused) const;
 
   ButtonMotions buttons_;
 
@@ -225,6 +236,10 @@ class Controls {
   std::optional<std::int64_t> framed_at_;
   std::int64_t framed_position_step_ = -1;
   bool framed_paused_ = false;
+  bool framed_visible_ = false;  // the bar or a message, not only a card
+  std::string framed_toast_;
+  float toast_reserve_ = 0.0F;
+  bool framed_rest_ = false;
   std::uint64_t framed_chapters_ = 0;   // fingerprint of the last frame's chapters
   std::int64_t paused_changed_us_ = 0;  // the last pause change seen by framed, for the transformation
   bool drawn_ = false;

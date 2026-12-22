@@ -73,8 +73,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
                                  ? std::format("direct CUDA GMFSS: pair, motion at {}x{}, {:.3f} ms",
                                                manifest->motion_width, manifest->motion_height, ms)
                                  : std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
-  // The f16 sums of fast GMFlow (sm 8.9 only, nets/gmflow/pair_flow_net.cpp) are said with their measure.
-  if (gmflow_fast_ && properties_.major == 8 && properties_.minor == 9)
+  // The f16 sums of fast GMFlow (measurement card only, nets/gmflow/pair_flow_net.cpp) are said with their
+  // measure, when the loaded GMFlow is the fast one.
+  if ((*direct)->fast_gmflow())
     log(BackendLogLevel::Info,
         "direct CUDA GMFSS: fast GMFlow, f16 sums at the quarter to gain speed (69.6 dB "
         "against the f32 sums, -10 % on the pair, RTX 4070 Ti)");
@@ -104,7 +105,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_gmfss_pair(GmfssPairEngine& en
     aliased = count < outputs.size();
     written = std::span(writes).first(count);
   }
-  if (auto ok = order_engine(&engine, ordered, written, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, ordered, written); !ok) return ok;
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
   const char* mode = reuse.empty() ? "CUDA direct" : "CUDA direct, A reused";
   const char* access = aliased ? " without a copy" : "";

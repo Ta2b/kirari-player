@@ -144,24 +144,12 @@ class KeyMap {
   std::optional<Action> action_for(const Chord& chord) const;
   std::optional<Command> command_for(const Chord& chord) const;
 
-  // Map where action takes chord (std::nullopt: no shortcut). KeyConflict refusal if another action already
-  // holds it: nothing is moved silently.
-  std::expected<KeyMap, Refusal> rebind(Action action, std::optional<Chord> chord) const;
-
   friend bool operator==(const KeyMap&, const KeyMap&) = default;
-  friend std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml);
   friend struct KeysRead read_keys(std::string_view profile_toml);
 
  private:
   std::array<std::optional<Chord>, kActionCount> chords_{};
 };
-
-// Default shortcuts, redefined by the [keys] section of user.toml:
-//   [keys]
-//   toggle_osd = "F1"
-//   pause = ""          # no shortcut
-// The actions profile_1 to profile_9 (profiles, retired) are ignored.
-std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml);
 
 // The keys the player keeps for itself (quit, fullscreen, sound, tracks, menu, episode, credits, screenshot,
 // chapter, volume), read before [keys] when neither Ctrl, Alt nor Meta is held: a [keys] action put on one
@@ -177,9 +165,14 @@ bool fixed_chord(const Chord& chord);
 bool file_wins_key(Key key);
 bool file_wins_default(Action action);
 
-// The same reading, tolerant: a faulty entry (unknown action or key, type, conflict) is left out and named in
-// `ignored`, the other redefinitions hold. An action whose key conflicts keeps its default shortcut if it is
-// free, otherwise none. An unreadable file: the default shortcuts, and the refusal in `ignored`.
+// Default shortcuts, redefined by the [keys] section of user.toml:
+//   [keys]
+//   toggle_osd = "F1"
+//   pause = ""          # no shortcut
+// The actions profile_1 to profile_9 (profiles, retired) are ignored. The reading is tolerant: a faulty entry
+// (unknown action or key, type, conflict) is left out and named in `ignored`, the other redefinitions hold.
+// An action whose key conflicts keeps its default shortcut if it is free, otherwise none. An unreadable file:
+// the default shortcuts, and the refusal in `ignored`.
 struct KeysRead {
   KeyMap map;
   // Untranslated: "zoom = Z", "pause = . (step_forward)" for a conflict, "pause = M (fixed)".

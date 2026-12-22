@@ -174,11 +174,6 @@ struct ChainSettings {
   // longer serves. With the poses (the default); live. Trial, off by default: to be judged by eye
   // (docs/interpolation.md).
   bool strong_middle = false;
-  // RIFE motion estimated at 720p: beyond 720 working lines, the flow is estimated on a copy downscaled to
-  // kRifeMotionHeight, which is faster. Off by default: the flow is estimated at the working size, because on
-  // a pan of less than one pixel per frame the 720p copy makes the middle of 4.25 lite stick to the source
-  // and the pan wobbles (docs/interpolation.md). Reloads the chain.
-  bool motion_720p = false;
   // Fused RIFE (kernels/spec/rife_fused.h): the network cut into small pieces linked by glue kernels, instead
   // of the whole network. Only decides under Vulkan (fused_choice.h), for a RIFE whose structure is
   // recognized (4.25, 4.22 lite), the whole RIFE taking over otherwise or on a failure; under CUDA, RIFE is
@@ -193,8 +188,8 @@ struct ChainSettings {
   // structure is recognized, the whole network taking over otherwise or on a failure; under CUDA, DistilDRBA
   // is always native and the setting has no effect (live/chain_setup.cpp). Outside play.toml.
   bool drba_fused = true;
-  // The precision levels (precision.h). SPAN: Quality takes the native SPAN with f32 sums (span_variants.h),
-  // Balance the FP16 as shipped. Reloads the chain.
+  // The precision levels (precision.h): SPAN sums in f32 at both (span_variants.h), Quality also turns off
+  // the other networks' f16 sums (strict_precision). Reloads the chain.
   PrecisionTier span_precision = PrecisionTier::Balanced;
   // The warp before or after SPAN (SpanOrder); Auto by default, outside play.toml.
   SpanOrder span_order = SpanOrder::Auto;
@@ -233,12 +228,6 @@ inline bool span_runs(const ChainSettings& s, int source_height) {
 }
 inline WorkSize chain_work_size(const ChainSettings& s, int width, int height) {
   return chain_work_size(s.upscale, s.restore_lines, width, height, s.work_height);
-}
-// Height at which RIFE estimates motion when the chain works higher (4K output): chain_setup and the panel
-// note read the same one.
-inline constexpr int kRifeMotionHeight = 720;
-inline bool rife_motion_reduced(const WorkSize& work, bool at_720p) {
-  return at_720p && work.height > kRifeMotionHeight;
 }
 
 }  // namespace kirari::app::play

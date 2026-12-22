@@ -189,6 +189,22 @@ Entry factor_entry() {
               }};
 }
 
+// SPAN's precision notch. "performance", the retired INT8 notch, reads as Balanced: a v2 file that chose it
+// stays readable.
+Entry precision_entry(SettingApply apply) {
+  Entry entry =
+      named("upscaling", "precision", apply, field(&ChainSettings::span_precision), kPrecisionTierCount);
+  entry.read = [inner = std::move(entry.read)](const toml::node& node,
+                                               PlaySettings& s) -> std::expected<void, Refusal> {
+    if (node.value_exact<std::string>() == "performance") {
+      s.span_precision = PrecisionTier::Balanced;
+      return {};
+    }
+    return inner(node, s);
+  };
+  return entry;
+}
+
 // The remembered delay of each other audio output: a "device = ms" table; a faulty entry is set aside alone.
 Entry delays_entry() {
   const SettingKey key{.section = "audio", .name = "device_delays", .apply = SettingApply::Live};
@@ -306,7 +322,7 @@ std::vector<Entry> make_schema() {
       // Upscaling
       value("upscaling", "enabled", A::Reload, field(&C::upscale)),
       value("upscaling", "model", A::Reload, field(&C::model)),
-      named("upscaling", "precision", A::Reload, field(&C::span_precision), kPrecisionTierCount),
+      precision_entry(A::Reload),
       value("upscaling", "restore_lines", A::Reload, field(&C::restore_lines)),
       value("upscaling", "natural_lines", A::Reload, field(&C::natural_lines)),
       named("upscaling", "stabilization", A::Reload, field(&C::temporal_fix), kTemporalFixCount),
@@ -327,7 +343,7 @@ std::vector<Entry> make_schema() {
       value("interpolation", "smooth_held_drawings", A::Reload, field(&C::smooth_drawings)),
       // (interpolation.steady_slow_pans, removed: global motion is always there, is ignored)
       value("interpolation", "sharper_warp", A::Reload, field(&C::cubic_warp)),
-      value("interpolation", "motion_at_720p", A::Reload, field(&C::motion_720p)),
+      // (interpolation.motion_at_720p, removed: gain never measured, GMFSS unjudged; is ignored)
       // (interpolation.lighter_fast_pairs, the per-pair scale, removed: rejected by eye in playback, gain
       // never
       // measured; is ignored)

@@ -37,6 +37,10 @@ constexpr std::array kSettingsPages{
           "Calibration terminée : {} pour tenir {:.1f} images par seconde sur {:.0f} visées."},
     Entry{"The next heavier setting lost {:.1f} % of its frames in this test.",
           "Le réglage juste au-dessus perdait {:.1f} % de ses images à ce banc."},
+    Entry{"The next heavier setting could not run in full in this test.",
+          "Le réglage juste au-dessus n'a pas pu tourner en entier à ce banc."},
+    Entry{"The next heavier setting showed its frames too late in this test.",
+          "Le réglage juste au-dessus affichait ses images trop tard à ce banc."},
     Entry{"The next heavier setting reached {:.1f} of {:.0f} frames per second in this test.",
           "Le réglage juste au-dessus atteignait {:.1f} images par seconde sur {:.0f} visées à ce banc."},
     Entry{"lighter models (SPAN Performance, RIFE 4.22 lite)",
@@ -44,7 +48,8 @@ constexpr std::array kSettingsPages{
     Entry{"lighter SPAN model (Performance)", "modèle SPAN plus léger (Performance)"},
     Entry{"ArtCNN C4F16 instead of SPAN (no matrix units)",
           "ArtCNN C4F16 au lieu de SPAN (pas d'unités matricielles)"},
-    Entry{"FP16 · f32 sums", "FP16 · sommes f32"},
+    Entry{"f32 sums for SPAN", "sommes f32 pour SPAN"},
+    Entry{"f32 sums wherever possible", "sommes f32 partout où c'est possible"},
     Entry{"lighter interpolation model (RIFE 4.22 lite)",
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
     Entry{"nothing to measure: upscaling and interpolation are both off",
@@ -226,15 +231,6 @@ constexpr std::array kSettingsPages{
     Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
-    Entry{
-        "SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 and 40 under "
-        "Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A speed option that loses fine "
-        "detail: 38.5 to 41.8 dB on average against FP16, 36.1 dB on the worst frame (12 test frames); speed "
-        "gain not measured. Only offered when the INT8 model is installed.",
-        "SPAN en INT8 sur les cartes rapides en calcul entier (RTX 20 et GTX 16, RDNA 4, et RTX 30 et 40 "
-        "sous Vulkan ; GTX 10 et Radeon RX 5000 et 6000 seulement par un essai). Une option de vitesse qui "
-        "perd des détails fins : 38,5 à 41,8 dB en moyenne contre le FP16, 36,1 dB sur la pire image (12 "
-        "images de test) ; gain de vitesse non mesuré. Proposé seulement quand le modèle INT8 est installé."},
     Entry{"Colors", "Couleurs"},
     Entry{"Look unreadable: {}", "Look illisible : {}"},
     Entry{"All settings", "Tous les réglages"},
@@ -284,7 +280,7 @@ constexpr std::array kSettingsPages{
     Entry{"Interpolation", "Interpolation"},
     Entry{"None", "Aucun"},
     Entry{"Normal", "Normal"},
-    Entry{"Nothing changes until \"Start\".", "Rien ne change avant « Commencer »."},
+    Entry{"Nothing changes until \"Apply and start\".", "Rien ne change avant « Appliquer et commencer »."},
     Entry{"On", "Activé"},
     Entry{"On-screen statistics", "Statistiques à l'écran"},
     Entry{"Output", "Sortie"},
@@ -308,8 +304,8 @@ constexpr std::array kSettingsPages{
     Entry{"SDR", "SDR"},
     Entry{"SPAN reloads (prepared the first time for this size)",
           "SPAN est rechargé (préparé la première fois pour cette taille)"},
-    Entry{"SPAN switches to {} (prepared the first time for this size)",
-          "SPAN passe en {} (préparé la première fois pour cette taille)"},
+    Entry{"the precision switches to {} (prepared the first time for this size)",
+          "la précision passe en {} (préparé la première fois pour cette taille)"},
     Entry{"Limit rapid flashes", "Limiter les flashs rapides"},
     Entry{"Bright lights (experimental)", "Lumières vives (expérimental)"},
     Entry{"Flashes", "Flashs"},
@@ -325,16 +321,17 @@ constexpr std::array kSettingsPages{
           "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, qui peuvent "
           "être nettement plus lentes (l'agrandissement peut prendre près de deux fois plus de temps). "
           "Recommandé : activé."},
-    Entry{"The first time a model opens at a given size (upscaler, stabilization, interpolation), its "
-          "picture is compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture "
-          "on this card, Vulkan takes over; a wrong picture already found stays refused with this box "
-          "off. GMFSS with its motion at 720p has no Vulkan counterpart and is not compared. Recommended: "
-          "on.",
-          "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
-          "interpolation), son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA "
-          "donnent une image fausse sur cette carte, Vulkan prend le relais ; une image fausse déjà "
-          "constatée reste refusée case décochée. GMFSS avec son mouvement en 720p n'a pas d'équivalent "
-          "Vulkan et n'est pas comparé. Recommandé : activé."},
+    Entry{
+        "The first time a model opens at a given size (upscaler, stabilization, interpolation), its picture "
+        "is "
+        "compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture on this card, "
+        "Vulkan takes over; a wrong picture already found stays refused with this box off. Recommended: on.",
+        "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
+        "interpolation), "
+        "son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA donnent une image fausse "
+        "sur "
+        "cette carte, Vulkan prend le relais ; une image fausse déjà constatée reste refusée case décochée. "
+        "Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},
@@ -365,8 +362,6 @@ constexpr std::array kSettingsPages{
     Entry{"the interpolation engine changes", "le moteur d'interpolation change"},
     Entry{"the interpolation warp turns Catmull-Rom", "le warp de l'interpolation passe en Catmull-Rom"},
     Entry{"the interpolation warp turns bilinear", "le warp de l'interpolation repasse en bilinéaire"},
-    Entry{"motion is estimated at 720p", "le mouvement est estimé en 720p"},
-    Entry{"motion is estimated at the working size", "le mouvement est estimé à la taille de travail"},
     Entry{"held drawings are smoothed (frames read ahead)",
           "les dessins tenus sont lissés (images lues en avance)"},
     Entry{"held drawings keep their rhythm", "les dessins tenus gardent leur rythme"},
@@ -386,10 +381,16 @@ constexpr std::array kSettingsPages{
     Entry{"whole DistilDRBA instead of fused DistilDRBA",
           "DistilDRBA entier à la place du DistilDRBA fusionné"},
     Entry{"whole RIFE instead of fused RIFE", "RIFE entier à la place du RIFE fusionné"},
-    Entry{"{} cannot be read: this session starts from the default settings and does not change the file",
-          "{} ne peut pas être lu : la séance part des réglages par défaut et ne touche pas au fichier"},
+    Entry{"{} cannot be read: this session starts from the default settings. Only what you change is saved, "
+          "once the file reads again",
+          "{} ne peut pas être lu : la séance part des réglages par défaut. Seul ce que vous changez est "
+          "enregistré, quand le fichier redevient lisible"},
     Entry{"Invalid settings in play.toml went back to their default: {}",
           "Réglages invalides de play.toml remis à leur défaut : {}"},
+    Entry{"play.toml was written by an older version: the settings went back to their default, the old file "
+          "is kept as {}",
+          "play.toml vient d'une version plus ancienne : les réglages sont revenus à leur défaut, l'ancien "
+          "fichier est gardé sous {}"},
     Entry{"Settings cannot be saved: {}", "Les réglages ne peuvent pas être enregistrés : {}"},
     Entry{"Not calibrated on this display yet: Auto plays the settings estimated for this card.",
           "Pas encore calibré sur cet écran : Auto joue les réglages estimés pour cette carte."},

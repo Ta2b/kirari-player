@@ -1,7 +1,7 @@
-// Glue of fused DistilDRBA (kernels/spec/drba_fused.h), shared by the drba_fused_pre, _post, _glue and
-// _finish kernels: port of the CUDA kernels (gpu/nvidia/drba_fused_kernels.cu), formulas and FP16 roundings
-// at the same places, except the warp grid (rife_fused.glsl, pixel_tap: in FP32, from the position in
-// pixels). Included after tensor.glsl and rife_fused.glsl (rounded, pixel_tap, mix4).
+// Glue of fused DistilDRBA (kernels/spec/drba_fused.h), shared by the drba_fused_pre, _post, _glue and _finish kernels:
+// port of the CUDA kernels (gpu/nvidia/nets/drba/kernels.cu, tail.cu), formulas and FP16 roundings at the same places,
+// except the warp grid (rife_fused.glsl, pixel_tap: in FP32, from the position in pixels). Included after tensor.glsl
+// and rife_fused.glsl (rounded, pixel_tap, bilinear_blend).
 #ifndef KIRARI_DRBA_FUSED_GLSL
 #define KIRARI_DRBA_FUSED_GLSL
 

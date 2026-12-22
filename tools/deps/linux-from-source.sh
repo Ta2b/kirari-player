@@ -120,7 +120,11 @@ if (( CORE_ONLY )); then
 fi
 
 cmake_dep vulkan-headers
-cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+# SDL3 picks its audio and video backends from the system libraries it finds: their versions enter the
+# signature through an option that changes nothing else, so that installing one (PipeWire) rebuilds SDL3
+# instead of keeping a prefix without that backend.
+cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+  "-DKIRARI_SYSTEM_LIBS=$(system_libs libpipewire-0.3 libpulse alsa wayland-client libdecor-0 xkbcommon x11 dbus-1 libudev | tr ' ' ',')"
 
 # imgui has no build system: its sources are installed, which cmake/Dependencies.cmake compiles, without a
 # backend (the player calls none).
@@ -229,5 +233,28 @@ if ! done_marker libass "$signature"; then
     --enable-asm --enable-libunibreak --enable-threads CFLAGS="$LIBASS_CFLAGS" && make -j "$JOBS" && make install)
   mark libass "$signature"
 fi
+
+# The licence texts of what the Linux package ships or links statically, in share/licenses/<name>
+# (package-linux.sh copies them into the archive): LGPL for FFmpeg and libplacebo, the copyright notices of
+# the ISC, zlib and MIT libraries. A prefix restored from a cache without them clones the sources again for
+# their texts only.
+LICENCES=(
+  "ffmpeg LICENSE.md COPYING.LGPLv2.1"
+  "libplacebo LICENSE"
+  "libass COPYING"
+  "libunibreak LICENCE"
+  "sdl3 LICENSE.txt"
+  "spdlog LICENSE"
+  "tomlplusplus LICENSE"
+  "imgui LICENSE.txt"
+)
+for entry in "${LICENCES[@]}"; do
+  read -r name files <<<"$entry"
+  [[ -d "$PREFIX/share/licenses/$name" ]] && continue
+  fetch_dep "$name"
+  mkdir -p "$PREFIX/share/licenses/$name.part"
+  for file in $files; do cp "$WORK/$name/$file" "$PREFIX/share/licenses/$name.part/"; done
+  mv "$PREFIX/share/licenses/$name.part" "$PREFIX/share/licenses/$name"
+done
 
 echo "Dependencies ready in $PREFIX"

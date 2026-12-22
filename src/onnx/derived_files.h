@@ -25,13 +25,13 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/types.h"
 #include "core/utf8_path.h"
 #include "onnx/key_lock.h"
 #include "onnx/onnx_scan.h"
-#include "onnx/sha256.h"
 
 namespace kirari::onnx {
 
@@ -94,7 +94,7 @@ inline std::string_view byte_text(const std::vector<std::byte>& bytes) {
 // constant size (bad sector, partial restore of a data folder) must not stay.
 inline bool file_matches(const std::filesystem::path& file, std::uintmax_t size, const std::string& digest) {
   if (!file_has_size(file, size)) return false;
-  const auto actual = sha256_file_known(file);
+  const auto actual = core::sha256_file_known(file);
   return actual && *actual == digest;
 }
 
@@ -242,7 +242,7 @@ template <class Manifest>
 std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::string file,
                                         const std::vector<std::byte>& model, Manifest& manifest) {
   if (auto portable = portable_piece(file); !portable) return portable;
-  const std::string digest = sha256_hex(byte_text(model));
+  const std::string digest = core::sha256_hex(byte_text(model));
   const std::filesystem::path path = dir / core::path_from_utf8(file);
   if (!file_matches(path, model.size(), digest)) {
     if (auto written = core::write_atomic(path, model); !written)

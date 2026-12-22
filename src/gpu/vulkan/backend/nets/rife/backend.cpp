@@ -6,6 +6,7 @@
 
 #include <format>
 
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
@@ -13,7 +14,6 @@
 #include "gpu/vulkan/compute/refuse.h"
 #include "lower/import.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk {
 std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec& model,
@@ -48,7 +48,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   bool reused = true;
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);  // names in UTF-8
-    auto sha = onnx::sha256_file_known(onnx);
+    auto sha = core::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
@@ -104,15 +104,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(const Artifact& artifact) {
   const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused RIFE: unreadable artifact key");
-  std::vector<std::unique_ptr<VulkanEngine>> pieces;
-  for (const std::string& path : key->artifacts) {
-    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
-    if (piece == nullptr) return refuse(RefusalCode::GraphInvalid, "fused RIFE: piece from another engine");
-    pieces.emplace_back(piece);
-    [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
-  }
+  auto loaded_pieces = load_pieces(key->artifacts, "fused RIFE");
+  if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
+  std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   // The heads that the glue computes and the tail that the end computes, read from the ONNX of their block
   // (the artifact's manifest).
   auto manifest = onnx::load_rife_manifest(artifact.path);

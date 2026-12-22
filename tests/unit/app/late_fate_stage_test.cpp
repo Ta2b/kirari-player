@@ -201,7 +201,7 @@ TEST_CASE("gpu stage: Fast, copying a pose always waits for the slot", "[app][st
   rig.live->set_free(true, 20'000, host_now_us());
   rig.live->set_keep_poses(true);
   rig.backend.offer_ahead(false);
-  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 0);
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
   s.clock = &clock;
   s.late_fate = true;

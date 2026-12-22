@@ -41,12 +41,12 @@ float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
   float b = DRBA_READ_Z(c, e.y0, e.x1, zh, zw);
   float d = DRBA_READ_Z(c, e.y1, e.x0, zh, zw);
   float f = DRBA_READ_Z(c, e.y1, e.x1, zh, zw);
-  return rounded(mix4(a, b, d, f, e.wx, e.wy));
+  return rounded(bilinear_blend(a, b, d, f, e.wx, e.wy));
 }
 
 float x_tap(uint p, FusedTap t) {
   uint base = p * pc.height * pc.width;
-  return mix4(float(x.v[base + t.y0 * pc.width + t.x0]), float(x.v[base + t.y0 * pc.width + t.x1]),
+  return bilinear_blend(float(x.v[base + t.y0 * pc.width + t.x0]), float(x.v[base + t.y0 * pc.width + t.x1]),
               float(x.v[base + t.y1 * pc.width + t.x0]), float(x.v[base + t.y1 * pc.width + t.x1]), t.wx,
               t.wy);
 }

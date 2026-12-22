@@ -199,7 +199,7 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
   // Keep the poses: the previous pair counts if it really precedes this one; a held pair (identical drawing)
   // did not move. This pair's motion goes into the other buffer.
   before_ = facts.same_epoch ? now_ : PairMotion::Unknown;
-  const bool held = held_pair(facts);  // the moving area of the other pairs is counted
+  const bool held = held_pair(facts);
   now_ = held ? PairMotion::Still : PairMotion::Unknown;
   // Held drawing: the anchor's upscaled frame serves this one, without a SPAN pass. The series is judged
   // against the anchor and not pair by pair: a slow fade does not freeze the image (upscale_reuse.h).

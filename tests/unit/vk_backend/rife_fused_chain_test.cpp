@@ -18,10 +18,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "fused_reference.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -55,7 +55,7 @@ ShapeSet fixed(const Shape& shape) {
 }
 
 ModelSpec spec_of(const fs::path& file) {
-  auto sha = onnx::sha256_file(file);
+  auto sha = core::sha256_file(file);
   REQUIRE(sha);
   return {.id = file.stem().string(), .onnx_path = file, .sha256 = *sha, .precision = TensorType::F16};
 }

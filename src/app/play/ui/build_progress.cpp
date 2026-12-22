@@ -15,9 +15,12 @@ namespace kirari::app::play {
 std::string build_stage_text(std::string_view stage) {
   // The Vulkan builder's steps (gpu/vulkan/backend/net/build.cpp, tune/gate.cpp) are worded for the log: the
   // screen shows their meaning.
+  if (stage == "import") return i18n::tr("Reading the model");
   if (stage.starts_with("kernels: ")) return i18n::tr("Measuring kernels");
+  if (stage == "lowered") return i18n::tr("Writing the kernels");
   if (stage.starts_with("gate: ")) return i18n::tr("Checking quality");
-  return std::string(stage);
+  // A step this screen does not know: nothing rather than the log's word, untranslated.
+  return {};
 }
 
 // --- Expected duration ---

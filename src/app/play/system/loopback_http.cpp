@@ -2,6 +2,7 @@
 #include "app/play/system/loopback_http.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <optional>
 #include <utility>
@@ -26,6 +27,7 @@ constexpr std::chrono::milliseconds kStopCheck{200};  // a requested stop is see
                                                       // time
 constexpr std::chrono::seconds kRequestPatience{5};   // the browser sends its request in one go
 constexpr std::size_t kMaxRequestBytes = 8192;
+constexpr std::chrono::seconds kLingerPatience{1};  // the browser closes its side once the page is read
 constexpr std::string_view kPortTaken = "port already taken";
 constexpr std::string_view kTimedOut = "connection abandoned: timed out";
 
@@ -119,26 +121,49 @@ Socket listen_loopback(std::uint16_t port) {
   return s;
 }
 
-// A connection that sends nothing (a browser's speculative one) holds the wait kRequestPatience at most, and
-// a requested stop is still seen within kStopCheck.
+std::ptrdiff_t receive(Native client, char* buffer, std::size_t size) {
+#ifdef _WIN32
+  return ::recv(client, buffer, static_cast<int>(size), 0);
+#else
+  return ::recv(client, buffer, size, 0);
+#endif
+}
+
+// The whole request head is read, up to its blank line: headers left unread when the socket closes make the
+// system send a reset, and the browser may then drop the page before showing it. A connection that sends
+// nothing (a browser's speculative one) holds the wait kRequestPatience at most, and a requested stop is
+// still seen within kStopCheck.
 std::string read_request_line(Native client, const std::stop_token& stop) {
   std::string request;
   const auto until = Clock::now() + kRequestPatience;
   char buffer[1024];
-  while (request.find("\r\n") == std::string::npos && request.size() < kMaxRequestBytes &&
+  while (request.find("\r\n\r\n") == std::string::npos && request.size() < kMaxRequestBytes &&
          !stop.stop_requested()) {
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now());
     if (left.count() <= 0) break;
     if (!wait_readable(client, std::min(left, kStopCheck))) continue;
-#ifdef _WIN32
-    const auto got = ::recv(client, buffer, static_cast<int>(sizeof buffer), 0);
-#else
-    const auto got = ::recv(client, buffer, sizeof buffer, 0);
-#endif
+    const auto got = receive(client, buffer, sizeof buffer);
     if (got <= 0) break;
     request.append(buffer, static_cast<std::size_t>(got));
   }
   return request.substr(0, request.find("\r\n"));
+}
+
+// After the answer: the end of the sending is announced, and what the browser still sends is read until it
+// closes (kLingerPatience at most), so the closing is a clean one, not a reset that could cut the page.
+void close_cleanly(Native client) {
+#ifdef _WIN32
+  ::shutdown(client, SD_SEND);
+#else
+  ::shutdown(client, SHUT_WR);
+#endif
+  const auto until = Clock::now() + kLingerPatience;
+  char buffer[1024];
+  for (;;) {
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now());
+    if (left.count() <= 0 || !wait_readable(client, left)) return;
+    if (receive(client, buffer, sizeof buffer) <= 0) return;
+  }
 }
 
 void answer(Native client, std::string_view status, std::string_view html) {
@@ -156,6 +181,7 @@ void answer(Native client, std::string_view status, std::string_view html) {
     if (sent <= 0) return;
     left.remove_prefix(static_cast<std::size_t>(sent));
   }
+  close_cleanly(client);
 }
 
 }  // namespace

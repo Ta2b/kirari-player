@@ -71,8 +71,12 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   percent_slider(i18n::tr("Contrast"), g.anime_contrast, panel::defaults().grade_values.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
   panel::cell();
-  grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
+  {
+    const panel::BoldIf bold(g.shadows != panel::defaults().grade_values.shadows);
+    grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
+  }
   panel::live_preview();
+  panel::reset_on_right_click(g.shadows, panel::defaults().grade_values.shadows);
   panel::tip(i18n::tr("Deep blacks"),
              i18n::tr("Makes dark scenes deeper and richer, less so in episodes that are dark throughout. "
                       "Lower it if shadows lose detail. Recommended: 0.50."));
@@ -96,7 +100,9 @@ static void flashes_section(PlaySettings& d) {
   panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
                {.body = i18n::tr("Dims the whole picture during flashing that could trigger seizures "
                                  "(more than three flashes a second, red flashes, long flashing sequences), "
-                                 "from just before it starts. SDR and HDR output. Recommended: on.")});
+                                 "from just before it starts once the analysis ahead has reached that spot. "
+                                 "Right after opening or a jump, it dims from the first flashes it sees and "
+                                 "does not yet spot red flashes. SDR and HDR output. Recommended: on.")});
 }
 
 // The strength of the contrast and bright-light LUTs (0: the reference stack), in the Image tab's Advanced: a

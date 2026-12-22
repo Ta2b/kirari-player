@@ -8,51 +8,48 @@
 #include <iterator>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 #include "onnx/artcnn_native.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
 
 constexpr std::size_t kShortSha = 16;
 constexpr std::string_view kPackageExtension = ".span8";
-constexpr std::string_view kOnnxExtension = ".onnx";
-constexpr std::string_view kInt8Infix = "-int8-";
 
 // The digit of the native packages is the revision of the weight layout (gpu/span_fp8/onnx_weights.cpp): the
 // cache key is otherwise only the ONNX's SHA. A changed layout raises this digit, and the old package is no
-// longer read. INT8 is a copy of the ONNX, without a layout.
+// longer read.
 constexpr std::string_view infix(SpanVariantKind kind) {
-  switch (kind) {
-    case SpanVariantKind::Fp32Native:
-      return "-fp32n2-";
-    case SpanVariantKind::Int8:
-      return kInt8Infix;
-    case SpanVariantKind::Fp16Native:
-      break;
+  return kind == SpanVariantKind::Fp32Native ? "-fp32n2-" : "-fp16c2-";
+}
+
+// The other copies of kept's name and infix in its folder (same prefix, same extension, another SHA-256):
+// those of a replaced model, which no load reads any more.
+void purge_other_shas(const std::filesystem::path& kept) {
+  std::u8string prefix = kept.stem().u8string();
+  if (prefix.size() < kShortSha) return;
+  prefix.resize(prefix.size() - kShortSha);
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(kept.parent_path(), error), end; !error && it != end;
+       it.increment(error)) {
+    const std::filesystem::path& file = it->path();
+    if (file == kept || file.extension() != kept.extension()) continue;
+    const std::u8string stem = file.stem().u8string();
+    if (stem.size() != prefix.size() + kShortSha || !stem.starts_with(prefix)) continue;
+    std::error_code gone;
+    std::filesystem::remove(file, gone);
   }
-  return "-fp16c2-";
-}
-
-constexpr std::string_view extension(SpanVariantKind kind) {
-  return kind == SpanVariantKind::Int8 ? kOnnxExtension : kPackageExtension;
-}
-
-// The folders where to look for the INT8 SPAN: the SPAN's (shipped models), then dir.
-std::vector<std::filesystem::path> int8_places(const std::filesystem::path& span,
-                                               const std::filesystem::path& dir) {
-  std::vector<std::filesystem::path> places{span.parent_path()};
-  if (!dir.empty() && dir != span.parent_path()) places.push_back(dir);
-  return places;
 }
 
 // The package at path path, if it reads and carries the fp16 flag, and acc32 as requested; false otherwise
@@ -81,6 +78,7 @@ std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& 
     const auto* first = reinterpret_cast<const std::byte*>(raw.data());
     if (auto written = core::write_atomic(path, std::span<const std::byte>(first, raw.size())); !written)
       return std::unexpected(std::move(written.error()));
+    purge_other_shas(path);
   }
   return SpanVariant{.kind = SpanVariantKind::Fp16Native, .onnx = path};
 }
@@ -94,37 +92,7 @@ bool span_native_model(const std::filesystem::path& span) {
 }
 
 TierSupport span_tiers(const std::filesystem::path& span, const TierEngine& engine) {
-  return TierSupport{.performance = engine.int8 && int8_variant_present(span, engine.int8_dir),
-                     .quality = engine.native && span_native_model(span)};
-}
-
-bool int8_variant_present(const std::filesystem::path& span, const std::filesystem::path& dir) {
-  std::u8string prefix = span.stem().u8string();
-  prefix += u8"-int8-";
-  for (const std::filesystem::path& place : int8_places(span, dir)) {
-    std::error_code error;
-    for (std::filesystem::directory_iterator it(place, error), end; !error && it != end;
-         it.increment(error)) {
-      const std::u8string name = it->path().filename().u8string();
-      if (name.starts_with(prefix) && it->path().extension() == kOnnxExtension) return true;
-    }
-  }
-  return false;
-}
-
-std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& span,
-                                                 const std::filesystem::path& dir) {
-  auto sha = onnx::sha256_file_known(span);
-  if (!sha) return std::unexpected(std::move(sha.error()));
-  for (const std::filesystem::path& place : int8_places(span, dir)) {
-    std::filesystem::path path = span_variant_path(SpanVariantKind::Int8, span, place, *sha);
-    std::error_code error;
-    if (std::filesystem::is_regular_file(path, error))
-      return SpanVariant{.kind = SpanVariantKind::Int8, .onnx = std::move(path)};
-  }
-  return std::unexpected(Refusal{RefusalCode::FileUnreadable,
-                                 std::format("{}: no INT8 SPAN for this model (SHA-256 {})",
-                                             core::to_utf8(span.filename()), sha->substr(0, kShortSha))});
+  return TierSupport{.quality = engine.native && span_native_model(span)};
 }
 
 std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesystem::path& span,
@@ -132,20 +100,12 @@ std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesys
   // By path and not by string: a Unicode name does not go through the code page under Windows.
   std::filesystem::path path = dir / span.stem();
   path += std::format("{}{}", infix(kind), sha256.substr(0, kShortSha));
-  path += extension(kind);
+  path += kPackageExtension;
   return path;
 }
 
 std::string_view variant_text(SpanVariantKind kind) {
-  switch (kind) {
-    case SpanVariantKind::Fp32Native:
-      return "FP32 native";
-    case SpanVariantKind::Int8:
-      return "INT8";
-    case SpanVariantKind::Fp16Native:
-      break;
-  }
-  return "FP16 native";
+  return kind == SpanVariantKind::Fp32Native ? "FP32 native" : "FP16 native";
 }
 
 std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const std::filesystem::path& span,
@@ -156,7 +116,7 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported,
                 std::format("{}: native ArtCNN in FP16 only (f32 sums)", core::to_utf8(span))});
-  auto sha = onnx::sha256_file_known(span);
+  auto sha = core::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);
   if (artcnn)
@@ -172,25 +132,25 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
     const std::vector<std::byte> bytes = gpu::span_fp8::serialize(*package);
     if (auto written = core::write_atomic(path, bytes); !written)
       return std::unexpected(std::move(written.error()));
+    purge_other_shas(path);
   }
   return SpanVariant{.kind = kind, .onnx = path};
 }
 
 // --- Order of the variants, file names ---
 
-std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVariantCaps& caps) {
-  std::vector<SpanVariantKind> order;
-  if (tier == PrecisionTier::Performance && caps.int8) order.push_back(SpanVariantKind::Int8);
-  if (tier == PrecisionTier::Quality && caps.native16) order.push_back(SpanVariantKind::Fp32Native);
-  if (caps.native16) order.push_back(SpanVariantKind::Fp16Native);
-  return order;
+std::vector<SpanVariantKind> span_variant_order(const SpanVariantCaps& caps) {
+  // The f16 sums' loss on a real picture is not measured, the f32 sums' cost is (docs/engines.md): the
+  // precise path at every level.
+  if (!caps.native16) return {};
+  if (!caps.acc32) return {SpanVariantKind::Fp16Native};
+  return {SpanVariantKind::Fp32Native, SpanVariantKind::Fp16Native};
 }
 
 std::optional<std::string> span_variant_source(const std::string& file, SpanVariantKind* kind) {
   const std::string_view name(file);
-  for (const SpanVariantKind candidate :
-       {SpanVariantKind::Fp16Native, SpanVariantKind::Fp32Native, SpanVariantKind::Int8}) {
-    const std::string_view ext = extension(candidate);
+  for (const SpanVariantKind candidate : {SpanVariantKind::Fp16Native, SpanVariantKind::Fp32Native}) {
+    const std::string_view ext = kPackageExtension;
     if (!name.ends_with(ext)) continue;
     const std::string_view stem = name.substr(0, name.size() - ext.size());
     const std::string_view mark = infix(candidate);

@@ -21,6 +21,7 @@
 
 #include "backend_fixture.h"
 #include "backend_frames.h"
+#include "core/sha256.h"
 #include "gpu/nvidia/io/deband_kernels.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "kernels/ref/color.h"
@@ -29,7 +30,6 @@
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/ring_pack.h"
-#include "onnx/sha256.h"
 
 namespace {
 
@@ -73,7 +73,7 @@ TEST_CASE("CUDA backend: ABI and named refusals", "[backend_cuda][cuda]") {
         RefusalCode::SequenceOrder);
 }
 
-TEST_CASE("CUDA backend: NV12 BT.709 ingestion against the reference", "[backend_cuda][cuda]") {
+TEST_CASE("CUDA backend: NV12 BT.709 ingestion against the reference", "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 32;
@@ -194,7 +194,7 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
 }
 
 TEST_CASE("CUDA backend: the RGB10A2 ring write follows kernels/spec/ring_pack.h to the bit",
-          "[backend_cuda][cuda][ring]") {
+          "[backend_cuda][cuda][ring][parity]") {
   // store_ring, the ring's only write function, on a surface of 32 bits per pixel.
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 1031;  // all the 10-bit codes, and a few values outside [0, 1]
@@ -443,7 +443,7 @@ double reduce_weight(const gpu::Reduction& r, double d) {
 }
 
 TEST_CASE("CUDA backend: fused triangle and cubic reductions, against the reference",
-          "[backend_cuda][cuda]") {
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 96;
   constexpr int h = 54;

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/fused.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
@@ -187,7 +188,7 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
   auto* x = static_cast<__half*>(p.x);
   if constexpr (Coarse) {
 #pragma unroll
-    for (int c = 0; c < 28; ++c) v[c] = warp::sum_quad(v[c]) * 0.25F;
+    for (int c = 0; c < 28; ++c) v[c] = ptx::quad_sum(v[c]) * 0.25F;
     if (!active) return;
     const int q = lane & 3;  // each of the output's four threads writes a quarter of it
     if (p.x_pitch > 0) {
@@ -205,7 +206,7 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
 // End: last block's flow added; image (bilinear or Catmull-Rom warp, sigmoid mask, blend) or flow and mask
 // (nets/rife/fused.cuh). Grouped reads: the 4 flow channels of x_last in 8 bytes, each channel of Z in 8
 // bytes (its four parities), when the tensors are stored per pixel.
-__global__ void __maxnreg__(128) fused_finish(FusedFinishParams p) {  // same reason as fused_glue (sm_75)
+__global__ void __maxnreg__(128) fused_finish(FusedFinishParams p) {  // fused_glue's bound, on every target
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
   if (x >= p.width || y >= p.height) return;
@@ -273,6 +274,9 @@ void glue_launch(const FusedGlueParams& p, cudaStream_t stream) {
 }  // namespace
 
 cudaError_t launch_fused_entry(const FusedEntryParams& params, cudaStream_t stream) {
+  // The entry reads around a base d / 2 − 1: a power of two from 2 on, like the glue's reductions.
+  const int d = params.reduce;
+  if (d < 2 || (d & (d - 1)) != 0) return cudaErrorInvalidValue;
   const dim3 block(32, 8);
   const auto grid = grid_for(params.out_width, params.out_height, block);
   if (params.encode_hwc4)

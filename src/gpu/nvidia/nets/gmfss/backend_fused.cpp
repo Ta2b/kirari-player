@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/sha256.h"
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
@@ -13,7 +14,6 @@
 #include "gpu/nvidia/tuned_device.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_native.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::cuda {
 
@@ -116,7 +116,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_gmfss_fused(GmfssFusedEngine& 
                                                               std::span<Tensor> outputs,
                                                               bool packed_features) {
   if (auto ok = bind(); !ok) return ok;
-  if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, inputs, outputs); !ok) return ok;
   const Shape shape = outputs.empty() ? Shape{} : outputs[0].shape;
   const char* mode = packed_features ? "CUDA direct, direct splats" : "CUDA direct";
   GpuTiming& timing = stage_named("GMFSS fusion {} {}×{}", mode, shape.dims[3], shape.dims[2]);

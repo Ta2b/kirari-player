@@ -39,17 +39,18 @@ std::size_t index(int c, int y, int x, int height, int width) {
          static_cast<std::size_t>(x);
 }
 
-// The whole check image in FP16, and its top-left side × side crop in f32 (the same values).
-void make_input(int height, int width, int side, std::vector<std::uint16_t>& image,
-                std::vector<float>& crop) {
-  image.resize(std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width));
-  crop.resize(std::size_t{3} * static_cast<std::size_t>(side) * static_cast<std::size_t>(side));
+// The side × side crop of the check image, in FP16 for the card and in f32 for the processor (the same
+// values). The exact corner of the output only reads the crop (span_fp8::exact_side): the rest of the frame
+// stays zero on the card, without being filled nor sent.
+void make_input(int side, std::vector<std::uint16_t>& image, std::vector<float>& crop) {
+  image.resize(std::size_t{3} * static_cast<std::size_t>(side) * static_cast<std::size_t>(side));
+  crop.resize(image.size());
   for (int c = 0; c < 3; ++c)
-    for (int y = 0; y < height; ++y)
-      for (int x = 0; x < width; ++x) {
+    for (int y = 0; y < side; ++y)
+      for (int x = 0; x < side; ++x) {
         const std::uint16_t bits = kernels::ref::float_to_half(native_check_pattern(c, y, x));
-        image[index(c, y, x, height, width)] = bits;
-        if (y < side && x < side) crop[index(c, y, x, side, side)] = kernels::ref::half_to_float(bits);
+        image[index(c, y, x, side, side)] = bits;
+        crop[index(c, y, x, side, side)] = kernels::ref::half_to_float(bits);
       }
 }
 
@@ -104,18 +105,26 @@ std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, cons
   if (exact <= 0) return std::nullopt;
   std::vector<std::uint16_t> image;
   std::vector<float> crop;
-  make_input(height, width, side, image, crop);
+  make_input(side, image, crop);
   Buffers buffers;
-  const std::size_t in_bytes = image.size() * 2, out_bytes = in_bytes * 4;
+  const std::size_t in_bytes =
+      std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width) * 2;
+  const std::size_t out_bytes = in_bytes * 4;
   if (cudaError_t e = cudaMalloc(&buffers.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&buffers.output, out_bytes); e != cudaSuccess)
     return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaStreamCreateWithFlags(&buffers.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  if (const auto e =
-          cudaMemcpyAsync(buffers.input, image.data(), in_bytes, cudaMemcpyHostToDevice, buffers.stream);
-      e != cudaSuccess)
-    return failed(e, "cudaMemcpyAsync");
+  if (const auto e = cudaMemsetAsync(buffers.input, 0, in_bytes, buffers.stream); e != cudaSuccess)
+    return failed(e, "cudaMemsetAsync");
+  const std::size_t row = static_cast<std::size_t>(side) * 2, pitch = static_cast<std::size_t>(width) * 2;
+  for (int c = 0; c < 3; ++c)
+    if (const auto e =
+            cudaMemcpy2DAsync(static_cast<std::uint8_t*>(buffers.input) + index(c, 0, 0, height, width) * 2,
+                              pitch, image.data() + index(c, 0, 0, side, side), row, row,
+                              static_cast<std::size_t>(side), cudaMemcpyHostToDevice, buffers.stream);
+        e != cudaSuccess)
+      return failed(e, "cudaMemcpy2DAsync");
   if (std::string why; !net.launch(buffers.stream, buffers.input, buffers.output, why))
     return refuse(RefusalCode::VendorCallFailed, "native FP16 SPAN: trial at load: " + why);
   if (cudaError_t e = cudaStreamSynchronize(buffers.stream); e != cudaSuccess) return failed(e, "run");

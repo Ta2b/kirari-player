@@ -10,8 +10,8 @@
 #include <initializer_list>
 #include <string_view>
 
-#include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
+#include "gpu/nvidia/kernels/conv/tile.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda::tfix_plan {
@@ -37,8 +37,8 @@ constexpr int slice_of(Kind kind, int cin) {
 
 // The pixel tiles of one image of the batch: kTW columns by kWarps · rows rows.
 constexpr std::int64_t cells_of(Kind kind, int oh, int ow) {
-  const int th = conv_stream::band_rows(rows_of(kind));
-  return std::int64_t{(ow + conv_stream::kTW - 1) / conv_stream::kTW} * ((oh + th - 1) / th);
+  const int th = conv_tile::tile_rows(rows_of(kind));
+  return std::int64_t{(ow + conv_tile::kTW - 1) / conv_tile::kTW} * ((oh + th - 1) / th);
 }
 
 // The widest output tile (64, or 32 outside f16 sums: the 64-column tile's f32 accumulators spill) that
@@ -97,13 +97,13 @@ constexpr int head_in_ld(bool compact_head, bool fused_head, bool glue2, ConvSum
              : kernels::tfix_in_ld(kernels::kTfixConf, true);
 }
 
-// The sums of every TemporalFix convolution (encoder, blocks, head): f16 by default; the bench trial
-// KIRARI_AB_TFIX_SUMS (trial_options.h) takes "mixed" or "f32", to measure what f16 costs in quality
-// (docs/temporalfix.md). Any other value keeps f16.
+// The sums of every TemporalFix convolution (encoder, blocks, head): f32 by default, the precise path; the
+// bench trial KIRARI_AB_TFIX_SUMS (trial_options.h) takes "f16" or "mixed", to measure what they gain in time
+// and lose in quality (docs/temporalfix.md). Any other value keeps f32.
 constexpr ConvSums sums_named(std::string_view name) {
+  if (name == "f16") return ConvSums::kF16;
   if (name == "mixed") return ConvSums::kMixed;
-  if (name == "f32") return ConvSums::kF32;
-  return ConvSums::kF16;
+  return ConvSums::kF32;
 }
 
 // The compact window that follows: X1 holds only its flow when block 1 takes in its glue, X2 when the head

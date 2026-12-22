@@ -3,15 +3,16 @@
 
   python3 -I tools/bench/quality/rife_size.py --video EXCERPT_1080P.mkv --network rife_v4.25.onnx [--json r.json]
 
-The player estimates the motion at 720p with "Motion precision" at 720p (kRifeMotionHeight); the retired per-pair
-scale estimated it at half that size on pairs that move a lot. This bench measures these choices on a real
+The player estimated the motion at 720p with the retired "Motion precision" setting (motion_at_720p, removed for a
+gain never measured: it now estimates at the working size); the retired per-pair scale estimated it at half that
+size on pairs that move a lot. This bench measures these choices on a real
 episode. For each window k, k+1, k+2 of a 1080p video where the three frames differ:
 
   - k and k+2 are reduced to height H (area mean, like the player's Area filter);
   - RIFE gives their flow and mask (the internal outputs of the shipped graph, before its own warp);
   - the flow is brought up bilinearly to 1080p, its values scaled, the mask too;
   - k and k+2 at 1080p are warped and blended like the warp stage (bilinear, edges repeated);
-  - the output is compared with the real k+1, and with that of the 720p estimate (the player today).
+  - the output is compared with the real k+1, and with that of the 720p estimate (the retired setting).
 
 The pair's motion (the 99.9th percentile of |flow| in pixels of the 720p estimate, like k_flow_max) says whether
 it passes the per-pair scale threshold (single_run_motion: 15 px at 720p). "recompose" checks the bench: at full
@@ -33,7 +34,7 @@ import models  # noqa: E402
 import sources  # noqa: E402
 
 HEIGHT, WIDTH = 1080, 1920
-REFERENCE = 720  # kRifeMotionHeight
+REFERENCE = 720  # the retired 720p estimate
 SINGLE_RUN_720 = 15.0  # kSingleRunMotion720
 
 

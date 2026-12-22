@@ -71,7 +71,7 @@ std::uint16_t mean2x2(const std::uint16_t* plane, int w, int y0, int x0) {
                                      0.25F);
 }
 
-TEST_CASE("Fused DistilDRBA: the reduction kernels are exact", "[backend_cuda][cuda][drba_fused]") {
+TEST_CASE("Fused DistilDRBA: the reduction kernels are exact", "[backend_cuda][cuda][drba_fused][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // The second size exercises the reduction grids with partial limits after the ×4 encoder.
   const auto [h, w] = GENERATE((std::array{128, 256}), (std::array{512, 1024}));
@@ -180,18 +180,6 @@ TEST_CASE("Fused DistilDRBA: the reduction kernels are exact", "[backend_cuda][c
         REQUIRE(gpu::cuda::launch_drba_glue(glue, nullptr) == cudaSuccess);
         const auto time = download_halves(x[k], 95U * plane, plane);
         CHECK(std::ranges::all_of(time, [&](std::uint16_t v) { return v == expected; }));
-        if (k != 2) continue;
-        // With an NCHW plane deliberately different, the HWC8 layout must read the scalar too.
-        Device packed(112U * plane * 2U);
-        Halves obsolete(plane, 0);
-        upload_halves(x[k], obsolete, 95U * plane);
-        auto packed_glue = glue;
-        packed_glue.packed_x2 = packed.get();
-        REQUIRE(gpu::cuda::launch_drba_glue(packed_glue, nullptr) == cudaSuccess);
-        const auto values = download_halves(packed.get(), 0, 112U * plane);
-        std::size_t wrong = 0;
-        for (std::size_t i = 0; i < plane; ++i) wrong += values[112U * i + 95U] != expected;
-        CHECK(wrong == 0);
       }
     }
 

@@ -78,7 +78,8 @@ std::vector<float> pan_sequence(bool once) {
 
 }  // namespace
 
-TEST_CASE("CUDA backend: warp with the overall motion, against the reference", "[backend_cuda][cuda][pan]") {
+TEST_CASE("CUDA backend: warp with the overall motion, against the reference",
+          "[backend_cuda][cuda][pan][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 48;

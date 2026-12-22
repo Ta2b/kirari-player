@@ -127,6 +127,8 @@ void follow_lists(Player& p, const Chain& chain) {
     p.ui.controls().notify(
         sent.signed_out
             ? i18n::ui_tr_format("{}: the key was refused, connect again in the settings", service)
+        : sent.refused
+            ? i18n::ui_tr_format("{}: the service refused this series, the list is not updated", service)
         : sent.completed ? i18n::ui_tr_format("{}: series completed", service)
                          : i18n::ui_tr_format("{}: episode {} marked as watched", service, sent.progress),
         host_now_us());

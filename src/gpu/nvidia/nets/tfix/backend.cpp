@@ -8,12 +8,12 @@
 #include <format>
 #include <utility>
 
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::cuda {
@@ -25,11 +25,15 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
                                                                    const onnx::TfixFusedManifest& manifest) {
   const bool window = manifest.role == onnx::TfixRole::Window;
   std::vector<RifeNativePiece> pieces(2 + kernels::kTfixLevels);
+  // Every piece is checked by its fingerprint: a manifest without them would load unchecked weights.
+  if (manifest.digests.size() != manifest.pieces.size())
+    return refuse(RefusalCode::ModelUnreadable,
+                  "native TemporalFix: manifest without the pieces' fingerprints");
   for (std::size_t i = 0; i < manifest.pieces.size(); ++i) {
     const std::filesystem::path onnx = path.parent_path() / core::path_from_utf8(manifest.pieces[i]);
-    auto sha = onnx::sha256_file_known(onnx);
+    auto sha = core::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
-    if (i < manifest.digests.size() && *sha != manifest.digests[i])
+    if (*sha != manifest.digests[i])
       return refuse(RefusalCode::ModelUnreadable,
                     std::format("native TemporalFix: {} changed", manifest.pieces[i]));
     auto bytes = onnx::read_onnx_bytes(onnx);
@@ -88,31 +92,15 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
   if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "fused TemporalFix cancelled");
   // The weights are read back from the manifest at load time.
   const bool window = manifest->role == onnx::TfixRole::Window;
-  const TfixFusedKey key{.window = window,
-                         .height = h,
-                         .width = w,
-                         .half = manifest->half,
-                         .engines = {std::string(kTfixCudaTag)},
-                         .hwc8 = window};
-  Artifact artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
-  // Every convolution sums in f16, a precision given up for speed, with precision asked for too (its f32
-  // form is only the bench trial KIRARI_AB_TFIX_SUMS, never run on a card): announced, neither the loss nor
-  // the gain measured yet (docs/temporalfix.md).
-  if (tfix_sums_ == ConvSums::kF16) {
-    auto pieces = native_pieces(model.onnx_path, *manifest);
-    if (!pieces) return std::unexpected(std::move(pieces.error()));
-    std::uint32_t layers = 0;
-    for (const RifeNativePiece& piece : *pieces) layers += static_cast<std::uint32_t>(piece.size());
-    artifact.reduced = {.layers = layers};
-  }
-  return artifact;
+  const TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half};
+  // Every convolution sums in f32, the precise path; f16 and mixed sums are only the bench trial
+  // KIRARI_AB_TFIX_SUMS, which measures them (docs/temporalfix.md), so nothing is announced as reduced.
+  return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(const Artifact& artifact) {
   const std::optional<TfixFusedKey> key = tfix_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: unreadable artifact key");
-  if (key->engines.size() != 1 || key->engines[0] != kTfixCudaTag)
-    return refuse(RefusalCode::FormatUnsupported, "fused TemporalFix: artifact of a retired engine");
   auto manifest = onnx::load_tfix_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto parts = native_pieces(artifact.path, *manifest);
@@ -129,9 +117,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   log(BackendLogLevel::Info,
       std::format("direct CUDA TemporalFix: window {}×{}{}{}{}", key->width, key->height,
                   key->half ? ", half size" : "", (*engine)->layout_note(),
-                  tfix_sums_ == ConvSums::kF16     ? ""
-                  : tfix_sums_ == ConvSums::kMixed ? ", mixed sums"
-                                                   : ", f32 sums"));
+                  tfix_sums_ == ConvSums::kF32     ? ""
+                  : tfix_sums_ == ConvSums::kMixed ? ", mixed sums (trial)"
+                                                   : ", f16 sums (trial)"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
@@ -139,7 +127,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std
                                                              std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
   const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, inputs, outputs); !ok) return ok;
   auto* window = dynamic_cast<TfixWindowEngine*>(&engine);
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
   GpuTiming& timing = stage_named("fused TemporalFix {} {}×{}", window != nullptr ? "window" : "encoder",

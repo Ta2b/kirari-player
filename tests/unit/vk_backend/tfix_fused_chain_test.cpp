@@ -16,11 +16,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/tfix_fused.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_frames.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk::test {
@@ -50,7 +50,7 @@ std::vector<std::byte> drawing(int h, int w, int frame) {
 }
 
 std::unique_ptr<Engine> built(VulkanBackend& backend, const fs::path& model, const Shape& shape) {
-  const auto sha = onnx::sha256_file(model);
+  const auto sha = core::sha256_file(model);
   REQUIRE(sha);
   Progress progress;
   auto artifact = backend.build(

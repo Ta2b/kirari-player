@@ -101,17 +101,6 @@ struct PanPush {
   std::uint32_t height;
 };
 
-struct TransferPush {
-  std::uint32_t width;
-  std::uint32_t height;
-  float hlg_peak;
-  float hlg_gamma;
-  float bt1886_a;
-  float bt1886_b;
-  float bt1886_black;
-  float bt1886_white;
-};
-
 struct RifeFramesPush {
   std::uint32_t width;
   std::uint32_t height;
@@ -161,7 +150,7 @@ struct FrameStatsPush {
 static_assert(sizeof(ChromaPush) == 32 && sizeof(PlanesPush) == 32 && sizeof(ResamplePush) == 16);
 static_assert(sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
 static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 20 && sizeof(FlowMaxPush) == 24);
-static_assert(sizeof(WarpPush) == 48 && sizeof(TransferPush) == 32);
+static_assert(sizeof(WarpPush) == 48);
 static_assert(sizeof(PanPush) == 8 && sizeof(GmfssSplatPush) == 12 && sizeof(GmfssTimePush) == 4);
 
 // Constants 0 to 5 of yuv.glsl: format, matrix, range, bytes per sample, interleaved chroma, 4:2:0 chroma,

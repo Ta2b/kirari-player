@@ -8,6 +8,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <functional>
@@ -99,6 +100,13 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
                                             const std::filesystem::path& data_dir,
                                             const std::filesystem::path& out_file);
 
+// What a run that failed (no reading) leaves before its throwaway folder goes: its minidumps (child_data /
+// "crashes") move to data / "crashes" as "trial-<index>-<name>" (data empty: they go with the folder), and
+// the last kKeptTrialLogLines lines of its kirari.log are returned, for the parent's log. Empty: no log.
+inline constexpr std::size_t kKeptTrialLogLines = 60;
+std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& data,
+                              int index);
+
 // A run of a variant (index: its throwaway folder), its reading; allowance is added to the duration.
 // Refusals: Cancelled on a stop request, DecodeFailed if the run returned nothing (the detail says why).
 std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const Variant& variant, int index,
@@ -112,8 +120,12 @@ struct CompareOutcome {
   BenchReading reading_b;
 };
 
+// The worse of a variant's two passes: the one the verdict refuses, otherwise the one that loses more frames,
+// whole; the delays and times the report shows are the longer of the two.
+BenchReading worse_pass(const BenchReading& x, const BenchReading& y);
+
 // Plays A then B (then A and B a second time in reverse order: a PC that heats up favours nobody); the
-// measurement kept for each is the worse of its two passes. Refusals like run_bench.
+// measurement kept for each is the worse of its two passes (worse_pass). Refusals like run_bench.
 std::expected<CompareOutcome, Refusal> run_compare(
     const BenchPlan& plan, const Variant& a, const Variant& b, const std::stop_token& stop,
     const std::function<void(const std::string&)>& progress = {});

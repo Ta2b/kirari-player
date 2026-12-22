@@ -65,27 +65,26 @@ void add_networks(ChainEngines& c, const Folder& folder) {
        .model = folder.model("gmfss_pair.onnx"),
        .fusion = folder.model("gmfss_fusion.onnx"),
        .size = work,
-       .geometry = kernels::rife_geometry(work.width, work.height, kernels::kGmfssAlign),
-       .unjudged = "motion at 384x224, without a Vulkan counterpart"});
+       .geometry = kernels::rife_geometry(work.width, work.height, kernels::kGmfssAlign)});
 }
 
-TEST_CASE("Chain verdict: a network left unjudged is named in the report", "[app][kernel_verdict]") {
-  const Folder folder("unjudged");
+// GMFSS's motion at 720p, the only network the verdict left unjudged, is removed: every native network loaded
+// is judged, and the report names each one.
+TEST_CASE("Chain verdict: every native network is judged and named in the report", "[app][kernel_verdict]") {
+  const Folder folder("judged");
   ChainEngines c;
   add_networks(c, folder);
   const VerdictPlan plan = plan_verdict(base_key(), c);
-  REQUIRE(plan.networks.size() == 1);
+  REQUIRE(plan.networks.size() == 2);
   CHECK(plan.networks[0].network.key.network == "rife-motion");
-  REQUIRE(plan.unjudged.size() == 1);
-  CHECK(plan.unjudged[0].find("GMFSS") != std::string::npos);
-  const ChainJudgement passed{.check = KernelCheck::Passed,
-                              .networks = {NetworkJudgement{.outcome = NetworkOutcome::Passed}}};
+  CHECK(plan.networks[1].network.key.network.starts_with("gmfss"));
+  const NetworkJudgement pass{.outcome = NetworkOutcome::Passed};
+  const ChainJudgement passed{.check = KernelCheck::Passed, .networks = {pass, pass}};
   const std::string fact = verdict_fact(plan, passed);
   INFO(fact);
   CHECK(fact.find("RIFE motion") != std::string::npos);
-  CHECK(fact.find("passes") != std::string::npos);
   CHECK(fact.find("GMFSS") != std::string::npos);
-  CHECK(fact.find("not judged (motion at 384x224") != std::string::npos);
+  CHECK(fact.find("not judged") == std::string::npos);
 }
 
 TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[app][kernel_verdict]") {
@@ -105,13 +104,12 @@ TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[a
   CHECK(play.slot == nullptr);
   const VerdictPlan cubic = plan_verdict(base_key(), c, play);
   const VerdictPlan bilinear = plan_verdict(base_key(), c);
-  REQUIRE(cubic.networks.size() == 1);
-  REQUIRE(bilinear.networks.size() == 1);
+  REQUIRE(cubic.networks.size() == 2);
+  REQUIRE(bilinear.networks.size() == 2);
   CHECK(cubic.networks[0].network.key.network == "rife-motion-cubic");
   CHECK(verdict_key_text(cubic.networks[0].network.key) !=
         verdict_key_text(bilinear.networks[0].network.key));
   // GMFSS's fusion model enters its key, beside its pair graph.
-  c.native_networks[1].unjudged.clear();
   const std::string before = verdict_key_text(plan_verdict(base_key(), c).networks.back().network.key);
   std::ofstream(c.native_networks[1].fusion, std::ios::app) << " replaced";
   CHECK(verdict_key_text(plan_verdict(base_key(), c).networks.back().network.key) != before);
@@ -130,7 +128,7 @@ TEST_CASE(
                                .geometry = kernels::rife_geometry(1280, 720),
                                .motion = true});
   const VerdictPlan plan = plan_verdict(base_key(), c);
-  REQUIRE(plan.networks.size() == 2);
+  REQUIRE(plan.networks.size() == 3);
   std::vector<VerdictNetwork> networks;
   for (const JudgedNetwork& j : plan.networks) networks.push_back(j.network);
 
@@ -193,7 +191,7 @@ TEST_CASE("Chain verdict: the ingestion is judged under the key of its settings"
   CHECK(probe.out_height == 720);
   CHECK_FALSE(probe.deband);
   const VerdictPlan plan = plan_verdict(base_key(), c, {}, probe);
-  REQUIRE(plan.networks.size() == 2);
+  REQUIRE(plan.networks.size() == 3);
   const JudgedNetwork& ingest = plan.networks.back();
   REQUIRE(ingest.ingest);
   CHECK(ingest.network.label == "Ingestion 1920x1080 to 1280x720");
@@ -226,7 +224,7 @@ TEST_CASE("Chain verdict: without Vulkan, a refusal takes away its own stage", "
       c.native_networks.begin(),
       {.role = NativeRole::TemporalFix, .model = folder.model("tfix.onnx"), .size = c.work});
   const VerdictPlan plan = plan_verdict(base_key(), c);
-  REQUIRE(plan.networks.size() == 2);  // TemporalFix, RIFE motion (GMFSS at 720p is not judged)
+  REQUIRE(plan.networks.size() == 3);  // TemporalFix, RIFE motion, GMFSS
   const auto refused_at = [](std::size_t i) {
     return ChainJudgement{.check = KernelCheck::Refused, .refused = "x", .refused_index = i};
   };

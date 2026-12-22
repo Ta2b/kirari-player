@@ -1,5 +1,5 @@
-// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.node = 1, GraphProto.output =
-// 12; NodeProto.input = 1, .output = 2, .op_type = 4; ValueInfoProto.name = 1, .type = 2;
+// The graph is read by read_onnx_graph (lower's decoder); the outputs are rewritten at the protobuf level.
+// Field numbers of onnx.proto (ONNX 1.19.1): GraphProto.output = 12; ValueInfoProto.name = 1, .type = 2;
 // TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1.
 #include "onnx/onnx_outputs.h"
 
@@ -17,16 +17,11 @@ namespace {
 
 using protobuf::Bytes;
 using protobuf::Fields;
-using protobuf::malformed;
 using protobuf::put_delimited;
 using protobuf::put_varint;
 using protobuf::RawField;
 
-constexpr std::uint32_t kGraphNode = 1;
 constexpr std::uint32_t kGraphOutput = 12;
-constexpr std::uint32_t kNodeInput = 1;
-constexpr std::uint32_t kNodeOutput = 2;
-constexpr std::uint32_t kNodeOpType = 4;
 
 Bytes as_bytes(std::string_view text) {
   return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
@@ -47,59 +42,16 @@ std::vector<std::byte> value_info(const OnnxOutput& output) {
 
 }  // namespace
 
-std::expected<std::vector<std::string>, Refusal> onnx_node_outputs(std::span<const std::byte> model) {
-  auto graph = onnx_graph_field(model);
-  if (!graph) return std::unexpected(std::move(graph.error()));
-  std::vector<std::string> names;
-  Fields fields(*graph);
-  RawField field;
-  while (fields.next(field)) {
-    if (field.number != kGraphNode || !field.delimited) continue;
-    Fields node(field.payload);
-    RawField part;
-    while (node.next(part)) {
-      if (part.number == kNodeOutput && part.delimited)
-        names.emplace_back(reinterpret_cast<const char*>(part.payload.data()), part.payload.size());
-    }
-    if (!node.ok()) return malformed("ONNX: malformed node");
-  }
-  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
-  return names;
-}
-
-std::expected<std::vector<OnnxNode>, Refusal> onnx_nodes(std::span<const std::byte> model) {
-  auto graph = onnx_graph_field(model);
-  if (!graph) return std::unexpected(std::move(graph.error()));
-  std::vector<OnnxNode> nodes;
-  Fields fields(*graph);
-  RawField field;
-  while (fields.next(field)) {
-    if (field.number != kGraphNode || !field.delimited) continue;
-    OnnxNode& node = nodes.emplace_back();
-    Fields parts(field.payload);
-    RawField part;
-    while (parts.next(part)) {
-      if (!part.delimited) continue;
-      std::string text(reinterpret_cast<const char*>(part.payload.data()), part.payload.size());
-      if (part.number == kNodeInput)
-        node.inputs.push_back(std::move(text));
-      else if (part.number == kNodeOutput)
-        node.outputs.push_back(std::move(text));
-      else if (part.number == kNodeOpType)
-        node.op_type = std::move(text);
-    }
-    if (!parts.ok()) return malformed("ONNX: malformed node");
-  }
-  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
-  return nodes;
-}
-
 std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std::byte> model,
                                                             std::span<const OnnxOutput> outputs) {
-  auto produced = onnx_node_outputs(model);
-  if (!produced) return std::unexpected(std::move(produced.error()));
+  auto read = read_onnx_graph(model);
+  if (!read) return std::unexpected(std::move(read.error()));
+  const auto produces = [&](std::string_view name) {
+    return std::ranges::any_of(
+        read->nodes, [&](const OnnxFullNode& node) { return std::ranges::contains(node.outputs, name); });
+  };
   for (const OnnxOutput& output : outputs) {
-    if (std::ranges::find(*produced, output.name) == produced->end())
+    if (!produces(output.name))
       return std::unexpected(
           Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node produces \"{}\"", output.name)});
   }

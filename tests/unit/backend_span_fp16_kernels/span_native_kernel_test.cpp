@@ -169,7 +169,7 @@ TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and
   CHECK(bad == 0);
 }
 
-TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[cuda][span_native]") {
+TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
@@ -230,7 +230,7 @@ TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[
   CHECK(high > 0);
 }
 
-TEST_CASE("the FP16 output of to_pixel follows DepthToSpace (CRD)", "[cuda][span_native]") {
+TEST_CASE("the FP16 output of to_pixel follows DepthToSpace (CRD)", "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   // A single image: the order of the output pixels is that of the model's DepthToSpace.
   constexpr int kHeight = 64, kWidth = 96;
@@ -343,7 +343,7 @@ TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][spa
 // The paths the player loads for a 1080p source (SpanFp8Engine::try_vertical_net, try_direct_relu): vertical
 // Winograd unrolled (b8f64, and b5f48 Performance), its second convolution direct (Sharp1), the C48 ReLU
 // stores, and the direct path, at 1920 × 1080, where the gated epilogues, the L1 halos and the compact second
-// convolution are only taken (fw 960, fh 540; Ada for the gates, 60 SMs for the compact one). Each against
+// convolution are only taken (fw 960, fh 540, on the measurement card: tuned_card). Each against
 // the FP16 reference by check_node; the ReLU stores must also give the bits of the unrolled path (the
 // engine keeps them only then).
 TEST_CASE("Parity: the native FP16 SPAN's 1080p paths follow the FP16 reference",

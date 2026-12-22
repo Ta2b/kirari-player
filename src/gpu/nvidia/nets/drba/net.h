@@ -1,3 +1,7 @@
+// The dedicated CUDA kernels of fused DistilDRBA v2 lite at 1920 × 1088 with a downscale of 4, on the
+// measurement card only (DrbaFusedEngine::dedicated): the batched encoder, blocks B0 and B1, and the last
+// block. Reference: the pieces of the DistilDRBA ONNX graph (onnx/drba_split.h), checked against the Vulkan
+// engine (drba_fused_test.cpp) and per piece (drba_native_kernel_test.cpp).
 // Sections: Coarse network; Batched encoder; Tail.
 #pragma once
 
@@ -59,19 +63,17 @@ class DrbaTailNative {
  public:
   virtual ~DrbaTailNative() = default;
 
-  // float_sums: the eight residual 96 → 96 Convs (vertical Winograd F(2,3)) sum in f32 instead of f16, for
-  // "Speed over precision" unchecked (gpu::kStrictPrecision).
+  // The eight residual 96 → 96 Convs sum in f32 (the shared direct kernel).
   static std::unique_ptr<DrbaTailNative> create(std::span<const RifeNativeConv> layers, cudaStream_t stream,
-                                                cudaError_t& error, bool float_sums = false);
+                                                cudaError_t& error);
 
   static constexpr int kOutputPitch = 24;
 
-  // reuse designates the same frames, as in times_only. A glue is only fused with the narrow compact tile, on
-  // the measurement card at 1920 × 1088 (compact_tile): elsewhere cudaErrorInvalidValue, nothing launched. If
-  // planar is provided, the first 56 channels of X2 are read from these planes.
-  virtual cudaError_t enqueue(cudaStream_t stream, const void* input, void* output, bool reuse,
-                              const DrbaGlueParams* glue = nullptr, bool compact_tile = false,
-                              const void* planar = nullptr) const = 0;
+  // The block from X1's output through the glue fused into its first Conv (glue: X2's sources, at 1920 ×
+  // 1088; otherwise cudaErrorInvalidValue, nothing launched). reuse designates the same frames, as in
+  // times_only: the fixed chunks' fragments are read back from the cache.
+  virtual cudaError_t enqueue(cudaStream_t stream, void* output, bool reuse,
+                              const DrbaGlueParams& glue) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

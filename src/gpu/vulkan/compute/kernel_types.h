@@ -79,28 +79,6 @@ struct ColorSpec {
   kernels::Siting siting = kernels::Siting::Left;
 };
 
-// Numbers of KIRARI_TRANSFER_OP in transfer.comp.
-enum class TransferOp : std::uint8_t {
-  PqEotf,
-  PqInverseEotf,
-  HlgOetf,
-  HlgInverseOetf,
-  HlgOotf,
-  SrgbEotf,
-  SrgbInverseEotf,
-  Bt1886Eotf,
-  Bt1886InverseEotf,
-  Bt709ToBt2020,
-  Bt2020ToBt709,
-};
-
-// Display of the HLG OOTF and BT.1886 operations, validated by hlg_display and bt1886_display.
-struct DisplayParams {
-  float hlg_peak = 1000.0F;
-  float bt1886_white = 1.0F;
-  float bt1886_black = 0.0F;
-};
-
 // Motion estimated by RIFE: 4 planes (f0x, f0y, f1x, f1y), a one-plane mask of the same size, and the frame's
 // window in these planes.
 struct MotionView {

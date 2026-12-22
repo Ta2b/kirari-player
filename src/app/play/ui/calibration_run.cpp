@@ -231,6 +231,7 @@ PlaySettings calibrated_profile(PlaySettings current, const MachineCalibration& 
       current.temporal_fix = TemporalFix::Normal;
     current.temporal_fix_full = calibration.steady_full;
   }
+  current.kernel_check = calibration.kernel_check;
   return settings_after_calibration(std::move(current), calibration);
 }
 

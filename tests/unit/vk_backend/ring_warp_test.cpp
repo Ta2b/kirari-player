@@ -8,9 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../vk_compute/storage_image.h"
 #include "backend_rig.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
-#include "gpu/vulkan/compute/image.h"
 #include "gpu/vulkan/compute/sync.h"
 #include "kernels/ref/warp.h"
 #include "net_rig.h"
@@ -164,9 +164,9 @@ TEST_CASE("KernelOps: named refusals of the warp into the slot", "[vk_backend][k
   RingSlotDesc wide = slot;
   wide.width = kWidth + 2;
   require_refusal(ring(&wide, {.wait_value = 0, .signal_value = 1}), RefusalCode::ShapeInvalid);
-  RingSlotDesc yuv = slot;
-  yuv.format = RingFormat::Yuv444p16;
-  require_refusal(ring(&yuv, {.wait_value = 0, .signal_value = 1}), RefusalCode::FormatUnsupported);
+  RingSlotDesc ten_bits = slot;
+  ten_bits.format = RingFormat::Rgb10a2Unorm;
+  require_refusal(ring(&ten_bits, {.wait_value = 0, .signal_value = 1}), RefusalCode::FormatUnsupported);
   // A previous motion of another window is refused, as by warp_blend_poses.
   Motion shifted = m;
   shifted.area.x = 0;

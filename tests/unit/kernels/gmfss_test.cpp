@@ -130,3 +130,14 @@ TEST_CASE("The splat refuses what is outside the contract", "[kernels][gmfss]") 
   CHECK(gmfss_side_time(0, 0.25F) == 0.25F);
   CHECK(gmfss_side_time(1, 0.25F) == 0.75F);
 }
+
+// The planes' fields are public: a second source plane or a motion plane that lies about its size is refused,
+// not read beyond its samples.
+TEST_CASE("The splat checks every plane's samples", "[kernels][gmfss]") {
+  std::vector<PlaneF> source{PlaneF(4, 4), PlaneF(4, 4)};
+  source[1].data.resize(3);
+  CHECK(ref::soft_splat(source, uniform(4, 4, 0, 0, 0), 0.5F).error().code == ErrorCode::SizeMismatch);
+  ref::SplatMotion motion = uniform(4, 4, 0, 0, 0);
+  motion.planes[2].data.resize(5);
+  CHECK(ref::soft_splat({PlaneF(4, 4)}, motion, 0.5F).error().code == ErrorCode::SizeMismatch);
+}

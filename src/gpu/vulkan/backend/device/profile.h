@@ -45,7 +45,7 @@ bool allow_weights_columns(DeviceProfile& profile);
 void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix);
 // The lowering recipes (docs/engines.md), on cooperative matrices only, keys apart from the earlier ones
 // (artifacts and autotuner cache do not mix): 16-byte writes and weights by tiles everywhere (same output to
-// the bit); cN_wino first on NVIDIA only, the only family measured (ABBA on RTX 4070 Ti: SPAN b5f48 −6 %,
+// the bit); cN_wino first on NVIDIA Ada only, the only family measured (ABBA on RTX 4070 Ti: SPAN b5f48 −6 %,
 // TemporalFix −11 %, DistilDRBA −5 %), except at 64 channels (tune/deduced.h). The player always sets them
 // (VulkanBackend::take_trials); so does a bench outside the player, to choose as it does.
 void take_lowering_recipes(DeviceProfile& profile);

@@ -1,7 +1,7 @@
 #pragma once
 // PTX wrappers shared by the native kernels: address and copies to shared memory (cp.async from sm_80 on; on
 // sm_75, load then store, and the waits do nothing), shared memory reads and ldmatrix fragments of the
-// m16n8k16 mma, halves in pairs and the sum of a quad. Each kernel family takes them over with using.
+// m16n8k16 mma, halves in pairs and the warp reductions. Each kernel family takes them over with using.
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
@@ -118,10 +118,35 @@ __device__ __forceinline__ std::uint32_t half2_bits(float lo, float hi) {
   return *reinterpret_cast<const std::uint32_t*>(&h);
 }
 
-// The sum over the four threads of a group (same g = lane / 4, one row of an m16n8 tile).
+// The warp reductions of the native kernels, written once: a change of order (for reproducibility) is made
+// here. Every lane of the warp takes part, outside points included.
+
+// The sum over the four threads of a group (same g = lane / 4, one row of an m16n8 tile): lane ^ 1 first,
+// then lane ^ 2; each thread comes out with the sum.
 __device__ __forceinline__ float quad_sum(float v) {
   v += __shfl_xor_sync(0xffffffffU, v, 1);
   return v + __shfl_xor_sync(0xffffffffU, v, 2);
+}
+
+// The maximum over the four threads of a group, in the same order.
+__device__ __forceinline__ float quad_max(float v) {
+  v = fmaxf(v, __shfl_xor_sync(0xffffffffU, v, 1));
+  return fmaxf(v, __shfl_xor_sync(0xffffffffU, v, 2));
+}
+
+// The sum over the warp by butterfly (lane ^ 16, ^ 8, ^ 4, ^ 2, ^ 1): every lane comes out with the same sum.
+__device__ __forceinline__ float warp_sum(float v) {
+#pragma unroll
+  for (int m = 16; m >= 1; m >>= 1) v += __shfl_xor_sync(0xffffffffU, v, m);
+  return v;
+}
+
+// The sum over the warp by halves (lane + 16, + 8, + 4, + 2, + 1): lane 0 comes out with the sum, the other
+// lanes with partial sums.
+__device__ __forceinline__ float warp_sum_down(float v) {
+#pragma unroll
+  for (int s = 16; s >= 1; s >>= 1) v += __shfl_down_sync(0xffffffffU, v, s);
+  return v;
 }
 
 }  // namespace kirari::gpu::cuda::ptx

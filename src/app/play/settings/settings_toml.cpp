@@ -39,7 +39,7 @@
 #ifndef TOML_EXCEPTIONS
 #define TOML_EXCEPTIONS 0
 #endif
-#include <toml++-kirari/toml.hpp>
+#include <toml++/toml.hpp>
 
 namespace kirari::app::play {
 
@@ -240,6 +240,7 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
     }
     log_channel("app")->info("{}: old version {}, set aside as {}; default settings",
                              core::to_utf8(path.filename()), version, core::to_utf8(kept.filename()));
+    if (ignored != nullptr) *ignored = {std::string(kSetAsidePrefix) + core::to_utf8(kept.filename())};
     return PlaySettings{};
   }
   std::vector<std::string> dropped;
@@ -279,6 +280,11 @@ std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& 
   return parse_settings_lenient(**text);
 }
 
+bool current_settings_file(const std::filesystem::path& path) {
+  const auto text = read_file(path);
+  return text && *text && file_version(**text) >= kSettingsVersion;
+}
+
 bool names_key(const std::filesystem::path& path, std::string_view section, std::string_view key) {
   const auto text = read_file(path);
   if (!text || !*text) return false;
@@ -289,6 +295,12 @@ bool names_key(const std::filesystem::path& path, std::string_view section, std:
 }
 
 // --- Writing ---
+
+void note_session_start(const std::filesystem::path& path, const PlaySettings& started) {
+  if (!is_unreadable(path) || remembered(path)) return;
+  if (toml::parse_result base = toml::parse(format_settings(started)); base)
+    remember(path, std::move(base).table());
+}
 
 namespace {
 
@@ -389,8 +401,8 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
     set_unreadable(path, false);
     log_channel("app")->info("{} reads again: the session's changes are written to it",
                              core::to_utf8(path.filename()));
-    // The session started on the defaults: they are the merge base, and only the values changed since replace
-    // the file's.
+    // The session started on the defaults: they are the merge base (note_session_start, with the preset's
+    // chain, comes first), and only the values changed since replace the file's.
     if (!remembered(path))
       if (toml::parse_result base = toml::parse(format_settings(PlaySettings{})); base)
         remember(path, std::move(base).table());

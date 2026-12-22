@@ -344,3 +344,33 @@ TEST_CASE("onnx: nodes, initializers, inputs and dimensions are capped", "[lower
     CHECK(refused.error().code == RefusalCode::OnnxMalformed);
   }
 }
+
+TEST_CASE("onnx: an attribute given twice on a node is refused (F14-08)", "[lower][onnx]") {
+  ModelBuilder m;
+  m.input("x", {1, 1, 4, 4})
+      .node("MaxPool", {"x"}, {"y"},
+            {test::attr_ints("kernel_shape", {2, 2}), test::attr_ints("pads", {0, 0, 0, 0}),
+             test::attr_ints("pads", {1, 1, 1, 1})})
+      .output("y");
+  const auto model = onnx::read_onnx(m.bytes());
+  REQUIRE_FALSE(model);
+  CHECK(model.error().code == RefusalCode::OnnxMalformed);
+}
+
+TEST_CASE("onnx: lists spread over nodes, each under its cap, are refused past the budget (F14-01)",
+          "[lower][onnx]") {
+  // Two nodes of 2^20 - 1 empty inputs each: 4 MiB of file, 64 MiB of strings. Each list stays under
+  // kMaxStrings; the whole asked sixteen times the file's size.
+  std::string inputs;
+  for (std::size_t k = 0; k + 1 < (std::size_t{1} << 20U); ++k) inputs.append("\x0a\x00", 2);
+  ProtoWriter node;
+  node.append(inputs);
+  ProtoWriter graph;
+  graph.message(1, node).message(1, node);
+  ProtoWriter model;
+  model.message(7, graph);
+  const auto refused = onnx::read_onnx(model.data());
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == RefusalCode::OnnxMalformed);
+  CHECK(refused.error().detail.contains("lists larger than the file allows"));
+}

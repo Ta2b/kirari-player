@@ -19,6 +19,12 @@
 //   alone: two in a row (kPairOnlyInRow);
 // - a frame damaged at decoding (DecodedFrame::corrupt) is neither reused nor an anchor.
 //
+// The threshold is SpanReuse::kThreshold, zero: only an input identical to the anchor's (no 16 × 16 block
+// off by 1/256 of a level, the measurement's step) takes over its output. The held-drawing threshold of
+// interpolation (kernels::kHeldThreshold, 0.70 level) let a slide on a sharp edge through (0.025 pixel makes
+// 0.85 level) for a loss never measured; the precise path stays until a measurement says otherwise
+// (docs/engines.md, "SPAN reuse on held drawings").
+//
 // The decision returns a kind (ReuseKind) and not a boolean. When the frame is not reused whole, the moving
 // tiles (upscale_tiles.h) can recompute only the changed tiles, read from the block gaps of the pair
 // measurement: kind Tiles, and the plan in SpanReuse::tile_plan. After a tiled frame, whole reuse follows the
@@ -35,6 +41,7 @@
 
 #include "chain/run/upscale_tiles.h"
 #include "gpu/backend.h"
+#include "kernels/spec/detect.h"
 
 namespace kirari::app::play {
 
@@ -68,6 +75,7 @@ struct ReuseFacts {
 
 // What the stage sets at startup (UpscaleSetup::span_reuse).
 struct SpanReuseSetup {
+  bool tiles = false;  // the moving tiles: off in playback (upscale_tiles.h), on under --span-tiles-check
   bool check = false;  // --span-tiles-check: one tiled frame in 24 compared with a full computation
 };
 
@@ -81,6 +89,11 @@ class SpanReuse {
  public:
   static constexpr int kMaxInRow = 24;      // like libaji: at least one refresh per second
   static constexpr int kPairOnlyInRow = 2;  // without a measurement against the anchor
+  // The worst block allowed against the anchor, in hundredths of a level (kernels::is_held): an identical
+  // input only.
+  static constexpr std::uint32_t kThreshold = 0;
+  // Does a measured pair (previous, frame) let the frame take over the previous output? The same threshold.
+  static bool pair_identical(std::uint32_t worst_block) { return kernels::is_held(worst_block, kThreshold); }
 
   // False: SPAN on every frame. The player leaves it true; the replay bench
   // (tools/bench/quality/tiles_replay) turns it off to compare.

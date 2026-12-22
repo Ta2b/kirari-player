@@ -11,6 +11,7 @@
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
 #include "half.glsl"
+#include "bilinear.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
@@ -81,10 +82,7 @@ Taps taps_in(uint stride, uint x0w, uint y0w, uint w, uint h, float x, float y) 
 }
 
 float bilinear(float p00, float p10, float p01, float p11, Taps t) {
-  precise float top = p00 * (1.0 - t.fx) + p10 * t.fx;
-  precise float bottom = p01 * (1.0 - t.fx) + p11 * t.fx;
-  precise float value = top * (1.0 - t.fy) + bottom * t.fy;
-  return value;
+  return bilinear_blend(p00, p10, p01, p11, t.fx, t.fy);
 }
 
 // The neighbors of a point (u, v) of the motion window, relative to its corner: computed once for all the

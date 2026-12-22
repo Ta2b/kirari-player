@@ -307,13 +307,13 @@ TEST_CASE("Moving tiles: within batch A's reuse", "[app][tiles]") {
   blocks.at(10, 13) = 0;
 
   // The output now mixes tiles from different frames. Whole reuse follows the reuse rule alone: a held pair
-  // (0.5 level on one block) is reused, then a held anchor (0.6 level) too, even if that block is at 1 level
-  // since its tiles were computed. The computed frame that follows (the anchor no longer holds) recomputes
-  // that block, by tiles.
+  // is reused, then an identical anchor too, even if that block (0.5 level per pair) is at 1 level since its
+  // tiles were computed. The computed frame that follows (the anchor no longer holds) recomputes that block,
+  // by tiles.
   blocks.at(40, 20) = 128;
   facts.pair_held = true;
   CHECK(r.decide(facts) == ReuseKind::Whole);
-  facts.anchor = AnchorGap{.worst_block = 150};
+  facts.anchor = AnchorGap{.worst_block = 0};
   CHECK(r.decide(facts) == ReuseKind::Whole);
   facts.anchor = AnchorGap{.worst_block = 300};
   CHECK(r.decide(facts) == ReuseKind::Tiles);
@@ -321,14 +321,14 @@ TEST_CASE("Moving tiles: within batch A's reuse", "[app][tiles]") {
   CHECK(r.summary().contains(", at the anchor 1,"));
 
   // The difference to the anchor, block by block, does not add up like pairs: grain (0.5 level per pair on
-  // this block, which has just been recomputed) that the anchor sees at the same level does not make it
-  // recompute.
+  // this block, which has just been recomputed) that the anchor sees at the same level computes a frame, by
+  // tiles, without recomputing that block.
   facts.anchor.reset();
   CHECK(r.decide(facts) == ReuseKind::Whole);
   AnchorGap grain{.worst_block = 128, .blocks = blocks.deviation, .blocks_x = 64, .side_px = 16.0F};
   facts.anchor = grain;
-  CHECK(r.decide(facts) == ReuseKind::Whole);
-  CHECK(r.decide(facts) == ReuseKind::Whole);
+  CHECK(r.decide(facts) == ReuseKind::Tiles);
+  CHECK(r.decide(facts) == ReuseKind::Tiles);
   facts.anchor = AnchorGap{.worst_block = 300, .blocks = blocks.deviation, .blocks_x = 64, .side_px = 16.0F};
   CHECK(r.decide(facts) == ReuseKind::Tiles);
   CHECK(r.tile_plan.core[static_cast<std::size_t>(20 * kGrid.cols + 10)] == 0);

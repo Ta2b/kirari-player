@@ -17,9 +17,9 @@
 
 #include "../../support/scratch_dir.h"
 #include "clip_writer.h"
+#include "core/process.h"
 #include "core/utf8_path.h"
 #include "e2e_util.h"
-#include "onnx/process.h"
 
 namespace {
 
@@ -135,7 +135,7 @@ TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frame
   const fs::path snapshot = dir / "capture.ppm";
   const fs::path stats = dir / "stats.tsv";
   std::string output;
-  const auto exit = kirari::onnx::run_process(
+  const auto exit = kirari::core::run_process(
       {.program = player,
        .args = {"play", kirari::core::to_utf8(alone(*clip, dir)), "--software-gpu", "--mute", "--no-upscale",
                 "--rife=0", "--no-resume", "--window=640x360", "--seconds=2",
@@ -150,7 +150,7 @@ TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frame
       std::stop_token{});
   INFO(output);
   REQUIRE(exit);
-  REQUIRE(exit->kind == kirari::onnx::ExitKind::Exited);
+  REQUIRE(exit->kind == kirari::core::ExitKind::Exited);
   REQUIRE(exit->code == 0);
   const Picture picture = read_ppm(snapshot);
   REQUIRE(picture.width > 0);

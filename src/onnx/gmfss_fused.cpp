@@ -9,12 +9,12 @@
 #include <utility>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "onnx/derived_files.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::onnx {
 namespace {
@@ -136,7 +136,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
   if (!gmfss_fusion_size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("native GMFSS: fusion of {}x{}, multiples of 32 expected", width, height));
-  auto sha = sha256_file_known(fusion);
+  auto sha = core::sha256_file_known(fusion);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path dir = fusion.parent_path();
   const std::string stem = std::format("{}-{}-{}x{}-{}", piece_stem(fusion), kGmfssFusedDerivation, height,
@@ -176,7 +176,7 @@ std::expected<std::vector<std::byte>, Refusal> read_gmfss_piece(const std::files
   // same size and date (a restore that keeps the dates) is caught, and the file is read once.
   auto bytes = read_onnx_bytes(dir / core::path_from_utf8(piece));
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  if (sha256_hex(byte_text(*bytes)) != digest)
+  if (core::sha256_hex(byte_text(*bytes)) != digest)
     return refuse(RefusalCode::ModelUnreadable, std::format("native GMFSS: {} changed", piece));
   return bytes;
 }

@@ -352,7 +352,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 }
 
 // The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
-// autotuner (--vk-autotune), INT8 SPAN in dot4 (--vk-int8-dot4), weights in columns (--vk-weights-columns);
+// autotuner (--vk-autotune), weights in columns (--vk-weights-columns);
 // the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, on by
 // default under RADV, turned off or forced by KIRARI_AB_VK_F16_DOT2.
 void VulkanBackend::take_trials(std::uint32_t trials) {
@@ -376,7 +376,6 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
         std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
   take_f16_dot2(f16_dot2_from_bench());
-  int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -416,6 +415,7 @@ void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver, profile_.stable_key,
                           net::candidate_set(profile_.target), net::kLoweringVersion);
+  measured_card_ = remeasure_ || tables.own != nullptr;
   for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
   log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune: each layer is measured, tables set aside"
                                         : net::describe(tables, profile_.family));
@@ -436,12 +436,8 @@ BackendCaps VulkanBackend::capabilities() const {
           .driver_version = caps.driver_info,
           .fp16 = profile_.target.f16_storage,
           // INT8 cooperative matrices (s8 → s32): the INT8 Q/DQ graphs (onnx_quant.h), where they are faster
-          // than float16 (device/family.h, int8_graphs_allowed); without tiles, the dot4 products
-          // (int8_dot4_graphs_allowed), the base of the cards without cooperative matrices, on trial only
-          // (--vk-int8-dot4): never measured on one of them, the Performance level left playback nearly
-          // frozen there on an RX 6500.
-          .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
-                  (int8_dot4_ && profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
+          // than float16 (device/family.h, int8_graphs_allowed).
+          .int8 = profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family),
           // The glue kernels read and write FP16 tensors.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,
@@ -703,6 +699,22 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
 }
 
 // --- Loading an engine ---
+
+std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> VulkanBackend::load_pieces(
+    std::span<const std::string> artifacts, std::string_view engine) {
+  std::vector<std::unique_ptr<VulkanEngine>> pieces;
+  pieces.reserve(artifacts.size());
+  for (const std::string& path : artifacts) {
+    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
+    if (!loaded) return std::unexpected(std::move(loaded.error()));
+    if (dynamic_cast<VulkanEngine*>(loaded->get()) == nullptr)
+      return refuse(RefusalCode::GraphInvalid, std::format("{}: piece from another engine", engine));
+    // A single owner at each step: the piece leaves loaded before it enters pieces.
+    std::unique_ptr<VulkanEngine> piece(static_cast<VulkanEngine*>(loaded->release()));
+    pieces.push_back(std::move(piece));
+  }
+  return pieces;
+}
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifact& artifact) {
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);

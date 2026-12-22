@@ -1,5 +1,5 @@
 // Process launcher, with the helper executable (helper.cpp) as the child.
-#include "onnx/process.h"
+#include "core/process.h"
 
 #include <array>
 #include <chrono>
@@ -19,6 +19,7 @@
 #include "support.h"
 
 using namespace kirari::onnx;
+using namespace kirari::core;
 using kirari::RefusalCode;
 
 using namespace std::chrono_literals;
@@ -80,7 +81,7 @@ std::vector<std::string> windows_split(std::string_view line) {
 
 }  // namespace
 
-TEST_CASE("run_process: each line, then the exit code", "[onnx][process]") {
+TEST_CASE("run_process: each line, then the exit code", "[core][process]") {
   const Run run = run_helper({"lines", "3"});
   REQUIRE(run.exit);
   CHECK(run.exit->kind == ExitKind::Exited);
@@ -93,7 +94,7 @@ TEST_CASE("run_process: each line, then the exit code", "[onnx][process]") {
   CHECK(failed.exit->code == 7);
 }
 
-TEST_CASE("run_process: stdout and stderr mixed, \\r cuts lines", "[onnx][process]") {
+TEST_CASE("run_process: stdout and stderr mixed, \\r cuts lines", "[core][process]") {
   const Run streams = run_helper({"streams"});
   REQUIRE(streams.exit);
   CHECK(streams.lines == std::vector<std::string>{"on stderr", "on stdout"});
@@ -102,7 +103,7 @@ TEST_CASE("run_process: stdout and stderr mixed, \\r cuts lines", "[onnx][proces
   CHECK(progress.lines == std::vector<std::string>{"10%", "20%", "30%", "end without newline"});
 }
 
-TEST_CASE("run_process: the arguments arrive intact, without a shell", "[onnx][process]") {
+TEST_CASE("run_process: the arguments arrive intact, without a shell", "[core][process]") {
   const std::vector<std::string> args{"one word", "quote \" inside", "é ü 日本", "$HOME", "*", ""};
   std::vector<std::string> with_mode{"args"};
   with_mode.insert(with_mode.end(), args.begin(), args.end());
@@ -112,7 +113,7 @@ TEST_CASE("run_process: the arguments arrive intact, without a shell", "[onnx][p
   for (std::size_t i = 0; i < args.size(); ++i) CHECK(run.lines[i] == "[" + args[i] + "]");
 }
 
-TEST_CASE("run_process: a crash of the child becomes a result", "[onnx][process]") {
+TEST_CASE("run_process: a crash of the child becomes a result", "[core][process]") {
   const Run run = run_helper({"crash"});
   REQUIRE(run.exit);
   CHECK(run.exit->kind == ExitKind::Crashed);
@@ -122,7 +123,7 @@ TEST_CASE("run_process: a crash of the child becomes a result", "[onnx][process]
   CHECK(run.lines == std::vector<std::string>{"before crash"});
 }
 
-TEST_CASE("run_process: timeout exceeded", "[onnx][process]") {
+TEST_CASE("run_process: timeout exceeded", "[core][process]") {
   const auto start = std::chrono::steady_clock::now();
   const Run run = run_helper({"hang"}, 300ms);
   REQUIRE(run.exit);
@@ -132,7 +133,19 @@ TEST_CASE("run_process: timeout exceeded", "[onnx][process]") {
   CHECK(run.lines == std::vector<std::string>{"waiting"});
 }
 
-TEST_CASE("run_process: cancellation while the child runs", "[onnx][process]") {
+TEST_CASE("run_process: a child that writes without end still meets its timeout (F13-05)",
+          "[core][process]") {
+  const auto start = std::chrono::steady_clock::now();
+  std::size_t lines = 0;
+  const auto exit = run_process({.program = test::helper_path(), .args = {"flood"}, .timeout = 200ms},
+                                [&](std::string_view) { ++lines; }, {});
+  REQUIRE(exit);
+  CHECK(exit->kind == ExitKind::TimedOut);
+  CHECK(lines > 0);
+  CHECK(std::chrono::steady_clock::now() - start < 5s);
+}
+
+TEST_CASE("run_process: cancellation while the child runs", "[core][process]") {
   std::stop_source stop;
   std::jthread canceller([&] {
     std::this_thread::sleep_for(200ms);
@@ -144,7 +157,7 @@ TEST_CASE("run_process: cancellation while the child runs", "[onnx][process]") {
   CHECK(run.exit->elapsed < 10s);
 }
 
-TEST_CASE("run_process: refusal of a missing executable or a zero timeout", "[onnx][process]") {
+TEST_CASE("run_process: refusal of a missing executable or a zero timeout", "[core][process]") {
   const test::TempDir dir;
   const auto missing = run_process({.program = dir / "absent", .args = {}, .timeout = 1s}, {}, {});
   CHECK(test::refusal(missing) == RefusalCode::BuilderFailed);
@@ -153,7 +166,7 @@ TEST_CASE("run_process: refusal of a missing executable or a zero timeout", "[on
 }
 
 #ifdef __linux__
-TEST_CASE("run_process: cancellation also kills the grandchildren", "[onnx][process]") {
+TEST_CASE("run_process: cancellation also kills the grandchildren", "[core][process]") {
   std::stop_source stop;
   std::string grandchild;
   const auto exit = run_process(
@@ -181,7 +194,7 @@ TEST_CASE("run_process: cancellation also kills the grandchildren", "[onnx][proc
 // A player launched without 0, 1 or 2 (service, launcher that closes them): the output pipe would land on 1,
 // and the child would lose its output.
 TEST_CASE("run_process: the output arrives even when the player has no stdin, stdout or stderr",
-          "[onnx][process]") {
+          "[core][process]") {
   const pid_t player = ::fork();
   REQUIRE(player >= 0);
   if (player == 0) {
@@ -200,7 +213,7 @@ TEST_CASE("run_process: the output arrives even when the player has no stdin, st
 }
 
 // A killed player (crash, kill -9) does not leave a child process running alone.
-TEST_CASE("run_process: the child dies with the player", "[onnx][process]") {
+TEST_CASE("run_process: the child dies with the player", "[core][process]") {
   std::array<int, 2> report{};
   REQUIRE(::pipe(report.data()) == 0);
   const pid_t player = ::fork();
@@ -237,7 +250,7 @@ TEST_CASE("run_process: the child dies with the player", "[onnx][process]") {
 }
 #endif
 
-TEST_CASE("LineSplitter: chunks, mixed line endings, overlong lines", "[onnx][process]") {
+TEST_CASE("LineSplitter: chunks, mixed line endings, overlong lines", "[core][process]") {
   std::vector<std::string> lines;
   LineSplitter splitter([&](std::string_view line) { lines.emplace_back(line); }, 4);
   splitter.feed("ab");
@@ -247,7 +260,7 @@ TEST_CASE("LineSplitter: chunks, mixed line endings, overlong lines", "[onnx][pr
   CHECK(lines == std::vector<std::string>{"ab", "cd", "abcd", "efg"});
 }
 
-TEST_CASE("windows_command_line: CommandLineToArgvW gives each argument back", "[onnx][process]") {
+TEST_CASE("windows_command_line: CommandLineToArgvW gives each argument back", "[core][process]") {
   const std::vector<std::string> args{
       "simple",   "two words", "", "a\"b", R"(C:\chemin\)", R"(C:\avec espace\)", R"(\\serveur\partage)",
       R"(a\\"b)", "tab\there"};

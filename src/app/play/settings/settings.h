@@ -150,8 +150,8 @@ struct PlaySettings : ChainSettings {
   // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
   // kernels serve without being judged, and Vulkan only keeps float sums.
   bool kernel_check = true;
-  // At the end of the video, play the next one in the folder (natural order of names); applies live, with
-  // the end card. No effect from the home screen, which returns to the list.
+  // At the end of the video, play the next one in the folder (natural order of names), whether the video was
+  // opened from the home screen or not; applies live, with the end card.
   bool autoplay_next = true;    // the next episode of the folder at the end, as the README promises
   bool seek_previews = false;   // thumbnails when hovering over the bar (seek_previews.h): one more decoder
   bool remaining_time = false;  // the bar's time as remaining time ("−22:08"): click on the duration
@@ -293,10 +293,16 @@ std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& 
 // The file has this key in this section (a setting written by the version that knows it); false if the
 // file is missing or does not read.
 bool names_key(const std::filesystem::path& path, std::string_view section, std::string_view key);
+// The file exists, reads, and is of a version load_settings reads (not set aside as play.toml.v<N>).
+bool current_settings_file(const std::filesystem::path& path);
 // settings.toml (the chosen and installed engines) read like play.toml: a transient lock (antivirus under
 // Windows) is retried before refusing, so that the assistant does not open on defaults.
 std::expected<core::Settings, Refusal> load_engine_settings(const std::filesystem::path& path,
                                                             std::vector<std::string>* skipped = nullptr);
+// The settings this session started with, after the preset and the options: the merge base when play.toml
+// could not be read at launch, so that the chain Auto chose for this screen does not count as a change of the
+// user once the file reads again. No effect on a file that was read.
+void note_session_start(const std::filesystem::path& path, const PlaySettings& started);
 // Writes alongside then replaces (FileUnwritable if impossible): never a half-written file. An existing file
 // that cannot be read is not overwritten (FileUnreadable); an invalid TOML is kept as a copy first.
 std::expected<void, Refusal> save_settings(const std::filesystem::path& path, const PlaySettings& settings);
@@ -306,8 +312,11 @@ std::uint64_t settings_ticket();
 std::expected<void, Refusal> save_settings(const std::filesystem::path& path, const PlaySettings& settings,
                                            std::uint64_t ticket);
 
-// The notice of the faulty values load_settings set aside: the keys ("work_height, peak"), for the home
-// screen. Empty if there are none.
+// load_settings's ignored for a file of an older version, set aside whole: this prefix, then the copy's name
+// ("play.toml.v1").
+inline constexpr std::string_view kSetAsidePrefix = "set aside as ";
+// The notice of the faulty values load_settings set aside: the keys ("work_height, peak"), or the copy of a
+// file of an older version, for the home screen. Empty if there are none.
 std::string ignored_values_note(const std::vector<std::string>& ignored);
 
 // --- Cost of a change ---
@@ -333,11 +342,11 @@ PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted);
 // Auto, Fast and cap only go through if the open chain suits them.
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened = nullptr);
-// The panel's draft when running changed elsewhere (seen: running as seen before): it takes running's direct
-// settings, without losing a choice waiting for "Apply" (×8 chosen without RIFE loaded, a motion engine
-// changed without interpolation): such a setting only follows running if running itself changed it.
-PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen, const PlaySettings& running,
-                            bool rife_loaded);
+// The panel's draft when running changed elsewhere (seen: running as seen before): each setting running
+// changed since seen takes running's value, the others keep the draft's, so that a choice waiting for "Apply"
+// (×8 chosen without RIFE loaded, another model) stays, and a change from elsewhere (the keys, the assistant,
+// the calibration) is not undone by the panel.
+PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen, const PlaySettings& running);
 
 // The delay the system output takes back when the chosen device disappears: the one remembered for it, 0
 // without a memory. Nothing when already following the system: its delay is the session's.

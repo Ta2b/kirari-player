@@ -203,13 +203,9 @@ TEST_CASE("Settings: a refusal leaves the file in place", "[settings]") {
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
   CHECK(read(path) == "version = 1\nfirst_run_done = true\n");
 
-  write(path, "version = [\n");
-  auto corrupt = save_settings(path, full());
-  REQUIRE_FALSE(corrupt);
-  CHECK(corrupt.error().code == RefusalCode::ProfileUnreadable);
-  CHECK(read(path) == "version = [\n");
   // Read but not understood: ProfileUnreadable, which the player sets aside (player.cpp, set_aside); a file
   // that cannot be read (FileUnreadable, below) stays in place.
+  write(path, "version = [\n");
   auto load = load_settings(path);
   REQUIRE_FALSE(load);
   CHECK(load.error().code == RefusalCode::ProfileUnreadable);
@@ -308,4 +304,17 @@ TEST_CASE("Settings: an engine from a more recent version stays on rewrite (B22-
   REQUIRE(without);
   CHECK(without->find("interpolate") == std::string::npos);
   CHECK(without->find("future") != std::string::npos);
+}
+
+TEST_CASE("Settings: a file made invalid during the session is kept aside, the write holds (F57-08)",
+          "[settings]") {
+  const fs::path dir = scratch("settings-invalid-write");
+  const fs::path path = dir / "settings.toml";
+  write(path, "version = [\n");
+  // Before: every write was refused until the next launch, and the engine chosen was forgotten.
+  REQUIRE(save_settings(path, full()));
+  CHECK(read(fs::path(path).concat(".invalid")) == "version = [\n");
+  const auto back = load_settings(path);
+  REQUIRE(back);
+  CHECK(*back == full());
 }

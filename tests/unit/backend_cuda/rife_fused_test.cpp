@@ -149,10 +149,21 @@ std::vector<double> to_planes(const std::vector<double>& pixels, int channels, i
   return planes;
 }
 
+// The two encodings (A then B, four planes each) grouped per pixel, four channels, as the engine's encoder
+// writes them (encode_hwc4); B still follows A.
+std::vector<double> encodings_per_pixel(const std::vector<double>& planes) {
+  const auto middle = planes.begin() + static_cast<std::ptrdiff_t>(planes.size() / 2);
+  std::vector<double> out = to_pixels(std::vector<double>(planes.begin(), middle), 4, 4);
+  const std::vector<double> b = to_pixels(std::vector<double>(middle, planes.end()), 4, 4);
+  out.insert(out.end(), b.begin(), b.end());
+  return out;
+}
+
 // The kernels on the state, compared with the reference block by block (the Y are the same on both sides).
-// hwc8: X and Y stored per pixel, like the blocks built with HWC8 I/O (--rife-hwc8).
-void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed,
-                     bool hwc8 = false) {
+// hwc8: X and Y stored per pixel, like the blocks the engine builds; encode_hwc4: the encodings grouped per
+// pixel, the layout the engine always passes (nets/rife/engine.cpp).
+void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed, bool hwc8 = false,
+                     bool encode_hwc4 = false) {
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const kernels::RifeFusedLayout layout = kernels::rife_fused_layout(plan, h, w, hwc8);
   const auto pitch = [hwc8](int channels) { return hwc8 ? kernels::rife_fused_hwc8_pitch(channels) : 0; };
@@ -164,7 +175,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
   Device input(state.input.size() * 2);
   Device encode(state.encode.size() * 2);
   upload_half(input.get(), state.input);
-  upload_half(encode.get(), state.encode);
+  upload_half(encode.get(), encode_hwc4 ? encodings_per_pixel(state.encode) : state.encode);
   std::vector<std::unique_ptr<Device>> y;
   std::vector<std::unique_ptr<Device>> x;
   for (int k = 0; k < plan.blocks; ++k) {
@@ -175,7 +186,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
     x.push_back(std::make_unique<Device>(stored(kernels::rife_fused_x(plan, k, h, w)) * 2));
   }
   INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h
-               << (hwc8 ? ", HWC8" : ""));
+               << (hwc8 ? ", HWC8" : "") << (encode_hwc4 ? ", encodings per pixel" : ""));
 
   const kernels::FusedDims x0 = kernels::rife_fused_x(plan, 0, h, w);
   // B's encoding follows A's in the same buffer (the reference stores them that way); the engine, for its
@@ -192,7 +203,8 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
                                          .encode = encode.get(),
                                          .encode_b = encode_b,
                                          .x = x[0]->get(),
-                                         .x_pitch = pitch(x0.channels)},
+                                         .x_pitch = pitch(x0.channels),
+                                         .encode_hwc4 = encode_hwc4},
                                         nullptr) == cudaSuccess);
   double worst = 0.0;
   const auto check_block = [&](int k) {
@@ -221,7 +233,8 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
                          .encode = encode.get(),
                          .encode_b = encode_b,
                          .x = x[i + 1]->get(),
-                         .x_pitch = pitch(next.channels)};
+                         .x_pitch = pitch(next.channels),
+                         .encode_hwc4 = encode_hwc4};
     for (int k = 0; k <= b; ++k) {
       const auto j = static_cast<std::size_t>(k);
       const kernels::FusedDims yk = kernels::rife_fused_y(plan, k, h, w);
@@ -298,9 +311,16 @@ TEST_CASE("Fused RIFE: the CUDA kernels follow the double-precision CPU referenc
   SECTION("4.22 lite, 64x128") {
     compare_kernels(v422, 64, 128, 4);
   }
-  SECTION("4.25 and 4.22 lite, X and Y stored in HWC8 (--rife-hwc8)") {
+  SECTION("4.25 and 4.22 lite, X and Y stored in HWC8") {
     compare_kernels(v425, 128, 192, 7, true);
     compare_kernels(v422, 96, 160, 8, true);
+  }
+  // The layouts the engine passes: X and Y per pixel, encodings grouped per pixel (fused_entry<true>,
+  // glue::warped_hwc4).
+  SECTION("4.25 and 4.22 lite, packed encodings as the engine stores them") {
+    compare_kernels(v425, 96, 160, 9, true, true);
+    compare_kernels(v422, 96, 160, 10, true, true);
+    compare_kernels(v425, 144, 208, 11, true, true);
   }
 }
 

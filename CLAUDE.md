@@ -40,8 +40,10 @@ Principles:
 
 ## Architecture: take care
 
-Execution is split between `src/chain` (the chain plan), `src/gpu/nvidia` and `src/gpu/vulkan` (execution), and
-`src/lower` (shared convolution, layout, warp and reduction code). Before writing code:
+Execution is split between `src/chain` (the chain plan) and `src/gpu/nvidia` and `src/gpu/vulkan` (execution);
+`src/lower` is the ONNX representation of the Vulkan engine, which CUDA does not link. Shared code lives with its
+backend (`docs/ARCHITECTURE.md`, "Shared code"): `src/gpu/nvidia/kernels` (convolution, warp, PTX) and
+`src/kernels/glsl`. Before writing code:
 
 - put it where its role places it; one responsibility per file, whatever its length;
 - look for an existing implementation (layout conversion, warp, reduction, flow) before writing another one;

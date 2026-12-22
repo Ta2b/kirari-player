@@ -56,7 +56,7 @@ __global__ void __launch_bounds__(kThreads, 2) finish_conv_kernel(Params p, Fuse
   const int ty0 = static_cast<int>(blockIdx.y) * kWarps * Rows, tx0 = static_cast<int>(blockIdx.x) * kTW;
   const int phase = static_cast<int>(blockIdx.z);
   Frag<A> acc[Rows * 2][kCT / 8];
-  conv_sums<Kc, kCT, 2, 1, Rows, In::kNhwc, A, false>(acc, s, p, ty0, tx0, phase * p.tiles, 0, warp, lane);
+  conv_sums<Kc, kCT, 2, 1, Rows, In::kNhwc, A>(acc, s, p, ty0, tx0, phase * p.tiles, 0, warp, lane);
   __syncthreads();  // the input tile is no longer read: shared memory receives the output
   stage<kCT, Rows, A>(acc, s, p.bias + static_cast<long>(phase) * p.tiles * kCT, warp, lane);
   __syncthreads();
@@ -160,20 +160,9 @@ void finish_four_phases(dim3 grid, int, cudaStream_t stream, const Params& p, co
 }  // namespace
 
 FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases) {
-  if (shared_phases && kc == 32) {
-    if (sums == ConvSums::kF16 && rows == 1) return finish_four_phases<Acc::kF16>;
-    if (sums == ConvSums::kF32 && rows == 2) return finish_four_phases<Acc::kF32>;
-  }
-  switch (sums) {
-    case ConvSums::kF16:
-      if (rows == 1) return by_slice<1, Acc::kF16>(kc);
-      return rows == 2 ? by_slice<2, Acc::kF16>(kc) : nullptr;
-    case ConvSums::kF32:
-      return rows == 2 ? by_slice<2, Acc::kF32>(kc) : nullptr;
-    case ConvSums::kMixed:
-      return nullptr;  // never a head
-  }
-  return nullptr;
+  if (sums != ConvSums::kF32 || rows != 2) return nullptr;
+  if (shared_phases && kc == 32) return finish_four_phases<Acc::kF32>;
+  return by_slice<2, Acc::kF32>(kc);
 }
 
 }  // namespace kirari::gpu::cuda::rife_native

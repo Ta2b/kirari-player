@@ -29,7 +29,8 @@ struct BenchChain {
   int work_height = 0;
   std::string rife_model;
   std::string span_variant;
-  std::string engine;  // the engine in use ("cuda", "vulkan")
+  std::string engine;   // the engine in use ("cuda", "vulkan")
+  PlayedStages played;  // what the preparation kept of the chain asked for
 };
 
 // Writes the benchmark measurement (--bench-out, auto_bench.h): what playback presented and the played chain.

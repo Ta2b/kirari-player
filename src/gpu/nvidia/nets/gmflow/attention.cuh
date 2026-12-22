@@ -81,6 +81,7 @@ using ptx::cp_async_commit;
 using ptx::cp_async_wait;
 using ptx::half2_bits;
 using ptx::ldmatrix4_trans;
+using ptx::quad_max;
 using ptx::quad_sum;
 
 // Token t of window window: its index in the image and its region in the shifted image (0 without shift).
@@ -228,8 +229,7 @@ __device__ __forceinline__ void online_softmax(cn::Frag<Acc::kF32> (&s)[KeyRows 
         top = fmaxf(top, y);
       }
     }
-    top = fmaxf(top, __shfl_xor_sync(0xffffffffU, top, 1));
-    top = fmaxf(top, __shfl_xor_sync(0xffffffffU, top, 2));
+    top = quad_max(top);
     const float next = fmaxf(m[h], top);
     const float alpha = exp2f(m[h] - next);
     m[h] = next;
@@ -318,8 +318,7 @@ __device__ __forceinline__ void normalized_softmax(const cn::Frag<Acc::kF32> (&s
         top = fmaxf(top, y);
       }
     }
-    top = fmaxf(top, __shfl_xor_sync(0xffffffffU, top, 1));
-    top = fmaxf(top, __shfl_xor_sync(0xffffffffU, top, 2));
+    top = quad_max(top);
     const float next = fmaxf(m[h], top);
     const float previous = l[h] * exp2f(m[h] - next);
     m[h] = next;

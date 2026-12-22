@@ -46,70 +46,15 @@ void cubic_warp_checkbox(PlaySettings& d) {
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
 
-// --- Motion precision ---
-
-// Why the setting is greyed, or empty if it applies. GMFSS only reduces its motion in native CUDA: under
-// Vulkan, its GMFlow keeps the graph's size.
-std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small, bool on_cuda) {
-  const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
-  if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {
-    if (already_small) return i18n::tr("working resolution below 1080p");
-    if (gmfss && !on_cuda) return i18n::tr("GMFSS with the CUDA engine only");
-    return {};
-  }
-  return i18n::tr("RIFE, DistilDRBA or GMFSS only");
-}
-
-// A single setting for motion estimated at a smaller size: Full (the working size) or 720p (motion_720p, all
-// pairs). Active from 1080 working lines: below, the difference with 720p is too small to be worth the loss.
-void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
-  const bool already_small = choices.source_height > 0 &&
-                             chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
-  const std::string_view why =
-      motion_precision_refusal(d, already_small, choices.engine_in_use == core::EngineId::Cuda);
-  const std::array<const char*, 2> names{i18n::tr("Full"), i18n::tr("720p")};
-  const std::size_t now = d.motion_720p ? 1 : 0;
-  ImGui::BeginDisabled(!why.empty());
-  bool open = false;
-  {
-    const panel::BoldIf bold(now != 0);
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Motion precision")).c_str(), names[now]);
-  }
-  if (open) {
-    for (std::size_t i = 0; i < names.size(); ++i) {
-      if (panel::option(names[i], i == now)) d.motion_720p = i == 1;
-    }
-    ImGui::EndCombo();
-  }
-  ImGui::EndDisabled();
-  if (why.empty() && now != 0 && ImGui::BeginPopupContextItem()) {
-    if (ImGui::MenuItem(i18n::tr("Reset to default"))) d.motion_720p = false;
-    ImGui::EndPopup();
-  }
-  const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = names[0],
-       .text = i18n::tr("Motion is estimated at the working size: the most precise. Recommended.")},
-      {.name = names[1],
-       .text = i18n::tr("Motion is estimated on a 720p copy for every pair; the warp keeps the working "
-                        "size. Less precise fine motion, slow pans can waver; the GPU time saved is not "
-                        "measured yet.")},
-  }};
-  panel::tip(
-      i18n::tr("Motion precision"),
-      i18n::tr("Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
-               "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with the "
-               "CUDA engine only)."),
-      panel::Apply::Reload, why, lines);
-}
-
 // Fewer RIFE passes on strong pairs (PlaySettings::strong_middle): a trial, off by default.
 void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, panel::defaults().strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
-                        "neighbors, which are then a little less accurate. A trial. Speed: 3 RIFE passes "
-                        "instead of 5 on a long pan at 144 Hz, not measured in playback. Quality impact: "
-                        "not measured yet. Recommended: off. RIFE with Keep poses only."),
+                        "neighbors. A trial. Speed: 3 RIFE passes instead of 5 on a long pan at 144 Hz; the "
+                        "playback time saved is not measured. Quality impact: −0.26 to +0.46 dB on average "
+                        "against computing each frame (40 sequences of a series), no worse on long pans than "
+                        "on calm ones. Recommended: off. RIFE with Keep poses only."),
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
                                     i18n::tr("RIFE with Keep poses only"))});
 }
@@ -520,8 +465,7 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 namespace {
 
-// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy; RIFE's single pass
-// on calm pairs.
+// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output; RIFE's single pass on calm pairs.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
   // In Auto, rife_factor is only a switch: the notes judge the factor the display really takes.
   if (d.rife_auto && !exporting)
@@ -532,20 +476,10 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
   if (d.motion_engine == MotionEngine::DistilDrba && now.num > 5 * now.den) {
     note(i18n::tr("Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter."));
   }
-  // RIFE's 720p copy: the same condition as the chain, on the working size actually played.
-  const bool reduced_motion =
-      d.motion_engine == MotionEngine::Rife && now.num > now.den && choices.source_height > 0 &&
-      rife_motion_reduced(chain_work_size(d, choices.source_width, choices.source_height), d.motion_720p);
-  if (exporting) {
-    // The limits of live playback do not apply at export.
-  } else if (four_k && now.num >= 3 * now.den) {
+  // The limits of live playback do not apply at export.
+  if (!exporting && four_k && now.num >= 3 * now.den) {
     note(i18n::tr(
         "4K output: ×3 and above need a high-end GPU. A 720p working resolution lightens everything."));
-  } else if (reduced_motion) {
-    // The speed gain is not measured: the note says so, without an invented figure.
-    note(i18n::tr(
-        "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
-        "they do."));
   }
   // A calm pair takes a single RIFE pass (kernels/spec/warp.h, kSingleRunMotion720): a trade-off said with
   // its measured loss and the pass time it saves (docs/interpolation.md), where it applies, beyond ×2.
@@ -595,7 +529,6 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     interpolation_combo(d, choices, exporting);
     ImGui::BeginDisabled(!on);
     held_drawings_combo(d);
-    motion_precision_combo(d, choices);
     cubic_warp_checkbox(d);
     ImGui::EndDisabled();
     panel::next_box();
@@ -621,10 +554,10 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
   if (on && !exporting) vrr_notes(choices);
   if (exporting && on) {
     note(i18n::tr("Export skips no frames: each created frame costs a pass."));
-  } else if (now.num > 4 * now.den && !d.rife_auto) {
+  } else if (now.num > 4 * now.den && !d.rife_auto && d.motion_engine == MotionEngine::Rife) {
     note(
-        i18n::tr("Above ×4 each pair needs a RIFE pass per created frame; a fast GPU is needed or frames are "
-                 "skipped."));
+        i18n::tr("Above ×4 a pair that moves fast needs a RIFE pass per created frame; a fast GPU is needed "
+                 "or frames are skipped."));
   }
   if (!interpolation_available(choices))
     note(i18n::tr("No interpolation model found: put a RIFE model in the models folder."));

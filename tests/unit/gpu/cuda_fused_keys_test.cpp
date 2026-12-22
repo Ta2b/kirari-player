@@ -29,41 +29,28 @@ TEST_CASE("Fused DistilDRBA (native CUDA): the artifact key reads back, a damage
   CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:4x:enc,b0,b1,b2"));
 }
 
-TEST_CASE("Fused TemporalFix (native CUDA): the artifact key reads back, a damaged key is refused",
+TEST_CASE("Fused TemporalFix (native CUDA): the artifact key reads back, any other key is refused",
           "[gpu][fused_keys]") {
-  const TfixFusedKey key{
-      .window = true, .height = 540, .width = 960, .half = true, .engines = {"b0", "b1", "b2", "c"}};
+  const TfixFusedKey key{.window = true, .height = 540, .width = 960, .half = true};
   const std::string text = tfix_fused_artifact_key(key);
-  CHECK(text == "tfix-fused:window:540x960:1:b0,b1,b2,c");
+  CHECK(text == "tfix-fused:window:540x960:1:cuda-direct-v1");
   const auto parsed = tfix_fused_artifact_key_parse(text);
   REQUIRE(parsed);
   CHECK(parsed->window);
   CHECK(parsed->half);
   CHECK(parsed->height == 540);
-  CHECK(parsed->engines == key.engines);
-  CHECK(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc"));
-  // The window's engines in HWC8: a last field, absent from older keys.
-  const auto hwc8 = tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c:hwc8");
-  REQUIRE(hwc8);
-  CHECK(hwc8->hwc8);
-  CHECK(tfix_fused_artifact_key(*hwc8) == "tfix-fused:window:540x960:0:b0,b1,b2,c:hwc8");
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c")->hwc8);
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c:hwc4"));
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc,b0"));  // one engine too many
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:541x960:0:b0,b1,b2,c"));     // odd
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:2:b0,b1,b2,c"));     // half size
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,../c"));  // off cache
+  CHECK(parsed->width == 960);
+  const auto encoder = tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:cuda-direct-v1");
+  REQUIRE(encoder);
+  CHECK_FALSE(encoder->window);
+  // The retired engines' keys: engine files, the ":hwc8" field.
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c"));
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c:hwc8"));
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:cuda-direct-v1:hwc8"));
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc"));
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:541x960:0:cuda-direct-v1"));  // odd
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:2:cuda-direct-v1"));  // half size
   CHECK_FALSE(tfix_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1,b2"));
-  // "Always use native CUDA": a single engine, the tag, for the encoder as for the window.
-  const TfixFusedKey direct{
-      .window = true, .height = 540, .width = 960, .engines = {std::string(kTfixCudaTag)}, .hwc8 = true};
-  const auto direct_back = tfix_fused_artifact_key_parse(tfix_fused_artifact_key(direct));
-  REQUIRE(direct_back);
-  CHECK(direct_back->engines == direct.engines);
-  CHECK(direct_back->window);
-  CHECK(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:cuda-direct-v1"));
-  CHECK_FALSE(
-      tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:enc"));  // a single engine, not the tag
 }
 
 TEST_CASE("Native GMFSS (CUDA): the artifact key reads back, a damaged key is refused", "[gpu][fused_keys]") {

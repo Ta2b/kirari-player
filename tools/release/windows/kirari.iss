@@ -1,5 +1,6 @@
 ; Windows installer (Inno Setup 6): tools/release/package-windows.ps1 prepares it, release-windows.yml runs it.
-;   ISCC /DSource=<kirari-windows-x64 folder> /DAppVer=0.7.0 /DOutput=<folder> kirari.iss
+;   ISCC /DSource=<kirari-windows-x64 folder> /DAppVer=0.7.0-rc.1 /DAppVerNum=0.7.0 /DOutput=<folder> kirari.iss
+; (windows/setup-version.ps1 prints both versions.)
 ; Installation for the current user only (no administrator rights), in their programs folder. "Open with" and the
 ; default player stay the player's choice at first launch; the portable zip is still offered alongside.
 #ifndef Source
@@ -7,6 +8,9 @@
 #endif
 #ifndef AppVer
   #define AppVer "0.0.0"
+#endif
+#ifndef AppVerNum
+  #define AppVerNum AppVer
 #endif
 #ifndef Output
   #define Output "."
@@ -16,12 +20,12 @@
 AppId={{6F1D2B7A-3C4E-4D5A-9B8E-1A2C3D4E5F60}
 AppName=Kirari Player
 AppVersion={#AppVer}
-; The setup file's own version resource (AppVer is numeric: project() in CMakeLists.txt).
-VersionInfoVersion={#AppVer}
+; The setup file's own version resource: dotted numbers only, never a prerelease suffix.
+VersionInfoVersion={#AppVerNum}
 AppPublisher=Ta2b
 DefaultDirName={localappdata}\Programs\Kirari Player
-; The AppId comes from the player before Kirari: the folder of a previous installation is not reused.
-UsePreviousAppDir=no
+; The AppId comes from the player before Kirari: a previous folder is only reused when it holds kirari.exe
+; (InitializeWizard), so that an update lands where the user installed it.
 DefaultGroupName=Kirari Player
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -41,9 +45,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [CustomMessages]
-english.RemoveDataQuestion=Also remove the player's settings, downloaded engines and caches?
+english.RemoveDataQuestion=Also remove the player's settings, kernel verdicts and caches?
 english.RemoveDataSize=They can take several GB. No: they stay for a future installation.
-french.RemoveDataQuestion=Supprimer aussi les réglages, les moteurs téléchargés et les caches du lecteur ?
+french.RemoveDataQuestion=Supprimer aussi les réglages, les verdicts des noyaux et les caches du lecteur ?
 french.RemoveDataSize=Ils peuvent occuper plusieurs Go. Non : ils restent pour une prochaine installation.
 
 [Tasks]
@@ -141,6 +145,57 @@ begin
   DeleteFile(ExpandConstant('{app}\.kirari-update-trial'));
   DelTree(ExpandConstant('{app}\.kirari-update'), True, True, True);
   RemoveDir(ExpandConstant('{app}'));
+end;
+
+// A previous installation of the player before Kirari shares the AppId: its folder is not Kirari's. A folder
+// given by /DIR= is the caller's choice and stays.
+procedure InitializeWizard();
+begin
+  if (ExpandConstant('{param:DIR|}') = '') and not FileExists(AddBackslash(WizardDirValue) + 'kirari.exe') then
+    WizardForm.DirEdit.Text := ExpandConstant('{localappdata}\Programs\Kirari Player');
+end;
+
+// A setup run over an older version removes the files of its list (kirari-files.txt) the new list no longer
+// has: read before the new files replace it (ssInstall), compared after (ssPostInstall).
+var
+  OldPackageFiles: TArrayOfString;
+
+function Listed(Name: String; List: TArrayOfString): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to GetArrayLength(List) - 1 do
+    if CompareText(SafeRelative(List[I]), Name) = 0 then
+    begin
+      Result := True;
+      exit;
+    end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  NewPackageFiles: TArrayOfString;
+  I: Integer;
+  Name: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    if not LoadStringsFromFile(ExpandConstant('{app}\kirari-files.txt'), OldPackageFiles) then
+      SetArrayLength(OldPackageFiles, 0);
+  end;
+  if (CurStep <> ssPostInstall) or (GetArrayLength(OldPackageFiles) = 0) then
+    exit;
+  if not LoadStringsFromFile(ExpandConstant('{app}\kirari-files.txt'), NewPackageFiles) then
+    exit;
+  for I := 0 to GetArrayLength(OldPackageFiles) - 1 do
+  begin
+    Name := SafeRelative(OldPackageFiles[I]);
+    if (Name = '') or Listed(Name, NewPackageFiles) then
+      continue;
+    DeleteFile(ExpandConstant('{app}\') + Name);
+    RemoveEmptyFolders(Name);
+  end;
 end;
 
 // The player's data is not in {app}: settings and logs (%APPDATA%\kirari), kernel verdicts, derived models

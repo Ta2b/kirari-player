@@ -192,12 +192,11 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AJP_AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AJP_AZURE_CLIENT_SECRET }}
         run: |
-          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), '(?m)^  VERSION ([0-9.]+)\r?$').Groups[1].Value
-          if (-not $version) { throw "version not found in CMakeLists.txt" }
-          # A prerelease shows its whole version (0.11.0-rc.1), like the binary.
-          if ($env:KIRARI_TAG -and $env:KIRARI_TAG.StartsWith("v$version-")) { $version = $env:KIRARI_TAG.Substring(1) }
+          # A prerelease shows its whole version (0.11.0-rc.1), like the binary; the version resource stays numeric.
+          $versions = @(pwsh tools/release/windows/setup-version.ps1 -Tag "$env:KIRARI_TAG")
+          if ($LASTEXITCODE -ne 0 -or $versions.Count -ne 2) { throw "installer version" }
           $out = "$env:RUNNER_TEMP/package"
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSource=$out\kirari" "/DAppVer=$version" "/DOutput=$out" tools/release/windows/kirari.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSource=$out\kirari" @versions "/DOutput=$out" tools/release/windows/kirari.iss
           if ($LASTEXITCODE -ne 0) { throw "installer" }
           pwsh tools/release/windows/sign.ps1 "$out/kirari-windows-x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { throw "installer signature" }
@@ -236,9 +235,10 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       # The package's PDBs: without them, a crash minidump cannot be read. A run artifact kept 90 days, never
       # attached to the release; the repository is public, so any signed-in GitHub account can download it (the
-      # symbols and the CI machine's paths are not secret).
+      # symbols and the CI machine's paths are not secret). For a tag, a failed upload (quota full) stops the
+      # release: its minidumps would be unreadable.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        continue-on-error: true
+        continue-on-error: ${{ env.KIRARI_TAG == '' }}
         with:
           retention-days: 90
           name: kirari-windows-x64-pdb

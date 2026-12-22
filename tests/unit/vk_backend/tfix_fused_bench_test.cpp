@@ -20,8 +20,8 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "kernels/spec/tfix_fused.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk::test {
@@ -34,7 +34,7 @@ constexpr int kPasses = 60;
 constexpr auto kFrames = static_cast<std::size_t>(kernels::kTfixFrames);
 
 std::unique_ptr<Engine> built(VulkanBackend& backend, const fs::path& manifest, const Shape& shape) {
-  const auto sha = onnx::sha256_file(manifest);
+  const auto sha = core::sha256_file(manifest);
   REQUIRE(sha);
   Progress progress;
   auto artifact = backend.build(ModelSpec{.id = manifest.stem().string(),

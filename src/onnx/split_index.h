@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "onnx/node_arity.h"
 #include "onnx/onnx_split.h"
 
 namespace kirari::onnx::split {
@@ -25,7 +26,10 @@ class Index {
   // The node of this name, if it does this operator when one is given.
   const OnnxFullNode* named(const std::string& name, std::string_view op = {}) const {
     const auto found = by_name_.find(name);
-    return found != by_name_.end() && (op.empty() || found->second->op_type == op) ? found->second : nullptr;
+    return found != by_name_.end() && (op.empty() || found->second->op_type == op) &&
+                   has_arity(*found->second)
+               ? found->second
+               : nullptr;
   }
   const OnnxFullNode* producer(const std::string& tensor) const {
     const auto found = producer_.find(tensor);

@@ -780,10 +780,168 @@ TEST_CASE("the search: a run that reads nothing is replayed once, a hang stops i
     if (++silent_calls == 1) return reading_at(20.0);  // a clear miss: no replay
     return refused(false);
   };
+  // F12-02: no trial read held, so "nothing holds" would be a verdict on chains that never played (RIFE
+  // alone, SPAN alone not even tried): the measure did not finish, and no profile is written.
   const auto died = run_calibration_trials(dies, std::stop_token{}, {}, {.height = 1080});
-  REQUIRE(died);
+  REQUIRE_FALSE(died);
+  CHECK(died.error().code == kirari::RefusalCode::DecodeFailed);
   CHECK(silent_calls == 1 + (2 * 2));
-  CHECK(died->tried.size() == 3);  // the one read, then two that read nothing
+  // A trial read that holds stays a result: the search concludes on it (a card that holds 720p and fails
+  // above it).
+  int held_calls = 0;
+  const TrialPlayer holds_then_dies = [&](const ChainCandidate& chain, int,
+                                          bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++held_calls == 1) return reading_at(chain.rife ? 47.9 : 24.0);
+    return refused(false);
+  };
+  const auto kept = run_calibration_trials(holds_then_dies, std::stop_token{}, {}, {.height = 720});
+  REQUIRE(kept);
+  CHECK(best_candidate(kept->tried) == ChainCandidate{.span = true, .rife = true, .height = 720});
+}
+
+// F12-09: the long delay of a first preparation is given once per chain: a child that hung through it is not
+// waited for as long again before the search gives up.
+TEST_CASE("the search gives the long delay once per chain", "[machine_calibration]") {
+  std::vector<bool> long_delays;
+  const TrialPlayer hang = [&](const ChainCandidate&, int,
+                               bool first) -> std::expected<BenchReading, kirari::Refusal> {
+    long_delays.push_back(first);
+    kirari::Refusal refusal{kirari::RefusalCode::DecodeFailed, "timeout"};
+    refusal.key = std::string(kTrialTimedOutKey);
+    return std::unexpected(std::move(refusal));
+  };
+  REQUIRE_FALSE(run_calibration_trials(hang, std::stop_token{}, {}, {.height = 1080}));
+  CHECK(long_delays == std::vector<bool>{true, false});
+}
+
+// F12-01: a bench run refuses a whole stage rather than dropping it, but plays on without TemporalFix refused
+// at preparation, and with the default model when the asked one is missing: the trial then measured a lighter
+// chain than the one it is recorded as.
+TEST_CASE("a trial whose child played less than its chain does not hold", "[machine_calibration]") {
+  const ChainCandidate both{.span = true, .rife = true, .height = 1080};
+  const SearchStart asked{.steady = true,
+                          .models = {.span = "span.onnx", .rife = "rife_v4.25.onnx"},
+                          .finer = {.span = "finer.onnx", .rife = "rife_v4.25.onnx"}};
+  BenchReading reading = reading_at(47.9);
+  CHECK(unplayed_part(both, reading, asked).empty());  // an older player says nothing
+  const PlayedStages whole{
+      .span = true, .rife = true, .span_model = "span.onnx", .rife_model = "rife_v4.25.onnx"};
+  reading.played = whole;
+  CHECK(unplayed_part(both, reading, asked).empty());
+  PlayedStages played = whole;
+  played.span = false;
+  reading.played = played;
+  CHECK(unplayed_part(both, reading, asked) == "SPAN");
+  played = whole;
+  played.temporal_fix_refused = true;
+  reading.played = played;
+  CHECK(unplayed_part(both, reading, asked) == "stabilization");
+  CHECK(unplayed_part(both, reading, SearchStart{}).empty());                   // not asked
+  CHECK(unplayed_part({.span = false, .rife = true}, reading, asked).empty());  // nothing to stabilize
+  played = whole;
+  played.rife_model = "rife_v4.22_lite.onnx";
+  reading.played = played;
+  CHECK(unplayed_part(both, reading, asked) == "rife_v4.22_lite.onnx");
+  reading.played = whole;
+  CHECK(unplayed_part({.span = true, .rife = true, .height = 1080, .finer = true}, reading, asked) ==
+        "span.onnx");
+  // The search: at 1080p TemporalFix is refused (video memory) and the child plays on without it at full
+  // speed; 720p holds with it. Before, 1080p was kept and its bounds counted a stabilization that never ran.
+  const TrialPlayer play = [](const ChainCandidate& chain, int,
+                              bool) -> std::expected<BenchReading, kirari::Refusal> {
+    BenchReading r = reading_at(chain.rife ? 47.9 : 24.0);
+    r.played =
+        PlayedStages{.span = chain.span, .rife = chain.rife, .temporal_fix_refused = chain.height >= 1080};
+    return r;
+  };
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, {.height = 720, .steady = true});
+  REQUIRE(trials);
+  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 720});
+  // The notice says so, not that its frames came late, and the file keeps it.
+  const MachineCalibration kept{.chosen = {.span = true, .rife = true, .height = 720},
+                                .tried = trials->tried};
+  CHECK(calibration_notice(kept).contains("could not run in full"));
+  const auto read = parse_calibration(format_calibration(kept));
+  REQUIRE(read);
+  CHECK(calibration_notice(*read).contains("could not run in full"));
+}
+
+// F12-03: "Check the kernels" off nearly doubles SPAN's cost under Vulkan: a profile measured with it is not
+// followed without it, nor the reverse; under CUDA it only runs once at opening.
+TEST_CASE("a Vulkan profile is only followed with the kernel check it was measured with",
+          "[machine_calibration]") {
+  MachineCalibration c{.chosen = {.span = true, .rife = true, .height = 1080},
+                       .tried = {{.chain = {.span = true, .rife = true, .height = 1080}, .holds = true}},
+                       .gpu = "RX 7800 XT",
+                       .display_height = 1440,
+                       .version = kCalibrationVersion,
+                       .engine = "vulkan"};
+  CHECK(c.kernel_check);
+  c.kernel_check = false;
+  const auto read = parse_calibration(format_calibration(c));
+  REQUIRE(read);
+  CHECK_FALSE(read->kernel_check);
+  // A file from before the key: measured with the default, checked.
+  std::string older = format_calibration(c);
+  older.erase(older.find("kernel_check"),
+              older.find('\n', older.find("kernel_check")) - older.find("kernel_check") + 1);
+  const auto old = parse_calibration(older);
+  REQUIRE(old);
+  CHECK(old->kernel_check);
+  CalibrationHost host{.gpu = "RX 7800 XT", .display_height = 1440, .on_cuda = false};
+  CHECK(calibration_use(*old, host) == CalibrationUse::Followed);  // unknown now: not compared
+  host.kernel_check = false;
+  CHECK(calibration_use(*old, host) == CalibrationUse::OtherChecks);
+  CHECK(calibration_use(*read, host) == CalibrationUse::Followed);
+  CHECK_FALSE(followed_chain(*old, host));
+  // Under CUDA the check is the verdict at opening, not a cost per frame.
+  MachineCalibration cuda = *old;
+  cuda.engine = "cuda";
+  cuda.version = kCudaCalibrationVersion;
+  CHECK(calibration_use(
+            cuda, {.gpu = "RX 7800 XT", .display_height = 1440, .on_cuda = true, .kernel_check = false}) ==
+        CalibrationUse::Followed);
+}
+
+// F12-05, F12-06: the end's notice names the real cause of the heavier failure on the verdict's scale, and
+// does not present a stage the user did not want as given up for speed.
+TEST_CASE("the end of the calibration names the real cause and only the wanted stages",
+          "[machine_calibration]") {
+  const ChainCandidate full{.span = true, .rife = true, .height = 1080};
+  const ChainCandidate low{.span = true, .rife = true, .height = 720};
+  MachineCalibration c;
+  c.models = {.span = std::string(kQualitySpanModel), .rife = std::string(kQualityRifeModel)};
+  c.chosen = low;
+  // Refused on its delay: 0.1 % per target frame, under the 0.5 % allowed, and RIFE at its target.
+  c.tried = {{.chain = full,
+              .holds = false,
+              .lost_percent = 0.4,
+              .fps = 48.0,
+              .target_fps = 48.0,
+              .lost_per_image = 0.001},
+             {.chain = low,
+              .holds = true,
+              .lost_percent = 0.0,
+              .fps = 48.0,
+              .target_fps = 48.0,
+              .lost_per_image = 0.0}};
+  std::string notice = calibration_notice(c);
+  CHECK(notice.contains("too late"));
+  CHECK_FALSE(notice.contains("0.4 %"));
+  // Losses past the threshold: said per target frame, the verdict's scale.
+  c.tried[0].lost_per_image = 0.012;
+  notice = calibration_notice(c);
+  CHECK(notice.contains("lost 1.2 %"));
+  const auto read = parse_calibration(format_calibration(c));
+  REQUIRE(read);
+  CHECK(read->tried[0].lost_per_image == 0.012);
+  // RIFE alone, as the user chose: SPAN was not given up for speed.
+  const ChainCandidate rife{.span = false, .rife = true, .height = 0};
+  c.chosen = rife;
+  c.tried = {{.chain = rife, .holds = true, .lost_percent = 0.0, .fps = 48.0, .target_fps = 48.0}};
+  notice = calibration_notice(c);
+  CHECK_FALSE(notice.contains("SPAN off"));
+  CHECK(notice.contains("full quality kept"));
 }
 
 TEST_CASE("a trial's losses are counted per target frame whatever the presentation mode",

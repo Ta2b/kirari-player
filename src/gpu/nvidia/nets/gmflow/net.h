@@ -28,9 +28,9 @@ class GmflowAttentionNet {
   virtual ~GmflowAttentionNet() = default;
   // One scale of the transformer: scale 0 (the eighth) or 1 (the quarter), batch frames of height × width
   // tokens (GMFlow's batch: 2 at the eighth, 4 at the quarter), cut into windows of splits[scale] per side.
-  // Sums of the GEMMs (QKV, merge) and of the attention in f32; with fast (sm 8.9, the quarter), QKV and the
-  // attention sum in f16. Nothing, and error filled, if the grid does not cut into equal windows, if the
-  // batch is odd or if memory runs out.
+  // Sums of the GEMMs (QKV, merge) and of the attention in f32; with fast (measurement card, the quarter),
+  // QKV and the attention sum in f16. Nothing, and error filled, if the grid does not cut into equal windows,
+  // if the batch is odd or if memory runs out.
   static std::unique_ptr<GmflowAttentionNet> create(const onnx::GmflowAttention& attention, int scale,
                                                     int batch, int height, int width, std::string& error,
                                                     bool fast = false);

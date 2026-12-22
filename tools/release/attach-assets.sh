@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Attaches files to the release of a player tag, for the three platform workflows (release-linux,
-# release-windows, release-macos). The release is created as a pre-release if it does not exist yet, with the
-# notes of tools/release/notes/<tag>.md (in English: it is the public page); it is never made final or
-# "latest" here: release.yml's "publish" job does that, once the three platforms and the signed manifest are
-# attached.
+# Attaches files to the release of a player tag, for the platform workflows (release-linux, release-windows;
+# release-macos, set aside, can still be run by hand). The release is created as a pre-release if it does not
+# exist yet, with the notes of tools/release/notes/<tag>.md (in English: it is the public page); it is never
+# made final or "latest" here: release.yml's "publish" job does that, once the platforms and the signed
+# manifest are attached.
 #
 #   GH_TOKEN=… [KIRARI_RELEASE_REPO=…] tools/release/attach-assets.sh <tag> <file>…
 #

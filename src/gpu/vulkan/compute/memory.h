@@ -138,7 +138,8 @@ class MemoryAllocator {
                                            bool& heap_full);
   // Gives the block back to the device; returns the iterator of the next block.
   std::vector<std::unique_ptr<Block>>::iterator free_block(std::vector<std::unique_ptr<Block>>::iterator at);
-  // Gives back the empty blocks in reserve until needed bytes fit in the budget.
+  // Gives back the empty blocks in reserve until needed bytes fit in the budget (all of them for the largest
+  // size).
   void evict_spares(VkDeviceSize needed);
   static bool carve(Block& block, VkDeviceSize size, VkDeviceSize alignment, VkDeviceSize& offset);
   void release(std::uint64_t block, VkDeviceSize offset, VkDeviceSize size);

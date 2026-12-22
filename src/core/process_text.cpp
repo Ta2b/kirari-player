@@ -1,0 +1,82 @@
+// Portable parts of the launcher: line splitting, Windows quoting, descriptions.
+#include <format>
+#include <utility>
+
+#include "core/process.h"
+
+namespace kirari::core {
+
+LineSplitter::LineSplitter(LineSink sink, std::size_t max_line)
+    : sink_(std::move(sink)), max_line_(max_line) {}
+
+void LineSplitter::feed(std::string_view bytes) {
+  for (const char c : bytes) {
+    if (c == '\n' || c == '\r') {
+      emit();
+      continue;
+    }
+    pending_ += c;
+    if (pending_.size() >= max_line_) emit();
+  }
+}
+
+void LineSplitter::finish() {
+  emit();
+}
+
+void LineSplitter::emit() {
+  if (!pending_.empty() && sink_) sink_(pending_);
+  pending_.clear();
+}
+
+std::string windows_command_line(const std::vector<std::string>& argv) {
+  // CommandLineToArgvW's rules: 2n backslashes followed by a quote give n backslashes and open or close; 2n+1
+  // give n backslashes and a quote.
+  std::string line;
+  for (const std::string& arg : argv) {
+    if (!line.empty()) line += ' ';
+    if (!arg.empty() && arg.find_first_of(" \t\n\v\"") == std::string::npos) {
+      line += arg;
+      continue;
+    }
+    line += '"';
+    std::size_t backslashes = 0;
+    for (const char c : arg) {
+      if (c == '\\') {
+        ++backslashes;
+        continue;
+      }
+      if (c == '"') {
+        line.append(backslashes * 2 + 1, '\\');
+      } else {
+        line.append(backslashes, '\\');
+      }
+      backslashes = 0;
+      line += c;
+    }
+    line.append(backslashes * 2, '\\');
+    line += '"';
+  }
+  return line;
+}
+
+std::string describe(const ProcessExit& exit) {
+  const auto seconds = std::chrono::duration<double>(exit.elapsed).count();
+  switch (exit.kind) {
+    case ExitKind::Exited:
+      return std::format("code {} after {:.1f} s", exit.code, seconds);
+    case ExitKind::Crashed:
+#ifdef _WIN32
+      return std::format("crash (exception {:#x}) after {:.1f} s", exit.code, seconds);
+#else
+      return std::format("crash (signal {}) after {:.1f} s", exit.code, seconds);
+#endif
+    case ExitKind::TimedOut:
+      return std::format("timed out after {:.1f} s", seconds);
+    case ExitKind::Cancelled:
+      return std::format("cancelled after {:.1f} s", seconds);
+  }
+  return "unknown end";
+}
+
+}  // namespace kirari::core

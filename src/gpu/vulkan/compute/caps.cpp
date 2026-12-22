@@ -241,7 +241,7 @@ std::string describe(const DeviceCaps& caps) {
     matrices = ", cooperative matrices present but NOT enabled on this VkDevice";
   }
   if (f.vulkan_memory_model) matrices += ", Vulkan memory model";
-  // shaderIntegerDotProduct enabled: the condition of the dot4_int8 variant (--vk-int8-dot4) that the log
+  // shaderIntegerDotProduct enabled: the condition of the dot4_int8 variant, which the log
   // lets one check on the card.
   if (f.integer_dot_product)
     matrices += caps.int_dot4_accelerated ? ", accelerated INT8 dot4 products" : ", slow INT8 dot4 products";

@@ -21,7 +21,8 @@ tools/release/verify-download.sh manifest.toml manifest.toml.sig kirari-linux-x6
 The script checks the manifest's Ed25519 signature against the public key above (or the backup key
 `KIRARI_UPDATE_PUBKEY_BACKUP`, which the player trusts too and which signs a manifest that revokes the active key),
 refuses a manifest whose signing key is in its own `revoked_keys`, warns past its `expires` date, then checks the
-archive's SHA-256 and size. It only needs `openssl` and `sha256sum` (or `shasum`), and it can be copied on its own.
+archive's SHA-256 and size. A revoked key is listed in `tools/release/revoked-keys.txt`, which every later manifest
+carries. It only needs `openssl` and `sha256sum` (or `shasum`), and it can be copied on its own.
 On Windows, run it from Git Bash (Git for Windows ships `bash` and `openssl`).
 
 ## Windows

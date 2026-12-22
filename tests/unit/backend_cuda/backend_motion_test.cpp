@@ -17,6 +17,7 @@
 
 #include "backend_fixture.h"
 #include "backend_frames.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
 #include "gpu/rife_trials.h"
@@ -33,7 +34,6 @@
 #include "lower/import.h"
 #include "lower/interpreter.h"
 #include "node_parity.h"
-#include "onnx/sha256.h"
 
 namespace {
 
@@ -219,7 +219,8 @@ TEST_CASE("CUDA backend: warp and blend by the motion, against the reference",
               .tolerance = 2e-3});
 }
 
-TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)", "[backend_cuda][cuda]") {
+TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)",
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // Widths of 128 and 192 bytes: the read stays exact, up to the output's FP16 rounding.
   check_warp({.pw = 64,
@@ -452,7 +453,7 @@ float drawn(int c, int x, int y, int w, int h) {
 }
 
 TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP32 interpreter (B40-03)",
-          "[backend_cuda][cuda][span]") {
+          "[backend_cuda][cuda][span][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   const std::filesystem::path model(KIRARI_SPAN_MODEL);
   if (!std::filesystem::is_regular_file(model)) SKIP("AnimeJaNai model missing: " + core::to_utf8(model));
@@ -461,7 +462,7 @@ TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP3
   constexpr int w = 96;
   constexpr int h = 64;
   gpu::Progress progress;
-  const auto sha256 = onnx::sha256_file(model);
+  const auto sha256 = core::sha256_file(model);
   REQUIRE(sha256);
   // The package the player draws from the model (span_variants.cpp): the weights as they are, in FP16.
   auto package = gpu::span_fp8::package_from_onnx_file(model);

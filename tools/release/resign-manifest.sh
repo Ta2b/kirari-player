@@ -5,7 +5,7 @@
 #     the player's active or backup key): an archive replaced since its signature makes the re-signing fail
 #     instead of being signed in turn;
 #   - an archive the old manifest does not name (macOS, leftover of a trial) does not enter the new one;
-#   - its revoked_keys are carried over.
+#   - its revoked_keys are carried over; sign-manifest.sh refuses one missing from revoked-keys.txt.
 #
 #   AJP_UPDATE_KEY=/path/key.pem tools/release/resign-manifest.sh VERSION FOLDER BASE-URL [NOTES-URL]
 set -euo pipefail

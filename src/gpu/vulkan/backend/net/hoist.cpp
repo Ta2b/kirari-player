@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/alias.h"
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
@@ -20,30 +21,6 @@ using lower::OpKind;
 using lower::TensorId;
 
 constexpr std::size_t kSizes = 3;  // "sizes" input of a Resize
-
-// The kernels that write their output into its slice of a Concat (net/alias.cpp, slab_writer): an input that
-// they alone produce does not need to be copied.
-bool writes_in_place(OpKind op) {
-  switch (op) {
-    case OpKind::Conv:
-    case OpKind::Relu:
-    case OpKind::LeakyRelu:
-    case OpKind::Sigmoid:
-    case OpKind::Tanh:
-    case OpKind::Clip:
-    case OpKind::Reciprocal:
-    case OpKind::Add:
-    case OpKind::Sub:
-    case OpKind::Mul:
-    case OpKind::Div:
-    case OpKind::PRelu:
-    case OpKind::Resize:
-    case OpKind::GridSample:
-      return true;
-    default:
-      return false;
-  }
-}
 
 class Hoister {
  public:
@@ -228,8 +205,9 @@ class Hoister {
     bool copied = false;
     for (const TensorId in : cat.inputs) {
       if (in == lower::kNoTensor || !plain4(in) || tensor(in).type != tensor(x).type) return false;
-      const bool in_place = maker_[in] != lower::kNoNode && writes_in_place(g_.nodes[maker_[in]].op) &&
-                            sole_reader(in) == c && tensor(in).kind == lower::TensorKind::Activation;
+      const bool in_place = maker_[in] != lower::kNoNode &&
+                            writes_through_descriptor(g_.nodes[maker_[in]].op) && sole_reader(in) == c &&
+                            tensor(in).kind == lower::TensorKind::Activation;
       copied = copied || !in_place;
     }
     if (!copied) return false;

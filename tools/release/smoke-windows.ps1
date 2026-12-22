@@ -40,13 +40,23 @@ try {
     python "$PSScriptRoot/check-production-package.py" --stage $dir windows
     if ($LASTEXITCODE -ne 0) { throw "installation inventory refused" }
     Test-Start (Join-Path $dir "kirari.exe") "installer"
+    # An update by the setup, without /DIR: it lands in the folder the user chose, not in the default one.
+    $default = Join-Path $env:LOCALAPPDATA "Programs\Kirari Player"
+    $hadDefault = Test-Path $default
+    $p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/LOG=`"$log.update`"" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "installer over the installation: code $($p.ExitCode) (log: $log.update)" }
+    if (-not $hadDefault -and (Test-Path $default)) { throw "installer over the installation: installed in $default, not in $dir" }
+    if (-not (Test-Path (Join-Path $dir "kirari.exe"))) { throw "installer over the installation: kirari.exe missing from $dir" }
     $uninstall = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
     if (-not $uninstall) { throw "installer: no uninstaller in $dir" }
     $p = Start-Process -FilePath $uninstall.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "uninstall: code $($p.ExitCode)" }
-    # The uninstaller removes itself a moment after it exits.
-    for ($i = 0; $i -lt 20 -and (Test-Path (Join-Path $dir "kirari.exe")); $i++) { Start-Sleep -Milliseconds 500 }
-    if (Test-Path (Join-Path $dir "kirari.exe")) { throw "uninstall: kirari.exe stayed in $dir" }
+    # The uninstaller removes itself, then the folder, a moment after it exits.
+    for ($i = 0; $i -lt 20 -and (Test-Path $dir); $i++) { Start-Sleep -Milliseconds 500 }
+    if (Test-Path $dir) {
+      $left = (Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length + 1) }) -join ", "
+      throw "uninstall: $dir stayed ($left)"
+    }
     Write-Host "installer: installed, launched, uninstalled"
   }
 } finally {

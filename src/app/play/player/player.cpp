@@ -72,15 +72,15 @@
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
 #include "chain/run/upscale_stage.h"
+#include "core/ansi_path.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/settings.h"
+#include "core/sha256.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
 #include "core/wall_clock.h"
 #include "media/track.h"
-#include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -102,8 +102,8 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
   std::error_code error;
   if (why.code == RefusalCode::FileUnreadable)
     return i18n::tr_format(
-        "{} cannot be read: this session starts from the default settings and does not "
-        "change the file",
+        "{} cannot be read: this session starts from the default settings. Only what you change is saved, "
+        "once the file reads again",
         core::to_utf8(path.filename()));
   if (!std::filesystem::exists(path, error)) return {};
   const std::filesystem::path aside = invalid_copy_name(path);
@@ -429,7 +429,8 @@ bool start_updates(const EngineScreen& at, bool scripted, std::atomic<bool>& pla
                                      .relaunched = at.options.relaunched != RelaunchedFor::None},
                                     news) != LaunchUpdate::Go)
     return false;
-  threads = start_update_threads(settings_path, at.paths, playing, news);
+  threads = start_update_threads(settings_path, at.paths, playing, news,
+                                 at.options.relaunched != RelaunchedFor::None);
   return true;
 }
 
@@ -658,8 +659,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     const std::shared_ptr<BackendLibrary>* library_now = &library;
     const core::Settings* engines_now = &*engines;
     const auto host = [&] {
-      return calibration_host(here, (*screen)->window(), library_now->get(), library_wanted, *engines_now,
-                              paths);
+      CalibrationHost now = calibration_host(here, (*screen)->window(), library_now->get(), library_wanted,
+                                             *engines_now, paths);
+      now.kernel_check = chosen.kernel_check && options.kernel_check;
+      return now;
     };
     const auto relaunch_start_us = [&] {
       return relaunch_position(forced_start, file_options, *engines, settings_path, file);
@@ -705,6 +708,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
+    note_session_start(settings_path, settings);
     static_cast<void>((*ui)->controls().set_volume(settings.volume));
     Player player{.options = file_options,
                   .paths = paths,

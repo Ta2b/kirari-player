@@ -37,13 +37,13 @@
 #include "chain/plan/hdr_output.h"
 #include "chain/plan/reference_card.h"
 #include "core/log.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 
@@ -57,7 +57,7 @@ constexpr double kInvisibleLossDb = 60.0;
 
 // A shorter build shows nothing: an engine from the cache comes back at once.
 constexpr std::int64_t kQuietBuildUs = 250'000;
-// During a build, the overlay is redrawn 10 times per second at most: the GPU is busy measuring tactics.
+// During a build, the still overlay is redrawn 10 times per second: the GPU is busy measuring tactics.
 constexpr std::int32_t kBuildFrameMs = 100;
 
 // A video dropped during a preparation: kept for playback, which moves to it. True if it is one; subtitles or
@@ -207,8 +207,11 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
         show_failed = true;
       }
     }
-    // One frame every 100 ms, earlier if an event arrives (the engine's result pushes one).
-    (void)SDL_WaitEventTimeout(nullptr, kBuildFrameMs);
+    // One frame every 100 ms, earlier if an event arrives (the engine's result pushes one) or while the menu
+    // moves: it opened and scrolled at 10 frames per second.
+    const bool moving = ui.animating(host_now_us(), false);
+    (void)SDL_WaitEventTimeout(nullptr,
+                               moving ? static_cast<std::int32_t>(kUiFrameUs / 1000) : kBuildFrameMs);
   }
 }
 
@@ -278,7 +281,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   // Hashing an ONNX (the first time in the launch) and loading an engine take hundreds of ms to several
   // seconds; the window is pumped meanwhile.
   auto sha256 = run_pumped<std::string>(
-      "sha256", [onnx = std::filesystem::path(onnx)] { return onnx::sha256_file_known(onnx); });
+      "sha256", [onnx = std::filesystem::path(onnx)] { return core::sha256_file_known(onnx); });
   if (!sha256) return std::unexpected(std::move(sha256.error()));
   label.backend = backend.capabilities().name;
   label.expected_s = expected_build_seconds(std::int64_t{label.width} * label.height, label.first_build_s);
@@ -346,9 +349,7 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
       even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
   if (!native && caps.name == "cuda")
     log_channel("app")->info("native SPAN: not on this card or this model, the stage runs without it");
-  // INT8 under Vulkan only: native CUDA is already faster in FP16 (docs/engines.md).
-  const bool int8 = caps.name == "vulkan" && caps.int8;
-  return {.native16 = native, .int8 = int8};
+  return {.native16 = native, .acc32 = native && !artcnn};
 }
 
 // --- Fused RIFE and DistilDRBA ---
@@ -362,7 +363,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   // Six pieces per size, shared by the outputs: only the last sizes served stay. The manifest's name ends
   // with its output, the fingerprint is given.
-  if (const auto sha = onnx::sha256_file_known(rife_onnx))
+  if (const auto sha = core::sha256_file_known(rife_onnx))
     purge_sized_derivatives(models_dir, onnx::rife_fused_family(rife_onnx), *manifest, kDerivedSizesKept,
                             std::string_view(*sha).substr(0, 16));
   return prepare_engine(
@@ -408,7 +409,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, DrbaFusedUse* fused,
-    bool* motion, bool image_elsewhere) {
+    bool* motion) {
   std::optional<DrbaModel> found = find_distil_drba(dirs);
   if (backend.capabilities().name == "cuda")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, fused);
@@ -471,11 +472,6 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
       *motion = false;
       log_channel("app")->warn("DistilDRBA motion unavailable ({}): the graph's frame",
                                derived.error().detail);
-      if (image_elsewhere) {
-        Refusal elsewhere{RefusalCode::FeatureUnavailable, derived.error().detail};
-        elsewhere.key = std::string(kDrbaImageElsewhereKey);
-        return std::unexpected(std::move(elsewhere));
-      }
     }
   }
   auto fixed = static_distil_drba(source, g.padded_width, g.padded_height, paths::derived_models(p.paths));
@@ -525,7 +521,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
-                    (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
                     (strict_precision(settings) ? gpu::kStrictPrecision : 0U),

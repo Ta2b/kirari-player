@@ -5,6 +5,7 @@
 #include <cuda_fp16.h>
 #include <limits>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "onnx/gmflow_attention.h"
 
@@ -30,10 +31,7 @@ __device__ __forceinline__ Feature read(const __half* channels, int lane) {
 }
 
 __device__ __forceinline__ float dot(Feature a, Feature b) {
-  float score = a.a.x * b.a.x + a.a.y * b.a.y + a.b.x * b.b.x + a.b.y * b.b.y;
-#pragma unroll
-  for (int s = kWarp / 2; s > 0; s /= 2) score += __shfl_down_sync(0xffffffffU, score, s);
-  return score;
+  return ptx::warp_sum_down(a.a.x * b.a.x + a.a.y * b.a.y + a.b.x * b.b.x + a.b.y * b.b.y);
 }
 
 struct Params {
@@ -61,11 +59,7 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
 #pragma unroll 1
   for (int dy = -kRadius; dy <= kRadius; ++dy) {
     const int ny = y + dy;
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
-#pragma unroll
-#else
 #pragma unroll 1
-#endif
     for (int dx = -kRadius; dx <= kRadius; ++dx) {
       const int nx = x + dx;
       const bool valid = ny >= 0 && ny < p.height && nx >= 0 && nx < p.width;
@@ -105,6 +99,8 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
 // simplifies into a displacement.
 constexpr int kMatchWidth = 9;
 constexpr int kMatchTaps = kMatchWidth * kMatchWidth;
+// Only fast GMFlow takes this kernel, on the measurement card alone (pair_flow_net.cpp, tuned_device): the
+// whole row per step is chosen for its sm 8.9 machine code.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
 constexpr int kMatchColumnsPerStep = kMatchWidth;
 #else
@@ -122,16 +118,7 @@ __device__ __forceinline__ float product_half_dot(uint2 q, uint2 k) {
   const auto* kh = reinterpret_cast<const __half2*>(&k);
   const auto a = __half22float2(__hmul2(qh[0], kh[0]));
   const auto b = __half22float2(__hmul2(qh[1], kh[1]));
-  float sum = a.x + a.y + b.x + b.y;
-#pragma unroll
-  for (int s = kWarp / 2; s > 0; s /= 2) sum += __shfl_down_sync(0xffffffffU, sum, s);
-  return sum;
-}
-
-__device__ __forceinline__ float warp_sum(float value) {
-#pragma unroll
-  for (int s = kWarp / 2; s > 0; s /= 2) value += __shfl_down_sync(0xffffffffU, value, s);
-  return value;
+  return ptx::warp_sum_down(a.x + a.y + b.x + b.y);
 }
 
 __global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
@@ -178,7 +165,7 @@ __global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
     ex[i] = v;
     denominator += v;
   }
-  denominator = __shfl_sync(0xffffffffU, warp_sum(denominator), 0);
+  denominator = __shfl_sync(0xffffffffU, ptx::warp_sum_down(denominator), 0);
   const float inverse = __fdiv_rn(1.F, round_to_half(denominator));
   float sx = 0.F, sy = 0.F;
 #pragma unroll
@@ -190,8 +177,8 @@ __global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
     sx += weight * static_cast<float>(nx);
     sy += weight * static_cast<float>(ny);
   }
-  sx = warp_sum(sx);
-  sy = warp_sum(sy);
+  sx = ptx::warp_sum_down(sx);
+  sy = ptx::warp_sum_down(sy);
   if (lane == 0) {
     const auto initial = p.flow[base + point];
     p.out[base + point] =

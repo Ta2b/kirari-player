@@ -22,11 +22,11 @@
 #include "../../support/scratch_dir.h"
 #include "backend_fixture.h"
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
@@ -66,7 +66,7 @@ std::unique_ptr<gpu::Engine> fused_engine(gpu::Backend& backend, const fs::path&
   const auto manifest = onnx::derive_rife_fused(
       onnx, dir, h, w, motion ? onnx::RifeFusedOutput::Motion : onnx::RifeFusedOutput::Image);
   REQUIRE(manifest);
-  const auto sha = onnx::sha256_file(*manifest);
+  const auto sha = core::sha256_file(*manifest);
   REQUIRE(sha);
   const gpu::Shape shape{.dims = {1, 11, h, w}};
   gpu::Progress progress;
@@ -211,7 +211,7 @@ void kept_encoding_survives_span(const std::string& file) {
   const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";
   fs::create_directories(scratch);
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, false);
-  const auto span_sha = onnx::sha256_file(span_model);
+  const auto span_sha = core::sha256_file(span_model);
   REQUIRE(span_sha);
   // The CUDA backend refuses an ordinary ONNX: SPAN goes through the native FP16 package the player draws
   // from the model (span_variants.cpp), like backend_motion_test.cpp.
@@ -283,7 +283,7 @@ TEST_CASE("Fused RIFE: a SPAN on the same lane does not erase the kept encoding 
 }
 
 TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the same bytes",
-          "[.rife_fused][backend_cuda][cuda]") {
+          "[.rife_fused][backend_cuda][cuda][parity]") {
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
   }

@@ -1,0 +1,22 @@
+version = "0.6.0"
+channel = "stable"
+date = "2026-11-30"
+expires = "2027-03-30"
+notes_url = "https://github.com/Ta2b/kirari-player/releases/tag/v0.6.0"
+revoked_keys = ["0000000000000000000000000000000000000000000000000000000000000001", "ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789"]
+[linux-x64]
+url = "https://github.com/Ta2b/kirari-player/releases/download/v0.6.0/kirari-linux-x64.tar.gz"
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+size = 223456789
+[linux-appimage]
+url = "https://github.com/Ta2b/kirari-player/releases/download/v0.6.0/kirari-x86_64.AppImage"
+sha256 = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+size = 198765432
+[windows-x64]
+url = "https://github.com/Ta2b/kirari-player/releases/download/v0.6.0/kirari-windows-x64.zip"
+sha256 = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+size = 201234567
+[windows-setup]
+url = "https://github.com/Ta2b/kirari-player/releases/download/v0.6.0/kirari-windows-x64-setup.exe"
+sha256 = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100"
+size = 199999999

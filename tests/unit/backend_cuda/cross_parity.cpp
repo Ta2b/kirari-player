@@ -13,8 +13,8 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/engines/kernel_verdict.h"
 #include "app/play/engines/verdict_probes.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
-#include "onnx/sha256.h"
 
 namespace kirari::test::cross {
 
@@ -55,7 +55,7 @@ fs::path derived_dir() {
 
 std::unique_ptr<gpu::Engine> build_engine(gpu::Backend& backend, const fs::path& model,
                                           const gpu::Shape& shape, gpu::Lane lane) {
-  const auto sha = onnx::sha256_file(model);
+  const auto sha = core::sha256_file(model);
   REQUIRE(sha);
   gpu::Progress progress;
   auto artifact =

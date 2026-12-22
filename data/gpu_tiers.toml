@@ -18,11 +18,12 @@
 # of SPAN, and so does the calibration.
 #
 # Reference for the thresholds, in matrix FP16 throughput against the RTX 4070 Ti: Ultra from 1.2 times,
-# Quality from 0.7, Normal from 0.4, Fast from 0.2. They date from TensorRT (SPAN Balanced b8f64 at 1080p:
-# 14.25 ms on the 4070 Ti). On the same card, SPAN b8f64 takes 8.3 ms in native CUDA and 15.4 ms under Vulkan
-# during playback (driver 620.85.02), and its calibration holds the Quality chain at 1080p under CUDA with
-# full-size stabilisation (docs/interpolation.md). The thresholds are not lowered for all that: the native
-# path is only measured on Ada, and each machine's calibration records what it holds.
+# Quality from 0.7, Normal from 0.4, Fast from 0.2. They are ESTIMATES from the TensorRT era (SPAN Balanced
+# b8f64 at 1080p: 14.25 ms on the 4070 Ti), not re-derived on the shipped engines. The one comparable figure
+# on the shipped engines is a single measurement of each, the network alone, same card and conditions
+# (docs/engines.md): SPAN b8f64 at 1080p, 8.3 ms in native CUDA and 15.8 ms under Vulkan; the whole playback
+# chain is not measured. The thresholds stay until a playback measurement under CUDA and Vulkan places them
+# again (tools/bench/bench.sh); each machine's calibration records what it really holds.
 #
 # The first rule whose vendor matches and ALL of whose `contains` strings are found in the name (lower case,
 # without "(tm)" or "(r)") wins. Hence the order: laptops first (their name contains the desktop card's), then
@@ -146,15 +147,19 @@ rules = [
   # GFX1200 Navi 44 (RX 9060). The R9700 before the "r9" rule of the R9 290/390.
   { vendor = "amd", contains = ["gfx1201"], tier = 3 },
   { vendor = "amd", contains = ["r9700"], tier = 3 },
+  # Strix Halo: RADV names the chip (gfx1151), Windows the product (8060S, 8050S, 8040S): the same tier on both.
   { vendor = "amd", contains = ["8060s"], tier = 2, integrated = true },
+  { vendor = "amd", contains = ["8050s"], tier = 2, integrated = true },
+  { vendor = "amd", contains = ["8040s"], tier = 2, integrated = true },
   { vendor = "amd", contains = ["gfx1151"], tier = 2, integrated = true },
   { vendor = "amd", contains = ["rx 9060"], tier = 2 },
   { vendor = "amd", contains = ["rx 7800"], tier = 2 },
   { vendor = "amd", contains = ["gfx1200"], tier = 2 },
   { vendor = "amd", contains = ["navi32"], tier = 2 },
   { vendor = "amd", contains = ["rx 7700"], tier = 2 },
-  { vendor = "amd", contains = ["rx 69"], tier = 2 },
-  { vendor = "amd", contains = ["rx 68"], tier = 2 },
+  # RDNA 2 has no matrix units: Fast as long as no measurement places it higher.
+  { vendor = "amd", contains = ["rx 69"], tier = 1 },
+  { vendor = "amd", contains = ["rx 68"], tier = 1 },
   { vendor = "amd", contains = ["rx 7600"], tier = 1 },
   { vendor = "amd", contains = ["navi33"], tier = 1 },
   { vendor = "amd", contains = ["rx 67"], tier = 1 },
@@ -174,15 +179,17 @@ rules = [
   { vendor = "amd", contains = ["gfx1103"], tier = 0, integrated = true },
   { vendor = "amd", contains = ["radeon graphics"], tier = 0, integrated = true },
 
-  # ---- Intel (Vulkan): Arc cards have XMX units --------------------------------------------------------------
+  # ---- Intel (Vulkan): Arc cards have XMX units, which the Vulkan backend does not use by default ----------------
+  # (Arc A: no kernel for its 8x8x16 shape; Xe2: behind the --vk-coopmat-m8 trial). Nothing measured places
+  # them above Fast.
   # The Pro cards by their chip: B60 is a B580 (BMG-G21), A60 an A580-class ACM-G12, A30M to A50 an A380.
   # Before "arc", "graphics", the Meteor Lake iGPU's Windows name, which "Arc(TM) Pro B60 Graphics" contains.
-  { vendor = "intel", contains = ["arc pro b"], tier = 2 },
+  { vendor = "intel", contains = ["arc pro b"], tier = 1 },
   { vendor = "intel", contains = ["arc pro a6"], tier = 1 },
   { vendor = "intel", contains = ["arc pro a"], tier = 0 },
-  { vendor = "intel", contains = ["arc", "b7"], tier = 2 },
-  { vendor = "intel", contains = ["arc", "b5"], tier = 2 },
-  { vendor = "intel", contains = ["arc", "a7"], tier = 2 },
+  { vendor = "intel", contains = ["arc", "b7"], tier = 1 },
+  { vendor = "intel", contains = ["arc", "b5"], tier = 1 },
+  { vendor = "intel", contains = ["arc", "a7"], tier = 1 },
   { vendor = "intel", contains = ["arc", "a5"], tier = 1 },
   { vendor = "intel", contains = ["arc", "140"], tier = 1, integrated = true },
   { vendor = "intel", contains = ["arc", "130v"], tier = 1, integrated = true },

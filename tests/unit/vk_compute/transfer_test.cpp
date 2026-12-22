@@ -11,10 +11,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/vulkan/compute/weights.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec.h"
 #include "rig.h"
+#include "transfer_kernel.h"
 
 using namespace kirari;
 using namespace kirari::gpu::vk;
@@ -233,8 +233,7 @@ k::RgbImage run_op(Rig& rig, const Op& op, const k::RgbImage& in, Precision p) {
   TensorBuffer src = upload_rgb(rig, in, p);
   TensorBuffer dst = tensor_target(rig, src.view.width, src.view.height, 3, p);
   const DisplayParams display{.hlg_peak = kHlgPeak, .bt1886_white = kWhite, .bt1886_black = kBlack};
-  record_and_run(rig,
-                 [&](Recorder& r) { return rig.kernels().transfer(r, op.op, src.view, dst.view, display); });
+  record_and_run(rig, [&](Recorder& r) { return transfer(rig, r, op.op, src.view, dst.view, display); });
   return download_rgb(rig, dst);
 }
 
@@ -307,28 +306,21 @@ TEST_CASE("transfer: float16 variant against the reference stored in float16", "
 TEST_CASE("transfer: displays, operations and tensors outside the contract refused",
           "[vk_compute][transfer]") {
   Rig rig = make_rig();
-  KernelRunner& kr = rig.kernels();
   TensorBuffer a = tensor_target(rig, 8, 8, 3, Precision::F32);
   TensorBuffer b = tensor_target(rig, 8, 8, 3, Precision::F32);
   TensorBuffer c = tensor_target(rig, 8, 4, 3, Precision::F32);
   Recorder r = require_value(Recorder::begin(*rig.context, *rig.memory));
-  require_refusal(kr.transfer(r, TransferOp::HlgOotf, a.view, b.view, {.hlg_peak = 300.0F}),
+  require_refusal(transfer(rig, r, TransferOp::HlgOotf, a.view, b.view, {.hlg_peak = 300.0F}),
                   RefusalCode::FieldOutOfRange);
-  require_refusal(kr.transfer(r, TransferOp::HlgOotf, a.view, b.view,
-                              {.hlg_peak = std::numeric_limits<float>::quiet_NaN()}),
+  require_refusal(transfer(rig, r, TransferOp::HlgOotf, a.view, b.view,
+                           {.hlg_peak = std::numeric_limits<float>::quiet_NaN()}),
                   RefusalCode::FieldOutOfRange);
   require_refusal(
-      kr.transfer(r, TransferOp::Bt1886Eotf, a.view, b.view, {.bt1886_white = 0.1F, .bt1886_black = 0.1F}),
+      transfer(rig, r, TransferOp::Bt1886Eotf, a.view, b.view, {.bt1886_white = 0.1F, .bt1886_black = 0.1F}),
       RefusalCode::FieldOutOfRange);
-  require_refusal(kr.transfer(r, TransferOp::Bt1886InverseEotf, a.view, b.view, {.bt1886_black = -1.0F}),
+  require_refusal(transfer(rig, r, TransferOp::Bt1886InverseEotf, a.view, b.view, {.bt1886_black = -1.0F}),
                   RefusalCode::FieldOutOfRange);
-  require_refusal(kr.transfer(r, static_cast<TransferOp>(42), a.view, b.view), RefusalCode::InputMismatch);
-  require_refusal(kr.transfer(r, TransferOp::PqEotf, a.view, c.view), RefusalCode::InputMismatch);
+  require_refusal(transfer(rig, r, static_cast<TransferOp>(42), a.view, b.view), RefusalCode::InputMismatch);
+  require_refusal(transfer(rig, r, TransferOp::PqEotf, a.view, c.view), RefusalCode::InputMismatch);
   CHECK(require_value(r.finish())->dispatches() == 0);
-  // The host's display parameters are those of the reference.
-  const HlgDisplay hlg = require_value(hlg_display(kHlgPeak));
-  CHECK(hlg.gamma == k::ref::hlg_display(kHlgPeak)->gamma);
-  const Bt1886Display d = require_value(bt1886_display(kWhite, kBlack));
-  CHECK(d.a == k::ref::bt1886_display(kWhite, kBlack)->a);
-  CHECK(d.b == k::ref::bt1886_display(kWhite, kBlack)->b);
 }

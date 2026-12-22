@@ -35,6 +35,8 @@ class GmflowPairFlowNet {
     bool reuse_left = false;
     bool swapped = false;
   };
+  // Fast GMFlow (f16 sums at the quarter) runs: asked for, on the measurement card, and not refused.
+  virtual bool fast() const = 0;
   // follows: A is exactly the same source as B of the last call.
   virtual State state(cudaStream_t stream, bool follows) const = 0;
   // The two full frames [2][3][2h][2w] FP16, in state s, without touching the state.

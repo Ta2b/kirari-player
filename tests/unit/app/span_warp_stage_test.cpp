@@ -19,8 +19,8 @@ TEST_CASE("gpu stage: warp after SPAN, after a held drawing the first instant re
   INFO("poses " << poses << ", motion " << motion);
   Rig rig;
   // A drawing on two frames, like anime: 3 holds 2's drawing, 5 holds 4's.
-  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);
-  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 0);
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 0);
   rig.backend.motion_max(motion);
   rig.live->set_keep_poses(poses);
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});

@@ -74,14 +74,7 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
   CHECK_FALSE(int8_graphs_allowed(apu));
-  // Without tiles, INT8 through dot4 products: RDNA 1 and 2, GTX 16; neither RDNA 3 (tiles), nor unknown
-  // family.
-  CHECK(int8_dot4_graphs_allowed(GpuFamily::AmdBeforeRdna3));
-  CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaTuring));
-  CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaPascal));
   CHECK_FALSE(int8_graphs_allowed(GpuFamily::NvidiaPascal));  // no tiles
-  CHECK_FALSE(int8_dot4_graphs_allowed(GpuFamily::AmdRdna3));
-  CHECK_FALSE(int8_dot4_graphs_allowed(apu));
   // Without a tile, or a chip RADV names, or an already known family: nothing changes.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==
@@ -132,6 +125,26 @@ TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
       }
     }
   }
+}
+
+// cN_wino goes first only where an ABBA measured it (Ada, RTX 4070 Ti): Winograd is not bit-identical, a
+// path of the reference card does not serve another family without its measurement.
+TEST_CASE("Families: cN_wino first only where measured", "[vk_backend][family]") {
+  CHECK(cn_wino_first_suited(GpuFamily::NvidiaAda));
+  for (const GpuFamily family : {GpuFamily::NvidiaTuring, GpuFamily::NvidiaAmpere, GpuFamily::NvidiaBlackwell,
+                                 GpuFamily::AmdRdna3, GpuFamily::AmdRdna4, GpuFamily::IntelXe2}) {
+    INFO(name(family));
+    CHECK_FALSE(cn_wino_first_suited(family));
+    DeviceProfile profile{.family = family};
+    profile.target.matrix_units = true;
+    take_lowering_recipes(profile);
+    CHECK_FALSE(profile.target.wino_cn);
+    CHECK(profile.target.tile_weights);
+  }
+  DeviceProfile ada{.family = GpuFamily::NvidiaAda};
+  ada.target.matrix_units = true;
+  take_lowering_recipes(ada);
+  CHECK(ada.target.wino_cn);
 }
 
 TEST_CASE("Families: matrix variant chosen or set aside by device", "[vk_backend][family]") {

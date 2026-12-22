@@ -29,7 +29,8 @@ class RifeNativeNet {
   static constexpr std::array<int, 4> kIfnetScales{8, 4, 2, 1};
 
   virtual ~RifeNativeNet() = default;
-  // pieces: the encoder then the blocks; reduce: d_k of each block; height × width: the padded size. Each
+  // pieces: the encoder then the blocks; reduce: d_k of each block; height × width: the padded size. FP32
+  // sums everywhere (RIFE, GMFSS's IFNet, DistilDRBA outside its dedicated kernels). Each
   // layer takes the shape tuned already keeps (the compiled presets of the reference card, taken without the
   // bench); otherwise, with autotune, the fastest on the bench among the shapes that return the reference
   // shape's bits (slice of 16, K not split: tile and rows per warp vary), timed here on the stream lane, and
@@ -37,9 +38,8 @@ class RifeNativeNet {
   // beyond what the kernels do, if the weights do not upload, or on a CUDA error during tuning.
   static std::unique_ptr<RifeNativeNet> create(const std::vector<RifeNativePiece>& pieces,
                                                const std::vector<int>& reduce, int height, int width,
-                                               RifeNativePrecision precision, cudaStream_t stream,
-                                               std::vector<RifeNativeTuned>& tuned, std::string& error,
-                                               bool autotune = true);
+                                               cudaStream_t stream, std::vector<RifeNativeTuned>& tuned,
+                                               std::string& error, bool autotune = true);
   // GMFSS's IFNet uses the same convolutions, without RIFE's encoder or glue.
   static std::unique_ptr<RifeNativeNet> create_ifnet(const std::array<RifeNativePiece, 4>& pieces, int height,
                                                      int width, cudaStream_t stream, std::string& error,
@@ -47,8 +47,7 @@ class RifeNativeNet {
   // DistilDRBA outside its kernels dedicated to 1920×1088 ("Always use native CUDA"): its encoder (three
   // planes of an enc_height × enc_width frame → 16 channels per pixel with pitch 16, through encode) and its
   // three blocks (X_k per pixel with the pad16 pitch of the channels, x_sizes[k] = height and width; Y_k per
-  // pixel with pitch 56, at half of X_k, through block without glue or end). f16 sums, f32 for the last layer
-  // of each piece.
+  // pixel with pitch 56, at half of X_k, through block without glue or end).
   static std::unique_ptr<RifeNativeNet> create_drba(const std::array<RifeNativePiece, 4>& pieces,
                                                     int enc_height, int enc_width,
                                                     const std::array<std::array<int, 2>, 3>& x_sizes,

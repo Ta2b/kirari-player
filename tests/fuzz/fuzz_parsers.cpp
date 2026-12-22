@@ -16,6 +16,7 @@
 #include "app/play/session/anilist.h"
 #include "app/play/session/animethemes.h"
 #include "app/play/session/aniskip.h"
+#include "app/play/session/episode_name.h"
 #include "app/play/system/json_scan.h"
 #include "app/play/system/updater.h"
 #include "core/update_manifest.h"
@@ -24,7 +25,6 @@
 #include "lower/import.h"
 #include "onnx/drba_split.h"
 #include "onnx/onnx_dims.h"
-#include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
 #include "onnx/rife_split.h"
@@ -34,7 +34,8 @@
 
 namespace {
 
-// A copy at the exact size: ASan sees any read beyond it.
+// A copy at the exact size, plus its terminator: ASan sees a read beyond it, except under 16 bytes, where the
+// string's inline buffer hides it.
 std::string text_of(const std::uint8_t* data, std::size_t size) {
   return {reinterpret_cast<const char*>(data), size};
 }
@@ -50,12 +51,11 @@ int kirari::fuzz::onnx(const std::uint8_t* data, std::size_t size) {
 
 namespace {
 
-// The ONNX readers of prepare/ on a model: nothing must crash or read outside the buffer.
+// The ONNX readers of onnx/ on a model: nothing must crash or read outside the buffer.
 void read_with_prepare(std::span<const std::byte> model) {
   (void)kirari::onnx::scan_onnx(model);
   (void)kirari::onnx::onnx_external_locations(model);
   (void)kirari::onnx::read_onnx_graph(model);
-  (void)kirari::onnx::onnx_nodes(model);
   (void)kirari::onnx::analyze_rife(model);
   (void)kirari::onnx::analyze_drba(model);
   (void)kirari::onnx::with_drba_motion_outputs(model);
@@ -92,6 +92,24 @@ int kirari::fuzz::srt(const std::uint8_t* data, std::size_t size) {
   std::vector<std::string> skipped;
   if (const auto cues = kirari::subs::parse_srt(utf8, &skipped)) {
     for (const auto& cue : *cues) (void)kirari::subs::srt_text_to_ass(cue.text);
+  }
+  return 0;
+}
+
+int kirari::fuzz::episode_names(const std::uint8_t* data, std::size_t size) {
+  // A file name from a torrent, then after a line break the folder that holds it.
+  const std::string text = text_of(data, size);
+  const std::size_t cut = std::min(text.find('\n'), text.size());
+  const std::string_view stem = std::string_view(text).substr(0, cut);
+  const std::string_view folder =
+      cut < text.size() ? std::string_view(text).substr(cut + 1) : std::string_view{};
+  if (const auto name = kirari::app::play::episode_name(stem, folder)) {
+    kirari::fuzz::require(name->episode >= 0 && name->episode <= 9999, "an episode has at most four digits");
+    kirari::fuzz::require(name->season >= 0, "a season is never negative");
+    (void)kirari::app::play::series_search(*name);
+  }
+  if (const auto place = kirari::app::play::episode_place(stem, folder)) {
+    kirari::fuzz::require(place->part >= 0 && place->part < 1000, "a part is in thousandths");
   }
   return 0;
 }

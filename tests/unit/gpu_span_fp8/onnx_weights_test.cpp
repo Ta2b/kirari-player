@@ -361,4 +361,17 @@ TEST_CASE("structure of the SPAN b5f48, read from its ONNX", "[.span_b5f48][span
   WARN("package_from_onnx: " << (package ? std::string("taken") : package.error().detail));
 }
 
+// The package stores FP16 weights: an FP32 weight beyond its range is refused with its tensor's name, instead
+// of an infinite weight that only the load would refuse, as inconsistent content.
+TEST_CASE("an FP32 weight outside the FP16 range is refused with its name", "[span_fp8][onnx]") {
+  Model model = synthetic_model();
+  for (Tensor& t : model.graph.initializers)
+    if (t.name == "block_4.c1_r.eval_conv.weight") t.floats[7] = 1.0e6F;
+  const auto package = package_from_onnx(model);
+  REQUIRE_FALSE(package);
+  CHECK(package.error().code == RefusalCode::FormatUnsupported);
+  CHECK(package.error().detail.find("block_4.c1_r.eval_conv.weight") != std::string::npos);
+  CHECK(package.error().detail.find("FP16 range") != std::string::npos);
+}
+
 }  // namespace kirari::gpu::span_fp8

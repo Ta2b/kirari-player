@@ -10,6 +10,7 @@
 #include "core/binary_file.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
@@ -85,25 +86,33 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
   // A crop that covers the whole axis has no inner border: everything there is compared.
   const int exact_h = 2 * (side_h == height ? side_h : side_h - kCheckMargin);
   const int exact_w = 2 * (side_w == width ? side_w : side_w - kCheckMargin);
-  std::vector<std::uint16_t> image(index(3, 0, 0, height, width));
-  std::vector<float> crop(index(3, 0, 0, side_h, side_w));
+  // Only the crop is filled and sent: the compared corner does not read beyond it, the rest stays zero.
+  std::vector<std::uint16_t> image(index(3, 0, 0, side_h, side_w));
+  std::vector<float> crop(image.size());
   for (int c = 0; c < 3; ++c)
-    for (int y = 0; y < height; ++y)
-      for (int x = 0; x < width; ++x) {
+    for (int y = 0; y < side_h; ++y)
+      for (int x = 0; x < side_w; ++x) {
         const std::uint16_t bits = kernels::ref::float_to_half(native_check_pattern(c, y, x));
-        image[index(c, y, x, height, width)] = bits;
-        if (y < side_h && x < side_w)
-          crop[index(c, y, x, side_h, side_w)] = kernels::ref::half_to_float(bits);
+        image[index(c, y, x, side_h, side_w)] = bits;
+        crop[index(c, y, x, side_h, side_w)] = kernels::ref::half_to_float(bits);
       }
   Scratch s;
-  const std::size_t in_bytes = image.size() * 2, out_bytes = in_bytes * 4;
+  const std::size_t in_bytes = index(3, 0, 0, height, width) * 2, out_bytes = in_bytes * 4;
   if (cudaError_t e = cudaMalloc(&s.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&s.output, out_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaStreamCreateWithFlags(&s.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  if (cudaError_t e = cudaMemcpyAsync(s.input, image.data(), in_bytes, cudaMemcpyHostToDevice, s.stream);
-      e != cudaSuccess)
-    return failed(e, "cudaMemcpyAsync");
+  if (cudaError_t e = cudaMemsetAsync(s.input, 0, in_bytes, s.stream); e != cudaSuccess)
+    return failed(e, "cudaMemsetAsync");
+  const std::size_t row = static_cast<std::size_t>(side_w) * 2,
+                    in_pitch = static_cast<std::size_t>(width) * 2;
+  for (int c = 0; c < 3; ++c)
+    if (cudaError_t e =
+            cudaMemcpy2DAsync(static_cast<unsigned char*>(s.input) + index(c, 0, 0, height, width) * 2,
+                              in_pitch, image.data() + index(c, 0, 0, side_h, side_w), row, row,
+                              static_cast<std::size_t>(side_h), cudaMemcpyHostToDevice, s.stream);
+        e != cudaSuccess)
+      return failed(e, "cudaMemcpy2DAsync");
   if (cudaError_t e = net.launch(s.stream, s.input, s.output, workspace); e != cudaSuccess)
     return failed(e, "launch");
   if (cudaError_t e = cudaStreamSynchronize(s.stream); e != cudaSuccess) return failed(e, "run");
@@ -194,6 +203,18 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   engine->output_ = Shape{.dims = {1, 3, std::int64_t{2} * height, std::int64_t{2} * width}};
   engine->channels_ = model->channels;
   const std::int64_t need = engine->net_->workspace_bytes();
+  if (shared->bytes() < need) {
+    // Checked on a private zone first: a refused ArtCNN does not leave the lane's zone enlarged.
+    void* own = nullptr;
+    if (cudaError_t e = cudaMalloc(&own, static_cast<std::size_t>(need)); e != cudaSuccess)
+      return failed(e, "cudaMalloc");
+    auto db = check(*engine->net_, *model, height, width, own);
+    cuda_warn(cudaFree(own), "cudaFree");
+    if (!db) return std::unexpected(std::move(db.error()));
+    engine->check_db_ = *db;
+    if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));
+    return engine;
+  }
   if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));
   // The lanes finish before the check on its private stream, which writes into the zone.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");

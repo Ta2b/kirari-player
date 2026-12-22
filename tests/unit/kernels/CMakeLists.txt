@@ -21,6 +21,9 @@ kirari_add_unit_tests(kernels
     warp_test.cpp
     warp_pan_test.cpp)
 
+# The shaders that read the generated GLSL constants (glsl_test.cpp).
+target_compile_definitions(kirari_kernels_tests PRIVATE KIRARI_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
+
 # The tests evaluate the constexpr formulas of spec.h with the reference's roundings: kirari_add_unit_tests
 # gives them -ffp-contract=off. The simulated FMA ports call std::fma.
 

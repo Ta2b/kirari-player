@@ -2,21 +2,44 @@
 // measurement card serve it alone, and the cards without Tensor cores go through Vulkan.
 #include "gpu/nvidia/card_rules.h"
 
+#include <string_view>
+
 #include <catch2/catch_test_macros.hpp>
+
+#include "chain/plan/reference_card.h"
 
 using kirari::gpu::cuda::tensor_cores;
 using kirari::gpu::cuda::tuned_card;
 
 TEST_CASE("CUDA card rules: the tuned paths serve the measurement card's traits only", "[gpu][cards]") {
-  CHECK(tuned_card(8, 9, 60));         // RTX 4070 Ti
-  CHECK_FALSE(tuned_card(8, 9, 24));   // RTX 4060
-  CHECK_FALSE(tuned_card(8, 9, 34));   // RTX 4060 Ti
-  CHECK_FALSE(tuned_card(8, 9, 66));   // RTX 4070 Ti SUPER
-  CHECK_FALSE(tuned_card(8, 9, 76));   // RTX 4080
-  CHECK_FALSE(tuned_card(8, 9, 128));  // RTX 4090
-  CHECK_FALSE(tuned_card(8, 6, 60));
-  CHECK_FALSE(tuned_card(12, 0, 60));
-  CHECK_FALSE(tuned_card(7, 5, 60));
+  constexpr std::string_view ti = "NVIDIA GeForce RTX 4070 Ti";
+  CHECK(tuned_card(ti, 8, 9, 60));
+  CHECK_FALSE(tuned_card("NVIDIA GeForce RTX 4060", 8, 9, 24));
+  CHECK_FALSE(tuned_card("NVIDIA GeForce RTX 4060 Ti", 8, 9, 34));
+  CHECK_FALSE(tuned_card("NVIDIA GeForce RTX 4070 Ti SUPER", 8, 9, 66));
+  CHECK_FALSE(tuned_card("NVIDIA GeForce RTX 4080", 8, 9, 76));
+  CHECK_FALSE(tuned_card("NVIDIA GeForce RTX 4090", 8, 9, 128));
+  CHECK_FALSE(tuned_card(ti, 8, 9, 24));
+  CHECK_FALSE(tuned_card(ti, 8, 6, 60));
+  CHECK_FALSE(tuned_card(ti, 12, 0, 60));
+  CHECK_FALSE(tuned_card(ti, 7, 5, 60));
+}
+
+// The same chip with 60 SMs at other clocks: the tuned paths were never measured there.
+TEST_CASE("CUDA card rules: the RTX 4500 Ada does not take the measurement card's paths", "[gpu][cards]") {
+  CHECK_FALSE(tuned_card("NVIDIA RTX 4500 Ada Generation", 8, 9, 60));
+}
+
+// The player's guard (chain/plan/reference_card.h, by the name) and the backend's (card_rules.h) give the
+// same answer on the measurement card's traits.
+TEST_CASE("CUDA card rules: one measurement card for the player and the backend", "[gpu][cards]") {
+  for (const std::string_view name :
+       {"NVIDIA GeForce RTX 4070 Ti", "NVIDIA GeForce RTX 4070 Ti SUPER", "NVIDIA RTX 4500 Ada Generation",
+        "NVIDIA GeForce RTX 4070", "NVIDIA GeForce RTX 4090"}) {
+    INFO(name);
+    CHECK(kirari::app::play::reference_card(name) == tuned_card(name, 8, 9, 60));
+  }
+  CHECK(kirari::app::play::kReferenceCard == kirari::gpu::cuda::kMeasurementCard);
 }
 
 TEST_CASE("CUDA card rules: Turing without Tensor cores is refused", "[gpu][cards]") {
