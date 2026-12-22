@@ -20,7 +20,8 @@
 
 namespace kirari::app::play {
 
-void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, const PlayerPaths& paths,
+void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
+                       const std::optional<DisplayFacts>& display, const PlayerPaths& paths,
                        const std::filesystem::path& settings_dir) {
   // The machine's tier for Video > General: the measurement of "Calibrate this machine" if it is from this
   // card, this driver branch and this engine, otherwise the estimate.
@@ -31,10 +32,8 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   // The engine in service: the loaded library's, or on the home screen the preferred one if it is installed.
   choices.calibration_host = {
       .gpu = machine.name,
-      .display_height = display_height(screen.window()),
       .on_cuda = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
       .driver = machine.driver,
-      .display_hz = display_refresh_hz(screen.window()),
       .asks_cuda = engines ? std::optional<bool>(cuda_asked(*engines, paths)) : std::nullopt};
   const bool on_cuda = choices.calibration_host.on_cuda;
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
@@ -45,8 +44,6 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   // the panel gives the same chain.
   choices.explored_work_height = explored ? measured->work_height : 0;
   choices.explored_rife_model = explored ? measured->rife_model : std::string();
-  choices.display_width = display_width(screen.window());  // a 21:9 screen is measured at its real size
-  choices.calibrated = calibrated_chain(settings_dir, choices.calibration_host);
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();
   choices.tensor_cores = machine.tensor_cores;
@@ -55,7 +52,23 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.place = place_of(paths);
   choices.settings_dir = settings_dir;
   choices.bench_clip = paths::bench_clip(paths);
+  fill_screen_choices(choices, {.hz = display_refresh_hz(screen.window()),
+                                .height = display_height(screen.window()),
+                                .width = display_width(screen.window()),
+                                .facts = display});
   refresh_host_choices(choices);
+}
+
+void fill_screen_choices(SettingsChoices& choices, const MenuScreen& screen) {
+  choices.display_hz = screen.hz;
+  choices.display_height = screen.height;
+  choices.display_width = screen.width;  // a 21:9 screen is measured at its real size
+  choices.display_oled = screen.facts && screen.facts->oled;
+  choices.display_text =
+      screen.facts ? describe(*screen.facts) : std::string(i18n::tr("EDID unreadable: OLED unknown"));
+  choices.calibration_host.display_height = screen.height;
+  choices.calibration_host.display_hz = screen.hz;
+  choices.calibrated = calibrated_chain(choices.settings_dir, choices.calibration_host);
 }
 
 void refresh_host_choices(SettingsChoices& choices) {

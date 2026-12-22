@@ -722,7 +722,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                  const ChainColor& color, PlaySettings& settings) {
   p.ui.set_tracks(pipeline.tracks());
   SettingsChoices choices = chain_choices(p, c, color.auto_peak, color.source_hdr);
-  fill_host_choices(choices, p.screen, p.paths, p.settings_path.parent_path());
+  fill_host_choices(choices, p.screen, p.display, p.paths, p.settings_path.parent_path());
   p.ui.set_settings(settings, choices, true);
   return Chain{.session = session,
                .screen = p.screen,

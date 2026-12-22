@@ -488,6 +488,38 @@ TEST_CASE("Demuxer: six I/O errors in a row are still retried", "[media][demuxer
   CHECK(packets > 6);
 }
 
+// The failure happens under the demuxer, in the middle of a block: matroska alone would drop everything up to
+// the next cluster, or hold the file finished, and mov would lose the sample it was reading.
+TEST_CASE("Demuxer: an I/O failure under the demuxer loses no packet", "[media][demuxer]") {
+  test::ClipSpec spec = test::seek_clip();
+  spec.name = "io-failure.mkv";
+  spec.frames = 250;
+  SECTION("Matroska") {}
+  SECTION("MP4") {
+    spec.name = "io-failure.mp4";
+    spec.container = "mp4";
+    spec.audio.clear();
+    spec.subtitles.clear();
+    spec.frames = 2500;
+  }
+  using Entry = std::pair<int, std::int64_t>;
+  const auto entries = [](Demuxer demuxer) {
+    std::vector<Entry> read;
+    for (const Packet& packet : read_all(demuxer)) read.emplace_back(packet.track, packet.pts_us);
+    return read;
+  };
+  const std::vector<Entry> whole = entries(open_clip(spec));
+  REQUIRE(whole.size() >= 500);
+  for (const int failing_reads : {1, 4}) {
+    INFO(failing_reads << " failing reads");
+    Demuxer hesitant = open_clip(spec);
+    hesitant.fail_reads({.after_packets = 100, .count = failing_reads, .error = AVERROR(EIO)});
+    const std::vector<Entry> read = entries(std::move(hesitant));
+    CHECK(read.size() == whole.size());
+    CHECK((read == whole));
+  }
+}
+
 TEST_CASE("Demuxer: an I/O failure that exceeds the budget ends playback", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::seek_clip());
   demuxer.fail_reads({.after_packets = 3, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 100});
@@ -500,6 +532,24 @@ TEST_CASE("Demuxer: an I/O failure that exceeds the budget ends playback", "[med
     }
     REQUIRE(packet->has_value());
   }
+}
+
+// Demuxers read on after an error: the lost file must not pass for an end at the next read.
+TEST_CASE("Demuxer: a lost file stays refused until a seek tries it again", "[media][demuxer]") {
+  Demuxer demuxer = open_clip(test::seek_clip());
+  const std::size_t whole = read_all(demuxer).size();
+  REQUIRE(demuxer.seek(0, 0, SeekTarget::PreviousKeyframe).has_value());
+  // Three failures use up a budget of 100 ms: the file answers again afterwards.
+  demuxer.fail_reads({.after_packets = 0, .count = 3, .error = AVERROR(EIO), .io_budget_ms = 100});
+  auto packet = demuxer.read();
+  while (packet.has_value() && packet->has_value()) packet = demuxer.read();
+  for (int read = 0; read < 2; ++read) {
+    REQUIRE_FALSE(packet.has_value());
+    CHECK(packet.error().code == RefusalCode::IoFailed);
+    packet = demuxer.read();
+  }
+  REQUIRE(demuxer.seek(0, 0, SeekTarget::PreviousKeyframe).has_value());
+  CHECK(read_all(demuxer).size() == whole);
 }
 
 // Constant luminance is not a linear matrix; it is not read as NCL.

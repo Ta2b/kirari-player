@@ -25,6 +25,7 @@ extern "C" {
 #include <libavutil/time.h>
 }
 
+#include "av/file_input.h"
 #include "av/input_whitelist.h"
 #include "av/read_retry.h"
 #include "core/frame.h"
@@ -41,6 +42,7 @@ namespace kirari::media {
 // --- State ---
 
 struct Demuxer::State {
+  std::unique_ptr<av::FileInput> input;  // read by format, closed after it
   FormatPtr format;
   std::vector<TrackInfo> tracks;
   std::vector<Chapter> chapters;
@@ -59,6 +61,7 @@ struct Demuxer::State {
   int read_frame(AVPacket* packet);
   std::expected<bool, Refusal> on_read_error(int err, av::ReadRetry& retry);
   std::expected<std::optional<Packet>, Refusal> peek_keyframe(int reference);
+  int reposition(int reference, std::int64_t ts, int flags);
   std::expected<void, Refusal> seek_stream(int reference, std::int64_t ts, int flags, std::string_view what);
   std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference);
   std::expected<std::optional<std::int64_t>, Refusal> seek_after(std::int64_t target_us, int reference);
@@ -83,10 +86,7 @@ constexpr std::int64_t kFirstRewindStepUs = 500'000;
 class AvioSource final : public ByteSource {
  public:
   AvioSource(const std::string& url, const AVIOInterruptCB& interrupt) {
-    AVDictionary* options = nullptr;
-    av_dict_set(&options, "protocol_whitelist", "file", 0);
-    if (avio_open2(&io_, url.c_str(), AVIO_FLAG_READ, &interrupt, &options) < 0) io_ = nullptr;
-    av_dict_free(&options);
+    if (av::open_file(&io_, url, 0, interrupt) < 0) io_ = nullptr;
   }
   ~AvioSource() override {
     if (io_ != nullptr) avio_closep(&io_);
@@ -325,18 +325,25 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   const std::stop_callback cancel(std::move(stop), [flag = &state->interrupted] { flag->store(true); });
   const std::string where = open_url(path);
   const std::string shown = core::to_utf8(path.filename());  // the log only has the file name
-  AVFormatContext* raw = avformat_alloc_context();
-  if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  // Closed during opening: said as such, not as a damaged file.
+  const auto failed = [&state, &shown](int err) {
+    return refuse_av(err == AVERROR_EXIT || state->interrupted.load() ? RefusalCode::Cancelled
+                                                                      : RefusalCode::MediaUnreadable,
+                     shown, err);
+  };
   // The interrupt callback reads the state's flag, which keeps its address when the Demuxer moves.
-  raw->interrupt_callback = {
+  const AVIOInterruptCB interrupt{
       .callback = [](void* opaque) { return static_cast<State*>(opaque)->interrupted.load() ? 1 : 0; },
       .opaque = state.get()};
-  // rw_timeout only applies to FFmpeg's network protocols (HTTP, TCP): a file, even on a mounted SMB or NFS
-  // share, goes through the "file" protocol, a kernel read() that neither this timeout nor the interrupt
-  // callback cut. It stays set for network streams. Only "file" is allowed: the player does not open URLs,
-  // and a playlist file must not follow one.
+  auto input = av::FileInput::open(where, interrupt);
+  if (!input) return failed(input.error());
+  state->input = std::move(*input);
+  AVFormatContext* raw = avformat_alloc_context();
+  if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  raw->interrupt_callback = interrupt;
+  raw->pb = state->input->context();
+  // Only "file" is allowed: the player does not open URLs, and a playlist file must not follow one.
   AVDictionary* av_options = nullptr;
-  av_dict_set(&av_options, "rw_timeout", "30000000", 0);
   av_dict_set(&av_options, "protocol_whitelist", "file", 0);
   // Only episode containers and decoders (input_whitelist.h); a .mkv file that is actually an ffconcat list
   // or an obscure format is refused as an unknown format.
@@ -344,12 +351,6 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   av_dict_set(&av_options, "codec_whitelist", av::kAllowedDecoders, 0);
   const int opened = avformat_open_input(&raw, where.c_str(), nullptr, &av_options);
   av_dict_free(&av_options);
-  // Closed during opening: said as such, not as a damaged file.
-  const auto failed = [&state, &shown](int err) {
-    return refuse_av(err == AVERROR_EXIT || state->interrupted.load() ? RefusalCode::Cancelled
-                                                                      : RefusalCode::MediaUnreadable,
-                     shown, err);
-  };
   if (opened < 0) return failed(opened);
   state->format.reset(raw);
   if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) return failed(err);
@@ -387,12 +388,14 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
     }
     // Through a separate AVIOContext, which carries the closing's interrupt callback, and not through a
     // std::ifstream nothing cuts. The demuxer's read position is not touched.
-    AvioSource chapters_source(where, raw->interrupt_callback);
+    AvioSource chapters_source(where, interrupt);
     state->chapter_layout = read_chapter_layout(chapters_source);
     state->note_chapter_layout(shown);
   }
   state->scratch.reset(av_packet_alloc());
   if (!state->scratch) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  state->input->retry_reads(
+      [log = state->log](int err) { log->warn("file read: {}, retrying", av_error_text(err)); });
   state->log->debug("{}: {} tracks, {} chapters, {} µs", shown, state->tracks.size(), state->chapters.size(),
                     state->duration_us);
   return Demuxer(std::move(state));
@@ -460,71 +463,62 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::read() {
 
 void Demuxer::fail_reads(ReadFault fault) {
   state_->fault = fault;
+  if (fault.io_budget_ms > 0) state_->input->set_budget(fault.io_budget_ms);
 }
 
 int Demuxer::State::read_frame(AVPacket* packet) {
   if (fault.count > 0 && packets_read >= fault.after_packets) {
-    --fault.count;
-    if (!fault.sticky_eof || format->pb == nullptr) return fault.error;
-    // Like mov_read_packet after an I/O error: the error stays in the AVIOContext and the read returns an end
-    // of file.
-    format->pb->error = fault.error;
-    format->pb->eof_reached = 1;
-    return AVERROR_EOF;
+    if (fault.error == AVERROR_INVALIDDATA) {
+      --fault.count;
+      return fault.error;
+    }
+    input->fail_reads(std::exchange(fault.count, 0), fault.error);
   }
   const int err = av_read_frame(format.get(), packet);
   if (err >= 0) ++packets_read;
   return err;
 }
 
-// A read error does not stop the video: retried, then, if it lasts, a `recoverable` refusal. Returns true for
-// a real end of file, false for "retry", a refusal otherwise.
+// What av_read_frame's error means. Returns true for a real end of file, false for "retry", a refusal
+// otherwise. Three causes, three codes: an interruption (closing), Cancelled; a disk or network failure,
+// IoFailed; damaged data, DecodeFailed.
 std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetry& retry) {
-  const AVFormatContext& ctx = *format;
-  // An I/O error also sets eof_reached: many demuxers (MP4 through avio_feof, AVI, MPEG-TS) then return
-  // AVERROR_EOF. The error stuck to the AVIOContext tells the real cause, which goes through the retries
-  // instead of ending the episode silently.
-  if (err == AVERROR_EOF && ctx.pb != nullptr && ctx.pb->error < 0 && ctx.pb->error != AVERROR_EOF)
-    err = ctx.pb->error;
-  if (err == AVERROR_EOF) return true;
-  // Three causes, three codes. An interruption (closing): Cancelled; a disk or network failure: IoFailed;
-  // damaged data: DecodeFailed.
   if (err == AVERROR_EXIT || interrupted.load())
-    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", err);
-  const bool data = err == AVERROR_INVALIDDATA;
-  // Only the I/O failures that can heal (a disk waking up, Wi-Fi changing access point) are retried
-  // (av/read_retry.h).
-  if (!av::ReadRetry::heals(err, packets_read > 0)) {
-    auto refused = refuse_av(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
-    refused.error().recoverable = true;
-    return refused;
+    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", AVERROR_EXIT);
+  const auto refused = [](RefusalCode code, std::string_view where, int cause) {
+    auto refusal = refuse_av(code, where, cause);
+    refusal.error().recoverable = true;
+    return refusal;
+  };
+  // Many demuxers turn a lost file into an end of file (matroska from the second read, MP4 through avio_feof,
+  // AVI, MPEG-TS): the file itself tells the cause, or the episode would end silently.
+  if (const int lost = input->lost(); lost < 0) {
+    if (av::io_error_may_heal(lost, true))
+      return refused(RefusalCode::IoFailed, std::format("packet read, after {} attempts", input->attempts()),
+                     lost);
+    return refused(RefusalCode::DecodeFailed, "packet read, error that does not heal", lost);
   }
+  if (err == AVERROR_EOF) return true;
+  if (err != AVERROR_INVALIDDATA)
+    return refused(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
   const int attempts = retry.attempts(err);
-  if (!retry.may_retry(err)) {
-    auto refused = refuse_av(data ? RefusalCode::DecodeFailed : RefusalCode::IoFailed,
-                             std::format("packet read, after {} attempts", attempts + 1), err);
-    refused.error().recoverable = true;
-    return refused;
-  }
+  if (!retry.may_retry(err))
+    return refused(RefusalCode::DecodeFailed, std::format("packet read, after {} attempts", attempts + 1),
+                   err);
   // A single warning per series: a damaged block can cost dozens of retries.
   if (attempts == 0) log->warn("packet read: {}, retrying", av_error_text(err));
-  if (!retry.wait(err, [this] { return interrupted.load(); }))
-    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", AVERROR_EXIT);
-  // An AVIOContext error stays stuck: unless cleared, every retry would return it.
-  if (!data && ctx.pb != nullptr) {
-    ctx.pb->error = 0;
-    ctx.pb->eof_reached = 0;
-  }
+  retry.wait(err, [] { return false; });
   return false;
 }
 
-// A read error does not stop the video: it is retried, then, if it lasts, playback stops there as at the end
-// of the file, through a `recoverable` refusal that the source treats as an end of stream. Only an
-// interruption (closing) stays a refusal that stops the source.
+// A read error does not stop the video: a failing file is retried under the demuxer (av/file_input.h),
+// damaged data here; if it lasts, playback stops there as at the end of the file, through a `recoverable`
+// refusal that the source treats as an end of stream. Only an interruption (closing) stays a refusal that
+// stops the source.
 std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
   const AVFormatContext& ctx = *format;
   AVPacket* raw = scratch.get();
-  av::ReadRetry retry(fault.io_budget_ms > 0 ? fault.io_budget_ms : av::kIoRetryBudgetMs);
+  av::ReadRetry retry;
   while (true) {
     if (const int err = read_frame(raw); err < 0) {
       auto verdict = on_read_error(err, retry);
@@ -574,11 +568,16 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::State::peek_keyframe(int 
   return std::nullopt;
 }
 
-std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int64_t ts, int flags,
-                                                         std::string_view what) {
+int Demuxer::State::reposition(int reference, std::int64_t ts, int flags) {
   pushback.clear();
   ++file_seeks;
-  if (const int err = av_seek_frame(format.get(), reference, ts, flags); err < 0) {
+  input->resume();
+  return av_seek_frame(format.get(), reference, ts, flags);
+}
+
+std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int64_t ts, int flags,
+                                                         std::string_view what) {
+  if (const int err = reposition(reference, ts, flags); err < 0) {
     return refuse_av(RefusalCode::SeekFailed, what, err);
   }
   return {};
@@ -644,9 +643,10 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
 std::expected<std::optional<std::int64_t>, Refusal> Demuxer::State::seek_after(std::int64_t target_us,
                                                                                int reference) {
   const AVRational time_base = format->streams[reference]->time_base;
-  pushback.clear();
-  ++file_seeks;
-  if (av_seek_frame(format.get(), reference, from_us(target_us, time_base, start_us), 0) < 0) {
+  if (const int err = reposition(reference, from_us(target_us, time_base, start_us), 0); err < 0) {
+    // A file lost during the search is not a missing keyframe: a second search would wait as long.
+    if (input->lost() < 0)
+      return refuse_av(RefusalCode::SeekFailed, std::format("seek to {} µs", target_us), err);
     return std::nullopt;
   }
   auto key = peek_keyframe(reference);

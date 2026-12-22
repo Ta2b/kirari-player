@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "app/play/bench/machine_calibration.h"
@@ -16,12 +17,17 @@
 namespace kirari::app::play {
 
 struct CalibrationNote {
-  bool read = false;                          // the profile read again when the page opens or after a measure
+  // The display the profile was read for (display_key); empty: to read again (the page opens, a measure). The
+  // window can change screen with the menu open.
+  std::string read_for;
   std::optional<MachineCalibration> profile;  // this display's
   bool on_battery = false;                    // read again every few seconds, not at each frame
   std::int64_t battery_read_us = 0;
   bool copied = false;  // "Copy the results" pressed since the profile was read
 };
+
+// The profile of the menu's screen and the battery into note, each read again only when it is due.
+void read_profile(const SettingsChoices& choices, CalibrationNote& calibration);
 
 // The Calibration box. "Calibrate now" goes into actions (calibration_screen.h runs it); "Back to the
 // calibrated profile" changes d and returns true: it applies at once, without "Apply".

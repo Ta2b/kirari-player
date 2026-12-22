@@ -6,10 +6,12 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "kernels/ref/transfer.h"
 #include "kernels/spec/frame_stats.h"
@@ -370,4 +372,71 @@ TEST_CASE("attenuation: a still red picture after a luminance strobe is not crus
     if (!out.contains(i * kFrameUs)) continue;  // no gain under 1
     CHECK(gain_at(out.at(i * kFrameUs), 0, 0) >= kirari::media::kDimSceneFloor - 0.001F);
   }
+}
+
+namespace {
+
+// A picture of a full-screen strobe: its light and its saturated red (IRIS scale).
+struct Lit {
+  float nits = 0.0F;
+  float red = 0.0F;
+};
+
+// The largest step of light left between two consecutive images of a 3 s strobe at 6 flashes per second, once
+// dimmed, and whether the limiter still finds that light dangerous.
+struct Dimmed {
+  double step = 0.0;
+  bool dangerous = false;
+};
+Dimmed dimmed_strobe(Lit a, Lit b) {
+  FlashGuard guard;
+  FlashDimmer dimmer(kirari::media::kDimDelayUs);
+  std::map<std::int64_t, float> gains;
+  const auto picture = [&](int i) { return i >= 24 && i < 96 && (i / 2) % 2 == 0 ? a : b; };
+  const auto keep = [&] {
+    for (const FlashDim& dim : dimmer.take()) gains[dim.pts_us] = dim.gains.at(0);
+  };
+  constexpr int kFrames = 180;
+  for (int i = 0; i < kFrames; ++i) {
+    const std::int64_t pts = i * kFrameUs;
+    FlashCells cells =
+        kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, picture(i).nits);
+    cells.red.assign(cells.nits.size(), picture(i).red);
+    const bool danger = guard.push(pts, cells);
+    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
+                guard.danger_red());
+    keep();
+  }
+  dimmer.finish();
+  keep();
+  REQUIRE_FALSE(gains.empty());
+  Dimmed out;
+  FlashGuard after;
+  double last = 0.0;
+  for (int i = 0; i < kFrames; ++i) {
+    const auto gain = gains.find(i * kFrameUs);
+    const double nits = double{picture(i).nits} * (gain != gains.end() ? gain->second : 1.0F);
+    if (i > 24 && i < 96) out.step = std::max(out.step, std::abs(nits - last));
+    last = nits;
+    out.dangerous = after.push(i * kFrameUs, nits) || out.dangerous;
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("attenuation: the light left by a red strobe is under the threshold", "[flash_dimmer]") {
+  // The red image goes down to the red cap, far under the sequence's gain: what flashes against it goes down
+  // with it.
+  constexpr float kRed = 320.0F;
+  const auto [red, other] = GENERATE(std::pair{Lit{43.0F, kRed}, Lit{203.0F, 0.0F}},   // white
+                                     std::pair{Lit{43.0F, kRed}, Lit{188.0F, 0.0F}},   // yellow
+                                     std::pair{Lit{43.0F, kRed}, Lit{43.0F, 0.0F}},    // gray, same light
+                                     std::pair{Lit{100.0F, kRed}, Lit{400.0F, 0.0F}},  // HDR source
+                                     std::pair{Lit{150.0F, kRed}, Lit{600.0F, 0.0F}},
+                                     std::pair{Lit{200.0F, kRed}, Lit{600.0F, 0.0F}});  // no dark image
+  CAPTURE(red.nits, other.nits);
+  const Dimmed left = dimmed_strobe(red, other);
+  CHECK_FALSE(left.dangerous);
+  CHECK(left.step <= kirari::media::kDimStepNits + 0.01);
 }

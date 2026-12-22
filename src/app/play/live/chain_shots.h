@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "app/play/settings/settings.h"
 #include "media/shot_probe.h"
@@ -20,6 +21,7 @@
 namespace kirari::app::play {
 
 struct Chain;
+class LiveSettings;  // chain/run/live_settings.h
 
 // --- The analysis of a video ---
 
@@ -78,6 +80,9 @@ struct ShotOutput {
   bool source_hdr = false;
   bool hdr_output = false;
 };
+// Whether anything reads the shots at this output: the flash limiter, the interpolation (its cuts), the grade
+// of an SDR source in SDR output, the shot-by-shot Auto (--shot-plan).
+bool wants_shots(const PlaySettings& settings, const ShotOutput& output, bool shot_plan = false);
 // When a chain opens: takes the video back from the cache, or starts the analysis (from the kept part); keeps
 // it for the same file; nothing if neither the grade nor interpolation read its shots (the analysis in
 // progress stops). The grade of an HDR source (PQ, HLG) without native HDR grade reads none; in HDR output,
@@ -92,6 +97,23 @@ void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySet
 
 // The cache: to call on each round, without effect most of the time.
 void tend_shots(ShotWork& work);
+
+// --- The whole video, for an export ---
+
+// An export has no playhead: the analysis of the file, taken over from playback or from the cache, otherwise
+// started, runs to its end at full speed. The next open_shots gives it back to a playhead.
+void open_whole_shots(ShotWork& work, const std::filesystem::path& file);
+// Nothing more to expect: known whole, or stopped on a refusal. Keeps the finished analysis in the cache.
+bool shots_settled(ShotWork& work);
+// The part of the video the running analysis has cut into shots, from 0 to 1; nothing if its duration is not
+// known.
+std::optional<float> shots_share(const ShotWork& work);
+// The shots known of the file; null if none.
+std::shared_ptr<const std::vector<media::Shot>> known_shots(const ShotWork& work,
+                                                            const std::filesystem::path& file);
+// The shots given to a chain: its cuts (cut_book.h) and, under --shot-plan, the choices of the shot-by-shot
+// Auto (shot_plan.h).
+void give_shots(LiveSettings& live, std::shared_ptr<const std::vector<media::Shot>> shots, bool shot_plan);
 
 // --- The shot of the upcoming frame ---
 

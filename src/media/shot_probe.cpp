@@ -145,7 +145,10 @@ struct ShotProbe::State {
   ShotProbeOptions options;
   std::atomic<std::int64_t> playhead{0};
   std::atomic<std::int64_t> seek_to{-1};
+  std::atomic<bool> hurried{false};
   std::atomic<std::int64_t> frontier{0};
+  // The end of the file: the container's duration, then the end reached; 0 until it is open.
+  std::atomic<std::int64_t> file_end{0};
   std::atomic<bool> finished{false};
   // The pre-analysis's wait (end reached, enough lead) wakes up on a jump or when playback advances, instead
   // of sleeping in fixed rounds.
@@ -292,6 +295,14 @@ void ShotProbe::set_playhead(std::int64_t us) {
   state_->wake.notify_one();  // without a lock: a missed wakeup waits at most the wait's delay
 }
 
+void ShotProbe::hurry(bool on) {
+  {
+    const std::scoped_lock lock(state_->wake_mutex);
+    state_->hurried.store(on, std::memory_order_relaxed);
+  }
+  state_->wake.notify_one();
+}
+
 void ShotProbe::seek(std::int64_t at_us) {
   {
     const std::scoped_lock lock(state_->wake_mutex);
@@ -312,6 +323,10 @@ std::optional<Refusal> ShotProbe::failure() const {
 
 std::int64_t ShotProbe::frontier_us() const {
   return state_->frontier_us();
+}
+
+std::int64_t ShotProbe::duration_us() const {
+  return state_->file_end.load(std::memory_order_relaxed);
 }
 
 // --- Analysis loop ---
@@ -342,7 +357,11 @@ std::expected<std::unique_ptr<OpenedFile>, Refusal> open_file(const std::filesys
 // One round's wait. True: the round waited, the loop starts over (a jump may have arrived).
 bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbePace& pace) {
   const auto seek_asked = [this] { return seek_to.load(std::memory_order_relaxed) >= 0; };
-  const auto lead = [this] { return frontier_us() - playhead.load(std::memory_order_relaxed); };
+  // Hurried, the analysis is never ahead: neither the lead nor the pace holds it back.
+  const auto hurry = [this] { return hurried.load(std::memory_order_relaxed); };
+  const auto lead = [this, hurry] {
+    return hurry() ? 0 : frontier_us() - playhead.load(std::memory_order_relaxed);
+  };
   // End reached: wait for a jump, without a guard round (seek sets seek_to under wake_mutex).
   if (ended) {
     std::unique_lock lock(wake_mutex);
@@ -360,7 +379,8 @@ bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbeP
   const std::int64_t delay = pace.delay_us(frontier_us(), lead(), host_now_us());
   if (delay <= 0) return false;
   std::unique_lock lock(wake_mutex);
-  wake.wait_for(lock, stop, std::chrono::microseconds(std::min<std::int64_t>(delay, 500'000)), seek_asked);
+  wake.wait_for(lock, stop, std::chrono::microseconds(std::min<std::int64_t>(delay, 500'000)),
+                [&] { return seek_asked() || hurry(); });
   return true;
 }
 
@@ -381,8 +401,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   std::int64_t last_duration = 0;
   // The instant of the first image of a cutting started from the beginning goes to the timeline.
   bool from_origin = start_us <= 0;
-  // The end of the file: the container's duration, then the end reached.
-  std::int64_t file_end_us = open->opened.demuxer.duration_us();
+  file_end = open->opened.demuxer.duration_us();
   // The end of a skipped known zone (the jump falls back on the previous keyframe: this guard keeps it from
   // repeating); reset to zero at any other start, otherwise a second pass would decode it whole.
   std::int64_t skipped_to = -1;
@@ -415,8 +434,8 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   bool ended = false;
   while (!stop.stop_requested()) {
     if (const std::int64_t to = seek_to.exchange(-1, std::memory_order_relaxed); to >= 0) {
-      if (const auto from = restart_for_seek(*timeline, to, pass_start, frontier_us(), file_end_us,
-                                             options.skip_known_us)) {
+      if (const auto from =
+              restart_for_seek(*timeline, to, pass_start, frontier_us(), file_end, options.skip_known_us)) {
         if (!open) {
           auto reopened = open_file(file, stop, options);
           if (!reopened) return fail(std::move(reopened.error()));
@@ -456,7 +475,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     }
     if (decoder.drained()) {
       analysis.finish(last_pts + last_duration);
-      file_end_us = std::max(file_end_us, last_pts + last_duration);
+      file_end = std::max(file_end.load(), last_pts + last_duration);
       // A start mid-video (a resume, a jump): the beginning remains to be analyzed, so that the video is
       // known whole (the cache, media/shot_cache.h). Each gap is only taken up once.
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {

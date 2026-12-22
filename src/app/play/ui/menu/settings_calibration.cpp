@@ -26,12 +26,14 @@ namespace kirari::app::play {
 using panel::note;
 using panel::section;
 
+// --- Profile ---
+
 namespace {
 
 // The battery is read again every five seconds: the box is drawn at each frame while the menu is open.
 constexpr std::int64_t kBatteryReadUs = 5'000'000;
 
-// --- Profile ---
+}  // namespace
 
 void read_profile(const SettingsChoices& choices, CalibrationNote& calibration) {
   if (const std::int64_t now = host_now_us();
@@ -39,16 +41,19 @@ void read_profile(const SettingsChoices& choices, CalibrationNote& calibration) 
     calibration.on_battery = on_battery();
     calibration.battery_read_us = now;
   }
-  if (calibration.read) return;
-  calibration.read = true;
+  const CalibrationHost& host = choices.calibration_host;
+  std::string here = display_key(host.display_height, host.display_hz);
+  if (calibration.read_for == here) return;
+  calibration.read_for = std::move(here);
   calibration.copied = false;
   calibration.profile.reset();
-  if (auto loaded = load_calibration_at(choices.settings_dir, choices.calibration_host.display_height,
-                                        choices.calibration_host.display_hz))
+  if (auto loaded = load_calibration_at(choices.settings_dir, host.display_height, host.display_hz))
     calibration.profile = std::move(*loaded);
 }
 
 // --- Table rows ---
+
+namespace {
 
 // A row's colour: green, the machine keeps up with margin (the recommended one always is); orange, it barely
 // keeps up or barely misses; red, it does not keep up.
@@ -125,7 +130,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   ImGui::BeginDisabled(calibration.on_battery || choices.preparing);
   if (ImGui::Button(i18n::tr("Calibrate now"))) {
     actions.emplace_back(StartCalibration{});
-    calibration.read = false;  // read again once the calibration screen closes
+    calibration.read_for.clear();  // read again once the calibration screen closes
   }
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Calibrate now"),

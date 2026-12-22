@@ -9,8 +9,9 @@
 //     average luminance), seen over the whole pre-analysis lookahead, brought back to kDimStepNits, half of
 //     the IRIS threshold; never under kDimSceneFloor. It only goes down until the end of the sequence, in
 //     kDimFallUs at the fastest when the drop comes from an image still far ahead;
-// - a per-image ceiling above G: the sequence's low times G plus kDimStepNits, for a flash too strong for
-//     kDimSceneFloor; likewise for saturated red (in encoded codes: power 2.4);
+// - a per-image ceiling above G: the sequence's lowest light once dimmed (its low times G, or less under the
+//     red ceiling) plus kDimStepNits, for a flash too strong for kDimSceneFloor; likewise for saturated red
+//     (in encoded codes: power 2.4);
 // - the edges: the sequence starts from the cut that precedes it by less than kDimCutLeadUs, otherwise from a
 //     kDimLeadUs ramp; it holds until the cut that follows it within kDimSceneUs, otherwise fades out in
 //     kDimReleaseUs. Two sequences less than kDimJoinUs apart make one.
@@ -141,6 +142,7 @@ class FlashDimmer {
     double gain = 1.0;
     double low = 1e30;
     double red_low = 1e30;
+    double shown_low = 1e30;  // the lowest light left by the red cap, once dimmed
     std::int64_t last_us = 0;
   };
   std::optional<Scene> scene_;

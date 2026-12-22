@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,6 +17,8 @@
 #include "clip_writer.h"
 #include "core/utf8_path.h"
 #include "e2e_util.h"
+#include "media/demuxer.h"
+#include "media/video_decoder.h"
 #include "onnx_builder.h"
 
 namespace {
@@ -98,6 +102,37 @@ int most_interpolated(const std::string& output) {
   return most;
 }
 
+// The luma at the centre of each picture of an exported file (FFV1, 10 bits), in 8-bit levels.
+std::vector<double> centre_lumas(const fs::path& file) {
+  namespace media = kirari::media;
+  std::vector<double> lumas;
+  auto demuxer = media::Demuxer::open(file);
+  REQUIRE(demuxer);
+  auto decoder = media::VideoDecoder::open(demuxer->tracks()[0], {.attempts = {media::HwApi::Software}});
+  REQUIRE(decoder);
+  while (!decoder->drained()) {
+    auto frame = decoder->receive();
+    REQUIRE(frame);
+    if (*frame) {
+      const kirari::DecodedFrame& picture = **frame;
+      REQUIRE(picture.format == kirari::PixelFormat::Yuv420p10);
+      const auto luma = picture.data->host_plane(0);
+      const std::size_t at = static_cast<std::size_t>(picture.height / 2) * picture.data->host_stride(0) +
+                             static_cast<std::size_t>(picture.width / 2) * 2;
+      lumas.push_back((std::to_integer<int>(luma[at]) + 256 * std::to_integer<int>(luma[at + 1])) / 4.0);
+      continue;
+    }
+    if (decoder->drained()) break;
+    auto packet = demuxer->read();
+    REQUIRE(packet);
+    if (!*packet)
+      REQUIRE(decoder->send_end());
+    else if ((*packet)->track == 0)
+      REQUIRE(decoder->send(**packet));
+  }
+  return lumas;
+}
+
 kirari::media::test::ClipSpec plain_clip(std::string name) {
   return {.name = std::move(name),
           .width = 320,
@@ -174,6 +209,42 @@ TEST_CASE("End to end: synthetic SPAN ×2 and RIFE ×2 under Vulkan, the bare ch
   INFO(run.output);
   REQUIRE(run.code == 0);
   CHECK(most_interpolated(run.output) > 0);
+}
+
+// Two shots 26 levels of luma apart: under the threshold of RIFE's own measurement, a cut for the
+// pre-analysis. Without its shots, the export blends the two shots at each cut, where playback does not.
+TEST_CASE("End to end: the export cuts where the pre-analysis does", "[.e2e][app]") {
+  const auto clip = kirari::media::test::write_clip({.name = "e2e-export-cuts.mkv",
+                                                     .width = 320,
+                                                     .height = 180,
+                                                     .frames = 48,
+                                                     .frame_rate = {24, 1},
+                                                     .shot_frames = 12,
+                                                     .shot_lumas = {60, 86}});
+  REQUIRE(clip);
+  const fs::path dir = fresh_dir("kirari-e2e-export-cuts");
+  const fs::path rife = dir / "rife_mean.onnx";
+  write_rife(rife);
+  const fs::path exported = dir / "out" / "export.mkv";
+  fs::create_directories(exported.parent_path());
+  std::vector<std::string> args = base_args(alone(*clip, dir), dir, dir / "after.ppm");
+  args.insert(args.end(), {"--no-upscale", "--rife=2", "--rife-model=" + kirari::core::to_utf8(rife),
+                           "--keys=0.5:export-lossless=" + kirari::core::to_utf8(exported)});
+  const Run run = run_player(args);
+  INFO(run.output);
+  REQUIRE(run.code == 0);
+  REQUIRE(fs::exists(exported));
+  const std::vector<double> lumas = centre_lumas(exported);
+  REQUIRE(lumas.size() >= 95);
+  // Twelve source pictures a shot, doubled: the middle of the first two shots, then each picture is one or
+  // the other, none a blend of both.
+  const double first = lumas[12];
+  const double second = lumas[36];
+  REQUIRE(std::abs(second - first) > 2.0);
+  CAPTURE(lumas);
+  CHECK(std::ranges::count_if(lumas, [&](double luma) {
+          return std::abs(luma - first) > 0.5 && std::abs(luma - second) > 0.5;
+        }) == 0);
 }
 
 TEST_CASE("End to end: a BT.601 stream renders in BT.601, not in BT.709", "[.e2e][app]") {

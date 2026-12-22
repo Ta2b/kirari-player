@@ -24,9 +24,11 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
 // the Internet is in General > Online (settings_online.h).
 void application_advanced(PlaySettings& d, FolderField& screenshots);
 // General > Application > Advanced: "Reset all", and "Go back to the settings from before the assistant" when
-// the assistant kept a copy of them in settings_dir. True when one is chosen: the panel then reopens the
-// video with these settings, without waiting for "Apply".
-bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir);
+// the assistant kept a copy of them. True when one is chosen: the panel then reopens the video with these
+// settings, without waiting for "Apply".
+bool reset_section(PlaySettings& draft, const SettingsChoices& choices);
+// What "Reset all" plays: every default but the interface language, with the chain the preset gives here.
+PlaySettings reset_settings(const PlaySettings& current, const SettingsChoices& choices);
 void statistics_page(PlaySettings& d);
 
 // The chain d's preset gives on this machine, this screen and this video (auto_config.h: apply_preset), the

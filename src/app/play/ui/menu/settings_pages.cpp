@@ -184,9 +184,9 @@ namespace {
 // The settings the assistant found when it started (engine_screen.cpp copies them): a click takes them back,
 // the interface language included. Nothing without a copy (first launch, or never run again), nor with a copy
 // of an older version, which would only give back the defaults.
-bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_dir) {
-  if (settings_dir.empty()) return false;
-  const std::filesystem::path copy = paths::play_before_wizard(settings_dir);
+bool before_wizard(PlaySettings& draft, const SettingsChoices& choices) {
+  if (choices.settings_dir.empty()) return false;
+  const std::filesystem::path copy = paths::play_before_wizard(choices.settings_dir);
   // Read again only when the copy changes: the page is drawn at each frame.
   static struct {
     std::filesystem::path path;
@@ -206,13 +206,20 @@ bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_di
   if (!chosen) return false;
   auto before = peek_settings(copy);
   if (!before) return false;
-  draft = std::move(*before);
+  draft = with_preset_chain(std::move(*before), choices);
   return true;
 }
 
 }  // namespace
 
-bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir) {
+PlaySettings reset_settings(const PlaySettings& current, const SettingsChoices& choices) {
+  PlaySettings fresh;
+  fresh.language = current.language;
+  // The video reloads with these settings as they are: only a file that opens builds the preset's chain.
+  return with_preset_chain(std::move(fresh), choices);
+}
+
+bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
   bool reset_all = false;
   section(i18n::tr("All settings"));
   // A confirmation before losing everything: the first click asks, the second resets.
@@ -230,16 +237,14 @@ bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_di
         i18n::tr("Every setting goes back to its default. Undo brings them back until the panel closes."));
     ImGui::PopStyleColor();
     if (ImGui::Button(i18n::tr("Yes, reset everything"))) {
-      PlaySettings fresh;
-      fresh.language = draft.language;
-      draft = fresh;
+      draft = reset_settings(draft, choices);
       reset_all = true;
       storage->SetBool(asking_id, false);
     }
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Keep my settings"))) storage->SetBool(asking_id, false);
   }
-  return before_wizard(draft, settings_dir) || reset_all;
+  return before_wizard(draft, choices) || reset_all;
 }
 
 void statistics_page(PlaySettings& d) {

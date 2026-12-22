@@ -28,16 +28,19 @@ extern "C" {
 #include "app/play/export/export_checks.h"
 #include "app/play/export/export_depth.h"
 #include "app/play/export/export_events.h"
+#include "app/play/export/export_grade.h"
 #include "app/play/export/export_job.h"
 #include "app/play/export/export_sink.h"
 #include "app/play/export/placebo_export.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_setup.h"
+#include "app/play/live/chain_shots.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
+#include "chain/plan/anime_shots.h"
 #include "chain/plan/source_fit.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/upscale_stage.h"
@@ -46,7 +49,6 @@ extern "C" {
 #include "core/utf8_path.h"
 #include "export/export_writer.h"
 #include "media/track.h"
-#include "render/grade_params.h"
 
 namespace kirari::app::play {
 namespace {
@@ -84,7 +86,7 @@ ExportEventHooks event_hooks(PlaceboScreen& screen) {
           .toggle_fullscreen = [&screen] { screen.set_fullscreen(!screen.fullscreen()); }};
 }
 
-// --- Output, grade and sink ---
+// --- Output and sink ---
 
 // The chain's output before the encoded size: the ring (the work image, doubled by SPAN), or twice that when
 // Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image: the CUDA sink, which
@@ -92,39 +94,6 @@ ExportEventHooks event_hooks(PlaceboScreen& screen) {
 ExportSize shaded_output(const ChainEngines& c) {
   const int factor = c.anime4k ? 2 : c.factor;
   return {.width = c.work.width * factor, .height = c.work.height * factor};
-}
-
-// The export's anime HDR grade (export_grade): its parameters for the target, and the look's LUT stack in
-// HDR10. At peak kExportPeakNits, without true black (the file's screen is not known); in SDR, BT.1886's
-// exponent, as on an SDR screen.
-struct ExportGraded {
-  ExportGrade look = ExportGrade::None;
-  std::optional<render::GradeParams> params;
-  std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks{};
-  // The grade asked for and refused: the export goes on without it and its notice says why.
-  std::optional<Refusal> refused;
-  std::string_view label() const { return look == ExportGrade::Hdr10 ? "HDR · " : ""; }
-};
-
-ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInfo& source) {
-  const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
-  ExportGraded out{.look = export_grade(job.chain, source_hdr, job.codec, job.range)};
-  if (out.look == ExportGrade::None) return out;
-  PlaySettings s = job.chain;
-  s.hdr_native = out.look == ExportGrade::Hdr10;
-  s.true_hdr_peak = 0;
-  const render::GradeChoice choice = grade_of(s, kExportPeakNits, std::nullopt, std::nullopt, source_hdr);
-  if (out.look == ExportGrade::Hdr10) {
-    out.params = choice.pq;
-  } else if (choice.sdr_anime) {
-    out.params = *choice.sdr_anime;
-    out.params->sdr_gamma = 2.4;
-  }
-  if (!out.params)
-    return ExportGraded{.refused = Refusal{RefusalCode::FeatureUnavailable, "no grade for this target"}};
-  if (out.look == ExportGrade::Hdr10)
-    out.looks = load_looks(s, paths::luts(p.paths)).luts;  // SDR turns it off
-  return out;
 }
 
 // Reading the file for the export, without sound or subtitles. AV1 grain is always set aside at decode time,
@@ -325,32 +294,88 @@ void draw_progress(Player& p, const Flow& f, const ProgressText& text, bool arme
     log_channel("app")->warn("export: {}", shown.error().detail);
 }
 
-// The end of the writing (encoder flush, rest of the tracks, MP4 index moved to the head: seconds on a slow
-// disk) with the window alive: Escape twice or closing the window abandon it, the partial file is deleted.
-std::optional<ExportEnd> wait_finish(Player& p, exporter::ExportWriter& writer, bool& details,
-                                     std::optional<std::int64_t>& armed_at) {
-  writer.begin_finish();
+// --- Waits with the window alive ---
+
+// Shows view until done: Escape twice or closing the window end the wait.
+std::optional<ExportEnd> wait_alive(Player& p, const std::function<bool()>& done,
+                                    const std::function<PrepareView(bool armed)>& view, bool& details,
+                                    std::optional<std::int64_t>& armed_at) {
   const ExportEventHooks hooks = event_hooks(p.screen);
   std::int64_t shown_at = 0;
   bool was_armed = armed_at.has_value();
-  while (!writer.done()) {
+  while (!done()) {
     const std::int64_t now = host_now_us();
     if (auto end = poll_export_events(hooks, now, details, armed_at)) return end;
     if (was_armed != armed_at.has_value()) shown_at = 0;
     was_armed = armed_at.has_value();
     if (now - shown_at >= kProgressEveryUs) {
       shown_at = now;
-      const PrepareView view{
-          .label = armed_at ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
-                            : i18n::ui_tr("Finishing the export"),
-          .details = {i18n::tr_format("{:.0f} MB", static_cast<double>(writer.progress().bytes) / 1e6)},
-          .show_details = details};
-      if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
+      PrepareView shown_view = view(was_armed);
+      shown_view.show_details = details;
+      if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, shown_view)}); !shown)
         log_channel("app")->warn("export: {}", shown.error().detail);
     }
     SDL_Delay(10);
   }
   return std::nullopt;
+}
+
+// The end of the writing (encoder flush, rest of the tracks, MP4 index moved to the head: seconds on a slow
+// disk): abandoned, the partial file is deleted.
+std::optional<ExportEnd> wait_finish(Player& p, exporter::ExportWriter& writer, bool& details,
+                                     std::optional<std::int64_t>& armed_at) {
+  writer.begin_finish();
+  return wait_alive(
+      p, [&writer] { return writer.done(); },
+      [&writer](bool armed) {
+        return PrepareView{
+            .label = armed ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
+                           : i18n::ui_tr("Finishing the export"),
+            .details = {i18n::tr_format("{:.0f} MB", static_cast<double>(writer.progress().bytes) / 1e6)}};
+      },
+      details, armed_at);
+}
+
+// The outcome of an export the user left.
+ExportOutcome left_early(ExportEnd end) {
+  if (end == ExportEnd::Quit) return {.end = end};
+  return {.end = end, .notice = i18n::ui_tr("Export cancelled")};
+}
+
+// The rest of the shot pre-analysis (open_whole_shots), before the first frame: an export ahead of it would
+// not know the shots it reads, and the file would depend on the speed of both. Nothing to wait for a video
+// already in the cache.
+std::optional<ExportEnd> wait_shots(Player& p, ShotWork& shots, bool& details) {
+  std::optional<std::int64_t> armed_at;
+  const std::int64_t from = host_now_us();
+  auto left = wait_alive(
+      p, [&shots] { return shots_settled(shots); },
+      [&shots](bool armed) {
+        return PrepareView{.label = armed ? i18n::ui_tr("Press Esc again to cancel the export")
+                                          : i18n::ui_tr("Analyzing the shots · Esc to cancel"),
+                           .fraction = shots_share(shots)};
+      },
+      details, armed_at);
+  if (!left)
+    log_channel("app")->info("export: shots known, their analysis awaited {:.1f} s",
+                             static_cast<double>(host_now_us() - from) / 1e6);
+  return left;
+}
+
+// --- The settings the gpu thread reads ---
+
+// shots: the video's, null without a pre-analysis; RIFE's own measurement then decides the cuts alone.
+std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor factor,
+                                          std::shared_ptr<const std::vector<media::Shot>> shots,
+                                          bool shot_plan) {
+  auto live = std::make_shared<LiveSettings>();
+  live->set_rife_factor(factor);
+  live->set_reduction(reduction_of(settings.downscale));
+  // The Debanding box as in playback (chain.cpp): before SPAN where the engine does it, otherwise at render.
+  live->set_deband_source(settings.deband);
+  set_live_motion(*live, settings);
+  if (shots) give_shots(*live, std::move(shots), shot_plan);
+  return live;
 }
 
 }  // namespace
@@ -409,12 +434,20 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                                                  "incompatible, no implicit fallback",
                                                  work.width, work.height),
                            .key = std::string(kTemporalFixSizeKey)});
+  // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
+  // resizing, even when the grade is off (an HDR source, for instance).
+  const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
+  // The interpolation takes its cuts from the shots, the grade its series, as in playback: their analysis
+  // goes on while the engines open.
+  const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
+  ShotWork* const analysis =
+      export_reads_shots(job, source_color, allowed, p.options.shot_plan) ? p.shots : nullptr;
+  if (analysis != nullptr) open_whole_shots(*analysis, p.options.file);
   const RingRelease ring_release(p.screen);             // after the export's backend
   auto prepared = prepare_chain(p, settings, nullptr);  // the export replays the requested chain, or nothing
   if (!prepared) return stopped(prepared.error());
   if (!*prepared) return {.end = ExportEnd::Quit};
   ChainEngines& c = **prepared;
-  const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
   if (auto gap = export_chain_gap(PreparedStages{
           .temporal_fix_wanted = settings.temporal_fix != TemporalFix::Off,
           .temporal_fix = c.temporal_fix != nullptr,
@@ -439,11 +472,15 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     out_path = default_export_path(p.options.file, size, rate);
     log->info("export: renamed {} (what the engines do)", core::to_utf8(out_path.filename()));
   }
-  // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
-  // resizing, even when the grade is off (an HDR source, for instance).
-  const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
+  bool details = true;
+  std::shared_ptr<const std::vector<media::Shot>> shots;
+  if (analysis != nullptr) {
+    if (const auto left = wait_shots(p, *analysis, details)) return left_early(*left);
+    shots = known_shots(*analysis, p.options.file);
+  }
   p.screen.set_source_color(source_color);
-  ExportGraded graded = graded_export(p, job, source_color);
+  ExportGraded graded =
+      graded_export(job, source_color, shots ? series_apl_of(*shots) : 0.0, paths::luts(p.paths));
   // A grade that would not open (hooks, look LUT) is known before the writer tags the file for it.
   if (auto problem = FrameExport::grade_problem(
           p.screen, FrameExportSetup{.grade = graded.params, .looks = graded.looks}))
@@ -490,12 +527,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     frames = std::move(*opened);
   }
 
-  auto live = std::make_shared<LiveSettings>();
-  live->set_rife_factor(factor);
-  live->set_reduction(reduction_of(settings.downscale));
-  // The Debanding box as in playback (chain.cpp): before SPAN where the engine does it, otherwise at render.
-  live->set_deband_source(settings.deband);
-  set_live_motion(*live, settings);
+  const auto live = export_live(settings, factor, shots, p.options.shot_plan);
   auto pipeline = Pipeline::open(
       export_pipeline(p, c),
       [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
@@ -543,7 +575,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   Flow flow{.pipeline = **pipeline, .writer = **writer, .frames = frames.get(), .sink = sink.get()};
   const ExportEventHooks hooks = event_hooks(p.screen);
   std::optional<ExportEnd> interrupted;
-  bool details = true;
   std::optional<std::int64_t> cancel_armed_at;
   std::int64_t shown_at = 0;
   while (!ordered_edition) {
@@ -609,14 +640,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (ordered_edition)
     return incomplete(
         i18n::ui_tr("Export stopped: this file plays an ordered edition, which the export does not follow"));
-  if (interrupted == ExportEnd::Quit) return {.end = ExportEnd::Quit};
+  if (interrupted == ExportEnd::Quit) return left_early(*interrupted);
   if (interrupted == ExportEnd::Cancelled && placed_anyway) {
     log->info("export cancelled too late: the file was already complete");
     interrupted.reset();
   }
   if (interrupted == ExportEnd::Cancelled) {
     log->info("export cancelled after {} frames", flow.converted);
-    return {.end = ExportEnd::Cancelled, .notice = i18n::ui_tr("Export cancelled")};
+    return left_early(*interrupted);
   }
   if (flow.failure) return stopped(*flow.failure);
   log->info("export done: {} frames, {} bytes, {:.1f} s", written.frames, written.bytes, elapsed);

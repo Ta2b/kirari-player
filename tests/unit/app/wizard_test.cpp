@@ -416,6 +416,53 @@ TEST_CASE("Stabilization: one recommendation, whichever way the assistant is wal
   CHECK(wizard_play_settings(back, PlaySettings{}).temporal_fix == TemporalFix::Off);
 }
 
+TEST_CASE("the wizard follows \"Measure without stabilization\" after \"Skip\" on the picture screen",
+          "[wizard]") {
+  // An RTX card: "Customize" writes the recommended stabilization to play.toml before the picture screen.
+  Wizard wizard = begin_wizard({.steady_recommended = true}, 0);
+  next(wizard);
+  PlaySettings saved = wizard_progress_settings(wizard, PlaySettings{});
+  REQUIRE(saved.temporal_fix == TemporalFix::Normal);
+  next(wizard);
+  REQUIRE(current(wizard) == WizardStep::Picture);
+  skip(wizard);
+  next(wizard);
+  // Skipped, the screen leaves the settings in place: the first measure plays the stabilization.
+  REQUIRE(current(wizard) == WizardStep::Bench);
+  CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
+  next(wizard);
+  measure_without_steady(wizard);
+  CHECK(current(wizard) == WizardStep::Bench);
+  const PlaySettings plain = wizard_play_settings(wizard, saved);
+  CHECK(plain.temporal_fix == TemporalFix::Off);
+  // Only the stabilization: the screen skipped still leaves the grade and the lines as they were.
+  saved.natural_lines = !wizard.natural_lines;
+  CHECK(wizard_play_settings(wizard, saved).natural_lines == saved.natural_lines);
+  // Back on the picture screen, its own box decides again.
+  wizard.at = static_cast<std::size_t>(WizardStep::Picture) - 1;
+  wizard.steadier = true;
+  next(wizard);
+  CHECK(wizard_play_settings(wizard, plain).temporal_fix == TemporalFix::Normal);
+}
+
+TEST_CASE("the wizard forgets \"Measure without stabilization\" once the recommended settings are kept",
+          "[wizard]") {
+  Wizard wizard = begin_wizard({.steady_recommended = true}, 0);
+  keep_recommended(wizard);
+  measure_without_steady(wizard);
+  CHECK(wizard_play_settings(wizard, PlaySettings{}).temporal_fix == TemporalFix::Off);
+  wizard.at = 0;
+  keep_recommended(wizard);
+  const PlaySettings recommended = wizard_play_settings(wizard, PlaySettings{});
+  CHECK(recommended.temporal_fix == TemporalFix::Normal);
+  // "Customize" from there, then "Skip" on the picture screen: the settings in place stay.
+  wizard.at = 0;
+  next(wizard);
+  next(wizard);
+  skip(wizard);
+  CHECK(wizard_play_settings(wizard, recommended).temporal_fix == TemporalFix::Normal);
+}
+
 // D38-13: what a preparation stopped by the menu reopens with: a restart before a reload before the live
 // part.
 TEST_CASE("a stopped preparation reopens with restart, then reopen, then live settings", "[wizard]") {

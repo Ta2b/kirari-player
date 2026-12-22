@@ -143,7 +143,9 @@ reading, as for a manual switch.
 ## Export
 
 The export keeps the grade (`export_grade`, `src/app/play/export/export_job.h`): HEVC, AV1 and lossless in HDR10 (PQ
-BT.2020, 1,000-nit peak); H.264 in graded SDR BT.709. No true OLED black, no flash limiter
+BT.2020, 1,000-nit peak); H.264 in graded SDR BT.709. Its deep blacks follow the average key of the series, as in
+playback: the median of the shots, known whole before the first frame (`graded_export`,
+`src/app/play/export/export_grade.h`). No true OLED black, no flash limiter
 ([`flash-limiter.md`](flash-limiter.md)) and no per-shot curve in export.
 
 The export grades each output frame, interpolated ones included, where playback with the "grade before the warp"

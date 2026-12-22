@@ -508,6 +508,36 @@ TEST_CASE("shots: the analysis that started from a jump comes back to fill the s
   CHECK(timeline.first_gap_us() == timeline.end_us());
 }
 
+// An export reads the whole video before its first frame: no playhead comes to release the lead or the pace.
+TEST_CASE("shots: a hurried analysis reaches the end without a playhead", "[media][shots]") {
+  const std::filesystem::path clip = test::require_clip(test::shots_clip());
+  const auto shared = std::make_shared<ShotTimeline>();
+  const auto probe = ShotProbe::start(clip, shared, 0, ShotProbeOptions{.lead_us = 10'000'000});
+  for (int i = 0; i < kProbeWait && probe->frontier_us() <= 10'000'000; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  REQUIRE(probe->frontier_us() > 10'000'000);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  REQUIRE(probe->frontier_us() < 11'000'000);  // the lead is taken: it waits for the playhead
+  probe->hurry(true);
+  for (int i = 0; i < kProbeWait && probe->frontier_us() <= 20'000'000; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  REQUIRE(probe->frontier_us() > 20'000'000);
+  // Given back to a playhead (the export left on the way): it waits again.
+  probe->hurry(false);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const std::int64_t held = probe->frontier_us();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(probe->frontier_us() == held);
+  REQUIRE_FALSE(probe->finished());
+  probe->hurry(true);
+  for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  REQUIRE(probe->finished());
+  REQUIRE_FALSE(probe->failure());
+  CHECK(shared->size() == 18);
+  CHECK(shared->first_gap_us() == shared->end_us());
+}
+
 TEST_CASE("shots: the cache renders the kept shots, and nothing for another video", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-test";
   std::filesystem::remove_all(dir);

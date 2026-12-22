@@ -276,15 +276,16 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
     return shown.bench->wish() != calibration_wish(wizard) || shown.bench->steady() != wizard.steadier ||
            !shown.bench->measured_as(base);
   };
+  // What Auto plays without a new measure, with the engines ticked: said beside the ways, on arrival as after
+  // a stop or a failure ("Measure without stabilization" changes the choices).
+  CalibrationHost host = calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
+                                          settings_after(shown, engines), s.paths);
+  host.kernel_check = base.kernel_check;
+  auto read = load_calibration_at(data_dir, host.display_height, host.display_hz);
+  const auto measured = read ? std::optional(std::move(*read)) : std::nullopt;
+  shown.profile_followed = profile_followed(measured, host, base);
+  shown.profile_kept = profile_kept(measured, host, base);
   if (!asked) {
-    // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
-    // if it measured these choices (profile_kept); otherwise it plays the estimate.
-    CalibrationHost host = calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
-                                            settings_after(shown, engines), s.paths);
-    host.kernel_check = base.kernel_check;
-    auto measured = load_calibration_at(data_dir, host.display_height, host.display_hz);
-    shown.profile_followed =
-        profile_kept(measured ? std::optional(std::move(*measured)) : std::nullopt, host, base);
     // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
     // other tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;

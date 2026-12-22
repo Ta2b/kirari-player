@@ -55,7 +55,10 @@ is measured in one or two runs, usually one to two minutes. It always goes to it
 hard to measure takes up to about six minutes (22 runs at worst). Nothing is measured without the user's go-ahead,
 and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers three ways
 (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now" measures
-whenever the user likes. When this display's profile no longer fits the machine (an older version, another card or
+whenever the user likes. On a display already measured, the assistant offers to keep the profile Auto follows in place
+of the estimate. Another stabilization since the measure is no reason to leave that profile (`covers` in
+`src/chain/plan/auto_config.h`): its bounds may be too high or too low, the assistant says so and recommends measuring
+again. When this display's profile no longer fits the machine (an older version, another card or
 engine, on battery), Auto plays the card's estimate and a notice says so when a video opens, once per change and
 profile (`calibration_offer.h`). A new driver is not such a change: it rarely slows a card, so the profile stays
 followed and nothing asks for a new measure. There is one profile per display, not per card: on a laptop with two
@@ -131,7 +134,9 @@ there is none, the one that decides. Options take `--debug`.
 - Interpolation cuts: the pre-analysis shots decide, RIFE's measurement only where they do not cover the pair. Of
   30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
   impacts (10 out of 10), and RIFE missed 6 true cuts; the former fallback that left the cuts to RIFE alone is
-  removed (`--no-shot-cuts` is read without effect).
+  removed (`--no-shot-cuts` is read without effect). The export takes the same cuts: before its first frame, it
+  waits for the rest of the analysis, at full speed (`open_whole_shots`; nothing to wait for a video already in
+  the shot cache).
 - `--no-probe-nvdec` (fallback, until 2027-01-31): the pre-analysis decoded in software at full size instead of
   NVDEC at 256 × 144. NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test
   `[.shot_nvdec]`); its time against software is not measured. Measurement plan: the pre-analysis time on that
