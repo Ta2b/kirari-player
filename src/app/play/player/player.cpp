@@ -45,6 +45,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
+#include "app/play/player/single_instance.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/host_facts.h"
@@ -508,6 +509,18 @@ class ReleaseUi {
   PlaceboScreen& screen_;
 };
 
+// The player leaves: its teardown takes up to seconds, and a video another launch hands over meanwhile would
+// be acknowledged without ever opening.
+class RefuseFiles {
+ public:
+  RefuseFiles() = default;
+  RefuseFiles(const RefuseFiles&) = delete;
+  RefuseFiles& operator=(const RefuseFiles&) = delete;
+  RefuseFiles(RefuseFiles&&) = delete;
+  RefuseFiles& operator=(RefuseFiles&&) = delete;
+  ~RefuseFiles() { mark_instance_closing(); }
+};
+
 // A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
 // loss may relaunch (armed).
 class StallRelaunchArmed {
@@ -561,8 +574,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
   // open.
   std::optional<media::TrackInfo> given;
-  std::optional<Refusal> unreadable_why;  // the given file does not read: said on the home screen, in its
-                                          // place
+  std::optional<Refusal> unreadable_why;  // the given file does not read: said on the home screen
   std::optional<GivenProbe> given_probe;
   if (!options.file.empty() && scripted_open(options)) {
     auto video = probe_video(options.file, false);
@@ -596,6 +608,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
+  const RefuseFiles leaving_early;  // from the wizard or the update screen
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
                         .frames = options.snapshot_frames,
@@ -608,8 +621,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   std::vector<std::string> engines_skipped;  // the values set aside one by one
   auto engines = load_engine_settings(engines_path, &engines_skipped);
   const bool engines_unread = settle_engines(engines, engines_path, engines_skipped, startup_notes);
-  // A retired engine (MIGraphX, OpenVINO) is set aside as soon as settings.toml is read
-  // (core::retired_engine).
+  // A retired engine is set aside as soon as settings.toml is read (core::retired_engine).
   const EngineScreen engine_screen{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .engines_path = engines_path};
   // The wizard opens at the first launch in all cases, double-click included: the requested video waits, then
@@ -665,7 +677,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  WindowsHdr windows_hdr;  // destroyed before the window: its thread joined, then the screen restored
+  WindowsHdr windows_hdr;     // destroyed before the window: its thread joined, then the screen restored
+  const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
       // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
