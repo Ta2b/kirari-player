@@ -445,6 +445,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     }
     return std::unexpected(std::move(pipeline.error()));
   }
+  p.ordered_edition = !(*pipeline)->session_config().parts.empty();
   if ((*pipeline)->chapters_flattened() && p.notice.empty())
     p.notice = i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)");
   return std::move(*pipeline);

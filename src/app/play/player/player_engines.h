@@ -150,6 +150,7 @@ struct Player {
   // every reading of the file must be told (PipelineConfig::resized).
   std::deque<std::int64_t> resizes;
   std::optional<DecodedFrame> resized;
+  bool ordered_edition = false;  // the last opening plays the file's parts in another order (PlayPart)
   // The timestamps started over at the change: where the next opening reads from (source_resize.h).
   std::optional<std::int64_t> start_byte;
   i18n::Translated cut_short;  // the file ended before the duration it announces: said on what follows

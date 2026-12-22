@@ -418,6 +418,16 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const ExportSize source_size{video.width, video.height};
   // Before the engines, the encoder or any file creation, even for an even output or one without SPAN.
   if (const auto problem = export_source_problem(source_size)) return stopped(*problem);
+  // The chain is replayed whole or not at all (export_checks.h): its notice says what is missing.
+  const auto incomplete = [&](i18n::Translated notice) {
+    log->warn("export: {}", notice.str());
+    return ExportOutcome{.end = ExportEnd::Failed, .notice = std::move(notice)};
+  };
+  // An ordered edition plays its parts in their order (edition_plan.h); the export reads the file straight
+  // through, which would give another film.
+  if (p.ordered_edition)
+    return incomplete(
+        i18n::ui_tr("Export stopped: this file plays an ordered edition, which the export does not follow"));
   // Anime4K asked for on an HDR source: left out, as in playback, and the final notice says so.
   const bool anime4k_set_aside =
       anime4k_off_for_hdr(job.chain, hdr_source(video)) && span_runs(job.chain, video.height);
@@ -431,11 +441,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
           destination_problem(job.output, p.options.file,
                               export_bytes_floor(planned_size, planned_rate, video.duration_us, job.codec)))
     return stopped(*problem);
-  // The chain is replayed whole or not at all (export_checks.h): its notice says what is missing.
-  const auto incomplete = [&](i18n::Translated notice) {
-    log->warn("export: {}", notice.str());
-    return ExportOutcome{.end = ExportEnd::Failed, .notice = std::move(notice)};
-  };
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(wanted), p.engines, unavailable);
   if (auto gap = export_chain_gap(PreparedStages{.left_out = unavailable}))
@@ -568,9 +573,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
         return UpscaleStage::start(std::move(stage), std::move(setup));
       });
   if (!pipeline) return stopped(pipeline.error());
-  // An ordered edition plays its parts in their order (edition_plan.h); the export reads the file straight
-  // through, which would give another film: it stops before the first frame, through the usual shutdown.
-  const bool ordered_edition = !(*pipeline)->session_config().parts.empty();
 
   const ProgressText progress{
       .size = size,
@@ -590,7 +592,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   std::optional<ExportEnd> interrupted;
   std::optional<std::int64_t> cancel_armed_at;
   std::int64_t shown_at = 0;
-  while (!ordered_edition) {
+  while (true) {
     const bool was_armed = cancel_armed_at.has_value();
     interrupted = poll_export_events(hooks, host_now_us(), details, cancel_armed_at);
     if (was_armed != cancel_armed_at.has_value()) shown_at = 0;  // the label changes at once
@@ -619,7 +621,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   }
 
   std::string truncated;  // the source could not be read to the end for the copied tracks
-  if (!interrupted && !flow.failure && !ordered_edition) {
+  if (!interrupted && !flow.failure) {
     interrupted = wait_finish(p, **writer, details, cancel_armed_at);
     if (!interrupted) {
       if (auto finished = (*writer)->finish(); !finished)
@@ -650,9 +652,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   sink.reset();  // waits for the YUV writes in flight: the backend is still alive
   prepared->reset();
 
-  if (ordered_edition)
-    return incomplete(
-        i18n::ui_tr("Export stopped: this file plays an ordered edition, which the export does not follow"));
   if (interrupted == ExportEnd::Quit) return left_early(*interrupted);
   if (interrupted == ExportEnd::Cancelled && placed_anyway) {
     log->info("export cancelled too late: the file was already complete");
