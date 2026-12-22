@@ -1,7 +1,8 @@
 # Network engines
 
 The player runs SPAN or ArtCNN (upscaling), TemporalFix (stabilization) and interpolation (RIFE, DistilDRBA,
-GMFSS) on one of two backends, chosen at first launch or in Video > General and kept in `settings.toml`.
+GMFSS) on one of two backends, chosen at first launch or in Video > General and kept in `settings.toml`. An RTX
+that arrives after the first launch is offered CUDA once, on the first video (`engine_offer`).
 
 | Backend | Cards | Code |
 |---|---|---|

@@ -237,8 +237,13 @@ void announce_first(i18n::Translated& notice, i18n::Translated& first) {
 
 // Announced once per launch, not at each video.
 struct Announced {
-  bool calibration = false;
+  bool machine = false;  // what this card and this display call for
 };
+
+void add_notice(Player& player, const i18n::Translated& notice) {
+  if (notice.empty()) return;
+  player.notice = player.notice.empty() ? notice : player.notice + i18n::Translated::data(" · ") + notice;
+}
 
 // The calibrated profile no longer fits this machine (calibration_offer.h): Auto plays the card's estimate,
 // said once per change, when a video opens; nothing blocks the episode.
@@ -257,20 +262,25 @@ void announce_profile(Player& player, const PlaySettings& saved, const Calibrati
   if (auto written = save_noticed(file, key); !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("calibration: the profile no longer fits ({}), announced once", key);
-  const i18n::Translated redo = i18n::ui_tr_format(
-      "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
-      profile_reason(state, measured, host, wanted));
-  player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
+  add_notice(player,
+             i18n::ui_tr_format(
+                 "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
+                 profile_reason(state, measured, host, wanted)));
 }
 
 // An update installed or undone, a version ready to install, or a newer version the launch screen did not
-// offer; a profile that no longer fits.
+// offer; an engine this card was never offered, ahead of a profile that no longer fits: calibrating comes
+// after that choice. A scripted run (a trial of the calibration, a snapshot) uses up no offer.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
-                   const PlaySettings& saved, const CalibrationHost& host) {
+                   const PlaySettings& saved, const CalibrationHost& host, const GpuFacts& gpu,
+                   bool scripted) {
   player.update_news = &news;
   if (auto notice = take_update_notice(news, mode)) player.notice = std::move(*notice);
-  if (!announced.calibration) {
-    announced.calibration = true;
+  if (!announced.machine) {
+    announced.machine = true;
+    if (!scripted)
+      add_notice(player, engine_offer(paths::notices(player.settings_path.parent_path()), gpu,
+                                      engines_here(player.paths), player.engines));
     announce_profile(player, saved, host);
   }
 }
@@ -755,7 +765,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
     const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks());
-    announce_once(player, announced, update_news, saved->update_mode, *saved, hosted);
+    announce_once(player, announced, update_news, saved->update_mode, *saved, hosted, here, scripted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.

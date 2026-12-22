@@ -64,7 +64,7 @@ kirari_add_module(app
     play/i18n/i18n_fr_stats.cpp play/i18n/i18n_fr_system.cpp play/i18n/i18n_fr_visible.cpp
     play/i18n/i18n_fr_wizard.cpp play/i18n/system_language.cpp
     # settings/: play.toml and the folders
-    play/settings/data_dirs.cpp play/settings/invalid_copies.cpp
+    play/settings/data_dirs.cpp play/settings/invalid_copies.cpp play/settings/notices.cpp
     play/settings/settings.cpp play/settings/settings_changes.cpp play/settings/settings_schema.cpp
     play/settings/settings_merge.cpp play/settings/settings_options.cpp play/settings/settings_toml.cpp
     play/settings/settings_toml_lenient.cpp

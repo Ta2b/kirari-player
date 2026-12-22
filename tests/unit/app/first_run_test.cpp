@@ -6,7 +6,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/bench/calibration_offer.h"
 #include "app/play/engines/engine_switch.h"
+#include "app/play/player/player_notices.h"
+#include "core/file_sync.h"
 #include "core/settings.h"
 #include "french_ui.h"
 
@@ -348,6 +352,66 @@ TEST_CASE("Wizard already finished: the kept engine prevails over the preselecti
   saved.chosen_engines = {core::EngineId::Vulkan};
   const FirstRunView fresh = first_run_view(kRtx, kHere, saved);
   CHECK(row_of(fresh, core::EngineId::Cuda)->chosen);
+}
+
+TEST_CASE("an RTX that arrives after the first launch is offered CUDA once", "[app][first_run]") {
+  const kirari::test::ScratchDir dir("engine-offer");
+  const auto notices = dir / "notices.toml";
+  // The first launch on a card without CUDA, then the RTX replaces it.
+  const GpuFacts radeon{.name = "AMD Radeon RX 6600", .vendor = GpuVendor::Amd, .vram_bytes = 8 * kGiB};
+  const GpuFacts gtx{.name = "NVIDIA GeForce GTX 1660", .vendor = GpuVendor::Nvidia, .vram_bytes = 6 * kGiB};
+  const core::Settings engines = settings_after(first_run_view(radeon, kHere), {});
+  CHECK(settings_after(first_run_view(gtx, kHere), {}) == engines);
+  CHECK(engine_offer(notices, radeon, kHere, engines).empty());
+  CHECK(engine_offer(notices, gtx, kHere, engines).empty());
+
+  // What the file already holds stays.
+  REQUIRE(core::write_text_atomically(notices, "[calibration]\nnoticed = \"kept\"\n"));
+  const i18n::Translated offered = engine_offer(notices, kRtx, kHere, engines);
+  CHECK(offered.str().contains("CUDA"));
+  CHECK(offered.str().contains("Video > General > Backend"));
+  CHECK(load_noticed(notices) == "kept");
+  // Ignored or refused: never again on this card, another one is offered it once.
+  CHECK(engine_offer(notices, kRtx, kHere, engines).empty());
+  GpuFacts other = kRtx;
+  other.name = "NVIDIA GeForce RTX 5070";
+  CHECK_FALSE(engine_offer(notices, other, kHere, engines).empty());
+  CHECK(engine_offer(notices, other, kHere, engines).empty());
+  CHECK(engine_offer(notices, kRtx, kHere, engines).empty());
+
+  // Taken from the Backend box: nothing left to offer, whatever the file says.
+  CHECK(engine_offer(dir / "none.toml", kRtx, kHere, using_engine(engines, core::EngineId::Cuda)).empty());
+}
+
+TEST_CASE("CUDA is not offered to whoever had it at hand, nor when it cannot play", "[app][first_run]") {
+  const kirari::test::ScratchDir dir("engine-offer-none");
+  const auto notices = dir / "notices.toml";
+  const core::Settings on_rtx = settings_after(first_run_view(kRtx, kHere), {});
+  // Vulkan picked in the Backend box, then the assistant run again.
+  const core::Settings vulkan = using_engine(on_rtx, core::EngineId::Vulkan);
+  CHECK(engine_offer(notices, kRtx, kHere, vulkan).empty());
+  CHECK(engine_offer(notices, kRtx, kHere, settings_after(first_run_view(kRtx, kHere, vulkan), vulkan))
+            .empty());
+  // CUDA unticked in the assistant: known on this machine, not chosen.
+  core::Settings unticked = on_rtx;
+  unticked.chosen_engines = {core::EngineId::Vulkan};
+  unticked.preferred = {core::EngineId::Vulkan, core::EngineId::Vulkan};
+  CHECK(engine_offer(notices, kRtx, kHere, unticked).empty());
+
+  core::Settings before;  // the first launch on another card
+  before.first_run_done = true;
+  CHECK(engine_offer(notices, kRtx, EnginesHere{.os = core::Os::Linux}, before).empty());
+  GpuFacts old = kRtx;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  CHECK(engine_offer(notices, old, kHere, before).empty());
+  GpuFacts nvk = kRtx;
+  nvk.mesa_nvk = true;
+  CHECK(engine_offer(notices, nvk, kHere, before).empty());
+  // The assistant not seen yet: it chooses CUDA itself.
+  CHECK(engine_offer(notices, kRtx, kHere, core::Settings{}).empty());
+  // None of these counts as an offer made.
+  CHECK_FALSE(std::filesystem::exists(notices));
+  CHECK_FALSE(engine_offer(notices, kRtx, kHere, before).empty());
 }
 
 // E58-02: the assistant's level is the engine's, like playback's and the menu's, not the table's CUDA rank.
