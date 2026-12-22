@@ -4,6 +4,7 @@
 // place (player_run.cpp: run_chain).
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@
 namespace kirari::app::play {
 
 class PlayerUi;
+struct Reopen;  // player_run.h
 
 // What the menu requested during the current preparation.
 struct LoadingChange {
@@ -39,6 +41,11 @@ struct LoadingChange {
   // The settings to reopen with: those of "Apply", otherwise the last live ones, otherwise `current`.
   PlaySettings settings_or(const PlaySettings& current) const;
 };
+
+// What a stopped preparation reopens: the video with what the menu asked, or the video dropped meanwhile.
+// Either way with the settings changed since, which are then written before the next video.
+Reopen reopen_stopped(const LoadingChange& change, const PlaySettings& settings,
+                      std::optional<std::filesystem::path> dropped);
 
 // The refusal key of a preparation stopped by a menu setting: nothing is held against the stage.
 inline constexpr std::string_view kSettingsChangedKey = "engine.settings-changed";

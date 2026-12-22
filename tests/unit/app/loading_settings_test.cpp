@@ -5,6 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/player_run.h"
 #include "app/play/settings/settings.h"
 
 using namespace kirari::app::play;
@@ -83,4 +84,29 @@ TEST_CASE("The window closed before the chain opens: the applied settings are no
   const auto alone = loading.left_by_close(std::nullopt, applied);
   REQUIRE(alone);
   CHECK(alone->audio_delay_ms == 80);
+}
+
+TEST_CASE("Another video dropped during the preparation: the setting changed in the menu is kept",
+          "[app][loading_settings]") {
+  PlaySettings asked;
+  LoadingChange loading;
+  loading.begin(asked);
+  // Nothing changed in the menu: the settings that were being prepared.
+  const Reopen untouched = reopen_stopped(loading, asked, "next.mkv");
+  CHECK(untouched.settings == asked);
+  CHECK(untouched.next_file == "next.mkv");
+
+  PlaySettings menu = asked;
+  menu.deband = !asked.deband;
+  loading.live = menu;
+  const Reopen dropped = reopen_stopped(loading, asked, "next.mkv");
+  CHECK(dropped.next_file == "next.mkv");
+  CHECK(dropped.settings.deband == menu.deband);  // written before the next video, which reads it
+
+  // Without a dropped video, the menu's own request.
+  loading.calibrate = true;
+  const Reopen measured = reopen_stopped(loading, asked, std::nullopt);
+  CHECK(measured.calibrate);
+  CHECK_FALSE(measured.next_file);
+  CHECK(measured.settings.deband == menu.deband);
 }

@@ -187,12 +187,18 @@ void save_before_next(const Player& player, const Reopen& reopen, const PlaySett
   if (!reopen.settings_written) save_playing(player, settings, file_options);
 }
 
-// The user closes the window before the chain opens (outcome: what run_chain returned): the settings applied
-// from the menu are written now. A chain that does not open on its own writes nothing (Player::unsaved).
-void save_left_by_close(Player& player, const std::expected<std::optional<Reopen>, Refusal>& outcome,
-                        const PlaySettings& asked, const PlayOptions& file_options) {
-  const bool closed = outcome ? !*outcome : outcome.error().key == kWindowClosedKey;
-  if (!closed) return;
+// What was applied from the menu before the chain opened (outcome: what run_chain returned) is written now
+// when the user closes the window, or opens the assistant, which starts from play.toml. A chain that does not
+// open on its own writes nothing (Player::unsaved).
+void save_before_leaving(Player& player, const std::expected<std::optional<Reopen>, Refusal>& outcome,
+                         const PlaySettings& asked, const PlayOptions& file_options) {
+  if (outcome && *outcome) {
+    const std::optional<EngineChange>& request = (*outcome)->engines;
+    if (request && std::holds_alternative<OpenWizard>(*request))
+      save_before_next(player, **outcome, (*outcome)->settings, file_options);
+    return;
+  }
+  if (!outcome && outcome.error().key != kWindowClosedKey) return;
   if (const auto left = player.loading.left_by_close(player.unsaved, asked))
     save_playing(player, *left, file_options);
 }
@@ -831,7 +837,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       playing.store(true);
       auto outcome = run_chain(player, settings, start_us, start_paused);
       playing.store(false);
-      save_left_by_close(player, outcome, settings, file_options);
+      save_before_leaving(player, outcome, settings, file_options);
       if (!outcome) {
         result = std::unexpected(std::move(outcome.error()));
         break;
