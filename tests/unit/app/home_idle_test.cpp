@@ -84,14 +84,24 @@ TEST_CASE("Home: a dropped video or a clicked line opens without asking the disk
   REQUIRE(drop);
   CHECK(drop->kind == DropKind::Video);
   CHECK(drop->path == path);
-  CHECK(dropped_file(event) == std::filesystem::path(path));
 
   HomeView view;
+  CHECK(dropped_on_home(view, *drop) == std::filesystem::path(path));
+  CHECK(view.problem.empty());
   view.recent = {RecentRow{.file = path}};
   view.open_recent = 0;
   CHECK(recent_actions(view, RecentStore{}) == std::filesystem::path(path));
   CHECK(view.problem.empty());
   CHECK_FALSE(view.open_recent);
+}
+
+TEST_CASE("Home: what is dropped and does not play is named on the card", "[app][home]") {
+  i18n::set_language(i18n::Language::English);
+  HomeView view;
+  CHECK_FALSE(dropped_on_home(view, {.path = "/anime/Frieren S1", .kind = DropKind::Other}));
+  CHECK(view.problem == "Not a video: Frieren S1");
+  CHECK_FALSE(dropped_on_home(view, {.path = "/anime/ep05.ass", .kind = DropKind::Subtitles}));
+  CHECK(view.problem == "Not a video: ep05.ass");
 }
 
 TEST_CASE(

@@ -263,10 +263,12 @@ void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
 
 // --- Dropped files ---
 
-std::optional<std::filesystem::path> dropped_file(const SDL_Event& event) {
-  auto drop = dropped(event);
-  if (!drop || drop->kind != DropKind::Video) return std::nullopt;
-  return std::move(drop->path);
+std::optional<std::filesystem::path> dropped_on_home(HomeView& view, Dropped drop) {
+  if (drop.kind == DropKind::Video) return std::move(drop.path);
+  const std::string name = core::to_utf8(drop.path.filename());
+  log_channel("app")->info("dropped file refused: {}", name);
+  view.problem = i18n::tr_format("Not a video: {}", name);
+  return std::nullopt;
 }
 
 void raise_for_forwarded(const SDL_Event& event) {
@@ -403,8 +405,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     while (SDL_PollEvent(&event)) {
       last_event = host_now_us();
       display.handle(event);
-      if (auto dropped = dropped_file(event)) {
-        if (!chosen) chosen = std::move(*dropped);
+      if (auto drop = dropped(event)) {
+        if (!chosen) chosen = dropped_on_home(view, std::move(*drop));
         continue;
       }
       if (h.ui.handle(event, host_now_us(), actions)) continue;
