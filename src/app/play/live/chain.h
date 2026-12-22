@@ -83,11 +83,12 @@ struct Chain {
   // Keyboard shortcuts (Ctrl+G, interpolation, turn everything off): valid for the session, not written to
   // play.toml. Each field keeps the file's value until the menu changes that setting.
   KeptChoices kept;
-  std::optional<PlaySettings> reopen;   // requested by the settings menu
-  std::optional<EngineChange> engines;  // Engines tab: to do before reopening
-  std::optional<ExportJob> export_job;  // Export tab: to do before reopening
-  bool calibrate = false;               // "Calibrate now": to do before reopening
-  bool restart = false;                 // a setting applied at launch: the player restarts (RestartPlayer)
+  std::optional<PlaySettings> reopen;        // requested by the settings menu
+  std::optional<std::int64_t> reopen_at_us;  // where it reopens, if not where playback is (a change of size)
+  std::optional<EngineChange> engines;       // Engines tab: to do before reopening
+  std::optional<ExportJob> export_job;       // Export tab: to do before reopening
+  bool calibrate = false;                    // "Calibrate now": to do before reopening
+  bool restart = false;  // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
   StageMemory* stages = nullptr;  // the session's refused stages, forgotten by "Retry"
   // CUDA set aside by the kernel verdict or a kept crash (Player::cuda_set_aside): forgets what was kept, and
@@ -98,8 +99,8 @@ struct Chain {
   std::optional<std::int64_t> next_start_us;       // PlayFile: the next file's instant (otherwise the resume
                                                    // point)
   bool next_paused = false;                        // PlayFile: the next file opens paused
-  bool rederive = false;                           // another screen, the preset rebuilds the chain
-  std::filesystem::path file;                      // the current video
+  bool rederive = false;       // another screen or source size, the preset rebuilds the chain
+  std::filesystem::path file;  // the current video
   const std::optional<DisplayFacts>& display;
   // OLED true black: the current thresholds, and the requested readjustment (at most 5 times per second).
   std::optional<render::BlackThresholds> black;

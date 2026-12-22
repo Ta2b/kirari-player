@@ -479,6 +479,10 @@ class StallRelaunchArmed {
   ~StallRelaunchArmed() { clear_stall_relaunch(); }
 };
 
+core::SourceInfo source_of(const media::TrackInfo& video) {
+  return {.width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
+}
+
 // The tracks of the video a relaunch reopens (relaunch_target.h), for its first opening only.
 void take_relaunch_tracks(Player& player, std::optional<RelaunchTracks>& tracks) {
   std::optional<RelaunchTracks> kept = std::exchange(tracks, std::nullopt);
@@ -658,8 +662,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     (*ui)->set_file(file);
     PlayOptions file_options = options;
     file_options.file = file;
-    const core::SourceInfo source{
-        .width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
+    core::SourceInfo source = source_of(video);
 
     PlaySettings chosen = *saved;
     chosen.subtitle_delay_ms = session_subtitle_delay_ms;
@@ -802,6 +805,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       }
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
+      source = source_of(player.video);  // its size may have changed on the way (Player::resized)
       player.subtitle_delay_ms = settings.subtitle_delay_ms;  // changed during a preparation included
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);

@@ -153,9 +153,13 @@ std::expected<OutputGrid::Step, Refusal> UpscaleStage::plan_grid(const DecodedFr
   return step;
 }
 
+bool UpscaleStage::fits(const DecodedFrame& frame) const {
+  return frame.width == setup_.source_width && frame.height == setup_.source_height;
+}
+
 std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& frame) {
   KIRARI_TRACE("upscale.outputs");
-  if (frame.width != setup_.source_width || frame.height != setup_.source_height) {
+  if (!fits(frame)) {
     return refuse(RefusalCode::SourceResized,
                   std::format("{}x{} (the chain was at {}x{})", frame.width, frame.height,
                               setup_.source_width, setup_.source_height));
@@ -195,7 +199,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
 // --- Skipped frames ---
 
 bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
-  if (!grid_.overtaken(frame, next)) return false;
+  // A new size is refused on its first frame, late or not: the chain reopens on that one (resized()).
+  if (!fits(frame) || !grid_.overtaken(frame, next)) return false;
   // What follows restarts from the next frame, as at the start of an epoch: neither pair nor cadence grid
   // goes over the skipped frame. DistilDRBA keeps it as the frame before.
   frames_.previous.reset();

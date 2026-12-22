@@ -119,6 +119,8 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
 void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
   failed_ = true;  // a refused frame stops the video: the OSD says so, main stops playback
   if (refusal.code == RefusalCode::SourceResized) {  // main reopens the chain at the new size
+    resized_ = pending_.front();
+    resized_->data.reset();  // the decoder's buffer goes back to its pool
     report(refusal);
     return;
   }

@@ -74,6 +74,8 @@ struct TrackInfo {
   // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;
   bool full_range = false;
+  // The colour of the frames after a change of size (follow_resize): it replaces what the container tags.
+  std::optional<ColorInfo> resized_color;
   int dolby_vision_profile = 0;  // the container's Dolby Vision configuration; 0: none
 
   int sample_rate = 0;  // audio
@@ -89,6 +91,11 @@ struct TrackInfo {
 // rules): known before the first image. Nothing for a track that is not video, or whose color falls outside
 // core/frame.h's vocabulary.
 std::optional<ColorInfo> track_color(const TrackInfo& track);
+
+// The stream changed size on the way, and the container still announces the first one: the track takes the
+// size, the pixel shape and the colour of `seen`, a frame decoded after the change. Its rate stays the
+// container's, which one frame does not give.
+void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 
 // Why the video track's images would be refused (pixel format nothing converts, gray, planar RGB, matrix or
 // transfer outside the vocabulary), stated at probing rather than at the first image, once the chain is

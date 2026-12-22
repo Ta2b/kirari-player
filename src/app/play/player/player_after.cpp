@@ -3,46 +3,65 @@
 
 #include <chrono>
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
 
+#include "app/play/player/pipeline.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/player/source_resize.h"
 #include "app/play/session/episode_name.h"
 #include "app/play/ui/recent_list.h"
+#include "app/play/ui/visible_error.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "core/wall_clock.h"
+#include "media/track.h"
 
 namespace kirari::app::play {
 namespace {
 
-// A source that changes size 4 times in a minute is refused: the chain would reopen endlessly.
-constexpr std::int64_t kResizeWindowUs = 60'000'000;
-constexpr std::size_t kResizesRefused = 4;
+// The source changed size: the chain reopens at the size of the refused frame, on that frame, or playback
+// stops there (source_resize.h).
+void follow_source_size(Player& p, Chain& chain, const Session& session, const Pipeline& pipeline,
+                        std::optional<Refusal>& failure) {
+  const std::optional<DecodedFrame>& seen = pipeline.resized();
+  // A seek of the user that lands on the other side of the change: not the source that changes too often.
+  const bool sought = session.seeking() && session.stats().new_frames > 0;
+  if (!seen || (!sought && resizes_too_often(p.resizes, host_now_us()))) {
+    failure = Refusal{RefusalCode::SourceResized, "the source changes size too often"};
+    return;
+  }
+  const std::int64_t position_us = session.view().position_us;
+  if (timestamps_start_over(*seen, session.epoch(), session.seeking() ? kNoPts : position_us)) {
+    if (seen->file_pos < 0) {
+      failure = Refusal{.code = RefusalCode::SourceResized,
+                        .detail = "the timestamps start over at the change of size",
+                        .key = std::string(kStartsOverKey)};
+      return;
+    }
+    p.start_byte = seen->file_pos;
+    chain.reopen_at_us = 0;
+  } else {
+    chain.reopen_at_us = resize_resume_us(*seen, session.epoch(), position_us);
+  }
+  log_channel("app")->info("the source changed size to {}x{}: reopening the chain{}", seen->width,
+                           seen->height, p.start_byte ? ", where the timestamps start over" : "");
+  p.resized = seen;
+  media::follow_resize(p.video, *seen);
+  chain.reopen = chain.running;
+  chain.rederive = true;  // the preset sizes the chain by the source
+}
 
 }  // namespace
 
-void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
-                    std::optional<Refusal>& failure) {
+void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipeline& pipeline,
+                    const GrowingFile& opened_file, std::optional<Refusal>& failure) {
   const auto log = log_channel("app");
-  // The source changed size during playback: the chain reopens at the new size, at the same place; beyond 4
-  // reopenings per minute, it is a refusal.
-  if (session.resize_asked() && !chain.reopen && !failure) {
-    std::deque<std::int64_t>& resizes = p.resizes;
-    const std::int64_t now = host_now_us();
-    while (!resizes.empty() && now - resizes.front() > kResizeWindowUs) resizes.pop_front();
-    if (resizes.size() >= kResizesRefused) {
-      failure = Refusal{RefusalCode::SourceResized, "the source changes size too often"};
-    } else {
-      resizes.push_back(now);
-      log->info("the source changed size: reopening the chain");
-      chain.reopen = chain.running;
-    }
-  }
+  if (session.resize_asked() && !chain.reopen && !failure)
+    follow_source_size(p, chain, session, pipeline, failure);
   // Waiting for the growing file and scanning the folder happen off the window's thread, pumped, and bounded
   // (a slow or silent NAS does not freeze it).
   if (!chain.reopen && !failure && !session.quit_asked() &&

@@ -64,7 +64,7 @@ struct ColorSpec {
 
 struct ClipSpec {
   std::string name;                    // file name in the clips folder
-  std::string container = "matroska";  // or "mp4"
+  std::string container = "matroska";  // or "mp4", "mpegts"
   VideoCodec codec = VideoCodec::Ffv1;
   AVPixelFormat pixel_format = AV_PIX_FMT_YUV420P;
   int width = 64;
@@ -101,6 +101,11 @@ struct ClipSpec {
 
 // Writes the clip (temporary file then rename) and returns its path.
 std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spec);
+
+// The two clips, in "mpegts", end to end in one file, `name`: a capture that changes on the way. The second
+// one's video_delay carries on the first one's timestamps; at 0, they start over.
+std::expected<std::filesystem::path, std::string> join_clips(const std::string& name, const ClipSpec& first,
+                                                             const ClipSpec& second);
 
 // Why the clip's video encoder does not open on this machine (absent from this FFmpeg build, no GPU, driver),
 // std::nullopt if it opens.

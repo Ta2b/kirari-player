@@ -156,9 +156,9 @@ struct ShowRequest {
   std::uint64_t ui_serial = 0;  // UiFrame::serial: the interface kept as long as it does not change; 0: drawn
   int ui_bottom = 0;  // pixels taken at the bottom by the interface: the bottom subtitles move above
   int ui_top = 0;     // pixels taken at the top by the interface: the OSD moves below
-  // Other presentations of the same frame will follow (fixed frame rate, VRR floor, interface or OSD
-  // visible): the screen keeps the composed image and copies it again as long as it has not changed
-  // (app/play/session/compose_key.h); false, it composes directly into the target.
+  // Other presentations of the same frame will follow (fixed frame rate, VRR floor, interface or OSD that
+  // change between two frames): the screen keeps the composed image and copies it again as long as it has not
+  // changed (app/play/session/compose_key.h); false, it composes directly into the target.
   bool redraws_expected = false;
   // The host instant at which the frame must appear (SessionConfig::vsync_index); 0: as soon as possible.
   // Only the TimingAbsolute level in VRR uses it.

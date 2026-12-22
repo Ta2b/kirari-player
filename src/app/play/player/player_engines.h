@@ -140,9 +140,13 @@ struct Player {
   // Shot pre-analysis (chain_shots.h): the player's, which survives the chain's reopenings and the following
   // videos.
   ShotWork* shots = nullptr;
-  // The reopenings for a source that changes size, for this video only (they survive its chain's reopenings,
-  // not the next video).
+  // A source that changes size, for this video only (both survive its chain's reopenings, not the next
+  // video): the last reopenings, and the frame that gave the current size, which video follows and which
+  // every reading of the file must be told (PipelineConfig::resized).
   std::deque<std::int64_t> resizes;
+  std::optional<DecodedFrame> resized;
+  // The timestamps started over at the change: where the next opening reads from (source_resize.h).
+  std::optional<std::int64_t> start_byte;
   i18n::Translated cut_short;  // the file ended before the duration it announces: said on what follows
   ToldOnce told;               // what this video already told on screen, kept through its chain's reopenings
   // The session's refused or cancelled stages (stage_fallback.h): the player's, which survive the following
@@ -282,9 +286,10 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 
 // --- Reading the file ---
 
-// Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening.
+// Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening, and where
+// it starts (start_us, or Player::start_byte).
 struct ChainEngines;
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
-                               const ChainEngines& engines);
+                               const ChainEngines& engines, std::int64_t start_us);
 
 }  // namespace kirari::app::play

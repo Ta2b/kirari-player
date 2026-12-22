@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/overlay_hold.h"
 #include "app/play/session/session.h"
 
 namespace kirari::app::play {
@@ -98,21 +99,22 @@ std::optional<PairTint> Session::pair_tint_now() const {
   return pair_tint(*verdict);
 }
 
-// Fixed cadence or the VRR floor present the image again as it is: the screen then keeps its composition so
-// as to only redo a copy of it. When new frames come at the screen's pace (interpolation at its frequency),
-// none is presented again and keeping the composition would cost a full-screen copy per frame, for nothing.
-// It stays kept if the output cadence is unknown or slower, and for one second after any re-presentation
-// (missed frame, interface): a re-presentation without it would redo the whole grade.
-bool Session::repeats_expected() const {
-  if (!config_.steady_cadence && config_.vrr_floor_us <= 0) return false;
-  constexpr std::int64_t kRepeatMemoryUs = 1'000'000;
-  if (last_repeat_host_us_ > 0 && last_tick_us_ - last_repeat_host_us_ < kRepeatMemoryUs) return true;
+// Fixed cadence, the VRR floor and a change of the interface or the OSD (overlay) present the image again as
+// it is: the screen then keeps its composition so as to only redo a copy of it. When new frames come at the
+// screen's pace (interpolation at its frequency), none is presented again and keeping the composition would
+// cost a full-screen copy per frame, for nothing. It stays kept if the output cadence is unknown or slower,
+// and for one second after any re-presentation (missed frame, interface): a re-presentation without it would
+// redo the whole grade.
+bool Session::repeats_expected(bool overlay) const {
+  if (!overlay && !config_.steady_cadence && config_.vrr_floor_us <= 0) return false;
+  if (repeated_lately(last_repeat_host_us_, last_tick_us_)) return true;
   const std::int64_t output = config_.extra != nullptr ? config_.extra->output_period_us() : 0;
   if (output <= 0) return true;
-  const std::int64_t tolerance = display_period() / 50;
-  const bool slower = config_.steady_cadence && output > display_period() + tolerance;
+  const bool slower = config_.steady_cadence && slower_than_screen(output, display_period());
   const bool under_floor = config_.vrr_floor_us > 0 && output > config_.vrr_floor_us - kCadenceSlackUs;
-  return slower || under_floor;
+  return slower || under_floor ||
+         (overlay &&
+          overlay_repeats(paused_, stats_.last_new_present_us, last_tick_us_, output, display_period()));
 }
 
 // This round's presentation: the current frame, its subtitles, the OSD and the interface.
@@ -125,7 +127,7 @@ ShowRequest Session::show_request(const UiFrame& ui, const subs::SubtitleFrame* 
                      .ui_serial = shown ? ui.serial : 0,
                      .ui_bottom = shown ? ui.bottom : 0,
                      .ui_top = shown ? ui.top : 0,
-                     .redraws_expected = repeats_expected() || shown || !osd_.empty(),
+                     .redraws_expected = repeats_expected(shown || !osd_.empty()),
                      .target_us = fresh_ ? target_host_us_ : 0,
                      .tint = pair_tint_now()};
 }

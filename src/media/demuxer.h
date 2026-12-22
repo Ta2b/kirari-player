@@ -70,6 +70,8 @@ class Demuxer {
   void set_inverse_telecine(int index, bool telecine);
   // The track's fields are from the same instant (measured): fieldmatch before bwdif.
   void set_field_match(int index, bool match);
+  // follow_resize on the track: the container only knows its size at the start.
+  void set_resized(int index, const DecodedFrame& seen);
 
   // Reads only these tracks from now on; the container skips the others.
   std::expected<void, Refusal> keep_only(std::span<const int> tracks);
@@ -97,6 +99,9 @@ class Demuxer {
   // for a read that keeps only side tracks (keep_only), like the subtitle pre-read. Reading resumes at the
   // target at the latest; a negative target counts as 0.
   std::expected<void, Refusal> seek_file(std::int64_t target_us, int reference);
+  // Resumes reading at this byte (DecodedFrame::file_pos), for a file whose timestamps start over on the way,
+  // where an instant no longer names a place. Refused by the containers that only read from their index.
+  std::expected<void, Refusal> seek_byte(std::int64_t file_pos);
   // File repositionings (av_seek_frame) since opening: each costs reads, round trips on a network share.
   std::uint32_t file_seeks() const;
   // Bytes read from the file since opening, skipped tracks included: what reading costs the disk.

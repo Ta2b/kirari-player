@@ -14,15 +14,17 @@
 
 namespace kirari::app::play {
 
+class Pipeline;
+
 // The I/O of the video's folder (file size, growing file, next episode): beyond this, left to their fate,
 // playback goes on as if they had found nothing.
 inline constexpr std::chrono::milliseconds kFolderIoLimit{5000};
 
-// The source changed size (beyond 4 times per minute: a refusal, stored in `failure`), the file is still
+// The source changed size (source_resize.h; too often: a refusal, stored in `failure`), the file is still
 // growing, or the video is finished and the folder's next episode is requested: marks chain.reopen (and
 // chain.next_file). Nothing when the chain is already reopening or playback failed.
-void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
-                    std::optional<Refusal>& failure);
+void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipeline& pipeline,
+                    const GrowingFile& opened_file, std::optional<Refusal>& failure);
 
 // The folder's neighbouring episodes, given to the bar: the ⏮ and ⏭ buttons, the end announcement (the next
 // one, only if continuous playback will start it), and the episode to compare this one with to find its

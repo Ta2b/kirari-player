@@ -8,6 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/ui/visible_error.h"
+#include "french_ui.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -59,6 +62,22 @@ TEST_CASE("Export: a recoverable refusal of the source fails it", "[app][export]
   CHECK(ended);
   REQUIRE(failure);
   CHECK(failure->code == RefusalCode::MediaUnreadable);
+}
+
+// The gpu stage refuses a frame of another size without calling it fatal: playback reopens the chain on it. A
+// file being exported has one size, the export says so instead of ending on what it has written.
+TEST_CASE("Export: a source that changes size stops it, with its reason", "[app][export]") {
+  std::deque<RingFrame> waiting;
+  bool ended = false;
+  std::optional<Refusal> failure;
+  MainInbox::Message refusal =
+      StageRefusal{.stage = "gpu", .refusal = Refusal{RefusalCode::SourceResized, "1280x720"}};
+  take_export_message(refusal, waiting, ended, failure);
+  REQUIRE(failure);
+  CHECK(failure->code == RefusalCode::SourceResized);
+  CHECK(visible_error(*failure).contains("exported file"));
+  const FrenchUi french;
+  CHECK(visible_error(*failure).contains("fichier exporté"));
 }
 
 }  // namespace

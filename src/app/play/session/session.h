@@ -257,8 +257,9 @@ class Session {
   // (164.78 Hz and not the announced 165), otherwise those given to set_display; 0: unknown.
   double display_hz() const { return config_.display_hz; }
   std::int64_t display_period_us() const { return config_.display_period_us; }
-  bool resize_asked() const { return resized_; }  // the source changed size: reopen the chain
-  bool quit_asked() const { return quit_; }       // q or window closed, not the end of the file
+  bool resize_asked() const { return resized_; }                 // the source changed size: reopen the chain
+  bool seeking() const { return pending_seek_us_.has_value(); }  // until the first frame of the last seek
+  bool quit_asked() const { return quit_; }  // q or window closed, not the end of the file
   bool paused() const { return paused_; }
   // Windowed, the image goes through the compositor, one more frame before the screen.
   void set_composited(bool composited) { composited_ = composited; }
@@ -306,7 +307,7 @@ class Session {
   bool step_from_queue();  // next frame of the queue, while paused, without a seek
   void check_end(std::int64_t host_now);
   ShowRequest show_request(const UiFrame& ui, const subs::SubtitleFrame* subtitles) const;
-  bool repeats_expected() const;
+  bool repeats_expected(bool overlay) const;
   std::optional<PairTint> pair_tint_now() const;
   // A presentation has just been rendered. If it is the first frame of an epoch, the clock starts from its
   // pts now, and --seconds counts from here: started at the frame choice, it would run during this first

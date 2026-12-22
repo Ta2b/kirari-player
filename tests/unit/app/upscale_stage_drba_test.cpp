@@ -157,9 +157,16 @@ TEST_CASE("gpu stage: DistilDRBA does not ingest a next frame of another size", 
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     reported = rig.reported();
   }
+  // What the chain reopens on: the size and the instant of the refused frame, without its pixels.
+  REQUIRE(rig.stage->resized());
+  const std::pair resized_size{rig.stage->resized()->width, rig.stage->resized()->height};
+  const std::int64_t resized_pts = rig.stage->resized()->pts_us;
+  CHECK(rig.stage->resized()->data == nullptr);
   rig.stage.reset();
   REQUIRE(reported.size() == 1);
   CHECK(reported.front().code == RefusalCode::SourceResized);
+  CHECK(resized_size == std::pair{kWidth / 2, kHeight / 2});
+  CHECK(resized_pts == 3 * kPeriodUs);
   CHECK(rig.backend.count("ingest 3") == 0);
   const std::vector<std::string> shape = shape_of(rig.sink.frames());
   REQUIRE_FALSE(shape.empty());

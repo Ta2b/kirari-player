@@ -27,6 +27,10 @@ inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
 inline constexpr std::string_view kExportFatKey = "export.fat32";
+// A source that changes size: an export, whose file has a single one, and timestamps that start over where
+// the container gives no other way to what follows (player/source_resize.h).
+inline constexpr std::string_view kExportResizedKey = "export.resized";
+inline constexpr std::string_view kStartsOverKey = "source.starts-over";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
 // --- Code families ---
@@ -56,6 +60,7 @@ enum class ErrorFamily : std::uint8_t {
   Driver,
   Internal,
   Encode,
+  Resized,
 };
 
 inline constexpr std::array kErrorFamilies{
@@ -65,7 +70,7 @@ inline constexpr std::array kErrorFamilies{
     std::pair{RefusalCode::HwDecodeUnavailable, ErrorFamily::Unreadable},
     std::pair{RefusalCode::TrackUnavailable, ErrorFamily::Unreadable},
     std::pair{RefusalCode::FormatUnsupported, ErrorFamily::Unreadable},
-    std::pair{RefusalCode::SourceResized, ErrorFamily::Unreadable},
+    std::pair{RefusalCode::SourceResized, ErrorFamily::Resized},
     std::pair{RefusalCode::FileUnreadable, ErrorFamily::FileIo},
     std::pair{RefusalCode::FileUnwritable, ErrorFamily::FileIo},
     std::pair{RefusalCode::IoFailed, ErrorFamily::FileIo},
@@ -151,6 +156,10 @@ inline std::string keyed_error(std::string_view key) {
     return i18n::tr(
         "this drive is FAT32, where a file stops at 4 GiB: choose a folder on an NTFS, exFAT or "
         "ext4 drive");
+  if (key == kExportResizedKey)
+    return i18n::tr("the video changes size partway, and an exported file keeps a single size");
+  if (key == kStartsOverKey)
+    return i18n::tr("the video changes size and its timestamps start over: what follows cannot be reached");
   if (key == kTemporalFixSizeKey)
     return i18n::tr("temporal stabilization needs even work dimensions (multiples of four at half size)");
   return {};
@@ -211,6 +220,8 @@ inline std::string visible_error(const Refusal& refusal) {
       return i18n::tr("an internal task failed: restart the player");
     case detail::ErrorFamily::Encode:
       return i18n::tr("the export could not encode the video");
+    case detail::ErrorFamily::Resized:
+      return i18n::tr("the video changes size too often to be played");
     case detail::ErrorFamily::Other:
       break;
   }

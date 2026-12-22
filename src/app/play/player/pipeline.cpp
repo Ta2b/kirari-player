@@ -146,6 +146,7 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
+  if (config.resized) demuxer->set_resized(*choice.video, *config.resized);
   // The assumed telecine of an interlaced track at 29.97 fps is checked; real 30i does not have to lose one
   // frame in five. Without a conclusion, the assumed telecine (the anime case) stays. The same reading says
   // whether the two fields of each frame are from the same instant (2:2 from a PAL DVD, progressive MBAFF):
@@ -207,6 +208,10 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
       return std::unexpected(std::move(opened.error()));
   }
 
+  if (config.start_byte) {
+    if (auto placed = demuxer->seek_byte(*config.start_byte); !placed)
+      return std::unexpected(std::move(placed.error()));
+  }
   auto media = media::open_source(std::move(*demuxer), *choice.video, config.decoder);
   if (!media) return std::unexpected(std::move(media.error()));
   p->decoder_api_ = std::string(media::name(media->decoder.api()));
@@ -229,10 +234,12 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                                          .lead = p->lead_.get(),
                                                          .subs_lead = p->subs_lead_.get()});
 
-  auto source = media::SourceThread::start(
-      std::move(*media),
-      media::SourceLinks{.frames = &p->video_->frames(), .listener = &p->mail_, .packets = std::move(routes)},
-      p->source_inbox_);
+  auto source = media::SourceThread::start(std::move(*media),
+                                           media::SourceLinks{.frames = &p->video_->frames(),
+                                                              .listener = &p->mail_,
+                                                              .packets = std::move(routes),
+                                                              .from_seek = config.from_seek},
+                                           p->source_inbox_);
   if (!source) return std::unexpected(std::move(source.error()));
   p->source_ = std::move(*source);
   return p;

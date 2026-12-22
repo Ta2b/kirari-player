@@ -768,6 +768,7 @@ std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session
   // The live settings changed during the preparation (loading_settings.h).
   if (auto later = p.loading.replay(settings)) actions.emplace_back(ApplySettings{.settings = *later});
   session.begin(host_now_us());
+  p.start_byte.reset();  // reading has started there: another reopening is on an instant again
   announce_chain_notices(p, c, start_us, session.view().duration_us);
   // Sound: the bar's volume and the settings' delay hold from the first frame.
   session.command(Command{p.ui.controls().volume_command()});
@@ -854,7 +855,7 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
   if (failure && p.options.bench_out)
     tell_bench_parent(
         {.event = "refusal", .code = std::string(name(failure->code)), .detail = failure->detail});
-  plan_follow_up(p, chain, session, opened_file, failure);
+  plan_follow_up(p, chain, session, pipeline, opened_file, failure);
   note_cut_short(p, chain, session, failure);
   // A refusal from the GPU stage during playback (enqueue, memory) retires a stage; the chain reopens at the
   // same place without it, with the notice and "Retry". A lost device stays a loss.
@@ -864,17 +865,18 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
     chain.next_file.reset();
   }
   if (!chain.reopen || failure) return std::nullopt;
-  Reopen reopen{.settings = *chain.reopen,
-                .position_us = std::max<std::int64_t>(session.view().position_us, 0),
-                .paused = session.paused() && !chain.next_file,
-                .engines = chain.engines,
-                .export_job = chain.export_job,
-                .calibrate = chain.calibrate,
-                .restart = chain.restart,
-                .next_file = chain.next_file,
-                .next_start_us = chain.next_start_us,
-                .next_paused = chain.next_paused,
-                .rederive = chain.rederive};
+  Reopen reopen{
+      .settings = *chain.reopen,
+      .position_us = chain.reopen_at_us.value_or(std::max<std::int64_t>(session.view().position_us, 0)),
+      .paused = session.paused() && !chain.next_file,
+      .engines = chain.engines,
+      .export_job = chain.export_job,
+      .calibrate = chain.calibrate,
+      .restart = chain.restart,
+      .next_file = chain.next_file,
+      .next_start_us = chain.next_start_us,
+      .next_paused = chain.next_paused,
+      .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
   p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
   p.audio_track = pipeline.tracks().audio_selected;
@@ -964,7 +966,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const ChainColor color = configure_hdr_and_live(p, settings, c);
 
   // --- File and threads ---
-  const PipelineConfig config = pipeline_config(p, settings, options.file, c);
+  const PipelineConfig config = pipeline_config(p, settings, options.file, c, start_us);
   LoopWake wake{.event = loop_wake_event()};  // lives longer than the chain, which calls it
   std::optional<Reopen> early_reopen;
   auto pipeline =

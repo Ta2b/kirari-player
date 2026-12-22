@@ -73,7 +73,9 @@ void take_export_message(MainInbox::Message& message, std::deque<RingFrame>& wai
                        [](const SubtitlesOutdated&) {}, [&](const StreamEnded&) { ended = true; },
                        [&](const StageRefusal& refusal) {
                          log_channel("app")->warn("export: {}: {}", refusal.stage, refusal.refusal.detail);
-                         if (!failure) failure = refusal.refusal;
+                         if (failure) return;
+                         failure = refusal.refusal;
+                         if (failure->code == RefusalCode::SourceResized) failure->key = kExportResizedKey;
                        }},
       message);
 }
