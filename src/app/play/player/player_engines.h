@@ -117,9 +117,13 @@ struct Player {
   // The subtitles dropped on the window during this video: added back at each reopening of the chain, in the
   // same order, hence at the same numbers.
   std::vector<std::filesystem::path> dropped_subtitles;
-  // The three above, for a relaunch on this video (relaunch_target.h).
+  // The three above and the session's choices, for a relaunch on this video (relaunch_target.h).
   RelaunchTracks relaunch_tracks() const {
-    return {.audio = audio_track, .subtitle = subtitle_track, .dropped_subtitles = dropped_subtitles};
+    return {.audio = audio_track,
+            .subtitle = subtitle_track,
+            .dropped_subtitles = dropped_subtitles,
+            .subtitle_delay_ms = subtitle_delay_ms,
+            .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{}};
   }
   core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
   std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)

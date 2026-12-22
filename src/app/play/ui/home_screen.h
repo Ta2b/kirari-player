@@ -16,6 +16,7 @@
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/relaunch_target.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
@@ -42,6 +43,7 @@ struct HomeState {
   std::size_t& next_key;
   SnapshotPlan& snapshot;
   std::optional<PlayFile> start;  // the video chosen by PlayFile: instant and pause
+  RelaunchTracks session;         // what a restart asked here keeps of the session (relaunch_target.h)
 };
 
 // What a dropped path is, from its extension alone, without touching the disk. Pure.

@@ -156,13 +156,15 @@ void follow_engine(const Player& player, const EngineChange& request, std::optio
 
 // The wizard rerun during playback wrote play.toml (languages, updates, calibrated chain). The video reopens
 // like a file being opened, at the same place: settings read again, preset replayed, and the old chain in
-// memory does not rewrite its choices (Reopen::settings_written).
-void follow_wizard(const EngineChange& request, Reopen& reopen, const std::filesystem::path& file) {
+// memory does not rewrite its choices (Reopen::settings_written). tracks: its dropped subtitles.
+void follow_wizard(const Player& player, const EngineChange& request, Reopen& reopen,
+                   const std::filesystem::path& file, std::optional<RelaunchTracks>& tracks) {
   if (!std::holds_alternative<OpenWizard>(request)) return;
   reopen.next_file = file;
   reopen.next_start_us = reopen.position_us;
   reopen.next_paused = reopen.paused;
   reopen.settings_written = true;
+  tracks = tracks_after_wizard(player.relaunch_tracks());
 }
 
 // Reopened under another preset, or the same one for another machine. Custom keeps the preset it comes from.
@@ -525,6 +527,11 @@ core::SourceInfo source_of(const media::TrackInfo& video) {
   return {.width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
 }
 
+// What the session keeps from one video to the next: the subtitle delay and the tracks chosen by hand.
+RelaunchTracks session_of(const RelaunchTracks& tracks) {
+  return {.subtitle_delay_ms = tracks.subtitle_delay_ms, .manual = tracks.manual};
+}
+
 // The tracks of the video a relaunch reopens (relaunch_target.h), for its first opening only.
 void take_relaunch_tracks(Player& player, std::optional<RelaunchTracks>& tracks) {
   std::optional<RelaunchTracks> kept = std::exchange(tracks, std::nullopt);
@@ -641,19 +648,19 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
   // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;
-  ManualTracks manual_tracks;         // from one episode to the next
-  int session_subtitle_delay_ms = 0;  // likewise: "for the session", never in play.toml
-  i18n::Translated engine_fallback;   // the chosen engine replaced at opening: to say on the video
+  RelaunchTracks session;            // session_of: from one video to the next, never in play.toml
+  i18n::Translated engine_fallback;  // the chosen engine replaced at opening: to say on the video
   // PlayFile: the next file's instant and pause, in place of the resume point.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
   i18n::Translated relaunch_note;                 // said on the next video: a GPU loss, a cut file before it
-  std::optional<RelaunchTracks> relaunch_tracks;  // the relaunched video's tracks, for its first opening
+  std::optional<RelaunchTracks> relaunch_tracks;  // of a video opened again, for its first opening
   if (reopened_after && given) {
     forced_start = reopened_after->start_us;
     forced_paused = reopened_after->paused;
     relaunch_tracks = reopened_after->tracks;
   }
+  if (reopened_after) session = session_of(reopened_after->tracks);
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
@@ -664,11 +671,13 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
       windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
+      state.session = session;
       auto picked = run_home(home, state, problem);
-      if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false)) return {};
+      if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false, session)) return {};
       if (!picked) return std::unexpected(std::move(picked.error()));
       if (!*picked) return {};
       file = std::move(**picked);
+      relaunch_tracks.reset();
       from_home = true;  // whatever the launch opened: the end of this one comes back here
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));  // its probe may wait kProbeLimit
       if (state.start) {
@@ -705,7 +714,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     core::SourceInfo source = source_of(video);
 
     PlaySettings chosen = *saved;
-    chosen.subtitle_delay_ms = session_subtitle_delay_ms;
+    chosen.subtitle_delay_ms = session.subtitle_delay_ms;
     // The tier measured by "Calibrate this machine" (bench.toml), if it is from this card.
     std::optional<BenchResult> measured_tier;
     if (auto bench = load_bench(paths::bench(settings_path.parent_path()))) measured_tier = std::move(*bench);
@@ -739,7 +748,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       auto opened = open_backend(paths, *engines, probe);
       if (!opened) {
         if (opened.error().code == RefusalCode::Cancelled) return {};  // window closed
-        if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
+        if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused,
+                                relaunch_tracks.value_or(session)))
+          return {};
         if (scripted) return std::unexpected(std::move(opened.error()));
         // The video, chosen on the home screen or by double-click, brings back there with the reason.
         problem = drop_unopened(file, opened.error(), forced_start, forced_paused);
@@ -791,8 +802,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     engines_now = &player.engines;
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
     player.stages = &stage_memory;
-    player.manual_tracks = &manual_tracks;
-    player.subtitle_delay_ms = session_subtitle_delay_ms;
+    player.manual_tracks = &session.manual;
+    player.subtitle_delay_ms = session.subtitle_delay_ms;
     player.back_home = from_home;
     take_relaunch_tracks(player, relaunch_tracks);
     player.relaunch_on_loss =
@@ -826,6 +837,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         break;
       }
       if (!*outcome) break;
+      player.subtitle_delay_ms = (*outcome)->settings.subtitle_delay_ms;  // changed during a preparation too
       if (const std::optional<EngineChange>& request = (*outcome)->engines) {
         const std::optional<core::EngineId> before = engine_of_library(player.library->path());
         auto handled = handle_engine_change(player, *request);
@@ -842,12 +854,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           break;
         }
         follow_engine(player, *request, before, **outcome, library_wanted);
-        follow_wizard(*request, **outcome, file);  // the wizard's settings read again
+        follow_wizard(player, *request, **outcome, file, relaunch_tracks);
       }
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
       source = source_of(player.video);  // its size may have changed on the way (Player::resized)
-      player.subtitle_delay_ms = settings.subtitle_delay_ms;  // changed during a preparation included
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
       if ((*outcome)->calibrate &&
@@ -891,7 +902,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // What playback changed carries over to the next video or the home screen.
     library = std::move(player.library);
     cuda_set_aside = player.cuda_set_aside;
-    session_subtitle_delay_ms = player.subtitle_delay_ms;
+    session.subtitle_delay_ms = player.subtitle_delay_ms;
     snapshot = std::move(player.snapshot);
     next_key = player.next_key;
     *engines = std::move(player.engines);

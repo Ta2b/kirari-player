@@ -2,6 +2,7 @@
 // relaunch.txt are in relaunch_target.h.
 #include "app/play/player/relaunch_target.h"
 
+#include <algorithm>
 #include <atomic>
 #include <charconv>
 #include <chrono>
@@ -25,7 +26,10 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player.h"
+#include "app/play/session/external_subtitles.h"
 #include "app/play/session/frame_stats.h"
+#include "app/play/session/tsv_store.h"
+#include "app/play/settings/settings.h"
 #include "app/play/ui/visible_error.h"
 #include "core/file_sync.h"
 #include "core/log.h"
@@ -66,6 +70,46 @@ bool window_fullscreen() {
   return fullscreen;
 }
 
+// A track chosen by hand, on one line; its title without the tab nor the line breaks that would cut it.
+std::string track_text(const TrackLike& track) {
+  return std::format("{}\t{}", tsv::one_line(track.language), tsv::one_line(track.title));
+}
+
+// Nothing without a language: it is what the next episode's tracks are recognised by.
+std::optional<TrackLike> track_of(std::string_view text) {
+  const std::vector<std::string_view> fields = tsv::fields(text);
+  if (fields.size() < 2 || fields[0].empty()) return std::nullopt;
+  return TrackLike{.language = std::string(fields[0]), .title = std::string(fields[1])};
+}
+
+// The session's lines (ManualTracks, the subtitle delay); empty for what was not chosen.
+std::string session_lines(const RelaunchTracks& tracks) {
+  std::string lines;
+  if (tracks.subtitle_delay_ms != 0) lines += std::format("subtitle_delay_ms={}\n", tracks.subtitle_delay_ms);
+  if (tracks.manual.audio) lines += std::format("manual_audio={}\n", track_text(*tracks.manual.audio));
+  if (tracks.manual.subtitles)
+    lines += std::format("manual_subtitle={}\n",
+                         *tracks.manual.subtitles ? track_text(**tracks.manual.subtitles) : "none");
+  return lines;
+}
+
+bool read_session_key(std::string_view key, std::string_view value, RelaunchTracks& tracks) {
+  std::int64_t number = 0;
+  if (key == "subtitle_delay_ms") {
+    if (parse_int(value, number))
+      tracks.subtitle_delay_ms = static_cast<int>(
+          std::clamp<std::int64_t>(number, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi));
+  } else if (key == "manual_audio") {
+    tracks.manual.audio = track_of(value);
+  } else if (key == "manual_subtitle") {
+    if (value == "none") tracks.manual.subtitles = std::optional<TrackLike>();
+    if (auto track = track_of(value)) tracks.manual.subtitles = std::move(track);
+  } else {
+    return false;
+  }
+  return true;
+}
+
 // A line of the tracks (RelaunchTracks) read into tracks; false when key is not one of theirs.
 bool read_track_key(std::string_view key, std::string_view value, RelaunchTracks& tracks) {
   std::int64_t number = 0;
@@ -78,7 +122,7 @@ bool read_track_key(std::string_view key, std::string_view value, RelaunchTracks
   } else if (key == "subtitle_file") {
     if (!value.empty()) tracks.dropped_subtitles.push_back(core::path_from_utf8(value));
   } else {
-    return false;
+    return read_session_key(key, value, tracks);
   }
   return true;
 }
@@ -108,6 +152,13 @@ RelaunchReason reason_of(std::string_view name) {
 }
 
 }  // namespace
+
+RelaunchTracks tracks_after_wizard(RelaunchTracks tracks) {
+  tracks.audio.reset();
+  const bool external = tracks.subtitle && tracks.subtitle->value_or(0) >= kExternalSubtitleBase;
+  if (!external || tracks.dropped_subtitles.empty()) tracks.subtitle.reset();
+  return tracks;
+}
 
 RelaunchReason loss_reason(const Refusal& lost) {
   if (lost.key == kCudaCrashKey) return RelaunchReason::CudaCrash;
@@ -161,6 +212,7 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
     if (!name.empty() && name.find_first_of("\n\r") == std::string::npos)
       tracks += std::format("subtitle_file={}\n", name);
   }
+  tracks += session_lines(target.tracks);
   return core::write_text_atomically(
       store, std::format("{}{}paused={}\nreason={}\nwritten_s={}\n{}{}", what, start, target.paused ? 1 : 0,
                          reason_name(target.reason), target.written_s,

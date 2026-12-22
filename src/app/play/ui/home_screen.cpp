@@ -423,7 +423,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const RestartPlayer& restart) {
                               changed(restart.settings);  // written when leaving the home screen, then the
                                                           // restart
-                              quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings);
+                              quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings,
+                                                  st.session);
                             },
                             [&](const UseEngine& use) {
                               keep_engine(h, st, use.id);
