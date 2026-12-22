@@ -12,7 +12,6 @@
 #include <memory>
 #include <string>
 
-#include "gpu/nvidia/nets/gmfss/parts.h"
 #include "gpu/nvidia/nets/rife/net.h"
 #include "onnx/gmfss_grid.h"
 #include "onnx/gmfss_pair_grid.h"
@@ -30,15 +29,13 @@ struct GmfssNativeInputs {
   bool packed_features = false;  // the splats wrote the six slices of x1 to x3
 };
 
-// The pieces (GmfssNativeParts): row 0, row 1 and row 2 (the convolutions that write a tensor of that level:
-// 64 channels at the size of the fusion, 128 at half, 192 at the quarter), then the tail (the convolution
-// before the PixelShuffle, the PixelShuffle one and conv_last, the head).
-class GmfssNativeNet : public GmfssNativeParts {
+class GmfssNativeNet {
  public:
+  virtual ~GmfssNativeNet() = default;
   // height × width: the size of the fusion (multiples of 32). The activations are placed once (two tensors
-  // that live together do not overlap) in an area allocated here; each convolution takes its fixed shape for
-  // the three sums, those set being f32 everywhere. Nothing, and error filled, if a convolution goes beyond
-  // what the kernels do, or on a CUDA error (memory).
+  // that live together do not overlap) in an area allocated here; each convolution takes its fixed shape, in
+  // FP32 sums. Nothing, and error filled, if a convolution goes beyond what the kernels do, or on a CUDA
+  // error (memory).
   static std::unique_ptr<GmfssNativeNet> create(const onnx::GmfssGrid& grid, int height, int width,
                                                 cudaStream_t stream, std::string& error,
                                                 bool features_c8 = false);
@@ -77,16 +74,16 @@ struct GmfssPairMotion {
   std::array<void*, 6> motion{};
 };
 
-// The pieces (GmfssNativeParts): the FeatureNet (0), whose head writes the three outputs, and the MetricNet
-// (1), whose head is metric_out.
-class GmfssPairNativeNet : public GmfssNativeParts {
+class GmfssPairNativeNet {
  public:
+  virtual ~GmfssPairNativeNet() = default;
+  // Its two networks, for GmfssPairEngine::enqueue_piece.
   static constexpr int kFeatureNet = 0;
   static constexpr int kMetricNet = 1;
   // height × width: the size of the fusion (multiples of 32), the frames being at twice that. One area for
-  // both networks, which run one after the other on the same stream; each convolution takes its fixed shape
-  // for the three sums, those set being f32 everywhere. Nothing, and error filled, if a convolution goes
-  // beyond what the kernels do, or on a CUDA error (memory).
+  // both networks, which run one after the other on the same stream; each convolution takes its fixed shape,
+  // in FP32 sums. Nothing, and error filled, if a convolution goes beyond what the kernels do, or on a CUDA
+  // error (memory).
   static std::unique_ptr<GmfssPairNativeNet> create(const onnx::GmfssPairNets& nets, int height, int width,
                                                     cudaStream_t stream, std::string& error);
   // The FeatureNet of a frame: three FP16 planes of 2·height × 2·width (frames, or frames + 3 planes for the

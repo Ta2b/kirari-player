@@ -33,10 +33,6 @@ constexpr std::int64_t pts_gap_us(std::int64_t a_us, std::int64_t b_us) {
 // A source on the device.
 struct WorkFrame {
   std::unique_ptr<gpu::TensorBuffer> rgb;  // at the working size
-  // At RIFE's size, if smaller (not "small": a Windows macro).
-  std::unique_ptr<gpu::TensorBuffer> reduced;
-  // The frame RIFE and the pair measurements work on: the downscaled one if there is one.
-  const gpu::Tensor& at_rife() const { return reduced ? reduced->tensor() : rgb->tensor(); }
 };
 
 // A source as the decisions know it.

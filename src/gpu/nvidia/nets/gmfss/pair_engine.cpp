@@ -50,15 +50,15 @@ GmfssPairEngine::~GmfssPairEngine() {
 
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_direct(
     std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
-    bool fast, int motion_height, int motion_width) {
-  auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
+    bool fast) {
+  auto flow = GmflowPairFlowNet::create(pair, h, w, fast);
   // create already takes the ordinary GMFlow off the measurement card: a refusal of the fast one here is a
   // native kernel that fails on that card (memory, shared memory). The ordinary GMFlow takes over, and the
   // cause is kept for the caller's log: a bug to fix, not to hide.
   std::string fast_refused;
   if (!flow && fast) {
     fast_refused = flow.error().detail;
-    flow = GmflowPairFlowNet::create(pair, h, w, false, motion_height, motion_width);
+    flow = GmflowPairFlowNet::create(pair, h, w, false);
   }
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
@@ -80,7 +80,6 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
                      static_cast<std::size_t>(w) * sizeof(std::uint16_t);
   if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "CUDA GMFSS: MetricNet input"); !ok)
     return std::unexpected(std::move(ok.error()));
-  engine->native_->trim();
   return engine;
 }
 

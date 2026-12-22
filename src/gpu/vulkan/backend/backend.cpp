@@ -435,9 +435,6 @@ BackendCaps VulkanBackend::capabilities() const {
           .device_name = caps.device_name,
           .driver_version = caps.driver_info,
           .fp16 = profile_.target.f16_storage,
-          // INT8 cooperative matrices (s8 → s32): the INT8 Q/DQ graphs (onnx_quant.h), where they are faster
-          // than float16 (device/family.h, int8_graphs_allowed).
-          .int8 = profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family),
           // The glue kernels read and write FP16 tensors.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,

@@ -1,6 +1,6 @@
 // GMFSS Fortuna Union in the gpu stage (upscale_stage.h, kernels/spec/gmfss.h). The "pair" graph once per
-// pair, on a and b at RIFE's size; at each wanted frame, eight splats (the image and the level 1 features,
-// levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
+// pair, on a and b at the working size; at each wanted frame, eight splats (the image and the level 1
+// features, levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
 //
 // GMFSS alone (GmfssUse::Only): the fusion at each instant, like RIFE image, without RIFE.
 #pragma once

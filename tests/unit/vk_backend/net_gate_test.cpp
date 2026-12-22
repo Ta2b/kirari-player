@@ -229,8 +229,7 @@ TEST_CASE("End-to-end gate: the figures shown on screen follow the log", "[vk_ba
   CHECK_FALSE(unmeasured.gain_measured);
 }
 
-TEST_CASE("End-to-end gate: the float-sum cN_wino forms and dot4 INT8 are announced",
-          "[vk_backend][net][gate]") {
+TEST_CASE("End-to-end gate: the float-sum cN_wino forms are announced", "[vk_backend][net][gate]") {
   using vk::net::KernelChoice;
   using vk::net::ReducedChoice;
   // c96_wino_f32 rounds its transformed weights and its input transform in float16: kept by the strict gate,
@@ -238,8 +237,6 @@ TEST_CASE("End-to-end gate: the float-sum cN_wino forms and dot4 INT8 are announ
   const KernelChoice wino_f32{.variant = "c96_wino_f32"};
   CHECK_FALSE(vk::net::low_precision(wino_f32));
   CHECK(vk::net::announced_precision(wino_f32));
-  // dot4_int8 is the same computation as coopmat_int8: the same tolerance and the same notice.
-  CHECK(vk::net::low_precision(KernelChoice{.variant = "dot4_int8"}));
   CHECK(vk::net::announced_precision(KernelChoice{.variant = "coopmat"}) == false);
   const std::vector<KernelChoice> choices{{.variant = "coopmat"}, wino_f32};
   const vk::net::Gated gated{.choices = choices, .against_float = true, .db = 74.0, .floor_db = 74.2};

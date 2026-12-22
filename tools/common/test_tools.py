@@ -2,8 +2,8 @@
 """Tests of the measurement and model tools, without a GPU or a shipped model: python3 -I tools/common/test_tools.py
 
 Covers the fixes of the measurement tools: shared PPM reader and PQ, dark threshold in nits of the step count,
-verdict of the ring's gate, checks of quantize_span.py, noise of bench_summary.py; and the summary of the GPU
-profile of an A/B bench (bench_gpu_summary.py)."""
+verdict of the ring's gate, noise of bench_summary.py; and the summary of the GPU profile of an A/B bench
+(bench_gpu_summary.py)."""
 import importlib.util
 import os
 import shutil
@@ -103,45 +103,6 @@ class Scripts(unittest.TestCase):
                                  env=env, capture_output=True, text=True, timeout=120)
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # 0 before
             self.assertIn("measurement failed", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
-
-
-class QuantizeSpan(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        try:
-            cls.q = load("quantize_span", "span/quantize_span.py")
-        except ImportError as error:  # onnx absent
-            raise unittest.SkipTest(str(error))
-
-    def model(self, zero_point_type):
-        from onnx import TensorProto, helper, numpy_helper
-        zp = helper.make_tensor("zp", zero_point_type, [], [0])
-        graph = helper.make_graph(
-            [helper.make_node("QuantizeLinear", ["x", "s", "zp"], ["q"]),
-             helper.make_node("DequantizeLinear", ["q", "s", "zp"], ["y"])],
-            "g", [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1])],
-            [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1])],
-            [numpy_helper.from_array(np.array(1.0, np.float32), "s"), zp])
-        return helper.make_model(graph)
-
-    def test_only_symmetric_int8_passes(self):
-        from onnx import TensorProto
-        self.assertEqual(self.q.check_int8(self.model(TensorProto.INT8)), 2)
-        with self.assertRaises(SystemExit):
-            self.q.check_int8(self.model(TensorProto.FLOAT8E4M3FN))  # INT8 step
-        with self.assertRaises(SystemExit):
-            self.q.check_int8(self.model(TensorProto.UINT8))  # UINT8 zero point: asymmetric
-
-    def test_corpus_too_small_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            for i in range(self.q.MIN_CORPUS - 1):
-                (Path(tmp) / f"i{i:03}.png").write_bytes(bytes([i]))
-            with self.assertRaises(SystemExit):
-                self.q.corpus(Path(tmp))
-            (Path(tmp) / "i999.png").write_bytes(b"x")
-            calibration, validation, _ = self.q.corpus(Path(tmp))
-            self.assertEqual(len(validation), self.q.MIN_VALIDATION)  # 8, not 2
-            self.assertEqual(len(calibration) + len(validation), self.q.MIN_CORPUS)
 
 
 class WrapLumaRgb(unittest.TestCase):

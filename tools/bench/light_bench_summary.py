@@ -7,7 +7,7 @@
 Columns: new frames per second according to Wayland if available, p95 interval measured on the player's side,
 drops reported by the player, the network's GPU time per pass (Vulkan: "from the first timestamp to the last" of
 --profile-dispatches; CUDA: the median of each stage of the .gpu.tsv), and the precision the log says it took for
-SPAN (INT8 or not). Auto's verdict is read with the captures (capture-N-variant.ppm): a light variant only enters
+SPAN. Auto's verdict is read with the captures (capture-N-variant.ppm): a light variant only enters
 Auto if it renders better than "econome" without losing frames.
 """
 import glob

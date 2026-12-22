@@ -160,10 +160,8 @@ struct ChainEngines {
   std::optional<std::filesystem::path> rife_model;
   std::vector<std::filesystem::path> model_places;  // DistilDRBA's and GMFSS's graph folders
   bool drba_found = false;
-  bool reference_card = false;           // the RTX 4070 Ti: compact warp and direct splats (reference_card.h)
-  WorkSize rife_size;                    // where motion RIFE estimates: the work size
-  kernels::RifeGeometry geometry;        // of rife_size
-  kernels::RifeGeometry image_geometry;  // of work
+  bool reference_card = false;     // the RTX 4070 Ti: compact warp and direct splats (reference_card.h)
+  kernels::RifeGeometry geometry;  // RIFE's, of work
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
   bool span_tiles_check = false;        // --span-tiles-check (UpscaleSetup::span_reuse)
@@ -189,7 +187,6 @@ struct ChainEngines {
   std::optional<RefusalCode> rife_fused_refused;
   std::optional<RefusalCode> drba_fused_refused;
   bool drba_motion = false;  // drba returns flow and mask (motion variant, warp after SPAN)
-  WorkSize drba_size;        // where DistilDRBA estimates: rife_size in the motion variant, otherwise work
   // The settings the chain really plays: those requested, without the refused stages (stage_fallback.h);
   // stage_notes says what changed.
   PlaySettings played;
@@ -277,7 +274,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
                                                     const PlaySettings& settings, InnerFallbacks& inner,
                                                     const std::string& library);
 
-// RIFE (chain_rife.cpp): c.rife_size, the geometry, then the fused one, the motion variant or image RIFE, at
+// RIFE (chain_rife.cpp): the geometry, then the fused one, the motion variant or image RIFE, at
 // the precision level of settings. False: the window closed during a build; a stage refusal returns it.
 std::expected<bool, StageFailure> load_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings, InnerFallbacks& inner,

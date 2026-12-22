@@ -659,8 +659,8 @@ std::expected<void, Refusal> drba_inputs(gpu::KernelOps& ops, gpu::Engine& engin
   return ops.rife_input(images[1], images[2], u, pair12);
 }
 
-// The last motion (t from b) at twice the flow's size, then into the ring: the warp of playback after SPAN or
-// with the motion at 720p, and its intermediate frames. a and b: the pair's images; the ring's shot is
+// The last motion (t from b) at twice the flow's size, then into the ring: the warp of playback after SPAN,
+// and its intermediate frames. a and b: the pair's images; the ring's shot is
 // compared with the second instant's.
 std::expected<void, Refusal> drba_played_warps(gpu::Backend& backend, const DrbaProbe& probe,
                                                const MotionOutputs& out, const gpu::Tensor& a,

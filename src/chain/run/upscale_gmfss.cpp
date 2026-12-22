@@ -32,20 +32,19 @@ gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int
   return slice;
 }
 
-// GMFSS's padded planes: RIFE's size at a multiple of kGmfssAlign (GMFlow divides by 64, and the RIFE of a
-// fusion with IFNet replaced works at half size at 1/64).
+// GMFSS's padded planes: the working size at a multiple of kGmfssAlign (GMFlow divides by 64, and the RIFE of
+// a fusion with IFNet replaced works at half size at 1/64).
 kernels::RifeGeometry gmfss_geometry(int width, int height) {
   return kernels::rife_geometry(width, height, kernels::kGmfssAlign);
 }
 
-// What the mode asks of the stage: both graphs, without other interpolation, at the working size.
+// What the mode asks of the stage: both graphs, without other interpolation.
 std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s) {
   if (s.gmfss.pair == nullptr || s.gmfss.fusion == nullptr)
     return refuse(RefusalCode::FieldMissing, "GMFSS: the \"pair\" and \"fusion\" graphs are missing");
   const bool alone = s.rife == nullptr && s.rife_motion == nullptr && s.distil_drba == nullptr;
-  if (s.gmfss.use == GmfssUse::Only &&
-      (!alone || s.rife_width != s.work_width || s.rife_height != s.work_height))
-    return refuse(RefusalCode::FieldOutOfRange, "GMFSS alone: without RIFE or DistilDRBA, at the work size");
+  if (s.gmfss.use == GmfssUse::Only && !alone)
+    return refuse(RefusalCode::FieldOutOfRange, "GMFSS alone: without RIFE or DistilDRBA");
   if (s.gmfss.pair->input_names().size() != 1 || s.gmfss.fusion->output_names().size() != 1)
     return refuse(RefusalCode::GraphInvalid,
                   "GMFSS: one input to the pair, one output from the fusion expected");
@@ -189,7 +188,7 @@ std::expected<void, Refusal> GmfssStage::allocate() {
   if (setup_.gmfss.use == GmfssUse::Off) return {};
   if (auto ok = gmfss_fits(setup_); !ok) return ok;
   gpu::Backend& backend = *setup_.backend;
-  const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = gmfss_geometry(setup_.work_width, setup_.work_height);
   if (auto ok =
           alloc_planes(backend, graphs_.frames, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
       !ok)
@@ -214,7 +213,8 @@ std::expected<void, Refusal> GmfssStage::enqueue_pair(const WorkFrame& a, const 
                                                       std::uint32_t set, std::uint64_t left) {
   const gpu::Lane back = shared_.lane.now();
   shared_.lane.use(gpu::Lane::Pair);
-  auto ok = setup_.backend->kernels()->gmfss_frames(a.at_rife(), b.at_rife(), graphs_.frames->tensor());
+  auto ok =
+      setup_.backend->kernels()->gmfss_frames(a.rgb->tensor(), b.rgb->tensor(), graphs_.frames->tensor());
   if (ok) {
     const bool reuse = setup_.gmfss.pair->next_gmfss_pair(left != 0 && left == last_right_);
     bind_feature_views(graphs_, set, reuse);
@@ -356,7 +356,7 @@ std::expected<void, Refusal> GmfssStage::early(bool allowed) {
   const gpu::Lane back = shared_.lane.now();
   shared_.lane.use(gpu::Lane::Interpolate);
   std::expected<void, Refusal> ok;
-  const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = gmfss_geometry(setup_.work_width, setup_.work_height);
   for (std::uint32_t k = 0; k < plan.outputs && ok; ++k) {
     const float t = plan.instants[k].t;
     if (t <= 0.0F || t >= 1.0F) continue;

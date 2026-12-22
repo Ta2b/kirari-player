@@ -294,9 +294,6 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     to.live.set_reduction(reduction_of(wanted.downscale));
     controls.notify(i18n::ui_tr_format("Downscale: {}", label(wanted.downscale)), now_us);
   }
-  if (!same_look_files(wanted, r)) {
-    start_looks(to, wanted);  // read in the background, applied on the next round (tend_looks)
-  }
   const bool grade_moved = grade_changed(wanted, r);
   if (grade_moved) {
     // SDR or HDR live: the swapchain changes colour space at the next present.

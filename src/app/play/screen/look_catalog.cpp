@@ -81,11 +81,4 @@ std::vector<LookLayer> look_slots(const PlaySettings& s) {
   return anime_look_layers(s.look_contrast, s.look_highlight);
 }
 
-bool same_look_files(const PlaySettings& a, const PlaySettings& b) {
-  const std::vector<LookLayer> first = look_slots(a);
-  const std::vector<LookLayer> second = look_slots(b);
-  return std::ranges::equal(first, second,
-                            [](const LookLayer& x, const LookLayer& y) { return x.key == y.key; });
-}
-
 }  // namespace kirari::app::play

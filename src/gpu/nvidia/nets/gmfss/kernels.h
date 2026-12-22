@@ -23,7 +23,7 @@ struct SoftSplatParams {
   int pairs = 0;               // filled by launch_soft_splat_all: normalization in half2
   int weight_planes = 0;       // 0: the weights follow channels planes; otherwise after weight_planes
   bool reuse_weights = false;  // the first batch of the same job already accumulated them
-  int out_pitch = 0;           // 0: planes; > 0: HWC; < 0: C8 groups, out points to the start of the side
+  int out_pitch = 0;           // 0: planes; < 0: C8 groups, out points to the start of the side
   int out_first = 0;           // C8: channel of the first sum of this step within the side
 };
 

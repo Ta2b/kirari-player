@@ -5,10 +5,7 @@
 namespace kirari::app::play {
 
 std::expected<void, Refusal> LookAhead::allocate() {
-  gpu::Backend& backend = *setup_.backend;
-  if (auto ok = alloc_planes(backend, next_.rgb, 3, setup_.work_width, setup_.work_height); !ok) return ok;
-  if (!frames_.now().reduced) return {};
-  return alloc_planes(backend, next_.reduced, 3, setup_.rife_width, setup_.rife_height);
+  return alloc_planes(*setup_.backend, next_.rgb, 3, setup_.work_width, setup_.work_height);
 }
 
 bool LookAhead::take(const DecodedFrame& frame, const gpu::IngestSpec& spec) {
@@ -34,8 +31,8 @@ std::expected<gpu::PairScores, Refusal> LookAhead::scores() {
   if (ticket != 0 && frames_.previous && left_ == frames_.previous->id) {
     if (auto taken = ops.scores_take(ticket)) return taken;
   }
-  return ops.scores_now(ingest_.decision_source(frames_.before().at_rife()),
-                        ingest_.decision_source(frames_.now().at_rife()));
+  return ops.scores_now(ingest_.decision_source(frames_.before().rgb->tensor()),
+                        ingest_.decision_source(frames_.now().rgb->tensor()));
 }
 
 bool LookAhead::next_pair_measured() const {
@@ -63,16 +60,13 @@ std::expected<void, Refusal> LookAhead::measure_next(const DecodedFrame& frame, 
   auto debanded = ingest_.ingest(*after, spec, next_.rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   debanded_ = *debanded;
-  if (next_.reduced) {
-    if (auto ok = ops.ingest(*after, gpu::IngestSpec{}, next_.reduced->tensor()); !ok) return ok;
-  }
   id_ = after->id;
   epoch_ = after->epoch;
   reduce_ = spec.reduce;
   ticket_ = 0;
   if (!measures_ || !(always || next_pair_measured())) return {};
-  auto ticket = ops.scores_start(ingest_.decision_source(frames_.now().at_rife()),
-                                 ingest_.decision_source(next_.at_rife()));
+  auto ticket = ops.scores_start(ingest_.decision_source(frames_.now().rgb->tensor()),
+                                 ingest_.decision_source(next_.rgb->tensor()));
   if (!ticket) {
     if (ticket.error().code != RefusalCode::FormatUnsupported)
       return std::unexpected(std::move(ticket.error()));

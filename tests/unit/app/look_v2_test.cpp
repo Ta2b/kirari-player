@@ -1,5 +1,6 @@
 // The v2 contract's look: ver9-couleur.cube replaces the default stack, and its greys stay grey (the curve is
 // the grade's, tools/look/split_hdr_lut.py).
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -53,16 +54,16 @@ TEST_CASE("the look is the anime HDR stack, one LUT per slot", "[app][look]") {
 }
 
 TEST_CASE("anime HDR look: a slider only changes intensities, never the files", "[app][look]") {
-  // Moving a slider redoes neither the hook nor its textures (chain.cpp only reads the LUTs again if the
-  // files change): from -100 to 100, the stack keeps the same files in the same places.
-  PlaySettings a;
+  // Moving a slider redoes neither the hook nor its textures, and the LUTs are read only once, when the
+  // player opens: from -100 to 100, the stack keeps the same files in the same places.
+  const std::vector<LookLayer> first = look_slots(PlaySettings{});
   for (const int contrast : {-100, -30, 0, 45, 100}) {
     for (const int highlight : {-100, 0, 100}) {
       PlaySettings b;
       b.look_contrast = contrast;
       b.look_highlight = highlight;
       CAPTURE(contrast, highlight);
-      CHECK(same_look_files(a, b));
+      CHECK(std::ranges::equal(first, look_slots(b), {}, &LookLayer::key, &LookLayer::key));
     }
   }
 }

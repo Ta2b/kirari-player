@@ -8,11 +8,7 @@
 namespace kirari::app::play {
 
 std::expected<void, Refusal> SmoothHold::allocate() {
-  gpu::Backend& backend = *setup_.backend;
-  if (auto ok = alloc_planes(backend, far_frame_.rgb, 3, setup_.work_width, setup_.work_height); !ok)
-    return ok;
-  if (!frames_.now().reduced) return {};
-  return alloc_planes(backend, far_frame_.reduced, 3, setup_.rife_width, setup_.rife_height);
+  return alloc_planes(*setup_.backend, far_frame_.rgb, 3, setup_.work_width, setup_.work_height);
 }
 
 void SmoothHold::stop() {
@@ -94,20 +90,12 @@ std::expected<std::uint32_t, Refusal> SmoothHold::find_b(const DecodedFrame& fra
     if (candidate == nullptr || candidate->width != setup_.source_width ||
         candidate->height != setup_.source_height)
       return 0U;
-    // The measurement is made at RIFE's size when it exists: the working size is only ingested for the b
-    // found, not for each copy still held (one full-size ingestion fewer per candidate).
-    const bool reduced = far_frame_.reduced != nullptr;
-    auto ok = reduced ? ops.ingest(*candidate, gpu::IngestSpec{}, far_frame_.reduced->tensor())
-                      : ingest(*candidate);
-    if (!ok) return std::unexpected(std::move(ok.error()));
-    auto scores = ops.scores_now(ingest_.decision_source(frames_.now().at_rife()),
-                                 ingest_.decision_source(far_frame_.at_rife()));
+    if (auto ok = ingest(*candidate); !ok) return std::unexpected(std::move(ok.error()));
+    auto scores = ops.scores_now(ingest_.decision_source(frames_.now().rgb->tensor()),
+                                 ingest_.decision_source(far_frame_.rgb->tensor()));
     if (!scores) return std::unexpected(std::move(scores.error()));
     if (pairs_.cut_between(*scores, frame.pts_us, candidate->pts_us)) return 0U;
-    if (kernels::is_held(scores->worst_block)) continue;
-    if (reduced) ok = ingest(*candidate);
-    if (!ok) return std::unexpected(std::move(ok.error()));
-    return hold;  // b: the new drawing
+    if (!kernels::is_held(scores->worst_block)) return hold;  // b: the new drawing
   }
   return 0U;  // hold of more than kSmoothMaxHold sources: a pose, the source pace stays
 }

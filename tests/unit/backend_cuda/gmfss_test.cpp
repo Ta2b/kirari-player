@@ -67,14 +67,13 @@ float worst_of(const std::vector<float>& got, const std::vector<float>& expected
 
 }  // namespace
 
-TEST_CASE("GMFSS: normalization of the splats directly in the per-pixel channels",
+TEST_CASE("GMFSS: normalization of the splats directly in the GridNet's groups of eight channels",
           "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   namespace cuda = gpu::cuda;
-  const int width = GENERATE(35, 36);
-  constexpr int height = 17, channels = 12, stride = 32, dst_channel = 8;
+  constexpr int width = 36, height = 17, channels = 12, stride = 32, dst_channel = 8;
   const auto plane = static_cast<std::size_t>(width) * height;
   const auto buffer = [&](gpu::TensorType type, int count) {
     auto tensor = loaded.backend->alloc_tensor(type, {.dims = {1, count, height, width}});
@@ -95,13 +94,11 @@ TEST_CASE("GMFSS: normalization of the splats directly in the per-pixel channels
     return reinterpret_cast<std::uint16_t*>(t.handle + t.offset);
   };
   auto* scratch = reinterpret_cast<float*>(sums->tensor().handle + sums->tensor().offset);
-  const auto run = [&](const gpu::Tensor& output, int pixel_stride) {
+  const auto run = [&](const gpu::Tensor& output, int pitch) {
     const int stage = 4;  // the second step starts within a group of eight channels
     for (int first = 0; first < channels; first += stage) {
       const std::size_t from = static_cast<std::size_t>(first) * plane;
-      const std::size_t to = pixel_stride < 0    ? dst_channel * plane
-                             : pixel_stride == 0 ? from
-                                                 : static_cast<std::size_t>(dst_channel + first);
+      const std::size_t to = pitch < 0 ? dst_channel * plane : from;
       cuda::SoftSplatBatch batch{.count = 1};
       batch.jobs[0] = {.source = half_data(source->tensor()) + from,
                        .motion = half_data(motion->tensor()),
@@ -113,7 +110,7 @@ TEST_CASE("GMFSS: normalization of the splats directly in the per-pixel channels
                        .out = half_data(output) + to,
                        .weight_planes = stage,
                        .reuse_weights = first != 0,
-                       .out_pitch = pixel_stride,
+                       .out_pitch = pitch,
                        .out_first = first};
       const std::size_t clear =
           static_cast<std::size_t>(stage + (first == 0 ? 1 : 0)) * plane * sizeof(float);
@@ -124,22 +121,18 @@ TEST_CASE("GMFSS: normalization of the splats directly in the per-pixel channels
   std::vector<std::uint16_t> a(plane * channels), b(plane * stride);
   REQUIRE(cudaMemcpy(a.data(), half_data(planar->tensor()), a.size() * sizeof(a[0]),
                      cudaMemcpyDeviceToHost) == cudaSuccess);
-  for (int pitch : {stride, -stride}) {
-    if (pitch < 0 && width % 2 != 0) continue;
-    upload(packed->tensor(), sentinel);
-    run(packed->tensor(), pitch);
-    REQUIRE(cudaMemcpy(b.data(), half_data(packed->tensor()), b.size() * sizeof(b[0]),
-                       cudaMemcpyDeviceToHost) == cudaSuccess);
-    for (std::size_t pixel = 0; pixel < plane; ++pixel) {
-      for (int c = 0; c < stride; ++c) {
-        const auto channel = static_cast<std::size_t>(c);
-        const std::size_t offset =
-            pitch > 0 ? pixel * stride + channel : (channel / 8) * 8 * plane + pixel * 8 + channel % 8;
-        const std::uint16_t expected = c >= dst_channel && c < dst_channel + channels
-                                           ? a[static_cast<std::size_t>(c - dst_channel) * plane + pixel]
-                                           : k::ref::float_to_half(-10.F);
-        CHECK(b[offset] == expected);
-      }
+  upload(packed->tensor(), sentinel);
+  run(packed->tensor(), -stride);
+  REQUIRE(cudaMemcpy(b.data(), half_data(packed->tensor()), b.size() * sizeof(b[0]),
+                     cudaMemcpyDeviceToHost) == cudaSuccess);
+  for (std::size_t pixel = 0; pixel < plane; ++pixel) {
+    for (int c = 0; c < stride; ++c) {
+      const auto channel = static_cast<std::size_t>(c);
+      const std::size_t offset = (channel / 8) * 8 * plane + pixel * 8 + channel % 8;
+      const std::uint16_t expected = c >= dst_channel && c < dst_channel + channels
+                                         ? a[static_cast<std::size_t>(c - dst_channel) * plane + pixel]
+                                         : k::ref::float_to_half(-10.F);
+      CHECK(b[offset] == expected);
     }
   }
 }

@@ -71,7 +71,6 @@ ModelBuilder single(const OpCase& c, bool wrapped) {
   node.bytes(2, wrapped ? "wrap_out" : "y");
   node.bytes(3, c.op + "_case");
   node.bytes(4, c.op);
-  if (c.op == "FakeQuantInt8") node.bytes(7, kirari::lower::kInternalDomain);  // written by the Q/DQ fusion
   for (const auto& a : c.attrs) node.message(5, a);
   m.graph().message(1, node);
   if (wrapped) m.node("LeakyRelu", {"wrap_out"}, {"y"}, {attr_float("alpha", 0.5F)});
@@ -99,10 +98,6 @@ TEST_CASE("Network: element-wise operations and broadcast", "[vk_backend][net]")
   // 150]).
   check_op({.op = "Tanh", .x = {2, 3, 4, 5}, .lo = -60.0F, .hi = 60.0F});
   check_op({.op = "Sigmoid", .x = {1, 4, 5, 6}, .lo = -150.0F, .hi = 150.0F});
-  // Fused INT8 Q/DQ pair: integer rounding at the given scale, saturated to [-128, 127] × s.
-  check_op({.op = "FakeQuantInt8", .x = {1, 3, 7, 9}, .extra_inputs = {"s"}, .setup = [](ModelBuilder& m) {
-              m.initializer(tensor_f32("s", {}, std::vector<float>{0.004F}));
-            }});
   check_op({.op = "LeakyRelu", .x = {1, 3, 5, 5}, .attrs = {}});
   check_op({.op = "Clip", .x = {1, 3, 6, 6}, .extra_inputs = {"lo", "hi"}, .setup = [](ModelBuilder& m) {
               m.initializer(tensor_f32("lo", {}, std::vector<float>{-0.25F}));

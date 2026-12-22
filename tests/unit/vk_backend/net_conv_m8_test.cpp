@@ -197,7 +197,6 @@ TEST_CASE("Profile: 8 × 16 × 16 tiles read in the driver's properties", "[vk_b
   CHECK(x.m8_f32_sums);
   CHECK_FALSE(x.f32_sums);
   CHECK_FALSE(x.f16_sums);
-  CHECK_FALSE(x.s8);
   CHECK(x.shapes.find("8×16×16 f16→f32") != std::string::npos);
   const std::vector dg2{tile(8, 8, 16, kF16, kF32), tile(8, 8, 32, kS8, kS32)};
   const vk::MatrixTiles a = vk::matrix_tiles(dg2);
@@ -213,7 +212,6 @@ TEST_CASE("Profile: 8 × 16 × 16 tiles read in the driver's properties", "[vk_b
   const vk::MatrixTiles r = vk::matrix_tiles(rdna3);
   CHECK(r.f32_sums);
   CHECK(r.f16_sums);
-  CHECK(r.s8);
   CHECK_FALSE(r.m8_f32_sums);
 }
 

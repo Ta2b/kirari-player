@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "lower/graph.h"
-#include "lower/int8.h"
 #include "lower/op_impl.h"
 #include "lower/op_util.h"
 
@@ -228,14 +227,8 @@ Inferred infer_conv(const Node& node, std::span<const Operand> in) {
 Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
   auto attrs = attrs_of<ConvAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  const Value& raw = *in[kConvX];  // SPAN's gate re-reads x as is
+  const Value& x = *in[kConvX];
   const Value& w = *in[kConvW];
-  Value rounded;
-  if ((*attrs)->in_quant > 0.0F) {
-    rounded = raw;
-    for (float& v : rounded.f) v = quant_round(v, (*attrs)->in_quant);
-  }
-  const Value& x = (*attrs)->in_quant > 0.0F ? rounded : raw;
   auto win = conv_window(node, **attrs, x.dims, w.dims);
   if (!win) return std::unexpected(win.error());
 
@@ -266,9 +259,6 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
     }
   }
   if (in.size() > kConvB && in[kConvB] != nullptr) add_per_channel(out, *in[kConvB]);
-  if ((*attrs)->out_quant > 0.0F) {
-    for (float& v : out.f) v = quant_round(v, (*attrs)->out_quant);
-  }
 
   // Epilogue: residual, then activation, then gate, element by element (the gate keeps x's shape: same
   // index), then the fused DepthToSpace.
@@ -279,7 +269,7 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
     const std::size_t channel = (k / plane_size) % static_cast<std::size_t>(od[1]);
     const float slope = e.act == Activation::PRelu ? in[kConvSlope]->f[channel] : 0.0F;
     out.f[k] = epilogue(e, value, slope);
-    if (e.gate) out.f[k] *= raw.f[k] + in[kConvResidual]->f[k];
+    if (e.gate) out.f[k] *= x.f[k] + in[kConvResidual]->f[k];
   }
   if (e.space != 0) {
     return std::vector<Value>{

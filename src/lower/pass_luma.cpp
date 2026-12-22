@@ -51,8 +51,8 @@ std::optional<std::array<float, 3>> luma_weights(const Graph& graph, std::size_t
   if (conv.op != OpKind::Conv || attrs == nullptr || conv.inputs[kConvX] != rgb) return std::nullopt;
   if (conv.inputs.size() > kConvB && conv.inputs[kConvB] != kNoTensor) return std::nullopt;
   const Epilogue& e = attrs->epilogue;
-  if (e.residual || e.act != Activation::None || e.gate || e.space > 1 || attrs->in_quant != 0.0F ||
-      attrs->out_quant != 0.0F || attrs->group != 1 || attrs->strides != Pair{1, 1} || attrs->pads != Quad{})
+  if (e.residual || e.act != Activation::None || e.gate || e.space > 1 || attrs->group != 1 ||
+      attrs->strides != Pair{1, 1} || attrs->pads != Quad{})
     return std::nullopt;
   const Value* w = constant_operand(graph, conv, kConvW);
   if (w == nullptr || w->dims != Dims{1, 3, 1, 1} || w->f.size() != 3) return std::nullopt;

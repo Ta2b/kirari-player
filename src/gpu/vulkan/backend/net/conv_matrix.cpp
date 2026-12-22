@@ -6,7 +6,6 @@
 #include <iterator>
 #include <string>
 
-#include "gpu/vulkan/backend/net/conv_int8.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/weights.h"
 
@@ -217,6 +216,11 @@ void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matr
   std::rotate(matrix.begin(), best, std::next(best));
 }
 
+std::uint32_t matrix_subgroup(const Target& target) {
+  if (target.subgroup_min != 0 && target.subgroup_min <= 32 && target.subgroup_max >= 32) return 32;
+  return target.subgroup_size;
+}
+
 std::uint32_t matrix_tiles(std::uint32_t cout) {
   return (cout + 15) / 16;
 }
@@ -256,7 +260,7 @@ std::vector<std::uint32_t> matrix_reduce_constants(std::span<const std::uint32_t
   std::vector<std::uint32_t> out(conv.begin(), conv.begin() + 30);
   out.insert(out.end(), {1U, 256U, 1U});
   for (const std::uint32_t c : space_constants(e)) out.push_back(c);
-  out.insert(out.end(), {0U, 0U, split});
+  out.push_back(split);
   return out;
 }
 

@@ -84,8 +84,8 @@ def precision_tie(backend: pathlib.Path = BACKEND) -> float:
 
 
 def low_precision(variant: str) -> bool:
-    """tune/autotune.h, low_precision: sums in float16 or products in INT8."""
-    return (variant in ("coopmat_acc16", "coopmat_int8") or variant.endswith("_f16p")
+    """tune/autotune.h, low_precision: sums in float16."""
+    return (variant == "coopmat_acc16" or variant.endswith("_f16p")
             or (variant.startswith("c") and variant.endswith("_wino")))
 
 

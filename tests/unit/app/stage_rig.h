@@ -257,11 +257,6 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     if (!rife_pair_) return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_pair : absent"});
     return note("rife_pair", input.handle);
   }
-  // The height of the two frames of each pair measurement, in order.
-  std::vector<int> scored_heights() const {
-    const std::scoped_lock lock(mutex_);
-    return scored_heights_;
-  }
   std::expected<gpu::PairScores, Refusal> scores_now(const gpu::Tensor& a, const gpu::Tensor& b) override;
   std::expected<std::uint64_t, Refusal> scores_start(const gpu::Tensor& a, const gpu::Tensor& b) override;
   std::expected<gpu::PairScores, Refusal> scores_take(std::uint64_t ticket) override;
@@ -359,7 +354,6 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::vector<std::uint32_t> blocks_;
   std::uint32_t blocks_x_ = 0;
   std::map<std::uint64_t, gpu::PairScores> tickets_;
-  std::vector<int> scored_heights_;
   std::map<std::uint64_t, float> flow_tickets_;
   float motion_max_ = 0.0F;
   std::uintptr_t next_handle_ = 1;

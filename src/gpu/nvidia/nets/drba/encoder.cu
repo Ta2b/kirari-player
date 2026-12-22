@@ -43,7 +43,6 @@ class BatchEncoder final : public DrbaBatchEncoder {
       layer.ow = kWidth / 2;
       layer.in_ld = first ? 0 : kChannels;
       layer.out_ld = layer.out_ch = layer.cin = kChannels;
-      layer.sums = ConvSums::kF32;
       layer.activation = !last;
       const auto dense = rn::dense_weights(conv, layer.kind, layer.cin);
       layer.phases = dense.phases;

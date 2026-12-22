@@ -40,9 +40,9 @@ class DrbaStage {
 
   // --- The arriving frame ---
 
-  // frame becomes b, instead of its ingestion: the frame before the pair moves into before_. True if it was
-  // already ingested, its copy at RIFE's size included.
-  std::expected<bool, Refusal> arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
+  // frame becomes b, instead of its ingestion, unless it was already ingested behind the previous one: the
+  // frame before the pair moves into before_.
+  std::expected<void, Refusal> arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // The pair measurements, taken over from the previous arrival if it took them for its next frame.
   std::expected<gpu::PairScores, Refusal> scores(const DecodedFrame& frame);
   struct PairState {

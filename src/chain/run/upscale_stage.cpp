@@ -27,18 +27,15 @@ std::expected<void, Refusal> UpscaleStage::leave_engine() {
 
 std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& frame,
                                                           const gpu::IngestSpec& spec) {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
   lane_.use(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
   frames_.arrive(frame);
   passes_.new_pair();
   if (auto ok = engines_.follow(frame, frames_.previous, [this] { return leave_engine(); }); !ok) return ok;
   // Already ingested, behind the previous one?
-  bool ingested = engines_.looks_ahead() && ahead_.take(frame, spec);
+  const bool ingested = engines_.looks_ahead() && ahead_.take(frame, spec);
   gmfss_.arrive(frame, ingested);
   if (engines_.drba()) {
-    auto arrived = drba_.arrive(frame, spec);
-    if (!arrived) return std::unexpected(std::move(arrived.error()));
-    ingested = *arrived;
+    if (auto ok = drba_.arrive(frame, spec); !ok) return ok;
   } else if (!ingested) {
     auto debanded = temporal_.ingest(frame, spec, frames_.now().rgb->tensor());
     if (!debanded) return std::unexpected(std::move(debanded.error()));
@@ -46,8 +43,6 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   }
   // The analysis reads the stabilized frame: after TemporalFix's deferred pass (settle_span).
   if (!temporal_.defers()) analysis_.start(frame, frames_.now().rgb->tensor());
-  if (frames_.now().reduced && !ingested)  // downscaled by Area
-    return ops.ingest(frame, gpu::IngestSpec{}, frames_.now().reduced->tensor());
   return {};
 }
 

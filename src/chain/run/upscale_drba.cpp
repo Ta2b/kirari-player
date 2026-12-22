@@ -17,17 +17,9 @@ namespace kirari::app::play {
 
 std::expected<void, Refusal> DrbaStage::allocate() {
   gpu::Backend& backend = *setup_.backend;
-  // Motion variant: motion is estimated at RIFE's size (720p for larger work), on downscaled copies of the
-  // four frames, and the warp deforms the working frames.
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
   for (WorkFrame* frame : {&before_, &after_}) {
     if (auto ok = alloc_planes(backend, frame->rgb, 3, setup_.work_width, setup_.work_height); !ok) return ok;
-  }
-  if (frames_.now().reduced) {
-    for (WorkFrame* frame : {&before_, &after_}) {
-      if (auto ok = alloc_planes(backend, frame->reduced, 3, setup_.rife_width, setup_.rife_height); !ok)
-        return ok;
-    }
   }
   for (auto* input : {&pair01_, &pair12_}) {
     if (auto ok =
@@ -46,7 +38,7 @@ std::expected<void, Refusal> DrbaStage::allocate() {
 
 // --- Arrival of a frame ---
 
-std::expected<bool, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec) {
+std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec) {
   // The current buffer holds the frame before a: it moves into before_, which gives its buffer back.
   std::swap(before_, frames_.now());
   const Filled filled01 = std::exchange(filled01_, {});
@@ -68,13 +60,13 @@ std::expected<bool, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
     frames_.debanded = after_debanded_;
     // The second half of (A, B) and the first of (B, C) read the same frames (A, B, C). They only changed
     // places: the buffer recycled for the next one is not part of the trio.
-    const gpu::Tensor& a = frames_.before().at_rife();
-    if (from_previous && filled01 == Filled{.first = &before_.at_rife(), .second = &a} &&
-        filled12 == Filled{.first = &a, .second = &frames_.now().at_rife()}) {
+    const gpu::Tensor& a = frames_.before().rgb->tensor();
+    if (from_previous && filled01 == Filled{.first = &before_.rgb->tensor(), .second = &a} &&
+        filled12 == Filled{.first = &a, .second = &frames_.now().rgb->tensor()}) {
       filled01_ = filled01;
       filled12_ = filled12;
     }
-    return true;
+    return {};
   }
   after_id_.reset();
   after_scores_.reset();
@@ -82,7 +74,7 @@ std::expected<bool, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
   auto debanded = ingest_.ingest(frame, spec, frames_.now().rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   frames_.debanded = *debanded;
-  return false;
+  return {};
 }
 
 // --- Measurements of (b, after) ---
@@ -118,8 +110,8 @@ std::expected<gpu::PairScores, Refusal> DrbaStage::scores(const DecodedFrame& fr
   if (auto ok = settle(false); !ok) return std::unexpected(std::move(ok.error()));
   if (const auto kept = std::exchange(after_scores_, std::nullopt); kept && kept->right == frame.id)
     return *kept;
-  return setup_.backend->kernels()->scores_now(ingest_.decision_source(frames_.before().at_rife()),
-                                               ingest_.decision_source(frames_.now().at_rife()));
+  return setup_.backend->kernels()->scores_now(ingest_.decision_source(frames_.before().rgb->tensor()),
+                                               ingest_.decision_source(frames_.now().rgb->tensor()));
 }
 
 std::expected<void, Refusal> DrbaStage::next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
@@ -131,10 +123,10 @@ std::expected<void, Refusal> DrbaStage::next(const DecodedFrame& frame, const gp
   after_held_ = false;
   after_ticket_.reset();
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  const gpu::Tensor& b = frames_.now().at_rife();
+  const gpu::Tensor& b = frames_.now().rgb->tensor();
   if (std::exchange(bridge_, false)) {
     // Resume after a skipped frame: it (the previous working frame) against this one, read back at the next.
-    if (auto ticket = ops.scores_start(ingest_.decision_source(frames_.before().at_rife()),
+    if (auto ticket = ops.scores_start(ingest_.decision_source(frames_.before().rgb->tensor()),
                                        ingest_.decision_source(b))) {
       bridge_ticket_ = *ticket;
       bridge_right_pts_us_ = frame.pts_us;
@@ -148,19 +140,14 @@ std::expected<void, Refusal> DrbaStage::next(const DecodedFrame& frame, const gp
   auto debanded = ingest_.ingest(*after, spec, after_.rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   after_debanded_ = *debanded;
-  if (after_.reduced) {
-    if (auto ok = ops.ingest(*after, gpu::IngestSpec{}, after_.reduced->tensor()); !ok) return ok;
-  }
   after_id_ = after->id;
   after_epoch_ = after->epoch;
   after_reduce_ = spec.reduce;
   if (!pair.measured) return {};
   b_at_ = SourceAt{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
   after_at_ = SourceAt{.pts_us = after->pts_us, .id = after->id, .epoch = after->epoch};
-  // The measurement is made on the downscaled copies when they exist, as under RIFE: the held-drawing
-  // threshold is tuned at that size, and the pair costs fewer pixels read there.
   const gpu::Tensor& left = ingest_.decision_source(b);
-  const gpu::Tensor& right = ingest_.decision_source(after_.at_rife());
+  const gpu::Tensor& right = ingest_.decision_source(after_.rgb->tensor());
   if (auto ticket = ops.scores_start(left, right)) {
     after_ticket_ = *ticket;
     return {};
@@ -223,13 +210,12 @@ std::expected<bool, Refusal> DrbaStage::fill(gpu::TensorBuffer& input, Filled& f
 
 std::expected<void, Refusal> DrbaStage::run(const kernels::DrbaCall& call, std::span<gpu::Tensor> results) {
   KIRARI_TRACE("drba.pair");
-  // The downscaled copies when motion is estimated smaller than the work (motion variant).
-  const gpu::Tensor& a = frames_.before().at_rife();
-  const gpu::Tensor& b = frames_.now().at_rife();
+  const gpu::Tensor& a = frames_.before().rgb->tensor();
+  const gpu::Tensor& b = frames_.now().rgb->tensor();
   const bool whole = call.on_b ? after_ok_ : before_ok_;
-  const gpu::Tensor& img0 = call.on_b || !whole ? a : before_.at_rife();
+  const gpu::Tensor& img0 = call.on_b || !whole ? a : before_.rgb->tensor();
   const gpu::Tensor& img1 = call.on_b ? b : a;
-  const gpu::Tensor& img2 = call.on_b && whole ? after_.at_rife() : b;
+  const gpu::Tensor& img2 = call.on_b && whole ? after_.rgb->tensor() : b;
   auto times01 = fill(*pair01_, filled01_, {.first = &img0, .second = &img1}, call.u, true);
   if (!times01) return std::unexpected(std::move(times01.error()));
   // The fused network does not read the time plane of pair12, even when it must re-encode the trio.
@@ -281,14 +267,14 @@ std::expected<void, Refusal> DrbaStage::interpolate(std::uint32_t output, const 
   }
   // The graph's final warp reads the center frame (flow 0-1, mask weight) and the one on the chosen side
   // (flow 2-3): a then b before ½, b then a from ½. The motion is that of the instant, as is; the instant
-  // passed to the warp (t from a, or 1 − t from b) only serves the global motion. Estimated at RIFE's size in
-  // its padded planes: the warp scales the motion to the work.
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  // passed to the warp (t from a, or 1 − t from b) only serves the global motion. Estimated at the
+  // working size in its padded planes: the warp scales the motion to its images.
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
   const gpu::Motion motion{
       .flow = flow_->tensor(),
       .mask = mask_->tensor(),
       .area =
-          kernels::Window{.x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height},
+          kernels::Window{.x = g.left, .y = g.top, .width = setup_.work_width, .height = setup_.work_height},
       .at_instant = true};
   return call.on_b ? blend(setup_, {.a = from.b, .b = from.a}, motion, 1.0F - t, out)
                    : blend(setup_, from, motion, t, out);

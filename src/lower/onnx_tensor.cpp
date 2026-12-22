@@ -1,6 +1,6 @@
-// ONNX decoder, tensors and attributes half: TensorProto (raw or typed data, FLOAT, FLOAT16, INT32, INT64,
-// INT8) and AttributeProto; any other type (FLOAT8E4M3FN included) is refused. The graph, nodes and inputs
-// are in onnx_reader.cpp.
+// ONNX decoder, tensors and attributes half: TensorProto (raw or typed data, FLOAT, FLOAT16, INT32,
+// INT64) and AttributeProto; any other type (INT8 and FLOAT8E4M3FN included) is refused. The graph, nodes and
+// inputs are in onnx_reader.cpp.
 #include <bit>
 #include <format>
 #include <limits>
@@ -35,8 +35,6 @@ std::size_t element_size(std::int32_t data_type) {
       return 8;
     case kFloat16:
       return 2;
-    case kInt8:
-      return 1;
     default:
       return 0;
   }
@@ -48,7 +46,7 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
     return proto::malformed(
         std::format("tensor {}: {} raw bytes for {} elements", tensor.name, raw.size(), count));
   }
-  if (tensor.data_type == kFloat || tensor.data_type == kFloat16 || tensor.data_type == kInt8) {
+  if (tensor.data_type == kFloat || tensor.data_type == kFloat16) {
     tensor.floats.reserve(count);
   } else {
     tensor.ints.reserve(count);
@@ -64,10 +62,6 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
         tensor.floats.push_back(kernels::ref::half_to_float(static_cast<std::uint16_t>(lo | (hi << 8U))));
         break;
       }
-      case kInt8:
-        tensor.floats.push_back(
-            static_cast<float>(static_cast<std::int8_t>(std::to_integer<std::uint8_t>(raw[i]))));
-        break;
       case kInt32:
         tensor.ints.push_back(static_cast<std::int32_t>(proto::read_le32(raw.subspan(4 * i, 4))));
         break;
@@ -75,16 +69,6 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
         tensor.ints.push_back(static_cast<std::int64_t>(proto::read_le64(raw.subspan(8 * i, 8))));
         break;
     }
-  }
-  return {};
-}
-
-// INT8 in int32_data: one value from −128 to 127 per element.
-std::expected<void, Refusal> decode_int8_words(Tensor& tensor, const std::vector<std::int64_t>& words) {
-  for (const std::int64_t word : words) {
-    if (word < -128 || word > 127)
-      return proto::malformed(std::format("tensor {}: INT8 value {} out of range", tensor.name, word));
-    tensor.floats.push_back(static_cast<float>(word));
   }
   return {};
 }
@@ -110,10 +94,9 @@ std::expected<void, Refusal> decode_half_words(Tensor& tensor, const std::vector
   return {};
 }
 
-// int32_data according to the tensor's type: FLOAT16 patterns, INT8 or INT32 values.
+// int32_data according to the tensor's type: FLOAT16 patterns or INT32 values.
 std::expected<void, Refusal> decode_int32_data(Tensor& tensor, std::vector<std::int64_t>& words) {
   if (tensor.data_type == kFloat16) return decode_half_words(tensor, words);
-  if (tensor.data_type == kInt8) return decode_int8_words(tensor, words);
   if (tensor.data_type != kInt32) return {};
   if (auto ok = check_int32_words(tensor, words); !ok) return ok;
   tensor.ints = std::move(words);
@@ -163,7 +146,7 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
     case kInt64:
       placed = !has_floats && !has_int32;
       break;
-    default:  // kFloat16, kInt8, kInt32
+    default:  // kFloat16, kInt32
       placed = !has_floats && !has_int64;
       break;
   }

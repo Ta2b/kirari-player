@@ -58,8 +58,8 @@ std::uint32_t matrix_m8_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, 
 bool matrix_m8_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   if (node.op != lower::OpKind::Conv || attrs == nullptr || !target.matrix_m8 ||
-      matrix_m8_subgroup(target) == 0 || attrs->group != 1 || attrs->in_quant > 0.0F ||
-      attrs->out_quant > 0.0F || constant_input(graph, node, lower::kConvW) == nullptr)
+      matrix_m8_subgroup(target) == 0 || attrs->group != 1 ||
+      constant_input(graph, node, lower::kConvW) == nullptr)
     return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];

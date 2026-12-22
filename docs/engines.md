@@ -151,13 +151,14 @@ against the commit before; if playback no longer keeps up, the faster form comes
 ## Vulkan
 
 The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Winograd and cooperative matrices
-in FP16; INT8 by tiles or dot4 products for a Q/DQ INT8 graph. The INT8 SPAN (SPAN's Performance level under
-Vulkan, `tools/span/quantize_span.py`) is retired (audit 6, H04): it lost 38.5 to 41.8 dB on average against FP16
-and 36.1 dB on its worst frame for a speed gain never measured, and the RTX 4070 Ti plays SPAN under CUDA. Its
-models, the `--vk-int8-dot4` trial and the Performance notch went with it (a `play.toml` that names it reads as
-Balance); the player no longer loads an INT8 graph, so the INT8 lowering and kernels only serve their tests until
-their own decision. Kernel variants are chosen at load time and checked twice: each layer against the direct
-kernel, then the whole network by the end-to-end gate.
+in FP16. Kernel variants are chosen at load time and checked twice: each layer against the direct kernel, then
+the whole network by the end-to-end gate.
+
+INT8 is retired (audit 6, H04 then H17). The INT8 SPAN (SPAN's Performance level under Vulkan) lost 38.5 to
+41.8 dB on average against FP16 and 36.1 dB on its worst frame for a speed gain never measured, and the RTX 4070
+Ti plays SPAN under CUDA. Its models, the `--vk-int8-dot4` trial and the Performance notch went with it (a
+`play.toml` that names it reads as Balance), then the Q/DQ import, the tile and dot4 kernels and the device
+features they alone asked for: an INT8 ONNX is refused when it is read.
 
 ### How a layer picks its kernel
 
@@ -248,7 +249,7 @@ A precision the backend gives up for speed is said on screen and in the log when
 each written "not measured" when it is not. The screen keeps quiet only for a loss measured at 60 dB or more (the
 log still says it). What is announced:
 
-- float16 sums and INT8 products (`low_precision`, `tune/autotune.h`), as before;
+- float16 sums (`low_precision`, `tune/autotune.h`), as before;
 - the float-sum forms of `cN_wino` (`c<C>_wino_f32`): their transformed weights and input transform round in
   float16 before the float sums. The strict gate keeps them (its 0.5 dB rule judges them end to end), but their
   loss is announced (`announced_precision`). A form with an input transform in float is still to be measured;

@@ -34,7 +34,7 @@ class ShotEngines {
   bool drba() const { return setup_.distil_drba != nullptr && (!setup_.drba_by_shot || play_.drba); }
   bool drba_motion() const { return drba() && setup_.drba_motion; }
   bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
-  // Motion is estimated at RIFE's size then deformed at the warp (motion variant), rather than RIFE's image
+  // Motion is estimated then deformed at the warp (motion variant), rather than RIFE's image
   // itself.
   bool by_motion() const { return setup_.rife_motion != nullptr && !(setup_.drba_by_shot && play_.drba); }
   // The warp reads SPAN's outputs: sources upscaled by SPAN, or without SPAN their graded copies.

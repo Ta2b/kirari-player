@@ -31,10 +31,8 @@ kirari_add_module(vk_backend
     net/head_split.cpp
     net/hoist.cpp
     net/lower.cpp
-    net/conv_int8.cpp
     net/conv_m8.cpp
     net/conv_matrix.cpp
-    net/conv_dot4.cpp
     net/conv_cn_wino.cpp
     net/conv_wino_tiles.cpp
     net/conv_float_twins.cpp
@@ -92,8 +90,6 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_coopmat_f16.comp"
     "${shaders}/net_conv_coopmat_acc16.comp"
     "${shaders}/net_conv_coopmat_m8_f16.comp"
-    "${shaders}/net_conv_coopmat_int8_f16.comp"
-    "${shaders}/net_conv_dot4_int8_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
     "${shaders}/net_conv_tiled_f16.comp"

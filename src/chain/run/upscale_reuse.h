@@ -8,13 +8,12 @@
 // - the first reuse of a series reads the pair (previous, frame): the previous one is the anchor. Without
 //   interpolation too (alone): the pair is then measured ahead, as under RIFE (LookAhead), and not at the
 //   arrival of the frame, where the readback would wait for the previous SPAN;
-// - the following ones read the gap between the anchor and the frame, on the frames of the pair measurement
-//   (RIFE's downscaled copy when it exists; the working frame otherwise): a slow fade or a motion that starts
-//   accumulates against the anchor and passes the threshold of each block, where neighboring pairs, each
-//   under the threshold, would let the image freeze. That is what allows going from 2 to kMaxInRow
-//   consecutive reuses. No criterion on the mean gap: a fade changes all blocks equally, so the worst block
-//   stops it just as early; the mean gap mostly measures the grain of a BD (Spy×Family 13: two in a row at
-//   most);
+// - the following ones read the gap between the anchor and the frame, on the frames of the pair measurement:
+//   a slow fade or a motion that starts accumulates against the anchor and passes the threshold of each
+//   block, where neighboring pairs, each under the threshold, would let the image freeze. That is what allows
+//   going from 2 to kMaxInRow consecutive reuses. No criterion on the mean gap: a fade changes all blocks
+//   equally, so the worst block stops it just as early; the mean gap mostly measures the grain of a BD
+//   (Spy×Family 13: two in a row at most);
 // - without a measurement against the anchor (backend without scores_now, refused allocation), the pair
 //   alone: two in a row (kPairOnlyInRow);
 // - a frame damaged at decoding (DecodedFrame::corrupt) is neither reused nor an anchor.

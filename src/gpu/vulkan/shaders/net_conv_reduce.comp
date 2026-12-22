@@ -1,8 +1,8 @@
 #version 450
 // Split of K of the direct Conv (net_conv.glsl with SPLIT > 1): the sum of the SPLIT partial slices of an
-// output, then the Conv's epilogue (bias, INT8 rounding, residual, activation, SPAN gate, fused
-// DepthToSpace), as net_conv.glsl applies it without a split. One invocation per output value (n, co, oy, ox)
-// of the computed shape. "_f16": float16 tensors allowed.
+// output, then the Conv's epilogue (bias, residual, activation, SPAN gate, fused DepthToSpace), as
+// net_conv.glsl applies it without a split. One invocation per output value (n, co, oy, ox) of the computed
+// shape. "_f16": float16 tensors allowed.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
@@ -33,7 +33,6 @@ void main() {
   float v = 0.0;
   for (uint s = 0u; s < SPLIT; ++s) v += partial.v[(((s * N + n) * COUT + co) * HOUT + oy) * WOUT + ox];
   v += bias.v[co];
-  v = net_quant(v, OUT_Q);
   if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
   v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
   if (RESIDUAL == 2u) v *= KIRARI_LOAD(src, TX, t_index(xd, n, co, oy, ox)) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));

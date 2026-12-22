@@ -16,7 +16,6 @@
 #include <vector>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
-#include "gpu/nvidia/kernels/conv/sums.h"
 #include "gpu/nvidia/kernels/conv/tuning.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 

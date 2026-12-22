@@ -105,21 +105,6 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
     return refuse(RefusalCode::FieldOutOfRange, std::format("gpu stage: RIFE {} outside ]1, {}]",
                                                             factor_log(setup.rife_factor), kMaxRifeFactor));
   }
-  if (setup.rife_width == 0 && setup.rife_height == 0) {
-    setup.rife_width = setup.work_width;
-    setup.rife_height = setup.work_height;
-  }
-  if (setup.rife_width < 1 || setup.rife_height < 1 || setup.rife_width > setup.work_width ||
-      setup.rife_height > setup.work_height) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  std::format("gpu stage: RIFE at {}x{} outside the work size {}x{}", setup.rife_width,
-                              setup.rife_height, setup.work_width, setup.work_height));
-  }
-  if ((setup.rife != nullptr || (setup.distil_drba != nullptr && !setup.drba_motion)) &&
-      (setup.rife_width != setup.work_width || setup.rife_height != setup.work_height)) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  "gpu stage: RIFE frame and DistilDRBA frame at the work size only");
-  }
   if (setup.slots.empty() || setup.slots.size() > kMaxRingSlots) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("gpu stage: 1 to {} slots", kMaxRingSlots));
   }
@@ -160,13 +145,6 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   if (auto ok = span_.allocate(); !ok) return ok;
   if (spanned) {
     if (auto ok = allocate_middles(setup_.engine != nullptr ? kSpanFactor : 1); !ok) return ok;
-  }
-  if (engines_.interpolates() &&
-      (setup_.rife_width != setup_.work_width || setup_.rife_height != setup_.work_height)) {
-    for (WorkFrame& frame : frames_.both()) {
-      if (auto ok = alloc_planes(backend, frame.reduced, 3, setup_.rife_width, setup_.rife_height); !ok)
-        return ok;
-    }
   }
   if (engines_.interpolates() && !spanned) {
     if (auto ok = allocate_middles(1); !ok) return ok;

@@ -102,13 +102,12 @@ bool width_allowed(std::int64_t c, const Target& target, bool float_sums) {
 
 // --- Conditions on the 3 × 3 Conv and the gate that follows it ---
 
-// A float16 Conv without quantization grid or groups, on matrix units that sum in float16 (in float for the
+// A float16 Conv without groups, on matrix units that sum in float16 (in float for the
 // float-sum form).
 bool plain_f16_conv(const lower::Node& node, const Target& target, bool float_sums) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   return node.op == lower::OpKind::Conv && attrs != nullptr && target.matrix_units &&
-         (float_sums || target.matrix_f16_acc) && subgroup_ok(target) && attrs->group == 1 &&
-         !(attrs->in_quant > 0.0F) && !(attrs->out_quant > 0.0F);
+         (float_sums || target.matrix_f16_acc) && subgroup_ok(target) && attrs->group == 1;
 }
 
 // 3 × 3 window with stride and dilation 1, padding 1: the output has the input's size.
@@ -152,7 +151,6 @@ bool gate_attrs_ok(const lower::Node& g, lower::TensorId v) {
   if (g.op != lower::OpKind::Conv || ga == nullptr || !ga->epilogue.gate || ga->epilogue.residual ||
       ga->epilogue.space > 1 || ga->epilogue.act == lower::Activation::PRelu || ga->group != 1)
     return false;
-  if (ga->in_quant > 0.0F || ga->out_quant > 0.0F) return false;
   return g.inputs[lower::kConvX] == v && has_input(g, lower::kConvResidual) &&
          g.inputs[lower::kConvResidual] != v;
 }

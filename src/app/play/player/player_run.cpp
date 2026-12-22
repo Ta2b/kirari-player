@@ -741,7 +741,6 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                      return std::format("{}{}{}", c.motion_label(s), s.hdr_native ? "HDR · " : "",
                                         c.span_label());
                    },
-               .luts_dir = paths::luts(p.paths),
                .source_hdr = color.source_hdr,
                .kernels = c.backend->kernels(),
                .shots = p.shots,

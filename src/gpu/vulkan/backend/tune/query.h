@@ -30,9 +30,6 @@ struct TimestampSupport {
 };
 TimestampSupport timestamp_support(const VkContext& context);
 
-// Timestamp period of the compute queue in nanoseconds; 0 without timestamps.
-double timestamp_period(const VkContext& context);
-
 // Duration in nanoseconds between two timestamps of valid_bits bits (the counter can wrap between the two:
 // the difference is taken modulo 2^valid_bits).
 double ticks_to_ns(std::uint64_t begin, std::uint64_t end, const TimestampSupport& support);

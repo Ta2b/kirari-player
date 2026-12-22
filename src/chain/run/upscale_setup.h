@@ -73,11 +73,6 @@ struct UpscaleSetup {
   int source_height = 0;
   int work_width = 0;  // engine input, at most the source; 0: the source
   int work_height = 0;
-  // Size at which RIFE (motion variant only) estimates motion, at most the working size; 0: the working size.
-  // Smaller (720p for a 4K output), a second ingestion gives it, and the warp deforms the working frames with
-  // this scaled motion.
-  int rife_width = 0;
-  int rife_height = 0;
   // Motion variant of RIFE (or of DistilDRBA) with SPAN: SPAN once per source frame, the warp at the output
   // size on the upscaled frames (kernels/spec/warp.h: a, b and the output at one size, the motion scaled). No
   // effect for other estimators or without SPAN.

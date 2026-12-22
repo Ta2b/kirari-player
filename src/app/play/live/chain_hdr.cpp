@@ -1,20 +1,15 @@
-// The chain's grade (the contract is in chain.h): the grade of each output, the looks read in the background,
-// the scene light sent to the grade on each round, the followed screen and OLED true black. The user's
-// actions are in chain.cpp.
+// The chain's grade (the contract is in chain.h): the grade of each output, the looks, the scene light sent
+// to the grade on each round, the followed screen and OLED true black. The user's actions are in chain.cpp.
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <condition_variable>
 #include <ctime>
-#include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <system_error>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -27,8 +22,6 @@
 #include "chain/plan/hdr_output.h"
 #include "core/clock.h"
 #include "core/log.h"
-#include "core/thread.h"
-#include "core/thread_role.h"
 #include "render/cube_lut.h"
 
 namespace kirari::app::play {
@@ -143,109 +136,11 @@ LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_
   return out;
 }
 
-std::vector<std::string> show_looks(PlaceboScreen& screen, LoadedLooks& looks) {
+void apply_looks(PlaceboScreen& screen, const PlaySettings& s, const std::filesystem::path& luts_dir) {
+  const LoadedLooks looks = load_looks(s, luts_dir);
   std::array<const render::CubeLut*, render::kLookSlots> luts{};
   for (std::size_t i = 0; i < render::kLookSlots; ++i) luts.at(i) = looks.luts.at(i).get();
-  std::vector<std::string> failed = std::move(looks.failed);
-  if (auto set = screen.set_looks(luts); !set) {
-    log_channel("app")->warn("look: {}", set.error().detail);
-    failed.push_back(set.error().detail);
-  }
-  return failed;
-}
-
-std::vector<std::string> apply_looks(PlaceboScreen& screen, const PlaySettings& s,
-                                     const std::filesystem::path& luts_dir) {
-  LoadedLooks looks = load_looks(s, luts_dir);
-  return show_looks(screen, looks);
-}
-
-struct LookLoader::State {
-  std::mutex mutex;
-  std::condition_variable_any wake;
-  std::optional<std::pair<PlaySettings, std::filesystem::path>> pending;  // under mutex
-  std::optional<LoadedLooks> done;                                        // under mutex
-  std::uint64_t asked = 0;                                                // under mutex: requests received
-  std::uint64_t finished = 0;  // under mutex: the request whose result is done
-};
-
-LookLoader::~LookLoader() {
-  // The thread is joined, never detached: detached, it would log after close_log and call SDL after SDL_Quit,
-  // hence a crash on exit. A reading in progress is bounded (local files of 16 MB at most, cube_lut.h); a
-  // request not yet started is not read after the stop.
-  if (!thread_.joinable()) return;
-  thread_.request_stop();
-  thread_.join();
-}
-
-void LookLoader::request(const PlaySettings& s, const std::filesystem::path& luts_dir) {
-  if (!state_) state_ = std::make_shared<State>();
-  {
-    const std::scoped_lock lock(state_->mutex);
-    state_->pending.emplace(s, luts_dir);
-    ++state_->asked;
-  }
-  state_->wake.notify_one();
-  if (thread_.joinable()) return;
-  auto started = start_thread(
-      "looks",
-      ThreadReport([](const Refusal& refused) { log_channel("app")->warn("looks: {}", refused.detail); }),
-      [state = state_](const std::stop_token& stop, const ThreadReport&) {
-        set_thread_role(ThreadRole::Awaited);  // reading the .cube files, awaited by the grade
-        std::unique_lock lock(state->mutex);
-        while (state->wake.wait(lock, stop, [&] { return state->pending.has_value(); })) {
-          if (stop.stop_requested()) break;  // the request seen with the stop is not read
-          auto [settings, dir] = std::move(*state->pending);
-          state->pending.reset();
-          const std::uint64_t asked = state->asked;
-          lock.unlock();
-          // A reading that throws (memory short on a pile of 65³ LUTs) loses this request, not the thread:
-          // the next change of look is read again.
-          std::optional<LoadedLooks> looks;
-          try {
-            looks = load_looks(settings, dir);
-          } catch (const std::exception& error) {
-            log_channel("app")->warn("looks: reading failed ({}), the current looks stay", error.what());
-          }
-          lock.lock();
-          if (looks) state->done = std::move(looks);
-          state->finished = asked;
-        }
-      });
-  if (started) {
-    thread_ = std::move(*started);
-    return;
-  }
-  // Without a thread: the reading happens here, on the caller's thread.
-  log_channel("app")->warn("looks: {}", started.error().detail);
-  const std::scoped_lock lock(state_->mutex);
-  auto [settings, dir] = std::move(*state_->pending);
-  state_->pending.reset();
-  state_->done.emplace(load_looks(settings, dir));
-  state_->finished = state_->asked;
-}
-
-std::optional<LoadedLooks> LookLoader::take() {
-  if (!state_) return std::nullopt;
-  const std::scoped_lock lock(state_->mutex);
-  if (!state_->done || state_->finished != state_->asked) return std::nullopt;  // a more recent one is coming
-  std::optional<LoadedLooks> looks = std::move(state_->done);
-  state_->done.reset();
-  return looks;
-}
-
-void start_looks(Chain& to, const PlaySettings& s) {
-  to.looks.request(s, to.luts_dir);
-}
-
-void tend_looks(Chain& to, std::int64_t now_us) {
-  std::optional<LoadedLooks> looks = to.looks.take();
-  if (!looks) return;
-  for (const std::string& failed : show_looks(to.screen, *looks))
-    to.ui.controls().notify(i18n::ui_tr_format("Look unreadable: {}", failed), now_us);
-  // Read in the background, applied after apply_live's request: the held frame is recomposed (or recomputed,
-  // graded before the ring) only now.
-  to.session.refresh_held(now_us, false);
+  if (auto set = screen.set_looks(luts); !set) log_channel("app")->warn("look: {}", set.error().detail);
 }
 
 // --- Output, OLED care and applying the grade ---
@@ -361,7 +256,6 @@ void grade_tick(Chain& to, std::int64_t now_us) {
                                hidden ? "suspended" : "resumed");
     to.live.set_hidden(hidden);
   }
-  tend_looks(to, now_us);  // a changed look: applied once read
   // The scene: the pre-analysis shot (chain_shots.h) if it is known, otherwise the scene seen at ingestion.
   feed_plan_shots(to);
   const std::optional<ShotScene> shot = next_shot(to, now_us);

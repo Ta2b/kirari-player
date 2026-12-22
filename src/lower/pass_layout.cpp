@@ -38,7 +38,6 @@ bool layout_free(OpKind op) {
     case OpKind::Tanh:
     case OpKind::Clip:
     case OpKind::Reciprocal:
-    case OpKind::FakeQuantInt8:
     case OpKind::Cast:
     case OpKind::Identity:
     case OpKind::Concat:
@@ -231,7 +230,6 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
                                            options.transpose_phases_min_pixels);
   stats.space_pairs = cancel_space_pairs(graph);
   stats.bias = fuse_conv_bias(graph, options.float16);
-  stats.quants = fuse_int8_quant(graph);
   stats.residuals = fuse_residuals(graph);
   stats.activations = fuse_activations(graph);
   stats.gates = fuse_gates(graph);
@@ -246,14 +244,14 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (options.output_nhwc_external) stats.nhwc += outputs_as_nhwc_external(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
-      "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} INT8 roundings, {} "
+      "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} "
       "residuals, "
       "{} activations, {} gates, {} DepthToSpace fused, {} luma and colour ends, {} grids folded, {} "
       "ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs cancelled, {} Gathers as Slices, {} "
       "rank-5 tensors brought down, {} Tiles as Expands, {} inputs copied to NHWC16, {} NHWC16 tensors; {} "
       "nodes left",
-      stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
-      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
+      stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.residuals,
+      stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
       stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.input_copies,
       stats.nhwc, graph.nodes.size());
   return stats;

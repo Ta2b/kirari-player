@@ -15,7 +15,7 @@ using namespace detail;
 constexpr std::size_t kMany = 4096;  // Concat, Split: bound of the variable arity
 
 // One line per OpKind, in enumeration order (checked by op_info).
-constexpr std::array<OpInfo, 58> kOps{{
+constexpr std::array<OpInfo, 57> kOps{{
     {OpKind::Conv, "Conv", 2, 3, 5, 1, 1, infer_conv, eval_conv},
     {OpKind::ConvTranspose, "ConvTranspose", 2, 3, 3, 1, 1, infer_conv_transpose, eval_conv_transpose},
     {OpKind::Add, "Add", 2, 2, 2, 1, 1, infer_binary, eval_binary},
@@ -49,7 +49,6 @@ constexpr std::array<OpInfo, 58> kOps{{
     {OpKind::AveragePool, "AveragePool", 1, 1, 1, 1, 1, infer_average_pool, eval_average_pool},
     {OpKind::Reciprocal, "Reciprocal", 1, 1, 1, 1, 1, infer_unary, eval_unary},
     {OpKind::Range, "Range", 3, 3, 3, 1, 1, infer_range, eval_range},
-    {OpKind::FakeQuantInt8, "FakeQuantInt8", 2, 2, 2, 1, 1, infer_fake_quant, eval_fake_quant},
     {OpKind::Abs, "Abs", 1, 1, 1, 1, 1, infer_unary, eval_unary},
     {OpKind::Equal, "Equal", 2, 2, 2, 1, 1, infer_equal, eval_equal},
     {OpKind::Where, "Where", 3, 3, 3, 1, 1, infer_where, eval_where},
@@ -136,10 +135,9 @@ std::string_view name(OpKind op) {
   return op_info(op).name;
 }
 
-std::optional<OpKind> op_from_onnx(std::string_view op_type, bool internal) {
+std::optional<OpKind> op_from_onnx(std::string_view op_type) {
   for (const OpInfo& info : kOps) {
-    const bool own = info.kind == OpKind::FakeQuantInt8 || info.kind == OpKind::LumaChroma;
-    if (info.name == op_type && own == internal) return info.kind;
+    if (info.name == op_type && info.kind != OpKind::LumaChroma) return info.kind;
   }
   return std::nullopt;
 }

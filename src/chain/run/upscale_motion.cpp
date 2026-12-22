@@ -26,7 +26,7 @@ gpu::Motion at_instant(const gpu::Motion& motion) {
 // --- Buffers and passes ---
 
 std::expected<void, Refusal> RifeMotion::allocate(Buffers& into) const {
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
   if (!into.flow) {
     if (auto ok = alloc_planes(*setup_.backend, into.flow, 4, g.padded_width, g.padded_height); !ok)
       return ok;
@@ -45,11 +45,11 @@ std::expected<void, Refusal> RifeMotion::allocate() {
 
 gpu::Motion RifeMotion::motion_of(const Buffers& buffers) const {
   // RIFE estimates at its size, in its padded planes; the warp scales the motion.
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
   return {.flow = buffers.flow->tensor(),
           .mask = buffers.mask->tensor(),
           .area = kernels::Window{
-              .x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height}};
+              .x = g.left, .y = g.top, .width = setup_.work_width, .height = setup_.work_height}};
 }
 
 std::expected<gpu::Motion, Refusal> RifeMotion::run(float t, const gpu::Motion& into) {
@@ -82,7 +82,7 @@ void RifeMotion::forget() {
 
 void RifeMotion::keep_measure(float biggest) {
   motion_ = biggest;
-  strong_ = biggest >= kernels::single_run_motion(setup_.rife_height);
+  strong_ = biggest >= kernels::single_run_motion(setup_.work_height);
 }
 
 std::expected<void, Refusal> RifeMotion::settle() {
@@ -163,7 +163,7 @@ std::expected<void, Refusal> RifeMotion::decide(float t) {
     return {};
   }
   // RIFE at the middle; if more than one frame remains to be made, its maximum motion says whether this pass
-  // is enough (kernels/spec/warp.h, threshold set at RIFE's height).
+  // is enough (kernels/spec/warp.h, threshold set at the working height).
   const gpu::Motion middle = motion_of(mids_[mid_]);
   if (auto ran = run(0.5F, middle); !ran) return std::unexpected(std::move(ran.error()));
   std::expected<void, Refusal> ok;
@@ -203,7 +203,7 @@ std::expected<void, Refusal> RifeMotion::decide_on_middle(const gpu::Motion& mid
   auto biggest = read_back(ticket ? *ticket : 0, middle);
   if (!biggest) return std::unexpected(std::move(biggest.error()));
   motion_ = *biggest;
-  single_run_ = *biggest < kernels::single_run_motion(setup_.rife_height);
+  single_run_ = *biggest < kernels::single_run_motion(setup_.work_height);
   strong_ = !single_run_;
   ++(single_run_ ? single_pairs_ : multi_pairs_);
   return {};
@@ -214,7 +214,7 @@ bool RifeMotion::own_pass(float t) const {
   // Fewer passes on strong pairs (trial): the instant near the middle is derived from it, as on a calm pair;
   // only the instants that the extended middle no longer serves go through RIFE again.
   if (poses_ && strong_ && t != 0.5F && setup_.live && setup_.live->strong_middle() &&
-      middle_reaches(motion_, t, kernels::single_run_motion(setup_.rife_height)))
+      middle_reaches(motion_, t, kernels::single_run_motion(setup_.work_height)))
     return false;
   // Keep the poses, strong motion: RIFE at the exact instant (RIFE's strength), the poses only apply to calm
   // pairs, where the extrapolated middle does not leave a double outline.

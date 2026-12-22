@@ -104,8 +104,8 @@ struct WarpPlay {
 // RIFE (fused, image or motion) at geometry, on frames of width × height: motion, the flow and mask warped
 // and blended at the instant; otherwise the padded image cropped. planes: the input's planes. Motion adds
 // playback's other warps, after the four instants: the law from the middle (RIFE at ½, the warp at ⅓), the
-// poses from the previous pair's middle, the frames at twice the flow's size (motion at 720p, warp after
-// SPAN), and the ring write when play.slot is given.
+// poses from the previous pair's middle, the frames at twice the flow's size (warp after SPAN), and the ring
+// write when play.slot is given.
 struct RifeProbe {
   kernels::RifeGeometry geometry;
   int width = 0;

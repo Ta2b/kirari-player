@@ -12,7 +12,7 @@ namespace kirari::app::play {
 std::expected<void, Refusal> RifePasses::allocate(std::uint32_t copies) {
   copies_ = copies;
   gpu::Backend& backend = *setup_.backend;
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
   for (std::uint32_t i = 0; i < copies; ++i) {
     if (auto ok = alloc_planes(backend, inputs_[i], setup_.rife_planes, g.padded_width, g.padded_height); !ok)
       return ok;
@@ -30,8 +30,8 @@ std::expected<void, Refusal> RifePasses::prepare(float t) {
 
 std::expected<void, Refusal> RifePasses::write_pair(float t) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  const gpu::Tensor& a = frames_.before().at_rife();
-  const gpu::Tensor& b = smooth_.right().at_rife();
+  const gpu::Tensor& a = frames_.before().rgb->tensor();
+  const gpu::Tensor& b = smooth_.right().rgb->tensor();
   std::expected<void, Refusal> ok;
   bool written = false;
   if (mesh_[pair_] && pair_op_) {

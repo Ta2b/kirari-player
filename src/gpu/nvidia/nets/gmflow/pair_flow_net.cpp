@@ -1,6 +1,6 @@
 // GMFlow in the GMFSS pair under CUDA (pair_flow_net.h): the backbone, the transformer, the global then the
-// local matching and the convex upsampling, at the fusion's size or at the reduced motion size, with its
-// buffers placed in one work zone. Reference: GMFlow (arXiv 2111.13680), the weights of GMFSS Fortuna Union.
+// local matching and the convex upsampling, at the fusion's size, with its buffers placed in one work zone.
+// Reference: GMFlow (arXiv 2111.13680), the weights of GMFSS Fortuna Union.
 #include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 
 #include <algorithm>
@@ -41,13 +41,12 @@ std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
   return refuse(RefusalCode::FieldMissing, "GMFlow: the full-flow pair expected (half0 and half1)");
 }
 
-// height × width: the fusion; flow_height × flow_width: GMFlow, the fusion or the reduced motion in 720p.
+// height × width: the fusion, where GMFlow estimates the motion.
 struct Geometry {
   int height, width;
-  int flow_height, flow_width;
 
-  int h(int level = 0) const { return flow_height >> level; }
-  int w(int level = 0) const { return flow_width >> level; }
+  int h(int level = 0) const { return height >> level; }
+  int w(int level = 0) const { return width >> level; }
   std::size_t area(int level = 0) const {
     return static_cast<std::size_t>(h(level)) * static_cast<std::size_t>(w(level));
   }
@@ -143,8 +142,7 @@ class Net final : public GmflowPairFlowNet {
                      State s) const override {
     const bool reuse_left = s.reuse_left;
     void* pictures = at(layout_.pictures);
-    if (const auto e = launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, pictures, out.half,
-                                                    g_.flow_height, g_.flow_width);
+    if (const auto e = launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, pictures, out.half);
         e != cudaSuccess)
       return e;
     GmflowFeatures features{
@@ -158,7 +156,7 @@ class Net final : public GmflowPairFlowNet {
         e != cudaSuccess)
       return e;
     return launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width, {out.half[0], out.half[1]},
-                                         out.flow, out.metric, g_.flow_height, g_.flow_width);
+                                         out.flow, out.metric);
   }
 
  private:
@@ -234,24 +232,16 @@ class Net final : public GmflowPairFlowNet {
 }  // namespace
 
 std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::create(
-    std::span<const std::byte> pair, int height, int width, bool fast, int flow_height, int flow_width) {
+    std::span<const std::byte> pair, int height, int width, bool fast) {
   if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
-  const bool reduced = flow_height > 0;
-  const Geometry g{.height = height,
-                   .width = width,
-                   .flow_height = reduced ? flow_height : height,
-                   .flow_width = reduced ? flow_width : width};
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native GMFlow: network size not a multiple of 32");
-  if (g.flow_height < 32 || g.flow_width < 32 || g.flow_height > height || g.flow_width > width ||
-      g.flow_height % 32 != 0 || g.flow_width % 32 != 0)
-    return refuse(RefusalCode::ShapeInvalid, "native GMFlow: motion size not a multiple of 32");
   // Fast GMFlow: all sizes; its f16 kernels only exist on Ada and were measured on the measurement card alone
   // (tuned_device: −10 % on the pair, 69.6 dB): elsewhere the ordinary native GMFlow replaces it without
   // refusal. The specialized shapes (1080p) only guard themselves at their size.
   // reserved path: gmflow_fast
   if (fast) fast = tuned_device();
-  auto net = std::make_unique<Net>(g, fast);
+  auto net = std::make_unique<Net>(Geometry{.height = height, .width = width}, fast);
   if (auto ok = net->build(pair); !ok) return std::unexpected(std::move(ok.error()));
   return net;
 }

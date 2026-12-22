@@ -77,7 +77,6 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
   return {.f32_sums = tile(VK_COMPONENT_TYPE_FLOAT32_KHR, 16),
           .f16_sums = tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16),
           .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, VK_COMPONENT_TYPE_FLOAT32_KHR),
-          .s8 = offers_tile(properties, VK_COMPONENT_TYPE_SINT8_KHR, VK_COMPONENT_TYPE_SINT32_KHR),
           .m8_f32_sums = tile(VK_COMPONENT_TYPE_FLOAT32_KHR, 8),
           .shapes = std::move(shapes)};
 }
@@ -103,29 +102,26 @@ DeviceProfile profile_device(const VkContext& context) {
   // and where subgroups of 16 can be required (net/conv_m8.h).
   const bool m8 = tiles.m8_f32_sums && !tiles.f32_sums && profile.matrix_allowed && sized &&
                   caps.min_subgroup_size <= 16 && caps.max_subgroup_size >= 16;
-  profile.target = net::Target{
-      .f16_storage = f.storage_buffer_16bit,
-      .f16_math = f.storage_buffer_16bit && f.shader_float16,
-      .matrix_units = offered,
-      .matrix_first = offered && !profile.matrix_unlisted,
-      .matrix_f16_acc = offered && tiles.f16_sums,
-      .matrix_i8 = offered && tiles.s8 && f.shader_int8,
-      .matrix_m8 = m8,
-      .int_dot4 = f.integer_dot_product && f.storage_buffer_16bit && caps.int_dot4_accelerated,
-      .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
-      .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
-                           profile.family == GpuFamily::IntelXeLpg ||
-                           profile.family == GpuFamily::IntelAlchemist,
-      .subgroup_size = caps.subgroup_size,
-      // Size required only with full subgroups guaranteed.
-      .subgroup_min = sized ? caps.min_subgroup_size : 0,
-      .subgroup_max = sized ? caps.max_subgroup_size : 0,
-      .max_push_constants = caps.max_push_constants,
-      .max_shared_memory = caps.max_shared_memory,
-      .max_workgroup_invocations = caps.max_workgroup_invocations,
-      .max_workgroup_count_x = caps.max_workgroup_count[0],
-      .storage_alignment =
-          static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
+  profile.target = net::Target{.f16_storage = f.storage_buffer_16bit,
+                               .f16_math = f.storage_buffer_16bit && f.shader_float16,
+                               .matrix_units = offered,
+                               .matrix_first = offered && !profile.matrix_unlisted,
+                               .matrix_f16_acc = offered && tiles.f16_sums,
+                               .matrix_m8 = m8,
+                               .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
+                               .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
+                                                    profile.family == GpuFamily::IntelXeLpg ||
+                                                    profile.family == GpuFamily::IntelAlchemist,
+                               .subgroup_size = caps.subgroup_size,
+                               // Size required only with full subgroups guaranteed.
+                               .subgroup_min = sized ? caps.min_subgroup_size : 0,
+                               .subgroup_max = sized ? caps.max_subgroup_size : 0,
+                               .max_push_constants = caps.max_push_constants,
+                               .max_shared_memory = caps.max_shared_memory,
+                               .max_workgroup_invocations = caps.max_workgroup_invocations,
+                               .max_workgroup_count_x = caps.max_workgroup_count[0],
+                               .storage_alignment = static_cast<std::uint32_t>(
+                                   std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
   // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
   profile.stable_key = std::format("{:04x}:{:04x}:{}", caps.vendor_id, caps.device_id, caps.driver_name);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);
@@ -137,8 +133,7 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
-  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_i8 = t.matrix_m8 = t.matrix_f16_sums_wide =
-      false;
+  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_m8 = t.matrix_f16_sums_wide = false;
   profile.stable_key += ":sans-matrices";
   profile.key += ":sans-matrices";
 }
