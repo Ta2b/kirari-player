@@ -63,6 +63,7 @@ kirari_add_unit_tests(app
     gpu_telemetry_test.cpp
     gpu_tier_test.cpp
     graded_outputs_test.cpp
+    home_display_test.cpp
     home_idle_test.cpp
     hover_ink_test.cpp
     i18n_test.cpp

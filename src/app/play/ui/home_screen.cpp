@@ -50,6 +50,7 @@
 #include "app/play/ui/calibration_screen.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/home_display.h"
 #include "app/play/ui/home_idle.h"
 #include "app/play/ui/home_recent.h"
 #include "app/play/ui/menu/chain_choices.h"
@@ -161,7 +162,8 @@ bool native_span_here(const HomeScreen& h, const HomeState& st, bool on_cuda) {
          span_native_presumed(gpu.name);
 }
 
-// What the menu offers without an open video: the machine's models and engines, the typical source.
+// What the menu offers without an open video: the machine's models and engines, the typical source. Its HDR
+// output changes on its own, the loop gives it before each frame (HomeDisplay).
 SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   const auto model = choose_model(h.options, h.paths.home, running, h.paths.models);
   std::optional<ModelChoice> rife;
@@ -197,8 +199,6 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
-      .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
-      .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
       .source_file = {}};
   // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
@@ -336,6 +336,19 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
 
 // --- Home screen loop ---
 
+namespace {
+
+// Escape: the menu closes first, then full screen.
+void step_back(const HomeScreen& h) {
+  if (h.ui.settings_open()) {
+    h.ui.close_settings();
+  } else if (h.screen.fullscreen()) {
+    h.screen.set_fullscreen(false);
+  }
+}
+
+}  // namespace
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
                                                                       const std::string& problem) {
@@ -344,6 +357,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
   PlaySettings started = running;
+  HomeDisplay display(h.screen.window(), h.options.sdr);
   const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
   refresh();
   h.ui.open_beside_home();
@@ -388,6 +402,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       last_event = host_now_us();
+      display.handle(event);
       if (auto dropped = dropped_file(event)) {
         if (!chosen) chosen = std::move(*dropped);
         continue;
@@ -403,13 +418,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               if (std::holds_alternative<cmd::Quit>(command)) quit = true;
                             },
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
-                            [&](const LeaveFullscreen&) {
-                              if (h.ui.settings_open()) {
-                                h.ui.close_settings();
-                              } else if (h.screen.fullscreen()) {
-                                h.screen.set_fullscreen(false);
-                              }
-                            },
+                            [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings&) { h.ui.toggle_settings(); },
                             [&](const ToggleMute&) {
                               static_cast<void>(h.ui.controls().toggle_mute());
@@ -444,6 +453,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     if (settings_save_due(writer, h.ui, dirty, saved_at, host_now_us())) save();
     st.snapshot.maybe(h.screen, opened);
     view.dialog_open = pick->open();
+    const HomeDisplay::Output output = display.follow(running.hdr_mode, host_now_us());
+    h.ui.set_display_output(output.hdr, output.auto_peak);
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
     if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();
