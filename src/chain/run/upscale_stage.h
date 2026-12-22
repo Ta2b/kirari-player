@@ -126,6 +126,7 @@ class UpscaleStage final : public RingStage {
   RifePasses passes_{shared_, smooth_};
   RifeMotion motion_{shared_, passes_, span_, plan_};
   DrbaStage drba_{shared_, temporal_, pairs_, span_, plan_, scores_waits_};
+  GmfssStage gmfss_{shared_, ahead_, grid_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -143,18 +144,7 @@ class UpscaleStage final : public RingStage {
   // SPAN.
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middles_;
   std::uint32_t middle_at_ = 0;
-  // GMFSS (upscale_gmfss.cpp): its tensors, one fusion at each instant into middle().
-  GmfssBuffers gmfss_;
   bool gmfss_only() const { return engines_.gmfss_only(); }
-  std::expected<void, Refusal> allocate_gmfss();
-  std::expected<void, Refusal> run_gmfss(float t, const gpu::Tensor& into);
-  std::expected<void, Refusal> fuse_gmfss(float t,
-                                          const gpu::Tensor& padded);  // the fusion, without cropping
-  std::expected<void, Refusal> run_gmfss_pair();   // the "pair" graph, on its lane, in the other set
-  std::expected<void, Refusal> run_gmfss_early();  // at arrival: the fusions
-  std::expected<void, Refusal> run_gmfss_ahead();  // the next pair ahead, in the other set
-  bool gmfss_ahead_expired() const;
-  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // at the arrival of the frame after
   // At the end of outputs(): the pair decided and its passes queued, when it allows it.
   std::expected<void, Refusal> run_early();
   std::uint64_t skipped_ = 0;  // source frames skipped before computation (passed)

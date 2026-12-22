@@ -1,25 +1,32 @@
-// GMFSS Fortuna Union in the gpu stage (upscale_stage.h, upscale_gmfss.cpp): the tensors of its two graphs
-// and of its splats, the pair launched ahead and the fusions queued at the arrival of the pair.
+// GMFSS Fortuna Union in the gpu stage (upscale_stage.h, kernels/spec/gmfss.h). The "pair" graph once per
+// pair, on a and b at RIFE's size; at each wanted frame, eight splats (the image and the level 1 features,
+// levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
+//
+// GMFSS alone (GmfssUse::Only): the fusion at each instant, like RIFE image, without RIFE.
 #pragma once
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
+#include <expected>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "chain/run/upscale_setup.h"
+#include "chain/run/upscale_ahead.h"
+#include "chain/run/upscale_grid.h"
+#include "chain/run/upscale_shared.h"
 #include "core/cadence.h"
-#include "gpu/backend.h"
+#include "core/frame.h"
+#include "core/types.h"
 #include "gpu/kernel_ops.h"
 #include "kernels/spec/gmfss.h"
 
 namespace kirari::app::play {
 
-struct GmfssBuffers {
+// The tensors of the two graphs and of the splats between them.
+struct GmfssGraphs {
   struct FeatureViews {
     using Planes = std::array<gpu::Tensor, kernels::kGmfssLevels>;
     std::array<Planes, 4> banks;
@@ -37,46 +44,85 @@ struct GmfssBuffers {
     gpu::Tensor warped;
   };
   std::unique_ptr<gpu::TensorBuffer> frames;  // 1 × 6 × ph × pw
-  // The graphs' tensors. The pair's outputs are doubled ("half0" and "half0#1"): the next pair, on its lane
-  // (gpu::Lane::Pair), writes the other set while the fusions read this one; warped and time are shared. set:
-  // the set of the current pair.
+  // The pair's outputs are doubled ("half0" and "half0#1"): the next pair, on its lane (gpu::Lane::Pair),
+  // writes the other set while the fusions read this one; warped and time are shared.
   std::vector<std::pair<std::string, std::unique_ptr<gpu::TensorBuffer>>> named;
   std::array<std::vector<gpu::Tensor>, 2> pair_outputs;  // engine order, per set
   std::array<std::vector<gpu::Tensor>, 2> fusion_inputs;
   std::array<std::vector<Splat>, 2> splats;
   FeatureViews features;  // four existing banks, linked by side to avoid copying A
-  std::uint32_t set = 0;
   std::vector<gpu::KernelOps::SplatJob> jobs;
   gpu::Tensor time;                        // the fusion's "time" input
   std::unique_ptr<gpu::TensorBuffer> out;  // output of the fusion, 1 × 3 × ph × pw
-  bool pair_ready = false;
-  std::uint64_t pairs = 0;            // passes of the "pair" graph
-  std::uint64_t last_pair_right = 0;  // number of B at the last pass, zero while it is ahead
-  std::uint64_t fusions = 0;          // passes of the fusion
-  // The next pair ahead (upscale_gmfss.cpp, run_gmfss_ahead): as soon as the frame after is ingested ahead,
-  // its "pair" graph goes into the other set, behind the work of the current pair. At its arrival, the pair
-  // does not wait for its 12 to 35 ms: the peak falls during the previous pair.
-  bool ahead_queued = false;
-  std::uint32_t ahead_frame = 0;  // SourceId::value of the frame after
-  std::uint32_t ahead_epoch = 0;
-  std::uint64_t ahead_left = 0;   // number of the left frame (source_serial_)
-  std::uint64_t ahead_pairs = 0;  // pairs launched ahead
-  std::uint64_t ahead_used = 0;   // and taken over at the arrival of their frame
+};
+
+class GmfssStage {
+ public:
+  GmfssStage(StageShared& shared, const LookAhead& next, const OutputGrid& grid)
+      : shared_(shared), next_(next), grid_(grid) {}
+  std::expected<void, Refusal> allocate();
+
+  // --- The arriving frame ---
+
+  // Another working frame at the head: its pair must be done, unless it was ahead; taken: the frame is the
+  // one LookAhead had ingested.
+  void arrive(const DecodedFrame& frame, bool taken);
+  // All the intermediate instants of the pair are skipped for being late.
+  void all_late() {
+    if (ahead_adopted_) ++ahead_adopted_all_late_;
+  }
+  // At the arrival of the pair, if allowed: the fusion of each instant into its buffer, cropped at the slot.
+  std::expected<void, Refusal> early(bool allowed);
+  // The next pair ahead: as soon as the frame after is ingested ahead, its "pair" graph goes into the other
+  // set, behind the work of the current pair. At its arrival, the pair does not wait for its 12 to 35 ms: the
+  // peak falls during the previous pair.
+  std::expected<void, Refusal> run_ahead(bool allowed);
+
+  // The frame at instant t, cropped into into.
+  std::expected<void, Refusal> interpolate(float t, const gpu::Tensor& into);
+  void log() const;
+
+ private:
+  std::expected<void, Refusal> run_pair();  // of the current pair, in the other set
+  // The "pair" graph of (a, b), on its lane, in set; left: the number of a (SourceFrames).
+  std::expected<void, Refusal> enqueue_pair(const WorkFrame& a, const WorkFrame& b, std::uint32_t set,
+                                            std::uint64_t left);
+  bool next_expired() const;  // the deadline of the next pair has passed
+  std::expected<void, Refusal> fuse(float t, const gpu::Tensor& padded);  // the fusion, without cropping
+
+  StageShared& shared_;
+  const UpscaleSetup& setup_ = shared_.setup;
+  const SourceFrames& frames_ = shared_.frames;
+  const LookAhead& next_;
+  const OutputGrid& grid_;
+  GmfssGraphs graphs_;
+  std::uint32_t set_ = 0;  // the tensor set of the current pair
+  bool pair_ready_ = false;
+  std::uint64_t last_right_ = 0;  // number of B at the last pass of the pair, zero while it is ahead
+  std::uint64_t pairs_ = 0;       // passes of the "pair" graph
+  std::uint64_t fusions_ = 0;
+
+  bool ahead_queued_ = false;
+  SourceId ahead_frame_;  // the frame after
+  std::uint32_t ahead_epoch_ = 0;
+  std::uint64_t ahead_left_ = 0;   // number of the left frame
+  std::uint64_t ahead_pairs_ = 0;  // pairs launched ahead
+  std::uint64_t ahead_used_ = 0;   // and taken over at the arrival of their frame
   // A pair taken over without a fusion (calm, held, or without credit) cost its pair for nothing; the next
   // one then waits for an on-demand fusion before going ahead again.
-  bool ahead_adopted = false;
-  std::uint64_t fusions_seen = 0;
-  bool ahead_cool = false;
-  std::uint64_t ahead_wasted = 0;
-  std::uint64_t ahead_adopted_all_late = 0;  // lead taken over, then all intermediate frames late
-  std::uint64_t ahead_declined_expired = 0;  // lead avoided, right source already behind the clock
-  // Passes at arrival (GMFSS alone, upscale_early.cpp): the fusion of each instant of the pair, queued from
-  // outputs() into its buffer (1 × 3 × ph × pw) instead of one at the slot, cropped at the slot. early_t[k] <
-  // 0: nothing queued for output k.
-  std::array<std::unique_ptr<gpu::TensorBuffer>, core::kMaxInstantsPerPair> early;
-  std::array<float, core::kMaxInstantsPerPair> early_t{};
-  bool early_refused = false;  // an allocation refused: the fusions come back to the slot
-  std::uint64_t early_fusions = 0;
+  bool ahead_adopted_ = false;
+  std::uint64_t fusions_seen_ = 0;
+  bool ahead_cool_ = false;
+  std::uint64_t ahead_wasted_ = 0;
+  std::uint64_t ahead_adopted_all_late_ = 0;  // lead taken over, then all intermediate frames late
+  std::uint64_t ahead_declined_expired_ = 0;  // lead avoided, right source already behind the clock
+
+  // The fusions queued at the arrival of the pair: 1 × 3 × ph × pw per output; early_t_[k] < 0: none for
+  // output k.
+  std::array<std::unique_ptr<gpu::TensorBuffer>, core::kMaxInstantsPerPair> early_;
+  std::array<float, core::kMaxInstantsPerPair> early_t_{};
+  bool early_refused_ = false;  // an allocation refused: the fusions come back to the slot
+  std::uint64_t early_fusions_ = 0;
 };
 
 }  // namespace kirari::app::play

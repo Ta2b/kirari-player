@@ -74,16 +74,7 @@ UpscaleStage::~UpscaleStage() {
 
 void UpscaleStage::log_interpolation() const {
   motion_.log();
-  if (setup_.gmfss.use != GmfssUse::Off) {
-    log_channel("gpu")->info(
-        "GMFSS union: {} pairs, {} fusions ({} on arrival), {} pairs ahead of which {} reused and {} without "
-        "fusion",
-        gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.early_fusions, gmfss_.ahead_pairs,
-        gmfss_.ahead_used, gmfss_.ahead_wasted);
-    log_channel("gpu")->info(
-        "GMFSS alone: {} advances reused without an instant in time, {} advances avoided (deadline passed)",
-        gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
-  }
+  gmfss_.log();
   span_.log();
   // A frame's work is only queued with a free slot: these waits are time when the stage was not feeding the
   // GPU because the display had not returned a slot yet.
@@ -212,7 +203,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     if (auto ok = passes_.allocate(copies_); !ok) return ok;
     if (auto ok = motion_.allocate(); !ok) return ok;
   }
-  return allocate_gmfss();
+  return gmfss_.allocate();
 }
 
 }  // namespace kirari::app::play

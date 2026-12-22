@@ -38,12 +38,11 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   gpu::KernelOps& ops = *setup_.backend->kernels();
   lane_.use(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
   frames_.arrive(frame);
-  gmfss_.pair_ready = false;  // another working frame at the head: the pair must be redone
   passes_.new_pair();
   if (auto ok = engines_.follow(frame, frames_.previous, [this] { return leave_engine(); }); !ok) return ok;
   // Already ingested, behind the previous one?
   bool ingested = engines_.looks_ahead() && ahead_.take(frame, spec);
-  adopt_gmfss_ahead(frame, ingested);
+  gmfss_.arrive(frame, ingested);
   if (drba()) {
     auto arrived = drba_.arrive(frame, spec);
     if (!arrived) return std::unexpected(std::move(arrived.error()));
@@ -140,11 +139,10 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
 }
 
 std::expected<void, Refusal> UpscaleStage::run_early() {
-  if (auto ok = motion_.early(!late_fate_now_ && !copy_pair_); !ok) return ok;
-  if (gmfss_only()) {
-    if (auto ok = run_gmfss_early(); !ok) return ok;
-  }
-  return run_gmfss_ahead();  // behind all the work of the current pair
+  const bool allowed = !late_fate_now_ && !copy_pair_;
+  if (auto ok = motion_.early(allowed); !ok) return ok;
+  if (auto ok = gmfss_.early(allowed); !ok) return ok;
+  return gmfss_.run_ahead(allowed);  // behind all the work of the current pair
 }
 
 std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& frame) {
@@ -165,7 +163,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   }
   const auto grid = grid_.advance(frame, pace, anticipates && motion_.strong());
   if (!grid) return std::unexpected(grid.error());
-  if (grid->all_late && gmfss_only() && gmfss_.ahead_adopted) ++gmfss_.ahead_adopted_all_late;
+  if (grid->all_late) gmfss_.all_late();
   PairFacts facts{.factor = grid->wanted,
                   .same_epoch = frames_.previous && frames_.previous->epoch == frame.epoch,
                   .gap_us = frames_.previous ? pts_gap_us(frames_.previous->pts_us, frame.pts_us) : 0,
@@ -253,7 +251,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate(std::uint32_t output, con
   if (drba()) return drba_.interpolate(output, from, out);
   if (by_motion()) return motion_.interpolate(output, middles_done_ == 1, from, out);
   const float t = plan_.at(output).t;
-  return gmfss_only() ? run_gmfss(t, *out.tensor) : passes_.image(t, *out.tensor);
+  return gmfss_only() ? gmfss_.interpolate(t, *out.tensor) : passes_.image(t, *out.tensor);
 }
 
 std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFrame& frame,
