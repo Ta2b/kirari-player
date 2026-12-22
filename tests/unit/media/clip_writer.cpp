@@ -164,10 +164,28 @@ int pad_packet(AVPacket& packet) {
   return err;
 }
 
+// The instant the line y of image n was filmed at.
+int filmed_at(Fields fields, int y, int n) {
+  constexpr std::array<std::array<int, 2>, 5> kPulldown{{{0, 0}, {1, 1}, {1, 2}, {2, 3}, {3, 3}}};
+  const auto parity = static_cast<std::size_t>(y % 2);
+  switch (fields) {
+    case Fields::Telecined:
+      return 4 * (n / 5) + kPulldown.at(static_cast<std::size_t>(n % 5)).at(parity);
+    case Fields::Native:
+      return 2 * n + y % 2;
+    case Fields::Progressive:
+      break;
+  }
+  return n;
+}
+
 // A still shot: gradient of ±12 around its luma, chroma specific to the shot (8 bits).
 int shot_value(const ClipSpec& spec, int plane, int x, int y, int n) {
+  n = filmed_at(spec.fields, y, n);
   const auto at = static_cast<std::size_t>(n / spec.shot_frames) % spec.shot_lumas.size();
   const int shot = static_cast<int>(at);
+  if (plane == 0 && spec.fields != Fields::Progressive)
+    return std::clamp(spec.shot_lumas[at] + ((x + 5 * n) * 11 + y * 3) % 40 - 20, 16, 235);
   if (plane == 0) {
     const int ramp = (x + y) * 24 / std::max(1, spec.width + spec.height) - 12;
     return std::clamp(spec.shot_lumas[at] + ramp, 16, 235);
@@ -254,7 +272,7 @@ class Writer {
     avcodec_parameters_from_context(video_->codecpar, out_.encoder);
     video_->time_base = out_.encoder->time_base;
     video_->avg_frame_rate = spec_.frame_rate;
-    video_->codecpar->field_order = spec_.field_order;
+    video_->codecpar->field_order = spec_.fields == Fields::Progressive ? spec_.field_order : AV_FIELD_TT;
     video_->sample_aspect_ratio = spec_.sample_aspect;
     video_->disposition = AV_DISPOSITION_DEFAULT;
     if (spec_.color.hdr10) add_hdr10(*video_->codecpar);
@@ -367,6 +385,8 @@ class Writer {
     for (int n = 0; n < spec_.frames; ++n) {
       av_frame_make_writable(out_.frame);
       fill_frame(*out_.frame, spec_, n);
+      if (spec_.fields != Fields::Progressive)
+        out_.frame->flags |= AV_FRAME_FLAG_INTERLACED | AV_FRAME_FLAG_TOP_FIELD_FIRST;
       out_.frame->pts = (static_cast<std::size_t>(n) < spec_.frame_ticks.size()
                              ? spec_.frame_ticks[static_cast<std::size_t>(n)]
                              : n) +

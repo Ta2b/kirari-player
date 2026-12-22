@@ -19,6 +19,9 @@ extern "C" {
 namespace kirari::media::test {
 
 enum class VideoCodec : std::uint8_t { Mpeg4, Mpeg2, Ffv1 };
+// The two fields of an image of a clip in shots: from the same film image; from the images of a 2:3 pulldown,
+// four of the film for five of the video; or from two instants, as a camera films them.
+enum class Fields : std::uint8_t { Progressive, Telecined, Native };
 
 struct AudioSpec {
   std::string language;
@@ -101,6 +104,9 @@ struct ClipSpec {
   // shot_lumas[shot] and a specific chroma; hard cut from one shot to the next.
   int shot_frames = 0;
   std::vector<int> shot_lumas;
+  // Not Progressive: a moving pattern instead of the gradient, top field first, and shot_frames counts the
+  // instants filmed.
+  Fields fields = Fields::Progressive;
 };
 
 // Writes the clip (temporary file then rename) and returns its path.

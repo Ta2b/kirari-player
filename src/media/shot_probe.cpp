@@ -16,6 +16,10 @@
 #include <utility>
 #include <vector>
 
+extern "C" {
+#include <libavutil/mathematics.h>
+}
+
 #include "core/clock.h"
 #include "core/thread.h"
 #include "core/thread_role.h"
@@ -26,6 +30,7 @@
 #include "media/log.h"
 #include "media/shot_probe_steps.h"
 #include "media/shot_rhythm.h"
+#include "media/telecine.h"
 #include "media/video_decoder.h"
 
 namespace kirari::media {
@@ -39,7 +44,9 @@ namespace {
 // playback to have shown a second one.
 class Analysis {
  public:
-  Analysis(ShotTimeline& timeline, bool starts_at_cut) : timeline_(timeline), cutter_(starts_at_cut) {}
+  // cut_slack_us: how far playback can show an image from the instant it has here.
+  Analysis(ShotTimeline& timeline, bool starts_at_cut, std::int64_t cut_slack_us)
+      : timeline_(timeline), cutter_(starts_at_cut), cut_slack_us_(cut_slack_us) {}
   // A stopped analysis returns the gains it holds back, as at a jump: otherwise its last seconds would stay
   // marked as waiting.
   ~Analysis() {
@@ -61,20 +68,22 @@ class Analysis {
     if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
     dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until(), flashes_.danger_red());
     deliver();
+    if (!first_us_) first_us_ = frame.pts_us;
     if (auto shot = cutter_.push(frame)) {
-      timeline_.add(*shot);
+      add(*shot, true);
       dimmer_.cut(shot->end_us);
     }
   }
   // The current shot is closed at end_us.
   void finish(std::int64_t end_us) {
-    for (const Shot& shot : cutter_.finish(end_us)) timeline_.add(shot);
+    for (const Shot& shot : cutter_.finish(end_us)) add(shot, shot.end_us < end_us);
     dimmer_.finish();
     deliver();
   }
   // A new cutting: its first shot only has a real cut before it at the start of the video.
   void restart(bool starts_at_cut) {
     cutter_ = ShotCutter(starts_at_cut);
+    first_us_.reset();
     flashes_.reset();
     dimmer_.finish();
     deliver();
@@ -83,6 +92,12 @@ class Analysis {
   }
 
  private:
+  // A cut goes between its two images, the first of the next shot shown up to cut_slack_us early.
+  void add(Shot shot, bool cut_after) {
+    if (shot.start_us != first_us_) shot.start_us -= cut_slack_us_;
+    if (cut_after) shot.end_us -= cut_slack_us_;
+    timeline_.add(shot);
+  }
   // The gains returned go to the timeline, with the instant from which the dimmer still holds images back.
   void deliver() {
     timeline_.add_dims(dimmer_.take());
@@ -95,6 +110,8 @@ class Analysis {
   FlashDimmer dimmer_;
   RhythmProbe rhythm_;
   std::vector<float> luma_;  // the grid of the last measured image
+  std::int64_t cut_slack_us_ = 0;
+  std::optional<std::int64_t> first_us_;  // the first image since the start or the last jump
 };
 
 }  // namespace
@@ -108,7 +125,16 @@ struct Opened {
   Demuxer demuxer;
   int track = 0;
   VideoDecoder decoder;
+  std::int64_t cut_slack_us = 0;  // see cut_slack_of
 };
+
+// An inverse telecine spaces its images evenly from the first one read (Deinterlacer::resync): playback,
+// which starts at each seek, gives the same image another instant than the analysis. Half an image, the most
+// a cut can leave on each side.
+std::int64_t cut_slack_of(const TrackInfo& track) {
+  if (!track.inverse_telecine || track.frame_rate.num <= 0) return 0;
+  return av_rescale(500'000, track.frame_rate.den, track.frame_rate.num);
+}
 
 std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, const std::stop_token& stop,
                                           const ShotProbeOptions& options) {
@@ -121,14 +147,18 @@ std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, con
   if (video == demuxer->tracks().end())
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no video track"});
   const int track = video->index;
+  settle_fields(*demuxer, track);  // as playback: the same images come out of the fields
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
   const int threads = options.threads > 0 ? options.threads : background_decoder_threads();
-  auto decoder = VideoDecoder::open(
-      *video, DecoderOptions{
-                  .attempts = {HwApi::Software}, .threads = threads, .cuvid_resize = options.cuvid_resize});
+  auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software},
+                                                           .threads = threads,
+                                                           .cuvid_resize = options.cuvid_resize,
+                                                           .centred_telecine = true});
   if (!decoder) return std::unexpected(std::move(decoder.error()));
-  return Opened{.demuxer = std::move(*demuxer), .track = track, .decoder = std::move(*decoder)};
+  const std::int64_t slack = cut_slack_of(*video);
+  return Opened{
+      .demuxer = std::move(*demuxer), .track = track, .decoder = std::move(*decoder), .cut_slack_us = slack};
 }
 
 }  // namespace
@@ -396,7 +426,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
 
   // Starts again from at_us: the current shot is closed there, a new cutting starts (its first shot has no
   // real cut before it).
-  Analysis analysis(*timeline, start_us <= 0);
+  Analysis analysis(*timeline, start_us <= 0, open->opened.cut_slack_us);
   std::int64_t last_pts = start_us;
   std::int64_t last_duration = 0;
   // The instant of the first image of a cutting started from the beginning goes to the timeline.

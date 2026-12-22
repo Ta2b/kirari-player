@@ -147,18 +147,7 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
   if (config.resized) demuxer->set_resized(*choice.video, *config.resized);
-  // The assumed telecine of an interlaced track at 29.97 fps is checked; real 30i does not have to lose one
-  // frame in five. Without a conclusion, the assumed telecine (the anime case) stays. The same reading says
-  // whether the two fields of each frame are from the same instant (2:2 from a PAL DVD, progressive MBAFF):
-  // fieldmatch stitches them back before bwdif. Real interlaced keeps bwdif alone.
-  if (const media::TrackInfo* chosen = demuxer->track(*choice.video);
-      chosen != nullptr && chosen->interlaced) {
-    const media::InterlaceMeasure measured = media::measure_interlace(*demuxer, *chosen);
-    if (chosen->inverse_telecine && measured.telecine)
-      demuxer->set_inverse_telecine(*choice.video, *measured.telecine);
-    if (!demuxer->track(*choice.video)->inverse_telecine && measured.aligned.value_or(false))
-      demuxer->set_field_match(*choice.video, true);
-  }
+  media::settle_fields(*demuxer, *choice.video);
   return SourceRead{.demuxer = std::move(*demuxer), .externals = std::move(externals), .choice = choice};
 }
 
