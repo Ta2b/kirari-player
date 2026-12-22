@@ -30,6 +30,7 @@ struct OutputPlan {
     std::int64_t gap_us = 0;  // free Fast mode: the planned gap since the previous instant (RingFrame)
     core::Ratio in_pair{.num = 0,
                         .den = 1};  // the instant between its two sources, 0 at a source (RingFrame)
+    bool left = false;  // the source before the pair, shown as is (t = 0) for lack of an instant of its own
   };
   std::array<Instant, core::kMaxInstantsPerPair> instants{};
   std::uint32_t outputs = 1;
@@ -65,9 +66,17 @@ class OutputGrid {
   // The grid moves to frame. heavy: the pair is announced with strong motion, its gap in Fast mode is planned
   // on the heavy service time (core/free_rate.h).
   std::expected<Step, Refusal> advance(const DecodedFrame& frame, const Pace& pace, bool heavy);
-  // The outputs of the pair; runs: it is interpolated. Without it, the frame alone, and the grid restarts
-  // from it.
-  void plan(const DecodedFrame& frame, const Step& step, bool runs, bool same_epoch);
+  // What the stage decided of the pair.
+  struct Pair {
+    bool same_epoch = false;
+    bool runs = false;       // it is interpolated; without it, the frame alone, and the grid restarts from it
+    bool held = false;       // the frame repeats the source before it
+    bool cut = false;        // it opens another shot
+    bool left_shown = true;  // the source before it is on screen
+  };
+  // The outputs of the pair. Fast mode: the source before a pair left without interpolation comes first if
+  // nothing showed it, or the frame takes its place if it repeats it (FreeGrid::resync_repeated).
+  void plan(const DecodedFrame& frame, const Step& step, const Pair& pair);
   const OutputPlan& outputs() const { return plan_; }
   // Fast mode: the pair and its `written` frames announced to the service time, to the rate and to the count
   // of "Turn off interpolation if the card cannot keep up" (motion_cut.h). copied: the pair only writes b.
@@ -97,7 +106,10 @@ class OutputGrid {
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
   // The frame alone of its pair: the grid restarts from it, and says when it is shown (Fast mode on a
   // fixed-rate display: at a vsync).
-  std::int64_t alone_at(const DecodedFrame& frame, const Step& step);
+  std::int64_t alone_at(const DecodedFrame& frame, const Step& step, const Pair& pair);
+  // When to show the source before the pair, in front of the frame alone at alone_us; nothing: not owed, or
+  // no room.
+  std::optional<std::int64_t> left_at(const Step& step, const Pair& pair, std::int64_t alone_us) const;
 
   const StageShared& shared_;
   const UpscaleSetup& setup_ = shared_.setup;

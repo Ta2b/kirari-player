@@ -21,6 +21,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_shots.h"
+#include "app/play/live/motion_cut.h"
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
@@ -142,6 +143,7 @@ struct Player {
   // Session shortcuts (Chain::kept): they survive the reopenings of this video's chain, and everything
   // playback writes to play.toml goes through with_kept_choices.
   KeptChoices kept;
+  MotionMemory motion;  // interpolation cut for lack of a card, for this video (motion_cut.h)
   // Shot pre-analysis (chain_shots.h): the player's, which survives the chain's reopenings and the following
   // videos.
   ShotWork* shots = nullptr;

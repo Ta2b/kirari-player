@@ -76,6 +76,8 @@ class SpanStage {
   // The current frame, or a frame created at the working size (warps_spanned: at the output size), into the
   // slot.
   std::expected<void, Refusal> write_source(std::uint32_t slot, const gpu::RingWrite& sync);
+  // The source before the current frame, as is, into the slot.
+  std::expected<void, Refusal> write_before(std::uint32_t slot, const gpu::RingWrite& sync);
   std::expected<void, Refusal> write_created(const gpu::Tensor& rgb, std::uint32_t slot,
                                              const gpu::RingWrite& sync);
   // The source is not written: the upscaled output is no longer the previous frame's.
@@ -84,6 +86,7 @@ class SpanStage {
   // sources are graded alike (pair). Graded for two outputs (an HDR/SDR switch between them), it is tagged
   // with the second one's.
   std::uint32_t source_graded() const;
+  std::uint32_t before_graded() const;  // the same for the source before it
   std::uint32_t pair_graded() const;
   // An output is about to be submitted: the head start of the SPAN queued at arrival ends here.
   void submitting();
@@ -102,6 +105,8 @@ class SpanStage {
   // The grade before the warp of the buf buffer, right after its SPAN: graded_ records it. A refusal of the
   // grade stops it for the playback (the display takes over), without stopping the video.
   std::expected<void, Refusal> grade(std::uint32_t buf, const SourceAt& source, bool debanded);
+  // The buf buffer was graded in place with settings that changed since: a held drawing redoes its SPAN.
+  bool graded_otherwise(std::uint32_t buf) const;
   // SPAN (if present) then the write into the slot.
   std::expected<void, Refusal> finish(const gpu::Tensor& rgb, bool source, std::uint32_t slot,
                                       const gpu::RingWrite& sync);
@@ -125,6 +130,7 @@ class SpanStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;  // 1 × 3 × 2h × 2w, or the graded copies
   std::array<std::uint32_t, 2> span_of_{0, 1};                 // the spanned_ buffer of each working frame
   std::array<std::uint32_t, 2> graded_{};                      // of each spanned_ buffer; 0: not graded
+  std::array<std::uint64_t, 2> graded_at_{};                   // and SourceGrader::revision at that grade
   struct Upscaled {
     SourceAt at;
     bool debanded = false;

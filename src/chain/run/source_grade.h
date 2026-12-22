@@ -17,6 +17,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <mutex>
@@ -50,20 +51,41 @@ struct SourceGradeState {
   std::string_view off;  // without params: why, for the final log of the grade before the warp
 };
 
+// The same grade for a drawing already graded, apart from what follows the scene: the light of a shot glides
+// over many frames, and each of its steps would upscale a held drawing again.
+inline bool same_settings(const SourceGradeState& a, const SourceGradeState& b) {
+  if (a.output != b.output || a.deband != b.deband || a.kwin != b.kwin || a.looks != b.looks ||
+      a.params.has_value() != b.params.has_value())
+    return false;
+  if (!a.params || !b.params) return true;
+  render::GradeParams at_b = *b.params;
+  at_b.fs_apl = a.params->fs_apl;
+  at_b.fs_series = a.params->fs_series;
+  at_b.tm_top = a.params->tm_top;
+  return *a.params == at_b;
+}
+
 class SourceGradeShare {
  public:
   void put(SourceGradeState state) {
     const std::scoped_lock lock(mutex_);
+    if (!same_settings(state_, state)) ++revision_;
     state_ = std::move(state);
   }
   SourceGradeState get() const {
     const std::scoped_lock lock(mutex_);
     return state_;
   }
+  // Moves when the settings do (same_settings).
+  std::uint64_t revision() const {
+    const std::scoped_lock lock(mutex_);
+    return revision_;
+  }
 
  private:
   mutable std::mutex mutex_;
   SourceGradeState state_;
+  std::uint64_t revision_ = 0;
 };
 
 // The graded source: its epoch and its pts.
@@ -88,6 +110,8 @@ class SourceGrader {
   // libplacebo does not deband it a second time. source: the epoch and pts of the frame.
   virtual std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb,
                                                       bool debanded, const GradedSource& source) = 0;
+  // The settings grade() would apply now: another number, and a frame graded before is not up to date.
+  virtual std::uint64_t revision() const { return 0; }
 };
 
 }  // namespace kirari::app::play

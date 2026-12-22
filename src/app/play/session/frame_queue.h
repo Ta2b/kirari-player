@@ -36,15 +36,20 @@ class FrameQueue {
   // First frame of the epoch, if it has arrived.
   const RingFrame* first_of(std::uint32_t epoch) const;
 
-  // The first source frame (t = 0) of the epoch after after_us and at most at until_us (content_us), if it
-  // and all those before it are written (ready); nullptr otherwise, or if a frame without pts precedes it.
+  // Frame stepping: the source frame (t = 0) of the epoch that follows shown, at most one and a quarter
+  // periods further (content_us), if it and all those before it are written (ready); nullptr otherwise, or if
+  // a frame without pts precedes it. From an interpolated frame, only its right source: the grid of Fast mode
+  // often leaves it out, and the first source queued is then the drawing after the next.
   template <class Ready>
-  const RingFrame* written_source_after(std::uint32_t epoch, std::int64_t after_us, std::int64_t until_us,
-                                        const Ready& ready) const {
+  const RingFrame* source_after(std::uint32_t epoch, const RingFrame& shown, std::int64_t period_us,
+                                const Ready& ready) const {
+    const std::int64_t after_us = content_us(shown);
+    const std::int64_t until_us = after_us + period_us + period_us / 4;
     for (const RingFrame& f : frames_) {
       if (f.epoch != epoch) continue;
       if (f.pts_us == kNoPts || content_us(f) > until_us || !ready(f)) return nullptr;
-      if (content_us(f) > after_us && f.t_num == 0) return &f;
+      if (content_us(f) > after_us && f.t_num == 0)
+        return shown.t_num == 0 || f.right == shown.right ? &f : nullptr;
     }
     return nullptr;
   }

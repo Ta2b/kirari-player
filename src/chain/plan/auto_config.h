@@ -44,10 +44,10 @@ std::optional<Preset> preset_from_key(std::string_view text);
 // The models of a level, in FP16: SPAN Balanced Sharp (b8f64) and RIFE 4.25 at the Quality and Ultra levels
 // (Tier::Quality and Tier::Ultra), the default SPAN (Performance Sharp, b5f48; returned empty) and RIFE 4.22
 // lite below. Calibration plays these same models (machine_calibration.h), then those of Quality when the
-// chain holds at the highest step: calibrating never lowers the model and can raise it. The FP16 b8f64 takes
-// 8.3 ms at 1088 × 1920 on an RTX 4070 Ti with native CUDA, 15.4 ms under Vulkan, for a single SPAN per
-// source frame (41.7 ms at 24 fps); this card's calibration holds the Quality chain at 1080p under CUDA,
-// stabilization included (docs/interpolation.md).
+// chain holds at the highest step: calibrating never lowers the model and can raise it. A source frame lasts
+// 41.7 ms at 24 fps and takes a single SPAN, whose times on an RTX 4070 Ti are in docs/engines.md; this
+// card's calibration holds the Quality chain at 1080p under CUDA, stabilization included
+// (docs/interpolation.md).
 inline constexpr std::string_view kQualitySpanModel = kSpanCatalogue[2];  // Sharp1 Balanced, b8f64
 inline constexpr std::string_view kQualityRifeModel = kRife425File;
 inline constexpr std::string_view kLightRifeModel = kRife422LiteFile;
@@ -152,5 +152,9 @@ struct DisplayMove {
   }
 };
 bool display_moves_chain(Preset preset, const DisplayMove& move);
+// The same for calibrated Auto: each display has its own profile, which can hold another chain where the
+// level's stays the same. opened: what the chain in use was derived for; now: the card on the current
+// display, with the profile Auto follows there (none: it plays the estimate).
+bool calibration_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now);
 
 }  // namespace kirari::app::play

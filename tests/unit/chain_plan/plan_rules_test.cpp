@@ -142,6 +142,58 @@ TEST_CASE("plan: a display move that keeps the same chain does not reopen it (F0
   CHECK(display_moves_chain(Preset::Auto, anime.now(1080, 144.0)));
 }
 
+TEST_CASE("plan: a display with another calibration reopens the Auto chain it changes", "[chain_plan]") {
+  // One card, two displays measured apart: 1080p at 144 Hz holds SPAN at 1080p and RIFE, 4K at 60 Hz holds
+  // SPAN at 720p without RIFE. At Quality the level's height is the same on both, and both are at ×2 or more.
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
+  const PresetFit desk{.preset = Preset::Auto,
+                       .machine = {.tier = Tier::Quality,
+                                   .display_height = 1080,
+                                   .display_hz = 144.0,
+                                   .calibrated = CalibratedChain{.span = true, .rife = true, .height = 1080}},
+                       .source = source};
+  Machine tv = desk.machine;
+  tv.display_height = 2160;
+  tv.display_hz = 60.0;
+  tv.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720};
+  const ChainSettings automatic;
+  const DisplayMove level_only{
+      .opened_height = 1080, .opened_hz = 144.0, .source_fps = source.fps, .level = Tier::Quality};
+  REQUIRE_FALSE(display_moves_chain(Preset::Auto, level_only.now(2160, 60.0)));
+  CHECK(calibration_moves_chain(automatic, desk, tv));
+  CHECK(calibration_moves_chain(automatic, {.machine = tv, .source = source}, desk.machine));
+
+  // A display never measured plays the estimate: here RIFE, which the television did not hold.
+  Machine unmeasured = tv;
+  unmeasured.calibrated.reset();
+  CHECK(calibration_moves_chain(automatic, {.machine = tv, .source = source}, unmeasured));
+
+  // Only the multiplier differs: Auto follows the display without reopening.
+  Machine slower = desk.machine;
+  slower.display_hz = 60.0;
+  slower.calibrated->rife_model = kLightRifeModel;  // the one an empty name stands for
+  CHECK_FALSE(calibration_moves_chain(automatic, desk, slower));
+  slower.calibrated->height = 720;
+  CHECK(calibration_moves_chain(automatic, desk, slower));
+
+  // Two profiles that give this source the same chain.
+  Machine alike = desk.machine;
+  alike.calibrated->height = 720;
+  const core::SourceInfo small{.width = 1280, .height = 720, .fps = source.fps};
+  CHECK_FALSE(calibration_moves_chain(automatic, {.machine = desk.machine, .source = small}, alike));
+
+  // The profile is Auto's: the other presets and Custom do not follow it.
+  for (const Preset preset : {Preset::Quality, Preset::Custom}) {
+    ChainSettings chosen;
+    chosen.preset = preset;
+    CHECK_FALSE(calibration_moves_chain(chosen, desk, tv));
+  }
+  // A display that says nothing (turned off, waking up) moves nothing.
+  Machine asleep = tv;
+  asleep.display_height = 0;
+  CHECK_FALSE(calibration_moves_chain(automatic, desk, asleep));
+}
+
 TEST_CASE("plan: without Restore line art, the Source height keeps a tall source as is (F09-05)",
           "[chain_plan]") {
   CHECK_FALSE(span_runs(true, false, 1440, 0));

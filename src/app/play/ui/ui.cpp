@@ -26,6 +26,7 @@
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
@@ -771,6 +772,10 @@ void PlayerUi::set_black_status(std::string status) {
 void PlayerUi::set_screen(const MenuScreen& screen) {
   fill_screen_choices(choices_, screen);
   input_pending_ = true;
+}
+
+std::optional<CalibratedChain> PlayerUi::followed_profile(const PlaySettings& settings) const {
+  return auto_follows(choices_, settings);
 }
 
 void PlayerUi::set_display_output(bool hdr_output, int auto_peak) {

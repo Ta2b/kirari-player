@@ -77,7 +77,8 @@ class UpscaleStage final : public RingStage {
   bool fits(const DecodedFrame& frame) const;  // of the size the chain was built for
   std::expected<OutputGrid::Step, Refusal> plan_grid(const DecodedFrame& frame);
   // The pair measured, if something uses it; returns the host wait (µs).
-  std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
+  std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts,
+                                                    bool free_mode);
   std::expected<void, Refusal> settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                            const PairFacts& facts);
   void record_pair_flags(const DecodedFrame& frame, const PairFacts& facts, bool free_mode, bool runs,
@@ -102,6 +103,9 @@ class UpscaleStage final : public RingStage {
                                          std::uint64_t wait_value, std::uint64_t signal_value) override;
   std::expected<Output, Refusal> produce_source(const DecodedFrame& frame, std::int64_t pts_us,
                                                 std::uint32_t slot, const gpu::RingWrite& sync);
+  // The source before the pair, which nothing showed (OutputPlan::Instant::left).
+  std::expected<Output, Refusal> produce_before(std::int64_t pts_us, std::uint32_t slot,
+                                                const gpu::RingWrite& sync);
   // The intermediate frame of output `output` of the plan, into out.
   std::expected<void, Refusal> interpolate(std::uint32_t output, const Target& out);
 

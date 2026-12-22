@@ -171,8 +171,8 @@ int height_for_rate(int height, double fps, std::span<const int> heights) {
 // --- SPAN alone, on a source that is not interpolated ---
 
 // SPAN b8f64 (kQualitySpanModel, the heaviest of the levels) at 1088 × 1920 on the RTX 4070 Ti, during
-// playback: 8.3 ms with native CUDA, 15.4 ms under Vulkan (driver 620.85.02, data/gpu_tiers.toml). The
-// default model of the Fast and Normal levels (b5f48) is lighter: these times bound it from above.
+// playback, driver 620.85.02 (docs/engines.md). The default model of the Fast and Normal levels (b5f48) is
+// lighter: these times bound it from above.
 constexpr double kReferenceSpanMsCuda = 8.3;
 constexpr double kReferenceSpanMsVulkan = 15.4;
 constexpr double kReferenceSpanHeight = 1088.0;
@@ -511,6 +511,16 @@ bool display_moves_chain(Preset preset, const DisplayMove& move) {
     return false;
   return (wanted_factor(move.opened_hz, move.source_fps) >= 2) !=
          (wanted_factor(move.now_hz, move.source_fps) >= 2);
+}
+
+bool calibration_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now) {
+  if (settings.preset != Preset::Auto || opened.machine.calibrated == now.calibrated) return false;
+  if (now.display_height <= 0 || now.display_hz <= 0.0) return false;
+  ChainSettings before = apply_preset(settings, opened.machine, opened.source);
+  const ChainSettings after = apply_preset(settings, now, opened.source);
+  // From ×2 up, Auto follows the refresh rate without reopening (display_moves_chain).
+  if (before.rife_auto && after.rife_auto) before.rife_factor = after.rife_factor;
+  return preset_chain_differs(before, after);
 }
 
 }  // namespace kirari::app::play

@@ -38,7 +38,8 @@
 
 namespace kirari::app::play {
 
-struct ShotWork;  // chain_shots.h
+struct ShotWork;      // chain_shots.h
+struct MotionMemory;  // motion_cut.h
 
 // --- Looks ---
 
@@ -91,7 +92,8 @@ struct Chain {
   bool calibrate = false;                    // "Calibrate now": to do before reopening
   bool restart = false;  // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
-  StageMemory* stages = nullptr;  // the session's refused stages, forgotten by "Retry"
+  StageMemory* stages = nullptr;   // the session's refused stages, forgotten by "Retry"
+  MotionMemory* motion = nullptr;  // the video's cut interpolation (motion_cut.h), forgotten by it too
   // CUDA set aside by the kernel verdict or a kept crash (Player::cuda_set_aside): forgets what was kept, and
   // "Retry" reopens CUDA. Null otherwise.
   std::function<void()> retry_cuda;
