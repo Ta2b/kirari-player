@@ -1,9 +1,11 @@
 // Ring frames that reached the main thread, not yet shown, and the choice of the one to show at the next
 // vsync according to the master clock.
 //
-// Stand-in for the future present scheduler (cadence per vsync, VRR): here, the simplest rule that keeps
-// playback correct against the audio clock. At each round, the frame shown is the last one whose pts has been
-// reached; those it overtakes are late, never shown, and their slots are returned at once.
+// At each round, the frame shown is the last one that is due; those it overtakes are late, never shown, and
+// their slots are returned at once. Two rules say what is due, chosen by Session::pick: the clock has reached
+// the frame's pts (pick), or the vblank where the frame falls has come (pick_by, with core/vsync_index.h, on
+// a screen whose vblanks are numbered). The speed locked on the screen (core/vsync_lock.h) and the VRR floor
+// (core/vrr_floor.h) are the session's.
 #pragma once
 
 #include <cstddef>
