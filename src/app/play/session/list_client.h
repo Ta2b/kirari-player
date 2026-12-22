@@ -49,7 +49,7 @@ std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::i
                                               const std::stop_token& stop);
 
 // What sending a watched episode did: the list moved forward, or nothing (it was already that far, or the
-// episode is outside the series).
+// episode is outside the series). episodes: of the series, for when the service does not say it.
 std::expected<std::optional<ListUpdate>, Refusal> send_watched(
     ListService service, const ListAccount& account, int series_id, int episode, int episodes,
     const std::filesystem::path& private_dir, const WebQueries& web, const std::stop_token& stop);

@@ -43,6 +43,17 @@ TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
   CHECK(mal_entry(R"({"id":52991})") == ListEntry{});
 }
 
+TEST_CASE("Tracking: each answer says how many episodes the series has", "[app][list_sync]") {
+  CHECK(anilist_progress_request(154587).contains("Media(id:154587){episodes mediaListEntry{"));
+  CHECK(anilist_entry(R"({"data":{"Media":{"episodes":28,"mediaListEntry":{"progress":4}}}})") ==
+        ListEntry{.progress = 4, .episodes = 28});
+  CHECK(anilist_entry(R"({"data":{"Media":{"episodes":null,"mediaListEntry":{"progress":4}}}})").episodes ==
+        0);
+  CHECK(kMalEntryFields.starts_with("num_episodes,"));
+  CHECK(mal_entry(R"({"id":52991,"num_episodes":28,"my_list_status":{"num_episodes_watched":3}})") ==
+        ListEntry{.progress = 3, .episodes = 28});
+}
+
 TEST_CASE("Tracking: a rewatch stays a rewatch (F26-03)", "[app][list_sync]") {
   const ListEntry repeating = anilist_entry(R"({"data":{"Media":{"mediaListEntry":{"progress":3,)"
                                             R"("status":"REPEATING","repeat":1}}}})");

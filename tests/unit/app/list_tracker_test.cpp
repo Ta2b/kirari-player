@@ -164,3 +164,20 @@ TEST_CASE("Lists: a refused key stays told in the menu until the account changes
   tracker.accounts_changed();
   CHECK(tracker.troubles().empty());
 }
+
+TEST_CASE("Lists: the episode count announced later completes the series", "[app][list_tracker]") {
+  Scene scene;
+  // Confirmed at its first episode, when nobody knew how many there would be.
+  scene.confirmed({.anilist_id = 182255, .mal_id = 59978, .title = "Show", .name_title = "Show"});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("PATCH", "{}");
+  scene.services.answer(
+      "Media(id:182255)",
+      R"({"data":{"Media":{"episodes":12,"mediaListEntry":{"progress":11,"status":"CURRENT","repeat":0}}}})");
+  scene.services.answer("anime/59978?", R"({"id":59978,"num_episodes":12,"my_list_status":)"
+                                        R"({"status":"watching","num_episodes_watched":11}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  scene.watch(tracker, "Show - 12");
+  CHECK(scene.services.asked("progress:12,status:COMPLETED") == 1);
+  CHECK(scene.services.asked("status=completed&num_watched_episodes=12") == 1);
+}

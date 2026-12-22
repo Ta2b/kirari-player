@@ -149,7 +149,8 @@ std::expected<std::optional<ListUpdate>, Refusal> send_watched(
   if (service == ListService::AniList) {
     auto current = ask_anilist(asker, account, anilist_progress_request(series_id));
     if (!current) return std::unexpected(current.error());
-    const auto update = list_update(episode, anilist_entry(*current), episodes);
+    const ListEntry held = anilist_entry(*current);
+    const auto update = list_update(episode, held, held.episodes > 0 ? held.episodes : episodes);
     if (!update) return std::nullopt;
     auto saved = ask_anilist(asker, account, anilist_save_request(series_id, *update));
     if (!saved) return std::unexpected(saved.error());
@@ -159,7 +160,8 @@ std::expected<std::optional<ListUpdate>, Refusal> send_watched(
   const std::string read = std::format("{}?fields={}", entry, kMalEntryFields);
   auto current = ask(asker, {.url = read, .bearer = account.token}, "MyAnimeList");
   if (!current) return std::unexpected(current.error());
-  const auto update = list_update(episode, mal_entry(*current), episodes);
+  const ListEntry held = mal_entry(*current);
+  const auto update = list_update(episode, held, held.episodes > 0 ? held.episodes : episodes);
   if (!update) return std::nullopt;
   const std::string write = std::format("{}/my_list_status", entry);
   auto saved = ask(asker,
