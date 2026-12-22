@@ -3,12 +3,15 @@
 #include "app/play/screen/system_peak.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <ranges>
 #include <string>
+#include <string_view>
 
 #include "app/play/screen/display_edid.h"
 #include "app/play/system/config_home.h"
@@ -179,7 +182,7 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
     // Only KDE keeps a readable calibrated peak; elsewhere, SDL's headroom assumes a white of 203 nits.
     tell_peak(
         std::format("system peak: no output {} in kwinoutputconfig.json (KDE "
-                    "only): peak = SDL headroom × 203 nits",
+                    "session only): peak = SDL headroom × 203 nits",
                     port));
     return std::nullopt;
   }
@@ -211,7 +214,17 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
 
 namespace {
 
+// Is KDE among the desktops of this session (a list separated by ":")? KWin's file stays in the user's folder
+// after a Plasma session: under another compositor, it says nothing of the screen's state.
+bool kde_session() {
+  const char* desktops = std::getenv("XDG_CURRENT_DESKTOP");  // env: system
+  return desktops != nullptr &&
+         std::ranges::any_of(std::views::split(std::string_view(desktops), ':'),
+                             [](const auto& desktop) { return std::string_view(desktop) == "KDE"; });
+}
+
 [[maybe_unused]] std::optional<std::filesystem::path> kwin_config_path() {  // Linux only
+  if (!kde_session()) return std::nullopt;
   const auto config = config_home();
   if (!config) return std::nullopt;
   return *config / "kwinoutputconfig.json";

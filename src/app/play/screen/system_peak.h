@@ -42,7 +42,7 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
 // vendor.
 std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product);
 // The output of this DRM connector ("card1-DP-1") read from ~/.config/kwinoutputconfig.json; nothing outside
-// Linux, without the file or without the output.
+// Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output.
 std::optional<KwinOutput> read_kwin_output(std::string_view connector, std::string_view edid = {});
 // This file's modification time (ns), to read it again when KDE rewrites it; nothing without it.
 std::optional<std::int64_t> kwin_config_stamp();

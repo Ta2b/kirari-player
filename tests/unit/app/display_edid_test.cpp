@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,6 +20,7 @@
 #include <drm/drm_mode.h>
 #endif
 
+#include "../../support/scratch_dir.h"
 #include "app/play/screen/display_contract.h"
 #include "app/play/screen/display_gpu.h"
 #include "app/play/screen/host_facts.h"
@@ -476,6 +479,58 @@ TEST_CASE("KDE with HDR off: the headroom of a dimmed SDR screen is not HDR", "[
   CHECK(kwin_hdr(entry(true, false), false) == std::optional(true));
   CHECK(peak_of({.sdl_hdr = true, .headroom = 4.0})->nits == Catch::Approx(812.0));
 }
+
+#ifdef __linux__
+namespace {
+// A variable of the session, given back at the end.
+class SessionVariable {
+ public:
+  SessionVariable(const char* name, const std::string& value) : name_(name) {
+    if (const char* before = std::getenv(name); before != nullptr) before_ = before;
+    ::setenv(name, value.c_str(), 1);
+  }
+  ~SessionVariable() {
+    if (before_)
+      ::setenv(name_, before_->c_str(), 1);
+    else
+      ::unsetenv(name_);
+  }
+  SessionVariable(const SessionVariable&) = delete;
+  SessionVariable& operator=(const SessionVariable&) = delete;
+
+ private:
+  const char* name_;
+  std::optional<std::string> before_;
+};
+}  // namespace
+
+// The file of a Plasma session where HDR was off stays when the same screen then runs HDR under Hyprland.
+TEST_CASE("KWin's file left by another session does not turn HDR off", "[app][edid]") {
+  using kirari::app::play::kwin_config_stamp;
+  using kirari::app::play::kwin_hdr;
+  using kirari::app::play::read_kwin_output;
+  const kirari::test::ScratchDir config("kwin");
+  std::ofstream(config / "kwinoutputconfig.json")
+      << R"([{"name":"outputs","data":[{"connectorName":"DP-1","edidIdentifier":"MSI 15066 1 30 2023 0",)"
+         R"("highDynamicRange":false,"maxPeakBrightnessOverride":400,"sdrBrightness":180}]}])";
+  const SessionVariable home("XDG_CONFIG_HOME", config.path().string());
+  for (const char* desktop : {"Hyprland", "GNOME", "ubuntu:GNOME", "gamescope", "sway", "KDEish", ""}) {
+    INFO(desktop);
+    const SessionVariable session("XDG_CURRENT_DESKTOP", desktop);
+    const auto left = read_kwin_output("card1-DP-1", "MSI 15066");
+    CHECK_FALSE(left);
+    CHECK_FALSE(kwin_hdr(left, true));
+    CHECK_FALSE(kwin_config_stamp());
+  }
+  for (const char* desktop : {"KDE", "plasma-mobile:KDE"}) {
+    INFO(desktop);
+    const SessionVariable session("XDG_CURRENT_DESKTOP", desktop);
+    const auto current = read_kwin_output("card1-DP-1", "MSI 15066");
+    CHECK(kwin_hdr(current, true) == std::optional(false));
+    CHECK(kwin_config_stamp());
+  }
+}
+#endif
 
 TEST_CASE("KDE HDR that SDL does not see: the EDID's peak in content units (D22-02)", "[app][edid]") {
   using kirari::app::play::ContentPeak;
