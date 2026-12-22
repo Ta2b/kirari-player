@@ -424,10 +424,12 @@ void Grade::Impl::put_output() {
 void Grade::set_kwin_match(std::optional<KwinMatch> match) {
   // Called at each presentation; the last pass (output_tune, one traversal of the stack) is only redone if
   // the match changes. set_params and set_looks redo it themselves. Clamped once here: the shader (put_kwin)
-  // and the last pass (output_tune) target the same display.
+  // and the last pass (output_tune) target the same display. The peak follows the reference: only their ratio
+  // counts in the PQ signal, and KDE's slider goes down to 5 nits.
   if (match) {
-    match->reference = std::clamp(match->reference, 50.0, 1000.0);
-    match->peak = std::clamp(match->peak, 100.0, 10000.0);
+    const double reference = std::clamp(match->reference, 50.0, 1000.0);
+    match->peak = std::clamp(match->peak * reference / std::max(match->reference, 1.0), 100.0, 10000.0);
+    match->reference = reference;
   }
   if (impl_->kwin_put && match == impl_->kwin) return;
   impl_->kwin = match;

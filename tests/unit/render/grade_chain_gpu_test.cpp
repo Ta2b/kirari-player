@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <random>
 #include <utility>
 #include <vector>
@@ -14,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "grade_chain_support.h"
+#include "render/display_model.h"
 
 namespace kirari::render {
 
@@ -429,6 +431,38 @@ TEST_CASE("HDR chain: an out-of-bounds display is bounded once, shader and last 
   REQUIRE(bounded);
   CHECK(gpu.grade->output() == bounded);
   CHECK(gpu.grade->param("kwin_ref") == 1000.0F);
+  gpu.grade->set_kwin_match(std::nullopt);
+}
+
+// KDE's slider near the bottom: a white of 24.5 nits, where the screen reads a panel that shows 4,000 nits of
+// content. The signal announces that maximum, and the highlights must reach it as at a bright white.
+TEST_CASE("HDR chain: a dark KDE white keeps the highlights up to the announced maximum",
+          "[render][gpu][chain]") {
+  constexpr double kContent = 4000.0;
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile pile;
+  set_player_output(gpu, pile, kContent);
+  GradeParams params = player_params(kContent);
+  params.white_level = 1.0;
+  const auto levels = [&] {
+    return std::array{chain_level(gpu, 203.0, params), chain_level(gpu, 100.0, params),
+                      chain_level(gpu, 10.0, params)};
+  };
+  const std::array bright = levels();
+  for (const double white : {24.5, 5.0}) {
+    CAPTURE(white, bright);
+    gpu.grade->set_kwin_match(
+        Grade::KwinMatch{.reference = white, .peak = kwin_hint(kContent, white).panel_peak_nits});
+    const std::array dark = levels();
+    CAPTURE(dark);
+    for (std::size_t i = 0; i < dark.size(); ++i) CHECK(dark.at(i) == Approx(bright.at(i)).epsilon(0.01));
+    // The white it announces (MaxFALL), in content nits.
+    const std::optional<OutputTune> tune = gpu.grade->output();
+    REQUIRE(tune);
+    CHECK(tune->white * kContentReferenceNits / tune->reference == Approx(kContent).epsilon(0.01));
+  }
   gpu.grade->set_kwin_match(std::nullopt);
 }
 

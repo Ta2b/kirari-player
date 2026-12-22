@@ -324,7 +324,7 @@ struct PlaceboScreen::Impl {
   void match_kwin();             // HDR10 metadata and "kwin" pass, depending on the grade and the target
   // Announced MaxFALL: the screen contract's full screen, otherwise the surface white rendered by the last
   // pass, in content units, bounded to the announced maximum.
-  double announced_fall(double max_nits, double reference);
+  double announced_fall(double max_nits);
   FinalScaler final_scaler = FinalScaler::Default;  // set by set_finish
   bool deband = false;
   bool frame_debanded = false;         // the shown frame was debanded before SPAN (RingFrame::debanded)
