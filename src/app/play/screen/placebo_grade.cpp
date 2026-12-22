@@ -322,10 +322,11 @@ void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
 
 // The grade before the warp follows the screen, always where it applies: on a graded output, HDR10 or SDR,
 // without Anime4K (it enlarges the SDR source before the grade, and an already graded frame would reach it).
-// Sharpening does not set it aside: it stays on screen, on the frame enlarged by the display, after the grade
-// (render/sharpen.h). In SDR too: grading each source once rather than each presentation gains 13 % in
-// playback under Vulkan there (RTX 4070 Ti, Windows, rc.51, five ABBA pairs, 97.9 → 111.0 fps), and the first
-// source of a shot, graded with the previous shot, cannot be told apart (docs/anime-hdr.md).
+// Sharpening and the flash limiter do not set it aside: they stay on screen, on the graded frame, through the
+// curve of its grade (render/grade_curve.h). In SDR too: grading each source once rather than each
+// presentation gains 13 % in playback under Vulkan there (RTX 4070 Ti, Windows, rc.51, five ABBA pairs, 97.9
+// → 111.0 fps), and the first source of a shot, graded with the previous shot, cannot be told apart
+// (docs/anime-hdr.md).
 void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   SourceGradeState state;
   if (!grade || !graded(target)) {

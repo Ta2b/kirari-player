@@ -23,6 +23,26 @@ double code_level(double code) {
 // KWin's compression without metadata: from 10,000 nits of content toward the top of the curve.
 constexpr double kContentTop = 10000.0;
 
+// The anime pass on a gray (anime-hdr-anime.hook, last pass): lift, deep blacks, punch, shoulder.
+double anime_neutral(const GradeParams& p, double nits) {
+  double c = nits * p.an_lift;
+  const double series =
+      std::clamp((p.fs_series >= 0.0 ? p.fs_series : 0.13 * p.sdr_white) / p.sdr_white, 0.0, 1.0);
+  if (c < p.shadow_knee) {
+    const double u = 1.0 - c / p.shadow_knee;
+    c *= 1.0 - p.shadows * smoothstep(0.03, 0.40, series) * u * u;
+  }
+  if (c > 1e-4 && p.an_punch != 0.0) {
+    const double pivot = 0.4 * (p.adapt > 0.5 ? p.sdr_white : p.paper);
+    const double x = c / pivot;
+    c = pivot * std::pow(x, 1.0 + p.an_punch * std::lerp(0.40, 0.55, smoothstep(0.7, 1.4, x)));
+  }
+  const double knee = 0.80 * p.peak;
+  if (c <= knee) return c;
+  const double room = p.peak - knee;
+  return knee + room * (1.0 - std::exp(-(c - knee) / room));
+}
+
 }  // namespace
 
 double pq::to_nits(double code) {
@@ -106,7 +126,7 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
   const LookChain chain{.luts = luts, .mixes = params.look_mixes};
   const bool pile = chain.active() && params.look_pq > 0.5;
   const double pile_white = pile ? look_neutral(chain, look_toe(lifted), lifted) : lifted;
-  OutputTune tune;
+  OutputTune tune{.reference = reference, .panel_peak = panel_peak};
   tune.curve_peak = pile ? panel_peak : identity_curve_peak(reference);
   tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak), panel_peak);
   // The "Surface white" slider, as a share of the peak: the curve is solved to render white at this level,
@@ -123,6 +143,20 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
     tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak) * curve.gain, panel_peak);
   }
   return tune;
+}
+
+double grade_neutral(const GradeParams& params, std::span<const CubeLut* const> luts,
+                     const std::optional<OutputTune>& tune, double nits) {
+  double out = anime_neutral(params, nits);
+  const LookChain chain{.luts = luts, .mixes = params.look_mixes};
+  if (chain.active() && params.look_pq > 0.5) {
+    const double white = params.adapt > 0.5 ? params.sdr_white : params.paper;
+    out = look_neutral(chain, look_toe(white * kAnimeLift), out);
+  }
+  if (params.black_hi > params.black_lo) out *= smoothstep(params.black_lo, params.black_hi, out);
+  if (!tune) return out;
+  const double shown = compress_neutral(out, tune->reference, tune->curve_peak) * tune->curve_gain;
+  return std::min(shown, tune->panel_peak) * kContentReferenceNits / tune->reference;
 }
 
 }  // namespace kirari::render

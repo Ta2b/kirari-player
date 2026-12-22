@@ -10,7 +10,9 @@
 //
 // What changes in the image: the grade of an intermediate frame is the blend of the grades of its two sources
 // instead of the grade of their blend; a setting changed while paused only shows at the next source frame;
-// the shot parameters are those of the display at the time of upscaling, about one source frame earlier.
+// the shot parameters are those of the display at the time of upscaling, about one source frame earlier. The
+// flash limiter and sharpening stay on the display, after this grade: in PQ, they work on the source's light
+// through its curve (render/grade_curve.h).
 // HDR10 and SDR outputs: in SDR, the highlight headroom changes at the shot cut, but only above the surface
 // white, and the first source of a shot cannot be told apart (docs/anime-hdr.md).
 #pragma once

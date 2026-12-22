@@ -10,6 +10,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 
 #include "render/cube_lut.h"
@@ -64,9 +65,16 @@ struct OutputTune {
   double curve_peak = 1000.0;  // top of the compression curve, displayed nits
   double curve_gain = 1.0;     // factor on the curve's output (SurfaceCurve::gain)
   double white = 700.0;        // a surface's white on the display, displayed nits (the announced MaxFALL)
+  double reference = 203.0;    // the display it is set for: its reference white and its peak
+  double panel_peak = 1000.0;
   friend bool operator==(const OutputTune&, const OutputTune&) = default;
 };
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,
                        double panel_peak);
+
+// A gray of the source (nits, its white at 203) through the whole HDR10 grade: the anime pass, the stack and
+// its toe, the true black, the last pass (nothing: skipped). In nits of the PQ signal.
+double grade_neutral(const GradeParams& params, std::span<const CubeLut* const> luts,
+                     const std::optional<OutputTune>& tune, double nits);
 
 }  // namespace kirari::render

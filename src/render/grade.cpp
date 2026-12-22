@@ -230,6 +230,8 @@ struct Grade::Impl {
   // the parameters, the stack or the display change; nothing without the last pass.
   std::optional<OutputTune> tune;
   void put_output();
+  // Read from a frame the grade was already applied to; made on its first read after a change.
+  std::optional<GradeCurve> curve;
   ParsedHook grade;
   ParsedHook look;
   ParsedHook black;
@@ -406,6 +408,7 @@ void Grade::Impl::put_table() {
 void Grade::Impl::put_output() {
   const std::array<const CubeLut*, kLookSlots> luts = looks();
   tune = kwin ? std::optional(output_tune(params, luts, kwin->reference, kwin->peak)) : std::nullopt;
+  curve.reset();
   if (pl_var_data* emit = find_param(*grade.hook, "emit_on"))
     emit->f = (kwin && (params.emit_strength > 0.0 || params.emit_view > 0.5)) ? 1.0F : 0.0F;
   const auto put = [this](std::string_view name, double value) {
@@ -454,6 +457,12 @@ std::optional<float> Grade::param(std::string_view name) const {
 
 std::optional<OutputTune> Grade::output() const {
   return impl_->tune;
+}
+
+const std::optional<GradeCurve>& Grade::curve() const {
+  if (!impl_->curve && impl_->params.sdr_tm <= 0.5)
+    impl_->curve = grade_curve(impl_->params, impl_->looks(), impl_->tune);
+  return impl_->curve;
 }
 
 const GradeParams& Grade::params() const {

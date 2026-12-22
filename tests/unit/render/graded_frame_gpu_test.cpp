@@ -1,0 +1,230 @@
+// A frame graded before the warp (chain/run/source_grade.h) reaches the screen in PQ: the flash limiter and
+// sharpening, which the other path runs before the grade (the screen's own grade, the export), must leave the
+// same image on it. Both paths rendered by libplacebo with the shipped LUTs, on uniform images and steps.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <vector>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <libplacebo/renderer.h>
+
+#include "grade_chain_support.h"
+#include "render/flash_dim.h"
+#include "render/grade_curve.h"
+
+namespace kirari::render {
+namespace {
+
+using namespace gpu_test;
+using Pixels = std::vector<std::uint16_t>;
+using Hooks = std::vector<const pl_hook*>;
+
+pl_color_space source_space() {
+  pl_color_space space{};
+  space.primaries = PL_COLOR_PRIM_BT_709;
+  space.transfer = PL_COLOR_TRC_BT_1886;
+  return space;
+}
+
+pl_color_space output_space(double peak) {
+  pl_color_space space = pl_color_space_hdr10;
+  space.hdr.max_luma = static_cast<float>(peak);
+  space.hdr.max_cll = static_cast<float>(peak);
+  return space;
+}
+
+Pixels pass(Gpu& gpu, const Pixels& pixels, const pl_color_space& from, const pl_color_space& to,
+            const Hooks& hooks) {
+  const pl_gpu g = gpu.vk->gpu;
+  pl_tex_params tex{};
+  tex.w = kSide;
+  tex.h = kSide;
+  tex.format = pl_find_named_fmt(g, "rgba16");
+  tex.sampleable = true;
+  tex.host_writable = true;
+  tex.initial_data = pixels.data();
+  pl_tex in = pl_tex_create(g, &tex);
+  tex.initial_data = nullptr;
+  tex.sampleable = false;
+  tex.host_writable = false;
+  tex.renderable = true;
+  tex.host_readable = true;
+  pl_tex out = pl_tex_create(g, &tex);
+  REQUIRE(in != nullptr);
+  REQUIRE(out != nullptr);
+  pl_render_params render = pl_render_default_params;
+  render.dither_params = nullptr;
+  render.peak_detect_params = nullptr;
+  render.hooks = hooks.data();
+  render.num_hooks = static_cast<int>(hooks.size());
+  pl_frame image = frame_of(in, true);
+  image.color = from;
+  pl_frame target = frame_of(out, true);
+  target.color = to;
+  REQUIRE(pl_render_image(gpu.renderer, &image, &target, &render));
+  CHECK(pl_renderer_get_errors(gpu.renderer).errors == PL_RENDER_ERR_NONE);
+  Pixels result(pixels.size());
+  pl_tex_transfer_params download{};
+  download.tex = out;
+  download.ptr = result.data();
+  REQUIRE(pl_tex_download(g, &download));
+  pl_tex_destroy(g, &in);
+  pl_tex_destroy(g, &out);
+  return result;
+}
+
+// `left` then `right`, 8-bit codes, split in the middle of each row.
+Pixels step(const Rgb& left, const Rgb& right) {
+  Pixels pixels(static_cast<std::size_t>(kSide) * kSide * 4, 65535);
+  for (std::size_t i = 0; i < pixels.size(); ++i) {
+    if (i % 4 == 3) continue;
+    const Rgb& side = (i / 4) % kSide < kSide / 2 ? left : right;
+    pixels[i] = static_cast<std::uint16_t>(std::lround(side.at(i % 4) / 255.0 * 65535.0));
+  }
+  return pixels;
+}
+Pixels flat(const Rgb& color) {
+  return step(color, color);
+}
+Rgb gray(double code) {
+  return {code, code, code};
+}
+// The 8-bit code of a gray of `nits`, the source's white at 203.
+Rgb gray_of(double nits) {
+  return gray(255.0 * std::pow(nits / 203.0, 1.0 / 2.4));
+}
+
+// The nits of the pixel `x` of the middle row.
+Rgb nits_at(const Pixels& pixels, int x) {
+  const std::size_t at = (static_cast<std::size_t>(kSide / 2) * kSide + static_cast<std::size_t>(x)) * 4;
+  return {pq_to_nits(pixels[at] / 65535.0), pq_to_nits(pixels[at + 1] / 65535.0),
+          pq_to_nits(pixels[at + 2] / 65535.0)};
+}
+double light(const Rgb& nits) {
+  return 0.2627 * nits[0] + 0.6780 * nits[1] + 0.0593 * nits[2];
+}
+
+// The grade as the player sets it on an HDR10 output, "Surface white" at `white` % of the peak.
+struct Output {
+  Gpu& gpu;
+  Pile pile{0, 0, true};
+  pl_color_space space;
+  GradeParams params;
+  Output(Gpu& on, double peak, double white, double reference = 203.0) : gpu(on), space(output_space(peak)) {
+    REQUIRE(gpu.grade->set_looks(pile.luts));
+    gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = reference, .peak = peak});
+    params = player_params(peak);
+    params.look_mixes = pile.mixes;
+    params.white_level = white / 100.0;
+    params.an_gamut = 1.0;
+    gpu.grade->set_params(params);
+  }
+  // The screen's own order: the hook on the source, then the grade.
+  Pixels before_grade(const Pixels& source, const pl_hook* hook) const {
+    Hooks hooks;
+    if (hook != nullptr) hooks.push_back(hook);
+    const auto grade = gpu.grade->hooks();
+    hooks.insert(hooks.end(), grade.begin(), grade.end());
+    return pass(gpu, source, source_space(), space, hooks);
+  }
+  // The frame graded before the warp, then the screen's hook.
+  Pixels after_grade(const Pixels& source, const pl_hook* hook) const {
+    return pass(gpu, before_grade(source, nullptr), space, space, {hook});
+  }
+};
+
+}  // namespace
+
+// The CPU model of the grade on grays (grade_neutral) that the curve samples, against the shaders.
+TEST_CASE("grade curve: the PQ codes the grade gives grays, whatever its settings", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const auto check = [&](const Output& output, const GradeParams& params) {
+    gpu.grade->set_params(params);
+    const std::optional<GradeCurve>& curve = gpu.grade->curve();
+    REQUIRE(curve);
+    for (std::size_t point = 0; point < 11; ++point) {  // up to the source's white
+      const double code = 255.0 * std::pow(static_cast<double>(point) * GradeCurve::kStep, 2.2 / 2.4);
+      const double shown = nits_to_pq(nits_at(output.before_grade(flat(gray(code)), nullptr), kSide / 2)[1]);
+      CAPTURE(point, params.white_level, params.shadows, params.an_punch, params.black_hi);
+      CHECK(curve->codes.at(point) == Catch::Approx(shown).margin(0.006));
+    }
+    CHECK(std::ranges::is_sorted(curve->codes, std::ranges::less_equal{}));  // strictly increasing
+    CHECK(curve->codes.back() == 1.0F);
+  };
+  const Output plain(gpu, kPeak, 40.0);
+  check(plain, plain.params);
+  GradeParams params = plain.params;
+  params.shadows = 0.7;
+  params.fs_series = 60.0;
+  params.an_punch = 0.6;
+  params.black_lo = 0.05;
+  params.black_hi = 0.6;
+  check(plain, params);
+  params = plain.params;
+  params.adapt = 0.0;
+  params.paper = 203.0;
+  params.an_punch = -0.5;
+  check(plain, params);
+  const Output dim(gpu, 400.0, 100.0, 300.0);  // KDE's white at 300 nits, whites clipped at the peak
+  check(dim, dim.params);
+  gpu.grade->set_kwin_match(std::nullopt);  // the last pass skipped
+  check(dim, dim.params);
+  // An SDR output: no curve.
+  params = plain.params;
+  sdr_tonemap(params);
+  gpu.grade->set_params(params);
+  CHECK_FALSE(gpu.grade->curve());
+}
+
+TEST_CASE("frame graded before the warp: what is left of a flash is what the limiter leaves of its source",
+          "[render][gpu][flash]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  FlashDimHook dim;
+  // The gains FlashDimmer gives these flashes (media/flash_dimmer.h): the scene's, then the frame's cap.
+  struct Flash {
+    Rgb low;
+    Rgb high;
+    float low_gain;
+    float high_gain;
+    bool colored = false;
+  };
+  const std::array flashes{Flash{gray(0.0), gray(255.0), 0.2F, 0.0493F},
+                           Flash{gray_of(10.0), gray_of(120.0), 0.2F, 0.1F},
+                           Flash{gray_of(40.0), gray_of(160.0), 0.2F, 0.1125F},
+                           Flash{gray(0.0), Rgb{255.0, 32.0, 32.0}, 0.2F, 0.2F, true},
+                           Flash{gray(0.0), Rgb{120.0, 180.0, 255.0}, 0.2F, 0.1181F, true}};
+  for (const double peak : {600.0, 1000.0, 2500.0}) {
+    for (const double white : {40.0, 70.0}) {
+      const Output output(gpu, peak, white);
+      for (const Flash& flash : flashes) {
+        std::array<double, 2> source_first{};
+        std::array<double, 2> graded_first{};
+        for (std::size_t i = 0; i < 2; ++i) {
+          const Pixels source = flat(i == 0 ? flash.low : flash.high);
+          const std::array gains{i == 0 ? flash.low_gain : flash.high_gain};
+          source_first.at(i) =
+              light(nits_at(output.before_grade(source, dim.hook_for(1, 1, gains)), kSide / 2));
+          graded_first.at(i) = light(
+              nits_at(output.after_grade(source, dim.hook_for(1, 1, gains, gpu.grade->curve())), kSide / 2));
+        }
+        CAPTURE(peak, white, flash.high, source_first, graded_first);
+        CHECK(graded_first[0] == Catch::Approx(source_first[0]).margin(1.5));
+        CHECK(graded_first[1] <= source_first[1] + 1.5);
+        if (flash.colored) continue;
+        CHECK(graded_first[1] == Catch::Approx(source_first[1]).margin(1.5));
+        CHECK(graded_first[1] - graded_first[0] <= 14.0);  // FlashGuard's step (media/flash_guard.h)
+      }
+    }
+  }
+}
+
+}  // namespace kirari::render
