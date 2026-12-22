@@ -52,6 +52,9 @@ source:
   measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by
   2027-01-31 on an ABBA of display losses in HDR10, with and without it
   (`tools/bench/bench.sh --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1"`).
+  The flash limiter and sharpening stay on the screen, after that grade. In HDR10 they read the source's light back
+  through its curve on grays (`src/render/grade_curve.h`) and act as on the path below: sharpened in PQ codes, a
+  40 / 235 edge at 50 % rose to 1,010 nits on a 361-nit flat instead of 410 (lavapipe, shipped LUTs).
 - **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
   Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
   (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or

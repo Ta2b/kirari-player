@@ -156,10 +156,10 @@ void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target
 
 // Anime4K on MAIN first (upscaling, render/anime4k.h), sharpening on SCALED next, then the grade's passes on
 // OUTPUT. An SDR source reaches sharpening in linear light, an HDR source encoded. A frame graded before the
-// warp has its grade already: the flash limiter reads its source back through the grade's curve
-// (render/grade_curve.h), and leaves what it leaves before the screen's grade.
+// warp has its grade already: the flash limiter and sharpening read its source back through the grade's curve
+// (render/grade_curve.h), so that they give what they give before the screen's grade.
 std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image,
-                                             bool graded_now) {
+                                             const pl_color_space& target, bool graded_now) {
   std::size_t count = 0;
   const auto add = [&](std::span<const pl_hook* const> some) {
     for (const pl_hook* hook : some) {
@@ -192,8 +192,13 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
       channel->warn("Anime4K: HDR source, upscaled by the display (Anime4K only applies to SDR)");
     }
   }
-  if (const pl_hook* sharp = sharpen ? sharpen->hook_for(sdr_source) : nullptr; sharp != nullptr)
-    add(std::array{sharp});
+  // On another output than the grade's (an SDR snapshot of the HDR10 output), the graded variant would not
+  // receive the codes of its curve.
+  const bool as_graded = carried.has_value() && graded(target);
+  const pl_hook* sharp = !sharpen    ? nullptr
+                         : as_graded ? sharpen->hook_for_graded(*carried)
+                                     : sharpen->hook_for(sdr_source);
+  if (sharp != nullptr) add(std::array{sharp});
   if (graded_now && grade) {
     add(grade->hooks());
     // A look table that failed while rendering hands over to the stack: said once, as at a settings change.
@@ -279,7 +284,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   if (deband && !frame_debanded && !frame_graded)
     params.deband_params = graded_now ? &kQuietDeband : &pl_deband_default_params;
   std::array<const pl_hook*, 16> hooks{};
-  if (const std::size_t count = video_hooks(hooks, image, graded_now); count > 0) {
+  if (const std::size_t count = video_hooks(hooks, image, target.color, graded_now); count > 0) {
     params.hooks = hooks.data();
     params.num_hooks = static_cast<int>(count);
   }

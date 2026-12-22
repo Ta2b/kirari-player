@@ -16,6 +16,7 @@
 #include "grade_chain_support.h"
 #include "render/flash_dim.h"
 #include "render/grade_curve.h"
+#include "render/sharpen.h"
 
 namespace kirari::render {
 namespace {
@@ -223,6 +224,49 @@ TEST_CASE("frame graded before the warp: what is left of a flash is what the lim
         CHECK(graded_first[1] == Catch::Approx(source_first[1]).margin(1.5));
         CHECK(graded_first[1] - graded_first[0] <= 14.0);  // FlashGuard's step (media/flash_guard.h)
       }
+    }
+  }
+}
+
+TEST_CASE("frame graded before the warp: sharpened with the fringe its source gets",
+          "[render][gpu][sharpen]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  auto sharpen = Sharpen::create(gpu.vk->gpu);
+  REQUIRE(sharpen);
+  const Output output(gpu, kPeak, 40.0);
+  constexpr int kEdge = kSide / 2;
+  struct Edge {
+    Rgb dark;
+    Rgb bright;
+    bool vivid = false;
+  };
+  const std::array edges{Edge{gray(40.0), gray(235.0)},
+                         Edge{gray(40.0), gray(200.0)},
+                         Edge{gray(20.0), gray(128.0)},
+                         Edge{gray(128.0), gray(180.0)},
+                         Edge{gray(180.0), gray(235.0)},
+                         Edge{gray(24.0), Rgb{235.0, 190.0, 160.0}},
+                         Edge{gray(24.0), Rgb{70.0, 120.0, 220.0}, true}};
+  for (const Edge& edge : edges) {
+    const Pixels source = step(edge.dark, edge.bright);
+    const double plain = light(nits_at(output.before_grade(source, nullptr), kEdge + 40));
+    for (const double strength : {0.25, 0.5, 1.0}) {
+      sharpen->set_strength(strength);
+      const Pixels wanted = output.before_grade(source, sharpen->hook_for(true));
+      const Pixels shown = output.after_grade(source, sharpen->hook_for_graded(*gpu.grade->curve()));
+      const double wanted_fringe = light(nits_at(wanted, kEdge)) / plain - 1.0;
+      const double fringe = light(nits_at(shown, kEdge)) / plain - 1.0;
+      CAPTURE(edge.dark, edge.bright, strength, plain, wanted_fringe, fringe);
+      CHECK(fringe <= wanted_fringe + 0.10);
+      // A vivid color, whose channels the stack mixes, only gets a part of it.
+      CHECK(fringe >= (edge.vivid ? 0.5 * wanted_fringe : wanted_fringe - 0.10));
+      // The dark side: as deep, in nits.
+      CHECK(light(nits_at(shown, kEdge - 1)) ==
+            Catch::Approx(light(nits_at(wanted, kEdge - 1))).margin(0.05 * plain));
+      // Flat areas do not move.
+      CHECK(light(nits_at(shown, kEdge + 40)) == Catch::Approx(plain).epsilon(0.01));
     }
   }
 }

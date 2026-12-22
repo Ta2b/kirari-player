@@ -174,8 +174,9 @@ struct PlaceboScreen::Impl {
   // profiled: the render counts in the GPU profiles and the stats; not an offscreen render (snapshot,
   // screenshot), which would add a sample to them.
   std::expected<void, Refusal> compose(const pl_frame* image, const pl_frame& target, bool profiled = true);
-  // The video frame's hooks, in their order (Anime4K, sharpening, grade); their number.
-  std::size_t video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image, bool graded_now);
+  // The video frame's hooks, in their order (Anime4K, sharpening, grade), for a target; their number.
+  std::size_t video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image,
+                          const pl_color_space& target, bool graded_now);
   // The curve of the HDR10 grade the shown frame received before the warp; nothing for a frame without it, in
   // SDR (that grade is close to the identity), or just after a switch to SDR.
   std::optional<render::GradeCurve> carried_curve(const pl_frame& image) const;
