@@ -92,8 +92,6 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
                                                           const gpu::IngestSpec& spec) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   use_lane(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
-  // Without SPAN, a copy per source only served the grade before the warp, refused since.
-  if (std::exchange(drop_graded_copies_, false)) graded_copies_ = false;
   next_source();
   frame_id_ = frame.id;
   head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};

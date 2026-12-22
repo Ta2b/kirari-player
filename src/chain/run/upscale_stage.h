@@ -385,9 +385,6 @@ class UpscaleStage final : public RingStage {
     return spanned && (by_motion() || drba_motion());
   }
   bool graded_copies_ = false;  // set at construction
-  // The grade refused without SPAN: the copies stop at the next source, between two pairs (the warps of the
-  // current one read the copies already made).
-  bool drop_graded_copies_ = false;
   // SPAN of the current frame into its spanned_ buffer, once (no pass on a held drawing: the previous
   // frame's).
   std::expected<void, Refusal> span_current();

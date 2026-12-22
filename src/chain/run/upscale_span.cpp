@@ -392,7 +392,6 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
     log_channel("gpu")->warn("grade before the warp: {} {}; the screen takes the grade back",
                              name(graded.error().code), graded.error().detail);
     setup_.grader.reset();
-    drop_graded_copies_ = setup_.engine == nullptr;
     return {};
   }
   span_graded_[buf] = *graded;

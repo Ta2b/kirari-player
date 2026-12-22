@@ -291,7 +291,8 @@ TEST_CASE("the chain's working size is computed only once (A08-15)", "[app][opti
 TEST_CASE("SPAN never doubles beyond 4K: the source is reduced before", "[app][options]") {
   // A 1440p without a requested reduction: reduced to 1080p, doubled to 2160p (and not 2880p).
   CHECK(chain_work_size(true, true, 2560, 1440, 0) == WorkSize{1920, 1080});
-  CHECK(chain_work_size(true, false, 2560, 1440, 0) == WorkSize{1920, 1080});
+  // Without "Restore line art", a taller source is shown as is, without SPAN (F09-05).
+  CHECK(chain_work_size(true, false, 2560, 1440, 0) == WorkSize{2560, 1440});
   // A 4K: reduced to 1080p, which SPAN renders in 4K.
   CHECK(chain_work_size(true, true, 3840, 2160, 0) == WorkSize{1920, 1080});
   // A lower chosen working height stays its own; higher than 1080, it is brought down.

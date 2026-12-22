@@ -195,10 +195,9 @@ TEST_CASE("gpu stage: RIFE motion, one pass in the middle as long as the motion 
         std::vector<std::string>{"1", "1-2", "1-2", "2", "2-3", "2-3", "3", "3-4", "3-4", "4"});
   CHECK(rig.backend.count("engine rife_motion") == 3);  // one per pair, in the middle
   CHECK(rig.backend.count("flow_max_start") == 3);
-  // The first pair waits for its measurement; the following ones decide on the previous one's, read back at
-  // their start, without waiting.
-  CHECK(rig.backend.count("flow_max_take") == 2);
-  CHECK(rig.backend.pending_flow_tickets() == 1);
+  // Each pair waits for its own measurement (F10-02).
+  CHECK(rig.backend.count("flow_max_take") == 3);
+  CHECK(rig.backend.pending_flow_tickets() == 0);
   CHECK(rig.backend.count("warp_blend") == 6);
 }
 
@@ -233,7 +232,7 @@ TEST_CASE(
   }
 }
 
-TEST_CASE("gpu stage: RIFE motion, motion that picks up counts at the next pair, without waiting",
+TEST_CASE("gpu stage: RIFE motion, motion that picks up counts at once, then without a middle",
           "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
@@ -246,9 +245,9 @@ TEST_CASE("gpu stage: RIFE motion, motion that picks up counts at the next pair,
   rig.feed(4, 5);
   REQUIRE(rig.collect(7 + 6));
   rig.stage.reset();
-  // (3,4) decides on the measurement of (2,3): one pass; its own, strong, makes (4,5) run at each instant
+  // (3,4) decides on its own middle, strong: three passes (F10-02). It makes (4,5) run at each instant
   // without a middle (two passes).
-  CHECK(rig.backend.count("engine rife_motion") == 1 + 1 + 1 + 2);
+  CHECK(rig.backend.count("engine rife_motion") == 1 + 1 + 3 + 2);
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
@@ -267,9 +266,9 @@ TEST_CASE("gpu stage: RIFE motion with poses, a strong motion has RIFE at each i
   rig.feed(4, 5);
   REQUIRE(rig.collect(7 + 6));
   rig.stage.reset();
-  // (3,4) decides on the calm measurement of (2,3): the middle; its own, strong, gives (4,5) the middle (the
-  // next pair's poses) and RIFE at 1/3 and 2/3.
-  CHECK(rig.backend.count("engine rife_motion") == 2 + 1 + 3);
+  // (3,4) and (4,5), each on its own strong measurement: the middle (the next pair's poses) and RIFE at 1/3
+  // and 2/3 (F10-02).
+  CHECK(rig.backend.count("engine rife_motion") == 2 + 3 + 3);
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
@@ -292,10 +291,10 @@ TEST_CASE("gpu stage: RIFE motion with poses, a single intermediate frame measur
   rig.feed(6, 11);
   REQUIRE(rig.collect(16));
   rig.stage.reset();
-  // Six more pairs, each measured; as soon as the strong measurement is read back, RIFE also at the instant
-  // outside the middle.
+  // Six more pairs, each measured and decided on its own measurement (F10-02): RIFE also at the instant
+  // outside the middle, from the first one.
   CHECK(rig.backend.count("flow_max_start") == 10);
-  CHECK(rig.backend.count("engine rife_motion") == 15);
+  CHECK(rig.backend.count("engine rife_motion") == 4 + (6 * 2));
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
