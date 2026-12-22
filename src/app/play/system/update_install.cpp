@@ -460,7 +460,21 @@ std::expected<PreparedUpdate, Refusal> prepare_package(const fs::path& file, std
   return refuse(RefusalCode::FeatureUnavailable, i18n::tr("this copy of the player cannot update itself"));
 }
 
+std::optional<Refusal> lacking_install_space(const core::UpdatePackage& package, const InstallPlace& place) {
+  const auto size = static_cast<std::uintmax_t>(package.size);
+  if (place.kind == InstallKind::AppImage) return core::lacking_space(place.target.parent_path(), size);
+  return core::lacking_space(place.target, size * static_cast<std::uintmax_t>(kUnpackedRatio));
+}
+
 namespace {
+
+// Told at the next video, not only in the page's last error: the old version would reopen without a word.
+void say_not_installed(const fs::path& state_file, const std::string& version, const Refusal& why) {
+  std::ignore = change_update_state(state_file, [&](UpdateState& s) {
+    s.last_error = why.detail;
+    s.notice = kept_outcome(UpdateOutcome::NotInstalled, version);
+  });
+}
 
 // The failure of one round for this version: the next waits longer.
 void note_failure(const fs::path& state_file, const std::string& version, const Refusal& why) {
@@ -584,6 +598,7 @@ std::expected<Fetched, Refusal> fetch_release(const fs::path& state_file, const 
                   i18n::tr("the new version has no file for this copy of the player"));
   if (!package_url_allowed(package->url, release_repo()))
     return refuse(RefusalCode::HashMismatch, i18n::tr("the update file is outside the releases repository"));
+  if (auto lacking = lacking_install_space(*package, place)) return std::unexpected(std::move(*lacking));
   // One download at a time between the player's processes too.
   const auto downloading = onnx::KeyLock::acquire(state_file.parent_path() / "update-download.lock", stop,
                                                   onnx::LockWait::TryOnly);
@@ -916,21 +931,21 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   // The version in place has not proved itself yet (update_trial.h), or a rollback is unfinished: nothing
   // goes over it before. A trial of another copy does not concern this one.
   if (blocked_here(place)) return false;
-  if (auto late = prepare_late(state_file, place, *read, unpack); !late) return std::unexpected(late.error());
+  if (auto late = prepare_late(state_file, place, *read, unpack); !late) {
+    say_not_installed(state_file, read->fetched_version, late.error());
+    return std::unexpected(late.error());
+  }
   const UpdateState state = load_update_state(state_file);
   const fs::path ready = core::path_from_utf8(state.ready_path);
   // Another copy sharing update.toml (an AppImage and an archive) leaves this one's alone.
   if (state.ready_version.empty() || !located_here(ready, place)) return false;
   const std::string version = state.ready_version;
-  // Said at the next video, not only in the page's last error: the old version reopened without a word.
   // keep: the prepared update stays (the swap itself failed, a file held by an antivirus): checked again
   // (check_prepared) and swapped at the next "Restart to install", without a new download.
   const auto failed = [&](Refusal why, bool keep = false) -> std::expected<bool, Refusal> {
-    std::ignore = change_update_state(state_file, [&](UpdateState& s) {
-      if (!keep) forget_ready(s);
-      s.notice = kept_outcome(UpdateOutcome::NotInstalled, version);
-    });
+    if (!keep) std::ignore = change_update_state(state_file, forget_ready);
     note_failure(state_file, version, why);
+    say_not_installed(state_file, version, why);
     return std::unexpected(std::move(why));
   };
   if (auto checked = check_prepared(ready, place, state); !checked) return failed(checked.error());
@@ -938,7 +953,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   // The swap, marked first in the copy: a closing cut in the middle is undone at the next launch
   // (update_trial.h). A rollback that could not finish keeps the mark, so the next launch tries again.
   const CopyRecord swapping{.swapping = version, .previous = std::string(installed_version())};
-  if (auto marked = write_copy_record(place, swapping); !marked) return std::unexpected(marked.error());
+  if (auto marked = write_copy_record(place, swapping); !marked) return failed(marked.error(), true);
   if (auto swapped = swap_in(ready, place); !swapped) {
     if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
     return failed(swapped.error(), still_prepared(ready, place));
@@ -1004,6 +1019,14 @@ std::expected<bool, Refusal> install_if_asked(const fs::path& state_file, const 
     return false;
   }
   return install_at_close(state_file, place, held, self_test, unpack);
+}
+
+void install_held_back(const fs::path& state_file, bool restarting, const Refusal& why) {
+  const UpdateState state = load_update_state(state_file);
+  if (!state.install_asked) return;
+  std::ignore = change_update_state(state_file, [](UpdateState& s) { s.install_asked = false; });
+  const std::string& version = state.ready_version.empty() ? state.fetched_version : state.ready_version;
+  if (restarting && !version.empty()) say_not_installed(state_file, version, why);
 }
 
 }  // namespace kirari::app::play

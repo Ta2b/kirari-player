@@ -88,4 +88,7 @@ bool update_work_at_close(const PlayerPaths& paths, bool closed_cleanly);
 void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool restarting,
                              const onnx::KeyLock& held);
 
+// The closing could not take the install lock (why): what the user asked for is not installed, and the next
+// video says so.
+void update_held_back(const PlayerPaths& paths, bool restarting, const Refusal& why);
 }  // namespace kirari::app::play

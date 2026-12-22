@@ -206,6 +206,11 @@ void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool
     log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
 }
 
+void update_held_back(const PlayerPaths& paths, bool restarting, const Refusal& why) {
+  log_channel("app")->warn("update: install lock: {}", why.detail);  // i18n-ok: log
+  install_held_back(paths::update_state(paths.data), restarting, why);
+}
+
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                    std::atomic<bool>& playing, UpdateNews& news, bool relaunched) {
   return {.check = start_update_check(settings_path, paths, playing, news, relaunched),

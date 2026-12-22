@@ -332,7 +332,10 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   {
     std::optional<kirari::onnx::KeyLock> held;
     if (instance && !data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
-      if (auto locked = kirari::app::play::lock_install(data, true)) held.emplace(std::move(*locked));
+      if (auto locked = kirari::app::play::lock_install(data, true))
+        held.emplace(std::move(*locked));
+      else
+        kirari::app::play::update_held_back(paths, played && restarting, locked.error());
     }
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
     if (held) kirari::app::play::install_update_at_close(paths, clean, played && restarting, *held);

@@ -128,6 +128,10 @@ std::expected<PreparedUpdate, Refusal> prepare_package(const std::filesystem::pa
                                                        const InstallPlace& place, const Unpack& unpack,
                                                        const std::stop_token& stop);
 
+// The refusal of a copy whose volume has no room for the update once prepared (unpacked, or the new
+// .AppImage beside the old one): told before the download, not when the player closes.
+std::optional<Refusal> lacking_install_space(const core::UpdatePackage& package, const InstallPlace& place);
+
 // How download_update may go about it.
 struct DownloadWhen {
   // A video plays, read again before each step: the download is bounded in rate and the unpacking waits for
@@ -227,5 +231,9 @@ std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state
                                               const InstallPlace& place, bool restarting,
                                               const onnx::KeyLock& held, const SelfTest& self_test,
                                               const Unpack& unpack);
+
+// The closing could not take the install lock (why): an installation asked for by a player that restarts is
+// said to have failed at the next video, and the request goes in any case.
+void install_held_back(const std::filesystem::path& state_file, bool restarting, const Refusal& why);
 
 }  // namespace kirari::app::play
