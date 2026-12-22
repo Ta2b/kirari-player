@@ -100,6 +100,8 @@ constexpr std::array kVisibleTexts{
           "l'export demande une largeur et une hauteur paires : choisissez une résolution de sortie fixe"},
     Entry{"export is unavailable for an odd-sized source because decoding would crop it",
           "export indisponible pour une source de taille impaire car le décodage la recadrerait"},
+    Entry{"the video changes size partway, and an exported file keeps a single size",
+          "la vidéo change de taille en cours de route, et un fichier exporté n'en garde qu'une"},
     Entry{"the video changes size and its timestamps start over: what follows cannot be reached",
           "la vidéo change de taille et ses horodatages repartent de zéro : la suite est inaccessible"},
     Entry{"the video changes size too often to be played",

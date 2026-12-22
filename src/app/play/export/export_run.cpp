@@ -104,7 +104,11 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
   media::DecoderOptions decoder =
       decoder_options(c.backend_name, p.screen.device(), p.screen.shared_devices(), c.held_extras());
   decoder.grain_split = true;
-  return {.file = p.options.file, .decoder = std::move(decoder), .audio = false, .subtitles = false};
+  return {.file = p.options.file,
+          .decoder = std::move(decoder),
+          .audio = false,
+          .subtitles = false,
+          .resized = p.resized};
 }
 
 // vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).

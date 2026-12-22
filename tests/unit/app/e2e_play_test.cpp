@@ -187,6 +187,19 @@ TEST_CASE("End to end: a size change where the timestamps start over", "[.e2e][a
   CHECK(last_pts_us(stats) >= 3'900'000);
 }
 
+// An exported file keeps one size: the export stops at the change and leaves nothing behind it.
+TEST_CASE("End to end: the export stops at a size change, without a partial file", "[.e2e][app]") {
+  const fs::path dir = fresh_dir("kirari-e2e-resized-export");
+  const fs::path out = dir / "out";
+  fs::create_directories(out);
+  const Run run = play(resized_clip(dir), dir,
+                       {"--keys=0.3:export-lossless=" + kirari::core::to_utf8(out / "export.mkv") + ",20:q"});
+  INFO(run.output);
+  CHECK(run.output.contains("export: SourceResized 640x360"));
+  CHECK_FALSE(run.output.contains("export done"));
+  CHECK(fs::is_empty(out));
+}
+
 // One key, one action (in 0.10.0 the action queue was no longer emptied, and every loop round replayed the
 // pause).
 TEST_CASE("End to end: a pause requested once applies once", "[.e2e][app]") {

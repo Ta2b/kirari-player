@@ -27,8 +27,9 @@ inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
 inline constexpr std::string_view kExportFatKey = "export.fat32";
-// A source that changes size and whose timestamps start over, where the container gives no other way to what
-// follows (player/source_resize.h).
+// A source that changes size: an export, whose file has a single one, and timestamps that start over where
+// the container gives no other way to what follows (player/source_resize.h).
+inline constexpr std::string_view kExportResizedKey = "export.resized";
 inline constexpr std::string_view kStartsOverKey = "source.starts-over";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
@@ -155,6 +156,8 @@ inline std::string keyed_error(std::string_view key) {
     return i18n::tr(
         "this drive is FAT32, where a file stops at 4 GiB: choose a folder on an NTFS, exFAT or "
         "ext4 drive");
+  if (key == kExportResizedKey)
+    return i18n::tr("the video changes size partway, and an exported file keeps a single size");
   if (key == kStartsOverKey)
     return i18n::tr("the video changes size and its timestamps start over: what follows cannot be reached");
   if (key == kTemporalFixSizeKey)
