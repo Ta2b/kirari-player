@@ -285,7 +285,7 @@ Dialog installing(const std::string& version) {
 
 // Downloads and prepares the version, then asks the closing to install it (UpdateState::install_asked) and
 // the player to restart. asked: the user chose it now (download_update's manual).
-LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, const InstallPlace& place,
+LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, UpdateNews& news, const InstallPlace& place,
                      const std::string& version, bool asked) {
   const std::filesystem::path state_file = paths::update_state(s.paths.data);
   const Outcome got = run_work(
@@ -305,7 +305,11 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, const InstallPl
     const UpdateState after = load_update_state(state_file);
     const std::string& tried = after.latest_version.empty() ? version : after.latest_version;
     log_channel("app")->warn("update {} not ready: {}", tried, why);  // i18n-ok: log
-    return failed(window, tried, why, after.notes_url);
+    if (got.result || failure_holds_launch(got.result.error(), asked))
+      return failed(window, tried, why, after.notes_url);
+    // The video starts: playback's notice announces the version instead, and the page says why.
+    news.offered.store(false);
+    return LaunchUpdate::Go;
   }
   const std::string ready = load_update_state(state_file).latest_version;
   // Said for a moment before the restart; closing the window then stops there, nothing installed.
@@ -356,7 +360,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
       return LaunchUpdate::Go;
     case LaunchStep::Install:
       news.offered.store(true);
-      return install(window, s, place, state.latest_version, false);
+      return install(window, s, news, place, state.latest_version, false);
     case LaunchStep::Offer:
       break;
   }
@@ -379,7 +383,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
     case Answer::Install:
       break;
   }
-  return install(window, s, place, state.latest_version, true);
+  return install(window, s, news, place, state.latest_version, true);
 }
 
 }  // namespace kirari::app::play

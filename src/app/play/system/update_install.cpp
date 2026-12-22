@@ -850,11 +850,26 @@ bool blocked_here(const InstallPlace& place) {
   return !read_copy_record(place).empty() || swap_kept(place);
 }
 
+namespace {
+
+// Installing the version announced needs the network: it is neither prepared nor downloaded here.
+bool needs_download(const UpdateState& state, const InstallPlace& place) {
+  const std::string& version = state.latest_version;
+  return !(state.ready_version == version && ready_for(state, place)) && !fetched_file(state, version, place);
+}
+
+}  // namespace
+
 bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix) {
   const std::string& version = state.latest_version;
   if (version.empty() || place.kind == InstallKind::Elsewhere || blocked_here(place)) return false;
   if (state.refused_version == version) return false;
+  if (check_unanswered(state) && needs_download(state, place)) return false;
   return !(state.attempt_version == version && now_unix < state.retry_after_unix);
+}
+
+bool failure_holds_launch(const Refusal& why, bool asked) {
+  return asked || why.code != RefusalCode::DecodeFailed;
 }
 
 bool reminded_later(const UpdateState& state, std::int64_t now_unix) {

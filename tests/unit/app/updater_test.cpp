@@ -124,6 +124,18 @@ TEST_CASE("updates: an attempt without network is retried after an hour, not a w
   CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
 }
 
+TEST_CASE("updates: \"Check now\" without network in the middle of the week is retried after an hour",
+          "[updater]") {
+  // Otherwise the outage would stay known until the week is over, and hold "Install automatically" back.
+  const std::int64_t now = 100 * 86400;
+  const UpdateState state{.last_check_unix = now - 2 * 86400, .last_attempt_unix = now};
+  REQUIRE(check_unanswered(state));
+  CHECK_FALSE(update_due(state, UpdateMode::Auto, UpdateFrequency::Weekly, now + 60));
+  CHECK(update_due(state, UpdateMode::Auto, UpdateFrequency::Weekly, now + kUpdateRetrySeconds));
+  CHECK(update_due(state, UpdateMode::Auto, UpdateFrequency::Daily, now + kUpdateRetrySeconds));
+  CHECK_FALSE(update_due(state, UpdateMode::Never, UpdateFrequency::Weekly, now + kUpdateRetrySeconds));
+}
+
 TEST_CASE("updates: at each launch, an attempt without network waits an hour too", "[updater]") {
   const std::int64_t now = 100 * 86400;
   UpdateState state{.last_check_unix = 0, .last_attempt_unix = now - 10};

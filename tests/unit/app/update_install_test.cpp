@@ -689,6 +689,73 @@ TEST_CASE("updates: \"Install automatically\" only takes a version it may take a
   CHECK_FALSE(install_due({.latest_version = "99.0.0"}, place, now));
 }
 
+TEST_CASE("updates: a known outage does not hold a launch that has the update to download",
+          "[update-install]") {
+  const kirari::test::ScratchDir dir("update-outage-known");
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
+  write(dir / "player" / std::string(kPlayer), "98 player");
+  const std::int64_t now = 1'800'000'000;
+  // The last check got no answer: the download would get none either.
+  const UpdateState outage{
+      .last_check_unix = now - 90'000, .last_attempt_unix = now - 7'200, .latest_version = "99.0.0"};
+  CHECK(launch_step(outage, UpdateMode::Auto, place, now) == LaunchStep::Nothing);
+  // "Ask before installing" still offers it: the user answers for the wait.
+  CHECK(launch_step(outage, UpdateMode::Ask, place, now) == LaunchStep::Offer);
+  // An answer since: installed at the next launch.
+  UpdateState back = outage;
+  back.last_check_unix = back.last_attempt_unix;
+  CHECK(launch_step(back, UpdateMode::Auto, place, now) == LaunchStep::Install);
+  // Already prepared, or downloaded, here: no network needed.
+  const fs::path prepared = dir / "player" / ".kirari-update" / "99.0.0" / "kirari";
+  write(prepared / std::string(kPlayer), "new player");
+  UpdateState ready = outage;
+  ready.ready_version = "99.0.0";
+  ready.ready_path = kirari::core::to_utf8(prepared);
+  CHECK(launch_step(ready, UpdateMode::Auto, place, now) == LaunchStep::Install);
+  const fs::path file = dir / "update-downloads" / "99.0.0" / "kirari-linux-x64.tar.gz";
+  write(file, "archive");
+  UpdateState fetched = outage;
+  fetched.fetched_version = "99.0.0";
+  fetched.fetched_path = kirari::core::to_utf8(file);
+  fetched.fetched_section = "linux-x64";
+  fetched.fetched_sha256 = kirari::core::sha256_hex("archive");
+  CHECK(launch_step(fetched, UpdateMode::Auto, place, now) == LaunchStep::Install);
+  // Prepared for an older version than the one to take: the network again.
+  ready.ready_version = "98.9.0";
+  CHECK(launch_step(ready, UpdateMode::Auto, place, now) == LaunchStep::Nothing);
+}
+
+TEST_CASE("updates: an automatic installation without network lets the video start", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-outage-found");
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0"}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
+  int calls = 0;
+  // curl's codes: no name found, the server unreachable, too long to answer, a certificate or proxy refused.
+  for (const int code : {6, 7, 28, 60}) {
+    const UpdateFetch away = [code](std::string_view, const fs::path&, int,
+                                    const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+      return std::unexpected(curl_failure(code, 0));
+    };
+    const auto got =
+        download_update(state, place, {.manual = true}, {}, away, serving("x", calls), kNoUnpack);
+    REQUIRE_FALSE(got);
+    CHECK_FALSE(failure_holds_launch(got.error(), /*asked=*/false));
+    // "Install now" is answered on screen.
+    CHECK(failure_holds_launch(got.error(), /*asked=*/true));
+  }
+  CHECK(calls == 0);
+  // A later launch tries again, and the page says why it did not install.
+  const UpdateState after = load_update_state(state);
+  CHECK(after.attempt_failures == 4);
+  CHECK_FALSE(after.last_error.empty());
+  // What is wrong with the update or this computer is still said on screen.
+  using kirari::RefusalCode;
+  for (const RefusalCode code : {RefusalCode::HashMismatch, RefusalCode::IoFailed,
+                                 RefusalCode::FileUnwritable, RefusalCode::TrackUnavailable})
+    CHECK(failure_holds_launch(kirari::Refusal{code, "why"}, /*asked=*/false));
+}
+
 TEST_CASE("updates: the launch screen decides in order: mode, copy, trial, skipped, put off",
           "[update-install]") {
   const kirari::test::ScratchDir dir("update-launch-step");

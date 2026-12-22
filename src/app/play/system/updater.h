@@ -130,6 +130,9 @@ std::expected<std::string, Refusal> check_updates_now(const std::filesystem::pat
 // not the whole chosen period.
 inline constexpr std::int64_t kUpdateRetrySeconds = 3600;
 
+// The last check got no answer from the server (no network): an outage, as far as the player knows.
+bool check_unanswered(const UpdateState& state);
+
 // Should we check now? frequency: "launch" (at each launch), "daily", "weekly"; mode "never": never.
 bool update_due(const UpdateState& state, UpdateMode mode, UpdateFrequency frequency, std::int64_t now_unix);
 
