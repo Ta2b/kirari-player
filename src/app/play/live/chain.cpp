@@ -257,13 +257,16 @@ void apply_live_motion(Chain& to, const PlaySettings& wanted, std::int64_t now_u
 
 // Grade and finishing act on the held frame: without this request, while paused (or between two new frames)
 // nothing would recompose it and the setting would only appear at the next movement. The reduction, and the
-// grade or debanding done before the ring, ask the chain to recompute it while paused.
+// grade or debanding done before the ring, ask the chain to recompute it while paused; so does the grain that
+// comes back from 0 %, which cannot go on a frame graded before the ring.
 void show_held(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const PlaySettings& r = to.running;
-  if (wanted.downscale != r.downscale || grade_changed(wanted, r) || wanted.deband != r.deband) {
+  const bool grain_back = r.grain == 0 && wanted.grain != 0;
+  if (wanted.downscale != r.downscale || grade_changed(wanted, r) || wanted.deband != r.deband ||
+      grain_back) {
     to.session.refresh_held(now_us, wanted.downscale != r.downscale);
   } else if (wanted.final_scaler != r.final_scaler || wanted.sharpness != r.sharpness ||
-             wanted.grain != r.grain) {
+             wanted.grain != r.grain || wanted.flash_guard != r.flash_guard) {
     to.session.request_present();
   }
 }

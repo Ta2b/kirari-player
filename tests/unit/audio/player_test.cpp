@@ -574,10 +574,23 @@ TEST_CASE("AudioPlayer: chosen device missing at opening, the system output's de
   fake->set_chosen_available(false);
   AudioPlayer player(std::make_unique<AudioOutput>(std::move(sink)), PlayerConfig{.fallback_delay_us = 0},
                      {});
-  player.handle(Command{cmd::SetAudioDelay{.delay_us = -200'000}});  // the headset's, sent by the session
+  // The headset's, sent by the session at opening.
+  player.handle(Command{cmd::SetAudioDelay{.delay_us = -200'000, .opening = true}});
   CHECK(player.output().delay_us() == 0);
   fake->set_chosen_available(true);
   player.handle(DeviceReturned{});
   CHECK(fake->chosen_reopens() == 1);
   CHECK(player.output().delay_us() == -200'000);
+}
+
+TEST_CASE("AudioPlayer: a delay set while the chosen device is missing is heard", "[audio][player]") {
+  Rig rig(PlayerConfig{.fallback_delay_us = 0});
+  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 120'000, .opening = true}});
+  rig.player->handle(DeviceRemoved{});
+  CHECK(rig.player->output().delay_us() == 0);
+  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 50'000}});
+  CHECK(rig.player->output().delay_us() == 50'000);
+  // The menu shows one delay: the chosen device takes it back at its return.
+  rig.player->handle(DeviceReturned{});
+  CHECK(rig.player->output().delay_us() == 50'000);
 }

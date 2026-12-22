@@ -336,6 +336,7 @@ struct PlaceboScreen::Impl {
   std::unique_ptr<render::FlashDimHook> flash_dim = std::make_unique<render::FlashDimHook>();
   bool flash_dim_noted = false;
   bool flash_dim_failed_noted = false;
+  std::optional<media::FlashDim> flash_gains() const;    // those of the shown frame, or nothing
   const pl_hook* flash_dim_hook(const pl_frame* image);  // that of the shown frame, or nullptr
   // The grade the screen applies, published at each presentation for the grade before the warp
   // (source_grade.h).

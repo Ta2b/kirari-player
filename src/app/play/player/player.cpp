@@ -34,6 +34,7 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_stats.h"
 #include "app/play/live/chain_verdict.h"
+#include "app/play/player/chain_end.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
@@ -732,6 +733,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
     player.stages = &stage_memory;
     player.manual_tracks = &manual_tracks;
+    player.subtitle_delay_ms = session_subtitle_delay_ms;
+    player.back_home = from_home;
     take_relaunch_tracks(player, relaunch_tracks);
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
@@ -764,6 +767,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       }
       if (!*outcome) break;
       if (const std::optional<EngineChange>& request = (*outcome)->engines) {
+        const std::optional<core::EngineId> before = engine_of_library(player.library->path());
         auto handled = handle_engine_change(player, *request);
         if (!handled) {
           result = std::unexpected(std::move(handled.error()));
@@ -777,10 +781,16 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           player.quit = true;
           break;
         }
+        // The library now open answers for this choice, itself or what replaces it: machine_now reads its
+        // engine, and the next video does not try again an engine this card has just refused.
+        library_wanted = player.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
+        if (rebuilds_preset(*request, before, engine_of_library(player.library->path())))
+          (*outcome)->rederive = true;
         follow_wizard(*request, **outcome, file);  // the wizard's settings read again
       }
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
+      player.subtitle_delay_ms = settings.subtitle_delay_ms;  // changed during a preparation included
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
       if ((*outcome)->calibrate &&
@@ -795,7 +805,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         save_before_next(player, **outcome, settings, file_options);
         player.unsaved.reset();
         next_file = (*outcome)->next_file;
-        session_subtitle_delay_ms = (*outcome)->settings.subtitle_delay_ms;
         forced_start = (*outcome)->next_start_us;
         forced_paused = (*outcome)->next_paused;
         break;
@@ -824,13 +833,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // What playback changed carries over to the next video or the home screen.
     library = std::move(player.library);
     cuda_set_aside = player.cuda_set_aside;
+    session_subtitle_delay_ms = player.subtitle_delay_ms;
     snapshot = std::move(player.snapshot);
     next_key = player.next_key;
     *engines = std::move(player.engines);
-    // An engine change during playback has already reopened the library on the preferred one.
-    if (library && engine_of_library(library->path()) ==
-                       engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)])
-      library_wanted = engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
     if (!failed.empty()) {
       problem = std::move(failed);
       file.clear();

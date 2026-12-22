@@ -3,6 +3,7 @@
 #include "export/export_writer.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <format>
 #include <limits>
 #include <utility>
@@ -31,11 +32,24 @@ std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int
   return periods > 1 && periods <= kMaxRepeatRun + 1 ? periods - 1 : 0;
 }
 
-std::int64_t grid_instant(std::int64_t pts_us, int fps_num, int fps_den) {
-  if (fps_num <= 0 || fps_den <= 0 || pts_us == kNoPts) return pts_us;
-  const std::int64_t step = 1'000'000LL * fps_den;
-  const std::int64_t index = av_rescale_rnd(pts_us, fps_num, step, AV_ROUND_NEAR_INF);
-  return av_rescale_rnd(index, step, fps_num, AV_ROUND_NEAR_INF);
+RateGrid::RateGrid(int fps_num, int fps_den) {
+  if (fps_num <= 0 || fps_den <= 0) return;
+  timescale_ = video_timescale(fps_num, fps_den);
+  if (timescale_ <= 0) return;
+  period_ = av_rescale(timescale_, fps_den, fps_num);
+  tolerance_us_ = std::min(kGridToleranceUs, av_rescale(1'000'000, fps_den, fps_num) / 4);
+}
+
+std::int64_t RateGrid::place(std::int64_t pts_us) {
+  // Out of any video's range: the steps would overflow.
+  constexpr std::int64_t kFarthestUs = std::numeric_limits<std::int64_t>::max() / 4;
+  if (period_ <= 0 || pts_us == kNoPts || pts_us > kFarthestUs || pts_us < -kFarthestUs) return pts_us;
+  const auto to_us = [&](std::int64_t steps) { return av_rescale(steps, 1'000'000, timescale_); };
+  const std::int64_t at = av_rescale(pts_us, timescale_, 1'000'000);
+  const std::int64_t placed = to_us(origin_ + av_rescale(at - origin_, 1, period_) * period_);
+  if (std::abs(placed - pts_us) <= tolerance_us_) return placed;
+  origin_ = at;
+  return to_us(at);
 }
 
 // --- Thread state and images ---
@@ -49,6 +63,7 @@ struct ExportWriter::State {
   int fps_num = 0;
   int fps_den = 1;
   bool constant_rate = true;
+  RateGrid grid;  // fixed rate
   std::int64_t last_pts = 0;
   bool any = false;  // an image already encoded: last_pts is valid
   // Images received at an instant already past, shifted right after the previous one: a duplicate instant
@@ -87,26 +102,22 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
 
 // The image's instant on the file's timeline, which starts at 0 for the video and the copied tracks alike
 // (Muxer: the source's start removed).
-// At a fixed rate, on the grid: an image that falls on the previous one's grid instant takes the next one.
+// At a fixed rate, on the grid (RateGrid).
 std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::int64_t pts,
                                                  spdlog::logger& log) {
   if (pts == kNoPts) return refuse(RefusalCode::EncodeFailed, "frame: invalid presentation timestamp");
-  const bool grid = s.constant_rate && s.fps_num > 0;
-  if (grid) pts = grid_instant(pts, s.fps_num, s.fps_den);
+  if (s.constant_rate) pts = s.grid.place(pts);
   if (!s.any || pts > s.last_pts) return pts;
   if (s.last_pts == std::numeric_limits<std::int64_t>::max())
     return refuse(RefusalCode::EncodeFailed, "frame: no step left after the last timestamp");
-  const std::int64_t moved =
-      grid ? grid_instant(av_sat_add64(s.last_pts, av_rescale(1'000'000, s.fps_den, s.fps_num)), s.fps_num,
-                          s.fps_den)
-           : s.last_pts + 1;
   if (s.shifted++ == 0)
-    log.warn("frame at {} µs, not after the previous one ({} µs): moved to {} µs", pts, s.last_pts, moved);
-  return moved > s.last_pts ? moved : s.last_pts + 1;
+    log.warn("frame at {} µs, not after the previous one ({} µs): moved to {} µs", pts, s.last_pts,
+             s.last_pts + 1);
+  return s.last_pts + 1;
 }
 
-// Fixed rate: the last encoded image, repeated in equal parts up to next_pts, on the grid. Returns how many
-// repetitions were encoded.
+// Fixed rate: the last encoded image, repeated in equal parts up to next_pts, which puts them on the grid
+// both ends are on. Returns how many repetitions were encoded.
 std::expected<std::int64_t, Refusal> repeat_last(ExportWriter::State& s, std::int64_t next_pts,
                                                  const std::stop_token& stop,
                                                  const FrameEncoder::PacketSink& sink) {
@@ -118,7 +129,7 @@ std::expected<std::int64_t, Refusal> repeat_last(ExportWriter::State& s, std::in
   for (std::int64_t k = 1; k <= repeats && !stop.stop_requested(); ++k) {
     FramePtr copy(av_frame_clone(s.last.get()));  // one more reference on the same memory
     if (!copy) return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
-    copy->pts = grid_instant(from + av_rescale_rnd(gap, k, repeats + 1, AV_ROUND_DOWN), s.fps_num, s.fps_den);
+    copy->pts = from + av_rescale(gap, k, repeats + 1);
     copy->duration = gap / (repeats + 1);
     s.last_pts = copy->pts;
     if (auto encoded = s.encoder->encode(copy.get(), sink); !encoded) return std::unexpected(encoded.error());
@@ -179,7 +190,8 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
                                                  .height = config.height,
                                                  .fps_num = config.fps_num,
                                                  .fps_den = config.fps_den,
-                                                 .constant_rate = config.constant_rate});
+                                                 .constant_rate = config.constant_rate,
+                                                 .grid = RateGrid(config.fps_num, config.fps_den)});
   ExportWriter* self = writer.get();
   auto thread =
       start_thread("export", ThreadReport([self](const Refusal& refusal) {

@@ -147,7 +147,7 @@ std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService servi
     return update;
   }
   const std::string entry = std::format("{}/anime/{}", kMalApi, series_id);
-  const std::string read = std::format("{}?fields=my_list_status", entry);
+  const std::string read = std::format("{}?fields={}", entry, kMalEntryFields);
   auto current = ask({.url = read, .bearer = account.token}, private_dir, stop, "MyAnimeList");
   if (!current) return std::unexpected(current.error());
   const auto update = list_update(episode, mal_entry(*current), episodes);

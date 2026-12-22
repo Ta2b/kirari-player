@@ -64,6 +64,14 @@ TEST_CASE("Tracking: a rewatch stays a rewatch (F26-03)", "[app][list_sync]") {
   CHECK(mal_status_body(*first) == "is_rewatching=true&num_watched_episodes=1");
   CHECK(mal_status_body(*list_update(12, {.progress = 11, .rewatching = true, .rewatches = 2}, 12)) ==
         "status=completed&is_rewatching=false&num_times_rewatched=3&num_watched_episodes=12");
+  // An answer without the counter: it is not written, rather than put back to one.
+  CHECK(kMalEntryFields.find("num_times_rewatched") != std::string_view::npos);
+  const ListEntry silent = mal_entry(
+      R"({"my_list_status":{"status":"completed","num_episodes_watched":11,"is_rewatching":true}})");
+  CHECK_FALSE(silent.rewatches);
+  CHECK(mal_status_body(*list_update(12, silent, 12)) ==
+        "status=completed&is_rewatching=false&num_watched_episodes=12");
+  CHECK(anilist_save_request(1, *list_update(12, silent, 12)).find("status:COMPLETED)") != std::string::npos);
   // A plain entry is written as before.
   CHECK(anilist_save_request(1, *list_update(4, {.progress = 3}, 12)).find("status:CURRENT)") !=
         std::string::npos);

@@ -1,6 +1,6 @@
 #include "spirv_shared.h"
 
-#include <vector>
+#include <numeric>
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -10,6 +10,7 @@ constexpr std::uint64_t kMask = 0xFFFFFFFFULL;  // the evaluated constants are 3
 constexpr int kMaxDepth = 64;
 
 // Instructions (spirv.h, version 1.6).
+constexpr std::uint32_t kOpCapability = 17;
 constexpr std::uint32_t kOpTypeBool = 20;
 constexpr std::uint32_t kOpTypeInt = 21;
 constexpr std::uint32_t kOpTypeFloat = 22;
@@ -30,6 +31,7 @@ constexpr std::uint32_t kOpVariable = 59;
 constexpr std::uint32_t kOpDecorate = 71;
 constexpr std::uint32_t kDecorationSpecId = 1;
 constexpr std::uint32_t kStorageWorkgroup = 4;
+constexpr std::uint32_t kCooperativeMatrixKHR = 6022;
 // Operations of OpSpecConstantOp.
 constexpr std::uint32_t kCompositeExtract = 81;
 constexpr std::uint32_t kIAdd = 128;
@@ -230,19 +232,35 @@ class Evaluator {
 
 std::optional<std::uint64_t> spirv_shared_bytes(std::span<const std::uint32_t> words,
                                                 const std::map<std::uint32_t, std::uint32_t>& constants) {
+  const auto sizes = spirv_shared_sizes(words, constants);
+  if (!sizes) return std::nullopt;
+  return std::accumulate(sizes->begin(), sizes->end(), std::uint64_t{0});
+}
+
+std::optional<std::vector<std::uint64_t>> spirv_shared_sizes(
+    std::span<const std::uint32_t> words, const std::map<std::uint32_t, std::uint32_t>& constants) {
   const std::optional<Module> m = parse(words);
   if (!m) return std::nullopt;
   const Evaluator eval(*m, constants);
-  std::uint64_t sum = 0;
+  std::vector<std::uint64_t> sizes;
   for (const std::uint32_t pointer : m->shared) {
     const auto found = m->defs.find(pointer);
     if (found == m->defs.end() || opcode(found->second) != kOpTypePointer || found->second.size() < 4)
       return std::nullopt;
     const auto bytes = eval.type_bytes(found->second[3]);
     if (!bytes) return std::nullopt;
-    sum += *bytes;
+    sizes.push_back(*bytes);
   }
-  return sum;
+  return sizes;
+}
+
+bool spirv_uses_matrices(std::span<const std::uint32_t> words) {
+  for (std::size_t at = 5; at + 1 < words.size() && (words[at] & 0xFFFFU) == kOpCapability;
+       at += words[at] >> 16U) {
+    if (words[at + 1] == kCooperativeMatrixKHR) return true;
+    if (words[at] >> 16U == 0) return false;
+  }
+  return false;
 }
 
 std::map<std::uint32_t, std::uint32_t> spec_constants(std::span<const std::uint32_t> constants) {

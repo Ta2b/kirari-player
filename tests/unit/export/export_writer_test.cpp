@@ -5,18 +5,23 @@
 // packets into an MKV.
 #include "export/export_writer.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -376,17 +381,25 @@ TEST_CASE("Writer: repeats of the fixed cadence", "[export][writer]") {
 // 25 fps: instants 80, 200 and 240 ms are missing (a cut, a drawing held on two images).
 constexpr std::array<std::int64_t, 5> kShownUs{0, 40'000, 120'000, 160'000, 280'000};
 
-std::vector<std::int64_t> write_shown(const char* name, bool constant_rate, WriterProgress& progress) {
+std::vector<std::int64_t> write_shown(const char* name, bool constant_rate, WriterProgress& progress,
+                                      std::span<const std::int64_t> shown = kShownUs,
+                                      AVRational rate = {25, 1}) {
   const std::filesystem::path output = output_path(name);
-  auto encoder = std::make_unique<HoldingEncoder>(2);
+  auto encoder = std::make_unique<HoldingEncoder>(2, rate);
   const HoldingEncoder* fake = encoder.get();
   WriterConfig config = config_for(output);
+  config.fps_num = rate.num;
+  config.fps_den = rate.den;
   config.constant_rate = constant_rate;
   auto writer = ExportWriter::open(config, std::move(encoder));
   REQUIRE(writer);
   Buffers buffers;
-  for (const std::int64_t pts : kShownUs) {
-    const auto i = buffers.take();
+  for (const std::int64_t pts : shown) {
+    auto i = buffers.take();
+    for (int wait = 0; wait < 5000 && !i; ++wait) {
+      std::this_thread::sleep_for(1ms);
+      i = buffers.take();
+    }
     REQUIRE(i);
     push(**writer, buffers.in_place(*i, pts));
   }
@@ -644,14 +657,65 @@ TEST_CASE("Writer: abandoning a finished export says it was too late", "[export]
 }
 
 TEST_CASE("Writer: the fixed cadence's grid", "[export][writer]") {
-  CHECK(grid_instant(0, 24'000, 1'001) == 0);
-  CHECK(grid_instant(42'000, 24'000, 1'001) == 41'708);
-  CHECK(grid_instant(83'000, 24'000, 1'001) == 83'417);
-  CHECK(grid_instant(125'000, 24'000, 1'001) == 125'125);
-  CHECK(grid_instant(40'000, 25, 1) == 40'000);
-  CHECK(grid_instant(59'000, 25, 1) == 40'000);
-  CHECK(grid_instant(61'000, 25, 1) == 80'000);
-  CHECK(grid_instant(123'456, 0, 1) == 123'456);  // unknown rate: as is
+  RateGrid film(24'000, 1'001);
+  CHECK(film.place(0) == 0);
+  CHECK(film.place(42'000) == 41'708);
+  CHECK(film.place(83'000) == 83'417);
+  CHECK(film.place(125'000) == 125'125);
+  // 33 ms later, off the grid: the instant stays (to the step of the MP4 timescale), and the grid goes on
+  // from it.
+  const std::int64_t off = film.place(158'000);
+  CHECK(std::abs(off - 158'000) <= 21);
+  CHECK(std::abs(film.place(200'000) - (off + 41'708)) <= 1);
+  RateGrid exact(25, 1);
+  CHECK(exact.place(40'000) == 40'000);
+  CHECK(exact.place(81'000) == 80'000);
+  RateGrid unknown(0, 1);
+  CHECK(unknown.place(123'456) == 123'456);
+  CHECK(film.place(std::numeric_limits<std::int64_t>::max()) == std::numeric_limits<std::int64_t>::max());
+  CHECK(film.place(kNoPts) == kNoPts);
+}
+
+// The instants of a variable-rate source, rounded to the millisecond as an MKV gives them: frames of
+// period_us from start_us.
+void append_passage(std::vector<std::int64_t>& instants, double start_us, double period_us, int frames) {
+  for (int n = 0; n < frames; ++n)
+    instants.push_back(std::llround((start_us + n * period_us) / 1'000.0) * 1'000);
+}
+
+TEST_CASE("Writer: a faster passage does not shift the rest of the file", "[export][writer]") {
+  // Declared 23.976 fps, with a passage at 29.97 then one at 59.94, back to 23.976: the sound is copied at
+  // its own instants, so each frame must stay on its source's.
+  constexpr double kFilmUs = 1'001'000.0 / 24.0;
+  std::vector<std::int64_t> source;
+  append_passage(source, 0.0, kFilmUs, 24);
+  append_passage(source, 24 * kFilmUs, 1'001'000.0 / 30.0, 30);
+  append_passage(source, 24 * kFilmUs + 1'001'000.0, 1'001'000.0 / 60.0, 60);
+  append_passage(source, 24 * kFilmUs + 2'002'000.0, kFilmUs, 24);
+  WriterProgress progress;
+  const std::vector<std::int64_t> written =
+      write_shown("kirari-export-writer-faster.mkv", true, progress, source, {24'000, 1'001});
+  CHECK(progress.repeated == 0);
+  REQUIRE(written.size() == source.size());
+  std::int64_t worst = 0;
+  for (std::size_t n = 0; n < source.size(); ++n) worst = std::max(worst, std::abs(written[n] - source[n]));
+  CHECK(worst <= kGridToleranceUs);
+  // The steady passages keep equal steps.
+  for (std::size_t n = 1; n < 24; ++n) CHECK(std::abs(written[n] - written[n - 1] - 41'708) <= 1);
+  for (std::size_t n = 116; n < written.size(); ++n)
+    CHECK(std::abs(written[n] - written[n - 1] - 41'708) <= 1);
+}
+
+TEST_CASE("Writer: a video that starts half a period late keeps equal steps", "[export][writer]") {
+  // A grid from 0 would round these instants one way or the other: repeats and pushed frames.
+  std::vector<std::int64_t> source;
+  append_passage(source, 20'854.0, 1'001'000.0 / 24.0, 48);
+  WriterProgress progress;
+  const std::vector<std::int64_t> written =
+      write_shown("kirari-export-writer-late.mkv", true, progress, source, {24'000, 1'001});
+  CHECK(progress.repeated == 0);
+  REQUIRE(written.size() == source.size());
+  for (std::size_t n = 1; n < written.size(); ++n) CHECK(std::abs(written[n] - written[n - 1] - 41'708) <= 1);
 }
 
 // F41-09: an MKV source timed to the millisecond, exported to MP4 at a fixed rate: every frame lasts the same
