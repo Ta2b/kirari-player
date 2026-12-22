@@ -130,30 +130,9 @@ std::expected<bool, Refusal> UpscaleStage::measure_own_pair(const gpu::Motion& m
 
 // --- Warp at the output ---
 
-std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu::Tensor& b,
-                                                 const gpu::Motion& motion, float t,
-                                                 const Target& out) const {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  gpu::Motion read = motion;
-  read.warp = setup_.warp;
-  read.pan_lock = setup_.pan_lock;
-  if (out.ring != nullptr) return ops.warp_blend_ring(a, b, read, t, *out.ring);
-  return ops.warp_blend(a, b, read, t, *out.tensor);
-}
-
-std::expected<void, Refusal> UpscaleStage::blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
-                                                       const gpu::Motion& motion, const gpu::Motion* previous,
-                                                       float t, const Target& out) const {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  gpu::Motion read = motion;
-  read.warp = setup_.warp;
-  if (out.ring != nullptr) return ops.warp_blend_poses_ring(a, b, read, previous, t, *out.ring);
-  return ops.warp_blend_poses(a, b, read, previous, t, *out.tensor);
-}
-
 std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t output, float t,
-                                                              const gpu::Motion& other, const gpu::Tensor& a,
-                                                              const gpu::Tensor& b, const Target& out) {
+                                                              const gpu::Motion& other,
+                                                              const WarpSources& from, const Target& out) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   // In direct mode, every instant takes its own pass (strong_pass).
   auto run = strong_for(output, t, other);
@@ -173,7 +152,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t outp
   if (warps_spanned()) {
     if (auto ok = span_current(); !ok) return ok;
   }
-  return blend(a, b, at_instant(*run), t, out);
+  return blend(setup_, from, at_instant(*run), t, out);
 }
 
 // --- Pair decision and interpolated output ---
@@ -274,8 +253,8 @@ bool UpscaleStage::strong_pass(float t) const {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t output, const gpu::Tensor& a,
-                                                                 const gpu::Tensor& b, const Target& out) {
+std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t output,
+                                                                 const WarpSources& from, const Target& out) {
   const float t = instants_[output].t;
   const gpu::Motion middle = mid_motion(mid_);
   // Motion of an instant other than the middle, as is (t = 1/2 for the warp: "estimated").
@@ -284,7 +263,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   if (first_middle() && !early_.ready) {
     if (auto ok = begin_motion_pair(t); !ok) return ok;
   }
-  if (direct_run_) return interpolate_direct(output, t, other, a, b, out);
+  if (direct_run_) return interpolate_direct(output, t, other, from, out);
   // Warp after SPAN: b upscaled here (if the readback of the maximum motion has not already queued it), after
   // the RIFE pass and the measurement the host waits for: they do not go behind SPAN.
   if (warps_spanned()) {
@@ -293,7 +272,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   if (strong_pass(t)) {
     auto run = strong_for(output, t, other);
     if (!run) return std::unexpected(std::move(run.error()));
-    return blend(a, b, at_instant(*run), t, out);
+    return blend(setup_, from, at_instant(*run), t, out);
   }
   if (strong_motion_ && t != 0.5F) ++strong_derived_;
   // Strong pair: its other instants are RIFE at the exact instant (strong_pass), without poses; its middle
@@ -302,9 +281,9 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   // twos).
   if (poses_ && before_ != PairMotion::Unknown && !strong_motion_) {
     const gpu::Motion previous = mid_motion(mid_ ^ 1U);
-    return blend_poses(a, b, middle, before_ == PairMotion::Moving ? &previous : nullptr, t, out);
+    return blend_poses(setup_, from, middle, before_ == PairMotion::Moving ? &previous : nullptr, t, out);
   }
-  return blend(a, b, middle, t, out);
+  return blend(setup_, from, middle, t, out);
 }
 
 }  // namespace kirari::app::play

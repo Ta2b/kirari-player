@@ -302,12 +302,6 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba(std::uint32_t output
   return ops.rife_crop(rife_out_->tensor(), middle());
 }
 
-std::expected<void, Refusal> UpscaleStage::copy_out(const gpu::Tensor& image, const Target& out) const {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  if (out.ring != nullptr) return ops.write_ring(image, *out.ring->slot, out.ring->sync);
-  return ops.resample(image, kernels::Filter::Area, *out.tensor);
-}
-
 std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t output, bool spanned_images,
                                                                    const Target& out) {
   const kernels::DrbaCall call = kernels::drba_call(instants_[output].t);
@@ -329,7 +323,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
   if (held) {
     ++drba_.held;
     drba_held_ = true;
-    return copy_out(call.on_b ? b : a, out);
+    return copy_out(setup_, call.on_b ? b : a, out);
   }
   // The graph's final warp reads the center frame (flow 0-1, mask weight) and the one on the chosen side
   // (flow 2-3): a then b before ½, b then a from ½. The motion is that of the instant, as is; the instant
@@ -343,7 +337,8 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
           kernels::Window{.x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height},
       .at_instant = true};
   const float t = instants_[output].t;
-  return call.on_b ? blend(b, a, motion, 1.0F - t, out) : blend(a, b, motion, t, out);
+  return call.on_b ? blend(setup_, {.a = b, .b = a}, motion, 1.0F - t, out)
+                   : blend(setup_, {.a = a, .b = b}, motion, t, out);
 }
 
 }  // namespace kirari::app::play

@@ -31,6 +31,7 @@
 #include "chain/run/live_settings.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/ring_stage.h"
+#include "chain/run/slot_writer.h"
 #include "chain/run/source_grade.h"
 #include "chain/run/temporal_window.h"
 #include "chain/run/upscale_analysis.h"
@@ -40,7 +41,7 @@
 #include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
-#include "chain/run/upscale_slots.h"
+#include "chain/run/upscale_warp.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
 #include "core/free_grid.h"
@@ -66,7 +67,6 @@ class UpscaleStage final : public RingStage {
  private:
   UpscaleStage(VideoStageInit init, UpscaleSetup setup);
   std::expected<void, Refusal> allocate();
-  void map_yuv_fences();  // the export: the signals of its YUV frames written by the GPU, if it can
   struct GridChoice {
     bool free_mode = false;
     bool on_grid = false;
@@ -110,30 +110,14 @@ class UpscaleStage final : public RingStage {
                                                        std::uint32_t slot, const gpu::RingWrite& sync,
                                                        Output made);
   std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t);
-  // Where an intermediate frame goes: a tensor, or directly the ring slot (ring_direct_).
-  struct Target {
-    const gpu::Tensor* tensor = nullptr;
-    const gpu::RingTarget* ring = nullptr;
-  };
   // Intermediate frame output + 1 of outputs_ by rife_motion's motion, from a and b into out (all three at
   // one size: the working size, or the output size after SPAN).
-  std::expected<void, Refusal> interpolate_by_motion(std::uint32_t output, const gpu::Tensor& a,
-                                                     const gpu::Tensor& b, const Target& out);
+  std::expected<void, Refusal> interpolate_by_motion(std::uint32_t output, const WarpSources& from,
+                                                     const Target& out);
   // A pair taken from the start at every instant (direct_run_): RIFE at t, its measurement of the first
   // instant read back at the next pair, then the warp.
   std::expected<void, Refusal> interpolate_direct(std::uint32_t output, float t, const gpu::Motion& other,
-                                                  const gpu::Tensor& a, const gpu::Tensor& b,
-                                                  const Target& out);
-  // warp_blend and warp_blend_poses into out (KernelOps, or their _ring variants).
-  std::expected<void, Refusal> blend(const gpu::Tensor& a, const gpu::Tensor& b, const gpu::Motion& motion,
-                                     float t, const Target& out) const;
-  std::expected<void, Refusal> blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
-                                           const gpu::Motion& motion, const gpu::Motion* previous, float t,
-                                           const Target& out) const;
-  // The warp and the composition write the intermediate frame directly into the slot
-  // (BackendCaps::ring_targets): after SPAN, or without SPAN through the motion variant. middle_outs_ and
-  // middles_ are then not allocated.
-  bool ring_direct_ = false;
+                                                  const WarpSources& from, const Target& out);
   // RIFE's image at instant t, cropped into middle().
   std::expected<void, Refusal> interpolate_image(float t);
   // RIFE's motion variant at instant t, into flow and mask.
@@ -170,8 +154,6 @@ class UpscaleStage final : public RingStage {
   // The pass inputs for this call (rife_input, or rife_time when the frames are already there), then the
   // pass.
   std::expected<void, Refusal> run_drba(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
-  // Copy of a frame of out's size (held side): the ring write, or a tensor copy.
-  std::expected<void, Refusal> copy_out(const gpu::Tensor& image, const Target& out) const;
   // The instant is returned without a pass: the side of the pair it looks at is a held drawing.
   bool drba_side_held(const kernels::DrbaCall& call) const;
   // Measurements ahead (upscale_ahead.cpp): when the next frame is already waiting behind this one, it is
@@ -294,15 +276,12 @@ class UpscaleStage final : public RingStage {
   bool output_has_source_ = false;  // output_ holds the previous frame's SPAN
   // SPAN (if present) then the write into the slot.
   std::expected<void, Refusal> finish(const gpu::Tensor& rgb, std::uint32_t slot, const gpu::RingWrite& sync);
-  // The write of a frame at the ring's size.
-  std::expected<void, Refusal> write_slot(const gpu::Tensor& image, std::uint32_t slot,
-                                          const gpu::RingWrite& sync);
-
   StageShared shared_;
   const UpscaleSetup& setup_ = shared_.setup;
   StageLane& lane_ = shared_.lane;
   SourceFrames& frames_ = shared_.frames;
   ShotEngines& engines_ = shared_.engines;
+  SlotWriter writer_{setup_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -468,7 +447,6 @@ class UpscaleStage final : public RingStage {
   std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
   std::uint64_t rife_runs_ = 0;
   std::uint64_t skipped_ = 0;     // source frames skipped before computation (passed)
-  bool fences_mapped_ = false;    // the export's signals written by the GPU (KernelOps::map_fences)
   std::uint64_t late_pairs_ = 0;  // pairs whose instants are skipped to catch up with the clock
   std::uint64_t late_instants_ = 0;
   // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed

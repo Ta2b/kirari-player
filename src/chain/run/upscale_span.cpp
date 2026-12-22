@@ -429,7 +429,7 @@ std::uint32_t UpscaleStage::pair_graded() const {
 
 std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::uint32_t slot,
                                                   const gpu::RingWrite& sync) {
-  if (setup_.engine == nullptr) return write_slot(rgb, slot, sync);
+  if (setup_.engine == nullptr) return writer_.write(rgb, slot, sync);
   const std::array inputs{rgb};
   std::array outputs{output_->tensor()};
   // Moving tiles: only the frame's source (output_ holds the previous one), through enqueue (the tail only
@@ -440,19 +440,19 @@ std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::u
     // Without YUV export: the tail writes its tiles into the slot too, the backend copies the rest there; no
     // more whole 4K copy afterwards (write_slot: 10 to 15% of the GPU in SPAN playback by tiles).
     const bool ring = !setup_.yuv_slots && setup_.backend->capabilities().ring_targets;
-    const gpu::RingTarget target{.slot = &setup_.slots[slot], .sync = sync};
+    const gpu::RingTarget target = writer_.target(slot, sync);
     auto ok = ring ? setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target)
                    : setup_.backend->enqueue(*setup_.engine, inputs, outputs);
     if (!ok) drop_tiles(*setup_.engine);
     if (ok) ok = check_tiles(reuse_, *setup_.backend, *setup_.engine, inputs, outputs[0]);
     if (!ok) return blame_stage(std::move(ok), kSpanRefusalKey);
     if (ring) return {};
-    return write_slot(output_->tensor(), slot, sync);
+    return writer_.write(output_->tensor(), slot, sync);
   }
   // Without YUV export: SPAN and the slot write in one call, which the backend can fuse. Only source frames
   // keep a tensor cache to reuse.
   if (!setup_.yuv_slots) {
-    const gpu::RingTarget target{.slot = &setup_.slots[slot], .sync = sync};
+    const gpu::RingTarget target = writer_.target(slot, sync);
     if (!source && setup_.backend->capabilities().ring_targets && setup_.engine->span_tile_grid().usable()) {
       auto only = setup_.backend->enqueue_ring(*setup_.engine, inputs, {}, target);
       // Older modules reject the empty list with InputMismatch, before any queuing.
@@ -465,14 +465,7 @@ std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::u
   }
   if (auto ok = setup_.backend->enqueue(*setup_.engine, inputs, outputs); !ok)
     return blame_stage(std::move(ok), kSpanRefusalKey);
-  return write_slot(output_->tensor(), slot, sync);
-}
-
-std::expected<void, Refusal> UpscaleStage::write_slot(const gpu::Tensor& image, std::uint32_t slot,
-                                                      const gpu::RingWrite& sync) {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  if (setup_.yuv_slots) return ops.write_yuv(image, setup_.yuv_slots->target(slot, sync.signal_value));
-  return ops.write_ring(image, setup_.slots[slot], sync);
+  return writer_.write(output_->tensor(), slot, sync);
 }
 
 }  // namespace kirari::app::play

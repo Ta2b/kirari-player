@@ -378,9 +378,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
   lane_.use(gpu::Lane::Upscale);
   std::expected<void, Refusal> ok;
   if (warps_spanned()) {
-    ok = span_current().and_then([&] { return write_slot(spanned(frames_.current()), slot, sync); });
+    ok = span_current().and_then([&] { return writer_.write(spanned(frames_.current()), slot, sync); });
   } else if (reuse_span_ && output_has_source_) {
-    ok = write_slot(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
+    ok = writer_.write(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
   } else {
     ok = finish(frames_.now().rgb->tensor(), slot, sync);
   }
@@ -396,8 +396,9 @@ std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t o
   if (drba_motion()) return interpolate_drba_motion(output, false, Target{.tensor = &middle()});
   if (drba()) return interpolate_drba(output);
   const gpu::Tensor& now = frames_.now().rgb->tensor();
-  return interpolate_by_motion(output, frames_.before().rgb->tensor(), smooth_first_ ? smooth_b_rgb() : now,
-                               Target{.tensor = &middle()});
+  return interpolate_by_motion(
+      output, {.a = frames_.before().rgb->tensor(), .b = smooth_first_ ? smooth_b_rgb() : now},
+      Target{.tensor = &middle()});
 }
 
 std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(const DecodedFrame& frame,
@@ -405,22 +406,23 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(c
                                                                                std::uint32_t slot,
                                                                                const gpu::RingWrite& sync,
                                                                                Output made) {
-  const gpu::RingTarget ring{.slot = &setup_.slots[slot], .sync = sync};
-  const Target out = ring_direct_ ? Target{.ring = &ring} : Target{.tensor = &middle_out()};
+  const gpu::RingTarget ring = writer_.target(slot, sync);
+  const Target out = writer_.direct() ? Target{.ring = &ring} : Target{.tensor = &middle_out()};
   if (smooth_first_) {
     if (auto ok = span_smooth_b(); !ok) return std::unexpected(std::move(ok.error()));
   }
   const gpu::Tensor& b_spanned =
       smooth_first_ ? spanned_[span_ahead_buf_]->tensor() : spanned(frames_.current());
   if (auto ok = blame_motion(
-          drba_motion() ? interpolate_drba_motion(output, true, out)
-                        : interpolate_by_motion(output, spanned(frames_.current() ^ 1U), b_spanned, out));
+          drba_motion()
+              ? interpolate_drba_motion(output, true, out)
+              : interpolate_by_motion(output, {.a = spanned(frames_.current() ^ 1U), .b = b_spanned}, out));
       !ok) {
     return std::unexpected(std::move(ok.error()));
   }
   lane_.use(gpu::Lane::Upscale);
   if (out.tensor != nullptr) {
-    if (auto ok = write_slot(*out.tensor, slot, sync); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = writer_.write(*out.tensor, slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   }
   if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
@@ -433,11 +435,11 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_direct_middle(co
                                                                               std::uint32_t slot,
                                                                               const gpu::RingWrite& sync,
                                                                               Output made) {
-  const gpu::RingTarget ring{.slot = &setup_.slots[slot], .sync = sync};
+  const gpu::RingTarget ring = writer_.target(slot, sync);
   const gpu::Tensor& now = frames_.now().rgb->tensor();
-  if (auto ok =
-          blame_motion(interpolate_by_motion(output, frames_.before().rgb->tensor(),
-                                             smooth_first_ ? smooth_b_rgb() : now, Target{.ring = &ring}));
+  if (auto ok = blame_motion(interpolate_by_motion(
+          output, {.a = frames_.before().rgb->tensor(), .b = smooth_first_ ? smooth_b_rgb() : now},
+          Target{.ring = &ring}));
       !ok)
     return std::unexpected(std::move(ok.error()));
   lane_.use(gpu::Lane::Upscale);
@@ -475,7 +477,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   lane_.use(gpu::Lane::Interpolate);
   next_middle();  // the other buffer: SPAN or the ring write may still be reading the previous one
   if (warps_spanned()) return produce_spanned_middle(frame, output, slot, sync, made);
-  if (by_motion() && ring_direct_) return produce_direct_middle(frame, output, slot, sync, made);
+  if (by_motion() && writer_.direct()) return produce_direct_middle(frame, output, slot, sync, made);
   if (auto ok = blame_motion(interpolate_unspanned(output, instant.t)); !ok)
     return std::unexpected(std::move(ok.error()));
   lane_.use(gpu::Lane::Upscale);

@@ -62,7 +62,7 @@ UpscaleStage::~UpscaleStage() {
   stop();
   log_temporal();
   engines_.log();
-  if (fences_mapped_) setup_.backend->kernels()->unmap_fences(setup_.yuv_slots->fence_block());
+  writer_.close();
   log_interpolation();
   const char* motion = gmfss_only()                                            ? "GMFSS union"
                        : setup_.distil_drba != nullptr && !setup_.drba_by_shot ? "DistilDRBA"
@@ -217,26 +217,12 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
   return stage;
 }
 
-void UpscaleStage::map_yuv_fences() {
-  log_channel("gpu")->info("frames written in YUV into the encoder's frames");
-  const std::span<std::byte> block = setup_.yuv_slots->fence_block();
-  fences_mapped_ = !block.empty() && setup_.backend->kernels()->map_fences(block);
-  if (fences_mapped_) log_channel("gpu")->info("export signals written by the GPU, without a host callback");
-}
-
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<void, Refusal> UpscaleStage::allocate() {
   gpu::Backend& backend = *setup_.backend;
   const gpu::BackendCaps caps = backend.capabilities();
   copies_ = caps.lanes > 1 && !setup_.one_lane ? 2U : 1U;
-  if (setup_.yuv_slots && !caps.yuv_targets) {
-    return refuse(RefusalCode::FormatUnsupported,
-                  std::format("gpu stage: backend {} does not write YUV for the encoder", caps.name));
-  }
-  ring_direct_ = caps.ring_targets && !setup_.yuv_slots &&
-                 (warps_spanned() || (by_motion() && setup_.engine == nullptr));
-  if (ring_direct_) log_channel("gpu")->info("intermediate frames written directly into the ring slot");
-  if (setup_.yuv_slots) map_yuv_fences();
+  if (auto ok = writer_.open(warps_spanned() || (by_motion() && setup_.engine == nullptr)); !ok) return ok;
   const int w = setup_.work_width;
   const int h = setup_.work_height;
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, const gpu::Shape& shape) {
@@ -252,7 +238,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     for (auto& spanned : spanned_) {
       if (auto ok = alloc(spanned, out_shape); !ok) return ok;
     }
-    for (std::uint32_t i = 0; i < copies_ && !ring_direct_; ++i) {
+    for (std::uint32_t i = 0; i < copies_ && !writer_.direct(); ++i) {
       if (auto ok = alloc(middle_outs_[i], out_shape); !ok) return ok;
     }
   } else if (setup_.engine != nullptr) {
@@ -263,7 +249,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
       if (auto ok = alloc(frame.reduced, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
     }
   }
-  if (interpolates() && !warps_spanned() && !ring_direct_) {
+  if (interpolates() && !warps_spanned() && !writer_.direct()) {
     for (std::uint32_t i = 0; i < copies_; ++i) {
       if (auto ok = alloc(middles_[i], planes(3, w, h)); !ok) return ok;
     }
