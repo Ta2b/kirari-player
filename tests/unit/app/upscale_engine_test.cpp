@@ -47,4 +47,21 @@ TEST_CASE("upscaling: without matrix units, ArtCNN chosen in the list is the lig
   CHECK(upscale_engine_pick(UpscaleEngine::ArtCnn, choices, false) == kLightSpanModel);
 }
 
+TEST_CASE("upscaling: the ArtCNN variant recommended is the one the list sets", "[app][menu]") {
+  SettingsChoices choices;
+  choices.default_model = std::string(kSpanCatalogue[1]);
+  choices.models = {std::string(kLightestSpanModel), std::string(kLightSpanModel)};
+  for (const bool slow : {true, false}) {
+    CAPTURE(slow);
+    choices.slow_networks = slow;
+    const auto recommended = [&](int variant) {
+      return upscale_variant_text(UpscaleEngine::ArtCnn, variant, choices).contains("Recommended");
+    };
+    CHECK(recommended(0) == slow);
+    CHECK(recommended(1) == !slow);
+    CHECK(upscale_engine_pick(UpscaleEngine::ArtCnn, choices, false) ==
+          upscale_engine_model(UpscaleEngine::ArtCnn, recommended(0) ? 0 : 1, false));
+  }
+}
+
 }  // namespace kirari::app::play

@@ -88,7 +88,7 @@ constexpr std::array kImageTabs{
           "Réseaux plus grands : des traits plus propres, pour environ quatre fois le coût."},
     Entry{"16 channels: about four times less work, for the weakest integrated GPUs.",
           "16 canaux : environ quatre fois moins de calcul, pour les GPU intégrés les plus faibles."},
-    Entry{"32 channels: finer detail. Recommended.", "32 canaux : des détails plus fins. Recommandé."},
+    Entry{"32 channels: finer detail.", "32 canaux : des détails plus fins."},
     Entry{"Balanced", "Équilibré"},
     Entry{"Firm, clean lines; keeps up on most dedicated cards.",
           "Des traits fermes et propres ; suit sur la plupart des cartes dédiées."},
