@@ -121,7 +121,8 @@ inline constexpr std::string_view kNoAnswerKey = "no-answer";
 
 // The window closed during work without a timeout (run_pumped). This work reads its caller's objects
 // (backend, artifact, paths): it is not left to its fate. The windows hide (the close button answers at
-// once), then the wait goes on, pumped, until finished is true. Work that never returns (cuInit after a TDR)
+// once) and the process stops taking the videos of other launches (single_instance.h), which it would never
+// open; then the wait goes on, pumped, until finished is true. Work that never returns (cuInit after a TDR)
 // is bounded by kCloseWaitLimit: the process exits through exit_stuck, like a closing stuck on the GPU.
 inline constexpr std::chrono::seconds kCloseWaitLimit{60};
 void finish_after_close(std::string_view name, const std::function<bool()>& finished);

@@ -3,10 +3,16 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <filesystem>
+#include <future>
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
+#include "app/play/player/single_instance.h"
 
 using namespace kirari;
 using namespace kirari::app::play;
@@ -103,6 +109,28 @@ TEST_CASE("C30-01: the window closed during a job without a timeout waits for it
   finish_after_close("engine-load", [&done] { return done.load(); });
   CHECK(done.load());  // the work finished before the objects it reads die
   CHECK(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(150));
+}
+
+// A video opened from the file manager while the hidden player waits for its backend: acknowledged, it went
+// into a queue nobody reads any more.
+TEST_CASE("The window closed during a job without a timeout takes no more videos", "[app][pumped]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-pumped-closing";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  auto player = claim_instance(dir, instance_key(dir), {});
+  REQUIRE(player.listener != nullptr);
+  auto opened = std::async(std::launch::async, [&dir] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));  // after the close button
+    return claim_instance(dir, instance_key(dir), {"/x/b.mkv"});
+  });
+  const auto from = std::chrono::steady_clock::now();
+  finish_after_close("engine-load",
+                     [&from] { return std::chrono::steady_clock::now() - from > std::chrono::seconds(1); });
+  player.listener.reset();  // the process leaves
+  CHECK_FALSE(opened.get().forwarded);
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {

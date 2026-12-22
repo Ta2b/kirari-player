@@ -392,6 +392,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
   if (!read &&
       read.error().code == RefusalCode::Cancelled) {  // the window closed while the file was being read
     p.quit = true;
+    mark_instance_closing();  // the engines' teardown lasts seconds
     return nullptr;
   }
   if (!read) return std::unexpected(std::move(read.error()));
@@ -997,6 +998,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   if (!prepared) return std::unexpected(std::move(prepared.error()));
   if (!*prepared) {  // q or the window closed during the engines' preparation
     p.quit = true;
+    mark_instance_closing();
     return std::nullopt;
   }
   ChainEngines& c = **prepared;
