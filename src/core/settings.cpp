@@ -3,6 +3,7 @@
 #include "core/settings.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <initializer_list>
 #include <optional>
@@ -12,6 +13,7 @@
 #include "core/engine_names.h"
 #include "core/text_file.h"
 #include "core/toml_fields.h"
+#include "core/utf8_path.h"
 
 namespace kirari::core {
 
@@ -91,7 +93,7 @@ void read_engines(const toml::table& root, Settings& settings, const Reader& rea
     if (auto installed = engines(**table, "installed", reader))
       settings.installed_engines = std::move(*installed);
   }
-  // Vulkan ships everywhere and cannot be uninstalled (engines.h, Delivery::Bundled).
+  // Vulkan ships everywhere and cannot be uninstalled.
   for (std::vector<EngineId>* list : {&settings.chosen_engines, &settings.installed_engines})
     if (!std::ranges::contains(*list, EngineId::Vulkan)) list->insert(list->begin(), EngineId::Vulkan);
   auto preferred = reader.take(fields::table(**table, "preferred", "engines"));
@@ -149,7 +151,7 @@ toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on
 std::expected<void, Refusal> validate_settings(const Settings& settings) {
   if (auto r = no_duplicate(settings.chosen_engines, "engines.chosen"); !r) return r;
   if (auto r = no_duplicate(settings.installed_engines, "engines.installed"); !r) return r;
-  // Vulkan ships everywhere and cannot be uninstalled (engines.h, Delivery::Bundled).
+  // Vulkan ships everywhere and cannot be uninstalled.
   for (const auto& [where, list] : {std::pair{"engines.chosen", &settings.chosen_engines},
                                     std::pair{"engines.installed", &settings.installed_engines}}) {
     if (!std::ranges::contains(*list, EngineId::Vulkan)) {
@@ -246,6 +248,18 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
   auto existing = read_text_file_if_present(path);
   if (!existing) return std::unexpected(existing.error());
   auto text = format_settings(settings, existing->value_or(""));
+  // A hand edit left the file invalid during the session: refusing every write would forget the engine the
+  // user just chose at the next launch. The file is kept aside, then written from these settings alone.
+  if (!text && text.error().code == RefusalCode::ProfileUnreadable && existing->has_value()) {
+    std::filesystem::path aside = path;
+    aside += ".invalid";
+    std::error_code error;
+    std::filesystem::copy_file(path, aside, std::filesystem::copy_options::overwrite_existing, error);
+    if (error)
+      return refuse(RefusalCode::FileUnwritable, std::format("{}: cannot keep the invalid file aside ({})",
+                                                             to_utf8(path), error.message()));
+    text = format_settings(settings, "");
+  }
   if (!text) return std::unexpected(text.error());
   return write_text_atomically(path, *text);
 }

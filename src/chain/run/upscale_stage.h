@@ -41,7 +41,6 @@
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
 #include "core/free_grid.h"
-#include "core/moving_area.h"
 #include "core/ring.h"
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
@@ -611,13 +610,9 @@ class UpscaleStage final : public RingStage {
   std::uint64_t direct_pairs_ = 0;    // of which without a middle pass
   std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
   std::uint64_t rife_runs_ = 0;
-  core::MovingTally moving_;  // the moving area of the measured pairs
-  // Held drawing (neither cut nor missing measurement); otherwise the pair's moving area enters the total.
-  bool held_pair(const PairFacts& facts) {
-    if (!facts.scores || pair_cut(facts)) return false;
-    if (kernels::is_held(facts.scores->worst_block)) return true;
-    moving_.add(facts.scores->moving);
-    return false;
+  // Held drawing: neither cut nor missing measurement.
+  bool held_pair(const PairFacts& facts) const {
+    return facts.scores && !pair_cut(facts) && kernels::is_held(facts.scores->worst_block);
   }
   std::uint64_t skipped_ = 0;     // source frames skipped before computation (passed)
   bool fences_mapped_ = false;    // the export's signals written by the GPU (KernelOps::map_fences)

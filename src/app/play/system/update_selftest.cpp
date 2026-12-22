@@ -13,8 +13,8 @@
 #endif
 
 #include "app/play/i18n/i18n.h"
+#include "core/process.h"
 #include "core/text.h"
-#include "onnx/process.h"
 
 namespace kirari::app::play {
 
@@ -30,9 +30,9 @@ std::expected<void, Refusal> run_self_test(const std::filesystem::path& executab
 #endif
   bool answered = false;
   std::string last_line;
-  const onnx::ProcessSpec spec{
+  const core::ProcessSpec spec{
       .program = executable, .args = {"--version"}, .timeout = std::chrono::minutes(1)};
-  const auto exit = onnx::run_process(spec,
+  const auto exit = core::run_process(spec,
                                       [&](std::string_view line) {
                                         answered = answered || answers_version(line, version);
                                         last_line = line;
@@ -42,11 +42,11 @@ std::expected<void, Refusal> run_self_test(const std::filesystem::path& executab
   SetErrorMode(before);
 #endif
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == onnx::ExitKind::Exited && exit->code == 0 && answered) return {};
+  if (exit->kind == core::ExitKind::Exited && exit->code == 0 && answered) return {};
   return refuse(
       RefusalCode::LibraryUnavailable,
       std::format("{}: {} {}", i18n::tr_format("Kirari {} does not start on this computer", version),
-                  onnx::describe(*exit), last_line));
+                  core::describe(*exit), last_line));
 }
 
 }  // namespace kirari::app::play

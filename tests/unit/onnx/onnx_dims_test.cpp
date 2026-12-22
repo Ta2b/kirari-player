@@ -138,7 +138,7 @@ TEST_CASE("The named dimensions take their value, the rest of the model is copie
   REQUIRE(scanned->inputs.size() == 1);
   CHECK(scanned->inputs[0].name == "x");
   CHECK(scanned->inputs[0].dims == std::vector<std::int64_t>{1, 6, 192, 256});
-  CHECK(*onnx_node_outputs(*fixed) == std::vector<std::string>{"a", "y"});
+  CHECK(test::node_outputs(*fixed) == std::vector<std::string>{"a", "y"});
   // The output and the value_info also take their values; a name that has none remains.
   CHECK(declared_dims(original, 12, "y") == std::vector<std::int64_t>{1, 3, -1, -1});
   CHECK(declared_dims(*fixed, 12, "y") == std::vector<std::int64_t>{1, 3, 96, 128});

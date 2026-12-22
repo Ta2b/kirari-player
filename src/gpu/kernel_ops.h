@@ -22,7 +22,6 @@
 #include <vector>
 
 #include "core/frame.h"
-#include "core/moving_area.h"
 #include "core/ring.h"
 #include "core/types.h"
 #include "gpu/gpu_profile.h"
@@ -110,8 +109,6 @@ struct PairScores {
   double scene_score = 0.0;       // kernels::is_scene_cut(scene_score)
   std::uint32_t worst_block = 0;  // worst 16 × 16 block, in 1/256 of an 8-bit level
   bool identical = false;         // bit-identical luma: zero sum of differences
-  // The 16 × 16 blocks that change and their box; empty if the backend does not read it back.
-  core::MovingArea moving;
   // The difference of each 16 × 16 block, row by row, blocks_x per row, in the unit of worst_block: the SPAN
   // tiles see there what the scene map lets through (chain/run/upscale_tiles.h). Empty if the backend does
   // not read it back.

@@ -16,10 +16,10 @@
 #include <string_view>
 #include <vector>
 
+#include "core/ansi_path.h"
 #include "core/types.h"
-#include "onnx/utf8.h"
 
-namespace kirari::onnx {
+namespace kirari::core {
 
 struct ProcessSpec {
   std::filesystem::path program;        // full path of the executable
@@ -71,4 +71,4 @@ class LineSplitter {
 // Windows command line that gives back exactly argv through CommandLineToArgvW.
 std::string windows_command_line(const std::vector<std::string>& argv);
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core

@@ -11,13 +11,13 @@
 #include <utility>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "onnx/derived_files.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
-#include "onnx/sha256.h"
 #include "onnx/split_index.h"
 
 namespace kirari::onnx {
@@ -346,9 +346,8 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   }
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
-  if (graph->has_external_data || graph->has_sparse_initializers || graph->has_subgraphs)
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                   "DistilDRBA: external weights, sparse initializers or nested graphs"});
+  if (graph->has_subgraphs)
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "DistilDRBA: nested graphs not split"});
   const Index index(*graph);
   DrbaSplit split;
   split.elem_type = summary->inputs[0].elem_type;
@@ -522,7 +521,7 @@ std::string drba_fused_family(const std::filesystem::path& drba_onnx) {
 std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::filesystem::path& drba_onnx,
                                                                 const std::filesystem::path& dir, int height,
                                                                 int width) {
-  auto sha = sha256_file_known(drba_onnx);
+  auto sha = core::sha256_file_known(drba_onnx);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::string stem =
       std::format("{}{}x{}-{}", drba_fused_family(drba_onnx), height, width, sha->substr(0, 16));

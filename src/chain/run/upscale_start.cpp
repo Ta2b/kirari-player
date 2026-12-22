@@ -145,13 +145,6 @@ void UpscaleStage::log_interpolation() const {
         "GMFSS alone: {} advances reused without an instant in time, {} advances avoided (deadline passed)",
         gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
   }
-  if (moving_.pairs > 0) {
-    const auto pairs = static_cast<double>(moving_.pairs);
-    log_channel("gpu")->info(
-        "Moving area over {} pairs: changed blocks {:.0f} %, box {:.0f} %, box under half {} times",
-        moving_.pairs, 100.0 * moving_.block_sum / pairs, 100.0 * moving_.box_sum / pairs,
-        moving_.small_boxes);
-  }
   if (const std::string reuse = reuse_.summary(); !reuse.empty()) log_channel("gpu")->info("{}", reuse);
   if (const std::string tiles = reuse_.tiles.summary(); !tiles.empty()) log_channel("gpu")->info("{}", tiles);
   // A frame's work is only queued with a free slot: these waits are time when the stage was not feeding the

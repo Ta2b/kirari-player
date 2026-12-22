@@ -1,18 +1,15 @@
 // Extensions of the vertical slice (gpu/kernel_ops.h) on RGB tensors already ingested: RIFE's input from two
 // images, then the two measurements read back by the host (pair measurements, largest displacement), queued
 // without waiting then waited for alone, like the CUDA backend.
-#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <format>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "core/moving_area.h"
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "kernels/spec/detect.h"
@@ -31,26 +28,6 @@ constexpr float kStudioBlack = 0.0F;
 
 std::unexpected<Refusal> refuse_slice(RefusalCode code, std::string text) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(text)});
-}
-
-// The difference of each block as rgb_pair_diff.comp takes it for the worst case (mean × step × 256), then
-// the moving area at the threshold of held drawings.
-core::MovingArea moving_of(std::span<const float> sums, std::uint32_t width, std::uint32_t height,
-                           float levels) {
-  constexpr auto kBlock = static_cast<std::uint32_t>(kernels::kHeldBlock);
-  const std::uint32_t bx = (width + kBlock - 1) / kBlock;
-  if (bx == 0) return {};
-  std::vector<std::uint32_t> deviation(sums.size());
-  for (std::size_t i = 0; i < sums.size(); ++i) {
-    const auto x = static_cast<std::uint32_t>(i % bx) * kBlock;
-    const auto y = static_cast<std::uint32_t>(i / bx) * kBlock;
-    const float pixels =
-        static_cast<float>((std::min(x + kBlock, width) - x) * (std::min(y + kBlock, height) - y));
-    // Clamped before the conversion: a NaN, a negative or an overflow has no integer.
-    const float value = sums[i] / pixels * levels * 256.0F;
-    deviation[i] = value > 0.0F ? static_cast<std::uint32_t>(std::min(value, 4.0e9F)) : 0U;
-  }
-  return core::moving_area(deviation, bx, core::moving_limit(kernels::kHeldThreshold));
 }
 
 }  // namespace
@@ -245,10 +222,7 @@ std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& sl
   std::memcpy(&worst_block, slot.worst->mapped(), sizeof(worst_block));
   // Σ |ΔY| × (8-bit step / 255) over the source's area (kernels::pair_scene_score).
   const double scene = kernels::pair_scene_score(total, slot.levels, slot.area);
-  return PairScores{.scene_score = scene,
-                    .worst_block = worst_block,
-                    .identical = total == 0.0,
-                    .moving = moving_of(partials, slot.width, slot.height, slot.levels)};
+  return PairScores{.scene_score = scene, .worst_block = worst_block, .identical = total == 0.0};
 }
 
 // --- Maximum motion ---

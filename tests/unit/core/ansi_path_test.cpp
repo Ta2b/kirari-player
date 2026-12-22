@@ -1,5 +1,5 @@
 // UTF-8 paths and texts: what Windows would read differently in its ANSI page.
-#include "onnx/utf8.h"
+#include "core/ansi_path.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/utf8.h"
 #include "core/utf8_path.h"
 
 #ifdef _WIN32
@@ -20,9 +21,9 @@
 
 #endif
 
-using namespace kirari::onnx;
+using namespace kirari::core;
 
-TEST_CASE("is_utf8: valid and malformed forms", "[onnx][utf8]") {
+TEST_CASE("is_utf8: valid and malformed forms", "[core][utf8]") {
   CHECK(is_utf8(""));
   CHECK(is_utf8("ASCII"));
   CHECK(is_utf8("é ü 日本 \xf0\x9f\x8e\x9e"));  // 2, 3 and 4 bytes
@@ -38,7 +39,7 @@ TEST_CASE("is_utf8: valid and malformed forms", "[onnx][utf8]") {
 }
 
 TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short name (A05-11, A06-02)",
-          "[onnx][utf8]") {
+          "[core][utf8]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / fs::path(u8"kirari-ansi-Юля-テスト");
   fs::remove_all(dir);
@@ -56,7 +57,7 @@ TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short nam
                   reinterpret_cast<LPWSTR>(&system_page),
                   static_cast<int>(sizeof(system_page) / sizeof(wchar_t)));
   for (const fs::path& path : {existing, to_write}) {
-    const auto safe = kirari::onnx::ansi_command_path(path);
+    const auto safe = kirari::core::ansi_command_path(path);
     if (system_page == CP_UTF8) {
       // "Use Unicode UTF-8": everything can be written, the path stays whole.
       REQUIRE(safe.has_value());
@@ -67,7 +68,7 @@ TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short nam
     // launching.
     if (!safe) {
       WARN("no 8.3 short name on this volume: safe form not found, reported by nullopt");
-      CHECK(kirari::onnx::ansi_safe_path(path) == kirari::core::to_utf8(path));
+      CHECK(kirari::core::ansi_safe_path(path) == kirari::core::to_utf8(path));
       continue;
     }
     CHECK(std::ranges::all_of(*safe, [](char c) { return static_cast<unsigned char>(c) < 0x80; }));
@@ -80,17 +81,17 @@ TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short nam
     }
   }
 #else
-  CHECK(kirari::onnx::ansi_command_path(existing) == kirari::core::to_utf8(existing));
-  CHECK(kirari::onnx::ansi_safe_path(existing) == kirari::core::to_utf8(existing));
-  CHECK(kirari::onnx::ansi_safe_path(to_write) == kirari::core::to_utf8(to_write));
+  CHECK(kirari::core::ansi_command_path(existing) == kirari::core::to_utf8(existing));
+  CHECK(kirari::core::ansi_safe_path(existing) == kirari::core::to_utf8(existing));
+  CHECK(kirari::core::ansi_safe_path(to_write) == kirari::core::to_utf8(to_write));
 #endif
-  CHECK(kirari::onnx::ansi_safe_path(fs::path("C:/ascii/file.onnx")) == "C:/ascii/file.onnx");
+  CHECK(kirari::core::ansi_safe_path(fs::path("C:/ascii/file.onnx")) == "C:/ascii/file.onnx");
   fs::remove_all(dir);
 }
 
 TEST_CASE("C04-07: an unreadable system code page does not render a non-representable ASCII path",
-          "[onnx][utf8]") {
-  using kirari::onnx::ansi_page_decides;
+          "[core][utf8]") {
+  using kirari::core::ansi_page_decides;
   // Page 0: reading the system page failed. ASCII passes, the rest is not proven.
   CHECK(ansi_page_decides(0, u"C:/models/rife.onnx") == std::optional<bool>(true));
   CHECK(ansi_page_decides(0, u"C:/mod\u00e8les/rife.onnx") == std::optional<bool>(false));

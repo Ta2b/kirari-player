@@ -15,8 +15,8 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/settings/settings.h"
+#include "core/process.h"
 #include "core/types.h"
-#include "onnx/process.h"
 
 namespace kirari::app::play {
 
@@ -75,7 +75,7 @@ std::string strip_log_prefix(std::string_view line);
 // Why a run returned nothing, in one sentence: "The run of the "Fast" settings returned nothing: …". what:
 // "of the "Fast" settings"; problem: the child's last error line (may be empty); limit: the delay it was
 // given. Cancelled and a normal end have no sentence (empty).
-std::string explain_trial(std::string_view what, const onnx::ProcessExit& exit, std::string_view problem,
+std::string explain_trial(std::string_view what, const core::ProcessExit& exit, std::string_view problem,
                           std::chrono::seconds limit);
 // Normal end without a readable measurement file.
 std::string explain_no_reading(std::string_view what, std::string_view detail);

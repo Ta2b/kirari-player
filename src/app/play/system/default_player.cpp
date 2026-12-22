@@ -23,14 +23,14 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
+#include "core/ansi_path.h"
 #include "core/binary_file.h"
 #include "core/file_sync.h"
+#include "core/process.h"
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
-#include "onnx/process.h"
-#include "onnx/utf8.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -181,9 +181,9 @@ void refresh_desktop_database(const std::filesystem::path& dir) {
   for (const char* tool : {"/usr/bin/update-desktop-database", "/usr/local/bin/update-desktop-database"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    const onnx::ProcessSpec spec{
+    const core::ProcessSpec spec{
         .program = tool, .args = {core::to_utf8(dir)}, .timeout = std::chrono::seconds(15)};
-    const bool refreshed = onnx::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
+    const bool refreshed = core::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
     static_cast<void>(refreshed);  // best effort, see above
     return;
   }
@@ -227,7 +227,7 @@ std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& e
     const auto byte = static_cast<unsigned char>(c);
     return byte < 0x20 || byte == 0x7F;
   });
-  if (path.empty() || control || !onnx::is_utf8(path)) {
+  if (path.empty() || control || !core::is_utf8(path)) {
     return refuse(RefusalCode::FieldOutOfRange,
                   "default player: the player's path does not fit in a .desktop file");
   }
@@ -635,19 +635,19 @@ std::expected<std::string, Refusal> make_default([[maybe_unused]] const std::str
 #elif defined(__APPLE__)
   return registered;
 #else
-  // No search in PATH (onnx/process.h): the locations of the xdg-utils packages.
+  // No search in PATH (core/process.h): the locations of the xdg-utils packages.
   for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    onnx::ProcessSpec spec{
+    core::ProcessSpec spec{
         .program = tool, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
     for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
     std::string last;
-    auto run = onnx::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
+    auto run = core::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
     if (!run) return std::unexpected(std::move(run.error()));
-    if (run->kind != onnx::ExitKind::Exited || run->code != 0) {
+    if (run->kind != core::ExitKind::Exited || run->code != 0) {
       return refuse(RefusalCode::FileUnwritable,
-                    std::format("xdg-mime: {}{}{}", onnx::describe(*run), last.empty() ? "" : ": ", last));
+                    std::format("xdg-mime: {}{}{}", core::describe(*run), last.empty() ? "" : ": ", last));
     }
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }
@@ -710,15 +710,15 @@ std::string associated_executable(std::string_view extension) {
 constexpr std::array<std::string_view, 2> kAskedMimes{"video/x-matroska", "video/mp4"};
 
 bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
-  const onnx::ProcessSpec spec{
+  const core::ProcessSpec spec{
       .program = tool, .args = {"query", "default", std::string(mime)}, .timeout = std::chrono::seconds(10)};
   // All the lines (stdout and stderr mixed): a Qt or KDE warning written after the identifier must not make
   // it compare anything other than the .desktop entry.
   bool found = false;
-  auto run = onnx::run_process(
+  auto run = core::run_process(
       spec, [&](std::string_view line) { found = found || default_handler_is_kirari(line); },
       std::stop_token());
-  return run && run->kind == onnx::ExitKind::Exited && run->code == 0 && found;
+  return run && run->kind == core::ExitKind::Exited && run->code == 0 && found;
 }
 #endif
 

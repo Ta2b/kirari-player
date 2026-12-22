@@ -6,8 +6,7 @@
 // byte.
 //
 // The H and W dimensions stay free: fixed (with_fixed_dims), the grids TemporalFix computes from the shape
-// (ConstantOfShape, CumSum, Expand) became constants that TensorRT stored as weights, 6.5 GB at 1080p, and
-// the engine went from 28 ms to 295 ms per image (RTX 4070 Ti).
+// (ConstantOfShape, CumSum, Expand) would become constants stored as weights, 6.5 GB at 1080p.
 #pragma once
 
 #include <cstddef>

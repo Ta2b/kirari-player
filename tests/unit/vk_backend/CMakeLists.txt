@@ -68,7 +68,7 @@ kirari_add_unit_tests(vk_backend
     stage_clock_test.cpp
     test_models.cpp
     vendor_runtime_test.cpp
-  # onnx: the SHA-256 of the real model of the references (onnx/sha256.h).
+  # core: the SHA-256 of the real model of the references (core/sha256.h).
   DEPS kirari::lower kirari::kernels kirari::core kirari::onnx ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
 

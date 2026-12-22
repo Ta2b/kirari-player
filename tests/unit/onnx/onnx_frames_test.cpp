@@ -10,6 +10,7 @@
 
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
+#include "onnx/onnx_split.h"
 #include "support.h"
 
 namespace kirari::onnx {
@@ -93,14 +94,14 @@ TEST_CASE("The stacked input becomes seven frames, which the head Concat rebuild
     CHECK(scanned->inputs[static_cast<std::size_t>(k)].elem_type == 10);
     CHECK(scanned->inputs[static_cast<std::size_t>(k)].dims == std::vector<std::int64_t>{1, 3, 8, 12});
   }
-  const auto nodes = onnx_nodes(*split);
+  const auto nodes = read_onnx_graph(*split);
   REQUIRE(nodes);
-  REQUIRE(nodes->size() == 3);
-  CHECK((*nodes)[0].op_type == "Concat");
-  CHECK((*nodes)[0].inputs == std::vector<std::string>{"input_0", "input_1", "input_2", "input_3", "input_4",
-                                                       "input_5", "input_6"});
-  CHECK((*nodes)[0].outputs == std::vector<std::string>{"input"});
-  CHECK((*nodes)[1].op_type == "Relu");
+  REQUIRE(nodes->nodes.size() == 3);
+  CHECK(nodes->nodes[0].op_type == "Concat");
+  CHECK(nodes->nodes[0].inputs == std::vector<std::string>{"input_0", "input_1", "input_2", "input_3",
+                                                           "input_4", "input_5", "input_6"});
+  CHECK(nodes->nodes[0].outputs == std::vector<std::string>{"input"});
+  CHECK(nodes->nodes[1].op_type == "Relu");
 }
 
 TEST_CASE("A free height stays free: the seven frames share its name", "[onnx][onnx]") {
@@ -117,22 +118,23 @@ TEST_CASE(
     "[onnx][onnx]") {
   const auto split = with_frame_inputs(model(0), FrameSplit{.half = true});
   REQUIRE(split);
-  const auto nodes = onnx_nodes(*split);
+  const auto nodes = read_onnx_graph(*split);
   REQUIRE(nodes);
   std::vector<std::string> ops;
-  for (const auto& n : *nodes) ops.push_back(n.op_type);
+  for (const auto& n : nodes->nodes) ops.push_back(n.op_type);
   CHECK(ops == std::vector<std::string>{"Concat", "AveragePool", "AveragePool", "Relu", "Identity", "Sub",
                                         "Resize", "Add"});
-  CHECK((*nodes)[0].outputs == std::vector<std::string>{"kirari_frames_full"});
-  CHECK((*nodes)[1].inputs == std::vector<std::string>{"kirari_frames_full"});
-  CHECK((*nodes)[1].outputs == std::vector<std::string>{"input"});
-  CHECK((*nodes)[2].inputs == std::vector<std::string>{"input_3"});
-  CHECK((*nodes)[4].outputs == std::vector<std::string>{"kirari_frames_net_out"});  // the former output
-  CHECK((*nodes)[5].inputs == std::vector<std::string>{"kirari_frames_net_out", "kirari_frames_center_half"});
-  CHECK((*nodes)[6].inputs ==
+  CHECK(nodes->nodes[0].outputs == std::vector<std::string>{"kirari_frames_full"});
+  CHECK(nodes->nodes[1].inputs == std::vector<std::string>{"kirari_frames_full"});
+  CHECK(nodes->nodes[1].outputs == std::vector<std::string>{"input"});
+  CHECK(nodes->nodes[2].inputs == std::vector<std::string>{"input_3"});
+  CHECK(nodes->nodes[4].outputs == std::vector<std::string>{"kirari_frames_net_out"});  // the former output
+  CHECK(nodes->nodes[5].inputs ==
+        std::vector<std::string>{"kirari_frames_net_out", "kirari_frames_center_half"});
+  CHECK(nodes->nodes[6].inputs ==
         std::vector<std::string>{"kirari_frames_delta_half", "", "kirari_frames_scales"});
-  CHECK((*nodes)[7].inputs == std::vector<std::string>{"input_3", "kirari_frames_delta"});
-  CHECK((*nodes)[7].outputs == std::vector<std::string>{"output"});
+  CHECK(nodes->nodes[7].inputs == std::vector<std::string>{"input_3", "kirari_frames_delta"});
+  CHECK(nodes->nodes[7].outputs == std::vector<std::string>{"output"});
   const auto scanned = scan_onnx(*split);
   REQUIRE(scanned);
   CHECK(scanned->inputs.size() == 7);  // the scales' initializer is not an input

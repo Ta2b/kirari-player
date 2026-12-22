@@ -1,25 +1,21 @@
-// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.node = 1, .name = 2,
-// .initializer = 5, .input = 11, .output = 12, .sparse_initializer = 15; NodeProto.input = 1, .output = 2,
-// .name = 3, .op_type = 4, .attribute = 5; AttributeProto.name = 1, .i = 3, .s = 4, .t = 5, .g = 6, .graphs =
-// 11; TensorProto.dims = 1, .data_type = 2, .float_data = 4, .int32_data = 5, .int64_data = 7, .name = 8,
-// .raw_data = 9, .external_data = 13, .data_location = 14; ValueInfoProto.name = 1, .type = 2;
-// TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1, .shape = 2; TensorShapeProto.dim = 1;
+// Reading and cutting an ONNX graph. The graph is decoded by lower's decoder (lower/onnx_model.h), the only
+// one of the project: what the Vulkan lowering refuses, a split refuses too. The cut copies the kept nodes
+// and initializers byte for byte; field numbers of onnx.proto (ONNX 1.19.1) used there: ModelProto.graph = 7;
+// GraphProto.node = 1, .name = 2, .initializer = 5, .input = 11, .output = 12; ValueInfoProto.name = 1,
+// .type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1, .shape = 2; TensorShapeProto.dim = 1;
 // Dimension.dim_value = 1, .dim_param = 2.
 #include "onnx/onnx_split.h"
 
 #include <algorithm>
 #include <array>
-#include <bit>
-#include <cmath>
-#include <cstring>
 #include <format>
 #include <set>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 
-#include "kernels/ref/half.h"
-#include "lower/graph.h"
+#include "lower/onnx_model.h"
+#include "onnx/onnx_scan.h"
 #include "onnx/protobuf_fields.h"
 
 namespace kirari::onnx {
@@ -39,192 +35,51 @@ constexpr std::uint32_t kGraphName = 2;
 constexpr std::uint32_t kGraphInitializer = 5;
 constexpr std::uint32_t kGraphInput = 11;
 constexpr std::uint32_t kGraphOutput = 12;
-constexpr std::uint32_t kGraphSparse = 15;
-constexpr std::uint32_t kNodeInput = 1;
-constexpr std::uint32_t kNodeOutput = 2;
-constexpr std::uint32_t kNodeName = 3;
-constexpr std::uint32_t kNodeOpType = 4;
-constexpr std::uint32_t kNodeAttribute = 5;
-constexpr std::uint32_t kAttrName = 1;
-constexpr std::uint32_t kAttrInteger = 3;
-constexpr std::uint32_t kAttrText = 4;
-constexpr std::uint32_t kAttrTensor = 5;
-constexpr std::uint32_t kAttrGraph = 6;
-constexpr std::uint32_t kAttrGraphs = 11;
-constexpr std::uint32_t kTensorDims = 1;
-constexpr std::uint32_t kTensorType = 2;
-constexpr std::uint32_t kTensorFloats = 4;
-constexpr std::uint32_t kTensorInt32 = 5;
-constexpr std::uint32_t kTensorInt64 = 7;
-constexpr std::uint32_t kTensorName = 8;
-constexpr std::uint32_t kTensorRaw = 9;
-constexpr std::uint32_t kTensorExternal = 13;
-constexpr std::uint32_t kTensorLocation = 14;
-constexpr std::int32_t kFloat32 = 1;
-constexpr std::int32_t kFloat16 = 10;
-constexpr std::int32_t kInt64 =
-    7;  // DataType INT64 (not to be confused with the int64_data field, kTensorInt64)
-constexpr std::uint64_t kElementCap = 1099511627776;  // 2^40: the product of the dimensions does not overflow
-
-// elements × dim, saturated at kElementCap before multiplying: the product never overflows (a signed overflow
-// was undefined behavior). A negative dimension, read as unsigned, saturates.
-std::uint64_t times_capped(std::uint64_t elements, std::uint64_t dim) {
-  if (elements == 0 || dim == 0) return 0;
-  return dim > kElementCap / elements ? kElementCap : std::min(elements * dim, kElementCap);
-}
-
-std::string text_of(Bytes bytes) {
-  return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-}
 
 Bytes as_bytes(std::string_view text) {
   return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
 }
 
-// The values of a floating (32 or 16 bits) or 64-bit integer TensorProto of fewer than kMaxConstantElements
-// elements.
-struct TensorValues {
-  std::string name;
-  std::vector<double> values;
-  bool external = false;
-  bool numeric = false;  // 32- or 16-bit float, or 64-bit integer: the types whose values are read
-};
-
-// The varints of a packed field, at most `cap` (the rest is counted without being kept). False if the last
-// one is truncated (continuation byte without end): a truncated packed field is refused, not half read.
-bool packed_varints(Bytes payload, std::vector<std::uint64_t>& out, std::size_t cap) {
-  std::size_t pos = 0;
-  while (pos < payload.size()) {
-    std::uint64_t value = 0;
-    unsigned shift = 0;
-    bool ended = false;
-    while (pos < payload.size() && shift < 64) {
-      const auto byte = std::to_integer<std::uint64_t>(payload[pos++]);
-      value |= (byte & 0x7fU) << shift;
-      shift += 7;
-      if ((byte & 0x80U) == 0) {
-        ended = true;
-        break;
-      }
-    }
-    if (!ended) return false;
-    if (out.size() < cap) out.push_back(value);
-  }
-  return true;
+std::expected<lower::onnx::Model, Refusal> decode(Bytes model) {
+  auto decoded = lower::onnx::read_onnx(model);
+  if (!decoded) return std::unexpected(decoder_refusal(std::move(decoded.error())));
+  return decoded;
 }
 
-// The values of out.values from what the tensor carries: raw_data, or the typed field (float_data, int32_data
-// for the bits of an FP16, int64_data), packed or not. Empty if nothing matches.
-struct TensorPayload {
-  Bytes raw;
-  Bytes floats;                           // packed float_data
-  std::vector<std::uint32_t> float_bits;  // unpacked float_data, one fixed32 per field
-  std::vector<std::uint64_t> int32s;      // int32_data (bits of an FP16 in the low 16)
-  std::vector<std::uint64_t> int64s;      // int64_data
-};
-
-void fill_values(std::int32_t type, std::size_t count, const TensorPayload& data,
-                 std::vector<double>& values) {
-  const auto bits32 = [](const std::byte* at) {
-    std::uint32_t bits = 0;
-    std::memcpy(&bits, at, 4);
-    return bits;
-  };
-  if (type == kFloat32 && data.raw.size() == count * 4) {
-    for (std::size_t i = 0; i < count; ++i)
-      values.push_back(static_cast<double>(std::bit_cast<float>(bits32(data.raw.data() + i * 4))));
-  } else if (type == kFloat32 && data.floats.size() == count * 4) {
-    for (std::size_t i = 0; i < count; ++i)
-      values.push_back(static_cast<double>(std::bit_cast<float>(bits32(data.floats.data() + i * 4))));
-  } else if (type == kFloat32 && data.float_bits.size() == count) {
-    for (const std::uint32_t bits : data.float_bits)
-      values.push_back(static_cast<double>(std::bit_cast<float>(bits)));
-  } else if (type == kInt64 && data.raw.size() == count * 8) {
-    for (std::size_t i = 0; i < count; ++i) {
-      std::int64_t value = 0;
-      std::memcpy(&value, data.raw.data() + i * 8, 8);
-      values.push_back(static_cast<double>(value));
-    }
-  } else if (type == kInt64 && data.int64s.size() == count) {
-    for (const std::uint64_t value : data.int64s)
-      values.push_back(static_cast<double>(static_cast<std::int64_t>(value)));
-  } else if (type == kFloat16 && data.raw.size() == count * 2) {
-    for (std::size_t i = 0; i < count; ++i) {
-      std::uint16_t bits = 0;
-      std::memcpy(&bits, data.raw.data() + i * 2, 2);
-      values.push_back(static_cast<double>(kernels::ref::half_to_float(bits)));
-    }
-  } else if (type == kFloat16 && data.int32s.size() == count) {
-    for (const std::uint64_t value : data.int32s)
-      values.push_back(static_cast<double>(kernels::ref::half_to_float(static_cast<std::uint16_t>(value))));
-  }
-}
-
-// A dims field, packed or not, added to rank and elements. Bounded by the rank, not by the field: a packed
-// field of N bytes would otherwise hold N values.
-std::expected<void, Refusal> read_dims(const RawField& field, std::size_t& rank, std::uint64_t& elements) {
-  if (field.delimited) {
-    std::vector<std::uint64_t> dims;
-    if (!packed_varints(field.payload, dims, lower::kMaxRank + 1))
-      return malformed("ONNX: tensor dimensions truncated");
-    rank += dims.size();
-    for (const std::uint64_t value : dims) elements = times_capped(elements, value);
-  } else {
-    ++rank;
-    elements = times_capped(elements, field.scalar);
-  }
-  if (rank > lower::kMaxRank)
-    return malformed(std::format("ONNX: tensor of a rank above {}", lower::kMaxRank));
-  return {};
-}
-
-std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
-  TensorValues out;
-  std::int32_t type = 0;
+// The values of a small floating (32 or 16 bits) or 64-bit integer tensor, of at most kMaxConstantElements
+// elements; empty otherwise.
+std::vector<double> small_values(const lower::onnx::Tensor& tensor) {
+  namespace ox = lower::onnx;
   std::uint64_t elements = 1;
-  bool has_dims = false;
-  std::size_t rank = 0;
-  TensorPayload data;
-  constexpr auto kCap = static_cast<std::size_t>(kMaxConstantElements) + 1;  // one more: too long shows
-  Fields fields(message);
-  RawField field;
-  while (fields.next(field)) {
-    if (field.number == kTensorName && field.delimited) {
-      out.name = text_of(field.payload);
-    } else if (field.number == kTensorType && !field.delimited) {
-      type = static_cast<std::int32_t>(field.scalar);
-    } else if (field.number == kTensorRaw && field.delimited) {
-      data.raw = field.payload;
-    } else if (field.number == kTensorFloats) {
-      if (field.delimited) {
-        data.floats = field.payload;
-      } else if (field.raw.size() == 5 && (std::to_integer<unsigned>(field.raw[0]) & 7U) == 5U &&
-                 data.float_bits.size() < kCap) {  // fixed32 (one-byte tag, then 4 bytes)
-        std::uint32_t bits = 0;
-        std::memcpy(&bits, field.raw.data() + field.raw.size() - 4, 4);
-        data.float_bits.push_back(bits);
-      }
-    } else if (field.number == kTensorInt32 || field.number == kTensorInt64) {
-      std::vector<std::uint64_t>& target = field.number == kTensorInt32 ? data.int32s : data.int64s;
-      if (field.delimited) {
-        if (!packed_varints(field.payload, target, kCap)) return malformed("ONNX: packed tensor truncated");
-      } else if (target.size() < kCap) {
-        target.push_back(field.scalar);
-      }
-    } else if (field.number == kTensorExternal || (field.number == kTensorLocation && field.scalar == 1)) {
-      out.external = true;
-    } else if (field.number == kTensorDims) {
-      has_dims = true;
-      if (auto ok = read_dims(field, rank, elements); !ok) return std::unexpected(std::move(ok.error()));
-    }
+  for (const std::int64_t dim : tensor.dims) {
+    if (dim <= 0 || static_cast<std::uint64_t>(dim) > kMaxConstantElements / elements) return {};
+    elements *= static_cast<std::uint64_t>(dim);
   }
-  if (!fields.ok()) return malformed("ONNX: malformed tensor");
-  if (!has_dims) elements = 1;  // scalar
-  out.numeric = type == kFloat32 || type == kFloat16 || type == kInt64;
-  if (!out.numeric || elements == 0 || elements > static_cast<std::uint64_t>(kMaxConstantElements))
-    return out;
-  fill_values(type, static_cast<std::size_t>(elements), data, out.values);
+  std::vector<double> values;
+  if (tensor.data_type == ox::kFloat || tensor.data_type == ox::kFloat16) {
+    if (tensor.floats.size() != elements) return {};
+    for (const float value : tensor.floats) values.push_back(static_cast<double>(value));
+  } else if (tensor.data_type == ox::kInt64) {
+    if (tensor.ints.size() != elements) return {};
+    for (const std::int64_t value : tensor.ints) values.push_back(static_cast<double>(value));
+  }
+  return values;
+}
+
+// A node attribute, its integer or text value. An attribute without a declared type (older exports) keeps
+// what it carries.
+OnnxAttribute attribute_of(const lower::onnx::Attribute& attribute) {
+  using lower::onnx::AttributeType;
+  OnnxAttribute out{.name = attribute.name, .integer = std::nullopt, .text = std::nullopt};
+  const bool untyped = attribute.type == AttributeType::Undefined;
+  if (attribute.type == AttributeType::Int || (untyped && attribute.i != 0)) out.integer = attribute.i;
+  if (attribute.type == AttributeType::String || (untyped && !attribute.s.empty())) out.text = attribute.s;
   return out;
+}
+
+bool carries_graph(const lower::onnx::Attribute& attribute) {
+  return attribute.type == lower::onnx::AttributeType::Graph ||
+         attribute.type == lower::onnx::AttributeType::Graphs;
 }
 
 // ValueInfoProto { name ; type { tensor_type { elem_type ; shape { dim { dim_value | dim_param }… } } } }.
@@ -281,127 +136,60 @@ bool OnnxFullNode::resize_without_antialias() const {
   return antialias == nullptr || (antialias->integer && *antialias->integer == 0);
 }
 
-namespace {
-
-// The name of a graph output (ValueInfoProto.name = 1); empty if it is missing.
-std::string value_info_name(std::span<const std::byte> info) {
-  Fields fields(info);
-  RawField item;
-  while (fields.next(item)) {
-    if (item.number == 1 && item.delimited) return text_of(item.payload);
-  }
-  return {};
-}
-
-// A NodeProto: its inputs, outputs, name, operator and attributes, with the constant of a tensor attribute;
-// `out` learns of the external data and the subgraphs it meets.
-std::expected<OnnxFullNode, Refusal> read_node(std::span<const std::byte> payload, OnnxGraph& out) {
-  OnnxFullNode node;
-  Fields parts(payload);
-  RawField part;
-  while (parts.next(part)) {
-    if (!part.delimited) continue;
-    if (part.number == kNodeInput) {
-      node.inputs.push_back(text_of(part.payload));
-    } else if (part.number == kNodeOutput) {
-      node.outputs.push_back(text_of(part.payload));
-    } else if (part.number == kNodeName) {
-      node.name = text_of(part.payload);
-    } else if (part.number == kNodeOpType) {
-      node.op_type = text_of(part.payload);
-    } else if (part.number == kNodeAttribute) {
-      OnnxAttribute attribute;
-      Fields inner(part.payload);
-      RawField item;
-      while (inner.next(item)) {
-        if (item.number == kAttrName && item.delimited) {
-          attribute.name = text_of(item.payload);
-        } else if (item.number == kAttrInteger && !item.delimited) {
-          attribute.integer = static_cast<std::int64_t>(item.scalar);
-        } else if (item.number == kAttrText && item.delimited) {
-          attribute.text = text_of(item.payload);
-        } else if (item.number == kAttrTensor && item.delimited) {
-          auto tensor = read_tensor(item.payload);
-          if (!tensor) return std::unexpected(std::move(tensor.error()));
-          node.constant = std::move(tensor->values);
-          out.has_external_data = out.has_external_data || tensor->external;
-        } else if (item.number == kAttrGraph || item.number == kAttrGraphs) {
-          out.has_subgraphs = true;
-        }
-      }
-      if (!inner.ok()) return malformed("ONNX: malformed attribute");
-      node.attributes.push_back(std::move(attribute));
-    }
-  }
-  if (!parts.ok()) return malformed("ONNX: malformed node");
-  return node;
-}
-
-}  // namespace
-
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> model) {
-  auto graph = onnx_graph_field(model);
-  if (!graph) return std::unexpected(std::move(graph.error()));
+  auto decoded = decode(model);
+  if (!decoded) return std::unexpected(std::move(decoded.error()));
+  lower::onnx::Graph& graph = decoded->graph;
   OnnxGraph out;
-  Fields fields(*graph);
-  RawField field;
-  while (fields.next(field)) {
-    if (!field.delimited) continue;
-    if (field.number == kGraphSparse) {
-      out.has_sparse_initializers = true;
-    } else if (field.number == kGraphOutput) {
-      if (std::string name = value_info_name(field.payload); !name.empty())
-        out.outputs.push_back(std::move(name));
-    } else if (field.number == kGraphInitializer) {
-      auto tensor = read_tensor(field.payload);
-      if (!tensor) return std::unexpected(std::move(tensor.error()));
-      out.has_external_data = out.has_external_data || tensor->external;
-      if (!tensor->values.empty()) out.constants[tensor->name] = std::move(tensor->values);
-    } else if (field.number == kGraphNode) {
-      auto node = read_node(field.payload, out);
-      if (!node) return std::unexpected(std::move(node.error()));
-      if (node->op_type == "Constant" && node->outputs.size() == 1 && !node->constant.empty())
-        out.constants[node->outputs[0]] = node->constant;
-      out.nodes.push_back(std::move(*node));
+  for (const lower::onnx::ValueInfo& output : graph.outputs)
+    if (!output.name.empty()) out.outputs.push_back(output.name);
+  for (const lower::onnx::Tensor& tensor : graph.initializers)
+    if (std::vector<double> values = small_values(tensor); !values.empty())
+      out.constants[tensor.name] = std::move(values);
+  out.nodes.reserve(graph.nodes.size());
+  for (lower::onnx::Node& source : graph.nodes) {
+    OnnxFullNode node{.name = std::move(source.name),
+                      .op_type = std::move(source.op_type),
+                      .inputs = std::move(source.inputs),
+                      .outputs = std::move(source.outputs),
+                      .attributes = {},
+                      .constant = {}};
+    for (const lower::onnx::Attribute& attribute : source.attributes) {
+      out.has_subgraphs = out.has_subgraphs || carries_graph(attribute);
+      if (attribute.tensors.size() == 1) node.constant = small_values(attribute.tensors.front());
+      node.attributes.push_back(attribute_of(attribute));
     }
+    if (node.op_type == "Constant" && node.outputs.size() == 1 && !node.constant.empty())
+      out.constants[node.outputs[0]] = node.constant;
+    out.nodes.push_back(std::move(node));
   }
-  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   return out;
 }
-
-namespace {
-
-// A node attribute that carries a graph (If, Loop…) is refused, and so is one that does not read to its end.
-std::expected<void, Refusal> check_plain_attribute(Bytes attribute) {
-  Fields inner(attribute);
-  RawField item;
-  while (inner.next(item)) {
-    if (item.number == kAttrGraph || item.number == kAttrGraphs)
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
-  }
-  if (!inner.ok()) return malformed("ONNX: malformed attribute");
-  return {};
-}
-
-}  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const std::byte> model,
                                                                 std::span<const SplitTensor> inputs,
                                                                 std::span<const SplitTensor> outputs,
                                                                 std::string_view graph_name) {
+  // The decoder decides what is read; the cut then pairs each decoded node and initializer with its bytes,
+  // in the order of the file.
+  auto decoded = decode(model);
+  if (!decoded) return std::unexpected(std::move(decoded.error()));
+  const lower::onnx::Graph& parsed = decoded->graph;
+  for (const lower::onnx::Node& node : parsed.nodes)
+    if (std::ranges::any_of(node.attributes, carries_graph))
+      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
   auto graph = onnx_graph_field(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
 
   struct Node {
     Bytes raw;  // the whole field, tag included
-    std::vector<std::string> inputs;
-    std::vector<std::string> outputs;
+    const std::vector<std::string>* inputs;
+    const std::vector<std::string>* outputs;
   };
   struct Initializer {
     Bytes raw;
-    std::string name;
+    std::string_view name;
   };
   std::vector<Node> nodes;
   std::vector<Initializer> initializers;
@@ -409,37 +197,27 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
   RawField field;
   while (fields.next(field)) {
     if (!field.delimited) continue;
-    if (field.number == kGraphSparse)
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: sparse initializers unhandled"});
     if (field.number == kGraphNode) {
-      Node& node = nodes.emplace_back(Node{.raw = field.raw});
-      Fields parts(field.payload);
-      RawField part;
-      while (parts.next(part)) {
-        if (part.number == kNodeAttribute && part.delimited) {
-          if (auto plain = check_plain_attribute(part.payload); !plain) return std::unexpected(plain.error());
-        }
-        if (!part.delimited) continue;
-        if (part.number == kNodeInput) node.inputs.push_back(text_of(part.payload));
-        if (part.number == kNodeOutput) node.outputs.push_back(text_of(part.payload));
-      }
-      if (!parts.ok()) return malformed("ONNX: malformed node");
+      if (nodes.size() >= parsed.nodes.size()) return malformed("ONNX: nodes the decoder did not read");
+      const lower::onnx::Node& node = parsed.nodes[nodes.size()];
+      nodes.push_back(Node{.raw = field.raw, .inputs = &node.inputs, .outputs = &node.outputs});
     } else if (field.number == kGraphInitializer) {
-      auto tensor = read_tensor(field.payload);
-      if (!tensor) return std::unexpected(std::move(tensor.error()));
-      if (tensor->external)
-        return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: external weights unhandled"});
-      initializers.push_back({.raw = field.raw, .name = std::move(tensor->name)});
+      if (initializers.size() >= parsed.initializers.size())
+        return malformed("ONNX: initializers the decoder did not read");
+      initializers.push_back({.raw = field.raw, .name = parsed.initializers[initializers.size()].name});
     }
   }
   if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
+  if (nodes.size() != parsed.nodes.size() || initializers.size() != parsed.initializers.size())
+    return malformed("ONNX: graph read differently twice");
 
   std::unordered_map<std::string, std::size_t> producer;
   for (std::size_t i = 0; i < nodes.size(); ++i) {
-    for (const std::string& name : nodes[i].outputs) producer.emplace(name, i);
+    for (const std::string& name : *nodes[i].outputs) producer.emplace(name, i);
   }
   std::unordered_map<std::string, std::size_t> initializer;
-  for (std::size_t i = 0; i < initializers.size(); ++i) initializer.emplace(initializers[i].name, i);
+  for (std::size_t i = 0; i < initializers.size(); ++i)
+    initializer.emplace(std::string(initializers[i].name), i);
   std::set<std::string, std::less<>> stops;
   for (const SplitTensor& tensor : inputs) stops.insert(tensor.name);
 
@@ -456,7 +234,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
     if (const auto node = producer.find(name); node != producer.end()) {
       if (keep_node[node->second]) continue;
       keep_node[node->second] = true;
-      for (const std::string& input : nodes[node->second].inputs) pending.push_back(input);
+      for (const std::string& input : *nodes[node->second].inputs) pending.push_back(input);
     } else if (const auto init = initializer.find(name); init != initializer.end()) {
       keep_initializer[init->second] = true;
     } else {

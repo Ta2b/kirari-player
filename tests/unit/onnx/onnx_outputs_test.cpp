@@ -74,9 +74,7 @@ Bytes model() {
 
 TEST_CASE("The graph outputs are replaced, the rest of the model copied", "[onnx][onnx]") {
   const Bytes original = model();
-  const auto produced = onnx_node_outputs(original);
-  REQUIRE(produced);
-  CHECK(*produced == std::vector<std::string>{"a", "y"});
+  CHECK(test::node_outputs(original) == std::vector<std::string>{"a", "y"});
 
   const std::vector<OnnxOutput> wanted{{.name = "a"}, {.name = "y", .elem_type = 1}};
   const auto derived = with_outputs(original, wanted);
@@ -86,7 +84,7 @@ TEST_CASE("The graph outputs are replaced, the rest of the model copied", "[onnx
   REQUIRE(scanned);
   REQUIRE(scanned->inputs.size() == 1);
   CHECK(scanned->inputs[0].name == "x");
-  CHECK(*onnx_node_outputs(*derived) == std::vector<std::string>{"a", "y"});
+  CHECK(test::node_outputs(*derived) == std::vector<std::string>{"a", "y"});
   // The declared outputs are the ones requested, in order and with their type.
   CHECK(read_onnx_graph(original)->outputs == std::vector<std::string>{"y"});
   const auto declared = lower::onnx::read_onnx(*derived);
@@ -103,14 +101,14 @@ TEST_CASE("The graph outputs are replaced, the rest of the model copied", "[onnx
 }
 
 TEST_CASE("The graph nodes: operator, inputs and outputs", "[onnx][onnx]") {
-  const auto nodes = onnx_nodes(model());
+  const auto nodes = read_onnx_graph(model());
   REQUIRE(nodes);
-  REQUIRE(nodes->size() == 2);
-  CHECK((*nodes)[0].op_type == "Relu");
-  CHECK((*nodes)[0].inputs == std::vector<std::string>{"x"});
-  CHECK((*nodes)[1].op_type == "Sigmoid");
-  CHECK((*nodes)[1].inputs == std::vector<std::string>{"a"});
-  CHECK((*nodes)[1].outputs == std::vector<std::string>{"y"});
+  REQUIRE(nodes->nodes.size() == 2);
+  CHECK(nodes->nodes[0].op_type == "Relu");
+  CHECK(nodes->nodes[0].inputs == std::vector<std::string>{"x"});
+  CHECK(nodes->nodes[1].op_type == "Sigmoid");
+  CHECK(nodes->nodes[1].inputs == std::vector<std::string>{"a"});
+  CHECK(nodes->nodes[1].outputs == std::vector<std::string>{"y"});
 }
 
 TEST_CASE("A tensor that nobody produces is refused by its name", "[onnx][onnx]") {

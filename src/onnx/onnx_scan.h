@@ -1,6 +1,6 @@
-// Minimal reading of an ONNX at the protobuf format level, without an onnx dependency: the protobuf reader
-// and the external weight locations. The graph summary (its inputs) is where the splits and the derived files
-// read their names, types and dimensions.
+// Minimal reading of an ONNX: the external weight locations at the protobuf format level, and the graph
+// summary (its inputs, read by lower's decoder), where the splits and the derived files read their names,
+// types and dimensions.
 #pragma once
 
 #include <cstddef>
@@ -39,7 +39,13 @@ struct OnnxSummary {
 // Malformed metadata is refused.
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(std::span<const std::byte> model);
 
+// The graph inputs. Refused: ModelUnreadable, FormatUnsupported (what lower's decoder refuses, external
+// weights aside) and the refusals of onnx_external_locations.
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
+
+// A refusal of lower's decoder in this module's codes: unreadable bytes are ModelUnreadable; external
+// weights, sparse initializers or a type outside the subset are FormatUnsupported.
+Refusal decoder_refusal(Refusal refusal);
 
 // The fingerprint (SHA-256 of the type, the dimensions and the bytes) of each initializer of this name in the
 // main graph. An absent name is not there. Used to know whether two names carry the same weights.

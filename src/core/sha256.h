@@ -1,5 +1,5 @@
-// SHA-256 (FIPS 180-4) in pure C++: the fingerprint of the models and of the derived pieces (names of the
-// derived files, manifests, artifact keys).
+// SHA-256 (FIPS 180-4): the fingerprint of the models and of the derived pieces (names of the derived files,
+// manifests, artifact keys), and the check of the update downloads.
 #pragma once
 
 #include <array>
@@ -13,7 +13,7 @@
 
 #include "core/types.h"
 
-namespace kirari::onnx {
+namespace kirari::core {
 
 class Sha256 {
  public:
@@ -41,4 +41,4 @@ std::expected<std::string, Refusal> sha256_file(const std::filesystem::path& fil
 // opening rehashed its models (tens of MB, hundreds of ms). To recognize a model, not to check a download.
 std::expected<std::string, Refusal> sha256_file_known(const std::filesystem::path& file);
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core

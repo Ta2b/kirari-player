@@ -259,7 +259,9 @@ std::expected<std::int64_t, Refusal> range_length(const Node& node, std::span<co
   }
   if (!std::isfinite(count) || count > static_cast<double>(kMaxDim))
     return shape_error(node, "too many elements");
-  return std::max<std::int64_t>(0, static_cast<std::int64_t>(count));
+  // An empty range, before the conversion: a count below INT64_MIN has no integer.
+  if (count <= 0.0) return std::int64_t{0};
+  return static_cast<std::int64_t>(count);
 }
 
 }  // namespace

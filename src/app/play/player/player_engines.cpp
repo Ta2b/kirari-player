@@ -37,13 +37,13 @@
 #include "chain/plan/hdr_output.h"
 #include "chain/plan/reference_card.h"
 #include "core/log.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 
@@ -278,7 +278,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   // Hashing an ONNX (the first time in the launch) and loading an engine take hundreds of ms to several
   // seconds; the window is pumped meanwhile.
   auto sha256 = run_pumped<std::string>(
-      "sha256", [onnx = std::filesystem::path(onnx)] { return onnx::sha256_file_known(onnx); });
+      "sha256", [onnx = std::filesystem::path(onnx)] { return core::sha256_file_known(onnx); });
   if (!sha256) return std::unexpected(std::move(sha256.error()));
   label.backend = backend.capabilities().name;
   label.expected_s = expected_build_seconds(std::int64_t{label.width} * label.height, label.first_build_s);
@@ -362,7 +362,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   // Six pieces per size, shared by the outputs: only the last sizes served stay. The manifest's name ends
   // with its output, the fingerprint is given.
-  if (const auto sha = onnx::sha256_file_known(rife_onnx))
+  if (const auto sha = core::sha256_file_known(rife_onnx))
     purge_sized_derivatives(models_dir, onnx::rife_fused_family(rife_onnx), *manifest, kDerivedSizesKept,
                             std::string_view(*sha).substr(0, 16));
   return prepare_engine(

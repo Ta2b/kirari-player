@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 #include "onnx/artcnn_native.h"
-#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
@@ -114,7 +114,7 @@ bool int8_variant_present(const std::filesystem::path& span, const std::filesyst
 
 std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& span,
                                                  const std::filesystem::path& dir) {
-  auto sha = onnx::sha256_file_known(span);
+  auto sha = core::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   for (const std::filesystem::path& place : int8_places(span, dir)) {
     std::filesystem::path path = span_variant_path(SpanVariantKind::Int8, span, place, *sha);
@@ -156,7 +156,7 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported,
                 std::format("{}: native ArtCNN in FP16 only (f32 sums)", core::to_utf8(span))});
-  auto sha = onnx::sha256_file_known(span);
+  auto sha = core::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);
   if (artcnn)

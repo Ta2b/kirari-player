@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Calls, not lines (two on a line count as two), and generic_string() with string(): on Windows, both go
-# through the ANSI code page. native() stays free: it returns the wstring onnx/utf8.cpp converts itself.
+# through the ANSI code page. native() stays free: it returns the wstring core/ansi_path.cpp converts itself.
 readonly kMax=6
 readonly pattern='\.(generic_)?string\(\)'
 count="$({ git grep -h -o -E "$pattern" -- 'src/*.cpp' 'src/*.h' || true; } | wc -l)"

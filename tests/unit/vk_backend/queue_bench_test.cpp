@@ -19,9 +19,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -37,7 +37,7 @@ struct Times {
 };
 
 std::unique_ptr<Engine> engine(VulkanBackend& backend, const fs::path& manifest, const Shape& shape) {
-  auto sha = onnx::sha256_file(manifest);
+  auto sha = core::sha256_file(manifest);
   REQUIRE(sha);
   const ModelSpec spec{
       .id = manifest.stem().string(), .onnx_path = manifest, .sha256 = *sha, .precision = TensorType::F16};

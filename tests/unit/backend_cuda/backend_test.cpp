@@ -21,6 +21,7 @@
 
 #include "backend_fixture.h"
 #include "backend_frames.h"
+#include "core/sha256.h"
 #include "gpu/nvidia/io/deband_kernels.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "kernels/ref/color.h"
@@ -29,7 +30,6 @@
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/ring_pack.h"
-#include "onnx/sha256.h"
 
 namespace {
 

@@ -26,6 +26,7 @@
 #include "app/play/ui/first_run.h"
 #include "chain/run/live_settings.h"
 #include "core/log.h"
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
@@ -33,7 +34,6 @@
 #include "media/track.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::app::play {
@@ -151,7 +151,7 @@ VerdictNetwork span_network(const KernelVerdictKey& base, const ChainEngines& c,
 std::expected<std::unique_ptr<gpu::Engine>, Refusal> reference_engine(
     gpu::Backend& backend, const std::filesystem::path& model, const gpu::Shape& shape, gpu::Lane lane,
     std::optional<gpu::TensorType> precision = std::nullopt) {
-  auto sha = onnx::sha256_file_known(model);
+  auto sha = core::sha256_file_known(model);
   if (!sha) return std::unexpected(std::move(sha.error()));
   gpu::ModelSpec spec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha};
   if (precision) spec.precision = *precision;

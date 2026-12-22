@@ -59,6 +59,10 @@ int direct(std::string_view mode, const std::vector<std::string>& args) {
     std::fputs("10%\r20%\r30%\r\nend without newline", stdout);
     return 0;
   }
+  if (mode == "flood") {  // writes without end, faster than a reader that also watches the clock
+    const std::string block(4096, 'x');
+    for (;;) std::fputs((block + "\n").c_str(), stdout);
+  }
   if (mode == "args") {
     for (const std::string& arg : args) say("[" + arg + "]");
     return 0;

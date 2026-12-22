@@ -2,9 +2,9 @@
 #include <format>
 #include <utility>
 
-#include "onnx/process.h"
+#include "core/process.h"
 
-namespace kirari::onnx {
+namespace kirari::core {
 
 LineSplitter::LineSplitter(LineSink sink, std::size_t max_line)
     : sink_(std::move(sink)), max_line_(max_line) {}
@@ -79,4 +79,4 @@ std::string describe(const ProcessExit& exit) {
   return "unknown end";
 }
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core

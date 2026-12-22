@@ -1,5 +1,7 @@
 #include "onnx/gmflow_onnx_view.h"
 
+#include "onnx/node_arity.h"
+
 namespace kirari::onnx {
 
 namespace ir = lower::onnx;
@@ -21,7 +23,8 @@ OnnxView::OnnxView(const ir::Model& model) {
 
 const ir::Node* OnnxView::node(std::string_view name, std::string_view op) const {
   const auto found = nodes_.find(name);
-  return found != nodes_.end() && found->second->op_type == op ? found->second : nullptr;
+  return found != nodes_.end() && found->second->op_type == op && has_arity(*found->second) ? found->second
+                                                                                            : nullptr;
 }
 
 const ir::Node* OnnxView::producer(std::string_view tensor) const {

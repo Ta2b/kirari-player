@@ -18,9 +18,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
+#include "core/sha256.h"
 #include "gpu/backend.h"
 #include "net_rig.h"
-#include "onnx/sha256.h"
 #include "reading_models.h"
 
 namespace kirari::gpu::vk::test {
@@ -44,7 +44,7 @@ TEST_CASE("Capture of the card's preset table, with the player's recipes", "[.ta
     std::cerr << "capture: " << m.label << '\n';
     const ModelSpec spec{.id = m.onnx.stem().string(),
                          .onnx_path = m.onnx,
-                         .sha256 = require_value(onnx::sha256_file(m.onnx)),
+                         .sha256 = require_value(core::sha256_file(m.onnx)),
                          .precision = TensorType::F16};
     Progress progress;
     auto artifact = backend->build(spec, {.min = m.shape, .opt = m.shape, .max = m.shape}, progress);

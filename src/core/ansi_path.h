@@ -1,4 +1,4 @@
-// Paths for Windows' ANSI page, and valid UTF-8 text. A path is written and read in UTF-8 through
+// Paths for Windows' ANSI page. A path is written and read in UTF-8 through
 // core::to_utf8 and core::path_from_utf8 (core/utf8_path.h): under Windows, path::string() goes through the
 // ANSI code page and throws an exception on a character it cannot write.
 #pragma once
@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace kirari::onnx {
+namespace kirari::core {
 
 // The path to put on the command line of a program that reads it back in Windows' ANSI code page (tar,
 // curl: main(argc, argv) and not wmain). A character the page cannot write (Cyrillic, Japanese under a
@@ -29,7 +29,5 @@ std::optional<std::string> ansi_command_path(const std::filesystem::path& path);
 // can be written. Page 0 (reading the system page failed): an all-ASCII text passes, and nothing else is
 // proven, hence the short name. Portable so that it can be tested outside Windows.
 std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view text);
-// Well-formed UTF-8 (core/utf8.h): neither an isolated byte, nor an overlong form, nor half of a UTF-16 pair.
-bool is_utf8(std::string_view text);
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core

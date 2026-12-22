@@ -3,6 +3,7 @@
 // Field numbers from onnx.proto (ONNX 1.17). Only fields declared as messages are re-read as protobuf: raw
 // data and strings never are. The whole graph is decoded, and anything unexpected is refused rather than
 // ignored.
+#include <algorithm>
 #include <format>
 #include <limits>
 #include <optional>
@@ -36,6 +37,9 @@ std::expected<Node, Refusal> read_node(Bytes bytes) {
           return proto::malformed("too many attributes on a node");
         auto attr = read_attribute(field.bytes);
         if (!attr) return std::unexpected(attr.error());
+        // Node::attribute takes the first one: a second "pads" would be ignored, where onnxruntime refuses.
+        if (node.attribute(attr->name) != nullptr)
+          return proto::malformed(std::format("attribute {} given twice", attr->name));
         node.attributes.push_back(std::move(*attr));
         return {};
       }
@@ -167,9 +171,46 @@ std::expected<OpsetId, Refusal> read_opset(Bytes bytes) {
   return opset;
 }
 
+// The name of an initializer (TensorProto.name = 8), without its values.
+std::expected<void, Refusal> push_tensor_name(const Field& field, std::vector<std::string>& names) {
+  if (field.wire != proto::WireType::Length) return proto::malformed("tensor: message expected");
+  if (names.size() >= kMaxInitializers) return proto::malformed("too many initializers");
+  std::string name;
+  auto ok = for_each_field(field.bytes, [&](const Field& part) -> std::expected<void, Refusal> {
+    return part.number == 8 ? read_string(part, name) : std::expected<void, Refusal>{};
+  });
+  if (!ok) return ok;
+  names.push_back(std::move(name));
+  return {};
+}
+
 }  // namespace
 
+std::expected<std::vector<ValueInfo>, Refusal> read_onnx_inputs(std::span<const std::byte> bytes) {
+  const BudgetScope budget(bytes.size());
+  std::vector<ValueInfo> inputs;
+  std::vector<std::string> initializers;
+  bool has_graph = false;
+  auto ok = for_each_field(bytes, [&](const Field& field) -> std::expected<void, Refusal> {
+    if (field.number != 7) return {};
+    if (field.wire != proto::WireType::Length) return proto::malformed("graph: message expected");
+    if (has_graph) return proto::malformed("several graphs");
+    has_graph = true;
+    return for_each_field(field.bytes, [&](const Field& item) -> std::expected<void, Refusal> {
+      if (item.number == 5) return push_tensor_name(item, initializers);
+      if (item.number == 11) return push_value_info(item, inputs);
+      return {};
+    });
+  });
+  if (!ok) return std::unexpected(ok.error());
+  if (!has_graph) return proto::malformed("ModelProto without a graph");
+  std::erase_if(inputs,
+                [&](const ValueInfo& input) { return std::ranges::contains(initializers, input.name); });
+  return inputs;
+}
+
 std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes) {
+  const BudgetScope budget(bytes.size());
   Model model;
   bool has_graph = false;
   auto ok = for_each_field(bytes, [&](const Field& field) -> std::expected<void, Refusal> {

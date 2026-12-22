@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/engine.h"
@@ -29,7 +30,6 @@
 #include "onnx/model_source.h"
 #include "onnx/rife_native.h"
 #include "onnx/rife_split.h"
-#include "onnx/sha256.h"
 
 // --- RIFE input and measurements ---
 
@@ -372,7 +372,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
   for (std::size_t i = 0; i < manifest.pieces.size(); ++i) {
     const std::filesystem::path onnx = manifest_path.parent_path() / core::path_from_utf8(manifest.pieces[i]);
     if (i < manifest.digests.size()) {
-      auto sha = onnx::sha256_file_known(onnx);
+      auto sha = core::sha256_file_known(onnx);
       if (!sha) return std::unexpected(std::move(sha.error()));
       if (*sha != manifest.digests[i])
         return refuse(RefusalCode::ModelUnreadable,

@@ -1,5 +1,6 @@
-// The field numbers are those of onnx.proto (ONNX 1.19.1); only declared messages are descended into: the raw
-// bytes of a tensor are never read as protobuf.
+// The external weight locations and the initializer digests read the protobuf fields (onnx.proto,
+// ONNX 1.19.1); only declared messages are descended into: the raw bytes of a tensor are never read as
+// protobuf. The graph inputs come from lower's decoder.
 #include "onnx/onnx_scan.h"
 
 #include <algorithm>
@@ -10,11 +11,12 @@
 #include <string_view>
 #include <utility>
 
+#include "core/sha256.h"
 #include "core/text.h"
+#include "core/utf8.h"
 #include "core/utf8_path.h"
+#include "lower/onnx_model.h"
 #include "onnx/protobuf_fields.h"
-#include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::onnx {
 namespace {
@@ -128,78 +130,6 @@ class LocationWalker {
   std::set<std::string> found_;
 };
 
-// TensorShapeProto.Dimension: dim_value = 1, dim_param = 2.
-std::int64_t read_dimension(Bytes data) {
-  Reader reader(data);
-  Field field;
-  std::int64_t value = -1;
-  while (reader.next(field)) {
-    if (!field.delimited && field.number == 1) value = static_cast<std::int64_t>(field.scalar);
-  }
-  return reader.ok() && value > 0 ? value : -1;
-}
-
-// ValueInfoProto: name = 1, type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor: elem_type = 1, shape = 2;
-// TensorShapeProto.dim = 1.
-bool read_input(Bytes data, OnnxInput& input) {
-  Reader info(data);
-  Field field;
-  while (info.next(field)) {
-    if (field.delimited && field.number == 1) input.name = as_text(field.payload);
-    if (!field.delimited || field.number != 2) continue;
-    Reader type(field.payload);
-    Field tensor;
-    while (type.next(tensor)) {
-      if (!tensor.delimited || tensor.number != 1) continue;
-      Reader parts(tensor.payload);
-      Field part;
-      while (parts.next(part)) {
-        if (!part.delimited && part.number == 1) input.elem_type = static_cast<std::int32_t>(part.scalar);
-        if (!part.delimited || part.number != 2) continue;
-        Reader shape(part.payload);
-        Field dim;
-        while (shape.next(dim)) {
-          if (dim.delimited && dim.number == 1) input.dims.push_back(read_dimension(dim.payload));
-        }
-        if (!shape.ok()) return false;
-      }
-      if (!parts.ok()) return false;
-    }
-    if (!type.ok()) return false;
-  }
-  return info.ok();
-}
-
-// GraphProto: node = 1 (NodeProto.op_type = 4), initializer = 5 (TensorProto.name = 8), input = 11.
-std::expected<void, Refusal> read_graph(Bytes data, OnnxSummary& summary) {
-  Reader graph(data);
-  Field field;
-  std::set<std::string> initializers;
-  std::vector<OnnxInput> inputs;
-  while (graph.next(field)) {
-    if (!field.delimited) continue;
-    if (field.number == 1 || field.number == 5) {
-      Reader inner(field.payload);
-      Field item;
-      const std::uint32_t wanted = field.number == 1 ? 4 : 8;
-      while (inner.next(item)) {
-        if (!item.delimited || item.number != wanted) continue;
-        if (field.number == 5) initializers.insert(as_text(item.payload));
-      }
-      if (!inner.ok()) return malformed("malformed ONNX node or initializer");
-    } else if (field.number == 11) {
-      OnnxInput input;
-      if (!read_input(field.payload, input)) return malformed("malformed ONNX input");
-      inputs.push_back(std::move(input));
-    }
-  }
-  if (!graph.ok()) return malformed("malformed ONNX graph");
-  for (OnnxInput& input : inputs) {
-    if (!initializers.contains(input.name)) summary.inputs.push_back(std::move(input));
-  }
-  return {};
-}
-
 }  // namespace
 
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes model) {
@@ -209,17 +139,27 @@ std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes m
   return walker.locations();
 }
 
+Refusal decoder_refusal(Refusal refusal) {
+  if (refusal.code == RefusalCode::OnnxMalformed) refusal.code = RefusalCode::ModelUnreadable;
+  if (refusal.code == RefusalCode::OnnxExternalData || refusal.code == RefusalCode::OnnxUnsupported)
+    refusal.code = RefusalCode::FormatUnsupported;
+  refusal.detail = "ONNX: " + refusal.detail;
+  return refusal;
+}
+
 std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
   // The locations are not used here: reading them refuses malformed or escaping weight metadata.
   if (auto locations = onnx_external_locations(model); !locations) return std::unexpected(locations.error());
+  // The inputs by lower's decoder, the only one of the project: a file the lowering refuses is refused here.
+  auto inputs = lower::onnx::read_onnx_inputs(model);
+  if (!inputs) return std::unexpected(decoder_refusal(std::move(inputs.error())));
   OnnxSummary summary;
-  Reader top(model);
-  Field field;
-  while (top.next(field)) {
-    if (!field.delimited || field.number != 7) continue;
-    if (auto ok = read_graph(field.payload, summary); !ok) return std::unexpected(ok.error());
+  for (lower::onnx::ValueInfo& input : *inputs) {
+    // A dimension without a value (symbolic, or 0 in some exports) is free.
+    for (std::int64_t& dim : input.dims) dim = dim > 0 ? dim : -1;
+    summary.inputs.push_back(OnnxInput{
+        .name = std::move(input.name), .elem_type = input.elem_type, .dims = std::move(input.dims)});
   }
-  if (!top.ok()) return malformed("malformed ONNX");
   return summary;
 }
 
@@ -254,7 +194,7 @@ std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initiali
         content += ';';
       }
       if (!tensor.ok()) return malformed("malformed ONNX initializer");
-      if (names.contains(name)) digests.insert_or_assign(std::move(name), sha256_hex(content));
+      if (names.contains(name)) digests.insert_or_assign(std::move(name), core::sha256_hex(content));
     }
     if (!graph.ok()) return malformed("malformed ONNX graph");
   }
@@ -300,7 +240,7 @@ bool windows_hostile_component(std::string_view component) {
 }  // namespace
 
 bool is_safe_location(const std::string& location) {
-  if (!is_utf8(location)) return false;  // path_from_utf8 would throw under Windows
+  if (!core::is_utf8(location)) return false;  // path_from_utf8 would throw under Windows
   const std::filesystem::path relative = core::path_from_utf8(location);
   // has_root_path: under Windows, "/etc/passwd" is not absolute (no drive) but starts from the current
   // drive's root; "C:poids.bin" has a drive without a root.

@@ -1,9 +1,9 @@
 // Exclusive lock per cache key, between threads and between processes.
 //
-// The lock file is only removed by the cache purge, for an engine that is gone (cache_purge.cpp). Replacing
-// its inode could let a third process lock another file while a first one holds the old one: under POSIX,
-// acquire checks again after taking it that the lock still bears its path, and otherwise reopens it. The
-// kernel releases the lock when the process closes it or dies.
+// The player never removes a lock file, but the user or a cleaning tool may empty the folder while it is
+// held. Replacing its inode could let a third process lock another file while a first one holds the old one:
+// under POSIX, acquire checks again after taking it that the lock still bears its path, and otherwise reopens
+// it. The kernel releases the lock when the process closes it or dies.
 #pragma once
 
 #include <chrono>

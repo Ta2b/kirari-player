@@ -11,7 +11,8 @@ kirari_add_module(lower
   DEPS kirari::core_types
   PRIVATE_DEPS kirari::core_log kirari::kernels)
 
-# The interpreter serves as the reference: its rounding does not depend on the compiler.
+# The interpreter serves as the reference: no compiler contracts a multiply-add into an FMA. The transcendental
+# functions (exp, tanh, erf, sin, cos, pow) come from the system's libm, glibc or UCRT, a few ulps apart.
 if(NOT MSVC)
   target_compile_options(kirari_lower PRIVATE -ffp-contract=off)
 endif()

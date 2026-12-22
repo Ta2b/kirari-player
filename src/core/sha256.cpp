@@ -1,5 +1,5 @@
 // SHA-256 (FIPS 180-4) (sha256.h).
-#include "onnx/sha256.h"
+#include "core/sha256.h"
 
 #include <algorithm>
 #include <bit>
@@ -14,7 +14,7 @@
 #include "core/sha256_blocks.h"
 #include "core/utf8_path.h"
 
-namespace kirari::onnx {
+namespace kirari::core {
 void Sha256::blocks(const std::uint8_t* data, std::size_t count) {
   core::sha256_blocks(state_, data, count);
 }
@@ -106,4 +106,4 @@ std::expected<std::string, Refusal> sha256_file_known(const std::filesystem::pat
   return digest;
 }
 
-}  // namespace kirari::onnx
+}  // namespace kirari::core

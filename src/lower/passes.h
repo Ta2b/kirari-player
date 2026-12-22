@@ -1,6 +1,8 @@
 // Passes on the IR, after shape inference. Each one preserves the interpreter's outputs (up to FP32 rounding)
-// and the topological order of the nodes, except fold_float_casts, which writes a graph for the engine's
-// typed kernels and not for the interpreter (see below).
+// and the topological order of the nodes, except: fold_float_casts, which writes a graph for the engine's
+// typed kernels and not for the interpreter (see below); and, up to float16 rounding, the weight fusions in
+// half precision (fuse_conv_bias with round_half), fuse_luma_chroma and the INT8 fusion (the Conv reads
+// q × scale in FP32 where a float16 FakeQuantInt8 rounded it).
 #pragma once
 
 #include <expected>

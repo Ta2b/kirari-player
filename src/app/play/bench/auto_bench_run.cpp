@@ -15,10 +15,10 @@
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
+#include "core/process.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 #include "media/bench_clip.h"
-#include "onnx/process.h"
 
 namespace kirari::app::play {
 
@@ -138,7 +138,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     if (error) return unprepared(what, error);
   }
   const std::chrono::seconds limit = std::chrono::seconds(plan.seconds) + allowance;
-  onnx::ProcessSpec spec{.program = plan.executable,
+  core::ProcessSpec spec{.program = plan.executable,
                          .args = variant != nullptr
                                      ? variant_child_args(plan, *variant, dir / "settings", out)
                                      : bench_child_args(plan, level, dir / "settings", out, extra),
@@ -146,7 +146,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   const auto log = log_channel("app");
   ChildTail tail;
   std::string refused;  // the refusal the child reported (bench_events.h), preferred to its last lines
-  const auto exit = onnx::run_process(
+  const auto exit = core::run_process(
       spec,
       [&](std::string_view line) {
         tail.add(line);
@@ -165,13 +165,13 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     trial.why = i18n::tr_format("Test {} could not start: {}", what, visible_error(exit.error()));
   } else {
     trial.elapsed = exit->elapsed;
-    if (exit->kind == onnx::ExitKind::Cancelled) {
+    if (exit->kind == core::ExitKind::Cancelled) {
       trial.cancelled = true;
-    } else if (exit->kind != onnx::ExitKind::Exited || exit->code != 0) {
-      trial.timed_out = exit->kind == onnx::ExitKind::TimedOut;
+    } else if (exit->kind != core::ExitKind::Exited || exit->code != 0) {
+      trial.timed_out = exit->kind == core::ExitKind::TimedOut;
       trial.why = explain_trial(what, *exit, problem, limit);
       // The child's exit code and last lines: enough to conclude without redoing the run.
-      log->warn("trial {}: {}; last lines of the child:\n{}", what, onnx::describe(*exit), tail.text());
+      log->warn("trial {}: {}; last lines of the child:\n{}", what, core::describe(*exit), tail.text());
     } else if (auto read = load_reading(out)) {
       trial.reading = std::move(*read);
     } else {
