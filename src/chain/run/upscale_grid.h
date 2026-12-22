@@ -28,6 +28,8 @@ struct OutputPlan {
     float t = 1.0F;
     std::int64_t pts_us = 0;
     std::int64_t gap_us = 0;  // free Fast mode: the planned gap since the previous instant (RingFrame)
+    core::Ratio in_pair{.num = 0,
+                        .den = 1};  // the instant between its two sources, 0 at a source (RingFrame)
   };
   std::array<Instant, core::kMaxInstantsPerPair> instants{};
   std::uint32_t outputs = 1;
@@ -93,6 +95,9 @@ class OutputGrid {
   std::expected<std::optional<core::CadenceStep>, Refusal> push(const DecodedFrame& frame, const Pace& pace);
   void skip_late(const DecodedFrame& frame, const Factor& factor, Step& step);
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
+  // The frame alone of its pair: the grid restarts from it, and says when it is shown (Fast mode on a
+  // fixed-rate display: at a vsync).
+  std::int64_t alone_at(const DecodedFrame& frame, const Step& step);
 
   const StageShared& shared_;
   const UpscaleSetup& setup_ = shared_.setup;

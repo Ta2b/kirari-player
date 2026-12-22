@@ -409,15 +409,16 @@ constexpr std::array kSettingsPages{
           "rate. Recommended: on.",
           "Auto ajoute des images jusqu'à la fréquence de l'écran (RIFE). Décoché, la vidéo garde sa propre "
           "cadence. Recommandé : activé."},
-    Entry{"Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
-          "stutter: usually one to two minutes, up to about six on a PC that is hard to measure. It measures "
-          "the settings in use: changes not applied yet are discarded. Playback closes meanwhile, then "
-          "resumes at the same spot.",
-          "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus beaux que ce PC "
-          "tient sans saccade : souvent une à deux minutes, jusqu'à six environ sur un PC difficile à "
-          "mesurer. La mesure porte sur les réglages en service : "
-          "les changements pas encore appliqués sont abandonnés. La lecture se ferme pendant ce temps, puis "
-          "reprend au même endroit."},
+    Entry{
+        "Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
+        "stutter: usually one to two minutes, up to about six on a PC that is hard to measure. It measures "
+        "the settings in use, without the FPS limit: changes not applied yet are discarded. Playback closes "
+        "meanwhile, then resumes at the same spot.",
+        "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus beaux que ce PC "
+        "tient sans saccade : souvent une à deux minutes, jusqu'à six environ sur un PC difficile à "
+        "mesurer. La mesure porte sur les réglages en service, sans la « Limite d'i/s » : les changements "
+        "pas encore appliqués sont abandonnés. La lecture se ferme pendant ce temps, puis reprend au même "
+        "endroit."},
     Entry{"Meanwhile, Auto plays the settings estimated for this card.",
           "En attendant, Auto joue les réglages estimés pour cette carte."},
 };

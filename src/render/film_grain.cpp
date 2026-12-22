@@ -20,8 +20,10 @@ namespace kirari::render {
 pl_film_grain_data film_grain_data(const Av1Grain& g, std::uint64_t salt) {
   pl_film_grain_data data{};
   data.type = PL_FILM_GRAIN_AV1;
-  // An intermediate frame mixes its source's seed with its rank: fresh grain, with the same parameters.
-  data.seed = salt == 0 ? g.seed : g.seed ^ (salt * 0x9E3779B97F4A7C15ULL);
+  // An intermediate frame mixes its source's seed with its instant: fresh grain, with the same parameters.
+  // libplacebo only reads the low 16 bits of the seed: they take the high ones of the product, which every
+  // bit of the salt reaches.
+  data.seed = g.seed ^ ((salt * 0x9E3779B97F4A7C15ULL) >> 48U);
   pl_av1_grain_data& a = data.params.av1;
   a.num_points_y = g.num_y_points;
   for (std::size_t i = 0; i < 14; ++i) std::ranges::copy(g.y_points[i], a.points_y[i]);

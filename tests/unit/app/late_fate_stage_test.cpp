@@ -3,10 +3,13 @@
 // instants are neither computed nor written; without it, they come out late. Also what Fast mode writes and
 // counts when a pair loses some of its instants: the drawing after a held one, the counters of "Turn off if
 // the graphics card can't keep up" and the measured service time.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -298,8 +301,8 @@ test::FakeClock far_ahead() {
 TEST_CASE("gpu stage: Fast, a drawing whose pair has no instant from 1/2 on is still shown",
           "[app][stage][free]") {
   const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan, Drawing::Drba);
-  // 13 ms: the first instant of the pair falls after 1/2. 18 ms: its only one falls before.
-  const std::int64_t phase_us = GENERATE(13'000, 18'000);
+  // 6 ms: the first instant of the pair falls after 1/2. 18 ms: its only one falls before.
+  const std::int64_t phase_us = GENERATE(6'000, 18'000);
   INFO("engine " << static_cast<int>(drawing) << ", vblank " << phase_us << " us after the source");
   Rig rig;
   const test::FakeClock clock = far_ahead();
@@ -374,6 +377,32 @@ TEST_CASE("gpu stage: Fast, a drawing never shown is written when the next sourc
   rig.stage.reset();
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "3"});
   CHECK(rig.backend.count("engine span") == 2);
+}
+
+// --- The source shown alone ---
+
+TEST_CASE("gpu stage: Fast, the source after a cut lands on a vsync and the next one is served",
+          "[app][stage][free]") {
+  // Source 3 between two vsyncs, nearer the one before it: the screen shows it there. A whole period: the
+  // grid rounds it to the microsecond, which adds up over the seconds this clock is behind.
+  constexpr std::int64_t kPeriodUs = 16'683;
+  Rig rig;
+  const test::FakeClock clock = far_ahead();
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.5, 1000);
+  const std::int64_t vblank_us = 3 * kFilmUs - 5'000;
+  rig.start(on_vsyncs(rig, clock, vblank_us, Drawing::Rife, 8, kPeriodUs), &clock);
+  feed_film(rig, 1, 4);
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  const auto cut = std::ranges::find_if(frames, [](const RingFrame& f) { return f.right == SourceId{3}; });
+  REQUIRE(cut != frames.end());
+  REQUIRE(cut + 1 != frames.end());
+  CHECK(cut->left == SourceId{3});
+  CHECK(std::abs(cut->pts_us - vblank_us) <= 1);
+  CHECK(std::abs((cut + 1)->pts_us - cut->pts_us - kPeriodUs) <= 1);
+  // The gap planned before it follows the same grid: no missed frame is counted.
+  CHECK((cut + 1)->planned_gap_us == (cut + 1)->pts_us - cut->pts_us);
 }
 
 // --- What a pair that loses instants counts for ---
@@ -454,20 +483,21 @@ TEST_CASE("gpu stage: Fast, a pair that the clock reduces to its source owes its
 }
 
 TEST_CASE("gpu stage: Fast, a pair that the vsyncs reduce to its source owes nothing", "[app][stage][free]") {
-  // 25 fps on twos at 50 Hz, a vblank 14 ms after each source: after a held drawing, the first vsync that
-  // keeps its distance is the one that shows the next source. The clock is far back: the card is not late,
-  // and must not lose interpolation over it.
+  // 30 fps at 50 Hz: five vsyncs for three sources, so that one pair in three only has the vsync that shows
+  // its source. The clock is far back: the card is not late, and must not lose interpolation over it.
   Rig rig;
   const test::FakeClock clock = far_ahead();
-  for (std::uint32_t id = 2; id < 12; id += 2) rig.backend.score(SourceId{id}, SourceId{id + 1}, 0.0, 0);
-  rig.start(on_vsyncs(rig, clock, 14'000, Drawing::Rife, 8, 20'000.0), &clock);
+  rig.start(on_vsyncs(rig, clock, 100'000, Drawing::Rife, 8, 20'000.0), &clock);
   for (std::uint32_t id = 1; id <= 12; ++id) {
-    rig.feed(id, id);
+    REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, id * std::int64_t{100'000} / 3)));
     REQUIRE(drained(rig));
   }
   rig.stage.reset();
-  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "2", "4", "6", "8", "10", "12"});
-  CHECK(rig.live->motion_tally().owed == 0);
+  std::set<std::uint32_t> interpolated;
+  for (const RingFrame& f : rig.sink.frames())
+    if (f.left != f.right) interpolated.insert(f.right.value);
+  CHECK(interpolated == std::set<std::uint32_t>{3, 4, 6, 7, 9, 10, 12});
+  CHECK(rig.live->motion_tally().owed == interpolated.size());
 }
 
 TEST_CASE("gpu stage: Fast, a pair that loses its source still measures its interpolated frame",

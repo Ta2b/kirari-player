@@ -47,7 +47,8 @@ checkbox). On a fixed refresh rate display, "Frame pacing" picks Highest rate (t
 irregular intervals) or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a
 60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
 
-The calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what it holds
+The calibration plays the chain on the card, with the stabilization the user chose but without the FPS limit (it
+measures the card: its profile holds under any limit), and Auto follows what it holds
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
 is measured in one or two runs, usually one to two minutes. It always goes to its end, never cut for time: a card

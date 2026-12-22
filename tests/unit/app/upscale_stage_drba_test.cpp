@@ -182,6 +182,8 @@ TEST_CASE("gpu stage: during playback, DistilDRBA writes b once when (b, after) 
   const std::vector<RingFrame> frames = rig.sink.frames();
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4"});
   CHECK(frames[5].pts_us == 140'000);
+  CHECK(frames[3].t_num != 0);
+  CHECK(frames[5].t_num == 0);  // source 4 itself, not an instant toward it
   CHECK(rig.backend.count("engine drba") == 2);
 }
 

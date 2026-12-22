@@ -182,6 +182,18 @@ TEST_CASE("gpu stage: RIFE ×3, two instants per pair, the input filled once the
   CHECK(rig.backend.count("rife_time") == 2);   // then the instant alone
 }
 
+TEST_CASE("gpu stage: each frame carries its instant in the pair, 0 for a source", "[app][stage]") {
+  Rig rig;
+  rig.start(rig.setup(true, Factor{.num = 3, .den = 1}));
+  rig.feed(1, 3);
+  REQUIRE(rig.collect(7));
+  rig.stage.reset();
+  std::vector<double> instants;
+  for (const RingFrame& f : rig.sink.frames())
+    instants.push_back(static_cast<double>(f.t_num) / static_cast<double>(f.t_den));
+  CHECK(instants == std::vector<double>{0.0, 1.0 / 3.0, 2.0 / 3.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 0.0});
+}
+
 TEST_CASE("gpu stage: RIFE motion, one pass in the middle as long as the motion is weak", "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
