@@ -278,4 +278,13 @@ void settle_fields(Demuxer& demuxer, int video_track) {
     demuxer.set_field_match(video_track, true);
 }
 
+void settle_fields_as(Demuxer& demuxer, const TrackInfo& known) {
+  if (known.soft_telecine) {
+    demuxer.set_soft_telecine(known.index);
+    return;
+  }
+  demuxer.set_inverse_telecine(known.index, known.inverse_telecine);
+  demuxer.set_field_match(known.index, known.field_match);
+}
+
 }  // namespace kirari::media

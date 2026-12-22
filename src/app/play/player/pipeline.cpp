@@ -159,7 +159,10 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
   if (config.resized) demuxer->set_resized(*choice.video, *config.resized);
-  media::settle_fields(*demuxer, *choice.video);
+  if (config.probed && config.probed->index == *choice.video && !config.resized)
+    media::settle_fields_as(*demuxer, *config.probed);
+  else
+    media::settle_fields(*demuxer, *choice.video);
   return SourceRead{.demuxer = std::move(*demuxer), .externals = std::move(externals), .choice = choice};
 }
 

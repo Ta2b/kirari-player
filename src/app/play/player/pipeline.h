@@ -64,6 +64,9 @@ struct PipelineConfig {
   // The source changed size on the way (VideoStage::resized of an earlier opening): the video track takes
   // this frame's, the container only knows the first one.
   std::optional<DecodedFrame> resized;
+  // The video track as the probe measured it (media::settle_fields), up to four seconds decoded: not measured
+  // again at each reopening of the chain. Without it, or once the source has changed size, it is.
+  std::optional<media::TrackInfo> probed;
   // The choices made by hand on earlier videos: by language, under the tracks of a reopening.
   ManualTracks manual;
   // libass renders on 4 threads: animated subtitles (karaoke) keep up at ×4 without delay.

@@ -390,17 +390,18 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     return nullptr;
   }
   if (!read) return std::unexpected(std::move(read.error()));
-  // The session's frame rate is that of the opened track, after the telecine measurement, and not the
-  // probe's, which assumes a telecine for any interlaced 29.97. The ring, the warp order, Auto's steps and
-  // ChainStats depend on it: the chain reopens once on the measured frame rate.
+  // The session's frame rate is that of the opened track, measured again where the source has changed size.
+  // The preset, the ring, the warp order, Auto's steps and ChainStats depend on it: a chain prepared for
+  // another one reopens once.
   if (const media::TrackInfo* track = read->choice.video ? read->demuxer.track(*read->choice.video) : nullptr;
       track != nullptr) {
     if (const media::Rational measured = track->frame_rate;
         measured.num > 0 && measured.den > 0 && measured != p.video.frame_rate) {
-      log->info("source cadence: {}/{} measured, {}/{} assumed by the probe: the chain reopens", measured.num,
+      log->info("source cadence: {}/{} measured, the chain was prepared for {}/{}: it reopens", measured.num,
                 measured.den, p.video.frame_rate.num, p.video.frame_rate.den);
       p.video.frame_rate = measured;
-      reopen = Reopen{.settings = settings, .position_us = start_us, .paused = start_paused};
+      reopen =
+          Reopen{.settings = settings, .position_us = start_us, .paused = start_paused, .rederive = true};
       return nullptr;
     }
   }

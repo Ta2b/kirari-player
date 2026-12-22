@@ -17,6 +17,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/player_probe.h"
 #include "app/play/player/source_return.h"
 #include "app/play/player/wiring.h"
 #include "app/play/session/session.h"
@@ -390,6 +391,40 @@ TEST_CASE("An audio track without a decoder leaves its place to the next one, an
     session.end();
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+TEST_CASE("The probe knows a video filmed at 29.97i, and its openings do not measure it again",
+          "[app][pipeline]") {
+  const auto file = media::test::write_clip({.name = "app-pipeline-native-30i.mkv",
+                                             .width = 96,
+                                             .height = 64,
+                                             .frames = 100,
+                                             .frame_rate = {30'000, 1'001},
+                                             .gop = 3,
+                                             .shot_frames = 41,
+                                             .shot_lumas = {40, 110, 180, 75, 145},
+                                             .fields = media::test::Fields::Native});
+  REQUIRE(file);
+  constexpr media::Rational kFilmed{30'000, 1'001};
+  constexpr media::Rational kFilm{24'000, 1'001};
+  // The preset, the ring and the engines are chosen from this track: the assumed telecine prepared them
+  // twice.
+  auto probed = probe_once(*file);
+  REQUIRE(probed);
+  CHECK(probed->frame_rate == kFilmed);
+  CHECK_FALSE(probed->inverse_telecine);
+
+  const auto opened_rate = [&](std::optional<media::TrackInfo> known) {
+    const auto read = Pipeline::read_source({.file = *file, .probed = std::move(known)});
+    REQUIRE(read);
+    return read->demuxer.track(*read->choice.video)->frame_rate;
+  };
+  CHECK(opened_rate(*probed) == kFilmed);
+  CHECK(opened_rate(std::nullopt) == kFilmed);
+  // Another answer shows where the opening takes it from.
+  probed->inverse_telecine = true;
+  probed->frame_rate = kFilm;
+  CHECK(opened_rate(*probed) == kFilm);
 }
 
 // An unfinished download: the header announces 20 s, the file holds the first ones.

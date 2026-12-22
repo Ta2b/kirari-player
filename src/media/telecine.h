@@ -88,5 +88,7 @@ PulldownFlags measure_pulldown(Demuxer& demuxer, const TrackInfo& track);
 // its container made us assume. Playback and the shot pre-analysis both go through it: they must take the
 // same images out of the fields.
 void settle_fields(Demuxer& demuxer, int video_track);
+// The same without measuring: known is this track as settle_fields left it at an earlier opening of the file.
+void settle_fields_as(Demuxer& demuxer, const TrackInfo& known);
 
 }  // namespace kirari::media
