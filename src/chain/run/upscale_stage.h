@@ -36,6 +36,7 @@
 #include "chain/run/upscale_analysis.h"
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
+#include "chain/run/upscale_grid.h"
 #include "chain/run/upscale_pairs.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
@@ -45,7 +46,6 @@
 #include "chain/run/upscale_warp.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
-#include "core/free_grid.h"
 #include "core/ring.h"
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
@@ -68,22 +68,9 @@ class UpscaleStage final : public RingStage {
  private:
   UpscaleStage(VideoStageInit init, UpscaleSetup setup);
   std::expected<void, Refusal> allocate();
-  struct GridChoice {
-    bool free_mode = false;
-    bool on_grid = false;
-    std::uint32_t wanted = 1;
-    std::size_t late = 0;
-    std::optional<core::CadenceStep> step;
-  };
   std::expected<std::uint32_t, Refusal> outputs(const DecodedFrame& frame) override;
   std::expected<void, Refusal> ingest_arrival(const DecodedFrame& frame, const gpu::IngestSpec& spec);
-  std::expected<std::optional<core::CadenceStep>, Refusal> advance_cadence(const DecodedFrame& frame,
-                                                                           Factor factor, bool free_mode);
-  std::expected<GridChoice, Refusal> plan_grid(const DecodedFrame& frame);
-  std::size_t count_late_instants(const DecodedFrame& frame, Factor factor, const core::CadenceStep& step,
-                                  bool free_mode, std::uint32_t& wanted);
   std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
-  void fill_instants(const DecodedFrame& frame, const core::CadenceStep* step, bool runs, std::size_t late);
   std::expected<void, Refusal> settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                            const PairFacts& facts);
   void record_pair_flags(const DecodedFrame& frame, const PairFacts& facts, bool free_mode, bool runs,
@@ -94,7 +81,7 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> health() override { return setup_.backend->kernels()->health(); }
   bool passed(const DecodedFrame& frame, const DecodedFrame& next) override;
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
-  std::int64_t planned_gap_us(std::uint32_t output) const override;
+  std::int64_t planned_gap_us(std::uint32_t output) const override { return plan_.at(output).gap_us; }
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<void, Refusal> late(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
@@ -135,9 +122,6 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> drba_arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // The skipped frame, kept as the frame before.
   void keep_skipped(const DecodedFrame& frame);
-  // A Fast mode pair of `written` frames: FreeRate's cadence, and the count of "Turn off interpolation if the
-  // card cannot keep up" (motion_cut.h). `source_only`: Fast mode reduced it to its source for lack of time.
-  void count_free(const PairFacts& facts, int written, bool source_only);
   kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: RIFE's size
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
@@ -228,38 +212,18 @@ class UpscaleStage final : public RingStage {
   SmoothHold smooth_{shared_, temporal_, ahead_, pairs_};
   HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)
   SpanStage span_{shared_, writer_, temporal_, smooth_, scores_waits_};
+  OutputGrid grid_{shared_, smooth_};
+  const OutputPlan& plan_ = grid_.outputs();
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
   // Fixed for the stage's life: main reads it too, through idle().
   std::size_t frames_ahead_ = 0;
-  // The outputs of the current frame, in order: grid instants, t = 1 for the frame.
-  struct Instant {
-    float t = 1.0F;
-    std::int64_t pts_us = 0;
-    std::int64_t gap_us = 0;  // free Fast mode: the planned gap since the previous instant (RingFrame)
-  };
-  // Free Fast mode: the pts of the last planned instant, written, skipped for being late or held; kNoPts
-  // outside the mode, at the start of an epoch.
-  std::int64_t planned_pts_ = kNoPts;
-  // A pair without a pass: the grids restart from its right source.
-  void resync_grids(bool unrun, bool free_mode);
-  // The planned gap of each output of the pair (instants_), instants skipped for being late included; `step`:
-  // the pair's grid when it is interpolated, nullptr for the source alone. `on`: free Fast mode in the same
-  // epoch, otherwise nothing is planned.
-  void plan_gaps(const DecodedFrame& frame, const core::CadenceStep* step, std::size_t late, bool on);
-  std::array<Instant, core::kMaxInstantsPerPair> instants_{};
-  std::uint32_t outputs_ = 1;
-  std::uint32_t intermediates_ = 0;  // those that are interpolated
-  bool uninterpolated_ = false;      // the current pair, deliberately left without interpolation
+  bool uninterpolated_ = false;  // the current pair, deliberately left without interpolation
   void log_interpolation() const;
   // Per-shot Auto changes the engine: what the one being left had launched ahead for the arriving frame is
   // read back and forgotten; the frame is ingested again.
   std::expected<void, Refusal> leave_engine();
-  std::optional<core::CadenceAccumulator> cadence_;
-  core::FreeGrid free_grid_;  // Fast mode: the instants grid instead of cadence_
-  core::FreeInputs free_inputs(const DecodedFrame& frame) const;
-  Factor cadence_factor_;
   // Buffers passed from one lane to another (RIFE input, intermediate frame): two when the backend has
   // several lanes, one is written while the other is still read; one otherwise.
   std::uint32_t copies_ = 1;
@@ -340,9 +304,6 @@ class UpscaleStage final : public RingStage {
   // The maximum motion (RIFE pixels) that decided strong_motion_: middle_reaches (rife_plan.h) derives from
   // it the instants of a strong pair that the middle still serves (PlaySettings::strong_middle).
   float pair_motion_ = 0.0F;
-  // Fast mode: the prepared pair is announced with strong motion (strong_motion_ read back before its grid),
-  // its gap is planned on the heavy service time (core/free_rate.h).
-  bool heavy_pair_ = false;
   bool direct_run_ = false;
   bool flow_max_async_ = true;  // false if the backend has no flow_max_start
   struct PendingMotion {
@@ -367,9 +328,7 @@ class UpscaleStage final : public RingStage {
   std::uint64_t direct_pairs_ = 0;    // of which without a middle pass
   std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
   std::uint64_t rife_runs_ = 0;
-  std::uint64_t skipped_ = 0;     // source frames skipped before computation (passed)
-  std::uint64_t late_pairs_ = 0;  // pairs whose instants are skipped to catch up with the clock
-  std::uint64_t late_instants_ = 0;
+  std::uint64_t skipped_ = 0;  // source frames skipped before computation (passed)
   // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed
   // anyway after their instant (target: 0).
   bool late_fate_now_ = false;
@@ -383,17 +342,10 @@ class UpscaleStage final : public RingStage {
   std::size_t frames_ahead() const override { return frames_ahead_; }
   // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
-  // The output's instant would be past when a frame submitted now appears. margin_us: the real time one more
-  // job would add before the frame (the cost of GMFSS).
-  bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
-  // Announces the current pair to the count of auto mode or of Fast mode (`free`), with what it is worth if
-  // it has only one frame (LonePair). `runs`: interpolation runs on this pair.
-  void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool runs);
   // Intermediate frame at the output size, when the warp follows SPAN (one per instant in turn, like
   // middles_).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
   const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
-  std::uint64_t interpolated_ = 0;
   bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
   HostWaits motion_waits_;  // readback of the maximum motion at the middle (flow_max_take, flow_max_now)
 };

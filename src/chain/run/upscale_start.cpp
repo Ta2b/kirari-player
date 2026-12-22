@@ -52,10 +52,7 @@ UpscaleStage::~UpscaleStage() {
         "Interpolation: {} instants left late without computation, {} computed after their instant",
         late_dropped_, late_computed_);
   }
-  if (late_pairs_ > 0) {
-    log_channel("gpu")->info("{}: {} pairs late on the clock, {} instants skipped to catch up", motion,
-                             late_pairs_, late_instants_);
-  }
+  grid_.log_late(motion);
   if (skipped_ > 0) {
     log_channel("gpu")->info(
         "{} source frames skipped before computation, already past: the chain is slower "
@@ -68,7 +65,7 @@ UpscaleStage::~UpscaleStage() {
             ? "Auto"
             : factor_log(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
     log_channel("gpu")->info("{} {}: {} pairs, {} interpolated, {} scene cuts, {} held drawings", motion,
-                             cadence, pairs_.pairs(), interpolated_, pairs_.cuts(), pairs_.held());
+                             cadence, pairs_.pairs(), grid_.interpolated(), pairs_.cuts(), pairs_.held());
   }
   pairs_.log();
   scores_waits_.log("from the pair's measurements");

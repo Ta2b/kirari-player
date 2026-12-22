@@ -43,8 +43,8 @@ std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output) {
 }
 
 bool UpscaleStage::early_possible() const {
-  return !early_.refused && intermediates_ > 0 && !copy_pair_ && frames_.previous &&
-         outputs_ <= early_.runs.size();
+  return !early_.refused && plan_.intermediates > 0 && !copy_pair_ && frames_.previous &&
+         plan_.outputs <= early_.runs.size();
 }
 
 std::expected<void, Refusal> UpscaleStage::run_early() {
@@ -58,15 +58,15 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
   if (gmfss_only()) return run_gmfss_early();
   if (!by_motion() || drba() || late_fate_now_ || !early_possible()) return {};
   std::uint32_t first = 0;
-  while (first < outputs_ && instants_[first].t >= 1.0F) ++first;
-  if (first == outputs_) return {};
+  while (first < plan_.outputs && plan_.instants[first].t >= 1.0F) ++first;
+  if (first == plan_.outputs) return {};
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Interpolate);
-  if (auto ok = begin_motion_pair(instants_[first].t); !ok) return ok;
+  if (auto ok = begin_motion_pair(plan_.instants[first].t); !ok) return ok;
   early_.ready = true;
   bool queued = false;
-  for (std::uint32_t k = first; k < outputs_ && !early_.refused; ++k) {
-    const float t = instants_[k].t;
+  for (std::uint32_t k = first; k < plan_.outputs && !early_.refused; ++k) {
+    const float t = plan_.instants[k].t;
     if (t >= 1.0F) continue;
     if (!strong_pass(t)) continue;
     const std::optional<gpu::Motion> into = early_motion(k);

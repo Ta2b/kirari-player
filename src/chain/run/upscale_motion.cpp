@@ -38,8 +38,8 @@ std::expected<void, Refusal> UpscaleStage::prepare_rife_input() {
   // The first instant RIFE will estimate: the middle for the motion variant, unless the strong motion of the
   // previous pair makes it skip (direct_run_, decided at the first instant; rife_time corrects a wrong
   // forecast).
-  const bool direct = motion_direct(instants_[0].t);
-  const float t = by_motion() && !direct ? 0.5F : instants_[0].t;
+  const bool direct = motion_direct(plan_.instants[0].t);
+  const float t = by_motion() && !direct ? 0.5F : plan_.instants[0].t;
   rife_pair_ = (rife_pair_ + 1) % copies_;
   return write_rife_pair(t);
 }
@@ -82,7 +82,7 @@ std::expected<void, Refusal> UpscaleStage::fill_rife_input(float t) {
 
 bool UpscaleStage::motion_direct(float t) const {
   if (!by_motion() || !flow_max_async_ || (setup_.live && setup_.live->keep_poses())) return false;
-  return (strong_motion_ && intermediates_ > 1) || (intermediates_ == 1 && t != 0.5F);
+  return (strong_motion_ && plan_.intermediates > 1) || (plan_.intermediates == 1 && t != 0.5F);
 }
 
 // --- RIFE passes ---
@@ -168,7 +168,7 @@ std::expected<bool, Refusal> UpscaleStage::measure_own_pair(const gpu::Motion& m
   // The pair is decided on its own measurement, as without poses, if an instant outside the middle remains:
   // decided on the previous pair, the first strong pair after a calm one kept the extrapolated middle. One
   // host wait per such pair, SPAN of b queued before it when the warp follows it.
-  if (!flow_max_async_ || (intermediates_ <= 1 && t == 0.5F)) return false;
+  if (!flow_max_async_ || (plan_.intermediates <= 1 && t == 0.5F)) return false;
   gpu::KernelOps& ops = *setup_.backend->kernels();
   auto ticket = ops.flow_max_start(middle);
   if (!ticket) return false;
@@ -256,8 +256,8 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
       else
         flow_max_async_ = false;
     }
-    if (strong_motion_ && (intermediates_ > 1 || t != 0.5F)) ++multi_pairs_;
-  } else if (intermediates_ > 1) {
+    if (strong_motion_ && (plan_.intermediates > 1 || t != 0.5F)) ++multi_pairs_;
+  } else if (plan_.intermediates > 1) {
     // The pair is decided on its own middle, read back here: decided on the previous pair, the first strong
     // pair after a calm one kept the extrapolated middle (doubled outlines), for a host wait never measured.
     // Warp after SPAN: SPAN of b queued between the measurement and its readback, which does not wait for it.
@@ -303,7 +303,7 @@ bool UpscaleStage::strong_pass(float t) const {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t output,
                                                                  const WarpSources& from, const Target& out) {
-  const float t = instants_[output].t;
+  const float t = plan_.instants[output].t;
   const gpu::Motion middle = mid_motion(mid_);
   // Motion of an instant other than the middle, as is (t = 1/2 for the warp: "estimated").
   const gpu::Motion other{.flow = flow_->tensor(), .mask = mask_->tensor(), .area = middle.area};

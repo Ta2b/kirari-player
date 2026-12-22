@@ -13,7 +13,6 @@
 #include <string>
 #include <string_view>
 
-#include "chain/run/frame_latency.h"
 #include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
@@ -264,26 +263,8 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_pair() {
 // --- Pair ahead ---
 
 bool UpscaleStage::gmfss_ahead_expired() const {
-  if (!gmfss_only() || setup_.clock == nullptr || (setup_.live && setup_.live->free_active())) return false;
   const DecodedFrame* after = next();
-  if (after == nullptr || ahead_.id() != after->id || after->pts_us == kNoPts) return false;
-  const ClockSnapshot clock = setup_.clock->snapshot();
-  if (!clock.valid || clock.epoch != after->epoch || !(clock.rate > 0.0)) return false;
-  const auto host = host_now_us();
-  // The intermediate frames of the fixed grid come before the right source.
-  if (after->pts_us < clock.media_at(host)) return true;
-  if (!cadence_) return false;
-  // Replaying the grid on a copy leaves the on-demand lane available if the clock realigns.
-  auto projected = *cadence_;
-  const auto future = projected.push(core::stamp_of(*after));
-  if (future.event != core::GridEvent::Pair) return false;
-  const auto factor = projected.factor();
-  const auto period =
-      std::max<std::int64_t>(pts_gap_us(frames_.head.pts_us, after->pts_us), 0) * factor.den / factor.num;
-  const auto ready = ready_media_us(clock, host, period, shared_.latency_us());
-  return std::ranges::none_of(future.instants(), [ready](const core::OutputInstant& at) {
-    return !at.is_source() && (!at.pts_us || *at.pts_us >= ready);
-  });
+  return after != nullptr && ahead_.id() == after->id && grid_.expired(*after);
 }
 
 std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
@@ -394,8 +375,8 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
   lane_.use(gpu::Lane::Interpolate);
   std::expected<void, Refusal> ok;
   const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
-  for (std::uint32_t k = 0; k < outputs_ && ok; ++k) {
-    const float t = instants_[k].t;
+  for (std::uint32_t k = 0; k < plan_.outputs && ok; ++k) {
+    const float t = plan_.instants[k].t;
     if (t <= 0.0F || t >= 1.0F) continue;
     if (!gmfss_.early[k]) {
       if (auto made = alloc_f16(*setup_.backend, gmfss_.early[k], 3, g.padded_width, g.padded_height);

@@ -287,7 +287,7 @@ bool UpscaleStage::drba_side_held(const kernels::DrbaCall& call) const {
 
 std::expected<void, Refusal> UpscaleStage::interpolate_drba(std::uint32_t output) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  const kernels::DrbaCall call = kernels::drba_call(instants_[output].t);
+  const kernels::DrbaCall call = kernels::drba_call(plan_.instants[output].t);
   if (call.on_b) {
     if (auto ok = settle_after_scores(); !ok) return ok;
   }
@@ -303,7 +303,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba(std::uint32_t output
 }
 
 std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t output, const Target& out) {
-  const kernels::DrbaCall call = kernels::drba_call(instants_[output].t);
+  const kernels::DrbaCall call = kernels::drba_call(plan_.instants[output].t);
   if (call.on_b) {
     if (auto ok = settle_after_scores(); !ok) return ok;
   }
@@ -333,7 +333,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
       .area =
           kernels::Window{.x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height},
       .at_instant = true};
-  const float t = instants_[output].t;
+  const float t = plan_.instants[output].t;
   return call.on_b ? blend(setup_, {.a = b, .b = a}, motion, 1.0F - t, out)
                    : blend(setup_, {.a = a, .b = b}, motion, t, out);
 }
