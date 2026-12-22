@@ -33,8 +33,14 @@ repo() {  # name script content-of-src/x.cpp
 expect 1 "check-skips: report missing" "missing or empty" "$here/check-skips.sh" "$work/nul.xml" core-tsan
 : > "$work/vide.xml"
 expect 1 "check-skips: empty report" "missing or empty" "$here/check-skips.sh" "$work/vide.xml" core-tsan
-{ echo '<testsuite>'; for i in $(seq 1 20); do echo "<testcase name=\"t$i\" status=\"run\"/>"; done; echo '</testsuite>'; } > "$work/ok.xml"
+junit() {  # number-of-cases
+  echo '<testsuite>'; for i in $(seq 1 "$1"); do echo "<testcase name=\"t$i\" status=\"run\"/>"; done; echo '</testsuite>'
+}
+floor="$(awk '$1 == "core-tsan" { print $2 }' "$here/tests-floor.txt")"
+junit "$floor" > "$work/ok.xml"
 expect 0 "check-skips: complete report" "" "$here/check-skips.sh" "$work/ok.xml" core-tsan
+junit $((floor * 2)) > "$work/grown.xml"
+expect 1 "check-skips: a floor far under the count refused" "raise it to" "$here/check-skips.sh" "$work/grown.xml" core-tsan
 printf '<testsuite><testcase name="a" status="run"/></testsuite>' > "$work/court.xml"
 expect 1 "check-skips: truncated report" "fewer than the floor" "$here/check-skips.sh" "$work/court.xml" core-tsan
 
