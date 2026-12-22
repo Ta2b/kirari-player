@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <format>
 #include <span>
 #include <string>
@@ -314,11 +313,7 @@ std::expected<void, Refusal> GmfssStage::fuse(float t, const gpu::Tensor& padded
   }
   std::array results{padded};
   const std::vector<gpu::Tensor>& inputs = graphs_.fusion_inputs[set_];
-  static const bool packed = [] {
-    const char* value = std::getenv("KIRARI_AB_GMFSS_PACKED_SPLATS");  // env: bench
-    return value != nullptr && (std::string_view(value) == "1" || std::string_view(value) == "2");
-  }();
-  if (packed || setup_.gmfss.direct_splats) {
+  if (setup_.gmfss.direct_splats) {
     auto fused = ops.gmfss_fuse_splats(*setup_.gmfss.fusion, graphs_.jobs, graphs_.time, t, inputs, results);
     if (fused) {
       ++fusions_;

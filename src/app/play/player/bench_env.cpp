@@ -8,8 +8,7 @@ namespace kirari::app::play {
 
 std::span<const BenchVariable> cuda_bench_variables() {
   // Each one read where the CUDA backend reads it (src/gpu/nvidia); the presentation and Vulkan variables do
-  // not change the CUDA kernels, and KIRARI_AB_GMFSS_PACKED_SPLATS only changes the playback stage, which
-  // the verdict pass does not take.
+  // not change the CUDA kernels.
   static const std::array variables{
       BenchVariable{"KIRARI_AB_SPAN_GATE_CAT", std::getenv("KIRARI_AB_SPAN_GATE_CAT")},  // env: bench
       BenchVariable{"KIRARI_AB_SPAN_DIRECT_GATE_CAT",
