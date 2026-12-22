@@ -136,7 +136,12 @@ set_target_properties(kirari_backend_vulkan PROPERTIES
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_link_options(kirari_backend_vulkan PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--no-undefined")
+  target_link_options(kirari_backend_vulkan PRIVATE "LINKER:--exclude-libs,ALL")
+  # Under clang, a module built with sanitizers takes their runtime from the executable that loads it: its
+  # symbols are undefined at link time (the CI's clang player). gcc links libasan to the module.
+  if(NOT (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_FLAGS MATCHES "-fsanitize="))
+    target_link_options(kirari_backend_vulkan PRIVATE "LINKER:--no-undefined")
+  endif()
 endif()
 kirari_set_warnings(kirari_backend_vulkan)
 

@@ -167,9 +167,9 @@ void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
                                "Recommended: on.")
                     : i18n::tr("The first time a model opens at a given size, each layer is compared "
                                "with the plain kernel and the network's precision is judged; a wrong "
-                               "or too lossy layer falls back. Off: nothing is checked and the engine "
-                               "keeps full-precision sums, which can be much slower (the upscaler can "
-                               "take nearly twice as long). Recommended: on."),
+                               "or too lossy layer falls back. Off: nothing is checked, interpolation "
+                               "and stabilization keep full-precision sums, and the upscaler can take "
+                               "a quarter more time. Recommended: on."),
        .apply = panel::Apply::Reload});
 }
 

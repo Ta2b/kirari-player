@@ -23,7 +23,8 @@ bool episode_watched(std::int64_t position_us, std::int64_t duration_us);
 struct ListEntry {
   int progress = 0;         // episodes watched; 0 without an entry
   bool rewatching = false;  // AniList REPEATING, MyAnimeList is_rewatching
-  int rewatches = 0;        // AniList repeat, MyAnimeList num_times_rewatched
+  // AniList repeat, MyAnimeList num_times_rewatched; nothing when the answer does not say it.
+  std::optional<int> rewatches = std::nullopt;
   bool operator==(const ListEntry&) const = default;
 };
 
@@ -31,7 +32,7 @@ struct ListUpdate {
   int progress = 0;         // episodes watched
   bool completed = false;   // the last episode of the series: the series becomes "completed"
   bool rewatching = false;  // a rewatch stays one, and its end counts one more rewatch
-  int rewatches = 0;        // written when a rewatch is completed
+  std::optional<int> rewatches = std::nullopt;  // written when a rewatch is completed, if it is known
   bool operator==(const ListUpdate&) const = default;
 };
 
@@ -55,7 +56,12 @@ std::string anilist_save_request(int media_id, const ListUpdate& update);
 
 // The body of PATCH /v2/anime/{id}/my_list_status, as application/x-www-form-urlencoded.
 std::string mal_status_body(const ListUpdate& update);
-// my_list_status from the answer of GET /v2/anime/{id}?fields=my_list_status; empty without an entry.
+// The fields to ask for, percent-encoded braces included: my_list_status alone leaves num_times_rewatched out
+// (https://myanimelist.net/apiconfig/references/api/v2, "Common status": the API does not return every field
+// by default).
+inline constexpr std::string_view kMalEntryFields =
+    "my_list_status%7Bstatus,num_episodes_watched,is_rewatching,num_times_rewatched%7D";
+// my_list_status from the answer of GET /v2/anime/{id}?fields=<kMalEntryFields>; empty without an entry.
 ListEntry mal_entry(std::string_view answer);
 
 }  // namespace kirari::app::play

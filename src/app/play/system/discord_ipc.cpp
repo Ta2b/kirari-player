@@ -24,7 +24,6 @@ namespace {
 
 constexpr int kSlots = 10;                              // discord-ipc-0 to discord-ipc-9
 constexpr std::chrono::milliseconds kAnswerWait{2000};  // one answer from Discord, at most
-constexpr std::chrono::milliseconds kWriteWait{2000};   // one frame written, at most (as under Linux)
 constexpr std::uint32_t kLongestAnswer = 1U << 20U;     // longer: not Discord, the channel closes
 constexpr int kMostPings = 8;                           // PINGs answered while one answer is awaited
 constexpr std::size_t kLoggedBytes = 200;               // of a refusal's body, in the log
@@ -78,6 +77,10 @@ std::vector<std::filesystem::path> discord_ipc_paths(
 // --- The channel, by system ---
 
 #ifdef _WIN32
+
+namespace {
+constexpr std::chrono::milliseconds kWriteWait{2000};  // one frame written, at most (as under Linux)
+}  // namespace
 
 struct DiscordIpc::Channel {
   HANDLE pipe = INVALID_HANDLE_VALUE;

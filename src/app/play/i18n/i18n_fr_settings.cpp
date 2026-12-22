@@ -48,8 +48,7 @@ constexpr std::array kSettingsPages{
     Entry{"lighter SPAN model (Performance)", "modèle SPAN plus léger (Performance)"},
     Entry{"ArtCNN C4F16 instead of SPAN (no matrix units)",
           "ArtCNN C4F16 au lieu de SPAN (pas d'unités matricielles)"},
-    Entry{"f32 sums for SPAN", "sommes f32 pour SPAN"},
-    Entry{"f32 sums wherever possible", "sommes f32 partout où c'est possible"},
+    Entry{"FP16 · f32 sums", "FP16 · sommes f32"},
     Entry{"lighter interpolation model (RIFE 4.22 lite)",
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
     Entry{"nothing to measure: upscaling and interpolation are both off",
@@ -311,15 +310,15 @@ constexpr std::array kSettingsPages{
     Entry{"the kernels are checked", "les noyaux sont vérifiés"},
     Entry{"the kernels serve without their check", "les noyaux servent sans vérification"},
     Entry{"Check the kernels", "Vérifier les noyaux"},
-    Entry{"The first time a model opens at a given size, each layer is compared with the plain kernel and "
-          "the network's precision is judged; a wrong or too lossy layer falls back. Off: nothing is checked "
-          "and the engine keeps full-precision sums, which can be much slower (the upscaler can take nearly "
-          "twice as long). Recommended: on.",
-          "La première fois qu'un modèle s'ouvre à une taille donnée, chaque couche est comparée au noyau "
-          "simple et la précision du réseau est jugée ; une couche fausse ou trop imprécise se replie. "
-          "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, qui peuvent "
-          "être nettement plus lentes (l'agrandissement peut prendre près de deux fois plus de temps). "
-          "Recommandé : activé."},
+    Entry{
+        "The first time a model opens at a given size, each layer is compared with the plain kernel and "
+        "the network's precision is judged; a wrong or too lossy layer falls back. Off: nothing is checked, "
+        "interpolation and stabilization keep full-precision sums, and the upscaler can take a quarter more "
+        "time. Recommended: on.",
+        "La première fois qu'un modèle s'ouvre à une taille donnée, chaque couche est comparée au noyau "
+        "simple et la précision du réseau est jugée ; une couche fausse ou trop imprécise se replie. "
+        "Désactivé : rien n'est vérifié, l'interpolation et la stabilisation gardent des sommes en "
+        "pleine précision, et l'agrandissement peut prendre un quart de temps en plus. Recommandé : activé."},
     Entry{
         "The first time a model opens at a given size (upscaler, stabilization, interpolation), its picture "
         "is "

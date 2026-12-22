@@ -10,6 +10,7 @@
 
 #include "app/play/screen/final_scaler.h"
 #include "core/ring.h"
+#include "media/flash_dimmer.h"
 #include "subs/subtitle_frame.h"
 
 namespace kirari::app::play {
@@ -37,6 +38,8 @@ struct ComposeKey {
   int transfer = 0;  // the target's (pl_color_transfer, pl_color_primaries)
   int primaries = 0;
   float max_luma = 0.0F;
+  double grain = 0.0;                    // the strength of the AV1 grain put back at display; 0: none
+  std::optional<media::FlashDim> flash;  // the flash limiter's gains on this image
   friend bool operator==(const ComposeKey&, const ComposeKey&) = default;
 };
 
@@ -74,6 +77,8 @@ struct ComposeState {
   int transfer = 0;
   int primaries = 0;
   float max_luma = 0.0F;
+  double grain = 0.0;
+  std::optional<media::FlashDim> flash;
 };
 
 inline ComposeKey compose_key(const RingFrame* frame, const subs::SubtitleFrame* subtitles, int width,
@@ -104,6 +109,8 @@ inline ComposeKey compose_key(const RingFrame* frame, const subs::SubtitleFrame*
   key.transfer = state.transfer;
   key.primaries = state.primaries;
   key.max_luma = state.max_luma;
+  key.grain = state.grain;
+  key.flash = state.flash;
   return key;
 }
 

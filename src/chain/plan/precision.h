@@ -1,7 +1,7 @@
-// The two precision levels of the native kernels: Balance and Quality. SPAN sums in f32 at both
-// (span_variants.h); Quality also turns off the f16 sums the other networks keep for speed (strict_precision,
-// docs/engines.md). A missing level gives way to Balance. The INT8 Performance level is retired: a
-// play.toml that names it reads as Balance (settings_schema.cpp).
+// The two precision levels of the native kernels: Balance and Quality. SPAN sums in f16 at Balance, in f32 at
+// Quality (span_variants.h), which also turns off the f16 sums the other networks keep for speed
+// (strict_precision, docs/engines.md). A missing level gives way to Balance. The INT8 Performance level is
+// retired: a play.toml that names it reads as Balance (settings_schema.cpp).
 #pragma once
 
 #include <cstdint>
@@ -20,9 +20,9 @@ constexpr std::string_view label(PrecisionTier tier) {  // menu translation key 
   return tier == PrecisionTier::Quality ? "Quality" : "Balance";
 }
 
-// What the level sums in f32, with the FP16 weights and activations. English, a translation key for the menu.
+// How the level sums, with the same FP16 weights and activations. English, a translation key for the menu.
 constexpr std::string_view precision_text(PrecisionTier tier) {
-  return tier == PrecisionTier::Quality ? "f32 sums wherever possible" : "f32 sums for SPAN";
+  return tier == PrecisionTier::Quality ? "FP16 · f32 sums" : "FP16";
 }
 
 // The levels the machine can deliver: Balance always, Quality with the native SPAN kernels (span_tiers).

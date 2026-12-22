@@ -48,8 +48,11 @@ const uint kOdd = kTW + 1u;  // the place of the first odd column in a row
 // (the even ones, then the odd ones): the 16 points a tap reads (columns 2i + kx) follow each other, one
 // point apart.
 const uint WS = 8u;
+// Every shared array takes a multiple of 16 bytes: a matrix load wants each row on 16 bytes, and nothing says
+// in which order a driver places the arrays. With 495 flows (8 modulo 16), NVIDIA 580 put the tile 8 bytes
+// off and the loads ignored them: a wrong picture, 16 to 27 dB (tests/unit/vk_backend/matrix_shared_test.cpp).
 shared uint tile[kPoints * WS];
-shared uvec2 flows[kPoints];
+shared uvec2 flows[(kPoints + 1u) & ~1u];
 
 uint slot(uint r, uint c) {
   return r * kIC + ((c & 1u) == 0u ? c >> 1u : kOdd + (c >> 1u));

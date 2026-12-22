@@ -11,6 +11,15 @@ namespace {
 
 constexpr std::int64_t kPlaybackSlackUs = 250'000;
 
+// The playback between two frames elapsed_us apart. A step forward no longer than the time elapsed (with a
+// frame of margin) is playback; a jump (an arrow key, a click on the bar) or a step back is a seek and does
+// not bring the skip closer. Nothing while either frame has no position (kNoPts).
+std::int64_t played_step(std::int64_t from_us, std::int64_t to_us, std::int64_t elapsed_us) {
+  if (from_us == kNoPts || to_us == kNoPts) return 0;
+  const std::int64_t step = to_us - from_us;
+  return step > 0 && step <= elapsed_us + kPlaybackSlackUs ? step : 0;
+}
+
 }  // namespace
 
 bool SkipOffer::follow(std::int64_t now_us, const ControlsView& view, const SkipChoice& choice,
@@ -25,10 +34,8 @@ bool SkipOffer::follow(std::int64_t now_us, const ControlsView& view, const Skip
     played_us_ = 0;
     cancelled_ = false;
   } else {
-    // A step forward no longer than the time elapsed (with a frame of margin) is playback; a jump (an arrow
-    // key, a click on the bar) or a step back is a seek and does not bring the skip closer.
-    const std::int64_t step = view.position_us - last_position_us_;
-    if (step > 0 && step <= now_us - last_now_us_ + kPlaybackSlackUs && !choice.menu_open) played_us_ += step;
+    if (!choice.menu_open)
+      played_us_ += played_step(last_position_us_, view.position_us, now_us - last_now_us_);
   }
   last_position_us_ = view.position_us;
   last_now_us_ = now_us;

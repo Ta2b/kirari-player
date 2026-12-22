@@ -61,12 +61,13 @@ const uint WS = 12u;
 const uint kOutWords = kCout / 2u;  // a pixel's output in the tile, in FP16 pairs
 
 // Stored by column parity (the even ones, then the odd ones): the 16 points a tap reads (columns 2i + kx)
-// follow each other, one point apart.
+// follow each other, one point apart. Every shared array takes a multiple of 16 bytes, for the matrix loads of
+// the tile (rife_fused_glue_conv_matrix.comp).
 shared uint tile[kCells * WS];
 // Per tile point: the doubled flow (four FP16) and the two taps of the warp, the starting point (y0 · w + x0,
 // bit 30 if x1 ≠ x0, bit 31 if y1 ≠ y0) and the fractions.
-shared uvec2 flows[kCells];
-shared uint anchors[2u * kCells];
+shared uvec2 flows[(kCells + 1u) & ~1u];
+shared uint anchors[(2u * kCells + 3u) & ~3u];
 shared vec2 fractions[2u * kCells];
 
 uint slot(uint r, uint c) {

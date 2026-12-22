@@ -130,11 +130,12 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 
 | Where | Sums | Loss | Gain | With precision asked for |
 |---|---|---|---|---|
-| SPAN, fallback only (`-fp16c2-` package, when the f32 package is refused at load) | f16 | not measured on a real picture | the f32 sums cost about 3 ms per frame (b8f64, 1080p → 4K, RTX 4070 Ti) | f32 at both notches since audit 6 (H04): the default |
-| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the f32 package, the default at both notches since audit 6 (H04): direct kernel, f32; the Winograd only serves the f16 fallback |
+| SPAN, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
+| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
+| TemporalFix (`nets/tfix`) | f16 | against TensorRT FP16 on a real picture (RTX 4070 Ti): 64.7 dB on the encoder, 56.2 dB on the window | time not measured: the f32 form has never run on a card | unchanged, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
 | Fast GMFlow, measurement card, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
 
-Fast GMFlow is said in the log.
+Fast GMFlow and TemporalFix's sums are said in the log.
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
 measurement card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6,
@@ -142,11 +143,10 @@ H02).
 
 Returned to f32 sums (audit 6, H03), as nothing measured what f16 gained: the eight residual Convs of DistilDRBA's
 block 2 at 1920×1088 (the vertical Winograd F(2,3) in f16, input transform and transformed weights in f16, is
-deleted; they run on the shared direct kernel, the residual's β folded into the weights like every native ResConv;
-under Vulkan the same Winograd took 0.02 dB and saved 0.07 ms on a 0.998 ms window), and every TemporalFix
-convolution (f16 and mixed sums stay the bench trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md). Their cost is not
-measured: `tools/bench/pr_bench.sh` at 1080p with DistilDRBA, and `tools/bench/bench.sh` with Stability Strong,
-against the commit before; if playback no longer keeps up, the faster form comes back with its measurement here.
+deleted; they run on the shared direct kernel, the residual's β folded into the weights like every native ResConv).
+Under Vulkan the same Winograd took 0.02 dB and saved 0.07 ms on a 0.998 ms window. The cost under CUDA is not
+measured: `tools/bench/pr_bench.sh` at 1080p with DistilDRBA, against the commit before; if playback no longer keeps
+up, the faster form comes back with its measurement here.
 
 ## Vulkan
 
@@ -195,15 +195,17 @@ The deduced choice, in short:
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
   mode always have a float candidate.
 
-Off the cards of the tables, the deduced choice keeps float sums (`Autotuner::default_choice`, audit 6, H05): its
-float16 forms (`coopmat_acc16`, `cN_wino`, packed fp16) come from the RTX 4070 Ti's timings, never timed on the
-card that plays, so their loss had no measured gain. DistilDRBA's block 2 stays in float sums there too
-(`drba_tail_float16`). The card a table records keeps the rule measured on it. Cost on other cards: not measured;
-`tools/bench/bench.sh` under Vulkan, or `table_capture_test.cpp`, on such a card gives the figure that would
-bring the float16 forms back.
+Off the cards of the tables, the deduced choice takes float16 sums on large grids too (`coopmat_acc16`, `cN_wino`),
+from the RTX 4070 Ti's timings: there, float sums take SPAN from 19.4 to 38 ms by this same rule, and from 15.5 ms
+(checked) to 41.9 ms in playback. Each such layer passes the layer check and the end-to-end gate, is announced as
+reduced precision with "gain not measured", and "Quality · FP32" turns it off. Audit 6 (H05) had kept float sums
+there on the premise that nothing measured the gain; that is undone. On another card the gain is still deduced:
+`table_capture_test.cpp`, run on it, gives its own figure.
 
-With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs, and only
-float-sum variants remain candidates, SPAN included, since nothing judges a precision loss any more.
+With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs. Under the strict
+gate (interpolation, TemporalFix), only float-sum variants remain candidates, since nothing judges a precision loss
+any more. SPAN keeps `coopmat_acc16`, its choice with the box ticked too: 19.4 ms, against 41.9 without it and 15.5
+with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 

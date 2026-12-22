@@ -13,7 +13,7 @@
 #include "app/play/session/list_client.h"
 #include "app/play/session/list_queue.h"
 #include "app/play/session/series_folders.h"
-#include "core/utf8_path.h"
+#include "app/play/session/tsv_store.h"
 
 using namespace kirari::app::play;
 
@@ -64,6 +64,14 @@ TEST_CASE("Tracking: a rewatch stays a rewatch (F26-03)", "[app][list_sync]") {
   CHECK(mal_status_body(*first) == "is_rewatching=true&num_watched_episodes=1");
   CHECK(mal_status_body(*list_update(12, {.progress = 11, .rewatching = true, .rewatches = 2}, 12)) ==
         "status=completed&is_rewatching=false&num_times_rewatched=3&num_watched_episodes=12");
+  // An answer without the counter: it is not written, rather than put back to one.
+  CHECK(kMalEntryFields.find("num_times_rewatched") != std::string_view::npos);
+  const ListEntry silent = mal_entry(
+      R"({"my_list_status":{"status":"completed","num_episodes_watched":11,"is_rewatching":true}})");
+  CHECK_FALSE(silent.rewatches);
+  CHECK(mal_status_body(*list_update(12, silent, 12)) ==
+        "status=completed&is_rewatching=false&num_watched_episodes=12");
+  CHECK(anilist_save_request(1, *list_update(12, silent, 12)).find("status:COMPLETED)") != std::string::npos);
   // A plain entry is written as before.
   CHECK(anilist_save_request(1, *list_update(4, {.progress = 3}, 12)).find("status:CURRENT)") !=
         std::string::npos);
@@ -141,11 +149,14 @@ TEST_CASE("Tracking: the name's title is kept with the folder's series", "[app][
                           .name_season = 2};
   REQUIRE(remember_folder_series(store, dir / "Downloads", kept));
   CHECK(folder_series(store, dir / "Downloads") == kept);
-  // A line from before (six fields) is still read.
+  // A line from before (six fields) is still read: the path as the store writes it, which Windows gives in
+  // its long form where the temporary folder has a short one.
+  const auto path = kirari::app::play::tsv::path_field(dir / "Downloads");
+  REQUIRE(path);
   std::filesystem::remove(store);
   {
     std::ofstream old(store);
-    old << "1\t154587\t-1\t28\tFrieren\t" << kirari::core::to_utf8(dir / "Downloads") << "\n";
+    old << "1\t154587\t-1\t28\tFrieren\t" << *path << "\n";
   }
   const auto read = folder_series(store, dir / "Downloads");
   REQUIRE(read);

@@ -21,6 +21,9 @@ layout(local_size_x = 128) in;
 
 // Channels of F; stored with stride CINP (a multiple of 16) by the chunk.
 layout(constant_id = 0) const uint CIN = 64;
+// Words added to the stride of a window point against the shared-memory banks: 4, or 0 where the window would
+// not fit (rife_fused_project_pad).
+layout(constant_id = 1) const uint PAD = 4;
 
 layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;  // F: CINP channels per point
 layout(std430, binding = 1) writeonly buffer Y { uvec4 v[]; } y;  // 4 × 64 values per point of F
@@ -41,7 +44,7 @@ const uint kRows = 4u;            // rows of F in the tile
 const uint kWid = kCols + 1u;     // window of a phase: the pad on one side only
 const uint kWin = (kRows + 1u) * kWid;
 const uint kQuads = CINP / 8u;    // packets of eight channels of a point of F
-const uint WS = CINP / 2u + 4u;   // stride of a window point, in words (a multiple of 16 bytes)
+const uint WS = CINP / 2u + PAD;  // stride of a window point, in words (a multiple of 16 bytes)
 const uint YS = 36u;              // stride of a point of Y in the tile, in words: 64 values, 4 against the
                                   // banks
 const uint kWinWords = kWin * WS;

@@ -257,14 +257,14 @@ std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, b
 
 namespace {
 
-// Unchecked kernels ("Check kernels" unticked): no gate measures a loss, so float sums only, as the setting
-// and the log say, SPAN included. SPAN with matrices went from 19.4 to 41.9 ms unchecked without
-// coopmat_acc16 (RTX 4070 Ti, in playback, fresh cache, ABBA of five pairs): the price of an unchecked build,
-// which the checked default does not pay. Checked, under the strict gate (interpolation, TemporalFix), the
-// gate can send coopmat_acc16 back to its float tile. Empty: all candidates stay.
+// Unchecked kernels ("Check kernels" unticked), under the strict gate (interpolation, TemporalFix): no gate
+// would send coopmat_acc16 back to its float tile, and DistilDRBA in float16 sums loses up to 6 dB: float
+// sums only. SPAN (reduced gate) keeps coopmat_acc16: it is its choice with the box ticked too, and without
+// it SPAN with matrices went from 19.4 to 41.9 ms unticked (RTX 4070 Ti, in playback, fresh cache, ABBA of
+// five pairs). Empty: all candidates stay.
 std::vector<KernelChoice> gated(const TunerOptions& options, std::span<const KernelChoice> candidates) {
   if (!options.strict && options.verify) return {};
-  return float_sums(candidates, options.verify);
+  return float_sums(candidates, options.verify || !options.strict);
 }
 
 }  // namespace
