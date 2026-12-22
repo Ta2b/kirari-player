@@ -22,13 +22,10 @@ struct GmflowPairOutput {
 class GmflowPairFlowNet {
  public:
   virtual ~GmflowPairFlowNet() = default;
-  // flow_height × flow_width: the size where GMFlow estimates the motion, multiples of 32 at most the fusion;
-  // 0: the fusion.
+  // height × width: the fusion's size, where GMFlow estimates the motion.
   static std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> create(std::span<const std::byte> pair,
                                                                            int height, int width,
-                                                                           bool fast = false,
-                                                                           int flow_height = 0,
-                                                                           int flow_width = 0);
+                                                                           bool fast = false);
   // The host state of a call: A's features taken from the previous call, and the half of their buffer where
   // they are. What record queues depends on it only through it: a captured graph puts it in its key.
   struct State {

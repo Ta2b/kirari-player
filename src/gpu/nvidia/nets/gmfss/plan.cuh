@@ -3,21 +3,16 @@
 // each convolution of a network of onnx/gmfss_grid.h types planned once, its weights packed in the order of
 // the mma's B fragments, and the tensors placed in a zone by lifetime: two that live together never overlap
 // (the residual is therefore never the output), two that follow each other share the memory. The kernels are
-// those of kernels/conv (pick.cu); each convolution takes, for each of the three kinds of sums, a fixed shape
-// there (conv_shape.cu): the reference one, or the wide tile that the fixed plan's mask marks. The
-// convolutions are grouped into pieces, whose sums are chosen separately; the head: the convolutions that
-// write an output of the network. For the pair (nets/gmfss/pair_native_net.cu): external tensors, given at
-// launch; an image in three planes read by In::kImage at stride 2; the zone given at launch, which two
-// networks share. Read by nvcc only (C++20).
-#include <array>
-#include <cstddef>
+// those of kernels/conv (pick.cu), in FP32 sums; each convolution takes a fixed shape there (conv_shape.cu):
+// the reference one, or the wide tile that the fixed plan's mask marks. For the pair
+// (nets/gmfss/pair_native_net.cu): external tensors, given at launch; an image in three planes read by
+// In::kImage at stride 2; the zone given at launch, which two networks share. Read by nvcc only (C++20).
 #include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
-#include "gpu/nvidia/nets/gmfss/parts.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "onnx/gmfss_grid.h"
 
@@ -32,13 +27,7 @@ inline unsigned blocks_for(long count) {
   return static_cast<unsigned>((count + 255) / 256);
 }
 
-// The sums set for each convolution, in the order of Layer::shapes (that of ConvSums).
-inline constexpr std::array<ConvSums, 3> kSums{ConvSums::kF16, ConvSums::kMixed, ConvSums::kF32};
-constexpr std::size_t sums_index(ConvSums sums) {
-  return static_cast<std::size_t>(sums);
-}
-
-// A convolution's shape for a kind of sums: its launch, its grid and its shared memory.
+// A convolution's shape: its launch, its grid and its shared memory.
 struct Shape {
   cn::Config cfg;
   cn::Launch launch = nullptr;
@@ -58,13 +47,9 @@ struct Layer {
   bool activation = false;
   bool blocked8 = false;  // input [C8 groups][pixels][8]
   bool rgb = false;       // last 64 → 3 convolution of the GridNet, without residual
-  bool head = false;      // writes an output of the network (Io::kept)
-  int piece = 0;
-  ConvSums sums = ConvSums::kF32;  // the launched sums
-  std::array<Shape, kSums.size()> shapes;
-  std::array<DeviceBuffer, 3> packs;  // weights packed for the tiles of 16, 32 and 64 outputs
+  Shape shape;
+  DeviceBuffer pack;  // weights packed for the shape's tile
   DeviceBuffer bias, slope;
-  const Shape& shape() const { return shapes[sums_index(sums)]; }
 };
 
 struct Placed {
@@ -104,30 +89,21 @@ struct Rows {
 };
 
 // What the plan (nets/gmfss/conv_plan.cu) uses for each launch: an output by phases (transpose,
-// PixelShuffle), the weight pack of a tile, the partial sums of a split-K shape, the parameters of a launch
-// over rows from from to to (skip: the residual, null without; weights w packed for the shape's tile), and
-// the launch (with the end of a split-K shape).
+// PixelShuffle), and the parameters of a launch over rows from from to to (skip: the residual, null without).
 bool phased(cn::Kind kind);
-std::size_t pack_index(int ct);
-std::int64_t partial_of(const Layer& layer, const cn::Config& cfg, int oh);
-cn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __half* from, __half* to,
-                     const __half* skip, float* partial, const void* w);
-void enqueue(const Layer& layer, const Shape& shape, cudaStream_t stream, const cn::Params& p);
+cn::Params params_of(const Layer& layer, Rows rows, const __half* from, __half* to, const __half* skip);
 
 // A network planned for a size: height × width at level 0 (kGmfssFullLevel at twice that).
 class ConvNet {
  public:
   ConvNet(int height, int width);
 
-  // The placed tensors, then each convolution planned at its fixed shape for each of the kSums sums. pieces:
-  // each convolution's piece (empty: a single one). False and error filled if a convolution goes beyond what
-  // the kernels do, or on a CUDA error (weight upload).
-  bool plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
-            std::string& error);
+  // The placed tensors, then each convolution planned at its fixed shape. False and error filled if a
+  // convolution goes beyond what the kernels do, or on a CUDA error (weight upload).
+  bool plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner, std::string& error);
 
-  // Bytes of the tensor zone, and of the partial sums of the largest split-K shape.
+  // Bytes of the tensor zone.
   std::int64_t zone_bytes() const { return zone_bytes_; }
-  std::int64_t partial_bytes() const { return partial_bytes_; }
   const Placed& tensor(int id) const { return tensors_[static_cast<std::size_t>(id)]; }
   // A tensor of the zone that starts at zone.
   static __half* at(void* zone, const Placed& t) {
@@ -136,27 +112,21 @@ class ConvNet {
 
   bool tail_ready() const;
   void use_tail(bool enabled) { tail_on_ = enabled && tail_ready(); }
-  // The sums of each convolution: those of its piece (precisions[piece]), the head apart.
-  void use(std::span<const RifeNativePrecision> precisions);
-  // The weights of the tiles the set sums do not use: freed.
-  void trim();
 
   // The convolutions on stream; bound: the memory of the external tensors, in the order of Io::external. With
   // rgb, tries to write directly into three planes. Returns true if these planes were written.
-  bool run(cudaStream_t stream, void* zone, float* partial, std::span<const void* const> bound,
-           __half* rgb = nullptr) const;
+  bool run(cudaStream_t stream, void* zone, std::span<const void* const> bound, __half* rgb = nullptr) const;
 
  private:
   Tuner select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner);
   bool fp32_tail_shape(const Layer& first, const Layer& last) const;
-  bool tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, std::string& error);
+  bool tune_fixed(std::uint64_t wide_mask, Layer& layer, std::string& error);
   void lifetimes(const onnx::GmfssGrid& grid, const Io& io);
   void place(const onnx::GmfssGrid& grid, const Io& io);
   void pack();
   bool layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const;
   bool validate_layout(Layer& layer, std::string& error) const;
   bool build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error);
-  const Layer* twin(const Layer& layer) const;
   bool separate_tail_output(std::size_t index, const __half* rgb) const;
   __half* address(int id, void* zone, std::span<const void* const> bound) const;
 
@@ -168,7 +138,6 @@ class ConvNet {
   bool tail_on_ = false;
   std::vector<Layer> layers_;
   std::int64_t zone_bytes_ = 0;
-  std::int64_t partial_bytes_ = 0;
 };
 
 }  // namespace kirari::gpu::cuda::gmfss_plan

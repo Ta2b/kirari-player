@@ -61,7 +61,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
       !ok)
     return std::unexpected(std::move(ok.error()));
   auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream,
-                                             gmflow_fast_, manifest->motion_height, manifest->motion_width);
+                                             gmflow_fast_);
   if (!direct) return std::unexpected(std::move(direct.error()));
   if (!(*direct)->fast_refused().empty())
     log(BackendLogLevel::Warn,
@@ -69,10 +69,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
                     (*direct)->fast_refused()));
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-  log(BackendLogLevel::Info, manifest->motion_height > 0
-                                 ? std::format("direct CUDA GMFSS: pair, motion at {}x{}, {:.3f} ms",
-                                               manifest->motion_width, manifest->motion_height, ms)
-                                 : std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
+  log(BackendLogLevel::Info, std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
   // The f16 sums of fast GMFlow (measurement card only, nets/gmflow/pair_flow_net.cpp) are said with their
   // measure, when the loaded GMFlow is the fast one.
   if ((*direct)->fast_gmflow())

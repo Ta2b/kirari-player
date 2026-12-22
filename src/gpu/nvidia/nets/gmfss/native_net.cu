@@ -1,14 +1,12 @@
 // GMFSS's native GridNet (nets/gmfss/net.h): the convolutions planned once by nets/gmfss/plan.cuh (fixed
 // shapes, weights packed for the mma, tensors placed in the zone by lifetime: the residual is never the
 // output). Here, the inputs in planes first go per pixel into x0 to x3, and the output, 8 channels per pixel,
-// comes back into three clamped planes. The pieces: the three rows of the GridNet and the tail
-// (onnx::gmfss_grid_pieces).
+// comes back into three clamped planes.
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
@@ -104,11 +102,6 @@ class Net final : public GmfssNativeNet {
       error = "empty network";
       return false;
     }
-    const std::vector<int> pieces = onnx::gmfss_grid_pieces(grid);
-    if (pieces.empty()) {
-      error = "no tail at the PixelShuffle, or a convolution outside the three rows";
-      return false;
-    }
     out_ = static_cast<int>(grid.tensors.size()) - 1;
     const gmfss_plan::Io io{.external = {},
                             .image = -1,
@@ -116,24 +109,18 @@ class Net final : public GmfssNativeNet {
                             .kept = {out_},
                             .rgb = out_,
                             .features_c8 = features_c8_};
-    if (!net_.plan(grid, io, pieces, tuner, error) || !check(error)) return false;
-    use(std::vector<RifeNativePrecision>(onnx::kGmfssGridPieces, {ConvSums::kF32, ConvSums::kF32}));
+    if (!net_.plan(grid, io, tuner, error) || !check(error)) return false;
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
       error = std::string("native GMFSS area: ") + cudaGetErrorString(result);
       return false;
     };
-    return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_.zone_bytes(), 256)))) &&
-           sent(partial_.allocate(
-               static_cast<std::size_t>(std::max<std::int64_t>(net_.partial_bytes(), 256))));
+    return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_.zone_bytes(), 256))));
   }
 
   bool tail_ready() const override { return net_.tail_ready(); }
   void use_tail(bool enabled) override { net_.use_tail(enabled); }
-  void use(std::span<const RifeNativePrecision> precisions) override { net_.use(precisions); }
-  void trim() override { net_.trim(); }
-  std::int64_t workspace_bytes() const override { return net_.zone_bytes() + net_.partial_bytes(); }
   std::array<void*, 3> feature_inputs() const override {
     void* zone = zone_.as<void>();
     return {gmfss_plan::ConvNet::at(zone, net_.tensor(1)), gmfss_plan::ConvNet::at(zone, net_.tensor(2)),
@@ -170,7 +157,7 @@ class Net final : public GmfssNativeNet {
       }
     }
     auto* rgb = static_cast<__half*>(out);
-    if (!net_.run(stream, zone, partial_.as<float>(), {}, rgb)) {
+    if (!net_.run(stream, zone, {}, rgb)) {
       const long full = 4 * p0;
       unpack_image<<<blocks_for(full), 256, 0, stream>>>(gmfss_plan::ConvNet::at(zone, net_.tensor(out_)),
                                                          full, rgb);
@@ -203,7 +190,6 @@ class Net final : public GmfssNativeNet {
   gmfss_plan::ConvNet net_;
   int out_ = 0;
   DeviceBuffer zone_;
-  DeviceBuffer partial_;
 };
 
 }  // namespace

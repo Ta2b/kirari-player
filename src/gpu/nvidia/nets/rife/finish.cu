@@ -159,8 +159,8 @@ void finish_four_phases(dim3 grid, int, cudaStream_t stream, const Params& p, co
 
 }  // namespace
 
-FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases) {
-  if (sums != ConvSums::kF32 || rows != 2) return nullptr;
+FinishLaunch pick_finish(int kc, int rows, bool shared_phases) {
+  if (rows != 2) return nullptr;
   if (shared_phases && kc == 32) return finish_four_phases<Acc::kF32>;
   return by_slice<2, Acc::kF32>(kc);
 }

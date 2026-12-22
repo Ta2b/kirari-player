@@ -8,9 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <string>
-#include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/metric_motion.cuh"
@@ -111,44 +109,30 @@ class Net final : public GmfssPairNativeNet {
                         .image = onnx::kGmfssFeatureImage,
                         .written = {},
                         .kept = {1, 2, 3}};
-    if (!features_.plan(nets.features, feature_io, {}, tuner, error)) {
+    if (!features_.plan(nets.features, feature_io, tuner, error)) {
       error = "FeatureNet, " + error;
       return false;
     }
     const Io metric_io{
         .external = {}, .image = -1, .written = {onnx::kGmfssMetricInput}, .kept = {kGmfssMetricOutput}};
-    if (!metric_.plan(nets.metric, metric_io, {}, tuner, error)) {
+    if (!metric_.plan(nets.metric, metric_io, tuner, error)) {
       error = "MetricNet, " + error;
       return false;
     }
     if (!check(error)) return false;
-    use(std::vector<RifeNativePrecision>(2, {ConvSums::kF32, ConvSums::kF32}));
-    zone_bytes_ = std::max<std::int64_t>({features_.zone_bytes(), metric_.zone_bytes(), 256});
-    partial_bytes_ = std::max<std::int64_t>({features_.partial_bytes(), metric_.partial_bytes(), 256});
+    const auto zone_bytes = std::max<std::int64_t>({features_.zone_bytes(), metric_.zone_bytes(), 256});
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
       error = std::string("native pair area: ") + cudaGetErrorString(result);
       return false;
     };
-    return sent(zone_.allocate(static_cast<std::size_t>(zone_bytes_))) &&
-           sent(partial_.allocate(static_cast<std::size_t>(partial_bytes_)));
+    return sent(zone_.allocate(static_cast<std::size_t>(zone_bytes)));
   }
-
-  void use(std::span<const RifeNativePrecision> precisions) override {
-    if (precisions.size() < 2) return;
-    features_.use(precisions.subspan(kFeatureNet, 1));
-    metric_.use(precisions.subspan(kMetricNet, 1));
-  }
-  void trim() override {
-    features_.trim();
-    metric_.trim();
-  }
-  std::int64_t workspace_bytes() const override { return zone_bytes_ + partial_bytes_; }
 
   cudaError_t features(cudaStream_t stream, const void* image, const GmfssPairFeatures& out) const override {
     const std::array<const void*, 1> bound{image};
-    features_.run(stream, zone_.as<void>(), partial_.as<float>(), bound);
+    features_.run(stream, zone_.as<void>(), bound);
     for (int level = 0; level < kGmfssFeatureLevels; ++level) {
       const gmfss_plan::Placed& t = features_.tensor(level + 1);
       const long plane = static_cast<long>(t.height) * t.width;
@@ -172,7 +156,7 @@ class Net final : public GmfssPairNativeNet {
     pack_metric<<<blocks_for(plane), 256, 0, stream>>>(
         static_cast<const __half*>(in), plane,
         ConvNet::at(zone_.as<void>(), metric_.tensor(onnx::kGmfssMetricInput)));
-    metric_.run(stream, zone_.as<void>(), partial_.as<float>(), {});
+    metric_.run(stream, zone_.as<void>(), {});
     gmfss_metric::MotionPlanes planes{};
     for (int side = 0; side < 2; ++side)
       for (int level = 0; level < 3; ++level) {
@@ -208,10 +192,7 @@ class Net final : public GmfssPairNativeNet {
   bool tiled_unpack_;
   ConvNet features_;
   ConvNet metric_;
-  std::int64_t zone_bytes_ = 0;
-  std::int64_t partial_bytes_ = 0;
   DeviceBuffer zone_;
-  DeviceBuffer partial_;
 };
 
 }  // namespace

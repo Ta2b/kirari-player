@@ -657,18 +657,14 @@ void d1_direct_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, co
   }
 }
 
-GlueLaunch by_flows(int flows, int reduce, int ct) {
+}  // namespace
+
+GlueLaunch pick_glue(int flows, int reduce, int ct) {
   if (reduce == 1 && flows == 3) return by_tile<3, 1>(ct);
   if (reduce == 1 && flows == 4) return by_tile<4, 1>(ct);
   if (reduce == 2 && flows == 2) return by_tile<2, 2>(ct);
   if (reduce == 2 && flows == 3) return by_tile<3, 2>(ct);
   return nullptr;
-}
-
-}  // namespace
-
-GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct) {
-  return sums == ConvSums::kF32 ? by_flows(flows, reduce, ct) : nullptr;
 }
 
 GlueLaunch pick_d2_direct32(std::span<const int> scales) {

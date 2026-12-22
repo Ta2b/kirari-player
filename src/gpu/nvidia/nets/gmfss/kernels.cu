@@ -243,45 +243,14 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) normalize_al
   }
 }
 
-// The numerators stay in FP32 planes in L2. The tile changes the order of the writes, after the same division
-// and the same FP16 rounding as normalize_all. Four neighbouring channels fit in a uint2.
 constexpr int kGridPixels = 32;
 constexpr int kGridChannels = 8;
 constexpr int kGridThreads = 128;
 
-__global__ void normalize_grid(SoftSplatParams p) {
-  __shared__ __half tile[kGridChannels][kGridPixels + 1];
-  const int tid = static_cast<int>(threadIdx.x);
-  const auto plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  const auto first = static_cast<std::size_t>(blockIdx.x) * kGridPixels;
-  const int c0 = static_cast<int>(blockIdx.y) * kGridChannels;
-  const int px = tid % kGridPixels;
-  const std::size_t i = first + static_cast<std::size_t>(px);
-  if (i < plane) {
-    const float total = p.sums[weight_offset(p, plane) + i] + kernels::kGmfssNormalizeEpsilon;
-    for (int c = tid / kGridPixels; c < kGridChannels && c0 + c < p.channels;
-         c += kGridThreads / kGridPixels) {
-      const float sum = p.sums[static_cast<std::size_t>(c0 + c) * plane + i];
-      tile[c][px] = __float2half_rn(sum / total);
-    }
-  }
-  __syncthreads();
-  if (tid >= kGridPixels * (kGridChannels / 4)) return;
-  constexpr int kGroups = kGridChannels / 4;
-  const int local = tid / kGroups;
-  const int c = 4 * (tid % kGroups);
-  const std::size_t pixel = first + static_cast<std::size_t>(local);
-  if (pixel >= plane || c0 + c >= p.channels) return;
-  const auto pair = [&](int at) -> std::uint32_t {
-    return static_cast<std::uint32_t>(__half_as_ushort(tile[at][local])) |
-           (static_cast<std::uint32_t>(__half_as_ushort(tile[at + 1][local])) << 16U);
-  };
-  auto* out = static_cast<__half*>(p.out) + pixel * static_cast<std::size_t>(p.out_pitch) + c0 + c;
-  *reinterpret_cast<uint2*>(out) = make_uint2(pair(c), pair(c + 2));
-}
-
-// Each group of eight channels follows itself in its own plane. The halves of the two neighbouring pixels
-// stay in the same word until the transposition, then each thread writes four or eight channels.
+// The numerators stay in FP32 planes in L2. The tile changes the order of the writes, after the same division
+// and the same FP16 rounding as normalize_all. Each group of eight channels follows itself in its own plane.
+// The halves of the two neighbouring pixels stay in the same word until the transposition, then each thread
+// writes four or eight channels.
 __global__ void normalize_grid_c8(SoftSplatParams p) {
   __shared__ std::uint32_t tile[kGridChannels][kGridPixels + 1];
   const int tid = static_cast<int>(threadIdx.x), pair = tid % kGridPixels;
@@ -323,10 +292,9 @@ bool valid_splat_output(const SoftSplatParams& p) {
   if (p.out_pitch == 0) return true;
   if (p.channels < 4 || p.channels % 4 != 0) return false;
   const auto address = reinterpret_cast<std::uintptr_t>(p.out);
-  if (p.out_pitch > 0)
-    return p.out_pitch % 4 == 0 && p.out_pitch >= p.channels && address % alignof(uint2) == 0;
-  return p.width % 2 == 0 && p.out_pitch % 16 == 0 && p.out_first >= 0 && p.out_first % 4 == 0 &&
-         p.out_first <= -(p.out_pitch / 2) - p.channels && address % alignof(uint4) == 0;
+  return p.out_pitch < 0 && p.width % 2 == 0 && p.out_pitch % 16 == 0 && p.out_first >= 0 &&
+         p.out_first % 4 == 0 && p.out_first <= -(p.out_pitch / 2) - p.channels &&
+         address % alignof(uint4) == 0;
 }
 
 bool valid_splat_job(const SoftSplatParams& p) {
@@ -336,16 +304,10 @@ bool valid_splat_job(const SoftSplatParams& p) {
 
 void normalize_packed(const SoftSplatParams& p, cudaStream_t stream) {
   const auto plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  if (p.out_pitch < 0) {
-    const dim3 grid(static_cast<unsigned>((plane + 2 * kGridPixels - 1) / (2 * kGridPixels)),
-                    static_cast<unsigned>((p.out_first % kGridChannels + p.channels + kGridChannels - 1) /
-                                          kGridChannels));
-    normalize_grid_c8<<<grid, kGridThreads, 0, stream>>>(p);
-  } else {
-    const dim3 grid(static_cast<unsigned>((plane + kGridPixels - 1) / kGridPixels),
-                    static_cast<unsigned>((p.channels + kGridChannels - 1) / kGridChannels));
-    normalize_grid<<<grid, kGridThreads, 0, stream>>>(p);
-  }
+  const dim3 grid(
+      static_cast<unsigned>((plane + 2 * kGridPixels - 1) / (2 * kGridPixels)),
+      static_cast<unsigned>((p.out_first % kGridChannels + p.channels + kGridChannels - 1) / kGridChannels));
+  normalize_grid_c8<<<grid, kGridThreads, 0, stream>>>(p);
 }
 
 }  // namespace

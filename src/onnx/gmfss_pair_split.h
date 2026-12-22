@@ -1,6 +1,6 @@
 // GMFSS Fortuna Union's pair for the native CUDA kernels (docs/interpolation.md): a manifest (".gmfsspair")
-// that sets the fusion's size and the motion's, and names the FP16 pair whose weights the kernels read, with
-// its size and SHA-256.
+// that sets the fusion's size and names the FP16 pair whose weights the kernels read, with its size and
+// SHA-256.
 #pragma once
 
 #include <cstdint>
@@ -24,9 +24,6 @@ inline constexpr std::string_view kGmfssPairExtension = ".gmfsspair";
 struct GmfssPairManifest {
   int height = 0;
   int width = 0;
-  // The size at which GMFlow estimates the motion in direct CUDA (motion at 720p); 0: the fusion's.
-  int motion_height = 0;
-  int motion_width = 0;
   std::vector<std::string> pieces;  // the weights' pair, alone
   std::vector<std::uint64_t> sizes;
   std::vector<std::string> digests;
@@ -47,10 +44,8 @@ inline constexpr std::string_view kGmfssPairDerivation = "natif2";
 
 // The manifest of pair pair (FP16), written next to it: the caller passes the copy derived into its derived
 // folder (static_gmfss), never the installed pair. A manifest already there and intact is kept. Returns its
-// path. motion_height × motion_width (0: the fusion) goes into the manifest and into its name. Refused:
-// ShapeInvalid (size), ModelUnreadable, FileUnwritable.
+// path. Refused: ShapeInvalid (size), ModelUnreadable, FileUnwritable.
 std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair, int height,
-                                                                int width, int motion_height = 0,
-                                                                int motion_width = 0);
+                                                                int width);
 
 }  // namespace kirari::onnx

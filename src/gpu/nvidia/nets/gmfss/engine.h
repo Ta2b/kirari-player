@@ -54,7 +54,7 @@ class GmfssFusedEngine final : public Engine {
   struct SplatTarget {
     Tensor planar;  // the old slice, to find it among the caller's splats
     void* pixels = nullptr;
-    int pitch = 0;  // positive: HWC. Negative: plane per C8 group.
+    int pitch = 0;  // negative: a plane per C8 group (SoftSplatParams::out_pitch)
   };
   std::optional<std::array<SplatTarget, 6>> packed_splats(std::span<const Tensor> inputs) const;
 
@@ -69,8 +69,7 @@ class GmfssFusedEngine final : public Engine {
   std::unique_ptr<GmfssIfnetNative> native_ifnet_;
   std::unique_ptr<GmfssNativeNet> native_;
   GmfssContract contract_;
-  bool features_c8_ = false;
-  bool direct_splats_ = false;
+  bool direct_splats_ = false;  // the GridNet reads its features by C8 groups, which the splats can write
   int height_ = 0;
   int width_ = 0;
   void* rife_ = nullptr;  // the IFNet's frame, 3 FP16 planes
@@ -96,10 +95,10 @@ namespace kirari::gpu::cuda {
 
 class GmfssPairEngine final : public Engine {
  public:
-  // motion_height × motion_width: the size where GMFlow estimates the motion (0: that of the graph).
-  static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(
-      std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int height, int width,
-      cudaStream_t stream, bool fast, int motion_height = 0, int motion_width = 0);
+  static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(std::span<const std::byte> pair,
+                                                                              const onnx::GmfssPairNets& nets,
+                                                                              int height, int width,
+                                                                              cudaStream_t stream, bool fast);
   ~GmfssPairEngine() override;
   GmfssPairEngine(const GmfssPairEngine&) = delete;
   GmfssPairEngine& operator=(const GmfssPairEngine&) = delete;

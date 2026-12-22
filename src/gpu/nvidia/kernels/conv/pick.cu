@@ -1,9 +1,8 @@
 // The kernels of the native convolutions that a network's plan or the tuning at load time can choose
-// (kernels/conv/plan.h): one conv_kernel instance per shape (slice, tile, rows per warp) and per sums. At
-// stride 1, one row per warp (tile of 4 × 32 pixels) only exists outside f32 sums; at stride 2 and from the
-// frame, one row per warp only, in every sums. The native GMFSS (nets/gmfss/conv_plan.cu) takes the same
-// ones, the PixelShuffle of its GridNet's tail (kShuffle: slice of 64, its 64 inputs) and the inputs in
-// groups of eight channels (pick_blocked8).
+// (kernels/conv/plan.h): one conv_kernel instance per shape (slice, tile, rows per warp), in FP32 sums. At
+// stride 1, two rows per warp; at stride 2 and from the frame, one. The native GMFSS
+// (nets/gmfss/conv_plan.cu) takes the same ones, the PixelShuffle of its GridNet's tail (kShuffle: slice of
+// 64, its 64 inputs) and the inputs in groups of eight channels (pick_blocked8).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -15,9 +14,10 @@
 namespace kirari::gpu::cuda::conv_native {
 namespace {
 
-template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A>
+template <int Kc, int CT, int KH, int S, int Rows, In I, Out O>
 void launch_one(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
-  conv_kernel<Kc, CT, KH, S, Rows, I, O, A><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p);
+  conv_kernel<Kc, CT, KH, S, Rows, I, O, Acc::kF32>
+      <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
@@ -109,111 +109,78 @@ void launch_compact_encoder(dim3 grid, int smem, cudaStream_t stream, const Para
   compact_encoder_kernel<Rows, Image><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
-template <int Kc, int KH, int S, int Rows, In I, Out O, Acc A>
+template <int Kc, int KH, int S, int Rows, In I, Out O>
 Launch by_tile(int ct) {
-  if (ct == 16) return launch_one<Kc, 16, KH, S, Rows, I, O, A>;
-  if (ct == 32) return launch_one<Kc, 32, KH, S, Rows, I, O, A>;
-  if constexpr (A == Acc::kF16) {
-    if (ct == 64) return launch_one<Kc, 64, KH, S, Rows, I, O, A>;
-  }
+  if (ct == 16) return launch_one<Kc, 16, KH, S, Rows, I, O>;
+  if (ct == 32) return launch_one<Kc, 32, KH, S, Rows, I, O>;
   return nullptr;
 }
 
-// Stride 1 (3 × 3, or 2 × 2 of a transpose phase): two rows per warp, or one outside f32.
-template <int Kc, int KH, Out O, Acc A, In I = In::kNhwc>
+// Stride 1 (3 × 3, or 2 × 2 of a transpose phase): two rows per warp.
+template <int Kc, int KH, Out O, In I = In::kNhwc>
 Launch by_rows(int rows, int ct) {
-  if (rows == 2) return by_tile<Kc, KH, 1, 2, I, O, A>(ct);
-  if constexpr (A != Acc::kF32) {
-    if (rows == 1) return by_tile<Kc, KH, 1, 1, I, O, A>(ct);
-  }
-  return nullptr;
-}
-
-template <Acc A>
-Launch pick(Kind kind, int kc, int ct, int rows) {
-  switch (kind) {
-    case Kind::kSame:
-      if (kc == 16) return by_rows<16, 3, Out::kNhwc, A>(rows, ct);
-      if (kc == 32) return by_rows<32, 3, Out::kNhwc, A>(rows, ct);
-      if (kc == 64) return by_rows<64, 3, Out::kNhwc, A>(rows, ct);
-      return nullptr;
-    case Kind::kHalf:
-      if (rows != 1) return nullptr;
-      if (kc == 16) return by_tile<16, 3, 2, 1, In::kNhwc, Out::kNhwc, A>(ct);
-      if (kc == 32) return by_tile<32, 3, 2, 1, In::kNhwc, Out::kNhwc, A>(ct);
-      return nullptr;
-    case Kind::kImage:
-      return kc == 16 && rows == 1 ? by_tile<16, 3, 2, 1, In::kImage, Out::kNhwc, A>(ct) : nullptr;
-    case Kind::kPhase:
-      if (kc == 16) return by_rows<16, 2, Out::kPhase, A>(rows, ct);
-      if (kc == 32) return by_rows<32, 2, Out::kPhase, A>(rows, ct);
-      if (kc == 64) return by_rows<64, 2, Out::kPhase, A>(rows, ct);
-      return nullptr;
-    case Kind::kPlanes4:
-      return kc == 16 && ct == 16 && rows == 2 ? launch_one<16, 16, 3, 1, 2, In::kNhwc, Out::kPlanes4, A>
-                                               : nullptr;
-    case Kind::kShuffle:
-      return kc == 64 ? by_rows<64, 3, Out::kPhase, A>(rows, ct) : nullptr;
-  }
-  return nullptr;
-}
-
-template <Acc A>
-Launch blocked8(const Config& c) {
-  constexpr auto I = In::kBlocked8;
-  if (c.kc == 16) return by_rows<16, 3, Out::kNhwc, A, I>(c.rows, c.ct);
-  if (c.kc == 32) return by_rows<32, 3, Out::kNhwc, A, I>(c.rows, c.ct);
-  if (c.kc == 64) return by_rows<64, 3, Out::kNhwc, A, I>(c.rows, c.ct);
-  return nullptr;
+  return rows == 2 ? by_tile<Kc, KH, 1, 2, I, O>(ct) : nullptr;
 }
 
 }  // namespace
 
-Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows) {
-  switch (sums) {
-    case ConvSums::kF16:
-      return pick<Acc::kF16>(kind, kc, ct, rows);
-    case ConvSums::kMixed:
-      return pick<Acc::kMixed>(kind, kc, ct, rows);
-    case ConvSums::kF32:
-      return pick<Acc::kF32>(kind, kc, ct, rows);
+Launch pick_for(Kind kind, int kc, int ct, int rows) {
+  switch (kind) {
+    case Kind::kSame:
+      if (kc == 16) return by_rows<16, 3, Out::kNhwc>(rows, ct);
+      if (kc == 32) return by_rows<32, 3, Out::kNhwc>(rows, ct);
+      if (kc == 64) return by_rows<64, 3, Out::kNhwc>(rows, ct);
+      return nullptr;
+    case Kind::kHalf:
+      if (rows != 1) return nullptr;
+      if (kc == 16) return by_tile<16, 3, 2, 1, In::kNhwc, Out::kNhwc>(ct);
+      if (kc == 32) return by_tile<32, 3, 2, 1, In::kNhwc, Out::kNhwc>(ct);
+      return nullptr;
+    case Kind::kImage:
+      return kc == 16 && rows == 1 ? by_tile<16, 3, 2, 1, In::kImage, Out::kNhwc>(ct) : nullptr;
+    case Kind::kPhase:
+      if (kc == 16) return by_rows<16, 2, Out::kPhase>(rows, ct);
+      if (kc == 32) return by_rows<32, 2, Out::kPhase>(rows, ct);
+      if (kc == 64) return by_rows<64, 2, Out::kPhase>(rows, ct);
+      return nullptr;
+    case Kind::kPlanes4:
+      return kc == 16 && ct == 16 && rows == 2 ? launch_one<16, 16, 3, 1, 2, In::kNhwc, Out::kPlanes4>
+                                               : nullptr;
+    case Kind::kShuffle:
+      return kc == 64 ? by_rows<64, 3, Out::kPhase>(rows, ct) : nullptr;
   }
   return nullptr;
 }
 
-Launch pick_resident_residual(ConvSums sums) {
-  return sums == ConvSums::kF32 ? resident::launch<2, Acc::kF32> : nullptr;
+Launch pick_resident_residual() {
+  return resident::launch<2, Acc::kF32>;
 }
 
-Launch pick_compact_encoder(ConvSums sums, Kind kind, const Config& cfg) {
-  if (sums != ConvSums::kF32 || cfg.kc != 16 || cfg.ct != 16 || cfg.ksplit != 1) return nullptr;
+Launch pick_compact_encoder(Kind kind, const Config& cfg) {
+  if (cfg.kc != 16 || cfg.ct != 16 || cfg.ksplit != 1) return nullptr;
   if (kind == Kind::kImage && cfg.rows == 1) return launch_compact_encoder<1, true>;
   if (kind == Kind::kPlanes4 && cfg.rows == 1) return launch_compact_encoder<1, false>;
   if (kind == Kind::kPlanes4 && cfg.rows == 2) return launch_compact_encoder<2, false>;
   return nullptr;
 }
 
-Launch pick_blocked8(ConvSums sums, const Config& cfg) {
-  switch (sums) {
-    case ConvSums::kF16:
-      return blocked8<Acc::kF16>(cfg);
-    case ConvSums::kMixed:
-      return blocked8<Acc::kMixed>(cfg);
-    case ConvSums::kF32:
-      return blocked8<Acc::kF32>(cfg);
-  }
+Launch pick_blocked8(const Config& cfg) {
+  constexpr auto I = In::kBlocked8;
+  if (cfg.kc == 16) return by_rows<16, 3, Out::kNhwc, I>(cfg.rows, cfg.ct);
+  if (cfg.kc == 32) return by_rows<32, 3, Out::kNhwc, I>(cfg.rows, cfg.ct);
+  if (cfg.kc == 64) return by_rows<64, 3, Out::kNhwc, I>(cfg.rows, cfg.ct);
   return nullptr;
 }
 
-std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int sms) {
+std::vector<Config> configs(Kind kind, const Extent& extent, int sms) {
   std::vector<Config> out;
   const int taps = kernel_size(kind) * kernel_size(kind);
   const bool split = kind != Kind::kImage && kind != Kind::kPlanes4;
   for (const int kc : {64, 32, 16})
-    for (const int ct : {64, 32, 16})
+    for (const int ct : {32, 16})
       for (const int rows : {2, 1}) {
         Config cfg{.kc = kc, .ct = ct, .rows = rows, .ksplit = 1};
-        if (extent.cin % kc != 0 || extent.cout % ct != 0 || pick_for(sums, kind, kc, ct, rows) == nullptr)
+        if (extent.cin % kc != 0 || extent.cout % ct != 0 || pick_for(kind, kc, ct, rows) == nullptr)
           continue;
         out.push_back(cfg);
         const int th = kWarps * rows;
@@ -228,22 +195,10 @@ std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int 
   if (extent.cin == 16 && extent.cout == 16 && extent.phases == 1) {
     for (const int rows : {2, 1}) {
       const Config cfg{.kc = 16, .ct = 16, .rows = rows, .compact_encoder = true};
-      if (pick_compact_encoder(sums, kind, cfg) != nullptr) out.push_back(cfg);
+      if (pick_compact_encoder(kind, cfg) != nullptr) out.push_back(cfg);
     }
   }
   return out;
-}
-
-const char* sums_name(ConvSums sums) {
-  switch (sums) {
-    case ConvSums::kF16:
-      return "f16";
-    case ConvSums::kMixed:
-      return "mixed";
-    case ConvSums::kF32:
-      return "f32";
-  }
-  return "?";
 }
 
 void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p) {

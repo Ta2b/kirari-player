@@ -69,7 +69,7 @@ bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int 
   if (image)
     layer.launch = ct == 16 ? &launch_image<16> : &launch_image<32>;
   else
-    layer.launch = cn::pick_for(ConvSums::kF32, cn::Kind::kSame, kc, ct, kRows);
+    layer.launch = cn::pick_for(cn::Kind::kSame, kc, ct, kRows);
   if (layer.launch == nullptr) {
     error = "native ArtCNN: no kernel for " + std::to_string(layer.cin) + " → " + std::to_string(layer.cout);
     return false;

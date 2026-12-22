@@ -1,7 +1,7 @@
 // The fixed shapes of the convolutions of GMFSS's native networks (nets/gmfss/plan.cuh), apart from their
-// planning (nets/gmfss/conv_plan.cu): for each kind of sums, the reference shape (the simplest, without split
-// K), or the wide tile of the layers that the fixed plan's mask marks (ConvNet::select_plan). No shape is
-// measured at load time.
+// planning (nets/gmfss/conv_plan.cu): in FP32 sums, the reference shape (the simplest, without split K), or
+// the wide tile of the layers that the fixed plan's mask marks (ConvNet::select_plan). No shape is measured
+// at load time.
 #include <cstdint>
 #include <string>
 
@@ -39,51 +39,47 @@ cn::Launch pick_fixed64(cn::Kind kind, int kc, bool blocked8) {
   return nullptr;
 }
 
-// Shape cfg (tiled, never streamed) of a convolution for a kind of sums, over all its output rows: launch,
-// grid, shared memory.
-Shape shape_for(const Layer& layer, ConvSums sums, const cn::Config& cfg, bool fixed64 = false) {
+// Shape cfg (tiled, never streamed) of a convolution, over all its output rows: launch, grid, shared memory.
+Shape shape_for(const Layer& layer, const cn::Config& cfg, bool fixed64 = false) {
   Shape s;
   s.cfg = cfg;
   if (fixed64)
     s.launch = pick_fixed64(layer.kind, cfg.kc, layer.blocked8);
   else if (layer.blocked8)
-    s.launch = cn::pick_blocked8(sums, cfg);
+    s.launch = cn::pick_blocked8(cfg);
   else
-    s.launch = cn::pick_for(sums, layer.kind, cfg.kc, cfg.ct, cfg.rows);
+    s.launch = cn::pick_for(layer.kind, cfg.kc, cfg.ct, cfg.rows);
   const int th = cn::kWarps * cfg.rows, tiles = (layer.oh + th - 1) / th;
   s.grid = dim3(static_cast<unsigned>((layer.ow + cn::kTW - 1) / cn::kTW), static_cast<unsigned>(tiles),
-                static_cast<unsigned>(layer.phases * (layer.cout / cfg.ct) * cfg.ksplit));
+                static_cast<unsigned>(layer.phases * (layer.cout / cfg.ct)));
   s.smem = cn::smem_bytes(cfg.kc, cfg.ct, cn::kernel_size(layer.kind), cn::stride_of(layer.kind), cfg.rows);
   return s;
 }
 
 }  // namespace
 
-bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, std::string& error) {
-  const ConvSums sums = kSums[s];
+bool ConvNet::tune_fixed(std::uint64_t wide_mask, Layer& layer, std::string& error) {
   // The reference shape of each kind, without splitting K or measuring the GPU.
-  cn::Config cfg{.kc = layer.kind == Kind::kShuffle ? 64 : 16,
-                 .ct = 16,
-                 .rows = cn::stride_of(layer.kind) == 2 ? 1 : 2,
-                 .ksplit = 1};
-  Shape& best = layer.shapes[s];
-  if (wide_mask != 0 && sums == ConvSums::kF32 && layer.cout % 32 == 0) {
+  cn::Config cfg{
+      .kc = layer.kind == Kind::kShuffle ? 64 : 16, .ct = 16, .rows = cn::stride_of(layer.kind) == 2 ? 1 : 2};
+  Shape& best = layer.shape;
+  if (wide_mask != 0 && layer.cout % 32 == 0) {
     const auto index = static_cast<std::size_t>(&layer - layers_.data());
     if (layer.cout % 64 == 0 && ((wide_mask >> index) & 1U) != 0) {
       auto wide = cfg;
       wide.ct = 64;
       wide.rows = 1;
-      best = shape_for(layer, sums, wide, true);
+      best = shape_for(layer, wide, true);
       if (layer.cin % wide.kc == 0 && best.launch != nullptr && best.smem <= 48 * 1024) return true;
     }
     auto wide = cfg;
     wide.ct = 32;
-    best = shape_for(layer, sums, wide);
+    best = shape_for(layer, wide);
     if (layer.cin % wide.kc == 0 && best.launch != nullptr && best.smem <= 48 * 1024) return true;
   }
-  best = shape_for(layer, sums, cfg);
+  best = shape_for(layer, cfg);
   if (layer.cin % cfg.kc == 0 && layer.cout % cfg.ct == 0 && best.launch != nullptr) return true;
-  error = std::string("no fixed shape in sums ") + cn::sums_name(sums);
+  error = "no fixed shape";
   return false;
 }
 

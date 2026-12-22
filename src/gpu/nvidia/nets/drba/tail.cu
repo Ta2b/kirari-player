@@ -59,7 +59,6 @@ struct Boundary {
     const auto dense = rn::dense_weights(conv, layer.kind, layer.cin);
     const int ct = conv.transposed ? 32 : 48;
     const int rows = conv.transposed ? 2 : 1;
-    layer.sums = ConvSums::kF32;
     layer.phases = dense.phases;
     layer.cout = dense.cout;
     layer.tiles = dense.cout / ct;
@@ -112,7 +111,6 @@ cudaError_t prepare_residual(rn::Layer& layer, const RifeNativeConv& conv, cudaS
       conv.bias.size() != kChannels || conv.slope.size() != kChannels)
     return cudaErrorInvalidValue;
   layer.kind = rn::Kind::kSame;
-  layer.sums = ConvSums::kF32;
   layer.ih = layer.oh = kHeight;
   layer.iw = layer.ow = kWidth;
   layer.in_ld = layer.out_ld = layer.out_ch = layer.cin = layer.cout = kChannels;

@@ -51,7 +51,7 @@ using GlueLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Para
 // lite after 4 or 3 flows, d = 1; the one before after 3 or 2, d = 2), a tile of ct outputs (16 or 32, the
 // whole layer), FP32 sums (native RIFE has no other), encodings grouped per pixel (encode_hwc4); null
 // otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
-GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct);
+GlueLaunch pick_glue(int flows, int reduce, int ct);
 // D2 in direct FP32 CUDA: fixed plans of the Lite (8, 4) and of 4.25 (8, 8, 4).
 GlueLaunch pick_d2_direct32(std::span<const int> scales);
 // These two D1 splits at 1080p keep FP32 sums, with known scales and steps.
@@ -70,7 +70,7 @@ using FinishLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Pa
                               const FusedFinishParams& f);
 // shared_phases: the four phases in one CTA (finish_four), requested only for RIFE 4.22 lite at 1920 × 1088
 // on the measurement card (net.cu, finish_layer).
-FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases = false);
+FinishLaunch pick_finish(int kc, int rows, bool shared_phases = false);
 
 }  // namespace kirari::gpu::cuda::rife_native
 
@@ -83,7 +83,6 @@ namespace kirari::gpu::cuda::rife_native {
 
 struct Layer {
   Kind kind = Kind::kSame;
-  ConvSums sums = ConvSums::kF32;
   Config cfg;
   Launch launch = nullptr;
   int phases = 1, cout = 16, tiles = 1;  // cout: padded to 16, tiles = cout / cfg.ct
@@ -124,19 +123,18 @@ struct Layer {
 
 inline bool can_reside(const Layer& layer, const Config& cfg) {
   const int channels = layer.cin;
-  return layer.kind == Kind::kSame && layer.sums == ConvSums::kF32 && cfg.rows == 2 && layer.residual &&
-         layer.activation && channels == 32 && layer.cout == channels && layer.in_ld == channels &&
-         layer.out_ld == channels && layer.out_ch == channels && layer.phases == 1 && layer.ih == layer.oh &&
-         layer.iw == layer.ow && cfg.kc == 32 && cfg.ct == channels && cfg.ksplit == 1 &&
-         !cfg.compact_encoder;
+  return layer.kind == Kind::kSame && cfg.rows == 2 && layer.residual && layer.activation && channels == 32 &&
+         layer.cout == channels && layer.in_ld == channels && layer.out_ld == channels &&
+         layer.out_ch == channels && layer.phases == 1 && layer.ih == layer.oh && layer.iw == layer.ow &&
+         cfg.kc == 32 && cfg.ct == channels && cfg.ksplit == 1 && !cfg.compact_encoder;
 }
 
 // The shape cfg for this layer: launch, grid, shared memory; false if no kernel does it.
 inline bool shape(Layer& layer, const Config& cfg) {
   if (cfg.resident_residual && !can_reside(layer, cfg)) return false;
-  const Launch launch = cfg.resident_residual ? pick_resident_residual(layer.sums)
-                        : cfg.compact_encoder ? pick_compact_encoder(layer.sums, layer.kind, cfg)
-                                              : pick_for(layer.sums, layer.kind, cfg.kc, cfg.ct, cfg.rows);
+  const Launch launch = cfg.resident_residual ? pick_resident_residual()
+                        : cfg.compact_encoder ? pick_compact_encoder(layer.kind, cfg)
+                                              : pick_for(layer.kind, cfg.kc, cfg.ct, cfg.rows);
   if (launch == nullptr || layer.cin % cfg.kc != 0 || layer.cout % cfg.ct != 0) return false;
   layer.cfg = cfg;
   layer.launch = launch;

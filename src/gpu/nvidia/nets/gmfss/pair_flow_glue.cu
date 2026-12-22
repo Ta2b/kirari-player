@@ -1,6 +1,6 @@
 // The glue around GMFlow in the GMFSS pair (pair_flow_glue.h): the half images of the frames (Resize 0.5),
-// their resampling to the reduced motion size, then GMFlow's flow brought back to the fusion's size and
-// pyramid, and the MetricNet's input. Same roundings as the exported graph (tools/gmfss/export_gmfss.py).
+// then the pyramid of GMFlow's flow, and the MetricNet's input. Same roundings as the exported graph
+// (tools/gmfss/export_gmfss.py).
 #include <algorithm>
 #include <cmath>
 #include <cuda_fp16.h>
@@ -51,46 +51,7 @@ __global__ void reduce_rgb(Images in, int h, int w, __half* out0, __half* out1, 
   const __half value = __float2half_rn(half_sample(in.rgb[side] + c * 4 * plane, 2 * w, p % w, p / w));
   __half* dest = side == 0 ? out0 : out1;
   dest[i] = value;
-  if (copy != nullptr) copy[side * kRgb * plane + i] = value;
-}
-
-// Reduced motion (720p): GMFlow reads the half images brought to fh × fw, half-pixel bilinear like a Resize
-// of the graph. Its stem then normalizes by itself, as for the whole flow.
-__global__ void resample_rgb(const __half* half0, const __half* half1, int h, int w, int fh, int fw,
-                             __half* out) {
-  const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int side = static_cast<int>(blockIdx.y);
-  const int plane = fh * fw;
-  if (i >= kRgb * plane) return;
-  const int c = i / plane, p = i % plane;
-  const warp::Axis ax = warp::coarse_axis(p % fw, static_cast<float>(w) / static_cast<float>(fw), w);
-  const warp::Axis ay = warp::coarse_axis(p / fw, static_cast<float>(h) / static_cast<float>(fh), h);
-  const __half* src = (side == 0 ? half0 : half1) + c * h * w;
-  const float v =
-      warp::lerp2(__half2float(src[ay.i0 * w + ax.i0]), __half2float(src[ay.i0 * w + ax.i1]),
-                  __half2float(src[ay.i1 * w + ax.i0]), __half2float(src[ay.i1 * w + ax.i1]), ax, ay);
-  out[side * kRgb * plane + i] = __float2half_rn(v);
-}
-
-// GMFlow's flow at fh × fw brought back to the fusion's size: half-pixel bilinear, and each axis multiplied
-// by the ratio of the sizes (one pixel at fw is worth w / fw pixels at w).
-__global__ void flow_scaled(const float* from, int h, int w, int fh, int fw, __half* flow0, __half* flow1) {
-  const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int side = static_cast<int>(blockIdx.y);
-  const int plane = h * w, source_plane = fh * fw;
-  if (i >= plane) return;
-  const float sx = static_cast<float>(w) / static_cast<float>(fw);
-  const float sy = static_cast<float>(h) / static_cast<float>(fh);
-  const warp::Axis ax = warp::coarse_axis(i % w, 1.F / sx, fw), ay = warp::coarse_axis(i / w, 1.F / sy, fh);
-  const float* src = from + side * kAxes * source_plane;
-  __half* dst = side == 0 ? flow0 : flow1;
-#pragma unroll
-  for (int c = 0; c < kAxes; ++c) {
-    const float* f = src + c * source_plane;
-    const float v = warp::lerp2(f[ay.i0 * fw + ax.i0], f[ay.i0 * fw + ax.i1], f[ay.i1 * fw + ax.i0],
-                                f[ay.i1 * fw + ax.i1], ax, ay);
-    dst[c * plane + i] = __float2half_rn(v * (c == 0 ? sx : sy));
-  }
+  copy[side * kRgb * plane + i] = value;
 }
 
 __global__ void flow_l1(const float* from, int h, int w, __half* flow0, __half* flow1) {
@@ -207,19 +168,11 @@ __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out)
   }
 }
 
-// The reduced motion fits in the fusion; flow_height × flow_width equal to the fusion: no reduction.
-bool reduced_size(int height, int width, int flow_height, int flow_width) {
-  return flow_height >= 4 && flow_width >= 4 && flow_height <= height && flow_width <= width;
-}
-
 }  // namespace
 
 cudaError_t launch_gmfss_pair_flow_input(cudaStream_t stream, const void* frames, int height, int width,
-                                         void* gmflow_images, const std::array<void*, 2>& half_images,
-                                         int flow_height, int flow_width) {
-  const bool scaled = flow_height != height || flow_width != width;
+                                         void* gmflow_images, const std::array<void*, 2>& half_images) {
   if (!usable_size(height, width) || frames == nullptr || gmflow_images == nullptr ||
-      !reduced_size(height, width, flow_height, flow_width) ||
       std::ranges::any_of(half_images, [](const void* ptr) { return ptr == nullptr; }))
     return cudaErrorInvalidValue;
   const auto* src = static_cast<const __half*>(frames);
@@ -228,32 +181,22 @@ cudaError_t launch_gmfss_pair_flow_input(cudaStream_t stream, const void* frames
   auto* input = static_cast<__half*>(gmflow_images);
   const int plane = height * width;
   const Images images{{src, src + kRgb * 4 * plane}};
-  reduce_rgb<<<dim3(blocks_for(kRgb * plane), kSides), kThreads, 0, stream>>>(
-      images, height, width, first, second, scaled ? nullptr : input);
-  if (scaled) {
-    if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
-    resample_rgb<<<dim3(blocks_for(kRgb * flow_height * flow_width), kSides), kThreads, 0, stream>>>(
-        first, second, height, width, flow_height, flow_width, input);
-  }
+  reduce_rgb<<<dim3(blocks_for(kRgb * plane), kSides), kThreads, 0, stream>>>(images, height, width, first,
+                                                                              second, input);
   return cudaGetLastError();
 }
 
 cudaError_t launch_gmfss_pair_flow_output(cudaStream_t stream, const float* flow, int height, int width,
                                           const std::array<const void*, 2>& half_images,
-                                          const std::array<void*, 6>& flows, void* metric_input,
-                                          int flow_height, int flow_width) {
+                                          const std::array<void*, 6>& flows, void* metric_input) {
   if (!usable_size(height, width) || flow == nullptr || metric_input == nullptr ||
-      !reduced_size(height, width, flow_height, flow_width) ||
       std::ranges::any_of(half_images, [](const void* ptr) { return ptr == nullptr; }) ||
       std::ranges::any_of(flows, [](const void* ptr) { return ptr == nullptr; }))
     return cudaErrorInvalidValue;
   const int plane = height * width;
   const auto out = [&](int i) { return static_cast<__half*>(flows[static_cast<std::size_t>(i)]); };
   const dim3 grid(blocks_for(plane), kSides);
-  if (flow_height != height || flow_width != width)
-    flow_scaled<<<grid, kThreads, 0, stream>>>(flow, height, width, flow_height, flow_width, out(0), out(3));
-  else
-    flow_l1<<<grid, kThreads, 0, stream>>>(flow, height, width, out(0), out(3));
+  flow_l1<<<grid, kThreads, 0, stream>>>(flow, height, width, out(0), out(3));
   if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
   const Flows levels{{out(0), out(3)}};
   flow_reduced<2>

@@ -14,7 +14,6 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/layer.h"
-#include "gpu/nvidia/kernels/conv/sums.h"
 
 namespace kirari::gpu::cuda::conv_native {
 
@@ -58,21 +57,20 @@ struct Extent {
   int phases = 1;
 };
 
-// The kernel of this shape, or null if it does not exist: 64-column tile only with f16 sums (its 128 f32
-// accumulator registers spill), one row per warp at stride 1 only outside f32 sums, and only one at stride 2.
-Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows);
-// ResConv K32 and C32, two rows per warp, FP32 sums (native RIFE). See can_reside for the interface.
-Launch pick_resident_residual(ConvSums sums);
+// The kernel of this shape in FP32 sums, or null if it does not exist: no 64-column tile (its 128 accumulator
+// registers spill), two rows per warp at stride 1, one at stride 2.
+Launch pick_for(Kind kind, int kc, int ct, int rows);
+// ResConv K32 and C32, two rows per warp (native RIFE). See can_reside for the interface.
+Launch pick_resident_residual();
 // Exact encoder shapes: RGB without padding in shared memory, transposed without zero taps.
-Launch pick_compact_encoder(ConvSums sums, Kind kind, const Config& cfg);
+Launch pick_compact_encoder(Kind kind, const Config& cfg);
 // The first three convolutions of the GridNet can read the planes of groups of eight channels.
-Launch pick_blocked8(ConvSums sums, const Config& cfg);
+Launch pick_blocked8(const Config& cfg);
 // The shapes to try when tuning: every slice, tile and height that a kernel does, each without
 // splitting K, and split enough for two waves on sms multiprocessors when its grid makes fewer (the coarse
 // blocks, 30 × 17 pixels at 1/32 of 1080p), at most one part per tap and slice. Neither the encoder nor a
 // layer read from the frame splits K: at full size, their grid already fills the card.
-std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
-const char* sums_name(ConvSums sums);
+std::vector<Config> configs(Kind kind, const Extent& extent, int sms);
 // The end of a layer with K split (reduce_kernel), width: channels of the z grid.
 void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);
 
