@@ -46,9 +46,10 @@ struct PipelineConfig {
   std::filesystem::path file;
   media::DecoderOptions decoder;
   media::LanguagePriorities languages{.audio = {"jpn", "ja"}, .subtitles = {"fre", "fr", "eng", "en"}};
-  bool audio = true;         // false: audio track ignored, host clock
-  std::string audio_device;  // chosen output device (audio/devices.h); empty: the system's
-  bool audio_night = false;  // night mode (audio/shaper.h)
+  bool audio = true;                // false: audio track ignored, host clock
+  std::string audio_device;         // chosen output device (audio/devices.h); empty: the system's
+  bool audio_night = false;         // night mode (audio/shaper.h)
+  std::int64_t audio_delay_us = 0;  // from the first packet; a positive one is a silence before the sound
   // The remembered delay of the system output, taken back if the chosen device disappears
   // (audio::PlayerConfig).
   std::optional<std::int64_t> audio_fallback_delay_us;

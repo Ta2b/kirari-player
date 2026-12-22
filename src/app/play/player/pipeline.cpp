@@ -226,6 +226,11 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                                          .lead = p->lead_.get(),
                                                          .subs_lead = p->subs_lead_.get()});
 
+  // Before the source runs: the first block pushed places the clock, and a delay that comes after it would
+  // make the picture jump.
+  if (config.audio_delay_us != 0)
+    p->stages_->audio(cmd::SetAudioDelay{.delay_us = config.audio_delay_us, .opening = true});
+
   auto source = media::SourceThread::start(std::move(*media),
                                            media::SourceLinks{.frames = &p->video_->frames(),
                                                               .listener = &p->mail_,

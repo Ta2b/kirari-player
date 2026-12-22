@@ -500,6 +500,7 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                         .languages = {.presets = settings.language_presets},
                         .audio_device = settings.audio_device,
                         .audio_night = settings.audio_night,
+                        .audio_delay_us = std::int64_t{settings.audio_delay_ms} * 1000,
                         .audio_fallback_delay_us = audio_fallback_delay_us(settings),
                         .from_seek = !p.start_byte && start_us > 0,
                         .start_byte = p.start_byte,
