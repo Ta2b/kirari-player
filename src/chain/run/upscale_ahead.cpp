@@ -30,9 +30,6 @@ std::expected<void, Refusal> UpscaleStage::allocate_ahead() {
     return {};
   };
   if (auto ok = alloc(ahead_.rgb, setup_.work_width, setup_.work_height); !ok) return ok;
-  if (small_[0]) {
-    if (auto ok = alloc(ahead_.at_rife, setup_.rife_width, setup_.rife_height); !ok) return ok;
-  }
   // Shot by shot: the stage starts under RIFE (drba() false), DistilDRBA's buffers are added here.
   if (setup_.drba_by_shot) {
     if (auto ok = allocate_drba(); !ok) return ok;
@@ -51,7 +48,6 @@ bool UpscaleStage::take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& 
   // The old buffer of rgb_[current_] (the frame before the previous one) will receive the next one.
   std::swap(rgb_[current_], ahead_.rgb);
   debanded_ = ahead_.debanded;
-  if (ahead_.at_rife) std::swap(small_[current_], ahead_.at_rife);
   return true;
 }
 
@@ -109,16 +105,13 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   auto debanded = ingest_source(*after, spec, ahead_.rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   ahead_.debanded = *debanded;
-  if (ahead_.at_rife) {
-    if (auto ok = ops.ingest(*after, gpu::IngestSpec{}, ahead_.at_rife->tensor()); !ok) return ok;
-  }
   ahead_.id = after->id;
   ahead_.epoch = after->epoch;
   ahead_.reduce = spec.reduce;
   ahead_.ticket = 0;
   if (!ahead_scores_ || !(always_scores || reuse_.measures_pairs() || next_pair_measured())) return {};
-  const gpu::Tensor& next_source = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
-  auto ticket = ops.scores_start(decision_source(rife_source(current_)), decision_source(next_source));
+  auto ticket =
+      ops.scores_start(decision_source(rife_source(current_)), decision_source(ahead_.rgb->tensor()));
   if (!ticket) {
     if (ticket.error().code != RefusalCode::FormatUnsupported)
       return std::unexpected(std::move(ticket.error()));
@@ -145,7 +138,7 @@ std::expected<void, Refusal> UpscaleStage::prepare_rife_input() {
 std::expected<void, Refusal> UpscaleStage::write_rife_pair(float t) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const gpu::Tensor& a = rife_source(current_ ^ 1U);
-  const gpu::Tensor& b = smooth_first_ ? smooth_b_rife() : rife_source(current_);
+  const gpu::Tensor& b = smooth_first_ ? smooth_b_rgb() : rife_source(current_);
   std::expected<void, Refusal> ok;
   bool written = false;
   if (rife_mesh_[rife_pair_] && rife_pair_op_) {

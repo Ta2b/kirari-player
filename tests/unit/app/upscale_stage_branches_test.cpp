@@ -30,9 +30,7 @@ TEST_CASE("gpu stage: fewer passes on strong pairs, the instants near the middle
     rig.live->set_strong_middle(on);
     UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
     s.rife = nullptr;
-    s.rife_motion = &rig.motion;
-    s.rife_width = 320;  // the rig's working size: threshold of 15 × 180 / 720 = 3.75 px
-    s.rife_height = 180;
+    s.rife_motion = &rig.motion;  // the rig works at 320 × 180: threshold of 15 × 180 / 720 = 3.75 px
     rig.start(std::move(s));
     rig.feed(1, 4);
     REQUIRE(rig.collect(10));

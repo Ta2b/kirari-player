@@ -99,11 +99,6 @@ struct UpscaleSetup {
   int source_height = 0;
   int work_width = 0;  // engine input, at most the source; 0: the source
   int work_height = 0;
-  // Size at which RIFE (motion variant only) estimates motion, at most the working size; 0: the working size.
-  // Smaller (720p for a 4K output), a second ingestion gives it, and the warp deforms the working frames with
-  // this scaled motion.
-  int rife_width = 0;
-  int rife_height = 0;
   // Motion variant of RIFE (or of DistilDRBA) with SPAN: SPAN once per source frame, the warp at the output
   // size on the upscaled frames (kernels/spec/warp.h: a, b and the output at one size, the motion scaled). No
   // effect for other estimators or without SPAN.
@@ -242,7 +237,7 @@ class UpscaleStage final : public RingStage {
   void count_free(const PairFacts& facts, int written, bool source_only);
   // Pair debugging (pair_marks.h): (previous_, frame) held or cut, in the log (Stats)
   void mark_pair(const DecodedFrame& frame, const PairFacts& facts);
-  kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: RIFE's size
+  kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: the working size
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                          bool measure);
@@ -275,9 +270,8 @@ class UpscaleStage final : public RingStage {
   // waits for that measurement, long finished, and not for the whole GPU queue: the host queues the next pair
   // while the GPU finishes this one. Not with DistilDRBA, which already reads the next frame (drba_next).
   struct Ahead {
-    std::unique_ptr<gpu::TensorBuffer> rgb;      // at the working size
-    std::unique_ptr<gpu::TensorBuffer> at_rife;  // at RIFE's size, if small_ (not "small": a Windows macro)
-    std::optional<SourceId> id;                  // the ingested frame, if it is
+    std::unique_ptr<gpu::TensorBuffer> rgb;  // at the working size
+    std::optional<SourceId> id;              // the ingested frame, if it is
     std::uint32_t epoch = 0;
     gpu::Reduction reduce;
     std::uint64_t ticket = 0;  // measurements (left, id) launched; 0: none
@@ -302,7 +296,7 @@ class UpscaleStage final : public RingStage {
   // Measured latency of the output frames (FrameLatency); 0 without a measurement.
   std::int64_t latency_us() const { return setup_.live ? setup_.live->latency().us() : 0; }
   std::expected<void, Refusal> allocate_ahead();
-  // The frame already ingested ahead moves into rgb_[current_] (and small_); false otherwise.
+  // The frame already ingested ahead moves into rgb_[current_]; false otherwise.
   bool take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // The pair measurements (previous frame, current frame): launched ahead if they were.
   std::expected<gpu::PairScores, Refusal> pair_scores();
@@ -337,9 +331,9 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> enqueue_on(gpu::Engine& engine, const gpu::Tensor& input,
                                           const std::array<std::uint64_t, 2>& images, RifeEncoded& last,
                                           std::span<gpu::Tensor> results);
-  // Number of the frame ingested into rgb_[i] and small_[i], new at each ingestion.
+  // Number of the frame ingested into rgb_[i], new at each ingestion.
   std::array<std::uint64_t, 2> source_serial_{};
-  // The other buffer of rgb_ and small_ becomes current_, for a new frame: its number too.
+  // The other buffer of rgb_ becomes current_, for a new frame: its number too.
   void next_source() {
     current_ ^= 1U;
     source_serial_[current_] = ++serials_;
@@ -364,13 +358,10 @@ class UpscaleStage final : public RingStage {
   bool rife_time_ = true;                // false if the backend has no rife_time
   bool rife_pair_op_ = true;             // false if the backend has no rife_pair
   std::array<bool, 2> rife_mesh_{};      // rife_ins_[i] holds the grid, written by a rife_input
-  // Motion is estimated at RIFE's size then deformed at the warp (motion variant), rather than RIFE's image
-  // itself.
+  // Motion is estimated then deformed at the warp (motion variant), rather than RIFE's image itself.
   bool by_motion() const { return setup_.rife_motion != nullptr && !(setup_.drba_by_shot && shot_.drba); }
-  // The frame RIFE and the pair measurements work on: the downscaled one if there is one.
-  const gpu::Tensor& rife_source(std::uint32_t index) const {
-    return small_[index] ? small_[index]->tensor() : rgb_[index]->tensor();
-  }
+  // The frame RIFE and the pair measurements work on.
+  const gpu::Tensor& rife_source(std::uint32_t index) const { return rgb_[index]->tensor(); }
   // What the pair decisions (held drawing, SPAN taken over) measure: the raw frame before temporal
   // stabilization when t is one of its outputs still kept, otherwise t itself.
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const {
@@ -436,7 +427,6 @@ class UpscaleStage final : public RingStage {
   // Two RGB working frames, in turn: current_ has just been ingested, the other is the previous one (valid if
   // previous_ is set).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rgb_;
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> small_;  // at RIFE's size, if smaller
   std::uint32_t current_ = 0;
   struct Previous {
     std::int64_t pts_us = 0;
@@ -665,17 +655,12 @@ class UpscaleStage final : public RingStage {
   const gpu::Tensor& smooth_b_rgb() const {
     return smooth_far_ ? smooth_far_rgb_->tensor() : ahead_.rgb->tensor();
   }
-  const gpu::Tensor& smooth_b_rife() const {
-    if (smooth_far_) return smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
-    return ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
-  }
   bool smooth_first_ = false;
   bool smooth_second_ = false;
   std::uint32_t smooth_rank_ = 0;                      // the current pair in the hold: 0 to smooth_hold_ - 1
   std::uint32_t smooth_hold_ = 0;                      // the sources of the blended hold; 0: none
   bool smooth_far_ = false;                            // b in smooth_far_rgb_ (hold of three sources or more)
   std::unique_ptr<gpu::TensorBuffer> smooth_far_rgb_;  // b of a long hold, at the working size
-  std::unique_ptr<gpu::TensorBuffer> smooth_far_small_;  // and at RIFE's size, if small_
   Previous smooth_b_;
   bool smooth_far_debanded_ = false;
   SourceId frame_id_;  // the frame at the head (outputs)

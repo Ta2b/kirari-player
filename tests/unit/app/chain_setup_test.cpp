@@ -53,16 +53,14 @@ TEST_CASE("a fixed ×4.5 takes the ring beyond ×4", "[app][chain]") {
 TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][chain][gmfss]") {
   ChainEngines chain;
   chain.gmfss_use = GmfssUse::Only;
-  chain.rife_size = {.width = 960, .height = 540};  // a reduced variant set earlier
   PlaySettings settings;
   settings.motion_engine = MotionEngine::Gmfss;
   settings.work_height = 720;
   const auto stage = chain.upscale(settings, nullptr, nullptr, 1920, 1080, {});
   CHECK(stage.rife_motion == nullptr);
   CHECK(stage.gmfss.use == GmfssUse::Only);
-  CHECK(stage.rife_width == stage.work_width);
-  CHECK(stage.rife_height == stage.work_height);
-  CHECK(stage.rife_height == 720);
+  CHECK(stage.work_width == 1280);
+  CHECK(stage.work_height == 720);
   settings.rife_factor = 10;
   CHECK(chain.motion_label(settings).find("Auto") != std::string::npos);
   settings.rife_auto = false;

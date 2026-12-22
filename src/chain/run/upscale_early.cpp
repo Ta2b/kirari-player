@@ -20,8 +20,8 @@
 namespace kirari::app::play {
 
 std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output) {
-  const int w = setup_.rife_width;
-  const int h = setup_.rife_height;
+  const int w = setup_.work_width;
+  const int h = setup_.work_height;
   const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
   MotionBuffers& buffers = early_.full[output];
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int channels) {

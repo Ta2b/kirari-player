@@ -1,6 +1,6 @@
 // GMFSS Fortuna Union in the gpu stage (upscale_stage.h, kernels/spec/gmfss.h). The "pair" graph once per
-// pair, on a and b at RIFE's size; at each wanted frame, eight splats (the image and the level 1 features,
-// levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
+// pair, on a and b at the working size; at each wanted frame, eight splats (the image and the level 1
+// features, levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
 //
 // GMFSS alone (GmfssUse::Only): the fusion at each instant, like RIFE image, without RIFE.
 #include <algorithm>
@@ -37,8 +37,8 @@ gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int
   return slice;
 }
 
-// GMFSS's padded planes: RIFE's size at a multiple of kGmfssAlign (GMFlow divides by 64, and the RIFE of a
-// fusion with IFNet replaced works at half size at 1/64).
+// GMFSS's padded planes: the working size at a multiple of kGmfssAlign (GMFlow divides by 64, and the RIFE of
+// a fusion with IFNet replaced works at half size at 1/64).
 kernels::RifeGeometry gmfss_geometry(int width, int height) {
   return kernels::rife_geometry(width, height, kernels::kGmfssAlign);
 }
@@ -56,9 +56,8 @@ std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s, bool by_motion, b
   if (s.gmfss.pair == nullptr || s.gmfss.fusion == nullptr)
     return refuse(RefusalCode::FieldMissing, "GMFSS: the \"pair\" and \"fusion\" graphs are missing");
   const bool alone = s.rife == nullptr && !by_motion && !drba;
-  if (s.gmfss.use == GmfssUse::Only &&
-      (!alone || s.rife_width != s.work_width || s.rife_height != s.work_height))
-    return refuse(RefusalCode::FieldOutOfRange, "GMFSS alone: without RIFE or DistilDRBA, at the work size");
+  if (s.gmfss.use == GmfssUse::Only && !alone)
+    return refuse(RefusalCode::FieldOutOfRange, "GMFSS alone: without RIFE or DistilDRBA");
   if (s.gmfss.pair->input_names().size() != 1 || s.gmfss.fusion->output_names().size() != 1)
     return refuse(RefusalCode::GraphInvalid,
                   "GMFSS: one input to the pair, one output from the fusion expected");
@@ -211,7 +210,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
   if (setup.use == GmfssUse::Off) return {};
   if (auto ok = gmfss_fits(setup_, by_motion(), drba()); !ok) return ok;
   gpu::Backend& backend = *setup_.backend;
-  const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = gmfss_geometry(setup_.work_width, setup_.work_height);
   if (auto ok =
           alloc_f16(backend, gmfss_.frames, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
       !ok)
@@ -308,7 +307,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
   }
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const std::uint32_t set = gmfss_.set ^ 1U;
-  const gpu::Tensor& next = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
+  const gpu::Tensor& next = ahead_.rgb->tensor();
   const gpu::Lane back = lane_;
   use_lane(gpu::Lane::Pair);
   auto ok = ops.gmfss_frames(rife_source(current_), next, gmfss_.frames->tensor());
@@ -394,7 +393,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
   const gpu::Lane back = lane_;
   use_lane(gpu::Lane::Interpolate);
   std::expected<void, Refusal> ok;
-  const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
+  const kernels::RifeGeometry g = gmfss_geometry(setup_.work_width, setup_.work_height);
   for (std::uint32_t k = 0; k < outputs_ && ok; ++k) {
     const float t = instants_[k].t;
     if (t <= 0.0F || t >= 1.0F) continue;

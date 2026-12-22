@@ -27,9 +27,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_smooth() {
     into = std::move(*tensor);
     return {};
   };
-  if (auto ok = alloc(smooth_far_rgb_, setup_.work_width, setup_.work_height); !ok) return ok;
-  if (small_[0]) return alloc(smooth_far_small_, setup_.rife_width, setup_.rife_height);
-  return {};
+  return alloc(smooth_far_rgb_, setup_.work_width, setup_.work_height);
 }
 
 void UpscaleStage::smooth_stop() {
@@ -111,28 +109,14 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
     if (candidate == nullptr || candidate->width != setup_.source_width ||
         candidate->height != setup_.source_height)
       return 0U;
-    // The measurement is made at RIFE's size when it exists: the working size is only ingested for the b
-    // found, not for each copy still held (one full-size ingestion fewer per candidate).
-    if (smooth_far_small_) {
-      if (auto ok = ops.ingest(*candidate, gpu::IngestSpec{}, smooth_far_small_->tensor()); !ok)
-        return std::unexpected(std::move(ok.error()));
-    } else {
-      auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
-      if (!debanded) return std::unexpected(std::move(debanded.error()));
-      smooth_far_debanded_ = *debanded;
-    }
-    const gpu::Tensor& far = smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
-    auto scores = ops.scores_now(decision_source(rife_source(current_)), decision_source(far));
+    auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
+    if (!debanded) return std::unexpected(std::move(debanded.error()));
+    smooth_far_debanded_ = *debanded;
+    auto scores =
+        ops.scores_now(decision_source(rife_source(current_)), decision_source(smooth_far_rgb_->tensor()));
     if (!scores) return std::unexpected(std::move(scores.error()));
     if (cut_measured(*scores, frame.pts_us, candidate->pts_us)) return 0U;
-    if (!kernels::is_held(scores->worst_block)) {  // b: the new drawing
-      if (smooth_far_small_) {
-        auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
-        if (!debanded) return std::unexpected(std::move(debanded.error()));
-        smooth_far_debanded_ = *debanded;
-      }
-      return hold;
-    }
+    if (!kernels::is_held(scores->worst_block)) return hold;  // b: the new drawing
   }
   return 0U;  // hold of more than kSmoothMaxHold sources: a pose, the source pace stays
 }

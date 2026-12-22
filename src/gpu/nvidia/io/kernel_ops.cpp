@@ -407,15 +407,13 @@ std::expected<void, Refusal> CudaBackend::finish_slot(const ImportedSlot& slot, 
 }
 
 // At equal shape, a resampling is the identity: a device → device copy, in stream order (DistilDRBA, held
-// side). Smaller, in Area: the area_reduce reduction (nets/rife/kernels.h), which the per-pair scale requests
-// for a and b at half size (upscale_half.cpp). Larger, in Spline36: GMFSS's middle image brought to the
-// warp's size (upscale_gmfss.cpp). The other shapes and the other filters stay refused (not_here).
-std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Filter filter,
+// side, the anchor of SPAN's reuse). The chain asks for no other size here: refused (not_here).
+std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Filter /*filter*/,
                                                    const Tensor& out) {
-  if (in.handle == 0 || out.handle == 0 || in.type != out.type || in.type != TensorType::F16) {
+  if (in.handle == 0 || out.handle == 0 || in.type != out.type || in.type != TensorType::F16 ||
+      in.shape != out.shape) {
     return not_here("resample");
   }
-  if (in.shape != out.shape) return rescale(in, filter, out);
   const std::size_t bytes =
       static_cast<std::size_t>(in.shape.dims[0] * in.shape.dims[1] * in.shape.dims[2] * in.shape.dims[3]) *
       sizeof(std::uint16_t);
@@ -425,38 +423,6 @@ std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Fi
   return cuda_check(
       cudaMemcpyAsync(tensor_address(out), tensor_address(in), bytes, cudaMemcpyDeviceToDevice, stream_),
       "cudaMemcpyAsync");
-}
-
-std::expected<void, Refusal> CudaBackend::rescale(const Tensor& in, kernels::Filter filter,
-                                                  const Tensor& out) {
-  const auto rgb = [](const Tensor& t) {
-    return t.shape.dims[0] == 1 && t.shape.dims[1] == 3 && t.shape.dims[2] > 0 && t.shape.dims[3] > 0;
-  };
-  if (!rgb(in) || !rgb(out)) return not_here("resample");
-  const bool smaller = out.shape.dims[2] <= in.shape.dims[2] && out.shape.dims[3] <= in.shape.dims[3];
-  const bool larger = out.shape.dims[2] >= in.shape.dims[2] && out.shape.dims[3] >= in.shape.dims[3];
-  if (!(smaller && filter == kernels::Filter::Area) && !(larger && filter == kernels::Filter::Spline36))
-    return not_here("resample");
-  const AreaReduceParams params{.in = tensor_address(in),
-                                .in_width = static_cast<int>(in.shape.dims[3]),
-                                .in_height = static_cast<int>(in.shape.dims[2]),
-                                .out = tensor_address(out),
-                                .out_width = static_cast<int>(out.shape.dims[3]),
-                                .out_height = static_cast<int>(out.shape.dims[2])};
-  if (auto ok = bind(); !ok) return ok;
-  if (auto ok = order({in.handle}, {out.handle}); !ok) return ok;
-  if (!smaller) {
-    GpuTiming& timing = stage("Spline36 upscale");
-    timing.begin(stream_);
-    auto launched = cuda_check(launch_spline36_enlarge(params, stream_), "spline36_enlarge<<<>>>");
-    timing.end(stream_);
-    return launched;
-  }
-  GpuTiming& timing = stage("Area reduction");
-  timing.begin(stream_);
-  auto launched = cuda_check(launch_area_reduce(params, stream_), "area_reduce<<<>>>");
-  timing.end(stream_);
-  return launched;
 }
 
 // --- Host copies of the verdict ---

@@ -1,6 +1,6 @@
 // The shot-by-shot Auto in the chain (shot_plan.h, --shot-plan): DistilDRBA loaded next to motion RIFE, when
-// both can serve the same chain shape (motion variants, warp after SPAN, at the same estimation size). The
-// gpu stage (upscale_shot.cpp) then chooses shot by shot.
+// both can serve the same chain shape (motion variants, warp after SPAN). The gpu stage (upscale_shot.cpp)
+// then chooses shot by shot.
 #include "app/play/live/chain_setup.h"
 #include "app/play/settings/settings.h"
 #include "core/log.h"
@@ -23,13 +23,12 @@ void settle_shot_plan(ChainEngines& c) {
                     : c.rife != nullptr            ? "RIFE frame loaded"
                     : !c.drba_motion               ? "DistilDRBA as the frame variant"
                     : c.engine == nullptr          ? "without SPAN"
-                    : c.drba_size != c.rife_size   ? "DistilDRBA and RIFE do not estimate at the same size"
                     : c.gmfss_use != GmfssUse::Off ? "GMFSS union loaded"
                     : c.smooth_drawings            ? "held drawings smoothed"
                                                    : nullptr;
   if (why == nullptr) {
     log_channel("app")->info("shot by shot: DistilDRBA and RIFE motion loaded together, estimated at {}x{}",
-                             c.rife_size.width, c.rife_size.height);
+                             c.work.width, c.work.height);
     return;
   }
   log_channel("app")->warn("shot by shot: {}, DistilDRBA rendered", why);

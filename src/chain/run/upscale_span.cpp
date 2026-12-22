@@ -78,7 +78,6 @@ struct TileContext {
   std::uint32_t intermediates = 0;
   bool debanded = false;  // the SPAN input of this frame
   gpu::Reduction reduce;  // and its downscale filter
-  float block_px = 0.0F;  // side of a block of the pair measurement, working pixels (PairBlocks)
 };
 
 // The recipe of SPAN's input (TileFacts::input_key): FNV-1a of what makes it.
@@ -114,22 +113,16 @@ TileStale output_stale(const TileContext& at) {
   return at.previous_graded && !at.ungraded_kept ? TileStale::Graded : TileStale::None;
 }
 
+// The side of a block of the pair measurement, in pixels of SPAN's input: both read the working frames.
+constexpr auto kBlockPx = static_cast<float>(kernels::kHeldBlock);
+
 void tile_facts(ReuseFacts& rf, const UpscaleSetup& setup, const TileContext& at, const PairFacts& facts) {
   rf.tiles_stale = tiles_fit(setup) ? output_stale(at) : TileStale::Chain;
   rf.spread_px = at.debanded ? static_cast<int>(std::ceil(kernels::ref::kDebandRadius)) : 0;
   rf.input_key = input_recipe(at.debanded, at.reduce);
   if (facts.scores && facts.scores->blocks_x > 0)
     rf.blocks =
-        PairBlocks{.deviation = facts.scores->blocks, .cols = facts.scores->blocks_x, .side_px = at.block_px};
-}
-
-// The side of a 16 × 16 block of the pair measurement, in pixels of SPAN's input: the measurement reads
-// RIFE's downscaled copy when it exists (rife_source).
-float measure_block_px(const gpu::Tensor& span_input, const gpu::Tensor& measured) {
-  const std::int64_t width = measured.shape.dims[3];  // 1 × 3 × H × W
-  if (width <= 0) return 0.0F;
-  return static_cast<float>(kernels::kHeldBlock) * static_cast<float>(span_input.shape.dims[3]) /
-         static_cast<float>(width);
+        PairBlocks{.deviation = facts.scores->blocks, .cols = facts.scores->blocks_x, .side_px = kBlockPx};
 }
 
 // The previous output as SPAN returned it, from which the frame is computed by tiles: the previous frame's
@@ -181,12 +174,10 @@ void drop_tiles(gpu::Engine& engine) {
 
 namespace {
 
-// The gap between the anchor and the current frame, and that of each block (block_px: its side in pixels of
-// SPAN's input); nullopt if the backend cannot measure it (reuse then falls back to two in a row). waited_us:
-// the host wait of the readback.
+// The gap between the anchor and the current frame, and that of each block; nullopt if the backend cannot
+// measure it (reuse then falls back to two in a row). waited_us: the host wait of the readback.
 std::optional<AnchorGap> measure_anchor(gpu::KernelOps& ops, const gpu::Tensor& anchor,
-                                        const gpu::Tensor& now, float block_px, SpanReuse& reuse,
-                                        std::int64_t& waited_us) {
+                                        const gpu::Tensor& now, SpanReuse& reuse, std::int64_t& waited_us) {
   KIRARI_TRACE("span.anchor");
   const auto asked = std::chrono::steady_clock::now();
   auto scores = ops.scores_now(anchor, now);
@@ -196,7 +187,7 @@ std::optional<AnchorGap> measure_anchor(gpu::KernelOps& ops, const gpu::Tensor& 
     return AnchorGap{.worst_block = scores->worst_block,
                      .blocks = std::move(scores->blocks),
                      .blocks_x = scores->blocks_x,
-                     .side_px = block_px};
+                     .side_px = kBlockPx};
   }
   log_channel("gpu")->info("SPAN reused: no measurement against the anchor ({}); two in a row at most",
                            scores.error().detail);
@@ -249,7 +240,6 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
     return true;
   }
   const bool pair_measured = facts.scores.has_value();
-  const float block_px = measure_block_px(rgb_[current_]->tensor(), rife_source(current_));
   ReuseFacts rf{.same_epoch = facts.same_epoch,
                 .corrupt = frame.corrupt,
                 .has_output = warps_spanned() || output_has_source_ || (setup_.skip_held && shown_source_),
@@ -262,14 +252,11 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
                          .output_has_source = output_has_source_,
                          .intermediates = intermediates_,
                          .debanded = debanded_,
-                         .reduce = reduce,
-                         .block_px = block_px},
+                         .reduce = reduce},
              facts);
   const bool candidate = rf.same_epoch && !rf.corrupt && rf.has_output && rf.pair_held;
   if (pair_measured && rf.same_epoch) reuse_.note_pair(facts.scores->worst_block);
   const int in_row = reuse_.in_row();
-  // The frames of the pair measurement: RIFE's downscaled copy when it exists, where the held-drawing
-  // threshold is tuned; at the working size, compression noise would cut the series.
   const gpu::Tensor& previous = decision_source(rife_source(current_ ^ 1U));
   // The anchor is the previous frame at the start of a series, its copy afterwards, if it belongs to this
   // series (a series imposed by Smooth copies none). Without a pair measurement (SPAN alone), it is measured
@@ -278,7 +265,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   if (candidate && reuse_.anchor_measure && reuse_.wants_anchor(pair_measured) && anchored) {
     std::int64_t waited = 0;
     rf.anchor = measure_anchor(*setup_.backend->kernels(), in_row == 0 ? previous : reuse_.anchor->tensor(),
-                               decision_source(rife_source(current_)), block_px, reuse_, waited);
+                               decision_source(rife_source(current_)), reuse_, waited);
     keep_scores_wait(waited);
   }
   // Without any measurement (SPAN alone, measurement refused): nothing says the frame is held.
