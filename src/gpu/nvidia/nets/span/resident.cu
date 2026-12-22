@@ -275,9 +275,7 @@ class ResidentBody final : public SpanFp8Body {
     p.y0 = rows.from;
     p.y1 = rows.to;
     p.top = top;
-    const int tiles = ((fw_ + sn::resident::kWidth - 1) / sn::resident::kWidth) *
-                      ((p.y1 - p.top + sn::resident::kHeight - 1) / sn::resident::kHeight);
-    const int blocks = sms_ * ((tiles - 1) / (sms_ * sn::resident::kMaxTiles) + 1);
+    const unsigned blocks = winograd::blocks_for(winograd::tiles_for(fw_, p.y1 - p.top), sms_);
     sn::resident::kConvolution<C, Gate>
         <<<blocks, sn::resident::kThreads, sn::resident::Shape<C>::kShared, stream>>>(p);
   }

@@ -1,7 +1,7 @@
-// GMFSS's native GridNet (nets/gmfss/net.h): the convolutions planned once by nets/gmfss/plan.cuh (fixed
-// shapes, weights packed for the mma, tensors placed in the zone by lifetime: the residual is never the
-// output). Here, the inputs in planes first go per pixel into x0 to x3, and the output, 8 channels per pixel,
-// comes back into three clamped planes.
+// GMFSS's native GridNet (nets/gmfss/net.h): the convolutions planned once by the version of
+// nets/gmfss/network.cuh the card runs. Here, the inputs in planes first go per pixel into x0 and by groups
+// of eight channels into x1 to x3, and the output, unless the network writes the image itself, comes back
+// from 8 channels per pixel into three clamped planes.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -10,7 +10,7 @@
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
-#include "gpu/nvidia/nets/gmfss/plan.cuh"
+#include "gpu/nvidia/nets/gmfss/network.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -92,7 +92,8 @@ __global__ void unpack_image(const __half* in, long plane, __half* out) {
 
 class Net final : public GmfssNativeNet {
  public:
-  Net(int height, int width) : height_(height), width_(width), net_(height, width) {}
+  Net(int height, int width)
+      : height_(height), width_(width), net_(gmfss_plan::make_network(height, width)) {}
 
   bool plan(const GmfssGrid& grid, cudaStream_t stream, std::string& error) {
     if (grid.tensors.size() <= static_cast<std::size_t>(onnx::kGmfssGridInputs) || grid.steps.empty()) {
@@ -102,27 +103,27 @@ class Net final : public GmfssNativeNet {
     out_ = static_cast<int>(grid.tensors.size()) - 1;
     const gmfss_plan::Io io{
         .external = {}, .image = -1, .written = {0, 1, 2, 3}, .kept = {out_}, .rgb = out_, .grid = true};
-    if (!net_.plan(grid, io, stream, error) || !check(error)) return false;
+    if (!net_->plan(grid, io, stream, error) || !check(error)) return false;
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
       error = std::string("native GMFSS area: ") + cudaGetErrorString(result);
       return false;
     };
-    return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_.zone_bytes(), 256))));
+    return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_->zone_bytes(), 256))));
   }
 
-  bool tail() const override { return net_.tail(); }
+  bool tail() const override { return net_->tail(); }
   std::array<void*, 3> feature_inputs() const override {
     void* zone = zone_.as<void>();
-    return {gmfss_plan::ConvNet::at(zone, net_.tensor(1)), gmfss_plan::ConvNet::at(zone, net_.tensor(2)),
-            gmfss_plan::ConvNet::at(zone, net_.tensor(3))};
+    return {gmfss_plan::Network::at(zone, net_->tensor(1)), gmfss_plan::Network::at(zone, net_->tensor(2)),
+            gmfss_plan::Network::at(zone, net_->tensor(3))};
   }
 
   cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const override {
     const auto plane = [&](int level) { return static_cast<long>(height_ >> level) * (width_ >> level); };
     void* zone = zone_.as<void>();
-    const auto at = [&](int tensor) { return gmfss_plan::ConvNet::at(zone, net_.tensor(tensor)); };
+    const auto at = [&](int tensor) { return gmfss_plan::Network::at(zone, net_->tensor(tensor)); };
     const auto* w01 = static_cast<const __half*>(in.warped0[0]);
     const auto* w11 = static_cast<const __half*>(in.warped1[0]);
     const long p0 = plane(0);
@@ -138,30 +139,25 @@ class Net final : public GmfssNativeNet {
       };
       planes(w01 + 3 * p0, w11 + 3 * p0, p0, features, 1);
       for (int level = 1; level <= 2; ++level) {
-        const int c = net_.tensor(level + 1).channels / 2;
+        const int c = net_->tensor(level + 1).channels / 2;
         planes(in.warped0[static_cast<std::size_t>(level)], in.warped1[static_cast<std::size_t>(level)],
                plane(level), c, level + 1);
       }
     }
     auto* rgb = static_cast<__half*>(out);
-    if (!net_.run(stream, zone, {}, rgb)) {
+    if (!net_->run(stream, zone, {}, rgb)) {
       const long full = 4 * p0;
-      unpack_image<<<blocks_for(full), 256, 0, stream>>>(gmfss_plan::ConvNet::at(zone, net_.tensor(out_)),
+      unpack_image<<<blocks_for(full), 256, 0, stream>>>(gmfss_plan::Network::at(zone, net_->tensor(out_)),
                                                          full, rgb);
     }
     return cudaGetLastError();
   }
 
  private:
-  // The output, the image at twice the size; the inputs, at the shapes pack_head and pack_features fill.
+  // The inputs, at the shapes pack_head and pack_features fill.
   bool check(std::string& error) {
-    const gmfss_plan::Placed& out = net_.tensor(out_);
-    if (out.channels != 8 || out.height != 2 * height_ || out.width != 2 * width_) {
-      error = "the output is not the frame at twice the size";
-      return false;
-    }
     for (std::size_t i = 0; i < kInputForms.size(); ++i) {
-      const gmfss_plan::Placed& t = net_.tensor(static_cast<int>(i));
+      const gmfss_plan::Placed t = net_->tensor(static_cast<int>(i));
       if (t.channels != kInputForms[i].channels || t.height != height_ >> kInputForms[i].level ||
           t.width != width_ >> kInputForms[i].level) {
         error = "input x" + std::to_string(i) + " of an unexpected shape";
@@ -173,7 +169,7 @@ class Net final : public GmfssNativeNet {
 
   int height_;
   int width_;
-  gmfss_plan::ConvNet net_;
+  std::unique_ptr<gmfss_plan::Network> net_;
   int out_ = 0;
   DeviceBuffer zone_;
 };

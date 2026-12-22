@@ -1,9 +1,9 @@
 // GMFSS's native FeatureNet and MetricNet (nets/gmfss/net.h): each network planned once by
-// nets/gmfss/plan.cuh (fixed shapes), in a shared zone. The FeatureNet reads the image in planes (In::kImage,
-// stride 2) and its three outputs, stored per pixel, come back in planes; the MetricNet's input first goes
-// per pixel, and its output (2 channels out of 8) becomes the metric of the six motions: tanh × 10, then the
-// reductions of the pair's linear Resize (half_pixel: the half is the 2 × 2 mean, the quarter that of pixels
-// 4x + 1 and 4x + 2 on each axis).
+// nets/gmfss/network.cuh, in a shared zone. The FeatureNet reads the image in planes and its three outputs,
+// stored per pixel, come back in planes; the MetricNet's input first goes per pixel, and its output (2
+// channels out of 8) becomes the metric of the six motions: tanh × 10, then the reductions of the pair's
+// linear Resize (half_pixel: the half is the 2 × 2 mean, the quarter that of pixels 4x + 1 and 4x + 2 on each
+// axis).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -13,14 +13,14 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/metric_motion.cuh"
 #include "gpu/nvidia/nets/gmfss/net.h"
-#include "gpu/nvidia/nets/gmfss/plan.cuh"
+#include "gpu/nvidia/nets/gmfss/network.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
 
 using gmfss_plan::blocks_for;
-using gmfss_plan::ConvNet;
 using gmfss_plan::Io;
+using gmfss_plan::Network;
 using onnx::kGmfssFeatureLevels;
 using onnx::kGmfssMetricOutput;
 using onnx::kGmfssMetricPlanes;
@@ -75,25 +75,28 @@ __global__ void unpack_tiles(const __half* in, int ld, int plane, int count, __h
 class Net final : public GmfssPairNativeNet {
  public:
   Net(int height, int width)
-      : height_(height), width_(width), features_(height, width), metric_(height, width) {}
+      : height_(height),
+        width_(width),
+        features_(gmfss_plan::make_network(height, width)),
+        metric_(gmfss_plan::make_network(height, width)) {}
 
   bool plan(const onnx::GmfssPairNets& nets, cudaStream_t stream, std::string& error) {
     const Io feature_io{.external = {onnx::kGmfssFeatureImage},
                         .image = onnx::kGmfssFeatureImage,
                         .written = {},
                         .kept = {1, 2, 3}};
-    if (!features_.plan(nets.features, feature_io, stream, error)) {
+    if (!features_->plan(nets.features, feature_io, stream, error)) {
       error = "FeatureNet, " + error;
       return false;
     }
     const Io metric_io{
         .external = {}, .image = -1, .written = {onnx::kGmfssMetricInput}, .kept = {kGmfssMetricOutput}};
-    if (!metric_.plan(nets.metric, metric_io, stream, error)) {
+    if (!metric_->plan(nets.metric, metric_io, stream, error)) {
       error = "MetricNet, " + error;
       return false;
     }
     if (!check(error)) return false;
-    const auto zone_bytes = std::max<std::int64_t>({features_.zone_bytes(), metric_.zone_bytes(), 256});
+    const auto zone_bytes = std::max<std::int64_t>({features_->zone_bytes(), metric_->zone_bytes(), 256});
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
@@ -105,11 +108,11 @@ class Net final : public GmfssPairNativeNet {
 
   cudaError_t features(cudaStream_t stream, const void* image, const GmfssPairFeatures& out) const override {
     const std::array<const void*, 1> bound{image};
-    features_.run(stream, zone_.as<void>(), bound);
+    features_->run(stream, zone_.as<void>(), bound);
     for (int level = 0; level < kGmfssFeatureLevels; ++level) {
-      const gmfss_plan::Placed& t = features_.tensor(level + 1);
+      const gmfss_plan::Placed t = features_->tensor(level + 1);
       const long plane = static_cast<long>(t.height) * t.width;
-      const auto* input = ConvNet::at(zone_.as<void>(), t);
+      const auto* input = Network::at(zone_.as<void>(), t);
       auto* output = static_cast<__half*>(out.levels[static_cast<std::size_t>(level)]);
       const dim3 grid(static_cast<unsigned>((plane + kUnpackSide - 1) / kUnpackSide),
                       static_cast<unsigned>((t.channels + kUnpackSide - 1) / kUnpackSide));
@@ -123,8 +126,8 @@ class Net final : public GmfssPairNativeNet {
     const long plane = static_cast<long>(height_) * width_;
     pack_metric<<<blocks_for(plane), 256, 0, stream>>>(
         static_cast<const __half*>(in), plane,
-        ConvNet::at(zone_.as<void>(), metric_.tensor(onnx::kGmfssMetricInput)));
-    metric_.run(stream, zone_.as<void>(), {});
+        Network::at(zone_.as<void>(), metric_->tensor(onnx::kGmfssMetricInput)));
+    metric_->run(stream, zone_.as<void>(), {});
     gmfss_metric::MotionPlanes planes{};
     for (int side = 0; side < 2; ++side)
       for (int level = 0; level < 3; ++level) {
@@ -132,7 +135,7 @@ class Net final : public GmfssPairNativeNet {
         planes.metric[side][level] =
             static_cast<__half*>(motion.motion[static_cast<std::size_t>(side * 3 + level)]) + 2 * level_plane;
       }
-    const auto* logits = ConvNet::at(zone_.as<void>(), metric_.tensor(kGmfssMetricOutput));
+    const auto* logits = Network::at(zone_.as<void>(), metric_->tensor(kGmfssMetricOutput));
     return gmfss_metric::launch_metric_motion(stream, logits, height_, width_, planes);
   }
 
@@ -140,14 +143,14 @@ class Net final : public GmfssPairNativeNet {
   // The FeatureNet's outputs at the three levels; the MetricNet's input and output.
   bool check(std::string& error) const {
     for (int level = 0; level < kGmfssFeatureLevels; ++level) {
-      const gmfss_plan::Placed& t = features_.tensor(level + 1);
+      const gmfss_plan::Placed t = features_->tensor(level + 1);
       if (t.height != height_ >> level || t.width != width_ >> level || t.channels % 8 != 0) {
         error = "FeatureNet: output " + std::to_string(level + 1);
         return false;
       }
     }
-    const gmfss_plan::Placed& in = metric_.tensor(onnx::kGmfssMetricInput);
-    const gmfss_plan::Placed& out = metric_.tensor(kGmfssMetricOutput);
+    const gmfss_plan::Placed in = metric_->tensor(onnx::kGmfssMetricInput);
+    const gmfss_plan::Placed out = metric_->tensor(kGmfssMetricOutput);
     if (in.channels != 16 || out.channels != 8 || out.height != height_ || out.width != width_) {
       error = "MetricNet: input or output";
       return false;
@@ -157,8 +160,8 @@ class Net final : public GmfssPairNativeNet {
 
   int height_;
   int width_;
-  ConvNet features_;
-  ConvNet metric_;
+  std::unique_ptr<Network> features_;
+  std::unique_ptr<Network> metric_;
   DeviceBuffer zone_;
 };
 
