@@ -5,29 +5,22 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
-#include "app/play/bench/machine_calibration.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
 
 namespace kirari::app::play {
 
+// What the box keeps from one frame to the next; the profile it shows is in the choices
+// (SettingsChoices::profile).
 struct CalibrationNote {
-  // The display the profile was read for (display_key); empty: to read again (the page opens, a measure). The
-  // window can change screen with the menu open.
-  std::string read_for;
-  std::optional<MachineCalibration> profile;  // this display's
-  bool on_battery = false;                    // read again every few seconds, not at each frame
+  bool on_battery = false;  // read again every few seconds, not at each frame
   std::int64_t battery_read_us = 0;
-  bool copied = false;  // "Copy the results" pressed since the profile was read
+  std::string copied;  // the results "Copy the results" copied last: another measure is not copied yet
 };
-
-// The profile of the menu's screen and the battery into note, each read again only when it is due.
-void read_profile(const SettingsChoices& choices, CalibrationNote& calibration);
 
 // The Calibration box. "Calibrate now" goes into actions (calibration_screen.h runs it); "Back to the
 // calibrated profile" changes d and returns true: it applies at once, without "Apply".
@@ -36,6 +29,6 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
 
 // Advanced: the profile's trials, coloured by their margin; a row's Apply plays its chain in Custom and
 // returns true.
-bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& note);
+bool calibration_trials(PlaySettings& d, const SettingsChoices& choices);
 
 }  // namespace kirari::app::play

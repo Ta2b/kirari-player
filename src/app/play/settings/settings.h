@@ -346,7 +346,8 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
 // new launch takes (the graphics card, the precision of the Vulkan engines: restart_reasons).
 PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted);
 // The part of wanted that applies live: running, with wanted's direct settings. With opened, wanted's factor,
-// Auto, Fast and cap only go through if the open chain suits them.
+// Auto, Fast and cap only go through if the open chain suits them. What it leaves out is what change_between
+// announces: an interpolation turned on again for another engine than the loaded one stays off until then.
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened = nullptr);
 // The panel's draft when running changed elsewhere (seen: running as seen before): each setting running

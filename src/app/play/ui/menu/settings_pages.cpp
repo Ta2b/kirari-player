@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -35,30 +36,28 @@ using panel::section;
 
 namespace {
 
-// The machine the player passes to apply_preset when a video opens (player.cpp).
-Machine panel_machine(const SettingsChoices& choices) {
+// The machine the player passes to apply_preset when a video opens with d (player.cpp).
+Machine panel_machine(const SettingsChoices& choices, const PlaySettings& d) {
   return Machine{.tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1)),
                  .display_height = choices.display_height,
                  .display_hz = choices.display_hz,
                  .explored_work_height = choices.explored_work_height,
                  .explored_rife_model = choices.explored_rife_model,
-                 .calibrated = choices.calibrated,
+                 .calibrated = auto_follows(choices, d),
                  .display_width = choices.display_width,
                  .matrices = !choices.slow_networks,
                  .on_cuda = choices.calibration_host.on_cuda,
                  .cuda_ranked = choices.cuda_ranked};
 }
 
-// A preset chosen in the list. Auto, with a profile Auto follows: the stages and the stability it was
-// measured with, as "Back to the calibrated profile" does; otherwise the choices as they are.
+// A preset chosen in the list. Auto, with a profile it can follow: the settings the profile was measured
+// with, as "Back to the calibrated profile" does; otherwise the choices as they are.
 PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices& choices) {
   d.preset = preset;
-  if (preset == Preset::Auto && choices.calibrated) {
-    const CalibrationHost& host = choices.calibration_host;
-    if (auto profile = load_calibration_at(choices.settings_dir, host.display_height, host.display_hz))
-      d = calibrated_profile(std::move(d), *profile);
-  }
-  return with_preset_chain(std::move(d), choices);
+  if (preset != Preset::Auto || !choices.profile) return d;
+  PlaySettings measured = calibrated_profile(d, *choices.profile);
+  if (auto_follows(choices, measured)) return measured;
+  return d;
 }
 
 // Video > General: the level, from Economy to Ultra, rebuilds the chain (reduction, SPAN, interpolation) for
@@ -72,7 +71,8 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
                                                    Preset::Quality, Preset::Ultra};
   const auto text = [&](Preset preset) {
     if (preset != Preset::Auto) return std::string(label(preset));
-    if (choices.calibrated) return std::string(i18n::tr("Auto (calibrated)"));
+    if (auto_follows(choices, d.preset == Preset::Auto ? d : chosen_preset(d, Preset::Auto, choices)))
+      return std::string(i18n::tr("Auto (calibrated)"));
     return i18n::tr_format("Auto ({})", label(kByTier[static_cast<std::size_t>(detected)]));
   };
   if (panel::combo(i18n::tr("Quality preset"), text(d.preset).c_str(),
@@ -82,7 +82,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
       if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
       if (panel::option(text(preset).c_str(), preset == d.preset) && preset != d.preset &&
           preset != Preset::Custom)
-        d = chosen_preset(d, preset, choices);
+        d = with_preset_chain(chosen_preset(d, preset, choices), choices);
     }
     ImGui::EndCombo();
   }
@@ -96,23 +96,25 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   // The stages Auto plays, chosen in the assistant: a change rebuilds the chain at once (the estimate for a
   // stage the profile did not measure), and the Calibration box says the profile was measured otherwise.
   // At a level that plays neither, both are greyed: a ticked box would promise what the video does not show.
-  const std::string_view unavailable = auto_stages_unavailable(choices);
-  const bool sharper = panel::check(
-      i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
-      {.title = i18n::tr("Auto: sharper picture"),
-       .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto upscales the "
-                        "picture. Unticked, the video plays at its own size. Recommended: on."),
-       .apply = panel::Apply::Reload,
-       .unavailable = unavailable});
-  const bool smoother = panel::check(
-      i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
-      {.title = i18n::tr("Auto: smoother motion"),
-       .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto adds frames up to "
+  const std::string_view unavailable = auto_stages_unavailable(choices, d);
+  // The chain is rebuilt before the next row, which would otherwise pass for the setting changed (note_row).
+  if (panel::check(
+          i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
+          {.title = i18n::tr("Auto: sharper picture"),
+           .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto upscales the "
+                            "picture. Unticked, the video plays at its own size. Recommended: on."),
+           .apply = panel::Apply::Reload,
+           .unavailable = unavailable}))
+    d = with_preset_chain(std::move(d), choices);
+  if (panel::check(i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
+                   {.title = i18n::tr("Auto: smoother motion"),
+                    .body = i18n::tr(
+                        "From the Fast level up, or once a calibration has held it, Auto adds frames up to "
                         "the screen's refresh rate (RIFE). Unticked, the video keeps its own frame rate. "
                         "Recommended: on."),
-       .apply = panel::Apply::Reload,
-       .unavailable = unavailable});
-  if (sharper || smoother) d = with_preset_chain(std::move(d), choices);
+                    .apply = panel::Apply::Reload,
+                    .unavailable = unavailable}))
+    d = with_preset_chain(std::move(d), choices);
 }
 
 }  // namespace
@@ -203,6 +205,7 @@ bool before_wizard(PlaySettings& draft, const SettingsChoices& choices) {
   if (missing) return false;
   if (seen.path != copy || seen.written != written) seen = {copy, written, current_settings_file(copy)};
   if (!seen.current) return false;
+  panel::note_row(i18n::tr("Restore the settings from before the assistant"));
   const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
   panel::tip(i18n::tr("Restore the settings from before the assistant"),
              i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
@@ -227,6 +230,7 @@ PlaySettings reset_settings(const PlaySettings& current, const SettingsChoices& 
 bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
   bool reset_all = false;
   section(i18n::tr("All settings"));
+  panel::note_row(i18n::tr("Reset all settings"));
   // A confirmation before losing everything: the first click asks, the second resets.
   ImGuiStorage* storage = ImGui::GetStateStorage();
   const ImGuiID asking_id = ImGui::GetID("reset-all-asking");
@@ -298,9 +302,17 @@ void statistics_page(PlaySettings& d) {
 
 // --- Video > General ---
 
-std::string_view auto_stages_unavailable(const SettingsChoices& choices) {
+std::optional<CalibratedChain> auto_follows(const SettingsChoices& choices, const PlaySettings& d) {
+  if (!choices.profile) return std::nullopt;
+  CalibrationHost host = choices.calibration_host;
+  host.kernel_check = d.kernel_check && choices.kernel_check_allowed;
+  host.fast_precision = d.fast_precision;
+  return followed_chain(*choices.profile, host);
+}
+
+std::string_view auto_stages_unavailable(const SettingsChoices& choices, const PlaySettings& d) {
   return panel::unless(
-      !auto_plays_source(panel_machine(choices)),
+      !auto_plays_source(panel_machine(choices, d)),
       i18n::tr("At the Economy level, Auto plays the video at its own size and frame rate. \"Calibrate now\" "
                "measures whether this card can do more; the wizard (General > Application) also lets you "
                "choose what to measure."));
@@ -309,7 +321,7 @@ std::string_view auto_stages_unavailable(const SettingsChoices& choices) {
 PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices) {
   const core::SourceInfo source{
       .width = choices.source_width, .height = choices.source_height, .fps = choices.source_fps};
-  const ChainSettings chain = apply_preset(d, panel_machine(choices), source);
+  const ChainSettings chain = apply_preset(d, panel_machine(choices, d), source);
   return with_chain(std::move(d), chain);
 }
 

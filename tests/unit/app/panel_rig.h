@@ -1,0 +1,119 @@
+// The real settings menu in an ImGui context without rendering: its buttons, boxes and lists pressed by their
+// label, its direct settings applied as the player does, and the text it draws read back through ImGui's log.
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <imgui.h>
+#include <imgui_internal.h>  // the windows, and ActivateItemByID
+
+#include "app/play/session/input.h"
+#include "app/play/settings/settings.h"
+#include "app/play/ui/menu/panel_state.h"
+#include "app/play/ui/menu/settings_panel.h"
+
+namespace kirari::app::play::test {
+
+class PanelRig {
+ public:
+  PanelRig(PlaySettings playing, SettingsChoices offered)
+      : running(std::move(playing)), choices(std::move(offered)) {
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1920.0F, 1080.0F);
+    io.DeltaTime = 1.0F / 60.0F;
+    io.UserData = &state_;
+    unsigned char* pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) {
+      logged() = text;
+    };
+    open();
+  }
+  ~PanelRig() { ImGui::DestroyContext(); }
+  PanelRig(const PanelRig&) = delete;
+  PanelRig& operator=(const PanelRig&) = delete;
+
+  // The menu closed then opened: the choices waiting for "Apply" are given up.
+  void open() {
+    panel.close();
+    panel.open(running);
+    settle();
+  }
+
+  // Presses what carries this label, in whichever box, list or footer it is. under: the control whose
+  // identifier the item takes (a row of tabs).
+  void press(const char* label, const char* under = nullptr) {
+    for (const ImGuiID seed : windows()) {
+      const ImGuiID parent = under != nullptr ? ImHashStr(under, 0, seed) : seed;
+      frame(ImHashStr(label, 0, parent));
+    }
+    settle();
+  }
+  // Another category of the left column, counted from 0 (General).
+  void category(int index) {
+    for (const ImGuiID seed : windows())
+      frame(ImHashStr("##categorie", 0, ImHashData(&index, sizeof(index), seed)));
+    settle();
+  }
+  // Presses the list named label, then one of its lines.
+  void choose(const char* label, const char* line) {
+    press(("##" + std::string(label)).c_str());
+    press(line);
+  }
+
+  // The text of one frame of the menu.
+  std::string text() {
+    logged().clear();
+    frame(0, true);
+    return logged();
+  }
+
+  SettingsPanel panel;
+  PlaySettings running;  // what plays: the direct settings go into it at once
+  SettingsChoices choices;
+  std::vector<Input> actions;
+  std::optional<PlaySettings> reopen;   // the last "Apply (reloads the video)"
+  std::optional<PlaySettings> restart;  // the last "Apply (restarts the player)"
+
+ private:
+  static std::string& logged() {
+    static std::string text;
+    return text;
+  }
+
+  // The windows of the last frame: an item takes its identifier from the one it is in.
+  static std::vector<ImGuiID> windows() {
+    std::vector<ImGuiID> seeds;
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+      if (window->WasActive) seeds.push_back(window->ID);
+    return seeds;
+  }
+
+  void settle() {
+    for (int i = 0; i < 4; ++i) frame();
+  }
+
+  void frame(ImGuiID pressed = 0, bool log = false) {
+    ImGui::NewFrame();
+    if (pressed != 0) ImGui::ActivateItemByID(pressed);
+    if (log) ImGui::LogToClipboard();
+    SettingsPanel::Result result = panel.draw(running, choices, 1.0F, actions, PanelBackdrop::Video);
+    if (log) ImGui::LogFinish();
+    ImGui::Render();
+    if (result.live) running = std::move(*result.live);
+    if (result.reopen) reopen = std::move(result.reopen);
+    if (result.restart) restart = std::move(result.restart);
+  }
+
+  panel::State state_;
+};
+
+}  // namespace kirari::app::play::test

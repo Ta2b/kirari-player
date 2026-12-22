@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <ranges>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +18,11 @@
 #include "app/play/player/player.h"
 #include "app/play/session/episodes.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/settings/paths.h"
+#include "app/play/settings/settings.h"
+#include "core/process.h"
+#include "core/utf8_path.h"
+#include "e2e_util.h"
 #include "french_ui.h"
 
 namespace kirari::app::play {
@@ -54,6 +60,33 @@ TEST_CASE("Default player: unregistering removes the entry from mimeapps.list (C
         "video/webm=vlc.desktop;\n");
   CHECK(without_desktop_id("text/plain=kate.desktop;\n", kDesktopId) == "text/plain=kate.desktop;\n");
 }
+
+#ifdef __linux__
+TEST_CASE("Registering from a terminal speaks the interface language", "[app][default_player]") {
+  // An account of its own, on a system in French: nothing is read or written in the one that runs the tests.
+  const fs::path home = e2e::fresh_dir("kirari-terminal-language");
+  const std::vector<std::string> unregister{"-i",
+                                            "HOME=" + core::to_utf8(home),
+                                            "XDG_DATA_HOME=" + core::to_utf8(home / "data"),
+                                            "LANG=fr_FR.UTF-8",
+                                            KIRARI_PLAYER_EXE,
+                                            "--unregister"};
+  const auto said = [&] {
+    std::string text;
+    const auto ended = core::run_process(
+        {.program = "/usr/bin/env", .args = unregister, .timeout = std::chrono::seconds(60)},
+        [&text](std::string_view line) { text += line; }, std::stop_token{});
+    CHECK(ended);
+    return text;
+  };
+  CHECK(said() == "Kirari n'était pas inscrit : rien à retirer.");
+  // The language chosen in the menu goes before the system's.
+  PlaySettings settings;
+  settings.language = "en";
+  REQUIRE(save_settings(paths::play_settings(home / "data" / "kirari"), settings));
+  CHECK(said() == "Kirari was not registered: nothing to remove.");
+}
+#endif
 
 TEST_CASE("Default player: mimeapps.list follows XDG_CONFIG_HOME (D55-09)", "[app][default_player]") {
   using kirari::app::play::mimeapps_file;

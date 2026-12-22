@@ -127,10 +127,12 @@ kirari_add_unit_tests(app
     session_test.cpp
     session_watch_test.cpp
     settings_applied_test.cpp
+    settings_clicks_test.cpp
     settings_export_test.cpp
     settings_gmfss_test.cpp
     settings_history_test.cpp
     settings_pages_test.cpp
+    settings_panel_test.cpp
     settings_persist_test.cpp
     settings_rules_test.cpp
     settings_schema_test.cpp

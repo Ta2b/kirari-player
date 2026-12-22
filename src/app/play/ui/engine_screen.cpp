@@ -218,11 +218,22 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
     log->warn("default player: {}", made.error().detail);
 }
 
+// The level estimated for this card, and what Auto plays there with the choices made so far (play.toml's for
+// the screens not seen).
+void level_notes(FirstRunView& shown, Tier tier, int height, const std::filesystem::path& play_path) {
+  PlaySettings play;
+  if (auto saved = load_settings(play_path)) play = std::move(*saved);
+  play = wizard_play_settings(shown.wizard, std::move(play));
+  shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
+  shown.tier_detail = tier_summary(tier, height, play, shown.facts.hdr_display);
+}
+
 // The language changes live on the Welcome screen: the texts already made are remade in the new one. The data
 // (card, engines, screen) are copied here, the view going elsewhere; the level follows the engines ticked.
 std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here, core::Settings saved,
-                                                 int height, double hertz) {
-  return [gpu = std::move(gpu), here, saved = std::move(saved), height, hertz](FirstRunView& shown) {
+                                                 int height, double hertz, std::filesystem::path play_path) {
+  return [gpu = std::move(gpu), here, saved = std::move(saved), height, hertz,
+          play_path = std::move(play_path)](FirstRunView& shown) {
     const FirstRunView fresh = first_run_view(gpu, here, saved);
     shown.gpu = fresh.gpu;
     for (EngineRow& row : shown.engines) {
@@ -230,9 +241,7 @@ std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here,
           std::ranges::find(fresh.engines, row.offer.id, [](const EngineRow& r) { return r.offer.id; });
       if (same != fresh.engines.end()) row.status = same->status;
     }
-    const Tier tier = wizard_tier(gpu, here, settings_after(shown, saved));
-    shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = tier_summary(tier, height);
+    level_notes(shown, wizard_tier(gpu, here, settings_after(shown, saved)), height, play_path);
     shown.display_line = display_text(height, hertz);
   };
 }
@@ -273,8 +282,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   base = wizard_play_settings(wizard, std::move(base));
   // A measure finished with other tastes, or that played other settings, is not this measure.
   const auto stale = [&] {
-    return shown.bench->wish() != calibration_wish(wizard) || shown.bench->steady() != wizard.steadier ||
-           !shown.bench->measured_as(base);
+    return shown.bench->wish() != calibration_wish(wizard) || !shown.bench->measured_as(base);
   };
   // What Auto plays without a new measure, with the engines ticked: said beside the ways, on arrival as after
   // a stop or a failure ("Measure without stabilization" changes the choices).
@@ -389,7 +397,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
   host_notes(view, s.screen.window());
   view.retranslate = retranslation(gpu, here, engines, display_height(s.screen.window()),
-                                   display_refresh_hz(s.screen.window()));
+                                   display_refresh_hz(s.screen.window()), play_path);
   view.retranslate(view);
   start_from_saved(view.wizard, play_path);
   bool keep_before = view.wizard.at == 0;
@@ -403,8 +411,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     }
     // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
-    shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = tier_summary(tier, display_height(s.screen.window()));
+    level_notes(shown, tier, display_height(s.screen.window()), play_path);
     follow_bench(s, shown, play_path, tier, engines);
   };
   int furthest = engines.first_run_step;

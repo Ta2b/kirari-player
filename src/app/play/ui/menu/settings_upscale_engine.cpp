@@ -19,7 +19,7 @@ namespace kirari::app::play {
 
 namespace {
 
-struct Variant {
+struct EngineVariant {
   std::string_view model;
   std::string_view sharp;  // the Sharp1 variant, or the same model
   const char* name;
@@ -30,8 +30,8 @@ struct EngineEntry {
   UpscaleEngine engine;
   const char* name;
   const char* description;
-  std::array<Variant, 2> variants;  // from the lightest to the finest
-  int preferred;                    // the one the engine takes when it is chosen (preferred_variant)
+  std::array<EngineVariant, 2> variants;  // from the lightest to the finest
+  int preferred;                          // the one the engine takes when it is chosen (preferred_variant)
 };
 
 constexpr std::string_view kPerformance = kSpanCatalogue[1];
@@ -96,12 +96,12 @@ int preferred_variant(const EngineEntry& entry, const SettingsChoices& choices) 
 }
 
 // The model an engine chosen in the list takes: the default one if there is one, otherwise its preferred
-// variant, the current model's Sharp1 flavour kept; a missing variant gives way to the other one.
+// variant, in the line style asked for (sharp); a missing variant gives way to the other one.
 std::string_view pick(const EngineEntry& entry, const SettingsChoices& choices, bool sharp) {
   int at = variant_of(entry, choices.default_model);
   if (at < 0) at = preferred_variant(entry, choices);
   for (int i : {at, 1 - at}) {
-    const Variant& v = entry.variants.at(static_cast<std::size_t>(i));
+    const EngineVariant& v = entry.variants.at(static_cast<std::size_t>(i));
     const std::string_view model = sharp ? v.sharp : v.model;
     if (present(model, choices)) return model;
     if (present(v.model, choices)) return v.model;
@@ -127,7 +127,7 @@ std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices
 }
 
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp) {
-  const Variant& v = entry_of(engine).variants.at(static_cast<std::size_t>(variant));
+  const EngineVariant& v = entry_of(engine).variants.at(static_cast<std::size_t>(variant));
   return sharp ? v.sharp : v.model;
 }
 
@@ -171,8 +171,10 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   if (!d.upscale || current.empty()) shown = text(std::nullopt);
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
     if (panel::option(text(std::nullopt).c_str(), !d.upscale)) d.upscale = false;
+    // The other engines have no line style: their model says nothing of it, the setting does.
+    const bool sharp = now == UpscaleEngine::AnimeJaNai ? is_sharp(current) : !d.natural_lines;
     for (const EngineEntry& entry : kEngines) {
-      const std::string_view model = pick(entry, choices, is_sharp(current));
+      const std::string_view model = pick(entry, choices, sharp);
       if (model.empty()) continue;
       if (panel::option(item(entry).c_str(), d.upscale && now == entry.engine) &&
           !(d.upscale && now == entry.engine)) {

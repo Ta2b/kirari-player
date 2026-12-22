@@ -167,6 +167,14 @@ void follow_wizard(const Player& player, const EngineChange& request, Reopen& re
   tracks = tracks_after_wizard(player.relaunch_tracks());
 }
 
+// Does the preset build its chain again: for another screen or engine (Reopen::rederive), or because "Check
+// the kernels" changed, with which Auto follows the calibration or no longer does? checks: those machine_now
+// compares the calibration with, brought up to date.
+bool rebuilds_chain(const Reopen& reopen, bool& checks) {
+  const bool changed = std::exchange(checks, reopen.settings.kernel_check) != reopen.settings.kernel_check;
+  return changed || reopen.rederive;
+}
+
 // Reopened under another preset, or the same one for another machine. Custom keeps the preset it comes from.
 void refit(KeptChoices& kept, PresetFit fit) {
   if (fit.preset != Preset::Custom) kept.fit = std::move(fit);
@@ -187,12 +195,18 @@ void save_before_next(const Player& player, const Reopen& reopen, const PlaySett
   if (!reopen.settings_written) save_playing(player, settings, file_options);
 }
 
-// The user closes the window before the chain opens (outcome: what run_chain returned): the settings applied
-// from the menu are written now. A chain that does not open on its own writes nothing (Player::unsaved).
-void save_left_by_close(Player& player, const std::expected<std::optional<Reopen>, Refusal>& outcome,
-                        const PlaySettings& asked, const PlayOptions& file_options) {
-  const bool closed = outcome ? !*outcome : outcome.error().key == kWindowClosedKey;
-  if (!closed) return;
+// What was applied from the menu before the chain opened (outcome: what run_chain returned) is written now
+// when the user closes the window, or opens the assistant, which starts from play.toml. A chain that does not
+// open on its own writes nothing (Player::unsaved).
+void save_before_leaving(Player& player, const std::expected<std::optional<Reopen>, Refusal>& outcome,
+                         const PlaySettings& asked, const PlayOptions& file_options) {
+  if (outcome && *outcome) {
+    const std::optional<EngineChange>& request = (*outcome)->engines;
+    if (request && std::holds_alternative<OpenWizard>(*request))
+      save_before_next(player, **outcome, (*outcome)->settings, file_options);
+    return;
+  }
+  if (!outcome && outcome.error().key != kWindowClosedKey) return;
   if (const auto left = player.loading.left_by_close(player.unsaved, asked))
     save_playing(player, *left, file_options);
 }
@@ -831,7 +845,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       playing.store(true);
       auto outcome = run_chain(player, settings, start_us, start_paused);
       playing.store(false);
-      save_left_by_close(player, outcome, settings, file_options);
+      save_before_leaving(player, outcome, settings, file_options);
       if (!outcome) {
         result = std::unexpected(std::move(outcome.error()));
         break;
@@ -859,7 +873,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
       source = source_of(player.video);  // its size may have changed on the way (Player::resized)
-      if ((*outcome)->rederive)
+      if (rebuilds_chain(**outcome, chosen.kernel_check))
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
       if ((*outcome)->calibrate &&
           !calibrate_in_playback(player, settings, machine_now, source, file_options)) {

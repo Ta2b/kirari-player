@@ -135,4 +135,10 @@ TEST_CASE("the assistant announces the estimate when no profile is followed", "[
   }
 }
 
+TEST_CASE("the assistant's last screen says where to run it again, in the menu", "[app][wizard]") {
+  const std::string result = result_text(at_bench(std::nullopt, PlaySettings{}));
+  CHECK(result.contains("Run the wizard again, in General > Application"));
+  CHECK_FALSE(result.contains("kirari --"));  // no command line: most people open Kirari with a double click
+}
+
 }  // namespace kirari::app::play

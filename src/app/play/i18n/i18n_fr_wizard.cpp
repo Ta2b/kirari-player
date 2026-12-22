@@ -104,8 +104,10 @@ constexpr std::array kWizardTexts{
     Entry{"inactive", "inactif"},
     Entry{"Engine", "Moteur"},
     Entry{"Estimated level: {}", "Niveau estimé : {}"},
-    Entry{"Everything can be changed later in Settings (p). To redo this: kirari --first-run.",
-          "Tout se change ensuite dans les paramètres (p). Pour le refaire : kirari --first-run."},
+    Entry{"Everything can be changed later in Settings (p). To redo this: Run the wizard again, in General > "
+          "Application.",
+          "Tout se change ensuite dans les paramètres (p). Pour le refaire : Relancer l'assistant, dans "
+          "Général > Application."},
     Entry{"Languages", "Langues"},
     Entry{"Languages: skipped (Languages > Languages)", "Langues : sauté (Langues > Langues)"},
     Entry{"Loading the engine", "Chargement du moteur"},
@@ -172,15 +174,15 @@ constexpr std::array kWizardTexts{
     Entry{"the default model", "le modèle par défaut"},
     Entry{"the source, up to 1080p", "la source, jusqu'à 1080p"},
     Entry{"interpolation off", "interpolation éteinte"},
-    Entry{"HDR grade only: upscaling and interpolation stay off, the card keeps up with any video.",
-          "Le grade HDR seul : l'agrandissement et l'interpolation restent éteints, la carte suit toute "
-          "vidéo."},
-    Entry{"HDR grade, upscaling from {} and interpolation up to the display refresh rate.",
-          "Grade HDR, agrandissement depuis {} et interpolation jusqu'à la fréquence de l'écran."},
-    Entry{"HDR grade, upscaling from the source up to 1080p with the finest models, and interpolation up to "
-          "the display refresh rate.",
-          "Grade HDR, agrandissement depuis la source jusqu'à 1080p avec les modèles les plus fins, et "
-          "interpolation jusqu'à la fréquence de l'écran."},
+    Entry{"Auto plays: {}.", "Auto joue : {}."},
+    Entry{"HDR grade", "grade HDR"},
+    Entry{"temporal stabilization", "stabilisation temporelle"},
+    Entry{"upscaling from {}", "agrandissement depuis {}"},
+    Entry{"upscaling from the source up to 1080p with the finest models",
+          "agrandissement depuis la source jusqu'à 1080p avec les modèles les plus fins"},
+    Entry{"interpolation up to the display refresh rate", "interpolation jusqu'à la fréquence de l'écran"},
+    Entry{"Upscaling and interpolation stay off: the card keeps up with any video.",
+          "L'agrandissement et l'interpolation restent éteints : la carte suit toute vidéo."},
     Entry{"Languages: {}, dubbed (Languages > Languages)", "Langues : {}, doublé (Langues > Langues)"},
     Entry{"Languages: {}, original version with subtitles (Languages > Languages)",
           "Langues : {}, VO sous-titrée (Langues > Langues)"},

@@ -136,6 +136,31 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK_FALSE(bench_wanted(wizard));
 }
 
+TEST_CASE("the picture screen skipped: the Auto stages in place stay, turned off included", "[wizard]") {
+  PlaySettings saved;
+  saved.auto_smoother = false;  // turned off by the user, who runs the assistant again for something else
+  Wizard wizard = begin_wizard({}, 0);
+  resume_choices(wizard, saved);
+  next(wizard);
+  next(wizard);
+  REQUIRE(current(wizard) == WizardStep::Picture);
+  SECTION("untouched") {}
+  SECTION("ticked then skipped: nothing of the screen is taken") {
+    wizard.sharper = false;
+    wizard.smoother = true;
+  }
+  skip(wizard);
+  const PlaySettings written = wizard_play_settings(wizard, saved);
+  CHECK(written.auto_sharper);
+  CHECK_FALSE(written.auto_smoother);
+  // The calibration measures what plays.
+  CHECK(calibration_wish(wizard) == CalibrationWish{.span = true, .rife = false});
+  // "Keep the recommended settings" promises every stage.
+  wizard.at = 0;
+  keep_recommended(wizard);
+  CHECK(wizard_play_settings(wizard, saved).auto_smoother);
+}
+
 TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or removed", "[wizard]") {
   kirari::app::play::FrenchUi french;
   Wizard wizard = begin_wizard({}, 0);

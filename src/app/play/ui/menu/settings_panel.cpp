@@ -100,8 +100,7 @@ void SettingsPanel::open(const PlaySettings& running) {
   seen_ = running;
   history_.reset(running);
   engine_draft_.reset();
-  // A calibration made since (the assistant run again, the profile removed) is read again.
-  if (calibration_) calibration_->read_for.clear();
+  if (calibration_) calibration_->copied.clear();
 }
 // A connection to a list in progress: its state changes without user input.
 bool SettingsPanel::lists_busy() const {
@@ -245,8 +244,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
           draft_ != running)
         confirm(running, draft_, choices, result);
       panel::advanced_header();
-      if (display_section(draft_, choices,
-                          [&] { return calibration_trials(draft_, choices, *calibration_); }) &&
+      if (display_section(draft_, choices, [&] { return calibration_trials(draft_, choices); }) &&
           draft_ != running)
         confirm(running, draft_, choices, result);
       engines_advanced(choices, draft_.kernel_check);
