@@ -96,7 +96,7 @@ int preferred_variant(const EngineEntry& entry, const SettingsChoices& choices) 
 }
 
 // The model an engine chosen in the list takes: the default one if there is one, otherwise its preferred
-// variant, the current model's Sharp1 flavour kept; a missing variant gives way to the other one.
+// variant, in the line style asked for (sharp); a missing variant gives way to the other one.
 std::string_view pick(const EngineEntry& entry, const SettingsChoices& choices, bool sharp) {
   int at = variant_of(entry, choices.default_model);
   if (at < 0) at = preferred_variant(entry, choices);
@@ -171,8 +171,10 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   if (!d.upscale || current.empty()) shown = text(std::nullopt);
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
     if (panel::option(text(std::nullopt).c_str(), !d.upscale)) d.upscale = false;
+    // The other engines have no line style: their model says nothing of it, the setting does.
+    const bool sharp = now == UpscaleEngine::AnimeJaNai ? is_sharp(current) : !d.natural_lines;
     for (const EngineEntry& entry : kEngines) {
-      const std::string_view model = pick(entry, choices, is_sharp(current));
+      const std::string_view model = pick(entry, choices, sharp);
       if (model.empty()) continue;
       if (panel::option(item(entry).c_str(), d.upscale && now == entry.engine) &&
           !(d.upscale && now == entry.engine)) {

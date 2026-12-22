@@ -5,11 +5,13 @@
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
+#include "chain/plan/model_choice.h"
 #include "panel_rig.h"
 
 namespace kirari::app::play {
@@ -107,6 +109,28 @@ TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain
     CHECK_FALSE(menu.reopen->upscale);
     CHECK(menu.reopen->preset == Preset::Auto);
   }
+}
+
+TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommends",
+          "[app][settings][panel]") {
+  SettingsChoices offered = episode();
+  for (const std::string_view model : kSpanCatalogue) offered.models.emplace_back(model);
+  offered.default_model = kDefaultSpanModel;
+  PlaySettings settings;
+  settings.preset = Preset::Custom;
+  // The lines chosen for AnimeJaNai: sharper, the default, or natural.
+  settings.natural_lines = GENERATE(false, true);
+  settings.model = settings.natural_lines ? std::string(kSpanCatalogue[1]) : std::string();
+  const char* other = GENERATE("Anime4K", "ArtCNN");
+  CAPTURE(settings.natural_lines, other);
+  PanelRig menu(settings, playing(offered, settings));
+  menu.press("Upscaling", "##onglets");
+  menu.choose("Upscaling", other);
+  REQUIRE(menu.text().contains("To apply:"));
+  menu.choose("Upscaling", "AnimeJaNai (recommended)");
+  // The model that plays, neither softer nor crisper: nothing to reload.
+  CHECK_FALSE(menu.text().contains("To apply:"));
+  CHECK(menu.running == settings);
 }
 
 }  // namespace kirari::app::play
