@@ -3,7 +3,9 @@
 
 #include <condition_variable>
 #include <expected>
+#include <format>
 #include <mutex>
+#include <string>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
@@ -16,11 +18,26 @@ namespace kirari::app::play {
 namespace {
 
 // The page the browser shows on return from MyAnimeList: Kirari takes back control, and the menu says whether
-// the connection succeeded (the page goes out before the code exchange).
-constexpr std::string_view kReturnPage =
-    "<!doctype html><meta charset=utf-8><title>Kirari</title>"
-    "<body style=\"font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:20vh\">"
-    "<h1>Kirari</h1><p>Back to Kirari. You can close this tab.</p></body>";
+// the connection succeeded (the page goes out before the code exchange). In the interface's language, its
+// text escaped for HTML.
+std::string return_page() {
+  std::string text;
+  for (const char c : std::string_view(i18n::tr("Back to Kirari. You can close this tab."))) {
+    if (c == '<')
+      text += "&lt;";
+    else if (c == '>')
+      text += "&gt;";
+    else if (c == '&')
+      text += "&amp;";
+    else
+      text += c;
+  }
+  return std::format(
+      "<!doctype html><meta charset=utf-8><title>Kirari</title>"
+      "<body style=\"font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:20vh\">"
+      "<h1>Kirari</h1><p>{}</p></body>",
+      text);
+}
 
 // What the menu says about a refused connection; the detail goes to the log.
 std::string login_failure(ListService service, const Refusal& refusal) {
@@ -132,7 +149,7 @@ std::string ListLoginJob::start_mal() {
       [this, login, wait](const std::stop_token& stop) {
         const std::stop_callback forward(stop, [wait]() mutable { wait.request_stop(); });
         auto back = await_loopback_return(
-            kMalRedirectPort, kMalRedirectPath, kReturnPage, wait.get_token(), kLoopbackPatience,
+            kMalRedirectPort, kMalRedirectPath, return_page(), wait.get_token(), kLoopbackPatience,
             [&login](std::string_view query) { return mal_return_is_ours(query, login); });
         if (!back && loopback_port_taken(back.error())) {
           // The browser's return cannot come: the menu keeps its field open for the address of the error

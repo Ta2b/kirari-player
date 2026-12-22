@@ -6,7 +6,10 @@
 #include "app/play/session/list_client.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
+#include "app/play/system/background_thread.h"
 #include "core/log.h"
+#include "core/text.h"
+#include "core/utf8_path.h"
 #include "core/wall_clock.h"
 
 namespace kirari::app::play {
@@ -35,13 +38,22 @@ ListTracker::ListTracker(fs::path settings_dir)
     : accounts_file_(settings_dir / "list-accounts.tsv"),
       folders_file_(settings_dir / "series.tsv"),
       private_dir_(std::move(settings_dir)),
-      thread_([this](const std::stop_token& stop) { run(stop); }) {}
+      thread_(background_thread("lists", [this](const std::stop_token& stop) { run(stop); })) {}
 
 ListTracker::~ListTracker() {
   thread_.request_stop();
 }
 
 // --- The player's round ---
+
+bool ListTracker::follows(const ListWatch& watch) const {
+  if (!folder_known_ || !folder_ || !folder_->track || !watch.name || !tracks_file(*folder_, *watch.name))
+    return false;
+  // A part ("12.5", a recap) is not the list's episode 12.
+  const auto place =
+      episode_place(core::to_utf8(watch.file.stem()), core::to_utf8(watch.file.parent_path().filename()));
+  return !place || place->part == 0;
+}
 
 void ListTracker::follow(const ListWatch& watch) {
   const std::scoped_lock lock(mutex_);
@@ -50,17 +62,26 @@ void ListTracker::follow(const ListWatch& watch) {
   const bool new_folder = wanted && (!was_wanted || watch.file.parent_path() != watch_.file.parent_path() ||
                                      watch.anilist != watch_.anilist || watch.mal != watch_.mal);
   const bool new_file = watch.file != watch_.file;
-  if (new_file) keep_unsent();
+  // Another anime in the same folder (Downloads): its series is read again, the kept one may not be its own.
+  const bool new_title =
+      new_file && was_wanted && wanted &&
+      (watch.name->season != watch_.name->season || !core::iequal(watch.name->title, watch_.name->title));
   watch_ = watch;
+  // Tracking turned off: what waits is not sent. A file that is not an episode leaves the queue alone.
+  if (!watch.anilist && !watch.mal) queue_.clear();
   if (!wanted) {
     question_.reset();
     folder_known_ = false;
     folder_due_ = false;
-    send_due_ = false;
-    unsent_.reset();
     return;
   }
   if (new_folder) {
+    folder_due_ = true;
+    folder_known_ = false;
+    reask_ = false;
+    folder_.reset();
+    question_.reset();
+  } else if (new_title) {
     folder_due_ = true;
     folder_known_ = false;
     folder_.reset();
@@ -70,9 +91,9 @@ void ListTracker::follow(const ListWatch& watch) {
     failures_ = 0;
     changed_.notify_all();
   }
-  if (folder_known_ && folder_ && folder_->track && !send_due_ && sent_file_ != watch.file &&
-      episode_watched(watch.position_us, watch.duration_us)) {
-    send_due_ = true;
+  if (queued_file_ != watch.file && episode_watched(watch.position_us, watch.duration_us) && follows(watch)) {
+    queue_.add(watch, *folder_);
+    queued_file_ = watch.file;
     changed_.notify_all();
   }
 }
@@ -83,6 +104,7 @@ std::optional<SeriesQuestion> ListTracker::question() const {
 }
 
 void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeries>& chosen) {
+  const std::scoped_lock lock(mutex_);
   FolderSeries series{.track = chosen.has_value()};
   if (chosen) {
     series.anilist_id = chosen->id;
@@ -90,15 +112,18 @@ void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeri
     series.episodes = chosen->episodes;
     series.title = chosen->title;
   }
-  if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
-    log_channel("app")->warn("lists: folder series not kept: {}", kept.error().detail);
-  const std::scoped_lock lock(mutex_);
-  if (!question_ || question_->folder != folder) return;
+  const bool current = question_ && question_->folder == folder;
+  if (current && question_name_) {
+    series.name_title = question_name_->title;
+    series.name_season = question_name_->season;
+  }
+  answered_ = Answer{.folder = folder, .series = series};
+  changed_.notify_all();
+  if (!current) return;
   question_.reset();
   folder_ = series;
   folder_known_ = true;
   reask_ = false;
-  changed_.notify_all();
 }
 
 std::optional<FolderSeries> ListTracker::folder_series() const {
@@ -134,16 +159,28 @@ void ListTracker::run(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
   while (!stop.stop_requested()) {
     const bool waiting = failures_ > 0 && Clock::now() < retry_at_;
-    if (!waiting && folder_due_) {
+    if (answered_) {
+      keep_answer(lock);
+    } else if (!waiting && folder_due_) {
       settle_folder(stop, lock);
-    } else if (!waiting && send_due_) {
+    } else if (!waiting && !queue_.empty()) {
       send(stop, lock);
     } else if (waiting) {
-      changed_.wait_until(lock, stop, retry_at_, [&] { return failures_ == 0; });
+      changed_.wait_until(lock, stop, retry_at_, [&] { return failures_ == 0 || answered_.has_value(); });
     } else {
-      changed_.wait(lock, stop, [&] { return folder_due_ || send_due_; });
+      changed_.wait(lock, stop, [&] { return folder_due_ || !queue_.empty() || answered_.has_value(); });
     }
   }
+  // An answer given just before the closing is still kept.
+  if (answered_) keep_answer(lock);
+}
+
+void ListTracker::keep_answer(std::unique_lock<std::mutex>& lock) {
+  const Answer answer = *std::exchange(answered_, std::nullopt);
+  lock.unlock();
+  if (auto kept = remember_folder_series(folders_file_, answer.folder, answer.series); !kept)
+    log_channel("app")->warn("lists: folder series not kept: {}", kept.error().detail);
+  lock.lock();
 }
 
 void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<std::mutex>& lock) {
@@ -157,6 +194,8 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   std::optional<Refusal> failed;
   if (has_account(read_list_accounts(accounts_file_), watch) && watch.name) {
     if (!reask) kept = play::folder_series(folders_file_, folder);
+    // The series kept for another anime of the folder is not this file's: the question comes back for it.
+    if (kept && kept->track && !tracks_file(*kept, *watch.name)) kept.reset();
     if (!kept) {
       auto asked = ask_candidates(series_search(*watch.name), stop);
       if (asked)
@@ -179,30 +218,36 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   folder_known_ = kept.has_value();
   folder_ = kept;
   question_.reset();
-  if (candidates && !candidates->empty())
+  question_name_.reset();
+  if (candidates && !candidates->empty()) {
     question_ = SeriesQuestion{.folder = folder, .candidates = *candidates};
+    question_name_ = watch.name;
+  }
 }
 
 void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock) {
-  // An episode whose send failed goes first, even once the player has moved to the next one.
-  const ListWatch watch = unsent_ ? unsent_->watch : watch_;
-  const std::optional<FolderSeries> series = unsent_ ? std::optional(unsent_->series) : folder_;
+  const std::optional<QueuedSend> queued = queue_.next();
+  if (!queued) return;
+  const ListWatch& watch = queued->watch;
+  const FolderSeries& series = queued->series;
   lock.unlock();
   ListAccounts accounts = read_list_accounts(accounts_file_);
   const ListAccounts read = accounts;
   std::vector<ListSent> done;
-  bool retry = false;
+  bool anilist_left = false;  // no answer: asked again later
+  bool mal_left = false;
   for (const ListService service : {ListService::AniList, ListService::MyAnimeList}) {
     const bool wanted = service == ListService::AniList ? watch.anilist : watch.mal;
     auto& account = accounts.of(service);
-    if (!wanted || !account || !series || !watch.name) continue;
-    const int id = service == ListService::AniList ? series->anilist_id : series->mal_id.value_or(0);
+    bool& left = service == ListService::AniList ? anilist_left : mal_left;
+    if (!wanted || !account || !watch.name) continue;
+    const int id = service == ListService::AniList ? series.anilist_id : series.mal_id.value_or(0);
     if (id <= 0) continue;
     if (service == ListService::MyAnimeList) {
       auto fresh = fresh_mal(*account, core::unix_now_s(), private_dir_, stop);
       if (!fresh) {
         log_channel("app")->warn("lists: MyAnimeList token not renewed: {}", fresh.error().detail);
-        retry = retry || !signed_out(fresh.error());
+        left = !signed_out(fresh.error());
         if (signed_out(fresh.error())) done.push_back({.service = service, .signed_out = true});
         continue;
       }
@@ -211,12 +256,16 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       // would otherwise lose the only one still valid.
       if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
     }
-    auto sent =
-        send_watched(service, *account, id, watch.name->episode, series->episodes, private_dir_, stop);
+    auto sent = send_watched(service, *account, id, watch.name->episode, series.episodes, private_dir_, stop);
     if (!sent) {
-      log_channel("app")->warn("lists: {} not updated: {}", service_key(service), sent.error().detail);
-      retry = retry || (!signed_out(sent.error()) && sent.error().code != RefusalCode::Cancelled);
-      if (signed_out(sent.error())) done.push_back({.service = service, .signed_out = true});
+      const Refusal& why = sent.error();
+      log_channel("app")->warn("lists: {} not updated: {}", service_key(service), why.detail);
+      if (signed_out(why))
+        done.push_back({.service = service, .signed_out = true});
+      else if (refused_for_good(why))
+        done.push_back({.service = service, .refused = true});
+      else
+        left = why.code != RefusalCode::Cancelled;
       continue;
     }
     if (*sent) {
@@ -226,31 +275,14 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
   }
   lock.lock();
   for (const ListSent& one : done) sent_.push_back(one);
-  sent(watch, series, retry);
-}
-
-void ListTracker::keep_unsent() {
-  // A send still due for the episode being left (a failure waiting for its retry) stays its own: the next
-  // episode is only sent once watched.
-  if (send_due_ && !unsent_ && folder_known_ && folder_)
-    unsent_ = Unsent{.watch = watch_, .series = *folder_};
-}
-
-void ListTracker::sent(const ListWatch& watch, const std::optional<FolderSeries>& series, bool retry) {
-  send_due_ = false;
-  if (retry) {
-    // Retried later, also when another episode is open meanwhile: this one stays to send (unsent_).
-    if (watch_.file != watch.file && series) unsent_ = Unsent{.watch = watch, .series = *series};
-    send_due_ = true;
+  if (anilist_left || mal_left) {
+    queue_.retry_later(*queued, anilist_left, mal_left);
     ++failures_;
     retry_at_ = Clock::now() + series_retry_delay(failures_);
     return;
   }
   failures_ = 0;
-  // An episode left unsent, now sent: the open one is judged again by follow(), as if nothing had been sent
-  // for it.
-  if (std::exchange(unsent_, std::nullopt)) return;
-  sent_file_ = watch.file;
+  queue_.done(*queued);
 }
 
 }  // namespace kirari::app::play

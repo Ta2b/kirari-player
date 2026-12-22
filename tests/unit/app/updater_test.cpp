@@ -408,6 +408,38 @@ TEST_CASE("updates: an answer purges the revoked keys this binary does not compi
   CHECK(state.revoked_keys == std::vector<std::string>{compiled.back()});
 }
 
+TEST_CASE("updates: \"Check now\" purges the revoked keys in the file too (F39-06)", "[updater]") {
+  const UpdateFetch missing = [](std::string_view, const fs::path&, int,
+                                 const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    return std::unexpected(curl_failure(22, 404));
+  };
+  const std::vector<std::string> compiled = update_public_keys({});
+  REQUIRE_FALSE(compiled.empty());
+  const fs::path root = kirari::test::scratch_root() / "kirari-update-purge";
+  fs::remove_all(root);
+  const fs::path file = root / "update.toml";
+  REQUIRE(save_update_state(file, {.revoked_keys = {std::string(64, '1'), compiled.back()}}));
+  REQUIRE_FALSE(check_updates_now(file, std::stop_token{}, missing));
+  CHECK(load_update_state(file).revoked_keys == std::vector<std::string>{compiled.back()});
+  fs::remove_all(root);
+}
+
+TEST_CASE("updates: \"Check now\" does not check without an update.toml it can read (F39-07)", "[updater]") {
+  const fs::path root = kirari::test::scratch_root() / "kirari-update-now-unreadable";
+  fs::remove_all(root);
+  const fs::path file = root / "update.toml";
+  fs::create_directories(file);  // present, unreadable
+  int calls = 0;
+  const UpdateFetch counted = [&calls](std::string_view, const fs::path&, int,
+                                       const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++calls;
+    return std::unexpected(curl_failure(6, 0));
+  };
+  CHECK_FALSE(check_updates_now(file, std::stop_token{}, counted));
+  CHECK(calls == 0);
+  fs::remove_all(root);
+}
+
 TEST_CASE("updates: revoked keys are added without duplicates, sixteen at most", "[updater]") {
   std::vector<std::string> kept{"a"};
   std::vector<std::string> fresh{"a"};

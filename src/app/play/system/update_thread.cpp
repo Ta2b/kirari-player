@@ -85,7 +85,7 @@ CheckRoundEnd end_of_check_round(UpdateMode mode, UpdateFrequency frequency, boo
 }
 
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                std::atomic<bool>& playing, UpdateNews& news) {
+                                std::atomic<bool>& playing, UpdateNews& news, bool relaunched) {
   const std::filesystem::path update_file = paths::update_state(paths.data);
   const std::filesystem::path paths_executable = paths.executable;
   const bool installer = paths.updates;
@@ -108,12 +108,14 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
             wake.wait_for(lock, stop, kPrepareRound, [] { return false; });
             if (stop.stop_requested()) return;
           }
-          // A download a video left unprepared: unpacked as soon as no video plays.
-          if (installer && !playing.load()) {
+          // A download a video left unprepared: unpacked as soon as no video plays. Not at the first round,
+          // which runs beside the opening of the launch's video, before playing is set.
+          if (installer && !first && !playing.load()) {
             if (const auto prepared = prepare_downloaded(update_file, install, stop); !prepared)
               log_channel("app")->info("update: {}", prepared.error().detail);  // i18n-ok: log
-            news.ready_here.store(installs_at_close(load_update_state(update_file), install));
           }
+          if (installer && (first || !playing.load()))
+            news.ready_here.store(installs_at_close(load_update_state(update_file), install));
           if (!checks || std::chrono::steady_clock::now() < next_check) continue;
           next_check = std::chrono::steady_clock::now() + kCheckRound;
           // Read again without touching play.toml's merge base, which only the player moves forward.
@@ -127,6 +129,12 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           }
           const UpdateMode mode = saved->update_mode;
           const UpdateFrequency frequency = saved->update_frequency;
+          // A restart of the player (a setting, an engine, a lost GPU) is not a launch: "at every launch" was
+          // already checked by the process it replaces.
+          if (relaunched && frequency == UpdateFrequency::Launch) {
+            checks = false;
+            continue;
+          }
           const bool may_check = first || !playing.load();
           const std::int64_t now_unix = core::unix_now_s();
           const UpdateState before = load_update_state(update_file);
@@ -198,8 +206,8 @@ void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool
 }
 
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                   std::atomic<bool>& playing, UpdateNews& news) {
-  return {.check = start_update_check(settings_path, paths, playing, news),
+                                   std::atomic<bool>& playing, UpdateNews& news, bool relaunched) {
+  return {.check = start_update_check(settings_path, paths, playing, news, relaunched),
           .trial = start_trial_watch(paths, news)};
 }
 

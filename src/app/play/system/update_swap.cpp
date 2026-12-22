@@ -40,16 +40,6 @@ bool present(const fs::path& path) {
   return fs::symlink_status(path, error).type() != fs::file_type::not_found;
 }
 
-void remove_quietly(const fs::path& path) {
-  std::error_code ignored;
-  fs::remove_all(path, ignored);
-}
-
-std::unexpected<Refusal> io_refusal(std::string_view what, const fs::path& path,
-                                    const std::error_code& error) {
-  return refuse(RefusalCode::IoFailed, std::format("{} {}: {}", what, core::to_utf8(path), error.message()));
-}
-
 // A relative path with / whatever the system: the form of the journal and of kirari-files.txt.
 std::string generic_name(const fs::path& relative) {
   std::string name = core::to_utf8(relative);
@@ -197,11 +187,6 @@ void settle_folder(const fs::path& folder) {
     if (entry.replaced) remove_quietly(with_suffix(folder / entry.relative, kReplacedSuffix));
   std::error_code ignored;
   fs::remove(journal_of(folder), ignored);
-}
-
-bool folder_kind(InstallKind kind) {
-  return kind == InstallKind::LinuxArchive || kind == InstallKind::WindowsZip ||
-         kind == InstallKind::WindowsSetup;
 }
 
 }  // namespace

@@ -243,6 +243,9 @@ constexpr std::array kSystemPages{
           "légers."},
     Entry{"Videos (mkv, mp4, webm, avi, mov…) open in Kirari from the file manager.",
           "Les vidéos (mkv, mp4, webm, avi, mov…) s'ouvrent dans Kirari depuis le gestionnaire de fichiers."},
+    Entry{"{}: the service refused this series, the list is not updated",
+          "{} : le service refuse cette série, la liste n'est pas mise à jour"},
+    Entry{"Back to Kirari. You can close this tab.", "Retour à Kirari. Vous pouvez fermer cet onglet."},
     Entry{"Weekly", "Chaque semaine"},
     Entry{"Working…", "En cours…"},
 };

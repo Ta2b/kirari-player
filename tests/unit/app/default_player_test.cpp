@@ -80,6 +80,15 @@ TEST_CASE("Default player: the .desktop names the player and the video types", "
   CHECK(mimes.contains("video/x-matroska;"));
 }
 
+TEST_CASE("Default player: the canonical Matroska type is offered (F33-01)", "[app][default_player]") {
+  CHECK(std::ranges::contains(video_mime_types(), std::string_view("video/matroska")));
+  CHECK(std::ranges::contains(video_mime_types(), std::string_view("video/x-matroska")));
+  const auto entry = desktop_entry("/opt/kirari/kirari");
+  REQUIRE(entry);
+  const std::string mimes = line_of(*entry, "MimeType");
+  CHECK((mimes.starts_with("video/matroska;") || mimes.contains(";video/matroska;")));
+}
+
 TEST_CASE("Open a video: the filter finds upper-case extensions too (E37-08)", "[app][default_player]") {
   std::vector<std::string_view> patterns;
   for (const auto part : std::views::split(std::string_view(video_dialog_pattern()), ';'))

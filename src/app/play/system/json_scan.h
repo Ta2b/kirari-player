@@ -22,6 +22,9 @@ std::optional<std::string_view> json_string(std::string_view text, std::string_v
 // AniList title. Nothing without the key, if the value is not a string or if an escape is wrong.
 std::optional<std::string> json_text(std::string_view text, std::string_view key);
 
+// The boolean that follows ""key":"; nothing without the key or if the value is not true or false.
+std::optional<bool> json_bool(std::string_view text, std::string_view key);
+
 // The JSON object that contains the position at: from the opening brace to its closing one (strings
 // included); empty if there is none.
 std::string_view json_enclosing_object(std::string_view json, std::size_t at);

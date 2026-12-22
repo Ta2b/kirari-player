@@ -1,7 +1,8 @@
 // The series confirmed for a folder (AniList and MyAnimeList tracking): seasons are often badly noted in file
 // names, so the series found is confirmed once per folder, then kept. series.tsv, next to play.toml: one line
 // per folder (tracked or not, AniList number, MyAnimeList number or -1, number of episodes or 0, title,
-// absolute path of the folder). "Not this folder" is kept too: the question does not come back.
+// absolute path of the folder, then the title and the season read in the file name, which older lines lack).
+// "Not this folder" is kept too: the question does not come back.
 #pragma once
 
 #include <cstddef>
@@ -22,6 +23,10 @@ struct FolderSeries {
   std::optional<int> mal_id;
   int episodes = 0;
   std::string title;
+  // The title and the season read in the file name when the series was confirmed (tracks_file, list_sync.h);
+  // empty for a line kept before them.
+  std::string name_title;
+  int name_season = 0;
   bool operator==(const FolderSeries&) const = default;
 };
 

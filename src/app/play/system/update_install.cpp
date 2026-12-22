@@ -73,11 +73,6 @@ bool inside(const fs::path& path, const fs::path& folder) {
   return !relative.empty() && relative != "." && *relative.begin() != "..";
 }
 
-bool folder_kind(InstallKind kind) {
-  return kind == InstallKind::LinuxArchive || kind == InstallKind::WindowsZip ||
-         kind == InstallKind::WindowsSetup;
-}
-
 // The new image beside the old one, named after its version: a newer version prepared while another waits
 // does not overwrite the one update.toml names.
 fs::path copied_appimage(const fs::path& appimage, std::string_view version) {
@@ -103,10 +98,28 @@ std::expected<void, Refusal> system_unpack(const fs::path& archive, const fs::pa
   if (!tar)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("tar not found: cannot unpack the update"));
   std::string last_line;
+#ifdef _WIN32
+  // tar.exe reads its arguments in the system's ANSI code page, and a volume without short names leaves a
+  // path outside it as it is (a Japanese folder name, a Polish profile on a Western code page): tar runs in
+  // into, given as the working folder (a wide path), and reads the archive through an ASCII name beside it, a
+  // hard link, when the volume allows one.
+  const fs::path link = into.parent_path() / std::format("{}.archive", core::to_utf8(into.filename()));
+  std::error_code linked;
+  fs::remove(link, linked);
+  fs::create_hard_link(archive, link, linked);
+  const std::string source =
+      linked ? onnx::ansi_safe_path(archive) : std::format("../{}", core::to_utf8(link.filename()));
+  onnx::ProcessSpec spec{
+      .program = *tar, .args = {"-xf", source}, .timeout = std::chrono::minutes(10), .working_dir = into};
+#else
   onnx::ProcessSpec spec{.program = *tar,
                          .args = {"-xf", onnx::ansi_safe_path(archive), "-C", onnx::ansi_safe_path(into)},
                          .timeout = std::chrono::minutes(10)};
+#endif
   auto exit = onnx::run_process(spec, [&](std::string_view line) { last_line = line; }, stop);
+#ifdef _WIN32
+  if (!linked) fs::remove(link, linked);
+#endif
   if (!exit) return std::unexpected(exit.error());
   if (exit->kind == onnx::ExitKind::Cancelled)
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
@@ -168,16 +181,6 @@ bool prepared_complete(const fs::path& root) {
   return true;
 }
 
-std::unexpected<Refusal> io_refusal(std::string_view what, const fs::path& path,
-                                    const std::error_code& error) {
-  return refuse(RefusalCode::IoFailed, std::format("{} {}: {}", what, core::to_utf8(path), error.message()));
-}
-
-void remove_quietly(const fs::path& path) {
-  std::error_code ignored;
-  fs::remove_all(path, ignored);
-}
-
 // One download, preparation or cleaning at a time in the process: the updates thread and "Check now".
 std::mutex& install_mutex() {
   static std::mutex mutex;
@@ -211,6 +214,23 @@ std::string ready_message(std::string_view version) {
 }
 
 }  // namespace
+
+// --- Shared by the update's files ---
+
+bool folder_kind(InstallKind kind) {
+  return kind == InstallKind::LinuxArchive || kind == InstallKind::WindowsZip ||
+         kind == InstallKind::WindowsSetup;
+}
+
+void remove_quietly(const fs::path& path) {
+  std::error_code ignored;
+  fs::remove_all(path, ignored);
+}
+
+std::unexpected<Refusal> io_refusal(std::string_view what, const fs::path& path,
+                                    const std::error_code& error) {
+  return refuse(RefusalCode::IoFailed, std::format("{} {}: {}", what, core::to_utf8(path), error.message()));
+}
 
 // --- Where this copy lives ---
 
@@ -658,6 +678,10 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
     version = got->version;
     sha256 = got->sha256;
   }
+  // Asked again by the user, a version set aside earlier is taken again: the preparation left to the
+  // closing (prepare_late) and the launch screen no longer skip it. A new failure sets it aside again.
+  if (when.manual && state.refused_version == version)
+    std::ignore = change_update_state(state_file, [](UpdateState& s) { s.refused_version.clear(); });
   // During a video, the unpacking waits: the closing of the restart does it.
   if (playing_now(when)) return ready_message(version);
   auto prepared = prepare_fetched(state_file, place, **file, sha256, version, unpack, stop);
@@ -731,11 +755,6 @@ void clean_install_leftovers(const InstallPlace& place, const fs::path& app_data
 // --- Installation ---
 
 std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const InstallPlace& place,
-                                              const onnx::KeyLock& held) {
-  return install_at_close(state_file, place, held, SelfTest(run_self_test), Unpack(system_unpack));
-}
-
-std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const InstallPlace& place,
                                               const SelfTest& self_test, const Unpack& unpack) {
   if (place.kind == InstallKind::Elsewhere) return false;
   // A launch of the player meanwhile waits in begin_update_trial, then starts again on the files in place.
@@ -751,11 +770,6 @@ const auto forget_ready = [](UpdateState& s) {
   s.ready_path.clear();
   s.ready_sha256.clear();
 };
-
-// Prepared for this copy? Another copy sharing update.toml (an AppImage and an archive) leaves it alone.
-bool prepared_here(const fs::path& ready, const InstallPlace& place) {
-  return located_here(ready, place);
-}
 
 // The video left no time to prepare the download: it is checked again and prepared now, the window closed.
 std::expected<void, Refusal> prepare_late(const fs::path& state_file, const InstallPlace& place,
@@ -822,6 +836,10 @@ std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, cons
   if (!read->ready_version.empty() || read->fetched_version.empty() || blocked_here(place) ||
       !installs_at_close(*read, place))
     return {};
+  // A preparation that failed waits its delay, as a download does (not_now): without it, a full disk or a
+  // broken archive would be hashed and unpacked again every round.
+  if (read->attempt_version == read->fetched_version && core::unix_now_s() < read->retry_after_unix)
+    return {};
   // Another process of the player installing or cleaning: the next round.
   const auto locked = lock_install(state_file.parent_path(), false);
   if (!locked) return {};
@@ -877,10 +895,17 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (auto late = prepare_late(state_file, place, *read, unpack); !late) return std::unexpected(late.error());
   const UpdateState state = load_update_state(state_file);
   const fs::path ready = core::path_from_utf8(state.ready_path);
-  if (state.ready_version.empty() || !prepared_here(ready, place)) return false;
+  // Another copy sharing update.toml (an AppImage and an archive) leaves this one's alone.
+  if (state.ready_version.empty() || !located_here(ready, place)) return false;
   const std::string version = state.ready_version;
-  const auto failed = [&](Refusal why) -> std::expected<bool, Refusal> {
-    std::ignore = change_update_state(state_file, forget_ready);
+  // Said at the next video, not only in the page's last error: the old version reopened without a word.
+  // keep: the prepared update stays (the swap itself failed, a file held by an antivirus): checked again
+  // (check_prepared) and swapped at the next "Restart to install", without a new download.
+  const auto failed = [&](Refusal why, bool keep = false) -> std::expected<bool, Refusal> {
+    std::ignore = change_update_state(state_file, [&](UpdateState& s) {
+      if (!keep) forget_ready(s);
+      s.notice = i18n::tr_format("Kirari {} could not be installed", version);
+    });
     note_failure(state_file, version, why);
     return std::unexpected(std::move(why));
   };
@@ -892,7 +917,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (auto marked = write_copy_record(place, swapping); !marked) return std::unexpected(marked.error());
   if (auto swapped = swap_in(ready, place); !swapped) {
     if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
-    return failed(swapped.error());
+    return failed(swapped.error(), true);
   }
   remove_quietly(unpack_folder(place.target));
 

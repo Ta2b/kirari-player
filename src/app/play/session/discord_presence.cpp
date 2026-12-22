@@ -150,14 +150,18 @@ void DiscordPresence::run(const std::stop_token& stop) {
   DiscordIpc discord;
   std::optional<std::chrono::steady_clock::time_point> tried;
   long sent = 0;
+  bool refused = false;  // the last activity sent was refused: not sent again until it changes
   const auto log = log_channel("app");
   while (!stop.stop_requested()) {
     std::optional<DiscordShown> wanted;
     bool asked = false;
+    bool check = false;
     {
       std::unique_lock lock(mutex_);
       if (discord.is_open()) {
-        changed_.wait(lock, stop, [this] { return asked_; });
+        // Bounded: Discord closed or restarted is only seen by a send, so the activity is sent again every
+        // kRejoinEvery even unchanged, and a lost channel is joined again as the header says.
+        check = !changed_.wait_for(lock, stop, kRejoinEvery, [this] { return asked_; }) && !refused;
       } else if (!wanted_) {
         // Nothing to show and no channel: nothing to do until playback shows something.
         changed_.wait(lock, stop, [this] { return wanted_.has_value(); });
@@ -169,7 +173,8 @@ void DiscordPresence::run(const std::stop_token& stop) {
       }
       if (stop.stop_requested()) break;
       wanted = wanted_;
-      asked = asked_;
+      asked = asked_ || (check && wanted_.has_value());
+      if (asked_) refused = false;
     }
     const auto now = std::chrono::steady_clock::now();
     // Discord joined (started after Kirari, or restarted): the activity is sent again, even unchanged.
@@ -191,7 +196,8 @@ void DiscordPresence::run(const std::stop_token& stop) {
     }
     if (json_string(*answer, "evt") == "ERROR") {
       // Refused (a field too long, a rate limit): said once in the log, not sent again until it changes.
-      log->info("Discord refused the activity: {}", answer->substr(0, kLoggedAnswerBytes));
+      if (!refused) log->info("Discord refused the activity: {}", answer->substr(0, kLoggedAnswerBytes));
+      refused = true;
     }
     const std::scoped_lock lock(mutex_);
     if (same_shown(wanted_, wanted)) asked_ = false;

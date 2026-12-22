@@ -66,6 +66,9 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
     const std::string_view key = kKeys[first];
     if (next == std::string_view::npos) break;
     from = next + key.size();
+    // A string value that happens to read "type" ("episodes":"type") is not a key: skipped, not read as one.
+    const std::size_t colon = answer.find_first_not_of(" \t\r\n", from);
+    if (colon == std::string_view::npos || answer[colon] != ':') continue;
     const std::string_view rest = answer.substr(next);
     if (key == "\"type\"") {
       const auto type = json_string(rest, "type");
@@ -119,15 +122,20 @@ const ThemeAudio* theme_for(const std::vector<ThemeAudio>& themes, bool opening,
 
 namespace {
 
-// A theme's audio, downloaded into work, read then deleted.
+// A theme's audio, downloaded into work, read then deleted on every path (a cut download leaves no partial
+// file). outage: the download got no answer (not a missing file), so the question is asked again later.
 std::expected<audio::Fingerprint, Refusal> theme_fingerprint(const ThemeAudio& theme,
                                                              const std::filesystem::path& work,
-                                                             const std::stop_token& stop) {
+                                                             const std::stop_token& stop, bool& outage) {
   std::error_code error;
   std::filesystem::create_directories(work, error);
   const std::filesystem::path file = work / (theme.opening ? "opening.ogg" : "ending.ogg");
   auto got = fetch_https_up_to(theme.link, file, kThemeAudioBytes, 60, stop);
-  if (!got) return std::unexpected(got.error());
+  if (!got) {
+    std::filesystem::remove(file, error);
+    outage = !unknown_answer(got.error());
+    return std::unexpected(got.error());
+  }
   auto print = read_theme_audio(file, stop);
   std::filesystem::remove(file, error);
   return print;
@@ -150,9 +158,12 @@ std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, c
   for (const bool opening : {true, false}) {
     const ThemeAudio* theme = theme_for(themes, opening, episode);
     if (theme == nullptr) continue;
-    auto print = theme_fingerprint(*theme, work, stop);
+    bool outage = false;
+    auto print = theme_fingerprint(*theme, work, stop, outage);
     if (!print) {
       log_channel("app")->info("AnimeThemes: {} ({})", print.error().detail, theme->link);
+      // Without an answer, the whole question waits for the network: not taken as answered.
+      if (outage) return std::unexpected(print.error());
       continue;
     }
     const EpisodeThemes matched = find_theme(mine, *print, opening, stop);
