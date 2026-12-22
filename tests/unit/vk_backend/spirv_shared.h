@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace kirari::gpu::vk::test {
 
@@ -15,6 +16,13 @@ namespace kirari::gpu::vk::test {
 // constant operation that the evaluator does not know.
 std::optional<std::uint64_t> spirv_shared_bytes(std::span<const std::uint32_t> words,
                                                 const std::map<std::uint32_t, std::uint32_t>& constants);
+
+// The size of each of these variables, in the module's order. nullopt: as above.
+std::optional<std::vector<std::uint64_t>> spirv_shared_sizes(
+    std::span<const std::uint32_t> words, const std::map<std::uint32_t, std::uint32_t>& constants);
+
+// The module uses cooperative matrices (its capability).
+bool spirv_uses_matrices(std::span<const std::uint32_t> words);
 
 // The constants of a dispatch (Dispatch::constants: SpecId i for entry i), as the pipeline passes them.
 std::map<std::uint32_t, std::uint32_t> spec_constants(std::span<const std::uint32_t> constants);

@@ -182,14 +182,8 @@ std::uint32_t Autotuner::conv_stride(const lower::Graph& graph, std::size_t node
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
-  // A card that no table records: the family's rule comes from the reference card's times, never timed on
-  // this one, so its float16 sums (coopmat_acc16, cN_wino, packed fp16) would be a loss without a measured
-  // gain. Float sums only there; the reference card keeps the rule its table was measured with.
-  std::vector<KernelChoice> floats;
-  if (tables_.own == nullptr) {
-    floats = float_sums(candidates);
-    if (!floats.empty()) candidates = floats;
-  }
+  // The rule is the same on a card that no table records, float16 sums included: on the reference card, float
+  // sums double SPAN (Autotuner::choose). The layer check, the gate and the notice judge them here too.
   // The output pixels of the layer: the rule without matrices and cN_wino at 64 channels on a small grid
   // (tune/deduced.h).
   const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;

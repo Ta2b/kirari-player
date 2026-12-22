@@ -35,6 +35,17 @@ struct FeedbackRead {
   std::int64_t vsync_k = -1;  // vblank number on VblankClock's grid; −1 without a grid
 };
 
+#ifdef VK_EXT_present_timing
+// What one presentation asks of present timing: the time of `stage` in the domain, and a target time in it
+// (0: none, as soon as possible).
+VkPresentTimingInfoEXT timing_request(std::uint64_t domain_id, std::uint32_t stage, std::uint64_t target);
+// libplacebo's patch puts this structure in the VkPresentTimingsInfoEXT of the presentation itself. Its field
+// is a void*: given the outer structure instead, a driver would read a relative target time hours away.
+inline void request_timing(pl_vulkan_present& present, const VkPresentTimingInfoEXT& info) {
+  present.timing = &info;
+}
+#endif
+
 class PresentFeedback {
  public:
   // wayland: the source of feedback at the Wayland level (placebo_wayland.h); at the Timing levels, the
