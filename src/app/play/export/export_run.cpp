@@ -89,8 +89,8 @@ ExportEventHooks event_hooks(PlaceboScreen& screen) {
 // --- Output and sink ---
 
 // The chain's output before the encoded size: the ring (the work image, doubled by SPAN), or twice that when
-// Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image: the CUDA sink, which
-// writes the ring as is into the encoder, refuses itself (other size, sink_blocker).
+// Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image, without Anime4K: the
+// CUDA sink, which writes the ring as is into the encoder, refuses it whatever the size (sink_blocker).
 ExportSize shaded_output(const ChainEngines& c) {
   const int factor = c.anime4k ? 2 : c.factor;
   return {.width = c.work.width * factor, .height = c.work.height * factor};
@@ -521,6 +521,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (!writer) return stopped(writer.error());
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
                               RenderPasses{.graded = graded.params.has_value(),
+                                           .anime4k = c.anime4k.has_value(),
                                            .av1_grain = av1_grain_to_restore(video, settings.grain),
                                            .sharpened = settings.sharpness > 0,
                                            .deband = settings.deband});
