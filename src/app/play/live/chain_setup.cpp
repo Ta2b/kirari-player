@@ -205,6 +205,11 @@ void log_stage_note(spdlog::logger& log, const StageNote& note) {
 
 }  // namespace
 
+bool hdr_source(const media::TrackInfo& video) {
+  const std::optional<ColorInfo> color = media::track_color(video);
+  return color && (color->transfer == Transfer::Pq || color->transfer == Transfer::Hlg);
+}
+
 std::string library_name(const Player& p) {
   return p.library ? core::to_utf8(p.library->path().filename()) : std::string();
 }
@@ -245,6 +250,10 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
           i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
   }
   forget_chain_facts();
+  if (anime4k_off_for_hdr(settings, hdr_source(p.video)))
+    log->info(
+        "Anime4K: HDR source, kept at its size and scaled by the display (Anime4K only applies to SDR)");
+  fitted = fit_upscaling(std::move(fitted), hdr_source(p.video));
   // Each round remembers one more refusal: TemporalFix, SPAN and interpolation, each possibly once under CUDA
   // and once more under Vulkan after a verdict move, then a last attempt without them. The move itself is not
   // a refusal and takes no round.

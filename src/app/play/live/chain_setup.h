@@ -231,6 +231,9 @@ std::string library_name(const Player& p);
 // (the work frame, enlarged by the window's filter). True: SPAN is to be loaded (chain_upscaler.cpp).
 bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings);
 
+// The video is already HDR (PQ or HLG), according to its track.
+bool hdr_source(const media::TrackInfo& video);
+
 // The backend of p.library (another engine if it does not create), then the engines settings request for
 // p.video. Nothing: the window closed during a preparation. A refused or cancelled stage (SPAN, TemporalFix,
 // interpolation) is remembered in memory and the chain is prepared without it (ChainEngines::played,

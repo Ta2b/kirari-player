@@ -38,6 +38,7 @@ extern "C" {
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
+#include "chain/plan/source_fit.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/upscale_stage.h"
 #include "core/clock.h"
@@ -375,7 +376,11 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const ExportSize source_size{video.width, video.height};
   // Before the engines, the encoder or any file creation, even for an even output or one without SPAN.
   if (const auto problem = export_source_problem(source_size)) return stopped(*problem);
-  const ExportSize planned_size = export_size(chain_output(job.chain, video.width, video.height),
+  // Anime4K asked for on an HDR source: left out, as in playback, and the final notice says so.
+  const bool anime4k_set_aside =
+      anime4k_off_for_hdr(job.chain, hdr_source(video)) && span_runs(job.chain, video.height);
+  const PlaySettings wanted = fit_upscaling(job.chain, hdr_source(video));
+  const ExportSize planned_size = export_size(chain_output(wanted, video.width, video.height),
                                               {.width = video.width, .height = video.height}, job.height);
   const media::Rational planned_rate =
       export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)));
@@ -390,7 +395,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     return ExportOutcome{.end = ExportEnd::Failed, .notice = std::move(notice)};
   };
   std::vector<std::string> unavailable;
-  const PlaySettings settings = within_engines(export_chain(job.chain), p.engines, unavailable);
+  const PlaySettings settings = within_engines(export_chain(wanted), p.engines, unavailable);
   if (auto gap = export_chain_gap(PreparedStages{.left_out = unavailable}))
     return incomplete(std::move(*gap));
   if (const auto problem = export_size_problem(
@@ -438,10 +443,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   // resizing, even when the grade is off (an HDR source, for instance).
   const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
   p.screen.set_source_color(source_color);
-  // Anime4K only applies to an SDR source, as in playback (FrameExport::render): an HDR one is enlarged by
-  // libplacebo's scaling to the same size, and the final notice says so.
-  const bool anime4k_set_aside = c.anime4k.has_value() && (source_color.transfer == Transfer::Pq ||
-                                                           source_color.transfer == Transfer::Hlg);
   ExportGraded graded = graded_export(p, job, source_color);
   // A grade that would not open (hooks, look LUT) is known before the writer tags the file for it.
   if (auto problem = FrameExport::grade_problem(

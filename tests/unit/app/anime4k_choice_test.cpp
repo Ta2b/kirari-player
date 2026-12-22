@@ -3,6 +3,8 @@
 #include "chain/plan/anime4k_choice.h"
 
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -10,6 +12,9 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/first_run.h"
 #include "chain/plan/auto_config.h"
+#include "chain/plan/chain_settings.h"
+#include "chain/plan/source_fit.h"
+#include "chain/plan/work_size.h"
 #include "core/settings.h"
 #include "french_ui.h"
 
@@ -38,6 +43,26 @@ TEST_CASE("Anime4K: it replaces SPAN when upscaling runs, in the source's mode",
   CHECK_FALSE(anime4k_choice("anime4k-fast", false, 1080, 540));
   // An ONNX model: SPAN, not Anime4K.
   CHECK_FALSE(anime4k_choice("", true, 1080, 540));
+}
+
+// The screen does not apply Anime4K to an HDR source: reduced to the working height, it would stay small.
+TEST_CASE("Anime4K: an HDR source keeps its size", "[app][anime4k]") {
+  const auto played = [](std::string_view model, bool hdr) {
+    ChainSettings s;
+    s.model = std::string(model);
+    s.work_height = 720;
+    return fit_upscaling(std::move(s), hdr);
+  };
+  for (const std::string_view model : kAnime4kModels) {
+    const ChainSettings hdr = played(model, true);
+    CHECK(chain_work_size(hdr, 3840, 2160) == WorkSize{3840, 2160});
+    CHECK(chain_work_size(hdr, 1920, 1080) == WorkSize{1920, 1080});
+    CHECK(chain_work_size(hdr, 7680, 4320) == WorkSize{3840, 2160});  // within 4K, as without upscaling
+    CHECK_FALSE(anime4k_choice(hdr.model, span_runs(hdr, 2160), 2160, 2160));
+    CHECK(chain_work_size(played(model, false), 3840, 2160) == WorkSize{1280, 720});
+  }
+  // SPAN does upscale an HDR source.
+  CHECK(chain_work_size(played("", true), 3840, 2160) == WorkSize{1280, 720});
 }
 
 TEST_CASE("Anime4K: kept in play.toml", "[app][anime4k][settings]") {
