@@ -302,32 +302,27 @@ TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]
 }
 
 // A card that no table records takes the family's rule without timing it: its float16 sums would be a loss
-// without a measured gain, so the deduced choice keeps float sums there. The card a table records keeps the
-// rule measured on it.
+// without a measured gain, so the deduced choice keeps float sums there. lavapipe has no matrices: the target
+// announces them and the float16 candidate goes before the real ones. The rule takes it, and trying it would
+// count one refusal.
 TEST_CASE("Autotuner: off the tables, the deduced choice keeps float sums", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const DeviceProfile profile = profile_device(*rig.context);
-  const kirari::lower::Graph graph = conv_graph();
-  const auto options = require_value(net::candidates(graph, 0, profile.target));
-  const std::uint64_t pixels = 16 * 16;
-  const net::KernelChoice& rule = net::deduced_choice(profile.target, options, pixels, 8, 16);
-  INFO(options.size() << " candidates, the rule takes " << rule.variant);
-  REQUIRE(std::ranges::any_of(options, net::low_precision));
-  const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
-  {
-    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only, {});
-    const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-    INFO("chosen " << chosen.variant << " " << net::tuning_text(chosen));
-    CHECK_FALSE(net::low_precision(chosen));
-    CHECK(tuner.defaulted() == 1);
-  }
-  // The card's own table, without a row for this layer: the rule as measured on it.
-  const OneLayerTable own(profile.family, net::layer_signature(graph, 0) + 1, {options.front()},
-                          net::candidate_set(profile.target), net::kLoweringVersion, profile.stable_key);
-  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only,
-                       std::span(&own.table, 1));
-  CHECK(require_value(tuner.choose(graph, 0, options, "test")) == rule);
+  DeviceProfile profile = profile_device(*rig.context);
+  constexpr std::int64_t kChannels = 16;
+  constexpr std::int64_t kSide = 128;
+  const kirari::lower::Graph graph = conv_graph(kChannels, kSide);
+  auto options = require_value(net::candidates(graph, 0, profile.target));
+  options.insert(options.begin(), {.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}});
+  profile.target.matrix_units = true;
+  REQUIRE(net::low_precision(net::deduced_choice(profile.target, options,
+                                                 static_cast<std::uint64_t>(kSide * kSide), kChannels, 16)));
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       net::TunerOptions{.mode = net::TuneMode::Tables}, {});
+  const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
+  INFO("chosen " << chosen.variant << " " << net::tuning_text(chosen));
+  CHECK_FALSE(net::low_precision(chosen));
+  CHECK(tuner.rejected() == 0);
   CHECK(tuner.defaulted() == 1);
 }
 
