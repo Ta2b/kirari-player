@@ -290,11 +290,6 @@ std::expected<Grade, Refusal> Grade::create(pl_gpu gpu, Target target) {
 }
 
 std::expected<void, Refusal> Grade::set_looks(const std::array<const CubeLut*, kLookSlots>& luts) {
-  auto look = parse_look(impl_->gpu, look_text(luts), impl_->target);
-  if (!look) return std::unexpected(look.error());
-  pl_mpv_user_shader_destroy(&impl_->look.hook);
-  impl_->look = std::move(*look);
-  impl_->hooks[1] = impl_->look.hook;
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> sources;
   for (std::size_t i = 0; i < kLookSlots; ++i) {
     if (luts[i] == nullptr) continue;
@@ -305,10 +300,7 @@ std::expected<void, Refusal> Grade::set_looks(const std::array<const CubeLut*, k
       if (impl_->sources[j].get() == luts[i]) sources[i] = impl_->sources[j];
     if (!sources[i]) sources[i] = std::make_shared<const CubeLut>(*luts[i]);
   }
-  impl_->sources = std::move(sources);
-  impl_->table_stale = true;
-  impl_->write_params();  // the parameters go into the new hook
-  return {};
+  return set_looks(sources);
 }
 
 std::expected<void, Refusal> Grade::set_looks(
@@ -322,7 +314,7 @@ std::expected<void, Refusal> Grade::set_looks(
   impl_->hooks[1] = impl_->look.hook;
   impl_->sources = luts;
   impl_->table_stale = true;
-  impl_->write_params();
+  impl_->write_params();  // the parameters go into the new hook
   return {};
 }
 
