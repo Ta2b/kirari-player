@@ -196,10 +196,49 @@ TEST_CASE("Pause: a setting made before the ring recomputes the held frame", "[a
   CHECK(seeks() == 0);
   (void)session.tick(screen.now_us + 260'000);
   CHECK(seeks() == 1);
-  // The interpolated frame's left source, not the next one.
-  CHECK(std::ranges::find(stages.log, "seek 0") != stages.log.end());
+  // The middle of the interpolated frame's left source, not the next one.
+  CHECK(std::ranges::find(stages.log, std::format("seek {}", kSourceUs / 2)) != stages.log.end());
   (void)session.tick(screen.now_us + 600'000);
   CHECK(seeks() == 1);
+}
+
+TEST_CASE("Pause: the held frame is recomputed from its own source, whatever moved its pts",
+          "[app][session]") {
+  // An exact seek gives the frame whose duration holds its target. The source at 1.042 s, 41 ms long in a
+  // file whose timestamps are rounded to the millisecond, an average period being 41.708 ms.
+  constexpr std::int64_t kStart = 1'042'000;
+  constexpr std::int64_t kEnd = 1'083'000;
+  RingFrame shown = ring_frame(0, kStart);
+  SECTION("an instant after it") {
+    shown.pts_us = kStart + 32'800;
+    shown.t_num = 4;
+    shown.t_den = 5;
+  }
+  SECTION("the source itself, shown at the vsync before it") {
+    shown.pts_us = kStart - 8'000;
+  }
+  SECTION("the source itself, shown at the vsync after it") {
+    shown.pts_us = kStart + 8'000;
+  }
+  shown.graded = 1;
+  FrenchUi french;
+  Rates rates;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.extra = &rates}, stages, screen, clock);
+  session.handle(shown);
+  REQUIRE(session.tick(screen.now_us));
+  session.command(cmd::Pause{});
+  stages.log.clear();
+  session.refresh_held(screen.now_us, true);
+  (void)session.tick(screen.now_us + 200'000);
+  const auto seek =
+      std::ranges::find_if(stages.log, [](const std::string& line) { return line.starts_with("seek "); });
+  REQUIRE(seek != stages.log.end());
+  const std::int64_t target = std::stoll(seek->substr(5));
+  CHECK(target >= kStart);
+  CHECK(target < kEnd);
 }
 
 TEST_CASE("Pause: a display setting only recomposes the held frame", "[app][session]") {
@@ -218,10 +257,11 @@ TEST_CASE("Pause: a display setting only recomposes the held frame", "[app][sess
   (void)session.tick(screen.now_us + 400'000);
   CHECK(screen.shown.size() == shown + 1);
   CHECK(std::ranges::none_of(stages.log, [](const std::string& line) { return line.starts_with("seek"); }));
-  // The reduction acts in the chain whatever the grade: seek.
+  // The reduction acts in the chain whatever the grade: seek, to the middle of the source on screen (24 fps
+  // for want of a measurement).
   session.refresh_held(screen.now_us + 400'000, true);
   (void)session.tick(screen.now_us + 600'000);
-  CHECK(std::ranges::find(stages.log, "seek 0") != stages.log.end());
+  CHECK(std::ranges::find(stages.log, std::format("seek {}", 41'667 / 2)) != stages.log.end());
 }
 
 }  // namespace kirari::app::play

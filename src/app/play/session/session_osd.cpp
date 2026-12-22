@@ -93,7 +93,7 @@ std::vector<std::string> Session::osd_lines() const {
 std::optional<PairTint> Session::pair_tint_now() const {
   if (!show_stats_.pairs || config_.extra == nullptr || !current_ || current_->pts_us == kNoPts)
     return std::nullopt;
-  const auto verdict = config_.extra->pair_verdict(current_->epoch, current_->pts_us);
+  const auto verdict = config_.extra->pair_verdict(*current_);
   if (!verdict) return std::nullopt;
   return pair_tint(*verdict);
 }
@@ -138,6 +138,7 @@ ControlsView Session::view() const {
     position = current_->pts_us;
   }
   return ControlsView{.position_us = position,
+                      .sought_us = sought_us_,
                       .duration_us = config_.duration_us,
                       .paused = paused_,
                       .fullscreen = screen_.fullscreen(),

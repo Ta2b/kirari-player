@@ -131,9 +131,8 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   panel::tip(i18n::tr("Calibrate now"),
              i18n::tr("Kirari plays a short test clip with several settings and keeps the finest this PC "
                       "holds without stutter: usually one to two minutes, up to about six on a PC that is "
-                      "hard to measure. It measures the settings in use: changes not applied yet are "
-                      "discarded. Playback closes meanwhile, then resumes at the "
-                      "same spot."),
+                      "hard to measure. It measures the settings in use, without the FPS limit: changes not "
+                      "applied yet are discarded. Playback closes meanwhile, then resumes at the same spot."),
              panel::Apply::Live,
              panel::unless(!calibration.on_battery,
                            i18n::tr("On battery, the card is slowed down: plug the PC in to calibrate.")));

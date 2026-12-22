@@ -226,6 +226,42 @@ TEST_CASE("A seek past a too short duration is not brought back to it (F25-06)",
 
 namespace kirari::app::play {
 
+// An exact seek to a chapter shows the image on screen at its start, which begins just before it: paused
+// there, the chapter is the one asked for, and the next step leaves it.
+TEST_CASE("Paused at the start of a chapter, the player is in it", "[app][session][chapters]") {
+  kirari::app::play::FrenchUi french;
+  const std::vector<ChapterMark> chapters{
+      {.start_us = 0, .title = "Cold open"},
+      {.start_us = 90'006'583, .title = "Opening"},
+      {.start_us = 180'000'000, .title = "Part A"},
+  };
+  Rig rig(SessionConfig{.duration_us = 1'440'000'000, .chapters = chapters});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.tick();
+  rig.session.command(cmd::Pause{});
+  rig.session.command(cmd::Seek{.target_us = 90'006'583});
+  rig.session.handle(ring_frame(1, 89'965'000, 1));  // a Matroska image: 42 ms, pts to the millisecond
+  rig.tick();
+  ControlsView view = rig.session.view();
+  CHECK(view.position_us == 89'965'000);
+  CHECK(chapter_at(view.chapters, view.chapter_us()) == 1U);
+  CHECK(chapter_step_target(view.chapters, view.chapter_us(), view.duration_us, 1) == 180'000'000);
+  CHECK(chapter_step_target(view.chapters, view.chapter_us(), view.duration_us, -1) == 0);
+  // "Skip opening" while paused: the opening is over.
+  CHECK(credits_skip_target(view.chapters, view.chapter_us(), view.duration_us) == 180'000'000);
+  rig.session.command(cmd::Seek{.target_us = 180'000'000});
+  rig.session.handle(ring_frame(2, 179'971'000, 2));
+  rig.tick();
+  view = rig.session.view();
+  CHECK_FALSE(credits_skip_target(view.chapters, view.chapter_us(), view.duration_us));
+  // A keyframe seek does not reach its target: the shown image alone says the chapter.
+  rig.session.command(cmd::Seek{.target_us = 90'500'000, .exact = false});
+  rig.session.handle(ring_frame(3, 85'000'000, 3));
+  rig.tick();
+  view = rig.session.view();
+  CHECK(chapter_at(view.chapters, view.chapter_us()) == 0U);
+}
+
 // A held arrow on a long GOP: the fast seek lands on the keyframe nearest its target, which can be behind
 // the shown frame. The next repeat starts from the target, not from that keyframe (F25-03).
 TEST_CASE("A held arrow never goes back (F25-03)", "[app][session]") {

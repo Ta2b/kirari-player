@@ -459,6 +459,9 @@ TEST_CASE("Trial options: one lane by default, the tile control passed to the st
   take_trials(c, o);
   CHECK(c.one_lane);
   CHECK(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).one_lane);
+  // RIFE and DistilDRBA load where they play: on the single lane, not in an area of their own.
+  CHECK(played_lane(gpu::Lane::Interpolate, c.one_lane) == gpu::Lane::Upscale);
+  CHECK(played_lane(gpu::Lane::Interpolate, false) == gpu::Lane::Interpolate);
   CHECK_FALSE(c.span_tiles_check);
   o.span_tiles_check = true;
   take_trials(c, o);

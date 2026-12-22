@@ -21,16 +21,11 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ui.h"
 #include "core/settings.h"
-#include "core/source_info.h"
 #include "core/types.h"
 
 union SDL_Event;
 
 namespace kirari::app::play {
-
-// The source assumed as long as no video is open, the most common: a 1080p episode at 23.976 frames per
-// second. It chooses the rule the menu shows.
-inline constexpr core::SourceInfo kHomeSource{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
 
 struct HomeScreen {
   PlaceboScreen& screen;

@@ -65,6 +65,10 @@ PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
     settings.rife_factor = kept.rife->first;
     settings.rife_factor_den = kept.rife->second;
   }
+  if (kept.fit) {
+    const ChainSettings chain = without_source_fit(settings, *kept.fit);
+    settings = with_chain(std::move(settings), chain);
+  }
   return settings;
 }
 
@@ -95,7 +99,7 @@ namespace {
 
 // What the screen says after "Skip": the credits skipped, according to the chapter one was in.
 i18n::Translated skipped_toast(const ControlsView& view) {
-  const auto here = chapter_at(view.chapters, view.position_us);
+  const auto here = chapter_at(view.chapters, view.chapter_us());
   switch (here ? chapter_kind(view.chapters, *here) : ChapterKind::Other) {
     case ChapterKind::Opening:
       return i18n::ui_tr("Opening skipped");
@@ -489,10 +493,20 @@ void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) 
   step_episode(to, step.direction, now_us);
 }
 
+// What the menu changes in the choices play.toml must keep.
+void follow_menu(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted) {
+  // The menu that changes one of these settings chooses it for good; otherwise the shortcut stays.
+  if (wanted.grade != running.grade) kept.grade.reset();
+  if (wanted.rife_factor != running.rife_factor || wanted.rife_factor_den != running.rife_factor_den)
+    kept.rife.reset();
+  // A preset that gives this video the same chain applies live: it is the one Custom would leave.
+  if (kept.fit && wanted.preset != Preset::Custom) kept.fit->preset = wanted.preset;
+}
+
 // Neighbouring chapter; at the edges, the start or the end of the episode.
 void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   const ControlsView view = to.session.view();
-  const auto target = chapter_step_target(view.chapters, view.position_us, view.duration_us, direction);
+  const auto target = chapter_step_target(view.chapters, view.chapter_us(), view.duration_us, direction);
   if (!target) return;
   to.session.command(Command{cmd::Seek{.target_us = *target}});
   Controls& controls = to.ui.controls();
@@ -624,7 +638,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           [&](const SkipCredits&) {
             const ControlsView view = session.view();
             // Only in a credits chapter, never a blind jump.
-            const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
+            const auto credits = credits_skip_target(view.chapters, view.chapter_us(), view.duration_us);
             if (!credits) {
               controls.notify(i18n::ui_tr("No credits chapter here"), now_us);
               return;
@@ -643,11 +657,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           },
           [&](const ToggleSettings&) { to.ui.toggle_settings(); },
           [&](const ApplySettings& apply) {
-            // The menu that changes one of these settings chooses it for good; otherwise the shortcut stays.
-            if (apply.settings.grade != to.running.grade) to.kept.grade.reset();
-            if (apply.settings.rife_factor != to.running.rife_factor ||
-                apply.settings.rife_factor_den != to.running.rife_factor_den)
-              to.kept.rife.reset();
+            follow_menu(to.kept, to.running, apply.settings);
             if (must_reopen(to, apply)) {
               // The session shortcut holds, play.toml keeps nothing of it (Player::kept).
               log_channel("app")->info("parameters: reopening the chain");

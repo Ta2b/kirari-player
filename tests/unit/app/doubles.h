@@ -45,6 +45,9 @@ struct FakeStages final : Stages {
   bool pause() override;
   bool slot_free(const SlotFree& free) override;
   bool request_subtitles(const subs::RenderRequest& request) override;
+  void find_next_line(std::int64_t pts_us, std::int64_t delay_us) override {
+    log.push_back(std::format("next line {} {}", pts_us, delay_us));
+  }
   bool audio(const Command& command) override;
   bool set_speed(double speed) override {
     if (refuse_speed) return false;
@@ -61,6 +64,7 @@ struct FakeStages final : Stages {
 struct Shown {
   std::optional<RingFrame> frame;
   std::optional<std::int64_t> subtitles_pts;
+  bool subtitles_drawn = false;  // they hold at least one rectangle
   std::vector<std::string> osd;
   bool ui = false;               // an interface was to be drawn
   std::optional<PairTint> tint;  // pair debugging (pair_marks.h)

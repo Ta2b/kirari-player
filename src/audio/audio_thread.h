@@ -28,7 +28,7 @@
 namespace kirari::audio {
 
 using AudioInbox = Inbox<AudioPacket, AudioTrack, EndOfStream, Command, Flush, DeviceReading, SyncTo,
-                         DeviceRemoved, DeviceReturned>;
+                         DeviceRemoved, DeviceReturned, DeviceReformatted>;
 
 struct AudioThreadOptions {
   std::size_t max_packets = 256;  // packets in flight; covers the interleaving of common files

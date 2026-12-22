@@ -129,33 +129,24 @@ void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
   report(fatal);
 }
 
-RingFrame RingStage::ring_frame(const Output& produced, std::uint32_t epoch, std::uint32_t slot,
+RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
                                 std::uint64_t ready, std::int64_t submitted_us) const {
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
                    .left = produced.left,
                    .right = produced.right,
+                   .t_num = produced.t.num,
+                   .t_den = produced.t.den,
                    .repeated = produced.repeated,
                    .uninterpolated = produced.uninterpolated || gap_,
                    .planned_gap_us = planned_gap_us(front_done_),
                    .debanded = produced.debanded,
                    .graded = produced.graded,
-                   .epoch = epoch,
+                   .epoch = frame.epoch,
                    .ready_value = ready,
                    .submitted_us = submitted_us,
-                   .grain = grain_of(produced)};
-}
-
-std::shared_ptr<const Av1Grain> RingStage::grain_of(const Output& produced) const {
-  // The left source of the frame if it is still waiting, otherwise right. By the time an intermediate frame
-  // is produced its left source has usually left pending_, so it takes the right one's grain; the display
-  // varies it from one shown frame to the next.
-  for (const SourceId id : {produced.left, produced.right}) {
-    const auto found = std::ranges::find_if(pending_, [&](const DecodedFrame& f) { return f.id == id; });
-    if (found != pending_.end()) return found->grain;
-  }
-  return pending_.empty() ? nullptr : pending_.front().grain;
+                   .grain = frame.grain};
 }
 
 bool RingStage::waits_ahead() const {
@@ -253,7 +244,7 @@ void RingStage::emit(const ThreadReport& report) {
         fail(report, produced.error());
         break;
       }
-      const RingFrame ring = ring_frame(*produced, frame.epoch, slot, ready, submitted);
+      const RingFrame ring = ring_frame(*produced, frame, slot, ready, submitted);
       gap_ = false;
       free_[slot] = false;
       next_slot_ = (slot + 1) % count;

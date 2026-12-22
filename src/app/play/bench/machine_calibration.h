@@ -54,9 +54,11 @@ namespace kirari::app::play {
 // describes a chain that no longer exists. 10 and CUDA 8: the losses are counted per target frame over the
 // run's real duration (the player presents on demand, not at each vsync), after a warm-up (kBenchWarmupUs),
 // at the calibrated screen's refresh rate (--display-hz), and a trial that played on another engine than the
-// first is judged instead of being set aside: an older file judged its chains too harshly.
-inline constexpr int kCalibrationVersion = 10;
-inline constexpr int kCudaCalibrationVersion = 8;
+// first is judged instead of being set aside: an older file judged its chains too harshly. 11 and CUDA 9: the
+// trials play without the FPS limit (trial_settings); an older file may have removed interpolation because a
+// limit under twice the sequence's rate made every trial with RIFE miss its target.
+inline constexpr int kCalibrationVersion = 11;
+inline constexpr int kCudaCalibrationVersion = 9;
 // A run with RIFE holds if the new frames obtained, credited with the instants left without a frame on
 // purpose (the sequence's cuts and held drawings), make at least this share of the doubled frame rate. Below
 // that, Fast mode lowered the factor for lack of time: no frame is lost, but RIFE does not run.
@@ -152,6 +154,9 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // (without it a SPAN run below 1080p would play the source without SPAN).
 PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
                                 const CalibrationModels& models = {});
+// The settings a trial plays: candidate_settings without the FPS limit. The trial measures the card, against
+// a target that ignores the limit (trial_target_fps), and its profile then holds under any limit.
+PlaySettings trial_settings(const ChainCandidate& chain, PlaySettings base, const CalibrationModels& models);
 // "720p · SPAN · RIFE (auto Instant)"; for the table and the log.
 std::string describe(const ChainCandidate& chain);
 

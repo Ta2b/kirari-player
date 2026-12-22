@@ -429,6 +429,37 @@ TEST_CASE("play.toml keeps the grade and interpolation from before a session sho
   CHECK(untouched == running);
 }
 
+// Auto fits its chain to the open video. A menu edit made then switches to Custom, which the next videos take
+// as it is: they get the height and the interpolation of an episode, not those of this video.
+TEST_CASE("play.toml does not keep what a preset fitted to one video", "[app][settings]") {
+  const Machine machine{.tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0};
+  const core::SourceInfo clip{.width = 640, .height = 480, .fps = 60000.0 / 1001.0};
+  const PlaySettings automatic;
+  PlaySettings running = with_chain(automatic, apply_preset(automatic, machine, clip));
+  REQUIRE(running.work_height == 480);
+  REQUIRE(running.rife_factor == 0);
+  KeptChoices kept;
+  kept.fit = PresetFit{Preset::Auto, machine, clip};
+  // Under Auto too: the home screen edits this file without a video.
+  CHECK(with_kept_choices(kept, running).work_height == 1080);
+  running.downscale = Downscale::Spline36;
+  running.preset = Preset::Custom;
+  const PlaySettings saved = with_kept_choices(kept, running);
+  CHECK(saved.preset == Preset::Custom);
+  CHECK(saved.downscale == Downscale::Spline36);
+  CHECK(saved.work_height == 1080);
+  CHECK(saved.rife_auto);
+  CHECK(saved.rife_factor >= 2);
+  // Interpolation turned off by the shortcut on an episode: the file still has it on.
+  const PlaySettings episode = with_chain(automatic, apply_preset(automatic, machine, kTypicalSource));
+  PlaySettings off = episode;
+  off.rife_factor = 0;
+  kept = {.grade = std::nullopt,
+          .rife = std::pair{episode.rife_factor, episode.rife_factor_den},
+          .fit = PresetFit{Preset::Auto, machine, kTypicalSource}};
+  CHECK(with_kept_choices(kept, off) == episode);
+}
+
 TEST_CASE("play.toml: the update thread's re-read refuses a giant file like a load (E35-10)",
           "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-giant.toml";

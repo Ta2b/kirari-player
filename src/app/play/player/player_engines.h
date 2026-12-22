@@ -244,11 +244,11 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
 // then loaded as one, which is enqueued like the whole RIFE engine. output: the image (bilinear or
 // Catmull-Rom warp) or the motion variant (flow and mask). Nothing if the user closes the window. Refusals:
 // the split (unrecognized structure, a size the kernels do not take), the build, the load or the chain's
-// check; the caller then keeps the whole RIFE.
+// check; the caller then keeps the whole RIFE. lane: as for prepare_engine.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
-    onnx::RifeFusedOutput output);
+    onnx::RifeFusedOutput output, gpu::Lane lane);
 // The fused one's output: the flow and mask for the motion variant (its warp is the stage's), otherwise the
 // image, its warp in Catmull-Rom if cubic_warp (PlaySettings).
 constexpr onnx::RifeFusedOutput rife_fused_output(bool motion, bool cubic_warp) {
@@ -271,10 +271,10 @@ struct DrbaFusedUse {
 // FieldMissing (missing graph), and those of the derivation and the backend. motion: requested, the "motion"
 // variant (flow and mask, warp after SPAN): the fused one knows it, the whole graph derives it
 // (drba_motion_model); on output, true if the returned engine serves it. A cancelled build ("Cancel and
-// watch") is returned as is, without another attempt.
+// watch") is returned as is, without another attempt. lane: as for prepare_engine.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
-    std::span<const std::filesystem::path> dirs, int work_width, int work_height,
+    std::span<const std::filesystem::path> dirs, int work_width, int work_height, gpu::Lane lane,
     DrbaFusedUse* fused = nullptr, bool* motion = nullptr);
 
 // --- Reading the file ---

@@ -564,7 +564,7 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: no KernelOps"});
   gpu::KernelOps& ops = *backend.kernels();
   const kernels::RifeGeometry& g = probe.geometry;
-  backend.use_lane(gpu::Lane::Interpolate);
+  backend.use_lane(probe.lane);
   auto frames = scene_tensors(backend, 3, probe.width, probe.height);
   if (!frames) return std::unexpected(std::move(frames.error()));
   auto input = verdict_tensor(backend, probe.planes, g.padded_width, g.padded_height);
@@ -688,7 +688,7 @@ std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gp
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: no KernelOps"});
   gpu::KernelOps& ops = *backend.kernels();
   const kernels::RifeGeometry& g = probe.geometry;
-  backend.use_lane(gpu::Lane::Interpolate);
+  backend.use_lane(probe.lane);
   auto frames = scene_tensors(backend, 4, probe.width, probe.height);
   if (!frames) return std::unexpected(std::move(frames.error()));
   auto pair01 = verdict_tensor(backend, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);

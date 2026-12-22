@@ -242,6 +242,20 @@ void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
   pump();
 }
 
+// SDL converts the queue to the device's new format, but its mix to fewer channels lowers everything by about
+// 10 dB: the queue is opened again with the device's channels, without a message, since no device was lost.
+void AudioPlayer::handle(const DeviceReformatted& /*reformatted*/) {
+  if (output_retry_us_) return;  // no output: its reopening takes the device's channels
+  auto back = output_->reopen_in_place();
+  if (!back) {
+    log_->info("audio device format changed, queue kept: {}", back.error().detail);
+    return;
+  }
+  adopt_output(std::move(*back));
+  log_->info("audio device format changed: queue reopened in {} channels", output_->format().channels);
+  pump();
+}
+
 void AudioPlayer::handle(const SyncTo& sync) {
   master_ = sync.master;
   regulator_.reset();

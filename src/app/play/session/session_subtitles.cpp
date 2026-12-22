@@ -1,5 +1,8 @@
-// The placement of subtitles in the output: the target of the requests to subs, and the request redone for
-// the frame on screen when this placement changes.
+// The subtitles of the frame on screen: the target of the requests to subs, the request redone when their
+// placement changes or when a line arrives after the answer, and the jump to the neighbouring lines.
+#include <algorithm>
+#include <optional>
+
 #include "app/play/session/session.h"
 #include "app/play/ui/controls.h"
 
@@ -28,6 +31,45 @@ void Session::place_subtitles(const UiFrame& ui) {
   line_lift_ = lift;
   placed_size_ = size;  // a single request per change, even if it must wait for an answer
   if (current_) request_subtitles(*current_);
+}
+
+// The track is read while its images are already being requested (a jump, a negative delay): a line that
+// comes after the answer is drawn by the next frames during playback, but by none while paused.
+void Session::note_outdated_subtitles() {
+  const RingFrame* newest = newest_frame();
+  if (newest == nullptr) return;  // about an answer from before a seek
+  outdated_until_us_ = std::max(newest->pts_us, subtitle_pts_.value_or(newest->pts_us));
+  renewed_us_ = kNoPts;
+}
+
+void Session::renew_outdated_subtitles() {
+  if (!outdated_until_us_ || !config_.subtitles || prerolling_ || !current_) return;
+  RingFrame at = *current_;
+  if (held_subtitle_pts_) at.pts_us = *held_subtitle_pts_;
+  if (at.pts_us > *outdated_until_us_) return outdated_until_us_.reset();
+  if (!paused_ || at.pts_us == renewed_us_) return;
+  if (subtitle_requests_ > 0) return;  // one at a time, however many lines arrive
+  subtitles_.drop_after(at.pts_us);    // the ring's answers miss the line too
+  request_subtitles(at);
+  if (subtitle_requests_ > 0) renewed_us_ = at.pts_us;  // refused (mailbox full): at the next round
+}
+
+// Ctrl+arrows. A container's lines arrive with the picture, a second or two ahead: beyond, the next one is
+// looked for in the file and the jump follows (retry_pending).
+void Session::seek_line(int direction) {
+  line_wanted_until_us_.reset();
+  if (const auto target = subtitle_line(direction)) {
+    // The neighbours from before the jump are no longer valid: a second press waits for the next frame.
+    previous_line_us_.reset();
+    next_line_us_.reset();
+    // An exact seek shows the frame on screen at its target, which starts before the line: aim at the first
+    // frame that shows it.
+    return seek_to(*target + source_period() - 1, true);
+  }
+  const std::int64_t shown = subtitle_time(last_tick_us_);
+  if (direction < 0 || !config_.subtitles || prerolling_ || shown == kNoPts) return;
+  line_wanted_until_us_ = last_tick_us_ + kNextLineWaitUs;
+  stages_.find_next_line(shown, config_.subtitle_delay_us);
 }
 
 }  // namespace kirari::app::play

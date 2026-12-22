@@ -69,6 +69,7 @@ std::expected<ScreenTiming, Refusal> FakeScreen::show(const ShowRequest& request
   shown.push_back(
       Shown{.frame = request.frame ? std::optional(*request.frame) : std::nullopt,
             .subtitles_pts = request.subtitles ? std::optional(request.subtitles->pts_us) : std::nullopt,
+            .subtitles_drawn = request.subtitles != nullptr && !request.subtitles->rects.empty(),
             .osd = {request.osd.begin(), request.osd.end()},
             .ui = request.ui != nullptr,
             .tint = request.tint,

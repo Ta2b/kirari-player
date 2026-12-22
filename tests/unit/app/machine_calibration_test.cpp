@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/ui/calibration_run.h"
 #include "chain/plan/model_choice.h"
 
 using namespace kirari::app::play;
@@ -202,6 +203,17 @@ TEST_CASE("a trial plays the chain calibrated Auto will write, not the user's se
   CHECK(trial.rife_model == played.rife_model);
   CHECK(trial.keep_poses == played.keep_poses);
   CHECK(trial.rife_factor == played.rife_factor);  // 60 Hz on 24 fps: ×2, like the trial
+}
+
+TEST_CASE("an FPS limit does not make a trial with RIFE miss its target", "[machine_calibration]") {
+  PlaySettings base;
+  base.auto_cap = 40;  // under the 48 fps a trial with RIFE has to reach
+  const ChainCandidate chain{.span = true, .rife = true, .height = 720};
+  const CalibrationModels models = calibration_models(Tier::Quality, true);
+  CHECK(trial_settings(chain, base, models).auto_cap == 0);
+  // The user's settings keep it, with the chain the calibration chose.
+  const MachineCalibration measured{.chosen = chain, .models = models};
+  CHECK(settings_after_calibration(base, measured).auto_cap == 40);
 }
 
 TEST_CASE("calibration.toml reads back the trials and the recommendation", "[machine_calibration]") {

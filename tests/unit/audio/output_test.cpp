@@ -8,6 +8,8 @@
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_events.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/eventually.h"
@@ -269,4 +271,27 @@ TEST_CASE("AudioOutput: reopened on a stereo device, the queue follows", "[audio
   CHECK(back->front().frames() == 4'800);
   CHECK(std::abs(back->front().samples.at(200) - 0.5F) < 0.01F);  // left, at its level
   CHECK(std::abs(back->front().samples.at(201)) < 0.01F);
+}
+
+// SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED comes for the physical device and for each logical one opened on it:
+// only the queue's own counts.
+TEST_CASE("SDL AudioOutput: told when the format of its own device changes", "[audio][output][sdl]") {
+  const auto output = open_dummy();
+  int told = 0;
+  output->on_reformatted([&told] { ++told; });
+  // SDL numbers devices upwards: this one, opened after the queue, bounds the search for the queue's.
+  const SDL_AudioDeviceID other = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
+  REQUIRE(other != 0);
+  const auto announce = [](SDL_AudioDeviceID id) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED;
+    event.adevice.which = id;
+    SDL_PushEvent(&event);
+  };
+  announce(other);
+  CHECK(told == 0);
+  for (SDL_AudioDeviceID id = 1; id < other; ++id) announce(id);
+  CHECK(told == 1);
+  SDL_CloseAudioDevice(other);
+  SDL_FlushEvents(SDL_EVENT_AUDIO_DEVICE_ADDED, SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED);
 }

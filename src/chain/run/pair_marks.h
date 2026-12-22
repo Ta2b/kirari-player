@@ -12,6 +12,9 @@
 #include <optional>
 #include <string>
 
+#include "core/ring.h"
+#include "core/types.h"
+
 namespace kirari::gpu {
 struct PairScores;
 }  // namespace kirari::gpu
@@ -25,6 +28,7 @@ struct PairMark {
   std::int64_t from_us = 0;  // pts of a
   std::int64_t to_us = 0;    // pts of b
   PairVerdict verdict = PairVerdict::Held;
+  SourceId right;  // b
 };
 
 // The last recorded pairs, written by gpu and read by main at each presentation (short lock).
@@ -35,9 +39,22 @@ class PairMarks {
   void add(const PairMark& mark);
   // The verdict of the pair that ends at or after pts_us and starts before: the shown frame is part of it.
   std::optional<PairVerdict> at(std::uint32_t epoch, std::int64_t pts_us) const;
+  // The verdict of the pair a shown frame comes from. A source shown as is ends its pair, whatever its pts:
+  // Fast mode moves it to a vsync, up to half a period past its own.
+  std::optional<PairVerdict> of(const RingFrame& frame) const;
   void clear();
 
  private:
+  // The last recorded pair that matches; mutex_ held by the caller.
+  template <class Match>
+  std::optional<PairVerdict> last(const Match& match) const {
+    // From the most recent to the oldest: a redone pair (same interval) answers with its last verdict.
+    for (std::size_t k = 1; k <= count_; ++k) {
+      const PairMark& mark = marks_[(next_ + kKept - k) % kKept];
+      if (match(mark)) return mark.verdict;
+    }
+    return std::nullopt;
+  }
   mutable std::mutex mutex_;
   std::array<PairMark, kKept> marks_{};
   std::size_t count_ = 0;

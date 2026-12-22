@@ -21,6 +21,8 @@
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "kernels/spec/gmfss.h"
+#include "kernels/spec/rife.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/memory_plan.h"
@@ -183,6 +185,41 @@ TEST_CASE("GMFSS: ranks 5 to 7 and Gather of affine indices", "[vk_backend][net]
   }
 }
 
+// The Concat of GMFlow's window coordinates, too large for folding from 1080p on: two images stacked on a new
+// last axis, then inputs of different lengths on the first, an inner and the last axis of ranks 5 and 6.
+TEST_CASE("GMFSS: Concat of ranks 5 and 6", "[vk_backend][net][gmfss]") {
+  {
+    ModelBuilder m;
+    m.input("x", {4, 3, 5, 6}).input("z", {4, 3, 5, 6}).ints("last", {4}).ints("pairs", {12, 30, 2});
+    m.node("Unsqueeze", {"x", "last"}, {"x5"}).node("Unsqueeze", {"z", "last"}, {"z5"});
+    m.node("Concat", {"x5", "z5"}, {"c"}, {attr_int("axis", -1)});
+    m.node("Reshape", {"c", "pairs"}, {"y"}).output("y");
+    check_model(m, {{"x", {4, 3, 5, 6}}, {"z", {4, 3, 5, 6}}});
+  }
+  for (const auto& [base, axis] : {std::pair{Dims{2, 3, 4, 2, 5}, 0}, std::pair{Dims{2, 3, 4, 2, 5}, 2},
+                                   std::pair{Dims{2, 3, 4, 2, 5}, 4}, std::pair{Dims{2, 1, 3, 2, 2, 5}, 3}}) {
+    INFO("rank " << base.size() << ", axis " << axis);
+    ModelBuilder m;
+    std::vector<std::pair<std::string, Dims>> inputs;
+    std::int64_t length = 0;
+    for (const std::int64_t extent : {1, 3, 2}) {
+      Dims dims = base;
+      dims[static_cast<std::size_t>(axis)] = extent;
+      length += extent;
+      inputs.emplace_back("x" + std::to_string(extent), dims);
+      m.input(inputs.back().first, dims);
+      // Written by a node, a contiguous slice goes straight into the output (net/alias.h).
+      m.node("Add", {inputs.back().first, inputs.back().first}, {"t" + std::to_string(extent)});
+    }
+    Dims flat{1};
+    for (std::size_t k = 0; k < base.size(); ++k)
+      flat[0] *= k == static_cast<std::size_t>(axis) ? length : base[k];
+    m.node("Concat", {"t1", "x3", "t2"}, {"c"}, {attr_int("axis", axis)});
+    m.ints("flat", flat).node("Reshape", {"c", "flat"}, {"y"}).output("y");
+    check_model(m, inputs);
+  }
+}
+
 // metricnet's threshold (Greater then Cast to a float) and the constant mask of the attention (Where).
 TEST_CASE("GMFSS: comparison followed by a Cast, Where of a constant condition", "[vk_backend][net][gmfss]") {
   {
@@ -332,30 +369,38 @@ TEST_CASE("GMFSS: Sin and Cos of the position encodings", "[vk_backend][net][gmf
   check_model(m, {{"x", {2, 8, 12}}});
 }
 
-// The two production graphs at the played size (1080p: pair at 1088 × 1920, fusion at half size): the
-// attention masks of GMFlow (shifted windows, borders of the correlation), folded at 256 × 192, exceed the
-// folding bound at 1080p and must be lowered as booleans stored as 0 and 1.
-TEST_CASE("GMFSS: pair and fusion lower without a refusal at 1080p", "[vk_backend][net][gmfss]") {
+// The two production graphs at the padded sizes the player asks for (chain_gmfss.cpp), 720p, 1080p, 1440p and
+// 4K of work: the attention masks and the window coordinates of GMFlow, folded at 256 × 192, exceed the
+// folding bound from 1080p on and must be lowered, the masks as booleans stored as 0 and 1, the coordinates
+// as a rank-5 Concat.
+TEST_CASE("GMFSS: pair and fusion lower without a refusal at every work size", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
+  struct Work {
+    int width;
+    int height;
+  };
+  const Work work = GENERATE(Work{1280, 720}, Work{1920, 1080}, Work{2560, 1440}, Work{3840, 2160});
   const bool fusion = GENERATE(false, true);
+  const auto g = kirari::kernels::rife_geometry(work.width, work.height, kirari::kernels::kGmfssAlign);
+  INFO((fusion ? "fusion" : "pair") << " at " << g.padded_width << "x" << g.padded_height);
   const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) /
                          (fusion ? "gmfss_fortuna_union_fusion.onnx" : "gmfss_fortuna_union_pair.onnx");
   if (!fs::exists(model)) SKIP("no GMFSS graph: " << model.string());
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx_file(model));
   std::vector<kirari::lower::InputShape> shapes;
   if (fusion) {
-    constexpr std::int64_t kH = 544;
-    constexpr std::int64_t kW = 960;
-    shapes = {{.name = "half0", .dims = {1, 3, kH, kW}},
-              {.name = "half1", .dims = {1, 3, kH, kW}},
+    const std::int64_t h = g.padded_height / 2;
+    const std::int64_t w = g.padded_width / 2;
+    shapes = {{.name = "half0", .dims = {1, 3, h, w}},
+              {.name = "half1", .dims = {1, 3, h, w}},
               {.name = "time", .dims = {1, 1, 1, 1}}};
     for (const std::string side : {"0", "1"}) {
-      shapes.push_back({.name = "warped" + side + "_1", .dims = {1, 67, kH, kW}});
-      shapes.push_back({.name = "warped" + side + "_2", .dims = {1, 128, kH / 2, kW / 2}});
-      shapes.push_back({.name = "warped" + side + "_3", .dims = {1, 192, kH / 4, kW / 4}});
+      shapes.push_back({.name = "warped" + side + "_1", .dims = {1, 67, h, w}});
+      shapes.push_back({.name = "warped" + side + "_2", .dims = {1, 128, h / 2, w / 2}});
+      shapes.push_back({.name = "warped" + side + "_3", .dims = {1, 192, h / 4, w / 4}});
     }
   } else {
-    shapes = {{.name = "frames", .dims = {1, 6, 1088, 1920}}};
+    shapes = {{.name = "frames", .dims = {1, 6, g.padded_height, g.padded_width}}};
   }
   require_ok(kirari::lower::infer_shapes(graph, shapes));
   require_ok(vk::net::engine_passes(graph, fusion ? "gmfss_fusion" : "gmfss_pair", true, rig.target));

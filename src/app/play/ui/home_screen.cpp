@@ -55,6 +55,7 @@
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "audio/devices.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
 #include "core/clock.h"
 #include "core/engines.h"
@@ -180,9 +181,9 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
       .default_model = model ? model->default_name : std::string(),
-      .source_width = kHomeSource.width,
-      .source_height = kHomeSource.height,
-      .source_fps = kHomeSource.fps,
+      .source_width = kTypicalSource.width,
+      .source_height = kTypicalSource.height,
+      .source_fps = kTypicalSource.fps,
       .source_rate = media::Rational{.num = 24000, .den = 1001},
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .display_vrr = display && display->vrr.value_or(false),
