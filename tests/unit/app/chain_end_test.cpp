@@ -1,6 +1,7 @@
 // The end of an opening of the chain and the change of engine, decided apart from the window (chain_end.h).
 #include "app/play/player/chain_end.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -67,6 +68,21 @@ TEST_CASE("What follows a video that is over", "[app][chain_end]") {
   CHECK(file.empty());
   CHECK(problem.empty());
   CHECK(notice.empty());
+}
+
+TEST_CASE("Launch: --start places the first video only", "[app][chain_end]") {
+  std::int64_t start_us = 600'000'000;
+  CHECK(take_launch_start(start_us, "e1.mkv", "e1.mkv") == 600'000'000);
+  // The next episode, or a dropped video: its resume point decides, not the launch.
+  CHECK(take_launch_start(start_us, "e1.mkv", "e2.mkv") == 0);
+  CHECK(take_launch_start(start_us, "e1.mkv", "e1.mkv") == 0);
+  // The named file did not open: the video chosen on the home screen instead is not the one to place.
+  start_us = 600'000'000;
+  CHECK(take_launch_start(start_us, "damaged.mkv", "e2.mkv") == 0);
+  // Launched without a file: the first video opened.
+  start_us = 600'000'000;
+  CHECK(take_launch_start(start_us, {}, "e2.mkv") == 600'000'000);
+  CHECK(take_launch_start(start_us, {}, "e3.mkv") == 0);
 }
 
 TEST_CASE("Another engine rebuilds the preset's chain, the same one keeps it", "[app][chain_end]") {

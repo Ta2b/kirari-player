@@ -382,6 +382,11 @@ std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
   return problem;
 }
 
+// Where --start places the launch's video, for a relaunch before it opens; nothing: the resume point.
+std::optional<std::int64_t> asked_start(const PlayOptions& options) {
+  return options.start_us > 0 ? std::optional(options.start_us) : std::nullopt;
+}
+
 // The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
@@ -451,6 +456,7 @@ bool start_updates(const EngineScreen& at, bool scripted, std::atomic<bool>& pla
                                      .paths = at.paths,
                                      .settings_path = settings_path,
                                      .file = at.options.file,
+                                     .start_us = asked_start(at.options),
                                      .relaunched = at.options.relaunched != RelaunchedFor::None},
                                     news) != LaunchUpdate::Go)
     return false;
@@ -585,7 +591,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted);
   if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
-    if (!shown && relaunch_after_loss(shown.error(), options.file, std::nullopt, false)) return {};
+    if (!shown && relaunch_after_loss(shown.error(), options.file, asked_start(options), false)) return {};
     if (!shown) return std::unexpected(std::move(shown.error()));
     if (!*shown) return {};
     // The wizard has just written play.toml (HDR, calibrated chain, Fast auto): the home screen starts from
@@ -673,6 +679,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     (*ui)->set_file(file);
     PlayOptions file_options = options;
     file_options.file = file;
+    file_options.start_us = take_launch_start(options.start_us, options.file, file);
     core::SourceInfo source = source_of(video);
 
     PlaySettings chosen = *saved;

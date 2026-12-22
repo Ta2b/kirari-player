@@ -58,6 +58,14 @@ inline bool follow_video(VideoOver over, std::filesystem::path& file, std::strin
   return true;
 }
 
+// --start for the video that opens: it places the one named at launch, or the first one opened without a
+// name, and only once; the ones that follow start at their resume point. named: the launch's file.
+inline std::int64_t take_launch_start(std::int64_t& start_us, const std::filesystem::path& named,
+                                      const std::filesystem::path& opening) {
+  const std::int64_t given_us = std::exchange(start_us, 0);
+  return named.empty() || named == opening ? given_us : 0;
+}
+
 // The engine chosen during playback plays now: a preset's chain, built for the other one (its tier, its
 // models), is built again. The wizard does not come here, its video is opened from the start.
 inline bool rebuilds_preset(const EngineChange& request, std::optional<core::EngineId> before,

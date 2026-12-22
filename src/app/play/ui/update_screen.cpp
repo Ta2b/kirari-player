@@ -325,7 +325,7 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, UpdateNews& new
     if (pressed == kBroken) break;
   }
   std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = true; });
-  if (!ask_relaunch(s.paths, s.file, std::nullopt, false, RelaunchReason::Settings)) {
+  if (!ask_relaunch(s.paths, s.file, s.start_us, false, RelaunchReason::Settings)) {
     std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
     return LaunchUpdate::Go;
   }

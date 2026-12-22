@@ -47,6 +47,21 @@ int count_of(const std::string& text, std::string_view what) {
   return count;
 }
 
+// The pts of the first picture presented by the last opening of the chain; -1 if none was. The presentations
+// before it (the interface alone) carry no pts.
+std::int64_t first_pts_us(const fs::path& stats) {
+  std::ifstream in(stats);
+  std::string line;
+  std::getline(in, line);  // the header
+  while (std::getline(in, line)) {
+    std::istringstream row(line);
+    std::string cell;
+    for (int column = 0; column < 3; ++column) std::getline(row, cell, '\t');
+    if (const std::int64_t pts = cell.empty() ? -1 : std::stoll(cell); pts >= 0) return pts;
+  }
+  return -1;
+}
+
 // The pts of the last picture presented by the last opening of the chain (--stats starts over at each one).
 std::int64_t last_pts_us(const fs::path& stats) {
   std::ifstream in(stats);
@@ -137,6 +152,28 @@ TEST_CASE("End to end: an 853×480 source plays", "[.e2e][app]") {
   CHECK_FALSE(run.output.contains("the source changed size"));  // the crop is not a change of size
   // --seconds quits: the other clips in the folder do not follow on (they rewrote stats.tsv).
   CHECK(run.output.find("next episode") == std::string::npos);
+}
+
+// --start belongs to the video of the launch: the next episode starts at its own place.
+TEST_CASE("End to end: --start places the first video only", "[.e2e][app]") {
+  const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-start.mkv",
+                                                                                  .width = 320,
+                                                                                  .height = 180,
+                                                                                  .frames = 100,
+                                                                                  .shot_frames = 100,
+                                                                                  .shot_lumas = {200}});
+  REQUIRE(clip);
+  const fs::path dir = fresh_dir("kirari-e2e-start");
+  const fs::path first = dir / "Show - 01.mkv";
+  fs::copy_file(*clip, first);
+  fs::copy_file(*clip, dir / "Show - 02.mkv");
+  const fs::path stats = dir / "stats.tsv";  // of the last opening
+  const Run run = play(first, dir, {"--start=2", "--stats=" + kirari::core::to_utf8(stats)});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  CHECK(run.output.contains("next episode: Show - 02.mkv"));
+  CHECK(first_pts_us(stats) >= 0);
+  CHECK(first_pts_us(stats) < 1'000'000);
 }
 
 // A capture whose size changes on the way: the chain reopens once, at the new size, and nothing of the second

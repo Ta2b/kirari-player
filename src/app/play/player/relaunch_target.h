@@ -95,8 +95,8 @@ void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& f
 void clear_stall_relaunch();
 bool ask_stall_relaunch();
 
-// The video of the player that relaunched itself: options.file becomes it, and options.fullscreen is set if
-// the window was in full screen. Nothing for a run or a benchmark.
+// The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
+// and options.fullscreen is set if the window was in full screen. Nothing for a run or a benchmark.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,

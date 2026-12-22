@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 
 #include "app/play/player/player.h"
 #include "app/play/screen/placebo_screen.h"
@@ -26,9 +27,10 @@ struct UpdateScreen {
   PlaceboScreen& screen;
   PlayerUi& ui;
   const PlayerPaths& paths;
-  std::filesystem::path settings_path;  // play.toml
-  std::filesystem::path file;           // the launch's video, reopened after the restart; empty: none
-  bool relaunched = false;              // the player restarted itself (--relaunched=)
+  std::filesystem::path settings_path;   // play.toml
+  std::filesystem::path file;            // the launch's video, reopened after the restart; empty: none
+  std::optional<std::int64_t> start_us;  // and where --start places it
+  bool relaunched = false;               // the player restarted itself (--relaunched=)
 };
 
 enum class LaunchUpdate : std::uint8_t {

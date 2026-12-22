@@ -278,9 +278,11 @@ TEST_CASE("take_relaunch: only the relaunched process takes the video, an ordina
       RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = core::unix_now_s()}));
   PlayOptions relaunched;
   relaunched.relaunched = RelaunchedFor::GpuLost;
+  relaunched.start_us = 600'000'000;  // --start, replayed with the launch's arguments
   const auto taken = take_relaunch(relaunched, paths, core::unix_now_s());
   REQUIRE(taken);
   CHECK(relaunched.file == "/v/b.mkv");
+  CHECK(relaunched.start_us == 0);  // it placed the launch's video, which is no longer the one that opens
 }
 
 TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[app][relaunch]") {

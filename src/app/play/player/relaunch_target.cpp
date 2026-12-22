@@ -297,6 +297,7 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
         target->start_us ? format_position(*target->start_us) : std::string("its resume point"));
   }
   options.file = target->file;
+  options.start_us = 0;  // --start, replayed with the launch's arguments, placed the video of that launch
   options.fullscreen = options.fullscreen || target->fullscreen;
   return target;
 }
