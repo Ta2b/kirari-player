@@ -5,6 +5,12 @@
 
 namespace kirari::app::play {
 
+i18n::Translated joined_notices(const i18n::Translated& first, const i18n::Translated& next) {
+  if (next.str().contains(first.str())) return next;  // an empty first included
+  if (first.str().contains(next.str())) return first;
+  return first + i18n::Translated::data(" · ") + next;
+}
+
 i18n::Translated fused_refusal_notice(const OpenedChain& opened) {
   if (opened.drba_fused_refused)
     return i18n::ui_tr_format("Fused DistilDRBA unavailable ({}): the whole network runs, slower",

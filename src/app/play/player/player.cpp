@@ -239,7 +239,7 @@ bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcom
     }();
     player.quit = exported.end == ExportEnd::Quit;
     if (player.quit) return true;
-    player.notice = exported.notice;
+    player.add_notice(exported.notice);
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;
   save_before_next(player, outcome, outcome.settings, file_options);
@@ -257,8 +257,7 @@ void allow_screensaver() {
 
 // One more notice ahead of those of the video that opens, once: first is emptied.
 void announce_first(i18n::Translated& notice, i18n::Translated& first) {
-  if (first.empty()) return;
-  notice = notice.empty() ? first : first + i18n::Translated::data(" · ") + notice;
+  notice = joined_notices(first, notice);
   first = {};
 }
 
@@ -266,11 +265,6 @@ void announce_first(i18n::Translated& notice, i18n::Translated& first) {
 struct Announced {
   bool machine = false;  // what this card and this display call for
 };
-
-void add_notice(Player& player, const i18n::Translated& notice) {
-  if (notice.empty()) return;
-  player.notice = player.notice.empty() ? notice : player.notice + i18n::Translated::data(" · ") + notice;
-}
 
 // The calibrated profile no longer fits this machine (calibration_offer.h): Auto plays the card's estimate,
 // said once per change, when a video opens; nothing blocks the episode.
@@ -289,10 +283,9 @@ void announce_profile(Player& player, const PlaySettings& saved, const Calibrati
   if (auto written = save_noticed(file, key); !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("calibration: the profile no longer fits ({}), announced once", key);
-  add_notice(player,
-             i18n::ui_tr_format(
-                 "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
-                 profile_reason(state, measured, host, wanted)));
+  player.add_notice(i18n::ui_tr_format(
+      "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
+      profile_reason(state, measured, host, wanted)));
 }
 
 // An update installed or undone, a version ready to install, or a newer version the launch screen did not
@@ -302,12 +295,12 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
                    const PlaySettings& saved, const CalibrationHost& host, const GpuFacts& gpu,
                    bool scripted) {
   player.update_news = &news;
-  if (auto notice = take_update_notice(news, mode)) player.notice = std::move(*notice);
+  if (auto notice = take_update_notice(news, mode)) player.add_notice(*notice);
   if (!announced.machine) {
     announced.machine = true;
     if (!scripted)
-      add_notice(player, engine_offer(paths::notices(player.settings_path.parent_path()), gpu,
-                                      engines_here(player.paths), player.engines));
+      player.add_notice(engine_offer(paths::notices(player.settings_path.parent_path()), gpu,
+                                     engines_here(player.paths), player.engines));
     announce_profile(player, saved, host);
   }
 }

@@ -331,7 +331,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
           "float, no notice on screen",
           label.name, precision.layers, precision.loss_db);
     else
-      p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
+      p.add_notice(reduced);
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
   backend.use_lane(lane);

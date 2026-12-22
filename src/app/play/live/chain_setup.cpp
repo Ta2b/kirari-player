@@ -179,10 +179,8 @@ void note_decode_crop(Player& p) {
   if (!p.video.decoded_crop()) return;
   log_channel("app")->warn("source {}x{}: decode crop to {}x{} (export unavailable)", p.video.width,
                            p.video.height, p.video.decoded_width(), p.video.decoded_height());
-  const auto crop =
-      i18n::ui_tr_format("Source {}x{}: playback crops to {}x{}; export unavailable", p.video.width,
-                         p.video.height, p.video.decoded_width(), p.video.decoded_height());
-  p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
+  p.add_notice(i18n::ui_tr_format("Source {}x{}: playback crops to {}x{}; export unavailable", p.video.width,
+                                  p.video.height, p.video.decoded_width(), p.video.decoded_height()));
 }
 
 // A tester's command (--vk-autotune) on a card where CUDA plays: said, instead of a report without its table.
@@ -190,7 +188,7 @@ void note_idle_autotune(Player& p, const ChainEngines& c) {
   const i18n::Translated said = idle_autotune_notice(p.options.vk_autotune, c.backend_name);
   if (said.empty()) return;
   log_channel("app")->warn("--vk-autotune: no effect under CUDA, nothing is measured (it is a Vulkan tool)");
-  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  p.add_notice(said);
 }
 
 // What the preparation leaves aside, in the log: the stage or the part (TemporalFix) and what happened.
@@ -247,9 +245,8 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     log->info("interpolation off: source at {:.3f} fps, not an anime cadence", rates.source_fps);
     fitted.rife_factor = 0;
     fitted.rife_auto = false;
-    if (p.notice.empty())
-      p.notice =
-          i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
+    p.add_notice(
+        i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps));
   }
   if (anime4k_off_for_hdr(settings, hdr_source(p.video)))
     log->info(
@@ -277,7 +274,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
         note_opened(c, p, plan->settings);
         // The fused one falling back to the whole network is said on screen, not only in the log; once, at
         // its refusal, not at each reopening that takes up the remembered fallback.
-        if (p.notice.empty() && c.fallback_fresh) p.notice = fused_refusal_notice(c.opened);
+        if (c.fallback_fresh) p.add_notice(fused_refusal_notice(c.opened));
         note_idle_autotune(p, c);
         c.played = std::move(plan->settings);
         c.stage_notes.insert(c.stage_notes.begin(), plan->notes.begin(), plan->notes.end());
@@ -438,7 +435,7 @@ std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& i
                   "Our CUDA kernels were refused on this card and Vulkan cannot take over: playing "
                   "without the refused stage (see log)")
             : i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
-    p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+    p.add_notice(said);
     if (refused.stage) {
       log->warn("kernel verdict: no Vulkan to take over ({}); {} goes", moved.error().detail,
                 refused.judgement.refused);
@@ -632,8 +629,7 @@ std::expected<BackendLibrary::Instance, Refusal> other_backend(Player& p, const 
   p.library = std::move(*library);
   note_engine_facts(library_name(p), std::format("{}: {} ({})", current, refused.detail, name(refused.code)));
   log->warn("backend {} in place of {} for this session", library_name(p), current);
-  const i18n::Translated said = i18n::ui_tr("The engine did not start: another one plays (see log)");
-  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  p.add_notice(i18n::ui_tr("The engine did not start: another one plays (see log)"));
   return backend;
 }
 
@@ -681,8 +677,8 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   c.reference_card = reference_card(gpu.name);
   if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
                                      p.screen.device());
-      told && p.notice.empty())
-    p.notice = std::move(*told);
+      told)
+    p.add_notice(*told);
   const std::span<const std::string_view> rife_order = rife_preference(gpu);
   auto rife_found = choose_rife_model(p.options, p.paths.home, settings, rife_order, p.paths.models);
   if (rife_found) c.rife_choice = std::move(*rife_found);

@@ -604,7 +604,7 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
       said = i18n::ui_tr("The CUDA kernels could not be checked: video memory full (see log)");
     else if (!enabled && any(NetworkOutcome::NotJudged))
       said = i18n::ui_tr("The CUDA kernels are not checked: \"Check the kernels\" is off");
-    if (!said.empty()) p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+    p.add_notice(said);
   }
   return {.judgement = result, .stage = refused_stage(judged, result)};
 }
@@ -631,7 +631,7 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
       refused.crashed ? i18n::Translated{}
       : ran ? i18n::ui_tr("Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)")
             : i18n::ui_tr("Our CUDA kernels did not run on this card: Vulkan takes over (see log)");
-  if (!said.empty()) p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  p.add_notice(said);
   note_report_fact("Kernel verdict", std::format("refused: {}; the chain moved to {}", refused.refused,
                                                  core::to_utf8(p.library->path().filename())));
   note_engine_facts(core::to_utf8(p.library->path().filename()), p.library->passed_over());

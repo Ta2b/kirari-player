@@ -83,6 +83,19 @@ TEST_CASE("the option --vk-autotune under CUDA is announced as without effect", 
   CHECK(idle_autotune_notice(false, "cuda").empty());
 }
 
+TEST_CASE("One more notice hides none of those that wait, and is said once", "[app][chain]") {
+  const auto text = [](const char* said) { return i18n::Translated::data(said); };
+  const i18n::Translated none;
+  CHECK(joined_notices(none, none).empty());
+  CHECK(joined_notices(none, text("Interpolation off")).str() == "Interpolation off");
+  CHECK(joined_notices(text("Player updated"), none).str() == "Player updated");
+  const i18n::Translated both = joined_notices(text("Player updated"), text("Interpolation off"));
+  CHECK(both.str() == "Player updated · Interpolation off");
+  // Another round of the same preparation, or the same opening started again.
+  CHECK(joined_notices(both, text("Interpolation off")).str() == both.str());
+  CHECK(joined_notices(text("Player updated"), both).str() == both.str());
+}
+
 TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
   ChainEngines chain;
   chain.rife_model = "rife425.onnx";

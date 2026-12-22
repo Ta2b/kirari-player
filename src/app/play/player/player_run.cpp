@@ -444,8 +444,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     return std::unexpected(std::move(pipeline.error()));
   }
   p.ordered_edition = !(*pipeline)->session_config().parts.empty();
-  if ((*pipeline)->chapters_flattened() && p.notice.empty())
-    p.notice = i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)");
+  if ((*pipeline)->chapters_flattened())
+    p.add_notice(i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)"));
   return std::move(*pipeline);
 }
 
@@ -490,8 +490,7 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
   save_reopened(p);
   announce_start(p, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
-  if (const i18n::Translated dropped = stage_notice(c.stage_notes); !dropped.empty())
-    p.notice = p.notice.empty() ? dropped : dropped + i18n::Translated::data(" · ") + p.notice;
+  p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
   if (!p.notice.empty()) {
     p.ui.controls().warn(p.notice, host_now_us());
     p.notice = {};

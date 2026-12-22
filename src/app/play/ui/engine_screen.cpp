@@ -512,7 +512,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
       return std::unexpected(std::move(library.error()));
     log->warn("engines: {}; {} stays in service", library.error().detail,
               core::to_utf8(p.library->path().filename()));
-    p.notice = i18n::ui_tr("Engine unchanged: no other one opens (see log)");
+    p.add_notice(i18n::ui_tr("Engine unchanged: no other one opens (see log)"));
     return true;
   }
   p.library = std::move(*library);
@@ -528,14 +528,13 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     const bool rtx_elsewhere =
         use->id == core::EngineId::Cuda && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
         std::ranges::any_of(cards, [](const std::string& card) { return card.contains("RTX"); });
-    p.notice = rtx_elsewhere ? i18n::ui_tr_format(
-                                   "{} does not open on this GPU: choose the NVIDIA card in "
-                                   "Settings > Video > General ({} stays active)",
-                                   engine_label(use->id), name)
-                             : i18n::ui_tr_format("{} does not open on this GPU: {} stays active",
-                                                  engine_label(use->id), name);
+    p.add_notice(rtx_elsewhere ? i18n::ui_tr_format("{} does not open on this GPU: choose the NVIDIA card in "
+                                                    "Settings > Video > General ({} stays active)",
+                                                    engine_label(use->id), name)
+                               : i18n::ui_tr_format("{} does not open on this GPU: {} stays active",
+                                                    engine_label(use->id), name));
   } else {
-    p.notice = i18n::ui_tr_format("Engine: {}", name);
+    p.add_notice(i18n::ui_tr_format("Engine: {}", name));
   }
   return true;
 }

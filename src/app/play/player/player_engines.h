@@ -37,6 +37,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/chain_notices.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/ui.h"
@@ -127,6 +128,8 @@ struct Player {
             .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{},
             .muted = ui.controls().muted()};
   }
+  // One more notice for the next opening, after those already waiting.
+  void add_notice(const i18n::Translated& said) { notice = joined_notices(notice, said); }
   // The tracks the next opening takes (tracks_for_settings), the session's choices included.
   void keep_tracks(const RelaunchTracks& tracks) {
     audio_track = tracks.audio;
