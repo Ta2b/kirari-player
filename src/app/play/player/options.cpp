@@ -152,7 +152,6 @@ constexpr Flag kFlags[]{
     {"--log-debug", &PlayOptions::log_debug, true},
     {"--first-run", &PlayOptions::first_run, true},
     {"--rife-image", &PlayOptions::rife_image, true},
-    {"--exact-pose-time", &PlayOptions::exact_pose_time, true},
     {"--software-gpu", &PlayOptions::software_gpu, true},
     {"--sdr", &PlayOptions::sdr, true},
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
@@ -248,7 +247,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16",
     "--no-effect-highlights", "--effect-mask-view", "--effect-mask-raw", "--effect-halo",
     "--effect-spark-context", "--effect-cap", "--no-shot-cuts", "--display-loss-pressure",
-    "--no-gmfss-feature-reuse", "--vk-int8-dot4"};
+    "--no-gmfss-feature-reuse", "--vk-int8-dot4", "--exact-pose-time"};
 // The removed options that took a value ("--name=value" or "--name value"): the value is read and forgotten.
 constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on

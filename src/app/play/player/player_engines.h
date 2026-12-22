@@ -201,9 +201,6 @@ struct Player {
 // The backends' messages, on the log's "backend" channel.
 gpu::BackendLog backend_log();
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings);
-// The warp's bits of BackendInit::trials (exposed for the tests): the instant of kept poses on the flow under
-// RIFE (gpu::kPoseField, measured in docs/interpolation.md), unless --exact-pose-time.
-std::uint32_t warp_trials(const PlaySettings& settings, bool exact_pose_time);
 // True once after a CUDA opening reduced to a single compute lane.
 bool take_single_lane_notice();
 

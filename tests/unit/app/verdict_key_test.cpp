@@ -12,7 +12,7 @@
 #include "app/play/engines/kernel_verdict.h"
 #include "app/play/player/bench_env.h"
 #include "app/play/player/trial_options.h"
-#include "gpu/rife_trials.h"
+#include "gpu/backend.h"
 
 namespace kirari::app::play {
 namespace {
@@ -66,14 +66,12 @@ TEST_CASE("Verdict key: each trial bit replays only the networks that read it", 
            verdict_key_text(key_of(network, model.path));
   };
   CHECK(changes("span", gpu::kDisableSharp1Winograd));
-  CHECK_FALSE(changes("span", gpu::kPoseField));
-  CHECK(changes("rife-motion", gpu::kPoseField));
-  CHECK(changes("rife-motion-cubic", gpu::kPoseField));
-  CHECK(changes("drba-motion", gpu::kPoseField));
-  CHECK_FALSE(changes("gmfss", gpu::kPoseField | gpu::kDisableSharp1Winograd));
-  // TemporalFix reads none of them: the interpolation bits no longer replay its verdict.
-  CHECK_FALSE(
-      changes("temporalfix-full", gpu::kPoseField | gpu::kDisableSharp1Winograd | gpu::kStrictPrecision));
+  CHECK_FALSE(changes("gmfss", gpu::kDisableSharp1Winograd));
+  // RIFE, DistilDRBA and TemporalFix read none of them.
+  for (const std::string network : {"rife-motion", "rife-motion-cubic", "drba-motion", "temporalfix-full"}) {
+    INFO(network);
+    CHECK_FALSE(changes(network, gpu::kDisableSharp1Winograd | gpu::kStrictPrecision));
+  }
   // The Vulkan-only bits replay nothing; a bit placed nowhere stays in every key.
   CHECK_FALSE(changes("drba-motion", gpu::kTrialVkNoMatrix | gpu::kReferenceKernels | gpu::kTrialVkAutotune));
   CHECK(changes("temporalfix-full", 1U << 30U));

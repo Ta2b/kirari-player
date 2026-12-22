@@ -30,7 +30,7 @@ struct TrialOption {
   std::string_view where;  // the document that names it, with its measurement or its recipe
 };
 
-// A bit of gpu::BackendInit::trials (backend.h, rife_trials.h). set_by: the registry line that turns it on or
+// A bit of gpu::BackendInit::trials (backend.h). set_by: the registry line that turns it on or
 // off.
 struct TrialBit {
   std::string_view name;  // the constant
@@ -44,13 +44,10 @@ struct TrialBit {
 inline constexpr TrialOption kTrialOptions[]{
     // SPAN.
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/engines.md"},
-    // RIFE, DistilDRBA and the warp: the former paths of two decided defaults.
+    // RIFE: the former path of a decided default.
     // Measure: --snapshot at the same PTS with and without it, RIFE 4.25 at 1080p, Vulkan and CUDA; deleted at
     // the date unless the image variant shows a fault the motion variant cannot fix.
     {"--rife-image",             Trial::Secours, "2027-01-31", "docs/interpolation.md"},
-    // Measure: bench.sh --b="--debug --exact-pose-time" on a CUDA card other than the RTX 4070 Ti, warp time
-    // and a --snapshot at the same PTS; deleted at the date without such a card.
-    {"--exact-pose-time",        Trial::Secours, "2027-01-31", "docs/interpolation.md"},
     // The ring, the held frames and shot by shot.
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
@@ -110,8 +107,6 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Essai, "2027-01-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2027-01-22", "docs/engines.md"},
-    // Measure: nsys at x6 with and without KIRARI_AB_WARP_PAN_ONCE=1, the warp range, time per pair.
-    {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2027-01-31", "docs/engines.md"},
     // Measure: ABBA of its cost with --b-env="KIRARI_AB_ORDERED_REDUCTIONS=1", and two playbacks of the same
     // clip bit-identical with it (--snapshot at the same PTS).
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2027-01-31", "docs/engines.md"},
@@ -163,10 +158,8 @@ inline constexpr TrialOption kTrialReservedPaths[]{
 };
 
 // The bits of gpu::BackendInit::trials, set by chain_backend_init (player_engines.cpp): each one is governed by
-// a line of the tables above. The pose field is the default under RIFE since its measurement
-// (docs/interpolation.md); --exact-pose-time turns it off.
+// a line of the tables above.
 inline constexpr TrialBit kTrialBits[]{
-    {"kPoseField",               "--exact-pose-time",        "docs/interpolation.md"},
     {"kDisableSharp1Winograd",   "experimental.sharp1_winograd", "docs/engines.md"},
     {"kTrialVkNoMatrix",         "--vk-no-matrix",           "docs/engines.md"},
     {"kTrialVkAutotune",         "--vk-autotune",            "docs/engines.md"},

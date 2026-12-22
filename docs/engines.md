@@ -189,6 +189,27 @@ Performance, frames and the nsys range of SPAN.
 Each call to `tuned_card` or `tuned_device` under `src/gpu/nvidia` names its line of `kTrialReservedPaths` in the
 trial registry (a `reserved path: name` comment, checked by `tools/ci/check-trial-options.py`), which has a date.
 
+### The final warp
+
+One kernel per law and filter (`kernels/warp/warp.cu`) moves the two frames of a pair to the output's instant, at the
+output's size. It reads the motion as RIFE and DistilDRBA write it under CUDA, the four values of a point side by side
+(`motion.cuh`), and the frames by aligned words of four halves: the weights of a Catmull-Rom row are shifted onto the
+two words that hold its points, 24 reads of 8 bytes per frame and pixel instead of 48 of 2 (`image.cuh`). That takes
+rows that start on 8 bytes, a width multiple of 4; the borders and the other widths read point by point. The pair's
+global motion (`pan.cu`) serves all its warps.
+
+L4 (58 SMs, 900 MHz, driver 580.82.07), the kernel alone, five ABBA rounds, before → after, 95 % interval of 0.6
+points at most (1.7 for the middle at 4K), Catmull-Rom to the RGBA16 ring:
+
+| Output, motion | At the instant | From the middle | From the middle, global motion | Poses kept (their field: once per warp) |
+|---|---|---|---|---|
+| 3840 × 2160, 1080p | 2.17 → 1.07 ms (−50 %) | 2.52 → 1.29 ms (−49 %) | 2.84 → 1.28 ms (−55 %) | 2.58 + 0.47 → 1.24 + 0.24 ms (−52 %) |
+| 2560 × 1440, 720p | 0.96 → 0.48 ms (−50 %) | 1.12 → 0.54 ms (−51 %) | 1.26 → 0.58 ms (−54 %) | 1.15 + 0.21 → 0.56 + 0.11 ms (−51 %) |
+| 1920 × 1080, 1080p | 0.56 → 0.29 ms (−49 %) | 0.65 → 0.32 ms (−51 %) | 0.72 → 0.34 ms (−53 %) | 0.67 + 0.47 → 0.33 + 0.24 ms (−50 %) |
+
+Bilinear, 4K: 0.85 → 0.78 ms at the instant, 1.09 → 0.83 ms from the middle. Against the images of the former kernels:
+75.6 to 76.6 dB, 71.5 dB in 10 bits, 0.001 apart at most.
+
 ### Precision given up for speed
 
 Where the native kernels sum in f16 rather than f32 to gain time, it is said here, with its measurement or "not
@@ -408,13 +429,11 @@ to compare or fall back.
   direct kernels, so nothing on a card that keeps the resident Winograd. The vertical kernels and all these
   switches are deleted once the resident Winograd is measured faster on the RTX 4070 Ti
   (`tools/bench/pr_bench.sh`, SPAN Balanced then Performance), without another trial of their own.
-- **CUDA reductions** (Essai, until 2027-01-31): `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair
-  instead of once per warp (same estimate), decided on nsys at ×6 with and without it (the warp range, time per
-  pair); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order passes
-  (`io/ordered_sum.cuh`), for bit-reproducible playback, decided on an ABBA of its cost and two playbacks of the
-  same clip bit-identical with it. GMFSS is the exception: its splats sum by FP32
-  atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the atomics) as
-  under Vulkan, so two runs of the same frame can differ in their last bits even with the trial.
+- **CUDA reductions** (Essai, until 2027-01-31): `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and
+  `frame_stats` in two fixed-order passes (`io/ordered_sum.cuh`), for bit-reproducible playback, decided on an
+  ABBA of its cost and two playbacks of the same clip bit-identical with it. GMFSS is the exception: its splats
+  sum by FP32 atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the
+  atomics) as under Vulkan, so two runs of the same frame can differ in their last bits even with the trial.
 - **Vulkan**:
   - `--vk-coopmat-m8` (bit `kTrialVkCoopmatM8`): the `coopmat_m8` variant (8 × 16 × 16 tiles of Intel Xe2 XMX
     under ANV, `net/conv_m8.h`), no longer proposed by default since it never ran on a B580 or a Lunar Lake;

@@ -7,8 +7,9 @@
 // source (judder). A translation measured to a hundredth of a pixel gives everything that slides together the
 // same displacement.
 //
-// Estimation (pan_estimate in ref, pan_global.comp, pan_global in CUDA (warp.cu)), once per warp call, on the
-// luma (kPanLumaR, kPanLumaG, kPanLumaB) of images a and b at the warp's size (w × h):
+// Estimation (pan_estimate in ref, pan_global.comp, pan_global in CUDA (pan.cu)), once per warp under Vulkan
+// and once per pair under CUDA, on the luma (kPanLumaR, kPanLumaG, kPanLumaB) of images a and b at the warp's
+// size (w × h):
 //   mx = max(4, w / 12), my = max(4, h / 12); kPanGrid × kPanGrid integer points
 //   px = mx + (i · (w − 2 mx)) / kPanGrid, py = my + (j · (h − 2 my)) / kPanGrid (integer divisions);
 //   gx, gy: centered differences of a's luma at the point;

@@ -159,9 +159,8 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   });
 }
 
-// pan_global only depends on a and b (pan_time only enters at the warp): under KIRARI_AB_WARP_PAN_ONCE, the
-// pair's estimate serves all its warps as long as neither image is rewritten. Same kernel, same inputs, same
-// reduction in shared memory: the same estimate.
+// pan_global only depends on a and b (pan_time only enters at the warp): the pair's estimate serves all its
+// warps as long as neither image is rewritten.
 std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Tensor& b,
                                                        WarpBlendParams& params) {
   if (pan_estimate_ == nullptr) {
@@ -174,11 +173,11 @@ std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Te
   }
   const PanSource source{
       .a = {a.handle, a.offset, a.shape}, .b = {b.handle, b.offset, b.shape}, .stream = stream_};
-  if (!warp_pan_once_ || pan_source_ != source) {
+  if (pan_source_ != source) {
     pan_source_ = {};
     if (auto ok = cuda_check(launch_pan_global(params, pan_estimate_, stream_), "pan_global<<<>>>"); !ok)
       return ok;
-    if (warp_pan_once_) pan_source_ = source;
+    pan_source_ = source;
   }
   params.pan = pan_estimate_;
   return {};
@@ -186,7 +185,7 @@ std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Te
 
 std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& base) {
   WarpBlendParams params = base;
-  if (pose_field_on_ && params.keep_poses && params.from_middle) {
+  if (params.keep_poses) {
     const auto points =
         static_cast<std::size_t>(params.window_width) * static_cast<std::size_t>(params.window_height);
     if (points > pose_field_points_) {

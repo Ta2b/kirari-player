@@ -300,7 +300,7 @@ class CudaBackend final : public Backend, public KernelOps {
                                     const Poses& poses, float t, const Target& target);
   // The global motion of the pair (kernels/spec/warp_pan.h), read in a and b: params.pan then points there.
   std::expected<void, Refusal> estimate_pan(const Tensor& a, const Tensor& b, WarpBlendParams& params);
-  // The pose field if it is on, then the warp kernel.
+  // The pose field if the warp keeps the poses, then the warp kernel.
   std::expected<void, Refusal> launch_warp(const WarpBlendParams& params);
   // Forgets the estimate kept in pan_estimate_ once one of its frames is written or freed.
   void forget_pan(std::span<const std::uintptr_t> writes);
@@ -330,7 +330,6 @@ class CudaBackend final : public Backend, public KernelOps {
   std::filesystem::path cache_dir_;
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
-  bool warp_pan_once_ = false;           // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
   ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
   bool gmflow_fast_ = true;              // fast GMFlow unless kStrictPrecision (docs/engines.md)
   bool sharp1_winograd_ = true;
@@ -487,9 +486,9 @@ class CudaBackend final : public Backend, public KernelOps {
   cudaError_t reserve_splat_sums(std::size_t bytes);
   std::expected<bool, Refusal> choose_splat_sums(std::size_t sums_bytes, std::size_t indexed_bytes);
   float* pan_estimate_ = nullptr;  // global motion of the pair of the current warp (4 floats)
-  // The frames whose estimate pan_estimate_ holds (KIRARI_AB_WARP_PAN_ONCE): pan_global only reads them.
-  // Forgotten as soon as one of them is written or freed (forget_pan); the queue is part of it, since the
-  // estimate is only ordered on its own.
+  // The frames whose estimate pan_estimate_ holds, for all the warps of the pair. Forgotten as soon as one of
+  // them is written or freed (forget_pan); the queue is part of it, since the estimate is only ordered on its
+  // own.
   struct PanFrame {
     std::uintptr_t handle = 0;
     std::uint64_t offset = 0;
@@ -502,8 +501,7 @@ class CudaBackend final : public Backend, public KernelOps {
     bool operator==(const PanSource&) const = default;
   };
   PanSource pan_source_{};
-  // Instant of the poses from the flow (kPoseField): the field of a warp, pose_field_points_ floats.
-  bool pose_field_on_ = false;
+  // The instant that keeps the poses, at each point of the motion of a warp: pose_field_points_ floats.
   float* pose_field_ = nullptr;
   std::size_t pose_field_points_ = 0;
   std::size_t ingest_rows_size_ = 0;

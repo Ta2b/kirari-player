@@ -19,7 +19,6 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "gpu/rife_trials.h"
 #include "kernels/ref/half.h"
 #include "onnx/key_lock.h"
 
@@ -401,15 +400,14 @@ constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialV
 // (kStrictPrecision) turns fast GMFlow off (gpu/backend.h); DistilDRBA and TemporalFix sum in f32 either way.
 // A bit missing from this list stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
-constexpr std::uint32_t kWarpTrials = gpu::kPoseField;
-constexpr std::uint32_t kNetworkTrials = kSpanTrials | kWarpTrials | gpu::kStrictPrecision;
+constexpr std::uint32_t kNetworkTrials = kSpanTrials | gpu::kStrictPrecision;
 
 // The bits of kNetworkTrials that the network's kernels read; all of them for a key that names no network.
 std::uint32_t network_trials(std::string_view network) {
   if (network == "span") return kSpanTrials;
-  if (network.starts_with("temporalfix") || network.starts_with("ingest")) return 0;
-  if (network.starts_with("rife")) return kWarpTrials;
-  if (network.starts_with("drba")) return kWarpTrials;
+  if (network.starts_with("temporalfix") || network.starts_with("ingest") || network.starts_with("rife") ||
+      network.starts_with("drba"))
+    return 0;
   if (network.starts_with("gmfss")) return gpu::kStrictPrecision;
   return kNetworkTrials;
 }

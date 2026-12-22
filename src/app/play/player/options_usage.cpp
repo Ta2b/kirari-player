@@ -106,8 +106,6 @@ namespace {
 std::string trial_usage() {
   return "Trial options, with --debug:\n"
          "  --rife-image           fallback: image RIFE at every instant (without the motion variant)\n"
-         "  --exact-pose-time      fallback: CUDA instant of kept poses per output pixel, as under\n"
-         "                         Vulkan (default: computed on the flow, then interpolated)\n"
          "  --ring-rgb10a2         RGB10A2 ring under CUDA (half the memory, banding not\n"
          "                         measured yet); default and --no-ring-rgb10a2: RGBA16\n"
          "  --hdr-metadata[=NITS]  HDR10 output with its metadata, KWin's compression done by the\n"

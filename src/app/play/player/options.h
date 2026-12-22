@@ -104,10 +104,6 @@ struct PlayOptions {
   // --rife-image (fallback, trial_options.h): RIFE outputs the image at each instant (the former path,
   // without the motion variant), to compare.
   bool rife_image = false;
-  // --exact-pose-time (fallback, trial_options.h): under CUDA, the instant of kept poses computed at each
-  // output pixel, as Vulkan and the CPU reference do, instead of the default field at the flow's resolution
-  // (gpu::kPoseField), to measure what the field changes.
-  bool exact_pose_time = false;
   // --software-gpu: accepts a software Vulkan device (lavapipe), for runs without a GPU.
   bool software_gpu = false;
   // --sdr: SDR output even on an HDR screen (the swapchain does not request HDR10), for trials.

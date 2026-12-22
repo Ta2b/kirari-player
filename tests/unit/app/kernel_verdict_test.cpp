@@ -14,7 +14,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "core/utf8_path.h"
-#include "gpu/rife_trials.h"
+#include "gpu/backend.h"
 
 namespace kirari::app::play {
 namespace {
@@ -327,20 +327,15 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   CHECK(verdict_key_text(variant) != verdict_key_text(key));
   CHECK(verdict_key_text(trials) != verdict_key_text(key));
   CHECK(verdict_key_text(network) != verdict_key_text(key));
-  // A SPAN kernel trial replays SPAN's verdict; interpolation ones and the Vulkan-only bits do not.
+  // A SPAN kernel trial replays SPAN's verdict; the Vulkan-only bits do not.
   KernelVerdictKey winograd = key;
   winograd.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(winograd) != verdict_key_text(key));
-  KernelVerdictKey motion = key;
-  motion.trials = gpu::kPoseField;
-  CHECK(verdict_key_text(motion) == verdict_key_text(key));
   KernelVerdictKey vulkan = key;
   vulkan.trials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kReferenceKernels;
   CHECK(verdict_key_text(vulkan) == verdict_key_text(key));
-  // RIFE's verdict is the other way round: its warp trial counts, SPAN's Winograd does not.
+  // SPAN's Winograd does not replay RIFE's.
   KernelVerdictKey rife = network;
-  rife.trials = gpu::kPoseField;
-  CHECK(verdict_key_text(rife) != verdict_key_text(network));
   rife.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(rife) == verdict_key_text(network));
   // Another card or another module replays the verdict.

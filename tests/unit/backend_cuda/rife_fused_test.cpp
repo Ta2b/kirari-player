@@ -281,7 +281,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
   finish.flow = flow.get();
   finish.mask = mask.get();
   REQUIRE(gpu::cuda::launch_fused_finish(finish, nullptr) == cudaSuccess);
-  score = psnr_of(download_half(flow.get(), want.flow.size()), want.flow, worst);
+  score = psnr_of(flow_in_planes(download_half(flow.get(), want.flow.size())), want.flow, worst);
   INFO("flow: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   score = psnr_of(download_half(mask.get(), want.mask.size()), want.mask, worst);

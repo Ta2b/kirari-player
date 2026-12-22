@@ -158,11 +158,8 @@ __device__ __forceinline__ float half_round(float v) {
 
 // Abramowitz–Stegun approximation 7.1.25 between the two Half boundaries of the reference engine.
 __device__ __forceinline__ float erf_fast(float z) {
-  const float denom = fmaf(fabsf(z), 0.470470011F, 1.F);
-  float t, exp;
-  asm("rcp.approx.ftz.f32 %0, %1;" : "=f"(t) : "f"(denom));
-  const float power = (z * z) * (-1.4426950216F);
-  asm("ex2.approx.ftz.f32 %0, %1;" : "=f"(exp) : "f"(power));
+  const float t = ptx::inverse_fast(fmaf(fabsf(z), 0.470470011F, 1.F));
+  const float exp = ptx::exp2_fast((z * z) * (-1.4426950216F));
   const float polynomial = fmaf(t, fmaf(t, -0.7478556037F, 0.09587980062F), -0.3480240107F);
   return copysignf(fmaf(t * polynomial, exp, 1.F), z);
 }
