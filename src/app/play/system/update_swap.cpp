@@ -18,6 +18,7 @@
 #endif
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/system/default_player.h"
 #include "core/file_sync.h"
 #include "core/log.h"
 #include "core/text.h"
@@ -149,8 +150,8 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::
   const auto clear_discarded = [&] {
     std::vector<fs::path> leftovers;
     for (const auto& [relative, aside] : discarded) {
-      remove_quietly(aside);
       if (!give_back.empty() && !move_file(aside, give_back / relative)) continue;
+      remove_quietly(aside);
       if (present(aside)) leftovers.push_back(relative);
     }
     list_leftovers(folder, leftovers);
@@ -328,6 +329,10 @@ void remove_set_aside(const fs::path& folder) {
   }
 }
 
+std::vector<std::pair<std::string_view, std::string>> listed_values(std::string_view version) {
+  return {{"DisplayName", std::string(kAppName)}, {"DisplayVersion", std::string(version)}};
+}
+
 void set_listed_version(const InstallPlace& place, std::string_view version) {
 #ifdef _WIN32
   if (place.kind != InstallKind::WindowsSetup || version.empty()) return;
@@ -336,9 +341,12 @@ void set_listed_version(const InstallPlace& place, std::string_view version) {
       L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F1D2B7A-3C4E-4D5A-9B8E-1A2C3D4E5F60}_is1";
   HKEY opened = nullptr;
   if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_SET_VALUE, &opened) != ERROR_SUCCESS) return;
-  const std::wstring text = core::path_from_utf8(version).native();
-  RegSetValueExW(opened, L"DisplayVersion", 0, REG_SZ, reinterpret_cast<const BYTE*>(text.c_str()),
-                 static_cast<DWORD>((text.size() + 1) * sizeof(wchar_t)));
+  for (const auto& [name, text] : listed_values(version)) {
+    const std::wstring value = core::path_from_utf8(name).native();
+    const std::wstring data = core::path_from_utf8(text).native();
+    RegSetValueExW(opened, value.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(data.c_str()),
+                   static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t)));
+  }
   RegCloseKey(opened);
 #else
   static_cast<void>(place);

@@ -1,12 +1,15 @@
 #include "app/play/system/update_swap.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -117,6 +120,13 @@ TEST_CASE("update swap: a swap that fails gives the new files back to where they
     CHECK(read(dir / "old" / "lib" / "liba.so") == "new lib");
     CHECK(read(dir / "old" / "lib" / "libnew.so") == "added");
   }
+}
+
+TEST_CASE("update swap: Windows lists the player by its name and its version in place", "[update-swap]") {
+  const auto listed = listed_values("99.0.0");
+  CHECK(std::ranges::contains(listed, std::pair<std::string_view, std::string>("DisplayVersion", "99.0.0")));
+  CHECK(std::ranges::contains(listed,
+                              std::pair<std::string_view, std::string>("DisplayName", "Kirari Player")));
 }
 
 TEST_CASE("update swap: a swap cut in the middle is undone from its journal", "[update-swap]") {

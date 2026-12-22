@@ -112,6 +112,8 @@ TrialStep judge(const std::filesystem::path& state_file, const InstallPlace& pla
 void keep_trial(const InstallPlace& place, std::string_view installed) {
   settle_swap(place);
   std::ignore = write_copy_record(place, {});
+  // Again: the version replaced, which installed this one, may not write all of them.
+  set_listed_version(place, installed);
   log_channel("app")->info("update: {} kept", installed);  // i18n-ok: log
 }
 

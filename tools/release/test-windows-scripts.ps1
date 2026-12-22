@@ -91,6 +91,11 @@ try {
   if ($iss -notmatch '(?m)^VersionInfoVersion=\{#AppVerNum\}\r?$') {
     Write-Host "FAIL: kirari.iss gives VersionInfoVersion something else than AppVerNum"; $fail = $true
   } else { Write-Host "ok: kirari.iss gives VersionInfoVersion the numeric version" }
+  # Inno Setup names the program "<AppName> version <AppVersion>" by default, a version the player's own
+  # updates would leave behind.
+  if ($iss -notmatch '(?m)^UninstallDisplayName=Kirari Player\r?$') {
+    Write-Host "FAIL: kirari.iss lists the player under a name that holds its version"; $fail = $true
+  } else { Write-Host "ok: kirari.iss lists the player without its version in the name" }
   if ($iss -match '(?m)^UsePreviousAppDir=no') {
     Write-Host "FAIL: kirari.iss forgets the folder of the previous installation"; $fail = $true
   } else { Write-Host "ok: kirari.iss keeps the folder of the previous installation" }
