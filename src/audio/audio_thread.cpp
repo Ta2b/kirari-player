@@ -68,6 +68,7 @@ AudioThread::AudioThread(std::unique_ptr<AudioOutput> output, AudioThreadOptions
       std::move(output), options.player,
       PlayerEvents{.packet_released = [this] { release_packet(); }, .refused = std::move(options.refused)});
   clock_ = player_->clock();
+  output_lost_.store(player_->output_lost());
 }
 
 AudioThread::~AudioThread() = default;
@@ -93,6 +94,7 @@ void AudioThread::run(const std::stop_token& stop) {
       log->error("message lost (unknown exception)");
     }
     dry_.store(player_->dry());
+    output_lost_.store(player_->output_lost());
   }
 }
 

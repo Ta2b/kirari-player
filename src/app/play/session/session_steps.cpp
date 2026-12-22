@@ -125,6 +125,7 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
   }
   // Where the track is silent (gap, late start, end before the video), the frame waits for a sound the source
   // only reads once the frame has left: the host clock leads at once and without a message, nothing failed.
+  // Without an audio output too: audio has said so itself.
   const bool silent = stages_.sound_exhausted();
   if (!silent && host_now - *clock_stalled_since_us_ < audio_stall_grace_us_) return;
   clock_stalled_since_us_.reset();

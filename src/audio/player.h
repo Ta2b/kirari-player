@@ -97,6 +97,8 @@ class AudioPlayer {
   void handle(const DeviceReturned& returned);
   void handle(const DeviceReformatted& reformatted);
 
+  // No output: what arrives leaves without being played, and the clock says nothing until one is there again.
+  bool output_lost() const { return output_retry_us_.has_value(); }
   // Everything received has been played: only another packet brings sound. False without an output or a
   // decoder, and after a packet that gave no sound: the track is not silent there, it cannot be heard.
   bool dry() const;

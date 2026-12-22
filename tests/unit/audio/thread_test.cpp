@@ -148,6 +148,18 @@ TEST_CASE("AudioThread: a device that changes format reaches the audio thread", 
   CHECK(eventually([&] { return fake->in_place_reopens() == 1; }));
 }
 
+TEST_CASE("AudioThread: the output missing, then found again, is known to the other threads",
+          "[audio][thread]") {
+  auto sink = std::make_unique<FakeSink>(PcmFormat{});
+  sink->set_dormant(true);
+  const FakeSink* fake = sink.get();
+  auto thread = AudioThread::start(std::make_unique<AudioOutput>(std::move(sink)), {});
+  REQUIRE(thread);
+  CHECK((*thread)->output_lost());  // before any message
+  fake->bring_back();
+  CHECK(eventually([&] { return !(*thread)->output_lost(); }));
+}
+
 TEST_CASE("AudioThread: settings refused out of bounds, reported to the OSD", "[audio][thread][sdl]") {
   const auto no_packets = AudioThread::start(open_dummy(), {.max_packets = 0});
   REQUIRE_FALSE(no_packets);
