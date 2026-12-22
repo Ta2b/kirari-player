@@ -96,7 +96,7 @@ inline constexpr TrialOption kTrialOptions[]{
 // whose model comment or tooltip calls them a trial or experimental. A command-line option can set one for
 // one playback.
 inline constexpr TrialOption kTrialSettings[]{
-    // Measure: the ABBA of KIRARI_AB_SPAN_SHARP1_WINOGRAD below, which turns off the same path.
+    // Decided with the vertical Winograd (span_vertical_winograd below), which it turns off for Sharp1.
     {"experimental.sharp1_winograd",     Trial::Secours, "2027-01-22", "docs/engines.md"},
     // Measure: bench.sh on a long pan, off then on (its quality is measured, docs/interpolation.md).
     {"interpolation.fewer_fast_passes",  Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
@@ -107,16 +107,11 @@ inline constexpr TrialOption kTrialSettings[]{
 // exception to the "no getenv" rule, held in the same registry and to the same dates.
 inline constexpr TrialOption kTrialEnv[]{
     // A Secours line keeps a default path on and gives its former path back with "=0"; an Essai stays off
-    // unless set. SPAN: measured with tools/bench/bench.sh --b-env="<variable>=0", CUDA, 1080p source,
-    // RTX 4070 Ti.
-    // Measure: --b-env="KIRARI_AB_SPAN_GATE_CAT=0", once on SPAN Balanced (b8f64), once on Sharp1 (b5f48).
+    // unless set. SPAN: they only change the vertical and direct kernels, tried where the resident Winograd
+    // (nets/span/resident.cu) is not kept. Decided with the vertical Winograd (span_vertical_winograd below).
     {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
-    // Measure: --b-env="KIRARI_AB_SPAN_DIRECT_GATE_CAT=1", SPAN Balanced (b8f64) without the vertical
-    // Winograd (another card than the RTX 4070 Ti, or KIRARI_AB_SPAN_GATE_CAT=0 on it).
     {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Essai, "2027-01-22", "docs/engines.md"},
-    // Measure: --b-env="KIRARI_AB_SPAN_L1_INPUT=0", SPAN Balanced (b8f64).
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
-    // Measure: --b-env="KIRARI_AB_SPAN_SHARP1_WINOGRAD=0", SPAN Sharp1 Performance (b5f48).
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2027-01-22", "docs/engines.md"},
     // CUDA RIFE without a preset: tuned on the bench, same bits as the reference shape (nets/rife/engine.cpp).
     // Measure: bench.sh with and without it on a 1920 × 800 clip, RIFE 4.25, nsys "fused RIFE engine" and the
@@ -181,15 +176,15 @@ inline constexpr TrialOption kTrialReservedPaths[]{
     {"rife_glue",                             Trial::Secours, "2027-02-28", "docs/engines.md"},
     // The compact 4K cubic warp (kernels/warp/warp_ops.cpp, gpu::kTrialPackedWarp).
     {"packed_warp",                           Trial::Retenu,  "",           "docs/engines.md"},
-    // SPAN's vertical Winograd at 1080p (nets/span/backend.cpp). Measure: pr_bench.sh on a branch without it,
-    // SPAN Balanced (b8f64) and Sharp1 (b5f48), nsys SPAN range.
+    // SPAN's vertical Winograd at 1080p (nets/span/backend.cpp), only tried where the resident one
+    // (nets/span/resident.cu) is not kept. Measure: pr_bench.sh of the resident Winograd against the commit
+    // before it, SPAN Balanced (b8f64) and Performance (b5f48), nsys SPAN range; the vertical one is deleted if
+    // the resident one is faster, with the two paths below and their switches.
     {"span_vertical_winograd",                Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // The 64-channel gate cache outside the vertical Winograd (nets/span/native16.cu). Measure: pr_bench.sh
-    // on a branch without it, SPAN Balanced (b8f64), nsys SPAN range.
+    // The 64-channel gate cache outside the vertical Winograd (nets/span/native16.cu).
     {"span_gate_cache",                       Trial::Secours, "2027-02-28", "docs/engines.md"},
     // The b5f48 direct ReLU stores and compact second convolution (nets/span/native16.cu), and the direct
-    // ReLU of Balanced in Standard precision (nets/span/engine.cpp). Measure: pr_bench.sh on a branch without
-    // them, SPAN Sharp1 (b5f48) and Balanced, nsys SPAN range.
+    // ReLU of Balanced in Standard precision (nets/span/engine.cpp).
     {"span_direct_relu",                      Trial::Secours, "2027-02-28", "docs/engines.md"},
     // The DistilDRBA kernels dedicated to 1920 × 1088 (nets/drba/backend.cpp): hot and cold glue, interleaved
     // B0 → B1 glue, shared finish tile. Measure: pr_bench.sh on a branch without them, DistilDRBA at 1080p,
