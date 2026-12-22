@@ -185,15 +185,22 @@ int natural_compare(std::string_view a, std::string_view b) {
   std::size_t i = 0;
   std::size_t j = 0;
   std::size_t length = 0;
+  // A full-width digit stands where the ASCII one does before another character too: at the place of its
+  // first byte, "1" < "２" < "(3)" < "1" would go round.
+  const auto key = [](int digit, char c) { return digit >= 0 ? static_cast<char>('0' + digit) : folded(c); };
   while (i < a.size() && j < b.size()) {
-    if (digit_at(a, i, length) >= 0 && digit_at(b, j, length) >= 0) {
+    const int digit_a = digit_at(a, i, length);
+    const int digit_b = digit_at(b, j, length);
+    if (digit_a >= 0 && digit_b >= 0) {
       const std::string na = number_at(a, i);
       const std::string nb = number_at(b, j);
       if (na.size() != nb.size()) return na.size() < nb.size() ? -1 : 1;
       if (const int order = na.compare(nb); order != 0) return order < 0 ? -1 : 1;
       continue;
     }
-    if (folded(a[i]) != folded(b[j])) return folded(a[i]) < folded(b[j]) ? -1 : 1;
+    const char key_a = key(digit_a, a[i]);
+    const char key_b = key(digit_b, b[j]);
+    if (key_a != key_b) return key_a < key_b ? -1 : 1;
     ++i;
     ++j;
   }

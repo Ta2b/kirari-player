@@ -332,6 +332,11 @@ TEST_CASE("Natural order: full-width digits read as numbers (A13-04)", "[app][ep
   CHECK(natural_compare("第２話", "第１０話") < 0);
   CHECK(natural_compare("第１０話", "第２話") > 0);
   CHECK(natural_compare("第０２話", "第2話") == 0);
+  // Before what is not a digit too: an order without a cycle.
+  CHECK(natural_compare("Show - (3)", "Show - 1") < 0);
+  CHECK(natural_compare("Show - 1", "Show - ２") < 0);
+  CHECK(natural_compare("Show - (3)", "Show - ２") < 0);
+  CHECK(natural_compare("Show - ２", "Show - (3)") > 0);
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-a1304";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
