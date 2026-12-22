@@ -70,7 +70,10 @@ class OutputGrid {
   // Fast mode: the pair and its `written` frames announced to the service time, to the rate and to the count
   // of "Turn off interpolation if the card cannot keep up" (motion_cut.h). copied: the pair only writes b.
   void account(const DecodedFrame& frame, const PairFacts& facts, int written, std::int64_t lead_us,
-               bool copied) const;
+               bool copied);
+  // The output is written, or left because the screen already shows it: if the pair owed it, it is made. A
+  // late one is not.
+  void served(std::uint32_t output) const;
 
   // --- The master clock ---
 
@@ -98,6 +101,9 @@ class OutputGrid {
   std::optional<core::CadenceAccumulator> cadence_;
   Factor cadence_factor_;
   core::FreeGrid free_grid_;  // Fast mode: the instants grid instead of cadence_
+  // Fast mode: the card, and not the drawing, left the pair only its source.
+  bool behind_ = false;
+  bool owes_ = false;  // the pair is counted by count_owed: so are its interpolated frames (served)
   bool heavy_ = false;
   OutputPlan plan_;
   // Free Fast mode: the pts of the last planned instant, written, skipped for being late or held; kNoPts
