@@ -32,7 +32,7 @@ void Session::resume() {
   // Steps taken from the queue did not move the audio, which stayed paused. Playback restarts with an exact
   // seek on the shown frame, as after a step back.
   if (std::exchange(stepped_in_queue_, false) && !prerolling_ && current_ && current_->pts_us != kNoPts) {
-    seek_to(current_->pts_us, true);
+    seek_to(shown_target_us(), true);
     return;
   }
   if (prerolling_ || start_pts_ || !current_) return;
@@ -46,10 +46,7 @@ void Session::resume() {
   send_play(epoch_, held ? frozen.media_us : shown);
 }
 
-// While paused, the held frame recomputed by the chain with the current settings (Session::refresh_held). The
-// seek targets the middle of the source on screen, the left one of an interpolated frame: at its start, a
-// timestamp rounded to the millisecond, or a source shown at a vsync before its pts, would give back the
-// source before it.
+// While paused, the held frame recomputed by the chain with the current settings (Session::refresh_held).
 void Session::refresh_held(std::int64_t host_now, bool chain) {
   present_requested_ = true;
   if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
@@ -61,13 +58,7 @@ void Session::refresh_due(std::int64_t host_now) {
   if (!refresh_at_us_ || host_now < *refresh_at_us_) return;
   refresh_at_us_.reset();
   if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
-  std::int64_t target = pending_seek_us_.value_or(current_->pts_us);
-  if (!pending_seek_us_) {
-    const std::int64_t period = source_period();
-    target += period / 2;
-    if (current_->t_num > 0 && current_->t_den > 0) target -= period * current_->t_num / current_->t_den;
-  }
-  seek_to(std::max<std::int64_t>(target, 0), true);
+  seek_to(shown_target_us(), true);
 }
 
 // Frame stepping: while paused, an exact seek of one source frame. The seek starts from the targeted
@@ -86,12 +77,9 @@ void Session::step_frame(int direction) {
   } else if (current_ && current_->pts_us != kNoPts) {
     // From an interpolated frame, the step starts from its left source: otherwise the target would land one
     // source further (t = 1/2 + one and a half periods: the source after the next).
-    base = current_->pts_us;
-    if (current_->t_num > 0 && current_->t_den > 0) {
-      base -= period * current_->t_num / current_->t_den;
-      // Backward, the previous frame is that left source itself, shown just before.
-      if (direction < 0) hop = 0;
-    }
+    base = shown_source_us();
+    // Backward, the previous frame is that left source itself, shown just before.
+    if (direction < 0 && current_->t_num > 0) hop = 0;
     // The previous step fell back into the shown frame (it lasts longer than the average period, in VFR); the
     // next one starts from its target, otherwise nothing would ever move.
     if (direction > 0 && last_step_ && last_step_->from_pts_us == base)
@@ -99,7 +87,7 @@ void Session::step_frame(int direction) {
   }
   const std::int64_t target = std::max<std::int64_t>(base + hop * period + period / 2, 0);
   const std::optional<std::int64_t> from =
-      current_ ? std::optional(current_->pts_us) : std::optional<std::int64_t>();
+      current_ ? std::optional(content_us(*current_)) : std::optional<std::int64_t>();
   seek_to(target, true);
   if (direction > 0 && from) last_step_ = StepMark{*from, target};
 }
@@ -111,8 +99,9 @@ bool Session::step_from_queue() {
   // The next source (t = 0), at most one and a quarter periods further; the interpolated frames in between
   // are skipped. It and those before must be written, otherwise the exact seek gives it.
   const auto ready = [this](const RingFrame& f) { return screen_.ready(f); };
+  const std::int64_t shown_us = content_us(shown);
   const RingFrame* source =
-      queue_.written_source_after(epoch_, shown.pts_us, shown.pts_us + period + period / 4, ready);
+      queue_.written_source_after(epoch_, shown_us, shown_us + period + period / 4, ready);
   if (source == nullptr) return false;
   late_.clear();
   const std::optional<RingFrame> next = queue_.pick(source->pts_us, 0, late_, ready);
@@ -204,6 +193,22 @@ std::optional<std::int64_t> Session::cut_short_at() const {
   const bool whole = !stream_ended_ || failure_from_read_ || plan_.active() || config_.duration_us <= 0 ||
                      read_.played_us == kNoPts || read_.all_us >= config_.duration_us - kMissingTailUs;
   return whole ? std::nullopt : std::optional(read_.played_us);
+}
+
+// The start of the source on screen, the left one of an interpolated frame; 0 without a timed frame.
+std::int64_t Session::shown_source_us() const {
+  if (!current_ || current_->pts_us == kNoPts) return 0;
+  const std::int64_t shown = content_us(*current_);
+  if (current_->t_num <= 0 || current_->t_den <= 0) return shown;
+  return shown - (source_period() * current_->t_num / current_->t_den);
+}
+
+// The middle of the source: at its start, a timestamp rounded to the millisecond would give back the source
+// before it.
+std::int64_t Session::shown_target_us() const {
+  if (pending_seek_us_) return *pending_seek_us_;
+  if (!current_ || current_->pts_us == kNoPts) return 0;
+  return std::max<std::int64_t>(shown_source_us() + (source_period() / 2), 0);
 }
 
 std::int64_t Session::source_period() const {

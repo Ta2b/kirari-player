@@ -243,6 +243,58 @@ TEST_CASE("Pause: the held frame is recomputed from its own source, whatever mov
   CHECK(target < kEnd);
 }
 
+TEST_CASE("Paused on a source shown at a vsync, what seeks to it again finds it", "[app][session]") {
+  // The same file: the source lasts from 1.042 s to 1.083 s, its neighbours start at 1 s and 1.083 s.
+  constexpr std::int64_t kStart = 1'042'000;
+  constexpr std::int64_t kEnd = 1'083'000;
+  const std::int64_t shift_us = GENERATE(-8'000, 0, 8'000);
+  INFO("vsync " << shift_us << " us from the source");
+  FrenchUi french;
+  Rates rates;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.extra = &rates}, stages, screen, clock);
+  session.handle(ring_frame(0, 1'000'000));
+  RingFrame shown = ring_frame(1, kStart + shift_us);
+  shown.source_us = kStart;
+  session.handle(shown);
+  REQUIRE(session.tick(screen.now_us));
+  session.command(cmd::StepFrame{.direction = 1});
+  REQUIRE(session.tick(screen.now_us));
+  REQUIRE(screen.shown.back().frame->slot == 1);
+  CHECK(session.view().position_us == kStart);
+  // A change of track.
+  CHECK(session.shown_target_us() > kStart);
+  CHECK(session.shown_target_us() < kEnd);
+  stages.log.clear();
+  const auto target = [&] {
+    const auto seek =
+        std::ranges::find_if(stages.log, [](const std::string& line) { return line.starts_with("seek "); });
+    REQUIRE(seek != stages.log.end());
+    return std::stoll(seek->substr(5));
+  };
+  SECTION("resume") {
+    session.command(cmd::Play{});
+    CHECK(target() > kStart);
+    CHECK(target() < kEnd);
+  }
+  SECTION("step back") {
+    session.command(cmd::StepFrame{.direction = -1});
+    CHECK(target() > 1'000'000);
+    CHECK(target() < kStart);
+  }
+  SECTION("step forward, the next source shown at a vsync too") {
+    RingFrame next = ring_frame(2, kEnd + 8'000);
+    next.source_us = kEnd;
+    session.handle(next);
+    session.command(cmd::StepFrame{.direction = 1});
+    REQUIRE(session.tick(screen.now_us));
+    CHECK(stages.log.empty());  // taken from the queue
+    CHECK(screen.shown.back().frame->slot == 2);
+  }
+}
+
 TEST_CASE("Pause: a display setting only recomposes the held frame", "[app][session]") {
   FrenchUi french;
   FakeStages stages;
@@ -322,6 +374,11 @@ struct PausedFilm {
     deliver(target);
     return target;
   }
+  void run_from(std::int64_t media_us) {
+    clock.value = {
+        .media_us = media_us, .host_us = screen.now_us, .rate = 1.0, .epoch = session.epoch(), .valid = true};
+    REQUIRE(session.tick(screen.now_us));
+  }
   // The source on screen; −1 for an interpolated frame.
   std::int64_t source() const {
     REQUIRE(screen.shown.back().frame);
@@ -390,6 +447,35 @@ TEST_CASE("Paused with the audio leading, a seek holds the image at its target",
   film.screen.now_us += 5'000'000;
   film.settle();
   CHECK(film.source() == 30);
+}
+
+TEST_CASE("Playback resumed after a step goes on from the held source", "[app][session]") {
+  FrenchUi french;
+  const int which = GENERATE(0, 1, 2);
+  const bool forward = GENERATE(false, true);
+  INFO("display " << which << ", last step " << (forward ? "forward" : "back"));
+  Paused setup = audio_leads(which);
+  PausedFilm film(setup.outputs, std::move(setup.config));
+  film.session.command(cmd::StepFrame{.direction = -1});
+  REQUIRE(film.answer_seek());
+  if (forward) {
+    film.session.command(cmd::StepFrame{.direction = 1});
+    REQUIRE_FALSE(film.answer_seek());
+  }
+  const std::int64_t held = forward ? 10 : 9;
+  REQUIRE(film.source() == held);
+  film.stages.log.clear();
+  film.session.command(cmd::Play{});
+  CHECK_FALSE(film.session.paused());
+  // A step taken from the queue left the audio behind: it comes back by a seek to the same source.
+  const std::optional<std::int64_t> sought = film.answer_seek();
+  CHECK(sought.has_value() == forward);
+  if (sought) CHECK(*sought / kSourceUs == held);
+  film.run_from((held * kSourceUs) + (kSourceUs / 2));
+  REQUIRE(film.screen.shown.back().frame);
+  CHECK(film.screen.shown.back().frame->pts_us >= held * kSourceUs);
+  film.run_from((held + 1) * kSourceUs);
+  CHECK(film.screen.shown.back().frame->pts_us >= (held + 1) * kSourceUs);
 }
 
 }  // namespace kirari::app::play

@@ -269,6 +269,8 @@ class Session {
   const RingFrame* newest_frame() const { return newest_ && newest_->epoch == epoch_ ? &*newest_ : nullptr; }
   const FrameStats& stats() const { return stats_; }
   const std::vector<std::string>& refusals() const { return refusals_; }
+  // The target of an exact seek that shows the frame on screen again (that of the seek in progress, if any).
+  std::int64_t shown_target_us() const;
   std::vector<std::string> osd_lines() const;
   // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);
@@ -332,6 +334,7 @@ class Session {
   std::optional<cmd::SetAudioDelay> pending_audio_delay_;
   void resume();                                            // cmd::Play
   void step_frame(int direction);                           // cmd::StepFrame
+  std::int64_t shown_source_us() const;                     // where the source on screen starts
   void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
   void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
   struct ClockRetry {

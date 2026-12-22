@@ -75,6 +75,25 @@ TEST_CASE(
   CHECK(rig.stages.log.back() == "seek 1066732");
 }
 
+// The same, from a source shown at the vsync before its pts: the seek gives it back at its own.
+TEST_CASE("Frame by frame in VFR: the source shown at a vsync does not block the next step",
+          "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  SourceRate rate;
+  rate.period_us = 16'683;
+  Rig rig(SessionConfig{.duration_us = 60'000'000, .extra = &rate});
+  RingFrame shown = ring_frame(0, 994'000);
+  shown.source_us = 1'000'000;
+  rig.session.handle(shown);
+  rig.tick();
+  rig.session.command(cmd::StepFrame{.direction = 1});
+  CHECK(rig.stages.log.back() == "seek 1025024");
+  rig.session.handle(ring_frame(1, 1'000'000, 1));
+  rig.tick();
+  rig.session.command(cmd::StepFrame{.direction = 1});
+  CHECK(rig.stages.log.back() == "seek 1041707");  // beyond the end of the shown frame
+}
+
 TEST_CASE("A pause refused by the audio mailbox is repeated on the next turn (A13-06)", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
@@ -128,7 +147,9 @@ TEST_CASE("Resuming after steps taken from the queue: an exact seek resyncs the 
   REQUIRE(rig.shown_pts() == 1'041'667);
   rig.stages.log.clear();
   rig.session.command(cmd::Play{});
-  CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1", "seek 1041667"});
+  // The middle of the shown source: its start, rounded to the millisecond by the file, would give back the
+  // one before.
+  CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1", "seek 1062500"});
   CHECK_FALSE(rig.session.paused());
   // Without steps in the queue, the resume starts from the shown frame, without a seek.
   rig.session.handle(ring_frame(2, 1'041'667, 1));

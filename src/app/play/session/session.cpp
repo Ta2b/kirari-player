@@ -99,7 +99,7 @@ void Session::command(const Command& command) {
                    if (pending_seek_us_) {
                      base = *pending_seek_us_;
                    } else if (current_ && current_->pts_us != kNoPts) {
-                     base = current_->pts_us;
+                     base = content_us(*current_);
                    }
                    if (burst)
                      base = forward ? std::max(base, burst_->target_us) : std::min(base, burst_->target_us);
