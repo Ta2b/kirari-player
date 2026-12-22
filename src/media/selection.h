@@ -46,6 +46,9 @@ bool subtitle_readable(std::string_view codec);
 // Image subtitles (PGS, VobSub, DVB): not read, reported at opening.
 bool subtitle_image(std::string_view codec);
 
+// The player has a decoder for this audio track. Without codec parameters it counts as readable.
+bool audio_readable(const TrackInfo& track);
+
 // A subtitle track of dialogue, by its title: neither signs, songs, commentary nor for the hard of hearing,
 // unless it also calls itself complete ("Full Subtitles (Dialogue + Signs)"). Never one the container flags
 // as a commentary.
@@ -56,10 +59,11 @@ bool is_full_dialogue(const TrackInfo& track);
 std::optional<int> played_video(std::span<const TrackInfo> tracks);
 
 // Video: played_video. A track's language: its tag, otherwise the one its title names (track_language.h).
-// Audio: best language, then default flag, then file order. Subtitles: best language, preferring a dialogue
+// Audio: best language, then default flag, then file order, without the tracks no decoder reads as long as
+// another one is read. Subtitles: best language, preferring a dialogue
 // track (neither "Signs & Songs", nor commentary, nor SDH), then a complete track over a forced one; without
 // a wanted language, the forced track in the audio's language, otherwise the default track, otherwise none.
 // Tracks the subtitle module cannot read (PGS, VobSub…) are never chosen.
-TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities);
+TrackChoice choose_tracks(std::span<const TrackInfo> all, const LanguagePriorities& priorities);
 
 }  // namespace kirari::media

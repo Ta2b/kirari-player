@@ -23,6 +23,7 @@ inline constexpr std::string_view kVideoCodecKey = "video-codec";  // a codec th
 inline constexpr std::string_view kFileMissingKey = "file-missing";
 inline constexpr std::string_view kFolderKey = "folder";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
+inline constexpr std::string_view kAudioReplacedKey = "audio-replaced";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
 // A DeviceLost that keep_cuda_loss (live/chain_verdict.h) kept against the CUDA chain: the relaunch says so.
@@ -150,6 +151,8 @@ inline std::string keyed_error(std::string_view key) {
   if (key == kNoAnswerKey) return i18n::tr("its disk or network share does not answer");
   if (key == kImageSubtitlesKey)
     return i18n::tr("image subtitles (PGS, VobSub) are not supported: no subtitles");
+  if (key == kAudioReplacedKey)
+    return i18n::tr("the audio track of your languages cannot be played: another one plays instead");
   if (key == kSubtitlesLostKey)
     return i18n::tr("the subtitles could not be drawn: playback continues without them");
   if (key == kSurfaceLostKey)

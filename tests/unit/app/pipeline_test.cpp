@@ -348,6 +348,50 @@ TEST_CASE("Image subtitles alone are told on screen, unless nobody asked for sub
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+// The two sound tracks of a file whose Japanese one, the default, has no decoder in the player.
+TEST_CASE("An audio track without a decoder leaves its place to the next one, and says so",
+          "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-unread-audio.mkv",
+      .frames = 25,
+      .audio = {{.language = "jpn", .is_default = true, .encoder = "adpcm_ms"}, {.language = "eng"}}});
+  REQUIRE(path);
+  PipelineConfig config{.file = *path, .decoder = {.attempts = {media::HwApi::Software}}};
+  bool told = true;
+  SECTION("by the default flag") {}
+  SECTION("by the languages") {
+    config.languages.presets = {{.audio = "jpn", .subtitles = ""}};
+  }
+  SECTION("chosen by hand on the previous episode") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    config.manual.audio = TrackLike{.language = "jpn"};
+  }
+  SECTION("the readable track is the one wanted: nothing to say") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    told = false;
+  }
+  SECTION("the chain reopens on the same file: already said") {
+    config.audio_track = 2;
+    told = false;
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    CHECK((*opened)->tracks().audio_selected == 2);
+    RealtimeScreen screen;
+    Session session((*opened)->session_config(), (*opened)->stages(), screen, (*opened)->clock());
+    while (auto message = try_take((*opened)->inbox())) session.handle(std::move(*message));
+    const std::optional<Refusal> notice = session.take_notice();
+    CHECK(notice.has_value() == told);
+    if (notice) CHECK(notice->key == kAudioReplacedKey);
+    session.end();
+  }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
 // An unfinished download: the header announces 20 s, the file holds the first ones.
 TEST_CASE("A cut file ends with its last frame, and says where", "[app][pipeline]") {
   const auto whole = media::test::write_clip(media::test::ClipSpec{
