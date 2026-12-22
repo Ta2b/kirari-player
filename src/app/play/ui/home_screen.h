@@ -16,21 +16,17 @@
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/relaunch_target.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ui.h"
 #include "core/settings.h"
-#include "core/source_info.h"
 #include "core/types.h"
 
 union SDL_Event;
 
 namespace kirari::app::play {
-
-// The source assumed as long as no video is open, the most common: a 1080p episode at 23.976 frames per
-// second. It chooses the rule the menu shows.
-inline constexpr core::SourceInfo kHomeSource{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
 
 struct HomeScreen {
   PlaceboScreen& screen;
@@ -47,17 +43,18 @@ struct HomeState {
   std::size_t& next_key;
   SnapshotPlan& snapshot;
   std::optional<PlayFile> start;  // the video chosen by PlayFile: instant and pause
+  RelaunchTracks session;         // what a restart asked here keeps of the session (relaunch_target.h)
 };
 
 // What a dropped path is, from its extension alone, without touching the disk. Pure.
 DropKind drop_kind(const std::filesystem::path& path);
-// The file of an SDL_EVENT_DROP_FILE and what it is (Dropped, input.h); nothing for another event or a
-// folder. Reads the disk once (folder or file) and calls raise_for_forwarded.
+// The file of an SDL_EVENT_DROP_FILE and what it is (Dropped, input.h), by its extension alone; nothing for
+// another event. Calls raise_for_forwarded.
 std::optional<Dropped> dropped(const SDL_Event& event);
 // The window comes to the front when the event is a file forwarded by another launch (single_instance.h).
 void raise_for_forwarded(const SDL_Event& event);
-// The video of an SDL_EVENT_DROP_FILE; nothing for the rest.
-std::optional<std::filesystem::path> dropped_file(const SDL_Event& event);
+// The video dropped on the home screen; nothing for a folder or another file, which its card then names.
+std::optional<std::filesystem::path> dropped_on_home(HomeView& view, Dropped drop);
 
 // The videos dropped on the window, or forwarded by a second launch, during a wait that opens none
 // (assistant, engine installation, calibration): they are kept and given back to SDL's queue at the end, from

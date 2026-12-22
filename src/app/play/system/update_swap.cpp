@@ -18,6 +18,7 @@
 #endif
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/system/default_player.h"
 #include "core/file_sync.h"
 #include "core/log.h"
 #include "core/text.h"
@@ -137,7 +138,9 @@ void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftove
 
 // Each entry checked against the disk: a step the swap never reached is left as it is. A file that cannot
 // come back leaves the new one in place, so that none is missing until the next attempt.
-std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
+// give_back: the prepared tree the new files came from. They return to it, so the next attempt finds it
+// whole.
+std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::path& give_back = {}) {
   const std::vector<Entry> entries = read_journal(folder);
   bool restored = false;
   std::vector<std::pair<fs::path, fs::path>> discarded;  // relative, set-aside path
@@ -147,6 +150,7 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
   const auto clear_discarded = [&] {
     std::vector<fs::path> leftovers;
     for (const auto& [relative, aside] : discarded) {
+      if (!give_back.empty() && !move_file(aside, give_back / relative)) continue;
       remove_quietly(aside);
       if (present(aside)) leftovers.push_back(relative);
     }
@@ -231,7 +235,7 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     return std::unexpected(written.error());
   const auto failed = [&](const fs::path& path) -> std::expected<void, Refusal> {
     const Refusal why = io_refusal(i18n::tr("cannot replace"), path, error).error();
-    if (auto undone = roll_back_folder(into); !undone)
+    if (auto undone = roll_back_folder(into, from); !undone)
       log_channel("app")->error("update: rollback: {}", undone.error().detail);  // i18n-ok: log
     return std::unexpected(why);
   };
@@ -325,6 +329,10 @@ void remove_set_aside(const fs::path& folder) {
   }
 }
 
+std::vector<std::pair<std::string_view, std::string>> listed_values(std::string_view version) {
+  return {{"DisplayName", std::string(kAppName)}, {"DisplayVersion", std::string(version)}};
+}
+
 void set_listed_version(const InstallPlace& place, std::string_view version) {
 #ifdef _WIN32
   if (place.kind != InstallKind::WindowsSetup || version.empty()) return;
@@ -333,9 +341,12 @@ void set_listed_version(const InstallPlace& place, std::string_view version) {
       L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F1D2B7A-3C4E-4D5A-9B8E-1A2C3D4E5F60}_is1";
   HKEY opened = nullptr;
   if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_SET_VALUE, &opened) != ERROR_SUCCESS) return;
-  const std::wstring text = core::path_from_utf8(version).native();
-  RegSetValueExW(opened, L"DisplayVersion", 0, REG_SZ, reinterpret_cast<const BYTE*>(text.c_str()),
-                 static_cast<DWORD>((text.size() + 1) * sizeof(wchar_t)));
+  for (const auto& [name, text] : listed_values(version)) {
+    const std::wstring value = core::path_from_utf8(name).native();
+    const std::wstring data = core::path_from_utf8(text).native();
+    RegSetValueExW(opened, value.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(data.c_str()),
+                   static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t)));
+  }
   RegCloseKey(opened);
 #else
   static_cast<void>(place);

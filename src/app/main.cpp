@@ -53,6 +53,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/session_end.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
@@ -156,13 +157,11 @@ int fail(const kirari::Refusal& refusal) {
 }
 
 // A refusal before any window, launched by a double click: without a console, nobody reads stderr, a box says
-// it. SDL_ShowSimpleMessageBox does without SDL_Init. No box during a scripted run (--keys, --snapshot,
-// bench, hidden window, --seconds), which must finish on its own.
+// it. SDL_ShowSimpleMessageBox does without SDL_Init. No box during a scripted run, which must finish on its
+// own.
 int fail_shown(const kirari::Refusal& refusal, const kirari::app::play::PlayOptions& options) {
   const int code = fail(refusal);
-  if (!options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
-      options.stop_after_us > 0)
-    return code;
+  if (kirari::app::play::scripted_run(options)) return code;
   const std::string text = "kirari: " + refusal.detail;
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
   return code;
@@ -199,9 +198,8 @@ int write_report(const std::optional<std::filesystem::path>& file, const std::st
                std::format("--report: {} cannot be written", kirari::core::to_utf8(*file))});
 }
 
-// Failures are said in a box, except during a scripted run (--keys, --snapshot, bench, hidden window,
-// --seconds), which must finish on its own: a zenity box would wait for a click forever. Set as soon as the
-// options are read.
+// Failures are said in a box, except during a scripted run (scripted_run), which must finish on its own: a
+// zenity box would wait for a click forever. Set as soon as the options are read.
 bool& quiet_failures() {
   static bool quiet = false;
   return quiet;
@@ -322,7 +320,8 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
 // a driver. A clean closing first ends the trial of the version in place. A relaunch after a lost device
 // (reason) is not a clean closing: it neither proves the trial nor installs.
 void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
-                  const std::filesystem::path& data, const kirari::app::play::PlayerPaths& paths,
+                  kirari::app::play::SessionEnd& session_end, const std::filesystem::path& data,
+                  const kirari::app::play::PlayerPaths& paths,
                   const std::expected<void, kirari::Refusal>& played, bool restarting,
                   kirari::app::play::RelaunchedFor reason) {
   using kirari::app::play::RelaunchedFor;
@@ -332,11 +331,15 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   {
     std::optional<kirari::onnx::KeyLock> held;
     if (instance && !data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
-      if (auto locked = kirari::app::play::lock_install(data, true)) held.emplace(std::move(*locked));
+      if (auto locked = kirari::app::play::lock_install(data, true))
+        held.emplace(std::move(*locked));
+      else
+        kirari::app::play::update_held_back(paths, played && restarting, locked.error());
     }
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
     if (held) kirari::app::play::install_update_at_close(paths, clean, played && restarting, *held);
   }
+  session_end.leave_queue();  // its thread pushes into SDL's queue too
   SDL_Quit();
 }
 
@@ -508,12 +511,20 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   return 0;
 }
 
-// --register, --unregister: the registration with the system, then exit.
+// --register, --unregister: the registration with the system, then exit. The Windows uninstaller runs
+// --unregister (tools/release/windows/kirari.iss).
 int run_registration(kirari::app::play::Registration registration,
                      const kirari::app::play::PlayerPlace& place) {
-  const auto done = registration == kirari::app::play::Registration::Register
-                        ? kirari::app::play::register_player(place)
-                        : kirari::app::play::unregister_player(place);
+  namespace play = kirari::app::play;
+  const auto unregister = [&place] {
+#ifdef _WIN32
+    return play::unregister_for_good(place, play::paths::engine_settings(place.app_data));
+#else
+    return play::unregister_player(place);
+#endif
+  };
+  const auto done =
+      registration == play::Registration::Register ? play::register_player(place) : unregister();
   if (!done) return fail(done.error());
   std::fprintf(stdout, "%s\n", done->c_str());
   return 0;
@@ -600,13 +611,7 @@ std::expected<void, kirari::Refusal> play_then_settle(const kirari::app::play::P
 }
 
 // A launch that does not hold the player instance (--data-dir, bench, --keys, --snapshot): it shares the
-// settings folder without being the user's player. A scripted run (--keys, --snapshot, bench, hidden window,
-// --seconds): its failures are not said in a box (quiet_failures).
-bool scripted_trial(const kirari::app::play::PlayOptions& options) {
-  return !options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
-         options.stop_after_us > 0;
-}
-
+// settings folder without being the user's player.
 bool scripted_launch(const kirari::app::play::PlayOptions& options, std::span<const std::string_view> args) {
   return options.data_dir || options.bench_out || !kirari::app::play::shares_instance(args);
 }
@@ -657,8 +662,25 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   return relaunch(executable, argc, argv, play::RelaunchedFor::Settings, log_file);
 }
 
+// This account's folders, and the language of all that is said from here on: the commands, and the refusal of
+// an option, speak it too.
+struct Account {
+  std::filesystem::path home;
+  std::filesystem::path data;  // empty: refused, for the reason below
+  std::string no_data;
+};
+Account settle_account() {
+  namespace play = kirari::app::play;
+  Account account{.home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)), .data = play::prefs_dir()};
+  if (account.data.empty()) account.no_data = SDL_GetError();
+  // The system's language and reduced motion, before any setting: the defaults take them.
+  play::read_system_preferences(account.home);
+  if (!account.data.empty()) play::set_launch_language(play::paths::play_settings(account.data));
+  return account;
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-int run_player(int argc, char** argv) {
+int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end) {
   // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
   // hardware queues by default: unrelated streams line up there. 32 gives one to each, under Linux as under
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
@@ -690,6 +712,8 @@ int run_player(int argc, char** argv) {
 #endif
 #endif
   kirari::app::play::leave_lone_console();
+  const Account account = settle_account();
+  const std::filesystem::path& data = account.data;
   std::vector<std::string_view> args(argv + 1, argv + argc);
   if (!args.empty() && args.front() == "bench") {
     args.erase(args.begin());
@@ -713,22 +737,17 @@ int run_player(int argc, char** argv) {
     std::fputs(text->c_str(), stdout);
     return 0;
   }
-  quiet_failures() = scripted_trial(*options);
+  quiet_failures() = kirari::app::play::scripted_run(*options);
   const auto base = sdl_path(SDL_GetBasePath());
   const bool normal_launch = !options->data_dir && !options->bench_out;
-  const auto data = kirari::app::play::prefs_dir();  // before SDL_Init: the registration uses it
-  if (data.empty())  // without a data folder, play.toml and engines/ would go into the folder
-                     // courant
-    return fail_shown(
-        {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath: ") + SDL_GetError()}, *options);
+  if (data.empty())  // play.toml and engines/ would go into the current folder
+    return fail_shown({kirari::RefusalCode::FileUnwritable, "SDL_GetPrefPath: " + account.no_data}, *options);
   const kirari::app::play::PlayerPlace place{
       .executable = base / std::string(kExecutable),
-      .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
+      .home = account.home,
       .data = kirari::app::play::user_data(data),
       .config = kirari::app::play::config_home().value_or(std::filesystem::path()),
       .app_data = data};
-  // The system's language and reduced motion, before any setting: the defaults take them.
-  kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)
     return run_registration(options->registration, place);
   // Returned before each relaunch.
@@ -741,6 +760,7 @@ int run_player(int argc, char** argv) {
     settings_dir = *options->data_dir;
     std::error_code made;
     std::filesystem::create_directories(settings_dir, made);
+    kirari::app::play::set_launch_language(kirari::app::play::paths::play_settings(settings_dir));
   }
   const std::filesystem::path log_file =
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path(),
@@ -767,6 +787,7 @@ int run_player(int argc, char** argv) {
   if (!SDL_Init(SDL_INIT_VIDEO))
     return fail_shown({kirari::RefusalCode::LibraryUnavailable, std::string("SDL_Init: ") + SDL_GetError()},
                       *options);
+  session_end.listen();
   // Linux: the main thread and the playback threads go ahead of background work (rtkit if needed).
   {
     const bool raised = kirari::set_thread_priority_raiser(
@@ -822,7 +843,7 @@ int run_player(int argc, char** argv) {
 #endif
   before_play(paths.engines, place.executable, argc, argv, log_file, &relaunch_reason);
   const auto played = play_then_settle(*options, paths);
-  close_player(instance, data, paths, played, engines_updated, relaunch_reason);
+  close_player(instance, session_end, data, paths, played, engines_updated, relaunch_reason);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.
@@ -853,8 +874,9 @@ int main(int argc, char** argv) {
   kirari::install_terminate_flush();
   kirari::install_system_thread_names();  // Nsight, gdb and the dumps name each thread
   bool threw = true;                      // set back to false by run_player when it returns
+  kirari::app::play::SessionEnd session_end;
   const int code = kirari::run_logged([&] {
-    const int returned = run_player(argc, argv);
+    const int returned = run_player(argc, argv, session_end);
     threw = false;
     return returned;
   });
@@ -866,8 +888,9 @@ int main(int argc, char** argv) {
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
     }
   } else {
-    kirari::app::play::end_session();  // an exit that comes back up to here is not a crash
+    kirari::app::play::end_session(code != 0);  // an exit that comes back up to here is not a crash
   }
+  session_end.finish();
   // A file probe stuck on a silent share (run_pumped_for): an instant to finish, otherwise the process ends
   // without it, before it logs after close_log.
   if (!kirari::app::play::settle_abandoned_threads(std::chrono::seconds(2))) {

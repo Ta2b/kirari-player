@@ -8,6 +8,7 @@
 // motionless bar would mark the panel.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -57,7 +58,8 @@ struct ToastSlot {
 // What the session shows, read by the drawing at each interface frame.
 struct ControlsView {
   std::int64_t position_us = kNoPts;
-  std::int64_t duration_us = 0;  // 0: unknown, the bar does not allow seeking
+  std::int64_t sought_us = kNoPts;  // the last exact seek's target; kNoPts: none
+  std::int64_t duration_us = 0;     // 0: unknown, the bar does not allow seeking
   bool paused = false;
   bool fullscreen = false;
   bool stats = false;                     // measurement lines (OSD, Tab) displayed
@@ -67,6 +69,9 @@ struct ControlsView {
   // A step of the chain opened without it (stage_panel_note): an amber dot on the wheel, the reason in a
   // tooltip. The opening's short message passes; this indicator stays as long as the chain has not changed.
   std::string_view chain_note;
+  // Where the chapters are read. A seek to a chapter shows the image on screen at its start, whose own pts
+  // comes up to one frame before it: read at position_us, a paused player would stay in the previous chapter.
+  std::int64_t chapter_us() const { return std::max(position_us, sought_us); }
 };
 
 // --pause-at: does the current playback show the first source frame with pts at_us or after? An interpolated
@@ -121,7 +126,7 @@ class Controls {
     return !dismissed_next_.empty() && dismissed_next_ == next;
   }
   // The appearance of the pieces put above the bar (motion.h): the next episode card and "Skip opening".
-  // During their movement, the interface is recomposed (needs_frame).
+  // During their movement, and once at its end, the interface is recomposed (needs_frame).
   Appear& next_card_motion() { return next_card_; }
   Appear& skip_motion() { return skip_pill_; }
   // OLED screen: the pause no longer holds the bar beyond kPausedHideUs without activity.
@@ -145,9 +150,9 @@ class Controls {
   cmd::SetVolume toggle_mute();
   cmd::SetVolume volume_command() const { return {.gain = muted_ ? 0.0F : volume_}; }
 
-  // Click on the image, outside the bar: the single click pauses (or resumes) at once; the second of a double
-  // click (at the system's threshold, counted by SDL) toggles full screen and cancels the first one's pause.
-  // Beyond that, nothing.
+  // Click on the image, outside the bar: the single click pauses (or resumes), once the interval of a double
+  // click has passed (PlayerUi::route_clicks); the second of a double click, counted by SDL, toggles full
+  // screen, and the first one then paused nothing. Beyond that, nothing.
   enum class VideoClick : std::uint8_t { TogglePause, Fullscreen };
   static std::optional<VideoClick> click(int clicks);
 

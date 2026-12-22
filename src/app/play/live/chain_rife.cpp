@@ -67,7 +67,8 @@ Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::E
     c.rife_fused_refused = before->code;  // the panel still says why the whole one runs
     return Fused::Declined;
   }
-  auto fused = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, g, output);
+  auto fused = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, g, output,
+                                  played_lane(gpu::Lane::Interpolate, c.one_lane));
   if (!fused && !engine_may_retry(fused.error())) {
     stopped = std::move(fused.error());
     return Fused::Stopped;
@@ -93,7 +94,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> RifeLoad::en
                                     .model = core::to_utf8(model.stem()),
                                     .width = g.padded_width,
                                     .height = g.padded_height},
-                        gpu::Lane::Interpolate);
+                        played_lane(gpu::Lane::Interpolate, c.one_lane));
 }
 
 std::expected<bool, StageFailure> RifeLoad::image() {
@@ -120,7 +121,8 @@ std::expected<bool, StageFailure> RifeLoad::vulkan_motion() {
 std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   const bool motion = !p.options.rife_image;
   const auto output = rife_fused_output(motion, settings.cubic_warp);
-  auto loaded = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, c.geometry, output);
+  auto loaded = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, c.geometry, output,
+                                   played_lane(gpu::Lane::Interpolate, c.one_lane));
   if (!loaded) return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!*loaded) return false;
   (motion ? c.rife_motion : c.rife) = std::move(**loaded);

@@ -84,6 +84,11 @@ TEST_CASE("CUDA sink: what prevents it, and the stream it writes", "[app][export
   REQUIRE(sharpened);
   CHECK(*sharpened == "sharpening applied at render");
   CHECK(sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, {.deband = true}));
+  // Anime4K restores the lines at render, at the size of the work image too.
+  const auto anime4k =
+      sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, {.anime4k = true});
+  REQUIRE(anime4k);
+  CHECK(*anime4k == "Anime4K applied at render");
   const auto scaled = sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709,
                                    {.width = 1920, .height = 1080}, size);
   REQUIRE(scaled);

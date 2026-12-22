@@ -9,8 +9,8 @@ namespace kirari::app::play {
 
 // The GPU thread's counters (LiveSettings::motion_tally), accumulated since the chain was opened.
 struct MotionTally {
-  std::uint64_t owed = 0;      // Fast mode pairs that were to carry at least one interpolated frame
-  std::uint64_t made = 0;      // interpolated frames planned by these pairs
+  std::uint64_t owed = 0;  // Fast mode pairs that were to carry at least one interpolated frame
+  std::uint64_t made = 0;  // interpolated frames these pairs carried, those dropped for being late excluded
   std::uint64_t restarts = 0;  // seeks, epoch jumps, (re)loads seen by the GPU thread
 };
 

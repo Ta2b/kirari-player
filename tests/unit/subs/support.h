@@ -84,18 +84,21 @@ class RecordingSink final : public SubtitleSink {
  public:
   bool try_push(SubtitleFrame&& frame) override;
   void refused(const Refusal& refusal) override;
+  void outdated() override;
 
   // Waits for at least count answers; false after the delay.
   bool wait_for_frames(std::size_t count, std::chrono::milliseconds timeout);
   std::size_t frame_count() const;
   std::vector<SubtitleFrame> take_frames();
   std::vector<Refusal> refusals() const;
+  int outdated_count() const;
 
  private:
   mutable std::mutex mutex_;
   std::condition_variable arrived_;
   std::vector<SubtitleFrame> frames_;
   std::vector<Refusal> refusals_;
+  int outdated_ = 0;
 };
 
 class TempFile {

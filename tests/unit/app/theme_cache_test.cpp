@@ -56,6 +56,25 @@ TEST_CASE("A fruitless comparison is not kept for the neighbouring episode", "[a
   std::filesystem::remove_all(dir);
 }
 
+// An earlier version kept an opening that started up to a second before the video, and never searched again.
+TEST_CASE("A kept opening that starts before the video starts with it", "[app][themes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-early-test";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path store = dir / "themes.tsv";
+  const std::filesystem::path video = dir / "Épisode 02.mkv";
+  std::ofstream(video) << "video";
+  const EpisodeThemes early{.opening = ThemeRange{.start_us = -800'000, .end_us = 89'000'000},
+                            .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};
+  REQUIRE(remember_themes(store, video, early));
+  const auto kept = cached_search(store, video);
+  REQUIRE(kept);
+  CHECK(kept->finished);
+  CHECK(kept->themes.opening == ThemeRange{.start_us = 0, .end_us = 89'000'000});
+  CHECK(kept->themes.ending == early.ending);
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("An interrupted search keeps what it found, and its gaps remain to be searched", "[app][themes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-pending-test";
   std::filesystem::remove_all(dir);

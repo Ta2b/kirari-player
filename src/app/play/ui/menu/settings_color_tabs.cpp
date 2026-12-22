@@ -228,7 +228,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
                i18n::tr("How bright whites and skin are, in % of the display peak. 40 % keeps colours dense "
                         "and leaves the top for lights. Higher is brighter but paler, and the brightest "
                         "highlights clip at the peak. Lower makes the picture calmer, and spares OLED panels "
-                        "that dim large bright areas. Recommended: 40 %."),
+                        "that dim large bright areas, but never goes below SDR white. Recommended: 40 %."),
                panel::Apply::Live, source_hdr);
     panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();

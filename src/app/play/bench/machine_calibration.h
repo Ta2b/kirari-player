@@ -9,7 +9,8 @@
 //    not hold, or going down to the first that holds; a card the table estimates right is done in one or two
 //    runs;
 // 2. if it holds at the highest step with lighter models than the Quality ones, this step replayed with the
-//    Quality ones: a card the table underestimates moves up a model;
+//    Quality ones: a card the table underestimates moves up a model. SPAN or RIFE wanted alone (next_wished)
+//    does the same;
 // 3. if SPAN + RIFE holds nowhere, RIFE alone (SPAN off), then SPAN alone from the estimated step if RIFE
 //    alone does not hold either.
 // The search always goes to its end: a card the table estimates right is done in one to two minutes
@@ -54,9 +55,11 @@ namespace kirari::app::play {
 // describes a chain that no longer exists. 10 and CUDA 8: the losses are counted per target frame over the
 // run's real duration (the player presents on demand, not at each vsync), after a warm-up (kBenchWarmupUs),
 // at the calibrated screen's refresh rate (--display-hz), and a trial that played on another engine than the
-// first is judged instead of being set aside: an older file judged its chains too harshly.
-inline constexpr int kCalibrationVersion = 10;
-inline constexpr int kCudaCalibrationVersion = 8;
+// first is judged instead of being set aside: an older file judged its chains too harshly. 11 and CUDA 9: the
+// trials play without the FPS limit (trial_settings); an older file may have removed interpolation because a
+// limit under twice the sequence's rate made every trial with RIFE miss its target.
+inline constexpr int kCalibrationVersion = 11;
+inline constexpr int kCudaCalibrationVersion = 9;
 // A run with RIFE holds if the new frames obtained, credited with the instants left without a frame on
 // purpose (the sequence's cuts and held drawings), make at least this share of the doubled frame rate. Below
 // that, Fast mode lowered the factor for lack of time: no frame is lost, but RIFE does not run.
@@ -79,7 +82,7 @@ struct CalibrationModels {
 // set_span): a calibration that measured SPAN would bring SPAN back there, which Auto keeps away from these
 // cards.
 CalibrationModels calibration_models(Tier tier, bool matrices);
-// The Quality ones, which family 2's run plays (ChainCandidate::finer); without matrix units, only RIFE moves
+// The Quality ones, which family 2's runs play (ChainCandidate::finer); without matrix units, only RIFE moves
 // up there.
 CalibrationModels finer_models(bool matrices);
 
@@ -135,6 +138,8 @@ struct CalibrationWish {
   bool rife = true;
   bool operator==(const CalibrationWish&) const = default;
 };
+// A wanted stage plays a heavier model in finer than in models: family 2 has something to try.
+bool moves_up(const CalibrationModels& models, const CalibrationModels& finer, const CalibrationWish& wish);
 // next_candidate restricted to the wanted stages.
 std::optional<ChainCandidate> next_wished(const std::vector<CandidateTrial>& tried, int start_height,
                                           bool try_finer, const CalibrationWish& wish);
@@ -143,8 +148,8 @@ ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const Calib
 // The step where the calibration starts for this estimated level: the one the estimated Auto plays there.
 int calibration_start_height(Tier tier, int display_height);
 // The recommended chain, smoothness first: the highest step where SPAN and RIFE hold together, with the
-// Quality models if they hold there too; otherwise RIFE alone if it holds; the highest SPAN alone last;
-// neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.
+// Quality models if they hold there too; otherwise RIFE alone if it holds, likewise; the highest SPAN alone
+// last; neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.
 ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // A chain's settings, on top of the user's (the chosen HDR, the languages… stay): Custom preset, and for the
 // rest what the calibrated Auto will write (apply_preset): Hermite reduction, SPAN from models and RIFE at
@@ -152,6 +157,9 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // (without it a SPAN run below 1080p would play the source without SPAN).
 PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
                                 const CalibrationModels& models = {});
+// The settings a trial plays: candidate_settings without the FPS limit. The trial measures the card, against
+// a target that ignores the limit (trial_target_fps), and its profile then holds under any limit.
+PlaySettings trial_settings(const ChainCandidate& chain, PlaySettings base, const CalibrationModels& models);
 // "720p · SPAN · RIFE (auto Instant)"; for the table and the log.
 std::string describe(const ChainCandidate& chain);
 
@@ -184,10 +192,13 @@ struct MachineCalibration {
   // half size): its cost is in the bounds. Unknown in older files.
   std::optional<bool> steady;
   bool steady_full = false;
-  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan, off nearly doubles SPAN's
-  // cost (docs/interpolation.md), so the bounds only hold with the same choice. An older file: checked, the
-  // default.
+  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan, off can take slower
+  // kernels (SPAN: 19.4 ms against 15.5, docs/engines.md), so the bounds only hold with the same choice. An
+  // older file: checked, the default.
   bool kernel_check = true;
+  // The precision of the Vulkan engines during the runs (PlaySettings::fast_precision): full precision
+  // doubles SPAN's cost (docs/engines.md). An older file: FP16 where invisible, the default.
+  bool fast_precision = true;
 };
 
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
@@ -216,6 +227,8 @@ bool stability_differs(const MachineCalibration& calibration, bool steady, bool 
 // "Check the kernels" measured differs from the one wanted, under Vulkan (on_cuda false), where it changes
 // the cost of every frame; under CUDA it only runs the verdict once at opening.
 bool kernel_check_differs(const MachineCalibration& calibration, bool kernel_check, bool on_cuda);
+// The same for the precision of the Vulkan engines, which CUDA does not read.
+bool precision_differs(const MachineCalibration& calibration, bool fast_precision, bool on_cuda);
 
 // --- Files ---
 
@@ -246,7 +259,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
 std::expected<MachineCalibration, Refusal> load_calibration(const std::filesystem::path& file);
 // What Auto does with this calibration on this machine: followed if it is from this version, measured on
 // mains power, on this card, at this screen height, by the engine in service and, under Vulkan, with "Check
-// the kernels" as it is now (host.kernel_check, when known).
+// the kernels" and the precision as they are now (host.kernel_check and host.fast_precision, when known).
 CalibrationUse calibration_use(const MachineCalibration& calibration, const CalibrationHost& host);
 // The chain of calibration.toml (data_dir folder) if Auto follows it (calibration_use): the calibrated Auto's
 // bounds. std::nullopt otherwise.

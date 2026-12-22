@@ -21,6 +21,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/update_install.h"
+#include "app/play/system/update_outcome.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/menu/panel_controls.h"
@@ -404,7 +405,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
     note(result.text);  // ready, the note above already says it
   }
   if (!state.last_error.empty() && result.text.empty())
-    note(i18n::tr_format("The last update attempt failed: {}", i18n::tr_view(state.last_error)));
+    note(i18n::tr_format("The last update attempt failed: {}", shown_outcome(state.last_error)));
 }
 
 // --- Report a problem ---

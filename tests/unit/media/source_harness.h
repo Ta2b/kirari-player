@@ -80,10 +80,11 @@ class TestSink final : public FrameSink {
 
 class TestListener final : public SourceListener {
  public:
-  void end_of_stream(std::uint32_t epoch) override {
+  void end_of_stream(std::uint32_t epoch, const ReadExtent& read) override {
     {
       std::scoped_lock lock(mutex_);
       ends_.push_back(epoch);
+      read_ = read;
     }
     changed_.notify_all();
   }
@@ -95,9 +96,29 @@ class TestListener final : public SourceListener {
     changed_.notify_all();
   }
 
+  void held_back(bool on) override {
+    {
+      std::scoped_lock lock(mutex_);
+      held_back_ = on;
+    }
+    changed_.notify_all();
+  }
+
+  bool wait_held_back() {
+    std::unique_lock lock(mutex_);
+    return changed_.wait_for(lock, kTimeout, [&] { return held_back_; });
+  }
+  bool is_held_back() const {
+    std::scoped_lock lock(mutex_);
+    return held_back_;
+  }
   bool wait_end(std::uint32_t epoch) {
     std::unique_lock lock(mutex_);
     return changed_.wait_for(lock, kTimeout, [&] { return std::ranges::find(ends_, epoch) != ends_.end(); });
+  }
+  ReadExtent read() const {  // of the last end of stream
+    std::scoped_lock lock(mutex_);
+    return read_;
   }
   bool ended(std::uint32_t epoch) const {
     std::scoped_lock lock(mutex_);
@@ -121,7 +142,9 @@ class TestListener final : public SourceListener {
   mutable std::mutex mutex_;
   std::condition_variable changed_;
   std::vector<std::uint32_t> ends_;
+  ReadExtent read_;
   std::vector<Refusal> failures_;
+  bool held_back_ = false;
 };
 
 }  // namespace kirari::media::test

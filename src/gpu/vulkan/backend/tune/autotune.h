@@ -199,6 +199,9 @@ class Autotuner {
   // One line per choice decided by measurement (layer, variant, median and standard deviation), and one per
   // preset table ignored (another version of the candidates or of the lowering), for the log.
   const std::vector<std::string>& decisions() const { return decisions_; }
+  // A layer went back to its direct kernel because its check found no GPU memory: not a verdict on the
+  // kernel.
+  bool short_of_memory() const { return short_of_memory_; }
   // The layers whose choice is reduced precision, in the order choose() decided them.
   const std::vector<ReducedChoice>& reduced() const { return reduced_; }
 
@@ -318,6 +321,7 @@ class Autotuner {
   std::size_t measured_ = 0;
   std::size_t cached_ = 0;
   std::size_t rejected_ = 0;
+  bool short_of_memory_ = false;
   std::size_t pruned_ = 0;
   std::size_t reverified_ = 0;
   std::size_t timings_ = 0;

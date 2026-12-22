@@ -119,5 +119,41 @@ TEST_CASE("ChainStats: Fast at 165 Hz, the output period is that of a calm pair"
   stats.stop();
 }
 
+// The log's Fast reading, every 5 s of a whole film: written only when it says something new.
+TEST_CASE("ChainStats: a steady Fast reading is not written again, a changed one is", "[app][stats][free]") {
+  const core::FreeInfo written{.fps = 140.0, .load_pct = 70, .step_us = 6'061, .pressure = 1.0, .lost = 4};
+  core::FreeInfo now = written;
+  CHECK_FALSE(free_status_news(written, now));
+  now.fps = 24.0;  // a held drawing: the planned rate and the GPU limit fall, the card is the same
+  now.load_pct = 5;
+  now.lost = 9;
+  CHECK_FALSE(free_status_news(written, now));
+  now.step_us = 7'000;
+  CHECK_FALSE(free_status_news(written, now));
+  now.step_us = 9'000;  // a heavier scene, or the pressure of lost frames
+  CHECK(free_status_news(written, now));
+  CHECK(free_status_news(now, written));
+}
+
+TEST_CASE("ChainStats: lost frames that add up are written, further and further apart",
+          "[app][stats][free]") {
+  core::FreeInfo written{.step_us = 6'061};
+  int lines = 0;
+  for (std::uint32_t lost = 0; lost <= 10'000; ++lost) {
+    const core::FreeInfo now{.step_us = 6'061, .lost = lost};
+    if (!free_status_news(written, now)) continue;
+    written = now;
+    ++lines;
+  }
+  CHECK(lines >= 10);
+  CHECK(lines <= 20);
+  CHECK(free_status_news(written, core::FreeInfo{.step_us = 6'061}));  // counted from zero again
+}
+
+TEST_CASE("ChainStats: the first known service gap is written", "[app][stats][free]") {
+  CHECK_FALSE(free_status_news(core::FreeInfo{}, core::FreeInfo{}));
+  CHECK(free_status_news(core::FreeInfo{}, core::FreeInfo{.step_us = 6'061}));
+}
+
 }  // namespace
 }  // namespace kirari::app::play

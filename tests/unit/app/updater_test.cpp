@@ -124,6 +124,18 @@ TEST_CASE("updates: an attempt without network is retried after an hour, not a w
   CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
 }
 
+TEST_CASE("updates: \"Check now\" without network in the middle of the week is retried after an hour",
+          "[updater]") {
+  // Otherwise the outage would stay known until the week is over, and hold "Install automatically" back.
+  const std::int64_t now = 100 * 86400;
+  const UpdateState state{.last_check_unix = now - 2 * 86400, .last_attempt_unix = now};
+  REQUIRE(check_unanswered(state));
+  CHECK_FALSE(update_due(state, UpdateMode::Auto, UpdateFrequency::Weekly, now + 60));
+  CHECK(update_due(state, UpdateMode::Auto, UpdateFrequency::Weekly, now + kUpdateRetrySeconds));
+  CHECK(update_due(state, UpdateMode::Auto, UpdateFrequency::Daily, now + kUpdateRetrySeconds));
+  CHECK_FALSE(update_due(state, UpdateMode::Never, UpdateFrequency::Weekly, now + kUpdateRetrySeconds));
+}
+
 TEST_CASE("updates: at each launch, an attempt without network waits an hour too", "[updater]") {
   const std::int64_t now = 100 * 86400;
   UpdateState state{.last_check_unix = 0, .last_attempt_unix = now - 10};
@@ -179,6 +191,45 @@ TEST_CASE("updates: a version skipped or already offered at launch is not announ
   CHECK(news.worth_telling(later, UpdateMode::Ask));
   news.offered.store(true);
   CHECK_FALSE(news.worth_telling(available, UpdateMode::Ask));
+}
+
+TEST_CASE("updates: a downloaded version that was skipped or put off is not announced", "[updater]") {
+  UpdateNews news;
+  news.ready_here.store(true);
+  const UpdateState ready{.latest_version = "99.0.0", .ready_version = "99.0.0"};
+  const UpdateState fetched{.latest_version = "99.0.0", .fetched_version = "99.0.0"};
+  for (const UpdateState& downloaded : {ready, fetched}) {
+    CHECK(news.worth_telling(downloaded, UpdateMode::Ask));
+    UpdateState skipped = downloaded;
+    skipped.skipped_version = "99.0.0";
+    CHECK_FALSE(news.worth_telling(skipped, UpdateMode::Ask));
+    UpdateState later = downloaded;
+    later.remind_version = "99.0.0";
+    later.remind_after_unix = std::numeric_limits<std::int64_t>::max();
+    CHECK_FALSE(news.worth_telling(later, UpdateMode::Ask));
+    later.remind_after_unix = 1;
+    CHECK(news.worth_telling(later, UpdateMode::Ask));
+    UpdateState refused = downloaded;
+    refused.refused_version = "99.0.0";
+    CHECK_FALSE(news.worth_telling(refused, UpdateMode::Ask));
+  }
+}
+
+TEST_CASE("updates: skipping a version forgets what was downloaded of it", "[updater]") {
+  UpdateState state{.latest_version = "99.0.0",
+                    .fetched_version = "99.0.0",
+                    .fetched_path = "/data/99.0.0/k.tar.gz",
+                    .fetched_section = "linux-x64",
+                    .fetched_sha256 = "ab",
+                    .ready_version = "99.0.0",
+                    .ready_path = "/player/.kirari-update/99.0.0",
+                    .ready_sha256 = "cd"};
+  skip_version(state, "99.0.0");
+  CHECK(state == UpdateState{.latest_version = "99.0.0", .skipped_version = "99.0.0"});
+  // Another version's download stays.
+  UpdateState other{.latest_version = "99.1.0", .ready_version = "99.0.0", .ready_path = "/x"};
+  skip_version(other, "99.1.0");
+  CHECK(other.ready_version == "99.0.0");
 }
 
 TEST_CASE("updates: a download finished from the page is announced once, as ready", "[updater]") {

@@ -59,4 +59,25 @@ constexpr bool overlay_holds(bool paused, std::int64_t last_fresh_us, std::int64
   return now_us > next - kOverlayGuardPeriods * display_period_us && now_us <= next + display_period_us;
 }
 
+// --- The kept composition (ShowRequest::redraws_expected) ---
+
+// A frame presented again announces others for this long.
+inline constexpr std::int64_t kRepeatMemoryUs = 1'000'000;
+constexpr bool repeated_lately(std::int64_t last_repeat_us, std::int64_t now_us) {
+  return last_repeat_us > 0 && now_us - last_repeat_us < kRepeatMemoryUs;
+}
+
+// The screen has periods without a new frame. 2 % apart, it is the same rate.
+constexpr bool slower_than_screen(std::int64_t output_period_us, std::int64_t display_period_us) {
+  return output_period_us > display_period_us + display_period_us / 50;
+}
+
+// The interface or the OSD shown, on their next change: will they present the same frame again? Not when
+// playback is flowing at the screen's pace: the change goes out with the next frame (overlay_holds).
+constexpr bool overlay_repeats(bool paused, std::int64_t last_fresh_us, std::int64_t now_us,
+                               std::int64_t output_period_us, std::int64_t display_period_us) {
+  return !overlay_flowing(paused, last_fresh_us, now_us) || output_period_us <= 0 ||
+         slower_than_screen(output_period_us, display_period_us);
+}
+
 }  // namespace kirari::app::play

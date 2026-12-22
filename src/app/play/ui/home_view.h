@@ -26,6 +26,11 @@ struct HomeView {
   bool confirm_forget_all = false;           // "Clear history" is waiting for its confirmation
 };
 
+// The narrowest place, in points, where the card stands next to the open menu; the window that leaves it one:
+// the menu is then at its narrowest, 520 points and its margin (SettingsPanel::place).
+inline constexpr float kHomeCardRoom = 420.0F;
+inline constexpr float kHomeBesideMenu = kHomeCardRoom + 520.0F + 18.0F;
+
 // The open settings menu, from its left edge to its right edge, in window pixels.
 struct PanelSpan {
   float left = 0.0F;
@@ -33,8 +38,8 @@ struct PanelSpan {
 };
 
 // In the current ImGui frame; in the middle of the largest place the menu leaves next to it if it is open (it
-// moves), otherwise of the window. logo: the logo's texture, null if it was not decoded (the title stays
-// alone).
+// moves), otherwise of the window. Taller than the window, it scrolls. logo: the logo's texture, null if it
+// was not decoded (the title stays alone).
 void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, ImTextureData* logo);
 
 }  // namespace kirari::app::play

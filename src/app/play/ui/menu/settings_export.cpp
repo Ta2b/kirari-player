@@ -17,6 +17,7 @@
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/visible_error.h"
+#include "chain/plan/source_fit.h"
 #include "core/utf8_path.h"
 #include "export/container.h"
 
@@ -315,7 +316,8 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   }
   follow_playback(draft, running);
   const ExportSize source{.width = choices.source_width, .height = choices.source_height};
-  const ExportSize chain = chain_output(job.chain, source.width, source.height);
+  const ExportSize chain =
+      chain_output(fit_upscaling(job.chain, choices.source_hdr), source.width, source.height);
 
   // The size and the encoding side by side, as in Dolphin, then the file and its button; the chain, set like
   // playback by default, goes into Advanced.

@@ -166,7 +166,7 @@ TEST_CASE("gpu stage: GMFSS alone in Instant waits for the verdict before starti
   rig.stage.reset();
 
   const std::vector<std::string> expected =
-      expires ? std::vector<std::string>{"1"} : std::vector<std::string>{"1", "1-2", "2"};
+      expires ? std::vector<std::string>{"1", "2"} : std::vector<std::string>{"1", "1-2", "2"};
   CHECK(shape_of(rig.sink.frames()) == expected);
   CHECK(rig.backend.count("engine gmfss_pair") == (expires ? 0 : 1));
   CHECK(rig.backend.count("engine gmfss_fusion") == (expires ? 0 : 1));

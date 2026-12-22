@@ -1,0 +1,132 @@
+// A dropped video checked off the window's thread (app/play/player/drop_check.h), and what a refused one
+// says.
+#include "app/play/player/drop_check.h"
+
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <thread>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
+#include "app/play/player/player_probe.h"
+#include "app/play/player/pumped_task.h"
+#include "app/play/ui/visible_error.h"
+
+namespace kirari::app::play {
+namespace {
+
+using namespace std::chrono_literals;
+
+// The answer of a local disk, as the loop that turns receives it; nothing if none came.
+std::optional<DropCheck::Answer> answer_of(DropCheck& check) {
+  const auto until = std::chrono::steady_clock::now() + 10s;
+  while (check.pending() && std::chrono::steady_clock::now() < until) {
+    if (auto answer = check.take()) return answer;
+    std::this_thread::sleep_for(1ms);
+  }
+  return std::nullopt;
+}
+
+struct Folder {
+  std::filesystem::path dir = kirari::test::scratch_root() / "kirari-drop-check";
+  Folder() {
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "folder.mkv");
+    std::ofstream(dir / "ep01.mkv") << "v";
+    std::ofstream(dir / "ep02.mkv") << "v";
+  }
+  ~Folder() { std::filesystem::remove_all(dir); }
+  Folder(const Folder&) = delete;
+  Folder& operator=(const Folder&) = delete;
+};
+
+}  // namespace
+
+TEST_CASE("dropped video: another file takes the place of the current one", "[app][drop]") {
+  const Folder at;
+  DropCheck check;
+  CHECK_FALSE(check.pending());
+  CHECK_FALSE(check.take());
+  check.start(at.dir / "ep02.mkv", at.dir / "ep01.mkv");
+  CHECK(check.pending());
+  const auto answer = answer_of(check);
+  REQUIRE(answer);
+  CHECK_FALSE(answer->refused);
+  CHECK(answer->video == at.dir / "ep02.mkv");
+  CHECK_FALSE(check.pending());  // once
+}
+
+TEST_CASE("dropped video: the current one, a folder or a missing file does not close playback",
+          "[app][drop]") {
+  const Folder at;
+  DropCheck check;
+  // The current video by another path: nothing to do, nothing to say.
+  check.start(at.dir / "folder.mkv" / ".." / "ep01.mkv", at.dir / "ep01.mkv");
+  CHECK_FALSE(answer_of(check));
+  CHECK_FALSE(check.pending());
+  check.start(at.dir / "folder.mkv", at.dir / "ep01.mkv");
+  const auto folder = answer_of(check);
+  REQUIRE(folder);
+  REQUIRE(folder->refused);
+  CHECK(folder->refused->key == kFolderKey);
+  check.start(at.dir / "ep99.mkv", at.dir / "ep01.mkv");
+  const auto missing = answer_of(check);
+  REQUIRE(missing);
+  REQUIRE(missing->refused);
+  CHECK(missing->refused->key == kFileMissingKey);
+  CHECK(missing->video == at.dir / "ep99.mkv");
+}
+
+TEST_CASE("dropped video: a silent share does not hold the window", "[app][drop]") {
+  REQUIRE(settle_abandoned_threads(5s));
+  std::atomic<bool> release = false;
+  DropCheck check([&release](const std::filesystem::path&, const std::filesystem::path&) {
+    while (!release.load()) std::this_thread::sleep_for(1ms);
+    return std::expected<bool, Refusal>(true);
+  });
+  const auto start = std::chrono::steady_clock::now();
+  check.start("/share/ep05.mkv", "ep01.mkv");
+  CHECK_FALSE(check.take());
+  CHECK_FALSE(check.take());
+  CHECK(std::chrono::steady_clock::now() - start < 1s);
+  CHECK(check.pending());
+  // The current video ends meanwhile: the dropped one follows it, without waiting for the disk.
+  CHECK(check.give_up() == std::filesystem::path("/share/ep05.mkv"));
+  CHECK_FALSE(check.pending());
+  CHECK_FALSE(check.give_up());
+  release = true;
+  CHECK(settle_abandoned_threads(5s));
+}
+
+TEST_CASE("dropped videos: a whole season dropped at once asks the disk for the last one only",
+          "[app][drop]") {
+  REQUIRE(settle_abandoned_threads(5s));
+  std::atomic<int> asked = 0;
+  DropCheck check([&asked](const std::filesystem::path&, const std::filesystem::path&) {
+    ++asked;
+    return std::expected<bool, Refusal>(true);
+  });
+  for (int i = 1; i <= 12; ++i) check.start("ep" + std::to_string(i) + ".mkv", {});
+  const auto answer = answer_of(check);
+  REQUIRE(answer);
+  CHECK(answer->video == std::filesystem::path("ep12.mkv"));
+  CHECK(asked == 1);
+}
+
+TEST_CASE("probe: a missing file and a folder are said as such", "[app][drop]") {
+  const Folder at;
+  const auto missing = probe_once(at.dir / "ep99.mkv");
+  REQUIRE_FALSE(missing);
+  CHECK(missing.error().key == kFileMissingKey);
+  const auto folder = probe_once(at.dir / "folder.mkv");
+  REQUIRE_FALSE(folder);
+  CHECK(folder.error().key == kFolderKey);
+  CHECK(visible_error(missing.error()) != visible_error(folder.error()));
+}
+
+}  // namespace kirari::app::play

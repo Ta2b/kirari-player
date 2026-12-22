@@ -26,6 +26,7 @@
 #include "app/play/session/session.h"
 #include "app/play/session/tracks.h"
 #include "audio/audio_thread.h"
+#include "audio/devices.h"
 #include "chain/run/video_stage.h"
 #include "core/clock.h"
 #include "core/thread.h"
@@ -51,16 +52,27 @@ struct PipelineConfig {
   // The remembered delay of the system output, taken back if the chosen device disappears
   // (audio::PlayerConfig).
   std::optional<std::int64_t> audio_fallback_delay_us;
-  bool subtitles = true;  // false: no subtitle track
+  bool subtitles = true;     // false: no subtitle track
+  bool measure_all = false;  // the tracks left out count in the extent read (media::SourceLinks)
+  bool from_seek = false;    // the session starts with a seek (media::SourceLinks::from_seek)
+  std::optional<std::int64_t> start_byte;  // where reading starts, without a seek (media::Demuxer::seek_byte)
   // Tracks chosen before a reopening of the chain: they replace the choice by language if they exist.
   // subtitle_track: nothing = choice by language; nullopt inside = none.
   std::optional<int> audio_track;
   std::optional<std::optional<int>> subtitle_track;
+  // The source changed size on the way (VideoStage::resized of an earlier opening): the video track takes
+  // this frame's, the container only knows the first one.
+  std::optional<DecodedFrame> resized;
   // The choices made by hand on earlier videos: by language, under the tracks of a reopening.
   ManualTracks manual;
   // libass renders on 4 threads: animated subtitles (karaoke) keep up at ×4 without delay.
   subs::RendererOptions subs{.render_threads = 4};
 };
+
+// The output asked of SDL to play track on the output device name (empty: the system's), device being the one
+// found.
+audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name,
+                                    const std::optional<audio::AudioDevice>& device);
 
 class Pipeline {
  public:
@@ -92,6 +104,8 @@ class Pipeline {
   // The gpu thread no longer has a frame in progress (VideoStage::idle): after StreamEnded, no more RingFrame
   // will arrive except those already in the mailbox.
   bool video_idle() const { return video_->idle(); }
+  // The frame whose size the gpu thread refused (VideoStage::resized).
+  const std::optional<DecodedFrame>& resized() const { return video_->resized(); }
   // Matroska with chapters linked to other files: these parts are not played, to announce.
   bool chapters_flattened() const { return chapters_flattened_; }
   // What the session must know about the file: duration, size, subtitles.
@@ -125,9 +139,12 @@ class Pipeline {
   void show_subtitles(std::optional<int> index);
   // The attached fonts to subs, and the announcement of those the ceiling sets aside.
   void send_fonts(AttachedFonts fonts);
-  // The steps of open(): choosing tracks, audio, subtitles.
+  // The steps of open(): choosing tracks, audio, subtitles. images: as if the image subtitles (PGS, VobSub)
+  // could be read.
   static media::TrackChoice choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                   const std::vector<ExternalSubtitle>& externals);
+                                   const std::vector<ExternalSubtitle>& externals, bool images = false);
+  // The choice would have taken an image subtitle track.
+  bool wants_image_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer) const;
   void open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,
                   std::vector<media::PacketRoute>& routes);
   std::expected<void, Refusal> open_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer,
@@ -159,6 +176,7 @@ class Pipeline {
   std::optional<media::TrackInfo> audio_track_;
   std::optional<media::TrackInfo> subtitle_track_;
   std::int64_t duration_us_ = 0;
+  std::int64_t played_duration_us_ = 0;
   std::vector<ChapterMark> chapters_;
   bool chapters_flattened_ = false;
   std::vector<PlayPart> parts_;  // ordered edition played in its order

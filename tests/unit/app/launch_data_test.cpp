@@ -1,19 +1,45 @@
 // Data at launch (launch_data.h, data_dirs.h): a bench with an isolated XDG moves nothing, normal playback
-// moves the caches from the data folder into XDG's; the purges of earlier versions' leftovers.
+// moves the caches from the data folder into XDG's; the purges of earlier versions' leftovers; the language
+// before the settings are loaded.
 #include "app/play/player/launch_data.h"
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/i18n/i18n.h"
+#include "app/play/i18n/system_language.h"
 #include "app/play/settings/data_dirs.h"
+#include "french_ui.h"
 #include "media/bench_clip.h"
 
 namespace fs = std::filesystem;
+
+// The update step and its boxes come before the settings are loaded: play.toml alone gives the language.
+TEST_CASE("The launch speaks the language of play.toml from the start", "[app][launch_data]") {
+  const kirari::test::ScratchDir dir("launch-language");
+  namespace play = kirari::app::play;
+  const fs::path settings = dir / "play.toml";
+  std::ofstream(settings) << "version = 2\n[general]\ninterface_language = \"fr\"\n";
+  play::set_launch_language(settings);
+  CHECK(play::i18n::language() == play::i18n::Language::French);
+  std::ofstream(settings) << "version = 2\n[general]\ninterface_language = \"en\"\n";
+  play::set_launch_language(settings);
+  CHECK(play::i18n::language() == play::i18n::Language::English);
+  // Missing or unreadable: the system's language, and nothing written or set aside.
+  std::ofstream(settings) << "version = 2\n[general\n";
+  const play::FrenchUi before;
+  play::set_launch_language(settings);
+  CHECK(play::i18n::language() == play::interface_language(play::kSystemInterfaceLanguage));
+  play::set_launch_language(dir / "missing.toml");
+  CHECK(play::i18n::language() == play::interface_language(play::kSystemInterfaceLanguage));
+  CHECK(std::distance(fs::directory_iterator(dir.path()), fs::directory_iterator()) == 1);
+}
 
 #if defined(__linux__)
 TEST_CASE("The bench with isolated XDG leaves the cache tidying to the next normal playback",

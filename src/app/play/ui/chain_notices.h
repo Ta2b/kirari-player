@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 #include "app/play/i18n/i18n.h"
 #include "chain/plan/chain_shape.h"
@@ -12,6 +13,10 @@ namespace kirari::app::play {
 
 // The opening's notice when a fused engine was refused; empty otherwise.
 i18n::Translated fused_refusal_notice(const OpenedChain& opened);
+
+// The notice of --vk-autotune asked for a chain that backend plays: under CUDA nothing is measured and no
+// table is written. Empty: not asked, or Vulkan plays.
+i18n::Translated idle_autotune_notice(bool vk_autotune, std::string_view backend);
 
 // The notice of a precision loss accepted for speed (Vulkan): the number of layers, the loss against the
 // float computation and the speed gain, each one stated as "not measured" when it is not, a gain from the

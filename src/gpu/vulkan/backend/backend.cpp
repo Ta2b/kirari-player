@@ -111,6 +111,15 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                            .unchecked = unchecked};
 }
 
+// Refused also when the kernels could not be checked for lack of memory: written, that choice would outlive
+// the shortage.
+std::expected<void, Refusal> write_artifact(const std::filesystem::path& path, const net::ArtifactData& data,
+                                            std::span<const std::byte> bytes) {
+  if (data.short_of_memory)
+    return refuse_backend(RefusalCode::GpuMemoryExhausted, "not enough GPU memory to check its kernels");
+  return net::write_file(path, bytes);
+}
+
 // The names of the GPU profile (sched/stage_clock.h). An engine that upscales (output taller than the input)
 // is its source's SPAN; the others interpolate.
 std::string_view engine_role(std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
@@ -505,9 +514,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     if (auto ok = to_reference_kernels(*data); !ok) return std::unexpected(ok.error());
   }
   if (tuner) {
+    data->short_of_memory = tuner->short_of_memory();
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + ": " + line);
   }
-  // "Check kernels" unchecked: no gate, the autotuner only kept float sums.
+  // "Check kernels" unchecked: no gate; the autotuner only kept float sums, plus coopmat_acc16 for SPAN.
   if (tuner && options_.tuner.verify) {
     auto verdict = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict);
     if (!verdict) return std::unexpected(verdict.error());
@@ -526,10 +536,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
         Refusal{RefusalCode::DeviceLost, std::format("{}: device lost during the build", model.id)});
   announce_half_storage(model, *data);
   artifact.reduced = data->notice;
-  // A network built and checked in memory serves even when its file cannot be written (disk full, read-only
-  // cache folder): load() takes it from the store, and the next launch builds it again.
+  // A network built in memory serves even when its file is not written (disk full, read-only cache folder,
+  // kernels not checked): load() takes it from the store, and the next launch builds it again.
   std::vector<std::byte> bytes = net::serialize(*data);
-  if (auto ok = net::write_file(artifact.path, bytes); !ok) {
+  if (auto ok = write_artifact(artifact.path, *data, bytes); !ok) {
     log(BackendLogLevel::Warn,
         std::format("{}: engine not kept on disk ({}), it serves for this playback and will be built again "
                     "at the next launch",
@@ -626,7 +636,10 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
       (gated.error().code == RefusalCode::Cancelled || gated.error().code == RefusalCode::GraphInvalid ||
        gated.error().code == RefusalCode::DeviceLost))
     return std::unexpected(gated.error());
-  if (!gated) return to_reference(std::format("end-to-end gate not played ({})", gated.error().detail));
+  if (!gated) {
+    if (gated.error().code == RefusalCode::GpuMemoryExhausted) data.short_of_memory = true;
+    return to_reference(std::format("end-to-end gate not played ({})", gated.error().detail));
+  }
   if (!gated->unjudged.empty()) {
     log(BackendLogLevel::Warn, std::format("{}: gate judged without the float computation ({}), against the "
                                            "reference kernels",
@@ -672,6 +685,7 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
   Progress quiet{.report = nullptr, .stop = progress.stop};
   auto other = net::build_network(request, profile_, &deduced, nullptr, progress.stop);
   save_measurements(deduced);
+  if (other) other->short_of_memory = deduced.short_of_memory();
   std::expected<net::GateVerdict, Refusal> other_verdict =
       other ? gate(model, *other, &deduced, &quiet, request.strict)
             : std::expected<net::GateVerdict, Refusal>(std::unexpected(other.error()));
@@ -679,12 +693,14 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
     const RefusalCode code = other_verdict.error().code;
     if (code == RefusalCode::Cancelled || code == RefusalCode::DeviceLost)
       return std::unexpected(other_verdict.error());
+    if (code == RefusalCode::GpuMemoryExhausted) data.short_of_memory = true;
     log(BackendLogLevel::Warn, std::format("{}: deduced choices not built ({}), the table's kept", model.id,
                                            other_verdict.error().detail));
     return {};
   }
   // On a tie, the table: its ranks are measured, the deduced choices are not.
   if (*other_verdict >= verdict) {
+    data.short_of_memory = data.short_of_memory || other->short_of_memory;
     log(BackendLogLevel::Info,
         std::format("{}: deduced choices not received better by the gate, the table's kept", model.id));
     return {};
@@ -755,7 +771,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
         if (!program) return std::unexpected(program.error());
       }
     }
-    if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
+    if (auto ok = write_artifact(artifact.path, *data, net::serialize(*data)); !ok)
       log(BackendLogLevel::Warn, ok.error().detail);
   }
   net::NetEngineOptions engine_options{.profile_dispatches = options_.profile_dispatches};

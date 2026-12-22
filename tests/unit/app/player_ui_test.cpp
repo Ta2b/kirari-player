@@ -1,22 +1,256 @@
 // The interface's screens without a GPU: a hidden SDL window, the frames composed by ImGui and never drawn.
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include <SDL3/SDL.h>
 #include <catch2/catch_test_macros.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 
+#include "app/play/ui/bar_layout.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
 
 namespace kirari::app::play {
 namespace {
 
+// A hidden window of SDL's dummy driver, for the length of a test.
+class HiddenWindow {
+ public:
+  explicit HiddenWindow(int width = 1280, int height = 720) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    REQUIRE(SDL_InitSubSystem(SDL_INIT_VIDEO));
+    window_ = SDL_CreateWindow("ui", width, height, SDL_WINDOW_HIDDEN);
+    REQUIRE(window_ != nullptr);
+  }
+  ~HiddenWindow() {
+    SDL_DestroyWindow(window_);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+  }
+  HiddenWindow(const HiddenWindow&) = delete;
+  HiddenWindow& operator=(const HiddenWindow&) = delete;
+  SDL_Window* get() const { return window_; }
+
+ private:
+  SDL_Window* window_ = nullptr;
+};
+
+struct WindowCase {
+  int width, height, scale;  // in pixels, and the interface's scale in percent
+};
+
+void point_at(PlayerUi& ui, float x, float y, std::int64_t now_us, std::vector<Input>& actions) {
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.x = x;
+  move.motion.y = y;
+  ui.handle(move, now_us, actions);
+}
+
+void turn_wheel(PlayerUi& ui, float notches, std::int64_t now_us, std::vector<Input>& actions) {
+  SDL_Event wheel{};
+  wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.y = notches;
+  ui.handle(wheel, now_us, actions);
+}
+
+void click_at(PlayerUi& ui, float x, float y, std::int64_t now_us, std::vector<Input>& actions) {
+  for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+    SDL_Event event{};
+    event.type = type;
+    event.common.timestamp = SDL_GetTicksNS();
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = x;
+    event.button.y = y;
+    ui.handle(event, now_us, actions);
+  }
+}
+
+// An episode between two others, with chapters and tracks, played in a window of this size.
+class PlayedEpisode {
+ public:
+  PlayedEpisode(int width, int height, int scale_percent, int subtitles)
+      : hidden_(width, height),
+        width_(width),
+        height_(height),
+        scale_(static_cast<float>(scale_percent) / 100) {
+    auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
+    REQUIRE(ui);
+    ui_ = std::move(*ui);
+    PlaySettings settings;
+    settings.ui_scale = scale_percent;
+    ui_->set_running(settings);
+    ui_->set_episodes("Episode 1", "Episode 3");
+    TrackMenu tracks{.audio = {{.index = 1, .label = "Japanese"}, {.index = 2, .label = "English"}},
+                     .audio_selected = 1,
+                     .subtitle_selected = 2 + subtitles};
+    for (int i = 0; i < subtitles; ++i)
+      tracks.subtitles.push_back({.index = 3 + i, .label = "Subtitles " + std::to_string(i + 1)});
+    ui_->set_tracks(std::move(tracks));
+  }
+  // The bar shown and settled after what the mouse did.
+  void play() {
+    for (int i = 0; i < 20; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
+  }
+  // A button of the row, by its place from the right: 0 is full screen.
+  void click_button(int from_right) {
+    const float x =
+        static_cast<float>(width_) - (kBarPad + kBarRow * (static_cast<float>(from_right) + 0.5F)) * scale_;
+    const float y = static_cast<float>(height_) - (kBarPad + kBarRow * 0.5F) * scale_;
+    point_at(*ui_, x, y, now_, actions);
+    play();
+    click_at(*ui_, x, y, now_, actions);
+    play();
+  }
+
+  std::vector<Input> actions;
+
+ private:
+  HiddenWindow hidden_;
+  FontSearch fonts_ = FontSearch::start();
+  std::unique_ptr<PlayerUi> ui_;
+  std::vector<ChapterMark> chapters_{{.start_us = 0, .title = "Prologue"},
+                                     {.start_us = 60'000'000, .title = "Part A"}};
+  ControlsView view_{.position_us = 100'000'000, .duration_us = 1'420'000'000, .chapters = chapters_};
+  int width_;
+  int height_;
+  float scale_;
+  std::int64_t now_ = 100'000'000;
+};
+
+const ImGuiWindow* open_popup() {
+  const ImGuiContext& context = *ImGui::GetCurrentContext();
+  return context.OpenPopupStack.empty() ? nullptr : context.OpenPopupStack.back().Window;
+}
+
+bool changes_volume(const Input& input) {
+  if (std::holds_alternative<VolumeStep>(input)) return true;
+  const auto* command = std::get_if<Command>(&input);
+  return command != nullptr && std::holds_alternative<cmd::SetVolume>(*command);
+}
+
+TEST_CASE("The wheel beside the home screen's cards does not touch the volume", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  HomeView view;
+  const auto compose = [&] {
+    for (int i = 0; i < 2; ++i) static_cast<void>((*ui)->home(host_now_us(), view, actions));
+  };
+  compose();
+  point_at(**ui, 100.0F, 40.0F, host_now_us(), actions);  // the black above the card
+  compose();
+  REQUIRE_FALSE(ImGui::GetIO().WantCaptureMouse);
+  turn_wheel(**ui, -1.0F, host_now_us(), actions);
+  compose();
+  CHECK(std::ranges::none_of(actions, changes_volume));
+}
+
+TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {
+  for (const WindowCase& size :
+       {WindowCase{640, 360, 100}, WindowCase{480, 270, 100}, WindowCase{960, 540, 200},
+        WindowCase{800, 450, 125}, WindowCase{1280, 720, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    PlayedEpisode episode(size.width, size.height, size.scale, 2);
+    episode.click_button(3);
+    CHECK(open_popup() != nullptr);
+    CHECK(episode.actions.empty());  // neither the volume nor another button under it
+  }
+}
+
+TEST_CASE("The track menu stays inside the window and opens on the chosen track", "[app][ui]") {
+  for (const WindowCase& size :
+       {WindowCase{1280, 720, 125}, WindowCase{960, 540, 100}, WindowCase{640, 360, 100},
+        WindowCase{480, 270, 100}, WindowCase{960, 540, 200}, WindowCase{1920, 1080, 150}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    PlayedEpisode episode(size.width, size.height, size.scale, 40);
+    episode.click_button(3);
+    const ImGuiWindow* menu = open_popup();
+    REQUIRE(menu != nullptr);
+    CHECK(menu->Pos.x >= 0.0F);
+    CHECK(menu->Pos.y >= 0.0F);
+    CHECK(menu->Pos.y + menu->Size.y <= static_cast<float>(size.height));
+    CHECK(menu->ScrollMax.y > 0.0F);
+    CHECK(menu->Scroll.y == menu->ScrollMax.y);  // the last of the 40 tracks is the chosen one
+  }
+}
+
+// The home screen with a full "Continue watching" list, in a window of this size.
+class HomeFrames {
+ public:
+  HomeFrames(int width, int height, int scale_percent) : hidden_(width, height) {
+    auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
+    REQUIRE(ui);
+    ui_ = std::move(*ui);
+    PlaySettings settings;
+    settings.ui_scale = scale_percent;
+    ui_->set_running(settings);
+    for (int i = 0; i < 6; ++i)
+      view_.recent.push_back(
+          {.file = "/a/b.mkv", .title = "Show - 05", .remaining = "12 min left", .progress = 0.5F});
+  }
+  PlayerUi& ui() { return *ui_; }
+  // The card, after the frames that measure it.
+  const ImGuiWindow& card() {
+    for (int i = 0; i < 4; ++i) static_cast<void>(ui_->home(now_ += kUiFrameUs, view_, actions_));
+    const ImGuiWindow* card = ImGui::FindWindowByName("##home");
+    REQUIRE(card != nullptr);
+    return *card;
+  }
+
+ private:
+  HiddenWindow hidden_;
+  FontSearch fonts_ = FontSearch::start();
+  std::unique_ptr<PlayerUi> ui_;
+  HomeView view_;
+  std::vector<Input> actions_;
+  std::int64_t now_ = 100'000'000;
+};
+
+constexpr std::array kWindows{WindowCase{1280, 720, 100},  WindowCase{1280, 720, 125},
+                              WindowCase{1280, 720, 150},  WindowCase{1920, 1080, 150},
+                              WindowCase{2304, 1296, 200}, WindowCase{960, 540, 100},
+                              WindowCase{640, 360, 100},   WindowCase{480, 270, 100}};
+
+TEST_CASE("The home screen's card stays in the window and scrolls when it is taller", "[app][ui]") {
+  for (const WindowCase& at : kWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    HomeFrames home(at.width, at.height, at.scale);
+    const ImGuiWindow& card = home.card();
+    CHECK(card.Pos.x >= 0.0F);
+    CHECK(card.Pos.y >= 0.0F);
+    CHECK(card.Pos.x + card.Size.x <= static_cast<float>(at.width));
+    CHECK(card.Pos.y + card.Size.y <= static_cast<float>(at.height));
+    CHECK(card.ScrollbarY == (card.ScrollMax.y > 0.0F));
+  }
+}
+
+TEST_CASE("The menu that opens with the home screen leaves its card in view", "[app][ui]") {
+  for (const WindowCase& at : kWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    HomeFrames home(at.width, at.height, at.scale);
+    home.ui().open_beside_home();
+    const ImGuiWindow& card = home.card();
+    const ImGuiWindow* menu = ImGui::FindWindowByName("###settings");
+    CHECK(home.ui().settings_open() == (static_cast<float>(at.width) / static_cast<float>(at.scale) >= 9.6F));
+    if (home.ui().settings_open()) CHECK(menu != nullptr);
+    if (menu != nullptr) CHECK_FALSE(card.Rect().Overlaps(menu->Rect()));
+  }
+}
+
 TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volume", "[app][ui]") {
-  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-  REQUIRE(SDL_InitSubSystem(SDL_INIT_VIDEO));
-  SDL_Window* window = SDL_CreateWindow("ui", 1280, 720, SDL_WINDOW_HIDDEN);
-  REQUIRE(window != nullptr);
+  const HiddenWindow hidden;
+  SDL_Window* window = hidden.get();
   {
     FontSearch fonts = FontSearch::start();
     auto ui = PlayerUi::create(window, "ui", fonts);
@@ -29,25 +263,83 @@ TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volu
     };
     compose();
     compose();
-    SDL_Event move{};
-    move.type = SDL_EVENT_MOUSE_MOTION;
-    move.motion.windowID = SDL_GetWindowID(window);
-    move.motion.x = 800.0F;  // over the panel
-    move.motion.y = 300.0F;
-    (*ui)->handle(move, host_now_us(), actions);
+    point_at(**ui, 800.0F, 300.0F, host_now_us(), actions);  // over the panel
     compose();
     compose();
     REQUIRE(ImGui::GetIO().WantCaptureMouse);
-    SDL_Event wheel{};
-    wheel.type = SDL_EVENT_MOUSE_WHEEL;
-    wheel.wheel.windowID = SDL_GetWindowID(window);
-    wheel.wheel.y = -1.0F;
-    (*ui)->handle(wheel, host_now_us(), actions);
-    for (const Input& input : actions) CHECK_FALSE(std::holds_alternative<VolumeStep>(input));
+    turn_wheel(**ui, -1.0F, host_now_us(), actions);
+    CHECK(std::ranges::none_of(actions, changes_volume));
   }
-  SDL_DestroyWindow(window);
-  SDL_QuitSubSystem(SDL_INIT_VIDEO);
-  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+}
+
+TEST_CASE("OLED care: a long pause leaves nothing of the next episode card on screen", "[app][ui]") {
+  constexpr std::int64_t kS = 1'000'000;
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  (*ui)->controls().set_oled_care(true);
+  (*ui)->set_episodes("", "Episode 2");
+  const ControlsView view{.position_us = 1430 * kS, .duration_us = 1440 * kS, .paused = true};
+  std::vector<Input> actions;
+  std::int64_t now = 100 * kS;
+  (*ui)->controls().activity(now);
+  UiFrame frame = (*ui)->frame(now, view, actions);
+  const auto play_until = [&](std::int64_t end) {
+    while (now < end) frame = (*ui)->frame(now += kUiFrameUs, view, actions);
+  };
+  play_until(102 * kS);
+  REQUIRE(frame.draw != nullptr);  // paused in the last seconds: the bar and the card
+  play_until(100 * kS + kPausedHideUs + kS);
+  CHECK(frame.draw == nullptr);
+}
+
+// A double click on a line of the home screen: its second press waits in SDL's queue while the video loads.
+TEST_CASE("A click made before the video opened does not pause it", "[app][ui]") {
+  constexpr Uint64 kOpenedNs = 10'000'000'000;
+  constexpr Uint64 kMsNs = 1'000'000;
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  const ControlsView view{.position_us = 60'000'000, .duration_us = 1'440'000'000};
+  std::int64_t now = 100'000'000;
+  std::vector<Input> actions;
+  const auto click = [&](Uint64 at_ns, Uint8 clicks) {
+    for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+      SDL_Event event{};
+      event.type = type;
+      event.common.timestamp = at_ns;
+      event.button.windowID = SDL_GetWindowID(hidden.get());
+      event.button.button = SDL_BUTTON_LEFT;
+      event.button.clicks = clicks;
+      event.button.x = 640.0F;
+      event.button.y = 200.0F;
+      (*ui)->handle(event, now, actions);
+    }
+  };
+  // What the clicks did after half a second of playback, past the double click's interval.
+  const auto played = [&] {
+    for (const std::int64_t end = now + 500'000; now < end; now += kUiFrameUs)
+      static_cast<void>((*ui)->frame(now, view, actions));
+    std::vector<Input> done;
+    std::swap(done, actions);
+    return done;
+  };
+  const auto pauses = [](const std::vector<Input>& done) {
+    return done.size() == 1 && std::holds_alternative<Command>(done[0]) &&
+           std::holds_alternative<cmd::TogglePause>(std::get<Command>(done[0]));
+  };
+
+  click(kOpenedNs - (900 * kMsNs), 1);  // read during the preparation
+  (*ui)->ignore_earlier_clicks(kOpenedNs);
+  click(kOpenedNs - (500 * kMsNs), 2);
+  CHECK(played().empty());
+  // The end of a double click that began before; a click of its own pauses.
+  click(kOpenedNs + (10 * kMsNs), 2);
+  CHECK(played().empty());
+  click(kOpenedNs + (2000 * kMsNs), 1);
+  CHECK(pauses(played()));
 }
 
 }  // namespace

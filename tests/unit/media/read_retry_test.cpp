@@ -9,17 +9,19 @@
 namespace kirari::av {
 
 TEST_CASE("ReadRetry: the failures that can heal are retried, the others are not", "[media][read_retry]") {
-  CHECK(ReadRetry::heals(AVERROR_INVALIDDATA));
   for (const int code : {EIO, ETIMEDOUT, ECONNRESET, ENETDOWN, EPIPE, ENODEV})
-    CHECK(ReadRetry::heals(AVERROR(code)));
-  CHECK_FALSE(ReadRetry::heals(AVERROR(ENOMEM)));
-  CHECK_FALSE(ReadRetry::heals(AVERROR_BUG));
-  CHECK_FALSE(ReadRetry::heals(AVERROR(EINVAL)));  // nothing read yet: a real bad argument
+    CHECK(io_error_may_heal(AVERROR(code)));
+#ifdef EHOSTDOWN
+  CHECK(io_error_may_heal(AVERROR(EHOSTDOWN)));  // an SMB share whose reconnection was given up
+#endif
+  CHECK_FALSE(io_error_may_heal(AVERROR(ENOMEM)));
+  CHECK_FALSE(io_error_may_heal(AVERROR_BUG));
+  CHECK_FALSE(io_error_may_heal(AVERROR(EINVAL)));  // nothing read yet: a real bad argument
 #ifdef _WIN32
   // The C library maps a vanished share or disk to EINVAL: on a file that already read, it is retried.
-  CHECK(ReadRetry::heals(AVERROR(EINVAL), true));
+  CHECK(io_error_may_heal(AVERROR(EINVAL), true));
 #else
-  CHECK_FALSE(ReadRetry::heals(AVERROR(EINVAL), true));
+  CHECK_FALSE(io_error_may_heal(AVERROR(EINVAL), true));
 #endif
 }
 

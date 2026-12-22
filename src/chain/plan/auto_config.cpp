@@ -106,6 +106,9 @@ std::string_view natural_variant(std::string_view model) {
 constexpr std::string_view kEconomySpanModel = kLightestSpanModel;
 constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 
+// The admissions that would make Economy upscale.
+constexpr bool kEconomyUpscales = kLightSpanInAuto || kAnime4kInAuto;
+
 // SPAN of the tier: nothing in Economy (except Anime4K or the light model if they are admitted), the model of
 // the level above (level_span_model); the light models, if admitted, in the two bottom tiers; Anime4K, if
 // admitted, in Economy before them. span_fits false (Auto without matrix units, Machine::matrices): ArtCNN
@@ -113,7 +116,6 @@ constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 // Balanced takes 118.9 ms per frame at 720p.
 void set_span(ChainSettings& out, Tier level, int work, bool span_fits) {
   const bool economy = level == Tier::Economy;
-  constexpr bool kEconomyUpscales = kLightSpanInAuto || kAnime4kInAuto;
   out.upscale = !economy || kEconomyUpscales;
   out.work_height = economy && !kEconomyUpscales ? 0 : work;
   out.model = std::string(level_span_model(level));
@@ -428,6 +430,26 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
       bounded_estimate(out, *machine.calibrated, source, *level, machine);
   }
   if (settings.preset == Preset::Auto) keep_wished(out);
+  return out;
+}
+
+bool auto_plays_source(const Machine& machine) {
+  const bool held = machine.calibrated && (machine.calibrated->span || machine.calibrated->rife);
+  return machine.tier == Tier::Economy && !kEconomyUpscales && !held;
+}
+
+ChainSettings without_source_fit(const ChainSettings& settings, const PresetFit& fit) {
+  ChainSettings asked = settings;
+  if (asked.preset == Preset::Custom) asked.preset = fit.preset;
+  const ChainSettings fitted = apply_preset(asked, fit.machine, fit.source);
+  const ChainSettings typical = apply_preset(asked, fit.machine, kTypicalSource);
+  ChainSettings out = settings;
+  if (out.work_height == fitted.work_height) out.work_height = typical.work_height;
+  if (out.rife_auto == fitted.rife_auto && factor_of(out) == factor_of(fitted)) {
+    out.rife_auto = typical.rife_auto;
+    out.rife_factor = typical.rife_factor;
+    out.rife_factor_den = typical.rife_factor_den;
+  }
   return out;
 }
 

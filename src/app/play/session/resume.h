@@ -41,6 +41,13 @@ std::expected<void, Refusal> remember_position(const std::filesystem::path& stor
                                                const std::filesystem::path& file, std::int64_t position_us,
                                                std::int64_t duration_us);
 
+// The duration to keep a position with: the one the file announces (0: unknown), except once playback went to
+// the end of what it holds (Session::played_out). A cut file ends far before: its last frame, kept as the
+// point to resume at, would end every later opening at once.
+constexpr std::int64_t resume_duration(std::int64_t position_us, std::int64_t announced_us, bool played_out) {
+  return played_out ? position_us : announced_us;
+}
+
 // A video of the home screen's "Resume" list.
 struct RecentVideo {
   std::filesystem::path file;

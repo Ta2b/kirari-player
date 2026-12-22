@@ -58,7 +58,7 @@ OpenedChain::Loaded loaded_by(const ChainSettings& settings) {
 }
 
 bool fits(const OpenedChain& opened, const ChainSettings& wanted) {
-  if (wanted.rife_factor < 2) return true;
+  if (wanted.rife_factor < 2 || !opened.rife_loaded) return true;
   const ChainShape shape = chain_shape(wanted, opened);
   return shape.ring <= opened.shape.ring && shape.warp_after_span == opened.shape.warp_after_span;
 }

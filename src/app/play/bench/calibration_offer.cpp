@@ -4,17 +4,10 @@
 #include <cstdint>
 #include <format>
 #include <span>
-#include <sstream>
 #include <string>
 
-#include "core/file_sync.h"
-#include "core/text_file.h"
+#include "app/play/settings/notices.h"
 #include "core/xxh64.h"
-
-#ifndef TOML_EXCEPTIONS
-#define TOML_EXCEPTIONS 0
-#endif
-#include <toml++/toml.hpp>
 
 namespace kirari::app::play {
 
@@ -22,7 +15,8 @@ WantedMeasure wanted_of(const PlaySettings& settings) {
   return {.wish = {.span = settings.auto_sharper, .rife = settings.auto_smoother},
           .steady = settings.temporal_fix != TemporalFix::Off,
           .steady_full = settings.temporal_fix_full,
-          .kernel_check = settings.kernel_check};
+          .kernel_check = settings.kernel_check,
+          .fast_precision = settings.fast_precision};
 }
 
 ProfileState profile_state(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
@@ -40,13 +34,15 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
     case CalibrationUse::OtherEngine:
       return ProfileState::OtherEngine;
     case CalibrationUse::OtherChecks:
+    case CalibrationUse::OtherPrecision:
       return ProfileState::OtherChoices;
     case CalibrationUse::Followed:
       break;
   }
   if (tried_stages(*measured) != wanted.wish ||
       stability_differs(*measured, wanted.steady, wanted.steady_full) ||
-      kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda))
+      kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda) ||
+      precision_differs(*measured, wanted.fast_precision, host.on_cuda))
     return ProfileState::OtherChoices;
   return ProfileState::Fresh;
 }
@@ -90,24 +86,13 @@ std::string change_key(ProfileState state, const CalibrationHost& host,
 }
 
 std::string load_noticed(const std::filesystem::path& file) {
-  const auto text = core::read_text_file_if_present(file);
-  if (!text || !*text) return {};
-  const toml::parse_result parsed = toml::parse(**text);
-  if (!parsed) return {};
-  return parsed.table()["calibration"]["noticed"].value_or(std::string());
+  return read_notices(file)["calibration"]["noticed"].value_or(std::string());
 }
 
 std::expected<void, Refusal> save_noticed(const std::filesystem::path& file, std::string_view key) {
-  toml::table root;
-  if (const auto text = core::read_text_file_if_present(file); text && *text) {
-    if (toml::parse_result parsed = toml::parse(**text)) root = std::move(parsed.table());
-  }
-  if (!root.contains("calibration") || !root["calibration"].is_table())
-    root.insert_or_assign("calibration", toml::table{});
-  root["calibration"].as_table()->insert_or_assign("noticed", std::string(key));
-  std::ostringstream out;
-  out << root << '\n';
-  return core::write_text_atomically(file, out.str());
+  toml::table root = read_notices(file);
+  notice_section(root, "calibration").insert_or_assign("noticed", std::string(key));
+  return write_notices(file, root);
 }
 
 // --- Older versions ---

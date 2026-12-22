@@ -9,7 +9,10 @@
 namespace kirari::app::play {
 namespace {
 
-bool same_look(const subs::SubtitleFrame& a, const subs::SubtitleFrame& b) {
+// The same image and the same neighbouring lines: the next line is often learnt while nothing changes on
+// screen, and Ctrl+arrows read it from the kept answer.
+bool same_answer(const subs::SubtitleFrame& a, const subs::SubtitleFrame& b) {
+  if (a.previous_line_us != b.previous_line_us || a.next_line_us != b.next_line_us) return false;
   const bool drawn_a = a.atlas && !a.rects.empty();
   const bool drawn_b = b.atlas && !b.rects.empty();
   if (drawn_a != drawn_b) return false;
@@ -27,14 +30,17 @@ void SubtitleQueue::push(subs::SubtitleFrame&& frame, std::int64_t shown_pts) {
   // subs answers in the order of the requests; a late answer still goes to its place.
   auto at = std::upper_bound(frames_.begin(), frames_.end(), frame.pts_us,
                              [](std::int64_t pts, const subs::SubtitleFrame& f) { return pts < f.pts_us; });
+  // The same instant asked again (the next change of the track, named by every frame ahead): for_pts would
+  // never return the earlier answer.
+  if (at != frames_.begin() && (at - 1)->pts_us == frame.pts_us) at = frames_.erase(at - 1);
   // The same subtitles as the previous answer: it already serves this pts (the last one with pts <= pts). An
   // identical answer after it becomes useless, this one covers it. The kept answers thus count subtitle
   // changes, not ring frames.
-  if (at != frames_.begin() && same_look(*(at - 1), frame)) {
+  if (at != frames_.begin() && same_answer(*(at - 1), frame)) {
     if (shown_pts != kNoPts) forget_before(shown_pts);
     return;
   }
-  if (at != frames_.end() && same_look(*at, frame)) at = frames_.erase(at);
+  if (at != frames_.end() && same_answer(*at, frame)) at = frames_.erase(at);
   frames_.insert(at, std::move(frame));
   if (shown_pts != kNoPts) forget_before(shown_pts);
   while (frames_.size() > capacity_) frames_.pop_back();

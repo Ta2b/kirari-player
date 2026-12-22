@@ -1,13 +1,24 @@
 #include "media/telecine.h"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
 #include "clips.h"
 #include "media/demuxer.h"
+#include "media/shot_probe.h"
+#include "media/shot_timeline.h"
+#include "media/video_decoder.h"
 
 using kirari::media::TelecineMeter;
 
@@ -129,9 +140,128 @@ TEST_CASE("measure_telecine: a short clip does not conclude and returns the demu
   CHECK((*first)->pts_us == 0);
 }
 
+TEST_CASE("measure_interlace: a stream without an index starts again from its first frame",
+          "[media][telecine]") {
+  auto opened = kirari::media::Demuxer::open(
+      kirari::media::test::require_clip({.name = "interlaced.ts",
+                                         .container = "mpegts",
+                                         .codec = kirari::media::test::VideoCodec::Mpeg4,
+                                         .frames = 48,
+                                         .gop = 12,
+                                         .b_frames = 2}));
+  REQUIRE(opened.has_value());
+  const kirari::media::TrackInfo video = *opened->track(0);
+  std::ignore = kirari::media::measure_interlace(*opened, video);
+  auto first = opened->read();
+  REQUIRE(first.has_value());
+  REQUIRE(first->has_value());
+  CHECK((*first)->keyframe);
+  CHECK((*first)->pts_us == 0);
+}
+
 // The measurement opens its decoder under the allowlist, like VideoDecoder::open. An interlaced track with a
 // codec outside the list (rawvideo) does not open it: nothing is read or removed from the demuxer, whose
 // audio remains.
+// The images a playback from from_us shows of an interlaced track, once its fields are measured: the instant
+// of each and its shot, told by its luma.
+struct Seen {
+  std::int64_t pts_us = 0;
+  int shot = 0;
+};
+
+std::vector<Seen> play(const std::filesystem::path& clip, const std::vector<int>& lumas,
+                       std::int64_t from_us) {
+  using namespace kirari::media;
+  auto demuxer = Demuxer::open(clip);
+  REQUIRE(demuxer.has_value());
+  settle_fields(*demuxer, 0);
+  auto decoder = VideoDecoder::open(*demuxer->track(0), {.attempts = {HwApi::Software}, .threads = 1});
+  REQUIRE(decoder.has_value());
+  REQUIRE(demuxer->seek(from_us, 0, SeekTarget::PreviousKeyframe).has_value());
+  std::vector<Seen> seen;
+  while (!decoder->drained()) {
+    auto frame = decoder->receive();
+    REQUIRE(frame.has_value());
+    if (*frame) {
+      const auto shot = measure_frame(**frame);
+      REQUIRE(shot.has_value());
+      const auto far = [&](int luma) {
+        return std::abs(shot->mean * 219.0F + 16.0F - static_cast<float>(luma));
+      };
+      const auto nearest = std::ranges::min_element(lumas, {}, far);
+      seen.push_back({.pts_us = (*frame)->pts_us, .shot = static_cast<int>(nearest - lumas.begin())});
+      continue;
+    }
+    if (decoder->drained()) break;
+    auto packet = demuxer->read();
+    REQUIRE(packet.has_value());
+    if (*packet)
+      REQUIRE(decoder->send(**packet).has_value());
+    else
+      REQUIRE(decoder->send_end().has_value());
+  }
+  return seen;
+}
+
+// A video at 29.97 i/s, of five shots of 41 instants filmed.
+kirari::media::test::ClipSpec interlaced_shots(const std::string& name, kirari::media::test::Fields fields,
+                                               int frames) {
+  return {.name = name,
+          .width = 96,
+          .height = 64,
+          .frames = frames,
+          .frame_rate = {30'000, 1'001},
+          .gop = 3,  // keyframes at each of the five images of a cycle
+          .shot_frames = 41,
+          .shot_lumas = {40, 110, 180, 75, 145},
+          .fields = fields};
+}
+
+// Playback finds the cuts the analysis saw, wherever it starts from: both take their own images out of the
+// fields.
+TEST_CASE("shots: the cuts of an interlaced video hold after a seek", "[media][telecine][shots]") {
+  using kirari::media::test::Fields;
+  kirari::media::test::ClipSpec spec;
+  SECTION("a film at 23.976 in a 2:3 pulldown") {
+    spec = interlaced_shots("telecined-shots.mkv", Fields::Telecined, 255);
+  }
+  SECTION("filmed at 29.97 i/s") {
+    spec = interlaced_shots("native-shots.mkv", Fields::Native, 100);
+  }
+  const std::filesystem::path clip = kirari::media::test::require_clip(spec);
+  std::vector<std::vector<Seen>> played;
+  for (std::int64_t from_us = 0; from_us <= 500'000; from_us += 100'000)
+    played.push_back(play(clip, spec.shot_lumas, from_us));
+  int cuts = 0;
+  int missed = 0;
+  int invented = 0;
+  for (std::int64_t from_us = 0; from_us <= 500'000; from_us += 100'000) {
+    CAPTURE(from_us);
+    const auto shots = std::make_shared<kirari::media::ShotTimeline>();
+    {
+      const auto probe = kirari::media::ShotProbe::start(clip, shots, from_us, {.pace = 0.0});
+      REQUIRE(kirari::test::eventually([&] { return probe->finished(); }, std::chrono::seconds(60)));
+      REQUIRE_FALSE(probe->failure());
+    }
+    for (const std::vector<Seen>& seen : played) {
+      for (std::size_t i = 1; i < seen.size(); ++i) {
+        const auto before = shots->at(seen[i - 1].pts_us);
+        const auto after = shots->at(seen[i].pts_us);
+        if (!before || !after) continue;
+        const bool cut = seen[i].shot != seen[i - 1].shot;
+        const bool known = before->serial != after->serial;
+        if (known && !after->cut_before) continue;  // where the pass that fills the start ends
+        cuts += cut ? 1 : 0;
+        missed += cut && !known ? 1 : 0;
+        invented += known && !cut ? 1 : 0;
+      }
+    }
+  }
+  CHECK(cuts == 6 * 6 * 4);
+  CHECK(missed == 0);
+  CHECK(invented == 0);
+}
+
 TEST_CASE("measure_interlace: a decoder outside the allow list does not open", "[media][telecine]") {
   const kirari::media::test::ClipSpec spec{.name = "rawvideo-entrelace.mkv",
                                            .field_order = AV_FIELD_TT,

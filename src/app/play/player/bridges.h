@@ -48,9 +48,13 @@ class AudioBridge final : public media::PacketSink {
   int track_for(std::uint32_t epoch) const;
 
   bool try_push(media::Packet&& packet) override;
+  bool lacks(std::uint32_t epoch, std::int64_t pts_us) const override;
 
  private:
   audio::AudioThread& audio_;
+  // The last packet given to the audio. Source thread only.
+  std::int64_t given_pts_us_ = kNoPts;
+  std::optional<std::uint32_t> given_epoch_;
   mutable std::mutex mutex_;
   int track_;
   int previous_;

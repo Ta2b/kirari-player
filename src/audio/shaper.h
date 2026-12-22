@@ -1,11 +1,11 @@
 // Last stage before the hardware: ramped gain, soft limiter, fade-in.
 //
 // Set in SDL's postmix callback, on the device thread, so without lock or allocation. The gain changes
-// through a kRampMs ramp instead of a step; a sound that restarts (resume, flush, new queue) fades in; beyond
-// 100% gain, or when SDL must mix the queue down to fewer channels, converter.h's soft limiter rounds the
-// peaks instead of clipping them. Night mode (Audio setting) tightens the dynamics, like VLC's
-// compressor or mpv's acompressor tuned for night: threshold −24 dBFS, ratio 3:1, attack 10 ms, release 250
-// ms, +9 dB makeup.
+// through a kRampMs ramp instead of a step, except the first one, which nothing precedes; a sound that
+// restarts (resume, flush, new queue) fades in; beyond 100% gain, or when SDL must mix the queue down to
+// fewer channels, converter.h's soft limiter rounds the peaks instead of clipping them. Night mode (Audio
+// setting) tightens the dynamics, like VLC's compressor or mpv's acompressor tuned for night: threshold −24
+// dBFS, ratio 3:1, attack 10 ms, release 250 ms, +9 dB makeup.
 #pragma once
 
 #include <cstddef>
@@ -33,6 +33,7 @@ class OutputShaper {
   float applied_gain() const { return applied_; }
 
  private:
+  bool started_ = false;       // the first buffer takes its gain at once
   float applied_ = 1.0F;       // the gain of the last processed frame
   float target_ = 1.0F;        // the target of the current ramp
   float ramp_from_ = 1.0F;     // where it started from

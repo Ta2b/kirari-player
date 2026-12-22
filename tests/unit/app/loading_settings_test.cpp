@@ -1,8 +1,11 @@
 // What the menu changed during a preparation, replayed on the chain that opened (loading_settings.h).
 #include "app/play/ui/loading_settings.h"
 
+#include <optional>
+
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/player_run.h"
 #include "app/play/settings/settings.h"
 
 using namespace kirari::app::play;
@@ -53,4 +56,57 @@ TEST_CASE("Without a change in the menu, nothing is replayed", "[app][loading_se
   LoadingChange loading;
   loading.begin(PlaySettings{});
   CHECK_FALSE(loading.replay(PlaySettings{}));
+}
+
+TEST_CASE("The window closed before the chain opens: the applied settings are not lost",
+          "[app][loading_settings]") {
+  PlaySettings before;
+  LoadingChange loading;
+  loading.begin(before);
+  // Nothing was asked: play.toml stays as it is.
+  CHECK_FALSE(loading.left_by_close(std::nullopt, before));
+
+  // "Apply (reloads the video)", then the close button during the loading.
+  PlaySettings applied = before;
+  applied.work_height = 720;
+  loading.begin(applied);
+  CHECK(loading.left_by_close(applied, applied) == applied);
+
+  // A live setting changed in the menu during that loading joins them; on its own, it is kept too.
+  PlaySettings menu = applied;
+  menu.audio_delay_ms = 80;
+  loading.live = menu;
+  const auto both = loading.left_by_close(applied, applied);
+  REQUIRE(both);
+  CHECK(both->work_height == 720);
+  CHECK(both->audio_delay_ms == 80);
+  loading.live = menu;
+  const auto alone = loading.left_by_close(std::nullopt, applied);
+  REQUIRE(alone);
+  CHECK(alone->audio_delay_ms == 80);
+}
+
+TEST_CASE("Another video dropped during the preparation: the setting changed in the menu is kept",
+          "[app][loading_settings]") {
+  PlaySettings asked;
+  LoadingChange loading;
+  loading.begin(asked);
+  // Nothing changed in the menu: the settings that were being prepared.
+  const Reopen untouched = reopen_stopped(loading, asked, "next.mkv");
+  CHECK(untouched.settings == asked);
+  CHECK(untouched.next_file == "next.mkv");
+
+  PlaySettings menu = asked;
+  menu.deband = !asked.deband;
+  loading.live = menu;
+  const Reopen dropped = reopen_stopped(loading, asked, "next.mkv");
+  CHECK(dropped.next_file == "next.mkv");
+  CHECK(dropped.settings.deband == menu.deband);  // written before the next video, which reads it
+
+  // Without a dropped video, the menu's own request.
+  loading.calibrate = true;
+  const Reopen measured = reopen_stopped(loading, asked, std::nullopt);
+  CHECK(measured.calibrate);
+  CHECK_FALSE(measured.next_file);
+  CHECK(measured.settings.deband == menu.deband);
 }

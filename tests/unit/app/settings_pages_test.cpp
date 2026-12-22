@@ -1,6 +1,10 @@
 // The settings tree (settings_panel.h: settings_pages): its size, its consistency, and the references the
 // other screens (first-run assistant) make to it.
+#include "app/play/ui/menu/settings_pages.h"
+
 #include <algorithm>
+#include <filesystem>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -9,14 +13,18 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/loading_settings.h"
+#include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_tip.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/wizard.h"
+#include "chain/plan/auto_config.h"
 
 using namespace kirari::app::play;
 
@@ -83,6 +91,49 @@ TEST_CASE("the wizard's summary points to pages that exist", "[settings][pages][
     }));
   }
   i18n::set_language(i18n::Language::English);
+}
+
+// The two boxes under Auto promise an upscaled picture and added frames: at the Economy level, Auto plays
+// neither, ticked or not.
+TEST_CASE("the Auto stage boxes say when this card's level plays neither", "[settings][pages]") {
+  SettingsChoices choices;
+  choices.display_height = 1080;
+  choices.display_hz = 144.0;
+  choices.source_width = 1920;
+  choices.source_height = 1080;
+  choices.source_fps = 23.976;
+  const auto unticking_changes = [&] {
+    const PlaySettings ticked = with_preset_chain({}, choices);
+    PlaySettings unticked;
+    unticked.auto_sharper = false;
+    unticked.auto_smoother = false;
+    return preset_chain_differs(ticked, with_preset_chain(unticked, choices));
+  };
+  choices.machine_tier = static_cast<int>(Tier::Economy);
+  CHECK_FALSE(unticking_changes());
+  CHECK_FALSE(auto_stages_unavailable(choices, {}).empty());
+  const ChainCandidate held{.span = true, .rife = true, .height = 720};
+  choices.profile = MachineCalibration{
+      .chosen = held, .tried = {{.chain = held, .holds = true}}, .display_height = 1080, .engine = "vulkan"};
+  CHECK(unticking_changes());
+  CHECK(auto_stages_unavailable(choices, {}).empty());
+  choices.profile.reset();
+  choices.machine_tier = static_cast<int>(Tier::Fast);
+  CHECK(unticking_changes());
+  CHECK(auto_stages_unavailable(choices, {}).empty());
+}
+
+TEST_CASE("Menu: under --no-kernel-check, the profile is compared with the checks playback runs",
+          "[settings][pages]") {
+  const ChainCandidate held{.span = true, .rife = true, .height = 720};
+  SettingsChoices choices;
+  choices.profile =
+      MachineCalibration{.chosen = held, .tried = {{.chain = held, .holds = true}}, .kernel_check = true};
+  CHECK(auto_follows(choices, {}));
+  choices.kernel_check_allowed = false;
+  CHECK_FALSE(auto_follows(choices, {}));
+  choices.profile->kernel_check = false;
+  CHECK(auto_follows(choices, {}));
 }
 
 TEST_CASE("notes keep quotation marks and high punctuation with their word", "[settings][typo]") {
@@ -180,6 +231,74 @@ TEST_CASE("a confirmed choice carrying a new graphics card restarts", "[settings
   SettingsPanel::confirm(running, louder, choices, plain);
   CHECK(plain.reopen.has_value());
   CHECK_FALSE(plain.restart.has_value());
+}
+
+TEST_CASE("Reset all during playback plays the chain of the preset it puts back", "[settings][pages]") {
+  // An Economy card: Auto turns off the upscale and the interpolation that the raw defaults ask for.
+  SettingsChoices choices{.source_width = 1920,
+                          .source_height = 1080,
+                          .source_fps = 24000.0 / 1001.0,
+                          .display_hz = 144.0,
+                          .machine_tier = 0,
+                          .display_height = 1080,
+                          .display_width = 1920};
+  PlaySettings current;
+  current.preset = Preset::Custom;
+  current.language = "fr";
+  current.look_contrast = 20;
+  const PlaySettings reset = reset_settings(current, choices);
+  CHECK(reset.preset == Preset::Auto);
+  CHECK(reset.language == "fr");
+  CHECK(reset.look_contrast == PlaySettings{}.look_contrast);
+  CHECK_FALSE(reset.upscale);
+  CHECK(reset.rife_factor == 0);
+  // An RTX: the working height of its level, and nothing to reload when Auto already plays the defaults.
+  choices.machine_tier = 3;
+  choices.display_height = 2160;
+  choices.display_width = 3840;
+  const PlaySettings opened = with_preset_chain(PlaySettings{}, choices);
+  CHECK(reset_settings(opened, choices) == opened);
+}
+
+TEST_CASE("the menu follows a screen change without a reopen", "[settings][pages]") {
+  const auto dir = kirari::test::scratch_root() / "kirari-menu-screen";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  // Calibrated on the second screen only.
+  REQUIRE(save_calibration(
+      calibration_file(dir, 1440, 60.0),
+      MachineCalibration{.chosen = {.span = true, .rife = true, .height = 540},
+                         .tried = {{.chain = {.span = true, .rife = true, .height = 540}, .holds = true}},
+                         .gpu = "RTX 4070 Ti",
+                         .display_height = 1440,
+                         .version = kCudaCalibrationVersion,
+                         .models = calibration_models(Tier::Quality, true),
+                         .engine = "cuda",
+                         .display_hz = 60.0}));
+  SettingsChoices choices{.calibration_host = {.gpu = "RTX 4070 Ti", .on_cuda = true}, .settings_dir = dir};
+  fill_screen_choices(choices, {.hz = 144.0, .height = 2160, .width = 3840, .facts = DisplayFacts{}});
+  CHECK(choices.display_hz == 144.0);
+  CHECK_FALSE(auto_follows(choices, {}));
+  CHECK_FALSE(choices.display_oled);
+  CHECK_FALSE(choices.profile);
+
+  DisplayFacts oled;
+  oled.name = "OLED 27";
+  oled.oled = true;
+  fill_screen_choices(choices, {.hz = 60.0, .height = 1440, .width = 2560, .facts = oled});
+  CHECK(choices.display_hz == 60.0);
+  CHECK(choices.display_height == 1440);
+  CHECK(choices.display_width == 2560);
+  CHECK(choices.display_oled);
+  CHECK(choices.display_text.contains("OLED 27"));
+  CHECK(auto_follows(choices, {}));  // "Auto (calibrated)", and the chain it builds
+  CHECK(choices.profile);            // the Calibration box, open or not during the move
+
+  // A screen that does not read (dock): unknown, not the previous one's.
+  fill_screen_choices(choices, {.hz = 60.0, .height = 1080, .width = 1920, .facts = std::nullopt});
+  CHECK_FALSE(choices.display_oled);
+  CHECK_FALSE(choices.display_text.contains("OLED 27"));
+  std::filesystem::remove_all(dir);
 }
 
 // D36-03: the export's chain follows playback until it is changed in the Export tab.

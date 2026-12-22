@@ -74,6 +74,7 @@ class UpscaleStage final : public RingStage {
   // Per-shot Auto changes the engine: what the one being left had launched ahead for the arriving frame is
   // read back and forgotten; the frame is ingested again.
   std::expected<void, Refusal> leave_engine();
+  bool fits(const DecodedFrame& frame) const;  // of the size the chain was built for
   std::expected<OutputGrid::Step, Refusal> plan_grid(const DecodedFrame& frame);
   // The pair measured, if something uses it; returns the host wait (µs).
   std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
@@ -93,6 +94,8 @@ class UpscaleStage final : public RingStage {
   std::int64_t planned_gap_us(std::uint32_t output) const override { return plan_.at(output).gap_us; }
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
+  // The instant is past, and leaving it costs the screen nothing (Fate::Late).
+  bool left_late(const DecodedFrame& frame, std::uint32_t output) const;
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<void, Refusal> late(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output, std::uint32_t slot,
@@ -141,14 +144,18 @@ class UpscaleStage final : public RingStage {
 
   // The fate of the pair's outputs (upscale_fate.cpp).
   bool uninterpolated_ = false;  // the pair is deliberately left without interpolation
-  bool copy_pair_ = false;       // RIFE with poses after a held drawing: no pass, only b is written
+  bool copy_pair_ = false;       // after a held drawing: no pass, only b is written
   bool copy_written_ = false;    // it is written
   bool b_shown_ = false;         // DistilDRBA: b is written in this pair (held b side)
   // The output that writes b (b_shown_, copy_written_): fate() is asked again when the output waits for a
   // slot, and must then return Write again, not Same.
   std::uint32_t b_output_ = 0;
-  bool held_same_ = false;     // source of a held drawing, already on screen: Same
-  bool shown_source_ = false;  // the last frame written is a source
+  bool held_same_ = false;  // source of a held drawing, already on screen: Same
+  // The source on screen: the last frame written, or a source left because it repeats it; none after an
+  // interpolated frame. A source dropped for being late never gets here.
+  std::optional<SourceId> shown_;
+  // The left source of the pair is on screen.
+  bool before_shown() const { return shown_ && frames_.previous && *shown_ == frames_.previous->id; }
   // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed
   // anyway after their instant (target: 0).
   bool late_fate_now_ = false;

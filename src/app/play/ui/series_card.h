@@ -24,13 +24,19 @@ struct SeriesAnswer {
 
 class SeriesCard {
  public:
-  // A new episode: a card that left without an answer can come back.
-  void new_file() { gone_ = false; }
+  // A new episode: a card without an answer slides in again, for its whole time on screen.
+  void new_file() {
+    gone_ = false;
+    seen_us_ = 0;
+    motion_ = Appear{};
+  }
   // The round: the tracking question (nothing: no card); masked, the menu open on top of it. True as long as
   // the card is on screen or moving: the interface is recomposed.
   bool follow(std::int64_t now_us, const std::optional<SeriesQuestion>& question, bool masked);
-  // Sliding in or out: the only time the card itself needs new frames.
-  bool moving(std::int64_t now_us) const { return motion_.moving(now_us); }
+  // Sliding in or out, or not yet composed where it arrived: the only times the card itself needs new frames.
+  bool due(std::int64_t now_us) const { return motion_.due(now_us); }
+  // The interface has just been recomposed with the card as it is at this instant.
+  void composed(std::int64_t now_us) { motion_.composed(now_us); }
   // Draws it at this corner; the answer given at this round. hovered: the mouse is over it.
   std::optional<SeriesAnswer> draw(std::int64_t now_us, float left, float top, float scale, bool& hovered);
 

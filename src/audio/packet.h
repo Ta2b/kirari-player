@@ -34,7 +34,8 @@ struct AudioPacket {
   std::vector<AudioSideData> side_data;
   std::optional<std::int64_t> pts_us;  // absent: follows the previous packet
   std::uint32_t epoch = 0;             // Flush epoch; a packet from a past epoch is dropped
-  // Exact seek: the samples before this instant are dropped after decoding.
+  // Opening or exact seek: where playback starts. The samples before it are dropped after decoding, and the
+  // clock starts there even if the first sound comes later.
   std::optional<std::int64_t> discard_before_us;
 };
 

@@ -81,6 +81,7 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK(options->file == "épisode.mkv");
   CHECK(options->model == std::filesystem::path("/m/span.onnx"));
   CHECK(options->window_width == 960);
+  CHECK(options->window_asked);
   CHECK(options->window_height == 540);
   CHECK(options->stop_after_us == 4'500'000);
   CHECK(options->fullscreen_after_us == 2'000'000);
@@ -599,6 +600,21 @@ TEST_CASE("Options: an empty path is refused by name (D19-07)", "[app]") {
   REQUIRE_FALSE(empty);
   CHECK(empty.error().code == RefusalCode::FieldMissing);
   CHECK(empty.error().detail.contains("--data-dir"));
+}
+
+TEST_CASE("Options: a run driven by a script, whichever option drives it", "[app]") {
+  const auto scripted = [](std::string_view option) {
+    const auto options = parse_play_options(std::vector<std::string_view>{option, "a.mkv"});
+    REQUIRE(options);
+    return scripted_run(*options);
+  };
+  for (const std::string_view option :
+       {"--hidden", "--seconds=5", "--keys=1:Space", "--snapshot=a.ppm", "--bench-out=a.json"}) {
+    INFO(option);
+    CHECK(scripted(option));
+  }
+  CHECK_FALSE(scripted("--fullscreen"));
+  CHECK_FALSE(scripted("--data-dir=trial"));  // a person may be in front of it
 }
 
 }  // namespace kirari::app::play

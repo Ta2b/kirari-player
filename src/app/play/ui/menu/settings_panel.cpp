@@ -100,8 +100,7 @@ void SettingsPanel::open(const PlaySettings& running) {
   seen_ = running;
   history_.reset(running);
   engine_draft_.reset();
-  // A calibration made since (the assistant run again, the profile removed) is read again.
-  if (calibration_) calibration_->read = false;
+  if (calibration_) calibration_->copied.clear();
 }
 // A connection to a list in progress: its state changes without user input.
 bool SettingsPanel::lists_busy() const {
@@ -218,9 +217,11 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
         panel::next_box();
         application_advanced(draft_, screenshots_folder_);
         panel::next_box();
-        // Nothing changed (already at the defaults): no reload for nothing.
-        if (reset_section(draft_, choices.settings_dir) && draft_ != running)
-          confirm(running, draft_, choices, result);
+        if (reset_section(draft_, choices)) {
+          before_ = draft_;  // chosen whole, not a setting made by hand: its preset stays (preset_after_edit)
+          // Nothing changed (already at the defaults): no reload for nothing.
+          if (draft_ != running) confirm(running, draft_, choices, result);
+        }
         panel::end_boxes();
       }
       break;
@@ -243,8 +244,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
           draft_ != running)
         confirm(running, draft_, choices, result);
       panel::advanced_header();
-      if (display_section(draft_, choices,
-                          [&] { return calibration_trials(draft_, choices, *calibration_); }) &&
+      if (display_section(draft_, choices, [&] { return calibration_trials(draft_, choices); }) &&
           draft_ != running)
         confirm(running, draft_, choices, result);
       engines_advanced(choices, draft_.kernel_check);

@@ -94,6 +94,27 @@ TEST_CASE("gpu stage: DistilDRBA, a frame skipped for lateness becomes the previ
   CHECK(rig.reported().empty());
 }
 
+TEST_CASE("gpu stage: a late frame of another size is refused, not skipped", "[app][stage]") {
+  // The chain reopens on that frame: once skipped, a later one would be refused in its place.
+  Rig rig;
+  SwitchedClock clock;
+  UpscaleSetup s = rig.setup(true);
+  s.clock = &clock;
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1));
+  clock.set(ClockSnapshot{
+      .media_us = 10'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true});
+  for (const std::uint32_t id : {2U, 3U})
+    REQUIRE(rig.push(test::host_frame(id, kWidth / 2, kHeight / 2, id * kPeriodUs, 0)));
+  for (int i = 0; i < 200 && rig.reported().empty(); ++i) std::this_thread::sleep_for(5ms);
+  REQUIRE(rig.reported().size() == 1);
+  CHECK(rig.reported().front().code == RefusalCode::SourceResized);
+  REQUIRE(rig.stage->resized());
+  CHECK(rig.stage->resized()->id == SourceId{2});
+  CHECK(rig.live->skipped() == 0);
+}
+
 TEST_CASE("gpu stage: pair debugging, the cut and the held drawing noted, nothing when it is off",
           "[app][stage]") {
   const bool on = GENERATE(true, false);

@@ -76,7 +76,7 @@ struct FirstRunView {
   Wizard wizard;
   WizardFacts facts;
   std::string tier_line;     // "Estimated level: Fast"
-  std::string tier_detail;   // what this level sets: upscaling, interpolation, grade (tier_summary)
+  std::string tier_detail;   // what Auto plays there with the choices made (tier_summary)
   std::string display_line;  // "Display 2160p · 165 Hz"
   // Remakes the texts translated at construction (GPU line, level, screen, engine state) when the interface
   // language changes at the Welcome screen.
@@ -92,9 +92,11 @@ struct FirstRunView {
   bool report_copied = false;        // "Copy the results" pressed
   GpuFacts card;                     // named in the report of a failed measure
   bool video_waiting = false;        // a video given at launch starts at the end of the assistant
-  // A profile Auto already follows on this display (the assistant run again): without a measure, Auto keeps
-  // it rather than the estimate.
+  // The assistant run again on a display already measured: without a new measure, Auto plays that profile
+  // rather than the estimate (wizard.h: profile_followed), and keeping it is the recommended way
+  // (profile_kept).
   bool profile_followed = false;
+  bool profile_kept = false;
   // On the keyboard, the fitting screen reached with a choice to make: the focus goes to its recommended way,
   // "Next" waiting for that choice.
   bool focus_way = false;

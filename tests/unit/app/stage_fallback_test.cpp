@@ -2,6 +2,9 @@
 // remembered.
 #include "app/play/live/stage_fallback.h"
 
+#include <string>
+#include <vector>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -496,6 +499,47 @@ TEST_CASE("A TemporalFix refusal during playback only removes it, SPAN stays", "
   off.temporal_fix = TemporalFix::Off;
   CHECK_FALSE(retreat_stage(&none, temporal, off, true, true, kWidth, kHeight, kLibrary, "ep01.mkv"));
   CHECK(none.empty());
+}
+
+// Without SPAN (upscaling off, or Anime4K), TemporalFix still runs, at the size of the source: a refusal
+// retires it instead of ending the video.
+TEST_CASE("TemporalFix is retired without SPAN loaded, and last for a full memory", "[stage_fallback]") {
+  const auto retired = [](const Refusal& refusal, PlaySettings played) {
+    std::vector<std::string> gone;
+    StageMemory memory;
+    const PlaySettings wanted = played;
+    while (retreat_stage(&memory, refusal, played, played.rife_factor >= 2, played.upscale, kWidth, kHeight,
+                         kLibrary, "ep01.mkv")) {
+      REQUIRE(gone.size() < 5);
+      const auto plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+      REQUIRE(plan);
+      if (played.rife_factor >= 2 && plan->settings.rife_factor < 2) gone.emplace_back("interpolation");
+      if (played.upscale && !plan->settings.upscale) gone.emplace_back("SPAN");
+      if (plan->settings.temporal_fix != played.temporal_fix) gone.emplace_back("TemporalFix");
+      played = plan->settings;
+    }
+    return gone;
+  };
+  using Names = std::vector<std::string>;
+  PlaySettings bare = chain(PrecisionTier::Balanced);
+  bare.upscale = false;
+  bare.rife_factor = 0;
+  bare.temporal_fix = TemporalFix::Normal;
+  const Refusal temporal{.code = RefusalCode::VendorCallFailed,
+                         .detail = "enqueue",
+                         .key = fatal_stage_key(kTemporalRefusalKey)};
+  const Refusal ring{.code = RefusalCode::GpuMemoryExhausted,
+                     .detail = "ring 1920x1080 x 4",
+                     .key = std::string(kRingRefusalKey)};
+  const Refusal display{RefusalCode::GpuMemoryExhausted, "pl_tex_create"};
+  CHECK(retired(temporal, bare) == Names{"TemporalFix"});
+  CHECK(retired(ring, bare) == Names{"TemporalFix"});
+  CHECK(retired(display, bare) == Names{"TemporalFix"});
+  // The memory stays full: every stage goes in turn, the stabilization last. Interpolation, lighter without
+  // SPAN, is tried again once.
+  PlaySettings full = chain(PrecisionTier::Balanced);
+  full.temporal_fix = TemporalFix::Normal;
+  CHECK(retired(ring, full) == Names{"interpolation", "SPAN", "interpolation", "TemporalFix"});
 }
 
 // An interpolation refusal's signature takes the warp order the chain takes (order_factor).

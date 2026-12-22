@@ -63,8 +63,8 @@ TEST_CASE("AudioDecoder: mono 44.1 kHz FLAC to stereo 48 kHz", "[audio][decoder]
   const std::vector<float> left = channel(all, 2, 0);
   const std::vector<float> right = channel(all, 2, 1);
   CHECK(left == right);
-  // libswresample spreads the mono center over left and right at -3 dB.
-  CHECK(std::abs(tone_amplitude(left, 48'000, 1'000.0) - 0.5 / std::numbers::sqrt2) < 0.01);
+  // At its level on both speakers, whatever libswresample's own matrix (-3 dB).
+  CHECK(std::abs(tone_amplitude(left, 48'000, 1'000.0) - 0.5) < 0.01);
   CHECK(tone_amplitude(left, 48'000, 3'000.0) < 0.005);  // no notable aliasing
   // The blocks follow each other in media time.
   for (std::size_t i = 1; i < blocks.size(); ++i) {

@@ -5,6 +5,10 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
+#include <string>
+#include <system_error>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -13,6 +17,34 @@
 
 namespace kirari::app::play {
 namespace {
+
+// A folder of videos named without their extension, and the names played one after the other from one of
+// them.
+struct Shelf {
+  std::filesystem::path dir;
+
+  Shelf(const char* name, std::initializer_list<const char*> videos)
+      : dir(kirari::test::scratch_root() / "kirari-episodes" / name) {
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    for (const char* video : videos) std::ofstream(dir / (std::string(video) + ".mkv")) << "x";
+  }
+  ~Shelf() {
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+  }
+  Shelf(const Shelf&) = delete;
+  Shelf& operator=(const Shelf&) = delete;
+
+  std::vector<std::string> played(const char* first, int direction = 1) const {
+    std::vector<std::string> names{first};
+    for (auto next = sibling_episode(dir / (names.back() + ".mkv"), direction); next && names.size() < 20;
+         next = sibling_episode(*next, direction))
+      names.push_back(next->stem().string());
+    return names;
+  }
+};
+using Names = std::vector<std::string>;
 
 TEST_CASE("Natural order: numbers count by their value, case does not", "[app][episodes]") {
   CHECK(natural_compare("ep2.mkv", "ep10.mkv") < 0);
@@ -160,6 +192,70 @@ TEST_CASE("Neighbouring episode: one episode from two groups is played once, the
   CHECK(sibling_episode(dir / "[B] Show - 03.mkv", -1) == dir / "[B] Show - 02.5.mkv");
   CHECK(sibling_episode(dir / "[A] Show - 02.mkv", -1) == dir / "[A] Show - 01.mkv");
   std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Neighbouring episode: the specials of season 0 are a list of their own", "[app][episodes]") {
+  const Shelf shelf(
+      "specials", {"Show.S00E01", "Show.S00E02", "Show.S01E01", "Show.S01E02", "Show.S02E01", "Show - SP03"});
+  CHECK(shelf.played("Show.S01E01") == Names{"Show.S01E01", "Show.S01E02", "Show.S02E01"});
+  CHECK(shelf.played("Show.S02E01", -1) == Names{"Show.S02E01", "Show.S01E02", "Show.S01E01"});
+  CHECK(shelf.played("Show.S00E01") == Names{"Show.S00E01", "Show.S00E02", "Show - SP03"});
+  CHECK(shelf.played("Show.S00E01", -1) == Names{"Show.S00E01"});
+}
+
+TEST_CASE("Neighbouring episode: the number in brackets, the title holds another one", "[app][episodes]") {
+  const Shelf shelf("brackets", {"[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p][x265_flac]",
+                                 "[VCB-Studio] Mob Psycho 100 [02][Ma10p_1080p][x265_flac]",
+                                 "[VCB-Studio] Mob Psycho 100 [03][Ma10p_1080p][x265_flac]",
+                                 "[VCB-Studio] Mob Psycho 100 [Menu01][Ma10p_1080p][x265_flac]",
+                                 "[VCB-Studio] Mob Psycho 100 [PV01][Ma10p_1080p][x265_flac]",
+                                 "[VCB-Studio] Mob Psycho 100 [SP01][Ma10p_1080p][x265_flac]"});
+  CHECK(shelf.played("[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p][x265_flac]") ==
+        Names{"[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p][x265_flac]",
+              "[VCB-Studio] Mob Psycho 100 [02][Ma10p_1080p][x265_flac]",
+              "[VCB-Studio] Mob Psycho 100 [03][Ma10p_1080p][x265_flac]"});
+  CHECK(shelf.played("[VCB-Studio] Mob Psycho 100 [02][Ma10p_1080p][x265_flac]", -1) ==
+        Names{"[VCB-Studio] Mob Psycho 100 [02][Ma10p_1080p][x265_flac]",
+              "[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p][x265_flac]"});
+}
+
+TEST_CASE("Neighbouring episode: two versions of a series, told apart by their year", "[app][episodes]") {
+  const Shelf two("years", {"Fruits Basket (2001) - 01", "Fruits Basket (2001) - 02",
+                            "Fruits Basket (2019) - 01", "Fruits Basket (2019) - 02"});
+  CHECK(two.played("Fruits Basket (2001) - 01") ==
+        Names{"Fruits Basket (2001) - 01", "Fruits Basket (2001) - 02", "Fruits Basket (2019) - 01",
+              "Fruits Basket (2019) - 02"});
+  // A single version, whose year only one group writes.
+  const Shelf one("year", {"[A] Dororo (2019) - 01", "[B] Dororo - 02", "[A] Dororo (2019) - 03"});
+  CHECK(one.played("[A] Dororo (2019) - 01") ==
+        Names{"[A] Dororo (2019) - 01", "[B] Dororo - 02", "[A] Dororo (2019) - 03"});
+}
+
+TEST_CASE("Neighbouring episode: episode 00 opens the series", "[app][episodes]") {
+  const Shelf shelf("zero", {"Fate Strange Fake - 00", "Fate Strange Fake - 01", "Fate Strange Fake - 02"});
+  CHECK(shelf.played("Fate Strange Fake - 00") ==
+        Names{"Fate Strange Fake - 00", "Fate Strange Fake - 01", "Fate Strange Fake - 02"});
+}
+
+TEST_CASE("Neighbouring episode: a file of two episodes, then the third", "[app][episodes]") {
+  const Shelf shelf("double", {"Show.S01E01E02.1080p", "Show.S01E03.1080p", "Show.S01E04-E05.1080p"});
+  CHECK(shelf.played("Show.S01E01E02.1080p") ==
+        Names{"Show.S01E01E02.1080p", "Show.S01E03.1080p", "Show.S01E04-E05.1080p"});
+  // The same episodes from another group, one by one: never played twice.
+  const Shelf mixed("double-mixed",
+                    {"[A] Show - 01-02", "[A] Show - 03", "[B] Show - 01", "[B] Show - 02", "[B] Show - 03"});
+  CHECK(mixed.played("[A] Show - 01-02") == Names{"[A] Show - 01-02", "[A] Show - 03"});
+  CHECK(mixed.played("[A] Show - 03", -1) == Names{"[A] Show - 03", "[A] Show - 01-02"});
+  CHECK(mixed.played("[B] Show - 01") == Names{"[B] Show - 01", "[B] Show - 02", "[B] Show - 03"});
+  CHECK(mixed.played("[B] Show - 03", -1) == Names{"[B] Show - 03", "[B] Show - 02", "[B] Show - 01"});
+}
+
+TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][episodes]") {
+  const Shelf first("first", {"02 - Beta", "03 - The 7 Blades", "04 - Delta"});
+  CHECK(first.played("02 - Beta") == Names{"02 - Beta", "03 - The 7 Blades", "04 - Delta"});
+  const Shelf after("after", {"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
+  CHECK(after.played("Naruto 02 - Kakashi") ==
+        Names{"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
 }
 
 TEST_CASE("Natural order: full-width digits read as numbers (A13-04)", "[app][episodes]") {

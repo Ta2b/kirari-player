@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "app/play/system/web_query.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -35,6 +36,7 @@ inline constexpr int kCandidates = 6;
 std::string anilist_candidates_request(std::string_view search);
 std::vector<AniListSeries> anilist_candidates(std::string_view answer);
 std::expected<std::vector<AniListSeries>, Refusal> ask_candidates(std::string_view search,
+                                                                  const WebQueries& web,
                                                                   const std::stop_token& stop);
 
 // The question itself: nothing for an unknown title; a refusal if it could not be asked (no network, AniList

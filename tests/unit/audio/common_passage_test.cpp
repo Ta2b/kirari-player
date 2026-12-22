@@ -128,12 +128,12 @@ TEST_CASE("the edge lands on the quietest frame, even when it is the edge itself
 }
 
 // Fingerprints built by hand, without the blur of real ones: A and B of 3000 random frames, A[1000, 2000)
-// copied into B from 500 (about 32 s), -20 dB everywhere.
+// copied into B from 500 or `to` (about 32 s), -20 dB everywhere; B cut to `frames`.
 namespace {
 
 struct Copied {
   Fingerprint a, b;
-  Copied() {
+  explicit Copied(long to = 500, long frames = 3000) {
     std::mt19937 random(7);
     for (Fingerprint* f : {&a, &b}) {
       f->bits.resize(3000);
@@ -141,7 +141,9 @@ struct Copied {
       f->loudness.assign(3000, -20.0F);
     }
     for (long i = 0; i < 1000; ++i)
-      b.bits[static_cast<std::size_t>(500 + i)] = a.bits[static_cast<std::size_t>(1000 + i)];
+      b.bits[static_cast<std::size_t>(to + i)] = a.bits[static_cast<std::size_t>(1000 + i)];
+    b.bits.resize(static_cast<std::size_t>(frames));
+    b.loudness.resize(static_cast<std::size_t>(frames));
   }
 };
 
@@ -160,6 +162,31 @@ TEST_CASE("Passage: the start snaps to a silence ten frames before", "[audio][pa
   CHECK(got->a_start == Catch::Approx(at(990)));
   CHECK(got->b_start == Catch::Approx(at(490)));
   CHECK(got->a_end == Catch::Approx(at(2000)));  // no silence near the end: the edge stays
+}
+
+// The silence of A before the passage has nothing in front of it in B, which starts with the passage.
+TEST_CASE("Passage: the start stays in the other episode", "[audio][passage]") {
+  Copied p(5);
+  p.a.loudness[990] = -70.0F;  // ten frames before the passage, only five in B
+  const auto got = longest_common_passage(p.a, p.b);
+  REQUIRE(got);
+  CHECK(got->a_start == Catch::Approx(at(1000)));
+  CHECK(got->b_start == Catch::Approx(at(5)));
+
+  p.a.loudness[997] = -60.0F;  // a silence both episodes have
+  const auto near = longest_common_passage(p.a, p.b);
+  REQUIRE(near);
+  CHECK(near->a_start == Catch::Approx(at(997)));
+  CHECK(near->b_start == Catch::Approx(at(2)));
+}
+
+TEST_CASE("Passage: the end stays in the other episode", "[audio][passage]") {
+  Copied p(500, 1504);          // B ends four frames after the passage
+  p.a.loudness[2010] = -70.0F;  // ten frames after it
+  const auto got = longest_common_passage(p.a, p.b);
+  REQUIRE(got);
+  CHECK(got->a_end == Catch::Approx(at(2000)));
+  CHECK(got->b_end == Catch::Approx(at(1500)));
 }
 
 // An edge already on the lowest silence is not moved toward a louder frame.

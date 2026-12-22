@@ -30,10 +30,11 @@
 
 namespace kirari::app::play {
 
-// What a Fast mode pair reduced to one frame is worth (core/free_rate.h).
+// What the frame of a Fast mode pair reduced to one is worth (core/free_rate.h), from the start or once its
+// other frames are dropped (LiveSettings::auto_unexpect).
 enum class LonePair : std::uint8_t {
-  Source,        // the source of a pair without interpolation (cut, held drawing, copy): says nothing
-  Interpolated,  // an interpolated frame: its cost is measured
+  Source,        // the source, or the copy of a pose: says nothing
+  Interpolated,  // an interpolated frame, the pair has no source: its cost is measured
   Starved,       // the source of an interpolated pair where the spacing left only it
 };
 
@@ -100,7 +101,7 @@ class LiveSettings {
   // gpu: the pair of frame `id` creates `images` frames; `lead_us`: the wait for its measurements before
   // submission. main finds it through auto_written to derive the service cost from it. `heavy`: a pair in
   // strong motion (Fast mode: its cost is measured apart, core/free_rate.h). `lone`: what the pair is worth
-  // if it only has one frame (Fast mode).
+  // if it only has one frame, or if only one is left (Fast mode).
   void auto_expect(std::uint32_t id, int images, std::int64_t lead_us, bool heavy = false,
                    LonePair lone = LonePair::Source) {
     const std::scoped_lock lock(mutex_);
@@ -108,14 +109,17 @@ class LiveSettings {
     ledger_[ledger_next_++ % ledger_.size()] =
         Expected{.id = id, .images = images, .lead_us = lead_us, .heavy = heavy, .lone = lone};
   }
-  // gpu: `count` frames of the pair of frame `id` will not be written (already on screen). If the others are
-  // all seen, the pair closes here.
-  void auto_unexpect(std::uint32_t id, int count) {
+  // gpu: `count` frames of the pair of frame `id` will not be written (already on screen, or late). If the
+  // others are all seen, the pair closes here. `source`: its source is one of them; what is left is then
+  // interpolated, and measured even alone: a late card loses the sources first, and would no longer measure
+  // anything.
+  void auto_unexpect(std::uint32_t id, int count, bool source = false) {
     const std::scoped_lock lock(mutex_);
     if (!free_on_) return;
     for (Expected& e : ledger_) {
       if (e.id != id || e.images == 0) continue;
       e.images = std::max(e.images - count, 0);
+      if (source) e.lone = LonePair::Interpolated;
       if (e.images == 0) {
         e = Expected{};
       } else if (e.seen >= e.images) {
@@ -178,6 +182,11 @@ class LiveSettings {
   std::pair<std::int64_t, std::int64_t> free_step(std::int64_t now_us, bool heavy = false) const {
     const std::scoped_lock lock(mutex_);
     return {free_.step_us(now_us, heavy), free_.min_gap_us()};
+  }
+  // gpu: what a frame of that pair takes the card, not bounded by the minimum spacing (0: no measurement).
+  std::int64_t free_need(std::int64_t now_us, bool heavy = false) const {
+    const std::scoped_lock lock(mutex_);
+    return free_.need_us(now_us, heavy);
   }
   // Fast mode without VRR: the instants fall on the vsyncs (core/free_grid.h). `period_us`: the display
   // period (0: VRR, no grid); main gives each new presentation (vsync_note) and the delay between the
@@ -272,12 +281,9 @@ class LiveSettings {
   // Source frames skipped by gpu before any computation, already past their turn (RingStage::passed).
   void count_skipped() { skipped_.fetch_add(1, std::memory_order_relaxed); }
   // "Turn off interpolation if the card cannot keep up" (motion_cut.h): a Fast mode pair that was to carry an
-  // interpolated frame, with the `made` frames it carries; seeks and epoch jumps (auto_settle). Written by
-  // gpu.
-  void count_owed(std::uint32_t made) {
-    owed_.fetch_add(1, std::memory_order_relaxed);
-    made_.fetch_add(made, std::memory_order_relaxed);
-  }
+  // interpolated frame, then each one it really carries; seeks and epoch jumps (auto_settle). Written by gpu.
+  void count_owed() { owed_.fetch_add(1, std::memory_order_relaxed); }
+  void count_made() { made_.fetch_add(1, std::memory_order_relaxed); }
   MotionTally motion_tally() const {
     return MotionTally{.owed = owed_.load(std::memory_order_relaxed),
                        .made = made_.load(std::memory_order_relaxed),

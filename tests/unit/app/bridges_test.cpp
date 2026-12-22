@@ -1,11 +1,20 @@
-// Text subtitles from an MP4 (mov_text) and from a WebVTT go to the subtitles module.
+// Text subtitles from an MP4 (mov_text) and from a WebVTT track go to the subtitles module.
 #include "app/play/player/bridges.h"
 
 #include <array>
 #include <cstddef>
+#include <memory>
+#include <string>
 #include <string_view>
+#include <variant>
 
 #include <catch2/catch_test_macros.hpp>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
+
+#include "media/track.h"
 
 namespace kirari::app::play {
 namespace {
@@ -26,6 +35,31 @@ TEST_CASE("mov_text: the text behind its length, without the style boxes", "[app
   CHECK(text_of(mov_text_payload(kCut)) == "Ok");
   constexpr std::array kTiny{std::byte{0}};
   CHECK(mov_text_payload(kTiny).empty());
+}
+
+std::shared_ptr<const media::CodecParameters> no_extradata() {
+  AVCodecParameters* raw = avcodec_parameters_alloc();
+  REQUIRE(raw != nullptr);
+  auto copy = media::CodecParameters::copy_of(*raw);
+  avcodec_parameters_free(&raw);
+  REQUIRE(copy);
+  return *copy;
+}
+
+TEST_CASE("WebVTT: its track is read with its own markup, the other texts as SRT", "[app][subs]") {
+  const auto markup_of = [](std::string_view codec) {
+    const media::TrackInfo track{.index = 2,
+                                 .kind = media::TrackKind::Subtitle,
+                                 .codec = std::string(codec),
+                                 .parameters = no_extradata()};
+    const auto select = subtitle_track(track, 3);
+    REQUIRE(select);
+    REQUIRE(std::holds_alternative<subs::TextStream>(select->source));
+    return std::get<subs::TextStream>(select->source).markup;
+  };
+  CHECK(markup_of("webvtt") == subs::TextMarkup::WebVtt);
+  CHECK(markup_of("subrip") == subs::TextMarkup::Srt);
+  CHECK(markup_of("mov_text") == subs::TextMarkup::Srt);
 }
 
 }  // namespace

@@ -2,9 +2,11 @@
 // published clock. Host master (alignment) is in sync_test.cpp.
 #include "audio/player.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -110,11 +112,12 @@ TEST_CASE("AudioPlayer: a delay set before the first packet, negative or not, le
           "[audio][player]") {
   for (const std::int64_t delay_us : {std::int64_t{-300'000}, std::int64_t{300'000}}) {
     CAPTURE(delay_us);
+    const std::int64_t start_us = std::min<std::int64_t>(delay_us, 0);  // a positive delay is a silence
     Rig rig;
     rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = delay_us}});  // as at the start of playback
     rig.feed(encode_sine({.seconds = 1.0}));
     CHECK(rig.clock().valid);
-    CHECK(rig.clock().media_us == delay_us);
+    CHECK(rig.clock().media_us == start_us);
     rig.player->handle(Command{cmd::Play{}});
     const std::int64_t t0 = rig.now_us();
     rig.player->handle(rig.fake->play(0, t0 + 30'000));  // device startup
@@ -122,8 +125,57 @@ TEST_CASE("AudioPlayer: a delay set before the first packet, negative or not, le
     const ClockSnapshot now = rig.clock();
     CHECK(now.valid);
     CHECK(now.rate == 1.0);
-    CHECK(now.media_us == delay_us + 90'000);  // 10 × 10 ms played, minus the 10 ms buffer
+    CHECK(now.media_us == start_us + 90'000);  // 10 × 10 ms played, minus the 10 ms buffer
   }
+}
+
+TEST_CASE("AudioPlayer: a positive delay starts with silence, the clock where playback starts",
+          "[audio][player]") {
+  // At opening or after a fast seek the first sound is the start; an exact seek gives its target.
+  for (const std::int64_t target_us : {std::int64_t{0}, std::int64_t{300'000}}) {
+    CAPTURE(target_us);
+    Rig rig;
+    rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 500'000}});
+    auto clip = encode_sine({.seconds = 1.0});
+    if (target_us > 0) clip.packets.front().discard_before_us = target_us;
+    rig.feed(clip);
+    CHECK(rig.clock().media_us == target_us);
+    const std::span<const float> pushed = rig.fake->data();
+    REQUIRE(pushed.size() > 24'000 * 2);
+    const auto heard = std::ranges::find_if(pushed, [](float sample) { return sample != 0.0F; });
+    CHECK(std::abs((heard - pushed.begin()) / 2 - 24'000) < 48);  // 500 ms at 48 kHz, within 1 ms
+    rig.player->handle(Command{cmd::Play{}});
+    const std::int64_t t0 = rig.now_us();
+    for (std::int64_t k = 0; k <= 60; ++k) {
+      rig.player->handle(rig.fake->play(k == 0 ? 0 : 480, t0 + 30'000 + k * 10'000));
+      const std::int64_t expected = target_us + std::max<std::int64_t>(k * 10'000 - 10'000, 0);
+      CHECK(std::abs(rig.clock().media_us - expected) <= 25);  // a frame at 48 kHz is 21 µs
+    }
+  }
+}
+
+TEST_CASE("AudioPlayer: a track that starts after the target of a seek does not move the clock",
+          "[audio][player]") {
+  Rig rig;
+  auto clip = encode_sine({.seconds = 1.0, .start_us = 2'350'000});
+  clip.packets.front().discard_before_us = 2'000'000;
+  rig.feed(clip);
+  CHECK(std::abs(rig.clock().media_us - 2'000'000) <= 25);
+}
+
+TEST_CASE("AudioPlayer: an output found again does not go back to the target of the seek",
+          "[audio][player]") {
+  Rig rig({.reopen_retry_us = 0}, {}, kLatency, true);  // no output yet
+  rig.fake->fail_reopens(1);
+  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 500'000}});
+  auto clip = encode_sine({.seconds = 1.0, .start_us = 3'000'000});
+  rig.player->handle(AudioTrack{clip.codec});
+  for (AudioPacket packet : clip.packets) {
+    packet.discard_before_us = 1'000'000;
+    rig.player->handle(std::move(packet));
+  }
+  REQUIRE(rig.clock().valid);
+  CHECK(rig.clock().media_us >= 3'000'000);
 }
 
 TEST_CASE("AudioPlayer: the queue stays at its target, the packets wait their turn", "[audio][player]") {
@@ -228,6 +280,7 @@ TEST_CASE("AudioPlayer: track without a decoder refused, its packets give back t
   rig.player->handle(AudioTrack{.codec = {.codec = "nonexistent"}});
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioCodecUnavailable);
+  CHECK(rig.refusals[0].recoverable);  // the video plays without sound: told on screen
   rig.player->handle(AudioPacket{.data = {1, 2, 3, 4}, .pts_us = 0});
   CHECK(rig.released == 1);
   CHECK(rig.queued_us() == 0);
@@ -271,6 +324,46 @@ TEST_CASE("AudioPlayer: short of audio the clock waits, at the end of the track 
   ended.player->handle(ended.fake->play(480, t1 + 3'000'000));
   CHECK(ended.clock().rate == 1.0);
   CHECK(ended.clock().media_us == paused.media_us);
+}
+
+TEST_CASE("AudioPlayer: the clock waits for the missing audio when SDL keeps a few frames of the queue",
+          "[audio][player]") {
+  Rig rig;
+  rig.feed(encode_sine({.seconds = 0.1}));
+  rig.player->handle(Command{cmd::Play{}});
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(rig.fake->play(2'400, t0 + 50'000));
+  CHECK(rig.clock().rate == 1.0);
+  rig.player->handle(rig.fake->play(2'393, t0 + 100'000));  // 7 frames stay in the resampler
+  CHECK(rig.clock().rate == 0.0);
+}
+
+TEST_CASE("AudioPlayer: dry once everything received has been played, not when the track cannot be heard",
+          "[audio][player]") {
+  Rig rig;
+  const EncodedClip clip = encode_sine({.seconds = 0.1});
+  CHECK_FALSE(rig.player->dry());  // no track open
+  rig.player->handle(AudioTrack{clip.codec});
+  CHECK(rig.player->dry());  // a track that starts late
+  for (AudioPacket packet : clip.packets) rig.player->handle(std::move(packet));
+  CHECK_FALSE(rig.player->dry());
+  rig.player->handle(Command{cmd::Play{}});
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(rig.fake->play(2'400, t0 + 50'000));
+  CHECK_FALSE(rig.player->dry());
+  rig.player->handle(rig.fake->play(2'400, t0 + 100'000));
+  CHECK(rig.player->dry());
+  // A packet the decoder refuses: the sound is missing, not absent.
+  const EncodedClip aac = encode_sine({.encoder = "aac", .seconds = 0.1});
+  rig.player->handle(AudioTrack{aac.codec});
+  rig.player->handle(AudioPacket{.data = std::vector<std::uint8_t>(64, 0xFF), .pts_us = 100'000});
+  CHECK_FALSE(rig.player->dry());
+  // Without an output, the sound does not play at all.
+  rig.player->handle(Flush{.epoch = 1});
+  CHECK(rig.player->dry());
+  rig.fake->fail_reopens(1);
+  rig.player->handle(DeviceRemoved{});
+  CHECK_FALSE(rig.player->dry());
 }
 
 TEST_CASE("AudioPlayer: the PLL filters the jitter of the device readings", "[audio][player][clock]") {
@@ -324,7 +417,8 @@ TEST_CASE("AudioPlayer: without a default output, playback without sound, a refu
   rig.player->handle(DeviceRemoved{});
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
-  CHECK_FALSE(rig.clock().valid);  // the host clock takes over
+  CHECK(rig.refusals[0].recoverable);  // told on screen
+  CHECK_FALSE(rig.clock().valid);      // the host clock takes over
   // Packets still arrive: each released (the source thread does not wait), no further refusal.
   const std::size_t released = rig.released;
   const EncodedClip more = encode_sine({.seconds = 0.5});
@@ -373,9 +467,37 @@ TEST_CASE(
   CHECK_FALSE(rig.fake->paused());  // playback continues
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
+  CHECK_FALSE(rig.refusals[0].recoverable);  // the sound goes on: for the statistics, not for the screen
   // What had not been heard restarts: the position resumes where it was.
   rig.player->handle(rig.fake->play(4'800, t + 100'000));
   CHECK(rig.clock().media_us == heard + frames_to_us(4'800, 48'000));
+}
+
+// The system's default output goes from 5.1 to stereo headphones: SDL moves the queue without removing
+// anything, and its normalized matrix would play even a stereo track 10.6 dB lower.
+TEST_CASE("AudioPlayer: the queue takes the channels of the output it is moved to", "[audio][player]") {
+  Rig rig(PlayerConfig{.fallback_delay_us = 80'000}, PcmFormat{.sample_rate = 48'000, .channels = 6});
+  rig.feed(encode_sine({.seconds = 1.0}));
+  rig.player->handle(Command{cmd::Play{}});
+  const std::int64_t t = rig.now_us() + 100'000;
+  rig.player->handle(rig.fake->play(4'800, t));
+  const std::int64_t heard = rig.clock().media_us;
+
+  rig.fake->set_next_channels(2);
+  rig.player->handle(DeviceReformatted{});
+  CHECK(rig.fake->in_place_reopens() == 1);
+  CHECK(rig.player->output().format().channels == 2);
+  CHECK_FALSE(rig.fake->paused());
+  CHECK(rig.refusals.empty());                  // no device was lost
+  CHECK(rig.player->output().delay_us() == 0);  // nor changed for the fallback one
+  // Nothing is lost or skipped, and what comes next is decoded in stereo.
+  rig.player->handle(rig.fake->play(4'800, t + 100'000));
+  CHECK(rig.clock().media_us == heard + frames_to_us(4'800, 48'000));
+  CHECK(rig.fake->pushed_frames() >= 9'600);
+
+  // Same channels (only the rate moved): the queue stays.
+  rig.player->handle(DeviceReformatted{});
+  CHECK(rig.fake->in_place_reopens() == 1);
 }
 
 // The output lost then reopened without the host leading restarts cleanly, without a silence filling the gap
@@ -436,6 +558,7 @@ TEST_CASE("AudioPlayer: the new track opens only with its epoch (A16-06)", "[aud
   rig.player->handle(std::move(fresh));
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioCodecUnavailable);
+  CHECK(rig.refusals[0].recoverable);  // the video plays without sound: told on screen
   CHECK(rig.queued_us() == 0);
 }
 

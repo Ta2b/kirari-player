@@ -13,6 +13,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/host_facts.h"
+#include "app/play/ui/menu/host_choices.h"
 #include "chain/plan/auto_config.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -20,15 +21,6 @@
 namespace kirari::app::play {
 namespace {
 
-// The system's peak and HDR are read again on an event (ContractWatch::take_peak_change); this polling is
-// only the safety net, for a system that says nothing. Under Windows, SDL does not always see HDR with
-// Vulkan: the Win+Alt+B toggle is only seen there by polling, and 10 s would leave an HDR10 output on an SDR
-// desktop for as long. The sampling runs on the probe's thread: 2 s cost the presenting thread nothing.
-#if defined(_WIN32)
-constexpr std::int64_t kHdrPollUs = 2'000'000;
-#else
-constexpr std::int64_t kHdrPollUs = 10'000'000;
-#endif
 // A screen sample longer than this is reported to the log (it does not hold up presentation, but it says what
 // QueryDisplayConfig, DXGI or NVAPI cost on the machine).
 constexpr std::int64_t kSlowReadingUs = 5'000;
@@ -77,7 +69,7 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
               .opened_width = display_width(p.screen.window())},
       contract_watch_(p.screen.window(), p.display, log_),  // read again on HDR_STATE_CHANGED and KWin
       vrr_watch_(state.vrr_armed, p.display && p.display->vrr_armed.has_value()),
-      hdr_polled_at_(host_now_us() - kHdrPollUs),  // the first round reads the peak again, for the contract
+      hdr_polled_at_(host_now_us() - kPeakPollUs),  // the first round reads the peak again, for the contract
       mode_seen_(chain.running.hdr_mode),
       probe_(p.screen.window(), system_display_readers(), wake, context) {}
 
@@ -85,9 +77,9 @@ void DisplayFollow::poll() {
   PlaceboScreen& out = p_.screen;
   if (const auto contract = contract_watch_.tick()) out.set_contract(*contract);
   // HDR and peak follow the system and the screen (Windows, KDE): read again on an event, otherwise by
-  // polling (kHdrPollUs).
+  // polling (kPeakPollUs).
   const bool changed = contract_watch_.take_peak_change();
-  const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kHdrPollUs);
+  const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kPeakPollUs);
   if (peak) hdr_polled_at_ = host_now_us();
   // Read again even without a connector (window_vrr_armed can read it another way).
   const bool vrr = p_.display.has_value();
@@ -154,7 +146,7 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
 }
 
 void DisplayFollow::follow_windows_hdr(bool display_changed) {
-  // Turned on, HDR is seen by the next sample (at most kHdrPollUs): follow_peak then moves the chain to
+  // Turned on, HDR is seen by the next sample (at most kPeakPollUs): follow_peak then moves the chain to
   // HDR10, as for a toggle made by hand.
   const bool wanted = chain_.running.system_hdr && chain_.running.hdr_mode != HdrMode::Off &&
                       !p_.options.sdr && !p_.options.bench_out;
@@ -191,6 +183,14 @@ DisplayMove DisplayFollow::moved_to(int height, int width) const {
   return move;
 }
 
+void DisplayFollow::show_in_menu() {
+  SDL_Window* window = p_.screen.window();
+  p_.ui.set_screen({.hz = state_.known_hz,
+                    .height = display_height(window),
+                    .width = display_width(window),
+                    .facts = p_.display});
+}
+
 void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   // KDE only arms VRR in full screen: it is read again when the window changes state.
   const PlaceboScreen& out = p_.screen;
@@ -213,6 +213,8 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
       chain_.reopen = chain_.running;
     }
   }
+  // Its size and refresh rate now; what its EDID says comes with the sample asked below.
+  if (display_changed) show_in_menu();
   vrr_fullscreen_ = fullscreen;
   session_.set_composited(!fullscreen);
   // The EDID, the registry and NVAPI are read on the probe's thread: under Windows, at each full-screen
@@ -241,13 +243,16 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
         hooks_.apply_floor();
         hooks_.apply_auto();
       }
+      p_.ui.set_display_vrr(false, std::nullopt, fullscreen_of(p_.screen.window()));
+      show_in_menu();
     }
     return;
   }
   // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
   // same sample. An EDID that did not read at the opening (dock, screen waking slowly) is taken as soon as it
   // reads, without waiting for the window to move.
-  if (moved || !p_.display) {
+  const bool replaced = moved || !p_.display;
+  if (replaced) {
     contract_watch_.set_display(p_.display = display);
     p_.display_of = known_display_;
     hooks_.apply_floor();  // the new screen's VRR floor, even when the arming does not change
@@ -258,6 +263,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
   // presentation stays the priority.
   p_.ui.set_display_vrr(display->vrr.value_or(false), vrr_watch_.known_armed(),
                         fullscreen_of(p_.screen.window()));
+  if (replaced) show_in_menu();
   follow_vrr(display->vrr_armed);
 }
 

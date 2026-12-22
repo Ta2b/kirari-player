@@ -44,6 +44,9 @@ struct DeviceRemoved {};
 // the default output, it comes back to it; if the output was missing, it is reopened right away.
 struct DeviceReturned {};
 
+// The device under the queue changed format (another default output, a setting of the system).
+struct DeviceReformatted {};
+
 // Master choice: without a clock, audio is master; otherwise it follows this one.
 struct SyncTo {
   std::shared_ptr<const MasterClock> master;
@@ -92,6 +95,11 @@ class AudioPlayer {
   void handle(const SyncTo& sync);
   void handle(const DeviceRemoved& removed);
   void handle(const DeviceReturned& returned);
+  void handle(const DeviceReformatted& reformatted);
+
+  // Everything received has been played: only another packet brings sound. False without an output or a
+  // decoder, and after a packet that gave no sound: the track is not silent there, it cannot be heard.
+  bool dry() const;
 
   // State, for the tests and the OSD.
   const AudioOutput& output() const { return *output_; }
@@ -116,7 +124,9 @@ class AudioPlayer {
   void finish_stream();
   bool push(PcmBlock& block);
   void fill_gap(std::int64_t pts_us);
+  std::int64_t lead_in(std::int64_t pts_us);
   bool align(PcmBlock& block);
+  bool drained(const DeviceReading& reading) const;
   void publish(std::int64_t heard_us, const DeviceReading& reading);
   void follow(std::int64_t heard_us, const DeviceReading& reading);
   void realign();
@@ -145,8 +155,9 @@ class AudioPlayer {
   std::deque<AudioPacket> held_;             // received, not yet decoded: the device queue is full
   std::deque<PcmBlock> ready_;               // decoded, not yet pushed
   std::optional<std::int64_t> trim_before_us_;
-  std::optional<std::int64_t> output_retry_us_;   // without an output: the instant of the next retry
-  std::int64_t lost_packets_ = 0;                 // packets lost since the last log line
+  std::optional<std::int64_t> output_retry_us_;  // without an output: the instant of the next retry
+  std::int64_t lost_packets_ = 0;                // packets lost since the last log line
+  bool last_packet_lost_ = false;
   int push_failures_ = 0;                         // consecutive blocks the device refused
   std::optional<std::int64_t> last_loss_log_us_;  // host, of that line
   std::optional<std::int64_t> pushed_end_us_;     // end of the last pushed block, in media time
@@ -155,6 +166,7 @@ class AudioPlayer {
   std::optional<std::int64_t> last_publish_us_;  // previous reading filtered by pll_
   std::uint32_t epoch_ = 0;
   bool paused_ = true;
+  bool epoch_begun_ = false;                     // a block of the epoch was pushed, or lost with the output
   bool aligning_ = false;                        // the next block aligns on the master clock
   bool end_pending_ = false;                     // EndOfStream received, packets not all decoded yet
   bool ended_ = false;                           // all of the track's frames are pushed

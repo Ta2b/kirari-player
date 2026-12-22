@@ -24,7 +24,7 @@ class StageLane {
  public:
   explicit StageLane(const UpscaleSetup& setup) : backend_(*setup.backend), one_lane_(setup.one_lane) {}
   void use(gpu::Lane lane) {
-    lane_ = one_lane_ ? gpu::Lane::Upscale : lane;
+    lane_ = played_lane(lane, one_lane_);
     backend_.use_lane(lane_);
   }
   gpu::Lane now() const { return lane_; }

@@ -57,4 +57,9 @@ struct InterlaceMeasure {
 };
 InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track);
 
+// Before opening the decoder of `video_track`: measures the fields of an interlaced track, and corrects what
+// its container made us assume. Playback and the shot pre-analysis both go through it: they must take the
+// same images out of the fields. Nothing on a progressive track.
+void settle_fields(Demuxer& demuxer, int video_track);
+
 }  // namespace kirari::media

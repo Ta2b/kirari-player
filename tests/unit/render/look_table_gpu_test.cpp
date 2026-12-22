@@ -152,7 +152,7 @@ TEST_CASE("table look: off, the exact hook to the bit", "[render][gpu][chain]") 
   CHECK_FALSE(gpu.grade->look_table_active());
 }
 
-// The player's whole chain (anime pass, look with the --clean-looks neighborhood, last pass): the gap the eye
+// The player's whole chain (anime pass, look with the look_clean neighborhood, last pass): the gap the eye
 // would see, to measure without a bound.
 TEST_CASE("measure: the whole chain with the table look", "[.measure]") {
   Gpu gpu;

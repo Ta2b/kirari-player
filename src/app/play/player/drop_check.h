@@ -1,0 +1,49 @@
+// A video dropped on the window, or forwarded by another launch, while a video plays or prepares: whether it
+// takes the place of the current one is asked to the disk on a thread, bounded. A share that no longer
+// answers (disks asleep, machine off) would otherwise hold the picture, the keys and the close button.
+#pragma once
+
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <utility>
+
+#include "app/play/player/pumped_task.h"
+#include "core/types.h"
+
+namespace kirari::app::play {
+
+// On the calling thread: true if video plays in place of current, false if it is the same file; refused when
+// it is missing or a folder (check_video_path).
+std::expected<bool, Refusal> replaces_video(const std::filesystem::path& video,
+                                            const std::filesystem::path& current);
+
+class DropCheck {
+ public:
+  struct Answer {
+    std::filesystem::path video;
+    std::optional<Refusal> refused;  // why it cannot be opened; nothing: it plays in place of the current one
+  };
+  using Look = std::function<std::expected<bool, Refusal>(const std::filesystem::path& video,
+                                                          const std::filesystem::path& current)>;
+  DropCheck() : DropCheck(replaces_video) {}
+  explicit DropCheck(Look look) : look_(std::move(look)) {}  // the question to the disk, for the tests
+
+  // The last dropped video is the one that counts: a season dropped at once is a single question.
+  void start(std::filesystem::path video, std::filesystem::path current);
+  // Once per round of the loop, never waits: the answer of the disk, once. Nothing until it comes, nor for
+  // the current video, which goes on.
+  std::optional<Answer> take();
+  bool pending() const { return video_.has_value(); }
+  // The current video ends before the answer: the dropped one, to open without it (the probe is bounded too).
+  std::optional<std::filesystem::path> give_up();
+
+ private:
+  Look look_;
+  std::optional<std::filesystem::path> video_;
+  std::filesystem::path current_;
+  std::optional<PumpedTask<bool>> task_;
+};
+
+}  // namespace kirari::app::play

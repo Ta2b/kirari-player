@@ -14,7 +14,6 @@
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/session/subtitle_lead.h"
 #include "app/play/ui/visible_error.h"
-#include "audio/devices.h"
 #include "audio/output.h"
 #include "core/log.h"
 #include "core/pacing.h"
@@ -65,19 +64,18 @@ void report_unreadable(const media::Demuxer& demuxer, int index, MainMail& mail)
   if (auto refused = subtitle_track(*track, 0); !refused) mail.report("subs", refused.error(), false);
 }
 
-// Image subtitle tracks (PGS, VobSub) and nothing else chosen: said once, instead of playing without
-// subtitles and without a word.
-void note_image_subtitles(const media::Demuxer& demuxer, bool chosen, MainMail& mail) {
-  if (chosen) return;
+// An image subtitle track (PGS, VobSub) wanted and nothing in its place: said on screen, instead of playing
+// without subtitles and without a word.
+void note_image_subtitles(const media::Demuxer& demuxer, MainMail& mail) {
   std::string codecs;
   for (const media::TrackInfo& track : demuxer.tracks()) {
     if (track.kind != media::TrackKind::Subtitle || !media::subtitle_image(track.codec)) continue;
     if (codecs.find(track.codec) == std::string::npos) codecs += (codecs.empty() ? "" : ", ") + track.codec;
   }
-  if (codecs.empty()) return;
   mail.report("subs",
               Refusal{.code = RefusalCode::TrackUnavailable,
                       .detail = std::format("image subtitles ({}) not supported", codecs),
+                      .recoverable = true,
                       .key = std::string(kImageSubtitlesKey)},
               false);
 }
@@ -107,26 +105,6 @@ std::optional<int> container_track(std::optional<int> track) {
 // The audio drift correction covers any speed adjustment, with margin.
 static_assert(audio::limits::kMaxSpeedChangeCovered == core::pacing::kMaxSpeedChange);
 
-// The output takes the device's format when it is known, and libswresample does the only conversion of each
-// track to it: a 5.1 track chosen after a 2.0 one keeps its channels on a 5.1 amplifier, a 44.1 kHz track is
-// not resampled twice. A stereo device receives stereo (libswresample downmixes the surround). Without a
-// known format, the track's, capped: beyond what SDL opens, the device chooses (0).
-audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name) {
-  std::optional<audio::AudioDevice> device = audio::resolve_device(audio::playback_devices(), name);
-  // The list does not name the system default: the format SDL gives it rather than the track's.
-  if (!device) device = audio::system_default_device();
-  const auto in_limits = [](int rate) {
-    return rate >= audio::limits::kMinSampleRate && rate <= audio::limits::kMaxSampleRate;
-  };
-  const int rate = device && in_limits(device->sample_rate) ? device->sample_rate
-                   : in_limits(track.sample_rate)           ? track.sample_rate
-                                                            : 0;
-  const bool stereo_device = !device || device->channels <= 2;
-  const int channels = stereo_device ? std::clamp(track.channels, 0, 2)
-                                     : std::clamp(device->channels, 1, audio::limits::kMaxChannels);
-  return {.sample_rate = rate, .channels = channels, .device = name};
-}
-
 // The wanted subtitle languages, presets first: the order of the external files.
 std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& languages) {
   std::vector<std::string> wanted;
@@ -137,6 +115,21 @@ std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& langu
 }
 
 }  // namespace
+
+// The output takes the device's format when it is known, and libswresample does the only conversion of each
+// track to it: a 5.1 track chosen after a 2.0 one keeps its channels on a 5.1 amplifier, a 44.1 kHz track is
+// not resampled twice. The queue reads the channels itself (audio::queue_channels), at each opening: never
+// the track's, which would hold for all those chosen afterwards. Without a known rate, the track's.
+audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name,
+                                    const std::optional<audio::AudioDevice>& device) {
+  const auto in_limits = [](int rate) {
+    return rate >= audio::limits::kMinSampleRate && rate <= audio::limits::kMaxSampleRate;
+  };
+  const int rate = device && in_limits(device->sample_rate) ? device->sample_rate
+                   : in_limits(track.sample_rate)           ? track.sample_rate
+                                                            : 0;
+  return {.sample_rate = rate, .device = name};
+}
 
 // --- Opening ---
 
@@ -153,18 +146,8 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
-  // The assumed telecine of an interlaced track at 29.97 fps is checked; real 30i does not have to lose one
-  // frame in five. Without a conclusion, the assumed telecine (the anime case) stays. The same reading says
-  // whether the two fields of each frame are from the same instant (2:2 from a PAL DVD, progressive MBAFF):
-  // fieldmatch stitches them back before bwdif. Real interlaced keeps bwdif alone.
-  if (const media::TrackInfo* chosen = demuxer->track(*choice.video);
-      chosen != nullptr && chosen->interlaced) {
-    const media::InterlaceMeasure measured = media::measure_interlace(*demuxer, *chosen);
-    if (chosen->inverse_telecine && measured.telecine)
-      demuxer->set_inverse_telecine(*choice.video, *measured.telecine);
-    if (!demuxer->track(*choice.video)->inverse_telecine && measured.aligned.value_or(false))
-      demuxer->set_field_match(*choice.video, true);
-  }
+  if (config.resized) demuxer->set_resized(*choice.video, *config.resized);
+  media::settle_fields(*demuxer, *choice.video);
   return SourceRead{.demuxer = std::move(*demuxer), .externals = std::move(externals), .choice = choice};
 }
 
@@ -187,9 +170,11 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   }
   p->video_track_ = *demuxer->track(*choice.video);
   p->duration_us_ = demuxer->duration_us();
+  p->played_duration_us_ = demuxer->played_duration_us();
   for (const media::Chapter& chapter : demuxer->chapters())
     p->chapters_.push_back({.start_us = chapter.start_us, .title = chapter.title});
   std::ranges::sort(p->chapters_, {}, &ChapterMark::start_us);
+  read_chapter_kinds(p->chapters_);
   // An ordered edition is played in its order; only the chapters linked to other files are missing.
   const media::ChapterLayout layout = demuxer->chapter_layout();
   p->chapters_flattened_ = layout.linked;
@@ -214,6 +199,10 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
       return std::unexpected(std::move(opened.error()));
   }
 
+  if (config.start_byte) {
+    if (auto placed = demuxer->seek_byte(*config.start_byte); !placed)
+      return std::unexpected(std::move(placed.error()));
+  }
   auto media = media::open_source(std::move(*demuxer), *choice.video, config.decoder);
   if (!media) return std::unexpected(std::move(media.error()));
   p->decoder_api_ = std::string(media::name(media->decoder.api()));
@@ -228,6 +217,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   p->video_ = std::move(*video);
   p->mail_.attach_video(p->video_.get());
   p->stages_ = std::make_unique<ThreadStages>(StageLinks{.source = &p->source_inbox_,
+                                                         .mail = &p->mail_,
                                                          .video = p->video_.get(),
                                                          .audio = p->audio_.get(),
                                                          .audio_bridge = p->audio_bridge_.get(),
@@ -236,10 +226,13 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                                          .lead = p->lead_.get(),
                                                          .subs_lead = p->subs_lead_.get()});
 
-  auto source = media::SourceThread::start(
-      std::move(*media),
-      media::SourceLinks{.frames = &p->video_->frames(), .listener = &p->mail_, .packets = std::move(routes)},
-      p->source_inbox_);
+  auto source = media::SourceThread::start(std::move(*media),
+                                           media::SourceLinks{.frames = &p->video_->frames(),
+                                                              .listener = &p->mail_,
+                                                              .packets = std::move(routes),
+                                                              .measure_all = config.measure_all,
+                                                              .from_seek = config.from_seek},
+                                           p->source_inbox_);
   if (!source) return std::unexpected(std::move(source.error()));
   p->source_ = std::move(*source);
   return p;
@@ -248,8 +241,12 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
 // The chosen tracks: by language, among the container's and the external files, or those from before a
 // reopening if they still exist.
 media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                    const std::vector<ExternalSubtitle>& externals) {
+                                    const std::vector<ExternalSubtitle>& externals, bool images) {
   std::vector<media::TrackInfo> candidates(demuxer.tracks().begin(), demuxer.tracks().end());
+  if (images) {
+    for (media::TrackInfo& track : candidates)
+      if (media::subtitle_image(track.codec)) track.codec.clear();  // an unknown codec counts as readable
+  }
   for (std::size_t k = 0; k < externals.size(); ++k) {
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
@@ -284,8 +281,16 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
   return choice;
 }
 
+// Neither with subtitles turned off by hand or left out by a language preset, nor at a reopening of the
+// chain, which keeps the choice of the first opening: it was told there.
+bool Pipeline::wants_image_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer) const {
+  const std::optional<int> wanted = choose(config, demuxer, external_, true).subtitle;
+  const media::TrackInfo* track = wanted ? demuxer.track(*wanted) : nullptr;
+  return track != nullptr && media::subtitle_image(track->codec);
+}
+
 // Audio: decoders of the readable tracks, output, thread and clock. A failure does not close playback: the
-// video plays without sound, on the host clock, and the refusal appears in the OSD.
+// video plays without sound, on the host clock, and says so.
 void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,
                           std::vector<media::PacketRoute>& routes) {
   std::optional<Refusal> audio_failure;
@@ -305,7 +310,11 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
         Refusal{RefusalCode::TrackUnavailable, std::format("audio track {} unreadable", track.index)};
   }
   if (!audio_failure) {
-    audio::OutputRequest request = output_request(track, config.audio_device);
+    std::optional<audio::AudioDevice> device =
+        audio::resolve_device(audio::playback_devices(), config.audio_device);
+    // The list does not name the system default: the format SDL gives it rather than the track's.
+    if (!device) device = audio::system_default_device();
+    audio::OutputRequest request = output_request(track, config.audio_device, device);
     request.night = config.audio_night;
     auto output = audio::AudioOutput::open_sdl(request);
     if (!output) {
@@ -335,6 +344,7 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
   if (audio_failure) {
     audio_codecs_.clear();
     menu_.audio.clear();
+    audio_failure->recoverable = true;
     mail_.report("audio", *audio_failure, false);
   } else {
     audio_->post(audio::AudioTrack{.codec = *audio_codec(track.index)});
@@ -376,11 +386,11 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
   if (!subtitle && !config.subtitle_track && !cut_by_hand && !external_.empty() &&
       !readable_subtitles(demuxer))
     subtitle = kExternalSubtitleBase;
-  note_image_subtitles(demuxer, subtitle.has_value(), mail_);
   if (subtitle && !std::ranges::contains(menu_.subtitles, *subtitle, &TrackEntry::index)) {
     report_unreadable(demuxer, *subtitle, mail_);
     subtitle.reset();
   }
+  if (!subtitle && wants_image_subtitles(config, demuxer)) note_image_subtitles(demuxer, mail_);
 
   // The subtitle thread runs even without a track: a file dropped during playback is added there.
   subs_inbox_ = std::make_shared<subs::SubsInbox>(subs::kSubsInboxBounds);
@@ -388,7 +398,12 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
   if (!thread) {
     // A missing stage lets the video go on. Without a subtitle thread, playback goes without them, with a
     // notice; the menu offers none, and a dropped file is refused (subs_inbox_ null).
-    mail_.report("subs", thread.error(), false);
+    mail_.report("subs",
+                 Refusal{.code = thread.error().code,
+                         .detail = std::move(thread.error().detail),
+                         .recoverable = true,
+                         .key = std::string(kSubtitlesLostKey)},
+                 false);
     subs_inbox_.reset();
     menu_.subtitles.clear();
     show_subtitles(std::nullopt);
@@ -563,10 +578,7 @@ SessionConfig Pipeline::session_config() const {
   const bool hd = !kernels::sd_size(video_track_.width, video_track_.height);
   return SessionConfig{
       .duration_us = duration_us_,
-      .audio_end_us = audio_track_ && audio_track_->duration_us > 0 &&
-                              audio_track_->duration_us + 1'000'000 < duration_us_
-                          ? audio_track_->duration_us
-                          : 0,
+      .played_duration_us = played_duration_us_,
       .chapters = chapters_,
       .parts = parts_,
       .subtitles = subtitle_track_.has_value(),

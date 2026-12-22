@@ -18,6 +18,9 @@
 #include "app/play/player/player_notices.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/session/external_subtitles.h"
+#include "app/play/session/tracks.h"
+#include "app/play/settings/settings.h"
 #include "core/log.h"
 #include "core/wall_clock.h"
 
@@ -119,6 +122,63 @@ TEST_CASE("F50-02: a relaunch keeps the audio track, the subtitle track and the 
   REQUIRE(read_plain);
   CHECK_FALSE(read_plain->tracks.subtitle);
   CHECK(read_plain->tracks.dropped_subtitles.empty());
+}
+
+TEST_CASE("A relaunch keeps the subtitle delay and the tracks chosen by hand for the session",
+          "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-session") / "relaunch.txt";
+  RelaunchTarget written{.file = "/v/e01.mkv", .written_s = 1000};
+  written.tracks.subtitle_delay_ms = -1500;
+  written.tracks.manual.audio = TrackLike{.language = "jpn", .title = "Stereo\tremaster"};
+  written.tracks.manual.subtitles =
+      TrackLike{.language = "fre", .title = "VOSTFR é", .forced = true, .index = 3};
+  REQUIRE(write_relaunch_target(store, written));
+  auto read = take_relaunch_target(store, 1001);
+  REQUIRE(read);
+  CHECK(read->tracks.subtitle_delay_ms == -1500);
+  REQUIRE(read->tracks.manual.audio);
+  CHECK(read->tracks.manual.audio->language == "jpn");
+  CHECK(read->tracks.manual.audio->title == "Stereo remaster");
+  REQUIRE(read->tracks.manual.subtitles);
+  REQUIRE(*read->tracks.manual.subtitles);
+  CHECK((*read->tracks.manual.subtitles)->title == "VOSTFR é");
+  CHECK((*read->tracks.manual.subtitles)->forced);
+  CHECK((*read->tracks.manual.subtitles)->index == 3);
+  // Subtitles turned off by hand stay off for the next episodes; from the home screen too, without a video.
+  RelaunchTarget home{.written_s = 1000};
+  home.tracks.manual.subtitles = std::optional<TrackLike>();
+  REQUIRE(write_relaunch_target(store, home));
+  read = take_relaunch_target(store, 1001);
+  REQUIRE(read);
+  CHECK(read->file.empty());
+  CHECK_FALSE(read->tracks.manual.audio);
+  REQUIRE(read->tracks.manual.subtitles);
+  CHECK_FALSE(*read->tracks.manual.subtitles);
+  // A delay the player would refuse as a setting is brought back into its range.
+  std::ofstream(store) << "home=1\nsubtitle_delay_ms=99999999\nwritten_s=1000\n";
+  read = take_relaunch_target(store, 1001);
+  REQUIRE(read);
+  CHECK(read->tracks.subtitle_delay_ms == limits::kSubtitleDelayMs.hi);
+}
+
+TEST_CASE("The assistant rerun during playback keeps the dropped subtitles, not the tracks",
+          "[app][relaunch]") {
+  RelaunchTracks playing{.audio = 2,
+                         .subtitle = kExternalSubtitleBase + 1,
+                         .dropped_subtitles = {"/v/e01.fr.ass"},
+                         .subtitle_delay_ms = 300};
+  RelaunchTracks kept = tracks_after_wizard(playing);
+  CHECK_FALSE(kept.audio);  // the languages the assistant wrote choose it again
+  REQUIRE(kept.subtitle);
+  CHECK(*kept.subtitle == kExternalSubtitleBase + 1);
+  CHECK(kept.dropped_subtitles == playing.dropped_subtitles);
+  // A track of the file, or none: chosen again too, the dropped subtitles only stay in the menu.
+  playing.subtitle = 3;
+  CHECK_FALSE(tracks_after_wizard(playing).subtitle);
+  playing.subtitle = std::optional<int>();
+  kept = tracks_after_wizard(playing);
+  CHECK_FALSE(kept.subtitle);
+  CHECK(kept.dropped_subtitles.size() == 1);
 }
 
 TEST_CASE("F20-01: every relaunch after a loss waits for the card, a TDR classed as a CUDA crash too",
@@ -278,9 +338,11 @@ TEST_CASE("take_relaunch: only the relaunched process takes the video, an ordina
       RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = core::unix_now_s()}));
   PlayOptions relaunched;
   relaunched.relaunched = RelaunchedFor::GpuLost;
+  relaunched.start_us = 600'000'000;  // --start, replayed with the launch's arguments
   const auto taken = take_relaunch(relaunched, paths, core::unix_now_s());
   REQUIRE(taken);
   CHECK(relaunched.file == "/v/b.mkv");
+  CHECK(relaunched.start_us == 0);  // it placed the launch's video, which is no longer the one that opens
 }
 
 TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[app][relaunch]") {

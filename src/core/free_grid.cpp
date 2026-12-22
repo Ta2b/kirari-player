@@ -17,47 +17,61 @@ std::int64_t up_to_vsync(std::int64_t x, std::int64_t period, std::int64_t origi
 }
 
 // The next instant t falls past the source d: where the source is shown in its place, or nothing.
-// On a fixed-rate display, at the vsync t if it is less than half a period after the source. Otherwise the
-// next pair would recompute it through the network at almost zero t: one more inference and a slightly
-// softened frame instead of the original drawing. With VRR, at its pts, provided it keeps the minimum spacing
-// to the last frame (earliest). Otherwise the phase stays the one the origin set, never on a source, and the
-// next pair recomputes the source at a small t. The source costs no inference: with a step of about half a
-// pair, this anchors a x2 on the sources, one inference per pair instead of two.
+// On a fixed-rate display, at the vsync t if it is close enough after the source (FreeGrid::source_reach). At
+// almost zero t, the next pair would spend an inference to give the original drawing slightly softened. With
+// VRR, at its pts, provided it keeps the minimum spacing to the last frame (earliest). Otherwise the phase
+// stays the one the origin set, never on a source, and the next pair recomputes the source at a small t. The
+// source costs no inference: with a step of about half a pair, this anchors a x2 on the sources, one
+// inference per pair instead of two.
 std::optional<std::int64_t> source_past(std::int64_t t, std::int64_t d, std::int64_t vsync, std::int64_t snap,
                                         std::int64_t earliest) {
   if (vsync > 0) return t - d < snap ? std::optional(t) : std::nullopt;
   return d >= earliest ? std::optional(d) : std::nullopt;
 }
 
+// Where the source d is shown when nothing else of its pair is: at its pts with VRR; on a fixed-rate display,
+// at the vsync nearest to it, or the next one if the clock is already past it, never before earliest. Off the
+// grid, the session would pick a vsync the grid does not know: the next instant would skip a vsync, or aim at
+// the one that shows the source.
+std::int64_t shown_alone(std::int64_t d, std::int64_t earliest, const FreeInputs& inputs) {
+  const std::int64_t vsync = inputs.vsync_period_us;
+  if (vsync <= 0) return d;
+  return up_to_vsync(std::max({d - vsync / 2, std::min(inputs.ready_us, d), earliest}), vsync,
+                     inputs.vsync_origin_us);
+}
+
 }  // namespace
 
-CadenceStep FreeGrid::origin(const SourceStamp& source, GridEvent event) {
+CadenceStep FreeGrid::origin(const SourceStamp& source, GridEvent event, const FreeInputs& inputs) {
   left_ = source;
   started_ = true;
-  last_emitted_ = source.pts_us;
+  alone_ = source.pts_us ? std::optional(shown_alone(*source.pts_us, INT64_MIN, inputs)) : std::nullopt;
+  last_emitted_ = alone_;
   next_due_.reset();
   CadenceStep step(event, {}, source.id);
-  step.add({.t = {1, 1}, .pts_us = source.pts_us});
+  step.add({.t = {1, 1}, .pts_us = alone_});
   return step;
 }
 
-std::expected<FreeGrid::Pair, CadenceStep> FreeGrid::pair_with(const SourceStamp& source) {
+std::expected<FreeGrid::Pair, CadenceStep> FreeGrid::pair_with(const SourceStamp& source,
+                                                               const FreeInputs& inputs) {
   if (source.epoch < epoch_) return std::unexpected(CadenceStep(GridEvent::Stale, {}, source.id));
   if (source.epoch > epoch_) {
     epoch_ = source.epoch;
     left_.reset();
   }
-  if (!left_) return std::unexpected(origin(source, started_ ? GridEvent::NewEpoch : GridEvent::Start));
-  if (!source.pts_us || !left_->pts_us) return std::unexpected(origin(source, GridEvent::InvalidPts));
+  if (!left_)
+    return std::unexpected(origin(source, started_ ? GridEvent::NewEpoch : GridEvent::Start, inputs));
+  if (!source.pts_us || !left_->pts_us) return std::unexpected(origin(source, GridEvent::InvalidPts, inputs));
   const std::int64_t g = *left_->pts_us;
   const std::int64_t d = *source.pts_us;
-  if (d <= g) return std::unexpected(origin(source, GridEvent::PtsNotIncreasing));
+  if (d <= g) return std::unexpected(origin(source, GridEvent::PtsNotIncreasing, inputs));
   return Pair{.left = left_->id, .g = g, .d = d};
 }
 
 CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) {
   starved_ = false;
-  const std::expected<Pair, CadenceStep> pair = pair_with(source);
+  const std::expected<Pair, CadenceStep> pair = pair_with(source, inputs);
   if (!pair) return pair.error();
   const std::int64_t g = pair->g;
   const std::int64_t d = pair->d;
@@ -83,6 +97,8 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   // periods); Steady pacing first rounds it to a whole number of periods.
   const std::int64_t spacing = vsync > 0 ? std::min(min_gap, vsync) - vsync / 8 : min_gap;
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
+  const std::int64_t alone = shown_alone(d, after_last, inputs);
+  alone_ = alone;
   // Without vsync (VRR), the instant as is: it is never before after_last.
   const auto on_vsync = [&](std::int64_t x) {
     return up_to_vsync(std::max(x, after_last), vsync, inputs.vsync_origin_us);
@@ -100,8 +116,8 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   std::size_t interpolated = 0;
   // An instant less than a quarter step from the right source is brought back to it: the frame is the source
   // itself (no interpolation pass), shifted by a few milliseconds at most. On a fixed-rate display, the vsync
-  // less than half a period before the source shows it as is, at the vsync time.
-  const std::int64_t snap = vsync > 0 ? vsync / 2 : step / 4;
+  // close enough to the source shows it as is, at the vsync time.
+  const std::int64_t snap = vsync > 0 ? source_reach(gap, inputs, vsync, min_gap) : step / 4;
   bool source_shown = false;
   while (emitted < limit && t <= d) {
     const bool on_source = d - t < snap;
@@ -129,14 +145,10 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
     }
   }
   if (emitted == 0) {
-    // The GPU cannot fit a frame in this pair: the source alone, as without interpolation. On a fixed-rate
-    // display, at the vsync nearest to its pts (never closer to the last instant than the minimum spacing):
-    // off the grid, it could aim at the vblank of the previous frame, and one of the two would be missed.
-    const std::int64_t at =
-        vsync > 0 ? on_vsync(std::max(d - vsync / 2, last_emitted_.value_or(INT64_MIN) + spacing)) : d;
-    out.add({.t = {1, 1}, .pts_us = at});
-    last_emitted_ = at;
-    base = std::max(base, at + min_gap);
+    // The GPU cannot fit a frame in this pair: the source alone, as without interpolation.
+    out.add({.t = {1, 1}, .pts_us = alone});
+    last_emitted_ = alone;
+    base = std::max(base, alone + min_gap);
   }
   // Starved by the step: the source alone, while an instant fit at a minimum spacing before it.
   starved_ = interpolated == 0 && inputs.step_us > 0 && unheld <= d - min_gap;
@@ -145,18 +157,21 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   return out;
 }
 
-void FreeGrid::resync() {
-  if (left_ && left_->pts_us) {
-    last_emitted_ = left_->pts_us;
+std::optional<std::int64_t> FreeGrid::resync() {
+  if (alone_) {
+    last_emitted_ = alone_;
     next_due_.reset();
   }
+  return alone_;
 }
 
 void FreeGrid::reset() {
   left_.reset();
   next_due_.reset();
   last_emitted_.reset();
+  alone_.reset();
   periods_ = 1;
+  keeps_up_ = false;
 }
 
 std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
@@ -184,6 +199,22 @@ std::int64_t FreeGrid::steady_step(std::int64_t step, std::int64_t vsync) {
       static_cast<double>(step) <= kSteadyDown * static_cast<double>((periods_ - 1) * vsync))
     periods_ = needed;
   return static_cast<std::int64_t>(periods_) * vsync;
+}
+
+// Half a period saves one inference per pair, but shifts the motion by up to 8 ms at 60 Hz: steps of 8 to 25
+// ms in a pan. A card that keeps up interpolates at the vsync instead, and only shows the source as is where
+// the shift does not show.
+std::int64_t FreeGrid::source_reach(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
+                                    std::int64_t min_gap) {
+  // A pair of n = gap / min_gap frames then runs at most n inferences instead of n - 1, and the measured need
+  // grows by n / (n - 1) at most. The rule waits for a need that still fits after that: it cannot make the
+  // card fall behind, then come back once the load it added is gone.
+  if (inputs.need_us <= 0 || inputs.need_us > min_gap) {
+    keeps_up_ = false;
+  } else if (inputs.need_us <= min_gap - min_gap * min_gap / gap) {
+    keeps_up_ = true;
+  }
+  return keeps_up_ ? std::min(vsync / 2, inputs.source_reach_us) : vsync / 2;
 }
 
 std::expected<void, Refusal> FreeGrid::flush(std::uint32_t epoch) {

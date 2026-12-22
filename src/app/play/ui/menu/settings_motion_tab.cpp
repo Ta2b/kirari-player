@@ -151,7 +151,8 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
 // ms at 24 fps). The choice stays with the user, the note advises it.
 void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
   if (d.motion_engine != MotionEngine::Gmfss || choices.source_height <= 0) return;
-  if (chain_work_size(d, choices.source_width, choices.source_height).height <= 720) return;
+  const PlaySettings played = fit_upscaling(d, choices.source_hdr);
+  if (chain_work_size(played, choices.source_width, choices.source_height).height <= 720) return;
   note(
       i18n::tr("GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
                "Upscaling > Working resolution."));
@@ -523,9 +524,8 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     section(i18n::tr("Interpolation"));
     // The chain only turns it on at an anime frame rate (source_fit.h): the choice stays, for the next video.
     if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
-      note(i18n::tr_format(
-          "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
-          choices.source_fps));
+      note(i18n::tr_format("Off for this video: {:.2f} fps is not an anime frame rate (23.976 to 30).",
+                           choices.source_fps));
     interpolation_combo(d, choices, exporting);
     ImGui::BeginDisabled(!on);
     held_drawings_combo(d);

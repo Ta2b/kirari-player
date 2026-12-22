@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <deque>
 #include <expected>
+#include <optional>
 #include <stop_token>
 #include <thread>
 #include <vector>
@@ -46,6 +47,7 @@ class RingStage : public VideoStage, public FrameSink {
     const std::size_t frames = in_flight_.load();
     return frames == 0 || (frames <= frames_ahead() && !ended_.load());
   }
+  const std::optional<DecodedFrame>& resized() const override { return resized_; }
   // The frames in flight at most: kMaxFrames, plus extra_frames.
   std::size_t max_frames() const { return max_frames_; }
 
@@ -63,10 +65,11 @@ class RingStage : public VideoStage, public FrameSink {
     std::int64_t pts_us = 0;
     SourceId left;
     SourceId right;
-    bool uninterpolated = false;  // RingFrame::uninterpolated
-    bool debanded = false;        // RingFrame::debanded
-    std::uint32_t graded = 0;     // RingFrame::graded
-    bool repeated = false;        // RingFrame::repeated: copy of a frame already computed
+    core::Ratio t{.num = 0, .den = 1};  // RingFrame::t_num / t_den: 0 for a source shown as is
+    bool uninterpolated = false;        // RingFrame::uninterpolated
+    bool debanded = false;              // RingFrame::debanded
+    std::uint32_t graded = 0;           // RingFrame::graded
+    bool repeated = false;              // RingFrame::repeated: copy of a frame already computed
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.
@@ -130,9 +133,8 @@ class RingStage : public VideoStage, public FrameSink {
   void run(const std::stop_token& stop, const ThreadReport& report);
   void emit(const ThreadReport& report);
   std::uint32_t next_free_slot() const;
-  RingFrame ring_frame(const Output& produced, std::uint32_t epoch, std::uint32_t slot, std::uint64_t ready,
-                       std::int64_t submitted_us) const;
-  std::shared_ptr<const Av1Grain> grain_of(const Output& produced) const;
+  RingFrame ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
+                       std::uint64_t ready, std::int64_t submitted_us) const;
   void fail(const ThreadReport& report, const Refusal& refusal);
 
   // True: the head frame still waits for frames behind it (frames_ahead).
@@ -155,6 +157,7 @@ class RingStage : public VideoStage, public FrameSink {
   std::uint32_t next_slot_ = 0;  // the next slot tried: slots are taken in turn
   std::uint32_t epoch_ = 0;
   bool failed_ = false;
+  std::optional<DecodedFrame> resized_;  // resized(): set once, before its refusal is posted
   std::int64_t slot_wait_since_us_ = 0;  // the head frame has waited for a slot since this instant; 0: no
   SlotWaits slot_waits_;
   std::jthread thread_;

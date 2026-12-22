@@ -178,4 +178,10 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
   return PrivateAnswer{.status = run->status, .body = std::move(run->body)};
 }
 
+WebQueries system_queries() {
+  return {.open = [](std::string_view url, std::optional<std::string_view> json_body, int max_seconds,
+                     const std::stop_token& stop) { return query_https(url, json_body, max_seconds, stop); },
+          .with_token = query_https_private};
+}
+
 }  // namespace kirari::app::play

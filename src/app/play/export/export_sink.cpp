@@ -34,6 +34,7 @@ std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, expo
                                         ColorMatrix matrix, ExportSize size, ExportSize chain,
                                         const RenderPasses& passes) {
   if (passes.graded) return "anime HDR grade applied at render";
+  if (passes.anime4k) return "Anime4K applied at render";
   if (passes.av1_grain) return "AV1 grain added back at render";
   if (passes.sharpened) return "sharpening applied at render";
   if (passes.deband) return "debanding applied at render";
