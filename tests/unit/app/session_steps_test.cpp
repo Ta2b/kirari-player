@@ -35,6 +35,8 @@ struct Rates final : StatsSource {
 // A RIFE ×2 output frame: t = 1/2 between two sources, or a source (t = 0).
 RingFrame output_frame(std::uint32_t slot, int k) {
   RingFrame f = ring_frame(slot, k * kSourceUs / 2);
+  f.left = SourceId{static_cast<std::uint32_t>(k / 2)};
+  f.right = SourceId{static_cast<std::uint32_t>((k + 1) / 2)};
   if (k % 2 != 0) {
     f.t_num = 1;
     f.t_den = 2;

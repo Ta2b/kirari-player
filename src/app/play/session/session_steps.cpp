@@ -91,14 +91,11 @@ void Session::step_frame(int direction) {
 
 bool Session::step_from_queue() {
   if (pending_seek_us_ || prerolling_ || !current_ || current_->pts_us == kNoPts) return false;
-  const std::int64_t period = source_period();
   const RingFrame shown = *current_;
-  // The next source (t = 0), at most one and a quarter periods further; the interpolated frames in between
-  // are skipped. It and those before must be written, otherwise the exact seek gives it.
+  // The interpolated frames in between are skipped. Not in the queue, or not written yet: the exact seek
+  // gives the source.
   const auto ready = [this](const RingFrame& f) { return screen_.ready(f); };
-  const std::int64_t shown_us = content_us(shown);
-  const RingFrame* source =
-      queue_.written_source_after(epoch_, shown_us, shown_us + period + period / 4, ready);
+  const RingFrame* source = queue_.source_after(epoch_, shown, source_period(), ready);
   if (source == nullptr) return false;
   late_.clear();
   const std::optional<RingFrame> next = queue_.pick(source->pts_us, 0, late_, ready);
