@@ -496,6 +496,45 @@ TEST_CASE("Subtitles: a line that starts between two frames appears at its insta
   CHECK(with_line == 41'708);  // on the 41 ms frame, not with the 83 ms one
 }
 
+TEST_CASE("Subtitles: a line announced by every frame ahead is requested once", "[app][session]") {
+  // The answers of the five frames before the line all announce it.
+  constexpr std::int64_t kLine = 230'000;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  const auto requested = [&] {
+    return std::ranges::count(rig.stages.requests, kLine, &subs::RenderRequest::pts_us);
+  };
+  rig.session.handle(ring_frame(0, 0));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 0, .next_change_us = kLine});
+  rig.run_clock(0);
+  rig.tick();
+  REQUIRE(requested() == 1);
+  rig.session.handle(subs::SubtitleFrame{.pts_us = kLine});
+  for (std::uint32_t slot = 1; slot <= 5; ++slot) {
+    rig.session.handle(ring_frame(slot, slot * 41'708));
+    rig.session.handle(subs::SubtitleFrame{.pts_us = slot * 41'708, .next_change_us = kLine});
+    rig.tick();
+  }
+  CHECK(requested() == 1);
+  // At another size, the answer for that instant is out of date with the others.
+  rig.session.set_subtitle_scale(1.5F);
+  rig.session.handle(subs::SubtitleFrame{.pts_us = rig.session.view().position_us, .next_change_us = kLine});
+  rig.tick();
+  CHECK(requested() == 2);
+}
+
+TEST_CASE("Subtitles: a line whose request is refused is requested again", "[app][session]") {
+  constexpr std::int64_t kLine = 60'000;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.session.handle(ring_frame(0, 0));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 0, .next_change_us = kLine});
+  rig.run_clock(0);
+  rig.stages.refuse_subtitles = 1;
+  rig.tick();
+  REQUIRE(std::ranges::count(rig.stages.requests, kLine, &subs::RenderRequest::pts_us) == 0);
+  rig.tick();
+  CHECK(std::ranges::count(rig.stages.requests, kLine, &subs::RenderRequest::pts_us) == 1);
+}
+
 TEST_CASE("VRR: a held frame is re-presented under the display's floor, not without a floor",
           "[app][session]") {
   kirari::app::play::FrenchUi french;

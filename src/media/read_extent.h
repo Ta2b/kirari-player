@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "core/types.h"
 #include "media/track.h"
@@ -15,6 +16,13 @@ struct ReadExtent {
   std::int64_t all_us = kNoPts;     // of the subtitles too
 
   void add(TrackKind kind, std::int64_t pts_us, std::int64_t duration_us);
+  // Read to its end, the file stops well before duration_us: an unfinished download, or a damaged end. False
+  // when either is unknown.
+  bool stops_short_of(std::int64_t duration_us) const;
+  // Where it stops then. A file's duration covers a line of subtitles in full, one left open far past the end
+  // included: played_duration_us, the length of the picture and the sound, decides when the file gives it (0:
+  // unknown).
+  std::optional<std::int64_t> cut_short_at(std::int64_t duration_us, std::int64_t played_duration_us) const;
 };
 
 }  // namespace kirari::media

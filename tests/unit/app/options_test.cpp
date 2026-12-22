@@ -621,4 +621,19 @@ TEST_CASE("Options: an empty path is refused by name (D19-07)", "[app]") {
   CHECK(empty.error().detail.contains("--data-dir"));
 }
 
+TEST_CASE("Options: a run driven by a script, whichever option drives it", "[app]") {
+  const auto scripted = [](std::string_view option) {
+    const auto options = parse_play_options(std::vector<std::string_view>{option, "a.mkv"});
+    REQUIRE(options);
+    return scripted_run(*options);
+  };
+  for (const std::string_view option :
+       {"--hidden", "--seconds=5", "--keys=1:Space", "--snapshot=a.ppm", "--bench-out=a.json"}) {
+    INFO(option);
+    CHECK(scripted(option));
+  }
+  CHECK_FALSE(scripted("--fullscreen"));
+  CHECK_FALSE(scripted("--data-dir=trial"));  // a person may be in front of it
+}
+
 }  // namespace kirari::app::play

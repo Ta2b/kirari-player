@@ -183,6 +183,11 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     return {free_.step_us(now_us, heavy), free_.min_gap_us()};
   }
+  // gpu: what a frame of that pair takes the card, not bounded by the minimum spacing (0: no measurement).
+  std::int64_t free_need(std::int64_t now_us, bool heavy = false) const {
+    const std::scoped_lock lock(mutex_);
+    return free_.need_us(now_us, heavy);
+  }
   // Fast mode without VRR: the instants fall on the vsyncs (core/free_grid.h). `period_us`: the display
   // period (0: VRR, no grid); main gives each new presentation (vsync_note) and the delay between the
   // presentation vsync and the display of the frame (Session::visible_delay_us).

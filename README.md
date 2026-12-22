@@ -20,7 +20,7 @@
 
 ## Highlights
 
-- **Built specifically for anime.** Every stage is tuned for 2D animation: models trained on anime, clean line art and flat fills, scene-cut and held-cel detection (no warping across cuts or static drawings), and interpolation restricted to the anime frame rates (23.976, 24, 25, 29.97 and 30 fps).
+- **Built specifically for anime.** Every stage is tuned for 2D animation: models trained on anime, clean line art and flat fills, scene-cut and held-cel detection (no warping across cuts or static drawings), and interpolation restricted to the anime frame rates (23.976 to 30 fps, variable frame rate included).
 - **Real-time AI upscaling.** ×2 upscaling with **AnimeJaNai** (SPAN) or **ArtCNN**, plus **Anime4K** GLSL shaders for lightweight and integrated GPUs. Optional **TemporalFix** pre-stabilization reduces grain and compression shimmer before upscaling.
 - **Anime-aware frame interpolation.** **DistilDRBA v2 lite**, **RIFE** (4.22 lite / 4.25), or **GMFSS Fortuna Union**, up to your display's refresh rate (VRR-aware). **Auto** mode sizes the pipeline to your GPU, display, and video, stepping down gracefully when load spikes.
 - **Anime HDR grading.** Converts SDR anime to HDR10 (PQ BT.2020) with a dedicated anime curve, wide-gamut P3 expansion, stable scene-to-scene brightness, and pure OLED blacks. Output automatically tracks your OS HDR state (or applies the same grade in SDR when HDR is off). *Bright lights*, a local highlight booster, is experimental and off by default.

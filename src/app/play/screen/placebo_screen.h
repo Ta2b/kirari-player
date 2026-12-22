@@ -187,9 +187,10 @@ class PlaceboScreen final : public Screen {
   // "name-002.pq.ppm"…
   void snapshot_next(std::filesystem::path path, int count = 1);
   // Screenshot (mpv's s and Shift+S keys): the next presentation is rendered once more, in SDR, without the
-  // interface or the messages, with or without the subtitles; take_capture then returns it.
+  // interface or the messages, with or without the subtitles; take_capture then returns it, or why there is
+  // none (nothing on screen, the render or its readback refused by the card).
   void screenshot_next(bool subtitles);
-  std::optional<ScreenCapture> take_capture();
+  std::optional<std::expected<ScreenCapture, Refusal>> take_capture();
   // Destroys the interface's textures (placebo_imgui.h): before the screen, with the ImGui context alive.
   void release_ui(ImGuiPlatformIO& platform);
 

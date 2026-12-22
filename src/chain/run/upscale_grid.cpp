@@ -115,6 +115,8 @@ core::FreeInputs OutputGrid::free_inputs(const DecodedFrame& frame) const {
   };
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
   inputs.step_us = media(step_real);
+  inputs.need_us = media(setup_.live->free_need(at, heavy_));
+  inputs.source_reach_us = media(core::kSourceReachUs);
   inputs.max_instants = free_instants_limit(shared_.engines.kind());
   inputs.steady = setup_.live->steady_pacing();
   if (running) {

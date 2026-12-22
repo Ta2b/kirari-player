@@ -287,12 +287,12 @@ bool Muxer::copied_track(unsigned i, AVDictionary** extra) {
     return false;
   }
   if (type != AVMEDIA_TYPE_ATTACHMENT) return false;
-  if (!carries_attachments(container_)) {
+  if (carries_attachments(container_) && attachment_ready(st, extra)) return true;
+  if (!carries_attachments(container_))
     log->warn("attachment {} not copied: {} carries none", i, container);
-    return false;
-  }
-  if (attachment_ready(st, extra)) return true;
-  log->warn("attachment {} not copied: neither name nor type", i);
+  else
+    log->warn("attachment {} not copied: neither name nor type", i);
+  if (!std::ranges::contains(left_out_, "attachments")) left_out_.emplace_back("attachments");
   return false;
 }
 

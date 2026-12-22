@@ -4,11 +4,18 @@
 #include <format>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 using kirari::ErrorFolder;
 using Clock = std::chrono::steady_clock;
+
+namespace {
+void add(std::vector<std::string>& to, const std::vector<std::string>& lines) {
+  to.insert(to.end(), lines.begin(), lines.end());
+}
+}  // namespace
 
 // A damaged stream changes a number at each image; that is not a new line each time.
 TEST_CASE("ErrorFolder: lines that differ only by their numbers are a single line", "[core][log]") {
@@ -63,4 +70,46 @@ TEST_CASE("ErrorFolder: the last counts come out when nothing follows", "[core][
   const auto omitted = folder.take_counts();
   REQUIRE(omitted.size() == 1);
   CHECK(omitted[0].contains("3 error lines omitted"));
+}
+
+// A damaged episode gives several faults per image, one after the other: none is like the line before it.
+TEST_CASE("ErrorFolder: faults that take turns are each written once", "[core][log]") {
+  ErrorFolder folder("ffmpeg: ");
+  const auto start = Clock::now();
+  std::vector<std::string> out;
+  for (int i = 0; i < 240; ++i) {
+    const auto now = start + std::chrono::milliseconds(41 * i);
+    for (const std::string& line :
+         {std::format("[h264] Reference {} >= 2", i), std::format("[h264] error while decoding MB {} 19", i)})
+      add(out, folder.push(line, now));
+  }
+  REQUIRE(out.size() == 2);
+  const auto counts = folder.take_counts();
+  REQUIRE(counts.size() == 2);
+  CHECK(counts[0] == "ffmpeg: [h#] Reference # >= # (239 more times)");
+  CHECK(counts[1] == "ffmpeg: [h#] error while decoding MB # # (239 more times)");
+}
+
+// Nobody asks FFmpeg's faults for their counts at the end: a fault that never stops says so on the way.
+TEST_CASE("ErrorFolder: a fault that goes on is counted every half minute", "[core][log]") {
+  ErrorFolder folder;
+  const auto start = Clock::now();
+  std::vector<std::string> out;
+  for (int second = 0; second <= 90; ++second)
+    add(out, folder.push("frame 1: refused", start + std::chrono::seconds(second)));
+  REQUIRE(out.size() == 4);
+  CHECK(out[1].contains("30 more times"));
+  CHECK(out[3].contains("30 more times"));
+}
+
+// A fault silenced by the ceiling is not forgotten for good: it is written once there is room.
+TEST_CASE("ErrorFolder: a line silenced by the ceiling comes out later", "[core][log]") {
+  ErrorFolder folder;
+  const auto start = Clock::now();
+  for (int i = 0; i < 6; ++i)
+    std::ignore = folder.push(std::string(static_cast<std::size_t>(i) + 1, 'x'), start);
+  const auto later = folder.push("xxxxxx", start + std::chrono::seconds(2));
+  REQUIRE(later.size() == 2);
+  CHECK(later[0].contains("1 error lines omitted"));
+  CHECK(later[1] == "xxxxxx");
 }

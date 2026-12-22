@@ -91,6 +91,9 @@ struct SourceLinks {
   FrameSink* frames = nullptr;
   SourceListener* listener = nullptr;
   std::vector<PacketRoute> packets;  // audio and subtitle tracks to deliver
+  // The sound and subtitle tracks nobody takes are read too, for the end of stream to say how far the file
+  // goes (ReadExtent): without them, a picture that ends before its sound looks like a file cut there.
+  bool measure_all = false;
   // Cap of the priming reserve, all side tracks included (packet footprint): 10 s of TrueHD fit in 64 MiB.
   // [64 KiB, 1 GiB].
   std::size_t reserve_bytes = kDefaultReserveBytes;

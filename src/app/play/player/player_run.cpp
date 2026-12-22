@@ -445,6 +445,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     }
     return std::unexpected(std::move(pipeline.error()));
   }
+  p.ordered_edition = !(*pipeline)->session_config().parts.empty();
   if ((*pipeline)->chapters_flattened() && p.notice.empty())
     p.notice = i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)");
   return std::move(*pipeline);
@@ -864,11 +865,6 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
   }
 }
 
-// Launched by a script, which reads its exit code: a benchmark, a snapshot, keys, a hidden window.
-bool scripted(const PlayOptions& o) {
-  return o.hidden || o.bench_out || o.snapshot || !o.keys.empty() || o.stop_after_us > 0;
-}
-
 // The file stopped well before its end: said on what follows. A video opened by double-click then goes back
 // to the home screen, which says why, rather than closing the window in the middle of an episode.
 void note_cut_short(Player& p, const Chain& chain, const Session& session,
@@ -882,7 +878,7 @@ void note_cut_short(Player& p, const Chain& chain, const Session& session,
                            format_position(whole_us));
   p.cut_short = i18n::ui_tr_format("\"{}\" stops at {} of {}: the file may be incomplete", name,
                                    format_clock(*cut_us, whole_us), format_clock(whole_us, whole_us));
-  if (!scripted(p.options) && !p.options.data_dir) p.back_home = true;
+  if (!scripted_run(p.options) && !p.options.data_dir) p.back_home = true;
 }
 
 std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Chain& chain,
@@ -960,7 +956,7 @@ void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChai
   if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
     mark_instance_closing();
   const bool asked = after == AfterChain::Leaves && p.quit;
-  guard.emplace(kTeardownLimit, [tell = !asked && !scripted(p.options)] { exit_chain_stuck(tell); });
+  guard.emplace(kTeardownLimit, [tell = !asked && !scripted_run(p.options)] { exit_chain_stuck(tell); });
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
@@ -1064,8 +1060,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
-  p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // relaunch paused
-  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                        // before the relaunch, too
+  p.stop_at(session.kept_target_us(), session.paused() || loop.lost_paused);  // relaunch paused
+  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                      // before the relaunch, too
   // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
   // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
   // loss around a sleep is not held against CUDA.

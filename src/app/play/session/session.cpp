@@ -19,6 +19,7 @@
 #include "core/overloaded.h"
 #include "core/pacing.h"
 #include "core/vrr_floor.h"
+#include "media/ffmpeg_log.h"
 
 namespace kirari::app::play {
 namespace {
@@ -154,6 +155,7 @@ void Session::redo_subtitles() {
   subtitles_.drop_after(current_ ? content_us(*current_) : kNoPts);
   held_subtitle_pts_.reset();
   stale_subtitle_answers_ = subtitle_requests_;
+  change_asked_us_ = kNoPts;  // its answer goes with the others
   if (current_) request_subtitles(content_us(*current_), current_->epoch);
 }
 
@@ -257,6 +259,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   subtitle_pts_.reset();
   held_subtitle_pts_.reset();
   subtitle_changes_.clear();
+  change_asked_us_ = kNoPts;
   outdated_until_us_.reset();
   line_wanted_until_us_.reset();
   prerolling_ = true;
@@ -616,7 +619,8 @@ void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
 }
 
 void Session::note_subtitle_change(std::optional<std::int64_t> change_us) {
-  if (!change_us || std::ranges::contains(subtitle_changes_, *change_us)) return;
+  if (!change_us || *change_us <= change_asked_us_ || std::ranges::contains(subtitle_changes_, *change_us))
+    return;
   subtitle_changes_.insert(std::ranges::upper_bound(subtitle_changes_, *change_us), *change_us);
   if (subtitle_changes_.size() > kMaxSubtitleChanges) subtitle_changes_.pop_back();  // the furthest one
 }
@@ -631,9 +635,12 @@ void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
   while (!subtitle_changes_.empty() && subtitle_changes_.front() <= horizon &&
          subtitle_requests_ < kMaxSubtitleRequests) {
     const std::int64_t at_us = subtitle_changes_.front();
-    subtitle_changes_.erase(subtitle_changes_.begin());
     const std::optional<std::int64_t> grid = subtitle_pts_;
+    const std::size_t before = subtitle_requests_;
     request_subtitles(at_us, epoch);
+    if (subtitle_requests_ == before) return;  // refused (mailbox full, minimised window): at the next round
+    subtitle_changes_.erase(subtitle_changes_.begin());
+    change_asked_us_ = at_us;
     if (grid) subtitle_pts_ = std::max(*grid, at_us);
   }
 }
@@ -833,6 +840,7 @@ void Session::end() {
   current_.reset();
   subtitles_.clear();
   for (const std::string& line : refusal_lines_.take_counts()) log_channel("app")->warn("{}", line);
+  media::write_ffmpeg_counts();
   stages_.quit();
 }
 

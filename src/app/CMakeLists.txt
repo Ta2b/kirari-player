@@ -13,8 +13,8 @@ kirari_add_module(app
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
     play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
     play/player/relaunch_args.cpp play/player/relaunch_target.cpp play/player/resource_usage.cpp
-    play/player/modal_repaint.cpp play/player/single_instance.cpp play/player/sleep_notice.cpp
-    play/player/sleep_watch.cpp
+    play/player/modal_repaint.cpp play/player/session_end.cpp play/player/single_instance.cpp
+    play/player/sleep_notice.cpp play/player/sleep_watch.cpp
     play/player/wiring.cpp
     # session/: playback as seen from the main thread (frames, presentation, tracks, inputs)
     play/session/cadence_watch.cpp play/session/chapters.cpp play/session/edition_plan.cpp

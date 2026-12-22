@@ -58,10 +58,12 @@ struct ExportSinkSetup {
 
 // What libplacebo applies at render time and the sink, which writes the ring as is, cannot: the anime HDR
 // grade, AV1 grain to put back (without libplacebo, the decoder would keep the grain under the networks, and
-// the Grain setting would be ignored), sharpening, and the Debanding box (the engine may not deband before
-// SPAN: libplacebo then does it at render, as on screen).
+// the Grain setting would be ignored), sharpening, the Debanding box (the engine may not deband before
+// SPAN: libplacebo then does it at render, as on screen), and Anime4K, which restores the lines even when the
+// file has the size of the work image.
 struct RenderPasses {
   bool graded = false;
+  bool anime4k = false;
   bool av1_grain = false;
   bool sharpened = false;
   bool deband = false;

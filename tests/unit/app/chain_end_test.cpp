@@ -51,6 +51,19 @@ TEST_CASE("A chain that reopens aims inside the source on screen", "[app][chain_
   CHECK(reopen_start_us(session, 5'000'000) == 5'000'000);
 }
 
+TEST_CASE("A relaunched player aims inside the source that was on screen", "[app][chain_end]") {
+  constexpr std::int64_t kStart = 1'042'000;
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  CHECK(session.kept_target_us() == kNoPts);  // nothing shown yet: the position known before stays
+  session.handle(test::ring_frame(0, kStart));
+  REQUIRE(session.tick(screen.now_us));
+  CHECK(session.kept_target_us() == reopen_start_us(session, std::nullopt));
+  CHECK(session.kept_target_us() > kStart + 10'000);
+}
+
 TEST_CASE("A cut file is said on what follows it", "[app][chain_end]") {
   std::filesystem::path file = "e1.mkv";
   std::string problem;

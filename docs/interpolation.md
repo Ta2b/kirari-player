@@ -30,8 +30,9 @@ Retired for a loss without a measured gain (audit 5, G04):
 
 ## When it runs
 
-- Only at anime frame rates, 23.976 to 30 fps within 0.5 % (`anime_rate`, `src/chain/plan/source_fit.h`); a source at
-  50/60 or 12/15 fps plays without it, in playback as in export.
+- From 23.976 to 30 fps, within 0.5 % at both ends (`anime_rate`, `src/chain/plan/source_fit.h`). The average decides,
+  once for the file: an episode that mixes 23.976 and 29.97 is interpolated from start to end, each pair over its own
+  gap. A source at 50/60 or 12/15 fps plays without it, in playback as in export.
 - SPAN upscales each source frame once; the network outputs a flow and a mask, and the warp deforms the upscaled
   frames at the output size.
 - Held drawings (a frame identical to the previous one) do not run another pass; the cuts found by the pre-analysis
@@ -46,6 +47,23 @@ interpolation off for the video (`src/app/play/live/motion_cut.h`, "Turn off if 
 checkbox). On a fixed refresh rate display, "Frame pacing" picks Highest rate (the default: the highest throughput, at
 irregular intervals) or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a
 60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
+
+On a fixed refresh rate, frames land on the display's refreshes, which the source frames miss. A card that keeps up
+shows a source frame as is only when a refresh falls within 3 ms of it (`kSourceReachUs`), and interpolates at the
+refresh otherwise. A card that does not keep up shows it as is at any refresh within half a period: one inference less
+per pair, at the price of uneven steps in a pan. "Keeps up" reads the measured service time × 1.10 with its
+back-pressure, the one that spaces the frames: it must fit in a refresh even with one more inference per pair (10 ms at
+60 Hz, 5.2 ms at 165 Hz, for a 23.976 fps source), and half a period only comes back when it no longer fits at all
+(`FreeGrid::source_reach`). VRR shows each source at its own instant and has neither. A source alone (cut, held drawing)
+still goes to the nearest refresh. Simulated on `free_grid.cpp`, 23.976 fps, 20 phases of one minute, half a period → 3
+ms; neither the look nor the load was measured on a card:
+
+| Display | RMS error | Motion between two frames (even step) | Interpolated frames per second, an inference each at most |
+|---|---|---|---|
+| 60 Hz | 3.04 → 0.66 ms | 8.3–25.0 → 13.7–19.7 ms (16.7) | 36 → 51 |
+| 120 Hz | 1.07 → 0.66 ms | 4.2–12.5 → 5.3–11.3 ms (8.3) | 96 → 103 |
+| 144 Hz | 0.82 → 0.66 ms | 3.5–10.4 → 3.9–9.9 ms (6.9) | 120 → 123 |
+| 165 Hz | 0.67 → 0.66 ms | 3.0–9.1 → 3.1–9.1 ms (6.1) | 141 → 141 |
 
 The calibration plays the chain on the card, with the stabilization the user chose but without the FPS limit (it
 measures the card: its profile holds under any limit), and Auto follows what it holds

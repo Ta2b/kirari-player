@@ -160,9 +160,8 @@ constexpr std::array kImageTabs{
           "Aucun modèle d'interpolation trouvé : placez un modèle RIFE dans le dossier des modèles."},
     Entry{"Reduced to {} first, so the output stays within 4K.",
           "Réduite d'abord à {}, pour que la sortie reste en 4K."},
-    Entry{
-        "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
-        "Coupée pour cette vidéo : {:.2f} i/s n'est pas une cadence d'anime (23,976, 24, 25, 29,97 ou 30)."},
+    Entry{"Off for this video: {:.2f} fps is not an anime frame rate (23.976 to 30).",
+          "Coupée pour cette vidéo : {:.2f} i/s n'est pas une cadence d'anime (de 23,976 à 30)."},
     Entry{"DistilDRBA is running: fused engines.", "DistilDRBA tourne : moteurs fusionnés."},
     Entry{"DistilDRBA is running: whole network.", "DistilDRBA tourne : réseau entier."},
     Entry{"Motion variant: one SPAN pass per source frame.",

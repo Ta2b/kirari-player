@@ -524,9 +524,8 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     section(i18n::tr("Interpolation"));
     // The chain only turns it on at an anime frame rate (source_fit.h): the choice stays, for the next video.
     if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
-      note(i18n::tr_format(
-          "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
-          choices.source_fps));
+      note(i18n::tr_format("Off for this video: {:.2f} fps is not an anime frame rate (23.976 to 30).",
+                           choices.source_fps));
     interpolation_combo(d, choices, exporting);
     ImGui::BeginDisabled(!on);
     held_drawings_combo(d);

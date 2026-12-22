@@ -30,12 +30,14 @@ void Session::place_subtitles(const UiFrame& ui) {
   if (lift == line_lift_ && (size == placed_size_ || placed_size_ == OutputSize{})) return;
   line_lift_ = lift;
   placed_size_ = size;  // a single request per change, even if it must wait for an answer
+  change_asked_us_ = kNoPts;
   if (current_) request_subtitles(content_us(*current_), current_->epoch);
 }
 
 // The track is read while its images are already being requested (a jump, a negative delay): a line that
 // comes after the answer is drawn by the next frames during playback, but by none while paused.
 void Session::note_outdated_subtitles() {
+  change_asked_us_ = kNoPts;  // the late line may have changes of its own before it
   const RingFrame* newest = newest_frame();
   if (newest == nullptr) return;  // about an answer from before a seek
   const std::int64_t newest_us = content_us(*newest);

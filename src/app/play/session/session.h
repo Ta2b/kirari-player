@@ -273,6 +273,8 @@ class Session {
   const std::vector<std::string>& refusals() const { return refusals_; }
   // The target of an exact seek that shows the frame on screen again (that of the seek in progress, if any).
   std::int64_t shown_target_us() const;
+  // That target for what comes back to it later, a resync or a relaunch; kNoPts before any frame.
+  std::int64_t kept_target_us() const;
   std::vector<std::string> osd_lines() const;
   // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);
@@ -327,8 +329,8 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
-  // The whole stream was read, and ends well before duration_us.
-  bool stops_short_of(std::int64_t duration_us) const;
+  // The file was read to its end, in its own order: read_ then says how far it goes.
+  bool read_whole() const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
   void send_play(std::uint32_t epoch, std::int64_t media_us);
   void send_pause();
@@ -435,6 +437,8 @@ class Session {
   // The track changes announced by the answers (SubtitleFrame::next_change_us), not yet requested: each one
   // is requested at its exact instant, kSubtitleChangeLeadUs before the clock reaches it.
   std::vector<std::int64_t> subtitle_changes_;
+  // The last one requested: every frame before it still announces it.
+  std::int64_t change_asked_us_ = kNoPts;
   void note_subtitle_change(std::optional<std::int64_t> change_us);
   void request_changes(const ClockSnapshot& now, std::int64_t host_now);
   // The subtitle instant of this round's presentation: the clock's when it appears, never before the shown

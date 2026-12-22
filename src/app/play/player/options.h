@@ -232,6 +232,11 @@ std::string play_usage(bool debug = false);
 // What --help or --version write before the player stops; nothing without either.
 std::optional<std::string> help_or_version(const PlayOptions& options);
 
+// A run driven by a script (--keys, --snapshot, a benchmark, a hidden window, --seconds): nobody is there to
+// answer a box, the wizard or the home screen, and it ends by itself. A settings folder of its own (data_dir)
+// is another question: a person may be in front of it.
+bool scripted_run(const PlayOptions& options);
+
 // --- kirari bench and kirari compare ---
 
 // "kirari bench <file>": evaluates the machine (auto_bench_run.h) by playing this file at each level.

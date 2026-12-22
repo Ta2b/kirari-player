@@ -313,7 +313,7 @@ SourceLoop::Progress SourceLoop::route(Packet packet) {
     return Progress::Moved;
   }
   const auto it = std::ranges::find(links_.packets, packet.track, &PacketRoute::track);
-  if (it == links_.packets.end()) return Progress::Moved;  // keep_only already excludes it
+  if (it == links_.packets.end()) return Progress::Moved;  // only read for the extent (measure_all)
   const auto index = static_cast<std::size_t>(it - links_.packets.begin());
   // Audio that ends well before an exact seek's target is useless; subtitles are still delivered, rendering
   // needs the events still running.

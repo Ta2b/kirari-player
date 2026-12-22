@@ -89,8 +89,8 @@ ExportEventHooks event_hooks(PlaceboScreen& screen) {
 // --- Output and sink ---
 
 // The chain's output before the encoded size: the ring (the work image, doubled by SPAN), or twice that when
-// Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image: the CUDA sink, which
-// writes the ring as is into the encoder, refuses itself (other size, sink_blocker).
+// Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image, without Anime4K: the
+// CUDA sink, which writes the ring as is into the encoder, refuses it whatever the size (sink_blocker).
 ExportSize shaded_output(const ChainEngines& c) {
   const int factor = c.anime4k ? 2 : c.factor;
   return {.width = c.work.width * factor, .height = c.work.height * factor};
@@ -108,6 +108,7 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
           .decoder = std::move(decoder),
           .audio = false,
           .subtitles = false,
+          .measure_all = true,  // export_cut_short
           .resized = p.resized};
 }
 
@@ -166,7 +167,7 @@ struct Flow {
   std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
   std::int64_t head_since = 0;            // sink: since when the first frame waits with no signal received
   std::uint64_t signals_seen = 0;         // sink: ExportSink::signalled() at head_since
-  bool ended = false;                     // StreamEnded seen
+  std::optional<StreamEnded> ended;
   std::optional<Refusal> failure;
   std::int64_t converted = 0;
   std::int64_t last_pts = 0;
@@ -366,6 +367,26 @@ std::optional<ExportEnd> wait_shots(Player& p, ShotWork& shots, bool& details) {
   return left;
 }
 
+// --- The chain asked for and the source, against what they gave ---
+
+// interpolated: the source's rate allows an interpolation.
+PreparedStages prepared_stages(const PlaySettings& settings, const ChainEngines& c, bool interpolated) {
+  return PreparedStages{.temporal_fix_wanted = settings.temporal_fix != TemporalFix::Off,
+                        .temporal_fix = c.temporal_fix != nullptr,
+                        .gmfss_wanted = interpolated && gmfss_wanted(settings) == GmfssUse::Only,
+                        .gmfss = c.gmfss_use == GmfssUse::Only,
+                        .drba_wanted = interpolated && settings.motion_engine == MotionEngine::DistilDrba,
+                        .drba = c.use_drba(),
+                        .notes = c.stage_notes};
+}
+
+i18n::Translated cut_short_notice(const Flow& flow, const SessionConfig& source) {
+  if (!flow.ended) return {};
+  i18n::Translated cut = export_cut_short(*flow.ended, source.duration_us, source.played_duration_us);
+  if (!cut.empty()) log_channel("app")->warn("export: a shorter file than announced{}", cut.str());
+  return cut;
+}
+
 // --- The settings the gpu thread reads ---
 
 // shots: the video's, null without a pre-analysis; RIFE's own measurement then decides the cuts alone.
@@ -405,6 +426,16 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const ExportSize source_size{video.width, video.height};
   // Before the engines, the encoder or any file creation, even for an even output or one without SPAN.
   if (const auto problem = export_source_problem(source_size)) return stopped(*problem);
+  // The chain is replayed whole or not at all (export_checks.h): its notice says what is missing.
+  const auto incomplete = [&](i18n::Translated notice) {
+    log->warn("export: {}", notice.str());
+    return ExportOutcome{.end = ExportEnd::Failed, .notice = std::move(notice)};
+  };
+  // An ordered edition plays its parts in their order (edition_plan.h); the export reads the file straight
+  // through, which would give another film.
+  if (p.ordered_edition)
+    return incomplete(
+        i18n::ui_tr("Export stopped: this file plays an ordered edition, which the export does not follow"));
   // Anime4K asked for on an HDR source: left out, as in playback, and the final notice says so.
   const bool anime4k_set_aside =
       anime4k_off_for_hdr(job.chain, hdr_source(video)) && span_runs(job.chain, video.height);
@@ -418,11 +449,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
           destination_problem(job.output, p.options.file,
                               export_bytes_floor(planned_size, planned_rate, video.duration_us, job.codec)))
     return stopped(*problem);
-  // The chain is replayed whole or not at all (export_checks.h): its notice says what is missing.
-  const auto incomplete = [&](i18n::Translated notice) {
-    log->warn("export: {}", notice.str());
-    return ExportOutcome{.end = ExportEnd::Failed, .notice = std::move(notice)};
-  };
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(wanted), p.engines, unavailable);
   if (auto gap = export_chain_gap(PreparedStages{.left_out = unavailable}))
@@ -452,12 +478,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (!prepared) return stopped(prepared.error());
   if (!*prepared) return {.end = ExportEnd::Quit};
   ChainEngines& c = **prepared;
-  if (auto gap = export_chain_gap(PreparedStages{
-          .temporal_fix_wanted = settings.temporal_fix != TemporalFix::Off,
-          .temporal_fix = c.temporal_fix != nullptr,
-          .gmfss_wanted = allowed.num > allowed.den && gmfss_wanted(settings) == GmfssUse::Only,
-          .gmfss = c.gmfss_use == GmfssUse::Only,
-          .notes = c.stage_notes}))
+  if (auto gap = export_chain_gap(prepared_stages(settings, c, allowed.num > allowed.den)))
     return incomplete(std::move(*gap));
   const i18n::Translated fallbacks = export_fallbacks(c.stage_notes);
   const ExportSize chain_size{.width = c.work.width * c.factor, .height = c.work.height * c.factor};
@@ -521,6 +542,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (!writer) return stopped(writer.error());
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
                               RenderPasses{.graded = graded.params.has_value(),
+                                           .anime4k = c.anime4k.has_value(),
                                            .av1_grain = av1_grain_to_restore(video, settings.grain),
                                            .sharpened = settings.sharpness > 0,
                                            .deband = settings.deband});
@@ -559,16 +581,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
         return UpscaleStage::start(std::move(stage), std::move(setup));
       });
   if (!pipeline) return stopped(pipeline.error());
-  // An ordered edition plays its parts in their order (edition_plan.h); the export reads the file straight
-  // through, which would give another film: it stops before the first frame, through the usual shutdown.
-  const bool ordered_edition = !(*pipeline)->session_config().parts.empty();
+  const SessionConfig source = (*pipeline)->session_config();
 
   const ProgressText progress{
       .size = size,
       .rate = rate,
       .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label()),
       .output = out_path,
-      .duration_us = (*pipeline)->session_config().duration_us,
+      .duration_us = source.duration_us,
       .started_us = host_now_us()};
   log->info("export: {} → {}; {}x{} at {} fps · {}; {}", core::to_utf8(p.options.file.filename()),
             core::to_utf8(out_path.filename()), size.width, size.height, export_rate_text(rate),
@@ -581,7 +601,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   std::optional<ExportEnd> interrupted;
   std::optional<std::int64_t> cancel_armed_at;
   std::int64_t shown_at = 0;
-  while (!ordered_edition) {
+  while (true) {
     const bool was_armed = cancel_armed_at.has_value();
     interrupted = poll_export_events(hooks, host_now_us(), details, cancel_armed_at);
     if (was_armed != cancel_armed_at.has_value()) shown_at = 0;  // the label changes at once
@@ -610,7 +630,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   }
 
   std::string truncated;  // the source could not be read to the end for the copied tracks
-  if (!interrupted && !flow.failure && !ordered_edition) {
+  if (!interrupted && !flow.failure) {
     interrupted = wait_finish(p, **writer, details, cancel_armed_at);
     if (!interrupted) {
       if (auto finished = (*writer)->finish(); !finished)
@@ -641,9 +661,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   sink.reset();  // waits for the YUV writes in flight: the backend is still alive
   prepared->reset();
 
-  if (ordered_edition)
-    return incomplete(
-        i18n::ui_tr("Export stopped: this file plays an ordered edition, which the export does not follow"));
   if (interrupted == ExportEnd::Quit) return left_early(*interrupted);
   if (interrupted == ExportEnd::Cancelled && placed_anyway) {
     log->info("export cancelled too late: the file was already complete");
@@ -658,6 +675,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   i18n::Translated notice =
       i18n::ui_tr_format("Export done: {} ({} frames, {:.0f} MB, {})", core::to_utf8(out_path.filename()),
                          written.frames, static_cast<double>(written.bytes) / 1e6, seconds_text(elapsed));
+  notice = notice + cut_short_notice(flow, source);
   if (graded.refused)
     notice = notice + i18n::ui_tr_format(" — without the anime grade ({})", visible_error(*graded.refused));
   if (anime4k_set_aside)

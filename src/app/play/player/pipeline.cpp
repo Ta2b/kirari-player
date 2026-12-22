@@ -230,6 +230,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                            media::SourceLinks{.frames = &p->video_->frames(),
                                                               .listener = &p->mail_,
                                                               .packets = std::move(routes),
+                                                              .measure_all = config.measure_all,
                                                               .from_seek = config.from_seek},
                                            p->source_inbox_);
   if (!source) return std::unexpected(std::move(source.error()));

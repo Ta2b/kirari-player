@@ -37,6 +37,7 @@ struct FakeStages final : Stages {
   int refuse_flushes = 0;      // the next n Flush are refused (box full), the Seek goes through
   int refuse_clock = 0;        // the next n Play or Pause are refused (audio box full)
   int refuse_audio = 0;        // the next n sound settings are refused (audio box full)
+  int refuse_subtitles = 0;    // the next n subtitle requests are refused (subs box full)
   bool quit_called = false;
 
   bool flush(std::uint32_t epoch) override;
