@@ -174,6 +174,10 @@ the splats are written directly into GridNet's input, by indexed slots.
 **GMFlow** sums in f16 at the quarter (below), its MLP takes two slices of the hidden layer per pass, and its attention
 keeps at least two blocks per SM.
 
+Its local matcher weighs the displacements to the neighbours, in f32. The graph weighs their positions, then subtracts
+the token's: in FP16, a position beyond 128 is known to an eighth of a cell, half a pixel of the image that GMFlow
+reads. Vulkan, which runs the graph, still does.
+
 L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
 of the former kernels for every card, then with the resident ones, 95 % interval of 0.1 point at most (0.8 on the
 fusion at 1440p):

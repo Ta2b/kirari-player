@@ -190,7 +190,7 @@ class Net final : public GmflowPairFlowNet {
         e != cudaSuccess)
       return e;
     if (const auto e = quarter_->run(stream, input, result, at(layout_.scratch)); e != cudaSuccess) return e;
-    if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow, fast_); e != cudaSuccess)
+    if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow); e != cudaSuccess)
       return e;
     const auto qk = projections(2);
     if (const auto e =
