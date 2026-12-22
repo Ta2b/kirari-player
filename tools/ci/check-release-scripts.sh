@@ -52,6 +52,10 @@ public_stage() {  # player folder, module suffix
     licenses/libass.txt licenses/sdl3.txt)
   if [ "$2" = dll ]; then player+=(kirari.exe); else player+=(kirari lib/libSDL3.so.0 fonts/a.otf); fi
   for name in "${player[@]}"; do mkdir -p "$(dirname "$1/$name")" && touch "$1/$name"; done
+  # libavcodec, with the encoder names the package check looks for in it.
+  local avcodec=lib/libavcodec.so.63
+  if [ "$2" = dll ]; then avcodec=avcodec-63.dll; fi
+  printf 'hevc_nvenc\0av1_nvenc\0h264_nvenc\0' > "$1/$avcodec"
   (cd "$1" && find . -type f ! -name kirari-files.txt | sed 's|^\./||' | LC_ALL=C sort > kirari-files.txt)
 }
 zip_stage() {
