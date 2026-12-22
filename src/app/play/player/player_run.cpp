@@ -115,8 +115,6 @@ FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
   return {&screen, [](PlaceboScreen* linked) { linked->set_flash_dims({}); }};
 }
 
-// Auto on a screen with an unknown refresh rate: 60 Hz assumed, without a vsync grid.
-constexpr double kUnknownDisplayHz = 60.0;
 // The Fast reading in the log, at most every 5 s.
 constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
 // The first seconds of a chain, at each screen reading (500 ms), with the OSD counter: the startup ramp
@@ -628,7 +626,7 @@ struct LoopRunner {
     // RIFE that no longer holds one interpolated frame per pair: turned off, the card returned to SPAN
     // (motion_cut.h).
     const int cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
-    if (motion_guard.watch(chain, core::auto_limit_hz(screen_state.known_hz, cap), source_fps, host_now_us()))
+    if (motion_guard.watch(chain, room_for_motion(screen_state.known_hz, cap, source_fps), host_now_us()))
       apply_auto();
     while (const auto notice = session.take_notice()) {
       if (p.told.first(*notice))
