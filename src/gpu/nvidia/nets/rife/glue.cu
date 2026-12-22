@@ -264,7 +264,7 @@ __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGl
 // Slice Half of X over the input tile of origin (y0, x0), at stride kLds, even then odd columns (smem_col);
 // zeros outside X. D = 1: the full-resolution point itself; slice 1 also writes the flow of the tile's own
 // pixels into g.x: all except those of the first row and the first column, which belong to the neighbouring
-// tiles. D = 2: the mean of points (2x + tx, 2y + ty), summed in the order of warp::sum_quad (fused_glue):
+// tiles. D = 2: the mean of points (2x + tx, 2y + ty), summed in the order of ptx::quad_sum (fused_glue):
 // ((00 + 10) + (01 + 11)) / 4.
 template <int K, int D, int Half, bool Reuse, class Geo = G, bool Fixed = false, class Relay = warp::Staged>
 __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, const Relay (&src)[K], int y0,

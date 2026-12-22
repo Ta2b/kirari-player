@@ -489,13 +489,11 @@ __global__ void __launch_bounds__(256) finish_kernel(Params p) {
   v.z = __half2float(__float2half_rn(v.z));
   v.w = __half2float(__float2half_rn(v.w));
   float sum = v.x + v.y + v.z + v.w;
-#pragma unroll
-  for (int m = 16; m >= 1; m >>= 1) sum += __shfl_xor_sync(0xffffffffU, sum, m);
+  sum = ptx::warp_sum(sum);
   const float mean = sum * (1.F / kChannels);
   const float dx = v.x - mean, dy = v.y - mean, dz = v.z - mean, dw = v.w - mean;
   float sq = dx * dx + dy * dy + dz * dz + dw * dw;
-#pragma unroll
-  for (int m = 16; m >= 1; m >>= 1) sq += __shfl_xor_sync(0xffffffffU, sq, m);
+  sq = ptx::warp_sum(sq);
   const float r = rsqrtf(sq * (1.F / kChannels) + p.eps);
   const float4 gm = __ldg(reinterpret_cast<const float4*>(p.gamma) + lane);
   const float4 bt = __ldg(reinterpret_cast<const float4*>(p.beta) + lane);

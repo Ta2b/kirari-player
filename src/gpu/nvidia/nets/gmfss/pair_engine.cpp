@@ -52,9 +52,9 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
     std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
     bool fast, int motion_height, int motion_width) {
   auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
-  // create already takes the ordinary GMFlow off Ada: a refusal of the fast one here is a native kernel that
-  // fails on an Ada card (memory, shared memory). The ordinary GMFlow takes over, and the cause is kept for
-  // the caller's log: a bug to fix, not to hide.
+  // create already takes the ordinary GMFlow off the measurement card: a refusal of the fast one here is a
+  // native kernel that fails on that card (memory, shared memory). The ordinary GMFlow takes over, and the
+  // cause is kept for the caller's log: a bug to fix, not to hide.
   std::string fast_refused;
   if (!flow && fast) {
     fast_refused = flow.error().detail;

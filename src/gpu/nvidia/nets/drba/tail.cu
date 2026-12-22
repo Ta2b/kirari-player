@@ -1,7 +1,12 @@
-#include <algorithm>
+// The last block of DistilDRBA v2 lite at 1920 × 1088 on CUDA (DrbaTailNative, net.h): its two strided
+// Convs, the eight residual Convs at 96 channels and the transposed projection, the first Conv fed by the X2
+// glue on the measurement card. Reference: the last block of the DistilDRBA ONNX graph
+// (tests/unit/backend_cuda/drba_fused_test.cpp, drba_native_kernel_test.cpp).
 #include <array>
-#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -21,92 +26,9 @@ constexpr int kChannels = 96;
 constexpr int kPackedInput = 112;
 constexpr int kMidChannels = 48;
 constexpr int kFlowAndMask = 20;
-constexpr int kFixedChannels = 48;
-constexpr int kPlanarChannels = 56;
 constexpr std::size_t kMiddleBytes = 4U * kWidth * kHeight * kMidChannels * sizeof(__half);
 constexpr std::size_t kStateBytes = kWidth * kHeight * kChannels * sizeof(__half);
 constexpr std::size_t kCacheOffset = kMiddleBytes + 2U * kStateBytes;
-
-// The fixed planes stay at the encoder's output. Channels 56 to 111, from the glue, stay grouped per pixel.
-template <class G>
-__device__ __forceinline__ void load_planar_x2(__half* tile, rn::Params p, const __half* planar, int q,
-                                               int y0, int x0) {
-  constexpr int kLds = drba_hot::input_pitch<false>;
-  const int channels = q == kPlanarChannels / 16 ? kPlanarChannels % 16 : 16;
-  drba_hot::load_x2_planes<false>(tile, planar, p.iw, p.ih, channels, q, x0, y0);
-  if (q != kPlanarChannels / 16) return;
-  const auto base = rn::smem_u32(tile);
-  for (int i = static_cast<int>(threadIdx.x); i < G::kIR * G::kIC; i += rn::kThreads) {
-    const int r = i / G::kIC, col = i % G::kIC, x = x0 + col - 1, y = y0 + r;
-    const bool valid = y >= 0 && y < p.ih && x >= 0 && x < p.iw;
-    const auto* source = valid ? p.in + (y * p.iw + x) * p.in_ld + kPlanarChannels : p.in;
-    const int at = (r * G::kIC + rn::smem_col<2, G::kIC>(col)) * kLds + kPlanarChannels % 16;
-    rn::cp_async16(base + static_cast<std::uint32_t>(at * 2), source, valid);
-  }
-}
-
-// The first layer sums the 48 fixed channels first. Saving its FP32 fragments before the moving taps allows
-// the same MMA sequence to be resumed, with the same rounding. The cache only needs to be read back if the
-// engine has already kept the pair's images.
-template <bool Reuse, bool Planar = false>
-__global__ void __launch_bounds__(rn::kThreads, 2)
-    conv_with_cache(rn::Params p, float4* cache, const __half* planar = nullptr) {
-  constexpr int Kc = 16, CT = 48, Rows = 1, S = 2, KH = 3;
-  using Geometry = rn::Geometry<KH, S, Rows>;
-  extern __shared__ __align__(16) unsigned char raw[];
-  auto* const tile = reinterpret_cast<__half*>(raw);
-  const int thread = static_cast<int>(threadIdx.x), warp = thread / 32, lane = thread % 32;
-  const int ty = static_cast<int>(blockIdx.y) * Geometry::kTH, tx = static_cast<int>(blockIdx.x) * rn::kTW;
-  const int z = static_cast<int>(blockIdx.z);
-  const int kcs = p.cin / 16;
-  const auto* weights = p.w + static_cast<long>(z) * KH * KH * kcs * (CT / 16) * 32;
-  const auto block = (static_cast<std::size_t>(blockIdx.z) * gridDim.y + blockIdx.y) * gridDim.x + blockIdx.x;
-  auto* const partial = cache + (12 * block * rn::kThreads) + thread;
-  rn::Frag<rn::Acc::kF32> acc[2][6];
-#pragma unroll
-  for (int f = 0; f < 2; ++f) {
-#pragma unroll
-    for (int n = 0; n < 6; ++n) {
-      if constexpr (!Reuse) {
-        acc[f][n].clear();
-      } else {
-        const auto a = __ldg(partial + (6 * f + n) * rn::kThreads);
-        acc[f][n].r[0] = a.x;
-        acc[f][n].r[1] = a.y;
-        acc[f][n].r[2] = a.z;
-        acc[f][n].r[3] = a.w;
-      }
-    }
-  }
-  constexpr int kFixedChunks = kFixedChannels / Kc;
-  const int begin = Reuse ? kFixedChunks : 0;
-#pragma unroll 1
-  for (int q = begin; q < kcs; ++q) {
-    if (q != begin) __syncthreads();
-    if (Planar && q <= kPlanarChannels / Kc)
-      load_planar_x2<Geometry>(tile, p, planar, q, ty * S - 1, tx * S);
-    else
-      rn::load_nhwc<Kc, S, Geometry::kIR, Geometry::kIC, false>(tile, p, q * Kc, ty * S - 1, tx * S - 1);
-    rn::cp_async_wait_all();
-    __syncthreads();
-    rn::accumulate<Kc, CT, KH, S, Rows, rn::Acc::kF32>(acc, tile, weights, q, kcs, 0, 9, warp, lane);
-    if constexpr (!Reuse) {
-      if (q + 1 == kFixedChunks) {
-#pragma unroll
-        for (int f = 0; f < 2; ++f)
-#pragma unroll
-          for (int n = 0; n < 6; ++n) {
-            const auto& a = acc[f][n].r;
-            partial[(6 * f + n) * rn::kThreads] = make_float4(a[0], a[1], a[2], a[3]);
-          }
-      }
-    }
-  }
-  __syncthreads();
-  rn::stage<CT, Rows, rn::Acc::kF32>(acc, tile, p.bias + z * CT, warp, lane);
-  __syncthreads();
-  rn::store<CT, Rows, rn::Out::kNhwc>(tile, p, ty, tx, 0, z * CT);
-}
 
 template <class T>
 cudaError_t upload_sync(DeviceBuffer& buffer, const std::vector<T>& values, cudaStream_t stream) {
@@ -145,7 +67,6 @@ struct Boundary {
                       static_cast<unsigned>((layer.oh + rn::kWarps * rows - 1) / (rn::kWarps * rows)),
                       static_cast<unsigned>(dense.phases * layer.tiles));
     layer.smem = rn::smem_bytes(16, ct, rn::kernel_size(layer.kind), rn::stride_of(layer.kind), rows);
-    if (conv.transposed) layer.launch = rn::pick_for(layer.sums, layer.kind, 16, ct, rows);
     const auto packed = rn::packed_weights(dense, ct);
     const auto slopes = conv.slope;
     if (auto result = upload_sync(layer.w, packed, stream); result != cudaSuccess) return result;
@@ -174,10 +95,6 @@ struct Boundary {
   }
 };
 
-struct Residual {
-  DeviceBuffer weights, bias, scale;
-};
-
 bool compatible_recipe(std::span<const RifeNativeConv> layers) {
   return layers.size() == 11 && layers.front().cin == 109 && layers.front().cout == kMidChannels &&
          layers[1].cin == kMidChannels && layers[1].cout == kChannels && layers.back().cin == kChannels &&
@@ -185,14 +102,36 @@ bool compatible_recipe(std::span<const RifeNativeConv> layers) {
          !layers[1].transposed && layers.front().stride == 2 && layers[1].stride == 2;
 }
 
+// One of the eight residual 96 → 96 Convs of block 2 (Conv, Mul β, Add, LeakyReLU): the shared direct kernel
+// in f32 sums, β folded into the weights as in every native ResConv (kernels/conv/weights.cu), the model's
+// own slopes. A model of other sizes goes to the common engine (DrbaFusedEngine::load_cuda).
+cudaError_t prepare_residual(rn::Layer& layer, const RifeNativeConv& conv, cudaStream_t stream) {
+  if (conv.cin != kChannels || conv.cout != kChannels || conv.stride != 1 || conv.transposed ||
+      conv.scale.size() != kChannels ||
+      conv.weights.size() != static_cast<std::size_t>(9 * kChannels * kChannels) ||
+      conv.bias.size() != kChannels || conv.slope.size() != kChannels)
+    return cudaErrorInvalidValue;
+  layer.kind = rn::Kind::kSame;
+  layer.sums = ConvSums::kF32;
+  layer.ih = layer.oh = kHeight;
+  layer.iw = layer.ow = kWidth;
+  layer.in_ld = layer.out_ld = layer.out_ch = layer.cin = layer.cout = kChannels;
+  layer.residual = true;
+  layer.activation = true;
+  if (!rn::shape(layer, rn::Config{.kc = 32, .ct = 32, .rows = 2})) return cudaErrorInvalidValue;
+  const auto dense = rn::dense_weights(conv, layer.kind, kChannels);
+  if (auto status = upload_sync(layer.w, rn::packed_weights(dense, layer.cfg.ct), stream);
+      status != cudaSuccess)
+    return status;
+  if (auto status = upload_sync(layer.bias, dense.bias, stream); status != cudaSuccess) return status;
+  return upload_sync(layer.slope, conv.slope, stream);
+}
+
 class Native final : public DrbaTailNative {
  public:
-  cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream, bool float_sums) {
-    if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
-    float_sums_ = float_sums;
-    tuned_ = tuned_device();  // reserved path: drba_tail_grid
-    const std::vector<float> slopes(static_cast<std::size_t>(kChannels), 0.2F);
-    if (auto status = upload_sync(slopes_, slopes, stream); status != cudaSuccess) return status;
+  cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
+    // reserved path: drba_tail_grid. The glue fused into the first Conv exists on the measurement card only.
+    if (!compatible_recipe(layers) || !tuned_device()) return cudaErrorInvalidValue;
     if (auto status =
             boundary_[0].prepare(layers[0], stream, 4 * kHeight, 4 * kWidth, kPackedInput, kMidChannels);
         status != cudaSuccess)
@@ -205,29 +144,11 @@ class Native final : public DrbaTailNative {
         status != cudaSuccess)
       return status;
     for (std::size_t i = 0; i < residuals_.size(); ++i) {
-      const auto& layer = layers[i + 2];
-      // The kernels apply a LeakyReLU of 0.2 to all eight (slopes_): a model with other slopes, or with other
-      // weight and bias sizes, goes to the common engine (DrbaFusedEngine::load_cuda). The margin admits a
-      // slope stored in FP16 (0.19995).
-      const auto leaky = [](float slope) { return std::fabs(slope - 0.2F) <= 1e-3F; };
-      if (layer.cin != kChannels || layer.cout != kChannels || layer.stride != 1 || layer.transposed ||
-          layer.scale.size() != kChannels ||
-          layer.weights.size() != static_cast<std::size_t>(9 * kChannels * kChannels) ||
-          layer.bias.size() != kChannels || layer.slope.size() != kChannels ||
-          !std::all_of(layer.slope.begin(), layer.slope.end(), leaky))
-        return cudaErrorInvalidValue;
-      auto& gpu = residuals_[i];
-      auto unscaled = layer;
-      unscaled.scale.clear();  // keep the FP16 rounding before the residual multiplication
-      const auto dense = rn::dense_weights(unscaled, rn::Kind::kSame, kChannels);
-      const auto packed = drba_tail_wino::pack(dense);
-      if (auto status = upload_sync(gpu.weights, packed, stream); status != cudaSuccess) return status;
-      if (auto status = upload_sync(gpu.bias, dense.bias, stream); status != cudaSuccess) return status;
-      if (auto status = upload_sync(gpu.scale, layer.scale, stream); status != cudaSuccess) return status;
+      if (auto status = prepare_residual(residuals_[i], layers[i + 2], stream); status != cudaSuccess)
+        return status;
     }
     const auto bytes = workspace_bytes();
     if (auto status = workspace_.allocate(bytes); status != cudaSuccess) return status;
-    if (!tuned_) return cudaSuccess;
     // The narrow grid does not compute the fragments outside the image: the cache starts at zero there.
     if (auto status =
             cudaMemsetAsync(workspace_.as<std::byte>() + kCacheOffset, 0, bytes - kCacheOffset, stream);
@@ -242,8 +163,8 @@ class Native final : public DrbaTailNative {
            static_cast<std::size_t>(grid.x) * grid.y * grid.z * rn::kThreads * 12U * sizeof(float4);
   }
 
-  cudaError_t enqueue(cudaStream_t stream, const void* input, void* output, bool reuse,
-                      const DrbaGlueParams* glue, bool compact_tile, const void* planar) const override {
+  cudaError_t enqueue(cudaStream_t stream, void* output, bool reuse,
+                      const DrbaGlueParams& glue) const override {
     auto* const base = workspace_.as<std::byte>();
     auto* const mid = reinterpret_cast<__half*>(base);
     auto* state = reinterpret_cast<__half*>(base + kMiddleBytes);
@@ -251,83 +172,42 @@ class Native final : public DrbaTailNative {
     auto* const cache = reinterpret_cast<float4*>(base + kCacheOffset);
     const auto& first = boundary_[0];
     const auto& second = boundary_[1];
-    const auto entry = first.params(static_cast<const __half*>(input), mid);
-    if (glue != nullptr) {
-      // The glue only exists narrow, on the measurement card at 1920 × 1088: the cache it reads is only
-      // initialized there (prepare), and the engine fuses it nowhere else.
-      const bool narrow = tuned_ && compact_tile && glue->full_width == 1920 && glue->full_height == 1088;
-      if (!narrow || glue->width != entry.iw || glue->height != entry.ih || glue->x == nullptr ||
-          glue->y == nullptr || glue->pair01 == nullptr)
-        return cudaErrorInvalidValue;
-      constexpr int tile = drba_hot::kNarrowWidth;
-      constexpr int smem = drba_hot::kFusedSmem<true, tile>;
-      const dim3 grid((entry.ow + tile - 1) / tile, first.layer.grid.y);
-      if (reuse)
-        drba_hot::conv_glue<true, false, tile><<<grid, rn::kThreads, smem, stream>>>(entry, *glue, cache);
-      else
-        drba_hot::conv_glue<true, true, tile><<<grid, rn::kThreads, smem, stream>>>(entry, *glue, cache);
-      if (auto result = cudaGetLastError(); result != cudaSuccess) return result;
-    } else if (planar != nullptr) {
-      const auto* planes = static_cast<const __half*>(planar);
-      if (reuse)
-        conv_with_cache<true, true>
-            <<<first.layer.grid, rn::kThreads, first.layer.smem, stream>>>(entry, cache, planes);
-      else
-        conv_with_cache<false, true>
-            <<<first.layer.grid, rn::kThreads, first.layer.smem, stream>>>(entry, cache, planes);
-    } else if (reuse)
-      conv_with_cache<true><<<first.layer.grid, rn::kThreads, first.layer.smem, stream>>>(entry, cache);
+    // The glue computes the first Conv's input tile: p.in is not read.
+    const auto entry = first.params(nullptr, mid);
+    if (glue.full_width != 1920 || glue.full_height != 1088 || glue.width != entry.iw ||
+        glue.height != entry.ih || glue.x == nullptr || glue.y == nullptr || glue.pair01 == nullptr)
+      return cudaErrorInvalidValue;
+    constexpr int tile = drba_hot::kNarrowWidth;
+    const dim3 grid((entry.ow + tile - 1) / tile, first.layer.grid.y);
+    if (reuse)
+      drba_hot::conv_glue<false><<<grid, rn::kThreads, drba_hot::kFusedSmem, stream>>>(entry, glue, cache);
     else
-      conv_with_cache<false><<<first.layer.grid, rn::kThreads, first.layer.smem, stream>>>(entry, cache);
+      drba_hot::conv_glue<true><<<grid, rn::kThreads, drba_hot::kFusedSmem, stream>>>(entry, glue, cache);
+    if (auto result = cudaGetLastError(); result != cudaSuccess) return result;
     rn::conv_kernel<16, 48, 3, 2, 1, rn::In::kNhwc, rn::Out::kNhwc, rn::Acc::kF32>
         <<<second.layer.grid, rn::kThreads, second.layer.smem, stream>>>(second.params(mid, state));
-    using Tile = drba_tail_wino::Tile<kChannels, 16, kChannels>;
-    const dim3 grid((kWidth + 15) / 16, (kHeight + Tile::kHeight - 1) / Tile::kHeight);
     for (const auto& layer : residuals_) {
-      const rn::Params params{.in = state,
-                              .in_ld = kChannels,
-                              .ih = kHeight,
-                              .iw = kWidth,
-                              .out = next,
-                              .out_ld = kChannels,
-                              .out_ch = kChannels,
-                              .oh = kHeight,
-                              .ow = kWidth,
-                              .w = layer.weights.as<const uint4>(),
-                              .bias = layer.bias.as<const float>(),
-                              .slope = slopes_.as<const float>(),
-                              .skip = state,
-                              .skip_ld = kChannels,
-                              .cin = kChannels};
-      drba_tail_wino::launch<kChannels, 16, kChannels>(grid, Tile::kBytes, stream, params,
-                                                       layer.scale.as<const float>(), float_sums_);
+      layer.launch(layer.grid, layer.smem, stream,
+                   rn::params(layer, state, next, nullptr, layer.w.as<const void>()));
       std::swap(state, next);
     }
     const auto& projection = boundary_[2];
-    const auto params = projection.params(state, static_cast<__half*>(output));
-    if (tuned_)
-      drba_tail_projection::launch(params, stream);
-    else
-      projection.layer.launch(projection.layer.grid, projection.layer.smem, stream, params);
+    drba_tail_projection::launch(projection.params(state, static_cast<__half*>(output)), stream);
     return cudaGetLastError();
   }
 
  private:
   std::array<Boundary, 3> boundary_;
-  std::array<Residual, 8> residuals_;
-  bool float_sums_ = false;  // the eight residual Winograd Convs in f32 sums (strict precision)
-  DeviceBuffer slopes_;
+  std::array<rn::Layer, 8> residuals_;
   DeviceBuffer workspace_;
-  bool tuned_ = false;
 };
 
 }  // namespace
 
 std::unique_ptr<DrbaTailNative> DrbaTailNative::create(std::span<const RifeNativeConv> layers,
-                                                       cudaStream_t stream, cudaError_t& error,
-                                                       bool float_sums) {
+                                                       cudaStream_t stream, cudaError_t& error) {
   auto native = std::make_unique<Native>();
-  error = native->setup(layers, stream, float_sums);
+  error = native->setup(layers, stream);
   if (error != cudaSuccess) return {};
   return native;
 }

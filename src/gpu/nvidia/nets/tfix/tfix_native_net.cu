@@ -93,10 +93,10 @@ void launch_reduce(int width, int batch, cudaStream_t stream, const cn::BatchPar
   cn::reduce_kernel<cn::Out::kNhwc, true><<<grid, 256, 0, stream>>>(p, width);
 }
 
-// The encoder's features: its last convolution (per pixel at stride 8, 4 channels, ih × iw) enlarged to h ×
-// w, the graph's half-pixel linear Resize, in four planes.
 // --- Kernels specific to TemporalFix ---
 
+// The encoder's features: its last convolution (per pixel at stride 8, 4 channels, ih × iw) enlarged to h ×
+// w, the graph's half-pixel linear Resize, in four planes.
 __global__ void traits_kernel(const __half* in, int ih, int iw, __half* out, int h, int w) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -110,64 +110,6 @@ __global__ void traits_kernel(const __half* in, int ih, int iw, __half* out, int
     out[c * plane + static_cast<long long>(y) * w + x] = __float2half_rn(tfix::resized(v, c, iw, ax, ay));
 }
 
-// The head's last layer (one channel, without activation or residual), f32 sums on the CUDA cores; the
-// 16-channel Tensor Core tile would do sixteen times the useful work there. Four threads per point, each
-// eight channels read in 16 bytes: a lane group's reads are contiguous (one thread per point scattered them
-// at a stride of 64 bytes). The four sums meet by lane exchanges; the first thread writes the point (the
-// channel then seven zeros). w: [9][32], in at stride 32, out at stride 8.
-constexpr int kSingleCin = 32;
-constexpr int kSingleLanes = kSingleCin / 8;
-constexpr int kSingleRow = 128;  // threads per block row: 32 points
-constexpr int kSingleRows = 2;
-static_assert(kernels::tfix_out_ld(1, true) == 8, "single_kernel writes 8 channels per point");
-
-__global__ void __launch_bounds__(kSingleRow* kSingleRows)
-    single_kernel(const __half* in, __half* out, const float* w, float bias, int h, int width) {
-  __shared__ float taps[9 * kSingleCin];
-  const int tid = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
-  for (int i = tid; i < 9 * kSingleCin; i += static_cast<int>(blockDim.x * blockDim.y)) taps[i] = w[i];
-  __syncthreads();
-  const int lane = static_cast<int>(threadIdx.x) % kSingleLanes;
-  const int x = static_cast<int>(blockIdx.x) * (kSingleRow / kSingleLanes) +
-                static_cast<int>(threadIdx.x) / kSingleLanes;
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  const bool inside = x < width && y < h;
-  const long plane = static_cast<long>(h) * width;
-  const __half* image = in + static_cast<long>(blockIdx.z) * plane * kSingleCin + lane * 8;
-  float sum = 0.F;
-  if (inside) {
-#pragma unroll
-    for (int tap = 0; tap < 9; ++tap) {
-      const int sy = y + tap / 3 - 1;
-      const int sx = x + tap % 3 - 1;
-      if (sy < 0 || sy >= h || sx < 0 || sx >= width) continue;
-      const uint4 v =
-          *reinterpret_cast<const uint4*>(image + (static_cast<long>(sy) * width + sx) * kSingleCin);
-      const auto* pairs = reinterpret_cast<const __half2*>(&v);
-      const float* t = taps + tap * kSingleCin + lane * 8;
-#pragma unroll
-      for (int k = 0; k < 4; ++k) {
-        const float2 f = __half22float2(pairs[k]);
-        sum += f.x * t[2 * k] + f.y * t[2 * k + 1];
-      }
-    }
-  }
-  // The whole warp exchanges, outside included (zero sums): the four threads of a point are neighbours.
-  sum += __shfl_xor_sync(0xFFFFFFFFU, sum, 1);
-  sum += __shfl_xor_sync(0xFFFFFFFFU, sum, 2);
-  if (!inside || lane != 0) return;
-  const __half2 first = __halves2half2(__float2half_rn(sum + bias), __float2half_rn(0.F));
-  const __half2 zero = __float2half2_rn(0.F);
-  uint4 point;
-  auto* pairs = reinterpret_cast<__half2*>(&point);
-  pairs[0] = first;
-  pairs[1] = zero;
-  pairs[2] = zero;
-  pairs[3] = zero;
-  *reinterpret_cast<uint4*>(out + static_cast<long>(blockIdx.z) * plane * 8 +
-                            (static_cast<long>(y) * width + x) * 8) = point;
-}
-
 // --- Layers and pieces ---
 
 struct Layer {
@@ -178,8 +120,6 @@ struct Layer {
   int in_ld = 0, out_ld = 0, cin = 0;
   bool residual = false;
   bool activation = false;
-  bool single = false;  // single_kernel: f32 weights [9][cin] in w, bias in single_bias
-  float single_bias = 0.F;
   DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
@@ -216,25 +156,6 @@ bool uploaded(cudaError_t result, std::string& error) {
   static_cast<void>(cudaGetLastError());
   error = std::string("native TemporalFix weights: ") + cudaGetErrorString(result);
   return false;
-}
-
-// The head's last layer (one channel, without activation or residual, 32 input channels at stride 32) goes to
-// single_kernel.
-bool takes_single(const RifeNativeConv& conv, const Layer& layer) {
-  return conv.cout == 1 && layer.kind == Kind::kSame && conv.scale.empty() && conv.slope.empty() &&
-         layer.cin == kSingleCin && layer.in_ld == kSingleCin;
-}
-
-// The head's last layer through single_kernel: its f32 weights [9][cin] and its bias.
-bool build_single(const Folded& folded, Layer& layer, std::string& error) {
-  layer.single = true;
-  layer.out_ld = kernels::tfix_out_ld(1, true);
-  layer.single_bias = folded.bias(0);
-  const int cin = layer.cin;
-  std::vector<float> taps(static_cast<std::size_t>(9) * cin);
-  for (int tap = 0; tap < 9; ++tap)
-    for (int c = 0; c < cin; ++c) taps[static_cast<std::size_t>(tap) * cin + c] = folded.weight(0, tap, c);
-  return uploaded(layer.w.upload(taps.data(), taps.size() * sizeof(float)), error);
 }
 
 // --- The network ---
@@ -350,8 +271,17 @@ class Net final : public TfixNativeNet {
     if (!glues(k)) return cudaErrorInvalidValue;
     return run(stream, static_cast<std::size_t>(k) + 1, nullptr, y, workspace, &shape, k);
   }
-  // The fused head (tfix_head.h), if the head has its shape; otherwise, it goes layer by layer.
-  void fuse_head(std::unique_ptr<TfixHead> head) { head_ = std::move(head); }
+  // The head, always fused (tfix_head.h): only its input size and its batch are kept, for window().
+  void fuse_head(std::unique_ptr<TfixHead> head, int h, int w, int batch) {
+    Piece piece;
+    piece.batch = batch;
+    piece.layers = std::vector<Layer>(1);
+    Layer& input = piece.layers.front();
+    input.ih = input.oh = h;
+    input.iw = input.ow = w;
+    pieces_.push_back(std::move(piece));
+    head_ = std::move(head);
+  }
   // The glue of blocks 1 and 2 fused into their first layer, if it has the shape: 3 × 3 at stride 2 over 32
   // channels in one slice, without split K or residual.
   void fuse_glue() {
@@ -361,7 +291,7 @@ class Net final : public TfixNativeNet {
       Layer& first = pieces_[index].layers.front();
       const tfix_plan::Shape shape{
           .kc = first.kc, .ct = first.ct, .tiles = first.tiles, .ksplit = first.ksplit};
-      if (!first.single && tfix_plan::glue_fuses(first.kind, first.cin, shape, first.residual))
+      if (tfix_plan::glue_fuses(first.kind, first.cin, shape, first.residual))
         first.glue = pick_tfix_glue_conv(sums_, first.ct);
     }
   }
@@ -381,7 +311,6 @@ class Net final : public TfixNativeNet {
     layer.residual = !conv.scale.empty();
     layer.activation = !conv.slope.empty();
     const int cin = layer.cin;
-    if (last && takes_single(conv, layer)) return build_single(folded, layer, error);
     const int cout = pad16(conv.cout);
     const tfix_plan::Shape shape =
         tfix_plan::shape_of(layer.kind, cin, cout, layer.oh, layer.ow, batch, sums_, sms_);
@@ -448,17 +377,6 @@ class Net final : public TfixNativeNet {
       const Layer& layer = piece.layers[i];
       const bool last = i + 1 == piece.layers.size();
       __half* to = last ? static_cast<__half*>(out) : buffers[i % 2];
-      if (layer.single) {
-        constexpr int kPoints = kSingleRow / kSingleLanes;
-        const dim3 block(kSingleRow, kSingleRows);
-        const dim3 grid(static_cast<unsigned>((layer.ow + kPoints - 1) / kPoints),
-                        static_cast<unsigned>((layer.oh + kSingleRows - 1) / kSingleRows),
-                        static_cast<unsigned>(piece.batch));
-        single_kernel<<<grid, block, 0, stream>>>(from, to, layer.w.as<float>(), layer.single_bias, layer.oh,
-                                                  layer.ow);
-        from = to;
-        continue;
-      }
       cn::BatchParams p;
       p.in = from;
       p.in_ld = layer.in_ld;
@@ -535,17 +453,17 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
       return nullptr;
     }
   }
-  const kernels::TfixDims half = kernels::tfix_level(2, height, width);
-  if (!encoder &&
-      !net->plan(pieces.back(), half.height, half.width, kernels::tfix_in_ld(kernels::kTfixConf, true),
-                 kernels::kTfixSupports, half.height, half.width, 1, error)) {
-    error = "head: " + error;
-    return nullptr;
-  }
   if (!encoder) {
-    // A head of another shape stays layer by layer: the reason prevents nothing.
+    // The shipped heads (s1, s2, s3) all have the fused head's shape: a head of another shape is refused, and
+    // TemporalFix goes to Vulkan.
     std::string unfused;
-    net->fuse_head(TfixHead::create(pieces.back(), sums, unfused));
+    auto head = TfixHead::create(pieces.back(), sums, unfused);
+    if (!head) {
+      error = unfused;
+      return nullptr;
+    }
+    const kernels::TfixDims half = kernels::tfix_level(2, height, width);
+    net->fuse_head(std::move(head), half.height, half.width, kernels::kTfixSupports);
     net->fuse_glue();
   }
   // The weights go out by cudaMemcpy, which the lanes' non-blocking streams do not wait for.

@@ -47,15 +47,13 @@ KernelVerdictKey key_of(const std::string& network, const std::filesystem::path&
 TEST_CASE("Verdict key: \"Speed over precision\" replays the networks whose CUDA kernels read it",
           "[app][kernel_verdict]") {
   const Model model("strict");
-  // The CUDA backend sums DistilDRBA's dedicated tail in f32 and turns fast GMFlow off (gpu/backend.h): the
-  // verdict of the other kernels does not hold for them.
-  for (const std::string network : {"drba-motion", "drba-image", "gmfss"}) {
-    INFO(network);
-    CHECK(verdict_key_text(key_of(network, model.path, gpu::kStrictPrecision)) !=
-          verdict_key_text(key_of(network, model.path)));
-  }
-  // SPAN, TemporalFix and RIFE do not read it.
-  for (const std::string network : {"span", "temporalfix-half", "rife-motion", "rife-image"}) {
+  // The CUDA backend turns fast GMFlow off (gpu/backend.h): the verdict of the other kernels does not hold
+  // for GMFSS.
+  CHECK(verdict_key_text(key_of("gmfss", model.path, gpu::kStrictPrecision)) !=
+        verdict_key_text(key_of("gmfss", model.path)));
+  // SPAN, TemporalFix, RIFE and DistilDRBA (its dedicated tail sums in f32 either way) do not read it.
+  for (const std::string network :
+       {"span", "temporalfix-half", "rife-motion", "rife-image", "drba-motion", "drba-image"}) {
     INFO(network);
     CHECK(verdict_key_text(key_of(network, model.path, gpu::kStrictPrecision)) ==
           verdict_key_text(key_of(network, model.path)));

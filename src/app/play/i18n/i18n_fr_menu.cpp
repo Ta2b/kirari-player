@@ -91,27 +91,16 @@ constexpr std::array kMenuTexts{
         "jamais reprise en partie, tuile par tuile."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Both levels sum SPAN in full precision (FP32 sums, the same FP16 weights), so the picture stays "
-          "closest "
-          "to the model: about 3 ms more per frame than FP16 sums with AnimeJaNai Balanced (1080p to 4K, RTX "
-          "4070 "
-          "Ti; not measured on other cards). Quality also sums in FP32 where another network keeps FP16 for "
-          "speed: "
-          "DistilDRBA's last block at 1080p (loss and cost not measured with CUDA) and GMFSS motion on the "
-          "RTX 4070 "
-          "Ti only (69.6 dB against FP32 sums, 10 % faster on the pair). Recommended: Quality if the card "
-          "keeps up, "
-          "otherwise Balance.",
+          "closest to the model: about 3 ms more per frame than FP16 sums with AnimeJaNai Balanced (1080p to "
+          "4K, RTX 4070 Ti; not measured on other cards). Quality also sums in FP32 where another network "
+          "keeps FP16 for speed: GMFSS motion on the RTX 4070 Ti only (69.6 dB against FP32 sums, 10 % "
+          "faster on the pair). Recommended: Quality if the card keeps up, otherwise Balance.",
           "Les deux niveaux font les sommes de SPAN en pleine précision (sommes FP32, mêmes poids FP16) : "
-          "l'image "
-          "reste au plus près du modèle, pour environ 3 ms de plus par image que des sommes FP16 avec "
-          "AnimeJaNai "
-          "Balanced (1080p vers 4K, RTX 4070 Ti ; non mesuré sur d'autres cartes). Qualité somme aussi en "
-          "FP32 là où "
-          "un autre réseau garde le FP16 pour la vitesse : le dernier bloc de DistilDRBA en 1080p (perte et "
-          "coût non "
-          "mesurés avec CUDA) et le mouvement de GMFSS sur la RTX 4070 Ti seulement (69,6 dB contre des "
-          "sommes FP32, "
-          "10 % plus rapide sur la paire). Recommandé : Qualité si la carte suit, sinon Équilibre."},
+          "l'image reste au plus près du modèle, pour environ 3 ms de plus par image que des sommes FP16 "
+          "avec AnimeJaNai Balanced (1080p vers 4K, RTX 4070 Ti ; non mesuré sur d'autres cartes). Qualité "
+          "somme aussi en FP32 là où un autre réseau garde le FP16 pour la vitesse : le mouvement de GMFSS "
+          "sur la RTX 4070 Ti seulement (69,6 dB contre des sommes FP32, 10 % plus rapide sur la paire). "
+          "Recommandé : Qualité si la carte suit, sinon Équilibre."},
     Entry{"Restore line art", "Restaurer les traits"},
     Entry{"Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, firmer "
           "lines, redrawn by the upscaler. Off: such a video is shown as is, with its grain and textures, "

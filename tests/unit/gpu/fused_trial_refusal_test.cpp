@@ -6,15 +6,6 @@
 
 namespace kirari::gpu::cuda {
 
-TEST_CASE("Composite trial: a faulty hint is forgotten only on a recoverable and drained refusal",
-          "[gpu][fused-trial-refusal]") {
-  CHECK(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, true));
-  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, false, true));
-  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, false));
-  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::DeviceLost, true, true));
-  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::Cancelled, true, true));
-}
-
 TEST_CASE("Composite trial: the drain never downgrades a DeviceLost", "[gpu][fused-trial-refusal]") {
   using Outcome = std::expected<std::string, Refusal>;
   using Result = std::expected<void, Refusal>;
@@ -45,16 +36,6 @@ TEST_CASE("Composite trial: success moved only if the end is proven", "[gpu][fus
   CHECK(local.error().code == RefusalCode::VendorCallFailed);
   CHECK(fused_trial::finish_outcome(Result{}, Result{}));
   CHECK_FALSE(fused_trial::finish_outcome(Result(refuse(RefusalCode::IoFailed, "file")), Result{}));
-}
-
-TEST_CASE("Composite trial: fallback to the engine only after a clean drain and without device loss",
-          "[gpu][fused-trial-refusal]") {
-  CHECK(fused_trial::may_fallback(RefusalCode::FormatUnsupported, true));
-  CHECK_FALSE(fused_trial::may_fallback(RefusalCode::FormatUnsupported, false));
-  CHECK_FALSE(fused_trial::may_fallback(RefusalCode::DeviceLost, true));
-  CHECK_FALSE(fused_trial::may_fallback(RefusalCode::DeviceLost, false));
-  CHECK_FALSE(fused_trial::may_fallback(RefusalCode::Cancelled, true));
-  CHECK_FALSE(fused_trial::may_fallback(RefusalCode::Cancelled, false));
 }
 
 TEST_CASE("Composite trial: cancellation or lost device prevails over a local refusal",

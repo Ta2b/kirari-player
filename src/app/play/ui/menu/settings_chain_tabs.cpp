@@ -120,8 +120,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
              i18n::tr("Both levels sum SPAN in full precision (FP32 sums, the same FP16 weights), so the "
                       "picture stays closest to the model: about 3 ms more per frame than FP16 sums with "
                       "AnimeJaNai Balanced (1080p to 4K, RTX 4070 Ti; not measured on other cards). Quality "
-                      "also sums in FP32 where another network keeps FP16 for speed: DistilDRBA's last "
-                      "block at 1080p (loss and cost not measured with CUDA) and GMFSS motion on the RTX "
+                      "also sums in FP32 where another network keeps FP16 for speed: GMFSS motion on the RTX "
                       "4070 Ti only (69.6 dB against FP32 sums, 10 % faster on the pair). Recommended: "
                       "Quality if the card keeps up, otherwise Balance."),
              panel::Apply::Reload);

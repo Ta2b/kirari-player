@@ -1,5 +1,3 @@
-// Sections: GMFSS kernels; Splat order.
-//
 // CUDA kernels of GMFSS Fortuna's softmax splatting (kernels/spec/gmfss.h), between the two graphs: reset of
 // the FP32 sums, bilinear addition through atomicAdd, then normalization to the FP16 that the "fusion" graph
 // reads. The port of softsplat.py (CuPy). The splats of one instant go in a single batch: one memset, one
@@ -10,8 +8,6 @@
 
 #include <cstddef>
 #include <cuda_runtime_api.h>
-
-// --- GMFSS kernels ---
 
 namespace kirari::gpu::cuda {
 
@@ -60,29 +56,3 @@ cudaError_t launch_indexed_splats(const SoftSplatBatch& batch, void* scratch, st
                                   cudaStream_t stream);
 
 }  // namespace kirari::gpu::cuda
-
-// --- Splat order ---
-
-// Size of a batch of FP32 splat planes, normalization weights included.
-
-namespace kirari::gpu::cuda::gmfss_splat {
-
-inline constexpr std::size_t kAlignment = 256;
-inline constexpr std::size_t kChannelsPerPass = 4;  // the four planes in splat_all's shared memory
-
-constexpr std::size_t aligned_bytes(std::size_t bytes) {
-  return (bytes + kAlignment - 1) / kAlignment * kAlignment;
-}
-
-// Number of channels in a step, or zero if the cache cannot even hold one complete pass. The last step can be
-// incomplete, as in the ordinary splat.
-constexpr int stage_channels(std::size_t plane, int channels, std::size_t budget) {
-  if (plane == 0 || channels <= 0) return 0;
-  const std::size_t slots = (budget / kAlignment * kAlignment) / sizeof(float) / plane;
-  if (slots <= 1) return 0;
-  const std::size_t usable = slots - 1;
-  if (static_cast<std::size_t>(channels) <= usable) return channels;
-  return static_cast<int>(usable / kChannelsPerPass * kChannelsPerPass);
-}
-
-}  // namespace kirari::gpu::cuda::gmfss_splat

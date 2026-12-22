@@ -60,15 +60,18 @@ __device__ __forceinline__ Tap tap_at(int x, int y, float fx, float fy, const Bo
   return t;
 }
 
+// The bilinear blend of four neighbours (a, b on the first row, d, e on the second), in the order every
+// bilinear read of the native kernels takes.
+__device__ __forceinline__ float blend(float a, float b, float d, float e, float wx, float wy) {
+  return (a * (1.0F - wx) + b * wx) * (1.0F - wy) + (d * (1.0F - wx) + e * wx) * wy;
+}
+
 // Bilinear read of an FP16 plane of width stride.
 __device__ __forceinline__ float bilinear(const __half* plane, const Tap& t, int stride) {
   const __half* r0 = plane + t.y0 * stride;
   const __half* r1 = plane + t.y1 * stride;
-  const float a = __half2float(r0[t.x0]);
-  const float b = __half2float(r0[t.x1]);
-  const float d = __half2float(r1[t.x0]);
-  const float e = __half2float(r1[t.x1]);
-  return (a * (1.0F - t.wx) + b * t.wx) * (1.0F - t.wy) + (d * (1.0F - t.wx) + e * t.wx) * t.wy;
+  return blend(__half2float(r0[t.x0]), __half2float(r0[t.x1]), __half2float(r1[t.x0]), __half2float(r1[t.x1]),
+               t.wx, t.wy);
 }
 
 __device__ __forceinline__ void catmull_rom_weights(float t, float (&w)[4]) {
@@ -235,14 +238,6 @@ __device__ __forceinline__ void stage_region(__half* dst, int stride, const __ha
     const int c = cols.lo + pixel % nc;
     dst[pixel * stride + ch] = src[(first + ch) * plane + static_cast<std::int64_t>(r) * width + c];
   }
-}
-
-// Sum of the 2 × 2 sampling points of a reduction, carried by threads lane, lane ^ 1, lane ^ 2 and lane ^ 3
-// of the same warp: each comes out with the sum.
-__device__ __forceinline__ float sum_quad(float v) {
-  v += __shfl_xor_sync(0xFFFFFFFFU, v, 1);
-  v += __shfl_xor_sync(0xFFFFFFFFU, v, 2);
-  return v;
 }
 
 }  // namespace kirari::gpu::cuda::warp

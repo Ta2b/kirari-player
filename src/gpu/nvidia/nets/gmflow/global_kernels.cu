@@ -43,11 +43,6 @@ struct Row {
   float y = 0.F;
 };
 
-__device__ __forceinline__ float group_max(float v) {
-  v = fmaxf(v, __shfl_xor_sync(0xffffffffU, v, 1));
-  return fmaxf(v, __shfl_xor_sync(0xffffffffU, v, 2));
-}
-
 // Four threads of a row keep their FP32 shares of the denominator and the two numerators.
 __device__ __forceinline__ void accumulate(Row& row, const cn::Frag<ga::Acc::kF32> (&scores)[8],
                                            const float2* values, int left, int h, int lane) {
@@ -62,7 +57,7 @@ __device__ __forceinline__ void accumulate(Row& row, const cn::Frag<ga::Acc::kF3
     s[2 * nt + 1] = key + 1 < left ? v.y * kScale : -INFINITY;
     top = fmaxf(top, fmaxf(s[2 * nt], s[2 * nt + 1]));
   }
-  const float next = fmaxf(row.max_score, group_max(top));
+  const float next = fmaxf(row.max_score, ptx::quad_max(top));
   const float alpha = exp2f(row.max_score - next);
   row.max_score = next;
   row.denominator *= alpha;
