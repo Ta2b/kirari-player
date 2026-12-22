@@ -24,12 +24,6 @@ gpu::Shape planes(int channels, int width, int height) {
   return gpu::Shape{.dims = {1, channels, height, width}};
 }
 
-// The stage's output: SPAN's, or without it the working size (graded copies, warps_spanned).
-gpu::Shape output_shape(const UpscaleSetup& s) {
-  const int factor = s.engine != nullptr ? kSpanFactor : 1;
-  return planes(3, s.work_width * factor, s.work_height * factor);
-}
-
 }  // namespace
 
 UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
@@ -40,23 +34,6 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
   frames_ahead_ = temporal_frames_ahead(shared_, setup_.drba_by_shot || drba() ? 1
                                                  : engines_.smooths()          ? kSmoothMaxHold - 1
                                                                                : 0);
-  reuse_.check = setup_.span_reuse.check;
-  reuse_.tiles.enabled = setup_.span_reuse.tiles;
-  if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
-  // SPAN alone: the pair for reuse or tiles is measured ahead (look_ahead), as under RIFE.
-  reuse_.alone = engines_.span_alone();
-  // What the tiles will do, said at startup: their grid, or why this SPAN does not compute any.
-  if (setup_.engine != nullptr) {
-    const kernels::SpanTileGrid& grid = reuse_.tiles.grid();
-    if (reuse_.tiles.active())
-      log_channel("gpu")->info("tiled SPAN: grid of {} × {} tiles of {} × {} work pixels", grid.cols,
-                               grid.rows, grid.tile_w, grid.tile_h);
-    else if (!reuse_.tiles.enabled)
-      log_channel("gpu")->info("tiled SPAN: off (only an identical frame is taken over, whole)");
-    else
-      log_channel("gpu")->info(
-          "tiled SPAN: this engine only computes the whole frame (only the native SPAN computes them)");
-  }
 }
 
 // --- Summary in the log ---
@@ -117,8 +94,7 @@ void UpscaleStage::log_interpolation() const {
         "GMFSS alone: {} advances reused without an instant in time, {} advances avoided (deadline passed)",
         gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
   }
-  if (const std::string reuse = reuse_.summary(); !reuse.empty()) log_channel("gpu")->info("{}", reuse);
-  if (const std::string tiles = reuse_.tiles.summary(); !tiles.empty()) log_channel("gpu")->info("{}", tiles);
+  span_.log();
   // A frame's work is only queued with a free slot: these waits are time when the stage was not feeding the
   // GPU because the display had not returned a slot yet.
   if (const SlotWaits& waits = slot_waits(); waits.count > 0)
@@ -129,11 +105,7 @@ void UpscaleStage::log_interpolation() const {
     log_channel("gpu")->info(
         "RIFE: {} passes queued on the arrival of {} pairs, without waiting for their slot", early_.passes,
         early_.pairs);
-  if (setup_.span_early)
-    log_channel("gpu")->info(
-        "SPAN B: {} launched on the pair's arrival, {} reached a write submission, "
-        "{:.1f} ms of host lead accumulated up to that submission",
-        span_body_ahead_, span_body_seen_, static_cast<double>(span_body_headroom_us_) / 1000.0);
+  span_.log_early();
   if (encodes_kept_ + encodes_followed_ + encodes_after_gap_ + encodes_cold_ > 0)
     log_channel("gpu")->info(
         "RIFE: encoding reused on {} passes, B alone on {}, A and B on {} after a pair without a pass and "
@@ -231,16 +203,12 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   for (WorkFrame& frame : frames_.both()) {
     if (auto ok = alloc(frame.rgb, planes(3, w, h)); !ok) return ok;
   }
-  const gpu::Shape out_shape = output_shape(setup_);
-  if (warps_spanned()) {
-    for (auto& spanned : spanned_) {
-      if (auto ok = alloc(spanned, out_shape); !ok) return ok;
+  if (auto ok = span_.allocate(); !ok) return ok;
+  if (warps_spanned() && !writer_.direct()) {
+    const int factor = setup_.engine != nullptr ? kSpanFactor : 1;
+    for (std::uint32_t i = 0; i < copies_; ++i) {
+      if (auto ok = alloc(middle_outs_[i], planes(3, w * factor, h * factor)); !ok) return ok;
     }
-    for (std::uint32_t i = 0; i < copies_ && !writer_.direct(); ++i) {
-      if (auto ok = alloc(middle_outs_[i], out_shape); !ok) return ok;
-    }
-  } else if (setup_.engine != nullptr) {
-    if (auto ok = alloc(output_, out_shape); !ok) return ok;
   }
   if (interpolates() && (setup_.rife_width != w || setup_.rife_height != h)) {
     for (WorkFrame& frame : frames_.both()) {

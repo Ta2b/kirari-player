@@ -36,8 +36,8 @@ void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
   }
   // The held source is not written: the stage holds it as the last one seen, as after a write.
   if (!held_same_) return;
-  // reuse_span_: the upscale of the previous frame serves this one, without computation (cannot fail).
-  if (auto ok = span_current(); !ok) return;
+  // SpanStage::reused: the upscale of the previous frame serves this one, without computation (cannot fail).
+  if (auto ok = span_.current(); !ok) return;
   frames_.close_pair();
 }
 

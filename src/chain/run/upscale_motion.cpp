@@ -172,9 +172,7 @@ std::expected<bool, Refusal> UpscaleStage::measure_own_pair(const gpu::Motion& m
   gpu::KernelOps& ops = *setup_.backend->kernels();
   auto ticket = ops.flow_max_start(middle);
   if (!ticket) return false;
-  if (warps_spanned()) {
-    if (auto ok = span_current(); !ok) return std::unexpected(std::move(ok.error()));
-  }
+  if (auto ok = span_.current(); !ok) return std::unexpected(std::move(ok.error()));
   auto biggest = ops.flow_max_take(*ticket);
   if (!biggest) return std::unexpected(std::move(biggest.error()));
   pair_motion_ = *biggest;
@@ -203,9 +201,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t outp
       flow_max_async_ = false;
     }
   }
-  if (warps_spanned()) {
-    if (auto ok = span_current(); !ok) return ok;
-  }
+  if (auto ok = span_.current(); !ok) return ok;
   return blend(setup_, from, at_instant(*run), t, out);
 }
 
@@ -268,9 +264,7 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     auto ticket = ops.flow_max_start(middle);
     std::expected<float, Refusal> biggest;
     if (ticket) {
-      if (warps_spanned()) {
-        if (auto ok = span_current(); !ok) return ok;
-      }
+      if (auto ok = span_.current(); !ok) return ok;
       biggest = read_motion(*ticket, middle);
     } else {
       flow_max_async_ = false;
@@ -320,9 +314,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   if (direct_run_) return interpolate_direct(output, t, other, from, out);
   // Warp after SPAN: b upscaled here (if the readback of the maximum motion has not already queued it), after
   // the RIFE pass and the measurement the host waits for: they do not go behind SPAN.
-  if (warps_spanned()) {
-    if (auto ok = span_current(); !ok) return ok;
-  }
+  if (auto ok = span_.current(); !ok) return ok;
   if (strong_pass(t)) {
     auto run = strong_for(output, t, other);
     if (!run) return std::unexpected(std::move(run.error()));

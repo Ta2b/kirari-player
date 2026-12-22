@@ -302,8 +302,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba(std::uint32_t output
   return ops.rife_crop(rife_out_->tensor(), middle());
 }
 
-std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t output, bool spanned_images,
-                                                                   const Target& out) {
+std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t output, const Target& out) {
   const kernels::DrbaCall call = kernels::drba_call(instants_[output].t);
   if (call.on_b) {
     if (auto ok = settle_after_scores(); !ok) return ok;
@@ -313,13 +312,11 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
     std::array results{drba_.flow->tensor(), drba_.mask->tensor()};
     if (auto ok = run_drba(call, results); !ok) return ok;
   }
-  // SPAN of b after the pass: it does not wait for it on the GPU. The frames are read afterwards
-  // (span_current chooses b's buffer).
-  if (spanned_images) {
-    if (auto ok = span_current(); !ok) return ok;
-  }
-  const gpu::Tensor& a = spanned_images ? spanned(frames_.current() ^ 1U) : frames_.before().rgb->tensor();
-  const gpu::Tensor& b = spanned_images ? spanned(frames_.current()) : frames_.now().rgb->tensor();
+  // SPAN of b after the pass: it does not wait for it on the GPU.
+  if (auto ok = span_.current(); !ok) return ok;
+  const auto [a, b] =
+      warps_spanned() ? span_.sources()
+                      : WarpSources{.a = frames_.before().rgb->tensor(), .b = frames_.now().rgb->tensor()};
   if (held) {
     ++drba_.held;
     drba_held_ = true;

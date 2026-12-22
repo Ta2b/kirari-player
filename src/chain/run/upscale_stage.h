@@ -32,16 +32,15 @@
 #include "chain/run/rife_plan.h"
 #include "chain/run/ring_stage.h"
 #include "chain/run/slot_writer.h"
-#include "chain/run/source_grade.h"
 #include "chain/run/upscale_ahead.h"
 #include "chain/run/upscale_analysis.h"
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
 #include "chain/run/upscale_pairs.h"
-#include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
 #include "chain/run/upscale_smooth.h"
+#include "chain/run/upscale_span.h"
 #include "chain/run/upscale_temporal.h"
 #include "chain/run/upscale_warp.h"
 #include "chain/run/video_stage.h"
@@ -143,7 +142,7 @@ class UpscaleStage final : public RingStage {
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                          bool measure);
-  // Before the next frame: b's SPAN ahead (span_b_early), then drba_next under DistilDRBA.
+  // Before the next frame: b's SPAN ahead, then drba_next under DistilDRBA.
   std::expected<void, Refusal> before_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                            const PairFacts& facts);
   // timed: the host wait of the readback goes to the final profile (keep_scores_wait).
@@ -152,7 +151,7 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> interpolate_drba(std::uint32_t output);
   // Motion variant: the pass returns flow and mask, then the warp of a and b (upscaled if spanned, working
   // otherwise) into out.
-  std::expected<void, Refusal> interpolate_drba_motion(std::uint32_t output, bool spanned, const Target& out);
+  std::expected<void, Refusal> interpolate_drba_motion(std::uint32_t output, const Target& out);
   // The pass inputs for this call (rife_input, or rife_time when the frames are already there), then the
   // pass.
   std::expected<void, Refusal> run_drba(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
@@ -208,42 +207,14 @@ class UpscaleStage final : public RingStage {
   bool by_motion() const { return engines_.by_motion(); }
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const { return temporal_.decision_source(t); }
   bool warps_spanned() const { return engines_.warps_spanned(); }
-  // SPAN of the current frame into its spanned_ buffer, once (no pass on a held drawing: the previous
-  // frame's).
-  std::expected<void, Refusal> span_current();
-  // b's SPAN before its first use (UpscaleSetup::span_early): the grade stays at that first use.
-  bool span_b_may_lead() const;
-  std::expected<void, Refusal> span_b_early();
-  // Queues SPAN on the Upscale lane; the grade stays at the source's first use.
-  std::expected<void, Refusal> span_body();
-  // The SPAN buffer of the arrived frame, as soon as its pair is measured (reuse_span_ known), and not at its
-  // first SPAN: the pair's warp takes spanned(current) before span_current queues SPAN.
-  void pick_span_buffer();
-  // The frame takes over the anchor's SPAN (upscale_reuse.h): held drawing, or copy of a blended hold.
-  std::expected<bool, Refusal> reuses_span(const DecodedFrame& frame, const PairFacts& facts, bool held,
-                                           const gpu::Reduction& reduce);
-  const gpu::Tensor& spanned(std::uint32_t index) const { return spanned_[span_of_[index]]->tensor(); }
-  bool spanned_now_ = false;
-  bool span_body_queued_ = false;
-  std::int64_t span_body_enqueued_us_ = 0;
-  std::uint64_t span_body_ahead_ = 0;
-  std::uint64_t span_body_seen_ = 0;
-  std::int64_t span_body_headroom_us_ = 0;
-  std::array<std::uint32_t, 2> span_of_{0, 1};  // spanned_ buffer of each working frame
-  // Held drawing: the anchor's SPAN output is used (output_ if output_has_source_, or its spanned_ buffer).
-  SpanReuse reuse_;
-  bool reuse_span_ = false;
   bool copy_pair_ = false;  // RIFE with poses after a held drawing: no pass, only b is written
   bool b_shown_ = false;    // DistilDRBA: b is written in this pair (held b side)
   // The output that writes b (b_shown_, copy_written_): fate() is asked again when the output waits for a
   // slot, and must then return Write again, not Same.
   std::uint32_t b_output_ = 0;
-  bool held_same_ = false;          // source of a held drawing, already on screen: Same
-  bool shown_source_ = false;       // the last frame written is a source
-  bool copy_written_ = false;       // b is written in this pair
-  bool output_has_source_ = false;  // output_ holds the previous frame's SPAN
-  // SPAN (if present) then the write into the slot.
-  std::expected<void, Refusal> finish(const gpu::Tensor& rgb, std::uint32_t slot, const gpu::RingWrite& sync);
+  bool held_same_ = false;     // source of a held drawing, already on screen: Same
+  bool shown_source_ = false;  // the last frame written is a source
+  bool copy_written_ = false;  // b is written in this pair
   StageShared shared_;
   const UpscaleSetup& setup_ = shared_.setup;
   StageLane& lane_ = shared_.lane;
@@ -255,6 +226,8 @@ class UpscaleStage final : public RingStage {
   PairJudge pairs_{setup_, frames_, analysis_};
   LookAhead ahead_{shared_, temporal_};
   SmoothHold smooth_{shared_, temporal_, ahead_, pairs_};
+  HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)
+  SpanStage span_{shared_, writer_, temporal_, smooth_, scores_waits_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -408,36 +381,20 @@ class UpscaleStage final : public RingStage {
   std::uint32_t middle_rank_ = 0;
   bool first_middle() const { return middle_rank_ == 0; }
   std::size_t frames_ahead() const override { return frames_ahead_; }
-  // Warp after SPAN: SPAN of b (the frame ahead) into the free buffer, once per blended hold.
-  std::expected<void, Refusal> span_smooth_b();
-  // The grade before the warp of spanned_'s buf buffer, right after its SPAN: span_graded_ records it. A
-  // refusal of the grade stops it for the playback (the display takes over), without stopping the video.
-  std::expected<void, Refusal> grade_spanned(std::uint32_t buf, const SourceAt& source, bool debanded);
-  std::array<std::uint32_t, 2> span_graded_{};  // the grade's output (RingFrame::graded), 0: not graded
-  // The source shown graded (warps_spanned only); the intermediate frame if both its sources are, a pair
-  // straddling a grade change staying on screen. Graded for two outputs (an HDR/SDR switch between them), it
-  // is tagged with the second one's.
-  std::uint32_t source_graded() const;
-  std::uint32_t pair_graded() const;
   // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
-  std::optional<SourceId> span_ahead_;  // SPAN of this frame already done (span_smooth_b), in span_ahead_buf_
-  std::uint32_t span_ahead_buf_ = 0;
   // The output's instant would be past when a frame submitted now appears. margin_us: the real time one more
   // job would add before the frame (the cost of GMFSS).
   bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
   // Announces the current pair to the count of auto mode or of Fast mode (`free`), with what it is worth if
   // it has only one frame (LonePair). `runs`: interpolation runs on this pair.
   void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool runs);
-  std::unique_ptr<gpu::TensorBuffer> output_;  // 1 × 3 × 2h × 2w; absent without SPAN
-  // Warp after SPAN (or graded copies): two source frames (span_of_), and the intermediate frame (one per
-  // instant in turn, like middles_).
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;
+  // Intermediate frame at the output size, when the warp follows SPAN (one per instant in turn, like
+  // middles_).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
   const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
   std::uint64_t interpolated_ = 0;
   bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
-  HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)
   HostWaits motion_waits_;  // readback of the maximum motion at the middle (flow_max_take, flow_max_now)
 };
 

@@ -110,11 +110,9 @@ std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::
   const bool last = output + 1 >= outputs_;
   // If no output has materialized B yet, the warp of the next pair needs its SPAN, even when the grid had
   // only scheduled intermediate frames and all of them are past.
-  if (instant.t >= 1.0F || (last && warps_spanned() && !spanned_now_)) {
-    if (warps_spanned()) {
-      if (auto ok = span_current(); !ok) return ok;
-    }
-    output_has_source_ = false;  // the upscaled output is no longer this source's
+  if (instant.t >= 1.0F || (last && span_.awaited())) {
+    if (auto ok = span_.current(); !ok) return ok;
+    span_.source_dropped();
     shown_source_ = false;
   }
   // The last output of the pair: the source stays the frame before the next one, written or not.

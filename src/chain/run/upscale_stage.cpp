@@ -132,7 +132,7 @@ std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFra
   if (!facts.same_epoch) forget_motion();  // start or jump: the previous motion no longer says anything
   // DistilDRBA also measures a "source only" pair (factor 1): without it, the next pair would not have the
   // measurements of the side before. SPAN alone and SPAN tiles: every pair, at N = 1 too.
-  if (!(facts.factor > 1 || drba() || reuse_.measures_pairs()) || !facts.same_epoch) return 0;
+  if (!(facts.factor > 1 || drba() || span_.measures_pairs()) || !facts.same_epoch) return 0;
   const auto asked = std::chrono::steady_clock::now();
   auto scores = drba() ? drba_scores(frame) : ahead_.scores();
   // Only the last waits: the final log summarizes them, memory stays bounded.
@@ -183,13 +183,13 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
   now_ = held ? PairMotion::Still : PairMotion::Unknown;
   // Held drawing: the anchor's upscaled frame serves this one, without a SPAN pass. The series is judged
   // against the anchor and not pair by pair: a slow fade does not freeze the image (upscale_reuse.h).
-  auto reused = reuses_span(frame, facts, held, spec.reduce);
+  auto reused = span_.settle(
+      frame, facts,
+      {.held = held, .reduce = spec.reduce, .intermediates = intermediates_, .shown_source = shown_source_});
   if (!reused) return std::unexpected(std::move(reused.error()));
-  reuse_span_ = *reused;
-  pick_span_buffer();
   // Deferred TemporalFix: a reused held drawing is not shown, its pass is avoided.
   if (temporal_.defers()) {
-    if (auto ok = temporal_.settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = temporal_.settle(frame, *reused); !ok) return std::unexpected(std::move(ok.error()));
     analysis_.start(frame, frames_.now().rgb->tensor());
   }
   return {};
@@ -205,7 +205,7 @@ void UpscaleStage::record_pair_flags(const DecodedFrame& frame, const PairFacts&
   late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
   // Held drawing that takes over the previous frame's upscale, whose frame is on screen: the source is bit
   // for bit the one displayed, neither written nor presented.
-  held_same_ = setup_.skip_held && !runs && outputs_ == 1 && reuse_span_ && shown_source_;
+  held_same_ = setup_.skip_held && !runs && outputs_ == 1 && span_.reused() && shown_source_;
   const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(outputs_);
   // A single entry per pair: a second one, with the same identifier, would hide the heavy flag.
   if (free_mode && facts.same_epoch) {
@@ -223,16 +223,13 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
   if (intermediates_ > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {
     if (auto ok = blame_motion(prepare_rife_input()); !ok) return std::unexpected(std::move(ok.error()));
   }
-  spanned_now_ = false;  // SPAN of this frame: at its first use (span_current)
-  span_body_queued_ = false;
-  span_body_enqueued_us_ = 0;
   if (auto ok = before_next(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   // Before RIFE and SPAN of this frame: the next frame, if it is waiting, ingested and measured. SPAN alone,
   // the lead only serves the measurement: a refusal waits for the arrival of the next frame, which will
   // report it again.
-  if (auto ok = engines_.looks_ahead() ? ahead_.look(frame, spec, reuse_.measures_pairs())
+  if (auto ok = engines_.looks_ahead() ? ahead_.look(frame, spec, span_.measures_pairs())
                                        : std::expected<void, Refusal>{};
-      !ok && !reuse_.alone)
+      !ok && !engines_.span_alone())
     return std::unexpected(std::move(ok.error()));
   // RIFE passes without a slot (upscale_early.cpp).
   return blame_motion(run_early()).transform([this] { return outputs_; });
@@ -284,7 +281,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   if (!lead_us) return std::unexpected(std::move(lead_us.error()));
   // Smooth: decisions from the pair measurements (upscale_smooth.cpp).
   // b's SPAN buffer may receive that of a copy that no longer takes over a's: b redoes its own.
-  if (smooth_.advance(frame, facts, grid.on_grid)) span_ahead_.reset();
+  if (smooth_.advance(frame, facts, grid.on_grid)) span_.forget_ahead();
   if (auto ok = smooth_.decide(frame, spec, facts, grid.on_grid, now_ == PairMotion::Still); !ok)
     return std::unexpected(std::move(ok.error()));
   const bool runs = grid.on_grid && (smooth_.leading() || rife_runs(facts));
@@ -306,7 +303,9 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
 
 std::expected<void, Refusal> UpscaleStage::before_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                                        const PairFacts& facts) {
-  if (auto ok = span_b_early(); !ok) return ok;
+  // B is on the grid: even if all instants become Late, late() prepares its SPAN for the next pair.
+  const bool b_written = intermediates_ > 0 && instants_[outputs_ - 1].t >= 1.0F && !copy_pair_;
+  if (auto ok = span_.early(b_written); !ok) return ok;
   if (!drba()) return {};
   // Measured and without a cut, the pair leaves a as the frame before for the next pair.
   drba_.continuous = facts.scores.has_value() && !pair_cut(facts);
@@ -369,21 +368,21 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
 
 // --- Writing the outputs ---
 
+RingStage::Output UpscaleStage::source_output(std::int64_t pts_us, SourceId id) const {
+  return Output{.pts_us = pts_us,
+                .left = id,
+                .right = id,
+                .uninterpolated = uninterpolated_,
+                .debanded = frames_.debanded,
+                .graded = span_.source_graded()};
+}
+
 std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const DecodedFrame& frame,
                                                                        std::int64_t pts_us,
                                                                        std::uint32_t slot,
                                                                        const gpu::RingWrite& sync) {
   lane_.use(gpu::Lane::Upscale);
-  std::expected<void, Refusal> ok;
-  if (warps_spanned()) {
-    ok = span_current().and_then([&] { return writer_.write(spanned(frames_.current()), slot, sync); });
-  } else if (reuse_span_ && output_has_source_) {
-    ok = writer_.write(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
-  } else {
-    ok = finish(frames_.now().rgb->tensor(), slot, sync);
-  }
-  if (!ok) return std::unexpected(std::move(ok.error()));
-  output_has_source_ = setup_.engine != nullptr;
+  if (auto ok = span_.write_source(slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   shown_source_ = true;
   frames_.close_pair();
   return source_output(pts_us != kNoPts ? pts_us : frame.pts_us, frame.id);
@@ -391,7 +390,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
 
 std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t output, float t) {
   if (!by_motion() && !drba()) return interpolate_image(t);
-  if (drba_motion()) return interpolate_drba_motion(output, false, Target{.tensor = &middle()});
+  if (drba_motion()) return interpolate_drba_motion(output, Target{.tensor = &middle()});
   if (drba()) return interpolate_drba(output);
   return interpolate_by_motion(output,
                                {.a = frames_.before().rgb->tensor(), .b = smooth_.right().rgb->tensor()},
@@ -405,15 +404,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(c
                                                                                Output made) {
   const gpu::RingTarget ring = writer_.target(slot, sync);
   const Target out = writer_.direct() ? Target{.ring = &ring} : Target{.tensor = &middle_out()};
-  if (smooth_.leading()) {
-    if (auto ok = span_smooth_b(); !ok) return std::unexpected(std::move(ok.error()));
-  }
-  const gpu::Tensor& b_spanned =
-      smooth_.leading() ? spanned_[span_ahead_buf_]->tensor() : spanned(frames_.current());
-  if (auto ok = blame_motion(
-          drba_motion()
-              ? interpolate_drba_motion(output, true, out)
-              : interpolate_by_motion(output, {.a = spanned(frames_.current() ^ 1U), .b = b_spanned}, out));
+  if (auto ok = span_.smooth_right(); !ok) return std::unexpected(std::move(ok.error()));
+  if (auto ok = blame_motion(drba_motion() ? interpolate_drba_motion(output, out)
+                                           : interpolate_by_motion(output, span_.sources(), out));
       !ok) {
     return std::unexpected(std::move(ok.error()));
   }
@@ -423,7 +416,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(c
   }
   if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
-  made.graded = pair_graded();
+  made.graded = span_.pair_graded();
   return held_b(made, frame, output);
 }
 
@@ -439,7 +432,6 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_direct_middle(co
       !ok)
     return std::unexpected(std::move(ok.error()));
   lane_.use(gpu::Lane::Upscale);
-  output_has_source_ = false;
   if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
   return held_b(made, frame, output);
@@ -450,10 +442,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
                                                                 std::uint64_t wait_value,
                                                                 std::uint64_t signal_value) {
   KIRARI_TRACE("upscale.produce");
-  if (span_body_enqueued_us_ > 0) {
-    span_body_headroom_us_ += host_now_us() - std::exchange(span_body_enqueued_us_, 0);
-    ++span_body_seen_;
-  }
+  span_.submitting();
   const Instant& instant = instants_[std::min<std::size_t>(output, instants_.size() - 1)];
   if (late_fate_now_ && instant_late(frame, output))
     ++late_computed_;  // between fate and here: must not
@@ -477,8 +466,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   if (auto ok = blame_motion(interpolate_unspanned(output, instant.t)); !ok)
     return std::unexpected(std::move(ok.error()));
   lane_.use(gpu::Lane::Upscale);
-  if (auto ok = finish(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
-  output_has_source_ = false;
+  if (auto ok = span_.write_created(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   // ×1.5: the frame is not on this pair's grid, it only serves as the next one.
   if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
