@@ -217,4 +217,13 @@ TEST_CASE("Menu: the Auto line follows a Vulkan profile only as playback does", 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Menu: \"Calibrate now\" can be pressed while a video is prepared", "[app][settings][panel]") {
+  SettingsChoices choices = episode();
+  choices.preparing = true;
+  PanelRig menu(with_preset_chain(PlaySettings{}, choices), choices);
+  menu.press("Calibrate now");
+  CHECK(std::ranges::any_of(
+      menu.actions, [](const Input& input) { return std::holds_alternative<StartCalibration>(input); }));
+}
+
 }  // namespace kirari::app::play

@@ -69,8 +69,8 @@ struct SettingsChoices {
   // wait for "Apply". Nothing: on the home screen, no chain.
   std::optional<OpenedChain> opened;
   bool no_video = false;  // the home screen: no video, nothing to reload, a setting goes through at once
-  // An engine is being prepared: a calibration, a retry or an export asked now would be dropped
-  // (player_engines).
+  // An engine is being prepared: a retry or an export asked now would be dropped (player_engines). A
+  // calibration is not: the preparation stops for it (loading_settings.h).
   bool preparing = false;
   const OpenedChain* chain() const { return opened ? &*opened : nullptr; }
   std::vector<std::string> rife_models;  // RIFE files of the default model's folder

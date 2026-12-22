@@ -117,7 +117,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
                  panel::Apply::Reload);
     }
   }
-  ImGui::BeginDisabled(calibration.on_battery || choices.preparing);
+  ImGui::BeginDisabled(calibration.on_battery);
   if (ImGui::Button(i18n::tr("Calibrate now"))) actions.emplace_back(StartCalibration{});
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Calibrate now"),
