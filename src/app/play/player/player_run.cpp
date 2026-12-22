@@ -569,6 +569,7 @@ struct LoopRunner {
   SleepWatch sleep_watch;
   SleepNotice sleep_notice{&LoopWake::push, &wake};  // the sleep announced before
   bool sleep_announced = false;
+  bool played_before_sleep = false;  // the announcement paused a playback
   bool lost_paused = false;          // the sleep paused before the GPU loss
   bool lost_on_gap = false;          // the GPU loss was seen by after_gap: never held against CUDA
   const WindowEvents window_events;  // the title bar held under Windows is not a sleep
@@ -641,7 +642,7 @@ struct LoopRunner {
   bool handle_sleep_and_gap(std::optional<Refusal>& failure) {
     if (sleep_notice.take()) {
       // Pause before sleep: the sound stops, the GPU finishes what it has in flight, then the sleep follows.
-      session.command(cmd::Pause{});
+      played_before_sleep = pause_for_sleep(session);
       p.screen.flush();
       sleep_notice.ready();
       sleep_announced = true;
@@ -657,9 +658,7 @@ struct LoopRunner {
       }
       chain.reopen = chain.running;
     }
-    // Sleep announced then cancelled (lid reopened): without this, the raised flag would make a freeze of the
-    // loop, ten minutes later, read as a sleep.
-    if (sleep_notice.take_resumed()) sleep_announced = false;
+    if (sleep_notice.take_resumed()) after_announced_sleep(session, sleep_announced, played_before_sleep);
     return true;
   }
 
