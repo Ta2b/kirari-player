@@ -124,6 +124,7 @@ kirari_add_unit_tests(app
     session_start_test.cpp
     session_steps_test.cpp
     session_subtitles_test.cpp
+    session_end_test.cpp
     session_test.cpp
     session_watch_test.cpp
     settings_applied_test.cpp

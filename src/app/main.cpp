@@ -53,6 +53,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/session_end.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
@@ -322,7 +323,8 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
 // a driver. A clean closing first ends the trial of the version in place. A relaunch after a lost device
 // (reason) is not a clean closing: it neither proves the trial nor installs.
 void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
-                  const std::filesystem::path& data, const kirari::app::play::PlayerPaths& paths,
+                  kirari::app::play::SessionEnd& session_end, const std::filesystem::path& data,
+                  const kirari::app::play::PlayerPaths& paths,
                   const std::expected<void, kirari::Refusal>& played, bool restarting,
                   kirari::app::play::RelaunchedFor reason) {
   using kirari::app::play::RelaunchedFor;
@@ -337,6 +339,7 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
     if (held) kirari::app::play::install_update_at_close(paths, clean, played && restarting, *held);
   }
+  session_end.leave_queue();  // its thread pushes into SDL's queue too
   SDL_Quit();
 }
 
@@ -658,7 +661,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-int run_player(int argc, char** argv) {
+int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end) {
   // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
   // hardware queues by default: unrelated streams line up there. 32 gives one to each, under Linux as under
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
@@ -717,8 +720,7 @@ int run_player(int argc, char** argv) {
   const auto base = sdl_path(SDL_GetBasePath());
   const bool normal_launch = !options->data_dir && !options->bench_out;
   const auto data = kirari::app::play::prefs_dir();  // before SDL_Init: the registration uses it
-  if (data.empty())  // without a data folder, play.toml and engines/ would go into the folder
-                     // courant
+  if (data.empty())  // play.toml and engines/ would go into the current folder
     return fail_shown(
         {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath: ") + SDL_GetError()}, *options);
   const kirari::app::play::PlayerPlace place{
@@ -768,6 +770,7 @@ int run_player(int argc, char** argv) {
   if (!SDL_Init(SDL_INIT_VIDEO))
     return fail_shown({kirari::RefusalCode::LibraryUnavailable, std::string("SDL_Init: ") + SDL_GetError()},
                       *options);
+  session_end.listen();
   // Linux: the main thread and the playback threads go ahead of background work (rtkit if needed).
   {
     const bool raised = kirari::set_thread_priority_raiser(
@@ -823,7 +826,7 @@ int run_player(int argc, char** argv) {
 #endif
   before_play(paths.engines, place.executable, argc, argv, log_file, &relaunch_reason);
   const auto played = play_then_settle(*options, paths);
-  close_player(instance, data, paths, played, engines_updated, relaunch_reason);
+  close_player(instance, session_end, data, paths, played, engines_updated, relaunch_reason);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.
@@ -854,8 +857,9 @@ int main(int argc, char** argv) {
   kirari::install_terminate_flush();
   kirari::install_system_thread_names();  // Nsight, gdb and the dumps name each thread
   bool threw = true;                      // set back to false by run_player when it returns
+  kirari::app::play::SessionEnd session_end;
   const int code = kirari::run_logged([&] {
-    const int returned = run_player(argc, argv);
+    const int returned = run_player(argc, argv, session_end);
     threw = false;
     return returned;
   });
@@ -869,6 +873,7 @@ int main(int argc, char** argv) {
   } else {
     kirari::app::play::end_session(code != 0);  // an exit that comes back up to here is not a crash
   }
+  session_end.finish();
   // A file probe stuck on a silent share (run_pumped_for): an instant to finish, otherwise the process ends
   // without it, before it logs after close_log.
   if (!kirari::app::play::settle_abandoned_threads(std::chrono::seconds(2))) {
