@@ -23,6 +23,18 @@ bool next_card_due(const ControlsView& view, const std::string& next_episode) {
   return credits && *credits >= view.duration_us;
 }
 
+std::string next_card_clock(const ControlsView& view, bool chained, std::optional<std::int64_t> skips_in_us) {
+  const std::int64_t left = remaining_us(view.position_us, view.duration_us);
+  if (skips_in_us && *skips_in_us < left) {
+    const std::int64_t shown = *skips_in_us + 999'999;  // the last second reads 1, not 0
+    const std::string clock = format_clock(shown, shown);
+    return chained ? i18n::tr_format("Starts in {}", clock)
+                   : i18n::tr_format("Skips the credits in {}", clock);
+  }
+  if (!chained) return {};
+  return i18n::tr_format("Starts in {}", format_clock(left, left));
+}
+
 namespace {
 
 constexpr float kWidth = 300.0F;
@@ -39,7 +51,7 @@ NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& pla
   const float image_h = card.image ? inner * card.image->height / std::max(card.image->width, 1.0F) : 0.0F;
   const float line = ImGui::GetFontSize();
   const float button_h = line + 2.0F * ImGui::GetStyle().FramePadding.y;
-  const float lines = card.starts_in_us ? 3.0F : 2.0F;
+  const float lines = card.clock.empty() ? 2.0F : 3.0F;
   const float height =
       pad + (card.image ? image_h + pad : 0.0F) + lines * (line + 4.0F * s) + pad * 0.5F + button_h + pad;
 
@@ -64,10 +76,7 @@ NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& pla
   }
   ImGui::TextColored(ImVec4(1, 1, 1, 0.6F), "%s", i18n::tr("Next episode"));
   ImGui::TextUnformatted(ellipsize_title(card.title, inner).c_str());
-  if (card.starts_in_us) {
-    const std::string clock = format_clock(*card.starts_in_us, *card.starts_in_us);
-    ImGui::TextColored(ImVec4(1, 1, 1, 0.6F), "%s", i18n::tr_format("Starts in {}", clock).c_str());
-  }
+  if (!card.clock.empty()) ImGui::TextColored(ImVec4(1, 1, 1, 0.6F), "%s", card.clock.c_str());
   ImGui::Dummy({0.0F, pad * 0.5F - ImGui::GetStyle().ItemSpacing.y});
   const float half = (inner - ImGui::GetStyle().ItemSpacing.x) * 0.5F;
   NextCardResult result;

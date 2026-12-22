@@ -113,21 +113,107 @@ TEST_CASE("Automatic skip: without a delay either, it waits for the menu to clos
   CHECK(skipped(actions));
 }
 
-TEST_CASE("The next episode card holds the end: neither Enter nor the automatic skip act (E37-05)",
+TEST_CASE("The next episode card takes the button's place: Enter does not act there (E37-05)",
           "[app][skip_offer]") {
   SkipOffer offer;
   std::vector<Input> actions;
   const SkipChoice card{.button = true, .automatic = true, .delay_s = 3, .next_card = true};
   offer.follow(0, at(10'000'000), card, true, actions);
   CHECK_FALSE(offer.visible());
+  // A theme that stops before the end of the video would not lead to the next episode: the card stops the
+  // automatic skip.
   offer.follow(5'000'000, at(15'000'000), card, true, actions);
   CHECK(actions.empty());
-  // "Watch credits" closes the card: the theme still plays, no countdown comes back on it.
+  CHECK_FALSE(offer.skips_in_us());
+  // The card leaves: the theme still plays, no countdown comes back on it.
   SkipChoice watched = card;
   watched.next_card = false;
   offer.follow(6'000'000, at(16'000'000), watched, true, actions);
   offer.follow(9'000'000, at(19'000'000), watched, true, actions);
   CHECK(actions.empty());
+}
+
+// The last chapter of an episode is its ending, and "Show - 04" follows in the folder.
+struct LastEnding {
+  std::vector<ChapterMark> chapters{{0, ""}, {1'300'000'000, "Ending"}};
+  SkipOffer offer;
+  std::vector<Input> actions;
+  SkipChoice choice{.button = true, .automatic = true, .delay_s = 3};
+
+  ControlsView view(std::int64_t position_us) const {
+    ControlsView v;
+    v.duration_us = 1'420'000'000;
+    v.position_us = position_us;
+    v.chapters = chapters;
+    return v;
+  }
+  void play(std::int64_t position_us) {
+    choice.next_card = next_card_due(view(position_us), "Show - 04");
+    offer.follow(position_us, view(position_us), choice, true, actions);
+  }
+};
+
+TEST_CASE("Automatic skip: an ending that runs to the end is skipped, the card counts the delay",
+          "[app][skip_offer]") {
+  LastEnding last;
+  last.play(1'299'000'000);
+  CHECK_FALSE(last.offer.skips_in_us());
+  last.play(1'300'000'000);
+  CHECK(last.choice.next_card);
+  CHECK(last.offer.skips_in_us() == 3'000'000);
+  CHECK_FALSE(last.offer.visible());  // the card has the place: Enter still does not act
+  last.play(1'302'000'000);
+  CHECK(last.offer.skips_in_us() == 1'000'000);
+  CHECK(last.actions.empty());
+  last.play(1'303'000'000);
+  CHECK(skipped(last.actions));
+  CHECK_FALSE(last.offer.skips_in_us());
+  // Back in it: it plays, as any theme already skipped.
+  last.actions.clear();
+  last.play(1'305'000'000);
+  last.play(1'310'000'000);
+  CHECK(last.actions.empty());
+}
+
+TEST_CASE("Automatic skip on the card: \"Watch credits\", Escape and the open menu stop it",
+          "[app][skip_offer]") {
+  SECTION("Watch credits") {
+    LastEnding last;
+    last.play(1'300'000'000);
+    last.play(1'301'000'000);
+    last.choice.card_closed = true;
+    last.play(1'302'000'000);
+    CHECK_FALSE(last.offer.skips_in_us());
+    last.play(1'310'000'000);
+    CHECK(last.actions.empty());
+  }
+  SECTION("Escape") {
+    LastEnding last;
+    last.play(1'300'000'000);
+    CHECK(last.offer.cancel());
+    CHECK_FALSE(last.offer.skips_in_us());
+    last.play(1'310'000'000);
+    CHECK(last.actions.empty());
+  }
+  SECTION("Open menu: the count waits for it to close") {
+    LastEnding last;
+    last.play(1'300'000'000);
+    last.choice.menu_open = true;
+    last.play(1'310'000'000);
+    CHECK(last.offer.skips_in_us() == 3'000'000);
+    CHECK(last.actions.empty());
+    last.choice.menu_open = false;
+    last.play(1'313'000'000);
+    CHECK(skipped(last.actions));
+  }
+}
+
+TEST_CASE("Without the automatic skip, the card lets the ending play", "[app][skip_offer]") {
+  LastEnding last;
+  last.choice.automatic = false;
+  for (std::int64_t at_us = 1'300'000'000; at_us < 1'420'000'000; at_us += 1'000'000) last.play(at_us);
+  CHECK(last.actions.empty());
+  CHECK_FALSE(last.offer.skips_in_us());
 }
 
 TEST_CASE("F37-02: an ending followed by a preview is skipped on its own, next episode or not",
