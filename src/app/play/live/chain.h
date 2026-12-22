@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/live/chain_shots.h"
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
@@ -129,8 +130,7 @@ struct Chain {
   std::optional<render::SceneLight> scene_light;
   std::int64_t scene_light_at_us = 0;
   std::int64_t shots_seek_us = 0;
-  std::int64_t shots_newest_pts = kNoPts;
-  std::int64_t shots_step_us = 41'667;
+  ComingFrame coming;
   std::uint64_t plan_shots_seen = 0;  // feed_plan_shots: the shots already past on screen
   bool flash_noted = false;           // a sequence of dangerous flashes reported to the log (next_flashing)
 };

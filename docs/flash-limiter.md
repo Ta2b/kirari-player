@@ -61,6 +61,8 @@ IRIS's 0.1, and looked blinding.
   (a one-cell grid; the hook can read several). The grade stretches the highlights: lowering the source lowers the
   shown highlight at least as much.
 - An interpolated frame takes the lower of the gains of the two sources around it.
+- A source is looked up by its own timestamp, not by the vsync Fast mode shows it at on a fixed-rate display: one vsync
+  before a cut, the first frame of the sequence would take the gain of the scene before it.
 
 Judging the grade's light, a quarter of a 10° field (WCAG) and a Michelson contrast above 160 cd/m², cell by cell,
 was tried and dropped: the ordinary motion of anime passed for flashes (Sintel: 490 s flagged out of 888) and some

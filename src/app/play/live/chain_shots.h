@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/play/settings/settings.h"
+#include "core/ring.h"
 #include "media/shot_probe.h"
 #include "media/shot_timeline.h"
 #include "media/track.h"
@@ -143,6 +144,15 @@ inline bool continues_shot(const ShotScene& shot, std::int64_t previous_end_us) 
 }
 // The number of a scene seen at ingestion: never that of a shot.
 inline constexpr std::uint64_t kLiveSerialBit = std::uint64_t{1} << 62U;
+// The instant of the frame that follows the last prepared one: its own plus the gap between the last two (the
+// output frame rate, interpolation included). By what the frames show (content_us): their vsyncs would put
+// the first source of a shot before it.
+struct ComingFrame {
+  std::int64_t newest_us = kNoPts;
+  std::int64_t step_us = 41'667;
+  void note(const RingFrame& newest);
+  std::int64_t after(const RingFrame& newest) const;
+};
 std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us);
 // The scene of this same frame seen at ingestion alone (media/live_scenes.h), without the pre-analysis.
 std::optional<ShotScene> next_live(Chain& to);
