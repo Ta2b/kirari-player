@@ -94,13 +94,7 @@ void UpscaleStage::log_interpolation() const {
   motion_.log_early();
   span_.log_early();
   passes_.log();
-  if (setup_.distil_drba != nullptr) {
-    log_channel("gpu")->info(
-        "DistilDRBA: {} passes, of which {} without the frame on one side (start, cut); {} instants without "
-        "a pass "
-        "(held side)",
-        drba_.runs, drba_.edges, drba_.held);
-  }
+  drba_.log();
   smooth_.log();
 }
 
@@ -189,7 +183,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   if (warps_spanned() && !writer_.direct()) {
     const int factor = setup_.engine != nullptr ? kSpanFactor : 1;
     for (std::uint32_t i = 0; i < copies_; ++i) {
-      if (auto ok = alloc(middle_outs_[i], planes(3, w * factor, h * factor)); !ok) return ok;
+      if (auto ok = alloc(middles_[i], planes(3, w * factor, h * factor)); !ok) return ok;
     }
   }
   if (interpolates() && (setup_.rife_width != w || setup_.rife_height != h)) {
@@ -207,13 +201,13 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     if (auto ok = ahead_.allocate(); !ok) return ok;
     // Shot by shot: the stage starts under RIFE (drba() false), DistilDRBA's buffers are added here.
     if (setup_.drba_by_shot) {
-      if (auto ok = allocate_drba(); !ok) return ok;
+      if (auto ok = drba_.allocate(); !ok) return ok;
     }
     if (engines_.smooths()) {
       if (auto ok = smooth_.allocate(); !ok) return ok;
     }
   }
-  if (drba()) return allocate_drba();
+  if (drba()) return drba_.allocate();
   if (interpolates() && !gmfss_only()) {
     if (auto ok = passes_.allocate(copies_); !ok) return ok;
     if (auto ok = motion_.allocate(); !ok) return ok;

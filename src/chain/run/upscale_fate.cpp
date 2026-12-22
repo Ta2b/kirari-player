@@ -65,26 +65,15 @@ std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::
   return {};
 }
 
-RingStage::Output UpscaleStage::held_b(Output made, const DecodedFrame& frame, std::uint32_t output) {
-  const bool on_b = plan_.at(output).t >= 0.5F;
-  if (setup_.skip_held && drba() && drba_held_ && on_b) {
-    made.left = frame.id;
-    made.right = frame.id;
-    shown_source_ = true;
-  }
-  return made;
-}
-
 // DistilDRBA: a held side returns the frame of that side without a pass. Before ½ (side a held), the display
 // already shows a; from ½ (side b held), the first instant writes b, the following ones and the source are
 // already on screen.
 RingStage::Fate UpscaleStage::drba_fate(std::uint32_t output) {
   const OutputPlan::Instant& instant = plan_.at(output);
   if (instant.t >= 1.0F) return b_shown_ && output != b_output_ ? Fate::Same : Fate::Write;
-  const kernels::DrbaCall call = kernels::drba_call(instant.t);
-  if (call.on_b && !settle_after_scores()) return Fate::Write;  // the error comes out at produce
-  if (!drba_side_held(call)) return Fate::Write;
-  if (!call.on_b) return shown_source_ ? Fate::Same : Fate::Write;
+  const auto held = drba_.side_held(instant.t);
+  if (!held || !*held) return Fate::Write;  // an error comes out at produce
+  if (!kernels::drba_call(instant.t).on_b) return shown_source_ ? Fate::Same : Fate::Write;
   if (b_shown_) return output == b_output_ ? Fate::Write : Fate::Same;
   b_shown_ = true;
   b_output_ = output;

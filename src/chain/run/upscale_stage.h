@@ -87,52 +87,18 @@ class UpscaleStage final : public RingStage {
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<void, Refusal> late(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
-  // DistilDRBA, instant written for held b: the source frame itself (left == right), on screen afterwards.
-  Output held_b(Output made, const DecodedFrame& frame, std::uint32_t output);
   std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output, std::uint32_t slot,
                                          std::uint64_t wait_value, std::uint64_t signal_value) override;
   std::expected<Output, Refusal> produce_source(const DecodedFrame& frame, std::int64_t pts_us,
                                                 std::uint32_t slot, const gpu::RingWrite& sync);
-  std::expected<Output, Refusal> produce_spanned_middle(const DecodedFrame& frame, std::uint32_t output,
-                                                        std::uint32_t slot, const gpu::RingWrite& sync,
-                                                        Output made);
-  std::expected<Output, Refusal> produce_direct_middle(const DecodedFrame& frame, std::uint32_t output,
-                                                       std::uint32_t slot, const gpu::RingWrite& sync,
-                                                       Output made);
-  std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t);
+  // The intermediate frame of output `output` of the plan, into out.
+  std::expected<void, Refusal> interpolate(std::uint32_t output, const Target& out);
   bool interpolates() const { return engines_.interpolates(); }
   bool drba() const { return engines_.drba(); }
-  bool drba_motion() const { return engines_.drba_motion(); }
-  // DistilDRBA (upscale_drba.cpp): its tensors; the arrival of frame b instead of its ingestion
-  // (the current working frame receives b, the frame before the pair moves into drba_.before); the pair
-  // measurements (taken over from the previous arrival if it took them for its next frame); the next frame
-  // ingested into drba_.after and measured against b; then the intermediate frame output + 1 of outputs_ into
-  // middle().
-  std::expected<void, Refusal> allocate_drba();
-  std::expected<void, Refusal> drba_arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
-  // The skipped frame, kept as the frame before.
-  void keep_skipped(const DecodedFrame& frame);
-  kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: RIFE's size
-  std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
-  std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
-                                         bool measure);
-  // Before the next frame: b's SPAN ahead, then drba_next under DistilDRBA.
+  // Before the next frame: b's SPAN ahead, then that frame under DistilDRBA.
   std::expected<void, Refusal> before_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                            const PairFacts& facts);
-  // timed: the host wait of the readback goes to the final profile (keep_scores_wait).
-  std::expected<void, Refusal> settle_after_scores(bool timed = true);
-  void keep_scores_wait(std::int64_t waited_us);
-  std::expected<void, Refusal> interpolate_drba(std::uint32_t output);
-  // Motion variant: the pass returns flow and mask, then the warp of a and b (upscaled if spanned, working
-  // otherwise) into out.
-  std::expected<void, Refusal> interpolate_drba_motion(std::uint32_t output, const Target& out);
-  // The pass inputs for this call (rife_input, or rife_time when the frames are already there), then the
-  // pass.
-  std::expected<void, Refusal> run_drba(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
-  // The instant is returned without a pass: the side of the pair it looks at is a held drawing.
-  bool drba_side_held(const kernels::DrbaCall& call) const;
   bool by_motion() const { return engines_.by_motion(); }
-  const gpu::Tensor& decision_source(const gpu::Tensor& t) const { return temporal_.decision_source(t); }
   bool warps_spanned() const { return engines_.warps_spanned(); }
   bool copy_pair_ = false;  // RIFE with poses after a held drawing: no pass, only b is written
   bool b_shown_ = false;    // DistilDRBA: b is written in this pair (held b side)
@@ -159,6 +125,7 @@ class UpscaleStage final : public RingStage {
   const OutputPlan& plan_ = grid_.outputs();
   RifePasses passes_{shared_, smooth_};
   RifeMotion motion_{shared_, passes_, span_, plan_};
+  DrbaStage drba_{shared_, temporal_, pairs_, span_, plan_, scores_waits_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -172,12 +139,10 @@ class UpscaleStage final : public RingStage {
   // Buffers passed from one lane to another (RIFE input, intermediate frame): two when the backend has
   // several lanes, one is written while the other is still read; one otherwise.
   std::uint32_t copies_ = 1;
-  std::unique_ptr<gpu::TensorBuffer> rife_out_;  // DistilDRBA's image: 1 × 3 × ph × pw
-  // 1 × 3 × h × w: cropped intermediate frame, one per instant in turn (next_middle).
+  // Intermediate frame, one per instant in turn: 1 × 3 × h × w, or at the output size when the warp follows
+  // SPAN.
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middles_;
   std::uint32_t middle_at_ = 0;
-  const gpu::Tensor& middle() const { return middles_[middle_at_]->tensor(); }
-  void next_middle() { middle_at_ = (middle_at_ + 1) % copies_; }
   // GMFSS (upscale_gmfss.cpp): its tensors, one fusion at each instant into middle().
   GmfssBuffers gmfss_;
   bool gmfss_only() const { return engines_.gmfss_only(); }
@@ -192,7 +157,6 @@ class UpscaleStage final : public RingStage {
   void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // at the arrival of the frame after
   // At the end of outputs(): the pair decided and its passes queued, when it allows it.
   std::expected<void, Refusal> run_early();
-  DrbaBuffers drba_;
   std::uint64_t skipped_ = 0;  // source frames skipped before computation (passed)
   // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed
   // anyway after their instant (target: 0).
@@ -203,11 +167,6 @@ class UpscaleStage final : public RingStage {
   std::size_t frames_ahead() const override { return frames_ahead_; }
   // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
-  // Intermediate frame at the output size, when the warp follows SPAN (one per instant in turn, like
-  // middles_).
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
-  const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
-  bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
 };
 
 }  // namespace kirari::app::play

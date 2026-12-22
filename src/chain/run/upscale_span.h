@@ -62,7 +62,8 @@ class SpanStage {
   std::expected<void, Refusal> current();
   // The warp of the next pair will need it, and it is not done.
   bool awaited() const { return engines_.warps_spanned() && !done_; }
-  // SPAN of the b of a blended hold into the free buffer, once per hold; nothing outside a leading pair.
+  // SPAN of the b of a blended hold into the free buffer, once per hold; nothing outside a leading
+  // pair, nor on another chain.
   std::expected<void, Refusal> smooth_right();
   WarpSources sources() const {
     return {.a = spanned(frames_.current() ^ 1U),
@@ -71,7 +72,8 @@ class SpanStage {
 
   // --- Outputs ---
 
-  // The current frame, then a frame created at the working size, into the slot.
+  // The current frame, or a frame created at the working size (warps_spanned: at the output size), into the
+  // slot.
   std::expected<void, Refusal> write_source(std::uint32_t slot, const gpu::RingWrite& sync);
   std::expected<void, Refusal> write_created(const gpu::Tensor& rgb, std::uint32_t slot,
                                              const gpu::RingWrite& sync);

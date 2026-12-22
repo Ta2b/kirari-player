@@ -433,7 +433,7 @@ std::expected<void, Refusal> SpanStage::current() {
 }
 
 std::expected<void, Refusal> SpanStage::smooth_right() {
-  if (!smooth_.leading() || ahead_) return {};  // once per blended hold
+  if (!smooth_.leading() || !engines_.warps_spanned() || ahead_) return {};  // once per blended hold
   // The buffer the copies do not take (they take over a's): the one where b's SPAN would go anyway.
   ahead_buf_ = span_of_[frames_.current() ^ 1U] ^ 1U;
   ahead_ = smooth_.right_at().id;
@@ -495,6 +495,7 @@ std::expected<void, Refusal> SpanStage::write_source(std::uint32_t slot, const g
 
 std::expected<void, Refusal> SpanStage::write_created(const gpu::Tensor& rgb, std::uint32_t slot,
                                                       const gpu::RingWrite& sync) {
+  if (engines_.warps_spanned()) return writer_.write(rgb, slot, sync);  // already at the output size
   auto ok = finish(rgb, false, slot, sync);
   output_has_source_ = false;
   return ok;
