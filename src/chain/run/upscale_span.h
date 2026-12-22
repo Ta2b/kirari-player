@@ -105,6 +105,8 @@ class SpanStage {
   // The grade before the warp of the buf buffer, right after its SPAN: graded_ records it. A refusal of the
   // grade stops it for the playback (the display takes over), without stopping the video.
   std::expected<void, Refusal> grade(std::uint32_t buf, const SourceAt& source, bool debanded);
+  // The buf buffer was graded in place with settings that changed since: a held drawing redoes its SPAN.
+  bool graded_otherwise(std::uint32_t buf) const;
   // SPAN (if present) then the write into the slot.
   std::expected<void, Refusal> finish(const gpu::Tensor& rgb, bool source, std::uint32_t slot,
                                       const gpu::RingWrite& sync);
@@ -128,6 +130,7 @@ class SpanStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;  // 1 × 3 × 2h × 2w, or the graded copies
   std::array<std::uint32_t, 2> span_of_{0, 1};                 // the spanned_ buffer of each working frame
   std::array<std::uint32_t, 2> graded_{};                      // of each spanned_ buffer; 0: not graded
+  std::array<std::uint64_t, 2> graded_at_{};                   // and SourceGrader::revision at that grade
   struct Upscaled {
     SourceAt at;
     bool debanded = false;

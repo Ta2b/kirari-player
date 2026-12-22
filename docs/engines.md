@@ -310,7 +310,9 @@ still to be measured.
 Always on, on both backends (`src/chain/run/upscale_reuse.h`): a frame whose input is identical to the anchor's,
 the last frame really upscaled, takes over SPAN's output of the anchor instead of a new pass. The rule: no 16 × 16
 block of the input deviates from the anchor's at all (`SpanReuse::kThreshold`, zero: under 1/256 of an 8-bit level,
-the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor.
+the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor. The
+grade before the warp is done in place on that output: another grade setting ends the run, the light of the scene does
+not (`same_settings`, `src/chain/run/source_grade.h`).
 Each reused frame skips a SPAN pass (about 8.3 ms for 1080p → 4K under CUDA, 15.4 ms under Vulkan, RTX 4070 Ti)
 without changing the picture; the playback total is not measured. The Upscaling panel says so.
 

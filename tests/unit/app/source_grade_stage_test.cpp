@@ -43,6 +43,8 @@ class CountingGrader final : public SourceGrader {
     if (answer_ == Answer::TurnedOff) return calls <= 2 ? 1U : 0U;
     return answer_ == Answer::Graded ? 1U : 0U;
   }
+  std::uint64_t revision() const override { return settings; }
+  std::atomic<std::uint64_t> settings{1};
   std::atomic<int> calls{0};
   std::vector<std::int64_t> grade_pts;
   std::vector<std::uintptr_t> graded;  // the tensors graded in place
@@ -104,6 +106,57 @@ TEST_CASE("gpu stage: grade before the warp, one grade per SPAN and all frames g
   CHECK(grader->calls == static_cast<int>(rig.backend.count("engine span")));
   CHECK(grader->calls == 5);  // the held drawing reuses 2's graded buffer
   for (const RingFrame& frame : frames) CHECK(frame.graded);
+}
+
+// A still image takes over the buffer of its first source, graded in place, for up to 24 sources: a setting
+// changed meanwhile would only show a second later.
+TEST_CASE("gpu stage: a grade setting changed on a still image reaches its next source", "[app][stage]") {
+  const bool changed = GENERATE(false, true);
+  CAPTURE(changed);
+  Rig rig;
+  auto grader = std::make_shared<CountingGrader>(Answer::Graded);
+  for (std::uint32_t left = 1; left < 8; ++left)
+    for (std::uint32_t right = left + 1; right <= 8; ++right)
+      rig.backend.score(SourceId{left}, SourceId{right}, 0.0, 0);
+  UpscaleSetup s = rig.setup(true);
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  s.warp_after_span = true;
+  s.grader = grader;
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(4));
+  CHECK(grader->calls == 1);
+  if (changed) ++grader->settings;
+  rig.feed(5, 8);
+  REQUIRE(rig.collect(8));
+  rig.stage.reset();
+  CHECK(grader->calls == (changed ? 2 : 1));  // once: the new image serves the following ones
+  CHECK(rig.backend.count("engine span") == (changed ? 2U : 1U));
+}
+
+TEST_CASE("source grade share: the revision follows the settings, not the light of the scene", "[app]") {
+  SourceGradeShare share;
+  SourceGradeState state;
+  state.params.emplace();
+  state.output = 1;
+  share.put(state);
+  const std::uint64_t first = share.revision();
+  share.put(state);
+  state.params->fs_apl = 40.0;  // the light of a shot, which glides
+  state.params->tm_top = 700.0;
+  state.params->fs_series = 25.0;
+  share.put(state);
+  CHECK(share.revision() == first);
+  state.params->an_chroma = 1.2;  // a slider of the menu
+  share.put(state);
+  CHECK(share.revision() == first + 1);
+  state.deband = true;
+  share.put(state);
+  CHECK(share.revision() == first + 2);
+  state.output = 2;  // HDR/SDR switch
+  share.put(state);
+  CHECK(share.revision() == first + 3);
 }
 
 // The display tags each graded frame with the output it was graded for (E21-02): the frames graded before an

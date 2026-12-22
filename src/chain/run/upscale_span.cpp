@@ -275,6 +275,10 @@ bool pair_takes_over(const PairFacts& facts, bool held) {
 
 }  // namespace
 
+bool SpanStage::graded_otherwise(std::uint32_t buf) const {
+  return grader_ && graded_[buf] != 0 && graded_at_[buf] != grader_->revision();
+}
+
 std::expected<bool, Refusal> SpanStage::reuses(const DecodedFrame& frame, const PairFacts& facts,
                                                const PairState& pair) {
   if (setup_.engine == nullptr) return false;
@@ -285,16 +289,17 @@ std::expected<bool, Refusal> SpanStage::reuses(const DecodedFrame& frame, const 
     return true;
   }
   const bool pair_measured = facts.scores.has_value();
-  ReuseFacts rf{
-      .same_epoch = facts.same_epoch,
-      .corrupt = frame.corrupt,
-      .has_output = engines_.warps_spanned() || output_has_source_ || (setup_.skip_held && pair.shown_source),
-      .pair_held = pair_takes_over(facts, pair.held)};
+  const std::uint32_t before = span_of_[frames_.current() ^ 1U];
+  ReuseFacts rf{.same_epoch = facts.same_epoch,
+                .corrupt = frame.corrupt,
+                .has_output = !graded_otherwise(before) && (engines_.warps_spanned() || output_has_source_ ||
+                                                            (setup_.skip_held && pair.shown_source)),
+                .pair_held = pair_takes_over(facts, pair.held)};
   tile_facts(rf, setup_,
              TileContext{.before_warp = engines_.warps_spanned(),
                          .previous_spanned = reuse_.spanned_is(frames_.previous),
-                         .previous_graded = graded_[span_of_[frames_.current() ^ 1U]] != 0,
-                         .ungraded_kept = reuse_.ungraded_of == span_of_[frames_.current() ^ 1U],
+                         .previous_graded = graded_[before] != 0,
+                         .ungraded_kept = reuse_.ungraded_of == before,
                          .output_has_source = output_has_source_,
                          .intermediates = pair.intermediates,
                          .debanded = frames_.debanded,
@@ -471,6 +476,7 @@ std::expected<void, Refusal> SpanStage::grade(std::uint32_t buf, const SourceAt&
     if (auto ok = keep_ungraded(*setup_.backend, spanned_[buf]->tensor(), buf, reuse_); !ok) return ok;
   }
   const GradedSource source{.epoch = at.epoch, .pts_us = at.pts_us};
+  graded_at_[buf] = grader_->revision();  // before the settings are read: a change in between is then seen
   auto graded = grader_->grade(*setup_.backend->kernels(), spanned_[buf]->tensor(), debanded, source);
   if (!graded) {
     log_channel("gpu")->warn("grade before the warp: {} {}; the screen takes the grade back",
