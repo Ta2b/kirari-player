@@ -174,6 +174,17 @@ TEST_CASE("color: a matrix close to one of the vocabulary replaces it", "[media]
   CHECK(color_info(*sd, AV_PIX_FMT_YUV420P)->matrix == ColorMatrix::Bt601);
 }
 
+TEST_CASE("color: an RGB matrix on YUV pixels is a wrong tag, guessed like mpv", "[media][color]") {
+  FramePtr f = frame(1920, 1080);
+  f->colorspace = AVCOL_SPC_RGB;
+  CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->matrix == ColorMatrix::Bt709);
+  f->color_primaries = AVCOL_PRI_BT2020;
+  CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->matrix == ColorMatrix::Bt2020Ncl);
+  FramePtr sd = frame(720, 480);
+  sd->colorspace = AVCOL_SPC_RGB;
+  CHECK(color_info(*sd, AV_PIX_FMT_YUV420P)->matrix == ColorMatrix::Bt601);
+}
+
 TEST_CASE("color: what core/frame.h cannot express is refused or approximated", "[media][color]") {
   FramePtr f = frame(1920, 1080);
   for (const AVColorSpace space : {AVCOL_SPC_ICTCP, AVCOL_SPC_IPT_C2, AVCOL_SPC_YCGCO, AVCOL_SPC_SMPTE2085}) {

@@ -88,8 +88,8 @@ std::expected<ColorMatrix, Refusal> map_matrix(AVColorSpace space, AVColorPrimar
       return ColorMatrix::Bt601;
     case AVCOL_SPC_BT2020_NCL:
       return ColorMatrix::Bt2020Ncl;
-    case AVCOL_SPC_RGB:
-      return ColorMatrix::Rgb;
+    case AVCOL_SPC_RGB:  // on YUV pixels (color_info), a wrong tag
+      return stand_in(space, guessed);
     case AVCOL_SPC_UNSPECIFIED:
     case AVCOL_SPC_RESERVED:  // a value an old encoder wrote: guessed, like primaries and siting
       return guessed;
