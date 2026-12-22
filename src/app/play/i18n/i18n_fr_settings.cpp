@@ -390,6 +390,8 @@ constexpr std::array kSettingsPages{
           "play.toml vient d'une version plus ancienne : les réglages sont revenus à leur défaut, l'ancien "
           "fichier est gardé sous {}"},
     Entry{"Settings cannot be saved: {}", "Les réglages ne peuvent pas être enregistrés : {}"},
+    Entry{"This setting cannot be saved, its value is out of range: {}",
+          "Ce réglage ne peut pas être enregistré, sa valeur est hors bornes : {}"},
     Entry{"Not calibrated on this display yet: Auto plays the settings estimated for this card.",
           "Pas encore calibré sur cet écran : Auto joue les réglages estimés pour cette carte."},
     Entry{"Up to date", "À jour"},

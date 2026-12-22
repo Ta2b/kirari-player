@@ -51,7 +51,8 @@ class LatestWriter {
   };
   // In key order: one key's refusal does not hide play.toml's.
   std::vector<Failure> take_failures();
-  // Said by the display: the notice of a refusal only appears once per key and per writer.
+  // Said by the display: the notice of a refusal only appears once per key (a refused setting: its own) and
+  // per writer.
   std::set<std::string> failures_said;
 
   // On process exit: waits, at most limit, for the writes that destroyed writers left in progress.

@@ -404,6 +404,31 @@ std::expected<std::string, Refusal> merged_text(const std::filesystem::path& pat
   return ordered_text(merged);
 }
 
+// These settings, where a value validate() refuses is replaced by the file's (what this process last read or
+// wrote of it), otherwise by the default: it does not hold back the others. refused: why, for the first one.
+std::expected<PlaySettings, Refusal> without_refused_values(const std::filesystem::path& path,
+                                                            const PlaySettings& settings,
+                                                            std::optional<Refusal>& refused) {
+  auto valid = validate(settings);
+  if (valid) return valid;
+  refused = valid.error();
+  const toml::table asked = settings_table(settings);
+  toml::table kept = asked;
+  auto read = read_settings_lenient(kept, nullptr);
+  const std::optional<toml::table> before = remembered(path);
+  if (!read || !before) return read;
+  for (const auto& [section, node] : asked) {
+    const toml::table* keys = node.as_table();
+    toml::table* target = kept.get_as<toml::table>(section.str());
+    const toml::table* old = before->get_as<toml::table>(section.str());
+    if (keys == nullptr || target == nullptr || old == nullptr) continue;
+    for (const auto& [key, value] : *keys)
+      if (const toml::node* was = old->get(key.str()); was != nullptr && !target->contains(key.str()))
+        target->insert(key.str(), *was);
+  }
+  return settings_from_table(kept);
+}
+
 std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& path,
                                                   const PlaySettings& settings);
 
@@ -425,8 +450,13 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
     log_channel("app")->debug("{}: write older than the last one, skipped", core::to_utf8(path.filename()));
     return {};
   }
-  auto written = save_settings_locked(path, settings);
-  if (written) order.written[path] = ticket;
+  std::optional<Refusal> refused;
+  const auto accepted = without_refused_values(path, settings, refused);
+  if (!accepted) return std::unexpected(accepted.error());
+  auto written = save_settings_locked(path, *accepted);
+  if (!written) return written;
+  order.written[path] = ticket;
+  if (refused) return std::unexpected(std::move(*refused));
   return written;
 }
 
@@ -434,7 +464,6 @@ namespace {
 
 std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& path,
                                                   const PlaySettings& settings) {
-  if (auto valid = validate(settings); !valid) return std::unexpected(valid.error());
   // A file that could not be read at launch: the session runs on the defaults, writing them would replace it.
   // Read again at each attempt; a transient refusal (antivirus, indexer) does not block the whole session.
   if (is_unreadable(path)) {
