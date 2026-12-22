@@ -79,8 +79,8 @@ struct TemporalBuffers {
   std::uint64_t raws = 0;      // raw ingestions, each encoded once
   std::uint64_t held = 0;      // passes avoided: held drawing whose SPAN is reused, the previous one copied
 
-  // The pass of a frame, deferred until the SPAN reuse decision (temporal_settle): a reused held drawing does
-  // not need it. Its inputs are fixed at ingestion, as for an immediate pass.
+  // The pass of a frame, deferred until the SPAN reuse decision (TemporalIngest::settle): a reused held
+  // drawing does not need it. Its inputs are fixed at ingestion, as for an immediate pass.
   struct Deferred {
     SourceId id;
     std::uint32_t epoch = 0;

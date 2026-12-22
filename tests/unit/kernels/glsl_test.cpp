@@ -78,7 +78,6 @@ TEST_CASE("GLSL: the numbers are those of spec.h", "[glsl]") {
   CHECK(find(constants, "KIRARI_KB_BT2020").values.at(0) == coefficients(Matrix::Bt2020Ncl).kb);
   CHECK(find(constants, "KIRARI_YUV_SCALE_P010_LIMITED").values ==
         std::vector<float>{4096, 56064, 32768, 57344});
-  CHECK(find(constants, "KIRARI_QUANT_P010").values == std::vector<float>{64, 1023});
   CHECK(find(constants, "KIRARI_PQ_M1").values.at(0) == pq::kM1);
   CHECK(find(constants, "KIRARI_BLEND_LAW_B").values.at(0) == kBlendLawB);
   const GlslConstant& held = find(constants, "KIRARI_HELD_BLOCK");

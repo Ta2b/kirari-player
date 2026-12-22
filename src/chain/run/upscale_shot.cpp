@@ -1,13 +1,7 @@
-// Per-shot Auto in the gpu stage (shot_plan.h): DistilDRBA and RIFE motion loaded together, one or the other
-// depending on the shot of the arriving frame, and TemporalFix only on the shots that ask for it.
-//
-// The engine only changes at a known shot cut (or at the start of an epoch): the pair that spans the cut is
-// not interpolated, and neither engine reads the frames of the other shot. What the engine being left had
-// launched ahead for the arriving frame (DistilDRBA: the next frame ingested and measured in drba_.after;
-// RIFE: ahead_ and the motion measurement) is read back and forgotten; the frame is ingested again.
+#include "chain/run/upscale_shot.h"
+
 #include <utility>
 
-#include "chain/run/upscale_stage.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
@@ -33,68 +27,73 @@ std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup) {
   return {};
 }
 
-std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame) {
+namespace {
+
+// Without SPAN, the grade before the warp grades a copy of each source (warps_spanned), which RIFE does not
+// read. Neither GMFSS nor Smooth: they make their frames from the working sources (the display grades).
+// TemporalFix yes: its output takes the place of the ingested frame (upscale_temporal.cpp), so the copy takes
+// it after it, like SPAN, and the grade runs once per source right after TemporalFix.
+bool graded_copies(const UpscaleSetup& s) {
+  return s.engine == nullptr && s.grader != nullptr && !s.yuv_slots && s.gmfss.use == GmfssUse::Off &&
+         !s.smooth_drawings;
+}
+
+}  // namespace
+
+ShotEngines::ShotEngines(const UpscaleSetup& setup) : setup_(setup), graded_copies_(graded_copies(setup)) {
+  // The display grades each frame of this chain: the log says so, otherwise only the absence of the final
+  // line of the grade before the warp shows it.
+  if (setup_.grader == nullptr || !interpolates() || warps_spanned()) return;
+  log_channel("gpu")->info(
+      "grade before the warp: not on this chain (GMFSS, Smooth, RIFE or DistilDRBA as the frame variant, "
+      "or warp before SPAN), the screen grades each frame");
+}
+
+std::expected<void, Refusal> ShotEngines::follow(const DecodedFrame& frame,
+                                                 const std::optional<SourceAt>& previous,
+                                                 const std::function<std::expected<void, Refusal>()>& leave) {
   if (!setup_.drba_by_shot || setup_.live == nullptr || frame.pts_us == kNoPts) return {};
   const ShotPlanBook& book = setup_.live->shot_plan();
   const std::optional<ShotChoice> choice = book.at(frame.pts_us);
   if (!choice) {  // not analyzed yet: the engine stays
-    ++shot_.unknown_frames;
-  } else if (const bool want = choice->motion == ShotMotion::Drba; want != shot_.drba) {
-    const bool fresh = !previous_ || previous_->epoch != frame.epoch || previous_->pts_us == kNoPts;
-    const bool cut = !fresh && book.cut_between(previous_->pts_us, frame.pts_us).value_or(false);
+    ++play_.unknown_frames;
+  } else if (const bool want = choice->motion == ShotMotion::Drba; want != play_.drba) {
+    const bool fresh = !previous || previous->epoch != frame.epoch || previous->pts_us == kNoPts;
+    const bool cut = !fresh && book.cut_between(previous->pts_us, frame.pts_us).value_or(false);
     if (fresh || cut) {
-      gpu::KernelOps& ops = *setup_.backend->kernels();
-      if (shot_.drba) {  // DistilDRBA → RIFE: the next frame read ahead by DistilDRBA is no longer used
-        for (auto* ticket : {&drba_.after_ticket, &drba_.bridge_ticket}) {
-          if (const auto pending = std::exchange(*ticket, std::nullopt)) {
-            if (auto taken = ops.scores_take(*pending); !taken)
-              return std::unexpected(std::move(taken.error()));
-          }
-        }
-        drba_.after_scores.reset();
-        drba_.after_id.reset();
-        drba_.bridge = false;
-        drba_.continuous = false;
-      } else {  // RIFE → DistilDRBA: neither is RIFE's next frame and its motion measurement
-        if (const std::uint64_t pending = std::exchange(ahead_.ticket, 0); pending != 0) {
-          if (auto taken = ops.scores_take(pending); !taken) return std::unexpected(std::move(taken.error()));
-        }
-        ahead_.id.reset();
-        if (auto ok = settle_motion(); !ok) return ok;
-      }
-      forget_motion();
+      if (auto ok = leave(); !ok) return ok;
       log_channel("gpu")->info("shot by shot: {} at {:.1f} s, {}", want ? "DistilDRBA" : "RIFE",
                                static_cast<double>(frame.pts_us) / 1e6, book.describe(frame.pts_us));
-      shot_.drba = want;
-      ++(want ? shot_.to_drba : shot_.to_rife);
+      play_.drba = want;
+      ++(want ? play_.to_drba : play_.to_rife);
     } else {
-      ++shot_.held_back;  // never in the middle of a shot
+      ++play_.held_back;  // never in the middle of a shot
     }
   }
-  ++(shot_.drba ? shot_.drba_frames : shot_.rife_frames);
+  ++(play_.drba ? play_.drba_frames : play_.rife_frames);
   return {};
 }
 
-bool UpscaleStage::temporal_wanted(const DecodedFrame& frame) {
+bool ShotEngines::temporal_wanted(const DecodedFrame& frame) {
   if (!setup_.temporal_by_shot || setup_.live == nullptr) return true;
   // A shot not analyzed yet keeps TemporalFix: flicker costs more than one pass too many.
   const std::optional<ShotChoice> choice = setup_.live->shot_plan().at(frame.pts_us);
   const bool wanted = !choice || choice->temporal;
-  ++(wanted ? shot_.temporal_frames : shot_.temporal_skipped);
+  ++(wanted ? play_.temporal_frames : play_.temporal_skipped);
   return wanted;
 }
 
-void UpscaleStage::log_shots() const {
+void ShotEngines::log() const {
   if (setup_.drba_by_shot) {
     log_channel("gpu")->info(
         "shot by shot: {} frames under DistilDRBA, {} under RIFE ({} before their shot's analysis); {} "
         "switches to DistilDRBA, {} to RIFE, {} kept for lack of a known cut",
-        shot_.drba_frames, shot_.rife_frames, shot_.unknown_frames, shot_.to_drba, shot_.to_rife,
-        shot_.held_back);
+        play_.drba_frames, play_.rife_frames, play_.unknown_frames, play_.to_drba, play_.to_rife,
+        play_.held_back);
   }
   if (setup_.temporal_by_shot) {
     log_channel("gpu")->info("shot by shot: TemporalFix on {} ingestions, skipped on {}",
-                             shot_.temporal_frames, shot_.temporal_skipped);
+                             play_.temporal_frames, play_.temporal_skipped);
   }
 }
 

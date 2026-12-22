@@ -21,12 +21,10 @@ vec3 to_rgb(vec3 raw, vec4 scale, float kr, float kb) {
               y + 2.0 * (1.0 - kb) * u);
 }
 
-float quantize(float raw, vec2 q) { return clamp(roundEven(raw / q.x), 0.0, q.y) * q.x; }
-
 void main() {
   vec3 rgb = to_rgb(vec3(4096.0, 32768.0, 32768.0), KIRARI_YUV_SCALE_P010_LIMITED, KIRARI_KR_BT709, KIRARI_KB_BT709);
   vec3 bt2020 = KIRARI_BT709_TO_BT2020 * rgb;
-  values[0] = vec4(bt2020, quantize(32160.0, KIRARI_QUANT_P010));
+  values[0] = vec4(bt2020, 0.0);
   values[1] = vec4(KIRARI_PQ_M1, KIRARI_PQ_M2, KIRARI_HLG_A, KIRARI_SRGB_GAMMA);
   values[2] = vec4(float(KIRARI_RIFE_INPUT_CHANNELS), float(KIRARI_HELD_BLOCK), KIRARI_BLEND_LAW_A, KIRARI_MASK_EPSILON);
 }

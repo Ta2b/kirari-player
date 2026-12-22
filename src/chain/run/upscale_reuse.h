@@ -6,7 +6,7 @@
 // Nothing is copied from it; the rule below is ours, on our measurements (kernels/spec/detect.h):
 //
 // - the first reuse of a series reads the pair (previous, frame): the previous one is the anchor. Without
-//   interpolation too (alone): the pair is then measured ahead, as under RIFE (look_ahead), and not at the
+//   interpolation too (alone): the pair is then measured ahead, as under RIFE (LookAhead), and not at the
 //   arrival of the frame, where the readback would wait for the previous SPAN;
 // - the following ones read the gap between the anchor and the frame, on the frames of the pair measurement:
 //   a slow fade or a motion that starts accumulates against the anchor and passes the threshold of each

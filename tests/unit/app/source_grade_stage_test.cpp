@@ -24,8 +24,9 @@ namespace kirari::app::play {
 using namespace upscale_test;
 namespace {
 
-// Switching: graded for output 1, then for output 2 from the third source on (an HDR/SDR switch).
-enum class Answer { Graded, Nothing, Refused, Switching };
+// Switching: graded for output 1, then for output 2 from the third source on (an HDR/SDR switch). TurnedOn
+// and TurnedOff: the grade only starts, or stops, at the third source.
+enum class Answer { Graded, Nothing, Refused, Switching, TurnedOn, TurnedOff };
 
 class CountingGrader final : public SourceGrader {
  public:
@@ -38,6 +39,8 @@ class CountingGrader final : public SourceGrader {
     if (answer_ == Answer::Refused)
       return std::unexpected(Refusal{.code = RefusalCode::FeatureUnavailable, .detail = "trial"});
     if (answer_ == Answer::Switching) return calls <= 2 ? 1U : 2U;
+    if (answer_ == Answer::TurnedOn) return calls <= 2 ? 0U : 1U;
+    if (answer_ == Answer::TurnedOff) return calls <= 2 ? 1U : 0U;
     return answer_ == Answer::Graded ? 1U : 0U;
   }
   std::atomic<int> calls{0};
@@ -116,6 +119,40 @@ TEST_CASE("gpu stage: each graded frame carries the output it was graded for", "
     CAPTURE(i);
     CHECK((frames[i].graded == 1 || frames[i].graded == 2));
     if (i > 0) CHECK(frames[i].graded >= frames[i - 1].graded);
+  }
+}
+
+// A frame between a graded source and one that is not would be graded twice, on half of its blend: a follows
+// b. Turned on between 2 and 3, the grade comes back to 2; turned off, 2 is upscaled again. Without SPAN, the
+// same with the graded copies.
+TEST_CASE("gpu stage: the grade turned on or off within a pair, both its sources follow", "[app][stage]") {
+  const bool on = GENERATE(true, false);
+  const bool span = GENERATE(true, false);
+  CAPTURE(on, span);
+  Rig rig;
+  auto grader = std::make_shared<CountingGrader>(on ? Answer::TurnedOn : Answer::TurnedOff);
+  UpscaleSetup s = rig.setup(true);
+  if (!span) {
+    s.engine = nullptr;
+    s.slots = rig.slots(4, kWidth, kHeight);
+  }
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  s.warp_after_span = span;
+  s.grader = grader;
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(7));  // four sources and one frame between each pair
+  rig.stage.reset();
+  using Pts = std::vector<std::int64_t>;
+  CHECK(grader->grade_pts == (on ? Pts{kPeriodUs, 2 * kPeriodUs, 3 * kPeriodUs, 2 * kPeriodUs, 4 * kPeriodUs}
+                                 : Pts{kPeriodUs, 2 * kPeriodUs, 3 * kPeriodUs, 4 * kPeriodUs}));
+  CHECK(rig.backend.count(span ? "engine span" : "resample") == (on ? 4 : 5));
+  using Pair = std::pair<std::uint32_t, std::uint32_t>;
+  CHECK(rig.backend.warp_pairs() == std::vector<Pair>{{1, 2}, {2, 3}, {3, 4}});
+  for (const RingFrame& frame : rig.sink.frames()) {
+    CAPTURE(frame.pts_us);
+    CHECK((frame.graded != 0) == ((frame.pts_us > 2 * kPeriodUs) == on));
   }
 }
 

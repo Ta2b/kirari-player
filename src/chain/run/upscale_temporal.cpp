@@ -1,11 +1,5 @@
-// Temporal stabilization in the gpu stage (temporal_fix.h, temporal_window.h): each frame ingested for the
-// chain goes through TemporalFix, which reads seven working frames (three before, the frame, three after).
-// The frames enter it raw (ingested and debanded as without it) in buffers kept by pts; the model's output
-// takes the place of the ingested frame, so that SPAN, RIFE and the measurements read the stabilized frame
-// without knowing anything about it.
-//
-// Lead: frames_ahead() waits for kTemporalFixRadius more frames behind the furthest one the chain reads; at
-// the start of an epoch and at the end of the stream, the window is mirrored (TemporalWindow::window).
+#include "chain/run/upscale_temporal.h"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -16,7 +10,6 @@
 #include <utility>
 
 #include "chain/run/stage_blame.h"
-#include "chain/run/upscale_stage.h"
 #include "core/log.h"
 #include "onnx/onnx_cache.h"
 #include "onnx/onnx_frames.h"
@@ -32,8 +25,7 @@ gpu::Shape planes3(int width, int height) {
 }
 
 // The rank of frame behind the head: 0 for the head, otherwise the one where next() gives it.
-template <typename Next>
-std::size_t rank_of(const DecodedFrame& frame, std::size_t ahead, Next next) {
+std::size_t rank_of(const DecodedFrame& frame, std::size_t ahead, const NextFrame& next) {
   for (std::size_t q = 1; q <= ahead; ++q) {
     const DecodedFrame* candidate = next(q);
     if (candidate == nullptr) return 0;
@@ -50,31 +42,69 @@ bool same_source_size(const DecodedFrame* frame, int width, int height) {
 
 }  // namespace
 
-std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
-  if (setup_.temporal_fix == nullptr) return base;
-  // look_ahead reads the next frame without frames_ahead counting it: its window must be there too.
-  const std::size_t farthest = std::max<std::size_t>(base, setup_.drba_by_shot || looks_ahead() ? 1 : 0);
-  return farthest + kRadius;
+std::size_t temporal_frames_ahead(const StageShared& shared, std::size_t base) {
+  const UpscaleSetup& setup = shared.setup;
+  if (setup.temporal_fix == nullptr) return base;
+  // The next frame is read ahead without base counting it (LookAhead): its window must be there too.
+  const bool next = setup.drba_by_shot || shared.engines.looks_ahead();
+  return std::max<std::size_t>(base, next ? 1 : 0) + kRadius;
 }
 
-std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
+// --- Ingestion and deband ---
+
+std::expected<bool, Refusal> TemporalIngest::ingest_plain(const DecodedFrame& frame, gpu::IngestSpec spec,
+                                                          const gpu::Tensor& rgb) {
+  gpu::KernelOps& ops = *setup_.backend->kernels();
+  spec.deband = wants_deband() && ops.debands_on_ingest();
+  if (auto ok = ops.ingest(frame, spec, rgb); !ok) return std::unexpected(std::move(ok.error()));
+  return spec.deband ? std::expected<bool, Refusal>{true} : deband(rgb);
+}
+
+std::expected<bool, Refusal> TemporalIngest::deband(const gpu::Tensor& rgb) {
+  if (!wants_deband()) return false;
+  auto ok = setup_.backend->kernels()->deband(rgb);
+  if (ok) return true;
+  if (ok.error().code != RefusalCode::FormatUnsupported) return std::unexpected(std::move(ok.error()));
+  deband_op_ = false;  // the display debands instead
+  return false;
+}
+
+bool TemporalIngest::wants_deband() const {
+  return deband_op_ && setup_.engine != nullptr && setup_.live && setup_.live->deband_source();
+}
+
+// --- Stabilization ---
+
+bool TemporalIngest::defers() const {
+  return setup_.temporal_fix != nullptr && setup_.engine != nullptr && !shared_.engines.drba() &&
+         !setup_.drba_by_shot && !setup_.smooth_drawings && setup_.gmfss.use == GmfssUse::Off;
+}
+
+const gpu::Tensor& TemporalIngest::decision_source(const gpu::Tensor& t) const {
+  if (setup_.temporal_fix == nullptr) return t;
+  const auto raw = buffers_.origin_of(t);
+  return raw ? buffers_.rgb[*raw]->tensor() : t;
+}
+
+std::expected<void, Refusal> TemporalIngest::allocate(std::size_t frames_ahead) {
   if (setup_.temporal_fix == nullptr) return {};
   if (setup_.temporal_encoder == nullptr || setup_.temporal_features <= 0)
     return refuse(RefusalCode::ModelMismatch, "temporal stabilization: encoder or features missing");
+  frames_ahead_ = frames_ahead;
   // From the head minus the radius to the furthest frame read ahead, plus a spare buffer.
-  const std::size_t capacity = kRadius + 1 + frames_ahead() + 1;
-  temporal_.window = TemporalWindow(capacity);
-  temporal_.rgb.clear();
-  temporal_.features.clear();
+  const std::size_t capacity = kRadius + 1 + frames_ahead + 1;
+  buffers_.window = TemporalWindow(capacity);
+  buffers_.rgb.clear();
+  buffers_.features.clear();
   const gpu::Shape features{.dims = {1, setup_.temporal_features, setup_.work_height, setup_.work_width}};
   for (std::size_t i = 0; i < capacity; ++i) {
     auto tensor =
         setup_.backend->alloc_tensor(gpu::TensorType::F16, planes3(setup_.work_width, setup_.work_height));
     if (!tensor) return std::unexpected(std::move(tensor.error()));
-    temporal_.rgb.push_back(std::move(*tensor));
+    buffers_.rgb.push_back(std::move(*tensor));
     auto encoded = setup_.backend->alloc_tensor(gpu::TensorType::F16, features);
     if (!encoded) return std::unexpected(std::move(encoded.error()));
-    temporal_.features.push_back(std::move(*encoded));
+    buffers_.features.push_back(std::move(*encoded));
   }
   const std::span<const std::string> names = setup_.temporal_fix->input_names();
   const std::size_t expected = 2 * kFrames;
@@ -94,41 +124,41 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
       return refuse(RefusalCode::ModelMismatch,
                     std::format("temporal stabilization: unknown input \"{}\"", names[k]));
     }
-    temporal_.inputs[k] = slot;
+    buffers_.inputs[k] = slot;
   }
   log_channel("gpu")->info(
       "temporal stabilization: {} buffers of {}x{} (features with {} channels), {} frames ahead", capacity,
-      setup_.work_width, setup_.work_height, setup_.temporal_features, frames_ahead());
+      setup_.work_width, setup_.work_height, setup_.temporal_features, frames_ahead);
   return {};
 }
 
-std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& frame, gpu::IngestSpec spec,
-                                                         const gpu::Tensor& rgb) {
-  if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !temporal_wanted(frame)) {
-    temporal_.forget_origin(rgb);
+std::expected<bool, Refusal> TemporalIngest::ingest(const DecodedFrame& frame, gpu::IngestSpec spec,
+                                                    const gpu::Tensor& rgb) {
+  if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !shared_.engines.temporal_wanted(frame)) {
+    buffers_.forget_origin(rgb);
     return ingest_plain(frame, spec, rgb);
   }
-  const std::size_t rank = rank_of(frame, frames_ahead(), [this](std::size_t q) { return next(q); });
-  TemporalWindow& window = temporal_.window;
+  const std::size_t rank = rank_of(frame, frames_ahead_, shared_.next);
+  TemporalWindow& window = buffers_.window;
   const auto raw = [&](const DecodedFrame& source) -> std::expected<std::size_t, Refusal> {
     if (auto found = window.find(source, spec.reduce)) return *found;
     // The buffer is reserved before ingestion: a refusal forgets the whole window.
     const std::size_t index = window.claim(source, spec.reduce, false);
-    auto debanded = ingest_plain(source, spec, temporal_.rgb[index]->tensor());
+    auto debanded = ingest_plain(source, spec, buffers_.rgb[index]->tensor());
     if (!debanded) {
       window.clear();
       return std::unexpected(std::move(debanded.error()));
     }
     window.set_debanded(index, *debanded);
-    temporal_.fresh.push_back(index);
-    ++temporal_.raws;
+    buffers_.fresh.push_back(index);
+    ++buffers_.raws;
     return index;
   };
-  temporal_.fresh.clear();
+  buffers_.fresh.clear();
   auto center = raw(frame);
   if (!center) return std::unexpected(std::move(center.error()));
   for (std::size_t k = 1; k <= kRadius; ++k) {
-    const DecodedFrame* after = next(rank + k);
+    const DecodedFrame* after = shared_.next(rank + k);
     if (!same_source_size(after, setup_.source_width, setup_.source_height)) break;
     if (auto ok = raw(*after); !ok) return std::unexpected(std::move(ok.error()));
   }
@@ -137,25 +167,25 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   std::array<gpu::Tensor, std::size_t{2} * kTemporalFixFrames> slots{};
   const std::span<gpu::Tensor> inputs(slots.data(), setup_.temporal_fix->input_names().size());
   for (std::size_t k = 0; k < inputs.size(); ++k) {
-    const std::size_t slot = temporal_.inputs[k];
-    inputs[k] = slot < kFrames ? temporal_.rgb[chosen[slot]]->tensor()
-                               : temporal_.features[chosen[slot - kFrames]]->tensor();
+    const std::size_t slot = buffers_.inputs[k];
+    inputs[k] = slot < kFrames ? buffers_.rgb[chosen[slot]]->tensor()
+                               : buffers_.features[chosen[slot - kFrames]]->tensor();
   }
   std::array outputs{rgb};
-  const gpu::Lane before = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Lane before = shared_.lane.now();
+  shared_.lane.use(gpu::Lane::Upscale);
   // The frames ingested for this pass are encoded once, on the lane of the window that reads them; the others
   // take over their kept features (onnx/onnx_cache.h).
   std::expected<void, Refusal> ok;
-  for (const std::size_t index : temporal_.fresh) {
-    std::array encode_in{temporal_.rgb[index]->tensor()};
-    std::array encode_out{temporal_.features[index]->tensor()};
+  for (const std::size_t index : buffers_.fresh) {
+    std::array encode_in{buffers_.rgb[index]->tensor()};
+    std::array encode_out{buffers_.features[index]->tensor()};
     ok = setup_.backend->enqueue(*setup_.temporal_encoder, encode_in, encode_out);
     if (!ok) break;
   }
-  const bool defer = ok && temporal_defers();
+  const bool defer = ok && defers();
   if (defer) {
-    TemporalBuffers::Deferred& d = temporal_.deferred.emplace(TemporalBuffers::Deferred{});
+    TemporalBuffers::Deferred& d = buffers_.deferred.emplace(TemporalBuffers::Deferred{});
     d.id = frame.id;
     d.epoch = frame.epoch;
     d.count = inputs.size();
@@ -164,52 +194,53 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   } else if (ok) {
     ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, outputs);
   }
-  use_lane(before);
+  shared_.lane.use(before);
   if (!ok) {
     window.clear();  // features maybe not written: nothing is taken over
     return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));
   }
   if (!defer) {
-    ++temporal_.runs;
-    if (mirrored) ++temporal_.mirrored;
+    ++buffers_.runs;
+    if (mirrored) ++buffers_.mirrored;
   }
-  temporal_.note_origin(rgb, *center, frame);
+  buffers_.note_origin(rgb, *center, frame);
   return window.raw(*center).debanded;
 }
 
-std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& frame, bool skip) {
-  auto deferred = std::exchange(temporal_.deferred, std::nullopt);
+std::expected<void, Refusal> TemporalIngest::settle(const DecodedFrame& frame, bool skip) {
+  auto deferred = std::exchange(buffers_.deferred, std::nullopt);
   if (!deferred || deferred->id != frame.id || deferred->epoch != frame.epoch) return {};
   // The inputs have not moved since ingestion: no other frame is ingested between the two.
-  const gpu::Tensor& out = rgb_[current_]->tensor();
-  const gpu::Lane before = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Tensor& out = shared_.frames.now().rgb->tensor();
+  const gpu::Lane before = shared_.lane.now();
+  shared_.lane.use(gpu::Lane::Upscale);
   std::expected<void, Refusal> ok;
   if (skip) {
-    ok = setup_.backend->kernels()->resample(rgb_[current_ ^ 1U]->tensor(), kernels::Filter::Area, out);
+    ok = setup_.backend->kernels()->resample(shared_.frames.before().rgb->tensor(), kernels::Filter::Area,
+                                             out);
   } else {
     std::array outputs{out};
     ok = setup_.backend->enqueue(*setup_.temporal_fix,
                                  std::span<const gpu::Tensor>(deferred->inputs.data(), deferred->count),
                                  outputs);
   }
-  use_lane(before);
+  shared_.lane.use(before);
   if (!ok) {
-    temporal_.window.clear();
+    buffers_.window.clear();
     return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));
   }
-  ++(skip ? temporal_.held : temporal_.runs);
-  if (!skip && deferred->mirrored) ++temporal_.mirrored;
+  ++(skip ? buffers_.held : buffers_.runs);
+  if (!skip && deferred->mirrored) ++buffers_.mirrored;
   return {};
 }
 
-void UpscaleStage::log_temporal() const {
+void TemporalIngest::log() const {
   if (setup_.temporal_fix == nullptr) return;
   log_channel("gpu")->info(
       "temporal stabilization: {} passes, {} avoided on a reused held drawing, {} mirrored at an edge, "
       "{} "
       "raw ingestions encoded once",
-      temporal_.runs, temporal_.held, temporal_.mirrored, temporal_.raws);
+      buffers_.runs, buffers_.held, buffers_.mirrored, buffers_.raws);
 }
 
 }  // namespace kirari::app::play

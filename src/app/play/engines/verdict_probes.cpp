@@ -145,7 +145,7 @@ std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, 
                              .data = std::make_shared<HostYuvFrame>(*yuv)};
     auto rgb = verdict_tensor(backend, 3, probe.out_width, probe.out_height);
     if (!rgb) return std::unexpected(std::move(rgb.error()));
-    // Like UpscaleStage::ingest_plain: fused where the backend can, otherwise after.
+    // Like TemporalIngest::ingest_plain: fused where the backend can, otherwise after.
     gpu::IngestSpec spec = probe.spec;
     spec.deband = probe.deband && ops->debands_on_ingest();
     if (auto ingested = ops->ingest(frame, spec, (*rgb)->tensor()); !ingested)
@@ -529,7 +529,7 @@ std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const Rife
   shots.push_back({.what = std::format("from the middle t {:.2f}", kFromMiddle),
                    .reference = law_index,
                    .image = std::move(*law)});
-  // Keeping poses: the motion of the middle, without the global motion (UpscaleStage::blend_poses).
+  // Keeping poses: the motion of the middle, without the global motion (blend_poses).
   gpu::Motion poses = from_middle;
   poses.pan_lock = false;
   const gpu::Motion before = played_motion(previous, g, probe.width, probe.height, probe.play, false);

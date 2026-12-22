@@ -504,7 +504,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
                                                                                const PlaySettings& settings,
                                                                                DrbaFusedUse* fused) {
   // Warp after SPAN: the motion variant, one SPAN per source instead of one per created frame. Without
-  // upscaling too (except GMFSS): the warp then reads the graded copies of each source (upscale_start.cpp,
+  // upscaling too (except GMFSS): the warp then reads the graded copies of each source (upscale_shot.cpp,
   // graded_copies) and the HDR grade runs once per source instead of for each displayed frame; the image
   // variant returned frames that the screen graded every one of, 165 times per second at 165 Hz. The same
   // graph, whose final warp is redone identically (onnx::with_drba_motion_outputs).

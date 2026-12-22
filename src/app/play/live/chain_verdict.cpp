@@ -347,8 +347,8 @@ WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
 
 IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
                           const ColorInfo& color) {
-  // UpscaleStage::ingest_plain: the reduction of the live settings, the default chroma filter, the debanding
-  // before SPAN when the grade asks for it (LiveSettings::deband_source).
+  // TemporalIngest::ingest_plain: the reduction of the live settings, the default chroma filter, the
+  // debanding before SPAN when the grade asks for it (LiveSettings::deband_source).
   return {.width = width,
           .height = height,
           .color = color,

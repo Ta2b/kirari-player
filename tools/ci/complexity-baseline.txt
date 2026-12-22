@@ -10,7 +10,7 @@ src/app/play/screen/placebo_open.cpp	kirari::app::play::PlaceboScreen::open	42	1
 src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
 src/app/play/ui/controls_draw.cpp	kirari::app::play::draw_controls	34	152
 src/app/play/ui/menu/settings_export.cpp	kirari::app::play::export_tab	26	111
-src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	47	68
+src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	32	40
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	37	62
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	38	114
 src/gpu/nvidia/io/kernel_ops.cpp	kirari::gpu::cuda::CudaBackend::ingest	44	126
