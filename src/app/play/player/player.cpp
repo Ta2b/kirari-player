@@ -155,6 +155,11 @@ void follow_wizard(const EngineChange& request, Reopen& reopen, const std::files
   reopen.settings_written = true;
 }
 
+// Reopened under another preset, or the same one for another machine. Custom keeps the preset it comes from.
+void refit(KeptChoices& kept, PresetFit fit) {
+  if (fit.preset != Preset::Custom) kept.fit = std::move(fit);
+}
+
 // The playback's settings into play.toml, without the session shortcuts.
 void save_playing(const Player& player, const PlaySettings& settings, const PlayOptions& file_options) {
   const PlaySettings kept = with_kept_choices(player.kept, settings);
@@ -705,10 +710,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       return machine_playing((*screen)->window(), here, measured_tier, opening, settings_path.parent_path(),
                              host());
     };
-    chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
+    KeptChoices kept{.fit = PresetFit{chosen.preset, machine_now(), source}};
+    chosen = with_chain(chosen, apply_preset(chosen, kept.fit->machine, source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
-    note_session_start(settings_path, settings);
+    note_session_start(settings_path, with_kept_choices(kept, settings));
     static_cast<void>((*ui)->controls().set_volume(settings.volume));
     Player player{.options = file_options,
                   .paths = paths,
@@ -726,6 +732,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .display = window_display((*screen)->window()),
                   .windows_hdr = windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
+    player.kept = std::move(kept);
     player.display_of = SDL_GetDisplayForWindow((*screen)->window());
     library_now = &player.library;
     engines_now = &player.engines;
@@ -800,6 +807,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         forced_paused = (*outcome)->next_paused;
         break;
       }
+      refit(player.kept, PresetFit{settings.preset, machine_now(), source});
       player.unsaved = settings;  // written when the reopened chain is open (run_chain)
       log->info("reopening at {}", format_position(start_us));
     }

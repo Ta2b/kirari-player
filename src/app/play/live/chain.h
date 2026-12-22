@@ -27,6 +27,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ui.h"
 #include "chain/plan/anime_shots.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/run/live_settings.h"
 #include "core/types.h"
@@ -54,6 +55,9 @@ struct LoadedLooks {
 struct KeptChoices {
   std::optional<bool> grade;
   std::optional<std::pair<int, int>> rife;  // factor, denominator
+  // The preset this video's chain was last derived from, even once an edit has made it Custom: play.toml does
+  // not keep what it fitted to this video (without_source_fit).
+  std::optional<PresetFit> fit;
 };
 
 // The factor (and its denominator) after Ctrl+I: off if it was running; otherwise the one the session had

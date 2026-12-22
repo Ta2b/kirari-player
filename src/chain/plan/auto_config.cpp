@@ -431,6 +431,21 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   return out;
 }
 
+ChainSettings without_source_fit(const ChainSettings& settings, const PresetFit& fit) {
+  ChainSettings asked = settings;
+  if (asked.preset == Preset::Custom) asked.preset = fit.preset;
+  const ChainSettings fitted = apply_preset(asked, fit.machine, fit.source);
+  const ChainSettings typical = apply_preset(asked, fit.machine, kTypicalSource);
+  ChainSettings out = settings;
+  if (out.work_height == fitted.work_height) out.work_height = typical.work_height;
+  if (out.rife_auto == fitted.rife_auto && factor_of(out) == factor_of(fitted)) {
+    out.rife_auto = typical.rife_auto;
+    out.rife_factor = typical.rife_factor;
+    out.rife_factor_den = typical.rife_factor_den;
+  }
+  return out;
+}
+
 // --- Switch to Custom and display change ---
 
 namespace {
