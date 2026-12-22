@@ -231,7 +231,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                                               .listener = &p->mail_,
                                                               .packets = std::move(routes),
                                                               .measure_all = config.measure_all,
-                                                              .from_seek = config.from_seek},
+                                                              .from_seek = config.from_seek,
+                                                              .mid_file = config.start_byte.has_value()},
                                            p->source_inbox_);
   if (!source) return std::unexpected(std::move(source.error()));
   p->source_ = std::move(*source);

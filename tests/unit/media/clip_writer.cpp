@@ -492,6 +492,9 @@ class Writer {
         return fail("audio encoding", err);
       while (avcodec_receive_packet(&enc, out_.packet) >= 0) {
         av_packet_rescale_ts(out_.packet, enc.time_base, st.time_base);
+        const std::int64_t start = av_rescale_q(spec_.audio_start_ms, {1, 1000}, st.time_base);
+        out_.packet->pts += start;
+        out_.packet->dts += start;
         out_.packet->stream_index = st.index;
         if (const int err = av_interleaved_write_frame(out_.ctx, out_.packet); err < 0)
           return fail("audio", err);
