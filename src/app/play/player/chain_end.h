@@ -11,6 +11,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/input.h"
+#include "app/play/session/session.h"
 #include "core/engines.h"
 
 namespace kirari::app::play {
@@ -30,6 +31,13 @@ constexpr AfterChain after_chain(bool reopens, bool quit, bool failed, bool back
   if (failed) return AfterChain::Fails;
   // Opened on a file, the player closes at its end as if q had been pressed.
   return back_home ? AfterChain::Home : AfterChain::Leaves;
+}
+
+// Where the chain that reopens starts: at asked (a change of size), otherwise on the source on screen.
+// Inverse telecine does not give it the same start again: aimed at there, the source before it could come
+// back.
+inline std::int64_t reopen_start_us(const Session& session, std::optional<std::int64_t> asked) {
+  return asked ? *asked : session.shown_target_us();
 }
 
 // A video that is over, for play().

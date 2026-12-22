@@ -8,6 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/session/session.h"
+#include "doubles.h"
+
 using namespace kirari;
 using namespace kirari::app::play;
 
@@ -27,6 +30,25 @@ TEST_CASE("A reopening and a failure are not a departure", "[app][chain_end]") {
   CHECK(after_chain(false, false, true, false) == AfterChain::Fails);
   CHECK(after_chain(false, false, true, true) == AfterChain::Fails);
   CHECK(after_chain(false, true, true, true) == AfterChain::Leaves);
+}
+
+// Decoded again from a keyframe, a telecined source comes back a few milliseconds later or earlier: its
+// former start belongs to the source before it one time in six, its middle almost never.
+TEST_CASE("A chain that reopens aims inside the source on screen", "[app][chain_end]") {
+  constexpr std::int64_t kStart = 1'042'000;
+  constexpr std::int64_t kEnd = 1'083'708;
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  session.handle(test::ring_frame(0, kStart));
+  REQUIRE(session.tick(screen.now_us));
+  REQUIRE(session.view().position_us == kStart);
+  CHECK(reopen_start_us(session, std::nullopt) > kStart + 10'000);
+  CHECK(reopen_start_us(session, std::nullopt) < kEnd - 10'000);
+  // A change of size says where.
+  CHECK(reopen_start_us(session, 0) == 0);
+  CHECK(reopen_start_us(session, 5'000'000) == 5'000'000);
 }
 
 TEST_CASE("A cut file is said on what follows it", "[app][chain_end]") {

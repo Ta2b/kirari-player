@@ -905,18 +905,17 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
     chain.next_file.reset();
   }
   if (!chain.reopen || failure) return std::nullopt;
-  Reopen reopen{
-      .settings = *chain.reopen,
-      .position_us = chain.reopen_at_us.value_or(std::max<std::int64_t>(session.view().position_us, 0)),
-      .paused = session.paused() && !chain.next_file,
-      .engines = chain.engines,
-      .export_job = chain.export_job,
-      .calibrate = chain.calibrate,
-      .restart = chain.restart,
-      .next_file = chain.next_file,
-      .next_start_us = chain.next_start_us,
-      .next_paused = chain.next_paused,
-      .rederive = chain.rederive};
+  Reopen reopen{.settings = *chain.reopen,
+                .position_us = reopen_start_us(session, chain.reopen_at_us),
+                .paused = session.paused() && !chain.next_file,
+                .engines = chain.engines,
+                .export_job = chain.export_job,
+                .calibrate = chain.calibrate,
+                .restart = chain.restart,
+                .next_file = chain.next_file,
+                .next_start_us = chain.next_start_us,
+                .next_paused = chain.next_paused,
+                .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
   p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
   p.audio_track = pipeline.tracks().audio_selected;
