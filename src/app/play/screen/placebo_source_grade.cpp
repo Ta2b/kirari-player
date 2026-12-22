@@ -229,6 +229,9 @@ class PlaceboSourceGrader final : public SourceGrader {
 }  // namespace
 
 std::shared_ptr<SourceGrader> PlaceboScreen::source_grader(bool external, std::uint32_t generation) {
+  // The chain that opens starts before its first presentation: until then, what was published is the grade of
+  // the video before it (its source, its output). The screen grades these first sources itself.
+  impl_->source_grade_share->put({.off = "nothing presented yet"});
   return std::make_shared<PlaceboSourceGrader>(impl_->vk->gpu, impl_->log, impl_->source_grade_share,
                                                external, generation);
 }
