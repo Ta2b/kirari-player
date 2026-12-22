@@ -68,7 +68,15 @@ void fill_screen_choices(SettingsChoices& choices, const MenuScreen& screen) {
       screen.facts ? describe(*screen.facts) : std::string(i18n::tr("EDID unreadable: OLED unknown"));
   choices.calibration_host.display_height = screen.height;
   choices.calibration_host.display_hz = screen.hz;
-  choices.calibrated = calibrated_chain(choices.settings_dir, choices.calibration_host);
+  read_calibration(choices);
+}
+
+void read_calibration(SettingsChoices& choices) {
+  const CalibrationHost& host = choices.calibration_host;
+  choices.profile.reset();
+  if (auto loaded = load_calibration_at(choices.settings_dir, host.display_height, host.display_hz))
+    choices.profile = std::move(*loaded);
+  choices.calibrated = choices.profile ? followed_chain(*choices.profile, host) : std::nullopt;
 }
 
 void refresh_host_choices(SettingsChoices& choices) {
@@ -77,6 +85,7 @@ void refresh_host_choices(SettingsChoices& choices) {
     choices.audio_outputs.push_back(
         {.name = device.name, .channels = device.channels, .is_default = device.is_default});
   choices.default_player_is_kirari = is_default_player(choices.place);
+  read_calibration(choices);
 }
 
 }  // namespace kirari::app::play

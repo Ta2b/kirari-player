@@ -31,8 +31,13 @@ struct MenuScreen {
 // VRR is set apart: its arming goes through VrrWatch.
 void fill_screen_choices(SettingsChoices& choices, const MenuScreen& screen);
 
-// What changes during the session: the sound outputs, and whether Kirari is the default player (the system's
-// first answer is asynchronous: read again, it ends up appearing).
+// This display's calibration profile and whether Auto follows it, from the machine and the screen already in
+// choices.
+void read_calibration(SettingsChoices& choices);
+
+// What changes during the session: the sound outputs, whether Kirari is the default player (the system's
+// first answer is asynchronous: read again, it ends up appearing), and the calibration profile (a measure
+// writes it, and the menu may open again before the video has).
 void refresh_host_choices(SettingsChoices& choices);
 
 }  // namespace kirari::app::play

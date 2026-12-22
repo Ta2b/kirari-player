@@ -20,7 +20,6 @@
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_tip.h"
-#include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -266,9 +265,7 @@ TEST_CASE("the menu follows a screen change without a reopen", "[settings][pages
   CHECK(choices.display_hz == 144.0);
   CHECK_FALSE(choices.calibrated);
   CHECK_FALSE(choices.display_oled);
-  CalibrationNote note;
-  read_profile(choices, note);
-  CHECK_FALSE(note.profile);
+  CHECK_FALSE(choices.profile);
 
   DisplayFacts oled;
   oled.name = "OLED 27";
@@ -279,9 +276,8 @@ TEST_CASE("the menu follows a screen change without a reopen", "[settings][pages
   CHECK(choices.display_width == 2560);
   CHECK(choices.display_oled);
   CHECK(choices.display_text.contains("OLED 27"));
-  CHECK(choices.calibrated);    // "Auto (calibrated)", and the chain it builds
-  read_profile(choices, note);  // the Calibration box, open or not during the move
-  CHECK(note.profile);
+  CHECK(choices.calibrated);  // "Auto (calibrated)", and the chain it builds
+  CHECK(choices.profile);     // the Calibration box, open or not during the move
 
   // A screen that does not read (dock): unknown, not the previous one's.
   fill_screen_choices(choices, {.hz = 60.0, .height = 1080, .width = 1920, .facts = std::nullopt});

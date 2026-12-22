@@ -53,11 +53,8 @@ Machine panel_machine(const SettingsChoices& choices) {
 // measured with, as "Back to the calibrated profile" does; otherwise the choices as they are.
 PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices& choices) {
   d.preset = preset;
-  if (preset == Preset::Auto && choices.calibrated) {
-    const CalibrationHost& host = choices.calibration_host;
-    if (auto profile = load_calibration_at(choices.settings_dir, host.display_height, host.display_hz))
-      d = calibrated_profile(std::move(d), *profile);
-  }
+  if (preset == Preset::Auto && choices.calibrated && choices.profile)
+    d = calibrated_profile(std::move(d), *choices.profile);
   return with_preset_chain(std::move(d), choices);
 }
 

@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
@@ -106,7 +107,10 @@ struct SettingsChoices {
   // (calibration.toml) on this card and this screen; explored_*: what the benchmark's exploration found
   // (bench.toml), for this card and this driver.
   std::optional<CalibratedChain> calibrated;
-  CalibrationHost calibration_host;  // the machine the bench table compares its measurement with
+  // This display's calibration profile, read with the choices (read_calibration): the Auto line, the
+  // Calibration box and its trials show the same one. Nothing: never measured on this display.
+  std::optional<MachineCalibration> profile;
+  CalibrationHost calibration_host;  // the machine the profile is compared with
   int explored_work_height = 0;
   std::string explored_rife_model;
   std::string gpu_name;           // the card
@@ -273,7 +277,7 @@ class SettingsPanel {
   std::unique_ptr<ExportDraft> export_;         // the Export tab, kept from one opening to the next
   SystemNote system_;                           // the default player: its last action
   UpdateNote updates_;                          // General > Application: the check in progress or its result
-  std::unique_ptr<CalibrationNote> calibration_;  // Video > General: the calibration profile
+  std::unique_ptr<CalibrationNote> calibration_;  // Video > General: the battery, the results copied
   std::unique_ptr<SubtitleSyncNote> sync_;        // Languages > Subtitles: "Align to audio"
   bool lists_busy() const;
   std::unique_ptr<ListsNote> lists_;  // General > Application > Advanced: the connections to the lists

@@ -2,12 +2,18 @@
 // takes back, and what it writes on screen.
 #include "app/play/ui/menu/settings_panel.h"
 
+#include <algorithm>
+#include <filesystem>
 #include <string>
+#include <variant>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
@@ -38,6 +44,30 @@ SettingsChoices episode() {
   choices.rife_models = {std::string(kRife422LiteFile), std::string(kRife425File)};
   choices.default_rife_model = kRife425File;
   return choices;
+}
+
+// The profile of an RX 7900 XTX on this display, measured under Vulkan with the default precision and checks.
+MachineCalibration vulkan_profile() {
+  const ChainCandidate chain{.span = true, .rife = true, .height = 540};
+  return {.chosen = chain,
+          .tried = {{.chain = chain, .holds = true, .lost_percent = 0.0, .fps = 144.0, .target_fps = 144.0}},
+          .gpu = "RX 7900 XTX",
+          .display_height = 1440,
+          .version = kCalibrationVersion,
+          .models = calibration_models(Tier::Quality, true),
+          .engine = "vulkan",
+          .display_hz = 144.0};
+}
+
+const MenuScreen kScreen{.hz = 144.0, .height = 1440, .width = 2560, .facts = DisplayFacts{}};
+
+// This display's profile, or none, in a folder of settings.
+std::filesystem::path settings_folder(const char* name, bool calibrated) {
+  const std::filesystem::path dir = kirari::test::scratch_root() / name;
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  if (calibrated) REQUIRE(save_calibration(calibration_file(dir, 1440, 144.0), vulkan_profile()));
+  return dir;
 }
 
 // The menu over a video that plays with these settings.
@@ -131,6 +161,31 @@ TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommen
   // The model that plays, neither softer nor crisper: nothing to reload.
   CHECK_FALSE(menu.text().contains("To apply:"));
   CHECK(menu.running == settings);
+}
+
+TEST_CASE("Menu: the Calibration box reads the profile a calibration has just written",
+          "[app][settings][panel]") {
+  const std::filesystem::path dir = settings_folder("kirari-menu-calibration", false);
+  SettingsChoices home = episode();
+  home.no_video = true;
+  home.settings_dir = dir;
+  home.calibration_host = {.gpu = "RX 7900 XTX"};
+  fill_screen_choices(home, kScreen);
+  PanelRig menu(with_preset_chain(PlaySettings{}, home), home);
+  REQUIRE(menu.text().contains("Not calibrated on this display yet"));
+  menu.press("Calibrate now");
+  CHECK(std::ranges::any_of(
+      menu.actions, [](const Input& input) { return std::holds_alternative<StartCalibration>(input); }));
+  // The calibration screen, or the assistant, writes the profile; the home screen then fills the choices
+  // again under the menu, which stayed open.
+  REQUIRE(save_calibration(calibration_file(dir, 1440, 144.0), vulkan_profile()));
+  fill_screen_choices(menu.choices, kScreen);
+  const std::string text = menu.text();
+  CHECK(text.contains("Auto (calibrated)"));
+  CHECK_FALSE(text.contains("Not calibrated on this display yet"));
+  CHECK(text.contains("Up to date"));
+  CHECK(text.contains("144.0 / 144"));  // the row of its trial
+  std::filesystem::remove_all(dir);
 }
 
 }  // namespace kirari::app::play
