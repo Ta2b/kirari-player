@@ -289,7 +289,7 @@ float input to the fused engine, to measure on the card first.
   register spill; they do not rank two choices.
 
 Never tried on a real Intel card. Measured on an RTX 4070 Ti at 1080p, Vulkan is still behind the native CUDA
-path (SPAN b8f64 15.8 ms against 8.3 ms; RIFE 4.25 10.9 ms per pair against 3.8 ms).
+path (SPAN b8f64 15.4 ms against 8.3 ms, in playback, driver 620.85.02; RIFE 4.25 10.9 ms per pair against 3.8 ms).
 
 ## Scheduling
 
@@ -313,8 +313,8 @@ block of the input deviates from the anchor's at all (`SpanReuse::kThreshold`, z
 the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor. The
 grade before the warp is done in place on that output: another grade setting ends the run, the light of the scene does
 not (`same_settings`, `src/chain/run/source_grade.h`).
-Each reused frame skips a SPAN pass (about 8.3 ms for 1080p → 4K under CUDA, 15.4 ms under Vulkan, RTX 4070 Ti)
-without changing the picture; the playback total is not measured. The Upscaling panel says so.
+Each reused frame skips a SPAN pass (its times on an RTX 4070 Ti are above, under Vulkan and CUDA) without
+changing the picture; the playback total is not measured. The Upscaling panel says so.
 
 Decision (audit 6, H04): the former threshold, `kHeldThreshold` (0.70 level, the held drawings of interpolation),
 gave up a precision never measured: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85
