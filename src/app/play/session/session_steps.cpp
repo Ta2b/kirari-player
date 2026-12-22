@@ -155,7 +155,11 @@ void Session::check_end(std::int64_t host_now) {
   }
   if (stream_ended_ && !paused_ && queue_.empty() && stages_.idle() &&
       host_now - last_fresh_host_us_ > kEndGraceUs && media_over(host_now)) {
-    finished_ = true;
+    if (failure_) {
+      finished_ = true;
+    } else {
+      follow_plan(plan_.over());  // the end of the file is not that of an ordered edition
+    }
   }
 }
 
@@ -183,11 +187,11 @@ bool Session::media_over(std::int64_t host_now) const {
   std::int64_t end_us = current_->pts_us + source_period();
   if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
-  } else if (read_whole() && read_.stops_short_of(config_.duration_us)) {
-    end_us = std::max(end_us, read_.all_us);
-  } else if (!plan_.active()) {
-    // An ordered edition (EditionPlan) has its own end; the file's duration does not hold there.
-    end_us = std::max(end_us, config_.duration_us);
+  } else {
+    // In an ordered edition, a part ends before the file does.
+    const std::int64_t file_end_us =
+        read_.stops_short_of(config_.duration_us) ? read_.all_us : config_.duration_us;
+    end_us = std::max(end_us, std::min(file_end_us, plan_.end_us()));
   }
   return now.media_at(host_now) >= end_us;
 }

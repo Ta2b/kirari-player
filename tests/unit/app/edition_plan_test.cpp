@@ -211,4 +211,35 @@ TEST_CASE("Ordered edition: a jump onto the frame a part starts in is not made a
   CHECK(rig.last_shown() == 5'046'708);
 }
 
+TEST_CASE("Ordered edition: the end of the file leads to the next part", "[app][chapters][session]") {
+  constexpr std::int64_t kVideoEndUs = 1'084'417;
+  const std::int64_t output_us = GENERATE(kSourceUs, kSmoothUs);
+  std::int64_t part_end_us = kVideoEndUs;
+  std::int64_t duration_us = kVideoEndUs;
+  std::int64_t jump_us = 1'042'708;  // where the jump is expected, at the earliest
+  SECTION("a part that ends with the video") {}
+  SECTION("a part that ends after it, with the sound") {
+    part_end_us = duration_us = jump_us = 3'150'000;
+  }
+  SECTION("a part that announces more than the file holds") {
+    part_end_us = duration_us = 60'000'000;
+  }
+  EditionRig rig({{.start_us = 500'000, .end_us = part_end_us}, {.start_us = 0, .end_us = 500'000}},
+                 output_us, duration_us);
+  CAPTURE(output_us, part_end_us);
+  rig.receive({500'000, 959'291, 1'001'000, 1'042'708});
+  rig.session.handle(StreamEnded{.epoch = 0, .read = {.played_us = kVideoEndUs, .all_us = kVideoEndUs}});
+  rig.play(500'000, 5'000'000);
+  CHECK(rig.clock.value.media_us + rig.session.visible_delay_us() + kSmoothUs >= jump_us);
+  CHECK(rig.last_shown() == 1'042'708);
+  CHECK(rig.sought("seek 0"));
+  CHECK_FALSE(rig.session.finished());
+
+  // The last part ends the edition, not the file.
+  rig.receive({0, 416'667, 458'333, 500'000});
+  rig.play(0, 5'000'000);
+  CHECK(rig.last_shown() == 458'333);
+  CHECK(rig.session.played_out());
+}
+
 }  // namespace kirari::app::play
