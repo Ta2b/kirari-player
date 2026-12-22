@@ -673,6 +673,32 @@ TEST_CASE("AudioPlayer: the device's return reopens a lost output right away", "
   CHECK(rig.fake->chosen_reopens() == 0);  // the output was missing: this is the ordinary reopening
 }
 
+TEST_CASE("AudioPlayer: the output that comes back brings the delay of its device", "[audio][player]") {
+  Rig rig(PlayerConfig{.fallback_delay_us = 20'000, .reopen_retry_us = 3'600'000'000});
+  rig.feed(encode_sine({.seconds = 0.5}));
+  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 200'000}});
+  rig.player->handle(Command{cmd::Play{}});
+  rig.fake->fail_reopens(1);
+  rig.player->handle(DeviceRemoved{});  // the chosen device and the default output, together
+  CHECK(rig.player->output_lost());
+  SECTION("the chosen device") {
+    rig.fake->set_chosen_available(true);
+    rig.player->handle(DeviceReturned{});
+    CHECK_FALSE(rig.player->output().on_fallback());
+    CHECK(rig.player->output().delay_us() == 200'000);
+  }
+  SECTION("the default output, then the chosen device") {
+    rig.player->handle(DeviceReturned{});
+    CHECK(rig.player->output().on_fallback());
+    CHECK(rig.player->output().delay_us() == 20'000);
+    rig.fake->set_chosen_available(true);
+    rig.player->handle(DeviceReturned{});
+    CHECK_FALSE(rig.player->output().on_fallback());
+    CHECK(rig.player->output().delay_us() == 200'000);
+  }
+  CHECK_FALSE(rig.player->output_lost());
+}
+
 // A small clock deviation does not make SDL resample.
 TEST_CASE("AudioPlayer: display master at the same speed, the ratio stays exactly 1", "[audio][sync]") {
   Rig rig;

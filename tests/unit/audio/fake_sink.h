@@ -47,7 +47,7 @@ class FakeSink final : public AudioSink {
     demand_ = std::move(callback);
   }
   void on_removed(std::function<void()> callback) override { removed_ = std::move(callback); }
-  // Like a new queue on the default output: empty, paused.
+  // Like a new queue on the chosen device if it is there, on the default output otherwise: empty, paused.
   std::expected<void, Refusal> reopen_default() override {
     ++reopens_;
     if (failed_reopens_ > 0) {  // no default output
@@ -55,6 +55,7 @@ class FakeSink final : public AudioSink {
       return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no default output"});
     }
     dormant_ = false;
+    fallback_ = !chosen_available_;
     consumed_ = pushed_;
     paused_ = true;
     if (next_channels_ > 0) format_.channels = next_channels_;
