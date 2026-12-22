@@ -232,7 +232,6 @@ constexpr std::array kSettingsPages{
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
     Entry{"Colors", "Couleurs"},
-    Entry{"Look unreadable: {}", "Look illisible : {}"},
     Entry{"All settings", "Tous les réglages"},
     Entry{"Every setting goes back to its default. Undo brings them back until the panel closes.",
           "Tous les réglages reviennent à leur valeur par défaut. Annuler les rétablit tant que le panneau "

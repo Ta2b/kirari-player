@@ -23,16 +23,11 @@ bool reduced_motion();
 // A cubic Bézier curve (0, 0), (x1, y1), (x2, y2), (1, 1), like cubic-bezier() in CSS: the progress at
 // instant t, t bounded to [0, 1].
 float cubic_bezier(float x1, float y1, float x2, float y2, float t);
-// Material 3: enter (emphasized decelerate), leave (emphasized accelerate), go from one state to another on
-// screen (standard), and a broad gesture that starts slowly, accelerates strongly and settles (marked
-// in-out).
+// Material 3: enter (emphasized decelerate), leave (emphasized accelerate), and a broad gesture that starts
+// slowly, accelerates strongly and settles (marked in-out).
 float ease_enter(float t);
 float ease_exit(float t);
-float ease_standard(float t);
 float ease_swing(float t);
-
-// Gentle at the start as at the end, a little livelier at the start (tilted smoothstep); t bounded to [0, 1].
-float ease_out(float t);
 
 // The transitions over the frames (a hover that lights up, the highlight that slides from one category to the
 // other): as long as one has not arrived, it notes so; the loop then redraws within kUiFrameUs

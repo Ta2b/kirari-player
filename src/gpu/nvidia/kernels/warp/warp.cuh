@@ -298,12 +298,6 @@ struct CatmullRom {
 #pragma unroll 1
     for (int k = 0; k < N; ++k) out[k] = warp::catmull_rom(t.corner(first + k), f);
   }
-
-  __device__ static float sample(const Planes& t, int c, float x, float y) {
-    float value[1];
-    sample_n(t, c, x, y, value);
-    return value[0];
-  }
 };
 
 }  // namespace kirari::gpu::cuda

@@ -41,7 +41,4 @@ static_assert(2 + kAnimeContrastSlotsBefore + kAnimeHighlightSlots + kAnimeContr
               render::kLookSlots);
 std::vector<LookLayer> anime_look_layers(int contrast, int highlight);
 
-// True if the two settings have the same stack of files (intensities do not count).
-bool same_look_files(const PlaySettings& a, const PlaySettings& b);
-
 }  // namespace kirari::app::play

@@ -34,10 +34,6 @@ TimestampSupport timestamp_support(const VkContext& context) {
           .valid_bits = families[context.queue_family()].timestampValidBits};
 }
 
-double timestamp_period(const VkContext& context) {
-  return timestamp_support(context).period_ns;
-}
-
 double ticks_to_ns(std::uint64_t begin, std::uint64_t end, const TimestampSupport& support) {
   const std::uint64_t mask =
       support.valid_bits >= 64 ? ~std::uint64_t{0} : ((std::uint64_t{1} << support.valid_bits) - 1);

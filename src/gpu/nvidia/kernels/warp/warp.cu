@@ -96,7 +96,6 @@ __device__ Planes image_planes(const WarpBlendParams& p, const void* data) {
 // The adjusted instant of pixel (u, v) to keep the poses (keeping_poses of ref/warp.cpp). at_uv: the four
 // flow channels read at (u, v), the same at each iteration; each point is read at once (sample_n), same
 // result as channel by channel.
-template <typename S>
 __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const float (&at_uv)[4]) {
   const Planes flow = motion_planes(p, p.flow);
   const Planes previous = motion_planes(p, p.previous_flow);
@@ -106,7 +105,7 @@ __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const 
     const float u2 = u - ((1.0F - tp) * at_uv[0] + tp * at_uv[2]);
     const float v2 = v - ((1.0F - tp) * at_uv[1] + tp * at_uv[3]);
     float at2[4];
-    S::sample_n(flow, 0, u2, v2, at2);
+    Exact::sample_n(flow, 0, u2, v2, at2);
     const float dx = at2[2] - at2[0];
     const float dy = at2[3] - at2[1];
     float before = 0.0F;
@@ -117,12 +116,12 @@ __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const 
       float qy = ay;
       for (int step = 0; step < 2; ++step) {
         float back[2];
-        S::sample_n(previous, 2, qx, qy, back);
+        Exact::sample_n(previous, 2, qx, qy, back);
         qx = ax - back[0];
         qy = ay - back[1];
       }
       float at_q[4];
-      S::sample_n(previous, 0, qx, qy, at_q);
+      Exact::sample_n(previous, 0, qx, qy, at_q);
       before = hypotf(at_q[2] - at_q[0], at_q[3] - at_q[1]);
     }
     const float now = hypotf(dx, dy);
@@ -147,7 +146,7 @@ struct Shift {
 };
 
 // The two images read at the displacement of pixel (x, y), scaled to the output, then blended.
-template <typename S, bool kCubic, bool Packed = false>
+template <bool kCubic, bool Packed = false>
 __device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift& m, float* rgb) {
   const float sx = static_cast<float>(p.width) / static_cast<float>(p.window_width);
   const float sy = static_cast<float>(p.height) / static_cast<float>(p.window_height);
@@ -156,23 +155,15 @@ __device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift
   const float fx = static_cast<float>(x);
   const float fy = static_cast<float>(y);
   using Cubic = std::conditional_t<Packed, CatmullPacked, CatmullRom>;
-  using Image = std::conditional_t<kCubic, Cubic, S>;
+  using Image = std::conditional_t<kCubic, Cubic, Exact>;
   // Each image's tap computed once for its three channels, bilinear as cubic: the same reads and the same
   // sums as channel by channel.
-  if constexpr (std::is_same_v<S, Exact>) {
-    float va[3];
-    float vb[3];
-    Image::sample_n(a, 0, fx + sx * m.ax, fy + sy * m.ay, va);
-    Image::sample_n(b, 0, fx + sx * m.bx, fy + sy * m.by, vb);
+  float va[3];
+  float vb[3];
+  Image::sample_n(a, 0, fx + sx * m.ax, fy + sy * m.ay, va);
+  Image::sample_n(b, 0, fx + sx * m.bx, fy + sy * m.by, vb);
 #pragma unroll
-    for (int c = 0; c < 3; ++c) rgb[c] = va[c] * m.weight + vb[c] * (1.0F - m.weight);
-  } else {
-    for (int c = 0; c < 3; ++c) {
-      const float va = Image::sample(a, c, fx + sx * m.ax, fy + sy * m.ay);
-      const float vb = Image::sample(b, c, fx + sx * m.bx, fy + sy * m.by);
-      rgb[c] = va * m.weight + vb * (1.0F - m.weight);
-    }
-  }
+  for (int c = 0; c < 3; ++c) rgb[c] = va[c] * m.weight + vb[c] * (1.0F - m.weight);
 }
 
 // Global motion (kernels/spec/warp_pan.h): the read flow f replaced by the pair's translation at the flow's
@@ -224,7 +215,7 @@ __device__ float slow_fade(float d) {
 
 // The three channels of output pixel (x, y): motion read in the window, then the two images warped and
 // blended. kCubic: the images read by Catmull-Rom (cubic option, off by default), in kernels of their own.
-template <typename S, bool kCubic, bool Packed = false>
+template <bool kCubic, bool Packed = false>
 __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
   const Planes flow = motion_planes(p, p.flow);
   const Planes mask = motion_planes(p, p.mask);
@@ -238,7 +229,7 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
   float by;
   float weight;
   float at_uv[4];
-  S::sample_n(flow, 0, u, v, at_uv);
+  Exact::sample_n(flow, 0, u, v, at_uv);
   const bool pan = p.pan != nullptr && !p.keep_poses;
   if (pan) pan_substitute(p, sx, sy, at_uv);
   if (!p.from_middle) {
@@ -246,7 +237,7 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
     ay = at_uv[1];
     bx = at_uv[2];
     by = at_uv[3];
-    weight = S::sample(mask, 0, u, v);
+    weight = Exact::sample(mask, 0, u, v);
     if (pan) {  // under half a pixel, the mask slides towards the fade (ln((1 − t) / t), zero at t = 1/2)
       const float mm = fminf(fmaxf(weight, kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
       const float w = slow_fade(hypotf(bx - ax, by - ay));
@@ -258,17 +249,17 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
     if (p.keep_poses && p.pose_field != nullptr) {
       t = pose_field_at(p, u, v);
     } else if (p.keep_poses) {
-      t = pose_time_at<Exact>(p, u, v, at_uv);
+      t = pose_time_at(p, u, v, at_uv);
     }
     const float u2 = u - ((1.0F - t) * at_uv[0] + t * at_uv[2]);
     const float v2 = v - ((1.0F - t) * at_uv[1] + t * at_uv[3]);
     float at2[4];
-    S::sample_n(flow, 0, u2, v2, at2);
+    Exact::sample_n(flow, 0, u2, v2, at2);
     if (pan) pan_substitute(p, sx, sy, at2);
     const float tx = at2[2] - at2[0];
     const float ty = at2[3] - at2[1];
     const float mm =
-        fminf(fmaxf(S::sample(mask, 0, u2, v2), kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
+        fminf(fmaxf(Exact::sample(mask, 0, u2, v2), kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
     float z = kernels::kBlendLawA * logf(mm / (1.0F - mm)) + kernels::kBlendLawB * logf((1.0F - t) / t) +
               kernels::kBlendLawC;
     if (pan) {
@@ -281,8 +272,7 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
     by = (1.0F - t) * ty;
     weight = 1.0F / (1.0F + expf(-z));
   }
-  blend_images<S, kCubic, Packed>(p, x, y, Shift{.ax = ax, .ay = ay, .bx = bx, .by = by, .weight = weight},
-                                  rgb);
+  blend_images<kCubic, Packed>(p, x, y, Shift{.ax = ax, .ay = ay, .bx = bx, .by = by, .weight = weight}, rgb);
 }
 
 template <bool kCubic, bool Packed = false>
@@ -291,7 +281,7 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) warp_blend(W
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
   if (x >= p.width || y >= p.height) return;
   float rgb[3];
-  warp_pixel<Exact, kCubic, Packed>(p, x, y, rgb);
+  warp_pixel<kCubic, Packed>(p, x, y, rgb);
   if (p.surface.object != 0) {
     store_ring(p.surface, x, y, __float2half_rn(rgb[0]), __float2half_rn(rgb[1]), __float2half_rn(rgb[2]));
     return;
@@ -457,7 +447,7 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
   const float v = static_cast<float>(y);
   float at_uv[4];
   Exact::sample_n(motion_planes(p, p.flow), 0, u, v, at_uv);
-  out[y * p.window_width + x] = pose_time_at<Exact>(p, u, v, at_uv);
+  out[y * p.window_width + x] = pose_time_at(p, u, v, at_uv);
 }
 
 }  // namespace

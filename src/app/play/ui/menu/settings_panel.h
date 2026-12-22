@@ -43,7 +43,6 @@ class ListTracker;        // list_tracker.h
 
 // What the panel offers, set by the player.
 struct SettingsChoices {
-  std::filesystem::path luts_dir;         // the user's .cube files (look_catalog.h)
   std::vector<std::string> models;        // SPAN files of the models folder
   std::string default_model;              // the one an empty name designates
   int source_width = 0;                   // the video being played (Export tab)
