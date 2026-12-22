@@ -23,6 +23,8 @@ class ErrorFolder {
   // The log lines for `line` received at instant `now`: nothing, the line, or the count of earlier
   // repetitions then the line.
   std::vector<std::string> push(std::string_view line, std::chrono::steady_clock::time_point now);
+  // The counts still waiting for a different line, when none will come (end of playback); returned once.
+  std::vector<std::string> take_counts();
 
  private:
   std::string prefix_;

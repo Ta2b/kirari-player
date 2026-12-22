@@ -829,6 +829,7 @@ void Session::end() {
   if (current_) stages_.slot_free(screen_.retire(*current_));
   current_.reset();
   subtitles_.clear();
+  for (const std::string& line : refusal_lines_.take_counts()) log_channel("app")->warn("{}", line);
   stages_.quit();
 }
 

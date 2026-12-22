@@ -50,4 +50,15 @@ std::vector<std::string> ErrorFolder::push(std::string_view line, std::chrono::s
   return out;
 }
 
+std::vector<std::string> ErrorFolder::take_counts() {
+  std::vector<std::string> out;
+  if (repeats_ > 0) out.push_back(std::format("{}{} ({} more times)", prefix_, last_, repeats_));
+  if (omitted_ > 0)
+    out.push_back(std::format("{}{} error lines omitted (more than {} per second)", prefix_, omitted_,
+                              kMaxLinesPerSecond));
+  repeats_ = 0;
+  omitted_ = 0;
+  return out;
+}
+
 }  // namespace kirari
