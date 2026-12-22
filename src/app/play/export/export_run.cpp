@@ -28,6 +28,7 @@ extern "C" {
 #include "app/play/export/export_checks.h"
 #include "app/play/export/export_depth.h"
 #include "app/play/export/export_events.h"
+#include "app/play/export/export_grade.h"
 #include "app/play/export/export_job.h"
 #include "app/play/export/export_sink.h"
 #include "app/play/export/placebo_export.h"
@@ -39,6 +40,7 @@ extern "C" {
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
+#include "chain/plan/anime_shots.h"
 #include "chain/plan/source_fit.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/upscale_stage.h"
@@ -47,7 +49,6 @@ extern "C" {
 #include "core/utf8_path.h"
 #include "export/export_writer.h"
 #include "media/track.h"
-#include "render/grade_params.h"
 
 namespace kirari::app::play {
 namespace {
@@ -85,7 +86,7 @@ ExportEventHooks event_hooks(PlaceboScreen& screen) {
           .toggle_fullscreen = [&screen] { screen.set_fullscreen(!screen.fullscreen()); }};
 }
 
-// --- Output, grade and sink ---
+// --- Output and sink ---
 
 // The chain's output before the encoded size: the ring (the work image, doubled by SPAN), or twice that when
 // Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image: the CUDA sink, which
@@ -93,39 +94,6 @@ ExportEventHooks event_hooks(PlaceboScreen& screen) {
 ExportSize shaded_output(const ChainEngines& c) {
   const int factor = c.anime4k ? 2 : c.factor;
   return {.width = c.work.width * factor, .height = c.work.height * factor};
-}
-
-// The export's anime HDR grade (export_grade): its parameters for the target, and the look's LUT stack in
-// HDR10. At peak kExportPeakNits, without true black (the file's screen is not known); in SDR, BT.1886's
-// exponent, as on an SDR screen.
-struct ExportGraded {
-  ExportGrade look = ExportGrade::None;
-  std::optional<render::GradeParams> params;
-  std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks{};
-  // The grade asked for and refused: the export goes on without it and its notice says why.
-  std::optional<Refusal> refused;
-  std::string_view label() const { return look == ExportGrade::Hdr10 ? "HDR · " : ""; }
-};
-
-ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInfo& source) {
-  const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
-  ExportGraded out{.look = export_grade(job.chain, source_hdr, job.codec, job.range)};
-  if (out.look == ExportGrade::None) return out;
-  PlaySettings s = job.chain;
-  s.hdr_native = out.look == ExportGrade::Hdr10;
-  s.true_hdr_peak = 0;
-  const render::GradeChoice choice = grade_of(s, kExportPeakNits, std::nullopt, std::nullopt, source_hdr);
-  if (out.look == ExportGrade::Hdr10) {
-    out.params = choice.pq;
-  } else if (choice.sdr_anime) {
-    out.params = *choice.sdr_anime;
-    out.params->sdr_gamma = 2.4;
-  }
-  if (!out.params)
-    return ExportGraded{.refused = Refusal{RefusalCode::FeatureUnavailable, "no grade for this target"}};
-  if (out.look == ExportGrade::Hdr10)
-    out.looks = load_looks(s, paths::luts(p.paths)).luts;  // SDR turns it off
-  return out;
 }
 
 // Reading the file for the export, without sound or subtitles. AV1 grain is always set aside at decode time,
@@ -466,10 +434,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                                                  "incompatible, no implicit fallback",
                                                  work.width, work.height),
                            .key = std::string(kTemporalFixSizeKey)});
-  // The interpolation takes its cuts from the shots, as in playback: their analysis goes on while the engines
-  // open.
+  // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
+  // resizing, even when the grade is off (an HDR source, for instance).
+  const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
+  // The interpolation takes its cuts from the shots, the grade its series, as in playback: their analysis
+  // goes on while the engines open.
   const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
-  ShotWork* const analysis = allowed.num > allowed.den ? p.shots : nullptr;
+  ShotWork* const analysis =
+      export_reads_shots(job, source_color, allowed, p.options.shot_plan) ? p.shots : nullptr;
   if (analysis != nullptr) open_whole_shots(*analysis, p.options.file);
   const RingRelease ring_release(p.screen);             // after the export's backend
   auto prepared = prepare_chain(p, settings, nullptr);  // the export replays the requested chain, or nothing
@@ -506,11 +478,9 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     if (const auto left = wait_shots(p, *analysis, details)) return left_early(*left);
     shots = known_shots(*analysis, p.options.file);
   }
-  // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
-  // resizing, even when the grade is off (an HDR source, for instance).
-  const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
   p.screen.set_source_color(source_color);
-  ExportGraded graded = graded_export(p, job, source_color);
+  ExportGraded graded =
+      graded_export(job, source_color, shots ? series_apl_of(*shots) : 0.0, paths::luts(p.paths));
   // A grade that would not open (hooks, look LUT) is known before the writer tags the file for it.
   if (auto problem = FrameExport::grade_problem(
           p.screen, FrameExportSetup{.grade = graded.params, .looks = graded.looks}))

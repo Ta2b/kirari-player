@@ -42,20 +42,6 @@ void note_cache_failure(const std::filesystem::path& dir) {
                            core::to_utf8(dir.filename()));
 }
 
-// The grade reads the shots, except on a source already in HDR, which it leaves as is (render::decide_grade):
-// the pre-analysis would decode the whole file a second time for nothing. Interpolation reads them too: its
-// cuts (cut_book.h). In HDR output, the grade clears per-shot exposure and scene-dependent headroom
-// (render::steady_hdr); it only reads the dangerous flashes there. Without the limiter, the pre-analysis (a
-// second software decode of the whole file) does not start: the series of deep blacks then stays at its
-// average key. The shot-by-shot Auto (--shot-plan, shot_plan.h) reads them too.
-bool wants_shots(const PlaySettings& settings, bool source_hdr, bool hdr_output, bool shot_plan = false) {
-  // The flash limiter always reads the pre-analysis, whatever the source or the output
-  // (docs/flash-limiter.md).
-  const bool grade = settings.grade && !source_hdr && !hdr_output;
-  return grade || settings.flash_guard || settings.rife_factor != 0 ||
-         (shot_plan && settings.temporal_fix != TemporalFix::Off);
-}
-
 // The cache variant (media/shot_cache.h): the decoding path. Bits 1 to 29 carried the flash limiter's gain,
 // formerly judged in the grade's light; it is 1 (100) since it judges the source, like IRIS. Bit 30 marked
 // the caches with face skin, now removed: they are no longer taken up. Bit 31 stays that of the caches
@@ -167,6 +153,20 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
 
 // --- The followed video ---
 
+// The grade reads the shots, except on a source already in HDR, which it leaves as is (render::decide_grade):
+// the pre-analysis would decode the whole file a second time for nothing. Interpolation reads them too: its
+// cuts (cut_book.h). In HDR output, the grade clears per-shot exposure and scene-dependent headroom
+// (render::steady_hdr); it only reads the dangerous flashes there. Without the limiter, the pre-analysis (a
+// second software decode of the whole file) does not start: the series of deep blacks then stays at its
+// average key. The shot-by-shot Auto (--shot-plan, shot_plan.h) reads them too.
+bool wants_shots(const PlaySettings& settings, const ShotOutput& output, bool shot_plan) {
+  // The flash limiter always reads the pre-analysis, whatever the source or the output
+  // (docs/flash-limiter.md).
+  const bool grade = settings.grade && !output.source_hdr && !output.hdr_output;
+  return grade || settings.flash_guard || settings.rife_factor != 0 ||
+         (shot_plan && settings.temporal_fix != TemporalFix::Off);
+}
+
 ShotJob& ShotJob::operator=(ShotJob&& other) noexcept {
   if (this == &other) return *this;
   retire();
@@ -212,7 +212,7 @@ void follow_file(ShotWork& work, const std::filesystem::path& file, std::int64_t
 
 void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySettings& settings,
                 std::int64_t start_us, const ShotOutput& output) {
-  if (file.empty() || !wants_shots(settings, output.source_hdr, output.hdr_output, work.shot_plan)) {
+  if (file.empty() || !wants_shots(settings, output, work.shot_plan)) {
     work.current.probe.reset();
     return;
   }
@@ -342,12 +342,12 @@ namespace {
 // Nothing read the shots at the opening, so this file has no analysis: the limiter ticked (or the grade
 // turned on) during playback starts it here, as the opening would have.
 void start_shots_late(Chain& to) {
+  const ShotOutput output{.source_hdr = to.source_hdr, .hdr_output = to.screen.hdr_output()};
   if (to.shots == nullptr || to.shots->current.file == to.file ||
-      !wants_shots(to.running, to.source_hdr, to.screen.hdr_output(), to.shot_plan))
+      !wants_shots(to.running, output, to.shot_plan))
     return;
   const std::int64_t position = to.session.view().position_us;
-  open_shots(*to.shots, to.file, to.running, position == kNoPts ? 0 : position,
-             ShotOutput{.source_hdr = to.source_hdr, .hdr_output = to.screen.hdr_output()});
+  open_shots(*to.shots, to.file, to.running, position == kNoPts ? 0 : position, output);
 }
 
 }  // namespace
@@ -365,7 +365,8 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
   // The grade turned back on after the opening (the panel): the analysis stopped at the opening resumes here,
   // otherwise only what it had seen when it left would be known. Turned off in the panel without
   // interpolation reading the shots, it does not start again.
-  const bool wanted = wants_shots(to.running, to.source_hdr, to.screen.hdr_output(), to.shot_plan);
+  const bool wanted = wants_shots(
+      to.running, {.source_hdr = to.source_hdr, .hdr_output = to.screen.hdr_output()}, to.shot_plan);
   if (!job.probe && !job.complete && view.position_us != kNoPts && wanted)
     start_probe(*to.shots, job, std::max<std::int64_t>(view.position_us, 0));
   // Nothing reads the shots any more (output switched to HDR, limiter unticked): the analysis stops.

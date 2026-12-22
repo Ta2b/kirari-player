@@ -80,6 +80,9 @@ struct ShotOutput {
   bool source_hdr = false;
   bool hdr_output = false;
 };
+// Whether anything reads the shots at this output: the flash limiter, the interpolation (its cuts), the grade
+// of an SDR source in SDR output, the shot-by-shot Auto (--shot-plan).
+bool wants_shots(const PlaySettings& settings, const ShotOutput& output, bool shot_plan = false);
 // When a chain opens: takes the video back from the cache, or starts the analysis (from the kept part); keeps
 // it for the same file; nothing if neither the grade nor interpolation read its shots (the analysis in
 // progress stops). The grade of an HDR source (PQ, HLG) without native HDR grade reads none; in HDR output,
