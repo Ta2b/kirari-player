@@ -233,6 +233,8 @@ class Session {
   void end();
 
   bool finished() const { return finished_; }
+  // Playback went by itself to the end of what the file holds: not q, a failure, nor a change of size.
+  bool played_out() const { return finished_ && !quit_ && !failure_ && !resized_; }
   // The fatal refusal of a stage that ended playback (the first one): an error, not an end of file.
   // std::nullopt after a normal end, a requested stop or a size change.
   const std::optional<Refusal>& failure() const { return failure_; }

@@ -99,6 +99,7 @@ struct Ending {
   std::int64_t at_us = 0;
   std::optional<std::int64_t> cut_at_us;
   bool failed = false;
+  bool played_out = false;
 };
 Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost = false,
               std::int64_t played_duration_us = 0) {
@@ -122,7 +123,10 @@ Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost
     clock.value = {.media_us = media, .host_us = screen.now_us, .rate = 1.0, .valid = true};
     (void)session.tick(screen.now_us);
   }
-  return {.at_us = media, .cut_at_us = session.cut_short_at(), .failed = session.failure().has_value()};
+  return {.at_us = media,
+          .cut_at_us = session.cut_short_at(),
+          .failed = session.failure().has_value(),
+          .played_out = session.played_out()};
 }
 
 }  // namespace
@@ -132,6 +136,7 @@ TEST_CASE("A file the source gives up ends once what it read is played", "[app][
   // Only the picture: the one-second grace, not the rest of the episode.
   const Ending at_once = ending(kDuration, {.played_us = 2 * kSourceUs, .all_us = 2 * kSourceUs}, true);
   CHECK(at_once.failed);  // said, and no next episode
+  CHECK_FALSE(at_once.played_out);
   CHECK(at_once.at_us < 1'200'000);
   CHECK_FALSE(at_once.cut_at_us);  // the file itself may be whole
   // The sound read further than the picture is heard to its end; a sign drawn over the whole episode does not
@@ -145,9 +150,22 @@ TEST_CASE("A file cut before its end stops where it stops", "[app][session]") {
   constexpr std::int64_t kDuration = 600'000'000;
   const Ending cut = ending(kDuration, {.played_us = 3'000'000, .all_us = 5'000'000});
   CHECK_FALSE(cut.failed);
+  CHECK(cut.played_out);
   CHECK(cut.at_us >= 5'000'000);  // its last line of subtitles stays its time
   CHECK(cut.at_us < 5'200'000);
   CHECK(cut.cut_at_us == 3'000'000);
+}
+
+TEST_CASE("Quitting is not the end of the file", "[app][session]") {
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.duration_us = 0, .display_period_us = 16'667}, stages, screen, clock);
+  session.handle(ring_frame(0, 0));
+  CHECK_FALSE(session.played_out());
+  session.command(cmd::Quit{});
+  CHECK(session.finished());
+  CHECK_FALSE(session.played_out());
 }
 
 TEST_CASE("A held end card or a longer track is not a cut file", "[app][session]") {

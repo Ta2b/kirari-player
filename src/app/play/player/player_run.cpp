@@ -575,13 +575,12 @@ struct LoopRunner {
   void remember() {
     if (p.resume_path.empty()) return;
     const ControlsView view = session.view();
-    if (view.position_us == kNoPts || view.position_us == kept_us) return;
+    const bool over = session.played_out();  // the last frame may be kept already, as a point to resume at
+    if (view.position_us == kNoPts || (view.position_us == kept_us && !over)) return;
     kept_us = view.position_us;
     writer.post("resume", [store = p.resume_path, file = p.options.file, at = view.position_us,
-                           duration = view.duration_us > 0 || !session.finished() || session.failure()
-                                          ? view.duration_us
-                                          : view.position_us] {
-      return remember_position(store, file, at, duration);  // without a duration, the seen end forgets
+                           duration = resume_duration(view.position_us, view.duration_us, over)] {
+      return remember_position(store, file, at, duration);
     });
   }
 
