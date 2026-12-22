@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <thread>
+#include <vector>
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -129,6 +130,20 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
   CHECK(stats.frame_interval.median() < 50'000);
+}
+
+TEST_CASE("The file's chapters come with their kinds, read once", "[app][pipeline]") {
+  const auto file = media::test::write_clip(
+      media::test::ClipSpec{.name = "app-pipeline-chapters.mkv",
+                            .frames = 50,
+                            .chapters = {{.start_ms = 0, .end_ms = 1000, .title = "Intro"},
+                                         {.start_ms = 1000, .end_ms = 2000, .title = "Part A"}}});
+  REQUIRE(file);
+  const Playing playing(*file);
+  const std::vector<ChapterMark> chapters = playing.pipeline->session_config().chapters;
+  REQUIRE(chapters.size() == 2);
+  CHECK(chapters[0].kind == ChapterKind::Opening);
+  CHECK(chapters[1].kind == ChapterKind::Other);
 }
 
 TEST_CASE("External subtitles: competing with the container, by their language (P3.73)", "[app][pipeline]") {

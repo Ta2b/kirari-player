@@ -13,11 +13,17 @@
 
 namespace kirari::app::play {
 
+// What a chapter is according to its title, to colour the bar: opening theme, ending theme, preview of the
+// next episode, or other. "Intro" is an opening, unless another chapter is one ("OP", "Opening"): it is then
+// the cold open.
+enum class ChapterKind : std::uint8_t { Other, Opening, Ending, Preview };
+
 struct ChapterMark {
   std::int64_t start_us = 0;
   std::string title;  // empty: untitled
   bool found =
       false;  // a theme found by the search (with_themes): its English title is translated at display
+  std::optional<ChapterKind> kind;  // read once for the whole list (read_chapter_kinds)
 };
 
 // Within this time from the start of the current chapter, "previous" leads to the chapter before; beyond it,
@@ -39,10 +45,10 @@ std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> cha
                                                 std::int64_t position_us, std::int64_t duration_us,
                                                 int direction);
 
-// What chapter k is according to its title, to colour the bar: opening theme, ending theme, preview of the
-// next episode, or other. "Intro" is an opening, unless another chapter is one ("OP", "Opening"): it is then
-// the cold open.
-enum class ChapterKind : std::uint8_t { Other, Opening, Ending, Preview };
+// The kind of every chapter, from the titles, once the list is complete. Playback asks for the kinds at every
+// drawn frame: a file of a thousand titled chapters must not be read again each time.
+void read_chapter_kinds(std::span<ChapterMark> chapters);
+// The kind of chapter k; read in the titles of the whole list when read_chapter_kinds did not.
 ChapterKind chapter_kind(std::span<const ChapterMark> chapters, std::size_t k);
 // A title alone, as a file's only chapter.
 inline ChapterKind chapter_kind(const ChapterMark& chapter) {
@@ -91,7 +97,7 @@ EpisodeThemes keep_missing(EpisodeThemes themes, MissingThemes missing);
 
 // The file's chapters, with the found opening and ending put into them: an "Opening" or "Ending" chapter on
 // each range, what follows takes back the title of the chapter it falls in (untitled otherwise). The bar
-// colours them, "Skip opening" and the chapter buttons follow them like real chapters.
+// colours them, "Skip opening" and the chapter buttons follow them like real chapters. Their kinds are read.
 std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, const EpisodeThemes& themes);
 
 // "Chapter 3/12 · Opening", or "Chapter 3/12" without a title.

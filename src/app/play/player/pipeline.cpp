@@ -184,6 +184,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   for (const media::Chapter& chapter : demuxer->chapters())
     p->chapters_.push_back({.start_us = chapter.start_us, .title = chapter.title});
   std::ranges::sort(p->chapters_, {}, &ChapterMark::start_us);
+  read_chapter_kinds(p->chapters_);
   // An ordered edition is played in its order; only the chapters linked to other files are missing.
   const media::ChapterLayout layout = demuxer->chapter_layout();
   p->chapters_flattened_ = layout.linked;
