@@ -31,8 +31,7 @@ struct MenuScreen {
 // VRR is set apart: its arming goes through VrrWatch.
 void fill_screen_choices(SettingsChoices& choices, const MenuScreen& screen);
 
-// This display's calibration profile and whether Auto follows it, from the machine and the screen already in
-// choices.
+// This display's calibration profile, for the screen already in choices.
 void read_calibration(SettingsChoices& choices);
 
 // What changes during the session: the sound outputs, whether Kirari is the default player (the system's

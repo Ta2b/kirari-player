@@ -167,6 +167,14 @@ void follow_wizard(const Player& player, const EngineChange& request, Reopen& re
   tracks = tracks_after_wizard(player.relaunch_tracks());
 }
 
+// Does the preset build its chain again: for another screen or engine (Reopen::rederive), or because "Check
+// the kernels" changed, with which Auto follows the calibration or no longer does? checks: those machine_now
+// compares the calibration with, brought up to date.
+bool rebuilds_chain(const Reopen& reopen, bool& checks) {
+  const bool changed = std::exchange(checks, reopen.settings.kernel_check) != reopen.settings.kernel_check;
+  return changed || reopen.rederive;
+}
+
 // Reopened under another preset, or the same one for another machine. Custom keeps the preset it comes from.
 void refit(KeptChoices& kept, PresetFit fit) {
   if (fit.preset != Preset::Custom) kept.fit = std::move(fit);
@@ -865,7 +873,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
       source = source_of(player.video);  // its size may have changed on the way (Player::resized)
-      if ((*outcome)->rederive)
+      if (rebuilds_chain(**outcome, chosen.kernel_check))
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
       if ((*outcome)->calibrate &&
           !calibrate_in_playback(player, settings, machine_now, source, file_options)) {

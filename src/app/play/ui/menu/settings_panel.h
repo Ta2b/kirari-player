@@ -103,14 +103,13 @@ struct SettingsChoices {
   int display_height = 0;    // screen height in pixels; 0: unknown
   int display_width = 0;     // its width; 0: unknown (16:9 assumed)
   // What the machine measured, as the player passes it to apply_preset when a video opens: choosing "Auto" in
-  // the panel must give the same chain. calibrated: Auto follows the assistant's calibration
-  // (calibration.toml) on this card and this screen; explored_*: what the benchmark's exploration found
-  // (bench.toml), for this card and this driver.
-  std::optional<CalibratedChain> calibrated;
-  // This display's calibration profile, read with the choices (read_calibration): the Auto line, the
-  // Calibration box and its trials show the same one. Nothing: never measured on this display.
+  // the panel must give the same chain. profile: this display's calibration, read with the choices
+  // (read_calibration), nothing if it was never measured; Auto follows it when auto_follows says so.
+  // explored_*: what the benchmark's exploration found (bench.toml), for this card and this driver.
   std::optional<MachineCalibration> profile;
-  CalibrationHost calibration_host;  // the machine the profile is compared with
+  // The machine the profile is compared with, without the settings it is compared with too (auto_follows).
+  CalibrationHost calibration_host;
+  bool kernel_check_allowed = true;  // --no-kernel-check: false, whatever the "Check the kernels" box says
   int explored_work_height = 0;
   std::string explored_rife_model;
   std::string gpu_name;           // the card

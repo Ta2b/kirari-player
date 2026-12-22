@@ -188,4 +188,33 @@ TEST_CASE("Menu: the Calibration box reads the profile a calibration has just wr
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Menu: the Auto line follows a Vulkan profile only as playback does", "[app][settings][panel]") {
+  const std::filesystem::path dir = settings_folder("kirari-menu-auto-line", true);
+  SettingsChoices choices = episode();
+  choices.settings_dir = dir;
+  choices.calibration_host = {.gpu = "RX 7900 XTX"};
+  fill_screen_choices(choices, kScreen);
+  PlaySettings settings;
+  settings.kernel_check = GENERATE(true, false);
+  settings.fast_precision = GENERATE(true, false);
+  CAPTURE(settings.kernel_check, settings.fast_precision);
+  // What playback builds: machine_playing compares the profile with these two settings.
+  CalibrationHost host = choices.calibration_host;
+  host.kernel_check = settings.kernel_check;
+  host.fast_precision = settings.fast_precision;
+  const Machine machine{.tier = Tier::Quality,
+                        .display_height = 1440,
+                        .display_hz = 144.0,
+                        .calibrated = calibrated_chain(dir, host),
+                        .display_width = 2560};
+  const ChainSettings played =
+      apply_preset(settings, machine, {.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0});
+  settings = with_chain(settings, played);
+  CHECK(with_preset_chain(settings, choices) == settings);
+  PanelRig menu(settings, playing(choices, settings));
+  CHECK(menu.text().contains("Auto (calibrated)") == machine.calibrated.has_value());
+  CHECK(menu.text().contains("Auto plays the settings estimated") == !machine.calibrated.has_value());
+  std::filesystem::remove_all(dir);
+}
+
 }  // namespace kirari::app::play

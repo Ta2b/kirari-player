@@ -105,6 +105,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .engine_note =
           fallback_note(p.engines, p.library->path(), gpu_facts(p.screen), p.library->passed_over_code()),
       .source_file = p.options.file,
+      .kernel_check_allowed = p.options.kernel_check,
       .stage_note = with_cuda_note(stage_panel_note(c.stage_notes), p.cuda_set_aside)};
 }
 

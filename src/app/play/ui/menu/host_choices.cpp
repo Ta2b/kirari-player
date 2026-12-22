@@ -76,7 +76,6 @@ void read_calibration(SettingsChoices& choices) {
   choices.profile.reset();
   if (auto loaded = load_calibration_at(choices.settings_dir, host.display_height, host.display_hz))
     choices.profile = std::move(*loaded);
-  choices.calibrated = choices.profile ? followed_chain(*choices.profile, host) : std::nullopt;
 }
 
 void refresh_host_choices(SettingsChoices& choices) {
