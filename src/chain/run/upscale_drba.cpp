@@ -273,7 +273,7 @@ std::expected<void, Refusal> DrbaStage::interpolate(std::uint32_t output, const 
     if (auto ok = run(call, results); !ok) return ok;
   }
   // SPAN of b after the pass: it does not wait for it on the GPU.
-  if (auto ok = span_.current(); !ok) return ok;
+  if (auto ok = span_.pair(); !ok) return ok;
   if (*held) {
     ++held_;
     copied_ = true;

@@ -66,9 +66,12 @@ class SpanStage {
   // pair, nor on another chain.
   std::expected<void, Refusal> smooth_right();
   WarpSources sources() const {
-    return {.a = spanned(frames_.current() ^ 1U),
-            .b = smooth_.leading() ? spanned_[ahead_buf_]->tensor() : spanned(frames_.current())};
+    return {.a = spanned(frames_.current() ^ 1U), .b = spanned_[right_buf()]->tensor()};
   }
+  // sources() ready for a warp: current(), then both graded or neither. When the grade turned on or off
+  // between them (setting, HDR/SDR output, refusal), a is redone as b is: the screen would grade again the
+  // half of the blend that already was.
+  std::expected<void, Refusal> pair();
 
   // --- Outputs ---
 
@@ -79,9 +82,9 @@ class SpanStage {
                                              const gpu::RingWrite& sync);
   // The source is not written: the upscaled output is no longer the previous frame's.
   void source_dropped() { output_has_source_ = false; }
-  // The grade's output (RingFrame::graded) of the current source; that of an intermediate frame if both its
-  // sources are graded, a pair straddling a grade change staying on screen. Graded for two outputs (an
-  // HDR/SDR switch between them), it is tagged with the second one's.
+  // The grade's output (RingFrame::graded) of the current source, and of an intermediate frame, whose two
+  // sources are graded alike (pair). Graded for two outputs (an HDR/SDR switch between them), it is tagged
+  // with the second one's.
   std::uint32_t source_graded() const;
   std::uint32_t pair_graded() const;
   // An output is about to be submitted: the head start of the SPAN queued at arrival ends here.
@@ -96,6 +99,8 @@ class SpanStage {
   std::expected<void, Refusal> body();
   std::expected<bool, Refusal> reuses(const DecodedFrame& frame, const PairFacts& facts,
                                       const PairState& pair);
+  // A working frame into the buf buffer, through SPAN, or copied without it.
+  std::expected<void, Refusal> upscale(const gpu::Tensor& rgb, std::uint32_t buf);
   // The grade before the warp of the buf buffer, right after its SPAN: graded_ records it. A refusal of the
   // grade stops it for the playback (the display takes over), without stopping the video.
   std::expected<void, Refusal> grade(std::uint32_t buf, const SourceAt& source, bool debanded);
@@ -103,6 +108,8 @@ class SpanStage {
   std::expected<void, Refusal> finish(const gpu::Tensor& rgb, bool source, std::uint32_t slot,
                                       const gpu::RingWrite& sync);
   const gpu::Tensor& spanned(std::uint32_t index) const { return spanned_[span_of_[index]]->tensor(); }
+  // The buffer of the pair's b.
+  std::uint32_t right_buf() const { return smooth_.leading() ? ahead_buf_ : span_of_[frames_.current()]; }
 
   StageShared& shared_;
   const UpscaleSetup& setup_ = shared_.setup;
@@ -120,9 +127,14 @@ class SpanStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;  // 1 × 3 × 2h × 2w, or the graded copies
   std::array<std::uint32_t, 2> span_of_{0, 1};                 // the spanned_ buffer of each working frame
   std::array<std::uint32_t, 2> graded_{};                      // of each spanned_ buffer; 0: not graded
-  std::unique_ptr<gpu::TensorBuffer> output_;                  // 1 × 3 × 2h × 2w, without spanned_
-  bool output_has_source_ = false;                             // it holds the previous frame's SPAN
-  bool done_ = false;                                          // SPAN of the current frame (current)
+  struct Upscaled {
+    SourceAt at;
+    bool debanded = false;
+  };
+  std::array<Upscaled, 2> upscaled_{};  // the source of each spanned_ buffer, as the grade was asked for it
+  std::unique_ptr<gpu::TensorBuffer> output_;  // 1 × 3 × 2h × 2w, without spanned_
+  bool output_has_source_ = false;             // it holds the previous frame's SPAN
+  bool done_ = false;                          // SPAN of the current frame (current)
   std::optional<SourceId> ahead_;  // SPAN of this frame already done (smooth_right), in ahead_buf_
   std::uint32_t ahead_buf_ = 0;
   bool body_queued_ = false;

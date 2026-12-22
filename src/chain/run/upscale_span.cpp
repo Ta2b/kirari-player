@@ -415,8 +415,7 @@ std::expected<void, Refusal> SpanStage::current() {
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Upscale);
   if (setup_.engine == nullptr) {  // graded copies (ShotEngines): the source copied, then graded
-    auto ok = setup_.backend->kernels()->resample(frames_.now().rgb->tensor(), kernels::Filter::Area,
-                                                  spanned(frames_.current()));
+    auto ok = upscale(frames_.now().rgb->tensor(), span_of_[frames_.current()]);
     if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.debanded);
     lane_.use(back);
     return ok;
@@ -439,16 +438,42 @@ std::expected<void, Refusal> SpanStage::smooth_right() {
   ahead_ = smooth_.right_at().id;
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Upscale);
-  const std::array inputs{smooth_.right().rgb->tensor()};
-  std::array results{spanned_[ahead_buf_]->tensor()};
-  auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
+  auto ok = upscale(smooth_.right().rgb->tensor(), ahead_buf_);
   if (ok) ok = grade(ahead_buf_, smooth_.right_at(), smooth_.right_debanded());
+  lane_.use(back);
+  return ok;
+}
+
+std::expected<void, Refusal> SpanStage::upscale(const gpu::Tensor& rgb, std::uint32_t buf) {
+  if (setup_.engine == nullptr)
+    return setup_.backend->kernels()->resample(rgb, kernels::Filter::Area, spanned_[buf]->tensor());
+  const std::array inputs{rgb};
+  std::array results{spanned_[buf]->tensor()};
+  return blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
+}
+
+std::expected<void, Refusal> SpanStage::pair() {
+  if (auto ok = current(); !ok || !engines_.warps_spanned()) return ok;
+  const std::uint32_t a = span_of_[frames_.current() ^ 1U];
+  if ((graded_[a] != 0) == (graded_[right_buf()] != 0)) return {};
+  KIRARI_TRACE("span.a.again");
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
+  std::expected<void, Refusal> ok;
+  if (graded_[a] == 0) {
+    const Upscaled source = upscaled_[a];
+    ok = grade(a, source.at, source.debanded);
+  } else {
+    ok = upscale(frames_.before().rgb->tensor(), a);  // the grade was done in place
+    graded_[a] = 0;
+  }
   lane_.use(back);
   return ok;
 }
 
 std::expected<void, Refusal> SpanStage::grade(std::uint32_t buf, const SourceAt& at, bool debanded) {
   graded_[buf] = 0;
+  upscaled_[buf] = {.at = at, .debanded = debanded};
   if (reuse_.ungraded_of == buf) reuse_.ungraded_of.reset();
   if (!grader_ || setup_.yuv_slots) return {};
   KIRARI_TRACE("grade before the warp");
@@ -474,8 +499,7 @@ std::uint32_t SpanStage::source_graded() const {
 }
 
 std::uint32_t SpanStage::pair_graded() const {
-  const std::uint32_t b = graded_[smooth_.leading() ? ahead_buf_ : span_of_[frames_.current()]];
-  return graded_[span_of_[frames_.current() ^ 1U]] != 0 ? b : 0;
+  return graded_[span_of_[frames_.current() ^ 1U]] != 0 ? graded_[right_buf()] : 0;
 }
 
 // --- Writing the slot ---

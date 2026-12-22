@@ -239,12 +239,12 @@ std::expected<void, Refusal> RifeMotion::interpolate(std::uint32_t output, bool 
     auto motion = instant_motion(output, t);
     if (!motion) return std::unexpected(std::move(motion.error()));
     if (first && !queued) measure_direct(*motion, t);
-    if (auto ok = span_.current(); !ok) return ok;
+    if (auto ok = span_.pair(); !ok) return ok;
     return blend(setup_, from, at_instant(*motion), t, out);
   }
   // Warp after SPAN: b upscaled here (if the readback of the maximum motion has not already queued it), after
   // the RIFE pass and the measurement the host waits for: they do not go behind SPAN.
-  if (auto ok = span_.current(); !ok) return ok;
+  if (auto ok = span_.pair(); !ok) return ok;
   if (own_pass(t)) {
     auto motion = instant_motion(output, t);
     if (!motion) return std::unexpected(std::move(motion.error()));
