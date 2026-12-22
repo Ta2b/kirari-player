@@ -284,6 +284,7 @@ SourceLoop::Reading SourceLoop::next_packet() {
 // late start, a file that puts the picture well before its sound): one more packet read to find it, the video
 // ones kept as they are. false: the sound is there, or too far.
 bool SourceLoop::read_ahead() {
+  if (!held_frame_) return false;
   const std::int64_t pts_us = held_frame_->pts_us;
   if (idle_ || input_ended_ || pts_us == kNoPts) return false;
   if (ahead_.size() >= kMaxAheadPackets || ahead_bytes_ >= kMaxAheadBytes) return false;

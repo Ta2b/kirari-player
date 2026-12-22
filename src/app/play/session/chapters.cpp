@@ -117,7 +117,7 @@ void read_chapter_kinds(std::span<ChapterMark> chapters) {
 }
 
 ChapterKind chapter_kind(std::span<const ChapterMark> chapters, std::size_t k) {
-  if (chapters[k].kind) return *chapters[k].kind;
+  if (const std::optional<ChapterKind>& read = chapters[k].kind) return *read;
   // "Intro" next to an "OP" or "Opening" chapter is the cold open, part of the episode.
   const bool other_opening = std::ranges::any_of(chapters, [&](const ChapterMark& chapter) {
     return &chapter != &chapters[k] && kind_of_title(chapter, false) == ChapterKind::Opening;

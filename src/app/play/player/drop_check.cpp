@@ -37,7 +37,8 @@ std::optional<DropCheck::Answer> DropCheck::take() {
   if (task_) found = task_->poll(kProbeLimit);
   if (!found) return std::nullopt;
   task_.reset();
-  std::filesystem::path video = *std::exchange(video_, std::nullopt);
+  std::filesystem::path video = std::move(*video_);
+  video_.reset();
   if (!*found) {
     log_channel("app")->warn("dropped video: {}", found->error().detail);
     return Answer{.video = std::move(video), .refused = std::move(found->error())};

@@ -251,7 +251,7 @@ bool profile_followed(const std::optional<MachineCalibration>& measured, const C
 
 bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                   const PlaySettings& wanted) {
-  return profile_followed(measured, host, wanted) &&
+  return measured && profile_followed(measured, host, wanted) &&
          !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
          !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda) &&
          !precision_differs(*measured, wanted.fast_precision, host.on_cuda);

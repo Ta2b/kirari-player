@@ -601,14 +601,16 @@ void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
   const ClockSnapshot now = clock_.snapshot();
   if (!now.valid) return;
   const std::int64_t media = now.media_at(host_now);
+  const std::int64_t shown_us = content_us(*current_);
+  const std::uint32_t epoch = current_->epoch;
   int asked = 0;
   while (subtitle_requests_ < kMaxSubtitleRequests && asked < 4) {
     const std::optional<std::int64_t> last = subtitle_pts_;
     if (!last || media - *last < period) break;
     const std::int64_t next_us = *last + period;
-    request_subtitles(next_us, current_->epoch);
+    request_subtitles(next_us, epoch);
     if (subtitle_pts_ != next_us) break;  // refused: retried at the next round
-    held_subtitle_pts_ = std::max(content_us(*current_), std::min(media, next_us));
+    held_subtitle_pts_ = std::max(shown_us, std::min(media, next_us));
     ++asked;
   }
 }
@@ -624,13 +626,14 @@ void Session::note_subtitle_change(std::optional<std::int64_t> change_us) {
 // it. The request keeps the source grid (subtitle_pts_) where it was.
 void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
   if (!current_ || !now.valid || now.epoch != epoch_ || paused_ || prerolling_) return;
+  const std::uint32_t epoch = current_->epoch;
   const std::int64_t horizon = now.media_at(host_now) + kSubtitleChangeLeadUs;
   while (!subtitle_changes_.empty() && subtitle_changes_.front() <= horizon &&
          subtitle_requests_ < kMaxSubtitleRequests) {
     const std::int64_t at_us = subtitle_changes_.front();
     subtitle_changes_.erase(subtitle_changes_.begin());
     const std::optional<std::int64_t> grid = subtitle_pts_;
-    request_subtitles(at_us, current_->epoch);
+    request_subtitles(at_us, epoch);
     if (grid) subtitle_pts_ = std::max(*grid, at_us);
   }
 }

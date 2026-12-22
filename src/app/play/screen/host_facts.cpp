@@ -308,7 +308,7 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
   const std::optional<KwinOutput> kwin = display ? read_kwin_output(display->connector, edid) : std::nullopt;
   facts.system_hdr_active = kwin_hdr(kwin, facts.sdl_hdr);
   if (!hdr_active(facts)) return std::nullopt;
-  if (!facts.sdl_hdr) {
+  if (!facts.sdl_hdr && display && kwin) {
     facts.edid_peak = display->peak_nits;
     facts.reference_nits = kwin->reference;
   }
