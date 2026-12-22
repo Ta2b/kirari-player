@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -126,6 +127,25 @@ TEST_CASE("measure_telecine: a short clip does not conclude and returns the demu
   auto first = opened->read();
   REQUIRE(first.has_value());
   REQUIRE(first->has_value());
+  CHECK((*first)->pts_us == 0);
+}
+
+TEST_CASE("measure_interlace: a stream without an index starts again from its first frame",
+          "[media][telecine]") {
+  auto opened = kirari::media::Demuxer::open(
+      kirari::media::test::require_clip({.name = "interlaced.ts",
+                                         .container = "mpegts",
+                                         .codec = kirari::media::test::VideoCodec::Mpeg4,
+                                         .frames = 48,
+                                         .gop = 12,
+                                         .b_frames = 2}));
+  REQUIRE(opened.has_value());
+  const kirari::media::TrackInfo video = *opened->track(0);
+  std::ignore = kirari::media::measure_interlace(*opened, video);
+  auto first = opened->read();
+  REQUIRE(first.has_value());
+  REQUIRE(first->has_value());
+  CHECK((*first)->keyframe);
   CHECK((*first)->pts_us == 0);
 }
 

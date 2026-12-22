@@ -16,6 +16,7 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/samplefmt.h>
 }
 
 namespace kirari::media::test {
@@ -93,15 +94,26 @@ void add_hdr10(AVCodecParameters& par) {
 
 // Lossy: each image has its uniform luma, which decoding finds within ±3.
 bool is_flat(const ClipSpec& spec) {
-  return spec.codec == VideoCodec::Mpeg4 || !spec.encoder.empty();
+  return spec.codec != VideoCodec::Ffv1 || !spec.encoder.empty();
+}
+
+AVCodecID codec_id(VideoCodec codec) {
+  switch (codec) {
+    case VideoCodec::Mpeg4:
+      return AV_CODEC_ID_MPEG4;
+    case VideoCodec::Mpeg2:
+      return AV_CODEC_ID_MPEG2VIDEO;
+    case VideoCodec::Ffv1:
+      break;
+  }
+  return AV_CODEC_ID_FFV1;
 }
 
 // Encoder context opened for the clip, or the reason for the failure.
 std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, bool global_header) {
-  const AVCodec* codec =
-      spec.encoder.empty()
-          ? avcodec_find_encoder(spec.codec == VideoCodec::Mpeg4 ? AV_CODEC_ID_MPEG4 : AV_CODEC_ID_FFV1)
-          : avcodec_find_encoder_by_name(spec.encoder.c_str());
+  const AVCodec* codec = spec.encoder.empty() ? avcodec_find_encoder(codec_id(spec.codec))
+                                              : avcodec_find_encoder_by_name(spec.encoder.c_str());
+  const bool mpeg = spec.encoder.empty() && spec.codec != VideoCodec::Ffv1;
   if (codec == nullptr) return fail(std::format("encoder {} missing from this build", spec.encoder));
   AVCodecContext* enc = avcodec_alloc_context3(codec);
   if (enc == nullptr) return fail("encoder context");
@@ -118,7 +130,7 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
   enc->color_range = spec.color.range;
   enc->chroma_sample_location = spec.color.siting;
   enc->sample_aspect_ratio = spec.sample_aspect;
-  if (spec.codec == VideoCodec::Mpeg4 && spec.encoder.empty()) {
+  if (mpeg) {
     enc->flags |= AV_CODEC_FLAG_QSCALE;
     enc->global_quality = FF_QP2LAMBDA * 2;
   } else if (spec.encoder.empty()) {
@@ -127,9 +139,7 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
   if (global_header) enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
   // Without scene change detection: keyframes fall every `gop`.
   AVDictionary* options = nullptr;
-  if (spec.codec == VideoCodec::Mpeg4 && spec.encoder.empty()) {
-    av_dict_set(&options, "sc_threshold", "1000000000", 0);
-  }
+  if (mpeg) av_dict_set(&options, "sc_threshold", "1000000000", 0);
   if (!spec.encoder.empty()) {  // NVENC: constant qp, fine enough for the luma within ±3
     av_dict_set(&options, "rc", "constqp", 0);
     av_dict_set(&options, "qp", "18", 0);
@@ -141,6 +151,17 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
     return fail(std::format("encoder {}", codec->name), opened);
   }
   return enc;
+}
+
+// Zeros after an MPEG-2 image, which its syntax allows: past the 2048 bytes of a VOB pack, each image starts
+// its own and gives it its timestamps, as on a DVD. Uniform images weigh too little for that.
+int pad_packet(AVPacket& packet) {
+  constexpr int kPackBytes = 2048;
+  const int size = packet.size;
+  if (size >= kPackBytes) return 0;
+  const int err = av_grow_packet(&packet, kPackBytes - size);
+  if (err >= 0) std::fill(packet.data + size, packet.data + kPackBytes, std::uint8_t{0});
+  return err;
 }
 
 // A still shot: gradient of ±12 around its luma, chroma specific to the shot (8 bits).
@@ -180,6 +201,11 @@ void fill_frame(AVFrame& frame, const ClipSpec& spec, int n) {
 class Writer {
  public:
   explicit Writer(const ClipSpec& spec) : spec_(spec) {}
+  Writer(const Writer&) = delete;
+  Writer& operator=(const Writer&) = delete;
+  ~Writer() {
+    for (AVCodecContext*& enc : audio_encoders_) avcodec_free_context(&enc);
+  }
 
   std::expected<void, std::string> write(const std::filesystem::path& path) {
     const std::string file = path.string();
@@ -190,7 +216,9 @@ class Writer {
     }
     if (auto ok = add_video(); !ok) return ok;
     for (const auto& [width, height] : spec_.extra_videos) add_extra_video(width, height);
-    for (const AudioSpec& audio : spec_.audio) add_audio(audio);
+    for (const AudioSpec& audio : spec_.audio) {
+      if (auto ok = add_audio(audio); !ok) return ok;
+    }
     for (const SubtitleSpec& subs : spec_.subtitles) add_subtitles(subs);
     for (const AttachmentSpec& attachment : spec_.attachments) add_attachment(attachment);
     add_chapters();
@@ -199,7 +227,11 @@ class Writer {
     // No wait bound between tracks: the video is written before the sound, the muxer keeps everything and
     // orders by dts.
     out_.ctx->max_interleave_delta = std::numeric_limits<std::int64_t>::max();
-    if (const int err = avformat_write_header(out_.ctx, nullptr); err < 0) return fail("header", err);
+    AVDictionary* options = nullptr;
+    if (spec_.m2ts) av_dict_set(&options, "mpegts_m2ts_mode", "1", 0);
+    const int header = avformat_write_header(out_.ctx, &options);
+    av_dict_free(&options);
+    if (header < 0) return fail("header", header);
     if (spec_.interleave_subtitles) {
       out_.packet = av_packet_alloc();
       if (auto ok = write_subtitles(); !ok) return ok;
@@ -239,9 +271,10 @@ class Writer {
     st->time_base = {1, 1000};
   }
 
-  void add_audio(const AudioSpec& audio) {
+  std::expected<void, std::string> add_audio(const AudioSpec& audio) {
     AVStream* st = avformat_new_stream(out_.ctx, nullptr);
     AVCodecParameters& par = *st->codecpar;
+    audio_encoders_.push_back(nullptr);
     par.codec_type = AVMEDIA_TYPE_AUDIO;
     par.codec_id = AV_CODEC_ID_PCM_S16LE;
     par.format = AV_SAMPLE_FMT_S16;
@@ -254,6 +287,24 @@ class Writer {
     st->disposition = audio.is_default ? AV_DISPOSITION_DEFAULT : 0;
     set_tags(*st, audio.language, audio.title);
     audio_.push_back(st);
+    return audio.truehd ? open_truehd(*st) : std::expected<void, std::string>{};
+  }
+
+  std::expected<void, std::string> open_truehd(AVStream& st) {
+    const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_TRUEHD);
+    if (codec == nullptr) return fail("encoder truehd missing from this build");
+    AVCodecContext*& enc = audio_encoders_.back();
+    enc = avcodec_alloc_context3(codec);
+    if (enc == nullptr) return fail("audio encoder context");
+    enc->sample_rate = kSampleRate;
+    enc->sample_fmt = AV_SAMPLE_FMT_S16P;
+    enc->time_base = {1, kSampleRate};
+    enc->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
+    av_channel_layout_default(&enc->ch_layout, 2);
+    if (const int err = avcodec_open2(enc, codec, nullptr); err < 0) return fail("encoder truehd", err);
+    if (const int err = avcodec_parameters_from_context(st.codecpar, enc); err < 0)
+      return fail("truehd track", err);
+    return {};
   }
 
   void add_subtitles(const SubtitleSpec& subs) {
@@ -298,6 +349,9 @@ class Writer {
       if (err < 0) return fail("video packet", err);
       av_packet_rescale_ts(out_.packet, out_.encoder->time_base, video_->time_base);
       out_.packet->stream_index = video_->index;
+      if (spec_.codec == VideoCodec::Mpeg2) {
+        if (const int grown = pad_packet(*out_.packet); grown < 0) return fail("video padding", grown);
+      }
       if (const int w = av_interleaved_write_frame(out_.ctx, out_.packet); w < 0)
         return fail("video write", w);
     }
@@ -325,12 +379,46 @@ class Writer {
     return drain_encoder();
   }
 
+  std::expected<void, std::string> write_truehd(AVStream& st, AVCodecContext& enc) {
+    AVFrame* silence = out_.frame;
+    av_frame_unref(silence);
+    silence->format = enc.sample_fmt;
+    silence->nb_samples = enc.frame_size;
+    silence->sample_rate = enc.sample_rate;
+    if (av_channel_layout_copy(&silence->ch_layout, &enc.ch_layout) < 0 ||
+        av_frame_get_buffer(silence, 0) < 0)
+      return fail("audio frame");
+    const std::int64_t samples = av_rescale_q(spec_.frames, av_inv_q(spec_.frame_rate), {1, kSampleRate});
+    for (std::int64_t at = 0; at <= samples; at += enc.frame_size) {
+      const bool flush = at + enc.frame_size > samples;
+      if (av_frame_make_writable(silence) < 0) return fail("audio frame");
+      av_samples_set_silence(silence->data, 0, silence->nb_samples, enc.ch_layout.nb_channels,
+                             enc.sample_fmt);
+      silence->pts = at;
+      if (const int err = avcodec_send_frame(&enc, flush ? nullptr : silence); err < 0)
+        return fail("audio encoding", err);
+      while (avcodec_receive_packet(&enc, out_.packet) >= 0) {
+        av_packet_rescale_ts(out_.packet, enc.time_base, st.time_base);
+        out_.packet->stream_index = st.index;
+        if (const int err = av_interleaved_write_frame(out_.ctx, out_.packet); err < 0)
+          return fail("audio", err);
+      }
+      if (flush) break;
+    }
+    return {};
+  }
+
   std::expected<void, std::string> write_audio() {
     const double seconds = spec_.frames * av_q2d(av_inv_q(spec_.frame_rate));
     const auto packets = static_cast<int>(std::ceil(seconds * kSampleRate / kSamplesPerPacket));
     std::string pcm(static_cast<std::size_t>(kSamplesPerPacket * kAudioBytesPerSample), '\0');
     for (std::size_t i = 0; i < pcm.size(); ++i) pcm[i] = static_cast<char>(i % 251);
-    for (AVStream* st : audio_) {
+    for (std::size_t track = 0; track < audio_.size(); ++track) {
+      AVStream* st = audio_[track];
+      if (AVCodecContext* enc = audio_encoders_[track]; enc != nullptr) {
+        if (auto ok = write_truehd(*st, *enc); !ok) return ok;
+        continue;
+      }
       for (int k = 0; k < packets; ++k) {
         if (av_new_packet(out_.packet, static_cast<int>(pcm.size())) < 0) return fail("audio packet");
         std::copy(pcm.begin(), pcm.end(), out_.packet->data);
@@ -370,6 +458,7 @@ class Writer {
   Output out_;
   AVStream* video_ = nullptr;
   std::vector<AVStream*> audio_;
+  std::vector<AVCodecContext*> audio_encoders_;  // one per audio track, nullptr: PCM
   std::vector<AVStream*> subtitles_;
 };
 

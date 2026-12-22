@@ -83,6 +83,9 @@ constexpr int kMaxPeekPackets = 1024;
 // keyframe index steps back by kFirstRewindStepUs, doubled at each step: 0.5 s, 1 s… past a GOP of 60 s.
 constexpr int kMaxRewinds = 12;
 constexpr std::int64_t kFirstRewindStepUs = 500'000;
+// An aim before the first dts of any file: with B-frames, the first keyframe decodes before the first image
+// is displayed, and an aim at 0 lands after it in a container without an index.
+constexpr std::int64_t kBeforeStartUs = -60'000'000;
 
 // The file read through an AVIOContext opened separately: FFmpeg's interrupt cuts it.
 class AvioSource final : public ByteSource {
@@ -652,14 +655,14 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
     if (!key) return std::unexpected(key.error());
     const std::int64_t key_pts = *key ? (*key)->pts_us : kNoPts;
     if (*key && (key_pts == kNoPts || key_pts <= target_us)) return key_pts;
+    if (aim_us <= kBeforeStartUs) return key_pts;
     if (!*key || key_pts == last_key_us) {
       // No keyframe up to the end, or the same keyframe again: either the target precedes the first image, or
       // the container has no keyframe index and seeks by dts (MPEG-TS, M2TS, MPEG-PS), landing after the
       // keyframe before each aim. Step back by growing steps until a keyframe at or before the target, or the
       // start of the file.
-      if (aim_us <= 0) return key_pts;
       landed_us = aim_us;
-      aim_us = std::max<std::int64_t>(0, aim_us - step_us);
+      aim_us = aim_us <= 0 ? kBeforeStartUs : std::max<std::int64_t>(0, aim_us - step_us);
       step_us *= 2;
       log->debug("seek to {} µs: no keyframe at or before it from {} µs, stepping back to {} µs", target_us,
                  landed_us, aim_us);
@@ -668,9 +671,7 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
     last_key_us = key_pts;
     landed_us = aim_us;
     const std::int64_t key_us = (*key)->dts_us != kNoPts ? (*key)->dts_us : key_pts;
-    aim_us = std::min(aim_us, key_us);
-    if (aim_us <= kNoPts + 1) return key_pts;
-    --aim_us;
+    aim_us = std::min(aim_us, key_us) - 1;
     log->debug("seek to {} µs: keyframe shown at {} µs, stepping back to {} µs", target_us, key_pts, aim_us);
   }
   return last_key_us;
@@ -759,6 +760,11 @@ std::expected<void, Refusal> Demuxer::seek_file(std::int64_t target_us, int refe
     return refuse(RefusalCode::TrackUnavailable, std::format("track {}", reference));
   const std::int64_t aim_us = std::max<std::int64_t>(target_us, 0);
   const AVRational time_base = state_->format->streams[reference]->time_base;
+  // The start of the file, except for the containers that refuse an aim before their first keyframe (AVI),
+  // where 0 is that keyframe.
+  if (aim_us == 0 && state_->reposition(reference, from_us(kBeforeStartUs, time_base, state_->start_us),
+                                        AVSEEK_FLAG_BACKWARD) >= 0)
+    return {};
   return state_->seek_stream(reference, from_us(aim_us, time_base, state_->start_us), AVSEEK_FLAG_BACKWARD,
                              std::format("file seek to {} µs", aim_us));
 }

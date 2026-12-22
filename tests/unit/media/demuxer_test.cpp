@@ -41,6 +41,16 @@ std::string_view as_text(std::span<const std::byte> bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
+// The next keyframe of the video track, where decoding starts after a seek.
+Packet next_key(Demuxer& demuxer) {
+  while (true) {
+    auto packet = demuxer.read();
+    REQUIRE(packet.has_value());
+    REQUIRE(packet->has_value());
+    if ((*packet)->track == 0 && (*packet)->keyframe) return std::move(**packet);
+  }
+}
+
 std::vector<Packet> read_all(Demuxer& demuxer) {
   std::vector<Packet> packets;
   while (true) {
@@ -282,6 +292,49 @@ TEST_CASE("Demuxer: the exact seek on MPEG-TS starts from the keyframe before th
     }
     CHECK(key->pts_us == (n / 125) * 125 * test::kFrameUs);
   }
+}
+
+// The dts of the first keyframe precedes the first image: an aim at 0 lands after it, on the next GOP.
+TEST_CASE("Demuxer: the first GOP of a stream with B-frames and no index is reached", "[media][demuxer]") {
+  test::ClipSpec spec{.name = "first_gop.ts",
+                      .container = "mpegts",
+                      .codec = test::VideoCodec::Mpeg4,
+                      .frames = 90,
+                      .gop = 30,
+                      .b_frames = 2};
+  SECTION("MPEG-TS") {}
+  SECTION("M2TS") {
+    spec.name = "first_gop.m2ts";
+    spec.m2ts = true;
+  }
+  SECTION("VOB") {
+    spec.name = "first_gop.vob";
+    spec.container = "vob";
+    spec.codec = test::VideoCodec::Mpeg2;
+  }
+  Demuxer demuxer = open_clip(spec);
+  std::vector<std::int64_t> keys;
+  for (const Packet& packet : read_all(demuxer))
+    if (packet.keyframe) keys.push_back(packet.pts_us);
+  REQUIRE(keys.size() >= 3);
+  REQUIRE(keys.front() == 0);
+  for (const int n : {80, 12, 0, 1, 45, 25}) {
+    const std::int64_t target = n * test::kFrameUs;
+    INFO(spec.name << ", target " << target << " µs");
+    REQUIRE(demuxer.seek(target, 0, SeekTarget::PreviousKeyframe));
+    CHECK(next_key(demuxer).pts_us == *std::prev(std::ranges::upper_bound(keys, target)));
+  }
+  REQUIRE(demuxer.seek_file(0, 0));
+  CHECK(next_key(demuxer).pts_us == 0);
+}
+
+TEST_CASE("Demuxer: back to the start of an AVI, which refuses an aim before its first keyframe",
+          "[media][demuxer]") {
+  Demuxer demuxer =
+      open_clip({.name = "start.avi", .container = "avi", .codec = test::VideoCodec::Mpeg4, .b_frames = 2});
+  read_all(demuxer);
+  REQUIRE(demuxer.seek_file(0, 0));
+  CHECK(next_key(demuxer).dts_us == 0);
 }
 
 TEST_CASE("Demuxer: before the first video frame, the seek renders the first keyframe", "[media][demuxer]") {

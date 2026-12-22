@@ -18,12 +18,13 @@ extern "C" {
 
 namespace kirari::media::test {
 
-enum class VideoCodec : std::uint8_t { Mpeg4, Ffv1 };
+enum class VideoCodec : std::uint8_t { Mpeg4, Mpeg2, Ffv1 };
 
 struct AudioSpec {
   std::string language;
   std::string title;
   bool is_default = false;
+  bool truehd = false;  // silence in TrueHD, 1200 packets per second, instead of PCM
 };
 
 struct SubtitleEvent {
@@ -64,7 +65,8 @@ struct ColorSpec {
 
 struct ClipSpec {
   std::string name;                    // file name in the clips folder
-  std::string container = "matroska";  // or "mp4", "mpegts"
+  std::string container = "matroska";  // or "mp4", "avi", "mpegts", "vob"
+  bool m2ts = false;                   // "mpegts" as on a Blu-ray: 192-byte packets, TrueHD allowed
   VideoCodec codec = VideoCodec::Ffv1;
   AVPixelFormat pixel_format = AV_PIX_FMT_YUV420P;
   int width = 64;
@@ -83,7 +85,7 @@ struct ClipSpec {
   ColorSpec color;
   // Side video tracks without packets (MPEG-4): announced width and height, beside the main video.
   std::vector<std::pair<int, int>> extra_videos;
-  std::vector<AudioSpec> audio;  // 16-bit stereo PCM 48 kHz, 20 ms packets
+  std::vector<AudioSpec> audio;  // stereo 48 kHz: 16-bit PCM in 20 ms packets, unless `truehd`
   std::vector<SubtitleSpec> subtitles;
   // True: the subtitle lines are interleaved with the images by timestamp, as in a real file; false: they all
   // follow the images, at the end of the file.
@@ -114,7 +116,7 @@ std::optional<std::string> encoder_unavailable(const ClipSpec& spec);
 // Lossless pattern (FFV1): value of plane (0 Y, 1 U, 2 V) at point (x, y) of image n, on 8 or 10 bits.
 int pattern(int plane, int x, int y, int n, int bits);
 
-// Lossy pattern (MPEG-4): uniform luma specific to each image, chroma 128.
+// Lossy pattern (MPEG-4, MPEG-2): uniform luma specific to each image, chroma 128.
 int flat_luma(int n);
 // Image whose decoded uniform luma equals `value` (within ±3), or -1.
 int frame_of_flat_luma(int value);
