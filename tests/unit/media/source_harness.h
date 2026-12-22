@@ -96,6 +96,22 @@ class TestListener final : public SourceListener {
     changed_.notify_all();
   }
 
+  void held_back(bool on) override {
+    {
+      std::scoped_lock lock(mutex_);
+      held_back_ = on;
+    }
+    changed_.notify_all();
+  }
+
+  bool wait_held_back() {
+    std::unique_lock lock(mutex_);
+    return changed_.wait_for(lock, kTimeout, [&] { return held_back_; });
+  }
+  bool is_held_back() const {
+    std::scoped_lock lock(mutex_);
+    return held_back_;
+  }
   bool wait_end(std::uint32_t epoch) {
     std::unique_lock lock(mutex_);
     return changed_.wait_for(lock, kTimeout, [&] { return std::ranges::find(ends_, epoch) != ends_.end(); });
@@ -128,6 +144,7 @@ class TestListener final : public SourceListener {
   std::vector<std::uint32_t> ends_;
   ReadExtent read_;
   std::vector<Refusal> failures_;
+  bool held_back_ = false;
 };
 
 }  // namespace kirari::media::test

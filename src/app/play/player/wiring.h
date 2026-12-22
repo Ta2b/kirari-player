@@ -86,6 +86,9 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   void outdated() override { std::ignore = inbox_.try_push(SubtitlesOutdated{}); }
   void end_of_stream(std::uint32_t epoch, const media::ReadExtent& read) override;
   void failed(const Refusal& refusal) override;
+  void held_back(bool on) override;
+  // For how long the source has been stopped on a frame it cannot deliver; 0 if it is not.
+  std::int64_t source_held_back_us(std::int64_t host_us) const;
 
   // A thread's reporter: its refusals go to the OSD, its stop stops playback.
   ThreadReport reporter(std::string stage);
@@ -95,12 +98,14 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   MainInbox& inbox_;
   audio::AudioThread* audio_;
   VideoStage* video_ = nullptr;
+  std::atomic<std::int64_t> held_back_since_us_{kNoPts};
 };
 
 // --- Orders to the threads ---
 
 struct StageLinks {
   media::SourceInbox* source = nullptr;
+  const MainMail* mail = nullptr;  // what the source said last
   VideoStage* video = nullptr;
   audio::AudioThread* audio = nullptr;  // nullptr: no audio track, the host clock leads
   AudioBridge* audio_bridge = nullptr;
@@ -115,9 +120,9 @@ struct StageLinks {
 // A negative audio delay makes the sound heard before the frame: for the wanted frame to be shown, the source
 // must read |delay| of sound further than the frame, hence keep as many decoded frames waiting. Past this
 // delay, the frame queue (eight at most) is full before audio has its lead: the audio clock stops for lack of
-// sound, the frame waits for the clock and the source waits for the frame (a 1.5 s stall at each start and
-// each seek, then "audio missing"). Beyond this delay the host clock leads from the outset, audio aligns to
-// it with its lead.
+// sound, the frame waits for the clock and the source waits for the frame (a stall at each start and each
+// seek, until sound_exhausted). Beyond this delay the host clock leads from the outset, audio aligns to it
+// with its lead.
 inline constexpr std::int64_t kEarlyAudioUs = 60'000;
 
 // Who leads: the host clock (alignment speed other than 1, audio lost, or sound ahead by more than
@@ -141,6 +146,7 @@ class ThreadStages final : public Stages {
   bool audio(const Command& command) override;
   bool set_speed(double speed) override;
   bool audio_lost(std::uint32_t epoch, std::int64_t media_us) override;
+  bool sound_exhausted() const override;
   void quit() override;
 
  private:

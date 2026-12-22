@@ -97,8 +97,6 @@ struct SessionConfig {
   std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
   // Of the picture and the sound alone (media::Demuxer::played_duration_us); 0: unknown.
   std::int64_t played_duration_us = 0;
-  // The end of the audio track when it ends before the video; 0: unknown or not before.
-  std::int64_t audio_end_us = 0;
   std::vector<ChapterMark> chapters;  // of the file, in order
   std::vector<PlayPart> parts;        // ordered edition played in its order; empty: the file
   std::int64_t stop_after_us = 0;     // quits after this playback time; 0 never

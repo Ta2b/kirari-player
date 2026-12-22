@@ -7,12 +7,15 @@
 // tests/unit/media/color_test.cpp.
 #include "media/color.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 extern "C" {
@@ -88,8 +91,8 @@ std::expected<ColorMatrix, Refusal> map_matrix(AVColorSpace space, AVColorPrimar
       return ColorMatrix::Bt601;
     case AVCOL_SPC_BT2020_NCL:
       return ColorMatrix::Bt2020Ncl;
-    case AVCOL_SPC_RGB:
-      return ColorMatrix::Rgb;
+    case AVCOL_SPC_RGB:  // on YUV pixels (color_info), a wrong tag
+      return stand_in(space, guessed);
     case AVCOL_SPC_UNSPECIFIED:
     case AVCOL_SPC_RESERVED:  // a value an old encoder wrote: guessed, like primaries and siting
       return guessed;
@@ -226,6 +229,8 @@ float to_float(AVRational value) {
   return static_cast<float>(av_q2d(value));
 }
 
+constexpr float kMaxNits = 10000.0F;  // PQ's ceiling
+
 bool within(float value, float lo, float hi) {
   return std::isfinite(value) && lo <= value && value <= hi;
 }
@@ -294,62 +299,70 @@ std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat
   // An SDR source sometimes keeps its master's HDR10 metadata: it does not describe its pixels and is
   // ignored, like mpv (mp_image.c:1054-1058).
   if (color.transfer != Transfer::Pq && color.transfer != Transfer::Hlg) return color;
-  auto hdr = hdr_metadata(frame);
-  if (!hdr) {  // aberrant indicative metadata: the image stays readable without it
-    static std::atomic<bool> warned{false};
-    if (!warned.exchange(true)) make_logger()->warn("HDR10 metadata ignored: {}", hdr.error().detail);
-    return color;
-  }
-  color.hdr = *hdr;
+  color.hdr = hdr_metadata(frame);
   return color;
 }
 
 // --- HDR10 metadata ---
 
-std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& frame) {
-  const AVFrameSideData* mastering = av_frame_get_side_data(&frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
-  const AVFrameSideData* light = av_frame_get_side_data(&frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
-  if (mastering == nullptr && light == nullptr) return std::nullopt;
+namespace {
 
+// An aberrant field stays unknown: the image, and the other fields, stay readable without it. Said once per
+// process, the metadata coming back at every image.
+template <class... Args>
+void hdr_field_ignored(std::format_string<const Args&...> field, const Args&... values) {
+  static std::atomic<bool> warned{false};
+  if (!warned.exchange(true))
+    make_logger()->warn("HDR10 metadata: {} ignored", std::format(field, values...));
+}
+
+void read_mastering(const AVMasteringDisplayMetadata& display, HdrMetadata& hdr) {
+  if (display.has_primaries != 0) {
+    std::array<float, 8> xy{};  // R, G, B, white
+    for (std::size_t i = 0; i < 3; ++i) {
+      xy[2 * i] = to_float(display.display_primaries[i][0]);
+      xy[2 * i + 1] = to_float(display.display_primaries[i][1]);
+    }
+    xy[6] = to_float(display.white_point[0]);
+    xy[7] = to_float(display.white_point[1]);
+    const auto wrong = std::ranges::find_if_not(xy, [](float v) { return within(v, 0.0F, 1.0F); });
+    if (wrong == xy.end()) {
+      std::copy_n(xy.begin(), 6, hdr.primaries_xy.begin());
+      hdr.white_xy = {xy[6], xy[7]};
+    } else {
+      hdr_field_ignored("mastering primaries (coordinate {})", *wrong);
+    }
+  }
+  if (display.has_luminance != 0) {
+    const float high = to_float(display.max_luminance);
+    const float low = to_float(display.min_luminance);
+    if (within(high, 0.0F, kMaxNits) && within(low, 0.0F, kMaxNits) && (high == 0.0F || low < high)) {
+      hdr.max_luminance = high;
+      hdr.min_luminance = low;
+    } else {
+      hdr_field_ignored("mastering luminance [{}, {}] nits", low, high);
+    }
+  }
+}
+
+float light_level(unsigned nits, std::string_view name) {
+  if (static_cast<float>(nits) <= kMaxNits) return static_cast<float>(nits);
+  hdr_field_ignored("{} {} nits", name, nits);
+  return 0.0F;
+}
+
+}  // namespace
+
+std::optional<HdrMetadata> hdr_metadata(const AVFrame& frame) {
   HdrMetadata hdr;
-  if (mastering != nullptr) {
-    const auto& display = *reinterpret_cast<const AVMasteringDisplayMetadata*>(mastering->data);
-    if (display.has_primaries != 0) {
-      for (std::size_t i = 0; i < 3; ++i) {
-        hdr.primaries_xy[2 * i] = to_float(display.display_primaries[i][0]);
-        hdr.primaries_xy[2 * i + 1] = to_float(display.display_primaries[i][1]);
-      }
-      hdr.white_xy = {to_float(display.white_point[0]), to_float(display.white_point[1])};
-    }
-    if (display.has_luminance != 0) {
-      hdr.max_luminance = to_float(display.max_luminance);
-      hdr.min_luminance = to_float(display.min_luminance);
-    }
+  if (const AVFrameSideData* data = av_frame_get_side_data(&frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA))
+    read_mastering(*reinterpret_cast<const AVMasteringDisplayMetadata*>(data->data), hdr);
+  if (const AVFrameSideData* data = av_frame_get_side_data(&frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL)) {
+    const auto& level = *reinterpret_cast<const AVContentLightMetadata*>(data->data);
+    hdr.max_cll = light_level(level.MaxCLL, "MaxCLL");
+    hdr.max_fall = light_level(level.MaxFALL, "MaxFALL");
   }
-  if (light != nullptr) {
-    const auto& level = *reinterpret_cast<const AVContentLightMetadata*>(light->data);
-    hdr.max_cll = static_cast<float>(level.MaxCLL);
-    hdr.max_fall = static_cast<float>(level.MaxFALL);
-  }
-
-  for (const float xy : hdr.primaries_xy) {
-    if (!within(xy, 0.0F, 1.0F))
-      return refuse(RefusalCode::FormatUnsupported, std::format("HDR10: primary {}", xy));
-  }
-  for (const float xy : hdr.white_xy) {
-    if (!within(xy, 0.0F, 1.0F))
-      return refuse(RefusalCode::FormatUnsupported, std::format("HDR10: white {}", xy));
-  }
-  constexpr float kMaxNits = 10000.0F;  // PQ's ceiling
-  if (!within(hdr.max_luminance, 0.0F, kMaxNits) || !within(hdr.min_luminance, 0.0F, kMaxNits) ||
-      (hdr.max_luminance > 0.0F && hdr.min_luminance >= hdr.max_luminance)) {
-    return refuse(RefusalCode::FormatUnsupported, std::format("HDR10: mastering luminance [{}, {}] nits",
-                                                              hdr.min_luminance, hdr.max_luminance));
-  }
-  if (!within(hdr.max_cll, 0.0F, kMaxNits) || !within(hdr.max_fall, 0.0F, kMaxNits)) {
-    return refuse(RefusalCode::FormatUnsupported,
-                  std::format("HDR10: MaxCLL {} and MaxFALL {} nits", hdr.max_cll, hdr.max_fall));
-  }
+  if (hdr == HdrMetadata{}) return std::nullopt;
   return hdr;
 }
 

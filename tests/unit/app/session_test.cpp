@@ -92,6 +92,20 @@ TEST_CASE("An audio clock that never runs gives way to the host clock", "[app][s
   CHECK_FALSE(rig.session.finished());
 }
 
+TEST_CASE("A frame that waits for a sound no longer coming leaves at once, without a message",
+          "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig;
+  rig.session.handle(ring_frame(0, 40'000));
+  rig.session.handle(ring_frame(1, 80'000));
+  rig.tick();
+  rig.stages.exhausted = true;
+  rig.tick();
+  rig.tick();
+  CHECK(std::ranges::count(rig.stages.log, "audio lost 0 40000") == 1);
+  CHECK(rig.session.refusals().empty());
+}
+
 TEST_CASE("A running clock or a pause is not an audio loss", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;

@@ -3,7 +3,16 @@
 // counted, not copied (core/error_folder.h).
 #pragma once
 
+#include <optional>
+#include <string>
+#include <string_view>
+
 namespace kirari::media {
+
+// An FFmpeg line as the log keeps it, without its line break nor the contexts' addresses: a fault that
+// several decoding threads report is the same line. Nothing for an empty line, nor for an image subtitle
+// track, whose decoder stays closed on purpose (av/input_whitelist.h).
+std::optional<std::string> journal_line(std::string_view line);
 
 // To call once, after the log sinks are installed.
 void route_ffmpeg_log_to_journal();

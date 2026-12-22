@@ -1,6 +1,7 @@
 // The source thread's exact seek on edge cases: B-frames in an MP4 (index in dts), target on an image
 // boundary, target at the end of the file; every image of a closed-GOP HEVC and of an AV1 clip, on one and on
 // several threads; Flush that suspends delivery until the Seek; packet epoch after Flush.
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -128,6 +129,52 @@ TEST_CASE("exact seek: target 0 delivers the first frame", "[media][seek]") {
   const DecodedFrame frame = source.seek(1, 0);
   CHECK(frame.pts_us == 0);
   CHECK(luma_frame(frame) == 0);
+}
+
+TEST_CASE("exact seek: every frame of a clip with B-frames, in each container", "[media][seek]") {
+  struct Case {
+    const char* name;
+    const char* container;
+    VideoCodec codec;
+    bool m2ts = false;
+  };
+  const Case c = GENERATE(Case{"every_frame.mkv", "matroska", VideoCodec::Mpeg4},
+                          Case{"every_frame.mp4", "mp4", VideoCodec::Mpeg4},
+                          Case{"every_frame.avi", "avi", VideoCodec::Mpeg4},
+                          Case{"every_frame.ts", "mpegts", VideoCodec::Mpeg4},
+                          Case{"every_frame.m2ts", "mpegts", VideoCodec::Mpeg4, true},
+                          Case{"every_frame.vob", "vob", VideoCodec::Mpeg2});
+  constexpr int kFrames = 34;
+  const ClipSpec spec{.name = c.name,
+                      .container = c.container,
+                      .m2ts = c.m2ts,
+                      .codec = c.codec,
+                      .frames = kFrames,
+                      .gop = 12,
+                      .b_frames = 2};
+  // When playback from the start shows each image: AVI has no pts, its images come out one later.
+  std::vector<std::int64_t> shown_us;
+  {
+    Running whole(spec, 2);
+    while (shown_us.size() < kFrames) {
+      const auto frame = whole.sink.pop(whole.inbox);
+      REQUIRE(frame.has_value());
+      REQUIRE(luma_frame(*frame) == static_cast<int>(shown_us.size()));
+      shown_us.push_back(frame->pts_us);
+    }
+  }
+  Running source(spec, 2);
+  std::uint32_t epoch = 0;
+  for (int k = 0; k < kFrames; ++k) {
+    const int n = (k * 13) % kFrames;  // forward and back
+    INFO(c.name << ", image " << n);
+    // The middle of the image: rounding to the container's time base cannot change the image. Inside the
+    // announced duration, beyond which a seek is refused.
+    const std::int64_t middle_us = shown_us[static_cast<std::size_t>(n)] + kFrameUs / 2;
+    const DecodedFrame frame = source.seek(++epoch, std::min(middle_us, kFrames * kFrameUs));
+    CHECK(luma_frame(frame) == n);
+  }
+  CHECK(source.listener.failure_count() == 0);
 }
 
 TEST_CASE("exact seek: a target at the end of the file delivers the last frame", "[media][seek]") {

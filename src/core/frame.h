@@ -61,6 +61,7 @@ struct HdrMetadata {
   float min_luminance = 0.0F;  // nits
   float max_cll = 0.0F;        // nits, 0 if unknown
   float max_fall = 0.0F;       // nits, 0 if unknown
+  bool operator==(const HdrMetadata&) const = default;
 };
 
 struct ColorInfo {

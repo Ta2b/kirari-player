@@ -89,7 +89,14 @@ audio::AudioPacket audio_packet(const media::Packet& packet) {
 
 bool AudioBridge::try_push(media::Packet&& packet) {
   if (packet.track != track_for(packet.epoch)) return true;  // another track: set aside
-  return audio_.push_packet(audio_packet(packet));
+  if (!audio_.push_packet(audio_packet(packet))) return false;
+  given_pts_us_ = packet.pts_us;
+  given_epoch_ = packet.epoch;
+  return true;
+}
+
+bool AudioBridge::lacks(std::uint32_t epoch, std::int64_t pts_us) const {
+  return given_epoch_ != epoch || (given_pts_us_ != kNoPts && given_pts_us_ < pts_us);
 }
 
 std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo& track, std::uint32_t id) {

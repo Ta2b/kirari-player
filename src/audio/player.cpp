@@ -287,6 +287,8 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
   output_->clear();
   trim_before_us_.reset();
   pushed_end_us_.reset();
+  last_packet_lost_ = false;
+  epoch_begun_ = false;
   end_pending_ = false;
   ended_ = false;
   aligning_ = master_ != nullptr;
@@ -308,6 +310,7 @@ void AudioPlayer::lose_output(const Refusal& why) {
   release(held_.size());
   held_.clear();
   ready_.clear();
+  epoch_begun_ = true;                                 // the sound will come back further than its start
   clock_->publish({.epoch = epoch_, .valid = false});  // the host clock takes over
 }
 
@@ -362,7 +365,9 @@ void AudioPlayer::decode_next() {
   const AudioPacket packet = std::move(held_.front());
   held_.pop_front();
   if (decoder_) {
-    if (auto blocks = decoder_->decode(packet)) {
+    auto blocks = decoder_->decode(packet);
+    last_packet_lost_ = !blocks;
+    if (blocks) {
       queue(std::move(*blocks));
     } else {
       note_lost_packet(blocks.error());  // packet lost, playback goes on
@@ -401,6 +406,7 @@ bool AudioPlayer::push(PcmBlock& block) {
   if (aligning_ && !align(block)) return false;
   if (block.frames() == 0) return true;
   fill_gap(block.pts_us);
+  const std::int64_t start_us = std::exchange(epoch_begun_, true) ? block.pts_us : lead_in(block.pts_us);
   if (auto pushed = output_->push(block.pts_us, block.samples); !pushed) {
     // A device that refuses every block is gone: one refusal and the reopen schedule, not one line per block.
     if (++push_failures_ >= kPushFailuresBeforeLoss) {
@@ -415,7 +421,7 @@ bool AudioPlayer::push(PcmBlock& block) {
   pushed_end_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_->format().sample_rate));
   // First frames of the epoch: the position is known before it is heard.
   if (!clock_->snapshot().valid) {
-    clock_->publish({.media_us = av_sat_add64(block.pts_us, output_->delay_us()),
+    clock_->publish({.media_us = av_sat_add64(start_us, output_->delay_us()),
                      .host_us = output_->reading().host_us,
                      .epoch = epoch_,
                      .valid = true});
@@ -431,6 +437,23 @@ void AudioPlayer::fill_gap(std::int64_t pts_us) {
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
     report(silence.error());
+}
+
+// Audio master, first block of the epoch: the clock starts where playback does, at the target of an exact
+// seek or at this block, and not at the first sound heard. A positive delay, or a track that starts after the
+// target, is a silence, during which the image plays. Returns the media time of the first frame pushed.
+std::int64_t AudioPlayer::lead_in(std::int64_t pts_us) {
+  if (master_) return pts_us;  // align() has placed the block
+  const std::int64_t playback_us = trim_before_us_.value_or(pts_us);
+  const std::int64_t silence_us = av_sat_sub64(av_sat_add64(pts_us, output_->delay_us()), playback_us);
+  if (silence_us <= 0 || silence_us > kMaxGapFillUs) return pts_us;
+  const std::int64_t from_us = pts_us - silence_us;
+  if (auto silence = output_->push_silence(us_to_frames(silence_us, output_->format().sample_rate), from_us);
+      !silence) {
+    report(silence.error());
+    return pts_us;
+  }
+  return from_us;
 }
 
 // Cuts the start of the block or precedes it with a silence, so that it is heard when the master clock
@@ -462,13 +485,21 @@ bool AudioPlayer::align(PcmBlock& block) {
 
 // --- Published clock and following the master ---
 
-void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
-  const bool starving = reading.consumed_frames >= output_->pushed_frames();
-  // When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz):
-  // at the end of the track, a queue down to them is drained, or the clock would stay on that position.
+// When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz): a
+// queue down to them is drained, or the clock would run without leaving that position.
+bool AudioPlayer::drained(const DeviceReading& reading) const {
   constexpr std::int64_t kResamplerTailFrames = 64;
-  const bool drained = reading.consumed_frames + kResamplerTailFrames >= output_->pushed_frames();
-  if (drained && ended_) {
+  return reading.consumed_frames + kResamplerTailFrames >= output_->pushed_frames();
+}
+
+bool AudioPlayer::dry() const {
+  return decoder_ && !output_retry_us_ && !last_packet_lost_ && held_.empty() && ready_.empty() &&
+         drained(output_->reading());
+}
+
+void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
+  const bool empty = drained(reading);
+  if (empty && ended_) {
     // End of track: nothing more will come, the clock continues on the host, at speed 1. If it had stopped
     // (lack of frames before the end, pause), it starts again from where it was; if it was running at the
     // speed corrected by the PLL, it keeps its position and takes back the host's speed.
@@ -484,8 +515,8 @@ void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   }
   // When frames run out, master audio stops: the image waits for it.
   std::int64_t media_us = heard_us;
-  double rate = starving ? 0.0 : output_->ratio();
-  if (config_.pll && !starving) {
+  double rate = empty ? 0.0 : output_->ratio();
+  if (config_.pll && !empty) {
     // The filtered heard − host difference: the jitter of the reading instant does not pass into the clock;
     // the followed drift corrects the published speed, by ±0.05% at most.
     const double interval = last_publish_us_ ? static_cast<double>(reading.host_us - *last_publish_us_) : 0.0;

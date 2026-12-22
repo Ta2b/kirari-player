@@ -58,6 +58,8 @@ struct FakeStages final : Stages {
     log.push_back(std::format("audio lost {} {}", epoch, media_us));
     return true;
   }
+  bool exhausted = false;  // sound_exhausted
+  bool sound_exhausted() const override { return exhausted; }
   void quit() override { quit_called = true; }
 };
 

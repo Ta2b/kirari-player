@@ -100,7 +100,7 @@ class Demuxer {
   std::expected<void, Refusal> seek(std::int64_t target_us, int reference, SeekTarget where);
   // Puts the file before target_us according to the `reference` track's index, without reading a keyframe:
   // for a read that keeps only side tracks (keep_only), like the subtitle pre-read. Reading resumes at the
-  // target at the latest; a negative target counts as 0.
+  // target at the latest; 0, or a negative target, is the start of the file.
   std::expected<void, Refusal> seek_file(std::int64_t target_us, int reference);
   // Resumes reading at this byte (DecodedFrame::file_pos), for a file whose timestamps start over on the way,
   // where an instant no longer names a place. Refused by the containers that only read from their index.

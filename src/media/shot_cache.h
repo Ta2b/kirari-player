@@ -34,9 +34,9 @@ struct CachedShots {
 // adds the flash gain and the face search to it). 13: flash variations judged on their darkest image, a
 // repeated pts skipped, a longer lookahead for long sequences, red measured in light; 14: the area that
 // carries a flash, red cells and the restart after a jump; 15: a red strobe's light, capped above what its
-// red image shows. Without this bump, a cache written before kept its old sequences, and the change did not
-// show on an already watched video.
-inline constexpr std::uint32_t kShotAnalysis = 15;
+// red image shows; 16: the cuts of an interlaced track, between two images. Without this bump, a cache
+// written before kept its old sequences, and the change did not show on an already watched video.
+inline constexpr std::uint32_t kShotAnalysis = 16;
 inline constexpr std::size_t kShotCacheKeep = 400;  // files kept
 
 // Writes the shots under dir (created if needed), through a renamed temporary file; false if writing fails.

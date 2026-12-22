@@ -1,6 +1,7 @@
 // Memory of the found themes (theme_cache.h): a text file rewritten in one go (write_text_atomically).
 #include "app/play/session/theme_cache.h"
 
+#include <algorithm>
 #include <array>
 #include <expected>
 #include <format>
@@ -37,8 +38,11 @@ std::optional<Entry> identify(const std::filesystem::path& file) {
   return Entry{.size = size, .path = std::move(*path)};
 }
 
+// An earlier version could write a start up to a second before the video: the theme starts with it. The
+// absent themes (-1, kPending) have their end below 0 too.
 std::optional<ThemeRange> range_of(std::int64_t start, std::int64_t end) {
-  if (start < 0 || end <= start) return std::nullopt;
+  start = std::max<std::int64_t>(start, 0);
+  if (end <= start) return std::nullopt;
   return ThemeRange{.start_us = start, .end_us = end};
 }
 

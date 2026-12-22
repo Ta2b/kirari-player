@@ -21,7 +21,7 @@ namespace {
 
 // Order key: larger = preferred. The lowest index wins ties. (language, complete track, type-specific
 // criterion, default flag, -index)
-using Rank = std::tuple<int, bool, bool, bool, int>;
+using Rank = std::tuple<int, bool, int, bool, int>;
 
 template <class RankOf>
 std::optional<int> best_track(std::span<const TrackInfo> tracks, TrackKind kind, RankOf rank_of) {
@@ -52,13 +52,15 @@ const TrackInfo* find_track(std::span<const TrackInfo> tracks, std::optional<int
 // A track of signs, songs only ("S&S"), forced lines, commentary or for the hard of hearing only comes after
 // a complete track of the same language.
 bool is_full_dialogue(const TrackInfo& track) {
+  if (track.commentary) return false;
   std::string word;
   const auto special = [&] {
     static constexpr std::string_view kWords[] = {
-        "sign", "signs", "song", "songs", "commentary", "commentaire", "sdh", "cc", "hearing",
-        // The French words.
-        "panneau", "panneaux", "chanson", "chansons", "karaoke", "malentendants", "sourds",
-        // A forced track named without its flag. "forc": "Forcé", "Forcés", the é ending the ASCII word.
+        "sign", "signs", "song", "songs", "commentary", "commentaries", "sdh", "cc", "hearing",
+        // The French words. "karaok": "Karaoké", the é ending the ASCII word.
+        "panneau", "panneaux", "chanson", "chansons", "karaoke", "karaok", "commentaire", "commentaires",
+        "malentendants", "sourds",
+        // A forced track named without its flag. "forc": "Forcé", "Forcés".
         "forced", "forc"};
     return std::ranges::find(kWords, word) != std::end(kWords);
   };
@@ -110,13 +112,14 @@ bool subtitle_image(std::string_view codec) {
 
 namespace {
 
-// The best readable subtitle track in `language` (complete dialogue first), otherwise nothing.
-std::optional<int> subtitle_in(std::span<const TrackInfo> tracks, const std::string& language) {
-  const std::vector<std::string> wanted{language};
+// The best readable subtitle track in the wanted languages (complete dialogue first), otherwise nothing.
+std::optional<int> subtitle_in(std::span<const TrackInfo> tracks, const std::vector<std::string>& wanted) {
   return best_track(tracks, TrackKind::Subtitle, [&](const TrackInfo& t) -> std::optional<Rank> {
     if (!subtitle_readable(t.codec)) return std::nullopt;
     const int score = language_score(wanted, track_language(t));
-    if (score > 0) return Rank{score, is_full_dialogue(t), !t.forced, t.is_default, -t.index};
+    // Flagged for the hard of hearing, a track still has the whole dialogue: after a plain one, before signs.
+    const int plain = t.forced ? 0 : t.hearing_impaired ? 1 : 2;
+    if (score > 0) return Rank{score, is_full_dialogue(t), plain, t.is_default, -t.index};
     return std::nullopt;
   });
 }
@@ -138,13 +141,17 @@ std::optional<int> audio_in(std::span<const TrackInfo> tracks, const std::string
 
 }  // namespace
 
-TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities_in) {
-  LanguagePriorities priorities = priorities_in;
-  TrackChoice choice;
-  choice.video = best_track(tracks, TrackKind::Video, [](const TrackInfo& t) -> std::optional<Rank> {
+std::optional<int> played_video(std::span<const TrackInfo> tracks) {
+  return best_track(tracks, TrackKind::Video, [](const TrackInfo& t) -> std::optional<Rank> {
     if (t.attached_picture) return std::nullopt;
     return Rank{0, true, t.is_default, false, -t.index};
   });
+}
+
+TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities_in) {
+  LanguagePriorities priorities = priorities_in;
+  TrackChoice choice;
+  choice.video = played_video(tracks);
   for (const LanguagePreset& preset : priorities.presets) {
     // A preset without an audio language takes the track the file prefers.
     const std::optional<int> audio = preset.audio.empty()
@@ -156,7 +163,7 @@ TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePrior
     if (!audio) continue;
     std::optional<int> subtitle;
     if (!preset.subtitles.empty()) {
-      subtitle = subtitle_in(tracks, preset.subtitles);
+      subtitle = subtitle_in(tracks, {preset.subtitles});
       if (!subtitle) continue;
     }
     choice.audio = audio;
@@ -172,12 +179,7 @@ TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePrior
     return Rank{language_score(priorities.audio, track_language(t)), true, t.is_default, false, -t.index};
   });
 
-  choice.subtitle = best_track(tracks, TrackKind::Subtitle, [&](const TrackInfo& t) -> std::optional<Rank> {
-    if (!subtitle_readable(t.codec)) return std::nullopt;
-    const int score = language_score(priorities.subtitles, track_language(t));
-    if (score > 0) return Rank{score, is_full_dialogue(t), !t.forced, t.is_default, -t.index};
-    return std::nullopt;
-  });
+  choice.subtitle = subtitle_in(tracks, priorities.subtitles);
   if (choice.subtitle) return choice;
 
   // No wanted language: forced signs in the audio's language, otherwise the default.

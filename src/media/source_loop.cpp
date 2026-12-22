@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <format>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -24,6 +25,10 @@ using core::Overloaded;
 constexpr int kMaxUntimedDrops = 120;
 // Keyframes waiting for their image at most: those of the frame threads, even when every frame is one.
 constexpr std::size_t kMaxKeysHeld = 64;
+// What a source stopped on an image reads ahead at most to find the sound: a few seconds, the interleaving of
+// a broadcast or a Blu-ray and the usual holes. Beyond, the picture goes on without it.
+constexpr std::size_t kMaxAheadPackets = 128;
+constexpr std::size_t kMaxAheadBytes = std::size_t{64} << 20U;
 bool ends_before(const DecodedFrame& frame, std::int64_t target_us) {
   if (frame.pts_us == kNoPts) return true;
   const auto duration = static_cast<std::uint64_t>(std::max<std::int64_t>(frame.duration_us, 1));
@@ -47,6 +52,7 @@ SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
       inbox_(inbox),
       reserve_(sinks_of(links_), links_.reserve_bytes),
       awaiting_seek_(links_.from_seek) {
+  if (!awaiting_seek_) trim_before_ = 0;
   keys_.reserve(kMaxKeysHeld);
 }
 
@@ -164,6 +170,9 @@ void SourceLoop::recover_position() {
 // priming starts over.
 void SourceLoop::forget_position() {
   held_frame_.reset();
+  tell_held_back(false);
+  ahead_.clear();
+  ahead_bytes_ = 0;
   last_dropped_.reset();
   reserve_.clear();
   keys_.clear();
@@ -182,8 +191,13 @@ SourceLoop::Progress SourceLoop::advance() {
   if (held_frame_) {
     DecodedFrame copy = *held_frame_;  // a copy: a refusal consumes nothing
     copy.epoch = epoch_;
-    if (!links_.frames->try_push(std::move(copy))) return Progress::Blocked;
+    if (!links_.frames->try_push(std::move(copy))) {
+      if (side_clear && read_ahead()) return Progress::Moved;
+      tell_held_back(side_clear);
+      return Progress::Blocked;
+    }
     held_frame_.reset();
+    tell_held_back(false);
     primed_ = true;
     return Progress::Moved;
   }
@@ -193,6 +207,10 @@ SourceLoop::Progress SourceLoop::advance() {
   if (!side_clear && primed_ && reserve_.bytes() >= links_.reserve_bytes / 2) return Progress::Blocked;
   if (idle_) return Progress::Idle;
   return decode();
+}
+
+void SourceLoop::tell_held_back(bool on) {
+  if (std::exchange(held_back_, on) != on) links_.listener->held_back(on);
 }
 
 SourceLoop::Progress SourceLoop::decode() {
@@ -229,16 +247,12 @@ SourceLoop::Progress SourceLoop::decode() {
     return Progress::Idle;
   }
   if (!input_ended_) {
-    auto packet = media_.demuxer.read();
+    Reading packet = next_packet();
     if (!packet && !packet.error().recoverable) {
       fail(packet.error());
       return Progress::Idle;
     }
-    if (packet && *packet) {
-      if (const TrackInfo* track = media_.demuxer.track((*packet)->track))
-        read_.add(track->kind, (*packet)->pts_us, (*packet)->duration_us);
-      return route(std::move(**packet));
-    }
+    if (packet && *packet) return route(std::move(**packet));
     // End of the file, or unreadable remainder: the decoder returns its last images, then end of stream.
     if (!packet) links_.listener->failed(packet.error());
     input_ended_ = true;
@@ -247,6 +261,45 @@ SourceLoop::Progress SourceLoop::decode() {
   }
   // Already reported to the decoder: it finishes returning its images (receive() leads to drained()).
   return Progress::Moved;
+}
+
+SourceLoop::Reading SourceLoop::read_file() {
+  Reading packet = media_.demuxer.read();
+  if (packet && *packet) {
+    if (const TrackInfo* track = media_.demuxer.track((*packet)->track))
+      read_.add(track->kind, (*packet)->pts_us, (*packet)->duration_us);
+  }
+  return packet;
+}
+
+SourceLoop::Reading SourceLoop::next_packet() {
+  if (ahead_.empty()) return read_file();
+  Reading first = std::move(ahead_.front());
+  ahead_.pop_front();
+  if (first && *first) ahead_bytes_ -= (*first)->footprint();
+  return first;
+}
+
+// The image held back waits for the audio clock, and the clock for a sound further in the file (a hole, a
+// late start, a file that puts the picture well before its sound): one more packet read to find it, the video
+// ones kept as they are. false: the sound is there, or too far.
+bool SourceLoop::read_ahead() {
+  const std::int64_t pts_us = held_frame_->pts_us;
+  if (idle_ || input_ended_ || pts_us == kNoPts) return false;
+  if (ahead_.size() >= kMaxAheadPackets || ahead_bytes_ >= kMaxAheadBytes) return false;
+  if (!ahead_.empty() && (!ahead_.back() || !*ahead_.back())) return false;  // end of the file, or a refusal
+  const auto lacks = [&](const PacketRoute& route) { return route.sink->lacks(epoch_, pts_us); };
+  if (std::ranges::none_of(links_.packets, lacks)) return false;
+  Reading packet = read_file();
+  if (packet && *packet) {
+    if ((*packet)->track != media_.video_track) {
+      std::ignore = route(std::move(**packet));
+      return true;
+    }
+    ahead_bytes_ += (*packet)->footprint();
+  }
+  ahead_.push_back(std::move(packet));
+  return true;
 }
 
 SourceLoop::Progress SourceLoop::route(Packet packet) {
