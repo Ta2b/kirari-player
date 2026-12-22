@@ -301,7 +301,7 @@ namespace {
 // turned on) during playback starts it here, as the opening would have.
 void start_shots_late(Chain& to) {
   if (to.shots == nullptr || to.shots->current.file == to.file ||
-      !wants_shots(to.shot_cuts, to.running, to.source_hdr, to.screen.hdr_output(), to.shot_plan))
+      !wants_shots(to.running, to.source_hdr, to.screen.hdr_output(), to.shot_plan))
     return;
   const std::int64_t position = to.session.view().position_us;
   open_shots(*to.shots, to.file, to.running, position == kNoPts ? 0 : position,
