@@ -70,6 +70,8 @@ class RingStage : public VideoStage, public FrameSink {
     bool debanded = false;              // RingFrame::debanded
     std::uint32_t graded = 0;           // RingFrame::graded
     bool repeated = false;              // RingFrame::repeated: copy of a frame already computed
+    // RingFrame::source_us of a source shown as is that is not the frame (the one before it).
+    std::int64_t source_us = kNoPts;
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.

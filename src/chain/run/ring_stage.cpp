@@ -133,10 +133,11 @@ void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
 
 RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
                                 std::uint64_t ready, std::int64_t submitted_us) const {
+  const std::int64_t source_us = produced.source_us != kNoPts ? produced.source_us : frame.pts_us;
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
-                   .source_us = produced.left == produced.right ? frame.pts_us : kNoPts,
+                   .source_us = produced.left == produced.right ? source_us : kNoPts,
                    .left = produced.left,
                    .right = produced.right,
                    .t_num = produced.t.num,

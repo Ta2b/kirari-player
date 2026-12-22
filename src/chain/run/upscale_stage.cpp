@@ -186,9 +186,12 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   const bool new_epoch = !seen_epoch_ || *seen_epoch_ != frame.epoch;
   seen_epoch_ = frame.epoch;
   if (engines_.interpolates() && setup_.live && new_epoch) setup_.live->auto_settle(host_now_us());
-  uninterpolated_ =
-      grid->on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
-  grid_.plan(frame, *grid, runs, facts.same_epoch);
+  const bool cut = pair_cut(facts);
+  const bool held = !cut && pair_held(facts);
+  uninterpolated_ = grid->on_grid && !runs && facts.factor > 1 && facts.scores && (cut || held);
+  grid_.plan(
+      frame, *grid,
+      {.same_epoch = facts.same_epoch, .runs = runs, .held = held, .cut = cut, .left_shown = before_shown()});
   middles_done_ = 0;
   if (auto ok = settle_span(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   record_pair_flags(frame, facts, grid->free, runs, *lead_us);
@@ -234,6 +237,22 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
                 .graded = span_.source_graded()};
 }
 
+std::expected<RingStage::Output, Refusal> UpscaleStage::produce_before(std::int64_t pts_us,
+                                                                       std::uint32_t slot,
+                                                                       const gpu::RingWrite& sync) {
+  if (!frames_.previous) return refuse(RefusalCode::SequenceOrder, "no source before the pair");
+  lane_.use(gpu::Lane::Upscale);
+  if (auto ok = span_.write_before(slot, sync); !ok) return std::unexpected(std::move(ok.error()));
+  const SourceAt& before = *frames_.previous;
+  shown_ = before.id;
+  return Output{.pts_us = pts_us,
+                .left = before.id,
+                .right = before.id,
+                .debanded = frames_.debanded,
+                .graded = span_.before_graded(),
+                .source_us = before.pts_us};
+}
+
 std::expected<void, Refusal> UpscaleStage::interpolate(std::uint32_t output, const Target& out) {
   const WarpSources from = engines_.warps_spanned() ? span_.sources()
                                                     : WarpSources{.a = frames_.before().rgb->tensor(),
@@ -254,6 +273,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   if (left_late(frame, output)) ++late_computed_;  // between fate and here: must not happen
   grid_.served(output);
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
+  if (instant.left) return produce_before(instant.pts_us, slot, sync);
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
   // Intermediate frame, between the previous one and this one (rife_runs asks for the previous one).

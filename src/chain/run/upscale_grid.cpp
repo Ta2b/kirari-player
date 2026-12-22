@@ -147,32 +147,47 @@ std::int64_t planned_gap(std::int64_t before_us, std::int64_t pts_us) {
 
 }  // namespace
 
-std::int64_t OutputGrid::alone_at(const DecodedFrame& frame, const Step& step) {
+std::int64_t OutputGrid::alone_at(const DecodedFrame& frame, const Step& step, const Pair& pair) {
   if (cadence_ && step.on_grid) cadence_->resync();
   if (!step.free || !step.instants || step.instants->instants().empty()) return frame.pts_us;
-  const std::optional<std::int64_t> pts =
-      step.on_grid ? free_grid_.resync() : step.instants->instants().front().pts_us;
+  std::optional<std::int64_t> pts = step.instants->instants().front().pts_us;
+  if (pair.held && pair.same_epoch && !pair.left_shown) {
+    pts = free_grid_.resync_repeated();
+  } else if (step.on_grid) {
+    pts = free_grid_.resync();
+  }
   return pts.value_or(frame.pts_us);
 }
 
-void OutputGrid::plan(const DecodedFrame& frame, const Step& step, bool runs, bool same_epoch) {
+std::optional<std::int64_t> OutputGrid::left_at(const Step& step, const Pair& pair,
+                                                std::int64_t alone_us) const {
+  if (!step.free || !pair.same_epoch || pair.left_shown || pair.held) return std::nullopt;
+  // A moving pair that the card reduced to its source is late: it has no room for one more frame.
+  if (!step.on_grid && !pair.cut) return std::nullopt;
+  return free_grid_.left_before(alone_us);
+}
+
+void OutputGrid::plan(const DecodedFrame& frame, const Step& step, const Pair& pair) {
   // Free Fast mode: main counts an instant skipped or dropped as missed, never the gap wanted by the grid (a
   // heavy step of two vsyncs at 165 Hz, a starved pair): each output carries the gap since the previous
   // planned instant, including one skipped for being late.
-  const bool gaps = step.free && same_epoch;
+  const bool gaps = step.free && pair.same_epoch;
   if (!gaps) planned_pts_ = kNoPts;
   const auto gap_to = [&](std::int64_t pts) {
     return gaps ? planned_gap(std::exchange(planned_pts_, pts), pts) : 0;
   };
   owes_ = false;
-  plan_.outputs = 1;
+  plan_.outputs = 0;
   plan_.intermediates = 0;
-  if (!runs || !step.instants) {
-    const std::int64_t pts = alone_at(frame, step);
-    plan_.instants[0] = OutputPlan::Instant{.t = 1.0F, .pts_us = pts, .gap_us = gap_to(pts)};
+  if (!pair.runs || !step.instants) {
+    const std::int64_t pts = alone_at(frame, step, pair);
+    if (const std::optional<std::int64_t> left = left_at(step, pair, pts)) {
+      plan_.instants[plan_.outputs++] =
+          OutputPlan::Instant{.t = 0.0F, .pts_us = *left, .gap_us = gap_to(*left), .left = true};
+    }
+    plan_.instants[plan_.outputs++] = OutputPlan::Instant{.t = 1.0F, .pts_us = pts, .gap_us = gap_to(pts)};
     return;
   }
-  plan_.outputs = 0;
   std::size_t skipped = 0;
   for (const core::OutputInstant& at : step.instants->instants()) {
     // Smooth, first pair: the held source itself becomes an instant of the motion toward b.
@@ -208,7 +223,9 @@ void OutputGrid::account(const DecodedFrame& frame, const PairFacts& facts, int 
   } else if (plan_.intermediates == plan_.outputs && !copied) {
     lone = LonePair::Interpolated;
   }
-  setup_.live->auto_expect(frame.id.value, written, lead_us, heavy_, lone);
+  // The source before the pair is not one of its frames: it counts as shown, not in what the pair costs.
+  const int own = written - (plan_.at(0).left ? 1 : 0);
+  setup_.live->auto_expect(frame.id.value, own, lead_us, heavy_, lone);
   if (written > 0) setup_.live->free_produced(written, host_now_us());
   // A moving pair owes at least one interpolated frame. A cut or a held drawing owes none; a pair reduced to
   // its source because the card is late (the Fast mode spacing, or the clock) owes one without carrying it.

@@ -102,6 +102,9 @@ class UpscaleStage final : public RingStage {
                                          std::uint64_t wait_value, std::uint64_t signal_value) override;
   std::expected<Output, Refusal> produce_source(const DecodedFrame& frame, std::int64_t pts_us,
                                                 std::uint32_t slot, const gpu::RingWrite& sync);
+  // The source before the pair, which nothing showed (OutputPlan::Instant::left).
+  std::expected<Output, Refusal> produce_before(std::int64_t pts_us, std::uint32_t slot,
+                                                const gpu::RingWrite& sync);
   // The intermediate frame of output `output` of the plan, into out.
   std::expected<void, Refusal> interpolate(std::uint32_t output, const Target& out);
 

@@ -486,6 +486,10 @@ std::uint32_t SpanStage::source_graded() const {
   return engines_.warps_spanned() ? graded_[span_of_[frames_.current()]] : 0;
 }
 
+std::uint32_t SpanStage::before_graded() const {
+  return engines_.warps_spanned() ? graded_[span_of_[frames_.current() ^ 1U]] : 0;
+}
+
 std::uint32_t SpanStage::pair_graded() const {
   return graded_[span_of_[frames_.current() ^ 1U]] != 0 ? graded_[right_buf()] : 0;
 }
@@ -503,6 +507,13 @@ std::expected<void, Refusal> SpanStage::write_source(std::uint32_t slot, const g
   }
   if (ok) output_has_source_ = setup_.engine != nullptr;
   return ok;
+}
+
+std::expected<void, Refusal> SpanStage::write_before(std::uint32_t slot, const gpu::RingWrite& sync) {
+  // Its SPAN was done by its own pair, for the warps of this one.
+  if (engines_.warps_spanned()) return writer_.write(spanned(frames_.current() ^ 1U), slot, sync);
+  drop_plan(reuse_);  // output_ is about to change
+  return write_created(frames_.before().rgb->tensor(), slot, sync);
 }
 
 std::expected<void, Refusal> SpanStage::write_created(const gpu::Tensor& rgb, std::uint32_t slot,

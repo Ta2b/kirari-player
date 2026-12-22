@@ -76,6 +76,8 @@ class SpanStage {
   // The current frame, or a frame created at the working size (warps_spanned: at the output size), into the
   // slot.
   std::expected<void, Refusal> write_source(std::uint32_t slot, const gpu::RingWrite& sync);
+  // The source before the current frame, as is, into the slot.
+  std::expected<void, Refusal> write_before(std::uint32_t slot, const gpu::RingWrite& sync);
   std::expected<void, Refusal> write_created(const gpu::Tensor& rgb, std::uint32_t slot,
                                              const gpu::RingWrite& sync);
   // The source is not written: the upscaled output is no longer the previous frame's.
@@ -84,6 +86,7 @@ class SpanStage {
   // sources are graded alike (pair). Graded for two outputs (an HDR/SDR switch between them), it is tagged
   // with the second one's.
   std::uint32_t source_graded() const;
+  std::uint32_t before_graded() const;  // the same for the source before it
   std::uint32_t pair_graded() const;
   // An output is about to be submitted: the head start of the SPAN queued at arrival ends here.
   void submitting();

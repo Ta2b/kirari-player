@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -461,6 +462,131 @@ TEST_CASE("gpu stage: Fast, a pose copied ahead of its pts shows its own source"
     REQUIRE(f.left == f.right);
     CHECK(content_us(f) == f.right.value * kFilmUs);
   }
+}
+
+// --- The last drawing of a movement ---
+
+namespace {
+
+enum class After : std::uint8_t { Held, Cut };
+
+constexpr std::uint32_t kLastMoving = 8;
+
+// Sources 1 to 8 move, 9 repeats 8 or opens another shot. vblank_us: a vsync of the display; nothing with
+// VRR. service_us: what the card takes per frame, measured before the first pair; 0: no measurement.
+std::vector<RingFrame> movement_ends(After after, Drawing drawing, std::int64_t period_us,
+                                     std::optional<std::int64_t> vblank_us, std::int64_t service_us) {
+  Rig rig;
+  const test::FakeClock clock = far_ahead();
+  UpscaleSetup s = on_vsyncs(rig, clock, vblank_us.value_or(0), drawing, 8, static_cast<double>(period_us));
+  if (!vblank_us) rig.live->set_vsync(0, 0);
+  const std::int64_t now = host_now_us();
+  if (service_us > 0) {
+    rig.live->auto_expect(1'000, 2, 0);
+    rig.live->auto_written(999, 1'000, now - 2 * service_us, now - service_us);
+    rig.live->auto_written(999, 1'000, now - service_us, now);
+  }
+  const bool cut = after == After::Cut;
+  rig.backend.score(SourceId{kLastMoving}, SourceId{kLastMoving + 1}, cut ? 0.5 : 0.0, cut ? 1000 : 0);
+  for (std::uint32_t id = kLastMoving + 1; id < kLastMoving + 4; ++id)
+    rig.backend.score(SourceId{id}, SourceId{id + 1}, 0.0, 0);
+  rig.start(std::move(s), &clock);
+  feed_film(rig, 1, kLastMoving + 4);
+  rig.stage->post(StreamEnd{.epoch = 0});
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+  return rig.sink.frames();
+}
+
+// The first frame that shows the last drawing of the movement: its source, or the one that repeats it.
+const RingFrame* last_drawing(const std::vector<RingFrame>& frames, After after) {
+  const auto found = std::ranges::find_if(frames, [&](const RingFrame& f) {
+    return f.left == f.right && (f.right == SourceId{kLastMoving} ||
+                                 (after == After::Held && f.right == SourceId{kLastMoving + 1}));
+  });
+  return found == frames.end() ? nullptr : &*found;
+}
+
+}  // namespace
+
+TEST_CASE("gpu stage: Fast, the last drawing of a movement is shown at the next vsync",
+          "[app][stage][free][vsync]") {
+  const After after = GENERATE(After::Held, After::Cut);
+  const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan, Drawing::Drba);
+  // The display period, and a card that keeps up, one that does not, one not measured yet.
+  const std::int64_t period_us = GENERATE(16'683, 8'342, 6'944, 6'061);
+  const std::int64_t service_us = GENERATE(2'000, 25'000, 0);
+  for (int phase = 0; phase < 20; ++phase) {
+    INFO("after " << static_cast<int>(after) << ", engine " << static_cast<int>(drawing) << ", display "
+                  << period_us << " us, phase " << phase << "/20, a frame takes " << service_us << " us");
+    const std::vector<RingFrame> frames =
+        movement_ends(after, drawing, period_us, kLastMoving * kFilmUs + phase * period_us / 20, service_us);
+    const RingFrame* last = last_drawing(frames, after);
+    REQUIRE(last != nullptr);
+    // At the latest at the first vsync after its instant. The grid rounds its vsyncs to the microsecond.
+    CHECK(last->pts_us < kLastMoving * kFilmUs + period_us + 2);
+    // Never two frames at the same vsync, nor one out of order.
+    for (std::size_t k = 1; k < frames.size(); ++k)
+      CHECK(frames[k].pts_us - frames[k - 1].pts_us >= period_us - 2);
+    const auto cut =
+        std::ranges::find_if(frames, [](const RingFrame& f) { return f.right == SourceId{kLastMoving + 1}; });
+    if (after == After::Cut) {
+      REQUIRE(cut != frames.end());
+      CHECK(cut->left == cut->right);
+      CHECK(std::abs(cut->pts_us - (kLastMoving + 1) * kFilmUs) <= period_us / 2 + 2);
+    }
+    // Each source shown as is carries its own instant: the subtitles, the shot and the flash gain follow it.
+    for (const RingFrame& f : frames)
+      if (f.left == f.right) CHECK(content_us(f) == f.right.value * kFilmUs);
+  }
+}
+
+TEST_CASE("gpu stage: Fast with VRR, the last drawing of a movement is shown within a spacing",
+          "[app][stage][free]") {
+  const After after = GENERATE(After::Held, After::Cut);
+  const std::int64_t service_us = GENERATE(2'000, 9'000, 25'000, 0);
+  // The phase of the instants on the last source follows the spacing.
+  for (std::int64_t gap_us = 6'000; gap_us <= 17'000; gap_us += 500) {
+    INFO("after " << static_cast<int>(after) << ", spacing " << gap_us << " us, a frame takes " << service_us
+                  << " us");
+    const std::vector<RingFrame> frames =
+        movement_ends(after, Drawing::Rife, gap_us, std::nullopt, service_us);
+    const RingFrame* last = last_drawing(frames, after);
+    REQUIRE(last != nullptr);
+    CHECK(last->pts_us < kLastMoving * kFilmUs + gap_us + 2);
+  }
+}
+
+TEST_CASE("gpu stage: Fast, the last drawing before a cut is left once its instant is past",
+          "[app][stage][free]") {
+  // Pair (1, 2) moves and has one instant, short of 2; 3 opens a shot. 2 is then due before 3: on time, it is
+  // shown; past while it waits for the slot, it is neither written nor upscaled, and 3 follows.
+  const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan);
+  const bool past = GENERATE(false, true);
+  INFO("engine " << static_cast<int>(drawing) << ", past " << past);
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.5, 1000);
+  rig.start(on_vsyncs(rig, clock, kFilmUs + 18'000, drawing, 1), &clock);
+  feed_film(rig, 1, 1);
+  REQUIRE(rig.collect(1, false));
+  feed_film(rig, 2, 2);
+  REQUIRE(rig.collect(2, false));  // the instant of (1, 2) holds the only slot
+  REQUIRE(rig.push(test::host_frame(3, kWidth, kHeight, 3 * kFilmUs)));
+  REQUIRE(logged(rig, "scores_now 2 3"));
+  const std::size_t spans = rig.backend.count("engine span");
+  if (past) clock.jump(3 * kFilmUs - 5'000);
+  rig.release_all();
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+  const std::vector<std::string> shown = shape_of(rig.sink.frames());
+  CHECK(shown ==
+        (past ? std::vector<std::string>{"1", "1-2", "3"} : std::vector<std::string>{"1", "1-2", "2", "3"}));
+  // Warps after SPAN, 2 already had its own; otherwise it takes one more.
+  const std::size_t more = drawing == Drawing::RifeBeforeSpan && !past ? 2 : 1;
+  CHECK(rig.backend.count("engine span") == spans + more);
 }
 
 // --- What a pair that loses instants counts for ---
