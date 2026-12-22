@@ -61,8 +61,6 @@ class PlaceboSourceGrader final : public SourceGrader {
     grade_.reset();
   }
 
-  bool available() const override { return share_->available(); }
-
   std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
                                               const GradedSource& /*source*/) override {
     const SourceGradeState state = share_->get();

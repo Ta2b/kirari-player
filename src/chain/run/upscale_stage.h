@@ -113,11 +113,11 @@ struct UpscaleSetup {
   // computation; past, it is neither computed nor written (Fate::Late). A late source keeps its SPAN when the
   // next pair reads it. Without a copy of b (poses kept); DistilDRBA included.
   bool late_fate = false;
-  // "Smooth held drawings" (play.toml smooth_drawings, --smooth-drawings): a drawing held over two to
-  // kSmoothMaxHold sources, followed by a new drawing already read, blends into a single motion (rife_plan.h,
-  // smooth_hold_u) instead of staying frozen and then jumping. RIFE motion only, without kept poses; the
-  // stage then reads up to kSmoothMaxHold - 1 frames ahead (frames_ahead). A longer hold, or a cut one, keeps
-  // the source pace.
+  // "Smooth held drawings" (play.toml interpolation.smooth_held_drawings, --smooth-drawings): a drawing held
+  // over two to kSmoothMaxHold sources, followed by a new drawing already read, blends into a single motion
+  // (rife_plan.h, smooth_hold_u) instead of staying frozen and then jumping. RIFE motion only, without kept
+  // poses; the stage then reads up to kSmoothMaxHold - 1 frames ahead (frames_ahead). A longer hold, or a cut
+  // one, keeps the source pace.
   bool smooth_drawings = false;
   GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
   // The filter that reads the frames at the warp of RIFE's motion variant (PlaySettings::cubic_warp).
@@ -445,6 +445,9 @@ class UpscaleStage final : public RingStage {
     std::uint32_t epoch = 0;
   };
   std::optional<Previous> previous_;
+  // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
+  // previous_ without starting an epoch: the measurements of Auto and Fast mode go on.
+  std::optional<std::uint32_t> seen_epoch_;
   // The outputs of the current frame, in order: grid instants, t = 1 for the frame.
   struct Instant {
     float t = 1.0F;
@@ -603,9 +606,9 @@ class UpscaleStage final : public RingStage {
   // The measurement in flight read back (without waiting: a pair has passed), strong_motion_ and
   // motion_measured_ updated.
   std::expected<void, Refusal> settle_motion();
-  // With the poses, the first pair of a shot waits for its middle measurement for strong_motion_. True if the
-  // result is already available, also for the next pair.
-  std::expected<bool, Refusal> measure_first_pair(const gpu::Motion& middle, float t);
+  // With the poses, a pair with an instant outside the middle waits for its own middle measurement for
+  // strong_motion_. True if the result is already available, also for the next pair.
+  std::expected<bool, Refusal> measure_own_pair(const gpu::Motion& middle, float t);
   std::uint64_t single_pairs_ = 0;
   std::uint64_t multi_pairs_ = 0;
   std::uint64_t direct_pairs_ = 0;    // of which without a middle pass

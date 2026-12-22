@@ -1,4 +1,5 @@
-// Smooth ("Smooth held drawings", --smooth-drawings, trial): a drawing held over two to six sources (a, then
+// Smooth (the menu's "Smooth held drawings", play.toml interpolation.smooth_held_drawings; --smooth-drawings
+// for a run): a drawing held over two to six sources (a, then
 // its copies) followed by a new drawing b blends into a single motion from a to b, instead of staying frozen
 // and then jumping. Each leading pair of the hold (a copy, the next one) interpolates a → b at u = (k + t) /
 // n, the held copy itself included, at u = (k + 1) / n; the last pair (last copy, b) resumes at u = (n - 1 +

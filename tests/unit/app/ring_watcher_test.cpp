@@ -1,6 +1,6 @@
 // The write watcher (ring_watcher.h) on a real Vulkan device (lavapipe is enough): a timeline semaphore
 // signalled by the host from another thread stands in for gpu's write.
-#include "chain/run/ring_watcher.h"
+#include "app/play/screen/ring_watcher.h"
 
 #include <atomic>
 #include <chrono>

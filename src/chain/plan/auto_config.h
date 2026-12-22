@@ -74,6 +74,9 @@ struct Machine {
   // CUDA plays SPAN (CalibrationHost::on_cuda), otherwise Vulkan: the SPAN-only budget of a source that is
   // not interpolated follows the engine's measured time (auto_config.cpp: span_alone_height).
   bool on_cuda = false;
+  // The card is ranked by its CUDA throughput (TierEstimate::cuda_ranked): under Vulkan its tier is already
+  // one lower (estimate_for_engine), so span_alone_height does not count the Vulkan time a second time.
+  bool cuda_ranked = false;
 };
 
 // The working height of a level on this display, before exploration and the source (0: unknown display,

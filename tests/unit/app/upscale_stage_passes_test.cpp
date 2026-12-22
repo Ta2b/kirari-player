@@ -134,12 +134,36 @@ TEST_CASE("gpu stage: RIFE motion with poses, the first pair of a shot waits for
   rig.feed(1, 3);
   REQUIRE(rig.collect(7));
   rig.stage.reset();
-  // (1,2): the middle, its awaited measurement (strong), RIFE at 1/3 and 2/3. (2,3) decides on the already
-  // read result of (1,2): likewise, without a new measurement of (1,2).
+  // (1,2): the middle, its awaited measurement (strong), RIFE at 1/3 and 2/3. (2,3) waits for its own
+  // measurement too (F10-02): likewise.
   CHECK(rig.backend.count("engine rife_motion") == 3 + 3);
   CHECK(rig.backend.count("flow_max_start") == 2);
-  CHECK(rig.backend.count("flow_max_take") == 1);
+  CHECK(rig.backend.count("flow_max_take") == 2);
   CHECK(rig.backend.count("flow_max_now") == 0);
+}
+
+// A strong pair after a calm one is decided on its own middle, not on the calm pair before it: decided late,
+// it kept the extrapolated middle at 1/3 and 2/3 (doubled outlines at every start of motion).
+TEST_CASE("gpu stage: RIFE motion ×3, a strong pair after a calm one runs RIFE at each instant (F10-02)",
+          "[app][stage]") {
+  const bool poses = GENERATE(false, true);
+  Rig rig;
+  rig.live->set_keep_poses(poses);
+  UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  rig.start(std::move(s));
+  rig.backend.motion_max(2.0F);  // (1,2) calm: its middle alone
+  rig.feed(1, 2);
+  REQUIRE(rig.collect(3));
+  REQUIRE(rig.backend.count("engine rife_motion") == 1);
+  rig.backend.motion_max(40.0F);  // (2,3) strong
+  rig.feed(3, 3);
+  REQUIRE(rig.collect(7));
+  rig.stage.reset();
+  INFO((poses ? "poses kept" : "without poses"));
+  // (2,3): its middle, then RIFE at 1/3 and 2/3.
+  CHECK(rig.backend.count("engine rife_motion") == 1 + 3);
 }
 
 TEST_CASE("gpu stage: RIFE motion with poses, the middle of a strong pair after a held drawing follows RIFE",

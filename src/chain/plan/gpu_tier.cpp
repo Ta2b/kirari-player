@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <format>
 #include <utility>
 
+#include "core/log.h"
 #include "core/text.h"
 
 #ifndef TOML_EXCEPTIONS
@@ -67,8 +69,16 @@ std::expected<TierTable, Refusal> parse_tier_table(std::string_view text) {
         return refuse("gpu_tiers.toml: `contains` only accepts non-empty text");
       rule.contains.push_back(normalized(*text_part));
     }
-    rule.integrated = row->get("integrated") != nullptr && row->get("integrated")->value_or(false);
-    rule.vulkan = row->get("vulkan") != nullptr && row->get("vulkan")->value_or(false);
+    // A flag of another type ("true" in quotes) is refused, not read as false: a GTX row would move a tier
+    // under Vulkan without a sign.
+    for (const auto& [key, into] :
+         {std::pair{"integrated", &rule.integrated}, std::pair{"vulkan", &rule.vulkan}}) {
+      const toml::node* flag = row->get(key);
+      if (flag == nullptr) continue;
+      const toml::value<bool>* value = flag->as_boolean();
+      if (value == nullptr) return refuse(std::format("gpu_tiers.toml: `{}` is true or false", key));
+      *into = value->get();
+    }
     table.rules.push_back(std::move(rule));
   }
   return table;
@@ -77,7 +87,10 @@ std::expected<TierTable, Refusal> parse_tier_table(std::string_view text) {
 const TierTable& builtin_tier_table() {
   static const TierTable table = [] {
     auto parsed = parse_tier_table(kGpuTiersToml);
-    return parsed ? *std::move(parsed) : TierTable{};
+    if (parsed) return *std::move(parsed);
+    // Every card then falls back on the estimate by vendor, VRAM and matrix units: said once in the log.
+    log_channel("app")->error("embedded {}; tiers estimated without the table", parsed.error().detail);
+    return TierTable{};
   }();
   return table;
 }

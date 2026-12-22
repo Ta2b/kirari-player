@@ -60,10 +60,6 @@ class SourceGradeShare {
     const std::scoped_lock lock(mutex_);
     return state_;
   }
-  bool available() const {
-    const std::scoped_lock lock(mutex_);
-    return state_.params.has_value();
-  }
 
  private:
   mutable std::mutex mutex_;
@@ -84,7 +80,6 @@ class SourceGrader {
   SourceGrader(SourceGrader&&) = delete;
   SourceGrader& operator=(SourceGrader&&) = delete;
   virtual ~SourceGrader() = default;
-  virtual bool available() const { return false; }
   // rgb (planar RGB the size of the ring slots, SPAN's output) graded in place, on the backend's current
   // lane. Graded: the serial of the output it was graded for (SourceGradeState::output); 0: nothing to grade
   // now, the frame stays as is and the display will grade it.

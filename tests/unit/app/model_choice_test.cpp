@@ -138,6 +138,15 @@ TEST_CASE("Default RIFE model: 4.25 on an RTX, 4.22 lite elsewhere, otherwise th
         "rife_v4.25.onnx");
 }
 
+TEST_CASE("Default RIFE model: the matrix-unit rule, Intel XMX included (F09-07)", "[app][model_choice]") {
+  const GpuFacts arc{.vendor = GpuVendor::Intel, .vram_bytes = 12ULL << 30U, .xmx = true};
+  const GpuFacts xe_lpg{.vendor = GpuVendor::Intel, .vram_bytes = 0};
+  const GpuFacts rdna3{.vendor = GpuVendor::Amd, .vram_bytes = 24ULL << 30U, .wmma = true};
+  CHECK(rife_preference(arc).front() == kRife425File);
+  CHECK(rife_preference(rdna3).front() == kRife425File);
+  CHECK(rife_preference(xe_lpg).front() == kRife422LiteFile);
+}
+
 TEST_CASE("Derived model: named by the source's fingerprint, made only once", "[app][model_choice]") {
   const FakeHome fake("derived");
   int calls = 0;

@@ -45,7 +45,8 @@ Machine panel_machine(const SettingsChoices& choices) {
                  .calibrated = choices.calibrated,
                  .display_width = choices.display_width,
                  .matrices = !choices.slow_networks,
-                 .on_cuda = choices.calibration_host.on_cuda};
+                 .on_cuda = choices.calibration_host.on_cuda,
+                 .cuda_ranked = choices.cuda_ranked};
 }
 
 // A preset chosen in the list. Auto, with a profile Auto follows: the stages and the stability it was

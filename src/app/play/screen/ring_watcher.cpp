@@ -1,5 +1,5 @@
 // The ring's write watcher: the contract is in ring_watcher.h.
-#include "chain/run/ring_watcher.h"
+#include "app/play/screen/ring_watcher.h"
 
 #include <algorithm>
 #include <utility>

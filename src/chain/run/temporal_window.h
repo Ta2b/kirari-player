@@ -37,7 +37,10 @@ class TemporalWindow {
 
   // capacity buffers: from the oldest frame a window reads (the head minus kTemporalFixRadius) to the
   // farthest that the stage reads ahead, plus kTemporalFixRadius.
-  explicit TemporalWindow(std::size_t capacity = 0) : raws_(capacity) {}
+  explicit TemporalWindow(std::size_t capacity = 0) : raws_(capacity) {
+    before_.reserve(capacity);
+    after_.reserve(capacity);
+  }
 
   std::size_t capacity() const { return raws_.size(); }
   const Raw& raw(std::size_t index) const { return raws_[index]; }
@@ -56,6 +59,9 @@ class TemporalWindow {
 
  private:
   std::vector<Raw> raws_;
+  // The neighbors window() sorts, kept from one frame to the next: no allocation on the gpu thread per frame.
+  mutable std::vector<std::size_t> before_;
+  mutable std::vector<std::size_t> after_;
 };
 
 // The window's tensors, one per buffer: the raw frame and its features, encoded once at ingestion

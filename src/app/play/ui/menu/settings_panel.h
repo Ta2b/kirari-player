@@ -96,8 +96,9 @@ struct SettingsChoices {
   // The tier estimated from the card's name (estimate_tier), without bench.toml: the one a calibration takes
   // its models from, whatever the button that starts it (assistant, playback, panel).
   int estimated_tier = 2;
-  int display_height = 0;  // screen height in pixels; 0: unknown
-  int display_width = 0;   // its width; 0: unknown (16:9 assumed)
+  bool cuda_ranked = false;  // TierEstimate::cuda_ranked, for Machine::cuda_ranked
+  int display_height = 0;    // screen height in pixels; 0: unknown
+  int display_width = 0;     // its width; 0: unknown (16:9 assumed)
   // What the machine measured, as the player passes it to apply_preset when a video opens: choosing "Auto" in
   // the panel must give the same chain. calibrated: Auto follows the assistant's calibration
   // (calibration.toml) on this card and this screen; explored_*: what the benchmark's exploration found

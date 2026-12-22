@@ -15,10 +15,11 @@ bool amd_matrix_cores(std::string_view gpu_name) {
   // RADV names the chip: NAVI3x for RDNA3, GFX1200 and GFX1201 for RDNA4 (Mesa gives them no code name). Of
   // the RDNA3 APUs, only Strix Halo (GFX1151) counts: Phoenix (GFX1103), Strix Point (GFX1150) and Krackan
   // (GFX1152) have the instruction without the power that makes a heavy network preferable.
+  // A chip RADV names otherwise ("(RADV GFX1100)" instead of NAVI31) falls back on the product rule below.
   constexpr std::array kWmmaChips{"navi31", "navi32", "navi33", "gfx1151", "gfx12"};
-  if (name.contains("(radv ")) {
-    return std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); });
-  }
+  if (name.contains("(radv ") &&
+      std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); }))
+    return true;
   if (name.contains("pro w7") || name.contains("r9700")) return true;
   // Strix Halo under the AMD driver: "AMD Radeon(TM) 8060S Graphics", the RADV GFX1151 above.
   if (name.contains("8060s") || name.contains("8050s") || name.contains("8040s")) return true;

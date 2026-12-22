@@ -58,10 +58,10 @@ constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
 // the same graph entirely in FP32; those Resize ops moved to FP32 recover nothing (47.56 dB on both sides),
 // the loss is elsewhere. --rife-model reads any other file, for trials.
 //
-// The default model, the first present in this order: 4.25 on an RTX and on an AMD card with WMMA (RDNA 3 and
-// 4), 4.22 lite if it is missing; 4.22 lite, lighter, on other cards (AMD without WMMA, Intel, GTX), 4.25 if
-// it is missing. No historical model is taken
-// automatically if both public models are missing.
+// The default model, the first present in this order: 4.25 on a card with matrix units (gpu_facts.h:
+// matrix_units: an RTX, an AMD card with WMMA, RDNA 3 and 4, an Intel card with XMX, Arc A and B, Lunar
+// Lake), 4.22 lite if it is missing; 4.22 lite, lighter, on other cards (AMD without WMMA, Intel without XMX,
+// GTX), 4.25 if it is missing. No historical model is taken automatically if both public models are missing.
 inline constexpr std::array<std::string_view, 2> kRifeForRtx{kRife425File, kRife422LiteFile};
 inline constexpr std::array<std::string_view, 2> kRifeForOthers{kRife422LiteFile, kRife425File};
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu);

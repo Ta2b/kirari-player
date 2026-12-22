@@ -7,7 +7,7 @@
 using kirari::app::play::reference_card;
 using kirari::app::play::reference_card_trials;
 
-TEST_CASE("Reference card: the exact name of the RTX 4070 Ti only", "[app][reference_card]") {
+TEST_CASE("Reference card: the exact name of the RTX 4070 Ti only", "[chain_plan][reference_card]") {
   CHECK(reference_card("NVIDIA GeForce RTX 4070 Ti"));
   CHECK_FALSE(reference_card("NVIDIA GeForce RTX 4070 Ti SUPER"));
   CHECK_FALSE(reference_card("NVIDIA GeForce RTX 4070 Ti Laptop GPU"));
@@ -17,7 +17,7 @@ TEST_CASE("Reference card: the exact name of the RTX 4070 Ti only", "[app][refer
   CHECK_FALSE(reference_card(""));
 }
 
-TEST_CASE("Reference card: another card receives no reserved trial bit", "[app][reference_card]") {
+TEST_CASE("Reference card: another card receives no reserved trial bit", "[chain_plan][reference_card]") {
   using namespace kirari::gpu;
   for (const int factor : {2, 3, 5}) {
     for (const bool rife : {false, true}) {
