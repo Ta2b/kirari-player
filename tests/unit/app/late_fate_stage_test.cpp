@@ -1,7 +1,10 @@
 // "One frame at a time" producer (UpscaleSetup::late_fate): each instant is compared with the clock predicted
 // just before it is computed. Here, the clock jumps while the pair waits for a slot: with late_fate, its past
-// instants are neither computed nor written; without it, they come out late.
+// instants are neither computed nor written; without it, they come out late. Also what Fast mode writes and
+// counts when a pair loses some of its instants: the drawing after a held one, the counters of "Turn off if
+// the graphics card can't keep up" and the measured service time.
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -12,6 +15,8 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "chain/run/live_settings.h"
+#include "core/vblank_clock.h"
+#include "doubles.h"
 #include "upscale_rig.h"
 
 namespace kirari::app::play {
@@ -221,6 +226,271 @@ TEST_CASE("gpu stage: Fast, copying a pose always waits for the slot", "[app][st
   CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000, 100'000});
   CHECK(rig.backend.count("engine span") == 2);
   CHECK(rig.backend.count("engine rife_motion") == 0);
+}
+
+// --- The drawing after a held one ---
+
+namespace {
+
+// 23.976 fps on a 59.94 Hz display without VRR: five vsyncs for two sources, so that the instants of every
+// other pair keep the same place.
+constexpr std::int64_t kFilmUs = 41'708;
+constexpr double kVsyncUs = static_cast<double>(kFilmUs) * 2.0 / 5.0;
+
+enum class Drawing : std::uint8_t { Rife, RifeBeforeSpan, Drba };
+
+// Fast mode on a fixed-rate display, with a vblank at the pts vblank_us. Without any measured pair, the step
+// is half a pair: a vblank more than 14.6 ms after the source is then the only instant of a film pair.
+UpscaleSetup on_vsyncs(Rig& rig, const MasterClock& clock, std::int64_t vblank_us, Drawing drawing,
+                       std::uint32_t slots = 8, double vsync_us = kVsyncUs) {
+  const std::int64_t now = host_now_us();
+  const ClockSnapshot at = clock.snapshot();
+  const std::int64_t period = std::llround(vsync_us);
+  rig.live->set_free(true, period, now);
+  rig.live->set_vsync(period, 0);
+  rig.live->vsync_note(now,
+                       core::VblankGrid{.phase_us = static_cast<double>(at.host_us + vblank_us - at.media_us),
+                                        .period_us = vsync_us});
+  rig.live->set_keep_poses(drawing != Drawing::Drba);
+  UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, slots);
+  s.clock = &clock;
+  s.rife = nullptr;
+  s.skip_held = true;
+  s.late_fate = true;
+  s.span_early = true;
+  s.warp_after_span = drawing != Drawing::RifeBeforeSpan;
+  if (drawing == Drawing::Drba) {
+    s.distil_drba = &rig.drba_motion;
+    s.drba_motion = true;
+  } else {
+    s.rife_motion = &rig.motion;
+  }
+  return s;
+}
+
+void feed_film(Rig& rig, std::uint32_t first, std::uint32_t last) {
+  for (std::uint32_t id = first; id <= last; ++id) {
+    REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, static_cast<std::int64_t>(id) * kFilmUs)));
+    rig.release_all();
+  }
+}
+
+// The stage has nothing left to do; its slots are returned as they arrive if release.
+bool drained(Rig& rig, bool release = true) {
+  const auto until = std::chrono::steady_clock::now() + 5s;
+  while (!rig.stage->idle()) {
+    if (std::chrono::steady_clock::now() > until) return false;
+    if (release) rig.release_all();
+    std::this_thread::sleep_for(1ms);
+  }
+  return true;
+}
+
+test::FakeClock far_ahead() {
+  test::FakeClock clock;
+  clock.value = ClockSnapshot{
+      .media_us = -10'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  return clock;
+}
+
+}  // namespace
+
+TEST_CASE("gpu stage: Fast, a drawing whose pair has no instant from 1/2 on is still shown",
+          "[app][stage][free]") {
+  const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan, Drawing::Drba);
+  // 13 ms: the first instant of the pair falls after 1/2. 18 ms: its only one falls before.
+  const std::int64_t phase_us = GENERATE(13'000, 18'000);
+  INFO("engine " << static_cast<int>(drawing) << ", vblank " << phase_us << " us after the source");
+  Rig rig;
+  const test::FakeClock clock = far_ahead();
+  for (std::uint32_t id = 1; id < 12; id += 2) rig.backend.score(SourceId{id}, SourceId{id + 1}, 0.0, 0);
+  rig.start(on_vsyncs(rig, clock, 2 * kFilmUs + phase_us, drawing), &clock);
+  feed_film(rig, 1, 12);
+  rig.stage->post(StreamEnd{.epoch = 0});
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  CHECK(shape_of(frames) == std::vector<std::string>{"1", "3", "5", "7", "9", "11"});
+  // Each new drawing during its pair, not one source late.
+  for (std::size_t k = 1; k < frames.size(); ++k) CHECK(frames[k].pts_us < frames[k].right.value * kFilmUs);
+  CHECK(rig.backend.count("engine span") == 6);
+  // Neither engine ran, and the copies are what these pairs owed: the card keeps up.
+  CHECK(rig.backend.count("engine rife_motion") + rig.backend.count("engine drba_motion") == 0);
+  CHECK(rig.live->motion_tally().owed == 5);
+  CHECK(rig.live->motion_tally().made >= 5);
+}
+
+TEST_CASE("gpu stage: Fast, motion on ones after a held drawing is warped from the drawing before it",
+          "[app][stage][free]") {
+  const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan, Drawing::Drba);
+  INFO("engine " << static_cast<int>(drawing));
+  Rig rig;
+  const test::FakeClock clock = far_ahead();
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 0);  // then 3, 4, 5… each a new drawing
+  rig.start(on_vsyncs(rig, clock, 2 * kFilmUs + 18'000, drawing), &clock);
+  feed_film(rig, 1, 8);
+  rig.stage->post(StreamEnd{.epoch = 0});
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  REQUIRE(frames.size() >= 2);
+  CHECK(shape_of(frames)[1] == "3");
+  for (const RingFrame& f : frames) CHECK(f.right.value - f.left.value <= 1);
+  const auto pairs = rig.backend.warp_pairs();
+  REQUIRE_FALSE(pairs.empty());
+  for (const auto& [left, right] : pairs) {
+    INFO("warp " << left << " " << right);
+    // DistilDRBA warps from b first past 1/2.
+    CHECK((right == left + 1 || (drawing == Drawing::Drba && left == right + 1)));
+  }
+}
+
+TEST_CASE("gpu stage: Fast, a drawing never shown is written when the next source holds it",
+          "[app][stage][free]") {
+  // Pair (1, 2) moves; its only instant passes while it waits for the slot, and 2 is not on the grid. 3
+  // repeats 2: the screen still shows 1, so that 3 is written, with a SPAN of the new drawing.
+  const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan);
+  INFO("engine " << static_cast<int>(drawing));
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 0);
+  rig.start(on_vsyncs(rig, clock, kFilmUs + 18'000, drawing, 1), &clock);
+  feed_film(rig, 1, 1);
+  REQUIRE(rig.collect(1, false));  // the only slot is held
+  REQUIRE(rig.push(test::host_frame(2, kWidth, kHeight, 2 * kFilmUs)));
+  REQUIRE(logged(rig, "rife_input"));
+  clock.jump(2 * kFilmUs);
+  rig.release_all();
+  REQUIRE(drained(rig));
+  REQUIRE(shape_of(rig.sink.frames()) == std::vector<std::string>{"1"});
+
+  clock.jump(-1'000'000);
+  feed_film(rig, 3, 3);
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "3"});
+  CHECK(rig.backend.count("engine span") == 2);
+}
+
+// --- What a pair that loses instants counts for ---
+
+namespace {
+
+// RIFE's motion in Fast mode with VRR, one instant after the other.
+UpscaleSetup one_by_one(Rig& rig, const MasterClock& clock, std::int64_t min_gap_us, std::uint32_t slots) {
+  rig.live->set_free(true, min_gap_us, host_now_us());
+  UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, slots);
+  s.clock = &clock;
+  s.late_fate = true;
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  s.warp_after_span = true;
+  return s;
+}
+
+}  // namespace
+
+TEST_CASE("gpu stage: Fast, a late instant does not count as made", "[app][stage][free]") {
+  const bool overloaded = GENERATE(false, true);
+  INFO("late " << overloaded);
+  // Far apart, so that the instants of a pair and its source leave the clock wide margins.
+  constexpr std::int64_t kGapUs = 240'000;
+  constexpr std::uint32_t kLast = 9;
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  rig.start(one_by_one(rig, clock, 6'060, 1), &clock);
+  REQUIRE(rig.push(test::host_frame(1, kWidth, kHeight, kGapUs)));
+  REQUIRE(rig.collect(1, false));
+  for (std::uint32_t id = 2; id <= kLast; ++id) {
+    // The pair is planned on time, then waits for the only slot; its instants pass meanwhile, not its source.
+    clock.jump((id - 1) * kGapUs - 1'000'000);
+    REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, id * kGapUs)));
+    REQUIRE(logged(rig, "rife_input", id - 1));
+    if (overloaded) clock.jump(id * kGapUs - 100'000);
+    // Until its source, which keeps the slot for the next pair.
+    const auto until = std::chrono::steady_clock::now() + 5s;
+    while (rig.sink.frames().back().left != SourceId{id} && std::chrono::steady_clock::now() < until) {
+      rig.release_all();
+      std::this_thread::sleep_for(1ms);
+    }
+    REQUIRE(rig.sink.frames().back().left == SourceId{id});
+  }
+  rig.stage.reset();
+  const MotionTally tally = rig.live->motion_tally();
+  const std::size_t warps = rig.backend.warp_pairs().size();
+  CHECK(tally.owed == kLast - 1);
+  CHECK(tally.made == warps);
+  if (overloaded) CHECK(warps == 0);
+  if (!overloaded) CHECK(warps >= kLast - 1);
+}
+
+TEST_CASE("gpu stage: Fast, a pair that the clock reduces to its source owes its interpolated frame",
+          "[app][stage][free]") {
+  const bool behind = GENERATE(false, true);
+  INFO("behind " << behind);
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  rig.start(one_by_one(rig, clock, 6'060, 8), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1));
+  for (std::uint32_t id = 2; id <= 6; ++id) {
+    if (behind) clock.jump(id * kPeriodUs - 3'000);  // less than one spacing before the source
+    rig.feed(id, id);
+    REQUIRE(drained(rig));
+  }
+  rig.stage.reset();
+  const MotionTally tally = rig.live->motion_tally();
+  CHECK(tally.owed == 5);
+  if (behind) CHECK(tally.made == 0);
+  if (!behind) CHECK(tally.made >= 5);
+}
+
+TEST_CASE("gpu stage: Fast, a pair that the vsyncs reduce to its source owes nothing", "[app][stage][free]") {
+  // 25 fps on twos at 50 Hz, a vblank 14 ms after each source: after a held drawing, the first vsync that
+  // keeps its distance is the one that shows the next source. The clock is far back: the card is not late,
+  // and must not lose interpolation over it.
+  Rig rig;
+  const test::FakeClock clock = far_ahead();
+  for (std::uint32_t id = 2; id < 12; id += 2) rig.backend.score(SourceId{id}, SourceId{id + 1}, 0.0, 0);
+  rig.start(on_vsyncs(rig, clock, 14'000, Drawing::Rife, 8, 20'000.0), &clock);
+  for (std::uint32_t id = 1; id <= 12; ++id) {
+    rig.feed(id, id);
+    REQUIRE(drained(rig));
+  }
+  rig.stage.reset();
+  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "2", "4", "6", "8", "10", "12"});
+  CHECK(rig.live->motion_tally().owed == 0);
+}
+
+TEST_CASE("gpu stage: Fast, a pair that loses its source still measures its interpolated frame",
+          "[app][stage][free]") {
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  rig.start(one_by_one(rig, clock, 20'000, 1), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1, false));
+  rig.feed(2, 2);  // an instant at 1/2, then the source
+  rig.release_all();
+  REQUIRE(rig.collect(2, false));  // the interpolated frame holds the slot
+  const RingFrame made = rig.sink.frames().back();
+  REQUIRE(made.left != made.right);
+  clock.jump(10'000'000);
+  rig.release_all();
+  REQUIRE(drained(rig));
+  REQUIRE(rig.sink.frames().size() == 2);  // the source is late
+  CHECK(rig.live->free_info(made.submitted_us).service_us == 0);
+  rig.live->auto_written(made.left.value, made.right.value, made.submitted_us, made.submitted_us + 15'000);
+  CHECK(rig.live->free_info(made.submitted_us).service_us >= 15'000);
 }
 
 }  // namespace kirari::app::play

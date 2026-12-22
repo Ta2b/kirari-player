@@ -141,14 +141,18 @@ class UpscaleStage final : public RingStage {
 
   // The fate of the pair's outputs (upscale_fate.cpp).
   bool uninterpolated_ = false;  // the pair is deliberately left without interpolation
-  bool copy_pair_ = false;       // RIFE with poses after a held drawing: no pass, only b is written
+  bool copy_pair_ = false;       // after a held drawing: no pass, only b is written
   bool copy_written_ = false;    // it is written
   bool b_shown_ = false;         // DistilDRBA: b is written in this pair (held b side)
   // The output that writes b (b_shown_, copy_written_): fate() is asked again when the output waits for a
   // slot, and must then return Write again, not Same.
   std::uint32_t b_output_ = 0;
-  bool held_same_ = false;     // source of a held drawing, already on screen: Same
-  bool shown_source_ = false;  // the last frame written is a source
+  bool held_same_ = false;  // source of a held drawing, already on screen: Same
+  // The source on screen: the last frame written, or a source left because it repeats it; none after an
+  // interpolated frame. A source dropped for being late never gets here.
+  std::optional<SourceId> shown_;
+  // The left source of the pair is on screen.
+  bool before_shown() const { return shown_ && frames_.previous && *shown_ == frames_.previous->id; }
   // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed
   // anyway after their instant (target: 0).
   bool late_fate_now_ = false;
