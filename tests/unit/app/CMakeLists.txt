@@ -23,6 +23,7 @@ else()
 endif()
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_APP_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/app"
                                                     KIRARI_CHAIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/chain")
+target_sources(kirari_app_tests PRIVATE theme_finder_test.cpp)  # on clips, like the pipeline
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips")
 
 # End to end: the real player, under software Vulkan and Xvfb (lavapipe job). The Catch case is hidden
