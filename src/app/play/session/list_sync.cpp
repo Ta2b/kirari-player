@@ -17,10 +17,12 @@ std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int
   if (episode <= 0 || episode <= current.progress) return std::nullopt;
   if (episodes > 0 && episode > episodes) return std::nullopt;  // a numbering from another season
   const bool completed = episodes > 0 && episode == episodes;
-  return ListUpdate{.progress = episode,
+  ListUpdate update{.progress = episode,
                     .completed = completed,
                     .rewatching = current.rewatching,
-                    .rewatches = current.rewatching && completed ? current.rewatches + 1 : current.rewatches};
+                    .rewatches = current.rewatches};
+  if (current.rewatching && completed && update.rewatches) ++*update.rewatches;
+  return update;
 }
 
 bool tracks_file(const FolderSeries& series, const EpisodeName& name) {
@@ -39,12 +41,18 @@ int count_of(std::optional<double> value) {
   return value && *value >= 0.0 && *value < 1e6 ? static_cast<int>(*value) : 0;
 }
 
+// The number of rewatches, unknown when the answer leaves it out: a zero in its place would be written over
+// the real one.
+std::optional<int> rewatches_of(std::optional<double> value) {
+  return value ? std::optional(count_of(value)) : std::nullopt;
+}
+
 }  // namespace
 
 ListEntry anilist_entry(std::string_view answer) {
   return {.progress = count_of(json_number(answer, "progress")),
           .rewatching = json_string(answer, "status") == "REPEATING",
-          .rewatches = count_of(json_number(answer, "repeat"))};
+          .rewatches = rewatches_of(json_number(answer, "repeat"))};
 }
 
 std::string anilist_save_request(int media_id, const ListUpdate& update) {
@@ -52,8 +60,9 @@ std::string anilist_save_request(int media_id, const ListUpdate& update) {
   const std::string_view status = update.completed    ? "COMPLETED"
                                   : update.rewatching ? "REPEATING"
                                                       : "CURRENT";
-  const std::string repeat =
-      update.rewatching && update.completed ? std::format(",repeat:{}", update.rewatches) : std::string();
+  const std::string repeat = update.rewatching && update.completed && update.rewatches
+                                 ? std::format(",repeat:{}", *update.rewatches)
+                                 : std::string();
   return std::format(
       R"({{"query":"mutation{{SaveMediaListEntry(mediaId:{},progress:{},status:{}{}){{progress status}}}}"}})",
       media_id, update.progress, status, repeat);
@@ -63,9 +72,12 @@ std::string mal_status_body(const ListUpdate& update) {
   // A MyAnimeList rewatch is "completed" with is_rewatching: its status is left as it is until its end.
   if (update.rewatching && !update.completed)
     return std::format("is_rewatching=true&num_watched_episodes={}", update.progress);
-  if (update.rewatching)
-    return std::format("status=completed&is_rewatching=false&num_times_rewatched={}&num_watched_episodes={}",
-                       update.rewatches, update.progress);
+  if (update.rewatching) {
+    const std::string count =
+        update.rewatches ? std::format("num_times_rewatched={}&", *update.rewatches) : std::string();
+    return std::format("status=completed&is_rewatching=false&{}num_watched_episodes={}", count,
+                       update.progress);
+  }
   return std::format("status={}&num_watched_episodes={}", update.completed ? "completed" : "watching",
                      update.progress);
 }
@@ -77,7 +89,7 @@ ListEntry mal_entry(std::string_view answer) {
   if (!watched) watched = json_number(answer, "num_watched_episodes");
   return {.progress = count_of(watched),
           .rewatching = json_bool(answer, "is_rewatching").value_or(false),
-          .rewatches = count_of(json_number(answer, "num_times_rewatched"))};
+          .rewatches = rewatches_of(json_number(answer, "num_times_rewatched"))};
 }
 
 }  // namespace kirari::app::play

@@ -237,21 +237,20 @@ TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]
   const std::string cset = net::candidate_set(profile.target);
   const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
 
-  // Without a table: the family's deduced choice among the float sums, without timing anything.
+  // Without a table: the family's deduced choice, without timing anything.
   {
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only, {});
     const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-    const std::vector<net::KernelChoice> float_options = net::float_sums(options);
-    const net::KernelChoice& deduced = net::deduced_choice(profile.target, float_options);
+    const net::KernelChoice& deduced = net::deduced_choice(profile.target, options);
     // A mismatching deduced choice gives way to the direct kernel; lavapipe computes correctly, it stays.
     CHECK(chosen == deduced);
     CHECK(tuner.defaulted() == 1);
     CHECK(tuner.timings() == 0);
     CHECK(tuner.measured() == 0);
   }
-  // "Check kernels" unchecked: nothing is compared, and only float sums remain.
+  // "Check kernels" unchecked, under the strict gate: nothing is compared, and only float sums remain.
   {
-    const net::TunerOptions unchecked{.verify = false, .mode = net::TuneMode::Tables};
+    const net::TunerOptions unchecked{.strict = true, .verify = false, .mode = net::TuneMode::Tables};
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, unchecked, {});
     const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
     CHECK_FALSE(net::low_precision(chosen));
@@ -301,11 +300,11 @@ TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]
   }
 }
 
-// A card that no table records takes the family's rule without timing it: its float16 sums would be a loss
-// without a measured gain, so the deduced choice keeps float sums there. lavapipe has no matrices: the target
-// announces them and the float16 candidate goes before the real ones. The rule takes it, and trying it would
-// count one refusal.
-TEST_CASE("Autotuner: off the tables, the deduced choice keeps float sums", "[vk_backend][autotune]") {
+// A card that no table records takes the family's rule as it is, float16 sums included: without them, SPAN
+// takes twice the time on the reference card. lavapipe has no matrices: the target announces them and the
+// float16 candidate goes before the real ones. Checked, the rule tries it, which counts one refusal, then
+// falls back; unchecked, it takes it.
+TEST_CASE("Autotuner: off the tables, the deduced choice keeps the float16 sums", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = profile_device(*rig.context);
@@ -317,17 +316,18 @@ TEST_CASE("Autotuner: off the tables, the deduced choice keeps float sums", "[vk
   profile.target.matrix_units = true;
   REQUIRE(net::low_precision(net::deduced_choice(profile.target, options,
                                                  static_cast<std::uint64_t>(kSide * kSide), kChannels, 16)));
-  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
-                       net::TunerOptions{.mode = net::TuneMode::Tables}, {});
-  const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-  INFO("chosen " << chosen.variant << " " << net::tuning_text(chosen));
-  CHECK_FALSE(net::low_precision(chosen));
-  CHECK(tuner.rejected() == 0);
-  CHECK(tuner.defaulted() == 1);
+  net::Autotuner checked(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                         net::TunerOptions{.mode = net::TuneMode::Tables}, {});
+  CHECK_FALSE(net::low_precision(require_value(checked.choose(graph, 0, options, "test"))));
+  CHECK(checked.rejected() == 1);
+  CHECK(checked.defaulted() == 1);
+  net::Autotuner unchecked(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                           net::TunerOptions{.verify = false, .mode = net::TuneMode::Tables}, {});
+  CHECK(require_value(unchecked.choose(graph, 0, options, "test")).variant == "coopmat_acc16");
 }
 
 // The float-sum candidates: none of the reduced precision variants, coopmat_acc16 kept only on request.
-TEST_CASE("Deduced choice: float sums off the tables on a card with matrices", "[vk_backend][autotune]") {
+TEST_CASE("Deduced choice: float sums on a card with matrices", "[vk_backend][autotune]") {
   const net::Target target{.matrix_units = true};
   const std::vector<net::KernelChoice> candidates{
       {.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}},
@@ -637,13 +637,13 @@ TEST_CASE("Autotuner: without matrices or table, a 1 × 1 takes the tiled conv",
   CHECK(tuner.timings() == 0);
 }
 
-TEST_CASE("Autotuner: kernels not checked, float sums only", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: kernels not checked, no float16 sums under the strict gate", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
-  // A card with matrices other than RDNA 3, recorded by its own table (without a row for this layer): on a
-  // large grid, the deduced choice takes the halo tiles in float16 sums (tune/deduced.h). Box unchecked, no
-  // gate measures a loss: under either gate (SPAN's included), only float sums remain, as the setting says.
-  // Nothing is compiled or measured here.
+  // A card with matrices other than RDNA 3: on a large grid, the deduced choice takes the halo tiles in
+  // float16 sums (tune/deduced.h). Box unchecked, under the strict gate, no gate would send them back to
+  // their float tile: they are no longer candidates. Under the reduced gate (SPAN), they stay, with or
+  // without a table of the card. Nothing is compiled or measured here.
   profile.target.matrix_units = true;
   profile.target.matrix_f16_sums_wide = false;
   const kirari::lower::Graph graph = conv_graph(16, 272);
@@ -659,8 +659,10 @@ TEST_CASE("Autotuner: kernels not checked, float sums only", "[vk_backend][autot
     const net::TunerOptions unchecked{.strict = strict, .verify = false, .mode = net::TuneMode::Tables};
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, unchecked,
                          std::span(&own.table, 1));
-    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[2]);
+    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[strict ? 2 : 1]);
     CHECK(tuner.timings() == 0);
+    net::Autotuner bare(*rig.context, *rig.memory, *rig.pipelines, profile, {}, unchecked, {});
+    CHECK(require_value(bare.choose(graph, 0, options, "test")) == options[strict ? 2 : 1]);
   }
 }
 

@@ -39,6 +39,7 @@
 #include "app/play/live/chain_verdict.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
+#include "app/play/player/chain_end.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/gpu_profile_out.h"
@@ -763,13 +764,14 @@ std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session
   if (p.began_us == 0) p.began_us = host_now_us();
   std::vector<Input> actions;  // emptied at each round as it applies, otherwise replayed endlessly
   // The live settings changed during the preparation (loading_settings.h).
-  if (auto later = std::exchange(p.loading.live, {})) actions.emplace_back(ApplySettings{.settings = *later});
+  if (auto later = p.loading.replay(settings)) actions.emplace_back(ApplySettings{.settings = *later});
   session.begin(host_now_us());
   announce_chain_notices(p, c, start_us, session.view().duration_us);
   // Sound: the bar's volume and the settings' delay hold from the first frame.
   session.command(Command{p.ui.controls().volume_command()});
   if (settings.audio_delay_ms != 0)
-    session.command(cmd::SetAudioDelay{.delay_us = std::int64_t{settings.audio_delay_ms} * 1000});
+    session.command(
+        cmd::SetAudioDelay{.delay_us = std::int64_t{settings.audio_delay_ms} * 1000, .opening = true});
   p.ui.controls().show_deferred(host_now_us());
   return actions;
 }
@@ -878,25 +880,27 @@ void classify_chain_loss(const Player& p, const ChainEngines& c, Refusal& failur
 }
 
 // The teardown that follows takes seconds (joining threads, waiting for the GPU, engines): window visible and
-// frozen, Windows marks it "Not responding" after five seconds. The close button hides it first; a reopening
-// shows "Loading" instead of a frame that no longer responds.
-void mask_before_teardown(Player& p, bool closing, bool reopening) {
-  if (closing) {
+// frozen, Windows marks it "Not responding" after five seconds (chain_end.h: what replaces its last frame).
+void mask_before_teardown(Player& p, AfterChain after) {
+  if (after == AfterChain::Leaves) {
     SDL_HideWindow(p.screen.window());
     SDL_SyncWindow(p.screen.window());
-  } else if (reopening) {
+  } else if (after != AfterChain::Fails) {
     show_loading(p.screen, p.ui, i18n::ui_tr("Loading"));
   }
 }
 
 // The teardown begins. A player leaving for good (closing, relaunch) stops taking the files of other
 // launches: nobody would read them (single_instance.h). A teardown stuck past kTeardownLimit exits the
-// process, saying so when the user did not ask to quit (a reopening, a failure) and the run is not scripted.
-void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, bool leaving) {
-  if (leaving || (p.paths.relaunch != nullptr && *p.paths.relaunch)) mark_instance_closing();
+// process, saying so when the user did not ask to quit (a reopening, a failure, the end of the video) and the
+// run is not scripted.
+void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after) {
+  if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
+    mark_instance_closing();
   const PlayOptions& o = p.options;
   const bool scripted = o.hidden || o.bench_out || o.snapshot || !o.keys.empty() || o.stop_after_us > 0;
-  guard.emplace(kTeardownLimit, [tell = !leaving && !scripted] { exit_chain_stuck(tell); });
+  const bool asked = after == AfterChain::Leaves && p.quit;
+  guard.emplace(kTeardownLimit, [tell = !asked && !scripted] { exit_chain_stuck(tell); });
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
@@ -1013,11 +1017,12 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
   }
-  const bool leaving = session.quit_asked() && !reopen;
-  guard_teardown(teardown, p, leaving);
+  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
+  const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);
+  guard_teardown(teardown, p, after);
   session.end();
   p.screen.flush();
-  mask_before_teardown(p, leaving, reopen.has_value());
+  mask_before_teardown(p, after);
   chain_stats.stop();  // its reading reads the backend's kernels, destroyed by prepared->reset()
   pipeline->reset();
   // Lost only now: classified here, the relaunch follows in play() (LossRelaunch reads the key).

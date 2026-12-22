@@ -128,6 +128,18 @@ TEST_CASE("Presentation feedback: present timing without functions falls back on
                               std::make_unique<FakeWayland>());
   CHECK(dated.level() == PresentLevel::Wayland);
 }
+
+TEST_CASE("Presentation feedback: libplacebo gets one VkPresentTimingInfoEXT", "[app][present]") {
+  const VkPresentTimingInfoEXT info = timing_request(7, VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_OUT_BIT_EXT, 0);
+  pl_vulkan_present present{};
+  request_timing(present, info);
+  const auto* seen = static_cast<const VkPresentTimingInfoEXT*>(present.timing);
+  CHECK(seen->sType == VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT);
+  CHECK(seen->timeDomainId == 7);
+  CHECK(seen->presentStageQueries == VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_OUT_BIT_EXT);
+  CHECK(seen->flags == 0);  // an absolute time, and none here
+  CHECK(seen->targetTime == 0);
+}
 #endif
 
 }  // namespace kirari::app::play

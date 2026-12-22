@@ -13,6 +13,18 @@
 
 namespace kirari::app::play {
 
+const PlaySettings& LoadingChange::begin(const PlaySettings& settings) {
+  if (live) live = follow_running(*live, shown, settings);
+  shown = settings;
+  return live ? *live : shown;
+}
+
+std::optional<PlaySettings> LoadingChange::replay(const PlaySettings& opened) {
+  const std::optional<PlaySettings> changed = std::exchange(live, std::nullopt);
+  if (!changed) return std::nullopt;
+  return follow_running(*changed, shown, opened);
+}
+
 PlaySettings LoadingChange::settings_or(const PlaySettings& current) const {
   if (restart) return *restart;
   if (reopen) return *reopen;

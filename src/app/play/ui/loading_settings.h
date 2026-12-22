@@ -17,13 +17,20 @@ class PlayerUi;
 
 // What the menu requested during the current preparation.
 struct LoadingChange {
-  std::optional<PlaySettings> live;     // live: applied as soon as playback starts
+  std::optional<PlaySettings> live;  // live: applied as soon as playback starts (replay)
+  PlaySettings shown;  // the settings the menu started from: what live changed is counted from them
   std::optional<PlaySettings> reopen;   // "Apply (reloads the video)"
   std::optional<EngineChange> engines;  // another engine, or the engines screen
   std::optional<PlaySettings> restart;  // "Apply (restarts the player)"
   // "Calibrate now": the preparation stops, the calibration runs, then the video reopens (Reopen::calibrate)
   bool calibrate = false;
   bool stops() const { return reopen || engines || restart || calibrate; }
+  // The preparation of a chain with these settings begins: a live setting kept from a chain given up on the
+  // way (moved to Vulkan) goes over to the new one. Returns what the menu shows.
+  const PlaySettings& begin(const PlaySettings& settings);
+  // The settings to apply once playback has started, emptied; nothing if the menu touched none. Only what it
+  // changed: the opening has settled the rest since (HDR output, the chain).
+  std::optional<PlaySettings> replay(const PlaySettings& opened);
   // The settings to reopen with: those of "Apply", otherwise the last live ones, otherwise `current`.
   PlaySettings settings_or(const PlaySettings& current) const;
 };

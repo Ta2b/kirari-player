@@ -75,10 +75,10 @@ struct WriterConfig {
   // Encoder images (cuda_frames()) the caller holds at once, rendered and not yet handed over (FrameExport:
   // its buffers): the CUDA pool counts them on top of the queue.
   std::size_t caller_frames = 6;
-  // Fixed rate: each image on the grid of fps_num / fps_den (grid_instant), and the previous image repeated
-  // at the grid instants the chain does not produce (scene cut, held drawing: the pair is not interpolated),
-  // for a file that editing software reads at fps_num / fps_den. False: the source's instants as they are,
-  // and these instants missing, variable rate.
+  // Fixed rate: each image on the grid of fps_num / fps_den (RateGrid), and the previous image repeated at
+  // the grid instants the chain does not produce (scene cut, held drawing: the pair is not interpolated), for
+  // a file that editing software reads at fps_num / fps_den. False: the source's instants as they are, and
+  // these instants missing, variable rate.
   bool constant_rate = true;
 };
 
@@ -88,10 +88,30 @@ struct WriterConfig {
 // source, not a held image, and stays as is.
 inline constexpr std::int64_t kMaxRepeatRun = 36'000;
 
-// Fixed rate: the grid instant nearest to pts_us, in µs, on the grid n × 10⁶ × fps_den / fps_num from 0. A
-// source timed to the millisecond (MKV) gives 0, 42, 83 ms at 23.976 fps: on the grid, each image lasts the
-// same number of steps of an MP4 timescale. pts_us unchanged without a known rate.
-std::int64_t grid_instant(std::int64_t pts_us, int fps_num, int fps_den);
+// The grid of a fixed rate. A source timed to the millisecond (MKV) gives 0, 42, 83 ms at 23.976 fps: on the
+// grid, each image lasts the same number of steps of an MP4 timescale. The grid only takes that rounding out:
+// an image further from it than kGridToleranceUs (a passage faster than the declared rate, an average rate, a
+// late start) keeps its instant and the grid starts again from it, so the picture never leaves the copied
+// sound.
+class RateGrid {
+ public:
+  RateGrid() = default;
+  RateGrid(int fps_num, int fps_den);
+  // The instant to write for an image at pts_us, in µs, at most kGridToleranceUs away. pts_us unchanged
+  // without a known rate.
+  std::int64_t place(std::int64_t pts_us);
+
+ private:
+  // In steps of the MP4 timescale of the rate (container.h, video_timescale): a period is a whole number of
+  // them. 0: no grid.
+  std::int64_t timescale_ = 0;
+  std::int64_t period_ = 0;
+  std::int64_t origin_ = 0;
+  std::int64_t tolerance_us_ = 0;
+};
+// An origin and an image each rounded to the millisecond are at most 1 ms off; twice that. A quarter of a
+// period at most.
+inline constexpr std::int64_t kGridToleranceUs = 2'000;
 
 // Fixed rate: how many times the image at previous_us repeats before the one at next_us, so that the gap,
 // split into equal parts, approaches the period 10⁶ × fps_den / fps_num µs. Rounded to nearest: a gap of less

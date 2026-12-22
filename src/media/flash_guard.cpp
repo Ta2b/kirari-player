@@ -49,13 +49,15 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
     return;
   }
   // A difference of the average only counts if a quarter of the screen carries it (IRIS: CheckSafeArea): the
-  // cells that moved in its direction by at least half of it. Counting any cell that moved made the rule
-  // vanish as soon as the background lives (grain, a pan): a blinking tenth of the screen dimmed the whole
-  // picture.
+  // cells that moved in its direction by at least half of it, or by half the threshold of a transition when
+  // that is less. Counting any cell that moved made the rule vanish as soon as the background lives (grain, a
+  // pan): a blinking tenth of the screen dimmed the whole picture. Asking for half of the average without a
+  // ceiling let a very bright core raise the bar above the rest of the screen, which flashes too.
   constexpr double kMoved = 0.5;  // cd/m², or red: under this step, a cell has not changed
   const double change = mean - kind.last_mean;
   const double direction = change < 0.0 ? -1.0 : 1.0;
-  const double carried = std::max(kMoved, std::abs(change) / 2.0);
+  const double threshold = luminance ? kFlashStepNits : kFlashRedStep;
+  const double carried = std::max(kMoved, std::min(std::abs(change), threshold) / 2.0);
   std::size_t moved = 0;
   for (std::size_t i = 0; i < values.size(); ++i)
     moved += direction * (values[i] - kind.last[i]) > carried ? 1U : 0U;
@@ -83,7 +85,6 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
   // A transition when the sum passes the threshold, once per variation: a rise that continues does not make
   // another (IRIS: IsFlashTransition). A variation that passes the threshold above kFlashDarkNits counts as
   // soon as it reaches below it: a fall from 300 to 150 cd/m² by small steps is a transition.
-  const double threshold = luminance ? kFlashStepNits : kFlashRedStep;
   if (std::abs(kind.run_sum) < threshold) {
     kind.counted = false;
     return;

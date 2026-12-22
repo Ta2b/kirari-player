@@ -24,6 +24,17 @@ constexpr std::uint32_t kQueueSize = 16;     // times waiting to be read back in
 constexpr std::int64_t kMaxLeadUs = 25'000;  // lead of at most one target time
 }  // namespace
 
+#ifdef KIRARI_PRESENT_FEEDBACK
+VkPresentTimingInfoEXT timing_request(std::uint64_t domain_id, std::uint32_t stage, std::uint64_t target) {
+  VkPresentTimingInfoEXT info{.sType = VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT};
+  info.targetTime = target;
+  info.timeDomainId = domain_id;
+  info.presentStageQueries = stage;
+  info.targetTimeDomainPresentStage = stage;
+  return info;
+}
+#endif
+
 // --- Loading and preparing each presentation ---
 
 struct PresentFeedback::Api {
@@ -40,7 +51,6 @@ struct PresentFeedback::Api {
 struct PresentFeedback::TimingStorage {
 #ifdef KIRARI_PRESENT_FEEDBACK
   VkPresentTimingInfoEXT info{.sType = VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT};
-  VkPresentTimingsInfoEXT infos{.sType = VK_STRUCTURE_TYPE_PRESENT_TIMINGS_INFO_EXT};
   std::array<VkPastPresentationTimingEXT, kQueueSize> past{};
   std::array<VkPresentStageTimeEXT, kQueueSize> stages{};
 #endif
@@ -124,20 +134,8 @@ const pl_vulkan_present* PresentFeedback::prepare(pl_swapchain swapchain, std::i
   present_ = pl_vulkan_present{.present_id = caps_.present_id2 ? issue.id : 0, .timing = nullptr};
 #ifdef KIRARI_PRESENT_FEEDBACK
   if (timing && issue.timing) {
-    VkPresentTimingInfoEXT& info = timing_->info;
-    info = VkPresentTimingInfoEXT{.sType = VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT};
-    info.timeDomainId = domain_id_;
-    info.presentStageQueries = stage_;
-    info.targetTimeDomainPresentStage = stage_;
-    info.targetTime = target_us != 0 ? target_time(target_us) : 0;
-    if (info.targetTime != 0) {
-      // At a fixed refresh rate, at the refresh closest to the target time.
-      if (refresh_duration_ != 0 && refresh_interval_ == refresh_duration_)
-        info.flags |= VK_PRESENT_TIMING_INFO_PRESENT_AT_NEAREST_REFRESH_CYCLE_BIT_EXT;
-    }
-    timing_->infos = VkPresentTimingsInfoEXT{
-        .sType = VK_STRUCTURE_TYPE_PRESENT_TIMINGS_INFO_EXT, .swapchainCount = 1, .pTimingInfos = &info};
-    present_.timing = &timing_->infos;
+    timing_->info = timing_request(domain_id_, stage_, target_us != 0 ? target_time(target_us) : 0);
+    request_timing(present_, timing_->info);
   }
 #endif
   return present_.present_id != 0 ? &present_ : nullptr;

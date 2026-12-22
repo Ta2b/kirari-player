@@ -128,6 +128,8 @@ struct Player {
   std::vector<PreparedStep> prepared;   // engines built for the current opening; emptied at playback
   UpdateNews* update_news = nullptr;    // the version notice, announced when the check answers
   bool quit = false;                    // the last opening was closed by q or the window
+  bool back_home = false;               // the end of the video brings back to the home screen
+  int subtitle_delay_ms = 0;            // "This session only": the last opening's, for the next videos
   // Settings of a requested reopening: written to play.toml once the chain is open, not before (a chain that
   // does not open must not become the next launch's).
   std::optional<PlaySettings> unsaved;

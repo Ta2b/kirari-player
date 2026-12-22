@@ -119,11 +119,12 @@ struct TunerOptions {
   bool strict = false;
   // "Check kernels" (BackendInit::kernel_check): each choice is compared with the direct kernel. Unchecked,
   // nothing is compared and the end-to-end gate does not run; with nothing left to judge a precision loss,
-  // only the variants with float sums stay candidates (Autotuner::choose).
+  // only the variants with float sums stay candidates, plus coopmat_acc16 outside the strict gate (SPAN,
+  // Autotuner::choose).
   bool verify = true;
   // Tables, always at load time, table or not: nothing is measured, an unknown layer takes the deduced choice
-  // (tune/deduced.h), in float sums on a card that no table records. Full only on request (--vk-autotune,
-  // kTrialVkAutotune); ShortList for the tests and the tool.
+  // (tune/deduced.h). Full only on request (--vk-autotune, kTrialVkAutotune); ShortList for the tests and the
+  // tool.
   TuneMode mode = TuneMode::Tables;
   // Target duration of a measurement submission, and duration of a first pass beyond which it alone measures
   // the candidate (Autotuner::time_passes): far below the driver's timeout (amdgpu, Windows: 2 s), even when
