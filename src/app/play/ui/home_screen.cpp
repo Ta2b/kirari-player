@@ -200,7 +200,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .refresh_motion_models =
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
-      .source_file = {}};
+      .source_file = {},
+      .kernel_check_allowed = h.options.kernel_check};
   // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
   fill_host_choices(choices, h.screen, display, h.paths, h.settings_path.parent_path());
   choices.no_video = true;
