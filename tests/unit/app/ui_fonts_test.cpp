@@ -57,4 +57,21 @@ TEST_CASE("ui_scale: a large display left at 100% outside Windows is enlarged, a
   CHECK(ui_scale(400, 1.0F, 1080, true) == 2.0F);
 }
 
+// Under Windows, reading the height queries the display configuration: never during the resizing of a window,
+// where every step asks for the scale.
+TEST_CASE("interface size: the screen height is only read where the scale depends on it", "[app]") {
+  CHECK(scale_reads_height(0, 1.0F, false));
+  CHECK(scale_reads_height(0, 0.0F, false));
+  for (const float system : {0.0F, 1.0F, 1.25F, 2.0F}) {
+    for (const int percent : {0, 100, 150}) {
+      CAPTURE(system, percent);
+      CHECK_FALSE(scale_reads_height(percent, system, true));  // Windows, macOS
+      for (const bool trusted : {false, true}) {
+        if (scale_reads_height(percent, system, trusted)) continue;
+        CHECK(ui_scale(percent, system, 2160, trusted) == ui_scale(percent, system, 0, trusted));
+      }
+    }
+  }
+}
+
 }  // namespace kirari::app::play
