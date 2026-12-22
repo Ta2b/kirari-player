@@ -506,6 +506,7 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
   // F of 9 × 37: the last tile of 16 columns and the one of four rows overflow. 40 channels are stored at
   // stride 48, NaNs in the padding, which the projection must ignore.
   const int ci = GENERATE(64, 40);
+  const std::uint32_t pad = GENERATE(4U, 0U);  // without the words against the banks: the same values
   constexpr int h = 9;
   constexpr int w = 37;
   constexpr int co = kernels::kFusedOutChannels;
@@ -538,13 +539,24 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
   const Buffer y = upload_half(rig, std::vector<double>(count, 7.0));
   run(rig, [&](Recorder& r) {
     return record_rife_fused_project_matrix(*rig.pipelines, r, h, w, ci, feature.view(), y.view(),
-                                            weights.view(), bias.view(), subgroup);
+                                            weights.view(), bias.view(), subgroup, pad);
   });
   double worst = 0.0;
   const double score =
       psnr_of(download_half(rig, y, count), by_phase(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w), worst);
   INFO(ci << " channels: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
+}
+
+TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared memory",
+          "[vk_backend][rife_fused]") {
+  constexpr std::uint32_t kAmdWindows = 32768;
+  CHECK(rife_fused_project_shared_bytes(192, 4) == 34000);  // block 0 of RIFE 4.22 lite and 4.25
+  CHECK(rife_fused_project_pad(192, 49152) == 4U);
+  CHECK(rife_fused_project_pad(192, kAmdWindows) == 0U);
+  CHECK(rife_fused_project_shared_bytes(192, 0) <= kAmdWindows);
+  CHECK(rife_fused_project_pad(128, kAmdWindows) == 4U);
+  CHECK_FALSE(rife_fused_project_pad(192, 16384));
 }
 
 TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused]") {

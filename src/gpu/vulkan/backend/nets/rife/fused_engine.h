@@ -10,6 +10,7 @@
 // the next pair (next_pair_follows).
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -134,13 +135,29 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::Conv
 // spatial phase and each tap, [phase][tap][channel of F, padded to a multiple of 16][64 columns: p · 16 + c
 // carries channel 4c + p of Y, zero for c ≥ 13], and the biases of the 64 columns. Refusal: ShapeInvalid.
 std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net::ConvTail& tail);
+// The shared memory of rife_fused_project_matrix.comp, in bytes: its window of F, 5 × 17 points of channels
+// FP16 values and pad words, or the tile of Y it writes back (4 × 16 points of 36 words).
+constexpr std::uint32_t rife_fused_project_shared_bytes(int channels, std::uint32_t pad) {
+  const auto words = static_cast<std::uint32_t>(kernels::rife_fused_nhwc16_pitch(channels)) / 2;
+  return std::max(5U * 17U * (words + pad), 4U * 16U * 36U) * 4U;
+}
+// The words that spread the window over the shared-memory banks: 4, or 0 when only the bare window fits
+// max_shared_memory. The 192 channels of block 0 (RIFE 4.22 lite and 4.25) take 34,000 bytes with them and
+// 32,640 without, on drivers that offer 32,768 (AMD on Windows). Nothing when even the bare window is too
+// large.
+constexpr std::optional<std::uint32_t> rife_fused_project_pad(int channels, std::uint32_t max_shared_memory) {
+  for (const std::uint32_t pad : {4U, 0U})
+    if (rife_fused_project_shared_bytes(channels, pad) <= max_shared_memory) return pad;
+  return std::nullopt;
+}
 // The final ConvTranspose of a block by phases and matrices (rife_fused_project_matrix.comp), subgroups of
 // subgroup_size (rife_fused_finish_matrix_subgroup): feature, F of f_height × f_width points in Nhwc16
-// (channels channels); y, Y stored by phase (kRifeYHalves); weights and bias, rife_fused_phase_tail_matrix.
+// (channels channels); y, Y stored by phase (kRifeYHalves); weights and bias, rife_fused_phase_tail_matrix;
+// pad, rife_fused_project_pad.
 Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,
                                       int channels, const BufferView& feature, const BufferView& y,
                                       const BufferView& weights, const BufferView& bias,
-                                      std::uint32_t subgroup_size);
+                                      std::uint32_t subgroup_size, std::uint32_t pad);
 // The weights of a 3 × 3 head stored for a matrix glue: B of each tap, [tap ky·3 + kx][input channel, padded
 // to padded_in with zero weights][output], then the biases repeated over 16 rows and the negative slope (one
 // vec4). The caller checks the shape (rife_glue_conv_matrix, drba_glue_conv_matrix).
