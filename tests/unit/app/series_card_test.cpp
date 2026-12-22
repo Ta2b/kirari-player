@@ -59,5 +59,25 @@ TEST_CASE("Series card: a frame is due until its exit has cleared it", "[app][se
   set_reduced_motion(false);
 }
 
+TEST_CASE("Series card: left without an answer, it comes back at the next episode", "[app][series_card]") {
+  SeriesCard card;
+  const SeriesQuestion question{.folder = "Frieren", .candidates = {AniListSeries{}}};
+  std::int64_t now = 1'000'000;
+  card.follow(now, question, false);
+  for (int round = 0; round < 200; ++round) card.follow(now += 200'000, question, false);
+  REQUIRE_FALSE(card.follow(now += 1'000'000, question, false));
+  card.new_file();  // same folder, same series: the tracker's question has not moved
+  CHECK(card.follow(now += 200'000, question, false));
+  // With its whole time again, not the leftover of the previous episode.
+  for (int round = 0; round < 50; ++round) card.follow(now += 200'000, question, false);
+  CHECK(card.follow(now += 200'000, question, false));
+  // Still on screen when the next episode opens: the loading screen has cleared it, it slides in again.
+  card.composed(now);
+  REQUIRE_FALSE(card.due(now));
+  card.new_file();
+  card.follow(now += 200'000, question, false);
+  CHECK(card.due(now));
+}
+
 }  // namespace
 }  // namespace kirari::app::play
