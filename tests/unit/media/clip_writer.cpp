@@ -5,7 +5,9 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <numbers>
 #include <random>
+#include <span>
 #include <string_view>
 #include <system_error>
 
@@ -357,23 +359,29 @@ class Writer {
     st->disposition = audio.is_default ? AV_DISPOSITION_DEFAULT : 0;
     set_tags(*st, audio.language, audio.title);
     audio_.push_back(st);
-    return audio.truehd ? open_truehd(*st) : std::expected<void, std::string>{};
+    return audio.encoder.empty() ? std::expected<void, std::string>{}
+                                 : open_audio_encoder(*st, audio.encoder);
   }
 
-  std::expected<void, std::string> open_truehd(AVStream& st) {
-    const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_TRUEHD);
-    if (codec == nullptr) return fail("encoder truehd missing from this build");
+  std::expected<void, std::string> open_audio_encoder(AVStream& st, const std::string& name) {
+    const AVCodec* codec = avcodec_find_encoder_by_name(name.c_str());
+    if (codec == nullptr) return fail(std::format("encoder {} missing from this build", name));
     AVCodecContext*& enc = audio_encoders_.back();
     enc = avcodec_alloc_context3(codec);
     if (enc == nullptr) return fail("audio encoder context");
     enc->sample_rate = kSampleRate;
-    enc->sample_fmt = AV_SAMPLE_FMT_S16P;
+    const void* formats = nullptr;
+    int count = 0;
+    avcodec_get_supported_config(nullptr, codec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, &formats, &count);
+    const std::span known(static_cast<const AVSampleFormat*>(formats), static_cast<std::size_t>(count));
+    enc->sample_fmt =
+        std::ranges::find(known, AV_SAMPLE_FMT_S16) != known.end() ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_S16P;
     enc->time_base = {1, kSampleRate};
     enc->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
     av_channel_layout_default(&enc->ch_layout, 2);
-    if (const int err = avcodec_open2(enc, codec, nullptr); err < 0) return fail("encoder truehd", err);
+    if (const int err = avcodec_open2(enc, codec, nullptr); err < 0) return fail("encoder " + name, err);
     if (const int err = avcodec_parameters_from_context(st.codecpar, enc); err < 0)
-      return fail("truehd track", err);
+      return fail(name + " track", err);
     return {};
   }
 
@@ -472,23 +480,35 @@ class Writer {
     return drain_encoder();
   }
 
-  std::expected<void, std::string> write_truehd(AVStream& st, AVCodecContext& enc) {
-    AVFrame* silence = out_.frame;
-    av_frame_unref(silence);
-    silence->format = enc.sample_fmt;
-    silence->nb_samples = enc.frame_size;
-    silence->sample_rate = enc.sample_rate;
-    if (av_channel_layout_copy(&silence->ch_layout, &enc.ch_layout) < 0 ||
-        av_frame_get_buffer(silence, 0) < 0)
+  // The samples of one frame of a 440 Hz tone at half scale, from sample `at` of the track.
+  static void fill_tone(AVFrame& tone, std::int64_t at) {
+    const int channels = tone.ch_layout.nb_channels;
+    const bool planar = av_sample_fmt_is_planar(static_cast<AVSampleFormat>(tone.format)) != 0;
+    for (int c = 0; c < channels; ++c) {
+      auto* samples = reinterpret_cast<std::int16_t*>(tone.data[planar ? c : 0]) + (planar ? 0 : c);
+      for (int i = 0; i < tone.nb_samples; ++i) {
+        const double turns = 440.0 * static_cast<double>(at + i) / kSampleRate;
+        samples[i * (planar ? 1 : channels)] =
+            static_cast<std::int16_t>(16'384.0 * std::sin(2.0 * std::numbers::pi * turns));
+      }
+    }
+  }
+
+  std::expected<void, std::string> write_tone(AVStream& st, AVCodecContext& enc) {
+    AVFrame* tone = out_.frame;
+    av_frame_unref(tone);
+    tone->format = enc.sample_fmt;
+    tone->nb_samples = enc.frame_size;
+    tone->sample_rate = enc.sample_rate;
+    if (av_channel_layout_copy(&tone->ch_layout, &enc.ch_layout) < 0 || av_frame_get_buffer(tone, 0) < 0)
       return fail("audio frame");
     const std::int64_t samples = av_rescale_q(spec_.frames, av_inv_q(spec_.frame_rate), {1, kSampleRate});
     for (std::int64_t at = 0; at <= samples; at += enc.frame_size) {
       const bool flush = at + enc.frame_size > samples;
-      if (av_frame_make_writable(silence) < 0) return fail("audio frame");
-      av_samples_set_silence(silence->data, 0, silence->nb_samples, enc.ch_layout.nb_channels,
-                             enc.sample_fmt);
-      silence->pts = at;
-      if (const int err = avcodec_send_frame(&enc, flush ? nullptr : silence); err < 0)
+      if (av_frame_make_writable(tone) < 0) return fail("audio frame");
+      fill_tone(*tone, at);
+      tone->pts = at;
+      if (const int err = avcodec_send_frame(&enc, flush ? nullptr : tone); err < 0)
         return fail("audio encoding", err);
       while (avcodec_receive_packet(&enc, out_.packet) >= 0) {
         av_packet_rescale_ts(out_.packet, enc.time_base, st.time_base);
@@ -512,7 +532,7 @@ class Writer {
     for (std::size_t track = 0; track < audio_.size(); ++track) {
       AVStream* st = audio_[track];
       if (AVCodecContext* enc = audio_encoders_[track]; enc != nullptr) {
-        if (auto ok = write_truehd(*st, *enc); !ok) return ok;
+        if (auto ok = write_tone(*st, *enc); !ok) return ok;
         continue;
       }
       for (int k = 0; k < packets; ++k) {

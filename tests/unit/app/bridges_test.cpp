@@ -1,8 +1,10 @@
 // Text subtitles from an MP4 (mov_text) and from a WebVTT track go to the subtitles module.
 #include "app/play/player/bridges.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -14,6 +16,8 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 }
 
+#include "app/play/session/audio_read.h"
+#include "clip_writer.h"
 #include "media/track.h"
 
 namespace kirari::app::play {
@@ -62,9 +66,36 @@ TEST_CASE("audio_codec_info: a codec without an allowed decoder is refused", "[a
         media::TrackInfo{.index = 1, .kind = media::TrackKind::Audio, .parameters = *copy});
   };
   CHECK(info_of(AV_CODEC_ID_FLAC));
-  const auto tta = info_of(AV_CODEC_ID_TTA);
-  REQUIRE_FALSE(tta);
-  CHECK(tta.error().code == RefusalCode::AudioCodecUnavailable);
+  CHECK(info_of(AV_CODEC_ID_TTA));
+  CHECK(info_of(AV_CODEC_ID_WAVPACK));
+  const auto cook = info_of(AV_CODEC_ID_COOK);  // RealAudio, that FFmpeg could decode
+  REQUIRE_FALSE(cook);
+  CHECK(cook.error().code == RefusalCode::AudioCodecUnavailable);
+}
+
+// An MKV whose only sound track comes out of this encoder, read by the player's own decoder: a 440 Hz tone.
+void check_tone_of(const std::string& encoder) {
+  const auto file = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-sound-" + encoder + ".mkv", .frames = 75, .audio = {{.encoder = encoder}}});
+  REQUIRE(file);
+  auto opened = open_audio(*file, {});
+  REQUIRE(opened);
+  CHECK(opened->track.codec == encoder);
+  const auto mono = decode_span(opened->demuxer, opened->track, 0, 1'000'000, {});
+  REQUIRE(mono);
+  REQUIRE(mono->size() == 8'000);
+  CHECK(std::ranges::max(*mono) > 0.25F);
+  int rises = 0;
+  for (std::size_t k = 1; k < mono->size(); ++k) rises += (*mono)[k - 1] < 0.0F && (*mono)[k] >= 0.0F ? 1 : 0;
+  CHECK(std::abs(rises - 440) <= 2);
+}
+
+TEST_CASE("An MKV with a TTA track is heard", "[app][audio]") {
+  check_tone_of("tta");
+}
+
+TEST_CASE("An MKV with a WavPack track is heard", "[app][audio]") {
+  check_tone_of("wavpack");
 }
 
 TEST_CASE("WebVTT: its track is read with its own markup, the other texts as SRT", "[app][subs]") {
