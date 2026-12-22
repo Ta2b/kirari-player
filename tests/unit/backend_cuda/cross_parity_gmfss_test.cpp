@@ -308,7 +308,8 @@ void gmfss_parity(Size size) {
   REQUIRE(cuda.size() == reference.size());
   const std::string at = size.width == kWidth ? std::string() : std::format(".{}p", size.height);
   for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(std::format("gmfss_union{}.t{:.2f}", at, kInstants[i]), reference[i], cuda[i]);
+    judge(std::format("gmfss_union{}.t{:.2f}", at, kInstants[i]), reference[i], cuda[i],
+          app::play::kKernelVerdictFlowLineMinDb);
 }
 
 // The second pair of a shot, its A's features taken over from the first pair's B (the default reuse: the

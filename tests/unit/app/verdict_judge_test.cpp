@@ -311,6 +311,21 @@ TEST_CASE("Chain verdict: a ring shot is compared with the reference clamped to 
   CHECK_FALSE(measure_shots(want, {}));
 }
 
+TEST_CASE("Chain verdict: each shot has the floor of its own rows and columns", "[app][kernel_verdict]") {
+  const kernels::RgbImage image = verdict_image(640, 480);
+  kernels::RgbImage line = image;  // 20 dB on its column, 48 dB over the image
+  for (kernels::PlaneF& plane : line.planes)
+    for (int y = 0; y < 480; ++y) plane.at(100, y) += 0.1F;
+  const VerdictShots reference{{.what = "t 0.25", .image = image}};
+  const auto strict = measure_shots(reference, {{.what = "t 0.25", .image = line}});
+  REQUIRE(strict);
+  CHECK(strict->failure.contains("row or column"));
+  const auto moved = measure_shots(
+      reference, {{.what = "t 0.25", .image = line, .line_min_db = kKernelVerdictFlowLineMinDb}});
+  REQUIRE(moved);
+  CHECK(moved->failure.empty());
+}
+
 // --- SPAN's playback pass on a host backend ---
 
 // Tensors in host memory; "SPAN" is a nearest ×2. The ring write can shift the slot (a wrong fused

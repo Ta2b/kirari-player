@@ -97,9 +97,13 @@ criterion: PSNR, worst
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
 (blur or added noise), and the distinct levels of the sky gradient (banding). The PSNR floor is the cross
 parity's, 40 dB; the other thresholds in `kernel_verdict.h` are deduced; the real margin of each network is to
-measure on the card. A refusal moves the whole chain to Vulkan, with a notice on screen and in the log; with a
-preset, the chain is derived again for Vulkan's tier before it loads there. Without a Vulkan module to take over,
-the refused network's stage goes (SPAN, TemporalFix or interpolation) until "Retry". A network the native side
+measure on the card. GMFSS has its own floor for the rows and columns, 16 dB instead of 25: its Vulkan reference is
+the less precise of the two (its FP16 graph rounds positions, below), and a thin line a tenth of a pixel away is
+enough to go under 25. Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image has 24.9 dB
+under Vulkan and 43.0 under CUDA, which the former floor refused. A refusal moves the whole chain to Vulkan, with a
+notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there.
+Without a Vulkan module to take over, the refused network's stage goes (SPAN, TemporalFix or interpolation) until
+"Retry". A network the native side
 could not run is refused without being kept, unless it lost the CUDA context on a kernel fault (kept as a
 crash); the networks after it are then left without a verdict. A device lost while the CUDA chain loads is kept
 like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):

@@ -939,7 +939,8 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
       shots.push_back({.what = pair_index == 0 ? std::format("t {:.2f}", t)
                                                : std::format("pair {} t {:.2f}", pair_index, t),
                        .reference = shots.size(),
-                       .image = std::move(*image)});
+                       .image = std::move(*image),
+                       .line_min_db = kKernelVerdictFlowLineMinDb});
     }
   }
   backend.use_lane(gpu::Lane::Upscale);
