@@ -22,8 +22,9 @@ struct RecentRow {
 };
 
 // A video's name for the list: the file name without extension, without the tags in brackets or parentheses
-// that precede or follow it ([Group], [1080p], (BD)), underscores and dots changed into spaces. The whole
-// name when nothing would remain. Pure.
+// that precede or follow it ([Group], [1080p], (BD)), underscores and dots changed into spaces. An episode
+// keeps its number and its season, in brackets too ("[Group] Show [05][1080p]": "Show - 05"), as
+// episode_place reads them. The whole name when nothing would remain. Pure.
 std::string recent_title(const std::filesystem::path& file);
 
 // The list's lines from the resume memory, the most recent first. Pure (without the disk).
