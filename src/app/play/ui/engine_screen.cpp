@@ -210,7 +210,7 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
   if (!make_default_requested(wizard)) return;
   // Registered just now: the default player does not register it again.
   const auto make_default = [place, just_registered] {
-    return just_registered ? default_once_registered(*just_registered) : choose_as_default(place);
+    return just_registered ? default_once_registered(place, *just_registered) : choose_as_default(place);
   };
   if (auto made = run_pumped<std::string>("default-player", make_default))
     log->info("default player: {}", *made);

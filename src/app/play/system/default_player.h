@@ -80,6 +80,13 @@ bool make_window_known(const PlayerPlace& place);
 // The mimeapps.list xdg-mime writes to: <config>/mimeapps.list, otherwise <home>/.config/mimeapps.list;
 // empty without either folder.
 std::filesystem::path mimeapps_file(const PlayerPlace& place);
+// The application mimeapps.list makes the default (the first of [Default Applications]) for the first of
+// these types it names; empty when it names none of them.
+std::string default_application(std::string_view mimeapps, std::span<const std::string_view> types);
+// The text of mimeapps.list with the entry id as the default of each type, the applications already there
+// after it.
+std::string with_default_id(std::string_view mimeapps, std::string_view id,
+                            std::span<const std::string_view> types);
 // The text of mimeapps.list without the entry id in the type lists; an emptied list removes its line, the
 // rest is returned as it is.
 std::string without_desktop_id(std::string_view mimeapps, std::string_view id);
@@ -117,7 +124,12 @@ std::expected<std::string, Refusal> choose_as_default(const PlayerPlace& place);
 // The second half of choose_as_default, for whoever has just registered the player: the assistant does not
 // run update-desktop-database again (15 s at most) right after having run it. registered: what
 // register_player returned, taken back where the system does not let anything more be done.
-std::expected<std::string, Refusal> default_once_registered(const std::string& registered);
+std::expected<std::string, Refusal> default_once_registered(const PlayerPlace& place,
+                                                            const std::string& registered);
+// Linux: asks xdg_mime to make the registered player the default; mimeapps.list is written here when it
+// refuses (xdg-utils does not read a path with a space, which must be quoted in Exec). Exposed for the tests.
+std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_mime,
+                                              const PlayerPlace& place);
 
 // Does the output of "xdg-mime query default <type>" designate this player?
 bool default_handler_is_kirari(std::string_view query_output);
@@ -126,9 +138,9 @@ bool user_choice_is_kirari(std::string_view prog_id);
 // Windows: the executable the system associates with the extension (AssocQueryString) is kirari.exe. A path
 // of any form, without a registry entry; only its file part counts.
 bool executable_is_kirari(std::string_view executable);
-// Is this player already the video player, for MKV and MP4? Linux: xdg-mime; Windows: UserChoice; macOS:
-// unknown (false). Never blocks: the first time, the question goes out on a thread of its own and the answer
-// is false until it arrives.
+// Is this player already the video player, for MKV and MP4? Linux: mimeapps.list, then xdg-mime; Windows:
+// UserChoice; macOS: unknown (false). Never blocks: the first time, the question goes out on a thread of its
+// own and the answer is false until it arrives.
 bool is_default_player(const PlayerPlace& place);
 
 }  // namespace kirari::app::play

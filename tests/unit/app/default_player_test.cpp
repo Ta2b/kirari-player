@@ -1,12 +1,14 @@
 #include "app/play/system/default_player.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -72,7 +74,7 @@ TEST_CASE("Default player: the .desktop names the player and the video types", "
   CHECK(entry->starts_with("[Desktop Entry]\n"));
   CHECK(line_of(*entry, "Type") == "Application");
   CHECK(line_of(*entry, "Name") == kAppName);
-  CHECK(line_of(*entry, "Exec") == "\"/opt/kirari-linux-x64/kirari\" %f");
+  CHECK(line_of(*entry, "Exec") == "/opt/kirari-linux-x64/kirari %f");
   CHECK(line_of(*entry, "TryExec") == "/opt/kirari-linux-x64/kirari");
   CHECK(line_of(*entry, "Terminal") == "false");
   const std::string mimes = line_of(*entry, "MimeType");
@@ -119,6 +121,56 @@ TEST_CASE("Default player: Exec escapes the path according to the XDG specificat
   REQUIRE(entry);
   CHECK(line_of(*entry, "Exec") == R"("/home/t/Mes vidéos/a\\"b\\`c\\$d\\\\e%%f/kirari" %f)");
   CHECK(line_of(*entry, "TryExec") == R"(/home/t/Mes vidéos/a"b`c$d\\e%f/kirari)");
+}
+
+TEST_CASE("Default player: only a path that needs it is quoted in Exec", "[app][default_player]") {
+  // xdg-utils takes the first word of Exec as it is: a quoted path is an executable it does not find.
+  const auto exec = [](const char* path) { return line_of(desktop_entry(fs::path(path)).value(), "Exec"); };
+  CHECK(exec("/home/t/Téléchargements/kirari-1.2_x64/kirari") ==
+        "/home/t/Téléchargements/kirari-1.2_x64/kirari %f");
+  CHECK(exec("/home/t/100%/kirari") == "/home/t/100%%/kirari %f");
+  CHECK(exec("/home/t/My games/kirari") == "\"/home/t/My games/kirari\" %f");
+  // Every reserved character of the Desktop Entry specification.
+  for (const char reserved : std::string_view("\"'\\><~|&;$*?#()`"))
+    CHECK(exec((std::string("/opt/a") + reserved + "b/kirari").c_str()).starts_with('"'));
+}
+
+TEST_CASE("Default player: mimeapps.list says who opens a type", "[app][default_player]") {
+  constexpr std::array<std::string_view, 2> kMatroska{"video/matroska", "video/x-matroska"};
+  constexpr std::array<std::string_view, 1> kMp4{"video/mp4"};
+  // What Plasma writes once Kirari is chosen: the canonical name only.
+  const std::string plasma =
+      "[Added Associations]\nvideo/x-matroska=vlc.desktop;\n\n[Default Applications]\n"
+      "video/matroska=io.github.ta2b.kirari.desktop;org.kde.haruna.desktop;\nvideo/mp4=vlc.desktop\n";
+  CHECK(default_application(plasma, kMatroska) == kDesktopId);
+  CHECK(default_application(plasma, kMp4) == "vlc.desktop");
+  CHECK(default_application("[Default Applications]\nvideo/x-matroska=mpv.desktop\n", kMatroska) ==
+        "mpv.desktop");
+  CHECK(default_application("[Added Associations]\nvideo/mp4=vlc.desktop;\n", kMp4).empty());
+  CHECK(default_application("", kMp4).empty());
+}
+
+TEST_CASE("Default player: mimeapps.list takes the player first and keeps the others",
+          "[app][default_player]") {
+  constexpr std::array<std::string_view, 2> kTypes{"video/matroska", "video/mp4"};
+  CHECK(with_default_id("[Default Applications]\n"
+                        "text/plain=kate.desktop;\n"
+                        "video/mp4=vlc.desktop;io.github.ta2b.kirari.desktop;\n"
+                        "\n"
+                        "[Added Associations]\n"
+                        "video/mp4=vlc.desktop;\n",
+                        kDesktopId, kTypes) ==
+        "[Default Applications]\n"
+        "text/plain=kate.desktop;\n"
+        "video/mp4=io.github.ta2b.kirari.desktop;vlc.desktop;\n"
+        "video/matroska=io.github.ta2b.kirari.desktop;\n"
+        "\n"
+        "[Added Associations]\n"
+        "video/mp4=vlc.desktop;\n");
+  CHECK(with_default_id("", kDesktopId, kTypes) ==
+        "[Default Applications]\n"
+        "video/matroska=io.github.ta2b.kirari.desktop;\n"
+        "video/mp4=io.github.ta2b.kirari.desktop;\n");
 }
 
 TEST_CASE("Default player: a path that a line cannot carry is refused", "[app][default_player]") {
@@ -179,6 +231,30 @@ TEST_CASE("Default player: removal covers everything registration writes", "[app
 }
 
 #if !defined(_WIN32) && !defined(__APPLE__)
+TEST_CASE("Default player: mimeapps.list is written when xdg-mime refuses the entry",
+          "[app][default_player]") {
+  const kirari::test::ScratchDir dir("default-player-refused");
+  const fs::path tool = dir / "xdg-mime";
+  const auto answering = [&](int code) {
+    std::ofstream(tool) << "#!/bin/sh\nexit " << code << "\n";
+    fs::permissions(tool, fs::perms::owner_all);
+  };
+  const PlayerPlace place{.executable = "/home/t/My games/kirari", .home = dir.path(), .config = dir / "cfg"};
+  fs::create_directories(dir / "cfg");
+  std::ofstream(mimeapps_file(place)) << "[Default Applications]\nvideo/mp4=vlc.desktop;\n";
+  const auto default_of = [&](std::string_view type) {
+    std::ifstream in(mimeapps_file(place), std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return default_application(text, std::span(&type, 1));
+  };
+  answering(0);
+  CHECK(set_default_with(tool, place));
+  CHECK(default_of("video/mp4") == "vlc.desktop");  // xdg-mime took care of it
+  answering(2);
+  CHECK(set_default_with(tool, place));
+  for (const std::string_view type : video_mime_types()) CHECK(default_of(type) == kDesktopId);
+}
+
 TEST_CASE("Default player: the removal cleans mimeapps.list under XDG_CONFIG_HOME (D33-04)",
           "[app][default_player]") {
   const fs::path home = kirari::test::scratch_root() / "kirari-default-player-config";

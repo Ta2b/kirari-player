@@ -26,6 +26,7 @@
 #include "core/ansi_path.h"
 #include "core/binary_file.h"
 #include "core/file_sync.h"
+#include "core/log.h"
 #include "core/process.h"
 #include "core/text.h"
 #include "core/text_file.h"
@@ -81,17 +82,19 @@ std::string desktop_string(std::string_view text) {
   return escaped;
 }
 
-// The Exec argument, in quotes: """, "`", "$" and "\" take a backslash there and "%" is doubled (field code),
-// then the string rule applies to everything.
+// The Exec argument. In quotes only for a reserved character (Desktop Entry specification): xdg-utils takes
+// the first word as it is, quotes included, and finds no executable there. Inside quotes, """, "`", "$" and
+// "\" take a backslash; "%" is doubled everywhere (field code); then the string rule applies to everything.
 std::string exec_argument(std::string_view text) {
-  std::string quoted = "\"";
+  constexpr std::string_view kReserved = " \t\n\"'\\><~|&;$*?#()`";
+  const bool quoted = text.find_first_of(kReserved) != std::string_view::npos;
+  std::string argument;
   for (const char c : text) {
-    if (c == '"' || c == '`' || c == '$' || c == '\\') quoted += '\\';
-    if (c == '%') quoted += '%';
-    quoted += c;
+    if (c == '"' || c == '`' || c == '$' || c == '\\') argument += '\\';
+    if (c == '%') argument += '%';
+    argument += c;
   }
-  quoted += '"';
-  return desktop_string(quoted);
+  return desktop_string(quoted ? std::format("\"{}\"", argument) : argument);
 }
 
 std::string_view file_name(std::string_view windows_path) {
@@ -316,6 +319,75 @@ std::string without_desktop_id(std::string_view mimeapps, std::string_view id) {
     if (end != std::string_view::npos) out += '\n';
   }
   return out;
+}
+
+namespace {
+
+constexpr std::string_view kDefaultsSection = "[Default Applications]";
+
+// One line of mimeapps.list, "video/mp4=kirari.desktop;vlc.desktop;"; no type for the others.
+struct AssociationLine {
+  std::string_view type;
+  std::vector<std::string_view> applications;
+};
+
+AssociationLine association_line(std::string_view line) {
+  const std::size_t equal = line.find('=');
+  if (equal == std::string_view::npos || line.starts_with('#')) return {};
+  AssociationLine read{.type = core::trim(line.substr(0, equal))};
+  for (const std::string_view value : core::split(line.substr(equal + 1), ';'))
+    if (const std::string_view application = core::trim(value); !application.empty())
+      read.applications.push_back(application);
+  return read;
+}
+
+}  // namespace
+
+std::string default_application(std::string_view mimeapps, std::span<const std::string_view> types) {
+  std::vector<std::string> found(types.size());
+  bool defaults = false;
+  for (std::string_view line : core::split(mimeapps, '\n')) {
+    line = core::trim(line);
+    if (line.starts_with('[')) defaults = line == kDefaultsSection;
+    if (!defaults) continue;
+    const AssociationLine read = association_line(line);
+    const auto type = std::ranges::find(types, read.type);
+    if (type != types.end() && !read.applications.empty())
+      found[static_cast<std::size_t>(type - types.begin())] = std::string(read.applications.front());
+  }
+  const auto first = std::ranges::find_if(found, [](const std::string& one) { return !one.empty(); });
+  return first == found.end() ? std::string() : *first;
+}
+
+std::string with_default_id(std::string_view mimeapps, std::string_view id,
+                            std::span<const std::string_view> types) {
+  std::vector<std::string> lines;
+  if (!mimeapps.empty() && mimeapps.back() == '\n') mimeapps.remove_suffix(1);
+  if (!mimeapps.empty())
+    for (const std::string_view line : core::split(mimeapps, '\n')) lines.emplace_back(line);
+  auto section =
+      std::ranges::find_if(lines, [](const std::string& l) { return core::trim(l) == kDefaultsSection; });
+  if (section == lines.end()) section = lines.insert(lines.end(), std::string(kDefaultsSection));
+  auto at = section + 1;
+  std::vector<std::string_view> missing(types.begin(), types.end());
+  // The types are added after the last line of the section, before the blank line that follows it.
+  auto last = at;
+  for (; at != lines.end() && !at->starts_with('['); ++at) {
+    const AssociationLine read = association_line(*at);
+    if (!core::trim(*at).empty()) last = at + 1;
+    if (std::erase(missing, read.type) == 0) continue;
+    std::string line = std::format("{}={};", read.type, id);
+    for (const std::string_view application : read.applications)
+      if (application != id) line += std::format("{};", application);
+    *at = std::move(line);
+  }
+  std::vector<std::string> added;
+  added.reserve(missing.size());
+  for (const std::string_view type : missing) added.push_back(std::format("{}={};", type, id));
+  lines.insert(last, added.begin(), added.end());
+  std::string text;
+  for (const std::string& line : lines) text += line + '\n';
+  return text;
 }
 
 std::filesystem::path desktop_file(const PlayerPlace& place) {
@@ -631,14 +703,35 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
 #endif
 }
 
+std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_mime,
+                                              const PlayerPlace& place) {
+  core::ProcessSpec spec{
+      .program = xdg_mime, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
+  for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
+  std::string last;
+  auto run = core::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
+  if (!run) return std::unexpected(std::move(run.error()));
+  if (run->kind == core::ExitKind::Exited && run->code == 0) return {};
+  log_channel("app")->info("xdg-mime: {} {}; mimeapps.list written by the player", core::describe(*run),
+                           last);
+  const std::filesystem::path mimeapps = mimeapps_file(place);
+  if (mimeapps.empty())
+    return refuse(RefusalCode::FieldMissing, i18n::tr("default player: home folder unknown"));
+  const auto text = core::read_text_file_if_present(mimeapps);
+  if (!text) return std::unexpected(text.error());
+  return core::write_text_atomically(mimeapps,
+                                     with_default_id(text->value_or(std::string()), kDesktopId, kMimeTypes));
+}
+
 std::expected<std::string, Refusal> choose_as_default(const PlayerPlace& place) {
   auto registered = register_player(place);
   if (!registered) return registered;
-  return default_once_registered(*registered);
+  return default_once_registered(place, *registered);
 }
 
 namespace {
-std::expected<std::string, Refusal> make_default([[maybe_unused]] const std::string& registered) {
+std::expected<std::string, Refusal> make_default([[maybe_unused]] const PlayerPlace& place,
+                                                 [[maybe_unused]] const std::string& registered) {
 #if defined(_WIN32)
   // Windows 11 opens the player's page, with "Set default" for all its types; Windows 10 opens the list of
   // default apps.
@@ -653,16 +746,7 @@ std::expected<std::string, Refusal> make_default([[maybe_unused]] const std::str
   for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    core::ProcessSpec spec{
-        .program = tool, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
-    for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
-    std::string last;
-    auto run = core::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
-    if (!run) return std::unexpected(std::move(run.error()));
-    if (run->kind != core::ExitKind::Exited || run->code != 0) {
-      return refuse(RefusalCode::FileUnwritable,
-                    std::format("xdg-mime: {}{}{}", core::describe(*run), last.empty() ? "" : ": ", last));
-    }
+    if (auto set = set_default_with(tool, place); !set) return std::unexpected(std::move(set.error()));
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }
   return refuse(
@@ -673,8 +757,9 @@ std::expected<std::string, Refusal> make_default([[maybe_unused]] const std::str
 }
 }  // namespace
 
-std::expected<std::string, Refusal> default_once_registered(const std::string& registered) {
-  auto made = make_default(registered);
+std::expected<std::string, Refusal> default_once_registered(const PlayerPlace& place,
+                                                            const std::string& registered) {
+  auto made = make_default(place, registered);
   // A question asked while xdg-mime default ran (the page refreshes every few seconds) got the old answer:
   // asked again, rather than kept kDefaultFresh after the success message.
   forget_default_player();
@@ -721,7 +806,13 @@ std::string associated_executable(std::string_view extension) {
   return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
 }
 #elif !defined(__APPLE__)
-constexpr std::array<std::string_view, 3> kAskedMimes{"video/matroska", "video/x-matroska", "video/mp4"};
+// The names of Matroska, the one of this system's files first: a desktop records the user's choice under it.
+std::array<std::string_view, 2> matroska_types() {
+  std::error_code error;
+  if (std::filesystem::exists("/usr/share/mime/video/matroska.xml", error))
+    return {"video/matroska", "video/x-matroska"};
+  return {"video/x-matroska", "video/matroska"};
+}
 
 bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
   const core::ProcessSpec spec{
@@ -736,7 +827,7 @@ bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
 }
 #endif
 
-bool query_default_player() {
+bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps) {
 #if defined(_WIN32)
   // The system's answer first (it follows UserChoiceLatest on recent Windows 11): a UserChoice key left on
   // Kirari after the user chose another player does not win over it. UserChoice only without an answer.
@@ -748,13 +839,20 @@ bool query_default_player() {
 #elif defined(__APPLE__)
   return false;  // the Finder does not say it without LaunchServices: the checkbox is enough
 #else
-  for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
-    std::error_code error;
-    if (!std::filesystem::exists(tool, error)) continue;
-    return std::ranges::all_of(kAskedMimes,
-                               [tool](std::string_view mime) { return xdg_default_is_kirari(tool, mime); });
-  }
-  return false;
+  // The user's own choice first, read where the desktops read it: xdg-mime skips an entry whose Exec it does
+  // not parse (a path with a space). It answers for the types the user never chose.
+  const std::string chosen = core::read_text_file(mimeapps).value_or(std::string());
+  const auto opens = [&chosen](std::span<const std::string_view> types) {
+    if (const std::string application = default_application(chosen, types); !application.empty())
+      return application == kDesktopId;
+    for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
+      std::error_code error;
+      if (std::filesystem::exists(tool, error)) return xdg_default_is_kirari(tool, types.front());
+    }
+    return false;
+  };
+  constexpr std::array<std::string_view, 1> kMp4{"video/mp4"};
+  return opens(matroska_types()) && opens(kMp4);
 #endif
 }
 }  // namespace
@@ -775,7 +873,6 @@ bool executable_is_kirari(std::string_view executable) {
 }
 
 bool is_default_player(const PlayerPlace& place) {
-  static_cast<void>(place);
   const std::scoped_lock lock(g_default_mutex);
   const bool fresh = g_default_known && std::chrono::steady_clock::now() - g_default_known_at < kDefaultFresh;
   if (fresh) return *g_default_known;
@@ -786,24 +883,24 @@ bool is_default_player(const PlayerPlace& place) {
     // Through start_thread, guarded by abandon_thread: the question (xdg-mime, 10 s at most, twice) does not
     // hold back the exit and is not a detached thread outside core/thread.h.
     const auto finished = std::make_shared<std::atomic<bool>>(false);
-    auto started =
-        start_thread("default-player", ThreadReport([](const Refusal&) {}),
-                     [generation, finished](const std::stop_token&, const ThreadReport&) {
-                       bool answer = false;
-                       try {
-                         answer = query_default_player();
-                       } catch (...) {  // NOLINT(bugprone-empty-catch): without an answer, not default
-                       }
-                       {
-                         const std::scoped_lock done(g_default_mutex);
-                         if (generation == g_default_generation) {
-                           g_default_known = answer;
-                           g_default_known_at = std::chrono::steady_clock::now();
-                           g_default_asking = false;
-                         }
-                       }
-                       finished->store(true);
-                     });
+    auto started = start_thread(
+        "default-player", ThreadReport([](const Refusal&) {}),
+        [generation, finished, mimeapps = mimeapps_file(place)](const std::stop_token&, const ThreadReport&) {
+          bool answer = false;
+          try {
+            answer = query_default_player(mimeapps);
+          } catch (...) {  // NOLINT(bugprone-empty-catch): without an answer, not default
+          }
+          {
+            const std::scoped_lock done(g_default_mutex);
+            if (generation == g_default_generation) {
+              g_default_known = answer;
+              g_default_known_at = std::chrono::steady_clock::now();
+              g_default_asking = false;
+            }
+          }
+          finished->store(true);
+        });
     if (started) {
       abandon_thread(std::move(*started), [finished] { return finished->load(); });
     } else {  // no thread: the question is not asked, the player is not called default
