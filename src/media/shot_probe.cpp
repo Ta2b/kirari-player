@@ -28,6 +28,7 @@ extern "C" {
 #include "media/flash_dimmer.h"
 #include "media/flash_guard.h"
 #include "media/log.h"
+#include "media/selection.h"
 #include "media/shot_probe_steps.h"
 #include "media/shot_rhythm.h"
 #include "media/telecine.h"
@@ -141,13 +142,11 @@ std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, con
   // The stop also reaches the opening of the file, on a slow share.
   auto demuxer = Demuxer::open(file, {.attachments = false}, stop);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
-  const auto video = std::ranges::find_if(demuxer->tracks(), [](const TrackInfo& track) {
-    return track.kind == TrackKind::Video && !track.attached_picture;
-  });
-  if (video == demuxer->tracks().end())
-    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no video track"});
-  const int track = video->index;
+  const std::optional<int> played = played_video(demuxer->tracks());
+  if (!played) return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no video track"});
+  const int track = *played;
   settle_fields(*demuxer, track);  // as playback: the same images come out of the fields
+  const TrackInfo* video = demuxer->track(track);
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
   const int threads = options.threads > 0 ? options.threads : background_decoder_threads();

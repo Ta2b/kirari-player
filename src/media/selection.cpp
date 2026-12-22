@@ -141,13 +141,17 @@ std::optional<int> audio_in(std::span<const TrackInfo> tracks, const std::string
 
 }  // namespace
 
-TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities_in) {
-  LanguagePriorities priorities = priorities_in;
-  TrackChoice choice;
-  choice.video = best_track(tracks, TrackKind::Video, [](const TrackInfo& t) -> std::optional<Rank> {
+std::optional<int> played_video(std::span<const TrackInfo> tracks) {
+  return best_track(tracks, TrackKind::Video, [](const TrackInfo& t) -> std::optional<Rank> {
     if (t.attached_picture) return std::nullopt;
     return Rank{0, true, t.is_default, false, -t.index};
   });
+}
+
+TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities_in) {
+  LanguagePriorities priorities = priorities_in;
+  TrackChoice choice;
+  choice.video = played_video(tracks);
   for (const LanguagePreset& preset : priorities.presets) {
     // A preset without an audio language takes the track the file prefers.
     const std::optional<int> audio = preset.audio.empty()

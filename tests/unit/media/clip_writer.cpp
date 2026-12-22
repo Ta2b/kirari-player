@@ -232,8 +232,12 @@ class Writer {
         err < 0) {
       return fail("container", err);
     }
+    const auto extras = [&] {
+      for (const auto& [width, height] : spec_.extra_videos) add_extra_video(width, height);
+    };
+    if (spec_.extra_videos_first) extras();
     if (auto ok = add_video(); !ok) return ok;
-    for (const auto& [width, height] : spec_.extra_videos) add_extra_video(width, height);
+    if (!spec_.extra_videos_first) extras();
     for (const AudioSpec& audio : spec_.audio) {
       if (auto ok = add_audio(audio); !ok) return ok;
     }

@@ -35,6 +35,7 @@ extern "C" {
 #include "media/frame_rate.h"
 #include "media/log.h"
 #include "media/mkv_chapters.h"
+#include "media/selection.h"
 #include "media/tag_text.h"
 #include "media/video_bounds.h"
 
@@ -418,16 +419,11 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   if (std::string_view(raw->iformat->name).find("matroska") != std::string_view::npos) {
     // The Cues (the MKV's index) are only read at the first seek; a seek to the start, without effect since
     // nothing is read yet, loads them so that known_extent_us sees how far the file really goes, without
-    // touching the position of a seek refused later.
-    for (unsigned i = 0; i < raw->nb_streams; ++i) {
-      if (raw->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO ||
-          raw->streams[i]->discard == AVDISCARD_ALL)
-        continue;
-      static_cast<void>(av_seek_frame(raw, static_cast<int>(i),
-                                      from_us(0, raw->streams[i]->time_base, state->start_us),
-                                      AVSEEK_FLAG_BACKWARD));
-      break;
-    }
+    // touching the position of a seek refused later. On the track that is played: on one the index ignores,
+    // the seek fails and loses what the opening has already read.
+    if (const std::optional<int> video = played_video(state->tracks))
+      static_cast<void>(av_seek_frame(
+          raw, *video, from_us(0, raw->streams[*video]->time_base, state->start_us), AVSEEK_FLAG_BACKWARD));
     // Through a separate AVIOContext, which carries the closing's interrupt callback, and not through a
     // std::ifstream nothing cuts. The demuxer's read position is not touched.
     AvioSource chapters_source(where, interrupt);
