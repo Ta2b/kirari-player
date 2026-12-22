@@ -28,6 +28,7 @@ TEST_CASE("title: acronyms and language names", "[media][language]") {
   CHECK(language_from_title("Français") == "fre");
   CHECK(language_from_title("FRANÇAIS") == "fre");
   CHECK(language_from_title("Japanese 2.0") == "jpn");
+  CHECK(language_from_title("JP") == "jpn");
   CHECK(language_from_title("日本語") == "jpn");
   CHECK(language_from_title("日本語字幕") == "jpn");
   CHECK(language_from_title("English Signs & Songs") == "eng");
