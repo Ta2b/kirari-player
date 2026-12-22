@@ -205,9 +205,10 @@ struct PlaySettings : ChainSettings {
   // The white of surfaces in HDR, in % of the screen's peak. 40, the default (the level of the old Auto): at
   // equal saturation, higher whites wash out the image (the Oklab chroma / lightness ratio drops by 20 %
   // between 400 and 690 nits); the top of the peak stays for bright lights and future detected lights
-  // (docs/anime-hdr.md). Higher, whites take this margin, and the top of the bright lights clips at the peak.
-  // To watch: the average luminance limiter of OLEDs on large bright flat areas. white_level key of
-  // play.toml; the old surface_level (in % of the stack) and surface_white keys are ignored.
+  // (docs/anime-hdr.md). Never under the reference white (output_tune). Higher, whites take this margin, and
+  // the top of the bright lights clips at the peak. To watch: the average luminance limiter of OLEDs on large
+  // bright flat areas. white_level key of play.toml; the old surface_level (in % of the stack) and
+  // surface_white keys are ignored.
   int white_level = 40;
   // Flash limiter (docs/flash-limiter.md): during a sequence of dangerous flashes (IRIS rules), the whole
   // image is attenuated at display, on any source and any output. Off, nothing changes.
