@@ -110,9 +110,9 @@ constexpr PoseCopy poses_copy(bool keep_poses, bool before_still, float t) {
 
 // Instants derived from the middle on a pair that moves a lot (PlaySettings::strong_middle). The middle
 // extended up to t moves each point by 2·|t − ½| times the pair's motion (warp_blend_at,
-// kernels/spec/warp.h); a calm pair already accepts up to single_run (kSingleRunMotion720 at RIFE's height)
-// toward its edges. The instant is derived from the middle as long as this extension stays under single_run,
-// and RIFE runs again beyond. pair_motion and single_run in RIFE pixels.
+// kernels/spec/warp.h); a calm pair already accepts up to single_run (kSingleRunMotion720 at the working
+// height) toward its edges. The instant is derived from the middle as long as this extension stays under
+// single_run, and RIFE runs again beyond. pair_motion and single_run in RIFE pixels.
 constexpr bool middle_reaches(float pair_motion, float t, float single_run) {
   const float from_middle = t < 0.5F ? 0.5F - t : t - 0.5F;
   return 2.0F * from_middle * pair_motion < single_run;

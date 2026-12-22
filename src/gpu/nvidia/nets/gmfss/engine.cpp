@@ -63,7 +63,6 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   engine->native_ifnet_ = std::move(native_ifnet);
   engine->native_ = std::move(native);
   engine->direct_splats_ = direct_splats;
-  engine->features_c8_ = direct_splats;
   engine->native_->use_tail(true);
   engine->contract_.inputs.assign(kNames.begin(), kNames.end());
   for (std::size_t i = 0; i < kInputs; ++i) engine->contract_.input_shapes.push_back(expected_shape(i, h, w));
@@ -73,7 +72,6 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
       std::size_t{3} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * sizeof(std::uint16_t);
   if (auto ok = cuda_check(cudaMalloc(&engine->rife_, bytes), "CUDA GMFSS: IFNet frame"); !ok)
     return std::unexpected(std::move(ok.error()));
-  engine->native_->trim();
   return engine;
 }
 
@@ -114,12 +112,10 @@ std::optional<std::array<GmfssFusedEngine::SplatTarget, 6>> GmfssFusedEngine::pa
         warped.shape.dims[1] -= 3;
       }
       const auto channels = static_cast<int>(warped.shape.dims[1]);
-      const auto cells = features_c8_ ? static_cast<std::size_t>(warped.shape.dims[2] * warped.shape.dims[3])
-                                      : std::size_t{1};
+      const auto cells = static_cast<std::size_t>(warped.shape.dims[2] * warped.shape.dims[3]);
       void* to = static_cast<std::byte*>(planes[l]) +
                  s * static_cast<std::size_t>(channels) * cells * sizeof(std::uint16_t);
-      targets[s * planes.size() + l] = {
-          .planar = warped, .pixels = to, .pitch = features_c8_ ? -2 * channels : 2 * channels};
+      targets[s * planes.size() + l] = {.planar = warped, .pixels = to, .pitch = -2 * channels};
     }
   }
   return targets;

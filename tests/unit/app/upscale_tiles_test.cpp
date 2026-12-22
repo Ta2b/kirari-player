@@ -183,9 +183,8 @@ TEST_CASE("Moving tiles: decision on the blocks' deviation", "[app][tiles]") {
   CHECK(tiled_core(t, blocks.facts()) == 0);
   blocks.at(0, 0) = 0;
 
-  // The measurement on RIFE's reduced copy (720p of a 1080p working size): a block covers 24 pixels. Another
-  // geometry under a non-zero sum: whole, then the same block at 240 to 264 and 312 to 336, on tiles (3, 19)
-  // to (4, 20).
+  // Blocks of 24 pixels, as measured on frames 1.5 times smaller. Another geometry under a non-zero sum:
+  // whole, then the same block at 240 to 264 and 312 to 336, on tiles (3, 19) to (4, 20).
   Blocks small;
   small.side_px = 24.0F;
   CHECK_FALSE(t.plan(small.facts()).tiled);

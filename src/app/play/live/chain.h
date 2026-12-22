@@ -14,7 +14,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -39,35 +38,13 @@ namespace kirari::app::play {
 
 struct ShotWork;  // chain_shots.h
 
-// --- Looks read in the background ---
+// --- Looks ---
 
-// A look's LUTs read on a background thread: the result, applied to the screen on the next round. A file
-// repeated in the stack (the contrast is there seven times) is kept only once, shared.
+// A look's LUTs, read. A file repeated in the stack (the contrast is there seven times) is kept only once,
+// shared.
 struct LoadedLooks {
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> luts;
   std::vector<std::string> failed;  // the unreadable keys
-};
-// A single LUT reading thread, which only keeps the last request: a hundred back-and-forths of the slider do
-// not start a hundred threads. Destruction joins it: a reading in progress, bounded, finishes before.
-class LookLoader {
- public:
-  LookLoader() = default;
-  ~LookLoader();
-  LookLoader(const LookLoader&) = delete;
-  LookLoader& operator=(const LookLoader&) = delete;
-  LookLoader(LookLoader&&) = delete;
-  LookLoader& operator=(LookLoader&&) = delete;
-
-  // Replaces the request not yet started; starts the thread on the first one.
-  void request(const PlaySettings& s, const std::filesystem::path& luts_dir);
-  // The result of the last request, once; nothing as long as it is not read.
-  std::optional<LoadedLooks> take();
-
-  struct State;  // shared with the thread
-
- private:
-  std::shared_ptr<State> state_;
-  std::jthread thread_;
 };
 
 // --- Session shortcuts ---
@@ -128,8 +105,7 @@ struct Chain {
   // The OSD's "chain" header for these settings, recomputed when the factor, the reduction or the HDR engine
   // change on the fly; empty: the header stays the opening's.
   std::function<std::string(const PlaySettings&)> header_text;
-  std::filesystem::path luts_dir;  // the user's .cube files (look_catalog.h)
-  bool source_hdr = false;         // the video is PQ or HLG: the grade does not retouch it like SDR
+  bool source_hdr = false;  // the video is PQ or HLG: the grade does not retouch it like SDR
   gpu::KernelOps* kernels = nullptr;
   // Shot pre-analysis (chain_shots.h): the grade reads the light of the upcoming frame's shot instead of the
   // live measurement, as soon as it is analysed. Null: none.
@@ -152,8 +128,6 @@ struct Chain {
   std::int64_t shots_step_us = 41'667;
   std::uint64_t plan_shots_seen = 0;  // feed_plan_shots: the shots already past on screen
   bool flash_noted = false;           // a sequence of dangerous flashes reported to the log (next_flashing)
-  // The LUT reading in progress (start_looks); only the last request will be applied.
-  LookLoader looks;
 };
 
 // --- Grade and looks ---
@@ -163,20 +137,15 @@ struct Chain {
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings);
 PlaySettings with_kept_choices(const Chain& to, PlaySettings settings);
 
-// Once per round: applies the look read on a background thread, reads the analysed shot of the upcoming frame
-// (chain_shots.h), otherwise the scene seen live, and sends its light to the grade when it changes.
+// Once per round: reads the analysed shot of the upcoming frame (chain_shots.h), otherwise the scene seen
+// live, and sends its light to the grade when it changes.
 void grade_tick(Chain& to, std::int64_t now_us);
 
-// Loads the look's LUTs (up to three, chained) into the screen's grade. Returns the names of those that are
-// missing or do not read (one log line each); they are then skipped.
-std::vector<std::string> apply_looks(PlaceboScreen& screen, const PlaySettings& s,
-                                     const std::filesystem::path& luts_dir);
-// The same, read on a background thread (a look change during playback): tend_looks, on each round, applies
-// the last requested one once read and tells the OSD those that do not read.
+// Reads the look's LUTs (one log line for each that is missing or does not read; the stack is then empty).
 LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_dir);
-std::vector<std::string> show_looks(PlaceboScreen& screen, LoadedLooks& looks);
-void start_looks(Chain& to, const PlaySettings& s);
-void tend_looks(Chain& to, std::int64_t now_us);
+// The same, into the screen's grade, once when the player opens: the sliders only change intensities, never
+// the files (look_catalog.h).
+void apply_looks(PlaceboScreen& screen, const PlaySettings& s, const std::filesystem::path& luts_dir);
 
 // The chain's grade for each output: in PQ, native route if native HDR is chosen, none otherwise; in SDR, on
 // all routes. Nothing where it is neutral.

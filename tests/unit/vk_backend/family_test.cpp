@@ -73,8 +73,6 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
   const GpuFamily apu = family_from_tiles(unlisted, "AMD Radeon 890M", true, false);
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
-  CHECK_FALSE(int8_graphs_allowed(apu));
-  CHECK_FALSE(int8_graphs_allowed(GpuFamily::NvidiaPascal));  // no tiles
   // Without a tile, or a chip RADV names, or an already known family: nothing changes.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==
@@ -177,7 +175,7 @@ TEST_CASE("Families: matrix variant chosen or set aside by device", "[vk_backend
   const auto behind = require_value(net::candidates(graph, static_cast<std::size_t>(conv), target));
   REQUIRE(std::ranges::any_of(behind, [](const net::KernelChoice& c) { return c.variant == "coopmat"; }));
   CHECK(behind.front().variant != "coopmat");
-  // Behind the direct kernel; the variants that only the autotuner picks (tiled Winograd, INT8…) can follow.
+  // Behind the direct kernel; the variants that only the autotuner picks (tiled Winograd…) can follow.
   const auto first_matrix = std::ranges::find_if(
       behind, [](const net::KernelChoice& c) { return c.variant.starts_with("coopmat"); });
   CHECK(std::ranges::any_of(behind.begin(), first_matrix,

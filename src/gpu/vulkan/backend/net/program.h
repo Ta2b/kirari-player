@@ -66,16 +66,10 @@ struct Target {
   // 16 × 16 × 16 tiles with float16 sums also advertised (coopmat_acc16 variant, twice as fast on GeForce,
   // kept only if its output agrees).
   bool matrix_f16_acc = false;
-  // 16 × 16 × 16 s8 × s8 → s32 tiles advertised by the driver, shaderInt8 enabled (RDNA 3 and 4): the
-  // coopmat_int8 variant of the Convs quantized to INT8 (INT8 Q/DQ graphs, INT8 SPAN).
-  bool matrix_i8 = false;
   // 8 × 16 × 16 f16 × f16 → f32 tiles per subgroup advertised (M = 8: Intel Xe2 under ANV, Lunar Lake and
   // Battlemage), on an allowed device that does not advertise the 16 × 16 × 16 tile and lets subgroups of 16
   // be required: the coopmat_m8 variant (net/conv_m8.h), always behind the direct kernel.
   bool matrix_m8 = false;
-  // Accelerated four-byte INT8 dot products (VK_KHR_shader_integer_dot_product, Vulkan 1.3): the dot4_int8
-  // variant of the Convs quantized to INT8 (net/conv_dot4.h), for the cards without INT8 tiles.
-  bool int_dot4 = false;
   // The packed fp16 settings (pixels, subgroup, K split) also offered in float sums, which the strict gate
   // and the unchecked verification keep (net/conv_float_twins.h); false in a few tests.
   bool float_twins = true;

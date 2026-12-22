@@ -160,7 +160,7 @@ __global__ void scatter_dense(SoftSplatParams p, SplatIndex index, bool write_we
   }
 }
 
-enum class Order { Planar, Pixel, Group8 };
+enum class Order { Planar, Group8 };
 
 template <Order Layout, int Chunk>
 __device__ void store_sums(const SoftSplatParams& p, int channel, int dest, int pixels,
@@ -182,8 +182,6 @@ __device__ void store_sums(const SoftSplatParams& p, int channel, int dest, int 
       std::size_t at;
       if constexpr (Layout == Order::Planar) {
         at = static_cast<std::size_t>(c) * pixels + dest;
-      } else if constexpr (Layout == Order::Pixel) {
-        at = static_cast<std::size_t>(dest) * p.out_pitch + c;
       } else {
         const int n = c + p.out_first;
         at = static_cast<std::size_t>(n / 8) * 8 * pixels + dest * 8 + n % 8;
@@ -269,8 +267,9 @@ bool valid_job(const SoftSplatParams& p, std::size_t bytes) {
   if (required == 0 || required > bytes || p.channels <= 0 || p.channels > kMaxIndexedSplatChannels ||
       p.source == nullptr || p.motion == nullptr || p.out == nullptr || p.reuse_weights)
     return false;
-  if (p.out_pitch >= 0) return p.out_pitch == 0 || p.out_pitch >= p.channels;
-  return p.out_pitch % 16 == 0 && p.out_first >= 0 && p.out_first <= -(p.out_pitch / 2) - p.channels;
+  if (p.out_pitch == 0) return true;
+  return p.out_pitch < 0 && p.out_pitch % 16 == 0 && p.out_first >= 0 &&
+         p.out_first <= -(p.out_pitch / 2) - p.channels;
 }
 
 bool same_projection(const SoftSplatParams& a, const SoftSplatParams& b) {
@@ -292,10 +291,8 @@ cudaError_t enqueue_gather(const SoftSplatParams& p, SplatIndex index, std::size
                            cudaStream_t stream) {
   if (p.out_pitch < 0)
     launch_gather<Order::Group8>(p, index, pixels, stream);
-  else if (p.out_pitch == 0)
-    launch_gather<Order::Planar>(p, index, pixels, stream);
   else
-    launch_gather<Order::Pixel>(p, index, pixels, stream);
+    launch_gather<Order::Planar>(p, index, pixels, stream);
   return cudaGetLastError();
 }
 

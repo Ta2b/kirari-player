@@ -164,25 +164,6 @@ struct RifeCropParams {
 
 cudaError_t launch_rife_crop(const RifeCropParams& params, cudaStream_t stream);
 
-// Area downscale of three FP16 RGB planes (kernels/spec/resample.h): each output pixel averages the footprint
-// [x·sx, (x+1)·sx) × [y·sy, (y+1)·sy) of the input, each pixel weighted by its overlap. The pair scale
-// (upscale_half.cpp) thus halves a and b before the second RIFE.
-struct AreaReduceParams {
-  const void* in = nullptr;  // 1 × 3 × in_height × in_width, FP16
-  int in_width = 0;
-  int in_height = 0;
-  void* out = nullptr;  // 1 × 3 × out_height × out_width, FP16, at most the size of the input
-  int out_width = 0;
-  int out_height = 0;
-};
-
-cudaError_t launch_area_reduce(const AreaReduceParams& params, cudaStream_t stream);
-
-// Spline36 upscale (kernels/spec/resample.h, support 3, six taps per axis, mirrored edges, centres aligned as
-// in zimg): the middle frame of GMFSS, made at RIFE's size, brought to the working size for the warp
-// (upscale_gmfss.cpp, make_middle). Same fields as the downscale, the output at least as large.
-cudaError_t launch_spline36_enlarge(const AreaReduceParams& params, cudaStream_t stream);
-
 // Measurements of a pair: total = Σ |Ya − Yb| (Y in [0, 1], BT.709 on the RGB), worst = worst 16 × 16 block,
 // mean of the differences × levels × 256 truncated (1/256 of an 8-bit level). Both outputs are reset by the
 // caller before the launch.

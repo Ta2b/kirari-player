@@ -68,7 +68,6 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
   const auto use = [&](int piece, int layer, NativeTile tile, bool compact = false) {
     tuned.push_back({.piece = piece,
                      .layer = layer,
-                     .sums = ConvSums::kF32,
                      .kc = tile.k,
                      .ct = tile.n,
                      .rows = tile.rows,

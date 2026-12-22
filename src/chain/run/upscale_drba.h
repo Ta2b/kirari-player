@@ -55,11 +55,6 @@ struct DrbaBuffers {
   // follows the resume. bridge: to measure against the resume frame; bridge_ticket: this measurement, read
   // back at the arrival of the frame after.
   bool bridge = false;
-  // Motion variant estimated smaller: before and after downscaled, like small_ for a and b; small_taken: b's
-  // downscaled copy comes from small_after, without a new ingestion.
-  std::unique_ptr<gpu::TensorBuffer> small_before;
-  std::unique_ptr<gpu::TensorBuffer> small_after;
-  bool small_taken = false;
   std::optional<std::uint64_t> bridge_ticket;
   std::uint64_t runs = 0;
   std::uint64_t edges = 0;  // passes without the frame on one side (start, cut, end)

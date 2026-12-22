@@ -38,7 +38,7 @@ namespace kirari::gpu {
 // moved in KernelOps or Backend, any field added to or removed from a type that crosses the boundary, and any
 // change to the RefusalCode numbers needs a new version: an older module would call the wrong entry or read
 // another layout. The kBackendLayout fingerprint catches what a forgotten version lets through.
-inline constexpr int kBackendAbi = 82;
+inline constexpr int kBackendAbi = 83;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -108,7 +108,6 @@ struct BackendCaps {
   std::string device_name;
   std::string driver_version;
   bool fp16 = false;
-  bool int8 = false;
   // The native FP16 SPAN through our kernels (".span8" package with the fp16 flag; f32 sums at the Quality
   // level): sm 7.5 to 12.0 (SpanFp8Net::supported_fp16_device), judged on the card at load time.
   bool span_fp16_cutlass = false;

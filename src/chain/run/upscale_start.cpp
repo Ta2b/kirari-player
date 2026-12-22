@@ -219,21 +219,6 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
     return refuse(RefusalCode::FieldOutOfRange, std::format("gpu stage: RIFE {} outside ]1, {}]",
                                                             factor_log(setup.rife_factor), kMaxRifeFactor));
   }
-  if (setup.rife_width == 0 && setup.rife_height == 0) {
-    setup.rife_width = setup.work_width;
-    setup.rife_height = setup.work_height;
-  }
-  if (setup.rife_width < 1 || setup.rife_height < 1 || setup.rife_width > setup.work_width ||
-      setup.rife_height > setup.work_height) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  std::format("gpu stage: RIFE at {}x{} outside the work size {}x{}", setup.rife_width,
-                              setup.rife_height, setup.work_width, setup.work_height));
-  }
-  if ((setup.rife != nullptr || (setup.distil_drba != nullptr && !setup.drba_motion)) &&
-      (setup.rife_width != setup.work_width || setup.rife_height != setup.work_height)) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  "gpu stage: RIFE frame and DistilDRBA frame at the work size only");
-  }
   if (setup.slots.empty() || setup.slots.size() > kMaxRingSlots) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("gpu stage: 1 to {} slots", kMaxRingSlots));
   }
@@ -293,11 +278,6 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   } else if (setup_.engine != nullptr) {
     if (auto ok = alloc(output_, out_shape); !ok) return ok;
   }
-  if (interpolates() && (setup_.rife_width != w || setup_.rife_height != h)) {
-    for (auto& buffer : small_) {
-      if (auto ok = alloc(buffer, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
-    }
-  }
   if (interpolates() && !warps_spanned() && !ring_direct_) {
     for (std::uint32_t i = 0; i < copies_; ++i) {
       if (auto ok = alloc(middles_[i], planes(3, w, h)); !ok) return ok;
@@ -309,7 +289,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   }
   if (drba()) return allocate_drba();
   if (rife_buffers()) {
-    const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+    const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
     for (std::uint32_t i = 0; i < copies_; ++i) {
       if (auto ok = alloc(rife_ins_[i], planes(setup_.rife_planes, g.padded_width, g.padded_height)); !ok)
         return ok;

@@ -61,8 +61,8 @@ std::uint32_t cn_wino_tile_width(std::uint32_t channels, bool float_sums = false
 std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs, bool float_sums = false);
 
 // The width C if the variant suits the node, nothing otherwise. 16 × 16 × 16 tiles (with float16 sums for the
-// float16 form), subgroups of 32, 3 × 3 Conv with stride 1, without dilation, border 1, single group, neither
-// FP8 nor INT8, C input and output channels (before a fused DepthToSpace) taken from kWinoChannels (plus
+// float16 form), subgroups of 32, 3 × 3 Conv with stride 1, without dilation, border 1, single group, C
+// input and output channels (before a fused DepthToSpace) taken from kWinoChannels (plus
 // kWinoRecipeChannels, or kWinoFloatChannels in float sums, under Target::wino_cn), float16 input in Nhwc16,
 // constant weights.
 std::optional<std::uint32_t> cn_wino_eligible(const lower::Graph& graph, const lower::Node& node,

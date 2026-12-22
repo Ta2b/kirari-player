@@ -31,7 +31,7 @@ void detail::add_wino_tiles_candidates(std::vector<KernelChoice>& out) {
 
 // --- Lowering ---
 
-// The winograd dispatch, then WT as constant 37 and WT times fewer tiles per row.
+// The winograd dispatch, then WT as constant 35 and WT times fewer tiles per row.
 std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const auto base = detail::wino_tiles_base(choice.variant);
@@ -45,9 +45,9 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   if (auto ok = conv(index, {.variant = std::string(*base), .tuning = {choice.tuning[0], choice.tuning[1]}});
       !ok)
     return ok;
-  // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, 37 WT (after IN_Q and OUT_Q).
+  // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, 35 WT.
   Dispatch& d = program_.dispatches.back();
-  if (program_.dispatches.size() != before + 1 || d.constants.size() != 37) {
+  if (program_.dispatches.size() != before + 1 || d.constants.size() != 35) {
     return std::unexpected(
         Refusal{.code = RefusalCode::InputMismatch,
                 .detail = std::format("{} {}: unexpected Winograd constants", lower::name(n.op), n.name)});

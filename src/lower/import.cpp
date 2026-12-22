@@ -14,7 +14,6 @@
 #include "core/utf8_path.h"
 #include "lower/graph.h"
 #include "lower/import_attrs.h"
-#include "lower/onnx_int8.h"
 #include "lower/ops.h"
 #include "lower/protobuf.h"
 
@@ -97,13 +96,11 @@ std::expected<void, Refusal> declare_input(Builder& b, const onnx::ValueInfo& in
 std::expected<Node, Refusal> import_node(Builder& b, const onnx::Node& source, std::size_t index,
                                          std::int64_t opset) {
   const std::string label = node_label(source, index);
-  const bool internal = source.domain == kInternalDomain;
-  const std::optional<OpKind> op =
-      internal || is_default_domain(source.domain) ? op_from_onnx(source.op_type, internal) : std::nullopt;
-  if (!op && !is_default_domain(source.domain)) {
+  if (!is_default_domain(source.domain)) {
     return std::unexpected(
         Refusal{RefusalCode::OperatorUnknown, std::format("{}:{}", source.domain, source.op_type)});
   }
+  const std::optional<OpKind> op = op_from_onnx(source.op_type);
   if (!op) return std::unexpected(Refusal{RefusalCode::OperatorUnknown, source.op_type});
   if (source.inputs.size() > op_info(*op).onnx_max_inputs) {
     return invalid(std::format("{}: {} inputs for {}", label, source.inputs.size(), source.op_type));
@@ -191,37 +188,16 @@ std::expected<std::vector<Node>, Refusal> sort_nodes(const Graph& graph, std::ve
   return sorted;
 }
 
-// QuantizeLinear or DequantizeLinear (a model with INT8 weights may only have DequantizeLinear).
-bool quantize_op(std::string_view op_type) {
-  return op_type == "QuantizeLinear" || op_type == "DequantizeLinear";
-}
-
-// Zero points and INT8 integers of Q/DQ: never graph constants.
-bool quantized_storage(std::int32_t data_type) {
-  return data_type == onnx::kInt8;
-}
-
 }  // namespace
 
 std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
   auto opset = default_opset(model);
   if (!opset) return std::unexpected(opset.error());
-  // INT8 Q/DQ become FakeQuantInt8 on a copy of the graph, never on the original.
-  onnx::Graph fused;
-  const bool quantized =
-      std::ranges::any_of(model.graph.nodes, [](const onnx::Node& n) { return quantize_op(n.op_type); });
-  if (quantized) {
-    fused = model.graph;
-    onnx::fuse_int8_quant_pairs(fused);
-  }
-  const onnx::Graph& source = quantized ? fused : model.graph;
+  const onnx::Graph& source = model.graph;
   Builder b;
   b.graph.opset = *opset;
 
   for (const onnx::Tensor& tensor : source.initializers) {
-    // A zero point or integers left after the fusion belong to an unfused Q/DQ: the node is refused under its
-    // operator name, more telling than the tensor type.
-    if (quantized_storage(tensor.data_type)) continue;
     if (auto ok = declare_constant(b, tensor.name, detail::tensor_value(tensor)); !ok)
       return std::unexpected(ok.error());
   }

@@ -104,10 +104,6 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
   const WorkSize sized = chain_work_size(settings, width, height);
   // Shot by shot in playback only (the clock and the pre-analysis shots): the export keeps RIFE.
   const bool by_shot = drba_by_shot && clock != nullptr && live != nullptr;
-  const WorkSize motion = gmfss_use == GmfssUse::Only ? sized
-                          : rife_motion               ? rife_size
-                          : drba_motion               ? drba_size
-                                                      : WorkSize{};
   return UpscaleSetup{
       .backend = backend.get(),
       .engine = engine.get(),
@@ -133,8 +129,6 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .source_height = height,
       .work_width = sized.width,
       .work_height = sized.height,
-      .rife_width = motion.width,
-      .rife_height = motion.height,
       .warp_after_span = warp_after_span(settings.span_order, sized.height * kSpanFactor, order_factor),
       // In playback (clock present), an instant already past is neither computed nor written, in Fast as at a
       // constant step: the frame would be thrown away by presentation.
@@ -503,7 +497,7 @@ DrbaFusedUse drba_fused_use(const ChainEngines& c, const PlaySettings& settings,
 }
 
 // The DistilDRBA engine, the motion variant first when the warp follows SPAN, or without upscaling; sets
-// drba_motion and drba_size.
+// drba_motion.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(Player& p,
                                                                                const gpu::BackendInit& init,
                                                                                ChainEngines& c,
@@ -522,7 +516,6 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   auto loaded =
       prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height, fused, &motion);
   c.drba_motion = loaded && *loaded && motion;
-  c.drba_size = c.work;
   return loaded;
 }
 
@@ -573,8 +566,8 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
     if (const auto found = find_distil_drba(c.model_places))
       c.native_networks.push_back({.role = NativeRole::Drba,
                                    .model = found->path,
-                                   .size = c.drba_size,
-                                   .geometry = kernels::rife_geometry(c.drba_size.width, c.drba_size.height),
+                                   .size = c.work,
+                                   .geometry = kernels::rife_geometry(c.work.width, c.work.height),
                                    .motion = c.drba_motion});
   }
   return true;
@@ -748,7 +741,6 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }
-  c.rife_size = c.work;
   InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
   const std::string library = library_name(p);
   auto temporal = load_temporal_fix(p, init, c, settings, inner, library);

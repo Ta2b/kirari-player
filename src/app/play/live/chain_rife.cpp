@@ -97,11 +97,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> RifeLoad::en
 }
 
 std::expected<bool, StageFailure> RifeLoad::image() {
-  const Fused tried = try_fused(c.image_geometry, c.rife);
+  const Fused tried = try_fused(c.geometry, c.rife);
   if (tried == Fused::Closed) return false;
   if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
   if (c.rife) return true;
-  auto loaded = engine(rife_model, c.image_geometry);
+  auto loaded = engine(rife_model, c.geometry);
   if (!loaded) return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!*loaded) return false;
   c.rife = std::move(**loaded);
@@ -113,18 +113,14 @@ std::expected<bool, StageFailure> RifeLoad::vulkan_motion() {
   const Fused tried = try_fused(c.geometry, c.rife_motion, true);
   if (tried == Fused::Closed) return false;
   if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
-  if (c.rife_motion) {
-    log_channel("app")->info("RIFE motion: estimated at {}x{}, warp at {}x{}", c.rife_size.width,
-                             c.rife_size.height, c.work.width, c.work.height);
-  }
+  if (c.rife_motion) log_channel("app")->info("RIFE motion: estimated at {}x{}", c.work.width, c.work.height);
   return true;
 }
 
 std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   const bool motion = !p.options.rife_image;
   const auto output = rife_fused_output(motion, settings.cubic_warp);
-  const auto& g = motion ? c.geometry : c.image_geometry;
-  auto loaded = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, g, output);
+  auto loaded = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, c.geometry, output);
   if (!loaded) return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!*loaded) return false;
   (motion ? c.rife_motion : c.rife) = std::move(**loaded);
@@ -132,8 +128,8 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   c.rife_cuda_direct = true;
   c.native_networks.push_back({.role = motion ? NativeRole::RifeMotion : NativeRole::RifeImage,
                                .model = rife_model,
-                               .size = motion ? c.rife_size : c.work,
-                               .geometry = g,
+                               .size = c.work,
+                               .geometry = c.geometry,
                                .motion = motion,
                                .output = output});
   return true;
@@ -166,8 +162,7 @@ std::expected<bool, StageFailure> load_rife(Player& p, const gpu::BackendInit& i
                                             const std::string& library) {
   const bool use_rife =
       settings.rife_factor >= 2 && c.rife_model && !c.use_drba() && c.gmfss_use != GmfssUse::Only;
-  c.geometry = kernels::rife_geometry(c.rife_size.width, c.rife_size.height);
-  c.image_geometry = kernels::rife_geometry(c.work.width, c.work.height);
+  c.geometry = kernels::rife_geometry(c.work.width, c.work.height);
   if (use_rife) {
     auto planes = rife_input_planes(*c.rife_model);
     if (!planes) return stage_refused(std::move(planes.error()), ChainStage::Motion);

@@ -34,7 +34,6 @@ kirari_add_unit_tests(vk_backend
     tfix_fused_bench_test.cpp
     queue_bench_test.cpp
     net_f16p_flush_test.cpp
-    net_int8_test.cpp
     net_lowering_trials_test.cpp
     net_gate_test.cpp
     net_gmfss_test.cpp
@@ -107,6 +106,6 @@ add_dependencies(kirari_vk_backend_tests kirari_backend_vulkan kirari_vk_backend
 
 # The hidden tests of the Vulkan fallback on the real card: fused RIFE, DistilDRBA and TemporalFix against the
 # whole engine, the GMFSS pair against the interpreter, RIFE's profile and the convolution sums (`ctest -L
-# gpu`, see tests/CMakeLists.txt), and the variants that need cooperative matrices or INT8 tiles (coopmat),
+# gpu`, see tests/CMakeLists.txt), and the variants that need cooperative matrices (coopmat),
 # which lavapipe lacks. The benches stay manual (tools/ci/check-hidden-tests.py names them).
 kirari_add_hardware_tests(kirari_vk_backend_tests gpu 3600 rife_fused drba_fused tfix_fused gmfss_pair rife_profile artcnn_profile span_profile sums coopmat)

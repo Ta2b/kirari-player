@@ -263,8 +263,8 @@ VulkanDevice vulkan_description(pl_vulkan vk) {
   return d;
 }
 
-// What the Vulkan backend asks of the device it adopts (float16 tensors, cooperative matrices, INT8 dot4 and
-// paired float16 products for cards without matrices) and what FFmpeg expects of the same device for Vulkan
+// What the Vulkan backend asks of the device it adopts (float16 tensors, cooperative matrices and paired
+// float16 products for cards without matrices) and what FFmpeg expects of the same device for Vulkan
 // Video (video maintenance 1 and 2), enabled by libplacebo only where the driver offers it.
 struct ComputeFeatures {
   VkPhysicalDeviceVideoMaintenance2FeaturesKHR video2{
@@ -286,14 +286,10 @@ struct ComputeFeatures {
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = &matrix,
                                        .subgroupSizeControl = VK_TRUE,
-                                       .computeFullSubgroups = VK_TRUE,
-                                       // net_conv_dot4_int8; in Vulkan 1.2, libplacebo moves
-                                       // it onto the VK_KHR_shader_integer_dot_product structure.
-                                       .shaderIntegerDotProduct = VK_TRUE};
+                                       .computeFullSubgroups = VK_TRUE};
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = &v13,
                                        .shaderFloat16 = VK_TRUE,
-                                       .shaderInt8 = VK_TRUE,  // INT8 tiles (net_conv_coopmat_int8.glsl)
                                        .vulkanMemoryModel = VK_TRUE};
   VkPhysicalDeviceVulkan11Features v11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
                                        .pNext = &v12,
@@ -311,22 +307,14 @@ struct ComputeFeatures {
 // The extensions requested if the device has them: the Vulkan backend's, then Vulkan Video, so that FFmpeg
 // decodes and encodes on this device (vulkan_share.h); its video queues are created in addition
 // (extra_queues).
-constexpr std::array<const char*, 16> kOptionalExtensions{
-    VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,
-    VK_KHR_SHADER_INTEGER_DOT_PRODUCT_EXTENSION_NAME,
-    VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME,
-    VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
-    VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,
-    VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME,
+constexpr std::array<const char*, 15> kOptionalExtensions{
+    VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME, VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME,
+    VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,      VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME, VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,  VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME,   VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,
+    VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME,  VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,
+    VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,   VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME,
     VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
 
 // --- Choosing the card ---

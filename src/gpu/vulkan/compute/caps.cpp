@@ -28,7 +28,6 @@ std::string version_text(std::uint32_t version) {
 void read_v12(const VkPhysicalDeviceVulkan12Features& v12, Features& f) {
   f.timeline_semaphore = f.timeline_semaphore || yes(v12.timelineSemaphore);
   f.shader_float16 = f.shader_float16 || yes(v12.shaderFloat16);
-  f.shader_int8 = f.shader_int8 || yes(v12.shaderInt8);
   f.vulkan_memory_model = f.vulkan_memory_model || yes(v12.vulkanMemoryModel);
   f.vulkan_memory_model_device_scope =
       f.vulkan_memory_model_device_scope || yes(v12.vulkanMemoryModelDeviceScope);
@@ -61,7 +60,6 @@ void read_link(const VkBaseInStructure& link, Features& f) {
       const auto& v13 = reinterpret_cast<const VkPhysicalDeviceVulkan13Features&>(link);
       f.subgroup_size_control = f.subgroup_size_control || yes(v13.subgroupSizeControl);
       f.compute_full_subgroups = f.compute_full_subgroups || yes(v13.computeFullSubgroups);
-      f.integer_dot_product = f.integer_dot_product || yes(v13.shaderIntegerDotProduct);
       break;
     }
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES: {
@@ -88,7 +86,6 @@ void read_link(const VkBaseInStructure& link, Features& f) {
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES: {
       const auto& float16 = reinterpret_cast<const VkPhysicalDeviceShaderFloat16Int8Features&>(link);
       f.shader_float16 = f.shader_float16 || yes(float16.shaderFloat16);
-      f.shader_int8 = f.shader_int8 || yes(float16.shaderInt8);
       break;
     }
     default:
@@ -131,11 +128,8 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
   // stays in the chain.
   VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
                                           .pNext = has_pci ? &pci : nullptr};
-  VkPhysicalDeviceShaderIntegerDotProductProperties dot{
-      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_DOT_PRODUCT_PROPERTIES};
   if (api >= VK_API_VERSION_1_3) {
-    dot.pNext = driver.pNext;
-    sizes.pNext = &dot;
+    sizes.pNext = driver.pNext;
     driver.pNext = &sizes;
   }
   VkPhysicalDeviceSubgroupProperties subgroup{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
@@ -181,7 +175,6 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
     caps.max_subgroup_size = sizes.maxSubgroupSize;
   }
   caps.cooperative_matrix = has_extension(extensions, "VK_KHR_cooperative_matrix");
-  caps.int_dot4_accelerated = yes(dot.integerDotProduct4x8BitPackedSignedAccelerated);
   return caps;
 }
 
@@ -241,21 +234,17 @@ std::string describe(const DeviceCaps& caps) {
     matrices = ", cooperative matrices present but NOT enabled on this VkDevice";
   }
   if (f.vulkan_memory_model) matrices += ", Vulkan memory model";
-  // shaderIntegerDotProduct enabled: the condition of the dot4_int8 variant, which the log
-  // lets one check on the card.
-  if (f.integer_dot_product)
-    matrices += caps.int_dot4_accelerated ? ", accelerated INT8 dot4 products" : ", slow INT8 dot4 products";
   if (f.mixed_float_dot) matrices += ", paired float16 products (VALVE)";
   if (f.buffer_float32_atomic_add) matrices += ", atomic float addition";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
-      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
+      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
       "shared {} B, buffer {} B{}",
       caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version),
       uuid_text(caps.uuid), caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
       flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
-      flag(f.shader_float16, "fp16"), flag(f.shader_int16, "int16"), flag(f.shader_int8, "int8"),
+      flag(f.shader_float16, "fp16"), flag(f.shader_int16, "int16"),
       flag(f.subgroup_size_control, "subgroup control"), flag(f.compute_full_subgroups, "full subgroups"),
       caps.subgroup_size, caps.max_push_constants, caps.max_workgroup_invocations, caps.max_shared_memory,
       caps.max_storage_buffer_range, matrices);

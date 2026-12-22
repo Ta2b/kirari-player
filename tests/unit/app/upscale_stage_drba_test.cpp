@@ -39,17 +39,15 @@ TEST_CASE("gpu stage: DistilDRBA waits for the next frame, the last one is not s
 TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the previous pair",
           "[app][stage]") {
   for (const bool fused : {false, true}) {
-    for (const bool reduced : {false, true}) {
+    for (const bool motion : {false, true}) {
       Rig rig;
       UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
       s.rife = nullptr;
       s.drba_fused = fused;
-      s.distil_drba = reduced ? &rig.drba_motion : &rig.drba;
-      if (reduced) {
+      s.distil_drba = motion ? &rig.drba_motion : &rig.drba;
+      if (motion) {
         s.drba_motion = true;
         s.warp_after_span = true;
-        s.rife_width = kWidth / 2;
-        s.rife_height = kHeight / 2;
       }
       rig.start(std::move(s));
       rig.feed(1, 5);
@@ -62,7 +60,7 @@ TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the p
                                             {1, 1}, {1, 2}, {1, 2}, {2, 3}, {2, 3}, {3, 4}, {3, 4}, {4, 5}});
       // At the first instants of (2,3) and (3,4), only the whole model also reads pair12's time.
       CHECK(rig.backend.count("rife_time") == (fused ? 2 : 4));
-      CHECK((reduced ? rig.drba_motion : rig.drba).times_only() == 2);
+      CHECK((motion ? rig.drba_motion : rig.drba).times_only() == 2);
     }
   }
 }
@@ -226,45 +224,6 @@ TEST_CASE("gpu stage: DistilDRBA debands before SPAN like RIFE, the display does
     // The sources, ingested ahead or not, and the frames created between them.
     for (const RingFrame& frame : frames) CHECK(frame.debanded == wanted);
   }
-}
-
-TEST_CASE("gpu stage: DistilDRBA motion estimated smaller than the working size, on reduced copies",
-          "[app][stage]") {
-  Rig rig;
-  UpscaleSetup s = rig.setup(true);
-  s.rife = nullptr;
-  s.distil_drba = &rig.drba_motion;
-  s.drba_motion = true;
-  s.warp_after_span = true;
-  s.rife_width = kWidth / 2;
-  s.rife_height = kHeight / 2;
-  rig.start(std::move(s));
-  rig.feed(1, 4);
-  REQUIRE(rig.collect(5));
-  rig.stage.reset();
-
-  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
-  CHECK(rig.backend.count("engine drba_motion") == 2);
-  // Each source twice: at working size and reduced; the next frame's reduced copy serving again as b.
-  for (const char* entry : {"ingest 1", "ingest 2", "ingest 3", "ingest 4"})
-    CHECK(rig.backend.count(entry) == 2);
-  CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_ring") == 2);
-  // Pairs are measured on the reduced copies, as under RIFE, never at working size.
-  const std::vector<int> heights = rig.backend.scored_heights();
-  REQUIRE_FALSE(heights.empty());
-  CHECK(std::ranges::all_of(heights, [](int height) { return height == kHeight / 2; }));
-}
-
-TEST_CASE("gpu stage: DistilDRBA frame refused smaller than the working size", "[app][stage]") {
-  Rig rig;
-  UpscaleSetup s = rig.setup(true);
-  s.rife = nullptr;
-  s.distil_drba = &rig.drba;
-  s.rife_width = kWidth / 2;
-  s.rife_height = kHeight / 2;
-  auto started = UpscaleStage::start(rig.init(), std::move(s));
-  REQUIRE_FALSE(started);
-  CHECK(started.error().code == RefusalCode::ShapeInvalid);
 }
 
 TEST_CASE("gpu stage: named startup refusals", "[app][stage]") {

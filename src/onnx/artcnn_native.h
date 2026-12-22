@@ -18,7 +18,7 @@
 
 namespace kirari::onnx {
 
-// The file the player passes to the backend instead of the ONNX for native ArtCNN (span_int8.h,
+// The file the player passes to the backend instead of the ONNX for native ArtCNN (engines/span_variants.h,
 // native_variant): a copy of the ONNX, with this extension.
 inline constexpr std::string_view kArtcnnNativeExtension = ".artcnn";
 

@@ -78,9 +78,6 @@ float ease_enter(float t) {
 float ease_exit(float t) {
   return cubic_bezier(0.3F, 0.0F, 0.8F, 0.15F, t);
 }
-float ease_standard(float t) {
-  return cubic_bezier(0.2F, 0.0F, 0.0F, 1.0F, t);
-}
 float ease_swing(float t) {
   return cubic_bezier(0.7F, 0.0F, 0.2F, 1.0F, t);
 }
@@ -115,15 +112,6 @@ float tween(std::int64_t start_us, std::int64_t duration_us, std::int64_t now_us
   if (now_us < start_us) return 0.0F;
   note_motion();
   return curve(static_cast<float>(now_us - start_us) / static_cast<float>(duration_us));
-}
-
-float ease_out(float t) {
-  const float x = std::clamp(t, 0.0F, 1.0F);
-  // Average of a smoothstep (gentle at both ends) and an outgoing quadratic (lively at the start): half the
-  // way at about 40 % of the time, without a jolt at either the start or the end.
-  const float smooth = x * x * (3.0F - 2.0F * x);
-  const float out = 1.0F - (1.0F - x) * (1.0F - x);
-  return 0.5F * (smooth + out);
 }
 
 void Appear::follow(bool wanted, std::int64_t now_us) {

@@ -12,7 +12,7 @@ namespace kirari::gpu::vk {
 enum class GpuFamily : std::uint8_t {
   Unknown,
   Software,      // lavapipe, SwiftShader: CPU
-  NvidiaPascal,  // GTX 10: float16 compute at 1/64, INT8 through dp4a
+  NvidiaPascal,  // GTX 10: float16 compute at 1/64
   NvidiaTuring,
   NvidiaAmpere,
   NvidiaAda,
@@ -61,13 +61,6 @@ DriverKind driver_kind(std::string_view driver_name);
 // picks, in subgroups of 16. The Arc A (DG2) advertise 8×8×16 there (N = 8), which no kernel tiles yet.
 std::optional<std::string_view> matrix_units_excluded(GpuFamily family, DriverKind driver);
 bool matrix_units_allowed(GpuFamily family, DriverKind driver);
-
-// The INT8 graphs (INT8 variant of SPAN, Performance level): only where the INT8 tiles run twice as fast as
-// the float16 tiles, according to the vendors' data sheets: RDNA 4 and GeForce Turing to Ada. RDNA 3 runs
-// INT8 at the float16 rate (122.8 INT8 TOPS as FP16 TFLOPS on RX 7900 XTX): INT8 would lose quality there for
-// no gain. No RTX 50 and no unknown family (an RTX 50 can fall outside the ranges of the tables). The INT8
-// tiles stay offered to the autotuner wherever the driver advertises them (Target::matrix_i8).
-bool int8_graphs_allowed(GpuFamily family);
 
 // The families where each lane of a matrix product reads one column of the B matrix (WMMA of RDNA 3 and 4,
 // GPUOpen): weights stored in columns are read there by 16-byte blocks instead of half by half (trial

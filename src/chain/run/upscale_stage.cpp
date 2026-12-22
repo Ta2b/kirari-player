@@ -90,7 +90,6 @@ std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_c
 
 std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& frame,
                                                           const gpu::IngestSpec& spec) {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
   use_lane(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
   next_source();
   frame_id_ = frame.id;
@@ -107,10 +106,6 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   }
   // The analysis reads the stabilized frame: after TemporalFix's deferred pass (temporal_settle).
   if (!temporal_defers()) analyze_source(frame);
-  if (small_[current_] && !ingested && !std::exchange(drba_.small_taken, false)) {  // downscaled by Area
-    if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, small_[current_]->tensor()); !ok)
-      return std::unexpected(std::move(ok.error()));
-  }
   return {};
 }
 

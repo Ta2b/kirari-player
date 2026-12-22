@@ -85,12 +85,6 @@ TEST_CASE("Capabilities: describe tells present, enabled or not enabled cooperat
   CHECK(active.find("NOT enabled") == std::string::npos);
   CHECK(active.find("cooperative matrices enabled") != std::string::npos);
   CHECK(active.find("memory model") != std::string::npos);
-  // INT8 dot4 products: reported only when the VkDevice has enabled them.
-  CHECK(active.find("dot4") == std::string::npos);
-  caps.int_dot4_accelerated = true;
-  CHECK(describe(caps).find("dot4") == std::string::npos);
-  caps.enabled.integer_dot_product = true;
-  CHECK(describe(caps).find("accelerated INT8 dot4 products") != std::string::npos);
 }
 
 TEST_CASE("Capabilities: paired float16 products are read in the enabled chain and in the log",

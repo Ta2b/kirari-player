@@ -28,8 +28,6 @@ namespace kirari::app::play {
 
 std::expected<void, Refusal> UpscaleStage::allocate_drba() {
   gpu::Backend& backend = *setup_.backend;
-  // Motion variant: motion is estimated at RIFE's size (720p for larger work), on downscaled copies of the
-  // four frames, and the warp deforms the working frames.
   const kernels::RifeGeometry g = drba_geometry();
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int channels, int width,
                          int height) -> std::expected<void, Refusal> {
@@ -41,11 +39,6 @@ std::expected<void, Refusal> UpscaleStage::allocate_drba() {
   };
   for (auto* frame : {&drba_.before, &drba_.after}) {
     if (auto ok = alloc(*frame, 3, setup_.work_width, setup_.work_height); !ok) return ok;
-  }
-  if (small_[0]) {
-    for (auto* frame : {&drba_.small_before, &drba_.small_after}) {
-      if (auto ok = alloc(*frame, 3, setup_.rife_width, setup_.rife_height); !ok) return ok;
-    }
   }
   for (auto* input : {&drba_.pair01, &drba_.pair12}) {
     if (auto ok = alloc(*input, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height); !ok)
@@ -66,8 +59,6 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
                                                        const gpu::IngestSpec& spec) {
   // rgb_[current_] holds the frame before a: it moves into before, which gives its buffer back.
   std::swap(drba_.before, rgb_[current_]);
-  if (small_[current_]) std::swap(drba_.small_before, small_[current_]);
-  drba_.small_taken = false;
   const auto filled01 = std::exchange(drba_.filled01, {});
   const auto filled12 = std::exchange(drba_.filled12, {});
   drba_.before_ok = drba_.continuous && previous_ && previous_->epoch == frame.epoch;
@@ -86,15 +77,11 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
   // changed in the menu meanwhile makes it be ingested again, like take_ahead.
   if (drba_.after_id == frame.id && drba_.after_epoch == frame.epoch && drba_.after_reduce == spec.reduce) {
     std::swap(rgb_[current_], drba_.after);
-    if (small_[current_]) {
-      std::swap(small_[current_], drba_.small_after);
-      drba_.small_taken = true;
-    }
     drba_.after_id.reset();
     debanded_ = drba_.after_debanded;
     // The second half of (A, B) and the first of (B, C) read the same frames (A, B, C). They only changed
     // places: the buffer recycled for the next one is not part of the trio.
-    const gpu::Tensor& before = small_[current_] ? drba_.small_before->tensor() : drba_.before->tensor();
+    const gpu::Tensor& before = drba_.before->tensor();
     const gpu::Tensor& a = rife_source(current_ ^ 1U);
     const gpu::Tensor& b = rife_source(current_);
     const bool same_triplet =
@@ -167,7 +154,7 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::drba_scores(const DecodedF
 }
 
 kernels::RifeGeometry UpscaleStage::drba_geometry() const {
-  return kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  return kernels::rife_geometry(setup_.work_width, setup_.work_height);
 }
 
 std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
@@ -193,18 +180,13 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   auto debanded = ingest_source(*after, spec, drba_.after->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   drba_.after_debanded = *debanded;
-  if (drba_.small_after) {
-    if (auto ok = ops.ingest(*after, gpu::IngestSpec{}, drba_.small_after->tensor()); !ok) return ok;
-  }
   drba_.after_id = after->id;
   drba_.after_epoch = after->epoch;
   drba_.after_reduce = spec.reduce;
   drba_.left_pts_us = frame.pts_us;
   drba_.right_pts_us = after->pts_us;
   if (!measure) return {};
-  // The measurement is made on the downscaled copies when they exist, as under RIFE: the held-drawing
-  // threshold is tuned at that size, and the pair costs fewer pixels read there.
-  const gpu::Tensor& measured_after = drba_.small_after ? drba_.small_after->tensor() : drba_.after->tensor();
+  const gpu::Tensor& measured_after = drba_.after->tensor();
   if (auto ticket =
           ops.scores_start(decision_source(rife_source(current_)), decision_source(measured_after))) {
     drba_.after_ticket = *ticket;
@@ -238,7 +220,6 @@ void UpscaleStage::keep_skipped(const DecodedFrame& frame) {
   // The skipped frame takes the place of the last computed one, which is no longer used: at the resume, it
   // moves into before as the frame before the pair.
   std::swap(rgb_[current_], drba_.after);
-  if (small_[current_]) std::swap(small_[current_], drba_.small_after);
   source_serial_[current_] = ++serials_;
   drba_.bridge = true;
   drba_.bridge_left_pts_us = frame.pts_us;
@@ -250,12 +231,10 @@ std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& cal
                                                     std::span<gpu::Tensor> results) {
   KIRARI_TRACE("drba.pair");
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // The downscaled copies when motion is estimated smaller than the work (motion variant).
-  const bool at_rife = small_[0] != nullptr;
   const gpu::Tensor& a = rife_source(current_ ^ 1U);
   const gpu::Tensor& b = rife_source(current_);
-  const gpu::Tensor& before = at_rife ? drba_.small_before->tensor() : drba_.before->tensor();
-  const gpu::Tensor& after = at_rife ? drba_.small_after->tensor() : drba_.after->tensor();
+  const gpu::Tensor& before = drba_.before->tensor();
+  const gpu::Tensor& after = drba_.after->tensor();
   const bool whole = call.on_b ? drba_.after_ok : drba_.before_ok;
   const gpu::Tensor& img0 = call.on_b ? a : (whole ? before : a);
   const gpu::Tensor& img1 = call.on_b ? b : a;
@@ -343,14 +322,14 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
   }
   // The graph's final warp reads the center frame (flow 0-1, mask weight) and the one on the chosen side
   // (flow 2-3): a then b before ½, b then a from ½. The motion is that of the instant, as is; the instant
-  // passed to the warp (t from a, or 1 − t from b) only serves the global motion. Estimated at RIFE's size in
-  // its padded planes: the warp scales the motion to the work.
+  // passed to the warp (t from a, or 1 − t from b) only serves the global motion. Estimated at the working
+  // size in its padded planes: the warp scales the motion to its images.
   const kernels::RifeGeometry g = drba_geometry();
   const gpu::Motion motion{
       .flow = drba_.flow->tensor(),
       .mask = drba_.mask->tensor(),
       .area =
-          kernels::Window{.x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height},
+          kernels::Window{.x = g.left, .y = g.top, .width = setup_.work_width, .height = setup_.work_height},
       .at_instant = true};
   const float t = instants_[output].t;
   return call.on_b ? blend(b, a, motion, 1.0F - t, out) : blend(a, b, motion, t, out);

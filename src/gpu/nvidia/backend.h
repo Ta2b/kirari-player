@@ -284,8 +284,6 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<ImportedSlot*, Refusal> begin_slot(const RingSlotDesc& desc, const RingWrite& sync);
   // The end of a slot write: the signal of signal_value.
   std::expected<void, Refusal> finish_slot(const ImportedSlot& slot, const RingWrite& sync);
-  // resample to another size: smaller with Area, larger with Spline36 (io/kernel_ops.cpp).
-  std::expected<void, Refusal> rescale(const Tensor& in, kernels::Filter filter, const Tensor& out);
   // Where a warp or a composition writes: the out tensor, or directly the ring slot.
   struct Target {
     const Tensor* out = nullptr;

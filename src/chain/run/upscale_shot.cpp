@@ -55,7 +55,6 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
         drba_.after_id.reset();
         drba_.bridge = false;
         drba_.continuous = false;
-        drba_.small_taken = false;
       } else {  // RIFE → DistilDRBA: neither is RIFE's next frame and its motion measurement
         if (const std::uint64_t pending = std::exchange(ahead_.ticket, 0); pending != 0) {
           if (auto taken = ops.scores_take(pending); !taken) return std::unexpected(std::move(taken.error()));

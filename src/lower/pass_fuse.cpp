@@ -111,10 +111,8 @@ bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float
 bool try_bias(Graph& graph, std::size_t n, GraphIndex& index, bool round_half) {
   Node& conv = graph.nodes[n];
   const ConvAttrs* attrs = plain_conv(conv);
-  // A fused DepthToSpace leaves m / b² output channels, and an INT8 rounding of the output would come
-  // before the added constant: neither takes a per-channel constant here.
-  if (attrs == nullptr || attrs->epilogue.space != 0 || attrs->out_quant != 0.0F ||
-      constant_operand(graph, conv, kConvW) == nullptr)
+  // A fused DepthToSpace leaves m / b² output channels: it takes no per-channel constant here.
+  if (attrs == nullptr || attrs->epilogue.space != 0 || constant_operand(graph, conv, kConvW) == nullptr)
     return false;
   const TensorId y = conv.outputs[0];
   const auto reader = index.sole_reader(y);

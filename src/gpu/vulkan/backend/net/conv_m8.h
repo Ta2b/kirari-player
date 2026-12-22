@@ -32,8 +32,8 @@ std::uint32_t matrix_m8_subgroup(const Target& target);
 std::uint32_t matrix_m8_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, std::uint32_t kc,
                                      std::uint32_t np);
 
-// Does the variant suit the node? Tiles advertised, subgroups of 16 allowed, single-group Conv without FP8 or
-// INT8 rounding, float16 input in Nhwc16, at most 16 tiles of 16 output channels, constant weights.
+// Does the variant suit the node? Tiles advertised, subgroups of 16 allowed, single-group Conv, float16 input
+// in Nhwc16, at most 16 tiles of 16 output channels, constant weights.
 bool matrix_m8_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target);
 
 // The variant's candidates, added to out (behind the direct kernel): tuning {tm, subgroups} or {tm,

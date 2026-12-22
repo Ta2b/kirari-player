@@ -79,12 +79,12 @@ std::expected<void, Refusal> UpscaleStage::run_motion(float t, const gpu::Tensor
 
 gpu::Motion UpscaleStage::mid_motion(std::uint32_t index) const {
   const MotionBuffers& mid = mids_[index];
-  // RIFE estimates at its size, in its padded planes; the warp scales the motion.
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
+  // RIFE estimates in its padded planes; the warp scales the motion to its images.
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
   return {.flow = mid.flow->tensor(),
           .mask = mid.mask->tensor(),
           .area = kernels::Window{
-              .x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height}};
+              .x = g.left, .y = g.top, .width = setup_.work_width, .height = setup_.work_height}};
 }
 
 // --- Motion measurement ---
@@ -105,7 +105,7 @@ std::expected<void, Refusal> UpscaleStage::settle_motion() {
   motion_measured_ = motion_.known;
   if (motion_.known) {
     pair_motion_ = *biggest * motion_.scale;
-    strong_motion_ = pair_motion_ >= kernels::single_run_motion(setup_.rife_height);
+    strong_motion_ = pair_motion_ >= kernels::single_run_motion(setup_.work_height);
   }
   return {};
 }
@@ -124,7 +124,7 @@ std::expected<bool, Refusal> UpscaleStage::measure_own_pair(const gpu::Motion& m
   auto biggest = ops.flow_max_take(*ticket);
   if (!biggest) return std::unexpected(std::move(biggest.error()));
   pair_motion_ = *biggest;
-  strong_motion_ = pair_motion_ >= kernels::single_run_motion(setup_.rife_height);
+  strong_motion_ = pair_motion_ >= kernels::single_run_motion(setup_.work_height);
   return true;
 }
 
@@ -207,7 +207,7 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     return {};
   }
   // RIFE at the middle; if more than one frame remains to be made, its maximum motion says whether this pass
-  // is enough (kernels/spec/warp.h, threshold set at RIFE's height).
+  // is enough (kernels/spec/warp.h, threshold set at the working height).
   if (auto ok = run_motion(0.5F, middle.flow, middle.mask); !ok) return ok;
   if (poses_) {
     single_run_ = true;
@@ -246,7 +246,7 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     if (!biggest) return std::unexpected(std::move(biggest.error()));
     motion_measured_ = flow_max_async_;
     pair_motion_ = *biggest;
-    single_run_ = *biggest < kernels::single_run_motion(setup_.rife_height);
+    single_run_ = *biggest < kernels::single_run_motion(setup_.work_height);
     strong_motion_ = !single_run_;
     if (single_run_) {
       ++single_pairs_;
@@ -263,7 +263,7 @@ bool UpscaleStage::strong_pass(float t) const {
   // Fewer passes on strong pairs (trial): the instant near the middle is derived from it, as on a calm pair;
   // only the instants that the extended middle no longer serves go through RIFE again.
   if (poses_ && strong_motion_ && t != 0.5F && setup_.live && setup_.live->strong_middle() &&
-      middle_reaches(pair_motion_, t, kernels::single_run_motion(setup_.rife_height)))
+      middle_reaches(pair_motion_, t, kernels::single_run_motion(setup_.work_height)))
     return false;
   // Keep the poses, strong motion: RIFE at the exact instant (RIFE's strength), the poses only apply to calm
   // pairs, where the extrapolated middle does not leave a double outline.

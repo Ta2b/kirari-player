@@ -73,7 +73,7 @@ inline constexpr std::size_t kTileStaleCount = 5;
 struct PairBlocks {
   std::span<const std::uint32_t> deviation;  // 1/256 of a level, row by row; empty: not read back
   std::uint32_t cols = 0;
-  float side_px = 0.0F;  // side of a block in working pixels (16 if the measurement is at the working size)
+  float side_px = 0.0F;  // side of a block in working pixels
 };
 
 // What the stage knows about the frame when it is not taken over whole.

@@ -9,10 +9,9 @@
 // computation in float. "_f16p" variant (KIRARI_CONV_PACKED, fp16 compute): float16 weights, products in
 // f16vec4 summed in packages of FLUSH channels (16 by default, 8 per uvec4 read in the VEC path), then added
 // in float. A float16 input in Nhwc16 without groups (VEC) is read by uvec4, eight channels of a pixel per
-// read. IN_Q and OUT_Q: rounding of the input and of the result (ConvAttrs::in_quant and out_quant; > 0 INT8
-// grid of that scale, net_quant). float16 output in Nhwc16 (WIDE): one quad per 8-byte write, two
-// neighbouring quads per 16-byte write in packed fp16 (the rows of the CUDA epilogues); same conversion as
-// to_half, so the same bits. Reference: lower/op_window.cpp (eval_conv).
+// read. float16 output in Nhwc16 (WIDE): one quad per 8-byte write, two neighbouring quads per 16-byte
+// write in packed fp16 (the rows of the CUDA epilogues); same conversion as to_half, so the same bits.
+// Reference: lower/op_window.cpp (eval_conv).
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #ifdef KIRARI_CONV_PACKED
@@ -44,11 +43,6 @@ layout(local_size_x_id = 31) in;
 
 #include "net_conv_consts.glsl"
 
-// The input of the Conv as INT8 reads it (ConvAttrs::in_quant); the gate reads the raw x again.
-float quant_in(float v) {
-  return net_quant(v, IN_Q);
-}
-
 const uint CING = CIN / GROUPS;
 const uint COUTG = COUT / GROUPS;
 const uint BLOCKS = (COUTG + 4u * QUADS - 1u) / (4u * QUADS);
@@ -63,7 +57,7 @@ const bool VEC = TX == 1u && LX == 1u && GROUPS == 1u;
 // Target::f16p_flush: 16, 32 or 64). 0: the flush from before the trial, at each uvec4 read in the VEC path
 // (8 channels), every 16 elsewhere. Each flush costs a conversion, a clamp and an addition per sum: 43 % of
 // the loop's instructions on RDNA 2 at 8 channels (ACO, navi24).
-layout(constant_id = 38) const uint FLUSH = 0;
+layout(constant_id = 36) const uint FLUSH = 0;
 const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 read between two flushes
 const uint SCALAR_FLUSH = FLUSH == 0u ? 16u : FLUSH;
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
@@ -129,7 +123,6 @@ float finish(float a, uint n, uint co, uint oy, uint ox) {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
   float v = a + bias.v[co];
-  v = net_quant(v, OUT_Q);
   if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
   v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
   // SPAN gate: output of the shape of x, read at the same element.
@@ -151,7 +144,7 @@ vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
 // bytes per cycle and per SM (Ada) or per CU (RDNA), for 128 or 64 products: with one package and one quad, x
 // in float, the loop read 2 per product (64 ds_read_b64 for 256 v_fmac_f32 on RDNA 2); more packages and
 // quads per invocation read fewer (net/lower_conv.cpp).
-layout(constant_id = 39) const uint TPG = 1;      // 38: FLUSH of the packed direct kernel, absent here
+layout(constant_id = 37) const uint TPG = 1;      // 36: FLUSH of the packed direct kernel, absent here
 const uint KC = 16u;
 const uint QCOLS = QUADS / PIX;                   // invocations side by side on the channels
 const uint PROWS = gl_WorkGroupSize.x / QCOLS;    // invocations side by side on the pixels
@@ -433,7 +426,6 @@ void main() {
               f16vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
                 f16vec2 xv = unpackFloat2x16(packed[p][h]);
-                if (IN_Q != 0.0) xv = f16vec2(quant_in(float(xv.x)), quant_in(float(xv.y)));  // like the tail
                 part[p * QUADS + q] += xv.x * w0;
                 part[p * QUADS + q] += xv.y * w1;
               }
@@ -448,7 +440,7 @@ void main() {
         }
 #elif defined(KIRARI_CONV_DOT2)
         // Paired products (Target::f16_dot2): x as Nhwc16 stores it, one pair of channels per word, against
-        // the weights stored the same way. Never on a quantized Conv (IN_Q, lower_conv.cpp).
+        // the weights stored the same way.
         for (uint c8 = c_lo / 8u; c8 < c8_hi; ++c8) {
           uvec4 packed[PIX];
           for (uint p = 0u; p < PIX; ++p) {
@@ -478,7 +470,6 @@ void main() {
               vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
                 vec2 xv = unpackHalf2x16(packed[p][h]);
-                if (IN_Q != 0.0) xv = vec2(quant_in(xv.x), quant_in(xv.y));
                 acc[p * QUADS + q] += xv.x * w0;
                 acc[p * QUADS + q] += xv.y * w1;
               }
@@ -490,7 +481,7 @@ void main() {
           float xv[PIX];
           for (uint p = 0u; p < PIX; ++p) {
             const uint at = inside[p] ? t_index(xd, n, ci, uint(iy), uint(ix[p])) : 0u;
-            const float v = quant_in(KIRARI_LOAD(src, TX, at));
+            const float v = KIRARI_LOAD(src, TX, at);
             xv[p] = inside[p] ? v : 0.0;
           }
           for (uint q = 0u; q < QUADS; ++q) {
@@ -510,7 +501,7 @@ void main() {
           float16_t xv[PIX];
           for (uint p = 0u; p < PIX; ++p) {
             const uint at = inside[p] ? t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])) : 0u;
-            const float16_t v = float16_t(quant_in(KIRARI_LOAD(src, TX, at)));
+            const float16_t v = float16_t(KIRARI_LOAD(src, TX, at));
             xv[p] = inside[p] ? v : float16_t(0.0);
           }
           for (uint q = 0u; q < QUADS; ++q) {
@@ -546,7 +537,7 @@ void main() {
         float xv[PIX];
         for (uint p = 0u; p < PIX; ++p) {
           const uint at = inside[p] ? t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])) : 0u;
-          const float v = quant_in(KIRARI_LOAD(src, TX, at));
+          const float v = KIRARI_LOAD(src, TX, at);
           xv[p] = inside[p] ? v : 0.0;
         }
         for (uint q = 0u; q < QUADS; ++q) {

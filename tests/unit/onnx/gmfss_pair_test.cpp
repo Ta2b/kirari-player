@@ -79,6 +79,7 @@ TEST_CASE("native GMFSS: the pair's manifest is read back, a damaged manifest is
   CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));                // the pair is missing
   CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece too-many.onnx\n"));            // one piece too many
   CHECK_FALSE(parse_gmfss_pair_manifest(text + "unknown 1\n"));                      // unknown field
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "motion 256 448\n"));                 // removed field
   CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx") + "piece .\n"));  // not a file
   // The first version, which named a flow for TensorRT, is no longer read: the manifest is redone.
   std::string first = text;
@@ -87,20 +88,6 @@ TEST_CASE("native GMFSS: the pair's manifest is read back, a damaged manifest is
   GmfssPairManifest odd = m;
   odd.width = 630;
   CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(odd)));  // not a multiple of 32
-  CHECK(parsed->motion_height == 0);                                        // without reduced motion
-
-  // The reduced motion (at 720p) is read back; larger than the fusion or not a multiple of 32, refused.
-  GmfssPairManifest reduced = m;
-  reduced.motion_height = 256;
-  reduced.motion_width = 448;
-  const auto again = parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced));
-  REQUIRE(again);
-  CHECK(again->motion_height == 256);
-  CHECK(again->motion_width == 448);
-  reduced.motion_height = 416;
-  CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced)));
-  reduced.motion_height = 250;
-  CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced)));
 }
 
 TEST_CASE("native GMFSS: the pair's networks are checked, their faults are refused", "[onnx][gmfss]") {

@@ -142,25 +142,6 @@ TEST_CASE("native GMFSS: a network that holds passes, its faults are refused", "
   CHECK_FALSE(gmfss_grid(std::vector<std::byte>(16, std::byte{0x7f})));
 }
 
-TEST_CASE("native GMFSS: the GridNet pieces follow the structure, another shape is not split",
-          "[onnx][gmfss]") {
-  // The descent writes row 1; the tail starts from the ascent, which feeds the PixelShuffle.
-  CHECK(gmfss_grid_pieces(small_grid()) ==
-        std::vector<int>{1, kGmfssQueuePiece, kGmfssQueuePiece, kGmfssQueuePiece});
-  GmfssGrid flat = small_grid();
-  flat.steps[2].shuffle = false;  // no PixelShuffle
-  CHECK(gmfss_grid_pieces(flat).empty());
-  GmfssGrid first = small_grid();
-  first.steps.erase(first.steps.begin(), first.steps.begin() + 2);  // the PixelShuffle first
-  CHECK(gmfss_grid_pieces(first).empty());
-  GmfssGrid full = small_grid();
-  full.tensors[4].level = kGmfssFullLevel;  // a convolution before the tail writes at double
-  CHECK(gmfss_grid_pieces(full).empty());
-  GmfssGrid deep = small_grid();
-  deep.tensors[4].level = 3;  // a fourth row
-  CHECK(gmfss_grid_pieces(deep).empty());
-}
-
 TEST_CASE("native GMFSS: the IFNet is found and extracted in the fusions of both exports", "[onnx][gmfss]") {
   constexpr std::string_view kHead = "gmfss.fusionnet.residual_model_head0.1.weight";
   // ifnet_rife.py names the image "rife"; export_gmfss.py (union's IFNet in the fusion) leaves it the name of
@@ -198,21 +179,13 @@ TEST_CASE("native GMFSS: the GridNet and the four IFNet blocks are read in the e
   const auto fusion = read_onnx_bytes(model);
   REQUIRE(fusion);
 
-  SECTION("The GridNet and its splitting") {
+  SECTION("The GridNet") {
     const auto grid = gmfss_grid(*fusion);
     INFO((grid ? std::string() : grid.error().detail));
     REQUIRE(grid);
     CHECK(grid->steps.size() == 2 * 21 + 3);
     CHECK(grid->tensors.back().level == kGmfssFullLevel);
     CHECK(grid->steps[2].conv.in_slope == 0.25F);  // residual_model_head0.0 (after the two of head1)
-    // 14 convolutions in row 0, 16 in row 1, 12 in row 2. The tail contains the PixelShuffle and the
-    // convolutions around it.
-    const std::vector<int> pieces = gmfss_grid_pieces(*grid);
-    REQUIRE(pieces.size() == grid->steps.size());
-    std::vector<int> count(kGmfssGridPieces, 0);
-    for (const int p : pieces) ++count[static_cast<std::size_t>(p)];
-    CHECK(count == std::vector<int>{14, 16, 12, 3});
-    CHECK(std::all_of(pieces.end() - 3, pieces.end(), [](int p) { return p == kGmfssQueuePiece; }));
     CHECK(grid->steps[grid->steps.size() - 2].shuffle);
   }
 

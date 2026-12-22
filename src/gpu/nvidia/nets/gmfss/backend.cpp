@@ -204,9 +204,7 @@ cudaError_t launch_staged_splats(const SoftSplatBatch& batch, const SplatStaging
       const std::size_t offset = static_cast<std::size_t>(first) * plane * sizeof(std::uint16_t);
       SoftSplatParams p = job;
       p.source = static_cast<const std::byte*>(job.source) + offset;
-      if (job.out_pitch >= 0)
-        p.out = static_cast<std::byte*>(job.out) +
-                (job.out_pitch == 0 ? offset : static_cast<std::size_t>(first) * sizeof(std::uint16_t));
+      if (job.out_pitch == 0) p.out = static_cast<std::byte*>(job.out) + offset;
       p.out_first = first;
       p.sums = sums;
       p.channels = count;

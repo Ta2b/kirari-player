@@ -51,13 +51,4 @@ struct GmfssGrid {
   std::vector<GmfssGridStep> steps;
 };
 
-// The pieces of the GridNet, whose sums the load-time check chooses separately (docs/engines.md): rows 0, 1
-// and 2 (the level of the tensor the convolution writes), then the tail, from the convolution that feeds the
-// PixelShuffle to the end. The cut only reads the plan's structure, no name from the export.
-inline constexpr int kGmfssQueuePiece = 3;
-inline constexpr int kGmfssGridPieces = 4;
-// The piece of each convolution; empty if the network does not have this shape (no PixelShuffle, nothing
-// before it, or a convolution outside the three rows before the tail).
-std::vector<int> gmfss_grid_pieces(const GmfssGrid& grid);
-
 }  // namespace kirari::onnx

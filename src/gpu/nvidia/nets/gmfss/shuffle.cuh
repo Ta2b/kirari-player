@@ -1,7 +1,7 @@
-// The GridNet convolution followed by PixelShuffle(2) of native GMFSS (nets/gmfss/conv_plan.cu): one tile
-// computes the four phases of a 2 × 2 output block, sharing the halo and the PReLU; same weights, sums and
-// order as four independent phase convolutions (kernels/conv/conv.cuh). Reference: the GridNet of GMFSS
-// Fortuna Union.
+// The GridNet convolution followed by PixelShuffle(2) of native GMFSS (nets/gmfss/conv_plan.cu), written into
+// the ring of the tail (nets/gmfss/grid.cuh): one tile computes two phases of a 2 × 2 output block, sharing
+// the halo and the PReLU; same weights, sums and order as independent phase convolutions
+// (kernels/conv/conv.cuh). Reference: the GridNet of GMFSS Fortuna Union.
 #pragma once
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
@@ -9,19 +9,14 @@
 namespace kirari::gpu::cuda::gmfss_shuffle_reuse {
 namespace cn = conv_native;
 inline constexpr int kRingRows = 128;
+constexpr int kRows = 1;    // per warp
+constexpr int kPhases = 2;  // per tile
+using G = cn::Geometry<3, 1, kRows>;
+constexpr int kSmemBytes = G::kIR * G::kIC * (64 + 8) * sizeof(__half);  // the input tile
 
-template <int Rows, bool Ring = false>
-constexpr int smem_bytes() {
-  using G = cn::Geometry<3, 1, Rows>;
-  constexpr int in = G::kIR * G::kIC * (64 + 8) * sizeof(__half);
-  constexpr int out = G::kTH * cn::kTW * (64 + 8) * sizeof(__half);
-  return in + (Ring ? 0 : out);
-}
-
-template <int Rows, cn::Acc A>
-__device__ __forceinline__ void store_ring(const cn::Frag<A> (&acc)[Rows * 2][8], const cn::Params& p,
-                                           const float* phase_bias, int x0, int y0, int warp, int lane,
-                                           int phase) {
+__device__ __forceinline__ void store_ring(const cn::Frag<cn::Acc::kF32> (&acc)[kRows * 2][8],
+                                           const cn::Params& p, const float* phase_bias, int x0, int y0,
+                                           int warp, int lane, int phase) {
   constexpr int kChannels = 64;
   const int pixel = lane / 4, pair = lane % 4;
   const bool odd = (pair & 1) != 0;
@@ -30,8 +25,8 @@ __device__ __forceinline__ void store_ring(const cn::Frag<A> (&acc)[Rows * 2][8]
 #pragma unroll
   for (int n = 0; n < 8; ++n) bias[n] = __ldg(reinterpret_cast<const float2*>(phase_bias + n * 8 + 2 * pair));
 #pragma unroll
-  for (int f = 0; f < Rows * 2; ++f) {
-    const int y = y0 + warp * Rows + f / 2;
+  for (int f = 0; f < kRows * 2; ++f) {
+    const int y = y0 + warp * kRows + f / 2;
     if (y >= p.oh) continue;
     const long row = static_cast<long>((2 * y + (phase >> 1)) & (kRingRows - 1)) * (2 * p.ow);
 #pragma unroll
@@ -58,17 +53,12 @@ __device__ __forceinline__ void store_ring(const cn::Frag<A> (&acc)[Rows * 2][8]
 
 // PixelShuffle(2): the halo and the optional PReLU serve several phases. The weights, biases, order of the
 // sums and stores are those of the independent phases.
-template <int Rows, int Phases, cn::Acc A, bool Ring>
 __device__ __forceinline__ void shuffle(cn::Params p, int first_y, __half* input) {
-  static_assert(Phases == 2 || Phases == 4);
-  static_assert(!Ring || A != cn::Acc::kMixed);
-  using G = cn::Geometry<3, 1, Rows>;
   constexpr int kKc = 64, kCt = 64, kSteps = kKc / 16;
-  auto* output = input + G::kIR * G::kIC * (kKc + 8);
   const int warp = static_cast<int>(threadIdx.x) / 32, lane = static_cast<int>(threadIdx.x) % 32;
   const int y0 = first_y + static_cast<int>(blockIdx.y) * G::kTH;
   const int x0 = static_cast<int>(blockIdx.x) * cn::kTW;
-  const int first = static_cast<int>(blockIdx.z) * Phases;
+  const int first = static_cast<int>(blockIdx.z) * kPhases;
   cn::load_nhwc<kKc, 1, G::kIR, G::kIC>(input, p, 0, y0 - 1, x0 - 1);
   cn::cp_async_wait_all();
   __syncthreads();
@@ -77,28 +67,21 @@ __device__ __forceinline__ void shuffle(cn::Params p, int first_y, __half* input
     __syncthreads();
   }
 #pragma unroll 1
-  for (int phase = first; phase < first + Phases; ++phase) {
-    cn::Frag<A> acc[Rows * 2][kCt / 8];
+  for (int phase = first; phase < first + kPhases; ++phase) {
+    cn::Frag<cn::Acc::kF32> acc[kRows * 2][kCt / 8];
 #pragma unroll
-    for (int f = 0; f < Rows * 2; ++f)
+    for (int f = 0; f < kRows * 2; ++f)
 #pragma unroll
       for (int nt = 0; nt < kCt / 8; ++nt) acc[f][nt].clear();
     const uint4* weights = p.w + phase * 9 * kSteps * (kCt / 16) * 32;
-    cn::accumulate<kKc, kCt, 3, 1, Rows, A>(acc, input, weights, 0, kSteps, 0, 9, warp, lane);
+    cn::accumulate<kKc, kCt, 3, 1, kRows, cn::Acc::kF32>(acc, input, weights, 0, kSteps, 0, 9, warp, lane);
     const float* bias = p.bias + phase * kCt;
-    if constexpr (Ring) {
-      store_ring<Rows, A>(acc, p, bias, x0, y0, warp, lane, phase);
-    } else {
-      cn::stage<kCt, Rows, A>(acc, output, bias, warp, lane);
-      __syncthreads();
-      cn::store<kCt, Rows, cn::Out::kPhase>(output, p, y0, x0, phase, 0);
-      if (phase + 1 < first + Phases) __syncthreads();  // reuse of the output buffer
-    }
+    store_ring(acc, p, bias, x0, y0, warp, lane, phase);
   }
 }
-template <cn::Acc A>
+
 static __global__ void __launch_bounds__(cn::kThreads, 2) conv_shuffle_ring(cn::Params p, int first_y) {
   extern __shared__ __align__(16) unsigned char shared[];
-  shuffle<1, 2, A, true>(p, first_y, reinterpret_cast<__half*>(shared));
+  shuffle(p, first_y, reinterpret_cast<__half*>(shared));
 }
 }  // namespace kirari::gpu::cuda::gmfss_shuffle_reuse

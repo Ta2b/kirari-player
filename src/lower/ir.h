@@ -2,8 +2,7 @@
 //
 // Common basis of the in-house Vulkan engine and of the CUDA backend's model readers. The operation set is
 // limited to the networks the player runs (SPAN and the AnimeJaNai models, ArtCNN, TemporalFix, RIFE,
-// DistilDRBA, GMFSS); any other operator is refused at import. An internal operator is only read from a file
-// in the kirari.internal domain, which the tests use to write one (FakeQuantInt8).
+// DistilDRBA, GMFSS); any other operator is refused at import.
 // The parameters ONNX passes as inputs (Reshape shapes, Slice bounds, Resize scales…) stay inputs: constant
 // folding makes them constant.
 #pragma once
@@ -85,9 +84,6 @@ enum class OpKind : std::uint8_t {
   AveragePool,
   Reciprocal,
   Range,  // folded: its bounds come from the shapes, known before the build
-  // INT8 Q/DQ pair with a zero zero point fused at import (onnx_int8.h): x → saturate(round(x / scale)) ×
-  // scale (int8.h).
-  FakeQuantInt8,
   // TemporalFix (docs/temporalfix.md): its grids and weightings. Equal returns 0 or 1 in I64, which Where
   // reads as a condition; with shapes fixed, Equal, Where and ConstantOfShape fold.
   Abs,
@@ -179,11 +175,6 @@ struct ConvAttrs {
   AutoPad auto_pad = AutoPad::NotSet;
   std::int64_t group = 1;
   Epilogue epilogue;
-  // INT8 (FakeQuantInt8 fused by fuse_int8_quant): in_quant > 0 reads x rounded to the grid of this scale
-  // (SPAN's gate keeps the raw x); out_quant > 0 rounds the result the same way, after the bias and before
-  // residual, activation and gate.
-  float in_quant = 0.0F;
-  float out_quant = 0.0F;
 };
 
 struct ConvTransposeAttrs {

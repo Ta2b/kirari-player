@@ -213,7 +213,7 @@ class Net final : public RifeNativeNet {
         rn::glue_smem(scales, reduce) > 48 * 1024)
       return true;
     const int flows = static_cast<int>(scales.size());
-    layer.glue = rn::pick_glue(layer.sums, flows, reduce, layer.cout);
+    layer.glue = rn::pick_glue(flows, reduce, layer.cout);
     if (layer.glue == nullptr) return true;
     // At half resolution, two neighbouring outputs use the same four texels of each flow.
     if (reduce == 2) {
@@ -246,7 +246,7 @@ class Net final : public RifeNativeNet {
       return true;
     const bool shared_phases =
         tuned_ && direct_lite_1080_ && layer.cin == 32 && layer.ow == 480 && layer.oh == 272;
-    layer.finish = rn::pick_finish(layer.sums, layer.cfg.kc, layer.cfg.rows, shared_phases);
+    layer.finish = rn::pick_finish(layer.cfg.kc, layer.cfg.rows, shared_phases);
     if (layer.finish == nullptr) return true;
     layer.finish_tiles = layer.cout / 32;
     const int th = rn::kWarps * layer.cfg.rows;
@@ -278,9 +278,8 @@ class Net final : public RifeNativeNet {
   // another kernel).
   std::optional<bool> restore_tuned(const Tuning& at, const rn::Dense& dense, Layer& layer,
                                     const rn::Extent& extent, std::string& error) const {
-    const auto known = std::ranges::find_if(at.tuned, [&](const RifeNativeTuned& t) {
-      return t.piece == at.piece && t.layer == at.layer && t.sums == layer.sums;
-    });
+    const auto known = std::ranges::find_if(
+        at.tuned, [&](const RifeNativeTuned& t) { return t.piece == at.piece && t.layer == at.layer; });
     if (known != at.tuned.end()) {
       const Config cfg{.kc = known->kc,
                        .ct = known->ct,
@@ -291,7 +290,7 @@ class Net final : public RifeNativeNet {
       // The compiled presets of the reference card are taken as they are, without the bench.
       if (!autotune_ && shape(layer, cfg)) return upload_weights(layer.w, dense, layer.cfg.ct, error);
       // With the bench, a kept shape must be one the bench could have chosen.
-      const auto allowed = rn::configs(layer.sums, layer.kind, extent, sms_);
+      const auto allowed = rn::configs(layer.kind, extent, sms_);
       if (!cfg.resident_residual &&
           std::ranges::any_of(allowed, [&](const Config& candidate) { return same_shape(cfg, candidate); }) &&
           shape(layer, cfg))
@@ -328,7 +327,7 @@ class Net final : public RifeNativeNet {
     // Only the shapes that sum in the reference order: slice of 16 (slice then tap), K not split. The others
     // cannot return the reference bits on every input, even when they happen to on the bench's. The compact
     // encoder (m16n8k8 on Ada) only on the measurement card, where it was chosen.
-    auto configs = rn::configs(layer.sums, layer.kind, extent, sms_);
+    auto configs = rn::configs(layer.kind, extent, sms_);
     std::erase_if(configs, [this](const Config& cfg) {
       return cfg.kc != 16 || cfg.ksplit != 1 || (cfg.compact_encoder && !tuned_);
     });
@@ -353,7 +352,6 @@ class Net final : public RifeNativeNet {
     }
     at.tuned.push_back({.piece = at.piece,
                         .layer = at.layer,
-                        .sums = layer.sums,
                         .kc = best.kc,
                         .ct = best.ct,
                         .rows = best.rows,
