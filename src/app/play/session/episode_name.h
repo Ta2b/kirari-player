@@ -43,6 +43,11 @@ std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_vie
 // Two files of the same series: a title and a season read in both names, equal regardless of case. A mixed
 // folder (episodes of different series, a film) has no neighbour for the themes.
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b);
+// The episode whose credits a file is compared with: the next one of the folder when it is of the same
+// series, otherwise the previous one; the last episode of a series often stands before another series.
+std::optional<std::filesystem::path> theme_neighbour(const std::filesystem::path& file,
+                                                     const std::optional<std::filesystem::path>& next,
+                                                     const std::optional<std::filesystem::path>& previous);
 
 // What is searched for in AniList: the title, and "Season N" beyond the first season.
 std::string series_search(const EpisodeName& name);

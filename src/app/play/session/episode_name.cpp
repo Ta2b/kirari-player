@@ -534,6 +534,14 @@ bool same_series(const std::filesystem::path& a, const std::filesystem::path& b)
   return core::iequal(first->title, second->title);
 }
 
+std::optional<std::filesystem::path> theme_neighbour(const std::filesystem::path& file,
+                                                     const std::optional<std::filesystem::path>& next,
+                                                     const std::optional<std::filesystem::path>& previous) {
+  for (const auto* sibling : {&next, &previous})
+    if (*sibling && same_series(file, **sibling)) return *sibling;
+  return std::nullopt;
+}
+
 std::string series_search(const EpisodeName& name) {
   return name.season > 1 ? std::format("{} Season {}", name.title, name.season) : name.title;
 }

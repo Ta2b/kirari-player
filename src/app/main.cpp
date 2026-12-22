@@ -332,7 +332,10 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   {
     std::optional<kirari::onnx::KeyLock> held;
     if (instance && !data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
-      if (auto locked = kirari::app::play::lock_install(data, true)) held.emplace(std::move(*locked));
+      if (auto locked = kirari::app::play::lock_install(data, true))
+        held.emplace(std::move(*locked));
+      else
+        kirari::app::play::update_held_back(paths, played && restarting, locked.error());
     }
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
     if (held) kirari::app::play::install_update_at_close(paths, clean, played && restarting, *held);
@@ -508,12 +511,20 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   return 0;
 }
 
-// --register, --unregister: the registration with the system, then exit.
+// --register, --unregister: the registration with the system, then exit. The Windows uninstaller runs
+// --unregister (tools/release/windows/kirari.iss).
 int run_registration(kirari::app::play::Registration registration,
                      const kirari::app::play::PlayerPlace& place) {
-  const auto done = registration == kirari::app::play::Registration::Register
-                        ? kirari::app::play::register_player(place)
-                        : kirari::app::play::unregister_player(place);
+  namespace play = kirari::app::play;
+  const auto unregister = [&place] {
+#ifdef _WIN32
+    return play::unregister_for_good(place, play::paths::engine_settings(place.app_data));
+#else
+    return play::unregister_player(place);
+#endif
+  };
+  const auto done =
+      registration == play::Registration::Register ? play::register_player(place) : unregister();
   if (!done) return fail(done.error());
   std::fprintf(stdout, "%s\n", done->c_str());
   return 0;

@@ -13,10 +13,12 @@ bool episode_watched(std::int64_t position_us, std::int64_t duration_us) {
          static_cast<double>(position_us) >= kWatchedShare * static_cast<double>(duration_us);
 }
 
-std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes) {
+std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes,
+                                      bool numbering_known) {
   if (episode <= 0 || episode <= current.progress) return std::nullopt;
   if (episodes > 0 && episode > episodes) return std::nullopt;  // a numbering from another season
-  const bool completed = episodes > 0 && episode == episodes;
+  const bool completed =
+      episodes > 0 && episode == episodes && (numbering_known || episode == current.progress + 1);
   ListUpdate update{.progress = episode,
                     .completed = completed,
                     .rewatching = current.rewatching,
@@ -35,8 +37,9 @@ bool counts_in_list(const std::optional<EpisodePlace>& place) {
 }
 
 std::string anilist_progress_request(int media_id) {
-  return std::format(R"({{"query":"query{{Media(id:{}){{mediaListEntry{{progress status repeat}}}}}}"}})",
-                     media_id);
+  return std::format(
+      R"({{"query":"query{{Media(id:{}){{episodes mediaListEntry{{progress status repeat}}}}}}"}})",
+      media_id);
 }
 
 namespace {
@@ -56,7 +59,8 @@ std::optional<int> rewatches_of(std::optional<double> value) {
 ListEntry anilist_entry(std::string_view answer) {
   return {.progress = count_of(json_number(answer, "progress")),
           .rewatching = json_string(answer, "status") == "REPEATING",
-          .rewatches = rewatches_of(json_number(answer, "repeat"))};
+          .rewatches = rewatches_of(json_number(answer, "repeat")),
+          .episodes = count_of(json_number(answer, "episodes"))};
 }
 
 std::string anilist_save_request(int media_id, const ListUpdate& update) {
@@ -93,7 +97,8 @@ ListEntry mal_entry(std::string_view answer) {
   if (!watched) watched = json_number(answer, "num_watched_episodes");
   return {.progress = count_of(watched),
           .rewatching = json_bool(answer, "is_rewatching").value_or(false),
-          .rewatches = rewatches_of(json_number(answer, "num_times_rewatched"))};
+          .rewatches = rewatches_of(json_number(answer, "num_times_rewatched")),
+          .episodes = count_of(json_number(answer, "num_episodes"))};
 }
 
 }  // namespace kirari::app::play

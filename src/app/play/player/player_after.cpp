@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "app/play/player/list_notices.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/source_resize.h"
@@ -114,11 +115,7 @@ void announce_episodes(Player& p, const Chain& chain) {
   p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
   p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
   p.ui.set_next_file(next, p.settings_path.parent_path() / "themes.tsv");
-  // The credits are compared with an episode of the same series: in a mixed folder, the file next to it is
-  // another series or a film, without a common passage.
-  const std::optional<std::filesystem::path> sibling = next ? next : previous;
-  p.theme_neighbour =
-      sibling && same_series(p.options.file, *sibling) ? sibling : std::optional<std::filesystem::path>{};
+  p.theme_neighbour = theme_neighbour(p.options.file, next, previous);
   if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // the same video keeps it
 }
 
@@ -148,17 +145,7 @@ void follow_lists(Player& p, const Chain& chain) {
                    .duration_us = view.duration_us,
                    .anilist = chain.running.anilist_list,
                    .mal = chain.running.mal_list});
-  for (const ListSent& sent : p.lists->take_sent()) {
-    const char* service = sent.service == ListService::AniList ? "AniList" : "MyAnimeList";
-    p.ui.controls().notify(
-        sent.signed_out
-            ? i18n::ui_tr_format("{}: the key was refused, connect again in the settings", service)
-        : sent.refused
-            ? i18n::ui_tr_format("{}: the service refused this series, the list is not updated", service)
-        : sent.completed ? i18n::ui_tr_format("{}: series completed", service)
-                         : i18n::ui_tr_format("{}: episode {} marked as watched", service, sent.progress),
-        host_now_us());
-  }
+  tell_lists(p.ui.controls(), p.lists->take_sent(), host_now_us());
 }
 
 void follow_discord(Player& p, const Chain& chain) {

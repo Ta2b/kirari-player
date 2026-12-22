@@ -5,8 +5,8 @@
 # (Linux, CI) or macos-from-source.sh. What the repository pins itself is at the same references there
 # (tools/ci/check-deps-versions.sh checks it, including vcpkg.json's "overrides"). The rest is not: on Linux,
 # dav1d, lcms2, shaderc, FriBidi, FreeType and HarfBuzz come from the distribution (Ubuntu 24.04 for the
-# package), on Windows from vcpkg's baseline, which is newer. A measured difference between the two systems
-# can therefore come from these libraries.
+# package), on Windows from vcpkg's baseline, which is newer (dav1d from ports/dav1d). A measured difference
+# between the two systems can therefore come from these libraries.
 include_guard(GLOBAL)
 
 function(kirari_alias_dep name target)

@@ -34,13 +34,16 @@ if [ -z "$minimum" ]; then
   exit 1
 fi
 echo "tests run or skipped: $total (floor $minimum)"
-# This run's count, to tighten the floor to 95 % of the actual number (tests-floor.txt) without digging
-# through the reports.
-suggested=$((total * 95 / 100))
-if [ "$minimum" -lt "$suggested" ]; then
-  echo "::notice::floor of \"$job\" at $minimum; 95 % of this run's $total cases: $suggested (tools/ci/tests-floor.txt)"
-fi
 if [ "$total" -lt "$minimum" ]; then
   echo "check-skips: only $total cases in the report, fewer than the floor $minimum of \"$job\"" >&2
   exit 1
+fi
+# A floor left far behind no longer sees a module's tests go: 95 % of this run's count is the one to write.
+suggested=$((total * 95 / 100))
+if [ $((minimum * 100)) -lt $((total * 90)) ]; then
+  echo "check-skips: the floor $minimum of \"$job\" is under 90 % of this run's $total cases: raise it to $suggested (tools/ci/tests-floor.txt)" >&2
+  exit 1
+fi
+if [ "$minimum" -lt "$suggested" ]; then
+  echo "::notice::floor of \"$job\" at $minimum; 95 % of this run's $total cases: $suggested (tools/ci/tests-floor.txt)"
 fi

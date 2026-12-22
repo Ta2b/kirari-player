@@ -29,7 +29,8 @@ struct UpdateNews {
   std::atomic<std::int64_t> frames_played{0};
   // True only once: something to tell and the notice has not appeared yet.
   bool take_unseen() { return fresh.exchange(false) && !shown.exchange(true); }
-  // A version ready to install here, or a version available, that the launch screen did not offer.
+  // A version ready to install here, or a version available, that the launch screen did not offer and that
+  // the user neither skipped nor put off.
   bool worth_telling(const UpdateState& state, UpdateMode mode) const;
 };
 
@@ -87,5 +88,8 @@ bool update_work_at_close(const PlayerPaths& paths, bool closed_cleanly);
 // is forgotten in any case: a closing without a restart installs nothing, nor does a later one.
 void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool restarting,
                              const onnx::KeyLock& held);
+// The closing could not take the install lock (why): what the user asked for is not installed, and the next
+// video says so.
+void update_held_back(const PlayerPaths& paths, bool restarting, const Refusal& why);
 
 }  // namespace kirari::app::play

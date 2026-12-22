@@ -25,12 +25,22 @@
 
 namespace kirari::app::play {
 
+namespace {
+
+// Downloaded only, the closing of the restart prepares it: ready all the same.
+const std::string& downloaded_version(const UpdateState& state) {
+  return state.ready_version.empty() ? state.fetched_version : state.ready_version;
+}
+
+}  // namespace
+
 bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const {
   if (mode == UpdateMode::Never || offered.load()) return false;
-  if ((!state.ready_version.empty() || !state.fetched_version.empty()) && ready_here.load()) return true;
+  const std::string& downloaded = downloaded_version(state);
+  const std::string& told = ready_here.load() && !downloaded.empty() ? downloaded : state.latest_version;
   // A version that did not start here waits for a newer one, as on the launch screen (launch_step).
-  return !state.latest_version.empty() && state.latest_version != state.skipped_version &&
-         state.latest_version != state.refused_version && !reminded_later(state, core::unix_now_s());
+  return !told.empty() && told != state.skipped_version && told != state.refused_version &&
+         !reminded_later(state, core::unix_now_s());
 }
 
 namespace {
@@ -55,8 +65,7 @@ bool take_ready_announce() {
 }
 
 i18n::Translated update_notice(const UpdateState& state, bool ready_here) {
-  // Downloaded only, the closing of the restart prepares it: ready all the same.
-  const std::string& ready = state.ready_version.empty() ? state.fetched_version : state.ready_version;
+  const std::string& ready = downloaded_version(state);
   if (!ready.empty() && ready_here)
     return i18n::ui_tr_format("Kirari {} is ready: Settings > General > Application > Restart to install",
                               ready);
@@ -204,6 +213,11 @@ void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool
   const auto installed = install_if_asked(state, place, restarting, held);
   if (!installed)
     log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
+}
+
+void update_held_back(const PlayerPaths& paths, bool restarting, const Refusal& why) {
+  log_channel("app")->warn("update: install lock: {}", why.detail);  // i18n-ok: log
+  install_held_back(paths::update_state(paths.data), restarting, why);
 }
 
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,

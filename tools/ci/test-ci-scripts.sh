@@ -33,10 +33,33 @@ repo() {  # name script content-of-src/x.cpp
 expect 1 "check-skips: report missing" "missing or empty" "$here/check-skips.sh" "$work/nul.xml" core-tsan
 : > "$work/vide.xml"
 expect 1 "check-skips: empty report" "missing or empty" "$here/check-skips.sh" "$work/vide.xml" core-tsan
-{ echo '<testsuite>'; for i in $(seq 1 20); do echo "<testcase name=\"t$i\" status=\"run\"/>"; done; echo '</testsuite>'; } > "$work/ok.xml"
+junit() {  # number-of-cases
+  echo '<testsuite>'; for i in $(seq 1 "$1"); do echo "<testcase name=\"t$i\" status=\"run\"/>"; done; echo '</testsuite>'
+}
+floor="$(awk '$1 == "core-tsan" { print $2 }' "$here/tests-floor.txt")"
+junit "$floor" > "$work/ok.xml"
 expect 0 "check-skips: complete report" "" "$here/check-skips.sh" "$work/ok.xml" core-tsan
+junit $((floor * 2)) > "$work/grown.xml"
+expect 1 "check-skips: a floor far under the count refused" "raise it to" "$here/check-skips.sh" "$work/grown.xml" core-tsan
 printf '<testsuite><testcase name="a" status="run"/></testsuite>' > "$work/court.xml"
 expect 1 "check-skips: truncated report" "fewer than the floor" "$here/check-skips.sh" "$work/court.xml" core-tsan
+
+# What Windows ships: vcpkg takes the port of ports/ whatever vcpkg.json pins.
+mkdir -p "$work/overlay/ports/dav1d"
+echo '{"name": "dav1d", "version": "1.5.4"}' > "$work/overlay/ports/dav1d/vcpkg.json"
+shipped() {  # port expected-version
+  python3 -I - "$here" "$work/overlay" "$1" "$2" <<'PY'
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import deps_lag
+deps_lag.ROOT = pathlib.Path(sys.argv[2])
+pins = {"overrides": [{"name": "dav1d", "version": "9.9"}, {"name": "sdl3", "version": "3.4"}]}
+found = deps_lag.shipped_version(pins, sys.argv[3], "no-commit")
+sys.exit(0 if found == sys.argv[4] else f"shipped_version: {sys.argv[3]} {found}")
+PY
+}
+expect 0 "deps_lag: a port of ports/ is the one shipped" "" shipped dav1d 1.5.4
+expect 0 "deps_lag: without one, the pinned version" "" shipped sdl3 3.4
 
 # generic_string() and two calls on the same line count.
 script="$(repo ps check-path-string.sh 'auto a = p.string(); auto b = q.string();')"

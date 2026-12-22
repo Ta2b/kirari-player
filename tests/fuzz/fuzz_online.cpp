@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "app/play/session/anilist.h"
+#include "app/play/session/anilist_parts.h"
 #include "app/play/session/animethemes.h"
 #include "app/play/session/aniskip.h"
 #include "app/play/session/list_login.h"
@@ -50,6 +51,9 @@ int kirari::fuzz::web_answers(const std::uint8_t* data, std::size_t size) {
     kirari::fuzz::require(kirari::core::is_utf8(series->title), "a title is UTF-8");
   for (const play::AniListSeries& series : play::anilist_candidates(answer))
     kirari::fuzz::require(kirari::core::is_utf8(series.title) && series.id > 0, "a candidate is valid");
+  if (const auto prequel = play::anilist_prequel(answer))
+    kirari::fuzz::require(prequel->id > 0 && prequel->episodes >= 0, "a prequel is valid");
+  kirari::fuzz::require(play::anilist_aired(answer) >= 0, "a number of episodes aired is not negative");
   constexpr double kLengthS = 1440.0;
   const play::EpisodeThemes themes = play::aniskip_themes(answer, kLengthS);
   for (const auto& range : {themes.opening, themes.ending})

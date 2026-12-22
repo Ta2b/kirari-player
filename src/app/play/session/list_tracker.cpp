@@ -1,9 +1,11 @@
 // List tracking during playback (list_tracker.h).
 #include "app/play/session/list_tracker.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "app/play/session/list_client.h"
+#include "app/play/session/list_send.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
 #include "app/play/system/background_thread.h"
@@ -32,12 +34,25 @@ void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const List
     log_channel("app")->warn("lists: renewed token not kept: {}", saved.error().detail);
 }
 
+// AniList's candidates for a name, by its title alone when nothing carries its season: a sequel is often
+// named by its arc, and the card offers the seasons it finds.
+std::expected<std::vector<AniListSeries>, Refusal> candidates_of(const EpisodeName& name,
+                                                                 const WebQueries& web,
+                                                                 const std::stop_token& stop) {
+  const std::string search = series_search(name);
+  auto found = ask_candidates(search, web, stop);
+  if (!found || !found->empty() || search == name.title) return found;
+  log_channel("app")->info("lists: AniList has no \"{}\", asking for \"{}\"", search, name.title);
+  return ask_candidates(name.title, web, stop);
+}
+
 }  // namespace
 
-ListTracker::ListTracker(fs::path settings_dir)
+ListTracker::ListTracker(fs::path settings_dir, WebQueries web)
     : accounts_file_(settings_dir / "list-accounts.tsv"),
       folders_file_(settings_dir / "series.tsv"),
       private_dir_(std::move(settings_dir)),
+      web_(std::move(web)),
       thread_(background_thread("lists", [this](const std::stop_token& stop) { run(stop); })) {}
 
 ListTracker::~ListTracker() {
@@ -73,17 +88,13 @@ void ListTracker::follow(const ListWatch& watch) {
     folder_due_ = false;
     return;
   }
-  if (new_folder) {
+  if (new_folder || new_title) {
     folder_due_ = true;
     folder_known_ = false;
-    reask_ = false;
+    if (new_folder) reask_ = false;
     folder_.reset();
     question_.reset();
-  } else if (new_title) {
-    folder_due_ = true;
-    folder_known_ = false;
-    folder_.reset();
-    question_.reset();
+    forget_folder_troubles();
   }
   if (new_folder || new_file) {
     failures_ = 0;
@@ -122,6 +133,7 @@ void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeri
   answered_ = Answer{.folder = folder, .series = series};
   changed_.notify_all();
   if (!current) return;
+  forget_folder_troubles();
   question_.reset();
   folder_ = series;
   folder_known_ = true;
@@ -139,12 +151,14 @@ void ListTracker::forget_folder() {
   folder_due_ = true;
   folder_known_ = false;
   folder_.reset();
+  forget_folder_troubles();
   failures_ = 0;
   changed_.notify_all();
 }
 
 void ListTracker::accounts_changed() {
   const std::scoped_lock lock(mutex_);
+  std::erase_if(troubles_, [](const ListSent& one) { return one.outcome == ListOutcome::SignedOut; });
   folder_due_ = true;
   failures_ = 0;
   changed_.notify_all();
@@ -153,6 +167,21 @@ void ListTracker::accounts_changed() {
 std::vector<ListSent> ListTracker::take_sent() {
   const std::scoped_lock lock(mutex_);
   return std::exchange(sent_, {});
+}
+
+std::vector<ListSent> ListTracker::troubles() const {
+  const std::scoped_lock lock(mutex_);
+  return troubles_;
+}
+
+void ListTracker::say(const ListSent& sent) {
+  sent_.push_back(sent);
+  std::erase_if(troubles_, [&](const ListSent& one) { return one.service == sent.service; });
+  if (list_trouble(sent)) troubles_.push_back(sent);
+}
+
+void ListTracker::forget_folder_troubles() {
+  std::erase_if(troubles_, [](const ListSent& one) { return one.outcome != ListOutcome::SignedOut; });
 }
 
 // --- The thread ---
@@ -200,7 +229,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
     // The series kept for another anime of the folder is not this file's: the question comes back for it.
     if (kept && kept->track && !tracks_file(*kept, *watch.name)) kept.reset();
     if (!kept) {
-      auto asked = ask_candidates(series_search(*watch.name), stop);
+      auto asked = candidates_of(*watch.name, web_, stop);
       if (asked)
         candidates = std::move(*asked);
       else
@@ -222,10 +251,32 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   folder_ = kept;
   question_.reset();
   question_name_.reset();
-  if (candidates && !candidates->empty()) {
-    question_ = SeriesQuestion{.folder = folder, .candidates = *candidates};
-    question_name_ = watch.name;
+  if (!candidates) return;
+  if (candidates->empty()) {
+    log_channel("app")->warn("lists: \"{}\": {}", watch.name->title,
+                             list_outcome_name(ListOutcome::UnknownSeries));
+    forget_folder_troubles();
+    const ListSent unknown{.outcome = ListOutcome::UnknownSeries, .title = watch.name->title};
+    sent_.push_back(unknown);
+    troubles_.push_back(unknown);
+    return;
   }
+  question_ = SeriesQuestion{.folder = folder, .candidates = *candidates};
+  question_name_ = watch.name;
+}
+
+void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
+  const fs::path folder = queued.watch.file.parent_path();
+  FolderSeries series = queued.series;
+  series.offset = offset;
+  {
+    const std::scoped_lock lock(mutex_);
+    if (folder_ == queued.series) folder_ = series;
+  }
+  // Only over the answer it was deduced for: "Change" may have replaced it meanwhile.
+  if (play::folder_series(folders_file_, folder) != queued.series) return;
+  if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
+    log_channel("app")->warn("lists: folder numbering not kept: {}", kept.error().detail);
 }
 
 void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock) {
@@ -236,6 +287,8 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
   lock.unlock();
   ListAccounts accounts = read_list_accounts(accounts_file_);
   const ListAccounts read = accounts;
+  const Asker asker{web_, private_dir_, stop};
+  EpisodeSend episode(*queued, asker);
   std::vector<ListSent> done;
   bool anilist_left = false;  // no answer: asked again later
   bool mal_left = false;
@@ -247,11 +300,12 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
     const int id = service == ListService::AniList ? series.anilist_id : series.mal_id.value_or(0);
     if (id <= 0) continue;
     if (service == ListService::MyAnimeList) {
-      auto fresh = fresh_mal(*account, core::unix_now_s(), private_dir_, stop);
+      auto fresh = fresh_mal(*account, core::unix_now_s(), asker);
       if (!fresh) {
         log_channel("app")->warn("lists: MyAnimeList token not renewed: {}", fresh.error().detail);
         left = !signed_out(fresh.error());
-        if (signed_out(fresh.error())) done.push_back({.service = service, .signed_out = true});
+        if (signed_out(fresh.error()))
+          done.push_back({.service = service, .outcome = ListOutcome::SignedOut});
         continue;
       }
       account = std::move(*fresh);
@@ -259,25 +313,27 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       // would otherwise lose the only one still valid.
       if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
     }
-    auto sent = send_watched(service, *account, id, watch.name->episode, series.episodes, private_dir_, stop);
+    auto sent = episode.to(service, *account, id);
     if (!sent) {
       const Refusal& why = sent.error();
       log_channel("app")->warn("lists: {} not updated: {}", service_key(service), why.detail);
       if (signed_out(why))
-        done.push_back({.service = service, .signed_out = true});
+        done.push_back({.service = service, .outcome = ListOutcome::SignedOut});
       else if (refused_for_good(why))
-        done.push_back({.service = service, .refused = true});
+        done.push_back({.service = service, .outcome = ListOutcome::Refused});
       else
         left = why.code != RefusalCode::Cancelled;
       continue;
     }
     if (*sent) {
-      log_channel("app")->info("lists: {} at episode {}", service_key(service), (*sent)->progress);
-      done.push_back({.service = service, .progress = (*sent)->progress, .completed = (*sent)->completed});
+      log_channel("app")->info("lists: {}, episode {}: {}", service_key(service), (*sent)->episode,
+                               list_outcome_name((*sent)->outcome));
+      done.push_back(**sent);
     }
   }
+  if (episode.offset() && episode.offset() != series.offset) keep_offset(*queued, *episode.offset());
   lock.lock();
-  for (const ListSent& one : done) sent_.push_back(one);
+  for (const ListSent& one : done) say(one);
   if (anilist_left || mal_left) {
     queue_.retry_later(*queued, anilist_left, mal_left);
     ++failures_;

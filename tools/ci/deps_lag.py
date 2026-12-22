@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Dependency lag: vcpkg.json's baseline against vcpkg's master, and each DEPS entry of
-tools/deps/linux-from-source.sh against the latest tag of its repository.
+"""Dependency lag: what vcpkg gives Windows (ports/ first, then vcpkg.json) against vcpkg's master, and each DEPS
+entry of tools/deps/linux-from-source.sh against the latest tag of its repository.
 
   tools/ci/deps_lag.py [--bump]
 
@@ -28,6 +28,13 @@ def ls_remote(url, *refs):
     return [line.split("\t") for line in out.splitlines()]
 
 
+def version_of(manifest):
+    for key in ("version", "version-semver", "version-string", "version-date"):
+        if key in manifest:
+            return manifest[key]
+    return None
+
+
 def port_version(commit, port):
     url = f"https://raw.githubusercontent.com/microsoft/vcpkg/{commit}/ports/{port}/vcpkg.json"
     try:
@@ -35,17 +42,18 @@ def port_version(commit, port):
             data = json.load(response)
     except OSError:
         return None
-    for key in ("version", "version-semver", "version-string", "version-date"):
-        if key in data:
-            return data[key]
-    return None
+    return version_of(data)
 
 
 def shipped_version(manifest, port, commit):
-    """The version Windows ships: vcpkg.json's "overrides" first, then the port at the baseline.
+    """The version Windows ships: the port of ports/ first, since vcpkg takes it whatever vcpkg.json says, then
+    vcpkg.json's "overrides", then the port at the baseline.
 
     The weekly pull request advances the baseline while the overrides keep the pinned version: reading the
     baseline alone compared master's FFmpeg and not the one that reaches the user."""
+    overlay = ROOT / "ports" / port / "vcpkg.json"
+    if overlay.exists():
+        return version_of(json.loads(overlay.read_text()))
     for override in manifest.get("overrides", []):
         if override["name"] == port:
             return override["version"]
