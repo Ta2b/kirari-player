@@ -2,6 +2,7 @@
 // video/csputils.c:192-214, and the refusals of what core/frame.h cannot express.
 #include "media/color.h"
 
+#include <array>
 #include <cstring>
 #include <memory>
 
@@ -102,6 +103,13 @@ TEST_CASE("color: HDR10 read in PQ and HLG, ignored in SDR even when invalid", "
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr->max_luminance == 1000.0F);
   f->color_trc = AVCOL_TRC_ARIB_STD_B67;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr.has_value());
+
+  // A wrong light level leaves the mastering display.
+  AVContentLightMetadata* light = av_content_light_metadata_create_side_data(f.get());
+  light->MaxCLL = 65535;
+  f->color_trc = AVCOL_TRC_SMPTE2084;
+  const auto kept = color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr;
+  CHECK((kept && kept->max_luminance == 1000.0F && kept->max_cll == 0.0F));
 
   mastering->max_luminance = av_make_q(-5, 1);  // invalid: ignored, the image stays readable
   CHECK(refusal_of(*f) == std::nullopt);
@@ -222,37 +230,61 @@ TEST_CASE("color: what core/frame.h cannot express is refused or approximated", 
   CHECK(refusal_of(*full) == std::nullopt);
 }
 
-TEST_CASE("color: HDR10 metadata read, values outside physical bounds refused", "[media][color]") {
+TEST_CASE("color: HDR10 metadata read, a value outside physical bounds is unknown", "[media][color]") {
   FramePtr f = frame(3840, 2160);
-  auto none = hdr_metadata(*f);
-  REQUIRE(none.has_value());
-  CHECK_FALSE(none->has_value());
+  CHECK_FALSE(hdr_metadata(*f));
 
   AVContentLightMetadata* light = av_content_light_metadata_create_side_data(f.get());
   light->MaxCLL = 800;
   light->MaxFALL = 200;
   auto only_light = hdr_metadata(*f);
-  REQUIRE(only_light.has_value());
-  REQUIRE(only_light->has_value());
-  CHECK((*only_light)->max_cll == 800.0F);
-  CHECK((*only_light)->max_luminance == 0.0F);  // unknown
+  REQUIRE(only_light);
+  CHECK(only_light->max_cll == 800.0F);
+  CHECK(only_light->max_luminance == 0.0F);  // unknown
 
   AVMasteringDisplayMetadata* mastering = add_mastering(*f);
   mastering->has_luminance = 1;
   mastering->max_luminance = av_make_q(4000, 1);
   mastering->min_luminance = av_make_q(5, 1000);
-  CHECK((*hdr_metadata(*f))->max_luminance == 4000.0F);
-
-  mastering->min_luminance = av_make_q(5000, 1);  // above the maximum
-  CHECK_FALSE(hdr_metadata(*f));
-  mastering->min_luminance = av_make_q(0, 1);
   mastering->has_primaries = 1;
+  for (auto& primary : mastering->display_primaries) primary[0] = primary[1] = av_make_q(3, 10);
+  mastering->white_point[0] = mastering->white_point[1] = av_make_q(1, 3);
+  const auto whole = hdr_metadata(*f);
+  REQUIRE(whole);
+  CHECK(whole->max_luminance == 4000.0F);
+  CHECK(whole->white_xy[0] > 0.0F);
+
+  // Each fault drops its own field, and the others stay: a wrong MaxCLL says nothing of the mastering
+  // display.
+  light->MaxCLL = 65535;
+  auto read = hdr_metadata(*f);
+  REQUIRE(read);
+  CHECK(read->max_cll == 0.0F);
+  CHECK(read->max_fall == 200.0F);
+  CHECK(read->max_luminance == 4000.0F);
+  CHECK(read->primaries_xy == whole->primaries_xy);
+
+  light->MaxCLL = 800;
   mastering->display_primaries[0][0] = av_make_q(3, 2);  // x > 1
-  auto refused = hdr_metadata(*f);
-  REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == RefusalCode::FormatUnsupported);
-  mastering->display_primaries[0][0] = av_make_q(708, 1000);
-  light->MaxCLL = 20000;
+  read = hdr_metadata(*f);
+  REQUIRE(read);
+  CHECK(read->primaries_xy == std::array<float, 6>{});
+  CHECK(read->white_xy == std::array<float, 2>{});
+  CHECK(read->max_luminance == 4000.0F);
+  CHECK(read->max_cll == 800.0F);
+
+  mastering->display_primaries[0][0] = av_make_q(3, 10);
+  mastering->min_luminance = av_make_q(5000, 1);  // above the maximum: neither can be trusted
+  read = hdr_metadata(*f);
+  REQUIRE(read);
+  CHECK(read->max_luminance == 0.0F);
+  CHECK(read->min_luminance == 0.0F);
+  CHECK(read->max_cll == 800.0F);
+  CHECK(read->primaries_xy == whole->primaries_xy);
+
+  // Nothing left to read: none.
+  mastering->has_primaries = 0;
+  light->MaxCLL = light->MaxFALL = 20000;
   CHECK_FALSE(hdr_metadata(*f));
 }
 
