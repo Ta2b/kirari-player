@@ -97,12 +97,12 @@ TEST_CASE("Native TemporalFix plan: the tile and split K fill two waves", "[gpu]
   CHECK(shape_of(Kind::kImage, 16, 16, 4, 4, 1, ConvSums::kF16, 170).ksplit == 1);
 }
 
-TEST_CASE("Native TemporalFix plan: f32 sums unless the sums trial asks otherwise", "[gpu][tfix_plan]") {
+TEST_CASE("Native TemporalFix plan: f16 sums unless the sums trial asks otherwise", "[gpu][tfix_plan]") {
   CHECK(sums_named("mixed") == ConvSums::kMixed);
   CHECK(sums_named("f16") == ConvSums::kF16);
   CHECK(sums_named("f32") == ConvSums::kF32);
-  CHECK(sums_named("") == ConvSums::kF32);
-  CHECK(sums_named("F16") == ConvSums::kF32);
+  CHECK(sums_named("") == ConvSums::kF16);
+  CHECK(sums_named("F32") == ConvSums::kF16);
 }
 
 }  // namespace

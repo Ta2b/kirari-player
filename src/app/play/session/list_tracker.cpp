@@ -91,11 +91,15 @@ void ListTracker::follow(const ListWatch& watch) {
     failures_ = 0;
     changed_.notify_all();
   }
-  if (queued_file_ != watch.file && episode_watched(watch.position_us, watch.duration_us) && follows(watch)) {
-    queue_.add(watch, *folder_);
-    queued_file_ = watch.file;
-    changed_.notify_all();
-  }
+  queue_watched(watch);
+}
+
+void ListTracker::queue_watched(const ListWatch& watch) {
+  if (queued_file_ == watch.file || !episode_watched(watch.position_us, watch.duration_us)) return;
+  if (!folder_ || !follows(watch)) return;
+  queue_.add(watch, *folder_);
+  queued_file_ = watch.file;
+  changed_.notify_all();
 }
 
 std::optional<SeriesQuestion> ListTracker::question() const {
@@ -176,9 +180,10 @@ void ListTracker::run(const std::stop_token& stop) {
 }
 
 void ListTracker::keep_answer(std::unique_lock<std::mutex>& lock) {
-  const Answer answer = *std::exchange(answered_, std::nullopt);
+  const std::optional<Answer> answer = std::exchange(answered_, std::nullopt);
+  if (!answer) return;
   lock.unlock();
-  if (auto kept = remember_folder_series(folders_file_, answer.folder, answer.series); !kept)
+  if (auto kept = remember_folder_series(folders_file_, answer->folder, answer->series); !kept)
     log_channel("app")->warn("lists: folder series not kept: {}", kept.error().detail);
   lock.lock();
 }

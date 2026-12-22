@@ -580,9 +580,8 @@ TEST_CASE("TierSupport: Balanced always, Quality depending on the engine", "[app
   const TierSupport native{.quality = true};
   CHECK(native.effective(PrecisionTier::Quality) == PrecisionTier::Quality);
   CHECK(kPrecisionTierCount == 2);  // no INT8 Performance notch any more
-  // SPAN sums in f32 at both levels (span_variant_order); Quality adds the other networks.
-  CHECK(precision_text(PrecisionTier::Balanced) == "f32 sums for SPAN");
-  CHECK(precision_text(PrecisionTier::Quality) == "f32 sums wherever possible");
+  CHECK(precision_text(PrecisionTier::Balanced) == "FP16");
+  CHECK(precision_text(PrecisionTier::Quality) == "FP16 · f32 sums");
   CHECK(label(PrecisionTier::Balanced) == "Balance");
 }
 

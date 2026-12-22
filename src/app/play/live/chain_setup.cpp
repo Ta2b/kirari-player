@@ -54,7 +54,7 @@ void forget_chain_facts() {
   for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
 }
 
-// The native SPAN's f32 sums are not held (span_variant_order): the log and the report say so.
+// The Quality level's f32 sums are not held (span_variant_order): the log and the report say so.
 void warn_span_fallback(spdlog::logger& log) {
   log.warn("SPAN: no usable package with f32 sums, f16 sums instead");
   note_report_fact("SPAN precision", "f16 sums instead of f32 sums");
@@ -365,17 +365,18 @@ std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoic
   return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 
-// The SPAN variant (span_variants.h): with the native kernels, f32 sums at both levels, then the native FP16
-// as a fallback (RTX 40 and 50).
+// The level's SPAN variant (precision.h, span_variants.h), with the native kernels: Balance the native FP16,
+// Quality the f32 sums, then the native FP16 as a fallback (RTX 40 and 50).
 // Each variant refused at load time (another GPU, a size the kernels do not take, a CUDA error, a load-time
 // check) gives way to the next, and the last to the chosen SPAN as is. False: the window closed.
-std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c) {
+std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                            const PlaySettings& settings) {
   if (!c.model) return true;  // nothing to load: the caller only comes with a model
   const auto log = log_channel("app");
   const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
   const SpanVariantCaps span_caps = span_loading_caps(caps, *c.model, c.work);
-  const std::vector<SpanVariantKind> wanted = span_variant_order(span_caps);
+  const std::vector<SpanVariantKind> wanted = span_variant_order(settings.span_precision, span_caps);
   const auto prepare_span = [&] {
     return prepare_engine(
         p, init, *c.backend, c.span_variant ? c.span_variant->onnx : c.model->path,
@@ -407,9 +408,10 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     c.span_variant.reset();
     loaded.reset();
   }
-  // The native FP16, the fallback (span_variant_order), does not deliver the f32 sums.
+  // The native FP16, Quality's fallback (span_variant_order), does not deliver the f32 sums.
   const bool f32_kept = c.span_variant && c.span_variant->kind == SpanVariantKind::Fp32Native;
-  if (!f32_kept && span_caps.acc32) warn_span_fallback(*log);
+  const bool f32_asked = settings.span_precision == PrecisionTier::Quality && span_caps.acc32;
+  if (f32_asked && !f32_kept) warn_span_fallback(*log);
   if (!loaded) loaded = prepare_span();
   if (!*loaded) return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
   if (!**loaded) return false;
@@ -445,8 +447,9 @@ std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& i
 
 // SPAN, then a refusal of its kernels already kept on this card: the other networks are not loaded under CUDA
 // for nothing.
-std::expected<bool, StageFailure> load_judged_span(Player& p, const gpu::BackendInit& init, ChainEngines& c) {
-  auto loaded = load_span(p, init, c);
+std::expected<bool, StageFailure> load_judged_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                   const PlaySettings& settings) {
+  auto loaded = load_span(p, init, c, settings);
   if (!loaded || !*loaded || !span_refusal_kept(p, init, c)) return loaded;
   const std::string label = std::format("SPAN {}x{} (verdict kept)", c.work.width, c.work.height);
   const ChainVerdict kept{
@@ -733,7 +736,7 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
   const bool shots_drba = wanted.shots_drba;
   const bool want_gmfss_only = wanted.gmfss_only;
   if (c.model) {
-    auto upscaled = load_judged_span(p, init, c);
+    auto upscaled = load_judged_span(p, init, c, settings);
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }

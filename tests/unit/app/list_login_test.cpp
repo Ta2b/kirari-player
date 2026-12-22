@@ -316,7 +316,7 @@ TEST_CASE("Lists: the return page arrives whole and the connection closes cleanl
 TEST_CASE("Lists: the wait run out says so, it is not a cancellation", "[app][list_login]") {
   std::stop_source stop;
   const auto back =
-      await_loopback_return(47897, "/kirari", "", stop.get_token(), std::chrono::milliseconds(50));
+      await_loopback_return(47896, "/kirari", "", stop.get_token(), std::chrono::milliseconds(50));
   REQUIRE_FALSE(back);
   CHECK(loopback_timed_out(back.error()));
   CHECK(back.error().code != kirari::RefusalCode::Cancelled);

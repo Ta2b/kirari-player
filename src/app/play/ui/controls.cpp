@@ -110,7 +110,7 @@ void Controls::pointer_left(std::int64_t now_us) {
 float Controls::opacity(std::int64_t now_us, bool paused) const {
   // OLED: a long pause without activity lets the bar fade out, as during playback.
   const bool paused_hold = paused && !oled_rest(now_us, paused);
-  if (paused && !paused_hold && !held_ && !dragging_) {
+  if (paused && !paused_hold && active_at_ && !held_ && !dragging_) {
     if (left_) return 0.0F;
     return 1.0F - ramp(now_us - (*active_at_ + kPausedHideUs));
   }

@@ -1,9 +1,8 @@
 // The SPAN variants: "<name>-<infix><first 16 digits of the model's SHA-256>.span8", a weight package of the
-// native SPAN in FP16, with f32 sums ("-fp32n2-", the default under CUDA) or f16 sums ("-fp16c2-", the
-// fallback when the f32 package is refused), which the player draws from the ONNX in the "modeles" folder of
-// its data, without calibration or receipt. The f32 sums cost about 3 ms per frame (b8f64, 1080p to 4K, RTX
-// 4070 Ti, docs/engines.md); the loss of the f16 sums on a real picture is not measured, so they are no
-// longer a notch of their own.
+// native SPAN in FP16, with f16 sums ("-fp16c2-", the Balance level) or f32 sums ("-fp32n2-", the Quality
+// level), which the player draws from the ONNX in the "modeles" folder of its data, without calibration or
+// receipt. Measured on a real picture against ONNX Runtime in FP32 (b8f64, 1080p to 4K, RTX 4070 Ti,
+// docs/engines.md): 62.8 dB with the f16 sums, 76.9 dB with the f32 sums for 3.8 ms more per frame.
 //
 // Retired: the INT8 SPAN ("-int8-", the Performance level under Vulkan: a loss of 36.1 dB at worst against
 // FP16 for a speed gain never measured), FP8 (native "-fp8c-", "-fp8-" by Q/DQ) and TensorRT's FP32
@@ -39,10 +38,9 @@ struct SpanVariantCaps {
   bool acc32 = false;     // a package with f32 sums exists for the model (span_native_model: not ArtCNN)
 };
 
-// The SPAN variants to try, in order: with the native kernels, f32 sums then f16 sums as a fallback, at both
-// level (the levels then differ by the other networks' sums, strict_precision); nothing else (the shipped
-// SPAN).
-std::vector<SpanVariantKind> span_variant_order(const SpanVariantCaps& caps);
+// The SPAN variants to try for a level, in order: with the native kernels, f16 sums at Balance, f32 sums then
+// f16 sums as a fallback at Quality; nothing otherwise (the shipped SPAN).
+std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVariantCaps& caps);
 
 // The native SPAN package of span in dir (kind: Fp16Native, or Fp32Native for f32 sums), written from the
 // ONNX if it is missing or no longer reads (atomic write). ArtCNN (span_native_model false): in Fp16Native
