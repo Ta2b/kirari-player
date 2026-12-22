@@ -127,15 +127,15 @@ TEST_CASE("gpu stage: Fast keeps B's SPAN when all its intermediates pass", "[ap
 TEST_CASE("gpu stage: Fast, an instant that passed during the wait is neither computed nor written",
           "[app][stage][free]") {
   const Played late = play(true);
-  CHECK(late.shape == std::vector<std::string>{"1"});
+  CHECK(late.shape == std::vector<std::string>{"1", "2"});  // source 2, late too: nothing else to show
   CHECK(late.rife == 0);
-  CHECK(late.span == 1);  // source 2 late: without a warp after SPAN, nothing reads its SPAN
+  CHECK(late.span == 2);
 }
 
 TEST_CASE("gpu stage: Fast, DistilDRBA does not compute an already past instant either (A09-07)",
           "[app][stage][free]") {
   const Played late = play(true, true);
-  CHECK(late.shape == std::vector<std::string>{"1"});
+  CHECK(late.shape == std::vector<std::string>{"1", "2"});
   CHECK(late.drba == 0);
   const Played old = play(false, true);
   INFO("shape " << old.shape.size() << ", passes " << old.drba);
@@ -153,7 +153,7 @@ TEST_CASE("gpu stage: Fast without late_fate, the pair still comes out, late", "
   CHECK(old.rife >= 1);
 }
 
-TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a late write",
+TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a second SPAN",
           "[app][stage][free]") {
   const bool ahead = GENERATE(false, true);
   const bool expired = GENERATE(false, true);
@@ -187,7 +187,8 @@ TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a late
     const auto until = std::chrono::steady_clock::now() + 2s;
     while (!rig.stage->idle() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(1ms);
     REQUIRE(rig.stage->idle());
-    CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000});
+    // B comes out alone, late: the SPAN done ahead is not wasted.
+    CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000, 80'000});
     CHECK(rig.backend.count("engine rife_motion") == 0);
   } else {
     // Off the grid's step, B still comes out after the last instant, as the source in its place.
@@ -200,7 +201,7 @@ TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a late
     CHECK(rig.backend.count("engine rife_motion") == 1);
   }
   rig.stage.reset();
-  if (!expired || source_on_grid) CHECK(rig.backend.count("engine span") == 2);
+  CHECK(rig.backend.count("engine span") == 2);
 }
 
 TEST_CASE("gpu stage: Fast, copying a pose always waits for the slot", "[app][stage][free]") {
@@ -563,7 +564,9 @@ TEST_CASE("gpu stage: Fast, a pair that loses its source still measures its inte
   MovingClock clock;
   clock.value =
       ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
-  rig.start(one_by_one(rig, clock, 20'000, 1), &clock);
+  UpscaleSetup s = one_by_one(rig, clock, 20'000, 1);
+  s.warp_after_span = false;  // the only order that leaves a late source: its SPAN is then saved
+  rig.start(std::move(s), &clock);
   rig.feed(1, 1);
   REQUIRE(rig.collect(1, false));
   rig.feed(2, 2);  // an instant at 1/2, then the source
@@ -578,6 +581,68 @@ TEST_CASE("gpu stage: Fast, a pair that loses its source still measures its inte
   CHECK(rig.live->free_info(made.submitted_us).service_us == 0);
   rig.live->auto_written(made.left.value, made.right.value, made.submitted_us, made.submitted_us + 15'000);
   CHECK(rig.live->free_info(made.submitted_us).service_us >= 15'000);
+}
+
+// --- A chain slower than the video ---
+
+TEST_CASE("gpu stage: Fast, a chain slower than the video still shows its sources", "[app][stage][free]") {
+  // Each source reaches the stage just after its pts, long before the next one is due: it is the newest image
+  // there is, and nothing else would come to the screen.
+  const Drawing drawing = GENERATE(Drawing::Rife, Drawing::RifeBeforeSpan, Drawing::Drba);
+  INFO("engine " << static_cast<int>(drawing));
+  constexpr std::int64_t kGapUs = 240'000;
+  constexpr std::uint32_t kLast = 9;
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = 0, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  UpscaleSetup s = one_by_one(rig, clock, 8'333, 4);
+  s.warp_after_span = drawing != Drawing::RifeBeforeSpan;
+  if (drawing == Drawing::Drba) {
+    s.rife_motion = nullptr;
+    s.distil_drba = &rig.drba_motion;
+    s.drba_motion = true;
+  }
+  rig.start(std::move(s), &clock);
+  for (std::uint32_t id = 1; id <= kLast; ++id) {
+    // DistilDRBA only shows a source once the next one is there.
+    clock.jump((drawing == Drawing::Drba ? id - 1 : id) * kGapUs + 20'000);
+    REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, id * kGapUs)));
+    REQUIRE(drained(rig));
+  }
+  rig.stage.reset();
+  const std::vector<std::string> shape = shape_of(rig.sink.frames());
+  const std::size_t sources = drawing == Drawing::Drba ? kLast - 1 : kLast;
+  REQUIRE(shape.size() == sources);
+  for (std::size_t k = 0; k < sources; ++k) CHECK(shape[k] == std::to_string(k + 1));
+  CHECK(rig.backend.count("engine span") == sources);
+}
+
+TEST_CASE("gpu stage: Fast, after an interpolated frame a late source is only left to save its SPAN",
+          "[app][stage][free]") {
+  const bool after = GENERATE(false, true);
+  INFO("warp after SPAN " << after);
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
+  UpscaleSetup s = one_by_one(rig, clock, 20'000, 1);
+  s.warp_after_span = after;
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1, false));
+  rig.feed(2, 2);  // an instant at 1/2, then the source
+  rig.release_all();
+  REQUIRE(rig.collect(2, false));  // the interpolated frame holds the slot
+  clock.jump(10'000'000);
+  rig.release_all();
+  REQUIRE(drained(rig));
+  rig.stage.reset();
+  const std::vector<std::string> shown =
+      after ? std::vector<std::string>{"1", "1-2", "2"} : std::vector<std::string>{"1", "1-2"};
+  CHECK(shape_of(rig.sink.frames()) == shown);
+  // Before SPAN: the first source's and the interpolated frame's. After: one per source, needed anyway.
+  CHECK(rig.backend.count("engine span") == 2);
 }
 
 }  // namespace kirari::app::play

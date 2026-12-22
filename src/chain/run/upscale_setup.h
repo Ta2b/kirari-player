@@ -85,9 +85,10 @@ struct UpscaleSetup {
   // size on the upscaled frames (kernels/spec/warp.h: a, b and the output at one size, the motion scaled). No
   // effect for other estimators or without SPAN.
   bool warp_after_span = false;
-  // Fast mode at constant step: each instant is compared with the predicted clock just before its
-  // computation; past, it is neither computed nor written (Fate::Late). A late source keeps its SPAN when the
-  // next pair reads it. Without a copy of b (poses kept); DistilDRBA included.
+  // Fast mode: each instant is compared with the predicted clock just before its computation; past, it is
+  // neither computed nor written (Fate::Late). A source is still written when nothing else of its pair is on
+  // screen, or when its SPAN is done anyway for the next pair (UpscaleStage::left_late). Without a copy of b
+  // (poses kept); DistilDRBA included.
   bool late_fate = false;
   // "Smooth held drawings" (play.toml interpolation.smooth_held_drawings, --smooth-drawings): a drawing held
   // over two to kSmoothMaxHold sources, followed by a new drawing already read, blends into a single motion

@@ -124,8 +124,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .work_width = sized.width,
       .work_height = sized.height,
       .warp_after_span = warp_after_span(settings.span_order, sized.height * kSpanFactor, order_factor),
-      // In playback (clock present), an instant already past is neither computed nor written, in Fast as at a
-      // constant step: the frame would be thrown away by presentation.
+      // In playback (clock present), Fast mode neither computes nor writes an instant already past.
       .late_fate = clock != nullptr,
       .smooth_drawings = held_extras().smooth_drawings,
       .gmfss = {.use = gmfss_use,
