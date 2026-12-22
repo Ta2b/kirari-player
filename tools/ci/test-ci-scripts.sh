@@ -39,6 +39,8 @@ junit() {  # number-of-cases
 floor="$(awk '$1 == "core-tsan" { print $2 }' "$here/tests-floor.txt")"
 junit "$floor" > "$work/ok.xml"
 expect 0 "check-skips: complete report" "" "$here/check-skips.sh" "$work/ok.xml" core-tsan
+junit $((floor + 1)) > "$work/one_more.xml"
+expect 0 "check-skips: one case above a small floor" "" "$here/check-skips.sh" "$work/one_more.xml" core-tsan
 junit $((floor * 2)) > "$work/grown.xml"
 expect 1 "check-skips: a floor far under the count refused" "raise it to" "$here/check-skips.sh" "$work/grown.xml" core-tsan
 printf '<testsuite><testcase name="a" status="run"/></testsuite>' > "$work/court.xml"

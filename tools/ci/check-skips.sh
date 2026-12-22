@@ -38,9 +38,10 @@ if [ "$total" -lt "$minimum" ]; then
   echo "check-skips: only $total cases in the report, fewer than the floor $minimum of \"$job\"" >&2
   exit 1
 fi
-# A floor left far behind no longer sees a module's tests go: 95 % of this run's count is the one to write.
+# A floor left far behind no longer sees a module's tests go: 95 % of this run's count is the one to write. A
+# small job may already be there and yet under 90 % (6 of 7 cases).
 suggested=$((total * 95 / 100))
-if [ $((minimum * 100)) -lt $((total * 90)) ]; then
+if [ "$minimum" -lt "$suggested" ] && [ $((minimum * 100)) -lt $((total * 90)) ]; then
   echo "check-skips: the floor $minimum of \"$job\" is under 90 % of this run's $total cases: raise it to $suggested (tools/ci/tests-floor.txt)" >&2
   exit 1
 fi
