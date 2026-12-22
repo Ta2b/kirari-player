@@ -511,12 +511,20 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   return 0;
 }
 
-// --register, --unregister: the registration with the system, then exit.
+// --register, --unregister: the registration with the system, then exit. The Windows uninstaller runs
+// --unregister (tools/release/windows/kirari.iss).
 int run_registration(kirari::app::play::Registration registration,
                      const kirari::app::play::PlayerPlace& place) {
-  const auto done = registration == kirari::app::play::Registration::Register
-                        ? kirari::app::play::register_player(place)
-                        : kirari::app::play::unregister_player(place);
+  namespace play = kirari::app::play;
+  const auto unregister = [&place] {
+#ifdef _WIN32
+    return play::unregister_for_good(place, play::paths::engine_settings(place.app_data));
+#else
+    return play::unregister_player(place);
+#endif
+  };
+  const auto done =
+      registration == play::Registration::Register ? play::register_player(place) : unregister();
   if (!done) return fail(done.error());
   std::fprintf(stdout, "%s\n", done->c_str());
   return 0;

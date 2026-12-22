@@ -130,6 +130,8 @@ std::expected<std::string, Refusal> default_once_registered(const PlayerPlace& p
 // refuses (xdg-utils does not read a path with a space, which must be quoted in Exec). Exposed for the tests.
 std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_mime,
                                               const PlayerPlace& place);
+// Is the player registered, this copy or another one?
+bool player_registered(const PlayerPlace& place);
 
 // Does the output of "xdg-mime query default <type>" designate this player?
 bool default_handler_is_kirari(std::string_view query_output);

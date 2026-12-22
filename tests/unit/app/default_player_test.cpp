@@ -16,9 +16,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/player/launch_data.h"
 #include "app/play/player/player.h"
 #include "app/play/session/episodes.h"
 #include "app/play/settings/data_dirs.h"
+#include "core/settings.h"
 #include "french_ui.h"
 
 namespace kirari::app::play {
@@ -253,6 +255,33 @@ TEST_CASE("Default player: mimeapps.list is written when xdg-mime refuses the en
   answering(2);
   CHECK(set_default_with(tool, place));
   for (const std::string_view type : video_mime_types()) CHECK(default_of(type) == kDesktopId);
+}
+
+TEST_CASE("Default player: an uninstall asks for the registration again", "[app][default_player]") {
+  const kirari::test::ScratchDir dir("default-player-again");
+  const PlayerPlace place{.executable = "/opt/kirari-linux-x64/kirari", .home = dir / "home"};
+  const fs::path settings = dir / "settings.toml";
+  REQUIRE(kirari::core::save_settings(settings, {.first_run_done = true, .open_with_registered = true}));
+  REQUIRE(register_player(place));
+  // Removed by the user from the menu: the next launch does not put it back.
+  REQUIRE(unregister_player(place));
+  CHECK_FALSE(register_again(place, settings));
+  CHECK_FALSE(player_registered(place));
+  // Uninstalled, then installed again.
+  REQUIRE(register_player(place));
+  REQUIRE(unregister_for_good(place, settings));
+  const auto kept = kirari::core::load_settings(settings);
+  REQUIRE(kept);
+  CHECK(kept->first_run_done);
+  CHECK_FALSE(kept->open_with_registered);
+  CHECK(register_again(place, settings));
+  CHECK(player_registered(place));
+  CHECK(kirari::core::load_settings(settings)->open_with_registered);
+  CHECK_FALSE(register_again(place, settings));
+  // Never set up: the assistant does it.
+  REQUIRE(kirari::core::save_settings(settings, {.first_run_done = false}));
+  REQUIRE(unregister_player(place));
+  CHECK_FALSE(register_again(place, settings));
 }
 
 TEST_CASE("Default player: the removal cleans mimeapps.list under XDG_CONFIG_HOME (D33-04)",

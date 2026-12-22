@@ -723,6 +723,19 @@ std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_m
                                      with_default_id(text->value_or(std::string()), kDesktopId, kMimeTypes));
 }
 
+bool player_registered(const PlayerPlace& place) {
+#if defined(_WIN32)
+  static_cast<void>(place);
+  return !registered_command().empty();
+#elif defined(__APPLE__)
+  static_cast<void>(place);
+  return true;
+#else
+  std::error_code error;
+  return std::filesystem::is_regular_file(desktop_file(place), error);
+#endif
+}
+
 std::expected<std::string, Refusal> choose_as_default(const PlayerPlace& place) {
   auto registered = register_player(place);
   if (!registered) return registered;
