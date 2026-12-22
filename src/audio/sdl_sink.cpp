@@ -109,8 +109,13 @@ class SdlSink final : public AudioSink {
     const std::scoped_lock lock(removed_mutex_);
     returned_ = std::move(callback);
   }
+  void on_reformatted(std::function<void()> callback) override {
+    const std::scoped_lock lock(removed_mutex_);
+    reformatted_ = std::move(callback);
+  }
   std::expected<void, Refusal> reopen_default() override;
   std::expected<void, Refusal> reopen_chosen() override;
+  std::expected<void, Refusal> reopen_in_place() override;
   bool on_fallback() const override { return !request_.device.empty() && on_default_; }
 
   // Device thread, stream lock held by SDL.
@@ -123,8 +128,9 @@ class SdlSink final : public AudioSink {
   std::expected<void, Refusal> open_stream(SDL_AudioDeviceID device_id);
   // Replaces the stream with a new one on device_id; the old one stays in place if the new one does not open.
   std::expected<void, Refusal> reopen(SDL_AudioDeviceID device_id);
-  // SDL thread that posts the event: SDL_EVENT_AUDIO_DEVICE_REMOVED of the open logical device, or
-  // SDL_EVENT_AUDIO_DEVICE_ADDED of a device that carries the chosen device's name.
+  // SDL thread that posts the event: SDL_EVENT_AUDIO_DEVICE_REMOVED or SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED
+  // of the open logical device, or SDL_EVENT_AUDIO_DEVICE_ADDED of a device that carries the chosen device's
+  // name.
   static bool SDLCALL on_event(void* sink, SDL_Event* event);
   void call_locked(const std::function<void()>& callback);
 
@@ -147,6 +153,7 @@ class SdlSink final : public AudioSink {
   std::mutex removed_mutex_;
   std::function<void()> removed_;
   std::function<void()> returned_;
+  std::function<void()> reformatted_;
 };
 
 // --- SDL callbacks ---
@@ -161,12 +168,19 @@ void SdlSink::call_locked(const std::function<void()>& callback) {
 
 bool SDLCALL SdlSink::on_event(void* sink, SDL_Event* event) {
   auto* self = static_cast<SdlSink*>(sink);
-  const bool audio_event =
-      event->type == SDL_EVENT_AUDIO_DEVICE_REMOVED || event->type == SDL_EVENT_AUDIO_DEVICE_ADDED;
-  if (!audio_event || event->adevice.recording) return true;  // adevice only has meaning for these two types
+  const bool audio_event = event->type == SDL_EVENT_AUDIO_DEVICE_REMOVED ||
+                           event->type == SDL_EVENT_AUDIO_DEVICE_ADDED ||
+                           event->type == SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED;
+  if (!audio_event || event->adevice.recording) return true;  // adevice only has meaning for these types
   if (event->type == SDL_EVENT_AUDIO_DEVICE_REMOVED && event->adevice.which == self->device_.load()) {
     const std::scoped_lock lock(self->removed_mutex_);
     self->call_locked(self->removed_);
+  } else if (event->type == SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED &&
+             event->adevice.which == self->device_.load()) {
+    // When the system's default output changes, SDL moves the logical devices opened on it and only says so
+    // here: no device is removed.
+    const std::scoped_lock lock(self->removed_mutex_);
+    self->call_locked(self->reformatted_);
   } else if (event->type == SDL_EVENT_AUDIO_DEVICE_ADDED && !self->request_.device.empty()) {
     // The chosen device comes back (headphones plugged back in, amplifier turned back on).
     const char* name = SDL_GetAudioDeviceName(event->adevice.which);
@@ -337,6 +351,17 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "chosen device missing"});
   }
   return reopen(found->id);
+}
+
+std::expected<void, Refusal> SdlSink::reopen_in_place() {
+  const SDL_AudioDeviceID logical = device_.load();
+  SDL_AudioSpec device{};
+  if (stream_ == nullptr || request_.channels != 0 || !SDL_GetAudioDeviceFormat(logical, &device, nullptr) ||
+      queue_channels(device.channels) == format_.channels) {
+    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
+  }
+  // SDL opens the physical device of a logical one: a chosen device is not looked up again by its name.
+  return reopen(on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical);
 }
 
 // --- Writing, reading and flushing ---

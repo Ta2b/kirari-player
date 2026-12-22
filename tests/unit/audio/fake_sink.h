@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -71,11 +72,26 @@ class FakeSink final : public AudioSink {
     return {};
   }
   void on_returned(std::function<void()> callback) override { returned_ = std::move(callback); }
+  std::expected<void, Refusal> reopen_in_place() override {
+    if (next_channels_ == 0 || next_channels_ == format_.channels)
+      return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "same channels"});
+    ++in_place_reopens_;
+    format_.channels = next_channels_;
+    consumed_ = pushed_;
+    paused_ = true;
+    return {};
+  }
+  void on_reformatted(std::function<void()> callback) override { reformatted_ = std::move(callback); }
   // No output opened: the queue is dormant until a successful reopening.
   void set_dormant(bool dormant) { dormant_ = dormant; }
   // Opened on the system output because the chosen device is missing.
   void set_fallback(bool fallback) { fallback_ = fallback; }
-  // The default output the next reopen_default lands on has this many channels (0: unchanged).
+  // Another default output, or another setting of it: SDL notifies from its thread.
+  void reformat() const {
+    if (reformatted_) reformatted_();
+  }
+  int in_place_reopens() const { return in_place_reopens_; }
+  // The device the next reopening lands on has this many channels (0: unchanged).
   void set_next_channels(int channels) { next_channels_ = channels; }
   // The device refuses every block, as a queue whose device disappeared without a removal event.
   void refuse_puts(bool refuse) { refuse_puts_ = refuse; }
@@ -129,11 +145,13 @@ class FakeSink final : public AudioSink {
   int reopens_ = 0;
   int failed_reopens_ = 0;
   int chosen_reopens_ = 0;
+  std::atomic<int> in_place_reopens_{0};  // read by the test while the audio thread reopens
   bool dormant_ = false;
   bool fallback_ = false;
   int next_channels_ = 0;
   bool chosen_available_ = false;
   std::function<void()> returned_;
+  std::function<void()> reformatted_;
   std::function<void(const DeviceReading&)> demand_;
   std::function<void()> removed_;
 };

@@ -1,7 +1,7 @@
 // The system's output devices (SDL3): the list, their channels, the default one. The player opens the device
-// chosen in the settings (OutputRequest::device) or the system's. The queue format does not change when the
-// default changes: SDL converts, and the postmix callback's soft limiter covers mixing to another channel
-// count.
+// chosen in the settings (OutputRequest::device) or the system's. The queue follows the channels of the
+// device it plays on, also when the default changes (AudioSink::reopen_in_place): libswresample mixes to them
+// at its levels, where SDL's normalized matrix would lower a 5.1 queue by 10.6 dB on a stereo device.
 #pragma once
 
 #include <cstdint>
