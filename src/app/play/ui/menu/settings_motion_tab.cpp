@@ -151,7 +151,8 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
 // ms at 24 fps). The choice stays with the user, the note advises it.
 void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
   if (d.motion_engine != MotionEngine::Gmfss || choices.source_height <= 0) return;
-  if (chain_work_size(d, choices.source_width, choices.source_height).height <= 720) return;
+  const PlaySettings played = fit_upscaling(d, choices.source_hdr);
+  if (chain_work_size(played, choices.source_width, choices.source_height).height <= 720) return;
   note(
       i18n::tr("GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
                "Upscaling > Working resolution."));

@@ -138,6 +138,7 @@ ControlsView Session::view() const {
     position = current_->pts_us;
   }
   return ControlsView{.position_us = position,
+                      .sought_us = sought_us_,
                       .duration_us = config_.duration_us,
                       .paused = paused_,
                       .fullscreen = screen_.fullscreen(),

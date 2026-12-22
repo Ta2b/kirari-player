@@ -261,6 +261,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   preroll_since_us_.reset();
   stream_ended_ = false;
   pending_seek_us_ = target_us;
+  sought_us_ = exact ? target_us : kNoPts;
 }
 
 void Session::on_frame(const RingFrame& frame) {

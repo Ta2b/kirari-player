@@ -400,7 +400,7 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   pill.follow(look.skip_visible && shown > 0.0F, now_us);
   if (!look.skip_visible || shown <= 0.0F) return {};
   const float rise = pill.amount(now_us);
-  const auto here = chapter_at(view.chapters, view.position_us);
+  const auto here = chapter_at(view.chapters, view.chapter_us());
   const ChapterKind kind = here ? chapter_kind(view.chapters, *here) : ChapterKind::Other;
   const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening")
                       : kind == ChapterKind::Ending ? i18n::tr("Skip ending")
@@ -494,7 +494,7 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
           ? "−" + format_clock(remaining_us(view.position_us, view.duration_us), view.duration_us)
           : format_clock(view.duration_us > 0 ? view.duration_us : kNoPts, view.duration_us);  // 0: unknown
   std::string clock = std::format("{} / {}", format_clock(view.position_us, view.duration_us), total);
-  if (const auto chapter = chapter_at(view.chapters, view.position_us);
+  if (const auto chapter = chapter_at(view.chapters, view.chapter_us());
       chapter && !view.chapters[*chapter].title.empty())
     clock += " · " + view.chapters[*chapter].title;
   clock = ellipsize(std::move(clock), room / kClockScale);

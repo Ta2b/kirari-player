@@ -18,7 +18,7 @@ bool next_card_due(const ControlsView& view, const std::string& next_episode) {
   if (view.position_us >= view.duration_us - std::min(kNextEpisodeLeadUs, view.duration_us / 4)) return true;
   // A theme that runs to the end ("Ending", "Credits") announces it. An ending followed by a scene or a
   // preview keeps "Skip ending" and the automatic skip: the card waits for the last seconds.
-  const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
+  const auto credits = credits_skip_target(view.chapters, view.chapter_us(), view.duration_us);
   return credits && *credits >= view.duration_us;
 }
 
