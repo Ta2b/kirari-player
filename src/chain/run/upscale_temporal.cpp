@@ -142,8 +142,8 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
                                : temporal_.features[chosen[slot - kFrames]]->tensor();
   }
   std::array outputs{rgb};
-  const gpu::Lane before = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Lane before = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
   // The frames ingested for this pass are encoded once, on the lane of the window that reads them; the others
   // take over their kept features (onnx/onnx_cache.h).
   std::expected<void, Refusal> ok;
@@ -164,7 +164,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   } else if (ok) {
     ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, outputs);
   }
-  use_lane(before);
+  lane_.use(before);
   if (!ok) {
     window.clear();  // features maybe not written: nothing is taken over
     return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));
@@ -181,19 +181,19 @@ std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& f
   auto deferred = std::exchange(temporal_.deferred, std::nullopt);
   if (!deferred || deferred->id != frame.id || deferred->epoch != frame.epoch) return {};
   // The inputs have not moved since ingestion: no other frame is ingested between the two.
-  const gpu::Tensor& out = rgb_[current_]->tensor();
-  const gpu::Lane before = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Tensor& out = frames_.now().rgb->tensor();
+  const gpu::Lane before = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
   std::expected<void, Refusal> ok;
   if (skip) {
-    ok = setup_.backend->kernels()->resample(rgb_[current_ ^ 1U]->tensor(), kernels::Filter::Area, out);
+    ok = setup_.backend->kernels()->resample(frames_.before().rgb->tensor(), kernels::Filter::Area, out);
   } else {
     std::array outputs{out};
     ok = setup_.backend->enqueue(*setup_.temporal_fix,
                                  std::span<const gpu::Tensor>(deferred->inputs.data(), deferred->count),
                                  outputs);
   }
-  use_lane(before);
+  lane_.use(before);
   if (!ok) {
     temporal_.window.clear();
     return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));

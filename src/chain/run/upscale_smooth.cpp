@@ -28,7 +28,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_smooth() {
     return {};
   };
   if (auto ok = alloc(smooth_far_rgb_, setup_.work_width, setup_.work_height); !ok) return ok;
-  if (small_[0]) return alloc(smooth_far_small_, setup_.rife_width, setup_.rife_height);
+  if (frames_.now().reduced) return alloc(smooth_far_small_, setup_.rife_width, setup_.rife_height);
   return {};
 }
 
@@ -95,7 +95,7 @@ std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& fra
   smooth_far_ = hold > 2;
   smooth_spanned_ = false;
   const DecodedFrame& target = *next(hold - 1);
-  smooth_b_ = Previous{.pts_us = target.pts_us, .id = target.id, .epoch = target.epoch};
+  smooth_b_ = SourceAt{.pts_us = target.pts_us, .id = target.id, .epoch = target.epoch};
   ++smoothed_holds_[hold];
   return {};
 }
@@ -122,7 +122,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
       smooth_far_debanded_ = *debanded;
     }
     const gpu::Tensor& far = smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
-    auto scores = ops.scores_now(decision_source(rife_source(current_)), decision_source(far));
+    auto scores = ops.scores_now(decision_source(frames_.now().at_rife()), decision_source(far));
     if (!scores) return std::unexpected(std::move(scores.error()));
     if (cut_measured(*scores, frame.pts_us, candidate->pts_us)) return 0U;
     if (!kernels::is_held(scores->worst_block)) {  // b: the new drawing
@@ -141,16 +141,16 @@ std::expected<void, Refusal> UpscaleStage::span_smooth_b() {
   if (smooth_spanned_) return {};
   smooth_spanned_ = true;
   // The buffer the copies do not take (they take over a's): the one where b's SPAN would go anyway.
-  span_ahead_buf_ = span_of_[current_ ^ 1U] ^ 1U;
+  span_ahead_buf_ = span_of_[frames_.current() ^ 1U] ^ 1U;
   span_ahead_ = smooth_b_.id;
-  const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
   const std::array inputs{smooth_b_rgb()};
   std::array results{spanned_[span_ahead_buf_]->tensor()};
   auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
   if (ok)
     ok = grade_spanned(span_ahead_buf_, smooth_b_, smooth_far_ ? smooth_far_debanded_ : ahead_.debanded);
-  use_lane(back);
+  lane_.use(back);
   return ok;
 }
 

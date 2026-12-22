@@ -29,6 +29,7 @@
 
 #include "chain/plan/free_engines.h"
 #include "chain/plan/shot_plan.h"
+#include "chain/run/host_waits.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/ring_stage.h"
@@ -37,6 +38,8 @@
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
 #include "chain/run/upscale_reuse.h"
+#include "chain/run/upscale_setup.h"
+#include "chain/run/upscale_shared.h"
 #include "chain/run/upscale_slots.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
@@ -50,91 +53,6 @@
 #include "kernels/spec/warp.h"
 
 namespace kirari::app::play {
-
-// --- Stage settings ---
-
-struct UpscaleSetup {
-  gpu::Backend* backend = nullptr;  // outlives the stage
-  gpu::Engine* engine = nullptr;    // SPAN at the working shapes; nullptr: no upscale
-  // Temporal stabilization (upscale_temporal.cpp): seven frames and their features (temporal_features
-  // channels, encoded once per frame by temporal_encoder); nullptr: off. Reads kTemporalFixRadius more.
-  gpu::Engine* temporal_fix = nullptr;
-  gpu::Engine* temporal_encoder = nullptr;
-  int temporal_features = 0;
-  // Playback (clock present): an instant identical to the displayed frame is neither computed nor written.
-  bool skip_held = false;
-  SpanReuseSetup span_reuse;    // SPAN taken over from the anchor, or by tiles (upscale_reuse.h,
-                                // upscale_tiles.h)
-  gpu::Engine* rife = nullptr;  // RIFE at rife_geometry(working); nullptr: no interpolation
-  // Motion variant of RIFE (motion_model.h): flow and mask, warp at the output. Replaces rife; one pass at
-  // the middle of the pair serves all of it when motion is low.
-  gpu::Engine* rife_motion = nullptr;
-  int rife_planes = 11;  // input planes of rife and rife_motion: 11 (v1) or 7 (v2)
-  // DistilDRBA instead of RIFE, at the padded planes of rife_geometry(working).
-  gpu::Engine* distil_drba = nullptr;
-  // distil_drba returns the flow (1 × 4) and the mask (1 × 1) of the final warp instead of the image
-  // ("motion" variant, drba_model.h, or the fused one with two outputs): the warp and the blend are done
-  // here, after SPAN when warp_after_span (one SPAN per source instead of one per created frame).
-  bool drba_motion = false;
-  // Per-shot Auto (shot_plan.h, upscale_shot.cpp): distil_drba and rife_motion, both loaded in their motion
-  // variant, serve one or the other depending on the frame's shot (LiveSettings::shot_plan), switching at
-  // cuts only; temporal_by_shot: temporal_fix only on the shots that ask for it.
-  bool drba_by_shot = false;
-  bool temporal_by_shot = false;
-  bool drba_fused = false;  // the engine only reads the time in pair01
-  Factor rife_factor{.num = 1,
-                     .den = 1};  // ×num/den when interpolation runs (at most ×10, limits::kRifeFactor)
-  // --one-lane: everything on the Upscale lane, without overlap. Slower, but each engine's GPU time becomes
-  // its own cost again instead of including that of the other lanes.
-  bool one_lane = false;
-  // In playback (clock present): b's SPAN at the arrival of the pair, before what the next frame queues.
-  bool span_early = false;
-  // Settings changed during playback (RIFE factor, downscale, deband) and RIFE counters; nullptr: rife_factor
-  // and Area for the whole playback.
-  std::shared_ptr<LiveSettings> live;
-  // Master clock: intermediate instants past before they are ready are skipped, the whole pair if none
-  // remains (the chain catches up instead of falling behind the audio). nullptr: never.
-  const MasterClock* clock = nullptr;
-  int source_width = 0;  // decoded frames
-  int source_height = 0;
-  int work_width = 0;  // engine input, at most the source; 0: the source
-  int work_height = 0;
-  // Size at which RIFE (motion variant only) estimates motion, at most the working size; 0: the working size.
-  // Smaller (720p for a 4K output), a second ingestion gives it, and the warp deforms the working frames with
-  // this scaled motion.
-  int rife_width = 0;
-  int rife_height = 0;
-  // Motion variant of RIFE (or of DistilDRBA) with SPAN: SPAN once per source frame, the warp at the output
-  // size on the upscaled frames (kernels/spec/warp.h: a, b and the output at one size, the motion scaled). No
-  // effect for other estimators or without SPAN.
-  bool warp_after_span = false;
-  // Fast mode at constant step: each instant is compared with the predicted clock just before its
-  // computation; past, it is neither computed nor written (Fate::Late). A late source keeps its SPAN when the
-  // next pair reads it. Without a copy of b (poses kept); DistilDRBA included.
-  bool late_fate = false;
-  // "Smooth held drawings" (play.toml interpolation.smooth_held_drawings, --smooth-drawings): a drawing held
-  // over two to kSmoothMaxHold sources, followed by a new drawing already read, blends into a single motion
-  // (rife_plan.h, smooth_hold_u) instead of staying frozen and then jumping. RIFE motion only, without kept
-  // poses; the stage then reads up to kSmoothMaxHold - 1 frames ahead (frames_ahead). A longer hold, or a cut
-  // one, keeps the source pace.
-  bool smooth_drawings = false;
-  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
-  // The filter that reads the frames at the warp of RIFE's motion variant (PlaySettings::cubic_warp).
-  kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
-  bool pan_lock = false;            // global motion at the same warp (spec/warp_pan.h), always in playback
-  std::vector<RingSlotDesc> slots;  // render's ring, at SPAN's output size
-  // The grade before the warp (source_grade.h): each source graded once, at its SPAN output when the warp
-  // follows it, or on its copy without SPAN (warps_spanned); nullptr: the display grades each displayed
-  // frame.
-  std::shared_ptr<SourceGrader> grader;
-  // Export through a CUDA sink: the encoder's frames behind the slots, through write_yuv; nullptr: the ring.
-  std::shared_ptr<const YuvSlots> yuv_slots;
-};
-
-// The gpu stage under shot-by-shot Auto (upscale_shot.cpp, shot_plan.h): its interpolation engines counted
-// (DistilDRBA and RIFE for one), and the refusal of a chain shape that the switch does not follow.
-int estimators_of(const UpscaleSetup& setup);
-std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup);
 
 // --- The stage ---
 
@@ -226,21 +144,22 @@ class UpscaleStage final : public RingStage {
   bool drba() const { return setup_.distil_drba != nullptr && (!setup_.drba_by_shot || shot_.drba); }
   bool drba_motion() const { return drba() && setup_.drba_motion; }
   // DistilDRBA (upscale_drba.cpp): its tensors; the arrival of frame b instead of its ingestion
-  // (rgb_[current_] receives b, the frame before the pair moves into drba_.before); the pair measurements
-  // (taken over from the previous arrival if it took them for its next frame); the next frame ingested into
-  // drba_.after and measured against b; then the intermediate frame output + 1 of outputs_ into middle().
+  // (the current working frame receives b, the frame before the pair moves into drba_.before); the pair
+  // measurements (taken over from the previous arrival if it took them for its next frame); the next frame
+  // ingested into drba_.after and measured against b; then the intermediate frame output + 1 of outputs_ into
+  // middle().
   std::expected<void, Refusal> allocate_drba();
   std::expected<void, Refusal> drba_arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // The skipped frame, kept as the frame before.
   void keep_skipped(const DecodedFrame& frame);
-  // The pre-analysis shots and the pair's burst of cuts (previous_, frame), measured.
+  // The pre-analysis shots and the pair's burst of cuts (previous frame, frame), measured.
   void judge_cuts(const DecodedFrame& frame, PairFacts& facts);
   // The measured pair enters the counters (pairs, cuts, held drawings); a cut forgets the motion.
   void count_measured(const PairFacts& facts);
   // A Fast mode pair of `written` frames: FreeRate's cadence, and the count of "Turn off interpolation if the
   // card cannot keep up" (motion_cut.h). `source_only`: Fast mode reduced it to its source for lack of time.
   void count_free(const PairFacts& facts, int written, bool source_only);
-  // Pair debugging (pair_marks.h): (previous_, frame) held or cut, in the log (Stats)
+  // Pair debugging (pair_marks.h): (previous frame, frame) held or cut, in the log (Stats)
   void mark_pair(const DecodedFrame& frame, const PairFacts& facts);
   kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: RIFE's size
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
@@ -276,7 +195,7 @@ class UpscaleStage final : public RingStage {
   // while the GPU finishes this one. Not with DistilDRBA, which already reads the next frame (drba_next).
   struct Ahead {
     std::unique_ptr<gpu::TensorBuffer> rgb;      // at the working size
-    std::unique_ptr<gpu::TensorBuffer> at_rife;  // at RIFE's size, if small_ (not "small": a Windows macro)
+    std::unique_ptr<gpu::TensorBuffer> at_rife;  // at RIFE's size, if smaller (not "small": a Windows macro)
     std::optional<SourceId> id;                  // the ingested frame, if it is
     std::uint32_t epoch = 0;
     gpu::Reduction reduce;
@@ -302,7 +221,7 @@ class UpscaleStage final : public RingStage {
   // Measured latency of the output frames (FrameLatency); 0 without a measurement.
   std::int64_t latency_us() const { return setup_.live ? setup_.live->latency().us() : 0; }
   std::expected<void, Refusal> allocate_ahead();
-  // The frame already ingested ahead moves into rgb_[current_] (and small_); false otherwise.
+  // The frame already ingested ahead becomes the current one; false otherwise.
   bool take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // The pair measurements (previous frame, current frame): launched ahead if they were.
   std::expected<gpu::PairScores, Refusal> pair_scores();
@@ -337,15 +256,11 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> enqueue_on(gpu::Engine& engine, const gpu::Tensor& input,
                                           const std::array<std::uint64_t, 2>& images, RifeEncoded& last,
                                           std::span<gpu::Tensor> results);
-  // Number of the frame ingested into rgb_[i] and small_[i], new at each ingestion.
-  std::array<std::uint64_t, 2> source_serial_{};
-  // The other buffer of rgb_ and small_ becomes current_, for a new frame: its number too.
-  void next_source() {
-    current_ ^= 1U;
-    source_serial_[current_] = ++serials_;
-    gmfss_.pair_ready = false;  // GMFSS: the pair must be redone
+  // Another working frame at the head: GMFSS's pair must be redone.
+  void next_source(const DecodedFrame& frame) {
+    frames_.arrive(frame);
+    gmfss_.pair_ready = false;
   }
-  std::uint64_t serials_ = 0;
   // The frames of each rife_ins_ buffer by their number, A then B; 0 for a frame that is not a source as
   // ingested (smoothed B) or a failed write.
   std::array<std::array<std::uint64_t, 2>, 2> rife_in_images_{};
@@ -367,10 +282,6 @@ class UpscaleStage final : public RingStage {
   // Motion is estimated at RIFE's size then deformed at the warp (motion variant), rather than RIFE's image
   // itself.
   bool by_motion() const { return setup_.rife_motion != nullptr && !(setup_.drba_by_shot && shot_.drba); }
-  // The frame RIFE and the pair measurements work on: the downscaled one if there is one.
-  const gpu::Tensor& rife_source(std::uint32_t index) const {
-    return small_[index] ? small_[index]->tensor() : rgb_[index]->tensor();
-  }
   // What the pair decisions (held drawing, SPAN taken over) measure: the raw frame before temporal
   // stabilization when t is one of its outputs still kept, otherwise t itself.
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const {
@@ -393,7 +304,7 @@ class UpscaleStage final : public RingStage {
   // Queues SPAN on the Upscale lane; the grade stays at the source's first use.
   std::expected<void, Refusal> span_body();
   // The SPAN buffer of the arrived frame, as soon as its pair is measured (reuse_span_ known), and not at its
-  // first SPAN: the pair's warp takes spanned(current_) before span_current queues SPAN.
+  // first SPAN: the pair's warp takes spanned(current) before span_current queues SPAN.
   void pick_span_buffer();
   // The frame takes over the anchor's SPAN (upscale_reuse.h): held drawing, or copy of a blended hold.
   std::expected<bool, Refusal> reuses_span(const DecodedFrame& frame, const PairFacts& facts, bool held,
@@ -405,7 +316,7 @@ class UpscaleStage final : public RingStage {
   std::uint64_t span_body_ahead_ = 0;
   std::uint64_t span_body_seen_ = 0;
   std::int64_t span_body_headroom_us_ = 0;
-  std::array<std::uint32_t, 2> span_of_{0, 1};  // spanned_ buffer of each rgb_ frame
+  std::array<std::uint32_t, 2> span_of_{0, 1};  // spanned_ buffer of each working frame
   // Held drawing: the anchor's SPAN output is used (output_ if output_has_source_, or its spanned_ buffer).
   SpanReuse reuse_;
   bool reuse_span_ = false;
@@ -424,28 +335,12 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> write_slot(const gpu::Tensor& image, std::uint32_t slot,
                                           const gpu::RingWrite& sync);
 
-  UpscaleSetup setup_;
-  // Backend lane (gpu/lanes.h) of the following work: ingestion and measurements on Measure, SPAN and ring
-  // writes on Upscale (ring writes signal in order on a single queue), RIFE, DistilDRBA and warp on
-  // Interpolate. The backend orders the lanes from the tensors read and written.
-  void use_lane(gpu::Lane lane) {
-    lane_ = setup_.one_lane ? gpu::Lane::Upscale : lane;
-    setup_.backend->use_lane(lane_);
-  }
-  gpu::Lane lane_ = gpu::Lane::Upscale;
-  // Two RGB working frames, in turn: current_ has just been ingested, the other is the previous one (valid if
-  // previous_ is set).
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rgb_;
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> small_;  // at RIFE's size, if smaller
-  std::uint32_t current_ = 0;
-  struct Previous {
-    std::int64_t pts_us = 0;
-    SourceId id;
-    std::uint32_t epoch = 0;
-  };
-  std::optional<Previous> previous_;
+  StageShared shared_;
+  const UpscaleSetup& setup_ = shared_.setup;
+  StageLane& lane_ = shared_.lane;
+  SourceFrames& frames_ = shared_.frames;
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
-  // previous_ without starting an epoch: the measurements of Auto and Fast mode go on.
+  // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
   // The outputs of the current frame, in order: grid instants, t = 1 for the frame.
   struct Instant {
@@ -469,7 +364,6 @@ class UpscaleStage final : public RingStage {
   // Deband before SPAN (KernelOps::deband): wanted when the grade runs, with SPAN, DistilDRBA included;
   // deband_op_ falls if the backend does not have it, and the display then keeps its own.
   bool deband_op_ = true;
-  bool debanded_ = false;  // the current frame was debanded
   bool wants_deband() const {
     return deband_op_ && setup_.engine != nullptr && setup_.live && setup_.live->deband_source();
   }
@@ -488,7 +382,7 @@ class UpscaleStage final : public RingStage {
     return setup_.temporal_fix != nullptr && setup_.engine != nullptr && !drba() && !setup_.drba_by_shot &&
            !setup_.smooth_drawings && setup_.gmfss.use == GmfssUse::Off;
   }
-  // The deferred pass of the current frame into rgb_[current_], or, for a held drawing whose SPAN is taken
+  // The deferred pass of the current frame into its buffer, or, for a held drawing whose SPAN is taken
   // over (skip), the copy of the previous one: its stabilized frame is not shown.
   std::expected<void, Refusal> temporal_settle(const DecodedFrame& frame, bool skip);
   std::expected<void, Refusal> allocate_temporal();
@@ -653,7 +547,7 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> span_smooth_b();
   // The grade before the warp of spanned_'s buf buffer, right after its SPAN: span_graded_ records it. A
   // refusal of the grade stops it for the playback (the display takes over), without stopping the video.
-  std::expected<void, Refusal> grade_spanned(std::uint32_t buf, const Previous& source, bool debanded);
+  std::expected<void, Refusal> grade_spanned(std::uint32_t buf, const SourceAt& source, bool debanded);
   std::array<std::uint32_t, 2> span_graded_{};  // the grade's output (RingFrame::graded), 0: not graded
   // The source shown graded (warps_spanned only); the intermediate frame if both its sources are, a pair
   // straddling a grade change staying on screen. Graded for two outputs (an HDR/SDR switch between them), it
@@ -675,11 +569,9 @@ class UpscaleStage final : public RingStage {
   std::uint32_t smooth_hold_ = 0;                      // the sources of the blended hold; 0: none
   bool smooth_far_ = false;                            // b in smooth_far_rgb_ (hold of three sources or more)
   std::unique_ptr<gpu::TensorBuffer> smooth_far_rgb_;  // b of a long hold, at the working size
-  std::unique_ptr<gpu::TensorBuffer> smooth_far_small_;  // and at RIFE's size, if small_
-  Previous smooth_b_;
+  std::unique_ptr<gpu::TensorBuffer> smooth_far_small_;  // and at RIFE's size, if smaller
+  SourceAt smooth_b_;
   bool smooth_far_debanded_ = false;
-  SourceId frame_id_;  // the frame at the head (outputs)
-  Previous head_;      // the same, with its pts and its epoch (GradedSource of the grade before the warp)
   std::optional<std::pair<SourceId, gpu::PairScores>> ahead_taken_;  // (left, measurements of the next one)
   std::optional<SourceId> span_ahead_;  // SPAN of this frame already done (span_smooth_b), in span_ahead_buf_
   std::uint32_t span_ahead_buf_ = 0;
@@ -706,20 +598,6 @@ class UpscaleStage final : public RingStage {
   CutBurst cut_burst_;            // the last cut measured in the epoch (rife_plan.h)
   std::uint64_t held_ = 0;
   bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
-  // The last host waits of a readback, for the final profile: memory stays bounded.
-  struct HostWaits {
-    static constexpr std::size_t kKept = 4096;
-    std::vector<std::int64_t> us;
-    std::size_t next = 0;  // slot rewritten when the buffer is full
-    void keep(std::int64_t waited_us) {
-      if (us.size() < kKept) {
-        us.push_back(waited_us);
-      } else {
-        us[next++ % kKept] = waited_us;
-      }
-    }
-    void log(std::string_view what);  // in the final log (upscale_start.cpp)
-  };
   HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)
   HostWaits motion_waits_;  // readback of the maximum motion at the middle (flow_max_take, flow_max_now)
 };

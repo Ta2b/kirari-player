@@ -30,7 +30,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_ahead() {
     return {};
   };
   if (auto ok = alloc(ahead_.rgb, setup_.work_width, setup_.work_height); !ok) return ok;
-  if (small_[0]) {
+  if (frames_.now().reduced) {
     if (auto ok = alloc(ahead_.at_rife, setup_.rife_width, setup_.rife_height); !ok) return ok;
   }
   // Shot by shot: the stage starts under RIFE (drba() false), DistilDRBA's buffers are added here.
@@ -48,10 +48,10 @@ bool UpscaleStage::take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& 
     ahead_.ticket = 0;
     return false;
   }
-  // The old buffer of rgb_[current_] (the frame before the previous one) will receive the next one.
-  std::swap(rgb_[current_], ahead_.rgb);
-  debanded_ = ahead_.debanded;
-  if (ahead_.at_rife) std::swap(small_[current_], ahead_.at_rife);
+  // The current buffer (the frame before the previous one) will receive the next one.
+  std::swap(frames_.now().rgb, ahead_.rgb);
+  frames_.debanded = ahead_.debanded;
+  if (ahead_.at_rife) std::swap(frames_.now().reduced, ahead_.at_rife);
   return true;
 }
 
@@ -76,13 +76,14 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::pair_scores() {
   KIRARI_TRACE("rife.scores");
   gpu::KernelOps& ops = *setup_.backend->kernels();
   if (auto taken = std::exchange(ahead_taken_, std::nullopt);
-      taken && previous_ && taken->first == previous_->id)
+      taken && frames_.previous && taken->first == frames_.previous->id)
     return taken->second;  // Smooth: read back ahead
   const std::uint64_t ticket = std::exchange(ahead_.ticket, 0);
-  if (ticket != 0 && previous_ && ahead_.left == previous_->id) {
+  if (ticket != 0 && frames_.previous && ahead_.left == frames_.previous->id) {
     if (auto taken = ops.scores_take(ticket)) return taken;
   }
-  return ops.scores_now(decision_source(rife_source(current_ ^ 1U)), decision_source(rife_source(current_)));
+  return ops.scores_now(decision_source(frames_.before().at_rife()),
+                        decision_source(frames_.now().at_rife()));
 }
 
 bool UpscaleStage::next_pair_measured() const {
@@ -118,7 +119,7 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   ahead_.ticket = 0;
   if (!ahead_scores_ || !(always_scores || reuse_.measures_pairs() || next_pair_measured())) return {};
   const gpu::Tensor& next_source = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
-  auto ticket = ops.scores_start(decision_source(rife_source(current_)), decision_source(next_source));
+  auto ticket = ops.scores_start(decision_source(frames_.now().at_rife()), decision_source(next_source));
   if (!ticket) {
     if (ticket.error().code != RefusalCode::FormatUnsupported)
       return std::unexpected(std::move(ticket.error()));
@@ -144,8 +145,8 @@ std::expected<void, Refusal> UpscaleStage::prepare_rife_input() {
 
 std::expected<void, Refusal> UpscaleStage::write_rife_pair(float t) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  const gpu::Tensor& a = rife_source(current_ ^ 1U);
-  const gpu::Tensor& b = smooth_first_ ? smooth_b_rife() : rife_source(current_);
+  const gpu::Tensor& a = frames_.before().at_rife();
+  const gpu::Tensor& b = smooth_first_ ? smooth_b_rife() : frames_.now().at_rife();
   std::expected<void, Refusal> ok;
   bool written = false;
   if (rife_mesh_[rife_pair_] && rife_pair_op_) {
@@ -157,9 +158,9 @@ std::expected<void, Refusal> UpscaleStage::write_rife_pair(float t) {
     ok = ops.rife_input(a, b, t, rife_in());
     rife_mesh_[rife_pair_] = ok.has_value();
   }
-  // Smoothed B is not the current_ source: its encoding will not serve as A for the next pair.
-  rife_in_images_[rife_pair_] = {ok ? source_serial_[current_ ^ 1U] : 0U,
-                                 ok && !smooth_first_ ? source_serial_[current_] : 0U};
+  // Smoothed B is not the current source: its encoding will not serve as A for the next pair.
+  rife_in_images_[rife_pair_] = {ok ? frames_.serial_before() : 0U,
+                                 ok && !smooth_first_ ? frames_.serial_now() : 0U};
   rife_in_pair_ = ok.has_value();
   rife_in_t_ = t;
   return ok;
@@ -187,18 +188,19 @@ constexpr std::uint64_t kDisagreementsLogged = 100;  // disagreements written to
 // The pre-analysis shots decide when they cover the pair; RIFE only reports, and only wins over "same shot"
 // with an isolated cut (CutBurst, rife_plan.h).
 void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
-  if (!setup_.live || !previous_ || !facts.scores || previous_->pts_us == kNoPts || frame.pts_us == kNoPts)
+  if (!setup_.live || !frames_.previous || !facts.scores || frames_.previous->pts_us == kNoPts ||
+      frame.pts_us == kNoPts)
     return;
-  facts.known_cut = setup_.live->cuts().cut_between(previous_->pts_us, frame.pts_us);
-  facts.cut_burst = cut_burst_.after_cut(previous_->pts_us);
+  facts.known_cut = setup_.live->cuts().cut_between(frames_.previous->pts_us, frame.pts_us);
+  facts.cut_burst = cut_burst_.after_cut(frames_.previous->pts_us);
   const bool measured = measured_cut(facts);
-  cut_burst_.note(previous_->pts_us, measured);
+  cut_burst_.note(frames_.previous->pts_us, measured);
   if (!facts.known_cut || *facts.known_cut == measured) return;
   if (!*facts.known_cut && facts.cut_burst) ++burst_cuts_;  // "same shot" against a cut in a burst: dropped
   // The first ones in the log: enough to judge frame by frame which one is right.
   if (++cut_disagreements_ <= kDisagreementsLogged)
     log_channel("gpu")->info("cuts: disagreement {:.3f} s → {:.3f} s, shots: {}, RIFE: {} (score {:.3f})",
-                             static_cast<double>(previous_->pts_us) / 1e6,
+                             static_cast<double>(frames_.previous->pts_us) / 1e6,
                              static_cast<double>(frame.pts_us) / 1e6, *facts.known_cut ? "cut" : "shot",
                              *facts.known_cut ? "shot" : "cut", facts.scores->scene_score);
 }
@@ -235,12 +237,12 @@ void UpscaleStage::count_free(const PairFacts& facts, int written, bool source_o
 }
 
 void UpscaleStage::mark_pair(const DecodedFrame& frame, const PairFacts& facts) {
-  if (setup_.live == nullptr || !setup_.live->pair_marks_on() || !facts.scores || !previous_) return;
+  if (setup_.live == nullptr || !setup_.live->pair_marks_on() || !facts.scores || !frames_.previous) return;
   const bool cut = pair_cut(facts);
   if (!cut && !kernels::is_held(facts.scores->worst_block)) return;  // a moving pair: nothing to show
-  if (previous_->pts_us == kNoPts || frame.pts_us == kNoPts) return;
+  if (frames_.previous->pts_us == kNoPts || frame.pts_us == kNoPts) return;
   const PairMark mark{.epoch = frame.epoch,
-                      .from_us = previous_->pts_us,
+                      .from_us = frames_.previous->pts_us,
                       .to_us = frame.pts_us,
                       .verdict = cut ? PairVerdict::Cut : PairVerdict::Held};
   setup_.live->pair_marks().add(mark);

@@ -5,6 +5,8 @@
 // not interpolated, and neither engine reads the frames of the other shot. What the engine being left had
 // launched ahead for the arriving frame (DistilDRBA: the next frame ingested and measured in drba_.after;
 // RIFE: ahead_ and the motion measurement) is read back and forgotten; the frame is ingested again.
+#include "chain/run/upscale_shot.h"
+
 #include <utility>
 
 #include "chain/run/upscale_stage.h"
@@ -40,8 +42,9 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
   if (!choice) {  // not analyzed yet: the engine stays
     ++shot_.unknown_frames;
   } else if (const bool want = choice->motion == ShotMotion::Drba; want != shot_.drba) {
-    const bool fresh = !previous_ || previous_->epoch != frame.epoch || previous_->pts_us == kNoPts;
-    const bool cut = !fresh && book.cut_between(previous_->pts_us, frame.pts_us).value_or(false);
+    const bool fresh =
+        !frames_.previous || frames_.previous->epoch != frame.epoch || frames_.previous->pts_us == kNoPts;
+    const bool cut = !fresh && book.cut_between(frames_.previous->pts_us, frame.pts_us).value_or(false);
     if (fresh || cut) {
       gpu::KernelOps& ops = *setup_.backend->kernels();
       if (shot_.drba) {  // DistilDRBA → RIFE: the next frame read ahead by DistilDRBA is no longer used

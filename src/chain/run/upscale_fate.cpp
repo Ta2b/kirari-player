@@ -30,7 +30,7 @@ void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
     // The source, or the last output of a pair without a source (like late()): this frame stays the frame
     // before the next one.
     if (instants_[std::min<std::size_t>(output, instants_.size() - 1)].t >= 1.0F || output + 1 >= outputs_) {
-      previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+      frames_.close_pair();
     }
     return;
   }
@@ -38,7 +38,7 @@ void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
   if (!held_same_) return;
   // reuse_span_: the upscale of the previous frame serves this one, without computation (cannot fail).
   if (auto ok = span_current(); !ok) return;
-  previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  frames_.close_pair();
 }
 
 RingStage::Output UpscaleStage::held_b(Output made, const DecodedFrame& frame, std::uint32_t output) {

@@ -43,7 +43,8 @@ std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output) {
 }
 
 bool UpscaleStage::early_possible() const {
-  return !early_.refused && intermediates_ > 0 && !copy_pair_ && previous_ && outputs_ <= early_.runs.size();
+  return !early_.refused && intermediates_ > 0 && !copy_pair_ && frames_.previous &&
+         outputs_ <= early_.runs.size();
 }
 
 std::expected<void, Refusal> UpscaleStage::run_early() {
@@ -59,8 +60,8 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
   std::uint32_t first = 0;
   while (first < outputs_ && instants_[first].t >= 1.0F) ++first;
   if (first == outputs_) return {};
-  const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Interpolate);
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Interpolate);
   if (auto ok = begin_motion_pair(instants_[first].t); !ok) return ok;
   early_.ready = true;
   bool queued = false;
@@ -89,7 +90,7 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
     queued = true;
   }
   if (queued) ++early_.pairs;
-  use_lane(back);
+  lane_.use(back);
   return {};
 }
 

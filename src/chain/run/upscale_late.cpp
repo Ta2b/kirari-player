@@ -104,7 +104,7 @@ std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::
     shown_source_ = false;
   }
   // The last output of the pair: the source stays the frame before the next one, written or not.
-  if (last) previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  if (last) frames_.close_pair();
   return {};
 }
 

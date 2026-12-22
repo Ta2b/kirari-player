@@ -249,19 +249,19 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
     return true;
   }
   const bool pair_measured = facts.scores.has_value();
-  const float block_px = measure_block_px(rgb_[current_]->tensor(), rife_source(current_));
+  const float block_px = measure_block_px(frames_.now().rgb->tensor(), frames_.now().at_rife());
   ReuseFacts rf{.same_epoch = facts.same_epoch,
                 .corrupt = frame.corrupt,
                 .has_output = warps_spanned() || output_has_source_ || (setup_.skip_held && shown_source_),
                 .pair_held = pair_takes_over(facts, held)};
   tile_facts(rf, setup_,
              TileContext{.before_warp = warps_spanned(),
-                         .previous_spanned = reuse_.spanned_is(previous_),
-                         .previous_graded = span_graded_[span_of_[current_ ^ 1U]] != 0,
-                         .ungraded_kept = reuse_.ungraded_of == span_of_[current_ ^ 1U],
+                         .previous_spanned = reuse_.spanned_is(frames_.previous),
+                         .previous_graded = span_graded_[span_of_[frames_.current() ^ 1U]] != 0,
+                         .ungraded_kept = reuse_.ungraded_of == span_of_[frames_.current() ^ 1U],
                          .output_has_source = output_has_source_,
                          .intermediates = intermediates_,
-                         .debanded = debanded_,
+                         .debanded = frames_.debanded,
                          .reduce = reduce,
                          .block_px = block_px},
              facts);
@@ -270,7 +270,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   const int in_row = reuse_.in_row();
   // The frames of the pair measurement: RIFE's downscaled copy when it exists, where the held-drawing
   // threshold is tuned; at the working size, compression noise would cut the series.
-  const gpu::Tensor& previous = decision_source(rife_source(current_ ^ 1U));
+  const gpu::Tensor& previous = decision_source(frames_.before().at_rife());
   // The anchor is the previous frame at the start of a series, its copy afterwards, if it belongs to this
   // series (a series imposed by Smooth copies none). Without a pair measurement (SPAN alone), it is measured
   // from the first frame.
@@ -278,7 +278,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   if (candidate && reuse_.anchor_measure && reuse_.wants_anchor(pair_measured) && anchored) {
     std::int64_t waited = 0;
     rf.anchor = measure_anchor(*setup_.backend->kernels(), in_row == 0 ? previous : reuse_.anchor->tensor(),
-                               decision_source(rife_source(current_)), block_px, reuse_, waited);
+                               decision_source(frames_.now().at_rife()), block_px, reuse_, waited);
     keep_scores_wait(waited);
   }
   // Without any measurement (SPAN alone, measurement refused): nothing says the frame is held.
@@ -297,7 +297,8 @@ void UpscaleStage::pick_span_buffer() {
   // Chosen at the first SPAN, the buffer would stay the one from two frames ago, which after a held drawing
   // is a's: the first instant of the pair would blend a with itself, warped by the pair's motion (doubled
   // outlines, RIFE's mask as a pattern).
-  span_of_[current_] = reuse_span_ ? span_of_[current_ ^ 1U] : span_of_[current_ ^ 1U] ^ 1U;
+  span_of_[frames_.current()] =
+      reuse_span_ ? span_of_[frames_.current() ^ 1U] : span_of_[frames_.current() ^ 1U] ^ 1U;
 }
 
 bool UpscaleStage::span_b_may_lead() const {
@@ -313,16 +314,16 @@ bool UpscaleStage::span_b_may_lead() const {
 // In playback, b's SPAN starts at the arrival of the pair, after b's TemporalFix pass (deferred or done at
 // the previous pair) and before what the next frame queues on the upscale lane (look_ahead or drba_next: c's
 // encoder and, under DistilDRBA, its window). Same queue, same activation zone as TemporalFix: order is
-// enough, without a separate zone. The outputs do not change: SPAN reads rgb_[current_] and writes its
+// enough, without a separate zone. The outputs do not change: SPAN reads the current frame and writes its
 // spanned_ buffer, which nothing else touches before its first use.
 std::expected<void, Refusal> UpscaleStage::span_b_early() {
   if (!setup_.span_early || !span_b_may_lead()) return {};
   KIRARI_TRACE("span.B.early");
   const std::int64_t started = host_now_us();
-  const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
   auto ok = span_body();
-  use_lane(back);
+  lane_.use(back);
   if (ok) {
     span_body_queued_ = true;
     span_body_enqueued_us_ = started;
@@ -332,18 +333,19 @@ std::expected<void, Refusal> UpscaleStage::span_b_early() {
 }
 
 std::expected<void, Refusal> UpscaleStage::span_body() {
-  const std::array inputs{rgb_[current_]->tensor()};
-  std::array results{spanned(current_)};
-  const std::uint32_t before = span_of_[current_ ^ 1U];
-  if (reuse_.ungraded_of == span_of_[current_]) reuse_.ungraded_of.reset();  // this buffer is about to change
+  const std::array inputs{frames_.now().rgb->tensor()};
+  std::array results{spanned(frames_.current())};
+  const std::uint32_t before = span_of_[frames_.current() ^ 1U];
+  if (reuse_.ungraded_of == span_of_[frames_.current()])
+    reuse_.ungraded_of.reset();  // this buffer is about to change
   const gpu::Tensor* previous =
-      ungraded_previous(reuse_, spanned(current_ ^ 1U), before, span_graded_[before] != 0);
+      ungraded_previous(reuse_, spanned(frames_.current() ^ 1U), before, span_graded_[before] != 0);
   if (previous == nullptr) drop_plan(reuse_);
   const bool tiled = previous != nullptr && send_tiles(reuse_, *setup_.engine, previous);
   auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
   if (!ok && tiled) drop_tiles(*setup_.engine);
   if (ok && tiled) ok = check_tiles(reuse_, *setup_.backend, *setup_.engine, inputs, results[0]);
-  reuse_.spanned = ok ? std::optional(frame_id_) : std::nullopt;
+  reuse_.spanned = ok ? std::optional(frames_.head.id) : std::nullopt;
   return ok;
 }
 
@@ -354,34 +356,35 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
   // The buffer is chosen at the arrival of the frame: the previous frame's for a held drawing, otherwise the
   // other one, because the previous frame's stays the a edge of the pair's warps.
   if (reuse_span_) {
-    reuse_.spanned = frame_id_;  // the anchor's buffer holds this frame's output
+    reuse_.spanned = frames_.head.id;  // the anchor's buffer holds this frame's output
     return {};
   }
   // Smooth: this frame's SPAN was done ahead, in this same buffer (span_smooth_b).
-  if (std::exchange(span_ahead_, std::nullopt) == frame_id_ && span_ahead_buf_ == span_of_[current_])
+  if (std::exchange(span_ahead_, std::nullopt) == frames_.head.id &&
+      span_ahead_buf_ == span_of_[frames_.current()])
     return {};
   // On SPAN's lane, in the middle of the pair's work: the caller's lane resumes afterwards.
-  const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Upscale);
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
   if (setup_.engine == nullptr) {  // graded copies (graded_copies_): the source copied, then graded
-    auto ok = setup_.backend->kernels()->resample(rgb_[current_]->tensor(), kernels::Filter::Area,
-                                                  spanned(current_));
-    if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
-    use_lane(back);
+    auto ok = setup_.backend->kernels()->resample(frames_.now().rgb->tensor(), kernels::Filter::Area,
+                                                  spanned(frames_.current()));
+    if (ok) ok = grade_spanned(span_of_[frames_.current()], frames_.head, frames_.debanded);
+    lane_.use(back);
     return ok;
   }
   // b's SPAN queued at arrival: called by a warp, the grade starts on the interpolation lane, where it only
   // waits for SPAN (through an event) and not for the TemporalFix window of the next frame, queued behind
   // SPAN on the upscale lane. Never on the measurement lane, which it would hold back. A single lane: the
   // same queue.
-  if (span_body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) use_lane(back);
+  if (span_body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) lane_.use(back);
   auto ok = span_body_queued_ ? std::expected<void, Refusal>{} : span_body();
-  if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
-  use_lane(back);
+  if (ok) ok = grade_spanned(span_of_[frames_.current()], frames_.head, frames_.debanded);
+  lane_.use(back);
   return ok;
 }
 
-std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, const Previous& at,
+std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, const SourceAt& at,
                                                          bool debanded) {
   span_graded_[buf] = 0;
   if (reuse_.ungraded_of == buf) reuse_.ungraded_of.reset();
@@ -397,7 +400,7 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
   if (!graded) {
     log_channel("gpu")->warn("grade before the warp: {} {}; the screen takes the grade back",
                              name(graded.error().code), graded.error().detail);
-    setup_.grader.reset();
+    shared_.setup.grader.reset();
     return {};
   }
   span_graded_[buf] = *graded;
@@ -405,7 +408,7 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
 }
 
 std::uint32_t UpscaleStage::source_graded() const {
-  return warps_spanned() ? span_graded_[span_of_[current_]] : 0;
+  return warps_spanned() ? span_graded_[span_of_[frames_.current()]] : 0;
 }
 
 RingStage::Output UpscaleStage::source_output(std::int64_t pts_us, SourceId id) const {
@@ -413,13 +416,13 @@ RingStage::Output UpscaleStage::source_output(std::int64_t pts_us, SourceId id) 
                 .left = id,
                 .right = id,
                 .uninterpolated = uninterpolated_,
-                .debanded = debanded_,
+                .debanded = frames_.debanded,
                 .graded = source_graded()};
 }
 
 std::uint32_t UpscaleStage::pair_graded() const {
-  const std::uint32_t b = span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[current_]];
-  return span_graded_[span_of_[current_ ^ 1U]] != 0 ? b : 0;
+  const std::uint32_t b = span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[frames_.current()]];
+  return span_graded_[span_of_[frames_.current() ^ 1U]] != 0 ? b : 0;
 }
 
 // --- Writing the slot ---
@@ -431,7 +434,7 @@ std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::u
   std::array outputs{output_->tensor()};
   // Moving tiles: only the frame's source (output_ holds the previous one), through enqueue (the tail only
   // writes the computed tiles: the slot then receives the whole output_).
-  const gpu::Tensor& now = rgb_[current_]->tensor();
+  const gpu::Tensor& now = frames_.now().rgb->tensor();
   const bool source = rgb.handle == now.handle && rgb.offset == now.offset;
   if (source && send_tiles(reuse_, *setup_.engine, nullptr)) {
     // Without YUV export: the tail writes its tiles into the slot too, the backend copies the rest there; no

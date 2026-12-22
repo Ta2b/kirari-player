@@ -11,22 +11,13 @@
 #include <utility>
 #include <vector>
 
+#include "chain/run/upscale_setup.h"
 #include "core/cadence.h"
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
 #include "kernels/spec/gmfss.h"
 
 namespace kirari::app::play {
-
-// The stage's choice (UpscaleSetup::gmfss): nothing or GMFSS alone, one fusion at each instant.
-enum class GmfssUse : std::uint8_t { Off, Only };
-
-struct GmfssSetup {
-  GmfssUse use = GmfssUse::Off;
-  gpu::Engine* pair = nullptr;
-  gpu::Engine* fusion = nullptr;
-  bool direct_splats = false;
-};
 
 struct GmfssBuffers {
   struct FeatureViews {

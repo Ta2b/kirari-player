@@ -53,7 +53,7 @@ void UpscaleStage::analyze_source(const DecodedFrame& frame) {
                                           : frame.color.transfer == Transfer::Hlg
                                               ? kernels::FrameTransfer::Hlg
                                               : kernels::FrameTransfer::Sdr;
-  auto ticket = ops.frame_stats_start(rgb_[current_]->tensor(), transfer);
+  auto ticket = ops.frame_stats_start(frames_.now().rgb->tensor(), transfer);
   if (!ticket) {
     frame_stats_ = false;
     stats_pending_.clear();
@@ -91,24 +91,22 @@ std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_c
 std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& frame,
                                                           const gpu::IngestSpec& spec) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  use_lane(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
-  next_source();
-  frame_id_ = frame.id;
-  head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  lane_.use(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
+  next_source(frame);
   rife_in_pair_ = false;  // the frames of rife_in() are those of the previous pair
   if (auto ok = follow_shot(frame); !ok) return std::unexpected(std::move(ok.error()));  // per shot
   const bool ingested = looks_ahead() && take_ahead(frame, spec);  // already, behind the previous one
   if (drba()) {
     if (auto ok = drba_arrive(frame, spec); !ok) return std::unexpected(std::move(ok.error()));
   } else if (!ingested) {
-    auto debanded = ingest_source(frame, spec, rgb_[current_]->tensor());
+    auto debanded = ingest_source(frame, spec, frames_.now().rgb->tensor());
     if (!debanded) return std::unexpected(std::move(debanded.error()));
-    debanded_ = *debanded;
+    frames_.debanded = *debanded;
   }
   // The analysis reads the stabilized frame: after TemporalFix's deferred pass (temporal_settle).
   if (!temporal_defers()) analyze_source(frame);
-  if (small_[current_] && !ingested && !std::exchange(drba_.small_taken, false)) {  // downscaled by Area
-    if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, small_[current_]->tensor()); !ok)
+  if (frames_.now().reduced && !ingested && !std::exchange(drba_.small_taken, false)) {  // downscaled by Area
+    if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, frames_.now().reduced->tensor()); !ok)
       return std::unexpected(std::move(ok.error()));
   }
   return {};
@@ -120,12 +118,13 @@ std::size_t UpscaleStage::count_late_instants(const DecodedFrame& frame, Factor 
   // Late on the master clock (GPU overloaded: 4K ×3, heavy scene): the leading intermediate instants that
   // will be past by the time they are ready (one output period further, or after the measured frame latency)
   // are skipped, the following ones done; the frame alone if none remains.
-  if (free_mode || setup_.clock == nullptr || !previous_ || previous_->epoch != frame.epoch) return 0;
+  if (free_mode || setup_.clock == nullptr || !frames_.previous || frames_.previous->epoch != frame.epoch)
+    return 0;
   const ClockSnapshot now = setup_.clock->snapshot();
   if (!now.valid || now.epoch != frame.epoch || now.rate <= 0.0) return 0;
   // A frame without a timestamp (kNoPts) is not subtracted: the difference would overflow.
   const std::int64_t period =
-      std::max<std::int64_t>(pts_gap_us(previous_->pts_us, frame.pts_us), 0) * factor.den / factor.num;
+      std::max<std::int64_t>(pts_gap_us(frames_.previous->pts_us, frame.pts_us), 0) * factor.den / factor.num;
   const std::int64_t ready = ready_media_us(now, host_now_us(), period, latency_us());
   std::size_t late = 0;
   std::size_t middles = 0;
@@ -297,8 +296,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   if (!planned) return std::unexpected(std::move(planned.error()));
   const GridChoice& grid = *planned;
   PairFacts facts{.factor = grid.wanted,
-                  .same_epoch = previous_ && previous_->epoch == frame.epoch,
-                  .gap_us = previous_ ? pts_gap_us(previous_->pts_us, frame.pts_us) : 0,
+                  .same_epoch = frames_.previous && frames_.previous->epoch == frame.epoch,
+                  .gap_us = frames_.previous ? pts_gap_us(frames_.previous->pts_us, frame.pts_us) : 0,
                   .useful_area = useful_area_};
   auto lead_us = measure_pair(frame, facts);
   if (!lead_us) return std::unexpected(std::move(lead_us.error()));
@@ -371,7 +370,7 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   if (next.pts_us > ready_media_us(now, host_now_us(), 0, latency_us())) return false;
   // What follows restarts from the next frame, as at the start of an epoch: neither pair nor cadence grid
   // goes over the skipped frame. DistilDRBA keeps it as the frame before (keep_skipped).
-  previous_.reset();
+  frames_.previous.reset();
   cadence_.reset();
   free_grid_.reset();
   drba_.continuous = false;
@@ -392,19 +391,19 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
                                                                        std::int64_t pts_us,
                                                                        std::uint32_t slot,
                                                                        const gpu::RingWrite& sync) {
-  use_lane(gpu::Lane::Upscale);
+  lane_.use(gpu::Lane::Upscale);
   std::expected<void, Refusal> ok;
   if (warps_spanned()) {
-    ok = span_current().and_then([&] { return write_slot(spanned(current_), slot, sync); });
+    ok = span_current().and_then([&] { return write_slot(spanned(frames_.current()), slot, sync); });
   } else if (reuse_span_ && output_has_source_) {
     ok = write_slot(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
   } else {
-    ok = finish(rgb_[current_]->tensor(), slot, sync);
+    ok = finish(frames_.now().rgb->tensor(), slot, sync);
   }
   if (!ok) return std::unexpected(std::move(ok.error()));
   output_has_source_ = setup_.engine != nullptr;
   shown_source_ = true;
-  previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  frames_.close_pair();
   return source_output(pts_us != kNoPts ? pts_us : frame.pts_us, frame.id);
 }
 
@@ -412,8 +411,8 @@ std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t o
   if (!by_motion() && !drba()) return interpolate_image(t);
   if (drba_motion()) return interpolate_drba_motion(output, false, Target{.tensor = &middle()});
   if (drba()) return interpolate_drba(output);
-  const gpu::Tensor& now = rgb_[current_]->tensor();
-  return interpolate_by_motion(output, rgb_[current_ ^ 1U]->tensor(), smooth_first_ ? smooth_b_rgb() : now,
+  const gpu::Tensor& now = frames_.now().rgb->tensor();
+  return interpolate_by_motion(output, frames_.before().rgb->tensor(), smooth_first_ ? smooth_b_rgb() : now,
                                Target{.tensor = &middle()});
 }
 
@@ -427,19 +426,19 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(c
   if (smooth_first_) {
     if (auto ok = span_smooth_b(); !ok) return std::unexpected(std::move(ok.error()));
   }
-  const gpu::Tensor& b_spanned = smooth_first_ ? spanned_[span_ahead_buf_]->tensor() : spanned(current_);
-  if (auto ok =
-          blame_motion(drba_motion() ? interpolate_drba_motion(output, true, out)
-                                     : interpolate_by_motion(output, spanned(current_ ^ 1U), b_spanned, out));
+  const gpu::Tensor& b_spanned =
+      smooth_first_ ? spanned_[span_ahead_buf_]->tensor() : spanned(frames_.current());
+  if (auto ok = blame_motion(
+          drba_motion() ? interpolate_drba_motion(output, true, out)
+                        : interpolate_by_motion(output, spanned(frames_.current() ^ 1U), b_spanned, out));
       !ok) {
     return std::unexpected(std::move(ok.error()));
   }
-  use_lane(gpu::Lane::Upscale);
+  lane_.use(gpu::Lane::Upscale);
   if (out.tensor != nullptr) {
     if (auto ok = write_slot(*out.tensor, slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   }
-  if (output + 1 >= outputs_)
-    previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
   made.graded = pair_graded();
   return held_b(made, frame, output);
@@ -451,16 +450,15 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_direct_middle(co
                                                                               const gpu::RingWrite& sync,
                                                                               Output made) {
   const gpu::RingTarget ring{.slot = &setup_.slots[slot], .sync = sync};
-  const gpu::Tensor& now = rgb_[current_]->tensor();
+  const gpu::Tensor& now = frames_.now().rgb->tensor();
   if (auto ok =
-          blame_motion(interpolate_by_motion(output, rgb_[current_ ^ 1U]->tensor(),
+          blame_motion(interpolate_by_motion(output, frames_.before().rgb->tensor(),
                                              smooth_first_ ? smooth_b_rgb() : now, Target{.ring = &ring}));
       !ok)
     return std::unexpected(std::move(ok.error()));
-  use_lane(gpu::Lane::Upscale);
+  lane_.use(gpu::Lane::Upscale);
   output_has_source_ = false;
-  if (output + 1 >= outputs_)
-    previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
   return held_b(made, frame, output);
 }
@@ -482,26 +480,25 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
   // Intermediate frame, between the previous one and this one (rife_runs asks for the previous one).
-  if (!previous_) return refuse(RefusalCode::SequenceOrder, "RIFE: no previous frame");
+  if (!frames_.previous) return refuse(RefusalCode::SequenceOrder, "RIFE: no previous frame");
   middle_rank_ = middles_done_++;
   Output made{.pts_us = instant.pts_us,
-              .left = previous_->id,
+              .left = frames_.previous->id,
               .right = smooth_first_ ? smooth_b_.id : frame.id,
-              .debanded = debanded_};
+              .debanded = frames_.debanded};
   drba_held_ = false;
   shown_source_ = false;
-  use_lane(gpu::Lane::Interpolate);
+  lane_.use(gpu::Lane::Interpolate);
   next_middle();  // the other buffer: SPAN or the ring write may still be reading the previous one
   if (warps_spanned()) return produce_spanned_middle(frame, output, slot, sync, made);
   if (by_motion() && ring_direct_) return produce_direct_middle(frame, output, slot, sync, made);
   if (auto ok = blame_motion(interpolate_unspanned(output, instant.t)); !ok)
     return std::unexpected(std::move(ok.error()));
-  use_lane(gpu::Lane::Upscale);
+  lane_.use(gpu::Lane::Upscale);
   if (auto ok = finish(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   output_has_source_ = false;
   // ×1.5: the frame is not on this pair's grid, it only serves as the next one.
-  if (output + 1 >= outputs_)
-    previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  if (output + 1 >= outputs_) frames_.close_pair();
   made.repeated = drba_held_;
   return held_b(made, frame, output);
 }

@@ -248,13 +248,13 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_pair() {
   // queued, which read their set (gpu/lanes.h: the backend sets the waits between lanes, on the input frames
   // written by the measurement and on the set that fusions still read).
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  const gpu::Lane back = lane_;
+  const gpu::Lane back = lane_.now();
   gmfss_.set ^= 1U;
-  use_lane(gpu::Lane::Pair);
-  auto ok = ops.gmfss_frames(rife_source(current_ ^ 1U), rife_source(current_), gmfss_.frames->tensor());
-  if (ok) ok = enqueue_pair(setup_, gmfss_, gmfss_.set, source_serial_[current_ ^ 1U]);
-  use_lane(back);
-  gmfss_.last_pair_right = ok ? source_serial_[current_] : 0;
+  lane_.use(gpu::Lane::Pair);
+  auto ok = ops.gmfss_frames(frames_.before().at_rife(), frames_.now().at_rife(), gmfss_.frames->tensor());
+  if (ok) ok = enqueue_pair(setup_, gmfss_, gmfss_.set, frames_.serial_before());
+  lane_.use(back);
+  gmfss_.last_pair_right = ok ? frames_.serial_now() : 0;
   if (!ok) return ok;
   gmfss_.pair_ready = true;
   ++gmfss_.pairs;
@@ -279,7 +279,7 @@ bool UpscaleStage::gmfss_ahead_expired() const {
   if (future.event != core::GridEvent::Pair) return false;
   const auto factor = projected.factor();
   const auto period =
-      std::max<std::int64_t>(pts_gap_us(head_.pts_us, after->pts_us), 0) * factor.den / factor.num;
+      std::max<std::int64_t>(pts_gap_us(frames_.head.pts_us, after->pts_us), 0) * factor.den / factor.num;
   const auto ready = ready_media_us(clock, host, period, latency_us());
   return std::ranges::none_of(future.instants(), [ready](const core::OutputInstant& at) {
     return !at.is_source() && (!at.pts_us || *at.pts_us >= ready);
@@ -309,30 +309,30 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const std::uint32_t set = gmfss_.set ^ 1U;
   const gpu::Tensor& next = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
-  const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Pair);
-  auto ok = ops.gmfss_frames(rife_source(current_), next, gmfss_.frames->tensor());
-  if (ok) ok = enqueue_pair(setup_, gmfss_, set, source_serial_[current_]);
-  use_lane(back);
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Pair);
+  auto ok = ops.gmfss_frames(frames_.now().at_rife(), next, gmfss_.frames->tensor());
+  if (ok) ok = enqueue_pair(setup_, gmfss_, set, frames_.serial_now());
+  lane_.use(back);
   gmfss_.last_pair_right = 0;
   if (!ok) return ok;
   gmfss_.ahead_queued = true;
   gmfss_.ahead_frame = ahead_.id->value;
   gmfss_.ahead_epoch = ahead_.epoch;
-  gmfss_.ahead_left = source_serial_[current_];
+  gmfss_.ahead_left = frames_.serial_now();
   ++gmfss_.ahead_pairs;
   return {};
 }
 
 void UpscaleStage::adopt_gmfss_ahead(const DecodedFrame& frame, bool taken) {
-  // next_source just passed: the left frame is current_ ^ 1. The pair done ahead is used if the frame after
-  // is indeed this one, taken as ingested ahead, to the right of the same frame.
+  // next_source just passed: the left frame is the previous one. The pair done ahead is used if the frame
+  // after is indeed this one, taken as ingested ahead, to the right of the same frame.
   const bool same = taken && gmfss_.ahead_queued && gmfss_.ahead_frame == frame.id.value &&
-                    gmfss_.ahead_epoch == frame.epoch && gmfss_.ahead_left == source_serial_[current_ ^ 1U];
+                    gmfss_.ahead_epoch == frame.epoch && gmfss_.ahead_left == frames_.serial_before();
   gmfss_.ahead_queued = false;
   if (!same) return;
   gmfss_.set ^= 1U;
-  gmfss_.last_pair_right = source_serial_[current_];
+  gmfss_.last_pair_right = frames_.serial_now();
   gmfss_.pair_ready = true;
   gmfss_.ahead_adopted = true;
   ++gmfss_.ahead_used;
@@ -391,8 +391,8 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
   // same instant and the same inputs, and launches nothing before the verdict.
   if (late_fate_now_) return {};
   if (!early_possible()) return {};  // early_.runs and gmfss_.early have kMaxInstantsPerPair places
-  const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Interpolate);
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Interpolate);
   std::expected<void, Refusal> ok;
   const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
   for (std::uint32_t k = 0; k < outputs_ && ok; ++k) {
@@ -413,7 +413,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
       ++gmfss_.early_fusions;
     }
   }
-  use_lane(back);
+  lane_.use(back);
   return ok;
 }
 

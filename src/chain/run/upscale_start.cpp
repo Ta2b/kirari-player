@@ -10,22 +10,12 @@
 #include "chain/plan/factor.h"
 #include "chain/plan/work_size.h"
 #include "chain/run/rife_plan.h"
+#include "chain/run/upscale_shot.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
-
-// --- Host waits ---
-
-// "host profile · wait …: median, p95 (count)" in the final log, if the wait was timed.
-void UpscaleStage::HostWaits::log(std::string_view what) {
-  if (us.empty()) return;
-  std::ranges::sort(us);
-  log_channel("gpu")->info("host profile · wait {}: median {:.2f} ms, p95 {:.2f} ms ({})", what,
-                           static_cast<double>(us[us.size() / 2]) / 1000.0,
-                           static_cast<double>(us[us.size() * 95 / 100]) / 1000.0, us.size());
-}
 
 // --- Construction ---
 
@@ -65,7 +55,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
     : RingStage(
           std::move(init), static_cast<std::uint32_t>(setup.slots.size()), setup.slots.front().generation,
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
-      setup_(std::move(setup)) {
+      shared_(std::move(setup), [this](std::size_t k) { return next(k); }) {
   graded_copies_ = graded_copies(setup_);
   note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.check = setup_.span_reuse.check;
@@ -279,8 +269,8 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     if (tensor) into = std::move(*tensor);
     return tensor ? std::expected<void, Refusal>{} : std::unexpected(std::move(tensor.error()));
   };
-  for (auto& rgb : rgb_) {
-    if (auto ok = alloc(rgb, planes(3, w, h)); !ok) return ok;
+  for (WorkFrame& frame : frames_.both()) {
+    if (auto ok = alloc(frame.rgb, planes(3, w, h)); !ok) return ok;
   }
   const gpu::Shape out_shape = output_shape(setup_);
   if (warps_spanned()) {
@@ -294,8 +284,8 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     if (auto ok = alloc(output_, out_shape); !ok) return ok;
   }
   if (interpolates() && (setup_.rife_width != w || setup_.rife_height != h)) {
-    for (auto& buffer : small_) {
-      if (auto ok = alloc(buffer, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
+    for (WorkFrame& frame : frames_.both()) {
+      if (auto ok = alloc(frame.reduced, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
     }
   }
   if (interpolates() && !warps_spanned() && !ring_direct_) {
