@@ -87,6 +87,8 @@ class FlashGuard {
     return last_pts_ < limited_until_ ? std::optional(danger_from_) : std::nullopt;
   }
   std::int64_t limited_until() const { return limited_until_; }
+  // The last transition seen, luminance or red, dangerous or not; INT64_MIN: none since the last jump.
+  std::int64_t last_turn() const { return last_turn_; }
   // The saturated red rule marked the current sequence (alone or with luminance): only then is red capped.
   bool danger_red() const { return last_pts_ < limited_until_ && red_sequence_; }
 
@@ -130,7 +132,8 @@ class FlashGuard {
   std::int64_t limited_until_ = INT64_MIN;
   std::int64_t danger_from_ = 0;
   std::int64_t previous_end_ = INT64_MIN;  // the end of the sequence before the current one
-  bool red_sequence_ = false;              // the red rule concluded during the current sequence
+  std::int64_t last_turn_ = INT64_MIN;
+  bool red_sequence_ = false;  // the red rule concluded during the current sequence
   bool started_ = false;
   bool missing_ = false;  // the last image seen is a lost analysis
 };

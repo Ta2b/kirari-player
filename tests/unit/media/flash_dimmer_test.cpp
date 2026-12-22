@@ -215,6 +215,34 @@ TEST_CASE("attenuation: the whole scene, from the cut before to the cut after", 
   }
 }
 
+TEST_CASE("attenuation: the scene after the flashes is left alone", "[flash_dimmer]") {
+  // The cut falls at the last flash: the light comes back with the next shot, not a second later.
+  const auto dims = run(300, 72, 144, kirari::media::kDimDelayUs, 12.0, {72, 144, 240});
+  REQUIRE(dims.contains(72 * kFrameUs));
+  CHECK(dims.rbegin()->first < 144 * kFrameUs);
+  // What the screen shows, its return to full light included, is not dangerous.
+  FlashGuard shown;
+  for (int i = 0; i < 300; ++i) {
+    const bool on = i >= 72 && i < 144 && static_cast<int>((i - 72) * kFrameUs / 1e6 * 12.0) % 2 == 0;
+    const double gain = dims.contains(i * kFrameUs) ? gain_at(dims.at(i * kFrameUs), 0, 0) : 1.0;
+    CAPTURE(i);
+    CHECK_FALSE(shown.push(i * kFrameUs, (on ? 350.0 : 150.0) * gain));
+  }
+  // Flashes that go on after a cut keep the sequence whole, up to the cut that follows the last of them.
+  const auto across = run(300, 72, 144, kirari::media::kDimDelayUs, 12.0, {72, 108, 150});
+  for (int i = 72; i < 144; ++i) {
+    CAPTURE(i);
+    REQUIRE(across.contains(i * kFrameUs));
+  }
+  CHECK(across.rbegin()->first < 150 * kFrameUs);
+  // Without a cut, the image stays down for the hold, then comes back up slowly.
+  const auto held = run(300, 72, 144, kirari::media::kDimDelayUs, 12.0, {72});
+  CHECK(held.rbegin()->first > 144 * kFrameUs + kirari::media::kFlashHoldUs);
+  // Without lookahead, a cut in the middle of a strobe looks like the last one: the hold stays.
+  const auto live = run(300, 72, 144, 0, 12.0, {72, 144});
+  CHECK(live.contains(150 * kFrameUs));
+}
+
 TEST_CASE("attenuation: nothing without a dangerous sequence", "[flash_dimmer]") {
   // A single flash (an explosion): the sequence is not dangerous, the image does not change.
   CHECK(run(192, 72, 76, kirari::media::kDimDelayUs).empty());

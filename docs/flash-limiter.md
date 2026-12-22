@@ -51,10 +51,12 @@ IRIS's 0.1, and looked blinding.
 - Edges: the pre-analysis knows the sequence ahead (it delivers each frame 7.15 s after reading it, the time to
   conclude an extended sequence and go back to the cut before it). A known shot whose gains are still held back takes
   the lower of the pre-analysis and ingestion gains. Dimming starts from the cut that precedes the first dangerous transition by less
-  than one second, otherwise from a 150 ms ramp; it holds until the cut that follows the end of the sequence by less
-  than 4 s, otherwise it comes back up in 1 s. Two sequences less than 3 s apart make one. The light does not come
-  back up between two bursts (Re:Zero S4E18 at 17:54), between two bright frames (a cap per frame) or before the end of
-  the scene.
+  than one second, otherwise from a 150 ms ramp. It ends at the cut that follows the last flash, so that the next shot
+  is left alone; without a cut there, it holds one second after the last dangerous instant, then until a cut that
+  comes less than 4 s later, otherwise it comes back up in 1 s. The ingestion, which does not see whether flashes go on
+  after a cut, always keeps the hold. Two sequences less than 3 s apart make one. The light does not come back up
+  between two bursts (Re:Zero S4E18 at 17:54), between two bright frames (a cap per frame) or before the end of the
+  scene.
 - The shot cache carries the analysis version (`kShotAnalysis`): it goes up with every change to the limiter,
   otherwise an already watched video keeps its old gains.
 - On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear light
@@ -80,7 +82,8 @@ image, reacted after the fact and let SDR, HDR sources and red flashes through.
 ## Checks
 
 `tests/unit/media/flash_guard_test.cpp`, `flash_dimmer_test.cpp`, `tests/unit/render/flash_dim_gpu_test.cpp`. IRIS
-(EA, built separately, default settings) serves as an offline oracle. Seven synthetic SDR clips at 640 × 360, 24 fps,
+(EA, built separately, default settings) serves as an offline oracle. The ends below date from when the hold ran past
+the cut that ends the flashes; they can now come up to a second and a half sooner. Seven synthetic SDR clips at 640 × 360, 24 fps,
 two free animated films and two Re:Zero sequences:
 
 | Clip | IRIS | kirari |

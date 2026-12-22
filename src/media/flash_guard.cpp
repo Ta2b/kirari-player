@@ -147,6 +147,8 @@ bool FlashGuard::dangerous(Kind& kind, std::int64_t pts_us, std::int64_t& from) 
 }
 
 bool FlashGuard::judge(std::int64_t pts_us) {
+  for (const Kind* kind : {&luminance_, &red_})
+    if (!kind->turns.empty()) last_turn_ = std::max(last_turn_, kind->turns.back());
   std::int64_t from_lum = 0;
   std::int64_t from_red = 0;
   const bool lum = dangerous(luminance_, pts_us, from_lum);
