@@ -22,6 +22,7 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/ui/bar_layout.h"
 #include "app/play/ui/controls_icons.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
@@ -229,31 +230,13 @@ void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, flo
                         white(pen.opacity), round);
 }
 
-// text cut with "…" to fit in max_width (whole UTF-8 characters). A binary search over the character
-// boundaries: a long fansub file name measured once per removed character cost O(n²) per composed frame.
-std::string ellipsize(std::string text, float max_width) {
-  if (ImGui::CalcTextSize(text.c_str()).x <= max_width) return text;
-  std::vector<std::size_t> cuts{0};  // the byte lengths that end on a whole character, shortest first
-  for (std::size_t i = 1; i < text.size(); ++i)
-    if ((static_cast<unsigned char>(text[i]) & 0xC0U) != 0x80U) cuts.push_back(i);
-  const auto fits = [&](std::size_t length) {
-    const std::string shown = text.substr(0, length) + "…";
-    return ImGui::CalcTextSize(shown.c_str()).x <= max_width;
-  };
-  // The first cut that no longer fits; the widths grow with the length.
-  const auto past = std::ranges::partition_point(cuts, fits);
-  if (past == cuts.begin()) return {};
-  text.resize(*std::prev(past));
-  return text + "…";
-}
-
 void draw_title(const Pen& pen, std::string_view title, float width) {
   if (title.empty()) return;
   const float pad = 18.0F * pen.scale;
   constexpr float kTitleScale = 1.1F;
   const float size = ImGui::GetFontSize() * kTitleScale;
-  // Cut with "…" like the clock, not mid-glyph by the clip; ellipsize measures at the font's own size.
-  const std::string shown = ellipsize(std::string(title), (width - 2.0F * pad) / kTitleScale);
+  // Cut with "…", not mid-glyph by the clip; ellipsize_title measures at the font's own size.
+  const std::string shown = ellipsize_title(std::string(title), (width - 2.0F * pad) / kTitleScale);
   pen.list->PushClipRect({pad, 0.0F}, {width - pad, size * 3.0F});
   pen.list->AddText(ImGui::GetFont(), size, {pad, pad}, white(0.94F * pen.opacity), shown.c_str());
   pen.list->PopClipRect();

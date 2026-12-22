@@ -42,6 +42,7 @@ kirari_add_unit_tests(app
     e2e_play_test.cpp
     ed25519_test.cpp
     edition_plan_test.cpp
+    ellipsis_test.cpp
     engine_build_test.cpp
     engine_queue_test.cpp
     engine_space_test.cpp

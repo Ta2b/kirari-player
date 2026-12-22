@@ -2,10 +2,12 @@
 #include "app/play/ui/home_view.h"
 
 #include <algorithm>
+#include <string>
 
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "core/utf8_path.h"
@@ -35,9 +37,8 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
   const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
   const float pad = style.FramePadding.x;
-  const ImVec4 clip{at.x + pad, at.y, at.x + width - left_w - (2.0F * pad), at.y + height};
-  draw->AddText(nullptr, 0.0F, {at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), row.title.c_str(),
-                nullptr, 0.0F, &clip);
+  const std::string title = ellipsize_title(row.title, width - left_w - (3.0F * pad));
+  draw->AddText({at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), title.c_str());
   draw->AddText({at.x + width - left_w - pad, text_y}, ImGui::GetColorU32(ImGuiCol_TextDisabled),
                 row.remaining.c_str());
   if (row.progress >= 0.0F) {
