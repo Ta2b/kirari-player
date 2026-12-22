@@ -370,7 +370,9 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
   ImGui::PushStyleColor(ImGuiCol_Text, panel::kWarn);
   for (std::size_t i = 1; i < engines.size(); ++i) panel::wrapped(engines[i]);
   ImGui::PopStyleColor();
-  note(i18n::tr("Everything can be changed later in Settings (p). To redo this: kirari --first-run."));
+  note(
+      i18n::tr("Everything can be changed later in Settings (p). To redo this: Run the wizard again, in "
+               "General > Application."));
 }
 
 }  // namespace kirari::app::play

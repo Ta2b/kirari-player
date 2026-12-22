@@ -104,8 +104,10 @@ constexpr std::array kWizardTexts{
     Entry{"inactive", "inactif"},
     Entry{"Engine", "Moteur"},
     Entry{"Estimated level: {}", "Niveau estimé : {}"},
-    Entry{"Everything can be changed later in Settings (p). To redo this: kirari --first-run.",
-          "Tout se change ensuite dans les paramètres (p). Pour le refaire : kirari --first-run."},
+    Entry{"Everything can be changed later in Settings (p). To redo this: Run the wizard again, in General > "
+          "Application.",
+          "Tout se change ensuite dans les paramètres (p). Pour le refaire : Relancer l'assistant, dans "
+          "Général > Application."},
     Entry{"Languages", "Langues"},
     Entry{"Languages: skipped (Languages > Languages)", "Langues : sauté (Langues > Langues)"},
     Entry{"Loading the engine", "Chargement du moteur"},
