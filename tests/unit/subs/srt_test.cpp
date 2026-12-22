@@ -113,12 +113,13 @@ TEST_CASE("srt_text_to_ass: a run of \"<\" without a tag stays linear", "[srt]")
   const std::string out = srt_text_to_ass(trap);
   CHECK(out.size() == trap.size());
   CHECK(srt_text_to_ass("<" + std::string(300, 'a') + ">x") == "<" + std::string(300, 'a') + ">x");
-  CHECK(srt_text_to_ass("<i>x</i>") == "{\\i1}x{\\i0}");
+  CHECK(srt_text_to_ass("<i>x</i>") == "{\\i1}x{\\i}");
 }
 
 TEST_CASE("srt_text_to_ass: styles, line breaks and ASS blocks", "[srt]") {
+  // A closing tag goes back to the style, which is bold: "{\b0}" would leave the rest of the line thin.
   CHECK(srt_text_to_ass("<i>a</i> <B>b</B> <u>c</u> <s>d</s>") ==
-        "{\\i1}a{\\i0} {\\b1}b{\\b0} {\\u1}c{\\u0} {\\s1}d{\\s0}");
+        "{\\i1}a{\\i} {\\b1}b{\\b} {\\u1}c{\\u} {\\s1}d{\\s}");
   CHECK(srt_text_to_ass("one\ntwo\r\nthree") == "one\\Ntwo\\Nthree");
   CHECK(srt_text_to_ass("{\\an8}at the top") == "{\\an8}at the top");
   CHECK(srt_text_to_ass("I <3 subtitles") == "I <3 subtitles");

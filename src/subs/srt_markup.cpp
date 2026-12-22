@@ -167,7 +167,8 @@ bool convert_tag(std::string_view tag, std::vector<FontTag>& fonts, std::string&
 
   if ((name == "i" || name == "b" || name == "u" || name == "s") &&
       rest.find_first_not_of(' ') == std::string_view::npos) {
-    out += "{\\" + name + (closing ? "0}" : "1}");
+    // Without a value, libass goes back to the style, which may be bold itself.
+    out += "{\\" + name + (closing ? "}" : "1}");
     return true;
   }
   if (name == "font") {
