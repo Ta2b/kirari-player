@@ -84,6 +84,15 @@ void on_ffmpeg_log(void* context, int level, const char* format, std::va_list ar
 
 }  // namespace
 
+void write_ffmpeg_counts() {
+  std::vector<std::string> counts;
+  {
+    const std::scoped_lock lock(folded().mutex);
+    counts = folded().folder.take_counts();
+  }
+  for (const std::string& text : counts) make_logger()->error("{}", text);
+}
+
 void route_ffmpeg_log_to_journal() {
   av_log_set_level(AV_LOG_ERROR);
   av_log_set_callback(on_ffmpeg_log);

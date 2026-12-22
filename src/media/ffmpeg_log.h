@@ -17,4 +17,7 @@ std::optional<std::string> journal_line(std::string_view line);
 // To call once, after the log sinks are installed.
 void route_ffmpeg_log_to_journal();
 
+// Writes the counts of the repeated lines that wait for a new one: playback ends, none may come.
+void write_ffmpeg_counts();
+
 }  // namespace kirari::media

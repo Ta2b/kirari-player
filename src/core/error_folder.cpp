@@ -1,7 +1,9 @@
 // The folding of repeated or too many error lines (error_folder.h).
 #include "core/error_folder.h"
 
+#include <algorithm>
 #include <format>
+#include <utility>
 
 namespace kirari {
 namespace {
@@ -22,41 +24,42 @@ std::string without_numbers(std::string_view line) {
 
 }  // namespace
 
+std::string ErrorFolder::count_of(Written& line) const {
+  return std::format("{}{} ({} more times)", prefix_, line.key, std::exchange(line.repeats, 0));
+}
+
 std::vector<std::string> ErrorFolder::push(std::string_view line, std::chrono::steady_clock::time_point now) {
-  std::vector<std::string> out;
-  const std::string key = without_numbers(line);
-  if (key == last_) {
-    ++(last_shown_ ? repeats_ : omitted_);
-    return out;
+  std::string key = without_numbers(line);
+  if (const auto known = std::ranges::find(written_, key, &Written::key); known != written_.end()) {
+    ++known->repeats;
+    if (now - known->at < kCountEvery) return {};
+    known->at = now;
+    return {count_of(*known)};
   }
   if (now - window_start_ >= std::chrono::seconds(1)) {
     window_start_ = now;
     window_lines_ = 0;
   }
-  if (repeats_ > 0) out.push_back(std::format("{}the previous line, {} more times", prefix_, repeats_));
-  repeats_ = 0;
-  last_ = key;
-  last_shown_ = window_lines_ < kMaxLinesPerSecond;
-  if (!last_shown_) {
+  if (window_lines_ >= kMaxLinesPerSecond) {
     ++omitted_;
-    return out;
+    return {};
   }
   ++window_lines_;
-  if (omitted_ > 0)
-    out.push_back(std::format("{}{} error lines omitted (more than {} per second)", prefix_, omitted_,
-                              kMaxLinesPerSecond));
-  omitted_ = 0;
+  std::vector<std::string> out = take_counts();
+  for (Written& counted : written_) counted.at = now;
   out.push_back(std::format("{}{}", prefix_, line));
+  if (written_.size() == kKept) written_.erase(written_.begin());
+  written_.push_back({.key = std::move(key), .at = now});
   return out;
 }
 
 std::vector<std::string> ErrorFolder::take_counts() {
   std::vector<std::string> out;
-  if (repeats_ > 0) out.push_back(std::format("{}{} ({} more times)", prefix_, last_, repeats_));
+  for (Written& line : written_)
+    if (line.repeats > 0) out.push_back(count_of(line));
   if (omitted_ > 0)
     out.push_back(std::format("{}{} error lines omitted (more than {} per second)", prefix_, omitted_,
                               kMaxLinesPerSecond));
-  repeats_ = 0;
   omitted_ = 0;
   return out;
 }

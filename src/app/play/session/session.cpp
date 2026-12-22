@@ -19,6 +19,7 @@
 #include "core/overloaded.h"
 #include "core/pacing.h"
 #include "core/vrr_floor.h"
+#include "media/ffmpeg_log.h"
 
 namespace kirari::app::play {
 namespace {
@@ -830,6 +831,7 @@ void Session::end() {
   current_.reset();
   subtitles_.clear();
   for (const std::string& line : refusal_lines_.take_counts()) log_channel("app")->warn("{}", line);
+  media::write_ffmpeg_counts();
   stages_.quit();
 }
 
