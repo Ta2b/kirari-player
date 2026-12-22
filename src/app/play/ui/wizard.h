@@ -69,7 +69,10 @@ struct Wizard {
   bool natural_lines = false;  // AnimeJaNai's line drawing: natural, or Sharp1 (the default)
   bool smoother = true;        // interpolation up to the screen's refresh rate
   bool steadier = false;       // TemporalFix
-  bool hdr = true;             // anime HDR grade, when the screen is in HDR
+  // "Measure without stabilization" pressed on the result: it holds even when the picture screen, which
+  // otherwise decides, was skipped.
+  bool steady_declined = false;
+  bool hdr = true;  // anime HDR grade, when the screen is in HDR
   // Fitting this PC: "I'll set it myself" (Custom settings that Kirari never changes by itself); otherwise
   // Auto, calibrated or estimated.
   bool by_hand = false;
@@ -100,6 +103,9 @@ void keep_recommended(Wizard& wizard);
 // without a measure) and "I'll set it myself".
 void take_estimate(Wizard& wizard);
 void set_by_hand(Wizard& wizard);
+// "Measure without stabilization", on the result: back to the bench, which measures without it, even when the
+// picture screen was skipped.
+void measure_without_steady(Wizard& wizard);
 // "Step 3 of 6": the rank among this machine's screens.
 std::string progress_text(const Wizard& wizard);
 
@@ -115,9 +121,9 @@ std::vector<std::string> wizard_summary(const Wizard& wizard);
 core::Settings wizard_settings(core::Settings settings);
 // The chosen playback settings: languages, openings and endings, picture tastes, comfort, and the Auto preset
 // (the estimated tier, or the calibrated chain calibration_run then applies). A skipped screen overwrites
-// nothing, except the Auto stages: skipping the picture screen ("Keep the recommended settings") keeps the
-// recommended ones, every stage, which its bench measures; an unticked stage stays off in Auto
-// (auto_sharper, auto_smoother).
+// nothing, except "Measure without stabilization", asked on the result, and the Auto stages: skipping the
+// picture screen ("Keep the recommended settings") keeps the recommended ones, every stage, which its bench
+// measures; an unticked stage stays off in Auto (auto_sharper, auto_smoother).
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
 // What each "Next", "Skip" or "Back" writes: the choices made so far, under the preset read (Custom stays
 // Custom). Auto is only chosen on the fitting screen, and written at the end: an assistant closed or opened

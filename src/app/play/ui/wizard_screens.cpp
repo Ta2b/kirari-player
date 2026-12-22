@@ -2,7 +2,6 @@
 // does, what you see, the recommendation).
 #include "app/play/ui/wizard_screens.h"
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -320,9 +319,7 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
       const bool again = ImGui::Button(i18n::tr("Measure without stabilization"));
       ImGui::EndDisabled();
       if (again) {
-        wizard.steadier = false;
-        const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
-        wizard.at = static_cast<std::size_t>(bench - wizard.steps.begin());
+        measure_without_steady(wizard);
         view.bench_asked = true;
       }
       note(
