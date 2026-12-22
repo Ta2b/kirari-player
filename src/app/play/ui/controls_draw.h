@@ -45,8 +45,9 @@ struct UiLook {
   bool skip_visible = false;
   float skip_offer = 0.0F;
   float skip_countdown = -1.0F;
-  TrackMenu tracks;                 // audio and subtitle track menus
-  bool keep_visible = false;        // the settings menu is open: the bar stays
+  std::optional<std::int64_t> skips_in_us;  // the same countdown, for the next episode card
+  TrackMenu tracks;                         // audio and subtitle track menus
+  bool keep_visible = false;                // the settings menu is open: the bar stays
   BarPreviews* previews = nullptr;  // thumbnails on hover; null: setting off or video without thumbnails
   std::optional<PreviewTile> next_image;  // the image of the next episode card (next_preview.h)
 };

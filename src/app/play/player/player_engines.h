@@ -124,7 +124,8 @@ struct Player {
             .subtitle = subtitle_track,
             .dropped_subtitles = dropped_subtitles,
             .subtitle_delay_ms = subtitle_delay_ms,
-            .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{}};
+            .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{},
+            .muted = ui.controls().muted()};
   }
   core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
   std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)

@@ -213,6 +213,13 @@ PlaySettings home_settings(const HomeScreen& h, const PlaySettings& base) {
   return settings_for(base, h.options);
 }
 
+// What a restart asked here keeps of the session, with the mute the bar holds.
+RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
+  RelaunchTracks session = st.session;
+  session.muted = h.ui.controls().muted();
+  return session;
+}
+
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
 bool home_busy(const HomeScreen& h, const HomeView& view) {
   const bool scripted = !h.options.keys.empty() || h.options.snapshot.has_value();
@@ -363,6 +370,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   HomeDisplay display(h.screen.window(), h.options.sdr);
   const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
   refresh();
+  h.ui.controls().restore_volume(running.volume);  // the keys start from it, and changed() writes it back
   h.ui.open_beside_home();
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
@@ -436,7 +444,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               changed(restart.settings);  // written when leaving the home screen, then the
                                                           // restart
                               quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings,
-                                                  st.session);
+                                                  session_kept(h, st));
                             },
                             [&](const UseEngine& use) {
                               keep_engine(h, st, use.id);

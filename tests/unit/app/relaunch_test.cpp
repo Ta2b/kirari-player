@@ -161,6 +161,21 @@ TEST_CASE("A relaunch keeps the subtitle delay and the tracks chosen by hand for
   CHECK(read->tracks.subtitle_delay_ms == limits::kSubtitleDelayMs.hi);
 }
 
+TEST_CASE("A relaunch keeps the sound muted, from a video or from the home screen", "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-muted") / "relaunch.txt";
+  for (const std::filesystem::path& file : {std::filesystem::path("/v/e01.mkv"), std::filesystem::path()}) {
+    REQUIRE(write_relaunch_target(
+        store, RelaunchTarget{.file = file, .written_s = 1000, .tracks = {.muted = true}}));
+    const auto read = take_relaunch_target(store, 1001);
+    REQUIRE(read);
+    CHECK(read->tracks.muted);
+  }
+  REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/e01.mkv", .written_s = 1000}));
+  const auto audible = take_relaunch_target(store, 1001);
+  REQUIRE(audible);
+  CHECK_FALSE(audible->tracks.muted);
+}
+
 TEST_CASE("The assistant rerun during playback keeps the dropped subtitles, not the tracks",
           "[app][relaunch]") {
   RelaunchTracks playing{.audio = 2,
@@ -307,6 +322,32 @@ TEST_CASE("relaunch.txt: expired, dated in the future, incomplete or with an unk
   REQUIRE(read);
   CHECK(read->start_us == 12);
   CHECK_FALSE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a\nb.mkv", .written_s = 1}));
+}
+
+TEST_CASE("relaunch.txt dated again after a long installation still names the video", "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-redated") / "relaunch.txt";
+  constexpr std::int64_t kInstalled = 100 + (3 * kRelaunchFreshS);
+  REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/Épisode 03.mkv",
+                                                      .start_us = 754'000'000,
+                                                      .paused = true,
+                                                      .reason = RelaunchReason::Settings,
+                                                      .written_s = 100,
+                                                      .fullscreen = true,
+                                                      .tracks = {.audio = 2, .muted = true}}));
+  redate_relaunch_target(store, kInstalled);
+  const auto read = take_relaunch_target(store, kInstalled + 5);
+  REQUIRE(read);
+  CHECK(read->file == "/v/Épisode 03.mkv");
+  CHECK(read->start_us == 754'000'000);
+  CHECK(read->paused);
+  CHECK(read->reason == RelaunchReason::Settings);
+  CHECK(read->written_s == kInstalled);
+  CHECK(read->fullscreen);
+  CHECK(read->tracks.audio == 2);
+  CHECK(read->tracks.muted);
+  // Without a target (full disk when it was asked for), none appears.
+  redate_relaunch_target(store, kInstalled);
+  CHECK_FALSE(std::filesystem::exists(store));
 }
 
 TEST_CASE("relaunch.txt with Windows line endings (\\r\\n): read like the other", "[app][relaunch]") {

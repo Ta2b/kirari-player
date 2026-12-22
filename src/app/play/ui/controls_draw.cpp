@@ -380,8 +380,9 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
                    !controls.oled_rest(now_us, view.paused);
   card_motion.follow(due, now_us);
   if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
-    NextCardView card{.title = look.next_episode, .image = look.next_image};
-    if (!look.next_title.empty()) card.starts_in_us = remaining_us(view.position_us, view.duration_us);
+    const NextCardView card{.title = look.next_episode,
+                            .image = look.next_image,
+                            .clock = next_card_clock(view, !look.next_title.empty(), look.skips_in_us)};
     const float right = screen.x - kBarPad * s + (1.0F - card_shown) * 24.0F * s;
     const NextCardResult result = draw_next_card(
         card, {.right = right, .bottom = top - 8.0F * s, .scale = s, .alpha = card_shown, .inputs = due},

@@ -332,21 +332,22 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
 // --relaunched argument says so even when relaunch.txt could not be written (full disk).
 struct LossRelaunch {
   const PlayerPaths& paths;
+  PlayerUi& ui;  // its bar holds the mute
   bool scripted = false;
   bool lost_recently = false;
   std::int64_t launched_s = 0;
 
-  LossRelaunch(const PlayerPaths& at, const PlayOptions& options,
+  LossRelaunch(const PlayerPaths& at, PlayerUi& player_ui, const PlayOptions& options,
                const std::optional<RelaunchTarget>& reopened, std::int64_t now_s)
       : paths(at),
+        ui(player_ui),
         scripted(scripted_run(options) || options.data_dir),
         lost_recently(relaunched_after_loss(options, reopened)),
         launched_s(now_s) {}
 
   // True if the player relaunches: play() then returns without an error.
   bool operator()(const Refusal& refused, const std::filesystem::path& file,
-                  std::optional<std::int64_t> start_us, bool paused,
-                  const RelaunchTracks& tracks = {}) const {
+                  std::optional<std::int64_t> start_us, bool paused, RelaunchTracks tracks = {}) const {
     if (scripted || refused.code != RefusalCode::DeviceLost) return false;
     if (!relaunch_allowed(lost_recently, launched_s)) return false;
     // Our kernels crashed, or the device was lost twice with the same CUDA chain (run_chain, keep_cuda_loss):
@@ -355,6 +356,7 @@ struct LossRelaunch {
     // Already asked by run_chain before its teardown, for the same reason: relaunch.txt is not written again.
     const bool asked = paths.relaunch != nullptr && *paths.relaunch && paths.relaunch_reason != nullptr &&
                        *paths.relaunch_reason == relaunched_for(reason);
+    tracks.muted = ui.controls().muted();
     if (!asked && !ask_relaunch(paths, file, start_us, paused, reason, tracks)) return false;
     log_channel("app")->error("{}; the player restarts", refused.detail);
     return true;
@@ -549,8 +551,10 @@ core::SourceInfo source_of(const media::TrackInfo& video) {
   return {.width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
 }
 
-// What the session keeps from one video to the next: the subtitle delay and the tracks chosen by hand.
-RelaunchTracks session_of(const RelaunchTracks& tracks) {
+// What the session keeps from one video to the next: the subtitle delay and the tracks chosen by hand. The
+// mute goes back to the bar, which keeps it.
+RelaunchTracks session_of(const RelaunchTracks& tracks, Controls& controls) {
+  if (tracks.muted != controls.muted()) static_cast<void>(controls.toggle_mute());
   return {.subtitle_delay_ms = tracks.subtitle_delay_ms, .manual = tracks.manual};
 }
 
@@ -635,7 +639,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .engines_path = engines_path};
   // The wizard opens at the first launch in all cases, double-click included: the requested video waits, then
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
-  const LossRelaunch relaunch_after_loss(paths, options, reopened_after, launched_s);
+  const LossRelaunch relaunch_after_loss(paths, **ui, options, reopened_after, launched_s);
   const bool scripted = relaunch_after_loss.scripted;
   const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted && !engines_unread);
   if (wizard_runs) {
@@ -681,7 +685,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     forced_paused = reopened_after->paused;
     relaunch_tracks = reopened_after->tracks;
   }
-  if (reopened_after) session = session_of(reopened_after->tracks);
+  if (reopened_after) session = session_of(reopened_after->tracks, (*ui)->controls());
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
@@ -801,7 +805,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
     note_session_start(settings_path, with_kept_choices(kept, settings));
-    static_cast<void>((*ui)->controls().set_volume(settings.volume));
+    (*ui)->controls().restore_volume(settings.volume);
     Player player{.options = file_options,
                   .paths = paths,
                   .screen = **screen,

@@ -33,6 +33,21 @@ TEST_CASE("F37-02: an ending followed by a preview keeps its skip, the card wait
   CHECK_FALSE(next_card_due(at(1'405'000'000), ""));
 }
 
+TEST_CASE("Next card: its clock counts what comes first, the automatic skip or the end", "[app][next_card]") {
+  const ControlsView view = at(1'330'000'000);
+  CHECK(next_card_clock(view, true, std::nullopt) == "Starts in 1:30");
+  CHECK(next_card_clock(view, false, std::nullopt).empty());
+  // The whole delay is shown at its start, and 1 until it is over.
+  CHECK(next_card_clock(view, true, 3'000'000) == "Starts in 0:03");
+  CHECK(next_card_clock(view, true, 2'100'000) == "Starts in 0:03");
+  CHECK(next_card_clock(view, true, 1) == "Starts in 0:01");
+  // Without chained playback nothing starts: the skip leads to the end of the video.
+  CHECK(next_card_clock(view, false, 3'000'000) == "Skips the credits in 0:03");
+  // Two seconds before the end, the end comes first.
+  CHECK(next_card_clock(at(1'418'000'000), true, 3'000'000) == "Starts in 0:02");
+  CHECK(next_card_clock(at(1'418'000'000), false, 3'000'000).empty());
+}
+
 TEST_CASE("Next card: a clip shorter than the lead does not show it from its first frame (E37-06)",
           "[app][next_card]") {
   ControlsView clip;

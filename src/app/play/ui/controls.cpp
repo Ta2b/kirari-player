@@ -131,8 +131,12 @@ bool Controls::cursor_hidden(std::int64_t now_us, bool paused) const {
 
 // --- Volume ---
 
-cmd::SetVolume Controls::set_volume(float volume) {
+void Controls::restore_volume(float volume) {
   volume_ = std::isnan(volume) ? volume_ : std::clamp(volume, 0.0F, kMaxVolume);
+}
+
+cmd::SetVolume Controls::set_volume(float volume) {
+  restore_volume(volume);
   muted_ = false;
   return volume_command();
 }

@@ -568,6 +568,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
                                .automatic = running_.auto_skip,
                                .delay_s = running_.auto_skip_delay_s,
                                .next_card = next_card_due(view, look_.next_episode),
+                               .card_closed = controls_.next_dismissed(look_.next_episode),
                                .menu_open = panel_.is_open()};
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
@@ -592,6 +593,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   look_.skip_visible = skip_.visible();
   look_.skip_offer = skip_.offer();
   look_.skip_countdown = skip_.countdown();
+  look_.skips_in_us = skip_.skips_in_us();
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   look_.next_image = next_preview_.tile();
   ControlsView shown = view;

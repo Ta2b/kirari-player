@@ -88,9 +88,9 @@ std::optional<TrackLike> track_of(std::string_view text) {
   return track;
 }
 
-// The session's lines (ManualTracks, the subtitle delay); empty for what was not chosen.
+// The session's lines (mute, ManualTracks, the subtitle delay); empty for what was not chosen.
 std::string session_lines(const RelaunchTracks& tracks) {
-  std::string lines;
+  std::string lines = tracks.muted ? "muted=1\n" : "";
   if (tracks.subtitle_delay_ms != 0) lines += std::format("subtitle_delay_ms={}\n", tracks.subtitle_delay_ms);
   if (tracks.manual.audio) lines += std::format("manual_audio={}\n", track_text(*tracks.manual.audio));
   if (tracks.manual.subtitles)
@@ -105,6 +105,8 @@ bool read_session_key(std::string_view key, std::string_view value, RelaunchTrac
     if (parse_int(value, number))
       tracks.subtitle_delay_ms = static_cast<int>(
           std::clamp<std::int64_t>(number, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi));
+  } else if (key == "muted") {
+    tracks.muted = value == "1";
   } else if (key == "manual_audio") {
     tracks.manual.audio = track_of(value);
   } else if (key == "manual_subtitle") {
@@ -266,6 +268,19 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
   if (!has_file || !has_time || now_s - target.written_s > kRelaunchFreshS || target.written_s > now_s + 5)
     return std::nullopt;
   return target;
+}
+
+void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
+  std::string lines;
+  {
+    std::ifstream in(store, std::ios::binary);  // closed before the file is replaced, for Windows
+    for (std::string line; std::getline(in, line);)
+      if (!line.starts_with("written_s=")) lines += line + '\n';
+  }
+  if (lines.empty()) return;
+  if (auto written = core::write_text_atomically(store, std::format("{}written_s={}\n", lines, now_s));
+      !written)
+    log_channel("app")->warn("restart: {}; its date stays", written.error().detail);
 }
 
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
