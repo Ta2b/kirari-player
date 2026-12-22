@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <string_view>
 #include <thread>
 #include <tuple>
@@ -405,6 +406,29 @@ TEST_CASE("SourceThread: an MKV truncated at 50% plays up to its readable end, t
   CHECK(pts.size() < 100);
   for (std::size_t n = 0; n < pts.size(); ++n) CHECK(pts[n] == static_cast<std::int64_t>(n) * kFrameUs);
   for (const auto& failure : source.listener.failures()) CHECK(failure.recoverable);
+  // The end of stream says where the file stops: with its last image, half way to the announced duration.
+  CHECK(source.listener.read().played_us >= pts.back() + kFrameUs);
+  CHECK(source.listener.read().played_us < 80 * kFrameUs);
+}
+
+TEST_CASE("What was read ends with its last packet, whatever is laid over the whole video",
+          "[media][source]") {
+  ReadExtent read;
+  read.add(TrackKind::Video, kirari::kNoPts, 40'000);
+  CHECK(read.played_us == kirari::kNoPts);
+  CHECK(read.all_us == kirari::kNoPts);
+  read.add(TrackKind::Subtitle, 0, 1'400'000'000);  // a watermark over the episode
+  read.add(TrackKind::Video, 20'040'000, 40'000);
+  read.add(TrackKind::Video, 20'000'000, 40'000);  // decoding order
+  CHECK(read.played_us == 20'080'000);
+  CHECK(read.all_us == 20'080'000);
+  read.add(TrackKind::Audio, 20'090'000, 20'000);
+  CHECK(read.played_us == 20'110'000);
+  read.add(TrackKind::Subtitle, 25'000'000, 3'000'000);  // credits over the last image
+  CHECK(read.played_us == 20'110'000);
+  CHECK(read.all_us == 28'000'000);
+  read.add(TrackKind::Subtitle, std::numeric_limits<std::int64_t>::max() - 1, 40'000);  // a damaged timestamp
+  CHECK(read.all_us == std::numeric_limits<std::int64_t>::max());
 }
 
 TEST_CASE("SourceThread: a damaged block in the middle does not stop playback", "[media][source]") {

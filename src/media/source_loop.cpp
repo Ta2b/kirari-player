@@ -163,6 +163,7 @@ void SourceLoop::forget_position() {
   reserve_.clear();
   primed_ = false;
   input_ended_ = false;
+  read_ = {};
   untimed_drops_ = 0;  // a seek counts its own untimed images, not those of the one it interrupted
 }
 
@@ -218,7 +219,7 @@ SourceLoop::Progress SourceLoop::decode() {
     // The end of stream is only reported once all packets are delivered.
     if (!reserve_.empty()) return Progress::Blocked;
     idle_ = true;
-    links_.listener->end_of_stream(epoch_);
+    links_.listener->end_of_stream(epoch_, read_);
     return Progress::Idle;
   }
   if (!input_ended_) {
@@ -227,7 +228,11 @@ SourceLoop::Progress SourceLoop::decode() {
       fail(packet.error());
       return Progress::Idle;
     }
-    if (packet && *packet) return route(std::move(**packet));
+    if (packet && *packet) {
+      if (const TrackInfo* track = media_.demuxer.track((*packet)->track))
+        read_.add(track->kind, (*packet)->pts_us, (*packet)->duration_us);
+      return route(std::move(**packet));
+    }
     // End of the file, or unreadable remainder: the decoder returns its last images, then end of stream.
     if (!packet) links_.listener->failed(packet.error());
     input_ended_ = true;

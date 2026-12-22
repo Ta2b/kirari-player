@@ -28,6 +28,7 @@
 #include "core/ring.h"
 #include "core/types.h"
 #include "core/vblank_clock.h"
+#include "media/read_extent.h"
 #include "subs/subtitle_frame.h"
 #include "subs/subtitle_renderer.h"
 
@@ -40,6 +41,7 @@ namespace kirari::app::play {
 // The source has delivered its last frame and its last packet for this epoch.
 struct StreamEnded {
   std::uint32_t epoch = 0;
+  media::ReadExtent read;  // unknown by default
 };
 
 // A thread has stopped or refused something: displayed as is. fatal stops playback (thread stopped,

@@ -195,10 +195,11 @@ class Writer {
     add_chapters();
     if (const int err = avio_open(&out_.ctx->pb, file.c_str(), AVIO_FLAG_WRITE); err < 0)
       return fail("avio", err);
+    // No wait bound between tracks: the video is written before the sound, the muxer keeps everything and
+    // orders by dts.
+    out_.ctx->max_interleave_delta = std::numeric_limits<std::int64_t>::max();
     if (const int err = avformat_write_header(out_.ctx, nullptr); err < 0) return fail("header", err);
     if (spec_.interleave_subtitles) {
-      // No wait bound between tracks: the muxer keeps everything and orders by dts.
-      out_.ctx->max_interleave_delta = std::numeric_limits<std::int64_t>::max();
       out_.packet = av_packet_alloc();
       if (auto ok = write_subtitles(); !ok) return ok;
     }

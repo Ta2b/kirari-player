@@ -63,10 +63,10 @@ void HostClock::flush(std::uint32_t epoch) {
 
 // --- Mail to main ---
 
-void MainMail::end_of_stream(std::uint32_t epoch) {
+void MainMail::end_of_stream(std::uint32_t epoch, const media::ReadExtent& read) {
   if (audio_ != nullptr) audio_->post(audio::EndOfStream{.epoch = epoch});
   if (video_ != nullptr) video_->post(StreamEnd{.epoch = epoch});
-  if (!inbox_.try_push(StreamEnded{.epoch = epoch}))
+  if (!inbox_.try_push(StreamEnded{.epoch = epoch, .read = read}))
     log_channel("app")->warn("end of stream {} lost, inbox full", epoch);
 }
 

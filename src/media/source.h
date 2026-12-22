@@ -47,6 +47,7 @@
 #include "core/types.h"
 #include "media/demuxer.h"
 #include "media/packet.h"
+#include "media/read_extent.h"
 #include "media/video_decoder.h"
 
 namespace kirari::media {
@@ -61,7 +62,7 @@ inline constexpr SourceInbox::Bounds kSourceInboxBounds{8, 16, 4};
 class SourceListener {
  public:
   virtual ~SourceListener() = default;
-  virtual void end_of_stream(std::uint32_t epoch) = 0;
+  virtual void end_of_stream(std::uint32_t epoch, const ReadExtent& read) = 0;
   virtual void failed(const Refusal& refusal) = 0;
 };
 

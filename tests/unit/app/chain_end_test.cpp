@@ -1,7 +1,9 @@
 // The end of an opening of the chain and the change of engine, decided apart from the window (chain_end.h).
 #include "app/play/player/chain_end.h"
 
+#include <filesystem>
 #include <optional>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -24,6 +26,47 @@ TEST_CASE("A reopening and a failure are not a departure", "[app][chain_end]") {
   CHECK(after_chain(false, false, true, false) == AfterChain::Fails);
   CHECK(after_chain(false, false, true, true) == AfterChain::Fails);
   CHECK(after_chain(false, true, true, true) == AfterChain::Leaves);
+}
+
+TEST_CASE("A cut file is said on what follows it", "[app][chain_end]") {
+  std::filesystem::path file = "e1.mkv";
+  std::string problem;
+  i18n::Translated notice;
+  const i18n::Translated cut = i18n::Translated::data("e1.mkv stops at 10:00");
+  SECTION("On the next episode") {
+    CHECK(follow_video({.cut_short = cut, .next = "e2.mkv"}, file, problem, notice));
+    CHECK(file == "e2.mkv");
+    CHECK(problem.empty());
+    CHECK(notice.str() == cut.str());
+  }
+  SECTION("On the home screen") {
+    CHECK(follow_video({.cut_short = cut, .back_home = true}, file, problem, notice));
+    CHECK(file.empty());
+    CHECK(problem == cut.str());
+    CHECK(notice.empty());
+  }
+}
+
+TEST_CASE("What follows a video that is over", "[app][chain_end]") {
+  std::filesystem::path file = "e1.mkv";
+  std::string problem;
+  i18n::Translated notice;
+  // A failure goes back home with its reason, even opened on a file, and starts no other video.
+  CHECK(follow_video({.failed = "lost", .next = "e2.mkv"}, file, problem, notice));
+  CHECK(file.empty());
+  CHECK(problem == "lost");
+  problem.clear();
+  // Opened on a file, the end closes the player; from the home screen, it goes back there, unless quit.
+  file = "e1.mkv";
+  CHECK_FALSE(follow_video({}, file, problem, notice));
+  CHECK_FALSE(follow_video({.back_home = true, .quit = true}, file, problem, notice));
+  CHECK(follow_video({.back_home = true}, file, problem, notice));
+  CHECK(file.empty());
+  file = "e1.mkv";
+  CHECK(follow_video({.next = std::filesystem::path()}, file, problem, notice));  // asked for the home screen
+  CHECK(file.empty());
+  CHECK(problem.empty());
+  CHECK(notice.empty());
 }
 
 TEST_CASE("Another engine rebuilds the preset's chain, the same one keeps it", "[app][chain_end]") {

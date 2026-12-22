@@ -250,6 +250,27 @@ TEST_CASE("Image subtitles alone are told on screen, unless nobody asked for sub
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+// An unfinished download: the header announces 20 s, the file holds the first ones.
+TEST_CASE("A cut file ends with its last frame, and says where", "[app][pipeline]") {
+  const auto whole = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-whole.mkv", .frames = 500, .audio = {{.language = "jpn", .is_default = true}}});
+  REQUIRE(whole);
+  const std::filesystem::path cut = whole->parent_path() / "app-pipeline-cut.mkv";
+  std::filesystem::copy_file(*whole, cut, std::filesystem::copy_options::overwrite_existing);
+  std::filesystem::resize_file(cut, std::filesystem::file_size(cut) / 10);
+  {
+    Playing playing(cut);
+    const auto began = std::chrono::steady_clock::now();
+    REQUIRE(playing.run([] { return false; }));
+    CHECK(std::chrono::steady_clock::now() - began < 8s);  // about 2 s of video and the grace
+    REQUIRE(playing.session->cut_short_at());
+    CHECK(*playing.session->cut_short_at() > 1'000'000);
+    CHECK(*playing.session->cut_short_at() < 4'000'000);
+    CHECK_FALSE(playing.session->failure());
+  }
+  std::filesystem::remove(cut);
+}
+
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
 // afterwards into one channel.
 TEST_CASE("Audio output: its channels are the device's, whatever the first track", "[app][pipeline]") {

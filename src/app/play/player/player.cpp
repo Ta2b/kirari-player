@@ -606,7 +606,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // PlayFile: the next file's instant and pause, in place of the resume point.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
-  i18n::Translated relaunch_note;                 // said on the video reopened after a GPU loss
+  i18n::Translated relaunch_note;                 // said on the next video: a GPU loss, a cut file before it
   std::optional<RelaunchTracks> relaunch_tracks;  // the relaunched video's tracks, for its first opening
   if (reopened_after && given) {
     forced_start = reopened_after->start_us;
@@ -850,16 +850,13 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     snapshot = std::move(player.snapshot);
     next_key = player.next_key;
     *engines = std::move(player.engines);
-    if (!failed.empty()) {
-      problem = std::move(failed);
-      file.clear();
-    } else if (next_file) {
-      file = std::move(*next_file);  // empty (PlayFile): the home screen
-    } else if (from_home && !player.quit) {
-      file.clear();  // end of the video: back to the home screen
-    } else {
+    if (!follow_video({.failed = std::move(failed),
+                       .cut_short = std::move(player.cut_short),
+                       .next = std::move(next_file),
+                       .back_home = player.back_home,
+                       .quit = player.quit},
+                      file, problem, relaunch_note))
       return {};
-    }
     if (auto reread = load_settings(settings_path)) {
       saved = std::move(*reread);
       i18n::set_language(interface_language(saved->language));

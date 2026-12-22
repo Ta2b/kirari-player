@@ -234,6 +234,9 @@ class Session {
   // The fatal refusal of a stage that ended playback (the first one): an error, not an end of file.
   // std::nullopt after a normal end, a requested stop or a size change.
   const std::optional<Refusal>& failure() const { return failure_; }
+  // Where the file stops, when it ends well before the duration it announces: an unfinished download, or a
+  // damaged end. Nothing for a file the source gave up (failure).
+  std::optional<std::int64_t> cut_short_at() const;
   // The oldest refusal to say on screen by a short message, what playback goes on without (a refused seek,
   // no sound, no subtitles); returned once. Internal refusals stay in the log and the OSD.
   std::optional<Refusal> take_notice() {
@@ -289,6 +292,7 @@ class Session {
   void on_stream_ended(const StreamEnded& end) {
     if (end.epoch != epoch_) return;
     stream_ended_ = true;
+    read_ = end.read;
     if (read_lost_ && !failure_) {
       failure_ = std::move(read_lost_);
       failure_from_read_ = true;
@@ -361,6 +365,7 @@ class Session {
   bool stepped_ = false;  // a frame stepped forward while paused, to show at the next round
   bool paused_ = false;   // pause requested by the user
   bool stream_ended_ = false;
+  media::ReadExtent read_;  // what the source read up to that end
   bool finished_ = false;
   std::optional<Refusal> failure_;
   std::optional<Refusal> read_lost_;  // playback abandoned by the source in the current epoch

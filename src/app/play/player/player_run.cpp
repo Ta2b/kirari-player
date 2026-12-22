@@ -551,8 +551,9 @@ struct LoopRunner {
     if (view.position_us == kNoPts || view.position_us == kept_us) return;
     kept_us = view.position_us;
     writer.post("resume", [store = p.resume_path, file = p.options.file, at = view.position_us,
-                           duration = view.duration_us > 0 || !session.finished() ? view.duration_us
-                                                                                  : view.position_us] {
+                           duration = view.duration_us > 0 || !session.finished() || session.failure()
+                                          ? view.duration_us
+                                          : view.position_us] {
       return remember_position(store, file, at, duration);  // without a duration, the seen end forgets
     });
   }
@@ -824,6 +825,27 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
   }
 }
 
+// Launched by a script, which reads its exit code: a benchmark, a snapshot, keys, a hidden window.
+bool scripted(const PlayOptions& o) {
+  return o.hidden || o.bench_out || o.snapshot || !o.keys.empty() || o.stop_after_us > 0;
+}
+
+// The file stopped well before its end: said on what follows. A video opened by double-click then goes back
+// to the home screen, which says why, rather than closing the window in the middle of an episode.
+void note_cut_short(Player& p, const Chain& chain, const Session& session,
+                    const std::optional<Refusal>& failure) {
+  const std::optional<std::int64_t> cut_us = session.cut_short_at();
+  if (!cut_us || !session.finished() || session.quit_asked() || failure) return;
+  if (chain.reopen && !chain.next_file) return;  // the file is still growing: read again
+  const std::string name = core::to_utf8(p.options.file.filename());
+  const std::int64_t whole_us = session.view().duration_us;
+  log_channel("app")->warn("{} stops at {} of {}: an incomplete file", name, format_position(*cut_us),
+                           format_position(whole_us));
+  p.cut_short = i18n::ui_tr_format("\"{}\" stops at {} of {}: the file may be incomplete", name,
+                                   format_clock(*cut_us, whole_us), format_clock(whole_us, whole_us));
+  if (!scripted(p.options) && !p.options.data_dir) p.back_home = true;
+}
+
 std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Chain& chain,
                                            const Session& session, const Pipeline& pipeline,
                                            const GrowingFile& opened_file, std::optional<Refusal>& failure) {
@@ -833,6 +855,7 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
     tell_bench_parent(
         {.event = "refusal", .code = std::string(name(failure->code)), .detail = failure->detail});
   plan_follow_up(p, chain, session, opened_file, failure);
+  note_cut_short(p, chain, session, failure);
   // A refusal from the GPU stage during playback (enqueue, memory) retires a stage; the chain reopens at the
   // same place without it, with the notice and "Retry". A lost device stays a loss.
   if (failure && retreats(*failure, c) && retreat(p, c, *failure)) {
@@ -897,10 +920,8 @@ void mask_before_teardown(Player& p, AfterChain after) {
 void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after) {
   if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
     mark_instance_closing();
-  const PlayOptions& o = p.options;
-  const bool scripted = o.hidden || o.bench_out || o.snapshot || !o.keys.empty() || o.stop_after_us > 0;
   const bool asked = after == AfterChain::Leaves && p.quit;
-  guard.emplace(kTeardownLimit, [tell = !asked && !scripted] { exit_chain_stuck(tell); });
+  guard.emplace(kTeardownLimit, [tell = !asked && !scripted(p.options)] { exit_chain_stuck(tell); });
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for

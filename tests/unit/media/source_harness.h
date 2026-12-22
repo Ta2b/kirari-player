@@ -80,10 +80,11 @@ class TestSink final : public FrameSink {
 
 class TestListener final : public SourceListener {
  public:
-  void end_of_stream(std::uint32_t epoch) override {
+  void end_of_stream(std::uint32_t epoch, const ReadExtent& read) override {
     {
       std::scoped_lock lock(mutex_);
       ends_.push_back(epoch);
+      read_ = read;
     }
     changed_.notify_all();
   }
@@ -98,6 +99,10 @@ class TestListener final : public SourceListener {
   bool wait_end(std::uint32_t epoch) {
     std::unique_lock lock(mutex_);
     return changed_.wait_for(lock, kTimeout, [&] { return std::ranges::find(ends_, epoch) != ends_.end(); });
+  }
+  ReadExtent read() const {  // of the last end of stream
+    std::scoped_lock lock(mutex_);
+    return read_;
   }
   bool ended(std::uint32_t epoch) const {
     std::scoped_lock lock(mutex_);
@@ -121,6 +126,7 @@ class TestListener final : public SourceListener {
   mutable std::mutex mutex_;
   std::condition_variable changed_;
   std::vector<std::uint32_t> ends_;
+  ReadExtent read_;
   std::vector<Refusal> failures_;
 };
 

@@ -9,6 +9,8 @@ namespace {
 
 constexpr std::array kMessages{
     Entry{"\"{}\" stopped: {}", "« {} » s'est arrêtée : {}"},
+    Entry{"\"{}\" stops at {} of {}: the file may be incomplete",
+          "« {} » s'arrête à {} sur {} : le fichier est peut-être incomplet"},
     Entry{"Playback stopped: {}.", "La lecture s'est arrêtée : {}."},
     Entry{"Details in {}", "Détails dans {}"},
     // The Discord activity (discord_presence.h).

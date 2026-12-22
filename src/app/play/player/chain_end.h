@@ -3,9 +3,13 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <string>
+#include <utility>
 #include <variant>
 
+#include "app/play/i18n/i18n.h"
 #include "app/play/session/input.h"
 #include "core/engines.h"
 
@@ -26,6 +30,32 @@ constexpr AfterChain after_chain(bool reopens, bool quit, bool failed, bool back
   if (failed) return AfterChain::Fails;
   // Opened on a file, the player closes at its end as if q had been pressed.
   return back_home ? AfterChain::Home : AfterChain::Leaves;
+}
+
+// A video that is over, for play().
+struct VideoOver {
+  std::string failed;                         // it stopped on this error
+  i18n::Translated cut_short;                 // its file ends before the duration it announces
+  std::optional<std::filesystem::path> next;  // the one that follows; empty: the home screen
+  bool back_home = false;
+  bool quit = false;
+};
+
+// What plays after it: file, empty for the home screen, which shows problem. A cut file is said on whichever
+// follows, notice being for the next video. False: the player closes.
+inline bool follow_video(VideoOver over, std::filesystem::path& file, std::string& problem,
+                         i18n::Translated& notice) {
+  if (over.failed.empty() && !over.next && (over.quit || !over.back_home)) return false;
+  file = over.failed.empty() && over.next ? std::move(*over.next) : std::filesystem::path();
+  if (!over.failed.empty()) {
+    problem = std::move(over.failed);
+  } else if (!over.cut_short.empty()) {
+    if (file.empty())
+      problem = over.cut_short.str();
+    else
+      notice = std::move(over.cut_short);
+  }
+  return true;
 }
 
 // The engine chosen during playback plays now: a preset's chain, built for the other one (its tier, its

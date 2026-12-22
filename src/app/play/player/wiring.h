@@ -84,7 +84,7 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   void refused(const Refusal& refusal) override { report("subs", refusal, false); }
   // One already waiting says the same.
   void outdated() override { std::ignore = inbox_.try_push(SubtitlesOutdated{}); }
-  void end_of_stream(std::uint32_t epoch) override;
+  void end_of_stream(std::uint32_t epoch, const media::ReadExtent& read) override;
   void failed(const Refusal& refusal) override;
 
   // A thread's reporter: its refusals go to the OSD, its stop stops playback.

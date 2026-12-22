@@ -48,6 +48,7 @@ class SourceLoop {
   std::optional<std::int64_t> last_pts_us_;   // pts of the last held image: where to go back if a seek fails
   std::optional<DecodedFrame> last_dropped_;  // exact seek: delivered if the end comes before the target
   int untimed_drops_ = 0;                     // untimed images dropped in a row by the exact seek
+  ReadExtent read_;                           // since the last seek
   std::uint32_t epoch_ = 0;
   std::uint32_t next_id_ = 1;   // 0 stays "no source"
   bool primed_ = false;         // gpu accepted an image of the epoch at this position

@@ -143,7 +143,8 @@ struct Player {
   // The reopenings for a source that changes size, for this video only (they survive its chain's reopenings,
   // not the next video).
   std::deque<std::int64_t> resizes;
-  ToldOnce told;  // what this video already told on screen, kept through its chain's reopenings
+  i18n::Translated cut_short;  // the file ended before the duration it announces: said on what follows
+  ToldOnce told;               // what this video already told on screen, kept through its chain's reopenings
   // The session's refused or cancelled stages (stage_fallback.h): the player's, which survive the following
   // videos. Null: no fallback, a refusal stops playback.
   StageMemory* stages = nullptr;
