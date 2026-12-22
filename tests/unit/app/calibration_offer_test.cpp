@@ -187,8 +187,8 @@ TEST_CASE("The tastes an older version kept only in its calibrations", "[calibra
   CHECK(display_key(1080, 0.0) == "1080p");
 }
 
-// F12-03: under Vulkan, "Check the kernels" off nearly doubles SPAN's cost: a profile measured with it
-// checked is not up to date once it is unchecked; under CUDA it is not a cost per frame.
+// F12-03: under Vulkan, "Check the kernels" off can take slower kernels: a profile measured with it checked
+// is not up to date once it is unchecked; under CUDA it is not a cost per frame.
 TEST_CASE("a profile measured with the kernels checked is not fresh once they are unchecked",
           "[calibration_offer]") {
   MachineCalibration vulkan = followed_here();

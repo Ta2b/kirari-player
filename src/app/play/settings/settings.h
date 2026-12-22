@@ -148,7 +148,7 @@ struct PlaySettings : ChainSettings {
   // "Check kernels" at the first opening of a model and a size: under CUDA, the native kernels' verdict
   // (live/chain_verdict.h); under Vulkan, each layer against its direct kernel and the end-to-end gate
   // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
-  // kernels serve without being judged, and Vulkan only keeps float sums.
+  // kernels serve without being judged, and Vulkan keeps float sums for interpolation and TemporalFix.
   bool kernel_check = true;
   // At the end of the video, play the next one in the folder (natural order of names), whether the video was
   // opened from the home screen or not; applies live, with the end card.

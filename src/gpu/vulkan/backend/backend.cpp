@@ -507,7 +507,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   if (tuner) {
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + ": " + line);
   }
-  // "Check kernels" unchecked: no gate, the autotuner only kept float sums.
+  // "Check kernels" unchecked: no gate; the autotuner only kept float sums, plus coopmat_acc16 for SPAN.
   if (tuner && options_.tuner.verify) {
     auto verdict = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict);
     if (!verdict) return std::unexpected(verdict.error());

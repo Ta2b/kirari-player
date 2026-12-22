@@ -189,9 +189,9 @@ struct MachineCalibration {
   // half size): its cost is in the bounds. Unknown in older files.
   std::optional<bool> steady;
   bool steady_full = false;
-  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan, off nearly doubles SPAN's
-  // cost (docs/interpolation.md), so the bounds only hold with the same choice. An older file: checked, the
-  // default.
+  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan, off can take slower
+  // kernels (SPAN: 19.4 ms against 15.5, docs/engines.md), so the bounds only hold with the same choice. An
+  // older file: checked, the default.
   bool kernel_check = true;
 };
 

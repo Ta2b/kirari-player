@@ -878,7 +878,7 @@ TEST_CASE("a trial whose child played less than its chain does not hold", "[mach
   CHECK(calibration_notice(*read).contains("could not run in full"));
 }
 
-// F12-03: "Check the kernels" off nearly doubles SPAN's cost under Vulkan: a profile measured with it is not
+// F12-03: "Check the kernels" off can take slower kernels under Vulkan: a profile measured with it is not
 // followed without it, nor the reverse; under CUDA it only runs once at opening.
 TEST_CASE("a Vulkan profile is only followed with the kernel check it was measured with",
           "[machine_calibration]") {
