@@ -43,6 +43,24 @@ TEST_CASE("Interface: held near the next frame, free between two frames", "[app]
   CHECK(overlay_holds(false, 1'000'000, 1'000'000 + 5'000, kFrame, 0));
 }
 
+TEST_CASE("Interface: the same frame goes out again unless playback flows at the screen's pace",
+          "[app][overlay]") {
+  constexpr std::int64_t k165 = 6'060;
+  constexpr std::int64_t kNow = 1'000'000 + k165;
+  CHECK_FALSE(overlay_repeats(false, 1'000'000, kNow, k165, k165));
+  CHECK_FALSE(overlay_repeats(false, 1'000'000, kNow, k165 + k165 / 50, k165));  // rounded rates
+  CHECK_FALSE(overlay_repeats(false, 1'000'000, kNow, k165, 16'667));            // more frames than periods
+  CHECK(overlay_repeats(false, 1'000'000, kNow, k165 + k165 / 50 + 1, k165));
+  CHECK(overlay_repeats(false, 1'000'000, kNow, 0, k165));  // unknown frame rate
+  CHECK(overlay_repeats(true, 1'000'000, kNow, k165, k165));
+  CHECK(overlay_repeats(false, 1'000'000, 1'000'000 + kOverlayHoldUs, k165, k165));  // no frame any more
+  CHECK(overlay_repeats(false, 0, kNow, k165, k165));                                // nor yet
+
+  CHECK_FALSE(repeated_lately(0, 1'000));
+  CHECK(repeated_lately(1'000, 1'000 + kRepeatMemoryUs - 1));
+  CHECK_FALSE(repeated_lately(1'000, 1'000 + kRepeatMemoryUs));
+}
+
 TEST_CASE("Interface: a held change leaves with the frame, only once", "[app][overlay]") {
   OverlayHold hold;
   CHECK_FALSE(hold.note(false, true, true, false).ui);  // held

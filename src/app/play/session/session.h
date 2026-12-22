@@ -296,7 +296,7 @@ class Session {
   bool step_from_queue();  // next frame of the queue, while paused, without a seek
   void check_end(std::int64_t host_now);
   ShowRequest show_request(const UiFrame& ui, const subs::SubtitleFrame* subtitles) const;
-  bool repeats_expected() const;
+  bool repeats_expected(bool overlay) const;
   std::optional<PairTint> pair_tint_now() const;
   // A presentation has just been rendered. If it is the first frame of an epoch, the clock starts from its
   // pts now, and --seconds counts from here: started at the frame choice, it would run during this first
