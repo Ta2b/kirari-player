@@ -1,14 +1,10 @@
 // The gpu stage (upscale_stage.h): its construction, its buffers and its summary in the log.
-#include <algorithm>
-#include <array>
 #include <format>
 #include <string>
-#include <string_view>
 #include <utility>
 
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/factor.h"
-#include "chain/plan/work_size.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
@@ -18,22 +14,14 @@ namespace kirari::app::play {
 
 // --- Construction ---
 
-namespace {
-
-gpu::Shape planes(int channels, int width, int height) {
-  return gpu::Shape{.dims = {1, channels, height, width}};
-}
-
-}  // namespace
-
 UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
     : RingStage(
           std::move(init), static_cast<std::uint32_t>(setup.slots.size()), setup.slots.front().generation,
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
       shared_(std::move(setup), [this](std::size_t k) { return next(k); }) {
-  frames_ahead_ = temporal_frames_ahead(shared_, setup_.drba_by_shot || drba() ? 1
-                                                 : engines_.smooths()          ? kSmoothMaxHold - 1
-                                                                               : 0);
+  frames_ahead_ = temporal_frames_ahead(shared_, setup_.drba_by_shot || engines_.drba() ? 1
+                                                 : engines_.smooths()                   ? kSmoothMaxHold - 1
+                                                                                        : 0);
 }
 
 // --- Summary in the log ---
@@ -43,36 +31,6 @@ UpscaleStage::~UpscaleStage() {
   temporal_.log();
   engines_.log();
   writer_.close();
-  log_interpolation();
-  const char* motion = gmfss_only()                                            ? "GMFSS union"
-                       : setup_.distil_drba != nullptr && !setup_.drba_by_shot ? "DistilDRBA"
-                                                                               : "RIFE";
-  if (setup_.late_fate) {
-    log_channel("gpu")->info(
-        "Interpolation: {} instants left late without computation, {} computed after their instant",
-        late_dropped_, late_computed_);
-  }
-  grid_.log_late(motion);
-  if (skipped_ > 0) {
-    log_channel("gpu")->info(
-        "{} source frames skipped before computation, already past: the chain is slower "
-        "than the video",
-        skipped_);
-  }
-  if (interpolates()) {
-    const std::string cadence =
-        setup_.live && setup_.live->free_active()
-            ? "Auto"
-            : factor_log(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
-    log_channel("gpu")->info("{} {}: {} pairs, {} interpolated, {} scene cuts, {} held drawings", motion,
-                             cadence, pairs_.pairs(), grid_.interpolated(), pairs_.cuts(), pairs_.held());
-  }
-  pairs_.log();
-  scores_waits_.log("from the pair's measurements");
-  motion_.log_waits();
-}
-
-void UpscaleStage::log_interpolation() const {
   motion_.log();
   gmfss_.log();
   span_.log();
@@ -87,6 +45,32 @@ void UpscaleStage::log_interpolation() const {
   passes_.log();
   drba_.log();
   smooth_.log();
+  if (setup_.late_fate) {
+    log_channel("gpu")->info(
+        "Interpolation: {} instants left late without computation, {} computed after their instant",
+        late_dropped_, late_computed_);
+  }
+  const char* motion = engines_.gmfss_only()                                   ? "GMFSS union"
+                       : setup_.distil_drba != nullptr && !setup_.drba_by_shot ? "DistilDRBA"
+                                                                               : "RIFE";
+  grid_.log_late(motion);
+  if (skipped_ > 0) {
+    log_channel("gpu")->info(
+        "{} source frames skipped before computation, already past: the chain is slower "
+        "than the video",
+        skipped_);
+  }
+  if (engines_.interpolates()) {
+    const std::string cadence =
+        setup_.live && setup_.live->free_active()
+            ? "Auto"
+            : factor_log(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
+    log_channel("gpu")->info("{} {}: {} pairs, {} interpolated, {} scene cuts, {} held drawings", motion,
+                             cadence, pairs_.pairs(), grid_.interpolated(), pairs_.cuts(), pairs_.held());
+  }
+  pairs_.log();
+  scores_waits_.log("from the pair's measurements");
+  motion_.log_waits();
 }
 
 // --- Startup and buffers ---
@@ -154,38 +138,39 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
   return stage;
 }
 
+std::expected<void, Refusal> UpscaleStage::allocate_middles(int factor) {
+  if (writer_.direct()) return {};
+  for (std::uint32_t i = 0; i < copies_; ++i) {
+    if (auto ok = alloc_planes(*setup_.backend, middles_[i], 3, setup_.work_width * factor,
+                               setup_.work_height * factor);
+        !ok)
+      return ok;
+  }
+  return {};
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<void, Refusal> UpscaleStage::allocate() {
   gpu::Backend& backend = *setup_.backend;
-  const gpu::BackendCaps caps = backend.capabilities();
-  copies_ = caps.lanes > 1 && !setup_.one_lane ? 2U : 1U;
-  if (auto ok = writer_.open(warps_spanned() || (by_motion() && setup_.engine == nullptr)); !ok) return ok;
-  const int w = setup_.work_width;
-  const int h = setup_.work_height;
-  const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, const gpu::Shape& shape) {
-    auto tensor = backend.alloc_tensor(gpu::TensorType::F16, shape);
-    if (tensor) into = std::move(*tensor);
-    return tensor ? std::expected<void, Refusal>{} : std::unexpected(std::move(tensor.error()));
-  };
+  copies_ = backend.capabilities().lanes > 1 && !setup_.one_lane ? 2U : 1U;
+  const bool spanned = engines_.warps_spanned();
+  if (auto ok = writer_.open(spanned || (engines_.by_motion() && setup_.engine == nullptr)); !ok) return ok;
   for (WorkFrame& frame : frames_.both()) {
-    if (auto ok = alloc(frame.rgb, planes(3, w, h)); !ok) return ok;
+    if (auto ok = alloc_planes(backend, frame.rgb, 3, setup_.work_width, setup_.work_height); !ok) return ok;
   }
   if (auto ok = span_.allocate(); !ok) return ok;
-  if (warps_spanned() && !writer_.direct()) {
-    const int factor = setup_.engine != nullptr ? kSpanFactor : 1;
-    for (std::uint32_t i = 0; i < copies_; ++i) {
-      if (auto ok = alloc(middles_[i], planes(3, w * factor, h * factor)); !ok) return ok;
-    }
+  if (spanned) {
+    if (auto ok = allocate_middles(setup_.engine != nullptr ? kSpanFactor : 1); !ok) return ok;
   }
-  if (interpolates() && (setup_.rife_width != w || setup_.rife_height != h)) {
+  if (engines_.interpolates() &&
+      (setup_.rife_width != setup_.work_width || setup_.rife_height != setup_.work_height)) {
     for (WorkFrame& frame : frames_.both()) {
-      if (auto ok = alloc(frame.reduced, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
+      if (auto ok = alloc_planes(backend, frame.reduced, 3, setup_.rife_width, setup_.rife_height); !ok)
+        return ok;
     }
   }
-  if (interpolates() && !warps_spanned() && !writer_.direct()) {
-    for (std::uint32_t i = 0; i < copies_; ++i) {
-      if (auto ok = alloc(middles_[i], planes(3, w, h)); !ok) return ok;
-    }
+  if (engines_.interpolates() && !spanned) {
+    if (auto ok = allocate_middles(1); !ok) return ok;
   }
   if (auto ok = temporal_.allocate(frames_ahead_); !ok) return ok;
   if (engines_.looks_ahead()) {
@@ -198,8 +183,8 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
       if (auto ok = smooth_.allocate(); !ok) return ok;
     }
   }
-  if (drba()) return drba_.allocate();
-  if (interpolates() && !gmfss_only()) {
+  if (engines_.drba()) return drba_.allocate();
+  if (engines_.interpolates() && !engines_.gmfss_only()) {
     if (auto ok = passes_.allocate(copies_); !ok) return ok;
     if (auto ok = motion_.allocate(); !ok) return ok;
   }

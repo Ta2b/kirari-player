@@ -13,7 +13,7 @@ RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t outp
   // DistilDRBA also leaves an instant already past, before judging its held side; a dropped pass is not
   // amortized over any other instant.
   if (late_fate_now_ && grid_.late(frame, output)) return Fate::Late;
-  if (setup_.skip_held && drba()) return drba_fate(output);
+  if (setup_.skip_held && engines_.drba()) return drba_fate(output);
   if (!copy_pair_) return Fate::Write;
   const OutputPlan::Instant& instant = plan_.at(output);
   if (poses_copy(true, true, instant.t) == PoseCopy::Before) return Fate::Same;
@@ -24,7 +24,7 @@ RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t outp
 }
 
 void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
-  if (setup_.skip_held && drba()) {
+  if (setup_.skip_held && engines_.drba()) {
     if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1);
     // The source, or the last output of a pair without a source (like late()): this frame stays the frame
     // before the next one.
