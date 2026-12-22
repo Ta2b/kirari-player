@@ -249,22 +249,73 @@ std::string sanitize_report_paths(std::string_view text, std::string_view home) 
   return out;
 }
 
-// Tells the report's reader that the start of the log is missing.
-constexpr std::string_view kLogCut = "[… start of the log omitted]\n";
+namespace {
 
-std::string read_tail(const fs::path& file, std::size_t max_bytes) {
-  std::ifstream in(file, std::ios::binary | std::ios::ate);
-  if (!in) return {};
-  const auto size = static_cast<std::streamoff>(in.tellg());
-  const std::streamoff start = std::max<std::streamoff>(0, size - static_cast<std::streamoff>(max_bytes));
-  in.seekg(start);
-  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  if (start > 0) {
-    // Cut in the middle of a line: the first, partial, is skipped.
-    const std::size_t newline = text.find('\n');
-    text.erase(0, newline == std::string::npos ? text.size() : newline + 1);
-    text.insert(0, kLogCut);
+// Tells the report's reader where lines are missing.
+constexpr std::string_view kLogCut = "[… middle of the log omitted]\n";
+// The opening's share of a log cut to its room: the decoder, the presentation, the engines and the verdict
+// are said there once, and an hour of playback must not push them out.
+constexpr std::size_t kOpeningShare = 3;
+
+std::string_view whole_lines_from_start(std::string_view text) {
+  return text.substr(0, text.rfind('\n') + 1);  // no line end: nothing (npos + 1)
+}
+
+std::string_view whole_lines_to_end(std::string_view text) {
+  const std::size_t newline = text.find('\n');
+  return newline == std::string_view::npos ? std::string_view() : text.substr(newline + 1);
+}
+
+// text in room bytes: its first lines and its last ones around the cut mark.
+std::string keep_ends(std::string_view text, std::size_t room) {
+  if (text.size() <= room) return std::string(text);
+  if (room <= kLogCut.size()) return {};
+  room -= kLogCut.size();
+  const std::size_t gap = text.find(kLogCut);  // already cut when read: one mark is enough
+  const std::string_view after = gap == std::string_view::npos ? text : text.substr(gap + kLogCut.size());
+  const std::string_view opening =
+      whole_lines_from_start(text.substr(0, std::min(gap, room / kOpeningShare)));
+  const std::size_t left = room - opening.size();
+  std::string out(opening);
+  out += kLogCut;
+  out += after.size() <= left ? after : whole_lines_to_end(after.substr(after.size() - left));
+  return out;
+}
+
+}  // namespace
+
+std::string read_ends(std::span<const fs::path> parts, std::size_t opening, std::size_t end) {
+  std::uintmax_t total = 0;
+  std::vector<std::uintmax_t> sizes;
+  for (const fs::path& part : parts) {
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(part, error);
+    sizes.push_back(error ? 0 : size);
+    total += sizes.back();
   }
+  // The parts read as one text, from byte `from`.
+  const auto read = [&](std::uintmax_t from, std::uintmax_t count) {
+    std::string text;
+    for (std::size_t i = 0; i < parts.size() && count > 0; ++i) {
+      if (from >= sizes[i]) {
+        from -= sizes[i];
+        continue;
+      }
+      std::string chunk(static_cast<std::size_t>(std::min(count, sizes[i] - from)), '\0');
+      count -= chunk.size();
+      std::ifstream in(parts[i], std::ios::binary);
+      in.seekg(static_cast<std::streamoff>(from));
+      in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+      chunk.resize(static_cast<std::size_t>(in.gcount()));
+      text += chunk;
+      from = 0;
+    }
+    return text;
+  };
+  if (total <= opening + end) return read(0, total);
+  std::string text(whole_lines_from_start(read(0, opening)));
+  text += kLogCut;
+  text += whole_lines_to_end(read(total - end, end));
   return text;
 }
 
@@ -318,22 +369,14 @@ std::string compose_report(const ReportParts& parts, std::size_t max_bytes) {
     previous_room += current_room - current.size();
     current_room = current.size();
   }
-  const auto tail = [](const std::string& text, std::size_t room_bytes) {
-    if (text.size() <= room_bytes) return text;
-    if (room_bytes <= kLogCut.size()) return std::string();
-    std::string cut = text.substr(text.size() - (room_bytes - kLogCut.size()));
-    const std::size_t newline = cut.find('\n');
-    cut.erase(0, newline == std::string::npos ? cut.size() : newline + 1);
-    return std::string(kLogCut) + cut;
-  };
   std::string report = head;
   if (both) {
     report += kPrevious;
-    report += tail(previous, previous_room);
+    report += keep_ends(previous, previous_room);
     if (!report.empty() && report.back() != '\n') report += '\n';
     report += kCurrent;
   }
-  report += tail(current, current_room);
+  report += keep_ends(current, current_room);
   return report;
 }
 
@@ -545,7 +588,9 @@ std::string current_report(std::string_view home) {
   // An issue body holds 65,536 characters in all: the rest of the bug form (description, steps, crash
   // details) keeps about 12 KiB.
   constexpr std::size_t kBody = std::size_t{52} * 1024;
-  constexpr std::size_t kTail = std::size_t{48} * 1024;
+  // Read a little beyond it: compose_report shares the room between the two sessions.
+  constexpr std::size_t kOpening = kBody / kOpeningShare;
+  constexpr std::size_t kEnd = kBody;
   const fs::path log = report_log_file();
   ReportParts parts;
   parts.facts = report_facts();
@@ -557,25 +602,17 @@ std::string current_report(std::string_view home) {
     // first; bounded, the window waits a quarter of a second at most.
     constexpr std::chrono::milliseconds kFlushLimit{250};
     (void)flush_log(kFlushLimit);
-    parts.current_log = read_tail(log, kTail);
-    // Past 32 MB in one session the log moved to kirari.1.log and the current part starts almost empty: the
-    // end of the moved part comes first, so that the report keeps its context.
-    if (parts.current_log.size() < kTail) {
-      if (std::string moved = read_tail(log_part(log, 1), kTail - parts.current_log.size()); !moved.empty())
-        parts.current_log = std::move(moved) + parts.current_log;
-    }
+    // Past 32 MB in one session the log moved to kirari.1.log, then kirari.2.log: the session starts in the
+    // oldest part (rotate_session_logs keeps the parts with their log).
+    const auto session_log = [&](std::string_view session) {
+      std::vector<fs::path> pieces{log_part(log, 2), log_part(log, 1), log};
+      for (fs::path& piece : pieces) piece += session;
+      return read_ends(pieces, kOpening, kEnd);
+    };
+    parts.current_log = session_log("");
     const std::string relaunched = previous_session_relaunched();
     if (previous_session_crashed() || !relaunched.empty()) {
-      fs::path previous = log;
-      previous += ".1";
-      parts.previous_log = read_tail(previous, kTail);
-      // The same for its moved part: kirari.1.log.1 is from the same session as kirari.log.1.
-      if (parts.previous_log.size() < kTail) {
-        fs::path moved_part = log_part(log, 1);
-        moved_part += ".1";
-        if (std::string moved = read_tail(moved_part, kTail - parts.previous_log.size()); !moved.empty())
-          parts.previous_log = std::move(moved) + parts.previous_log;
-      }
+      parts.previous_log = session_log(".1");
       if (!previous_session_crashed()) parts.previous_title = "restarted: " + relaunched;
     }
     // The minidump is only named if the previous session crashed: an old unrelated .dmp would make one ask

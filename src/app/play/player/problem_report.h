@@ -1,8 +1,8 @@
 // "Report a problem": what the button copies for a public issue. A block of facts (version, system, card,
-// driver, preset, engine, build refusal) held during the session and placed at the top, so never lost when
-// the end of the log is cut; the end of the previous session when it ended badly; the last minidump named;
-// and a cleanup of paths, which only leaves the file name: the user name and the videos' folders do not
-// leave.
+// driver, preset, engine, build refusal) held during the session and placed at the top; the log's opening and
+// its end, the middle left out when it is long; those of the previous session when it ended badly; the last
+// minidump named; and a cleanup of paths, which only leaves the file name: the user name and the videos'
+// folders do not leave.
 #pragma once
 
 #include <cstddef>
@@ -55,16 +55,17 @@ std::string codeview_key(std::span<const std::uint8_t> record);
 // (the log has already replaced them with "~").
 std::string sanitize_report_paths(std::string_view text, std::string_view home);
 
-// The last max_bytes of a file, cut at a line end (the first line is never truncated in the middle). Empty if
-// the file does not open.
-std::string read_tail(const std::filesystem::path& file, std::size_t max_bytes);
+// The first `opening` bytes and the last `end` ones of a log in several parts, oldest first, read as one
+// text: whole lines only, a mark where the middle is left out; the whole text when it is no longer than both.
+// A part that does not open is skipped.
+std::string read_ends(std::span<const std::filesystem::path> parts, std::size_t opening, std::size_t end);
 
 // The name of the most recent .dmp in dir; empty if there is none.
 std::string latest_dump_name(const std::filesystem::path& dir);
 
 struct ReportParts {
   std::vector<std::pair<std::string, std::string>> facts;
-  std::string previous_log;    // the end of kirari.log.1, if the previous session ended badly or relaunched
+  std::string previous_log;    // the ends of kirari.log.1, if the previous session ended badly or relaunched
   std::string previous_title;  // empty: "stopped abruptly"; otherwise the previous session's title
   std::string current_log;
   std::string dump_name;  // the last minidump of the crashes folder; empty: none
@@ -74,7 +75,7 @@ struct ReportParts {
 };
 
 // The text to copy: facts, minidump, previous session, current session, all cleaned up and bounded to
-// max_bytes (an issue body holds 65,536 characters) by trimming the start of the logs first.
+// max_bytes (an issue body holds 65,536 characters) by leaving out the middle of the logs.
 std::string compose_report(const ReportParts& parts, std::size_t max_bytes);
 
 // --- The open session ---
