@@ -199,13 +199,14 @@ bool path_starts(std::string_view text, std::size_t at) {
   return false;
 }
 
-// A directory separator in text[from, …) before the end of the line, a quote or the start of another path:
-// the punctuation before it belongs to a directory name ("Re: Zero/", "Kaguya-sama, Love Is War/"). A
+// A directory separator in text[from, …) before the end of the line, a quote, a URL or the start of another
+// path: the punctuation before it belongs to a directory name ("Re: Zero/", "Kaguya-sama, Love Is War/"). A
 // fraction ("24000/1001") is not a separator, nor is one inside a comment in parentheses ("(h264/aac)").
 bool separator_follows(std::string_view text, std::size_t from) {
   for (std::size_t i = from; i < text.size(); ++i) {
     const char c = text[i];
     if (c == '\n' || c == '"') return false;
+    if (text.substr(i).starts_with("://")) return false;
     if (c == '(' && i > 0 && text[i - 1] == ' ') {
       const std::size_t close = text.find_first_of(")\n", i);
       if (close == std::string_view::npos || text[close] == '\n') return false;
