@@ -25,13 +25,16 @@ export LD_LIBRARY_PATH="$PREFIX/lib:$PREFIX/lib/x86_64-linux-gnu:${LD_LIBRARY_PA
 export PATH="$PREFIX/bin:$PATH"
 
 # name url reference commit (the full SHA the reference designated, checked after cloning)
+# nv-codec-headers stays at the Video Codec SDK 13.0: NVENC refuses to open when the driver's API is older than
+# the headers', and 13.1 asks for driver 610, where README.md announces 580 (13.0: 570). Its last revision and
+# not 13.0.19.0: FFmpeg only copies NVDEC frames to page-locked host memory with the functions it added.
 DEPS=(
   "vulkan-headers https://github.com/KhronosGroup/Vulkan-Headers v1.4.363 6802bb4733b63ed5efd3adb308a6c885ef180ea1"
   "tomlplusplus https://github.com/marzer/tomlplusplus v3.5.1 efd80e03356af65c7d4e61c56ffb326b34f8d0f4"
   "catch2 https://github.com/catchorg/Catch2 v3.16.1 08092139210881f01a34e60c5f2fd6afa0ea4024"
   "spdlog https://github.com/gabime/spdlog v1.17.0 79524ddd08a4ec981b7fea76afd08ee05f83755d"
   "imgui https://github.com/ocornut/imgui v1.93.0 c1aaac65e896a45f81f47a4d68f9959e0f86c859"
-  "nv-codec-headers https://github.com/FFmpeg/nv-codec-headers n13.1.15.0 0a6fba9a2820628b8103464f4c8753ee05838baa"
+  "nv-codec-headers https://github.com/FFmpeg/nv-codec-headers n13.0.19.1 88fee5c37318c991a8762d423530f91681e32e3a"
   "ffmpeg https://github.com/FFmpeg/FFmpeg n9.1 74e4393595cf2b5857f0da925c4e0dd74ea306e5"
   "sdl3 https://github.com/libsdl-org/SDL release-3.4.20 f00dc919ca35b9756316e86c4777392de442f9b2"
   "libplacebo https://github.com/haasn/libplacebo v7.387.0 275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
