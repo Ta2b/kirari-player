@@ -87,6 +87,10 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
 // Read then deleted; nothing if the file is missing, unreadable or older than kRelaunchFreshS at now_s.
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
 
+// The same target dated now_s: the relaunch comes only after the work of the closing, where an update is
+// installed for longer than kRelaunchFreshS on a slow disk. Nothing without a target.
+void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
+
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
 // is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.
 struct PlayerPaths;

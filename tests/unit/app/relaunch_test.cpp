@@ -324,6 +324,32 @@ TEST_CASE("relaunch.txt: expired, dated in the future, incomplete or with an unk
   CHECK_FALSE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a\nb.mkv", .written_s = 1}));
 }
 
+TEST_CASE("relaunch.txt dated again after a long installation still names the video", "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-redated") / "relaunch.txt";
+  constexpr std::int64_t kInstalled = 100 + (3 * kRelaunchFreshS);
+  REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/Épisode 03.mkv",
+                                                      .start_us = 754'000'000,
+                                                      .paused = true,
+                                                      .reason = RelaunchReason::Settings,
+                                                      .written_s = 100,
+                                                      .fullscreen = true,
+                                                      .tracks = {.audio = 2, .muted = true}}));
+  redate_relaunch_target(store, kInstalled);
+  const auto read = take_relaunch_target(store, kInstalled + 5);
+  REQUIRE(read);
+  CHECK(read->file == "/v/Épisode 03.mkv");
+  CHECK(read->start_us == 754'000'000);
+  CHECK(read->paused);
+  CHECK(read->reason == RelaunchReason::Settings);
+  CHECK(read->written_s == kInstalled);
+  CHECK(read->fullscreen);
+  CHECK(read->tracks.audio == 2);
+  CHECK(read->tracks.muted);
+  // Without a target (full disk when it was asked for), none appears.
+  redate_relaunch_target(store, kInstalled);
+  CHECK_FALSE(std::filesystem::exists(store));
+}
+
 TEST_CASE("relaunch.txt with Windows line endings (\\r\\n): read like the other", "[app][relaunch]") {
   const std::filesystem::path store = fresh_dir("kirari-relaunch-crlf") / "relaunch.txt";
   std::ofstream(store, std::ios::binary) << "file=/v/a.mkv\r\nstart_us=12\r\npaused=1\r\nreason=gpu-lost\r\n"

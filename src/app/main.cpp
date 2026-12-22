@@ -72,6 +72,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "core/thread.h"
 #include "core/thread_role.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/ffmpeg_log.h"
 
 #ifdef _WIN32
@@ -341,6 +342,10 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   }
   session_end.leave_queue();  // its thread pushes into SDL's queue too
   SDL_Quit();
+  // Last: the installation can outlast the freshness of the video to reopen.
+  if (played && restarting)
+    kirari::app::play::redate_relaunch_target(kirari::app::play::relaunch_target_file(paths.data),
+                                              kirari::core::unix_now_s());
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).

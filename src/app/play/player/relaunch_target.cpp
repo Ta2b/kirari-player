@@ -270,6 +270,19 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
   return target;
 }
 
+void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
+  std::string lines;
+  {
+    std::ifstream in(store, std::ios::binary);  // closed before the file is replaced, for Windows
+    for (std::string line; std::getline(in, line);)
+      if (!line.starts_with("written_s=")) lines += line + '\n';
+  }
+  if (lines.empty()) return;
+  if (auto written = core::write_text_atomically(store, std::format("{}written_s={}\n", lines, now_s));
+      !written)
+    log_channel("app")->warn("restart: {}; its date stays", written.error().detail);
+}
+
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks) {
