@@ -61,6 +61,8 @@ class DisplayFollow {
   void follow_vrr(std::optional<bool> reading);
   void follow_window(const DisplaySdl& sdl, bool display_changed);
   void follow_display_facts(const std::optional<DisplayFacts>& display, std::uint64_t serial);
+  // What the settings menu says of the screen, and builds "Auto" for.
+  void show_in_menu();
   // Windows HDR for the duration of playback (windows_hdr.h): reviewed on the first round, when the option or
   // the HDR output change, and when the window changes screen.
   void follow_windows_hdr(bool display_changed);

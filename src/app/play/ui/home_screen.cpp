@@ -176,7 +176,6 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   // it (BackendCaps::gmfss).
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = probe.read(places);
-  const std::int64_t period = display_period_us(h.screen.window());
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
@@ -185,10 +184,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .source_height = kTypicalSource.height,
       .source_fps = kTypicalSource.fps,
       .source_rate = media::Rational{.num = 24000, .den = 1001},
-      .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .display_vrr = display && display->vrr.value_or(false),
       .display_vrr_armed = display ? display->vrr_armed : std::nullopt,
-      .display_oled = display && display->oled,
       .rife_available = rife.has_value() || drba,
       .span_tiers =
           model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda)}) : TierSupport{},
@@ -203,11 +200,9 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
       .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
-      .display_text = display ? describe(*display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
-      .source_file = {},
-      .display_height = display_height(h.screen.window())};
+      .source_file = {}};
   // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
-  fill_host_choices(choices, h.screen, h.paths, h.settings_path.parent_path());
+  fill_host_choices(choices, h.screen, display, h.paths, h.settings_path.parent_path());
   choices.no_video = true;
   return choices;
 }

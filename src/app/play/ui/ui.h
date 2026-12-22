@@ -42,6 +42,7 @@ struct ImGuiContext;
 namespace kirari::app::play {
 
 class PlaceboScreen;
+struct MenuScreen;
 
 // The interface fonts, looked up (fontconfig) and read on a thread while the screen opens: when cold, FcInit
 // builds its cache (300 ms for about a hundred fonts) and the Japanese font often weighs 17 MB. They
@@ -104,6 +105,9 @@ class PlayerUi {
   // The current settings and what the settings menu offers. `refresh_host`: read the audio outputs and the
   // default player again while the menu is open.
   void set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host = false);
+  // The window's screen or its refresh rate changed during playback without a reopening: what the menu says
+  // of it, and the Auto chain it builds, follow.
+  void set_screen(const MenuScreen& screen);
   // The VRR state read again during playback (full screen): the auto mode warning follows it.
   void set_display_vrr(bool capable, std::optional<bool> armed, bool fullscreen) {
     choices_.display_vrr = capable;

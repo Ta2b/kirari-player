@@ -301,7 +301,7 @@ std::uint64_t chapters_print(std::span<const ChapterMark> chapters) {
 
 bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool input_pending) const {
   if (framed_at_ && now_us - *framed_at_ < kUiFrameUs) return false;
-  if (next_card_.moving(now_us) || skip_pill_.moving(now_us)) return true;
+  if (next_card_.due(now_us) || skip_pill_.due(now_us)) return true;
   if (drag_seek_due(now_us, view.duration_us)) return true;
   const bool visible = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
   if (!visible && !drawn_) return false;
@@ -323,6 +323,8 @@ void Controls::framed(std::int64_t now_us, const ControlsView& view, bool drawn)
   framed_visible_ = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
   framed_toast_ = toast(now_us).value_or(std::string_view{});
   framed_rest_ = oled_rest(now_us, view.paused);
+  next_card_.composed(now_us);
+  skip_pill_.composed(now_us);
   drawn_ = drawn;
 }
 

@@ -353,6 +353,26 @@ TEST_CASE("F37-05: a still card or message is not recomposed at each round", "[a
   CHECK_FALSE(controls.needs_frame(2 * kS + kUiFrameUs, view, false));
 }
 
+TEST_CASE("The frame that clears a card gone from the screen is composed", "[app][controls]") {
+  Controls controls;
+  controls.set_oled_care(true);
+  controls.activity(kS);
+  const ControlsView view{.position_us = 5 * kS, .paused = true};
+  const std::int64_t rest = kS + kPausedHideUs + kS;  // the bar has faded out, only the card is drawn
+  controls.next_card_motion().follow(true, 2 * kS);
+  controls.framed(rest, view, true);
+  REQUIRE_FALSE(controls.needs_frame(rest + kUiFrameUs, view, false));
+  controls.next_card_motion().follow(false, rest + kS);
+  // The last frame of the exit still shows the card, pale; nothing else asks for a frame while paused.
+  const std::int64_t last = rest + kS + kAppearUs - 10 * kMs;
+  REQUIRE(controls.next_card_motion().amount(last) > 0.0F);
+  controls.framed(last, view, true);
+  const std::int64_t after = last + kUiFrameUs;
+  CHECK(controls.needs_frame(after, view, false));
+  controls.framed(after, view, false);
+  CHECK_FALSE(controls.needs_frame(after + kS, view, false));  // once
+}
+
 TEST_CASE("F37-09: a drag that stops on a refused target seeks there once the pace allows",
           "[app][controls]") {
   Controls controls;
