@@ -160,12 +160,14 @@ void Session::set_subtitle_scale(float scale) {
 }
 
 void Session::redo_subtitles() {
-  // The answer of the frame on screen stays until its replacement arrives: no frame without subtitles.
-  subtitles_.drop_after(current_ ? content_us(*current_) : kNoPts);
+  // The answer of the frame on screen stays until its replacement arrives: no frame without subtitles. During
+  // a jump, the next frame is the one the lines are for.
+  const RingFrame* frame = prerolling_ ? queue_.first_of(epoch_) : current_ ? &*current_ : nullptr;
+  subtitles_.drop_after(!prerolling_ && current_ ? content_us(*current_) : kNoPts);
   held_subtitle_pts_.reset();
   stale_subtitle_answers_ = subtitle_requests_;
   change_asked_us_ = kNoPts;  // its answer goes with the others
-  if (current_) request_subtitles(content_us(*current_), current_->epoch);
+  if (frame != nullptr) request_subtitles(content_us(*frame), frame->epoch);
 }
 
 void Session::set_stats(const StatsSettings& stats) {

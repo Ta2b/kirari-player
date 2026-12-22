@@ -373,6 +373,32 @@ TEST_CASE("Subtitles: paused, a jump over an animated line keeps the lines of bo
   CHECK(rig.screen.shown.back().subtitles_drawn);
 }
 
+TEST_CASE("Subtitles: a delay changed before the jump's first frame is that of its lines", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  const std::int64_t to_us = GENERATE(1'000'000, 9'000'000);
+  CAPTURE(to_us);
+  rig.session.command(cmd::Pause{});
+  rig.session.handle(ring_frame(0, 5'000'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 5'000'000});
+  rig.tick();
+  rig.session.command(cmd::Seek{.target_us = to_us, .exact = true});
+  rig.screen.unwritten = {1};
+  rig.session.handle(ring_frame(1, to_us, 1));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = to_us, .epoch = 1});
+  rig.session.set_subtitle_delay(-500'000);
+  REQUIRE(rig.stages.requests.back().epoch == 1);
+  CHECK(rig.stages.requests.back().pts_us == to_us);
+  CHECK(rig.stages.requests.back().delay_us == -500'000);
+  rig.screen.write(1);
+  rig.tick();
+  CHECK(rig.screen.shown.back().frame->pts_us == 5'000'000);  // the first frame waits for its lines
+  rig.session.handle(subs::SubtitleFrame{.pts_us = to_us, .epoch = 1});
+  rig.tick();
+  CHECK(rig.screen.shown.back().frame->pts_us == to_us);
+  CHECK(rig.screen.shown.back().subtitles_pts == to_us);
+}
+
 // Lines are read a second or two ahead of the picture throughout playback: only the frames requested before
 // one of them can miss it. The others keep their answers at the next pause, or an animated line would freeze
 // when playback resumes.
