@@ -299,7 +299,7 @@ class Session {
       failure_from_read_ = true;
     }
   }
-  void request_subtitles(const RingFrame& frame);
+  void request_subtitles(std::int64_t pts_us, std::uint32_t epoch);
   void retire(const RingFrame& frame);
   void retire_written();                        // the frames returned before being written, which are now
   void measure_latency(std::int64_t host_now);  // the frames written since the previous round
@@ -417,9 +417,9 @@ class Session {
   // The subtitles change look (delay, size, turned on): the answers ahead of the screen and those still owed
   // are out of date, the frame on screen requests its own again (while paused too).
   void redo_subtitles();
-  // The most recent frame whose request had to wait for an answer: the only one that counts, the previous
+  // The most recent instant whose request had to wait for an answer: the only one that counts, the previous
   // ones would have given subtitles already out of date.
-  std::optional<RingFrame> subtitle_waiting_;
+  std::optional<std::int64_t> subtitle_waiting_;
   // Subtitles of a held frame: without a new frame, a still shot would freeze them. The pts of the last
   // request moves forward on the source grid as long as the clock is ahead of the shown frame by more than
   // one period.

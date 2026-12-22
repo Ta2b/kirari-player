@@ -80,7 +80,7 @@ std::vector<std::string> Session::osd_lines() const {
   if (show.all || show.frames) frame_lines(lines);
   if (config_.extra != nullptr) extra_lines(show, lines);
   if (show.all || show.position) {
-    const std::int64_t position = current_ ? current_->pts_us : kNoPts;
+    const std::int64_t position = current_ ? content_us(*current_) : kNoPts;
     lines.push_back(std::format("{} / {}{}", format_position(position), format_position(config_.duration_us),
                                 paused_ ? i18n::tr(" · paused") : ""));
   }
@@ -137,7 +137,7 @@ ControlsView Session::view() const {
   if (pending_seek_us_) {
     position = *pending_seek_us_;
   } else if (current_) {
-    position = current_->pts_us;
+    position = content_us(*current_);
   }
   return ControlsView{.position_us = position,
                       .sought_us = sought_us_,
