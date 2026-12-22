@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/ui/visible_error.h"
 
 namespace kirari::app::play {
 namespace {
@@ -100,6 +101,34 @@ TEST_CASE("native ArtCNN: the native FP16 variant is the \".artcnn\" copy of the
   // Nothing but FP16: sums are already in f32 there.
   CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, dir));
   std::filesystem::remove_all(root);
+}
+
+// On a full or read-only disk the engine was handed the ONNX, which its native kernels never read, and the
+// notice blamed the card.
+TEST_CASE("SPAN: variants the disk refuses give the disk's reason, not the ONNX", "[app][span_variants]") {
+  const kirari::test::ScratchDir root("span-disk");
+  const std::filesystem::path artcnn = root / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
+  std::ofstream(artcnn, std::ios::binary) << "ArtCNN graph";
+  std::ofstream(root / "modeles") << "a file where the folder should be";
+  SpanVariantQueue blocked({SpanVariantKind::Fp16Native}, artcnn, root / "modeles");
+  CHECK_FALSE(blocked.next());
+  REQUIRE(blocked.refusal());
+  CHECK(visible_error(*blocked.refusal()) == "a file could not be read or written");
+
+  // Refused by the engine, the last one's reason; nothing to say when the engine reads the ONNX itself.
+  SpanVariantQueue refused({SpanVariantKind::Fp16Native}, artcnn, root / "derived");
+  const auto made = refused.next();
+  REQUIRE(made);
+  CHECK(std::filesystem::exists(made->onnx));
+  CHECK_FALSE(refused.refusal());
+  refused.refuse(Refusal{RefusalCode::GpuMemoryExhausted, "out of memory"});
+  CHECK_FALSE(refused.next());
+  REQUIRE(refused.refusal());
+  CHECK(refused.refusal()->code == RefusalCode::GpuMemoryExhausted);
+
+  SpanVariantQueue none({}, artcnn, root / "derived");
+  CHECK_FALSE(none.next());
+  CHECK_FALSE(none.refusal());
 }
 
 }  // namespace
