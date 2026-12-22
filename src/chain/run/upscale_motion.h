@@ -102,7 +102,7 @@ class RifeMotion {
   // the result is already available, also for the next pair.
   std::expected<bool, Refusal> measure_own_pair(const gpu::Motion& middle, float t);
   void keep_measure(float biggest);
-  std::expected<float, Refusal> read_back(std::uint64_t ticket, const gpu::Motion& middle);
+  std::expected<float, Refusal> read_back(std::uint64_t ticket, const gpu::Motion& motion);
 
   StageShared& shared_;
   const UpscaleSetup& setup_ = shared_.setup;
@@ -147,7 +147,7 @@ class RifeMotion {
   std::uint64_t multi_pairs_ = 0;
   std::uint64_t direct_pairs_ = 0;    // of which without a middle pass
   std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
-  HostWaits waits_;                   // readback of the maximum motion at the middle
+  HostWaits waits_;                   // readbacks of the maximum motion
 };
 
 }  // namespace kirari::app::play

@@ -86,7 +86,8 @@ from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) ins
 pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
 runs RIFE again. The value is inherited from animejanai-inference-rtx. Each pair is decided on its own middle,
 read back by the host at its first instant: decided on the previous pair, the first strong pair after a calm one kept
-the instants warped from the middle (doubled outlines). The host wait it costs per pair is not measured.
+the instants warped from the middle (doubled outlines). The host wait it costs per pair is in the final log ("host
+profile · wait from motion"); no card's figure is recorded here yet.
 
 Loss, measured on the processor (`tools/bench/quality/rife_instants.py`, 13 November 2026): 40 sequences of four
 different 1080p frames of Re:Zero animated on ones, pair (k, k + 3), truths k + 1 and k + 2 at t = ⅓ and ⅔, motion

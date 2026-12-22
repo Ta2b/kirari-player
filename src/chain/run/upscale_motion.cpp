@@ -88,7 +88,7 @@ void RifeMotion::keep_measure(float biggest) {
 std::expected<void, Refusal> RifeMotion::settle() {
   if (pending_.ticket == 0) return {};
   const std::uint64_t ticket = std::exchange(pending_.ticket, 0);
-  auto biggest = setup_.backend->kernels()->flow_max_take(ticket);
+  auto biggest = read_back(ticket, {});
   if (!biggest) return std::unexpected(std::move(biggest.error()));
   if (pending_.known) keep_measure(*biggest * pending_.scale);
   return {};
@@ -114,23 +114,22 @@ std::expected<bool, Refusal> RifeMotion::measure_own_pair(const gpu::Motion& mid
   // decided on the previous pair, the first strong pair after a calm one kept the extrapolated middle. One
   // host wait per such pair, SPAN of b queued before it when the warp follows it.
   if (!measures_ahead_ || (plan_.intermediates <= 1 && t == 0.5F)) return false;
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  auto ticket = ops.flow_max_start(middle);
+  auto ticket = setup_.backend->kernels()->flow_max_start(middle);
   if (!ticket) return false;
   if (auto ok = span_.current(); !ok) return std::unexpected(std::move(ok.error()));
-  auto biggest = ops.flow_max_take(*ticket);
+  auto biggest = read_back(*ticket, middle);
   if (!biggest) return std::unexpected(std::move(biggest.error()));
   keep_measure(*biggest);
   return true;
 }
 
-// The maximum motion of the middle read back by the host (ticket 0: measured on the spot), its wait in the
-// final profile ("motion wait"): the readback follows RIFE and flow_max on the interpolation lane, the lowest
-// one.
-std::expected<float, Refusal> RifeMotion::read_back(std::uint64_t ticket, const gpu::Motion& middle) {
+// A maximum motion read back by the host (ticket 0: that of motion, measured on the spot), its wait in the
+// final profile ("wait from motion"): the readback follows RIFE and flow_max on the interpolation lane, the
+// lowest one.
+std::expected<float, Refusal> RifeMotion::read_back(std::uint64_t ticket, const gpu::Motion& motion) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const auto asked = std::chrono::steady_clock::now();
-  auto biggest = ticket != 0 ? ops.flow_max_take(ticket) : ops.flow_max_now(middle);
+  auto biggest = ticket != 0 ? ops.flow_max_take(ticket) : ops.flow_max_now(motion);
   waits_.keep(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - asked)
                   .count());
   return biggest;

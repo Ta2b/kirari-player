@@ -7,12 +7,10 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
-#include <spdlog/sinks/callback_sink.h>
-#include <spdlog/sinks/null_sink.h>
 
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
-#include "core/log.h"
+#include "captured_log.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -32,25 +30,7 @@ struct Rig {
   explicit Rig(SessionConfig config = {}) : session(std::move(config), stages, screen, clock) {}
 };
 
-// Keeps the lines logged while it lives.
-class CapturedLog {
- public:
-  CapturedLog() {
-    install_log_sinks(
-        {std::make_shared<spdlog::sinks::callback_sink_mt>([this](const spdlog::details::log_msg& msg) {
-          lines.emplace_back(msg.payload.begin(), msg.payload.end());
-        })},
-        spdlog::level::info);
-  }
-  CapturedLog(const CapturedLog&) = delete;
-  CapturedLog& operator=(const CapturedLog&) = delete;
-  CapturedLog(CapturedLog&&) = delete;
-  CapturedLog& operator=(CapturedLog&&) = delete;
-  ~CapturedLog() {
-    install_log_sinks({std::make_shared<spdlog::sinks::null_sink_mt>()}, spdlog::level::info);
-  }
-  std::vector<std::string> lines;
-};
+using test::CapturedLog;
 
 TEST_CASE("A fatal refusal from a thread stops playback and is shown", "[app][session]") {
   kirari::app::play::FrenchUi french;
