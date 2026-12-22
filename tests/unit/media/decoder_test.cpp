@@ -262,6 +262,17 @@ TEST_CASE("settle_color: HLG given beside the images is the colour of the track"
   CHECK(frames[0].color.transfer == Transfer::Hlg);
 }
 
+TEST_CASE("VideoDecoder: the stream's left and top cropping is exact", "[media][decoder]") {
+  auto demuxer = Demuxer::open(test::cropped_h264());
+  REQUIRE(demuxer);
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 3);
+  CHECK(frames[0].width == demuxer->tracks()[0].decoded_width());
+  CHECK(frames[0].height == demuxer->tracks()[0].decoded_height());
+  CHECK(sample(frames[0], 0, 0, 0, 8) == 16 + 2 * 6);
+  CHECK(sample(frames[0], 0, 57, 61, 8) == 16 + 2 * 63);
+}
+
 TEST_CASE("VideoDecoder: B frames put back in order, exact pts at 24000/1001", "[media][decoder]") {
   const std::vector<DecodedFrame> frames = decode_all(test::bframes_clip());
   REQUIRE(frames.size() == 24);

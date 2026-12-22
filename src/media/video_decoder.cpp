@@ -200,6 +200,11 @@ struct VideoDecoder::State {
       fall_back("interlaced frame, deinterlaced in software");
       return reopen_software();
     }
+    // FFmpeg crops a hardware image on the right and at the bottom only: the rest would stay in the picture.
+    if (frame.crop_left != 0 || frame.crop_top != 0) {
+      fall_back("picture cropped on the left or at the top, cropped in software");
+      return reopen_software();
+    }
     if ((download && !hw.shared) || device_frame_readable(frame)) return false;
     const AVPixelFormat pool =
         reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data)->sw_format;
@@ -436,6 +441,8 @@ struct VideoDecoder::State {
     ctx->thread_count = hw.device ? 1 : software_threads(threads);
     if (hw.device) ctx->hw_device_ctx = av_buffer_ref(hw.device.get());
     if (direct) ctx->hwaccel_flags |= AV_HWACCEL_FLAG_UNSAFE_OUTPUT;
+    // The stream's cropping to the pixel: by default FFmpeg rounds the left side to its memory alignment.
+    ctx->flags |= AV_CODEC_FLAG_UNALIGNED;
     // AV1 only: the H.274 grain of H.264 and HEVC has no resynthesis on screen, it would disappear.
     if (grain_split && ctx->codec_id == AV_CODEC_ID_AV1)
       ctx->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;

@@ -14,6 +14,9 @@ std::filesystem::path closed_gop_hevc();
 std::filesystem::path signalled_hlg_hevc();
 // PQ BT.2020 for the container alone: the stream says nothing of its colour.
 std::filesystem::path container_pq_hevc();
+// 58x62 pixels shown of the 64x64 coded: 6 columns cropped on the left and 2 rows at the top. The luma of
+// coded column x is 16 + 2x.
+std::filesystem::path cropped_h264();
 // With 5 decoding threads or more, dav1d keeps several images ahead.
 std::filesystem::path av1();
 
