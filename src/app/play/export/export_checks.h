@@ -25,6 +25,8 @@ struct PreparedStages {
   bool temporal_fix = false;  // loaded
   bool gmfss_wanted = false;  // with an interpolation the source's rate allows
   bool gmfss = false;
+  bool drba_wanted = false;  // the same for DistilDRBA
+  bool drba = false;
   std::vector<std::string> left_out;  // within_engines' notes: a requested stage without its engine
   std::vector<StageNote> notes;       // ChainEngines::stage_notes
 };

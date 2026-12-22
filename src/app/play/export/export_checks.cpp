@@ -27,6 +27,11 @@ i18n::Translated gmfss_gap() {
       "Export stopped: GMFSS could not be prepared, the export does not put RIFE in its place");
 }
 
+i18n::Translated drba_gap() {
+  return i18n::ui_tr(
+      "Export stopped: DistilDRBA could not be prepared, the export does not put RIFE in its place");
+}
+
 }  // namespace
 
 std::optional<i18n::Translated> export_chain_gap(const PreparedStages& stages) {
@@ -48,6 +53,7 @@ std::optional<i18n::Translated> export_chain_gap(const PreparedStages& stages) {
   }
   if (stages.temporal_fix_wanted && !stages.temporal_fix) return temporal_fix_gap();
   if (stages.gmfss_wanted && !stages.gmfss) return gmfss_gap();
+  if (stages.drba_wanted && !stages.drba) return drba_gap();
   return std::nullopt;
 }
 

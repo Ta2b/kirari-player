@@ -22,6 +22,9 @@ TEST_CASE("Export: a requested stage the preparation left out stops it", "[app][
   CHECK(export_chain_gap({.temporal_fix_wanted = true, .temporal_fix = false}));
   // GMFSS refused: RIFE would play in its place.
   CHECK(export_chain_gap({.gmfss_wanted = true, .gmfss = false}));
+  // DistilDRBA missing or refused: the same.
+  CHECK_FALSE(export_chain_gap({.drba_wanted = true, .drba = true}));
+  CHECK(export_chain_gap({.drba_wanted = true, .drba = false}));
   CHECK(export_chain_gap({.left_out = {"neither CUDA nor Vulkan chosen: no SPAN or RIFE"}}));
   const Refusal refused{RefusalCode::FeatureUnavailable, "shaders"};
   // Anime4K refused: the work frame without upscaling.

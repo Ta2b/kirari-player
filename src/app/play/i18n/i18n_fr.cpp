@@ -101,6 +101,8 @@ constexpr std::array kPlayer{
           "Export arrêté : la stabilisation temporelle n'a pas pu être préparée, le fichier en serait privé"},
     Entry{"Export stopped: GMFSS could not be prepared, the export does not put RIFE in its place",
           "Export arrêté : GMFSS n'a pas pu être préparé, l'export ne le remplace pas par RIFE"},
+    Entry{"Export stopped: DistilDRBA could not be prepared, the export does not put RIFE in its place",
+          "Export arrêté : DistilDRBA n'a pas pu être préparé, l'export ne met pas RIFE à sa place"},
     Entry{"Export stopped: the upscaling engine build was cancelled",
           "Export arrêté : la construction du moteur d'agrandissement a été annulée"},
     Entry{"Export stopped: the smoothing engine build was cancelled",

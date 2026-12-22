@@ -366,6 +366,19 @@ std::optional<ExportEnd> wait_shots(Player& p, ShotWork& shots, bool& details) {
   return left;
 }
 
+// --- The chain asked for and the source, against what they gave ---
+
+// interpolated: the source's rate allows an interpolation.
+PreparedStages prepared_stages(const PlaySettings& settings, const ChainEngines& c, bool interpolated) {
+  return PreparedStages{.temporal_fix_wanted = settings.temporal_fix != TemporalFix::Off,
+                        .temporal_fix = c.temporal_fix != nullptr,
+                        .gmfss_wanted = interpolated && gmfss_wanted(settings) == GmfssUse::Only,
+                        .gmfss = c.gmfss_use == GmfssUse::Only,
+                        .drba_wanted = interpolated && settings.motion_engine == MotionEngine::DistilDrba,
+                        .drba = c.use_drba(),
+                        .notes = c.stage_notes};
+}
+
 // --- The settings the gpu thread reads ---
 
 // shots: the video's, null without a pre-analysis; RIFE's own measurement then decides the cuts alone.
@@ -452,12 +465,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (!prepared) return stopped(prepared.error());
   if (!*prepared) return {.end = ExportEnd::Quit};
   ChainEngines& c = **prepared;
-  if (auto gap = export_chain_gap(PreparedStages{
-          .temporal_fix_wanted = settings.temporal_fix != TemporalFix::Off,
-          .temporal_fix = c.temporal_fix != nullptr,
-          .gmfss_wanted = allowed.num > allowed.den && gmfss_wanted(settings) == GmfssUse::Only,
-          .gmfss = c.gmfss_use == GmfssUse::Only,
-          .notes = c.stage_notes}))
+  if (auto gap = export_chain_gap(prepared_stages(settings, c, allowed.num > allowed.den)))
     return incomplete(std::move(*gap));
   const i18n::Translated fallbacks = export_fallbacks(c.stage_notes);
   const ExportSize chain_size{.width = c.work.width * c.factor, .height = c.work.height * c.factor};
