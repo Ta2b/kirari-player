@@ -146,17 +146,25 @@ void Session::check_end(std::int64_t host_now) {
     }
   }
   if (plan_.active() && current_ && current_->epoch == epoch_ && current_->pts_us != kNoPts) {
-    const EditionPlan::Step step = plan_.shown(current_->pts_us, pacing_period_us());
-    if (const auto* jump = std::get_if<EditionPlan::Jump>(&step)) {
-      plan_jump_ = true;
-      seek_to(jump->to_us, true);
-      plan_jump_ = false;
-    } else if (std::holds_alternative<EditionPlan::End>(step)) {
-      finished_ = true;
-    }
+    follow_plan(plan_.shown(content_us(*current_), source_period()));
+    // The part's last frame never came: its end falls when the clock passes it.
+    const ClockSnapshot now = clock_.snapshot();
+    if (now.valid && now.epoch == epoch_ && now.rate > 0.0 && !paused_ &&
+        now.media_at(host_now) >= plan_.end_us())
+      follow_plan(plan_.over());
   }
   if (stream_ended_ && !paused_ && queue_.empty() && stages_.idle() &&
       host_now - last_fresh_host_us_ > kEndGraceUs && media_over(host_now)) {
+    finished_ = true;
+  }
+}
+
+void Session::follow_plan(const EditionPlan::Step& step) {
+  if (const auto* jump = std::get_if<EditionPlan::Jump>(&step)) {
+    plan_jump_ = true;
+    seek_to(jump->to_us, true);
+    plan_jump_ = false;
+  } else if (std::holds_alternative<EditionPlan::End>(step)) {
     finished_ = true;
   }
 }

@@ -549,7 +549,11 @@ std::int64_t Session::host_of(const ClockSnapshot& now, std::int64_t host_now, s
 
 std::optional<RingFrame> Session::pick(const ClockSnapshot& now, std::int64_t host_now,
                                        std::int64_t lead_us) {
-  const auto ready = [this](const RingFrame& frame) { return screen_.ready(frame); };
+  // A frame past the part of an ordered edition waits like one not written yet: the jump to the next part
+  // drops it.
+  const auto ready = [this, part_end_us = plan_.end_us()](const RingFrame& frame) {
+    return content_us(frame) < part_end_us && screen_.ready(frame);
+  };
   // The host instant where a frame's pts falls on the clock.
   const auto host_of = [&](const RingFrame& frame) { return Session::host_of(now, host_now, frame.pts_us); };
   std::optional<RingFrame> picked;

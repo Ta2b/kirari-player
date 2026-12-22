@@ -38,11 +38,21 @@ class EditionPlan {
   // playback is over.
   std::optional<std::int64_t> seek(std::int64_t target_us);
 
-  // A frame of the current epoch is shown at pts_us; period_us: the output period (0 unknown). Returns the
-  // jump to the next part when the next frame would leave the part, or the end.
+  // A frame of the current epoch is shown at pts_us; period_us: the source's period (0 unknown), not that of
+  // the interpolated output, which would find the part's last frame one source too late. Returns the jump to
+  // the next part when the next source would leave the part, or the end.
   Step shown(std::int64_t pts_us, std::int64_t period_us);
 
+  // From this instant, the frames of the file are no longer those of the part being played, nor of the parts
+  // that extend it: none is shown. kToEnd without a part entered.
+  std::int64_t end_us() const;
+  // The part being played has nothing more to show (the clock has passed end_us, or the file ends): the jump
+  // to the part that follows it in the edition, or the end.
+  Step over();
+
  private:
+  std::size_t last_extending() const;  // the last of the parts that extend the current one in the file
+  Step next();
   bool inside(std::size_t index, std::int64_t pts_us, std::int64_t period_us) const;
 
   std::vector<PlayPart> parts_;

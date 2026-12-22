@@ -1,11 +1,18 @@
 // An ordered Matroska edition played in its order, by jumps from one part to the next.
 #include "app/play/session/edition_plan.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/session/session.h"
 #include "doubles.h"
@@ -101,6 +108,107 @@ TEST_CASE("Ordered edition: the session jumps to the start of the edition and en
   CHECK_FALSE(session.finished());
   session.command(cmd::Seek{.target_us = 9'000'000});  // after the last part
   CHECK(session.finished());
+}
+
+// --- In the session ---
+
+namespace {
+
+constexpr std::int64_t kSourceUs = 41'708;
+constexpr std::int64_t kSmoothUs = 8'342;  // the output's period with interpolation, on a 120 Hz screen
+
+struct Periods final : StatsSource {
+  explicit Periods(std::int64_t output) : output_us(output) {}
+  std::int64_t output_us;
+  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::optional<std::string> memory() override { return std::nullopt; }
+  std::int64_t output_period_us() const override { return output_us; }
+  std::int64_t source_period_us() const override { return kSourceUs; }
+};
+
+// A session on an edition, the frames received before their time and the clock at the pace of the rounds.
+struct EditionRig {
+  Periods periods;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session;
+  std::uint32_t slot = 0;
+
+  EditionRig(std::vector<PlayPart> parts, std::int64_t output_us, std::int64_t duration_us = 10'000'000)
+      : periods(output_us),
+        session(SessionConfig{.duration_us = duration_us,
+                              .parts = std::move(parts),
+                              .display_period_us = 8'333,
+                              .extra = &periods},
+                stages, screen, clock) {
+    screen.period_us = 0;
+  }
+  void receive(std::initializer_list<std::int64_t> pts) {
+    for (const std::int64_t pts_us : pts) session.handle(ring_frame(slot++, pts_us, session.epoch()));
+  }
+  // The clock runs from from_us to to_us; stops at a jump or at the end.
+  void play(std::int64_t from_us, std::int64_t to_us) {
+    const std::uint32_t epoch = session.epoch();
+    for (std::int64_t media = from_us; media <= to_us; media += 4'000, screen.now_us += 4'000) {
+      clock.value = {.media_us = media, .host_us = screen.now_us, .rate = 1.0, .epoch = epoch, .valid = true};
+      REQUIRE(session.tick(screen.now_us));
+      if (session.epoch() != epoch || session.finished()) return;
+    }
+  }
+  std::int64_t last_shown() const { return screen.shown.back().frame->pts_us; }
+  bool sought(std::string_view seek) const { return std::ranges::contains(stages.log, seek); }
+};
+
+// 24 frames, then a scene the edition leaves out.
+const std::vector<PlayPart> kCut{{.start_us = 0, .end_us = 1'001'000},
+                                 {.start_us = 5'005'000, .end_us = 6'006'000}};
+
+}  // namespace
+
+TEST_CASE("Ordered edition: no frame past the end of a part is shown", "[app][chapters][session]") {
+  const std::int64_t output_us = GENERATE(kSourceUs, kSmoothUs);
+  CAPTURE(output_us);
+  EditionRig rig(kCut, output_us);
+  rig.receive({875'875, 917'583});
+  std::int64_t last_us = 959'291;
+  SECTION("the part's last frame is there") {
+    rig.receive({959'291});
+  }
+  SECTION("it leaves on the vsync before its pts") {
+    RingFrame last = ring_frame(rig.slot++, 959'291 - 4'000);
+    last.source_us = 959'291;
+    rig.session.handle(last);
+    last_us = last.pts_us;
+  }
+  SECTION("it never came, the chain was late") {
+    last_us = 917'583;
+  }
+  rig.receive({1'001'000, 1'042'708});
+  rig.play(875'875, 1'200'000);
+  CHECK(rig.last_shown() == last_us);
+  CHECK(rig.sought("seek 5005000"));
+}
+
+TEST_CASE("Ordered edition: a part that extends the one before goes on without its last frame",
+          "[app][chapters][session]") {
+  EditionRig rig({{.start_us = 0, .end_us = 1'001'000}, {.start_us = 1'001'000, .end_us = 2'002'000}},
+                 kSmoothUs);
+  rig.receive({917'583, 1'001'000, 1'042'708});
+  rig.play(917'583, 1'060'000);
+  CHECK(rig.last_shown() == 1'042'708);
+  CHECK(rig.session.epoch() == 0);
+}
+
+TEST_CASE("Ordered edition: a jump onto the frame a part starts in is not made again",
+          "[app][chapters][session]") {
+  EditionRig rig({{.start_us = 0, .end_us = 1'001'000}, {.start_us = 5'020'000, .end_us = 6'006'000}},
+                 kSmoothUs);
+  rig.session.command(cmd::Seek{.target_us = 5'020'000, .exact = true});
+  rig.receive({5'005'000, 5'046'708});
+  rig.play(5'005'000, 5'060'000);
+  CHECK(rig.session.epoch() == 1);
+  CHECK(rig.last_shown() == 5'046'708);
 }
 
 }  // namespace kirari::app::play

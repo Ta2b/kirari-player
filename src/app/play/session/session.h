@@ -314,6 +314,7 @@ class Session {
   void choose(std::int64_t host_now);
   bool step_from_queue();  // next frame of the queue, while paused, without a seek
   void check_end(std::int64_t host_now);
+  void follow_plan(const EditionPlan::Step& step);  // jumps to the next part, or ends playback
   ShowRequest show_request(const UiFrame& ui, const subs::SubtitleFrame* subtitles) const;
   bool repeats_expected(bool overlay) const;
   std::optional<PairTint> pair_tint_now() const;
