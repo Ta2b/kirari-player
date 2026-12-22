@@ -680,6 +680,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
 // The packet refused by EAGAIN, sent again. False when the decoder has just switched to software: nothing to
 // receive before the replay.
 std::expected<bool, Refusal> VideoDecoder::State::resubmit() {
+  if (!pending) return true;
   const int err = submit(*pending);
   if (reopen) {
     if (err != AVERROR(EAGAIN)) pending.reset();  // received: already in sent
