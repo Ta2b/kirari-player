@@ -54,23 +54,6 @@ bool UpscaleStage::take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& 
   return true;
 }
 
-std::expected<bool, Refusal> UpscaleStage::ingest_plain(const DecodedFrame& frame, gpu::IngestSpec spec,
-                                                        const gpu::Tensor& rgb) {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  spec.deband = wants_deband() && ops.debands_on_ingest();
-  if (auto ok = ops.ingest(frame, spec, rgb); !ok) return std::unexpected(std::move(ok.error()));
-  return spec.deband ? std::expected<bool, Refusal>{true} : deband_source(rgb);
-}
-
-std::expected<bool, Refusal> UpscaleStage::deband_source(const gpu::Tensor& rgb) {
-  if (!wants_deband()) return false;
-  auto ok = setup_.backend->kernels()->deband(rgb);
-  if (ok) return true;
-  if (ok.error().code != RefusalCode::FormatUnsupported) return std::unexpected(std::move(ok.error()));
-  deband_op_ = false;  // the display debands instead
-  return false;
-}
-
 std::expected<gpu::PairScores, Refusal> UpscaleStage::pair_scores() {
   KIRARI_TRACE("rife.scores");
   gpu::KernelOps& ops = *setup_.backend->kernels();
@@ -106,7 +89,7 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   // Already ingested ahead earlier in this pair (Smooth): nothing to redo.
   if (ahead_.id == after->id && ahead_.epoch == after->epoch && ahead_.reduce == spec.reduce) return {};
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  auto debanded = ingest_source(*after, spec, ahead_.rgb->tensor());
+  auto debanded = temporal_.ingest(*after, spec, ahead_.rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   ahead_.debanded = *debanded;
   if (ahead_.at_rife) {

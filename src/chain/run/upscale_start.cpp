@@ -37,6 +37,9 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
           std::move(init), static_cast<std::uint32_t>(setup.slots.size()), setup.slots.front().generation,
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
       shared_(std::move(setup), [this](std::size_t k) { return next(k); }) {
+  frames_ahead_ = temporal_frames_ahead(shared_, setup_.drba_by_shot || drba() ? 1
+                                                 : smooth_possible()           ? kSmoothMaxHold - 1
+                                                                               : 0);
   reuse_.check = setup_.span_reuse.check;
   reuse_.tiles.enabled = setup_.span_reuse.tiles;
   if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
@@ -60,7 +63,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
 
 UpscaleStage::~UpscaleStage() {
   stop();
-  log_temporal();
+  temporal_.log();
   engines_.log();
   writer_.close();
   log_interpolation();
@@ -254,7 +257,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
       if (auto ok = alloc(middles_[i], planes(3, w, h)); !ok) return ok;
     }
   }
-  if (auto ok = allocate_temporal(); !ok) return ok;
+  if (auto ok = temporal_.allocate(frames_ahead_); !ok) return ok;
   if (engines_.looks_ahead()) {  // per shot too: RIFE first, DistilDRBA with it (allocate_ahead)
     if (auto ok = allocate_ahead(); !ok) return ok;
   }

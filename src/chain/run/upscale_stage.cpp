@@ -84,12 +84,12 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   if (drba()) {
     if (auto ok = drba_arrive(frame, spec); !ok) return std::unexpected(std::move(ok.error()));
   } else if (!ingested) {
-    auto debanded = ingest_source(frame, spec, frames_.now().rgb->tensor());
+    auto debanded = temporal_.ingest(frame, spec, frames_.now().rgb->tensor());
     if (!debanded) return std::unexpected(std::move(debanded.error()));
     frames_.debanded = *debanded;
   }
   // The analysis reads the stabilized frame: after TemporalFix's deferred pass (temporal_settle).
-  if (!temporal_defers()) analysis_.start(frame, frames_.now().rgb->tensor());
+  if (!temporal_.defers()) analysis_.start(frame, frames_.now().rgb->tensor());
   if (frames_.now().reduced && !ingested && !std::exchange(drba_.small_taken, false)) {  // downscaled by Area
     if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, frames_.now().reduced->tensor()); !ok)
       return std::unexpected(std::move(ok.error()));
@@ -191,8 +191,8 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
   reuse_span_ = *reused;
   pick_span_buffer();
   // Deferred TemporalFix: a reused held drawing is not shown, its pass is avoided.
-  if (temporal_defers()) {
-    if (auto ok = temporal_settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
+  if (temporal_.defers()) {
+    if (auto ok = temporal_.settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
     analysis_.start(frame, frames_.now().rgb->tensor());
   }
   return {};

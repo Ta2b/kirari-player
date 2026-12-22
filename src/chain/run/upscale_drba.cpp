@@ -108,7 +108,7 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
   drba_.after_id.reset();
   drba_.after_scores.reset();
   drba_.after_ticket.reset();
-  auto debanded = ingest_source(frame, spec, frames_.now().rgb->tensor());
+  auto debanded = temporal_.ingest(frame, spec, frames_.now().rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   frames_.debanded = *debanded;
   return {};
@@ -180,7 +180,7 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   // SourceResized refusal reopens the chain.
   if (after == nullptr || after->width != setup_.source_width || after->height != setup_.source_height)
     return {};
-  auto debanded = ingest_source(*after, spec, drba_.after->tensor());
+  auto debanded = temporal_.ingest(*after, spec, drba_.after->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   drba_.after_debanded = *debanded;
   if (drba_.small_after) {

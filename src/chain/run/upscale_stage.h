@@ -33,7 +33,6 @@
 #include "chain/run/ring_stage.h"
 #include "chain/run/slot_writer.h"
 #include "chain/run/source_grade.h"
-#include "chain/run/temporal_window.h"
 #include "chain/run/upscale_analysis.h"
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
@@ -41,6 +40,7 @@
 #include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
+#include "chain/run/upscale_temporal.h"
 #include "chain/run/upscale_warp.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
@@ -232,13 +232,7 @@ class UpscaleStage final : public RingStage {
   bool rife_pair_op_ = true;             // false if the backend has no rife_pair
   std::array<bool, 2> rife_mesh_{};      // rife_ins_[i] holds the grid, written by a rife_input
   bool by_motion() const { return engines_.by_motion(); }
-  // What the pair decisions (held drawing, SPAN taken over) measure: the raw frame before temporal
-  // stabilization when t is one of its outputs still kept, otherwise t itself.
-  const gpu::Tensor& decision_source(const gpu::Tensor& t) const {
-    if (setup_.temporal_fix == nullptr) return t;
-    const auto raw = temporal_.origin_of(t);
-    return raw ? temporal_.rgb[*raw]->tensor() : t;
-  }
+  const gpu::Tensor& decision_source(const gpu::Tensor& t) const { return temporal_.decision_source(t); }
   bool warps_spanned() const { return engines_.warps_spanned(); }
   // SPAN of the current frame into its spanned_ buffer, once (no pass on a held drawing: the previous
   // frame's).
@@ -282,9 +276,12 @@ class UpscaleStage final : public RingStage {
   SourceFrames& frames_ = shared_.frames;
   ShotEngines& engines_ = shared_.engines;
   SlotWriter writer_{setup_};
+  TemporalIngest temporal_{shared_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
+  // Fixed for the stage's life: main reads it too, through idle().
+  std::size_t frames_ahead_ = 0;
   // The outputs of the current frame, in order: grid instants, t = 1 for the frame.
   struct Instant {
     float t = 1.0F;
@@ -304,37 +301,10 @@ class UpscaleStage final : public RingStage {
   std::uint32_t outputs_ = 1;
   std::uint32_t intermediates_ = 0;  // those that are interpolated
   bool uninterpolated_ = false;      // the current pair, deliberately left without interpolation
-  // Deband before SPAN (KernelOps::deband): wanted when the grade runs, with SPAN, DistilDRBA included;
-  // deband_op_ falls if the backend does not have it, and the display then keeps its own.
-  bool deband_op_ = true;
-  bool wants_deband() const {
-    return deband_op_ && setup_.engine != nullptr && setup_.live && setup_.live->deband_source();
-  }
-  // Debands the frame ingested into rgb if wants_deband(); true if it is.
-  std::expected<bool, Refusal> deband_source(const gpu::Tensor& rgb);
-  // ingest() of the source into rgb then its deband (fused if the backend can), stabilized if asked
-  // (upscale_temporal.cpp; ingest_plain without it); true if debanded.
-  std::expected<bool, Refusal> ingest_source(const DecodedFrame& frame, gpu::IngestSpec spec,
-                                             const gpu::Tensor& rgb);
-  std::expected<bool, Refusal> ingest_plain(const DecodedFrame& frame, gpu::IngestSpec spec,
-                                            const gpu::Tensor& rgb);
-  TemporalBuffers temporal_;
-  // TemporalFix's pass waits for the SPAN reuse decision (temporal_settle): nothing reads the stabilized
-  // frame before it. Except DistilDRBA, Smooth and GMFSS, which read frames ahead.
-  bool temporal_defers() const {
-    return setup_.temporal_fix != nullptr && setup_.engine != nullptr && !drba() && !setup_.drba_by_shot &&
-           !setup_.smooth_drawings && setup_.gmfss.use == GmfssUse::Off;
-  }
-  // The deferred pass of the current frame into its buffer, or, for a held drawing whose SPAN is taken
-  // over (skip), the copy of the previous one: its stabilized frame is not shown.
-  std::expected<void, Refusal> temporal_settle(const DecodedFrame& frame, bool skip);
-  std::expected<void, Refusal> allocate_temporal();
-  void log_temporal() const;
   void log_interpolation() const;
   // Per-shot Auto changes the engine: what the one being left had launched ahead for the arriving frame is
   // read back and forgotten; the frame is ingested again.
   std::expected<void, Refusal> leave_engine();
-  std::size_t temporal_ahead(std::size_t base) const;  // frames_ahead: base, the chain without stabilization
   std::optional<core::CadenceAccumulator> cadence_;
   core::FreeGrid free_grid_;  // Fast mode: the instants grid instead of cadence_
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
@@ -464,10 +434,7 @@ class UpscaleStage final : public RingStage {
   // read ahead (ahead_ for a hold of two sources, smooth_far_ beyond); last pair (smooth_second_): the pair
   // itself, its instants taken at rank smooth_rank_.
   bool smooth_possible() const { return setup_.smooth_drawings && by_motion() && !drba() && interpolates(); }
-  std::size_t frames_ahead() const override {
-    // drba_by_shot first: drba() would read shot_.drba, which gpu changes while session calls idle().
-    return temporal_ahead(setup_.drba_by_shot || drba() ? 1 : smooth_possible() ? kSmoothMaxHold - 1 : 0);
-  }
+  std::size_t frames_ahead() const override { return frames_ahead_; }
   std::expected<void, Refusal> allocate_smooth();
   // The current hold moves to the next pair, or stops (epoch, cut, grid); before smooth_decide.
   void smooth_advance(const DecodedFrame& frame, PairFacts& facts, bool on_grid);

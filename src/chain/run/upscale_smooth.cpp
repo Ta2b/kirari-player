@@ -117,7 +117,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
       if (auto ok = ops.ingest(*candidate, gpu::IngestSpec{}, smooth_far_small_->tensor()); !ok)
         return std::unexpected(std::move(ok.error()));
     } else {
-      auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
+      auto debanded = temporal_.ingest(*candidate, spec, smooth_far_rgb_->tensor());
       if (!debanded) return std::unexpected(std::move(debanded.error()));
       smooth_far_debanded_ = *debanded;
     }
@@ -127,7 +127,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
     if (pairs_.cut_between(*scores, frame.pts_us, candidate->pts_us)) return 0U;
     if (!kernels::is_held(scores->worst_block)) {  // b: the new drawing
       if (smooth_far_small_) {
-        auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
+        auto debanded = temporal_.ingest(*candidate, spec, smooth_far_rgb_->tensor());
         if (!debanded) return std::unexpected(std::move(debanded.error()));
         smooth_far_debanded_ = *debanded;
       }
