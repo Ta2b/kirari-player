@@ -88,13 +88,9 @@ UpscaleStage::~UpscaleStage() {
             ? "Auto"
             : factor_log(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
     log_channel("gpu")->info("{} {}: {} pairs, {} interpolated, {} scene cuts, {} held drawings", motion,
-                             cadence, pairs_, interpolated_, cuts_, held_);
+                             cadence, pairs_.pairs(), interpolated_, pairs_.cuts(), pairs_.held());
   }
-  if (setup_.live && setup_.live->cuts().active())
-    log_channel("gpu")->info(
-        "cuts: {} disagreements between RIFE and the pre-analysis shots, {} RIFE cuts in a burst "
-        "set aside",
-        cut_disagreements_, burst_cuts_);
+  pairs_.log();
   scores_waits_.log("from the pair's measurements");
   motion_waits_.log("from motion");
 }

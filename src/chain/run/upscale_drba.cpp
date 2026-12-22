@@ -80,7 +80,7 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
     auto bridged = setup_.backend->kernels()->scores_take(ticket);
     if (!bridged) return std::unexpected(std::move(bridged.error()));
     drba_.before_ok = frames_.previous && frames_.previous->epoch == frame.epoch &&
-                      !cut_measured(*bridged, drba_.bridge_left_pts_us, drba_.bridge_right_pts_us);
+                      !pairs_.cut_between(*bridged, drba_.bridge_left_pts_us, drba_.bridge_right_pts_us);
   }
   // b is already ingested if it arrived behind the previous frame, with the current downscale: a downscale
   // changed in the menu meanwhile makes it be ingested again, like take_ahead.
@@ -138,19 +138,9 @@ std::expected<void, Refusal> UpscaleStage::settle_after_scores(bool timed) {
   scores->left = drba_.ticket_left;
   scores->right = drba_.ticket_right;
   drba_.after_scores = *scores;
-  drba_.after_ok = !cut_measured(*scores, drba_.left_pts_us, drba_.right_pts_us);
+  drba_.after_ok = !pairs_.cut_between(*scores, drba_.left_pts_us, drba_.right_pts_us);
   drba_.after_held = drba_.after_ok && kernels::is_held(scores->worst_block);
   return {};
-}
-
-bool UpscaleStage::cut_measured(const gpu::PairScores& scores, std::int64_t left_pts_us,
-                                std::int64_t right_pts_us) const {
-  PairFacts facts{.scores = scores, .useful_area = useful_area_};
-  if (setup_.live && left_pts_us != kNoPts && right_pts_us != kNoPts) {
-    facts.known_cut = setup_.live->cuts().cut_between(left_pts_us, right_pts_us);
-    facts.cut_burst = cut_burst_.after_cut(left_pts_us);
-  }
-  return pair_cut(facts);
 }
 
 std::expected<gpu::PairScores, Refusal> UpscaleStage::drba_scores(const DecodedFrame& frame) {
@@ -217,7 +207,7 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   scores->left = frame.id;
   scores->right = after->id;
   drba_.after_scores = *scores;
-  drba_.after_ok = !cut_measured(*scores, drba_.left_pts_us, drba_.right_pts_us);
+  drba_.after_ok = !pairs_.cut_between(*scores, drba_.left_pts_us, drba_.right_pts_us);
   drba_.after_held = drba_.after_ok && kernels::is_held(scores->worst_block);
   return {};
 }

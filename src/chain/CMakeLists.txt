@@ -23,7 +23,7 @@ add_custom_command(
 kirari_add_module(chain_run
   SOURCES
     run/host_waits.cpp run/pair_marks.cpp run/rife_plan.cpp run/ring_stage.cpp run/temporal_window.cpp
-    run/upscale_ahead.cpp run/upscale_drba.cpp run/upscale_early.cpp run/upscale_fate.cpp
+    run/upscale_ahead.cpp run/upscale_analysis.cpp run/upscale_pairs.cpp run/upscale_drba.cpp run/upscale_early.cpp run/upscale_fate.cpp
     run/upscale_gmfss.cpp run/upscale_late.cpp run/upscale_motion.cpp
     run/upscale_reuse.cpp run/upscale_shot.cpp run/upscale_smooth.cpp run/upscale_span.cpp
     run/upscale_stage.cpp run/upscale_start.cpp run/upscale_temporal.cpp run/upscale_tiles.cpp

@@ -33,8 +33,10 @@
 #include "chain/run/ring_stage.h"
 #include "chain/run/source_grade.h"
 #include "chain/run/temporal_window.h"
+#include "chain/run/upscale_analysis.h"
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
+#include "chain/run/upscale_pairs.h"
 #include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
@@ -148,15 +150,9 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> drba_arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // The skipped frame, kept as the frame before.
   void keep_skipped(const DecodedFrame& frame);
-  // The pre-analysis shots and the pair's burst of cuts (previous frame, frame), measured.
-  void judge_cuts(const DecodedFrame& frame, PairFacts& facts);
-  // The measured pair enters the counters (pairs, cuts, held drawings); a cut forgets the motion.
-  void count_measured(const PairFacts& facts);
   // A Fast mode pair of `written` frames: FreeRate's cadence, and the count of "Turn off interpolation if the
   // card cannot keep up" (motion_cut.h). `source_only`: Fast mode reduced it to its source for lack of time.
   void count_free(const PairFacts& facts, int written, bool source_only);
-  // Pair debugging (pair_marks.h): (previous frame, frame) held or cut, in the log (Stats)
-  void mark_pair(const DecodedFrame& frame, const PairFacts& facts);
   kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: RIFE's size
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
@@ -178,9 +174,6 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> copy_out(const gpu::Tensor& image, const Target& out) const;
   // The instant is returned without a pass: the side of the pair it looks at is a held drawing.
   bool drba_side_held(const kernels::DrbaCall& call) const;
-  // A cut between two frames measured outside the current pair (b and after, the bridge, Smooth's lead):
-  // pair_cut's judgment, pre-analysis shots and score relative to the area outside black bars.
-  bool cut_measured(const gpu::PairScores& scores, std::int64_t left_pts_us, std::int64_t right_pts_us) const;
   // Measurements ahead (upscale_ahead.cpp): when the next frame is already waiting behind this one, it is
   // ingested and measured against it before the work of the current pair. At its arrival, the frame then only
   // waits for that measurement, long finished, and not for the whole GPU queue: the host queues the next pair
@@ -197,18 +190,6 @@ class UpscaleStage final : public RingStage {
   };
   Ahead ahead_;
   bool ahead_scores_ = true;  // false if the backend has no scores_start
-  // The analysis of the source frames for the grade (frame_stats_start), read back without waiting into
-  // LiveSettings::scenes; false if the backend cannot do it.
-  bool frame_stats_ = true;
-  double useful_area_ = 1.0;  // the share outside black bars of the last analyzed frame
-  struct PendingStats {
-    std::uint64_t ticket = 0;
-    std::int64_t pts_us = 0;
-    kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;  // the flash limiter
-  };
-  std::vector<PendingStats> stats_pending_;
-  std::uint64_t stats_dropped_ = 0;  // abandoned readbacks, logged once
-  void analyze_source(const DecodedFrame& frame);
   std::expected<void, Refusal> allocate_ahead();
   // The frame already ingested ahead becomes the current one; false otherwise.
   bool take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec);
@@ -486,10 +467,6 @@ class UpscaleStage final : public RingStage {
   std::uint64_t direct_pairs_ = 0;    // of which without a middle pass
   std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
   std::uint64_t rife_runs_ = 0;
-  // Held drawing: neither cut nor missing measurement.
-  bool held_pair(const PairFacts& facts) const {
-    return facts.scores && !pair_cut(facts) && kernels::is_held(facts.scores->worst_block);
-  }
   std::uint64_t skipped_ = 0;     // source frames skipped before computation (passed)
   bool fences_mapped_ = false;    // the export's signals written by the GPU (KernelOps::map_fences)
   std::uint64_t late_pairs_ = 0;  // pairs whose instants are skipped to catch up with the clock
@@ -568,14 +545,9 @@ class UpscaleStage final : public RingStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
   const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
-  // For the final log: pairs seen, interpolated, cuts, held drawings.
-  std::uint64_t pairs_ = 0;
+  SourceAnalysis analysis_{setup_};
+  PairJudge pairs_{setup_, frames_, analysis_};
   std::uint64_t interpolated_ = 0;
-  std::uint64_t cuts_ = 0;
-  std::uint64_t cut_disagreements_ = 0;
-  std::uint64_t burst_cuts_ = 0;  // RIFE cuts in bursts discarded, the shots saying "same shot"
-  CutBurst cut_burst_;            // the last cut measured in the epoch (rife_plan.h)
-  std::uint64_t held_ = 0;
   bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
   HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)
   HostWaits motion_waits_;  // readback of the maximum motion at the middle (flow_max_take, flow_max_now)

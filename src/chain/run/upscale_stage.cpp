@@ -46,46 +46,6 @@ std::expected<void, Refusal> UpscaleStage::leave_engine() {
   return {};
 }
 
-void UpscaleStage::analyze_source(const DecodedFrame& frame) {
-  if (!frame_stats_ || !setup_.live) return;
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  // Finished analyses go to the scenes, in order; a refused analysis is dropped and the next one continues.
-  // Its frame is missing from the scenes like a late one: the flash limiter learns it.
-  while (!stats_pending_.empty()) {
-    auto taken = ops.frame_stats_take(stats_pending_.front().ticket);
-    if (!taken) {
-      setup_.live->scenes().missed(stats_pending_.front().pts_us);
-      stats_pending_.erase(stats_pending_.begin());
-      continue;
-    }
-    if (!*taken) break;
-    useful_area_ = ((*taken)->right - (*taken)->left) * ((*taken)->bottom - (*taken)->top);
-    setup_.live->scenes().push(stats_pending_.front().pts_us, **taken, stats_pending_.front().transfer);
-    stats_pending_.erase(stats_pending_.begin());
-  }
-  // Two readbacks are still waiting: the oldest is abandoned. Its frame is missing from the scenes; the flash
-  // limiter learns it, otherwise a lost bright frame would erase two transitions.
-  if (stats_pending_.size() >= gpu::kPendingReadbacks) {
-    setup_.live->scenes().missed(stats_pending_.front().pts_us);
-    if (stats_dropped_++ == 0)
-      log_channel("gpu")->info(
-          "frame analysis: a late readback abandoned (the next ones are "
-          "no longer logged)");
-    stats_pending_.erase(stats_pending_.begin());
-  }
-  const kernels::FrameTransfer transfer = frame.color.transfer == Transfer::Pq ? kernels::FrameTransfer::Pq
-                                          : frame.color.transfer == Transfer::Hlg
-                                              ? kernels::FrameTransfer::Hlg
-                                              : kernels::FrameTransfer::Sdr;
-  auto ticket = ops.frame_stats_start(frames_.now().rgb->tensor(), transfer);
-  if (!ticket) {
-    frame_stats_ = false;
-    stats_pending_.clear();
-    return;
-  }
-  stats_pending_.push_back({.ticket = *ticket, .pts_us = frame.pts_us, .transfer = transfer});
-}
-
 std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_cadence(
     const DecodedFrame& frame, Factor factor, bool free_mode) {
   std::optional<core::CadenceStep> step;
@@ -129,7 +89,7 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
     frames_.debanded = *debanded;
   }
   // The analysis reads the stabilized frame: after TemporalFix's deferred pass (temporal_settle).
-  if (!temporal_defers()) analyze_source(frame);
+  if (!temporal_defers()) analysis_.start(frame, frames_.now().rgb->tensor());
   if (frames_.now().reduced && !ingested && !std::exchange(drba_.small_taken, false)) {  // downscaled by Area
     if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, frames_.now().reduced->tensor()); !ok)
       return std::unexpected(std::move(ok.error()));
@@ -183,9 +143,8 @@ std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFra
   keep_scores_wait(waited);
   if (!scores) return std::unexpected(std::move(scores.error()));
   facts.scores = *scores;
-  judge_cuts(frame, facts);
-  count_measured(facts);
-  mark_pair(frame, facts);
+  pairs_.judge(frame, facts);
+  if (pair_cut(facts)) forget_motion();
   return waited;
 }
 
@@ -223,7 +182,7 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
   // Keep the poses: the previous pair counts if it really precedes this one; a held pair (identical drawing)
   // did not move. This pair's motion goes into the other buffer.
   before_ = facts.same_epoch ? now_ : PairMotion::Unknown;
-  const bool held = held_pair(facts);
+  const bool held = !pair_cut(facts) && pair_held(facts);
   now_ = held ? PairMotion::Still : PairMotion::Unknown;
   // Held drawing: the anchor's upscaled frame serves this one, without a SPAN pass. The series is judged
   // against the anchor and not pair by pair: a slow fade does not freeze the image (upscale_reuse.h).
@@ -234,7 +193,7 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
   // Deferred TemporalFix: a reused held drawing is not shown, its pass is avoided.
   if (temporal_defers()) {
     if (auto ok = temporal_settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
-    analyze_source(frame);
+    analysis_.start(frame, frames_.now().rgb->tensor());
   }
   return {};
 }
@@ -323,7 +282,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   PairFacts facts{.factor = grid.wanted,
                   .same_epoch = frames_.previous && frames_.previous->epoch == frame.epoch,
                   .gap_us = frames_.previous ? pts_gap_us(frames_.previous->pts_us, frame.pts_us) : 0,
-                  .useful_area = useful_area_};
+                  .useful_area = analysis_.useful_area()};
   auto lead_us = measure_pair(frame, facts);
   if (!lead_us) return std::unexpected(std::move(lead_us.error()));
   // Smooth: decisions from the pair measurements (upscale_smooth.cpp).

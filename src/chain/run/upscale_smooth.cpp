@@ -67,7 +67,7 @@ std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& fra
                                                          bool on_grid) {
   if (!smooth_possible() || !on_grid || !facts.same_epoch || !facts.scores || smooth_first_ || smooth_second_)
     return {};
-  if (pair_cut(facts) || !kernels::is_held(facts.scores->worst_block)) return {};
+  if (pair_cut(facts) || !pair_held(facts)) return {};
   if (setup_.live && setup_.live->keep_poses())
     return {};  // the poses have their own handling of held
                 // drawings
@@ -81,7 +81,7 @@ std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& fra
   if (!scores) return std::unexpected(std::move(scores.error()));
   ahead_taken_ = std::pair{frame.id, *scores};
   // A cut behind the copy keeps the source pace.
-  if (cut_measured(*scores, frame.pts_us, next()->pts_us)) return {};
+  if (pairs_.cut_between(*scores, frame.pts_us, next()->pts_us)) return {};
   std::uint32_t hold = 2;
   if (kernels::is_held(scores->worst_block)) {  // the next one still holds: b is further
     auto found = smooth_find_b(frame, spec);
@@ -124,7 +124,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
     const gpu::Tensor& far = smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
     auto scores = ops.scores_now(decision_source(frames_.now().at_rife()), decision_source(far));
     if (!scores) return std::unexpected(std::move(scores.error()));
-    if (cut_measured(*scores, frame.pts_us, candidate->pts_us)) return 0U;
+    if (pairs_.cut_between(*scores, frame.pts_us, candidate->pts_us)) return 0U;
     if (!kernels::is_held(scores->worst_block)) {  // b: the new drawing
       if (smooth_far_small_) {
         auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
