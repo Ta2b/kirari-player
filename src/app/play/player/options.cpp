@@ -314,6 +314,11 @@ std::expected<void, Refusal> path_value(std::string_view name, std::string_view 
 // --- Reading "play" ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
+bool scripted_run(const PlayOptions& options) {
+  return !options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
+         options.stop_after_us > 0;
+}
+
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args) {
   PlayOptions options;
   options.debug = asks_debug(args);

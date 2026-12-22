@@ -157,13 +157,11 @@ int fail(const kirari::Refusal& refusal) {
 }
 
 // A refusal before any window, launched by a double click: without a console, nobody reads stderr, a box says
-// it. SDL_ShowSimpleMessageBox does without SDL_Init. No box during a scripted run (--keys, --snapshot,
-// bench, hidden window, --seconds), which must finish on its own.
+// it. SDL_ShowSimpleMessageBox does without SDL_Init. No box during a scripted run, which must finish on its
+// own.
 int fail_shown(const kirari::Refusal& refusal, const kirari::app::play::PlayOptions& options) {
   const int code = fail(refusal);
-  if (!options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
-      options.stop_after_us > 0)
-    return code;
+  if (kirari::app::play::scripted_run(options)) return code;
   const std::string text = "kirari: " + refusal.detail;
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
   return code;
@@ -200,9 +198,8 @@ int write_report(const std::optional<std::filesystem::path>& file, const std::st
                std::format("--report: {} cannot be written", kirari::core::to_utf8(*file))});
 }
 
-// Failures are said in a box, except during a scripted run (--keys, --snapshot, bench, hidden window,
-// --seconds), which must finish on its own: a zenity box would wait for a click forever. Set as soon as the
-// options are read.
+// Failures are said in a box, except during a scripted run (scripted_run), which must finish on its own: a
+// zenity box would wait for a click forever. Set as soon as the options are read.
 bool& quiet_failures() {
   static bool quiet = false;
   return quiet;
@@ -603,13 +600,7 @@ std::expected<void, kirari::Refusal> play_then_settle(const kirari::app::play::P
 }
 
 // A launch that does not hold the player instance (--data-dir, bench, --keys, --snapshot): it shares the
-// settings folder without being the user's player. A scripted run (--keys, --snapshot, bench, hidden window,
-// --seconds): its failures are not said in a box (quiet_failures).
-bool scripted_trial(const kirari::app::play::PlayOptions& options) {
-  return !options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
-         options.stop_after_us > 0;
-}
-
+// settings folder without being the user's player.
 bool scripted_launch(const kirari::app::play::PlayOptions& options, std::span<const std::string_view> args) {
   return options.data_dir || options.bench_out || !kirari::app::play::shares_instance(args);
 }
@@ -716,7 +707,7 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
     std::fputs(text->c_str(), stdout);
     return 0;
   }
-  quiet_failures() = scripted_trial(*options);
+  quiet_failures() = kirari::app::play::scripted_run(*options);
   const auto base = sdl_path(SDL_GetBasePath());
   const bool normal_launch = !options->data_dir && !options->bench_out;
   const auto data = kirari::app::play::prefs_dir();  // before SDL_Init: the registration uses it

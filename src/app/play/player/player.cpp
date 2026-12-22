@@ -325,8 +325,7 @@ struct LossRelaunch {
   LossRelaunch(const PlayerPaths& at, const PlayOptions& options,
                const std::optional<RelaunchTarget>& reopened, std::int64_t now_s)
       : paths(at),
-        scripted(options.stop_after_us > 0 || options.snapshot || !options.keys.empty() ||
-                 options.bench_out || options.data_dir),
+        scripted(scripted_run(options) || options.data_dir),
         lost_recently(relaunched_after_loss(options, reopened)),
         launched_s(now_s) {}
 
@@ -363,11 +362,6 @@ std::string joined_notes(const std::vector<std::string>& notes) {
     line += line.empty() ? note : " · " + note;
   }
   return line;
-}
-
-// A scripted run (benchmark, snapshot, keys, hidden window): its exit code says an unreadable file.
-bool scripted_open(const PlayOptions& options) {
-  return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
 }
 
 // The resume position (resume_from) is only read further down: the relaunch computes it here, otherwise the
@@ -576,7 +570,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   std::optional<media::TrackInfo> given;
   std::optional<Refusal> unreadable_why;  // the given file does not read: said on the home screen
   std::optional<GivenProbe> given_probe;
-  if (!options.file.empty() && scripted_open(options)) {
+  if (!options.file.empty() && scripted_run(options)) {
     auto video = probe_video(options.file, false);
     if (!video) return std::unexpected(std::move(video.error()));
     given = std::move(*video);
