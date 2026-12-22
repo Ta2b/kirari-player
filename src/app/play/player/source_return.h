@@ -1,6 +1,7 @@
 // The file of a chain that reopens may be away for a moment: on waking from sleep, the network share or the
 // USB disk comes back some seconds after the window. The retries of a failing read (av/read_retry.h) only
-// start once the file is open, so its opening waits here. The first opening of a video refuses at once.
+// start once the file is open, so its opening waits here. The first opening of a video refuses at once,
+// unless the player has just relaunched on it.
 #pragma once
 
 #include <algorithm>
@@ -16,6 +17,9 @@
 namespace kirari::app::play {
 
 inline constexpr std::chrono::milliseconds kSourceReturnPause{250};
+// How long the file is waited for, within the bound of its opening (kProbeLimit, 20 s): the last refusal
+// still has the time to come back.
+inline constexpr std::chrono::seconds kSourceReturnLimit{18};
 
 // The file was playing a moment ago: missing, unreadable or half answered, it may come back. A file without a
 // video track, or a closed window, does not change by waiting.

@@ -208,9 +208,6 @@ constexpr std::int32_t kPausedWaitMs = 33;
 constexpr std::int64_t kDisplayPollUs = 500'000;
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
-// Within that bound, how long a reopening waits for a file that no longer answers (source_return.h): the last
-// refusal still has the time to come back.
-constexpr std::chrono::seconds kSourceReturnLimit{18};
 // Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 

@@ -12,6 +12,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/source_return.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/recent_list.h"
 #include "app/play/ui/ui.h"
@@ -72,17 +73,23 @@ std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path
                                           [file] { return probe_once(file); });
 }
 
-std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file) {
-  auto started = GivenProbe::start("probe", true, [file] { return probe_once(file); });
+std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file, RelaunchedFor relaunched) {
+  const std::chrono::seconds patience =
+      relaunched == RelaunchedFor::None ? std::chrono::seconds{0} : kSourceReturnLimit;
+  std::stop_source given_up;
+  auto started =
+      PumpedTask<media::TrackInfo>::start("probe", true, [file, patience, stop = given_up.get_token()] {
+        return read_until_back(patience, stop, [&file] { return probe_once(file); });
+      });
   if (!started) {
     log_channel("app")->warn("{}; probed at opening", started.error().detail);
     return std::nullopt;
   }
-  return std::move(*started);
+  return GivenProbe(std::move(*started), std::move(given_up));
 }
 
 std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe) {
-  return probe.wait(kProbeLimit, true, true);
+  return probe.task.wait(kProbeLimit, true, true);
 }
 
 // The probe of the given file, waited for with the window open. False: the window was closed during the wait.
