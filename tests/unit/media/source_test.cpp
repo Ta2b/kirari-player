@@ -679,6 +679,9 @@ TEST_CASE("SourceThread: the audio after a seek is trimmed where playback resume
     return trims;
   };
   play_count(source, 5);
+  const auto opening = trims_of(0);
+  REQUIRE_FALSE(opening.empty());
+  for (const auto& trim : opening) CHECK(trim == 0);  // the start of the file
 
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 17 * kFrameUs + 15'000, .exact = true}}));

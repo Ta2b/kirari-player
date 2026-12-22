@@ -47,6 +47,7 @@ SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
       inbox_(inbox),
       reserve_(sinks_of(links_), links_.reserve_bytes),
       awaiting_seek_(links_.from_seek) {
+  if (!awaiting_seek_) trim_before_ = 0;
   keys_.reserve(kMaxKeysHeld);
 }
 

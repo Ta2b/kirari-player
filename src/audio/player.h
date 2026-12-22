@@ -120,6 +120,7 @@ class AudioPlayer {
   void finish_stream();
   bool push(PcmBlock& block);
   void fill_gap(std::int64_t pts_us);
+  std::int64_t lead_in(std::int64_t pts_us);
   bool align(PcmBlock& block);
   void publish(std::int64_t heard_us, const DeviceReading& reading);
   void follow(std::int64_t heard_us, const DeviceReading& reading);
@@ -159,6 +160,7 @@ class AudioPlayer {
   std::optional<std::int64_t> last_publish_us_;  // previous reading filtered by pll_
   std::uint32_t epoch_ = 0;
   bool paused_ = true;
+  bool epoch_begun_ = false;                     // a block of the epoch was pushed, or lost with the output
   bool aligning_ = false;                        // the next block aligns on the master clock
   bool end_pending_ = false;                     // EndOfStream received, packets not all decoded yet
   bool ended_ = false;                           // all of the track's frames are pushed

@@ -2,9 +2,11 @@
 // published clock. Host master (alignment) is in sync_test.cpp.
 #include "audio/player.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -110,11 +112,12 @@ TEST_CASE("AudioPlayer: a delay set before the first packet, negative or not, le
           "[audio][player]") {
   for (const std::int64_t delay_us : {std::int64_t{-300'000}, std::int64_t{300'000}}) {
     CAPTURE(delay_us);
+    const std::int64_t start_us = std::min<std::int64_t>(delay_us, 0);  // a positive delay is a silence
     Rig rig;
     rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = delay_us}});  // as at the start of playback
     rig.feed(encode_sine({.seconds = 1.0}));
     CHECK(rig.clock().valid);
-    CHECK(rig.clock().media_us == delay_us);
+    CHECK(rig.clock().media_us == start_us);
     rig.player->handle(Command{cmd::Play{}});
     const std::int64_t t0 = rig.now_us();
     rig.player->handle(rig.fake->play(0, t0 + 30'000));  // device startup
@@ -122,8 +125,57 @@ TEST_CASE("AudioPlayer: a delay set before the first packet, negative or not, le
     const ClockSnapshot now = rig.clock();
     CHECK(now.valid);
     CHECK(now.rate == 1.0);
-    CHECK(now.media_us == delay_us + 90'000);  // 10 × 10 ms played, minus the 10 ms buffer
+    CHECK(now.media_us == start_us + 90'000);  // 10 × 10 ms played, minus the 10 ms buffer
   }
+}
+
+TEST_CASE("AudioPlayer: a positive delay starts with silence, the clock where playback starts",
+          "[audio][player]") {
+  // At opening or after a fast seek the first sound is the start; an exact seek gives its target.
+  for (const std::int64_t target_us : {std::int64_t{0}, std::int64_t{300'000}}) {
+    CAPTURE(target_us);
+    Rig rig;
+    rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 500'000}});
+    auto clip = encode_sine({.seconds = 1.0});
+    if (target_us > 0) clip.packets.front().discard_before_us = target_us;
+    rig.feed(clip);
+    CHECK(rig.clock().media_us == target_us);
+    const std::span<const float> pushed = rig.fake->data();
+    REQUIRE(pushed.size() > 24'000 * 2);
+    const auto heard = std::ranges::find_if(pushed, [](float sample) { return sample != 0.0F; });
+    CHECK(std::abs((heard - pushed.begin()) / 2 - 24'000) < 48);  // 500 ms at 48 kHz, within 1 ms
+    rig.player->handle(Command{cmd::Play{}});
+    const std::int64_t t0 = rig.now_us();
+    for (std::int64_t k = 0; k <= 60; ++k) {
+      rig.player->handle(rig.fake->play(k == 0 ? 0 : 480, t0 + 30'000 + k * 10'000));
+      const std::int64_t expected = target_us + std::max<std::int64_t>(k * 10'000 - 10'000, 0);
+      CHECK(std::abs(rig.clock().media_us - expected) <= 25);  // a frame at 48 kHz is 21 µs
+    }
+  }
+}
+
+TEST_CASE("AudioPlayer: a track that starts after the target of a seek does not move the clock",
+          "[audio][player]") {
+  Rig rig;
+  auto clip = encode_sine({.seconds = 1.0, .start_us = 2'350'000});
+  clip.packets.front().discard_before_us = 2'000'000;
+  rig.feed(clip);
+  CHECK(std::abs(rig.clock().media_us - 2'000'000) <= 25);
+}
+
+TEST_CASE("AudioPlayer: an output found again does not go back to the target of the seek",
+          "[audio][player]") {
+  Rig rig({.reopen_retry_us = 0}, {}, kLatency, true);  // no output yet
+  rig.fake->fail_reopens(1);
+  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 500'000}});
+  auto clip = encode_sine({.seconds = 1.0, .start_us = 3'000'000});
+  rig.player->handle(AudioTrack{clip.codec});
+  for (AudioPacket packet : clip.packets) {
+    packet.discard_before_us = 1'000'000;
+    rig.player->handle(std::move(packet));
+  }
+  REQUIRE(rig.clock().valid);
+  CHECK(rig.clock().media_us >= 3'000'000);
 }
 
 TEST_CASE("AudioPlayer: the queue stays at its target, the packets wait their turn", "[audio][player]") {

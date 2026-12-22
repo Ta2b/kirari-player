@@ -25,7 +25,8 @@ struct Packet {
   std::int64_t duration_us = 0;
   bool keyframe = false;
   std::uint32_t epoch = 0;  // set at delivery, like DecodedFrame::epoch
-  // Side packet after a seek: what precedes this instant, where playback resumes, is dropped after decoding.
+  // Side packet at opening or after an exact seek: the instant where playback starts. What precedes it is
+  // dropped after decoding.
   std::optional<std::int64_t> discard_before_us;
   std::shared_ptr<const AVPacket> av;  // for avcodec_send_packet
 

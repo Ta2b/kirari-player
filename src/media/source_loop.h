@@ -43,8 +43,9 @@ class SourceLoop {
 
   std::optional<DecodedFrame> held_frame_;   // decoded, not yet accepted
   std::optional<std::int64_t> drop_before_;  // exact seek in progress: target in µs
-  // The epoch's side packets carry the instant where playback really resumes, an exact seek's target or the
-  // position found again after a failure: audio drops what precedes it.
+  // The epoch's side packets carry the instant where playback really resumes, the start of the file, an exact
+  // seek's target or the position found again after a failure: audio drops what precedes it, and waits for
+  // its first sound when it comes later.
   std::optional<std::int64_t> trim_before_;
   std::optional<std::int64_t> last_pts_us_;   // pts of the last held image: where to go back if a seek fails
   std::optional<DecodedFrame> last_dropped_;  // exact seek: delivered if the end comes before the target

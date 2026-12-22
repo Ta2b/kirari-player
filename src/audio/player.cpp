@@ -287,6 +287,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
   output_->clear();
   trim_before_us_.reset();
   pushed_end_us_.reset();
+  epoch_begun_ = false;
   end_pending_ = false;
   ended_ = false;
   aligning_ = master_ != nullptr;
@@ -308,6 +309,7 @@ void AudioPlayer::lose_output(const Refusal& why) {
   release(held_.size());
   held_.clear();
   ready_.clear();
+  epoch_begun_ = true;                                 // the sound will come back further than its start
   clock_->publish({.epoch = epoch_, .valid = false});  // the host clock takes over
 }
 
@@ -401,6 +403,7 @@ bool AudioPlayer::push(PcmBlock& block) {
   if (aligning_ && !align(block)) return false;
   if (block.frames() == 0) return true;
   fill_gap(block.pts_us);
+  const std::int64_t start_us = std::exchange(epoch_begun_, true) ? block.pts_us : lead_in(block.pts_us);
   if (auto pushed = output_->push(block.pts_us, block.samples); !pushed) {
     // A device that refuses every block is gone: one refusal and the reopen schedule, not one line per block.
     if (++push_failures_ >= kPushFailuresBeforeLoss) {
@@ -415,7 +418,7 @@ bool AudioPlayer::push(PcmBlock& block) {
   pushed_end_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_->format().sample_rate));
   // First frames of the epoch: the position is known before it is heard.
   if (!clock_->snapshot().valid) {
-    clock_->publish({.media_us = av_sat_add64(block.pts_us, output_->delay_us()),
+    clock_->publish({.media_us = av_sat_add64(start_us, output_->delay_us()),
                      .host_us = output_->reading().host_us,
                      .epoch = epoch_,
                      .valid = true});
@@ -431,6 +434,23 @@ void AudioPlayer::fill_gap(std::int64_t pts_us) {
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
     report(silence.error());
+}
+
+// Audio master, first block of the epoch: the clock starts where playback does, at the target of an exact
+// seek or at this block, and not at the first sound heard. A positive delay, or a track that starts after the
+// target, is a silence, during which the image plays. Returns the media time of the first frame pushed.
+std::int64_t AudioPlayer::lead_in(std::int64_t pts_us) {
+  if (master_) return pts_us;  // align() has placed the block
+  const std::int64_t playback_us = trim_before_us_.value_or(pts_us);
+  const std::int64_t silence_us = av_sat_sub64(av_sat_add64(pts_us, output_->delay_us()), playback_us);
+  if (silence_us <= 0 || silence_us > kMaxGapFillUs) return pts_us;
+  const std::int64_t from_us = pts_us - silence_us;
+  if (auto silence = output_->push_silence(us_to_frames(silence_us, output_->format().sample_rate), from_us);
+      !silence) {
+    report(silence.error());
+    return pts_us;
+  }
+  return from_us;
 }
 
 // Cuts the start of the block or precedes it with a silence, so that it is heard when the master clock
