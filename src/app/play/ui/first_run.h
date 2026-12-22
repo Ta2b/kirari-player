@@ -76,7 +76,7 @@ struct FirstRunView {
   Wizard wizard;
   WizardFacts facts;
   std::string tier_line;     // "Estimated level: Fast"
-  std::string tier_detail;   // what this level sets: upscaling, interpolation, grade (tier_summary)
+  std::string tier_detail;   // what Auto plays there with the choices made (tier_summary)
   std::string display_line;  // "Display 2160p · 165 Hz"
   // Remakes the texts translated at construction (GPU line, level, screen, engine state) when the interface
   // language changes at the Welcome screen.
