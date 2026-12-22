@@ -236,6 +236,11 @@ void Controls::show_deferred(std::int64_t now_us) {
   for (const std::string& text : waiting) warn(i18n::Translated::data(text), now_us);
 }
 
+void Controls::clear_messages() {
+  toast_.clear();
+  notices_.clear();
+}
+
 std::optional<std::string_view> Controls::toast(std::int64_t now_us) const {
   if (brief_shown(now_us) && toast_opacity(now_us) > 0.0F) return toast_;
   if (const Notice* notice = notice_at(now_us)) return notice->text;

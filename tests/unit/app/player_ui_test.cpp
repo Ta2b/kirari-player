@@ -160,6 +160,37 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
   CHECK(std::ranges::none_of(actions, changes_volume));
 }
 
+// Whether this frame draws over the windows, where the short messages and the notices go.
+bool drawn_over(const ImDrawData* data) {
+  const ImDrawList* over = ImGui::GetForegroundDrawList();
+  return data != nullptr && std::ranges::find(data->CmdLists, over) != data->CmdLists.end() &&
+         over->VtxBuffer.Size > 0;
+}
+
+TEST_CASE("The home screen shows the notice of settings that cannot be saved", "[app][ui]") {
+  for (const bool menu : {false, true}) {
+    INFO("menu open: " << menu);
+    const HiddenWindow hidden(1920, 1080);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+    REQUIRE(ui);
+    if (menu) (*ui)->open_settings();
+    std::vector<Input> actions;
+    HomeView view;
+    std::int64_t now = 100'000'000;
+    const auto compose = [&] {
+      const ImDrawData* data = nullptr;
+      for (int i = 0; i < 3; ++i) data = (*ui)->home(now += kUiFrameUs, view, actions);
+      return drawn_over(data);
+    };
+    CHECK_FALSE(compose());
+    (*ui)->controls().warn(i18n::ui_tr("Settings cannot be saved: {}"), now);
+    CHECK(compose());
+    now += kNoticeMaxUs;
+    CHECK_FALSE(compose());
+  }
+}
+
 TEST_CASE("A setting play.toml refuses is named, and its write is not tried again", "[app][ui][settings]") {
   const HiddenWindow hidden;
   FontSearch fonts = FontSearch::start();

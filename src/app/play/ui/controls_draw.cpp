@@ -793,6 +793,12 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 
+void draw_message(Controls& controls, float scale, std::int64_t now_us,
+                  const std::optional<ToastSlot>& slot) {
+  const ImVec2 window = ImGui::GetIO().DisplaySize;
+  draw_toast(controls, window.x, window.y, 0.0F, scale, now_us, slot);
+}
+
 // --- Engine preparation ---
 
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us) {

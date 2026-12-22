@@ -181,6 +181,9 @@ class Controls {
   // Message from before playback (installation, fallback): set aside, shown at the first frame, like notices.
   void defer(const i18n::Translated& text);
   void show_deferred(std::int64_t now_us);
+  // Forgets the message on screen and the waiting notices, not the deferred ones: they spoke of a video that
+  // has ended.
+  void clear_messages();
   std::optional<std::string_view> toast(std::int64_t now_us) const;
   float toast_opacity(std::int64_t now_us) const;
   // The height the message took from the bottom of the last frame (0: none there): the subtitles stay above.

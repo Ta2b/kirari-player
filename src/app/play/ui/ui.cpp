@@ -740,6 +740,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  draw_message(controls_, look_.scale, now_us, panel_.toast_slot());
   spread_hover_ink(now_us);
   ImGui::Render();
   follow_text_input();

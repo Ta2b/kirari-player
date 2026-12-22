@@ -301,6 +301,19 @@ TEST_CASE("A notice almost read resumes for what it had left, not from its start
   CHECK_FALSE(controls.toast(resumes + kNoticeResumeUs + 1));  // before: shown kNoticeUs again
 }
 
+TEST_CASE("The messages of an ended video are forgotten, the deferred ones stay", "[app][controls]") {
+  Controls c;
+  constexpr std::int64_t kNow = 1'000'000;
+  c.defer(i18n::Translated::data("shortcut ignored"));
+  c.warn(i18n::Translated::data("engine changed"), kNow);
+  c.notify(i18n::Translated::data("Volume 90 %"), kNow);
+  c.clear_messages();
+  CHECK_FALSE(c.toast(kNow));
+  CHECK_FALSE(c.toast(kNow + kToastUs));
+  c.show_deferred(kNow);
+  CHECK(c.toast(kNow) == "shortcut ignored");
+}
+
 TEST_CASE("The interface is recomposed only when it changes", "[app][controls]") {
   Controls controls;
   ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS};
