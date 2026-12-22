@@ -113,6 +113,26 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
   }
 }
 
+TEST_CASE("Menu: every value the FPS limit rail gives can be saved", "[app][settings][panel]") {
+  for (const double hz : {144.0, 480.0, 500.0, 540.0}) {
+    INFO("display at " << hz << " Hz");
+    SettingsChoices choices = episode();
+    choices.display_hz = hz;
+    const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+    PanelRig menu(settings, playing(choices, settings));
+    menu.press("Interpolation", "##onglets");
+    int lowest = 0;
+    int refused = 0;
+    menu.drag_left("FPS limit", [&] {
+      if (menu.running.auto_cap > 0) lowest = menu.running.auto_cap;
+      if (!validate(menu.running)) ++refused;
+      return true;
+    });
+    CHECK(lowest == kAutoCapMin);  // the whole rail was travelled
+    CHECK(refused == 0);
+  }
+}
+
 TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain it rebuilds",
           "[app][settings][panel]") {
   const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());

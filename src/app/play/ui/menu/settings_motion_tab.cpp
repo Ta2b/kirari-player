@@ -323,13 +323,15 @@ void held_drawings_combo(PlaySettings& d) {
 // The interpolation's frames-per-second limit: a slider up to the screen's refresh rate, as in games, and the
 // sentence that says where the Auto stops.
 void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
-  // At the very top, the screen's maximum: auto_cap is 0 and follows the screen if it changes.
-  const int top = choices.display_hz > 0.0 ? static_cast<int>(std::lround(choices.display_hz)) : 240;
+  // At the very top, the screen's maximum: auto_cap is 0 and follows the screen if it changes. Below it, only
+  // limits play.toml accepts, whatever the screen.
+  const int screen = choices.display_hz > 0.0 ? static_cast<int>(std::lround(choices.display_hz)) : 240;
+  const int top = std::min(screen, kAutoCapMax);
   // From the lowest cap play.toml accepts: a cap of 30 is shown as 30, not as the rail's first notch.
   const int bottom = std::min(kAutoCapMin, top);
   int shown = d.auto_cap == 0 ? top : std::clamp(d.auto_cap, bottom, top);
   const std::string value =
-      shown >= top ? i18n::tr_format("Max ({} fps)", top) : i18n::tr_format("{} fps", shown);
+      shown >= top ? i18n::tr_format("Max ({} fps)", screen) : i18n::tr_format("{} fps", shown);
   // The value is written at the end of the rail: the panel holds the label column (left), without a field.
   const std::string id = panel::left(i18n::tr("FPS limit"));
   ImGui::SetNextItemWidth(-1.0F);
