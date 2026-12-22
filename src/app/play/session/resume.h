@@ -10,6 +10,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "core/types.h"
@@ -34,12 +35,20 @@ bool same_video_file(const std::filesystem::path& a, const std::filesystem::path
 std::optional<std::int64_t> resume_position(const std::filesystem::path& store,
                                             const std::filesystem::path& file);
 
-// Keeps the position, or forgets the file if it is too close to the start or the end (playback that went to
-// the end stops there). duration_us: 0 if unknown. Refusal: writing impossible, file present but unreadable,
-// or lock held for more than 2 s by another player; the file then stays as it is.
-std::expected<void, Refusal> remember_position(const std::filesystem::path& store,
-                                               const std::filesystem::path& file, std::int64_t position_us,
-                                               std::int64_t duration_us);
+// A video as it is kept: absolute path without . or .., and size.
+struct VideoIdentity {
+  std::string path;
+  std::uintmax_t size = 0;
+};
+// Asked to the video's disk; nothing for a file that is gone or a path a line cannot carry.
+std::optional<VideoIdentity> video_identity(const std::filesystem::path& file);
+
+// Keeps the position, or forgets the video if it is too close to the start or the end (playback that went to
+// the end stops there), without touching the video's disk: a share that went silent would hold the settings,
+// written on the same thread. duration_us: 0 if unknown. Refusal: writing impossible, memory present but
+// unreadable, or lock held for more than 2 s by another player; the memory then stays as it is.
+std::expected<void, Refusal> remember_position(const std::filesystem::path& store, const VideoIdentity& video,
+                                               std::int64_t position_us, std::int64_t duration_us);
 
 // The duration to keep a position with: the one the file announces (0: unknown), except once playback went to
 // the end of what it holds (Session::played_out). A cut file ends far before: its last frame, kept as the

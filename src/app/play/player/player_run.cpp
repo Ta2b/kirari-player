@@ -43,6 +43,7 @@
 #include "app/play/player/chain_end.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
+#include "app/play/player/disk_question.h"
 #include "app/play/player/gpu_profile_out.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/player/latest_writer.h"
@@ -498,16 +499,20 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
   }
 }
 
-GrowingFile probe_opened_file(const Player& p) {
-  // The file size off the window's thread, bounded (a silent network share).
-  const std::uintmax_t file_bytes =
-      p.options.file.empty()
-          ? 0
-          : run_pumped_for<GrowingFile>("file-size", kFolderIoLimit, true,
-                                        [file = p.options.file] { return GrowingFile::of(file); })
-                .value_or(GrowingFile{})
-                .size;
-  return GrowingFile{p.options.bench_out ? 0 : file_bytes};
+struct OpenedFile {
+  GrowingFile growing;
+  std::optional<VideoIdentity> identity;  // what its position is kept under
+};
+
+OpenedFile probe_opened_file(const Player& p) {
+  if (p.options.file.empty() || p.options.bench_out) return {};
+  // Off the window's thread, bounded (a silent network share).
+  return run_pumped_for<OpenedFile>("file-size", kFolderIoLimit, true,
+                                    [file = p.options.file] {
+                                      return OpenedFile{.growing = GrowingFile::of(file),
+                                                        .identity = video_identity(file)};
+                                    })
+      .value_or(OpenedFile{});
 }
 
 void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const Session& session,
@@ -558,6 +563,7 @@ struct LoopRunner {
   const core::KeyMap& keys;
   std::vector<Input>& actions;
   double source_fps;
+  OpenedFile opened_file = probe_opened_file(p);
 
   MotionGuard motion_guard;
   CadenceWatch cadence{{p.options.swap_mode, p.options.vrr_margin_pct}};
@@ -571,6 +577,7 @@ struct LoopRunner {
   ScreenSaverHold screen_saver;      // turned off only while a video advances
   InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
   std::int64_t kept_us = kNoPts;
+  DiskQuestion<std::filesystem::path, std::optional<VideoIdentity>> identity_look{&video_identity};
   std::int64_t remembered_at = host_now_us();
   std::int64_t saved_at = remembered_at;
   std::int64_t display_polled_at = remembered_at;
@@ -584,10 +591,15 @@ struct LoopRunner {
     const ControlsView view = session.view();
     const bool over = session.played_out();  // the last frame may be kept already, as a point to resume at
     if (view.position_us == kNoPts || (view.position_us == kept_us && !over)) return;
+    // A download still changes its size, and a video deleted meanwhile is not kept. A disk that does not
+    // answer leaves what it last said.
+    constexpr std::chrono::milliseconds kLookEvery{kResumeEveryUs / 1000};
+    if (const auto* seen = identity_look.follow(p.options.file, kLookEvery)) opened_file.identity = *seen;
+    if (!opened_file.identity) return;
     kept_us = view.position_us;
-    writer.post("resume", [store = p.resume_path, file = p.options.file, at = view.position_us,
+    writer.post("resume", [store = p.resume_path, video = *opened_file.identity, at = view.position_us,
                            duration = resume_duration(view.position_us, view.duration_us, over)] {
-      return remember_position(store, file, at, duration);
+      return remember_position(store, video, at, duration);
     });
   }
 
@@ -1032,7 +1044,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const std::unique_ptr<ShotWork, void (*)(ShotWork*)> shots_writer(
       p.shots, [](ShotWork* shot_work) { shot_work->writer = nullptr; });
   DisplayState screen_state = make_display_state(p);
-  const GrowingFile opened_file = probe_opened_file(p);
   announce_episodes(p, chain);
   std::optional<Refusal> failure;
   LoopRunner loop{.p = p,
@@ -1053,7 +1064,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
-  std::optional<Reopen> reopen = resolve_chain_reopen(p, c, chain, session, **pipeline, opened_file, failure);
+  std::optional<Reopen> reopen =
+      resolve_chain_reopen(p, c, chain, session, **pipeline, loop.opened_file.growing, failure);
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
