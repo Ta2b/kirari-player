@@ -273,6 +273,8 @@ class Session {
   const std::vector<std::string>& refusals() const { return refusals_; }
   // The target of an exact seek that shows the frame on screen again (that of the seek in progress, if any).
   std::int64_t shown_target_us() const;
+  // That target for what comes back to it later, a resync or a relaunch; kNoPts before any frame.
+  std::int64_t kept_target_us() const;
   std::vector<std::string> osd_lines() const;
   // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);

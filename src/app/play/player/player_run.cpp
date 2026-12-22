@@ -1060,8 +1060,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
-  p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // relaunch paused
-  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                        // before the relaunch, too
+  p.stop_at(session.kept_target_us(), session.paused() || loop.lost_paused);  // relaunch paused
+  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                      // before the relaunch, too
   // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
   // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
   // loss around a sleep is not held against CUDA.

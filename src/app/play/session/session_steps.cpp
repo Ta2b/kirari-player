@@ -211,6 +211,11 @@ std::int64_t Session::shown_target_us() const {
   return std::max<std::int64_t>(shown_source_us() + (source_period() / 2), 0);
 }
 
+std::int64_t Session::kept_target_us() const {
+  const bool placed = pending_seek_us_ || (current_ && current_->pts_us != kNoPts);
+  return placed ? shown_target_us() : kNoPts;
+}
+
 std::int64_t Session::source_period() const {
   const std::int64_t period = config_.extra != nullptr ? config_.extra->source_period_us() : 0;
   return period > 0 ? period : kAssumedFramePeriodUs;
