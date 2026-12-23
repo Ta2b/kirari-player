@@ -3,6 +3,7 @@
 #include "app/play/ui/menu/settings_panel.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -25,6 +26,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/eventually.h"
+#include "../../support/machine_lag.h"
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
@@ -32,6 +34,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
@@ -348,6 +351,37 @@ TEST_CASE("Menu: the Auto line follows a Vulkan profile only as playback does", 
   CHECK(menu.text().contains("Auto (calibrated)") == machine.calibrated.has_value());
   CHECK(menu.text().contains("Auto plays the settings estimated") == !machine.calibrated.has_value());
   std::filesystem::remove_all(dir);
+}
+
+// UPower that no longer answers: the video stopped at each question.
+TEST_CASE("Menu: a battery slow to answer does not hold the window's thread", "[app][settings][panel]") {
+  PanelRig menu(PlaySettings{}, SettingsChoices{});
+  std::atomic<int> asked = 0;
+  CalibrationNote note{.battery = BatteryWatch([&asked] {
+                         ++asked;
+                         std::this_thread::sleep_for(std::chrono::milliseconds(600));
+                         return true;
+                       })};
+  PlaySettings draft;
+  std::vector<Input> actions;
+  const auto draw = [&] {
+    ImGui::NewFrame();
+    ImGui::Begin("Calibration box");
+    calibration_section(draft, SettingsChoices{}, note, actions);
+    ImGui::End();
+    ImGui::EndFrame();
+  };
+  const kirari::test::MachineLag lag;
+  const auto from = std::chrono::steady_clock::now();
+  draw();
+  CHECK(std::chrono::steady_clock::now() - from < std::chrono::milliseconds(300) + lag.total());
+  CHECK(note.battery.waiting());
+  CHECK(kirari::test::eventually([&] {
+    draw();
+    return note.battery.on_battery();
+  }));
+  CHECK_FALSE(note.battery.waiting());
+  CHECK(asked == 1);  // a question every few seconds, not one per frame
 }
 
 TEST_CASE("Menu: \"Calibrate now\" can be pressed while a video is prepared", "[app][settings][panel]") {

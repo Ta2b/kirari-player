@@ -3,7 +3,6 @@
 #include "app/play/ui/menu/settings_calibration.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <format>
 #include <string>
 #include <utility>
@@ -12,35 +11,17 @@
 
 #include "app/play/bench/calibration_offer.h"
 #include "app/play/i18n/i18n.h"
-#include "app/play/screen/host_facts.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_pages.h"
-#include "core/clock.h"
 #include "media/bench_clip.h"
 
 namespace kirari::app::play {
 
 using panel::note;
 using panel::section;
-
-// --- Battery ---
-
-namespace {
-
-// The battery is read again every five seconds: the box is drawn at each frame while the menu is open.
-constexpr std::int64_t kBatteryReadUs = 5'000'000;
-
-void read_battery(CalibrationNote& calibration) {
-  const std::int64_t now = host_now_us();
-  if (calibration.battery_read_us != 0 && now - calibration.battery_read_us < kBatteryReadUs) return;
-  calibration.on_battery = on_battery();
-  calibration.battery_read_us = now;
-}
-
-}  // namespace
 
 // --- Table rows ---
 
@@ -87,7 +68,7 @@ std::string downscale_text(const ChainCandidate& chain) {
 bool calibration_section(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& calibration,
                          std::vector<Input>& actions) {
   section(i18n::tr("Calibration"));
-  read_battery(calibration);
+  const bool unplugged = calibration.battery.on_battery();
   const std::optional<MachineCalibration>& profile = choices.profile;
   const WantedMeasure wanted = wanted_of(d);
   const ProfileState state = profile_state(profile, choices.calibration_host, wanted);
@@ -117,7 +98,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
                  panel::Apply::Reload);
     }
   }
-  ImGui::BeginDisabled(calibration.on_battery);
+  ImGui::BeginDisabled(unplugged);
   if (panel::button(i18n::tr("Calibrate now"))) actions.emplace_back(StartCalibration{});
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Calibrate now"),
@@ -126,7 +107,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
                       "hard to measure. It measures the settings in use, without the FPS limit: changes not "
                       "applied yet are discarded. Playback closes meanwhile, then resumes at the same spot."),
              panel::Apply::Live,
-             panel::unless(!calibration.on_battery,
+             panel::unless(!unplugged,
                            i18n::tr("On battery, the card is slowed down: plug the PC in to calibrate.")));
   if (profile && !profile->tried.empty()) {
     const std::string report = calibration_report(*profile);
