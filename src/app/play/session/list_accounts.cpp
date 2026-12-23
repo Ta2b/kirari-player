@@ -31,16 +31,21 @@ ListAccounts parse_accounts(std::string_view text) {
   ListAccounts accounts;
   for (const std::string_view line : tsv::lines(text)) {
     const auto fields = tsv::fields(line);
-    if (fields.size() < 5) continue;  // fields of a later version, appended: ignored (tsv_store.h)
+    if (fields.size() < 5) continue;
     const auto service = service_of(fields[0]);
+    if (!service) {
+      accounts.unknown.emplace_back(line);
+      continue;
+    }
     std::int64_t expires = 0;
-    if (!service || !tsv::number(fields[3], expires) || !plausible_token(fields[1]) ||
+    if (!tsv::number(fields[3], expires) || !plausible_token(fields[1]) ||
         (!fields[2].empty() && !plausible_token(fields[2])))
       continue;
     accounts.of(*service) = ListAccount{.token = std::string(fields[1]),
                                         .refresh = std::string(fields[2]),
                                         .expires_s = expires,
-                                        .user = std::string(fields[4])};
+                                        .user = std::string(fields[4]),
+                                        .later = tsv::later_fields(line, 5)};
   }
   return accounts;
 }
@@ -52,9 +57,10 @@ std::expected<std::string, Refusal> format_accounts(const ListAccounts& accounts
     if (!account) continue;
     if (!plausible_token(account->token) || (!account->refresh.empty() && !plausible_token(account->refresh)))
       return refuse(RefusalCode::FieldOutOfRange, "list token: unexpected characters");
-    text += std::format("{}\t{}\t{}\t{}\t{}\n", service_key(service), account->token, account->refresh,
-                        account->expires_s, tsv::one_line(account->user));
+    text += std::format("{}\t{}\t{}\t{}\t{}{}\n", service_key(service), account->token, account->refresh,
+                        account->expires_s, tsv::one_line(account->user), account->later);
   }
+  for (const std::string& line : accounts.unknown) text += line + '\n';
   return text;
 }
 

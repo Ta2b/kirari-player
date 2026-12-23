@@ -17,6 +17,7 @@ namespace {
 struct Entry {
   FolderSeries series;
   std::string path;
+  std::string later;  // the fields of a later version (tsv_store.h)
 };
 
 // tracking, AniList, MyAnimeList, episodes, title, path, then the name's title and season, then the offset;
@@ -37,6 +38,7 @@ std::optional<Entry> parse_line(std::string_view line) {
     e.series.name_title = std::string(fields[6]);
   int offset = -1;
   if (fields.size() >= 9 && tsv::number(fields[8], offset) && offset >= 0) e.series.offset = offset;
+  e.later = tsv::later_fields(line, 9);
   return e;
 }
 
@@ -74,10 +76,10 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   tsv::keep_last(entries, kFolderEntries);
   std::string text;
   for (const Entry& e : entries)
-    text +=
-        std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", e.series.track ? 1 : 0, e.series.anilist_id,
-                    e.series.mal_id.value_or(-1), e.series.episodes, tsv::one_line(e.series.title), e.path,
-                    tsv::one_line(e.series.name_title), e.series.name_season, e.series.offset.value_or(-1));
+    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n", e.series.track ? 1 : 0, e.series.anilist_id,
+                        e.series.mal_id.value_or(-1), e.series.episodes, tsv::one_line(e.series.title),
+                        e.path, tsv::one_line(e.series.name_title), e.series.name_season,
+                        e.series.offset.value_or(-1), e.later);
   return core::write_text_atomically(store, text);
 }
 
