@@ -73,7 +73,6 @@ class ShotPlanBook {
   std::optional<ShotChoice> at(std::int64_t pts_us) const;
   // Do the shots say there is a cut between a and b (cut_book.h, known_cut)? Nothing if they do not know.
   std::optional<bool> cut_between(std::int64_t a_us, std::int64_t b_us) const;
-  bool active() const;
   // The rhythm of the shot that contains pts_us (rhythm_text), for the log; empty if it is not analyzed.
   std::string describe(std::int64_t pts_us) const;
 

@@ -94,9 +94,4 @@ std::optional<bool> ShotPlanBook::cut_between(std::int64_t a_us, std::int64_t b_
   return known_cut(*shots_, a_us, b_us);
 }
 
-bool ShotPlanBook::active() const {
-  const std::scoped_lock lock(mutex_);
-  return shots_ && !shots_->empty();
-}
-
 }  // namespace kirari::app::play
