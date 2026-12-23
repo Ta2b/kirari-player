@@ -31,9 +31,12 @@ constexpr std::size_t kMaxBytes = static_cast<std::size_t>(INT_MAX - AV_INPUT_BU
 
 // Copies the stream's parameters into the decoder context.
 std::expected<void, Refusal> describe_stream(AVCodecContext& context, const AudioCodecInfo& codec) {
-  if (codec.sample_rate < 0 || codec.channels < 0 || codec.channels > kMaxCodedChannels) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("stream \"{}\": {} channels at {} Hz",
-                                                            codec.codec, codec.channels, codec.sample_rate));
+  // 0: the container does not say the rate, the frames will (PcmConverter::configure).
+  if ((codec.sample_rate != 0 && !source_rate_accepted(codec.sample_rate)) || codec.channels < 0 ||
+      codec.channels > kMaxCodedChannels) {
+    return refuse(
+        RefusalCode::AudioDecodeFailed,
+        std::format("stream \"{}\": {} channels at {} Hz", codec.codec, codec.channels, codec.sample_rate));
   }
   context.sample_rate = codec.sample_rate;
   if (codec.channel_mask != 0 && std::popcount(codec.channel_mask) == codec.channels) {
