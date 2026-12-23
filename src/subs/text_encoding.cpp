@@ -46,23 +46,27 @@ namespace {
 // --- UTF-8 ---
 
 // A UTF-8 file that carries a few faulty bytes (cut, two sources pasted together) stays UTF-8: each invalid
-// sequence becomes U+FFFD. Beyond 1% faulty high bytes, or without any valid multibyte sequence, the file is
-// not UTF-8 and the encoding guess decides.
+// byte becomes U+FFFD. At most 1% faulty high bytes, or in a short text at least three valid sequences per
+// damaged character: another encoding hardly ever makes one by chance. Otherwise the encoding guess decides.
 std::optional<std::string> repaired_utf8(std::string_view bytes) {
   std::string out;
   out.reserve(bytes.size() + 8);
   std::size_t high = 0;
   std::size_t bad = 0;
   std::size_t good_multibyte = 0;
+  std::size_t damaged = 0;  // characters: a cut one leaves up to three faulty bytes in a row
+  std::size_t run = 0;
   for (std::size_t i = 0; i < bytes.size();) {
     const std::size_t length = core::utf8_sequence_length(bytes, i);
     if (length == 0) {
       ++high;
       ++bad;
+      if (run++ % 3 == 0) ++damaged;
       out += "\xEF\xBF\xBD";
       ++i;
       continue;
     }
+    run = 0;
     if (length > 1) {
       high += length;
       ++good_multibyte;
@@ -70,7 +74,8 @@ std::optional<std::string> repaired_utf8(std::string_view bytes) {
     out.append(bytes.substr(i, length));
     i += length;
   }
-  if (good_multibyte == 0 || bad * 100 > high) return std::nullopt;
+  const bool rare = bad * 100 <= high;
+  if (good_multibyte == 0 || (!rare && good_multibyte < 3 * damaged)) return std::nullopt;
   return out;
 }
 
