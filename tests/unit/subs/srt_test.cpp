@@ -228,12 +228,13 @@ TEST_CASE("text_track_header: a Default style and an event format", "[srt]") {
   CHECK(header.find("Format: Layer, Start, End, Style") != std::string_view::npos);
 }
 
-TEST_CASE("text_track_header: the box is a BorderStyle 3, the outline a BorderStyle 1", "[srt]") {
+TEST_CASE("text_track_header: the box is a BorderStyle 4, the outline a BorderStyle 1", "[srt]") {
   using kirari::subs::TextLook;
   const std::string_view outline = kirari::subs::text_track_header(TextLook::Outline);
   const std::string_view box = kirari::subs::text_track_header(TextLook::Box);
   CHECK(outline.find(",0,0,1,1,1,2,") != std::string_view::npos);
-  CHECK(box.find(",0,0,3,3,0,2,") != std::string_view::npos);
+  CHECK(box.find(",&HFF000000,&H60000000,") != std::string_view::npos);
+  CHECK(box.find(",0,0,4,3,0,2,") != std::string_view::npos);
   CHECK(box.find("[Events]") != std::string_view::npos);
   CHECK(outline == kirari::subs::text_track_header());
 }

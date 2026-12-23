@@ -196,11 +196,13 @@ constexpr std::string_view kEvents =
 constexpr std::string_view kOutline =
     "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
     "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n";
-// The box: BorderStyle 3, a box in the outline's color (black at 38% transparency), its margin given by
-// Outline, without shadow.
+// The box: libass's BorderStyle 4, a single box behind the whole cue, in the shadow's color (black at 38%
+// transparency). BorderStyle 3 draws one per line and per change of style, which overlap: the picture shows
+// through less there, as darker bars. Its margin is an outline nobody sees, which libass counts in the height
+// of a cue: that of Shadow would lie over the box of the next cue.
 constexpr std::string_view kBox =
-    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H60000000,&H00000000,"
-    "-1,0,0,0,105,100,0,0,3,3,0,2,2,2,25,1\n";
+    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&HFF000000,&H60000000,"
+    "-1,0,0,0,105,100,0,0,4,3,0,2,2,2,25,1\n";
 
 }  // namespace
 
