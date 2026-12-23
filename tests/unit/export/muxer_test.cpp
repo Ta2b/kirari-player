@@ -509,6 +509,8 @@ struct Exported {
   std::string data;  // the packets, end to end
   std::vector<SourcePacket> packets;
   std::vector<std::string> left_out;
+  std::int64_t announced = 0;  // the size the mux gives of the finished file
+  std::int64_t size = 0;       // and its size on the disk
 };
 
 // The export of source with a fake video: its only copied track, codec NONE when there is none.
@@ -535,7 +537,9 @@ Exported exported_track(const std::filesystem::path& source, const std::string& 
   av_packet_unref(packet.get());
   REQUIRE(muxer->finish());
 
-  Exported out{.left_out = muxer->left_out()};
+  Exported out{.left_out = muxer->left_out(),
+               .announced = muxer->bytes(),
+               .size = static_cast<std::int64_t>(std::filesystem::file_size(output))};
   AVFormatContext* raw = nullptr;
   REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
   const FormatPtr input(raw);
@@ -668,6 +672,17 @@ TEST_CASE("Mux: the subtitles of an MP4 keep their text in MKV", "[export][muxer
   CHECK(file.packets[1].pts_us - file.packets[0].pts_us == 3'000'000);
   // MP4 and MOV take it as it is.
   CHECK(exported_track(source, ".mp4").codec == AV_CODEC_ID_MOV_TEXT);
+}
+
+// The index of an MP4 moves to the head once everything is written: the write position then says where the
+// index ends, not how long the file is.
+TEST_CASE("Mux: the size announced is the finished file's", "[export][muxer]") {
+  const std::filesystem::path source = source_with_audio();
+  for (const char* extension : {".mkv", ".mp4", ".mov"}) {
+    CAPTURE(extension);
+    const Exported file = exported_track(source, extension);
+    CHECK(file.announced == file.size);
+  }
 }
 
 }  // namespace

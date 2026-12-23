@@ -558,6 +558,10 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
     abandon();
     return write_refused(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
+  // The write position is not the size once an MP4's index has moved to the head: it stops after the index.
+  std::error_code unknown;
+  if (const std::uintmax_t size = std::filesystem::file_size(partial_path_, unknown); !unknown)
+    written_ = static_cast<std::int64_t>(size);
   // Cancelled while the end was written (an MP4 index moved on a slow disk takes seconds): the destination
   // is not touched.
   if (stop.stop_requested()) return cancelled();
