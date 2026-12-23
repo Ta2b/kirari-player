@@ -371,6 +371,20 @@ UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
   return setup;
 }
 
+// The loss of the device behind a refusal that does not say it (the screen or its ring, NVDEC): playback is
+// then handled as a GPU loss (message, relaunch). Nothing on a healthy device.
+std::optional<Refusal> loss_behind(const Player& p, const ChainEngines& c, const Refusal& refusal) {
+  if (refusal.code == RefusalCode::DeviceLost) return std::nullopt;
+  std::optional<Refusal> lost = p.screen.device_lost();
+  if (!lost) {
+    if (auto healthy = c.backend->kernels()->health();
+        !healthy && healthy.error().code == RefusalCode::DeviceLost)
+      lost = std::move(healthy.error());
+  }
+  if (lost) log_channel("app")->warn("{}: the device is lost ({})", refusal.detail, lost->detail);
+  return lost;
+}
+
 std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     Player& p, const PlaySettings& settings, const ChainEngines& c, const std::shared_ptr<LiveSettings>& live,
     const PipelineConfig& config, std::int64_t start_us, bool start_paused, std::optional<Reopen>& reopen) {
@@ -435,6 +449,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
       },
       std::move(*read));
   if (!pipeline) {
+    // A dead device refuses the ring too: retiring a stage would not bring it back.
+    if (auto lost = loss_behind(p, c, pipeline.error())) return std::unexpected(std::move(*lost));
     // The refused ring or stage retires a stage, and the chain reopens at the same place without it; neither
     // names its stage: interpolation first (kRingRefusalKey).
     if (stage_refused && retreat(p, c, ring_refusal(pipeline.error()))) {
@@ -967,24 +983,25 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
   return reopen;
 }
 
-// True if the failure became a GPU loss here.
-bool check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& failure) {
-  // A fatal refusal first seen elsewhere (NVDEC on waking, the screen) on a dead device: the backend says so,
-  // and playback is handled as a GPU loss (message, relaunch).
-  if (!failure || failure->code == RefusalCode::DeviceLost) return false;
-  if (auto healthy = c.backend->kernels()->health();
-      !healthy && healthy.error().code == RefusalCode::DeviceLost) {
-    log_channel("app")->warn("{}: the device is lost ({})", failure->detail, healthy.error().detail);
-    failure = std::move(healthy.error());
-    return true;
-  }
-  return false;
+// True if the failure became a GPU loss here: a fatal refusal first seen elsewhere (NVDEC on waking).
+bool check_post_teardown_health(const Player& p, const ChainEngines& c, std::optional<Refusal>& failure) {
+  if (!failure) return false;
+  std::optional<Refusal> lost = loss_behind(p, c, *failure);
+  if (!lost) return false;
+  failure = std::move(lost);
+  return true;
 }
 
 // A GPU loss with a CUDA chain (keep_cuda_loss): the key that makes the relaunch play it under Vulkan.
 void classify_chain_loss(const Player& p, const ChainEngines& c, Refusal& failure, bool near_sleep) {
   if (failure.code == RefusalCode::DeviceLost && keep_cuda_loss(p, c, failure, near_sleep))
     failure.key = std::string(kCudaCrashKey);
+}
+
+// A refusal of the ring or of the stage's start: a loss there is classified like one in playback.
+Refusal classified_at_opening(const Player& p, const ChainEngines& c, Refusal refusal) {
+  classify_chain_loss(p, c, refusal, loss_near_sleep(p.woke_us, suspend_aware_now_us()));
+  return refusal;
 }
 
 // The teardown that follows takes seconds (joining threads, waiting for the GPU, engines): window visible and
@@ -1062,7 +1079,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   std::optional<Reopen> early_reopen;
   auto pipeline =
       open_chain_pipeline(p, settings, c, color.live, config, start_us, start_paused, early_reopen);
-  if (!pipeline) return std::unexpected(std::move(pipeline.error()));
+  if (!pipeline) return std::unexpected(classified_at_opening(p, c, std::move(pipeline.error())));
   if (!*pipeline) return early_reopen;
   (*pipeline)->inbox().set_waker(&LoopWake::push, &wake);
   const WriteWatch watching(p.screen, &LoopWake::push, &wake);  // 6.5
@@ -1138,7 +1155,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   chain_stats.stop();  // its reading reads the backend's kernels, destroyed by prepared->reset()
   pipeline->reset();
   // Lost only now: classified here, the relaunch follows in play() (LossRelaunch reads the key).
-  if (check_post_teardown_health(c, failure) && failure) classify_chain_loss(p, c, *failure, near_sleep);
+  if (check_post_teardown_health(p, c, failure) && failure) classify_chain_loss(p, c, *failure, near_sleep);
   keep_gpu_profile(c.backend->kernels()->gpu_profile(), options.stats, p.options.bench_out);  // 0.2
   prepared->reset();
   if (failure) return std::unexpected(std::move(*failure));

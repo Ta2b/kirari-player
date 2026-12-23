@@ -160,4 +160,36 @@ std::optional<Refusal> unshown_refusal(VkResult refused, bool lasting) {
   }
 }
 
+bool driver_lost_device(VkInstance instance, VkDevice device, PFN_vkGetInstanceProcAddr get_proc_addr) {
+  if (device == VK_NULL_HANDLE || get_proc_addr == nullptr) return false;
+  const auto device_proc =
+      reinterpret_cast<PFN_vkGetDeviceProcAddr>(get_proc_addr(instance, "vkGetDeviceProcAddr"));
+  if (device_proc == nullptr) return false;
+  const auto create = reinterpret_cast<PFN_vkCreateSemaphore>(device_proc(device, "vkCreateSemaphore"));
+  const auto destroy = reinterpret_cast<PFN_vkDestroySemaphore>(device_proc(device, "vkDestroySemaphore"));
+  const auto counter =
+      reinterpret_cast<PFN_vkGetSemaphoreCounterValue>(device_proc(device, "vkGetSemaphoreCounterValue"));
+  const auto wait = reinterpret_cast<PFN_vkWaitSemaphores>(device_proc(device, "vkWaitSemaphores"));
+  if (create == nullptr || destroy == nullptr || counter == nullptr || wait == nullptr) return false;
+  const VkSemaphoreTypeCreateInfo type{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+                                       .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
+                                       .initialValue = 0};
+  const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &type};
+  VkSemaphore asked = VK_NULL_HANDLE;
+  if (const VkResult made = create(device, &info, nullptr, &asked); made != VK_SUCCESS)
+    return made == VK_ERROR_DEVICE_LOST;
+  std::uint64_t value = 0;
+  bool lost = counter(device, asked, &value) == VK_ERROR_DEVICE_LOST;
+  if (!lost) {
+    // Already reached: returns at once. A driver may say the loss to a wait and not to a reading.
+    const VkSemaphoreWaitInfo reached{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+                                      .semaphoreCount = 1,
+                                      .pSemaphores = &asked,
+                                      .pValues = &value};
+    lost = wait(device, &reached, 0) == VK_ERROR_DEVICE_LOST;
+  }
+  destroy(device, asked, nullptr);
+  return lost;
+}
+
 }  // namespace kirari::app::play

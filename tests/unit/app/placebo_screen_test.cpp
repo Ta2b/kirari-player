@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <SDL3/SDL_error.h>
@@ -64,7 +65,67 @@ std::unique_ptr<PlaceboScreen> open(HdrMode mode, bool metadata = false) {
   return nullptr;
 }
 
+// A driver that creates semaphores and answers `read` to a reading and `waited` to a wait.
+struct FakeDriver {
+  static inline VkResult read = VK_SUCCESS;
+  static inline VkResult waited = VK_SUCCESS;
+  static inline int alive = 0;  // semaphores created and not destroyed
+
+  static PFN_vkVoidFunction VKAPI_CALL instance_proc(VkInstance, const char* name) {
+    return std::string_view(name) == "vkGetDeviceProcAddr"
+               ? reinterpret_cast<PFN_vkVoidFunction>(&FakeDriver::device_proc)
+               : nullptr;
+  }
+  static PFN_vkVoidFunction VKAPI_CALL device_proc(VkDevice, const char* name) {
+    const std::string_view asked(name);
+    if (asked == "vkCreateSemaphore") return reinterpret_cast<PFN_vkVoidFunction>(&FakeDriver::create);
+    if (asked == "vkDestroySemaphore") return reinterpret_cast<PFN_vkVoidFunction>(&FakeDriver::destroy);
+    if (asked == "vkGetSemaphoreCounterValue")
+      return reinterpret_cast<PFN_vkVoidFunction>(&FakeDriver::counter);
+    if (asked == "vkWaitSemaphores") return reinterpret_cast<PFN_vkVoidFunction>(&FakeDriver::wait);
+    return nullptr;
+  }
+  static VkResult VKAPI_CALL create(VkDevice, const VkSemaphoreCreateInfo*, const VkAllocationCallbacks*,
+                                    VkSemaphore* out) {
+    static int made = 0;
+    *out = reinterpret_cast<VkSemaphore>(&made);
+    ++alive;
+    return VK_SUCCESS;
+  }
+  static void VKAPI_CALL destroy(VkDevice, VkSemaphore, const VkAllocationCallbacks*) { --alive; }
+  static VkResult VKAPI_CALL counter(VkDevice, VkSemaphore, std::uint64_t* value) {
+    *value = 0;
+    return read;
+  }
+  static VkResult VKAPI_CALL wait(VkDevice, const VkSemaphoreWaitInfo*, std::uint64_t timeout) {
+    CHECK(timeout == 0);  // never held on the thread that presents
+    return waited;
+  }
+
+  static bool lost(VkResult reading, VkResult waiting) {
+    static int device = 0;
+    read = reading;
+    waited = waiting;
+    const bool said =
+        driver_lost_device(VK_NULL_HANDLE, reinterpret_cast<VkDevice>(&device), &FakeDriver::instance_proc);
+    CHECK(alive == 0);
+    return said;
+  }
+};
+
 }  // namespace
+
+TEST_CASE("screen: a lost device is asked of the driver when no image is shown", "[app][screen]") {
+  // The home screen submits nothing between two refused acquisitions: without this question, the loss would
+  // pass for a screen turned off.
+  CHECK_FALSE(FakeDriver::lost(VK_SUCCESS, VK_SUCCESS));
+  CHECK(FakeDriver::lost(VK_ERROR_DEVICE_LOST, VK_SUCCESS));
+  CHECK(FakeDriver::lost(VK_SUCCESS, VK_ERROR_DEVICE_LOST));
+  // No memory for the answer says nothing of the device; nor does a driver without these calls.
+  CHECK_FALSE(FakeDriver::lost(VK_ERROR_OUT_OF_HOST_MEMORY, VK_TIMEOUT));
+  CHECK_FALSE(driver_lost_device(VK_NULL_HANDLE, VK_NULL_HANDLE, &FakeDriver::instance_proc));
+  CHECK_FALSE(driver_lost_device(VK_NULL_HANDLE, VK_NULL_HANDLE, nullptr));
+}
 
 TEST_CASE("screen: a presentation the driver refuses only costs its image", "[app][screen]") {
   // One refusal, whatever the driver answers, neither lightens the chain nor stops the video.

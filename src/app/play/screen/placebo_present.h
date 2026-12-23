@@ -62,4 +62,9 @@ void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCap
 // lightens the chain (display_retreats). Pure.
 std::optional<Refusal> unshown_refusal(VkResult refused, bool lasting);
 
+// Does the driver say the device lost? libplacebo only marks its own lost on a refused submission, and an
+// image that is not acquired submits nothing: asked when an image is not shown, of a semaphore of its own
+// (the home screen has no ring). False too when nothing can be asked.
+bool driver_lost_device(VkInstance instance, VkDevice device, PFN_vkGetInstanceProcAddr get_proc_addr);
+
 }  // namespace kirari::app::play

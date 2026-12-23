@@ -578,6 +578,8 @@ void PlaceboScreen::Impl::swap_buffers() const {
 // are a lost surface; the relaunch recreates it.
 std::expected<bool, Refusal> PlaceboScreen::Impl::not_shown(VkResult refused) {
   if (auto lost = device_lost()) return std::unexpected(std::move(*lost));
+  if (driver_lost_device(vk->instance, vk->device, vk->get_proc_addr))
+    return refuse(RefusalCode::DeviceLost, "screen Vulkan device lost (no image to present)");
   const bool lasting = acquire_streak.failed(host_now_us());
   if (lasting)
     channel->error("presentation: no image shown for {} s on a visible window (VkResult {})",
