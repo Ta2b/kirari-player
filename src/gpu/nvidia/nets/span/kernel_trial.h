@@ -1,10 +1,8 @@
-// The rule that keeps a SPAN kernel tried at load time against the current one (engine.cpp: the vertical
-// Winograd, the direct ReLU stores), without CUDA: tests/unit/gpu/span_kernel_trial_test.cpp. Both are
+// The rule that keeps a SPAN kernel tried at load time against the current one (engine.cpp: the resident
+// Winograd, the vertical one), without CUDA: tests/unit/gpu/span_kernel_trial_test.cpp. Both are
 // timed at each load in three ABBA rounds on the trial image; a candidate whose sums differ is only worth its
 // different bits if the median of its rounds is at least 2 % faster, otherwise the direct path stays.
 #pragma once
-
-#include <optional>
 
 namespace kirari::gpu::cuda::span_trial {
 
@@ -15,7 +13,6 @@ inline constexpr float kRequiredRatio = 0.98F;
 
 struct KernelTrial {
   double db = 0.0;
-  std::optional<double> fp32_gain_db;
   float reference_ms = 0.F, native_ms = 0.F;
   bool same_bits = false;
 };

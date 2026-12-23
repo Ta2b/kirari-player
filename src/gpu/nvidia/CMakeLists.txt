@@ -40,7 +40,7 @@ target_include_directories(kirari_backend_span_net PRIVATE "${PROJECT_SOURCE_DIR
 target_link_libraries(kirari_backend_span_net PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
 set_target_properties(kirari_backend_span_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
 kirari_set_warnings(kirari_backend_span_net)
-add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
+add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu nets/span/resident.cu)
 kirari_span_kernel_target(kirari_backend_span_fp16_kernels "75-real;86-real;89-real;120")
 target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
 # The FP16 reference (nets/span/ref.h): for test parity and kirari_span_fp8_run, not for the module.

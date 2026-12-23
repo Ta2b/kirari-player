@@ -85,7 +85,15 @@ std::unique_ptr<SpanFp8Net> SpanFp8Net::create(const SpanFp8Weights& weights, in
   }
   const bool narrow48 = weights.channels == 48;
   auto impl = std::make_unique<Impl>();
-  impl->body = make_span_fp8_body16(height, width, narrow48 ? 48 : kStored, weights.sums);
+  if (weights.winograd != SpanWinograd::Resident) {
+    impl->body = make_span_fp8_body16(height, width, weights.channels, weights.sums);
+  } else if (resident_winograd(weights.channels)) {
+    impl->body = make_span_resident_body(height, width, weights.channels);
+  } else {
+    status = SpanFp8Status::Failed;
+    error = "the resident Winograd needs an sm 8.6 and its shared memory";
+    return nullptr;
+  }
   bool sent = false;
   if (narrow48) {
     const Narrowed narrowed(weights, 48);

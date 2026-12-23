@@ -8,6 +8,7 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -88,11 +89,17 @@ constexpr double kKernelTrialDb = span_trial::kParityDb;
 constexpr std::uint32_t kPerformanceFp16Crc = 0x30469c4eU;
 constexpr std::uint32_t kPerformanceSharp1Fp16Crc = 0x29ac8c66U;
 
-struct PreciseTrial {
-  const SpanFp8Weights& weights;
-  void* workspace;
-};
-// Three patterns in the same image: dithered edges, saturated colours and shadow details.
+// Pure colours, with the soft edges of a picture. Between hard edges the networks amplify the roundings of
+// any f16 computation by 10 to 20 dB more: the parity of two kernels would not tell a right one from a wrong
+// one.
+float colour_pattern(int c, int y, int x) {
+  constexpr float kTurn = 2.F * std::numbers::pi_v<float>;
+  const float hue =
+      static_cast<float>(x) / 32.F + static_cast<float>(3 * y) / 64.F + static_cast<float>(c) / 3.F;
+  return std::clamp(0.5F + 2.F * std::sin(kTurn * hue), 0.F, 1.F);
+}
+
+// Three patterns in the same image: dithered edges, pure colours and shadow details.
 std::vector<std::uint16_t> trial_image(int height, int width) {
   constexpr int kTile = 64;
   constexpr auto kTileSize = static_cast<std::size_t>(kTile);
@@ -105,7 +112,7 @@ std::vector<std::uint16_t> trial_image(int height, int width) {
         const auto i = static_cast<std::size_t>(y) * kTileSize + static_cast<std::size_t>(x);
         const float m = native_check_pattern(c, y, x);
         motifs[0][i] = kernels::ref::float_to_half(m);
-        motifs[1][i] = ((x / 9 + y / 7) % 3 == c) ? 0x3c00U : 0U;
+        motifs[1][i] = kernels::ref::float_to_half(colour_pattern(c, y, x));
         motifs[2][i] = kernels::ref::float_to_half(m * 0.08F);
       }
     for (int y = 0; y < height; ++y) {
@@ -156,37 +163,6 @@ double trial_db(const std::vector<std::uint16_t>& reference, const std::vector<s
   return worst;
 }
 
-// The C48 Performance amplifies rounding errors near saturated colours. Comparing the two f16 accumulations
-// with each other measures their disagreement, not their distance from the computation with f32 sums.
-std::optional<double> precision_gain(std::span<const std::uint16_t> fp32,
-                                     std::span<const std::uint16_t> direct,
-                                     std::span<const std::uint16_t> winograd) {
-  const std::size_t per = fp32.size() / 3;
-  const std::size_t tail = per - 1 - per / 1000;
-  std::vector<float> direct_error(per), wino_error(per);
-  double gain = 200.0;
-  for (std::size_t b = 0; b < 3; ++b) {
-    double direct_square = 0., wino_square = 0.;
-    for (std::size_t i = 0; i < per; ++i) {
-      const std::size_t pos = b * per + i;
-      const float want = kernels::ref::half_to_float(fp32[pos]);
-      const float da = std::abs(kernels::ref::half_to_float(direct[pos]) - want);
-      const float wa = std::abs(kernels::ref::half_to_float(winograd[pos]) - want);
-      if (!std::isfinite(da) || !std::isfinite(wa)) return std::nullopt;
-      direct_error[i] = da;
-      wino_error[i] = wa;
-      direct_square += double{da} * da;
-      wino_square += double{wa} * wa;
-    }
-    if (wino_square > direct_square) return std::nullopt;
-    std::ranges::nth_element(direct_error, direct_error.begin() + static_cast<std::ptrdiff_t>(tail));
-    std::ranges::nth_element(wino_error, wino_error.begin() + static_cast<std::ptrdiff_t>(tail));
-    if (wino_error[tail] > direct_error[tail]) return std::nullopt;
-    if (wino_square > 0.) gain = std::min(gain, 10. * std::log10(direct_square / wino_square));
-  }
-  return gain;
-}
-
 std::expected<void, Refusal> trial_step(cudaError_t error, const char* step, std::string_view label) {
   return cuda_check(error, std::format("SPAN: trial {} ({})", label, step));
 }
@@ -217,8 +193,7 @@ std::expected<float, Refusal> measure_trial(const Scratch& scratch, SpanFp8Net& 
 }
 
 std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanFp8Net& candidate, int height,
-                                                    int width, std::string_view label,
-                                                    const PreciseTrial* precise = nullptr) {
+                                                    int width, std::string_view label) {
   Scratch scratch;
   const auto image = trial_image(height, width);
   const std::size_t in_bytes = image.size() * sizeof(image[0]), out_bytes = 4 * in_bytes;
@@ -248,27 +223,10 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
   const auto got = fetch(candidate);
   if (!got) return std::unexpected(got.error());
   const double db = trial_db(*want, *got);
-  std::optional<double> fp32_gain;
-  if (!(db >= kKernelTrialDb)) {
-    if (precise != nullptr && std::isfinite(db)) {
-      auto weights = precise->weights;
-      weights.sums = SpanNativeSums::F32;
-      weights.winograd = SpanWinograd::Off;
-      SpanFp8Status status = SpanFp8Status::Ok;
-      std::string why;
-      auto judge = SpanFp8Net::create(weights, height, width, status, why);
-      if (!judge || judge->workspace_bytes() != reference.workspace_bytes())
-        return refuse(RefusalCode::VendorCallFailed, "Winograd trial: FP32 reference unavailable");
-      judge->bind(precise->workspace);
-      const auto fp32 = fetch(*judge);
-      if (!fp32) return std::unexpected(fp32.error());
-      fp32_gain = precision_gain(*fp32, *want, *got);
-    }
-    if (!fp32_gain)
-      return refuse(RefusalCode::VendorCallFailed,
-                    std::format("trial {} at {:.1f} dB against the current path, threshold {:.0f}", label, db,
-                                kKernelTrialDb));
-  }
+  if (!(db >= kKernelTrialDb))
+    return refuse(RefusalCode::VendorCallFailed,
+                  std::format("trial {} at {:.1f} dB against the current path, threshold {:.0f}", label, db,
+                              kKernelTrialDb));
 
   for (auto* event : {&scratch.start, &scratch.stop})
     if (auto ok = step(cudaEventCreate(event), "event"); !ok) return std::unexpected(std::move(ok.error()));
@@ -282,11 +240,8 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
       times[choice][round] = *ms;
     }
   for (auto& samples : times) std::ranges::sort(samples);
-  return KernelTrial{.db = db,
-                     .fp32_gain_db = fp32_gain,
-                     .reference_ms = times[0][1],
-                     .native_ms = times[1][1],
-                     .same_bits = *want == *got};
+  return KernelTrial{
+      .db = db, .reference_ms = times[0][1], .native_ms = times[1][1], .same_bits = *want == *got};
 }
 
 // The zero check, then the judgement against the processor's computation (span_fp8_check.h): the kernels also
@@ -389,26 +344,29 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   return engine;
 }
 
-std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Package& package,
-                                                             SpanFp8Weights weights, void* workspace) {
+std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const span_fp8::Package& package,
+                                                             SpanFp8Weights weights, void* workspace,
+                                                             SpanWinograd winograd) {
+  const std::string_view label =
+      winograd == SpanWinograd::Resident ? "resident Winograd" : "vertical Winograd";
+  const auto note = [&](std::string text) {
+    winograd_notice_ += (winograd_notice_.empty() ? "SPAN: " : "; ") + std::move(text);
+  };
   const auto reject = [&](const std::string& detail) -> std::expected<bool, Refusal> {
     if (const auto lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "FP16 SPAN: vertical Winograd trial"));
-    winograd_notice_ = "FP16 SPAN: vertical Winograd set aside, " + detail;
+      return std::unexpected(lost_refusal(lost, std::format("SPAN: {} trial", label)));
+    note(std::format("{} set aside, {}", label, detail));
     return false;
   };
   const int height = static_cast<int>(input_.dims[2]), width = static_cast<int>(input_.dims[3]);
   SpanFp8Status status = SpanFp8Status::Ok;
   std::string why;
-  const bool sharp1 = performance_fp16_ == PerformanceFp16::Sharp1;
-  weights.winograd = sharp1 ? SpanWinograd::VerticalSecondDirect : SpanWinograd::VerticalUnrolled;
+  weights.winograd = winograd;
   auto candidate = SpanFp8Net::create(weights, height, width, status, why);
   if (!candidate) return reject("weights: " + why);
-  if (candidate->workspace_bytes() != net_->workspace_bytes()) return reject("different area size");
+  if (candidate->workspace_bytes() > net_->workspace_bytes()) return reject("larger work area");
   candidate->bind(workspace);
-  const PreciseTrial precise{weights, workspace};
-  auto compared = compare_kernels(*net_, *candidate, height, width, "Winograd vertical",
-                                  performance_fp16_ != PerformanceFp16::None ? &precise : nullptr);
+  auto compared = compare_kernels(*net_, *candidate, height, width, label);
   if (!compared) {
     if (compared.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(compared.error()));
     return reject(compared.error().detail);
@@ -416,8 +374,6 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
   // Its sums differ from the direct kernel's: kept only for a measured gain (kernel_trial.h).
   auto result = std::format("{:.2f} ms against {:.2f} ms, parity {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
-  if (compared->fp32_gain_db)
-    result += std::format(", gain of {:.2f} dB or more over the FP32 sums", *compared->fp32_gain_db);
   if (!span_trial::faster_enough(*compared)) return reject(result + ", less than 2 % faster");
 
   auto checked = try_kernels(*candidate, package, height, width);
@@ -425,15 +381,10 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
     if (checked.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(checked.error()));
     return reject(checked.error().detail);
   }
-  if (sharp1) result += ", second convolution of each block direct";
-  winograd_notice_ = "FP16 SPAN: vertical Winograd kept, " + result;
+  if (winograd == SpanWinograd::VerticalSecondDirect) result += ", second convolution of each block direct";
+  note(std::format("{} kept, {}", label, result));
   native_check_db_ = *checked;
   net_ = std::move(candidate);
-  // reserved path: span_direct_relu
-  if (performance_fp16_ == PerformanceFp16::Standard && height == 1080 && width == 1920 && tuned_device()) {
-    if (auto relu = try_direct_relu(weights, workspace, height, width); !relu)
-      return std::unexpected(std::move(relu.error()));
-  }
   return true;
 }
 
@@ -475,12 +426,25 @@ std::expected<void, Refusal> SpanFp8Engine::validate_nets(const span_fp8::Packag
     const char* enable = std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD");  // env: bench
     if (enable != nullptr && std::string_view(enable) == "0") vertical_winograd = false;
   }
+  // On every card that can hold its weights, at every size. f32 sums, the Quality notch, keep the direct
+  // kernels: 1 to 5 dB closer to the exact model (docs/engines.md).
+  if (weights.sums == SpanNativeSums::F16 && SpanFp8Net::resident_winograd(weights.channels)) {
+    auto kept = try_winograd_net(package, weights, workspace, SpanWinograd::Resident);
+    if (!kept) return std::unexpected(std::move(kept.error()));
+    if (*kept) return {};
+  }
   if (vertical_winograd && weights.sums == SpanNativeSums::F16 &&
       (balanced || performance_fp16_ != PerformanceFp16::None) && !weights.compact_workspace &&
       height == 1080 && width == 1920) {
-    auto selected = try_vertical_net(package, weights, workspace);
-    if (!selected) return std::unexpected(std::move(selected.error()));
-    if (*selected) return {};
+    auto kept =
+        try_winograd_net(package, weights, workspace,
+                         performance_fp16_ == PerformanceFp16::Sharp1 ? SpanWinograd::VerticalSecondDirect
+                                                                      : SpanWinograd::VerticalUnrolled);
+    if (!kept) return std::unexpected(std::move(kept.error()));
+    // reserved path: span_direct_relu
+    if (*kept && performance_fp16_ == PerformanceFp16::Standard && tuned_device())
+      return try_direct_relu(weights, workspace, height, width);
+    if (*kept) return {};
   }
   auto tried = try_kernels(*net_, package, height, width);
   if (!tried) return std::unexpected(std::move(tried.error()));

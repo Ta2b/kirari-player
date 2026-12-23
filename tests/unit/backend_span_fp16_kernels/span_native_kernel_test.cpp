@@ -132,12 +132,17 @@ TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [height, width] =
       GENERATE(std::pair{540, 960}, std::pair{480, 854}, std::pair{900, 1600}, std::pair{1088, 1920});
-  INFO(width << "x" << height);
+  const SpanWinograd winograd = GENERATE(SpanWinograd::Off, SpanWinograd::Resident);
+  if (winograd == SpanWinograd::Resident && !SpanFp8Net::resident_winograd(span_fp8::kChannels))
+    SKIP("no GPU that holds the resident Winograd");
+  INFO(width << "x" << height << ", Winograd mode " << static_cast<int>(winograd));
   REQUIRE(span_fp8::size_refusal(height, width).empty());
   const span_fp8::Package package = span_fp8::testing::synthetic();
   SpanFp8Status status = SpanFp8Status::Ok;
   std::string error;
-  const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(view(package), height, width, status, error);
+  SpanFp8Weights weights = view(package);
+  weights.winograd = winograd;
+  const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, height, width, status, error);
   REQUIRE(net != nullptr);
 
   const auto work = static_cast<std::size_t>(net->workspace_bytes());
@@ -174,12 +179,18 @@ TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
   const int trim = GENERATE(0, 6);
-  INFO(width << "x" << height << ", trim " << trim);
-  span_fp8::Package package = span_fp8::testing::synthetic();
+  const SpanWinograd winograd = GENERATE(SpanWinograd::Off, SpanWinograd::Resident);
+  if (winograd == SpanWinograd::Resident && !SpanFp8Net::resident_winograd(span_fp8::kChannels))
+    SKIP("no GPU that holds the resident Winograd");
+  INFO(width << "x" << height << ", trim " << trim << ", Winograd mode " << static_cast<int>(winograd));
+  Random random;
+  span_fp8::Package package = random_package(random, 64, 8);
   vary_pixel(package);
   SpanFp8Status status = SpanFp8Status::Ok;
   std::string error;
-  const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(view(package), height, width, status, error);
+  SpanFp8Weights weights = view(package);
+  weights.winograd = winograd;
+  const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, height, width, status, error);
   REQUIRE(net != nullptr);
   DeviceBytes workspace(static_cast<std::size_t>(net->workspace_bytes()));
   const std::size_t in_count =
@@ -340,8 +351,8 @@ TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][spa
   }
 }
 
-// The paths the player loads for a 1080p source (SpanFp8Engine::try_vertical_net, try_direct_relu): vertical
-// Winograd unrolled (b8f64, and b5f48 Performance), its second convolution direct (Sharp1), the C48 ReLU
+// The paths the player loads for a 1080p source (SpanFp8Engine::validate_nets): the resident Winograd, the
+// vertical one unrolled (b8f64, and b5f48 Performance), its second convolution direct (Sharp1), the C48 ReLU
 // stores, and the direct path, at 1920 × 1080, where the gated epilogues, the L1 halos and the compact second
 // convolution are only taken (fw 960, fh 540, on the measurement card: tuned_card). Each against
 // the FP16 reference by check_node; the ReLU stores must also give the bits of the unrolled path (the
@@ -391,6 +402,8 @@ TEST_CASE("Parity: the native FP16 SPAN's 1080p paths follow the FP16 reference"
   std::vector<Path> paths{{SpanWinograd::Off, SpanNativeSums::F16, "direct.f16"},
                           {SpanWinograd::Off, SpanNativeSums::F32, "direct.f32"},
                           {SpanWinograd::VerticalUnrolled, SpanNativeSums::F16, "vertical_unrolled"}};
+  if (SpanFp8Net::resident_winograd(real))
+    paths.push_back({SpanWinograd::Resident, SpanNativeSums::F16, "resident"});
   if (real == 48) {
     paths.push_back({SpanWinograd::VerticalSecondDirect, SpanNativeSums::F16, "vertical_second_direct"});
     paths.push_back({SpanWinograd::VerticalDirectRelu, SpanNativeSums::F16, "vertical_direct_relu"});

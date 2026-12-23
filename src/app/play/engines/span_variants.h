@@ -1,8 +1,8 @@
 // The SPAN variants: "<name>-<infix><first 16 digits of the model's SHA-256>.span8", a weight package of the
 // native SPAN in FP16, with f16 sums ("-fp16c2-", the Balance level) or f32 sums ("-fp32n2-", the Quality
 // level), which the player draws from the ONNX in the "modeles" folder of its data, without calibration or
-// receipt. Measured on a real picture against ONNX Runtime in FP32 (b8f64, 1080p to 4K, RTX 4070 Ti,
-// docs/engines.md): 62.8 dB with the f16 sums, 76.9 dB with the f32 sums for 3.8 ms more per frame.
+// receipt. Measured on real pictures against ONNX Runtime in FP32 (1080p to 4K, docs/engines.md): 75 to 78 dB
+// with the f16 sums (66 to 69 on an RTX 20), 78 to 82 with the f32 sums for about twice the time.
 //
 // Retired: the INT8 SPAN ("-int8-", the Performance level under Vulkan: a loss of 36.1 dB at worst against
 // FP16 for a speed gain never measured), FP8 (native "-fp8c-", "-fp8-" by Q/DQ) and TensorRT's FP32

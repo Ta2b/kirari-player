@@ -40,9 +40,10 @@ class SpanFp8Engine final : public Engine {
   // zeros through the kernels (a kernel that does not run on this device shows up here, at load time, not in
   // the middle of playback), then takes its work area in shared. Refusal: unreadable file or package, FP8
   // package (without the fp16 flag), package rewritten since the build (GraphInvalid), size or device the
-  // kernels do not take, memory. vertical_winograd: on the measurement card (tuned_card), tries the row
-  // pairs at 1080p of the eight-block C64 FP16 SPAN and of the official Performance C48 packages, including
-  // Sharp1 with its second direct 3×3; kept only if at least 2 % faster at load (kernel_trial.h).
+  // kernels do not take, memory. With f16 sums, the resident Winograd is tried on every card that can hold
+  // it, then vertical_winograd: on the measurement card (tuned_card), the row pairs at 1080p of the
+  // eight-block C64 FP16 SPAN and of the official Performance C48 packages, including Sharp1 with its second
+  // direct 3×3. Each is kept only if at least 2 % faster at load than the direct kernels (kernel_trial.h).
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
       const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd = false,
@@ -97,8 +98,9 @@ class SpanFp8Engine final : public Engine {
 
  private:
   SpanFp8Engine() = default;
-  std::expected<bool, Refusal> try_vertical_net(const span_fp8::Package& package, SpanFp8Weights weights,
-                                                void* workspace);
+  // A Winograd net against the direct one in place: true if it takes its place.
+  std::expected<bool, Refusal> try_winograd_net(const span_fp8::Package& package, SpanFp8Weights weights,
+                                                void* workspace, SpanWinograd winograd);
   std::expected<void, Refusal> try_direct_relu(SpanFp8Weights weights, void* workspace, int height,
                                                int width);
   std::expected<void, Refusal> validate_nets(const span_fp8::Package& package, const SpanFp8Weights& weights,

@@ -27,13 +27,58 @@ is rejected before being timed. Native RIFE, GMFSS's IFNet and that generic path
 change the order of the sums, so they cannot keep the bits; they come back only with a reference that contains
 them. A model without native kernels is refused at load time.
 
-- **SPAN**: native FP16 (vertical Winograd at 1080p on the measurement card, direct elsewhere), built for
-  `75-real;86-real;89-real;120`; about 8.3 ms for 1080p → 4K on an RTX 4070 Ti. Turing through `mma` m16n8k8 without `cp.async` (correctness checked, speed not measured
-  on an RTX 20); Ampere and Blackwell are deduced, not measured (`nvidia_generations.cpp`).
+- **SPAN**: native FP16, built for `75-real;86-real;89-real;120`. From the RTX 30 on, the resident Winograd
+  (below); on an RTX 20, and for the f32 sums of the Quality notch, direct kernels. About 8.3 ms for 1080p → 4K on
+  an RTX 4070 Ti before the resident Winograd, not measured on it yet. Turing through `mma` m16n8k8 without
+  `cp.async` (correctness checked, speed not measured on an RTX 20); Ampere and Blackwell are deduced, not measured
+  (`nvidia_generations.cpp`).
 - **ArtCNN** (`nets/artcnn`): the seven convolutions through `conv_native`, then one kernel for the end of the
   RGB envelope; the player passes an ".artcnn" copy of the ONNX. Its speed is still to be measured under nsys.
 - **RIFE, DistilDRBA, GMFSS, TemporalFix**: native only, with glue and tails fused into the convolutions, and
   CUDA graphs.
+
+### SPAN's resident Winograd
+
+`nets/span/resident.cuh`, `linear.cuh` and `resident.cu`, for b8f64 and b5f48 at every size:
+
+- the 3 × 3 of the blocks by F(4, 3) on the rows and F(2, 3) on the columns: 24 products for eight pixels, against
+  72. The transformed weights, 192 KB at 64 channels, stay in the registers of one block per SM, transformed on the
+  card from the taps; the tiles go through shared memory, one in the products while the next one comes. It takes
+  98 KB of shared memory per block, which an RTX 20 does not have;
+- the rows of a cell at the points 0, ±3/4, ±3/2 and infinity: against ±1 and ±2, 2 to 3 dB closer to the f32 sums
+  on saturated drawings with sharp edges, the images where the network amplifies roundings most, for 1 % more time;
+- conv_1 is linear: its share of conv_cat is computed again from the image, ten times smaller than conv_1;
+- the network goes down the image in waves, each layer one row behind the one it reads, on rings of a few more
+  rows than a wave (`nets/span/band_plan.h`, replayed row by row by `span_ring_plan_test.cpp`). They stay in the
+  L2: the memory only carries the image, the first block's output, conv_cat and the result, and the work area is a
+  third of the former one. The height of a wave comes from the L2, the SMs and the image; on an RTX 30, whose L2
+  holds a few rows, a single wave;
+- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
+
+At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
+colours and shadows, where it must give the same picture within 50 dB, kept from a gain of 2 % on, and judged
+against the CPU computation like them. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there.
+The edges between its pure colours are soft, like those of a picture: on a hard-edged chequerboard of them, the
+parity of two right f16 computations falls to 36 dB, and no threshold would tell a wrong one.
+
+Measured on an L4 (AD104 like the RTX 4070 Ti, 58 SMs, driver 580.82.07) at 1,620 MHz, where its memory gives as
+many bytes per SM cycle as that of the RTX 4070 Ti, with a rest between two launches that keeps it off its power
+limit: `kirari_span_fp8_run --bench 20`, 1080p → 4K, five ABBA rounds, 95 % interval.
+
+| | Resident | Vertical Winograd (RTX 4070 Ti only) | Direct, f16 sums |
+|---|---|---|---|
+| b8f64 | 9.04 ms | 14.88 ms (−39.4 ± 0.2 %) | 18.67 ms (−51.5 ± 0.1 %) |
+| b5f48 | 4.40 ms | 7.13 ms (−38.4 ± 0.1 %) | 8.44 ms (−47.8 ± 0.1 %) |
+
+At the other sizes, resident then direct, one run each: b8f64 1.85 and 3.70 ms at 480p, 4.03 and 8.03 at 720p,
+6.30 and 12.7 at 900p, 16.1 and 32.9 at 1440p; b5f48 0.93 and 1.75, 1.96 and 3.77, 3.13 and 5.87, 7.92 and 14.8.
+An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
+to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
+--bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
+
+Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
+warp that write over what they have just read, the transform of the inputs and the products: each store depends on
+every read of the warp, so the lanes need no `__syncwarp()` between them.
 
 ### Kernel verdict
 
@@ -86,7 +131,8 @@ Two paths only run on the RTX 4070 Ti, the measurement card, on by default and w
 Every other kernel choice tuned on that card is guarded by its name and its traits, sm 8.9 and 60 SMs, through
 one rule (`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090
 takes the common paths, and so does the RTX 4500 Ada Generation (the same chip with 60 SMs, never measured). They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
-L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the DistilDRBA kernels dedicated to
+L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`), only tried where the resident Winograd
+is not kept, and deleted with their switches once it is measured on that card; the DistilDRBA kernels dedicated to
 1920 × 1088 (batched encoder, coarse blocks, hot and cold glue, interleaved B0 → B1 glue, shared finish tile,
 narrow tail grid: the whole dedicated engine, `DrbaFusedEngine::dedicated`; `nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
 (`nets/gmfss`); fast GMFlow, its paired MLP and skipped padding
@@ -132,8 +178,9 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 
 | Where | Sums | Loss | Gain | With precision asked for |
 |---|---|---|---|---|
-| SPAN, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
-| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
+| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
+| SPAN, direct kernels, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
+| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
 | TemporalFix (`nets/tfix`) | f16 | against TensorRT FP16 on a real picture (RTX 4070 Ti): 64.7 dB on the encoder, 56.2 dB on the window | time not measured: the f32 form has never run on a card | unchanged, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
 | Fast GMFlow, measurement card, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
 
@@ -339,14 +386,10 @@ to compare or fall back.
 
 - **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
   `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`, bit
-  `kDisableSharp1Winograd`): no measurement recorded yet. `KIRARI_AB_SPAN_L1_INPUT` and the vertical `gate_cat`
-  are on by default on the measurement card only: `=0` turns them off (the earlier path). The direct `gate_cat`,
-  outside the vertical Winograd, is an Essai of its own, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT=1`,
-  measured by `--b-env="KIRARI_AB_SPAN_DIRECT_GATE_CAT=1"` on Balanced (b8f64) without the vertical Winograd.
-  Each one is decided on an ABBA on the RTX 4070 Ti, CUDA, 1080p source, A the default and B the former path: `tools/bench/bench.sh --b-env="KIRARI_AB_SPAN_GATE_CAT=0"` on Balanced (b8f64) then Sharp1
-  (b5f48), `--b-env="KIRARI_AB_SPAN_L1_INPUT=0"` on Balanced, `--b-env="KIRARI_AB_SPAN_SHARP1_WINOGRAD=0"` on
-  Sharp1 Performance (b5f48), which also measures `experimental.sharp1_winograd` (the same path). Kept as
-  default if the gain holds over five rounds, deleted otherwise.
+  `kDisableSharp1Winograd`; Essai, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT`): they change the vertical and
+  direct kernels, so nothing on a card that keeps the resident Winograd. The vertical kernels and all these
+  switches are deleted once the resident Winograd is measured faster on the RTX 4070 Ti
+  (`tools/bench/pr_bench.sh`, SPAN Balanced then Performance), without another trial of their own.
 - **CUDA RIFE without a preset** (Essai, `KIRARI_AB_RIFE_TUNE=1`): a card or size other than the RTX 4070 Ti at
   1920 × 1088 tunes each layer on the bench (same bits as the reference shape, above) instead of taking the
   reference shape everywhere. To keep as default if the pair gets faster for a bearable load time: measure a
@@ -402,7 +445,7 @@ to compare or fall back.
   same cost.
 
 `--span-tiles-check` is a diagnostic tool. Band sweeps (wave tails) are done on the bench:
-`kirari_span_fp8_run --fp16 --winograd-unrolled --bench 200 --band N`.
+`kirari_span_fp8_run --fp16 --winograd-resident --bench 200 --band N`.
 
 ## Delivery
 
