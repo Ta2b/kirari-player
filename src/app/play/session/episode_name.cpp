@@ -53,9 +53,10 @@ std::string ascii_forms(std::string_view stem) {
       at += 3;
       continue;
     }
-    const auto* const form = std::ranges::find(kForms, three, &Form::wide);
-    const bool wide = form != kForms.end();
-    out.push_back(wide ? form->ascii : stem[at]);
+    std::size_t form = 0;
+    while (form < kForms.size() && kForms.at(form).wide != three) ++form;
+    const bool wide = form < kForms.size();
+    out.push_back(wide ? kForms.at(form).ascii : stem[at]);
     at += wide ? three.size() : 1;
   }
   return out;
