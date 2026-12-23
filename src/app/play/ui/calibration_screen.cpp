@@ -24,6 +24,7 @@
 #include "app/play/ui/calibration_view.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
+#include "app/play/ui/show_errors.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "chain/plan/hdr_output.h"
@@ -227,9 +228,8 @@ class CalibrationScreen {
 CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
                                        const std::filesystem::path& data_dir, PlaySettings base,
                                        bool forced_sdr) {
-  const auto log = log_channel("app");
   CalibrationScreen calibration(screen, paths, data_dir, std::move(base), forced_sdr);
-  bool show_failed = false;  // a display error is logged once
+  ShowErrors errors("calibration");
   const core::KeyMap& keys = configured_keys();
   std::vector<Input> actions;
   DeferredDrops drops;  // the video of a second launch waits for the end of the calibration
@@ -272,18 +272,12 @@ CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, cons
       continue;
     }
     last_shown_us = host_now_us();
-    if (auto shown = screen.show(ShowRequest{.ui = ui.calibration(host_now_us(), calibration.view())});
-        !shown) {
+    const auto shown = screen.show(ShowRequest{.ui = ui.calibration(host_now_us(), calibration.view())});
+    if (errors.ends(shown)) {
       // GPU lost (TDR, sleep): the trials in progress are stopped and playback, which sees the same loss,
-      // restarts the player. Any other error is logged once instead of ten times per second.
-      if (shown.error().code == RefusalCode::DeviceLost) {
-        log->warn("calibration: GPU lost ({}); settings unchanged", shown.error().detail);
-        return leave(calibration.lost());
-      }
-      if (!show_failed) log->warn("calibration: {}", shown.error().detail);
-      show_failed = true;
-    } else {
-      show_failed = false;
+      // restarts the player.
+      log_channel("app")->warn("calibration: GPU lost ({}); settings unchanged", shown.error().detail);
+      return leave(calibration.lost());
     }
     (void)SDL_WaitEventTimeout(nullptr, 100);
   }

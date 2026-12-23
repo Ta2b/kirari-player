@@ -55,6 +55,7 @@
 #include "app/play/ui/home_recent.h"
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/show_errors.h"
 #include "audio/devices.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
@@ -396,6 +397,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   const std::int64_t opened = host_now_us();
   std::vector<Input> actions;
   std::optional<std::filesystem::path> chosen;
+  ShowErrors errors("home");
   bool quit = false;
   // A screen over the home screen that writes play.toml (assistant, calibration): it starts from the
   // up-to-date settings, and the home screen starts again from what it wrote.
@@ -463,8 +465,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
     if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();
-    if (auto shown = h.screen.show(ShowRequest{.ui = draw}); !shown)
-      return std::unexpected(std::move(shown.error()));
+    auto shown = h.screen.show(ShowRequest{.ui = draw});
+    if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));
     (void)SDL_WaitEventTimeout(nullptr, home_wait_ms(host_now_us(), last_event, home_busy(h, view)));
   }
   if (dirty) save();

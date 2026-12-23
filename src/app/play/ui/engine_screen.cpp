@@ -36,6 +36,7 @@
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
+#include "app/play/ui/show_errors.h"
 #include "app/play/ui/wizard.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/gpu_facts.h"
@@ -103,6 +104,7 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
   std::int64_t last_event_us = started;
   std::int64_t last_shown_us = 0;
   const KeyboardNav nav(ui);
+  ShowErrors errors("wizard");
   DeferredDrops drops;  // the video of a second launch waits for the end of the assistant
   while (!view.done && !view.cancelled) {
     // Each "Next", "Skip" or "Back" saves the choices made so far; "Start the calibration" starts it.
@@ -133,8 +135,8 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
     const bool scripted = next_key < options.keys.size() || snapshot.path.has_value();
     if (!measuring || scripted || measuring_frame_due(host_now_us(), last_shown_us, pressed)) {
       last_shown_us = host_now_us();
-      if (auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)}); !shown)
-        return std::unexpected(std::move(shown.error()));
+      auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)});
+      if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));
     }
     // One frame every 16 ms (250 ms at rest), earlier if an event arrives.
     (void)SDL_WaitEventTimeout(nullptr, welcome_wait_ms(host_now_us() - last_event_us, scripted));
