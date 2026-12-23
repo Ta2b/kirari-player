@@ -121,7 +121,7 @@ TEST_CASE("shots: each decoded format measures the same gray", "[media][shots]")
   CHECK(f.mean == Approx(0.5).margin(0.01));
   CHECK(f.chroma < 0.01F);
   // 0.5 in gamma 2.4 at a white of 203 cd/m².
-  CHECK(f.light.apl_nits == Approx(203.0 * std::pow(0.5, 2.4)).epsilon(0.03));
+  CHECK(f.apl_nits == Approx(203.0 * std::pow(0.5, 2.4)).epsilon(0.03));
 }
 
 // The source's matrix and range are followed: a pure red stays a pure red.
@@ -153,7 +153,7 @@ TEST_CASE("shots: a PQ source is measured in ST 2084", "[media][shots]") {
   const ShotFrame f =
       measured(AV_PIX_FMT_YUV420P10LE, 10, codes_of({0.5, 0.5, 0.5}, 0.2627, 0.0593, false, 10), pq);
   CHECK(f.transfer == kirari::kernels::FrameTransfer::Pq);
-  CHECK(f.light.apl_nits == Approx(kirari::kernels::ref::pq_eotf(0.5F)).epsilon(0.03));
+  CHECK(f.apl_nits == Approx(kirari::kernels::ref::pq_eotf(0.5F)).epsilon(0.03));
 }
 
 // The flash limiter reads the zones of a PQ source through ST 2084. In gamma 2.4, a bright zone of PQ 0.58
@@ -165,7 +165,7 @@ TEST_CASE("shots: the zones of a PQ source keep their real spread (C42-04)", "[m
   frame.grid.at(0) = frame.grid.at(1) = frame.grid.at(4) = frame.grid.at(5) = 0.58F;  // a bright quarter
   const float bright = kirari::kernels::ref::pq_eotf(0.58F);
   const float dark = kirari::kernels::ref::pq_eotf(0.38F);
-  frame.light.apl_nits = (bright + (3.0F * dark)) / 4.0F;
+  frame.screen_nits = (bright + (3.0F * dark)) / 4.0F;
   const auto zones = zone_nits_of(frame);
   CHECK(zones.at(0) == Approx(bright).epsilon(0.01));
   CHECK(zones.at(15) == Approx(dark).epsilon(0.01));
@@ -216,6 +216,27 @@ TEST_CASE("shots: flashes do not make the shots be copied again (C42-09)", "[med
   CHECK(timeline.shots_version() != shots);
   REQUIRE(timeline.shots_snapshot()->size() == 2);
   CHECK(snapshot->size() == 1);  // the old snapshot does not move under its reader
+}
+
+// A keyframe on a flash opens a known zone as one on a cut does: the images after it tell the two apart.
+TEST_CASE("shots: a known zone is skipped once the jump at its entrance is judged", "[media][shots]") {
+  constexpr std::int64_t kSkip = 5'000'000;
+  constexpr std::int64_t kImage = 41'667;
+  ShotTimeline timeline;
+  timeline.add(Shot{.start_us = 10'000'000, .end_us = 60'000'000, .cut_before = false});
+  KnownZones zones(kSkip);
+  CHECK_FALSE(zones.skip_to(timeline, 9'900'000, std::nullopt));
+  CHECK_FALSE(zones.skip_to(timeline, 10'000'000, 10'000'000));
+  CHECK_FALSE(zones.skip_to(timeline, 10'000'000 + kImage, 10'000'000));
+  // Judged; another jump after the entrance is in the known part.
+  CHECK(zones.skip_to(timeline, 10'000'000 + (2 * kImage), 10'000'000 + (2 * kImage)) == 60'000'000);
+  // The keyframe before the end of the zone brings the analysis back in it: not skipped again.
+  CHECK_FALSE(zones.skip_to(timeline, 50'000'000, std::nullopt));
+  zones.reset();
+  CHECK(zones.skip_to(timeline, 50'000'000, std::nullopt) == 60'000'000);
+  // Shorter than the skip: read again.
+  zones.reset();
+  CHECK_FALSE(zones.skip_to(timeline, 56'000'000, std::nullopt));
 }
 
 // Where the analysis starts again after a playback jump.

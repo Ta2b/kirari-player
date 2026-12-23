@@ -108,9 +108,8 @@ std::expected<void, Refusal> PlaceboScreen::set_anime4k(const std::optional<rend
   return {};
 }
 
-std::span<const pl_hook* const> PlaceboScreen::anime4k_hooks() const {
-  if (!impl_->anime4k) return {};
-  return impl_->anime4k->hooks();
+const pl_hook* PlaceboScreen::anime4k_hook() const {
+  return impl_->anime4k ? impl_->anime4k->hook() : nullptr;
 }
 
 // --- Choosing the grade ---
@@ -129,18 +128,23 @@ void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const Rin
   Impl& s = *impl_;
   if (!s.grade_next) s.grade_next_since_us = host_now_us();  // a series of changes keeps its start
   s.grade_next = choice;
-  s.grade_next_pts = after.pts_us;
+  s.grade_next_us = content_us(after);
   s.grade_next_epoch = after.epoch;
 }
 
 void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
   if (!grade_next) return;
   constexpr std::int64_t kWaitUs = 250'000;
-  const bool due = frame == nullptr || frame->epoch != grade_next_epoch || frame->pts_us == kNoPts ||
-                   frame->pts_us > grade_next_pts || host_now_us() - grade_next_since_us > kWaitUs;
+  const bool due = frame == nullptr || shows_past(*frame, grade_next_us, grade_next_epoch) ||
+                   host_now_us() - grade_next_since_us > kWaitUs;
   if (!due) return;
   grade_choice = *grade_next;
   grade_next.reset();
+}
+
+bool PlaceboScreen::has_looks() const {
+  return impl_->grade &&
+         std::ranges::any_of(impl_->grade->shared_looks(), [](const auto& lut) { return lut != nullptr; });
 }
 
 std::expected<void, Refusal> PlaceboScreen::set_looks(
@@ -171,9 +175,9 @@ void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
 // LUT, and why. The end profile only says it through the pass's name, and the stack is expensive (measured at
 // 165 Hz: 3.2 ms per frame in 4K out of the grade's 3.7).
 void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
-  if (std::ranges::none_of(params.look_mixes, [](double mix) { return mix > 0.0; })) return;
+  if (!grade || !grade->look_active()) return;
   const bool wanted = params.look_table > 0.5;
-  const bool active = grade && grade->look_table_active();  // called under "if (grade && params)"
+  const bool active = grade->look_table_active();
   const int path = active ? 0 : wanted ? 1 : 2;
   if (std::exchange(look_path_noted, path) == path) return;
   if (active) {
@@ -343,7 +347,7 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
     s.ramp_looks = looks;
   }
   s.ramp_grade->set_params(params);
-  // A 16 px band per step, 128 rows: enough for the grade's 1/8 and 1/32 maps.
+  // A 16 px band per step, 128 rows: enough for the grade's 1/16 and 1/64 maps.
   constexpr int kBand = 16;
   constexpr int kRows = 128;
   const int width = kBand * static_cast<int>(levels.size());

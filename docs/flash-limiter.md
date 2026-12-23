@@ -23,17 +23,20 @@ IRIS's 0.1, and looked blinding.
 
 ## Where it is measured
 
-- **Pre-analysis** (`media/shot_probe.h`): each frame read ahead gives a 16 × 9 grid of cells (`media/flash_cells.h`)
-  in linear light, nits and red. The light is the source's (SDR white at 203 cd/m²), like IRIS: the grade amplifies a
-  flash, it does not create one. In SDR, the curve is sRGB's, like IRIS: a 2.4 gamma taken to the mean light lost a
-  quarter of the difference of dark grays and let the flashes of a night scene through (Re:Zero S4E18 at 3:38).
-  `FlashGuard` judges, `FlashDimmer` (`media/flash_dimmer.h`) decides the frame's gain. The gains go to the shot cache
-  (`shot_cache.h`, `kShotAnalysis`). In PQ and HLG, saturated red is measured on the sRGB code the point would have in
-  SDR (BT.709 primaries, relative to SDR white): the PQ codes of a red fell under the 0.8 ratio.
+- **Pre-analysis** (`media/shot_probe.h`): each frame read ahead gives a 16 × 9 grid of cells (`media/flash_cells.h`) in
+  linear light, nits and red. The light is the source's (SDR white at 203 cd/m²), like IRIS: the grade amplifies a
+  flash, it does not create one. It is that of the whole image, black bars included: brought back to the mean light the
+  grade reads outside the bars, a still character on black flashed each time an ember near the edge moved the bars. In
+  SDR, the curve is sRGB's, like IRIS: a 2.4 gamma taken to the mean light lost a quarter of the difference of dark
+  grays and let the flashes of a night scene through (Re:Zero S4E18 at 3:38). `FlashGuard` judges, `FlashDimmer`
+  (`media/flash_dimmer.h`) decides the frame's gain. The gains go to the shot cache (`shot_cache.h`, `kShotAnalysis`).
+  In PQ and HLG, saturated red is measured on the sRGB code the point would have in SDR (BT.709 primaries, relative to
+  SDR white): the PQ codes of a red fell under the 0.8 ratio.
 - **Ingestion** (`media/live_scenes.h`): where the pre-analysis has not passed yet, the same on the 4 × 4 zones of the
-  chain statistics, without red, with the delay of what is already shown. In SDR the zones take the same sRGB curve
-  (`zone_nits_of`); the measured light only sets their scale. A frame whose analysis is lost (late GPU readback) keeps
-  the gain of the sequence around it.
+  chain statistics, without red, with the delay of what is already shown. The zones take the source's curve (sRGB in
+  SDR, as above) and are brought to the light of the whole image (`ShotFrame::screen_nits`): the measured mean times the
+  share of the image outside the bars. A frame whose analysis is lost (late GPU readback) keeps the gain of the sequence
+  around it.
 - **Timestamps**: a repeated pts, or one behind the last by at most 0.5 s (a badly stamped stream), is skipped; a gap
   larger than 0.5 s, backward or forward, starts the history over (`pts_step`, `media/flash_guard.h`).
 - **Variations**: the darker frame of a transition is the lowest of its whole variation; an opposite difference of the
@@ -41,12 +44,13 @@ IRIS's 0.1, and looked blinding.
 
 ## How it dims
 
-- The whole image goes down by one gain for the whole sequence, the way Japanese broadcasters lower the light of a
-  whole passage: the difference between the darkest and brightest frames of the sequence brought down to 10 nits,
-  never below 20 %. The gain only goes down until the end of the sequence; a flash too strong for 20 % is capped on
-  top of that, frame by frame, at the bottom of the sequence plus 10 nits (10 for red), never below 2 %. The bottom is
-  the one shown: in a red strobe, the red frame, under its own cap, is far darker than 20 % and the white one follows
-  it down. A per-cell gain (the first version) made moving blotches; the whole image was chosen instead.
+- The whole image goes down by one gain for the whole sequence, the way Japanese broadcasters lower the light of a whole
+  passage: the difference between the darkest and brightest frames of the sequence brought down to 10 nits, never below
+  20 %. The frames of the next sequence, which the pre-analysis already sees, do not count. The gain only goes down
+  until the end of the sequence; a flash too strong for 20 % is capped on top of that, frame by frame, at the bottom of
+  the sequence plus 10 nits (10 for red), never below 2 %. The bottom is the one shown: in a red strobe, the red frame,
+  under its own cap, is far darker than 20 % and the white one follows it down, its own red with it. A per-cell gain
+  (the first version) made moving blotches; the whole image was chosen instead.
 - The gain only lowers the light, the same on R, G and B: hue and lines are kept.
 - Edges: the pre-analysis knows the sequence ahead (it delivers each frame 7.15 s after reading it, the time to
   conclude an extended sequence and go back to the cut before it). A known shot whose gains are still held back takes
@@ -59,9 +63,8 @@ IRIS's 0.1, and looked blinding.
   scene.
 - The shot cache carries the analysis version (`kShotAnalysis`): it goes up with every change to the limiter,
   otherwise an already watched video keeps its old gains.
-- On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear light
-  (a one-cell grid; the hook can read several). The grade stretches the highlights: lowering the source lowers the
-  shown highlight at least as much.
+- On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear
+  light. The grade stretches the highlights: lowering the source lowers the shown highlight at least as much.
 - A frame graded before the warp ([`anime-hdr.md`](anime-hdr.md)) reaches the screen with the light of its grade, not
   the source's the gains are computed on: applied to it as is, they left up to 146 nits of a flash between its two
   frames instead of 11 to 13 (lavapipe, shipped LUTs, peaks of 600 to 2,500 nits). In HDR10 the gain goes through the
@@ -69,7 +72,8 @@ IRIS's 0.1, and looked blinding.
   gives the dimmed source (within 1 nit on grays), or a little less on vivid colors. In SDR, the grade is close to the
   identity and the gain stays as is: 9 to 10 nits left either way at the default contrast, 15.4 at the most with
   "Contrast" at 200 %.
-- An interpolated frame takes the lower of the gains of the two sources around it.
+- An interpolated frame takes the lower of the gains of the two sources around it, up to the longest gap interpolation
+  fills (`kMaxPairGapUs`, `core/frame.h`).
 - The film of a telecined source is evened out for display from wherever playback started: its shots and its gains are
   dated by the file's own timestamps, the same for playback and for the pre-analysis. Of a drawing's duplicates, the two
   do not always drop the same one: the gain of a frame also holds over those the pre-analysis dropped after it.
@@ -86,15 +90,17 @@ image, reacted after the fact and let SDR, HDR sources and red flashes through.
 ## Limits
 
 - The export does not apply it.
+- A pure red that flashes against no red at all keeps a red difference above the threshold: only 0.05 % of its light
+  would bring it under, and the image never goes below 2 %.
 - The thresholds are television's (BT.1702): a very large, close display, or a very bright HDR display, is outside the
   standard's frame. The limiter remains a protection, not a medical guarantee.
 
 ## Checks
 
-`tests/unit/media/flash_guard_test.cpp`, `flash_dimmer_test.cpp`, `tests/unit/render/flash_dim_gpu_test.cpp`. IRIS
-(EA, built separately, default settings) serves as an offline oracle. The ends below date from when the hold ran past
-the cut that ends the flashes; they can now come up to a second and a half sooner. Seven synthetic SDR clips at 640 × 360, 24 fps,
-two free animated films and two Re:Zero sequences:
+`tests/unit/media/flash_guard_test.cpp`, `flash_light_test.cpp`, `flash_dimmer_test.cpp`,
+`tests/unit/render/flash_dim_gpu_test.cpp`. IRIS (EA, built separately, default settings) serves as an offline oracle.
+The ends below date from when the hold ran past the cut that ends the flashes; they can now come up to a second and a
+half sooner. Seven synthetic SDR clips at 640 × 360, 24 fps, two free animated films and two Re:Zero sequences:
 
 | Clip | IRIS | kirari |
 |---|---|---|

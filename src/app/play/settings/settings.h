@@ -89,13 +89,6 @@ struct StatsSettings {
 
 // --- Defaults, write pace and trials ---
 
-// The default settings of the grade and the look: the reference configuration, tuned by eye on episodes.
-inline render::GradeSettings default_grade_values() {
-  render::GradeSettings g;
-  g.shadows = 0.50;  // the maximum of the dynamic deep blacks
-  return g;
-}
-
 // A LUT of the look stack beyond the first: its name (like PlaySettings::look) and its strength from 0 to 1.
 struct LookLayer {
   std::string key;
@@ -195,7 +188,7 @@ struct PlaySettings : ChainSettings {
   LanguageVersion language_version = LanguageVersion::Original;
   // HDR grade on the PQ output (render/grade_params.h), on both routes; live.
   bool grade = true;
-  render::GradeSettings grade_values = default_grade_values();
+  render::GradeSettings grade_values;
   // The look of the anime HDR method: the base LUT and "skin fix", fixed, and two sliders from -100 to 100 on
   // the contrast and bright-light LUTs; 0: the reference stack (contrast ×7, bright lights ×1.5), the
   // default. -100: the LUT removed; 100: its strength doubled. The look, look_mix, looks and looks_mix keys

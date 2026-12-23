@@ -8,6 +8,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "chain/run/live_settings.h"
 #include "clip_writer.h"
@@ -122,16 +123,16 @@ namespace kirari::app::play {
 // were ignored for the ingestion's, without lead and without red (F30-03).
 TEST_CASE("Flashes: the gains of a shot still open are used", "[app][shots]") {
   media::ShotTimeline timeline;
-  const media::FlashDim pre{.pts_us = 0, .w = 1, .h = 1, .gains = {0.3F}};
+  const media::FlashDim pre{.pts_us = 0, .gain = 0.3F};
   timeline.add_dims(std::span(&pre, 1));
   const auto chosen = chosen_dim(&timeline, 0, std::nullopt);
   REQUIRE(chosen);
-  CHECK(chosen->gains.at(0) == Catch::Approx(0.3F));
+  CHECK(chosen->gain == Catch::Approx(0.3F));
   // With the ingestion's gains too: the lower of the two.
-  const media::FlashDim live{.pts_us = 0, .w = 1, .h = 1, .gains = {0.6F}};
-  CHECK(chosen_dim(&timeline, 0, live)->gains.at(0) == Catch::Approx(0.3F));
+  const media::FlashDim live{.pts_us = 0, .gain = 0.6F};
+  CHECK(chosen_dim(&timeline, 0, live)->gain == Catch::Approx(0.3F));
   // No timeline for this video: the ingestion.
-  CHECK(chosen_dim(nullptr, 0, live)->gains.at(0) == Catch::Approx(0.6F));
+  CHECK(chosen_dim(nullptr, 0, live)->gain == Catch::Approx(0.6F));
 }
 
 // Two held drawings on a fixed-rate display, shown at the vsyncs 7 ms after and 7 ms before their pts: the
@@ -150,6 +151,43 @@ TEST_CASE("Shots: the coming frame is found by what the last two show, not by th
   coming.note({.pts_us = 500'000, .t_num = 1, .t_den = 3});
   coming.note({.pts_us = 516'683, .t_num = 2, .t_den = 3});
   CHECK(coming.after({.pts_us = 516'683, .t_num = 2, .t_den = 3}) == 533'366);
+}
+
+// With interpolation, a cut leaves its pair without intermediate frames: after the last source of a shot
+// comes the first of the next one, a whole source later and not one output frame.
+TEST_CASE("Shots: with interpolation, what follows a source is the next one", "[app][shots]") {
+  constexpr std::int64_t kSourceUs = 41'708;
+  const auto source = [](std::int64_t n) {
+    return RingFrame{.pts_us = n * kSourceUs, .source_us = n * kSourceUs};
+  };
+  const int factor = GENERATE(2, 4);
+  CAPTURE(factor);
+  ComingFrame coming;
+  RingFrame newest;
+  for (std::int64_t n = 8; n < 10; ++n) {
+    coming.note(source(n));
+    for (int i = 1; i < factor; ++i) {
+      newest = {.pts_us = (n * kSourceUs) + (i * kSourceUs / factor), .t_num = i, .t_den = factor};
+      coming.note(newest);
+    }
+  }
+  // Between two sources, the next output frame.
+  CHECK(coming.after(newest) == 10 * kSourceUs);
+  newest = source(10);  // the cut is on 11
+  coming.note(newest);
+  CHECK(coming.after(newest) == 11 * kSourceUs);
+  CHECK(coming.shot_after(newest) == 11 * kSourceUs);
+  // The grade of the shot that opens waits for it: the last source shown again at another vsync keeps its
+  // own.
+  RingFrame again = source(10);
+  again.pts_us += kSourceUs / 2;
+  CHECK_FALSE(shows_past(again, content_us(newest), newest.epoch));
+  CHECK(shows_past(source(11), content_us(newest), newest.epoch));
+  RingFrame early = source(11);
+  early.pts_us = newest.pts_us - 7'000;  // on a vsync before
+  CHECK(shows_past(early, content_us(newest), newest.epoch));
+  again.epoch = newest.epoch + 1;  // after a seek
+  CHECK(shows_past(again, content_us(newest), newest.epoch));
 }
 
 // The film taken out of a telecine: its pictures come unevenly out of the file, whose instants date the

@@ -1,8 +1,9 @@
 // Anime4K without a GPU (render/anime4k.h): the mode chosen from the source, and the embedded shaders.
 #include "render/anime4k.h"
 
+#include <cstddef>
 #include <string>
-#include <string_view>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -33,23 +34,34 @@ TEST_CASE("Anime4K: the embedded shaders are the upstream ones, in mpv's order",
   for (const Anime4kSize size : {Anime4kSize::Fast, Anime4kSize::Quality}) {
     for (const Anime4kMode mode : {Anime4kMode::A, Anime4kMode::B, Anime4kMode::C}) {
       CAPTURE(name(size), name(mode));
-      const auto texts = anime4k_texts({.size = size, .mode = mode});
-      REQUIRE(texts.size() == (mode == Anime4kMode::C ? 2U : 3U));
-      for (const std::string_view text : texts) {
-        CHECK(text.starts_with("// MIT License"));  // the upstream license, embedded with each shader
-        CHECK(text.find('\r') == std::string_view::npos);
-      }
-      CHECK(texts.front().contains("//!DESC Anime4K-v4.0-De-Ring-Compute-Statistics"));
-      const std::string_view net = name(size);
-      const std::string_view last = texts.back();
-      CHECK(last.contains(std::string("-x2-(") + std::string(net) + ")"));
+      const std::string text = anime4k_text({.size = size, .mode = mode});
+      CHECK(text.starts_with("// MIT License"));
+      CHECK(text.find('\r') == std::string::npos);
+      // Each pass once and in this order; the license of each file goes with it.
+      const std::string net = "(" + std::string(name(size)) + ")";
+      std::vector<std::string> passes{"//!DESC Anime4K-v4.0-De-Ring-Compute-Statistics"};
       if (mode == Anime4kMode::C) {
-        CHECK(last.contains("Upscale-Denoise-CNN-x2"));
+        passes.push_back("Upscale-Denoise-CNN-x2-" + net);
       } else {
-        CHECK(texts[1].contains(mode == Anime4kMode::B ? "Restore-CNN-Soft-(" : "Restore-CNN-("));
-        CHECK(texts[1].contains(std::string("(") + std::string(net) + ")"));
-        CHECK(last.contains("Upscale-CNN-x2"));
+        passes.push_back((mode == Anime4kMode::B ? "Restore-CNN-Soft-" : "Restore-CNN-") + net);
+        passes.push_back("Upscale-CNN-x2-" + net);
       }
+      passes.emplace_back("//!DESC Anime4K-v4.0-De-Ring-Clamp");
+      std::size_t last = 0;
+      for (const std::string& pass : passes) {
+        CAPTURE(pass);
+        const std::size_t at = text.find(pass);
+        REQUIRE(at != std::string::npos);
+        CHECK(at >= last);
+        last = text.rfind(pass);
+      }
+      std::size_t licenses = 0;
+      for (std::size_t at = text.find("// MIT License"); at != std::string::npos;
+           at = text.find("// MIT License", at + 1))
+        ++licenses;
+      CHECK(licenses == passes.size() - 1);
+      // The ceiling compares with a maximum measured on the encoded image: it stays on it.
+      CHECK_FALSE(text.contains("//!HOOK PREKERNEL"));
     }
   }
 }

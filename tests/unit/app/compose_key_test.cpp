@@ -83,7 +83,7 @@ TEST_CASE("Composition key: changes with subtitles, size, grade, not with the OS
   CHECK(changed([](ComposeState& s) { s.anime4k = 1; }));
   // So do the film grain and the flash limiter, which may also learn its gains while the image is held.
   CHECK(changed([](ComposeState& s) { s.grain = 0.5; }));
-  CHECK(changed([](ComposeState& s) { s.flash = media::FlashDim{.w = 1, .h = 1, .gains = {0.2F}}; }));
+  CHECK(changed([](ComposeState& s) { s.flash = media::FlashDim{.gain = 0.2F}; }));
 
   // A subtitle that only changes colour, or only its place in the atlas, is recomposed.
   subs::SubtitleFrame recolored = a;

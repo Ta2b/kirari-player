@@ -144,6 +144,12 @@ constexpr std::int64_t shot_us(const RingFrame& frame) {
   return frame.file_us != kNoPts ? frame.file_us : content_us(frame);
 }
 
+// The frame shows the video past at_us, the content_us of a frame of that epoch: the same source shown again
+// at another vsync does not.
+constexpr bool shows_past(const RingFrame& frame, std::int64_t at_us, std::uint32_t epoch) {
+  return frame.epoch != epoch || content_us(frame) == kNoPts || content_us(frame) > at_us;
+}
+
 // The SlotFree that returns the slot of a received frame, presented or dropped (step 2 of the protocol).
 constexpr SlotFree release_of(const RingFrame& frame) {
   return SlotFree{

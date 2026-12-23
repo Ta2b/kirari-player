@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -55,8 +56,8 @@ constexpr std::size_t kFlashFrames = 3;
 // stronger of its two cuts remains; on a tie, the second, which follows the end of the effect.
 constexpr std::int64_t kMinShotUs = 160'000;
 
-// The edges of a shot kept to judge a fade: a sixth of the shot, at most two seconds at 24 fps.
-constexpr std::size_t kEdgeKept = 48;
+// The edges of a shot that judge a fade: a sixth of the shot, at most two seconds at 24 fps.
+constexpr std::size_t kEdgeImages = 48;
 // A shot whose average luminance changes by more than 0.08 between its start and its end (over at least one
 // second at 24 frames per second) is followed image by image.
 constexpr float kFadeDelta = 0.08F;
@@ -80,14 +81,13 @@ float percentile(const std::array<float, kShotBins>& histogram, float share) {
   return 1.0F;
 }
 
-// The share of the histogram below (below) or above (!below) luminance at, split bins included.
-float share_beyond(const std::array<float, kShotBins>& histogram, float at, bool below) {
+// The share of the histogram above luminance at, split bin included.
+float share_above(const std::array<float, kShotBins>& histogram, float at) {
   float sum = 0.0F;
   for (int i = 0; i < kShotBins; ++i) {
     const float lo = static_cast<float>(i) / static_cast<float>(kShotBins);
     const float hi = static_cast<float>(i + 1) / static_cast<float>(kShotBins);
-    const float under = std::clamp((at - lo) / (hi - lo), 0.0F, 1.0F);
-    sum += histogram.at(static_cast<std::size_t>(i)) * (below ? under : 1.0F - under);
+    sum += histogram.at(static_cast<std::size_t>(i)) * (1.0F - std::clamp((at - lo) / (hi - lo), 0.0F, 1.0F));
   }
   return sum;
 }
@@ -121,18 +121,34 @@ float trend(const std::vector<float>& values) {
 
 // --- Measurements of an image ---
 
-ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, float blue, float chroma) {
-  return ShotStats{.mean = mean,
-                   .p05 = percentile(histogram, 0.05F),
-                   .p50 = percentile(histogram, 0.50F),
-                   .p95 = percentile(histogram, 0.95F),
-                   .p995 = percentile(histogram, 0.995F),
-                   .dark = share_beyond(histogram, 0.1F, true),
-                   .bright = share_beyond(histogram, 0.8F, false),
-                   .blue = blue,
-                   .chroma = chroma,
-                   .lit = share_beyond(histogram, kLitLuma, false)};
+ShotStats stats_of(const ShotFrame& frame) {
+  return ShotStats{
+      .mean = frame.mean, .lit = share_above(frame.histogram, kLitLuma), .apl_nits = frame.apl_nits};
 }
+
+namespace {
+
+// ShotFrame::screen_nits, from an analysis that averages the light outside the bars and, in SDR, by the
+// measure's 2.4 gamma. IRIS's sRGB curve gives a gray 2.5 times more light at code 0.1, 1.45 times more at
+// 0.2: without it, a night flash passed under the threshold on a first viewing (Re:Zero S4E18, 3:38). The
+// ratio of the two curves is read on the histogram, its bins shifted to the measured mean (exact on a flat
+// image).
+float screen_nits_of(const kernels::FrameStats& stats, kernels::FrameTransfer transfer) {
+  const float seen = stats.apl_nits * (stats.right - stats.left) * (stats.bottom - stats.top);
+  if (transfer != kernels::FrameTransfer::Sdr) return seen;
+  const auto luma_at = [](std::size_t bin) { return (static_cast<float>(bin) + 0.5F) / kShotBins; };
+  float mean = 0.0F;
+  for (std::size_t i = 0; i < stats.luma_hist.size(); ++i) mean += stats.luma_hist.at(i) * luma_at(i);
+  float iris = 0.0F, measured = 0.0F;
+  for (std::size_t i = 0; i < stats.luma_hist.size(); ++i) {
+    const float luma = std::clamp(luma_at(i) + stats.mean - mean, 0.0F, 1.0F);
+    iris += stats.luma_hist.at(i) * kernels::ref::srgb_eotf(luma);
+    measured += stats.luma_hist.at(i) * std::pow(luma, 2.4F);
+  }
+  return measured > 0.0F ? seen * iris / measured : seen;
+}
+
+}  // namespace
 
 ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
                         kernels::FrameTransfer transfer) {
@@ -144,24 +160,14 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
   out.mean = stats.mean;
   out.blue = stats.blue;
   out.chroma = stats.chroma;
-  out.light = ShotLight{.maxrgb_nits = stats.maxrgb_nits,
-                        .apl_nits = stats.apl_nits,
-                        .maxrgb_mean_nits = stats.maxrgb_mean_nits,
-                        .bright = stats.bright,
-                        .highlights = stats.highlights,
-                        .skin = stats.skin};
-  // ICtCp's I in kLinearBins bins brought back to kShotLumBins.
-  static_assert(kernels::frame_stats::kLinearBins % kShotLumBins == 0);
-  constexpr std::size_t kGroup = kernels::frame_stats::kLinearBins / kShotLumBins;
-  for (std::size_t i = 0; i < stats.i_hist.size(); ++i)
-    out.light.lum_hist.at(i / kGroup) += stats.i_hist.at(i);
+  out.screen_nits = screen_nits_of(stats, transfer);
+  out.apl_nits = stats.apl_nits;
   return out;
 }
 
 namespace {
 
-// The relative light of an encoded luma: only the shape counts, zone_nits_of brings the average back to the
-// measured APL. SDR: the curve of the measure (BT.1886, kernels/spec/frame_stats.h), which sets the scale.
+// The relative light of an encoded luma: only the shape counts, zone_nits_of brings it to screen_nits.
 float zone_light(float luma, kernels::FrameTransfer transfer) {
   switch (transfer) {
     case kernels::FrameTransfer::Pq:
@@ -171,7 +177,7 @@ float zone_light(float luma, kernels::FrameTransfer transfer) {
     case kernels::FrameTransfer::Sdr:
       break;
   }
-  return std::pow(luma, 2.4F);
+  return kernels::ref::srgb_eotf(luma);
 }
 
 }  // namespace
@@ -184,17 +190,7 @@ auto zone_nits_of(const ShotFrame& frame) -> decltype(frame.grid) {
     sum += light.at(i);
   }
   const float mean = sum / static_cast<float>(light.size());
-  const float apl = frame.light.apl_nits;
-  if (frame.transfer == kernels::FrameTransfer::Sdr) {
-    // The shape by IRIS's sRGB curve: the 2.4 gamma gives a gray 2.5 times less light at code 0.1, 1.45 times
-    // less at 0.2, and a night flash passed under the threshold on a first viewing (Re:Zero S4E18, 3:38).
-    for (std::size_t i = 0; i < light.size(); ++i) {
-      const float srgb = kernels::ref::srgb_eotf(std::max(frame.grid.at(i), 0.0F));
-      light.at(i) = mean > 0.0F ? apl * srgb / mean : srgb * kernels::frame_stats::kSdrWhiteNits;
-    }
-    return light;
-  }
-  for (float& zone : light) zone = mean > 0.0F ? apl * zone / mean : apl;
+  for (float& zone : light) zone = mean > 0.0F ? frame.screen_nits * zone / mean : frame.screen_nits;
   return light;
 }
 
@@ -248,61 +244,26 @@ bool blank_frame(const ShotFrame& frame) {
 
 // --- Sums of a shot ---
 
-void ShotCutter::Totals::add(const ShotFrame& f) {
-  const ShotLight& l = f.light;
-  apl_min = count == 0 ? l.apl_nits : std::min(apl_min, l.apl_nits);
-  apl_max = std::max(apl_max, l.apl_nits);
-  max_scl = std::max(max_scl, l.maxrgb_nits.back());
+void ShotCutter::Totals::add(const ShotStats& image) {
   ++count;
-  for (std::size_t i = 0; i < histogram.size(); ++i) histogram.at(i) += f.histogram.at(i);
-  mean += f.mean;
-  blue += f.blue;
-  chroma += f.chroma;
-  for (std::size_t i = 0; i < maxrgb.size(); ++i) maxrgb.at(i) += l.maxrgb_nits.at(i);
-  apl += l.apl_nits;
-  maxrgb_mean += l.maxrgb_mean_nits;
-  bright += l.bright;
-  highlights += l.highlights;
-  skin += l.skin;
-  for (std::size_t i = 0; i < lum_hist.size(); ++i) lum_hist.at(i) += l.lum_hist.at(i);
+  mean += image.mean;
+  lit += image.lit;
+  apl += image.apl_nits;
 }
 
 ShotStats ShotCutter::Totals::stats() const {
   const auto n = static_cast<double>(std::max<std::size_t>(count, 1));
-  std::array<float, kShotBins> parts{};
-  for (std::size_t i = 0; i < parts.size(); ++i) parts.at(i) = static_cast<float>(histogram.at(i) / n);
-  ShotStats out = stats_of(parts, static_cast<float>(mean / n), static_cast<float>(blue / n),
-                           static_cast<float>(chroma / n));
-  out.apl_nits = static_cast<float>(apl / n);
-  return out;
-}
-
-ShotMeta ShotCutter::Totals::meta() const {
-  ShotMeta out;
-  if (count == 0) return out;
-  const auto n = static_cast<double>(count);
-  out.apl_min_nits = apl_min;
-  out.apl_max_nits = apl_max;
-  out.max_scl_nits = max_scl;
-  ShotLight& m = out.mean;
-  for (std::size_t i = 0; i < maxrgb.size(); ++i) m.maxrgb_nits.at(i) = static_cast<float>(maxrgb.at(i) / n);
-  m.apl_nits = static_cast<float>(apl / n);
-  m.maxrgb_mean_nits = static_cast<float>(maxrgb_mean / n);
-  m.bright = static_cast<float>(bright / n);
-  m.highlights = static_cast<float>(highlights / n);
-  m.skin = static_cast<float>(skin / n);
-  for (std::size_t i = 0; i < lum_hist.size(); ++i) m.lum_hist.at(i) = static_cast<float>(lum_hist.at(i) / n);
-  out.apl_mean_nits = m.apl_nits;
-  return out;
+  return ShotStats{.mean = static_cast<float>(mean / n),
+                   .lit = static_cast<float>(lit / n),
+                   .apl_nits = static_cast<float>(apl / n)};
 }
 
 void ShotCutter::keep(const ShotFrame& frame) {
   if (totals_.count == 0) start_us_ = frame.pts_us;
   if (totals_.count > 0 && frame.rhythm) rhythm_.add(*frame.rhythm);
-  totals_.add(frame);
-  if (head_.size() < kEdgeKept) head_.push_back(frame);
-  tail_.push_back(frame);
-  if (tail_.size() > kEdgeKept) tail_.pop_front();
+  const Level level{.pts_us = frame.pts_us, .stats = stats_of(frame)};
+  totals_.add(level.stats);
+  levels_.push_back(level);
 }
 
 // --- Cut threshold ---
@@ -350,8 +311,7 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
   // A jump waits: the image that comes back near the anchor makes it a flash, kept in the shot without
   // serving as reference; after kFlashFrames images without return, it was a cut, at the jump's first image.
   if (frame_distance(anchor, frame) < std::min(0.5F * jump_, jump_limit_)) {
-    for (const ShotFrame& f : jumped_) keep(f);
-    jumped_.clear();
+    keep_impact(frame.pts_us);
     return judge(anchor, frame);
   }
   // The start of a fast motion: the light and the color have not changed, only their place, and the next
@@ -370,6 +330,14 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
   if (step >= kHeldDrawing) jump_moves_ = false;  // another drawing, too close: not that motion
   if (jumped_.size() <= kFlashFrames) return std::nullopt;
   return confirm_jump();
+}
+
+// The pending jump stays in the shot, which notes it.
+void ShotCutter::keep_impact(std::int64_t until_us) {
+  if (jumped_.empty()) return;
+  impacts_.push_back({.from_us = jumped_.front().pts_us, .until_us = until_us});
+  for (const ShotFrame& f : jumped_) keep(f);
+  jumped_.clear();
 }
 
 // The pending jump is a cut, at its first image.
@@ -409,8 +377,7 @@ std::optional<Shot> ShotCutter::judge(const ShotFrame& anchor, const ShotFrame& 
 
 std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
   // A jump still pending at the end (three images at most) stays in the last shot.
-  for (const ShotFrame& f : jumped_) keep(f);
-  jumped_.clear();
+  keep_impact(end_us);
   std::vector<Shot> out;
   // A last shot too short merges into the previous one.
   if (held_ && totals_.count > 0 && end_us - start_us_ < kMinShotUs) {
@@ -429,10 +396,14 @@ std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
 }
 
 ShotCutter::Stopped ShotCutter::stop(std::int64_t end_us) {
-  if (jumped_.empty()) return {.shots = finish(end_us), .cut_us = std::nullopt};
-  const std::int64_t cut_us = jumped_.front().pts_us;
+  std::optional<std::int64_t> cut_us = jump_us();
+  // A shot the last judged jump has just opened: its images are those that waited.
+  if (!first_shot_ && totals_.count > 0 && totals_.count + jumped_.size() <= kFlashFrames + 1) {
+    cut_us = start_us_;
+    discard_shot();
+  }
   jumped_.clear();
-  return {.shots = finish(cut_us), .cut_us = cut_us};
+  return {.shots = finish(cut_us.value_or(end_us)), .cut_us = cut_us};
 }
 
 // A cut confirmed at end_us, with jump jump. The shot that ends there waits for what follows (held_); if it
@@ -462,36 +433,24 @@ void ShotCutter::discard_shot() {
   totals_ = {};
   rhythm_ = {};  // a short shot merged into a neighbor does not leave its pairs to the next shot
   cut_inside_ = false;
-  head_.clear();
-  tail_.clear();
+  impacts_.clear();
+  levels_.clear();
 }
 
 // --- Closing a shot ---
 
 // The part of the shot where the light really changes. Interpolated over its whole duration, a long shot
-// ending in a fade to black would drift toward black from its start. The fade starts after the last image of
-// the shot's end (tail_) still at the start's level, and ends at the first image of the shot's start (head_)
-// already at the end's level. Not seen in these kept images (a fade longer than them): the whole shot.
+// ending in a fade to black would drift toward black from its start. The fade starts after the last image
+// still at the start's level, and ends at the first image after it already at the end's level.
 void ShotCutter::ramp_of(Shot& shot, float begin, float end) const {
-  const float near = 0.5F * kFadeDelta;
-  std::int64_t from = shot.start_us;
-  std::int64_t to = shot.end_us;
-  for (std::size_t i = tail_.size(); i-- > 0;) {
-    if (std::abs(tail_.at(i).mean - begin) <= near) {
-      if (i + 1 < tail_.size()) from = std::max(from, tail_.at(i).pts_us);
-      break;
-    }
-  }
-  for (std::size_t i = 0; i < head_.size(); ++i) {
-    if (std::abs(head_.at(i).mean - end) <= near) {
-      if (i > 0) to = std::min(to, head_.at(i).pts_us);
-      break;
-    }
-  }
-  if (from >= to) return;  // a round trip within the shot: the whole shot
-  if (from == shot.start_us && to == shot.end_us) return;
-  shot.ramp_from_us = from;
-  shot.ramp_to_us = to;
+  const auto near = [](float level) {
+    return [level](const Level& l) { return std::abs(l.stats.mean - level) <= 0.5F * kFadeDelta; };
+  };
+  const auto from = std::ranges::find_if(levels_ | std::views::reverse, near(begin));
+  if (from == levels_.rend()) return;  // the start only averages to its level: the whole shot
+  const auto to = std::find_if(from.base(), levels_.end(), near(end));
+  shot.ramp_from_us = from->pts_us;
+  shot.ramp_to_us = to != levels_.end() ? to->pts_us : shot.end_us;
 }
 
 std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
@@ -501,17 +460,18 @@ std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
   shot.end_us = std::max(end_us, shot.start_us + 1);
   shot.cut_before = first_shot_ ? starts_at_cut_ : true;
   shot.cut_inside = std::exchange(cut_inside_, false);
+  shot.impacts = std::exchange(impacts_, {});
   first_shot_ = false;
-  shot.meta = totals_.meta();
   shot.rhythm = rhythm_.rhythm();
   shot.first = totals_.stats();
+  shot.apl_mean_nits = shot.first.apl_nits;
   shot.last = shot.first;
   if (totals_.count >= 2 * kFadeFrames) {
-    const std::size_t edge = std::clamp(totals_.count / 6, std::size_t{4}, kEdgeKept);
+    const std::size_t edge = std::clamp(levels_.size() / 6, std::size_t{4}, kEdgeImages);
     Totals first, last;
     for (std::size_t i = 0; i < edge; ++i) {
-      first.add(head_.at(i));
-      last.add(tail_.at(tail_.size() - edge + i));
+      first.add(levels_.at(i).stats);
+      last.add(levels_.at(levels_.size() - edge + i).stats);
     }
     const ShotStats begin = first.stats();
     const ShotStats end = last.stats();

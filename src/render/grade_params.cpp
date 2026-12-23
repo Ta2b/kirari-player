@@ -91,10 +91,7 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
   p.shadow_knee = shadow_knee_for(s.shadows, paper);
   p.sdr_white = grade_limits::kSdrWhiteNits;
   // The native route puts the source's white at 203 nits; SDR mode on an HDR10 output keeps paper white.
-  if (native) {
-    p.adapt = 1.0;
-    p.paper = 0.5 * peak;
-  }
+  if (native) p.adapt = 1.0;
   // Without true black (non-OLED display, or turned off), the pass is skipped.
   p.black_lo = s.true_black ? s.black_lo : 0.0;
   p.black_hi = s.true_black ? s.black_hi : 0.0;

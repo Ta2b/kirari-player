@@ -5,7 +5,7 @@
 //   - scene cut (score > kSceneCutThreshold, kernels/spec/detect.h): blending two shots makes a ghost;
 //   - held drawing (worst 16 × 16 block under 0.70 level, kHeldThreshold): interpolating a frame with itself
 //     gives the same frame again, at the cost of RIFE;
-//   - zero, negative pts gap or one longer than kMaxPairGapUs (hole, resume);
+//   - zero, negative pts gap or one longer than kMaxPairGapUs (core/frame.h: hole, resume);
 //   - no source a in the same epoch (start, seek).
 // b then goes out alone, and the display keeps a until its pts. In animation on twos or threes, most pairs
 // are held: RIFE costs nothing there.
@@ -16,13 +16,13 @@
 #include <optional>
 
 #include "core/cadence.h"
+#include "core/frame.h"
 #include "gpu/kernel_ops.h"
 
 namespace kirari::app::play {
 
 // The factor that one pair of the cadence accumulator holds (and the ring, RingStage::kMaxOutputs).
 inline constexpr auto kMaxRifeFactor = static_cast<std::uint32_t>(core::kMaxInstantsPerPair);
-inline constexpr std::int64_t kMaxPairGapUs = 250'000;
 
 struct PairFacts {
   std::uint32_t factor = 1;               // ×N requested, rounded up; 1: no interpolation

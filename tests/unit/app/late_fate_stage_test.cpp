@@ -402,14 +402,14 @@ TEST_CASE("gpu stage: Fast, the source after a cut keeps the flash gain of its o
 
   // The image opens the dimmed sequence, or closes it: no gain on the other side of its pts.
   const auto dim = [](std::int64_t source, float gain) {
-    return media::FlashDim{.pts_us = source * kFilmUs, .w = 1, .h = 1, .gains = {gain}};
+    return media::FlashDim{.pts_us = source * kFilmUs, .gain = gain};
   };
   const std::vector<media::FlashDim> first{dim(3, 0.05F), dim(4, 0.1F)};
   const std::vector<media::FlashDim> last{dim(2, 0.1F), dim(3, 0.05F)};
   for (const auto& dims : {first, last}) {
     const auto shown = media::dim_in(dims, content_us(*cut));
     REQUIRE(shown);
-    CHECK(shown->gains == std::vector<float>{0.05F});
+    CHECK(shown->gain == 0.05F);
   }
   // An interpolated frame has no source of its own: its instant says what it shows.
   for (const RingFrame& f : frames)

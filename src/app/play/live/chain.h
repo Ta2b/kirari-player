@@ -105,6 +105,7 @@ struct Chain {
   bool next_paused = false;                        // PlayFile: the next file opens paused
   EpisodeSearch* episodes = nullptr;  // Player::episodes, which a step to a neighbouring episode asks
   bool rederive = false;              // another screen or source size, the preset rebuilds the chain
+  std::filesystem::path luts_dir;     // paths::luts, for an output that turns to HDR (apply_looks)
   std::filesystem::path file;         // the current video
   const media::TrackInfo& video;      // and its track, as the probe left it (Player::video)
   const std::optional<DisplayFacts>& display;
@@ -153,8 +154,9 @@ void grade_tick(Chain& to, std::int64_t now_us);
 
 // Reads the look's LUTs (one log line for each that is missing or does not read; the stack is then empty).
 LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_dir);
-// The same, into the screen's grade, once when the player opens: the sliders only change intensities, never
-// the files (look_catalog.h).
+// The same, into the screen's grade, for an HDR output (an SDR one cuts the stack, render::sdr_tonemap). Read
+// once, the screen keeps them from one video to the next: the sliders only change intensities, never the
+// files (look_catalog.h). An incomplete stack is read again at the next opening.
 void apply_looks(PlaceboScreen& screen, const PlaySettings& s, const std::filesystem::path& luts_dir);
 
 // The chain's grade for each output: in PQ, native route if native HDR is chosen, none otherwise; in SDR, on

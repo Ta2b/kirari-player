@@ -78,6 +78,39 @@ TEST_CASE("shots: a shot ending in a fade stays stable until the fade (B42-03)",
   CHECK(timeline.at(59 * kFrame)->stats.mean < 0.2F);
 }
 
+TEST_CASE("shots: a long fade starts where the light changes, at any frame rate", "[media][shots]") {
+  // Twenty bright seconds, then a fade to black: at 24 images per second, longer than the edges the start and
+  // the end are averaged on; at 60, as short as usual.
+  struct Case {
+    std::int64_t frame_us;
+    std::int64_t fade_us;
+  };
+  for (const auto& [frame_us, fade_us] : {Case{41'667, 3'000'000}, Case{16'667, 1'500'000}}) {
+    CAPTURE(frame_us, fade_us);
+    constexpr std::int64_t kStableUs = 20'000'000;
+    std::vector<ShotFrame> frames;
+    for (std::int64_t pts = 0; pts < kStableUs + fade_us; pts += frame_us) {
+      const auto faded =
+          static_cast<float>(std::max<std::int64_t>(pts - kStableUs, 0)) / static_cast<float>(fade_us);
+      ShotFrame f = flat(0, 0.6F * (1.0F - faded));
+      f.pts_us = pts;
+      frames.push_back(f);
+    }
+    const std::vector<Shot> shots = cut(frames);
+    REQUIRE(shots.size() == 1);
+    REQUIRE(shots.at(0).fade);
+    ShotTimeline timeline;
+    timeline.add(shots.at(0));
+    for (const std::int64_t at : {1'000'000, 10'000'000, 18'400'000, 19'900'000}) {
+      CAPTURE(at);
+      CHECK(timeline.at(at)->stats.mean == Approx(0.6F).margin(0.005));
+    }
+    // In the fade, close to the real light.
+    CHECK(timeline.at(kStableUs + (fade_us / 2))->stats.mean == Approx(0.3F).margin(0.1));
+    CHECK(timeline.at(kStableUs + (fade_us * 9 / 10))->stats.mean < 0.25F);
+  }
+}
+
 TEST_CASE("shots: a fade covering the whole shot stays interpolated from end to end", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 72; ++i) frames.push_back(flat(i, 0.6F * (1.0F - static_cast<float>(i) / 72.0F)));

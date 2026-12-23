@@ -189,10 +189,10 @@ vec4 ajb_pass(vec4 px, float local_pq) {
 // The HDR output announces its real maximum (--hdr-metadata): the compositor has nothing left to compress,
 // and this pass brings the LUT stack back to the display. The stack was tuned by eye under the compression
 // KWin applied without metadata (modified Reinhard on ICtCp intensity, from 10,000 nits toward the peak,
-// KWin's colormanagement.glsl): the same curve serves here, its top (kwin_curve) at the display's peak. A
-// surface's white comes out where the stack puts it, around 70% of the peak (render/output_tune.h). Without a
-// stack, the curve is the identity: nothing is compressed. The image is in PQ BT.2020; the compositor puts PQ
-// white (203 nits) at kwin_ref: k = kwin_ref / 203.
+// KWin's colormanagement.glsl): the same curve serves here, its top (kwin_curve) set for a surface's white to
+// come out at the "Surface white" setting (render/output_tune.h). Without a stack, the curve is the identity:
+// nothing is compressed. The image is in PQ BT.2020; the compositor puts PQ white (203 nits) at kwin_ref:
+// k = kwin_ref / 203.
 const mat3 AJK_TO_LMS = mat3(1688.0, 683.0, 99.0, 2146.0, 2951.0, 309.0, 262.0, 462.0, 3688.0) / 4096.0;
 // Its inverse, computed once here (in double, rounded to float): inverse() was redone at each pixel.
 const mat3 AJK_FROM_LMS = mat3( 3.436606694, -0.791329556, -0.025949900,

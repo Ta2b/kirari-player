@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -122,8 +123,8 @@ TEST_CASE("Anime4K: each shader set is read and upscales sharply", "[render][gpu
     auto shaders = Anime4k::create(gpu.vk->gpu, choice);
     REQUIRE(shaders);
     CHECK(shaders->choice() == choice);
-    CHECK(shaders->hooks().size() == (choice.mode == Anime4kMode::C ? 2U : 3U));
-    const std::vector<double> sharp = rendered(gpu, source, shaders->hooks(), kIn * 2);
+    CHECK(shaders->hook() != nullptr);
+    const std::vector<double> sharp = rendered(gpu, source, std::array{shaders->hook()}, kIn * 2);
     // The shaders ran: the image is not the filter's alone, and the line is steeper.
     CHECK(mean_gap(sharp, plain) > 1e-3);
     CHECK(steepest(sharp, kIn * 2) > steepest(plain, kIn * 2));
@@ -147,20 +148,88 @@ TEST_CASE("Anime4K: on a window barely larger than the frame, no ×2", "[render]
   const std::vector<std::uint16_t> source = disc();
   const int side = kIn + kIn / 8;  // 1,125
   const std::vector<double> plain = rendered(gpu, source, {}, side);
-  // C without its ×2: only the highlight ceiling remains, which removes the filter's light lobes, without
-  // steepening the line.
+  // C without its ×2: only the highlight ceiling remains, which has nothing to take back.
   auto c = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::C});
   REQUIRE(c);
-  const std::vector<double> c_only = rendered(gpu, source, c->hooks(), side);
+  const std::vector<double> c_only = rendered(gpu, source, std::array{c->hook()}, side);
   CHECK(mean_gap(c_only, plain) < 5e-3);
   CHECK(steepest(c_only, side) <= steepest(plain, side) + 0.01);
   // A keeps its restoration (without //!WHEN): the line steepens even without ×2.
   auto a = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::A});
   REQUIRE(a);
-  const std::vector<double> a_only = rendered(gpu, source, a->hooks(), side);
+  const std::vector<double> a_only = rendered(gpu, source, std::array{a->hook()}, side);
   CHECK(steepest(a_only, side) > steepest(c_only, side) + 0.02);
   // And on a window twice as large, C does upscale: it is not the ×2 that is missing from C above.
-  CHECK(mean_gap(rendered(gpu, source, c->hooks(), kIn * 2), rendered(gpu, source, {}, kIn * 2)) > 1e-3);
+  CHECK(mean_gap(rendered(gpu, source, std::array{c->hook()}, kIn * 2), rendered(gpu, source, {}, kIn * 2)) >
+        1e-3);
+}
+
+// An image of the working size, gray, from its code (0 to 255).
+std::vector<std::uint16_t> gray_image(const std::function<int(int, int)>& code_at) {
+  std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kIn) * kIn * 4, 65535);
+  for (int y = 0; y < kIn; ++y) {
+    for (int x = 0; x < kIn; ++x) {
+      const std::size_t at = (static_cast<std::size_t>(y) * kIn + static_cast<std::size_t>(x)) * 4;
+      pixels[at] = pixels[at + 1] = pixels[at + 2] = static_cast<std::uint16_t>(code_at(x, y) * 257);
+    }
+  }
+  return pixels;
+}
+
+// The windows that are not twice the image: libplacebo then enlarges through its filter, in linear light on a
+// sigmoid, where a ceiling measured on the encoded image means nothing.
+constexpr std::array kSides{kIn + (kIn / 8), kIn + (kIn / 2), kIn * 2, kIn * 3};
+
+TEST_CASE("Anime4K: flat areas keep their code at every window size", "[render][gpu][anime4k]") {
+  Gpu gpu;
+  require_device(gpu);
+  for (const std::array codes : {std::array{26, 51, 76, 102}, std::array{128, 179, 217, 245}}) {
+    const std::vector<std::uint16_t> source = gray_image([&](int x, int y) {
+      return codes.at(static_cast<std::size_t>(((y / (kIn / 2)) * 2) + (x / (kIn / 2))));
+    });
+    for (const Anime4kChoice choice : kChoices) {
+      auto shaders = Anime4k::create(gpu.vk->gpu, choice);
+      REQUIRE(shaders);
+      for (const int side : kSides) {
+        // The large networks, slow without a card, at one size.
+        if (choice.size == Anime4kSize::Quality && side != kIn + (kIn / 2)) continue;
+        const std::vector<double> out = rendered(gpu, source, std::array{shaders->hook()}, side);
+        for (int quarter = 0; quarter < 4; ++quarter) {
+          const int code = codes.at(static_cast<std::size_t>(quarter));
+          CAPTURE(name(choice.size), name(choice.mode), side, code);
+          const int x = (side / 4) + ((quarter % 2) * side / 2), y = (side / 4) + ((quarter / 2) * side / 2);
+          CHECK(std::abs((out[static_cast<std::size_t>((y * side) + x)] * 255.0) - code) <= 1.0);
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("Anime4K: no light halo around the lines at any window size", "[render][gpu][anime4k]") {
+  // Black lines, straight and slanted, on a flat of each code: the networks overshoot next to them, the
+  // ceiling takes it back.
+  Gpu gpu;
+  require_device(gpu);
+  for (const int code : {102, 153}) {
+    const std::vector<std::uint16_t> source = gray_image(
+        [&](int x, int y) { return (y < kIn / 2 ? x % 16 < 2 : ((2 * x) + y) % 40 < 5) ? 0 : code; });
+    for (const Anime4kChoice choice : kChoices) {
+      if (choice.size == Anime4kSize::Quality) continue;
+      auto shaders = Anime4k::create(gpu.vk->gpu, choice);
+      REQUIRE(shaders);
+      for (const int side : kSides) {
+        CAPTURE(name(choice.mode), side, code);
+        const double halo =
+            (std::ranges::max(rendered(gpu, source, std::array{shaders->hook()}, side)) * 255.0) - code;
+        const double filter = (std::ranges::max(rendered(gpu, source, {}, side)) * 255.0) - code;
+        // Between 1.2 and 2 times the image, the ×2 runs and the filter only reduces: nothing but the ceiling
+        // keeps the overshoot. Elsewhere the user's filter enlarges, with its own.
+        const bool enlarged_after = side < kIn * 5 / 4 || side > kIn * 2;
+        CHECK(halo <= (enlarged_after ? filter : 10.0));
+        CHECK(halo >= -1.0);
+      }
+    }
+  }
 }
 
 TEST_CASE("Anime4K: once moved, the shader set stays valid", "[render][gpu][anime4k]") {
@@ -169,14 +238,14 @@ TEST_CASE("Anime4K: once moved, the shader set stays valid", "[render][gpu][anim
   auto made = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::B});
   REQUIRE(made);
   Anime4k moved = std::move(*made);
-  CHECK(made->hooks().empty());  // NOLINT(bugprone-use-after-move): the state left behind is empty, that is
-                                 // the test
-  CHECK(moved.hooks().size() == 3U);
+  CHECK(made->hook() == nullptr);  // NOLINT(bugprone-use-after-move): the state left behind is empty, that is
+                                   // the test
+  CHECK(moved.hook() != nullptr);
   auto other = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Quality, .mode = Anime4kMode::C});
   REQUIRE(other);
   moved = std::move(*other);
   CHECK(moved.choice().size == Anime4kSize::Quality);
-  CHECK(moved.hooks().size() == 2U);
+  CHECK(moved.hook() != nullptr);
 }
 
 }  // namespace

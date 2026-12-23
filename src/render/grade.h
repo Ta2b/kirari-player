@@ -65,6 +65,8 @@ class Grade {
   // the first. Whoever keeps them compares them by identity, without a copy.
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> shared_looks() const;
 
+  // At least one LUT applies: an SDR output cuts the whole stack (sdr_tonemap).
+  bool look_active() const;
   // The single-table look (GradeParams::look_table, render/look_table.h): true when hooks() puts it in place
   // of the exact hook; false without a request, or if the GPU refused it, at creation or while rendering (the
   // exact hook then stays).

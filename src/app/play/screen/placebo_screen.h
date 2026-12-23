@@ -155,28 +155,29 @@ class PlaceboScreen final : public Screen {
   // Grade (render/grade.h) applied on OUTPUT: the PQ one on an HDR10 output, the SDR one on an SDR BT.709
   // output (sRGB, gamma 2.2 or 2.4); nothing: without a grade.
   void set_grade(const render::GradeChoice& choice);
-  // The same, from the first frame presented after after (pts and epoch of the last frame received from the
-  // GPU): the grade changes with the shot of the frame the GPU has just processed, and the frames already
+  // The same, from the first frame presented that shows the video past after (the last frame received from
+  // the GPU): the grade changes with the shot of the frame the GPU has just processed, and the frames already
   // ready ahead of it, still from the previous scene, keep the old grade. Fallback after 250 ms (pause,
   // seek).
   void set_grade_after(const render::GradeChoice& choice, const RingFrame& after);
   // The look's LUTs (render/grade.h: set_looks); nullptr: none. Refusal if libplacebo does not read the
   // texture.
   std::expected<void, Refusal> set_looks(const std::array<const render::CubeLut*, render::kLookSlots>& luts);
+  bool has_looks() const;
   // Final composition: filter that stretches to the window, debanding, sharpening (0 to 100 %,
   // render/sharpen.h). The export applies its own debanding and sharpening (placebo_export.h).
   void set_finish(FinalScaler scaler, bool deband, int sharpness);
   // Resynthesized AV1 grain (render/film_grain.h), from 0 to 100 %; set when the chain opens.
   void set_grain(int percent);
   // The flash limiter (media/flash_dimmer.h): for the shown frame's instants (content_us, shot_us), its
-  // cells' gains, applied before Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
+  // gain, applied before Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
   using FlashDims = std::function<std::optional<media::FlashDim>(std::int64_t pts_us, std::int64_t at_us)>;
   void set_flash_dims(FlashDims dims);
   // Anime4K (render/anime4k.h) applied on MAIN before sharpening and the grade, for the chain that opens;
   // nothing: removed. Its shaders are read here: a refusal (VendorCallFailed) leaves the frame without it.
   std::expected<void, Refusal> set_anime4k(const std::optional<render::Anime4kChoice>& choice);
-  // The applied Anime4K hooks, for the export that renders the ring itself (empty without Anime4K).
-  std::span<const pl_hook* const> anime4k_hooks() const;
+  // The applied Anime4K hook, for the export that renders the ring itself (nullptr without Anime4K).
+  const pl_hook* anime4k_hook() const;
   // The output is in PQ: that of the last presentation, or the one just asked for since.
   bool hdr_output() const;
   // SDR output even on an HDR screen (system HDR absent or too dark, system_hdr): the swapchain changes

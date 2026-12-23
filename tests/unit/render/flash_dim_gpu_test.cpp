@@ -1,7 +1,5 @@
-// Flash dimming at display time (render/flash_dim.h) under libplacebo: each cell's gain applied in linear
-// light, in SDR gamma as in PQ, interpolated between cells. Lavapipe is enough; without a Vulkan device, the
-// test is skipped.
-#include <array>
+// Flash dimming at display time (render/flash_dim.h) under libplacebo: the gain applied in linear light, in
+// SDR gamma as in PQ. Lavapipe is enough; without a Vulkan device, the test is skipped.
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -64,43 +62,36 @@ double code_at(const std::vector<std::uint16_t>& pixels, int x, int y) {
 
 }  // namespace
 
-TEST_CASE("flashes: in SDR, each cell drops by its gain in linear light", "[render][gpu][flash]") {
+TEST_CASE("flashes: in SDR, the gain applies in linear light, over the whole frame", "[render][gpu][flash]") {
   Gpu gpu;
   require_device(gpu);
   FlashDimHook hook;
-  const std::array gains{1.0F, 0.25F};
-  const pl_hook* h = hook.hook_for(2, 1, gains);
+  const pl_hook* h = hook.hook_for(0.25F);
   REQUIRE(h != nullptr);
   const std::vector<std::uint16_t> out = render(gpu, flat(0.6), true, h);
   CHECK(hook.applied() == 1);
   CHECK(hook.failed() == 0);
   const double dimmed = std::pow(std::pow(0.6, 2.2) * 0.25, 1.0 / 2.2);
-  CHECK(code_at(out, 8, 100) == Catch::Approx(0.6).margin(0.004));       // cell kept
-  CHECK(code_at(out, 247, 100) == Catch::Approx(dimmed).margin(0.004));  // cell dimmed
-  const double middle = code_at(out, kSide / 2, 100);  // in between: neither one nor the other
-  CHECK(middle < 0.6 - 0.01);
-  CHECK(middle > dimmed + 0.01);
+  for (const int x : {0, 8, kSide / 2, 247, kSide - 1})
+    CHECK(code_at(out, x, 100) == Catch::Approx(dimmed).margin(0.004));
 }
 
 TEST_CASE("flashes: in PQ, the gain applies to nits", "[render][gpu][flash]") {
   Gpu gpu;
   require_device(gpu);
   FlashDimHook hook;
-  const std::array gains{0.25F};
-  const std::vector<std::uint16_t> out =
-      render(gpu, flat(nits_to_pq(400.0)), false, hook.hook_for(1, 1, gains));
+  const std::vector<std::uint16_t> out = render(gpu, flat(nits_to_pq(400.0)), false, hook.hook_for(0.25F));
   CHECK(hook.applied() == 1);
   CHECK(pq_to_nits(code_at(out, 128, 128)) == Catch::Approx(100.0).epsilon(0.02));
 }
 
-TEST_CASE("flashes: nothing to set without a gain under 1, or for a grid too large", "[render][flash]") {
+TEST_CASE("flashes: nothing to set without a gain under 1", "[render][flash]") {
   FlashDimHook hook;
-  const std::array ones{1.0F, 1.0F};
-  CHECK(hook.hook_for(2, 1, ones) == nullptr);
-  const std::vector<float> big(static_cast<std::size_t>(kFlashDimMaxCells) + 1, 0.5F);
-  CHECK(hook.hook_for(kFlashDimMaxCells + 1, 1, big) == nullptr);
-  const std::array short_gains{0.5F};
-  CHECK(hook.hook_for(2, 1, short_gains) == nullptr);
+  CHECK(hook.hook_for(1.0F) == nullptr);
+  REQUIRE(hook.hook_for(0.5F) != nullptr);
+  // An image kept by libplacebo is rendered again when its gain changes.
+  const std::uint64_t half = hook.hook_for(0.5F)->signature;
+  CHECK(hook.hook_for(0.2F)->signature != half);
 }
 
 }  // namespace kirari::render

@@ -44,7 +44,10 @@ class Analysis {
  public:
   // dropped_us: how long a duplicate the decoder drops lasts, 0 if it drops none (FlashDimmer).
   Analysis(ShotTimeline& timeline, bool starts_at_cut, std::int64_t dropped_us)
-      : timeline_(timeline), cutter_(starts_at_cut), dimmer_(kDimDelayUs, dropped_us) {}
+      : timeline_(timeline),
+        cutter_(starts_at_cut),
+        dimmer_(kDimDelayUs, dropped_us),
+        from_origin_(starts_at_cut) {}
   // A stopped analysis returns the gains it holds back, as at a jump: otherwise its last seconds would stay
   // marked as waiting.
   ~Analysis() {
@@ -60,13 +63,14 @@ class Analysis {
     return measured;
   }
   void push(ShotFrame frame) {
+    if (std::exchange(from_origin_, false)) timeline_.set_origin_us(frame.pts_us);
     frame.rhythm = rhythm_.push(std::move(luma_), kernels::frame_stats::kGridW, kernels::frame_stats::kGridH);
     // Without the cells of the analysis grid, the zones (media/shot_cutter.h): coarser, but dimmed too.
     const FlashCells cells = frame.flash.empty() ? zone_cells_of(frame) : frame.flash;
-    const bool flashing = flashes_.push(frame.pts_us, cells);
-    const std::optional<std::int64_t> from = flashing ? flashes_.danger_from() : std::nullopt;
-    if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
-    dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until(), flashes_.danger_red());
+    flashes_.push(frame.pts_us, cells);
+    const std::optional<FlashDanger> danger = flashes_.danger();
+    if (danger) timeline_.add_flash({.from_us = danger->from_us, .until_us = danger->until_us});
+    dimmer_.push(frame.pts_us, cells, danger);
     deliver();
     if (auto shot = cutter_.push(frame)) {
       timeline_.add(*shot);
@@ -79,6 +83,7 @@ class Analysis {
     dimmer_.finish();
     deliver();
   }
+  std::optional<std::int64_t> jump_us() const { return cutter_.jump_us(); }
   // The analysis goes elsewhere: the current shot is closed at end_us, or at the cut seen just before, which
   // the shot already known after it then opens on.
   void stop(std::int64_t end_us) {
@@ -91,6 +96,7 @@ class Analysis {
   // A new cutting: its first shot only has a real cut before it at the start of the video.
   void restart(bool starts_at_cut) {
     cutter_ = ShotCutter(starts_at_cut);
+    from_origin_ = starts_at_cut;
     flashes_.reset();
     dimmer_.finish();
     deliver();
@@ -111,6 +117,7 @@ class Analysis {
   FlashDimmer dimmer_;
   RhythmProbe rhythm_;
   std::vector<float> luma_;  // the grid of the last measured image
+  bool from_origin_;         // the next image is the first of the video: its instant goes to the timeline
 };
 
 }  // namespace
@@ -192,6 +199,7 @@ struct ShotProbe::State {
     return failure.has_value();
   }
   void fail(Refusal refusal);
+  void heal();
   bool preloaded();
   void run(const std::stop_token& stop, std::int64_t start_us);
   bool wait_turn(const std::stop_token& stop, bool ended, ProbePace& pace);
@@ -208,6 +216,15 @@ void ShotProbe::State::fail(Refusal refusal) {
     failure = std::move(refusal);
   }
   finished.store(true, std::memory_order_release);
+}
+
+// The analysis takes up again after a file that stopped answering.
+void ShotProbe::State::heal() {
+  {
+    const std::scoped_lock lock(failure_mutex);
+    failure.reset();
+  }
+  finished.store(false, std::memory_order_release);
 }
 
 // The part of the video already known (the cache), read here rather than on the window thread. True: known
@@ -356,6 +373,27 @@ std::int64_t ShotProbe::duration_us() const {
 
 namespace {
 
+// The file and its decoder at the keyframe before at_us.
+bool start_from(Opened& opened, std::int64_t at_us) {
+  // The end of a shot can exceed the container's duration by one image, which the demuxer refuses.
+  const std::int64_t duration = opened.demuxer.duration_us();
+  const std::int64_t target = duration > 0 ? std::min(at_us, duration) : at_us;
+  if (!opened.demuxer.seek(std::max<std::int64_t>(target, 0), opened.track, SeekTarget::PreviousKeyframe))
+    return false;
+  opened.decoder.flush();
+  return true;
+}
+
+// The next packet of the file, to the decoder; the end of the file too. A `recoverable` refusal: the file no
+// longer answers.
+std::expected<void, Refusal> feed(Opened& opened) {
+  auto packet = opened.demuxer.read();
+  if (!packet) return std::unexpected(std::move(packet.error()));
+  if (!*packet) return opened.decoder.send_end();
+  if ((*packet)->track != opened.track) return {};
+  return opened.decoder.send(**packet);
+}
+
 // The file opened for the analysis, and the interruption of its reads at stop (a blocked demuxer read, on a
 // slow share). Destroyed before it, the interruption never targets a closed demuxer.
 struct OpenedFile {
@@ -415,32 +453,21 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   if (!first) return fail(std::move(first.error()));
   // Closed at the end of the analysis, reopened at the next jump that asks for one.
   std::unique_ptr<OpenedFile> open = std::move(*first);
-  const int track = open->opened.track;
+  if (options.read_fault.count > 0) open->opened.demuxer.fail_reads(options.read_fault);
 
   // Starts again from at_us: the current shot is closed there, a new cutting starts (its first shot has no
   // real cut before it).
   Analysis analysis(*timeline, start_us <= 0, open->opened.dropped_us);
   std::int64_t last_pts = start_us;
   std::int64_t last_duration = 0;
-  // The instant of the first image of a cutting started from the beginning goes to the timeline.
-  bool from_origin = start_us <= 0;
   file_end = open->opened.demuxer.duration_us();
-  // The end of a skipped known zone (the jump falls back on the previous keyframe: this guard keeps it from
-  // repeating); reset to zero at any other start, otherwise a second pass would decode it whole.
-  std::int64_t skipped_to = -1;
+  KnownZones zones(options.skip_known_us);
   std::int64_t pass_start = start_us;  // where the running pass started: measured from there to the frontier
   const auto restart = [&](std::int64_t at_us) -> bool {
     analysis.stop(last_pts + last_duration);
-    Demuxer& demuxer = open->opened.demuxer;
-    // The end of a shot can exceed the container's duration by one image, which the demuxer refuses.
-    const std::int64_t duration = demuxer.duration_us();
-    const std::int64_t target = duration > 0 ? std::min(at_us, duration) : at_us;
-    if (!demuxer.seek(std::max<std::int64_t>(target, 0), track, SeekTarget::PreviousKeyframe)) return false;
-    open->opened.decoder.flush();
+    if (!start_from(open->opened, at_us)) return false;
     analysis.restart(at_us <= 0);
-    from_origin = at_us <= 0;
-    skipped_to = -1;
-    finished.store(false, std::memory_order_release);
+    heal();
     frontier.store(at_us, std::memory_order_relaxed);
     pass_start = at_us;
     last_pts = at_us;
@@ -455,28 +482,39 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   ProbePace pace(options.pace, options.pace_after_us);
   std::int64_t filled_from = -1;
   bool ended = false;
+  // The file no longer answers, or the opening after that failed: as playback does, the analysis waits for a
+  // jump to open it again. No pass runs until then: playback, even close to where the file was lost, asks for
+  // one as soon as it leaves the known part.
+  const auto lose = [&](Refusal refusal) {
+    fail(std::move(refusal));
+    pass_start = INT64_MAX;
+    frontier.store(-1, std::memory_order_relaxed);
+    ended = true;
+    open.reset();
+  };
   while (!stop.stop_requested()) {
     if (const std::int64_t to = seek_to.exchange(-1, std::memory_order_relaxed); to >= 0) {
       if (const auto from =
               restart_for_seek(*timeline, to, pass_start, frontier_us(), file_end, options.skip_known_us)) {
         if (!open) {
           auto reopened = open_file(file, stop, options);
-          if (!reopened) return fail(std::move(reopened.error()));
+          if (!reopened) {
+            lose(std::move(reopened.error()));
+            continue;
+          }
           open = std::move(*reopened);
         }
+        zones.reset();
         if (!restart(*from)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
         ended = false;
       }
     }
     if (wait_turn(stop, ended, pace)) continue;
-    // A zone already analyzed ahead (after going back): skipped.
-    if (const std::int64_t known = timeline->analyzed_until(last_pts + 1);
-        frames > 0 && known - last_pts > options.skip_known_us && known > skipped_to) {
-      if (!restart(known)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
-      skipped_to = known;
+    if (const auto known = frames > 0 ? zones.skip_to(*timeline, last_pts, analysis.jump_us()) : std::nullopt;
+        known) {
+      if (!restart(*known)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
       continue;
     }
-    Demuxer& demuxer = open->opened.demuxer;
     VideoDecoder& decoder = open->opened.decoder;
     auto received = decoder.receive();
     if (!received) return fail(std::move(received.error()));
@@ -485,10 +523,6 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       if (shot_us(frame) == kNoPts) continue;
       auto measured = analysis.measure(frame);
       if (!measured) return fail(std::move(measured.error()));
-      if (from_origin) {
-        timeline->set_origin_us(measured->pts_us);
-        from_origin = false;
-      }
       last_pts = measured->pts_us;
       last_duration = frame.duration_us;
       frontier.store(last_pts, std::memory_order_relaxed);
@@ -503,6 +537,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       // known whole (the cache, media/shot_cache.h). Each gap is only taken up once.
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {
         filled_from = gap;
+        zones.reset();
         if (!restart(gap)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
         continue;
       }
@@ -514,12 +549,10 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       open.reset();
       continue;
     }
-    auto packet = demuxer.read();
-    if (!packet) return fail(std::move(packet.error()));
-    if (!*packet) {
-      if (auto ok = decoder.send_end(); !ok) return fail(std::move(ok.error()));
-    } else if ((*packet)->track == track) {
-      if (auto ok = decoder.send(**packet); !ok) return fail(std::move(ok.error()));
+    if (auto fed = feed(open->opened); !fed) {
+      if (!fed.error().recoverable) return fail(std::move(fed.error()));
+      analysis.stop(last_pts + last_duration);
+      lose(std::move(fed.error()));
     }
   }
 }

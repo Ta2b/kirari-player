@@ -239,6 +239,7 @@ int shot_value(const ClipSpec& spec, int plane, int x, int y, int n) {
     return std::clamp(spec.shot_lumas[at] + ((x + 5 * n) * 11 + y * 3) % 40 - 20, 16, 235);
   }
   if (plane == 0) {
+    if (std::ranges::contains(spec.flash_images, n)) return 235;
     const int ramp = (x + y) * 24 / std::max(1, spec.width + spec.height) - 12;
     return std::clamp(spec.shot_lumas[at] + ramp, 16, 235);
   }

@@ -298,9 +298,9 @@ struct PlaceboScreen::Impl {
   std::optional<std::expected<ScreenCapture, Refusal>> captured;
   std::optional<render::Grade> grade;  // absent if the hooks do not read (said in the log)
   render::GradeChoice grade_choice;    // set by set_grade
-  // Set by set_grade_after: the grade waiting for its first frame, and since when.
+  // Set by set_grade_after: the grade waiting for the end of a frame (its content_us), and since when.
   std::optional<render::GradeChoice> grade_next;
-  std::int64_t grade_next_pts = 0;
+  std::int64_t grade_next_us = 0;
   std::uint32_t grade_next_epoch = 0;
   std::int64_t grade_next_since_us = 0;
   // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: plain HDR10).
@@ -350,7 +350,7 @@ struct PlaceboScreen::Impl {
   std::unique_ptr<render::FlashDimHook> flash_dim = std::make_unique<render::FlashDimHook>();
   bool flash_dim_noted = false;
   bool flash_dim_failed_noted = false;
-  std::optional<media::FlashDim> flash_gains() const;  // those of the shown frame, or nothing
+  std::optional<media::FlashDim> flash_gain() const;  // that of the shown frame, or nothing
   // That of the shown frame, or nullptr.
   const pl_hook* flash_dim_hook(const pl_frame* image, const std::optional<render::GradeCurve>& carried);
   // The enlargement of a frame graded before the warp (render/graded_scale.h).

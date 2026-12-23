@@ -64,7 +64,6 @@
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/display_follow.h"
 #include "app/play/screen/host_facts.h"
-#include "app/play/screen/look_catalog.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/episodes.h"
@@ -262,12 +261,11 @@ void announce_start(Player& p, const ChainEngines& c, std::int64_t start_us, std
 }
 
 // The screen before the first frame: the user's LUT folder (created at the first launch: they only have to
-// drop their .cube files there), the looks, the grade, the finishing and the grain.
+// drop their .cube files there), the looks of an HDR output, the grade, the finishing and the grain.
 void prepare_screen(Player& p, const PlaySettings& settings, const render::GradeChoice& grade) {
   std::error_code made;
   std::filesystem::create_directories(paths::luts(p.paths), made);
-  if (std::ranges::any_of(look_slots(settings), [](const LookLayer& l) { return !l.key.empty(); }))
-    apply_looks(p.screen, settings, paths::luts(p.paths));
+  apply_looks(p.screen, settings, paths::luts(p.paths));
   p.screen.set_grade(grade);
   p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
   p.screen.set_grain(settings.grain);
@@ -827,6 +825,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
                .episodes = &p.episodes,
+               .luts_dir = paths::luts(p.paths),
                .file = p.options.file,
                .video = p.video,
                .display = p.display,

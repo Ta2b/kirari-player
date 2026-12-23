@@ -1,6 +1,5 @@
 #include "media/flash_guard.h"
 
-#include <array>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -9,7 +8,11 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "flash_pictures.h"
+
 namespace {
+
+using kirari::media::test::flat_cells;
 
 // Two seconds of black and white alternation at `hz` flashes per second, at 60 frames per second; true if the
 // ceiling held at some point.
@@ -19,7 +22,7 @@ bool limited_at(double hz) {
   for (int i = 0; i < 120; ++i) {
     const double t = i / 60.0;
     const bool white = static_cast<int>(t * hz * 2.0) % 2 == 1;
-    limited = guard.push(i * 16'667, white ? 203.0 : 0.0) || limited;
+    limited = guard.push(i * 16'667, flat_cells(white ? 203.0 : 0.0)) || limited;
   }
   return limited;
 }
@@ -33,14 +36,14 @@ TEST_CASE("flashes: ceiling beyond three per second (BT.1702-2, P3.51)", "[flash
   // A weak variation does not count, even a fast one.
   kirari::media::FlashGuard guard;
   bool limited = false;
-  for (int i = 0; i < 120; ++i) limited = guard.push(i * 16'667, i % 2 == 0 ? 100.0 : 110.0) || limited;
+  for (int i = 0; i < 120; ++i)
+    limited = guard.push(i * 16'667, flat_cells(i % 2 == 0 ? 100.0 : 110.0)) || limited;
   CHECK_FALSE(limited);
 }
 
 namespace {
 
 using kirari::media::FlashGuard;
-using kirari::media::kFlashZones;
 
 // `lit` zones alternate between low and high at hz flashes per second, the others stay at low; 60 fps.
 // Returns the instant of the first ceiling, in microseconds.
@@ -48,9 +51,8 @@ std::optional<std::int64_t> first_limit(FlashGuard& guard, int lit, float low, f
                                         bool starts_high = false) {
   for (int i = 0; i < 180; ++i) {
     const bool on = (static_cast<int>(i / 60.0 * hz * 2.0) % 2 == 1) != starts_high;
-    std::array<float, kFlashZones> zones{};
-    zones.fill(low);
-    for (int z = 0; z < lit; ++z) zones.at(static_cast<std::size_t>(z)) = on ? high : low;
+    kirari::media::FlashCells zones = flat_cells(low, 4, 4);
+    for (int z = 0; z < lit; ++z) zones.nits.at(static_cast<std::size_t>(z)) = on ? high : low;
     if (guard.push(i * std::int64_t{16'667}, zones)) return i * std::int64_t{16'667};
   }
   return std::nullopt;
@@ -82,7 +84,7 @@ bool cells_flash(const std::vector<std::pair<int, int>>& lit) {
   FlashGuard guard;
   for (int i = 0; i < 96; ++i) {
     const bool on = static_cast<int>(i / 48.0 * 10.0) % 2 == 1;
-    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 0.0F);
+    FlashCells cells = flat_cells(0.0F);
     for (const auto& [x, y] : lit)
       cells.nits.at(static_cast<std::size_t>((y * kFlashCellsW) + x)) = on ? 203.0F : 0.0F;
     if (guard.push(i * std::int64_t{20'833}, cells)) return true;
@@ -106,7 +108,7 @@ TEST_CASE("flashes: a bright moving object is not a flash", "[flash_guard]") {
   FlashGuard guard;
   bool limited = false;
   for (int i = 0; i < 96; ++i) {
-    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 10.0F);
+    FlashCells cells = flat_cells(10.0F);
     const int x = i % (kFlashCellsW - 1);
     for (int dy = 0; dy < 2; ++dy) {
       for (int dx = 0; dx < 2; ++dx)
@@ -128,7 +130,7 @@ TEST_CASE("flashes: saturated red counts at equal luminance (WCAG 2.2, IRIS)", "
   bool limited = false;
   for (int i = 0; i < 96; ++i) {
     const bool red = static_cast<int>(i / 48.0 * 12.0) % 2 == 1;
-    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 40.0F);
+    FlashCells cells = flat_cells(40.0F);
     cells.red.assign(cells.nits.size(), red ? red_saturation(0.9F, 0.0F, 0.0F) : 0.0F);
     limited = guard.push(i * std::int64_t{20'833}, cells) || limited;
   }
@@ -136,8 +138,7 @@ TEST_CASE("flashes: saturated red counts at equal luminance (WCAG 2.2, IRIS)", "
   FlashGuard grey;
   bool grey_limited = false;
   for (int i = 0; i < 96; ++i)
-    grey_limited =
-        grey.push(i * std::int64_t{20'833}, kirari::media::flat_cells(16, 9, 40.0F)) || grey_limited;
+    grey_limited = grey.push(i * std::int64_t{20'833}, flat_cells(40.0F)) || grey_limited;
   CHECK_FALSE(grey_limited);
 }
 
@@ -149,7 +150,7 @@ TEST_CASE("flashes: a long sequence under three flashes per second (BT.1702, IRI
     const int frames = static_cast<int>(seconds * 48.0);
     for (int i = 0; i < frames; ++i) {
       const bool on = static_cast<int>(i / 48.0 * 5.0) % 2 == 1;
-      if (guard.push(i * std::int64_t{20'833}, on ? 203.0 : 0.0)) return i * std::int64_t{20'833};
+      if (guard.push(i * std::int64_t{20'833}, flat_cells(on ? 203.0 : 0.0))) return i * std::int64_t{20'833};
     }
     return std::nullopt;
   };
@@ -174,7 +175,7 @@ TEST_CASE("flashes: a long sequence keeps its start when a short one takes over 
     const std::int64_t pts = i * std::int64_t{20'833};
     if (on != was_on && !first_turn) first_turn = pts;
     was_on = on;
-    if (guard.push(pts, on ? 203.0 : 0.0)) from = guard.danger_from();
+    if (guard.push(pts, flat_cells(on ? 203.0 : 0.0))) from = guard.danger()->from_us;
   }
   REQUIRE(first_turn);
   REQUIRE(from);
@@ -199,12 +200,12 @@ TEST_CASE("flashes: a later rule does not move the start into the previous seque
       on = static_cast<int>(s < 4.0 ? s * 5.0 : 20.0 + ((s - 4.0) * 8.0)) % 2 == 1;
     }
     const std::int64_t pts = i * std::int64_t{20'833};
-    const bool limited = guard.push(pts, on ? 203.0 : 0.0);
+    const bool limited = guard.push(pts, flat_cells(on ? 203.0 : 0.0));
     if (in_first && !limited && t > 1.0) {
       in_first = false;
       first_end = pts;
     }
-    if (!in_first && limited) second_from = guard.danger_from();
+    if (!in_first && limited) second_from = guard.danger()->from_us;
   }
   REQUIRE_FALSE(in_first);
   REQUIRE(second_from);
@@ -232,9 +233,11 @@ TEST_CASE("flashes: the first variation counts, rising or falling", "[flash_guar
     REQUIRE(at);
     CHECK(*at <= 900'000);  // 875 ms, within one image
     // The start of the sequence: its first transition, which the pre-analysis marks in the timeline.
-    REQUIRE(guard.danger_from());
-    CHECK(*guard.danger_from() <= 140'000);
-    CHECK(guard.limited_until() == *at + kirari::media::kFlashHoldUs);
+    REQUIRE(guard.danger());
+    CHECK(guard.danger()->from_us <= 140'000);
+    CHECK(guard.danger()->until_us == *at + kirari::media::kFlashHoldUs);
+    CHECK(guard.danger()->last_turn_us == *at);
+    CHECK_FALSE(guard.danger()->red);
   }
   FlashGuard slow;
   CHECK_FALSE(first_limit(slow, 16, 0.0F, 203.0F, 3.0));
@@ -250,7 +253,7 @@ TEST_CASE("flashes: an analysis lost during a run of variations counts", "[flash
       limited = guard.missed(pts) || limited;
       continue;
     }
-    limited = guard.push(pts, static_cast<int>(i / 60.0 * 6.0) % 2 == 1 ? 203.0 : 0.0) || limited;
+    limited = guard.push(pts, flat_cells(static_cast<int>(i / 60.0 * 6.0) % 2 == 1 ? 203.0 : 0.0)) || limited;
   }
   CHECK(limited);
   // Outside any variation, a lost image triggers nothing.
@@ -269,13 +272,13 @@ TEST_CASE("flashes: a still frame is not capped when analyses are missing", "[fl
       limited = guard.missed(pts) || limited;
       continue;
     }
-    limited = guard.push(pts, i == 0 ? 0.0 : 120.0) || limited;
+    limited = guard.push(pts, flat_cells(i == 0 ? 0.0 : 120.0)) || limited;
   }
   CHECK_FALSE(limited);
   // A series of lost images without any analysis: nothing either.
   FlashGuard lost;
-  lost.push(0, 0.0);
-  lost.push(41'708, 120.0);
+  lost.push(0, flat_cells(0.0));
+  lost.push(41'708, flat_cells(120.0));
   for (int i = 2; i < 48; ++i) CHECK_FALSE(lost.missed(i * std::int64_t{41'708}));
 }
 
@@ -289,7 +292,7 @@ std::optional<std::int64_t> first_limit_repeated(int repeat) {
   for (int i = 1; i < 72; ++i) {
     const std::int64_t pts = (i % repeat == 0 ? i - 1 : i) * std::int64_t{41'667};
     const bool white = (i * 41'667 / 125'000) % 2 == 1;
-    if (guard.push(pts, white ? 200.0 : 0.0)) return pts;
+    if (guard.push(pts, flat_cells(white ? 200.0 : 0.0))) return pts;
   }
   return std::nullopt;
 }
@@ -307,8 +310,9 @@ TEST_CASE("flashes: a repeated pts does not forget the flashes", "[flash_guard]"
   bool limited = false;
   for (int i = 0; i < 48; ++i) {
     const std::int64_t pts = i * std::int64_t{41'667};
-    if (i % 5 == 4) CHECK(guard.missed(pts - 41'667) == (pts - 41'667 < guard.limited_until()));
-    limited = guard.push(pts, (i * 41'667 / 125'000) % 2 == 1 ? 200.0 : 0.0) || limited;
+    const bool held = guard.limited();
+    if (i % 5 == 4) CHECK(guard.missed(pts - 41'667) == held);
+    limited = guard.push(pts, flat_cells((i * 41'667 / 125'000) % 2 == 1 ? 200.0 : 0.0)) || limited;
   }
   CHECK(limited);
 }
@@ -320,7 +324,7 @@ TEST_CASE("flashes: a jump forward does not count the gap as flashing", "[flash_
   bool limited = false;
   const auto push = [&](std::int64_t pts, std::int64_t since) {
     const bool white = ((pts - since) * 6 / 1'000'000) % 2 == 1;
-    limited = guard.push(pts, white ? 203.0 : 0.0) || limited;
+    limited = guard.push(pts, flat_cells(white ? 203.0 : 0.0)) || limited;
   };
   for (std::int64_t pts = 0; pts < 2'500'000; pts += 16'667) push(pts, 0);
   for (std::int64_t pts = 4'500'000; pts < 5'700'000; pts += 16'667) push(pts, 4'500'000);
@@ -329,7 +333,8 @@ TEST_CASE("flashes: a jump forward does not count the gap as flashing", "[flash_
   FlashGuard steady;
   bool steady_limited = false;
   for (std::int64_t pts = 0; pts < 5'000'000; pts += 16'667)
-    steady_limited = steady.push(pts, (pts * 6 / 1'000'000) % 2 == 1 ? 203.0 : 0.0) || steady_limited;
+    steady_limited =
+        steady.push(pts, flat_cells((pts * 6 / 1'000'000) % 2 == 1 ? 203.0 : 0.0)) || steady_limited;
   CHECK(steady_limited);
 }
 
@@ -341,7 +346,7 @@ TEST_CASE("flashes: the darker frame is that of the whole variation (BT.1702)", 
   for (int i = 0; i < 240; ++i) {
     const int phase = i % 30;
     const double nits = 150.0 + 10.0 * (phase <= 15 ? phase : 30 - phase);
-    limited = guard.push(i * std::int64_t{8'333}, nits) || limited;
+    limited = guard.push(i * std::int64_t{8'333}, flat_cells(nits)) || limited;
   }
   CHECK(limited);
   // Entirely above 160 cd/m²: nothing, like IRIS.
@@ -350,7 +355,7 @@ TEST_CASE("flashes: the darker frame is that of the whole variation (BT.1702)", 
   for (int i = 0; i < 240; ++i) {
     const int phase = i % 30;
     const double nits = 170.0 + 10.0 * (phase <= 15 ? phase : 30 - phase);
-    bright_limited = bright.push(i * std::int64_t{8'333}, nits) || bright_limited;
+    bright_limited = bright.push(i * std::int64_t{8'333}, flat_cells(nits)) || bright_limited;
   }
   CHECK_FALSE(bright_limited);
 }
@@ -364,12 +369,12 @@ TEST_CASE("flashes: a tiny opposite difference does not break a variation", "[fl
   for (int i = 0; i < 240; ++i) {
     const int step = (i / 2) % 10;
     const double base = 20.0 + 8.0 * (step <= 5 ? step : 10 - step);
-    std::array<float, kFlashZones> zones{};
-    for (std::size_t z = 0; z < zones.size(); ++z) {
+    FlashCells zones = flat_cells(base, 4, 4);
+    for (std::size_t z = 0; z < zones.nits.size(); ++z) {
       // Against the direction of the variation: -0.2 while rising, +0.2 while falling.
       const double against = step < 5 ? -0.2 : 0.2;
       const double noise = i % 2 == 1 ? (z % 2 == 0 ? 1.2 : -1.2) + against : 0.0;
-      zones.at(z) = static_cast<float>(base + noise);
+      zones.nits.at(z) = static_cast<float>(base + noise);
     }
     limited = guard.push(i * std::int64_t{8'333}, zones) || limited;
   }
@@ -388,7 +393,7 @@ TEST_CASE("flashes: a tenth of the screen over a moving background (F30-01)", "[
   };
   for (int i = 0; i < 240; ++i) {
     const bool on = static_cast<int>(i / 48.0 * 10.0) % 2 == 1;
-    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 30.0F);
+    FlashCells cells = flat_cells(30.0F);
     for (float& cell : cells.nits) cell += noise();
     for (std::size_t c = 0; c < 15; ++c) cells.nits.at(c) = on ? 203.0F : 0.0F;
     limited = guard.push(i * std::int64_t{20'833}, cells) || limited;
@@ -406,7 +411,7 @@ TEST_CASE("flashes: a full-screen flash with a brighter core", "[flash_guard]") 
       bool limited = false;
       for (int i = 0; i < 96; ++i) {
         const bool on = (i / 2) % 2 == 1;
-        FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, on ? 5.0F + lit : 5.0F);
+        FlashCells cells = flat_cells(on ? 5.0F + lit : 5.0F);
         for (std::size_t c = 0; c < core; ++c) cells.nits.at(c) = on ? 200.0F : 5.0F;
         limited = guard.push(i * std::int64_t{41'667}, cells) || limited;
       }

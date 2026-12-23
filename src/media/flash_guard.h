@@ -48,8 +48,7 @@ inline constexpr std::int64_t kFlashLongWindowUs = 5'000'000;
 inline constexpr std::int64_t kFlashLongBusyUs = 4'000'000;
 // The sequence holds one second after the last dangerous instant.
 inline constexpr std::int64_t kFlashHoldUs = 1'000'000;
-inline constexpr double kFlashArea = 0.25;      // of the screen that changes, for a difference to count
-inline constexpr std::size_t kFlashZones = 16;  // the analysis at ingestion: 4 × 4 zones
+inline constexpr double kFlashArea = 0.25;  // of the screen that changes, for a difference to count
 
 // A timestamp equal to the last one or behind it by at most kFlashJumpUs (a badly stamped TS or MKV, two
 // frames with the same best-effort timestamp) is not a jump: the image is skipped. Beyond it, backward or
@@ -63,14 +62,20 @@ constexpr PtsStep pts_step(std::int64_t last_us, std::int64_t pts_us) {
   return pts_us - last_us > kFlashJumpUs ? PtsStep::Jump : PtsStep::Next;
 }
 
+// The dangerous sequence an image is in.
+struct FlashDanger {
+  // The first transition of the second (or of the five seconds, for a long sequence) that triggered it, moved
+  // back while it holds when the long sequence concludes after the short rule.
+  std::int64_t from_us = 0;
+  std::int64_t until_us = 0;
+  std::int64_t last_turn_us = 0;  // the last transition seen, luminance or red, dangerous or not
+  bool red = false;               // the saturated red rule marked it (alone or with luminance)
+};
+
 class FlashGuard {
  public:
   // The source image at pts_us. True as long as the dangerous sequence holds.
   bool push(std::int64_t pts_us, const FlashCells& cells);
-  // The sixteen zones of the analysis at ingestion (4 × 4, cd/m²).
-  bool push(std::int64_t pts_us, std::span<const float, kFlashZones> zone_nits);
-  // The same luminance everywhere (the tests, and a source without zones).
-  bool push(std::int64_t pts_us, double nits);
 
   // An image whose analysis is missing: in the middle of an already fast series of variations (five
   // transitions in the second: one more hidden flash would make it dangerous), it counts as one transition,
@@ -79,18 +84,14 @@ class FlashGuard {
   bool missed(std::int64_t pts_us);
   // The sequence holds at the last image seen.
   bool limited() const { return last_pts_ < limited_until_; }
-
-  // The start of the current dangerous sequence: the first transition of the second (or of the five seconds,
-  // for a long sequence) that triggered it, moved back while it holds when the long sequence concludes after
-  // the short rule. Nothing outside a sequence.
-  std::optional<std::int64_t> danger_from() const {
-    return last_pts_ < limited_until_ ? std::optional(danger_from_) : std::nullopt;
+  // The sequence that holds at the last image seen, if any.
+  std::optional<FlashDanger> danger() const {
+    if (!limited()) return std::nullopt;
+    return FlashDanger{.from_us = danger_from_,
+                       .until_us = limited_until_,
+                       .last_turn_us = last_turn_,
+                       .red = red_sequence_};
   }
-  std::int64_t limited_until() const { return limited_until_; }
-  // The last transition seen, luminance or red, dangerous or not; INT64_MIN: none since the last jump.
-  std::int64_t last_turn() const { return last_turn_; }
-  // The saturated red rule marked the current sequence (alone or with luminance): only then is red capped.
-  bool danger_red() const { return last_pts_ < limited_until_ && red_sequence_; }
 
   void reset();
 

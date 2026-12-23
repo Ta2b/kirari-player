@@ -36,9 +36,12 @@ struct CachedShots {
 // that carries a flash, red cells and the restart after a jump; 15: a red strobe's light, capped above what
 // its red image shows; 16: the cuts of an interlaced track, between two images, and a dimming that ends at
 // the cut after its last flash; 17: a soft telecine at its even pace, without a lost image; 18: the cut on
-// which a stopped analysis ended, and the edges of a dimming in the film of a telecine. Without this bump, a
-// cache written before kept its old sequences, and the change did not show on an already watched video.
-inline constexpr std::uint32_t kShotAnalysis = 18;
+// which a stopped analysis ended, and the edges of a dimming in the film of a telecine; 19: the impacts kept
+// in a shot, the light of a flash measured on the whole image, no cut on a flash where two passes meet, the
+// place of a long fade, the red left by a red strobe, a sequence dimmed by its own images only. Without this
+// bump, a cache written before kept its old sequences, and the change did not show on an already watched
+// video.
+inline constexpr std::uint32_t kShotAnalysis = 19;
 inline constexpr std::size_t kShotCacheKeep = 400;  // files kept
 
 // Writes the shots under dir (created if needed), through a renamed temporary file; false if writing fails.

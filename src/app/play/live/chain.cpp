@@ -302,7 +302,10 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const bool grade_moved = grade_changed(wanted, r);
   if (grade_moved) {
     // SDR or HDR live: the swapchain changes colour space at the next present.
-    if (wanted.hdr_native != r.hdr_native) to.screen.set_sdr_output(!wanted.hdr_native);
+    if (wanted.hdr_native != r.hdr_native) {
+      to.screen.set_sdr_output(!wanted.hdr_native);
+      apply_looks(to.screen, wanted, to.luts_dir);
+    }
     set_grade(to, wanted);
     to.black_dirty = true;
     to.session.set_output(output_text(to.screen, wanted, to.source_hdr));

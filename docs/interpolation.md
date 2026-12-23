@@ -162,13 +162,15 @@ there is none, the one that decides. Options take `--debug`.
 - Interpolation cuts: the pre-analysis shots decide, RIFE's measurement only where they do not cover the pair. Of
   30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
   impacts (10 out of 10), and RIFE missed 6 true cuts; the former fallback that left the cuts to RIFE alone is
-  removed (`--no-shot-cuts` is read without effect). The export takes the same cuts: before its first frame, it
-  waits for the rest of the analysis, at full speed (`open_whole_shots`; nothing to wait for a video already in
-  the shot cache).
+  removed (`--no-shot-cuts` is read without effect). An impact stays in its shot for the grade, but it is not the
+  same drawing: around it (`Shot::impacts`), RIFE's measurement decides again, without the rule that sets aside cuts
+  in a burst. The export takes the same cuts: before its first frame, it waits for the rest of the analysis, at full
+  speed (`open_whole_shots`; nothing to wait for a video already in the shot cache).
 - `--no-probe-nvdec` (fallback, until 2027-01-31): the pre-analysis decoded in software at full size instead
-  of NVDEC at 256 × 144. An interlaced or telecined track always is: its fields must stay whole. NVDEC finds
-  the 18 shots of the test clip within one frame, light within 3 % (hidden test `[.shot_nvdec]`); its time
-  against software is not measured. Measurement plan: the pre-analysis time on that clip with NVDEC and with
+  of NVDEC at 256 × 144. An interlaced or telecined track always is: its fields must stay whole. The hidden
+  test `[.shot_nvdec]` expects NVDEC to find the 18 shots of the software analysis within one frame, light within
+  3 %; not run yet in H.264 (its former clip, in FFV1, never reached NVDEC). Its time against software is not
+  measured. Measurement plan: the pre-analysis time on that clip with NVDEC and with
   `--no-probe-nvdec`, read in the log.
 - Display losses stay out of Auto's back-pressure: the former count, which held Auto mode near 107 fps on a 165
   Hz VRR display with the GPU at about 40 %, is removed (`--display-loss-pressure` is read without effect).

@@ -406,7 +406,8 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, double shape,
   // Anime4K on an SDR source only, as on screen: an HDR one would reach its networks PQ-encoded (halos, wrong
   // contrast). The frame is then enlarged by libplacebo's scaling to the same size.
   const bool sdr_source = !pl_color_space_is_hdr(&image.color);
-  if (sdr_source) add(screen_.anime4k_hooks());
+  if (const pl_hook* anime4k = sdr_source ? screen_.anime4k_hook() : nullptr; anime4k != nullptr)
+    add(std::array{anime4k});
   if (const pl_hook* sharp = sharpen_ ? sharpen_->hook_for(sdr_source) : nullptr; sharp != nullptr)
     add(std::array{sharp});
   if (grade_) add(grade_->hooks());
