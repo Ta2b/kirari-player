@@ -1,6 +1,7 @@
 #include "onnx/tfix_split.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -66,6 +67,26 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
     }
   }
   if (grids != 5) return std::format("{} GridSample instead of 5", grids);
+  return std::nullopt;
+}
+
+// The blurs before the reductions, whose weights the kernels hard-code: 1 4 6 4 1 / 16 in both directions, on
+// each channel; nothing: correct.
+std::optional<std::string> blur_problem(const Index& index) {
+  constexpr std::array<double, 5> kTaps{1.0 / 16, 4.0 / 16, 6.0 / 16, 4.0 / 16, 1.0 / 16};
+  constexpr std::size_t kPlane = kTaps.size() * kTaps.size();
+  for (const std::string_view name : {"/aligner/Conv", "/aligner/Conv_1", "/aligner/Conv_2",
+                                      "/aligner/Conv_3", "/Conv", "/Conv_1", "/Conv_2", "/Conv_3"}) {
+    const OnnxFullNode* conv = index.named(std::string(name), "Conv");
+    if (conv == nullptr || conv->inputs.size() < 2) return std::format("{}: blur missing", name);
+    const std::vector<double>& weights = index.constant(conv->inputs[1]);
+    bool binomial = !weights.empty() && weights.size() % kPlane == 0;
+    for (std::size_t i = 0; binomial && i < weights.size(); ++i) {
+      const std::size_t at = i % kPlane;
+      binomial = std::abs(weights[i] - kTaps[at / kTaps.size()] * kTaps[at % kTaps.size()]) <= 1e-9;
+    }
+    if (!binomial) return std::format("{}: blur other than the 5 × 5 binomial", name);
+  }
   return std::nullopt;
 }
 
@@ -154,6 +175,7 @@ std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model)
   if (auto problem = blocks_problem(index, split)) return unknown(*problem);
   if (auto problem = head_problem(index, split)) return unknown(*problem);
   if (const auto problem = operator_problem(*graph)) return unknown(*problem);
+  if (const auto problem = blur_problem(index)) return unknown(*problem);
   return split;
 }
 

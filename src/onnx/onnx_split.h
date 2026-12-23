@@ -40,14 +40,15 @@ struct OnnxFullNode {
 
 struct OnnxGraph {
   std::vector<OnnxFullNode> nodes;
-  // Floating values of the graph's constant tensors (Constant nodes and initializers of fewer than
+  // Floating values of the graph's constant tensors (Constant nodes and initializers of at most
   // kMaxConstantElements values), by tensor name.
   std::map<std::string, std::vector<double>, std::less<>> constants;
   std::vector<std::string> outputs;  // names of the main graph's outputs, in order
   bool has_subgraphs = false;        // a node attribute carries a graph (If, Loop…)
 };
 
-inline constexpr std::size_t kMaxConstantElements = 16;
+// Enough for the largest constant a guard compares: the 5 × 5 blur of TemporalFix's four feature channels.
+inline constexpr std::size_t kMaxConstantElements = 100;
 
 // The model's "graph" field, as is (bytes of the GraphProto). Refused: ModelUnreadable (malformed protobuf,
 // no graph). Shared with onnx_outputs.

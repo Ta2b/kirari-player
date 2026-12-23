@@ -2,8 +2,9 @@
 // image), the three flow blocks and the confidence head (batches of six supports), convolutions that the
 // backend builds into five engines; all the rest of the graph (blurs, Resize, grids, GridSample, Concat,
 // blend) is redone by our kernels. The split only applies to a graph whose structure is recognized: names of
-// the tensors at the boundaries, input Concats, times of the supports, constants of the blend, attributes of
-// the Resizes and GridSamples. Otherwise a refusal says what is missing, and playback keeps the whole graph.
+// the tensors at the boundaries, input Concats, times of the supports, weights of the blurs, constants of the
+// blend, attributes of the Resizes and GridSamples (not the Resizes' sizes, which the graph computes at run
+// time). Otherwise a refusal says what is missing, and playback keeps the whole graph.
 // Today: s1 v1.1, s2 v1 and s3 v1 from pifroggi/vs_temporalfix (FP16 exports, opset 18).
 #pragma once
 
