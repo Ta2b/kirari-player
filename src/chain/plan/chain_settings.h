@@ -117,8 +117,8 @@ inline constexpr core::Range<int> kTrueHdrPeak{350, 4000};  // or 0: automatic
 
 struct ChainSettings {
   ExperimentalSettings experimental;
-  // Auto-configuration: Auto by default, including at the first double-click on a video (the wizard does not
-  // open) and after "Reset all". A play.toml from before the [auto] section reads as Custom: its settings do
+  // Auto-configuration: Auto by default, including when the first launch's wizard is skipped and after "Reset
+  // all". A play.toml from before the [auto] section reads as Custom: its settings do
   // not move. Outside Custom, the chain is rebuilt for each video.
   Preset preset = Preset::Auto;
   // The stages Auto plays and measures (the assistant's tastes, Video > General): an unticked one stays off,

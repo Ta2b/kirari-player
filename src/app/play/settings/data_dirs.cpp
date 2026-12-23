@@ -32,7 +32,8 @@ namespace {
 
 // What goes local: the built engines (engines), the engine packages (backends), the downloaded (models) and
 // derived (modeles) models, the downloads in progress, the LUTs, the plan cache and the shader cache. The
-// rest (play.toml, settings.toml, calibration.toml, log) stays roaming.
+// rest (play.toml, settings.toml, calibration.toml) stays roaming. The log is local from the start (main.cpp:
+// open_journal).
 constexpr std::array<std::string_view, 8> kHeavy{"engines",   "backends", "models", "modeles",
                                                  "downloads", "luts",     "plans",  "shaders.cache"};
 
