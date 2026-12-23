@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "app/play/engines/engine_switch.h"
 #include "app/play/settings/notices.h"
 #include "core/log.h"
 
@@ -27,14 +28,16 @@ i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional
   return {};
 }
 
-i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, core::EngineId wanted,
-                                 core::EngineId in_use, bool playable) {
-  if (!playable) return {};
+i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, std::optional<core::EngineId> wanted,
+                                 std::optional<core::EngineId> in_use, bool tensor_cores,
+                                 std::span<const std::string> cards) {
+  if (!wanted || !in_use || wanted == in_use) return {};
+  if (offered_engines({*wanted}, tensor_cores, cards).empty()) return {};
   if (passed_over == RefusalCode::SdkRejected)
-    return i18n::ui_tr_format("{} needs a newer graphics driver: {} is used, slower", engine_label(wanted),
-                              engine_label(in_use));
+    return i18n::ui_tr_format("{} needs a newer graphics driver: {} is used, slower", engine_label(*wanted),
+                              engine_label(*in_use));
   return i18n::ui_tr_format("{} unavailable: {} is used, slower (Settings > Video > General)",
-                            engine_label(wanted), engine_label(in_use));
+                            engine_label(*wanted), engine_label(*in_use));
 }
 
 i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFacts& gpu,

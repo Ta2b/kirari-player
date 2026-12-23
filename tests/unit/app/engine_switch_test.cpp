@@ -102,12 +102,14 @@ TEST_CASE("A refused engine is not kept, unless the user can lift the refusal", 
 }
 
 TEST_CASE("An engine that no card here can play is not announced as missing", "[app][engine_switch]") {
-  const auto said = [](bool playable) {
-    return fallback_notice(RefusalCode::DeviceUnavailable, core::EngineId::Cuda, core::EngineId::Vulkan,
-                           playable);
+  const std::vector<std::string> radeon{"AMD Radeon RX 9070 XT (RADV NAVI48)"};
+  const auto said = [&](std::optional<core::EngineId> in_use, bool tensor_cores) {
+    return fallback_notice(RefusalCode::DeviceUnavailable, core::EngineId::Cuda, in_use, tensor_cores,
+                           radeon);
   };
-  CHECK_FALSE(said(true).empty());
-  CHECK(said(false).empty());
+  CHECK_FALSE(said(core::EngineId::Vulkan, true).empty());
+  CHECK(said(core::EngineId::Vulkan, false).empty());
+  CHECK(said(core::EngineId::Cuda, true).empty());  // the chosen engine opened
 }
 
 TEST_CASE("The preferred engine's library is tried first", "[app][engine_switch]") {
