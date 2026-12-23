@@ -319,7 +319,7 @@ void release_buttons(const UpdateState& state, const std::filesystem::path& stat
   // A copy the player does not update (system package) has no launch screen to skip a version: the notice
   // on the video stops here until a newer one.
   if (!self_updating && !state.latest_version.empty() && state.latest_version != state.skipped_version) {
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Skip this version"));
     if (ImGui::Button(i18n::tr("Skip this version"))) {
       const std::string skipped = state.latest_version;
       std::ignore =
@@ -330,7 +330,7 @@ void release_buttons(const UpdateState& state, const std::filesystem::path& stat
   // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
   // user takes the archive or the installer there.
   if (!state.latest_version.empty()) {
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Download page"));
     if (ImGui::Button(i18n::tr("Download page"))) {
       const std::string url = download_page_url(state.notes_url, release_repo());
       SDL_OpenURL(url.c_str());
@@ -371,7 +371,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   // Asked here, the download may begin during a video (slowly); "Restart to install" follows once it is
   // ready.
   if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Install now"));
     if (ImGui::Button(i18n::tr("Install now"))) {
       result.pending = start_task<std::string>(
           "settings",
@@ -390,7 +390,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   }
   ImGui::EndDisabled();
   if (ready_here) {
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Restart to install"));
     if (ImGui::Button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
   }
   release_buttons(state, state_file, self_updating, result);

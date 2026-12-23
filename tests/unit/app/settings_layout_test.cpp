@@ -1,6 +1,7 @@
 // The settings menu at the widths it takes: whatever the language, the interface scale and the length of a
 // text, its buttons, boxes and lists stay inside their box.
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <utility>
@@ -19,6 +20,8 @@
 #include "app/play/session/series_folders.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/update_install.h"
+#include "app/play/system/updater.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
 #include "panel_rig.h"
@@ -84,6 +87,27 @@ SettingsChoices everything() {
 }
 
 }  // namespace
+
+TEST_CASE("Menu: the update buttons stay inside their box", "[app][settings][layout]") {
+  const Speaks speaks(any_language());
+  const RigWindow window = any_window();
+  const kirari::test::ScratchDir dir("menu-updates");
+  // A copy the player updates itself has "Install now", the others "Skip this version".
+  const bool installs = GENERATE(false, true);
+  if (installs) std::ofstream(dir / std::string(kPackageMarker)) << "linux-x64\n";
+  SettingsChoices choices = everything();
+  choices.place = {.executable = dir / "kirari", .home = dir.path(), .app_data = dir.path()};
+  choices.place.installs = installs;
+  REQUIRE(save_update_state(paths::update_state(dir.path()),
+                            {.last_check_unix = 1'766'400'000, .latest_version = "99.13.9"}));
+  PanelRig menu(PlaySettings{}, choices, window);
+  menu.page(0, "Application");
+  CHECK(menu.text().contains(i18n::tr("Download page")));
+#ifndef _WIN32
+  CHECK(menu.text().contains(installs ? i18n::tr("Install now") : i18n::tr("Skip this version")));
+#endif
+  CHECK_THAT(menu.cut(), Catch::Matchers::Equals(std::vector<std::string>{}));
+}
 
 TEST_CASE("Menu: the folder's series can be changed whatever the length of its title",
           "[app][settings][layout]") {
