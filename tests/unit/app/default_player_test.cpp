@@ -23,6 +23,8 @@
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/mimeapps.h"
+#include "app/play/system/player_registry.h"
 #include "core/process.h"
 #include "core/settings.h"
 #include "core/text_file.h"

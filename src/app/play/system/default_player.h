@@ -50,8 +50,6 @@ inline constexpr std::string_view kDesktopId = "io.github.ta2b.kirari.desktop";
 // gives (xdg-toplevel-icon); without an entry whose StartupWMClass or name equals the app_id, its dock shows
 // the generic icon and the raw app_id. This one tells it, without "Open with" or a menu entry.
 inline constexpr std::string_view kWindowDesktopId = "io.github.ta2b.kirari.window.desktop";
-inline constexpr std::string_view kProgId = "Kirari.Video";
-inline constexpr std::string_view kRegisteredName = "Kirari";  // HKCU\Software\RegisteredApplications
 
 // The video types offered to the system: MIME types (Linux) and extensions (Windows).
 std::span<const std::string_view> video_mime_types();
@@ -80,35 +78,10 @@ bool make_window_known(const PlayerPlace& place);
 // The mimeapps.list xdg-mime writes to: <config>/mimeapps.list, otherwise <home>/.config/mimeapps.list;
 // empty without either folder.
 std::filesystem::path mimeapps_file(const PlayerPlace& place);
-// The application mimeapps.list makes the default (the first of [Default Applications]) for the first of
-// these types it names; empty when it names none of them.
-std::string default_application(std::string_view mimeapps, std::span<const std::string_view> types);
-// The text of mimeapps.list with the entry id as the default of each type, the applications already there
-// after it.
-std::string with_default_id(std::string_view mimeapps, std::string_view id,
-                            std::span<const std::string_view> types);
-// The text of mimeapps.list without the entry id in the type lists; an emptied list removes its line, the
-// rest is returned as it is.
-std::string without_desktop_id(std::string_view mimeapps, std::string_view id);
 
 // The user's data according to SDL's preferences folder (<data>/kirari/, SDL_GetPrefPath("", "kirari"));
 // empty for an empty folder.
 std::filesystem::path user_data(std::filesystem::path pref);
-
-// A string value (REG_SZ) of the user's registry, in UTF-8: key under HKEY_CURRENT_USER, name (empty: the
-// key's default value), data.
-struct RegistryValue {
-  std::string key;
-  std::string name;
-  std::string data;
-  friend bool operator==(const RegistryValue&, const RegistryValue&) = default;
-};
-// What registration writes for the executable, Windows path in UTF-8 ("C:\…\kirari.exe").
-std::vector<RegistryValue> registry_values(std::string_view executable);
-// What removal erases: the player's keys whole, then its values in the shared keys (extensions,
-// RegisteredApplications), whose rest does not belong to it.
-std::vector<std::string> registry_trees(std::string_view executable);
-std::vector<RegistryValue> registry_shared_values();
 
 // At launch: an already registered player whose executable has moved (portable folder moved, AppImage
 // renamed) registers again at its new place, without asking anything. Returns true if it did; nothing is

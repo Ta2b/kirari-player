@@ -83,7 +83,7 @@ kirari_add_module(app
     play/export/export_checks.cpp play/export/export_events.cpp play/export/export_grade.cpp play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/: default player and updates
-    play/system/config_home.cpp play/system/console.cpp play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/config_home.cpp play/system/console.cpp play/system/default_player.cpp play/system/mimeapps.cpp play/system/player_registry.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp play/system/update_install.cpp play/system/update_swap.cpp
     play/system/update_selftest.cpp play/system/update_trial.cpp
     play/system/update_record.cpp play/system/update_outcome.cpp
@@ -125,7 +125,7 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
     VERBATIM)
 endforeach()
 # The displays' EDID under Windows (display_edid.cpp): SetupAPI. The registry and SHChangeNotify of the
-# registration as default player (default_player.cpp): advapi32 and shell32. The crash minidumps
+# registration as default player (player_registry.cpp): advapi32 and shell32. The crash minidumps
 # (crash_dump.cpp): dbghelp. The MyAnimeList sign-in return on 127.0.0.1 (loopback_http.cpp): ws2_32.
 if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)
