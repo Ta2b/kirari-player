@@ -28,6 +28,14 @@ expect() {  # expected (0|1) description expected-message command…   (empty me
 expect 0 "Windows package: leaves out old engine modules" "" grep -Fq \
   'Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"' "$R/package-windows.ps1"
 expect 0 "inventory of production models and backends" "" python3 "$R/test-production-package.py"
+# SDL leaves out, without an error, a sound driver whose headers the build machine lacks.
+check_sound_of() {  # file standing for SDL
+  bash -c 'eval "$(sed -n "/^check_sound() {/,/^}/p" "$1")"; check_sound "$2"' _ "$R/package-linux.sh" "$1"
+}
+printf 'a\0libpipewire-0.3.so.0\0libpulse.so.0\0' > sdl-whole
+printf 'a\0libpulse.so.0\0' > sdl-no-pipewire
+expect 0 "Linux package: SDL with PipeWire and PulseAudio" "" check_sound_of sdl-whole
+expect 1 "Linux package: SDL without PipeWire" "without libpipewire-0.3.so.0" check_sound_of sdl-no-pipewire
 
 # The .desktop of the AppImage offers the player for the types the player declares itself (default_player.cpp).
 player_types="$(sed -n '/kMimeTypes{/,/};/p' "$R/../../src/app/play/system/default_player.cpp" | grep -oE '"(video|application)/[^"]*"' | tr -d '"')"

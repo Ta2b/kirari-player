@@ -16,7 +16,7 @@ jobs:
     # clang-format-20, glslc and spirv-tools come from the Linux jobs' image (tools/ci/image, ci-image.yml):
     # their "apt-get install" took 7 min in run 46720185361.
     container:
-      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
+      image: ghcr.io/ta2b/kirari-ci:98f9c95e6666
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
