@@ -28,8 +28,10 @@ enum class MemoryUse : std::uint8_t {
 enum class Tiling : std::uint8_t { Linear, Optimal };
 
 struct MemoryLimits {
-  VkDeviceSize block_size = VkDeviceSize{64} << 20U;  // a larger request has its own block
-  VkDeviceSize budget = VkDeviceSize{2} << 30U;       // total of the blocks reserved on the device
+  // A larger request has its own block. Where the driver refuses a block (another program holds the card's
+  // memory), a small request takes a quarter of one, then only its size.
+  VkDeviceSize block_size = VkDeviceSize{64} << 20U;
+  VkDeviceSize budget = VkDeviceSize{2} << 30U;  // total of the blocks reserved on the device
   // Bytes of own blocks (larger than a block) kept empty in reserve: the networks' tensors and the 4K outputs
   // come back to the same sizes at each chain change, and each vkAllocateMemory costs milliseconds. 0: given
   // back at once.
