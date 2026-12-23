@@ -704,7 +704,7 @@ Account settle_account() {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end) {
-  // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
+  // The four CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
   // hardware queues by default: unrelated streams line up there. 32 gives one to each, under Linux as under
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
   // Read at the first CUDA call: set here, before any library; a user value takes precedence.
