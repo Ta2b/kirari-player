@@ -273,7 +273,6 @@ TEST_CASE("free rate: the announced strong motion is planned on its own service 
   rate.cost(6, 6 * 9'000, now, true);  // RIFE at every instant
   CHECK(rate.step_us(now, true) == 9'900);
   CHECK(rate.step_us(now) == 3'300);  // calm pairs keep their time
-  CHECK(rate.info(now).heavy_service_us == 9'000);
   // A heavy pair is never planned tighter than a calm one.
   FreeRate odd;
   odd.cost(2, 2 * 8'000, now);

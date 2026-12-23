@@ -100,8 +100,7 @@ struct RingFrame {
   // Instant in the pair, t = t_num / t_den in [0, 1[: 0 is the left source.
   std::int64_t t_num = 0;
   std::int64_t t_den = 1;
-  bool repeated = false;   // REPEATED: the frame of an instant already computed, nothing recomputed
-  bool scene_cut = false;  // scene cut between left and right: no interpolation
+  bool repeated = false;  // REPEATED: the frame of an instant already computed, nothing recomputed
   // The pair that ends on this frame was left without intermediate frames on purpose (scene cut, held
   // drawing): the pts gap before it is not a missing frame.
   bool uninterpolated = false;
