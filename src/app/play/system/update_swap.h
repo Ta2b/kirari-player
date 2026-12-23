@@ -37,8 +37,9 @@ inline constexpr std::string_view kExecutableName = "kirari";
 
 // The files under from renamed over those under into (folders created as needed), the obsolete ones set
 // aside; case_insensitive: the names of kirari-files.txt compared as Windows does. A failure puts everything
-// back. An earlier swap still kept is settled first. The player goes in last and comes back first: a swap cut
-// in the middle leaves the old player, which can undo it (update_trial.h).
+// back. An earlier swap still kept is settled first. The player goes in after the files it needs, and the
+// obsolete ones leave after it: a swap cut in the middle leaves a player that starts and can undo it
+// (update_trial.h), unless a library changed its interface under the same name.
 std::expected<void, Refusal> swap_files(const std::filesystem::path& from, const std::filesystem::path& into,
                                         bool case_insensitive);
 // The prepared image renamed over appimage, the old one kept beside it.

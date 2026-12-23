@@ -247,13 +247,17 @@ TEST_CASE("update trial: a minute of video keeps the new version", "[update-swap
   CHECK(read_copy_record(place).empty());
 }
 
-TEST_CASE("update trial: the player goes in last and comes back first", "[update-swap]") {
+TEST_CASE("update trial: the player goes in after what it needs, before what the old one needed goes",
+          "[update-swap]") {
   const kirari::test::ScratchDir dir("swap-order");
   two_versions(dir.path());
   REQUIRE(swap_files(dir / "new", dir / "old", false));
+  // The journal lists the moves in their order. Before the player, everything the new one needs, and first
+  // what the old one does not know; after it, the library the old one still needed.
   const auto journal = kirari::core::read_text_file(dir / "old" / std::string(kSwapJournal));
   REQUIRE(journal);
-  CHECK(journal->ends_with("R " + kP + "\n"));
+  CHECK(journal->starts_with("A lib/libnew.so\n"));
+  CHECK(journal->ends_with("R " + kP + "\nR lib/libgone.so\n"));
 }
 
 TEST_CASE("update trial: an unfinished rollback is tried again by the old player, nothing missing meanwhile",

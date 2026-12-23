@@ -224,8 +224,14 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     obsolete.push_back(relative);
     entries.push_back({.replaced = true, .relative = relative});
   }
-  std::ranges::stable_partition(
-      entries, [](const Entry& entry) { return generic_name(entry.relative) != kExecutableName; });
+  // What the old player does not know, what the new one replaces, the player, and only then what the old one
+  // alone needed: whatever the moment of a cut, the player in place finds the libraries it names.
+  const auto turn = [&](const Entry& entry) {
+    if (std::ranges::contains(obsolete, entry.relative)) return 3;
+    if (generic_name(entry.relative) == kExecutableName) return 2;
+    return entry.replaced ? 1 : 0;
+  };
+  std::ranges::stable_sort(entries, {}, turn);
   for (const fs::path& relative : folders) {
     fs::create_directories(into / relative, error);
     if (error) return io_refusal(i18n::tr("cannot write"), into / relative, error);
