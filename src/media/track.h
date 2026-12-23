@@ -76,6 +76,9 @@ struct TrackInfo {
   // (FieldMode::MatchFields).
   bool interlaced = false;
   bool field_match = false;
+  // Its images are rebuilt from their fields: Deinterlacer needs every line of them, and the repeated fields
+  // the pictures announce.
+  constexpr bool in_fields() const { return interlaced || telecined(); }
   Rational sample_aspect;  // pixel shape (SAR): the stream's, otherwise the container's; {0, 1} if unknown
   // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;

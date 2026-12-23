@@ -43,8 +43,8 @@ struct ShotProbeOptions {
   double pace = 4.0;
   std::int64_t pace_after_us = 20'000'000;
   std::int64_t skip_known_us = 5'000'000;  // already analyzed zone longer than this: skipped
-  // --probe-nvdec: the images decoded by NVDEC at this size (DecoderOptions::cuvid_resize); empty: the
-  // software decoder at full size.
+  // --probe-nvdec: the images decoded by NVDEC at this size (DecoderOptions::cuvid_resize); empty, or for a
+  // track in fields: the software decoder at full size.
   std::string cuvid_resize;
   // On the analysis thread, before it: the part of the video already known (the cache). True if the video is
   // known whole: nothing is analyzed. Reading the cache thus leaves the window thread (a sleeping disk would

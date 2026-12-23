@@ -70,6 +70,8 @@ struct DecoderOptions {
   // Software decoding through FFmpeg's NVDEC decoder (<codec>_cuvid), which returns the image reduced to this
   // size ("256x144", its resize option) in host memory: the shot pre-analysis only needs a few points. Empty,
   // or cuvid decoder missing or refused (no NVIDIA GPU): the ordinary software decoder, the logged fallback.
+  // So does a track in fields (TrackInfo::in_fields): reduced, its lines mix the two, and FFmpeg's decoder
+  // drops the repeated fields.
   std::string cuvid_resize;
   // AV1 grain is not applied at decoding but exported (DecodedFrame::grain), so that the chain works on the
   // clean image; the screen resynthesizes it at the Grain setting (docs/av1-grain.md). The player always sets

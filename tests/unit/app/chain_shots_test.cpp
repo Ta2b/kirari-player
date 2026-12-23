@@ -169,8 +169,9 @@ TEST_CASE("Shots: the coming frame of a telecine is dated by the file", "[app][s
   CHECK(coming.shot_after(plain) == coming.after(plain));
 }
 
-// The cached shots of the other videos stay valid; those of a telecine, once dated by an evened film, do not.
-TEST_CASE("Pre-analysis: the cache of a telecine has its own variant", "[app][shots]") {
+// The cached shots of a progressive video stay valid; those of a telecine, once dated by an evened film, do
+// not, nor those NVDEC measured on the reduced lines of its fields.
+TEST_CASE("Pre-analysis: the cache of a video in fields has its own variant", "[app][shots]") {
   const auto variant = [](bool nvdec, const media::TrackInfo& video) {
     ShotWork work;
     if (nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;
@@ -180,9 +181,14 @@ TEST_CASE("Pre-analysis: the cache of a telecine has its own variant", "[app][sh
   constexpr std::uint32_t kSoftware = (100U << 1U) + (1U << 31U);
   CHECK(variant(false, {}) == kSoftware);
   CHECK(variant(true, {}) == kSoftware + 1U);
-  CHECK(variant(false, {.interlaced = true}) == kSoftware);
-  CHECK(variant(false, {.inverse_telecine = true, .interlaced = true}) == kSoftware + (1U << 29U));
-  CHECK(variant(false, {.soft_telecine = true}) == kSoftware + (1U << 29U));
+  const media::TrackInfo interlaced{.interlaced = true};
+  CHECK(variant(false, interlaced) == kSoftware);
+  CHECK(variant(true, interlaced) == kSoftware);
+  const media::TrackInfo hard{.inverse_telecine = true, .interlaced = true};
+  const media::TrackInfo soft{.soft_telecine = true};
+  CHECK(variant(false, hard) == kSoftware + (1U << 29U));
+  CHECK(variant(true, hard) == variant(false, hard));
+  CHECK(variant(true, soft) == variant(false, hard));
 }
 
 // Playback was at 1 s when the export started: the analysis it had begun goes on to the whole video, without
