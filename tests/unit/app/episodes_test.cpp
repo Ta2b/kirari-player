@@ -328,6 +328,15 @@ TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][ep
         Names{"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
 }
 
+TEST_CASE("Neighbouring episode: a part out of the total in an episode's title", "[app][episodes]") {
+  const Names all{"Cowboy Bebop - 11 - Toys in the Attic", "Cowboy Bebop - 12 - Jupiter Jazz Part 1 of 2",
+                  "Cowboy Bebop - 13 - Jupiter Jazz Part 2 of 2", "Cowboy Bebop - 14 - Bohemian Rhapsody",
+                  "Cowboy Bebop - 15 - My Funny Valentine"};
+  const Shelf shelf("part-of-total", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+}
+
 TEST_CASE("Neighbouring episode: a version of ten digits is the latest", "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-long-version";
   std::filesystem::remove_all(dir);
