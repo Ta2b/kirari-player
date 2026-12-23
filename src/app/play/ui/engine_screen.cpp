@@ -308,7 +308,8 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   }
   // The engines the assistant chose, saved at the end: an RTX measures under the CUDA it will play, not under
   // the Vulkan of settings.toml before the assistant.
-  BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
+  BenchPlan plan =
+      calibration_plan(s.screen, s.paths, data_dir, shown.facts.hdr_display, settings_after(shown, engines));
   // Written by finish_wizard if the measure is kept: "Cancel" or the estimate leave the profile as it was.
   plan.write_profile = false;
   const int height = plan.display_height;

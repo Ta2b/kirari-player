@@ -237,7 +237,7 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
 bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   writer.flush();  // the screen that opens writes play.toml: the home screen's last write first
   CalibrationOutcome calibrated =
-      calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved);
+      calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved, h.options.sdr);
   if (calibrated.settings != st.saved) {
     st.saved = std::move(calibrated.settings);
     if (auto written = save_settings(h.settings_path, st.saved); !written)

@@ -26,6 +26,7 @@
 #include "app/play/ui/home_screen.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
+#include "chain/plan/hdr_output.h"
 #include "core/clock.h"
 #include "core/log.h"
 
@@ -34,7 +35,7 @@ namespace kirari::app::play {
 // --- Plan ---
 
 BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
-                           const std::filesystem::path& data_dir,
+                           const std::filesystem::path& data_dir, bool display_hdr,
                            const std::optional<core::Settings>& engines) {
   std::optional<core::Settings> asked = engines;
   if (!asked) {
@@ -46,7 +47,7 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                    .data = data_dir,
                    .display_width = display_width(screen.window()),
                    .display_height = display_height(screen.window()),
-                   .display_hdr = screen.hdr_output(),
+                   .display_hdr = display_hdr,
                    .display_peak = content_peak_nits(screen.window()).value_or(0.0),
                    .display_hz = display_refresh_hz(screen.window()),
                    .matrices = matrix_units(gpu_facts(screen)),
@@ -103,12 +104,12 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
 class CalibrationScreen {
  public:
   CalibrationScreen(PlaceboScreen& screen, const PlayerPaths& paths, const std::filesystem::path& data_dir,
-                    PlaySettings base)
+                    PlaySettings base, bool forced_sdr)
       : base_(std::move(base)),
         measured_(base_),
-        hdr_(base_.grade && screen.hdr_output()),
+        display_hdr_(hdr_wanted(base_.hdr_mode, forced_sdr, content_peak_nits(screen.window()))),
         gpu_(gpu_facts(screen)),
-        run_(calibration_plan(screen, paths, data_dir), display_height(screen.window()),
+        run_(calibration_plan(screen, paths, data_dir, display_hdr_), display_height(screen.window()),
              calibration_tier(gpu_, paths, data_dir)) {
     view_ = {.custom = base_.preset != Preset::Auto};
     start(base_);
@@ -188,7 +189,7 @@ class CalibrationScreen {
     run_.start(measured_, {.span = measured_.auto_sharper, .rife = measured_.auto_smoother});
   }
 
-  void finish() { show_result(run_, view_, hdr_, gpu_); }
+  void finish() { show_result(run_, view_, base_.grade && display_hdr_, gpu_); }
 
   // Read again every few seconds on the result: plugged in, "Measure without stabilization" wakes up.
   void read_battery() {
@@ -212,8 +213,8 @@ class CalibrationScreen {
 
   PlaySettings base_;
   PlaySettings measured_;
-  bool hdr_ = false;
-  GpuFacts gpu_;  // named in the report of a failed run
+  bool display_hdr_ = false;  // the output of the trials, as the playback will ask for it
+  GpuFacts gpu_;              // named in the report of a failed run
   CalibrationView view_;
   std::int64_t battery_read_us_ = 0;
   CalibrationRun run_;  // keeps the PC awake while it measures
@@ -224,9 +225,10 @@ class CalibrationScreen {
 // --- Screen loop ---
 
 CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                       const std::filesystem::path& data_dir, PlaySettings base) {
+                                       const std::filesystem::path& data_dir, PlaySettings base,
+                                       bool forced_sdr) {
   const auto log = log_channel("app");
-  CalibrationScreen calibration(screen, paths, data_dir, std::move(base));
+  CalibrationScreen calibration(screen, paths, data_dir, std::move(base), forced_sdr);
   bool show_failed = false;  // a display error is logged once
   const core::KeyMap& keys = configured_keys();
   std::vector<Input> actions;
