@@ -39,8 +39,8 @@ std::error_code sync_file_retrying(const std::filesystem::path& file,
                                    std::chrono::milliseconds patience = kRenamePatience);
 
 // The project's only atomic write: a uniquely named temporary file in the same directory
-// (".<name>.<instant>-<thread>.tmp", or ".<xxh64 of the name>.<instant>-<thread>.tmp" for a name longer than
-// 160 bytes, which would otherwise pass NAME_MAX), written to disk, then renamed over path, and the directory
+// (".<name>.<instant>-<thread>.tmp", or ".<xxh64 of the name>.<instant>-<thread>.tmp" when that would pass
+// NAME_MAX or the longest path of Windows), written to disk, then renamed over path, and the directory
 // written in turn. A reader sees the whole old file or the whole new one; a power cut does not leave an empty
 // file. The directory is created if needed; the temporary file is removed on failure. On Windows, a rename
 // refused because another process holds the file open is retried for about 1.5 s. A symbolic link stays a
