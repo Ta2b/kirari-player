@@ -791,6 +791,37 @@ TEST_CASE("The cards' buttons hold their labels", "[app][ui][series_card][next_c
   }
 }
 
+TEST_CASE("The assistant leaves Alt+Enter and full screen's Escape to the window", "[app][ui][wizard]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  (*ui)->set_keyboard_nav(true, true);
+  // Taken by the interface: the player does not see the key.
+  const auto taken = [&](SDL_Keycode code, SDL_Keymod mod) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = code;
+    event.key.mod = mod;
+    std::vector<Input> actions;
+    const bool kept = (*ui)->handle(event, host_now_us(), actions);
+    event.type = SDL_EVENT_KEY_UP;
+    static_cast<void>((*ui)->handle(event, host_now_us(), actions));
+    return kept;
+  };
+  CHECK(taken(SDLK_RETURN, SDL_KMOD_NONE));
+  CHECK(taken(SDLK_ESCAPE, SDL_KMOD_NONE));
+  CHECK_FALSE(taken(SDLK_RETURN, SDL_KMOD_LALT));
+  CHECK_FALSE(taken(SDLK_KP_ENTER, SDL_KMOD_RALT));
+  REQUIRE(SDL_SetWindowFullscreen(hidden.get(), true));
+  REQUIRE((SDL_GetWindowFlags(hidden.get()) & SDL_WINDOW_FULLSCREEN) != 0);
+  CHECK_FALSE(taken(SDLK_ESCAPE, SDL_KMOD_NONE));
+  CHECK(taken(SDLK_RETURN, SDL_KMOD_NONE));
+  // A screen that has its own use of Escape keeps it (update_screen.cpp).
+  (*ui)->set_keyboard_nav(true);
+  CHECK(taken(SDLK_ESCAPE, SDL_KMOD_NONE));
+}
+
 // --- The assistant and the calibration ---
 
 constexpr std::array kAssistantWindows{WindowCase{1280, 720, 100}, WindowCase{1280, 720, 150},

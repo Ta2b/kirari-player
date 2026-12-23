@@ -65,7 +65,7 @@ constexpr std::size_t usage(core::Usage u) {
 // Keyboard navigation of the interface, for the duration of the screen.
 class KeyboardNav {
  public:
-  explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true); }
+  explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true, true); }
   ~KeyboardNav() { ui_.set_keyboard_nav(false); }
   KeyboardNav(const KeyboardNav&) = delete;
   KeyboardNav& operator=(const KeyboardNav&) = delete;

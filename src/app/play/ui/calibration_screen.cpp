@@ -233,7 +233,7 @@ CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, cons
   const core::KeyMap& keys = configured_keys();
   std::vector<Input> actions;
   DeferredDrops drops;  // the video of a second launch waits for the end of the calibration
-  ui.set_keyboard_nav(true);
+  ui.set_keyboard_nav(true, true);
   const auto leave = [&](CalibrationOutcome outcome) {
     ui.set_keyboard_nav(false);
     return outcome;

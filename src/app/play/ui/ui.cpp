@@ -302,8 +302,9 @@ void PlayerUi::follow_text_input() {
   }
 }
 
-void PlayerUi::set_keyboard_nav(bool on) {
+void PlayerUi::set_keyboard_nav(bool on, bool leaves_fullscreen) {
   keyboard_nav_ = on;
+  nav_leaves_fullscreen_ = on && leaves_fullscreen;
   ImGuiIO& io = ImGui::GetIO();
   if (on) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
@@ -352,10 +353,17 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
   }
   // Outside input, the keyboard assistant keeps for itself the keys ImGui knows: "q" does not close the
   // player there. The others (F11) follow the shortcut path.
-  if (!text_input_ && (!keyboard_nav_ || key == ImGuiKey_None)) return false;
+  if (!text_input_ && (!keyboard_nav_ || key == ImGuiKey_None || window_key(event.key))) return false;
   if (key != ImGuiKey_None && event.type == SDL_EVENT_KEY_DOWN) io.AddKeyEvent(key, true);
   input_pending_ = true;
   return true;
+}
+
+// Alt+Enter, never the Enter of a button; Escape in full screen, where it belongs to the window first.
+bool PlayerUi::window_key(const SDL_KeyboardEvent& key) const {
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) return (key.mod & SDL_KMOD_ALT) != 0;
+  return key.key == SDLK_ESCAPE && nav_leaves_fullscreen_ &&
+         (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 // Like the focused button on a TV: Enter presses "Skip opening" when it is on screen; Escape cancels the
