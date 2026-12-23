@@ -5,11 +5,13 @@
 #include <array>
 #include <cstring>
 #include <memory>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
 extern "C" {
 #include <libavutil/mastering_display_metadata.h>
+#include <libavutil/pixdesc.h>
 }
 
 #include "media/av_util.h"
@@ -345,6 +347,32 @@ TEST_CASE("unreadable_video: a codec without an allowed decoder is refused befor
   REQUIRE(wmv2);
   CHECK(wmv2->code == RefusalCode::DecoderUnavailable);
   CHECK(wmv2->detail.contains("wmv2"));
+}
+
+// RGBA has a pixel format in core/frame.h, which let it through to the chain: the video closed on its first
+// image, with an error that named a matrix.
+TEST_CASE("unreadable_video: RGB pixels are refused before the chain, packed or planar", "[media][color]") {
+  const auto refused = [](AVPixelFormat format) {
+    AVCodecParameters* par = avcodec_parameters_alloc();
+    par->codec_type = AVMEDIA_TYPE_VIDEO;
+    par->codec_id = AV_CODEC_ID_FFV1;
+    par->width = 640;
+    par->height = 480;
+    par->format = format;
+    auto copy = CodecParameters::copy_of(*par);
+    avcodec_parameters_free(&par);
+    REQUIRE(copy);
+    return unreadable_video(TrackInfo{.kind = TrackKind::Video, .parameters = *copy});
+  };
+  for (const AVPixelFormat format :
+       {AV_PIX_FMT_RGBA, AV_PIX_FMT_RGBA64LE, AV_PIX_FMT_BGRA, AV_PIX_FMT_GBRP}) {
+    INFO(av_get_pix_fmt_name(format));
+    const auto refusal = refused(format);
+    REQUIRE(refusal);
+    CHECK(refusal->code == RefusalCode::FormatUnsupported);
+    CHECK(refusal->detail == "pixel format " + std::string(av_get_pix_fmt_name(format)));
+  }
+  CHECK_FALSE(refused(AV_PIX_FMT_YUV444P16LE));
 }
 
 TEST_CASE("color: without a matrix, BT.2020 primaries or a PQ or HLG transfer give BT.2020 (A15-08)",
