@@ -178,26 +178,29 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
     return false;
   }
   // The series can arrive late: the network back during an episode (series_lookup.h).
-  const std::optional<AniListSeries> found =
+  const std::optional<FoundSeries> found =
       patience ? series_->wait_for(stop, *patience) : series_->wait(stop);
   if (stop.stop_requested()) return false;
-  const std::optional<int> mal = found ? found->mal_id : std::nullopt;
-  if (!mal) {
-    if (!patience)
+  const std::optional<int> mal = found ? found->series.mal_id : std::nullopt;
+  if (!mal || !found->episode) {
+    if (!patience) {
+      const std::string_view missing = mal ? "of an unknown season" : "without a MyAnimeList id";
       log_channel("app")->info("online themes: \"{}\" {}", series_search(*name),
-                               found ? "without a MyAnimeList id" : "unknown to AniList");
+                               found ? missing : "unknown to AniList");
+    }
     return false;
   }
-  bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *name, *mal, themes);
+  bool added =
+      sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *mal, *found->episode, themes);
   if (sources_.animethemes && !animethemes_asked_ && !complete(themes) && !stop.stop_requested())
-    added = complete_from_animethemes(stop, *mal, name->episode, themes) || added;
+    added = complete_from_animethemes(stop, *mal, *found->episode, themes) || added;
   return added;
 }
 
-bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const EpisodeName& name, int mal_id,
+bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, int mal_id, int episode,
                                         EpisodeThemes& themes) {
   aniskip_asked_ = true;
-  auto asked = ask_aniskip(mal_id, name.episode, duration_us_, stop);
+  auto asked = ask_aniskip(mal_id, episode, duration_us_, stop);
   if (!asked) {
     log_channel("app")->info("AniSkip: {}", asked.error().detail);
     // No answer (an unknown episode is an empty answer): asked again later, like the series.
@@ -205,8 +208,8 @@ bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const Episo
     outage_ = asked.error().code != RefusalCode::Cancelled;
     return false;
   }
-  log_channel("app")->info("AniSkip, {} episode {}: opening {}, ending {}", series_search(name), name.episode,
-                           span_text(asked->opening), span_text(asked->ending));
+  log_channel("app")->info("AniSkip, episode {}: opening {}, ending {}", episode, span_text(asked->opening),
+                           span_text(asked->ending));
   return fill(themes, *asked);
 }
 

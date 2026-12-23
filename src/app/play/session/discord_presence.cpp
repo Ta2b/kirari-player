@@ -2,7 +2,6 @@
 #include "app/play/session/discord_presence.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #include <format>
 #include <tuple>
@@ -32,12 +31,6 @@ constexpr int kActivityWatching = 3;              // "Watching" activity type
 constexpr int kStatusShowsDetails = 2;            // the member list shows the series, not "Kirari"
 constexpr std::size_t kLoggedAnswerBytes = 200;   // of a refusal, in the log
 
-std::string roman(int n) {
-  constexpr std::array<std::string_view, 10> kRoman{"",  "i",  "ii",  "iii",  "iv",
-                                                    "v", "vi", "vii", "viii", "ix"};
-  return n >= 1 && n <= 9 ? std::string(kRoman[static_cast<std::size_t>(n)]) : std::string();
-}
-
 bool within_drift(const std::optional<std::int64_t>& a, const std::optional<std::int64_t>& b) {
   if (a.has_value() != b.has_value()) return false;
   return !a || std::llabs(*a - *b) < kDriftMs;
@@ -65,7 +58,7 @@ bool title_says_season(std::string_view title, int season) {
   // Whole words only: "Encourage" or "Counterpart" say nothing of a season. A single word can also be worth
   // the number: "Mushoku Tensei II: …", "Oshi no Ko 2".
   const std::string number = std::to_string(season);
-  const std::string numeral = roman(season);
+  const std::string_view numeral = core::roman_numeral(season);
   std::string word;
   for (const char c : t + " ") {
     if (std::isalnum(static_cast<unsigned char>(c)) != 0) {

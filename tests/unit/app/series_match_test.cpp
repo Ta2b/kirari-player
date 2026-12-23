@@ -1,0 +1,248 @@
+// The series a file name means among AniList's candidates (series_match.h), and its search in the background
+// (series_lookup.h). The candidates are cut from AniList's answers to these searches, in its order.
+#include "app/play/session/series_match.h"
+
+#include <atomic>
+#include <chrono>
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
+#include "app/play/session/discord_presence.h"
+#include "app/play/session/series_folders.h"
+#include "app/play/session/series_lookup.h"
+
+using namespace kirari::app::play;
+
+namespace {
+
+SeriesCandidate candidate(int mal, int year, std::vector<std::string> titles,
+                          std::vector<std::string> synonyms = {}) {
+  return {.series = {.title = titles.front(), .mal_id = mal, .id = mal, .year = year},
+          .titles = std::move(titles),
+          .synonyms = std::move(synonyms)};
+}
+
+SeriesCandidate for_adults(SeriesCandidate one) {
+  one.adult = true;
+  return one;
+}
+
+// The MyAnimeList number of the series this file means; 0 for none.
+int chosen(std::string_view file, const std::vector<SeriesCandidate>& candidates) {
+  const auto name = episode_name(file);
+  REQUIRE(name);
+  const auto match = match_series(*name, candidates);
+  return match ? match->series.mal_id.value_or(0) : 0;
+}
+
+std::vector<SeriesCandidate> hunter_x_hunter() {
+  return {candidate(136, 1999, {"HUNTER×HUNTER", "Hunter x Hunter"}, {"HxH"}),
+          candidate(11061, 2011, {"HUNTER×HUNTER (2011)", "Hunter x Hunter (2011)"}, {"HxH"}),
+          candidate(138, 2003, {"HUNTER×HUNTER: Greed Island"}, {"Hunter x Hunter OVA 2", "HxH"})};
+}
+
+std::vector<SeriesCandidate> frieren() {
+  return {candidate(52991, 2023, {"Sousou no Frieren", "Frieren: Beyond Journey’s End", "葬送のフリーレン"},
+                    {"Frieren at the Funeral", "Frieren - Oltre la Fine del Viaggio"}),
+          candidate(63816, 2027, {"Sousou no Frieren 3rd Season", "葬送のフリーレン 第3期"}),
+          candidate(56885, 2023, {"Sousou no Frieren: ●● no Mahou"},
+                    {"Sousou no Frieren Mini Anime", "Frieren: Beyond Journey's End: Magic of ??"}),
+          candidate(59978, 2026, {"Sousou no Frieren 2nd Season", "Frieren: Beyond Journey’s End Season 2"}),
+          candidate(1, 2026, {"Sousou no Frieren: ●● no Mahou Part 3"},
+                    {"Sousou no Frieren 2nd Season Mini Anime"})};
+}
+
+}  // namespace
+
+TEST_CASE("AniList search: the year of the name picks the version", "[app][series_match]") {
+  CHECK(chosen("Hunter x Hunter (2011) - 01", hunter_x_hunter()) == 11061);
+  CHECK(chosen("Hunter.x.Hunter.2011.S01E01.1080p", hunter_x_hunter()) == 11061);
+  CHECK(chosen("Hunter x Hunter (1999) - 01", hunter_x_hunter()) == 136);
+  CHECK(chosen("Hunter x Hunter - 01", hunter_x_hunter()) == 136);
+  const std::vector<SeriesCandidate> fruits = {
+      candidate(120, 2001, {"Fruits Basket"}, {"Furuba"}),
+      candidate(38680, 2019, {"Fruits Basket: 1st Season", "Fruits Basket (2019)"}, {"Furuba"}),
+      candidate(42938, 2021, {"Fruits Basket: The Final", "Fruits Basket The Final Season"},
+                {"Fruits Basket Season 3"}),
+      candidate(40417, 2020, {"Fruits Basket: 2nd Season", "Fruits Basket Season 2"},
+                {"Fruits Basket (2019) 2"})};
+  CHECK(chosen("Fruits Basket (2019) - 05", fruits) == 38680);
+  CHECK(chosen("Fruits Basket 2019 - 05", fruits) == 38680);
+  CHECK(chosen("Fruits Basket (2001) - 05", fruits) == 120);
+  // The year of a series is the one of its first season.
+  CHECK(chosen("Fruits Basket (2019) - S02E05", fruits) == 40417);
+  CHECK(chosen("Fruits Basket (2019) - S03E05", fruits) == 42938);
+  // No candidate of that year: none.
+  CHECK(chosen("Fruits Basket (2030) - 05", fruits) == 0);
+  // The folder writes it for its files.
+  const auto name = file_episode_name(std::filesystem::path("Hunter x Hunter (2011)") / "05.mkv");
+  REQUIRE(name);
+  CHECK(name->year == 2011);
+  CHECK(
+      file_episode_name(std::filesystem::path("Hunter x Hunter (2011)/Season 1") / "Hunter x Hunter - 05.mkv")
+          ->year == 2011);
+  CHECK(file_episode_name(std::filesystem::path("Winter (2011)") / "Hunter x Hunter - 05.mkv")->year == 0);
+}
+
+TEST_CASE("AniList search: a series that is not the file's is refused", "[app][series_match]") {
+  CHECK(chosen("Friends.S01E01.1080p",
+               {for_adults(
+                    candidate(830, 2004, {"Sexfriend", "セックスフレンド"}, {"Sex Friend", "Sex Friends"})),
+                candidate(33089, 2017, {"Kemono Friends", "けものフレンズ"}),
+                candidate(32663, 2016, {"Tama & Friends: Uchi no Tama Shirimasen ka?"})}) == 0);
+  // A title for adults can be the very words of the file.
+  CHECK(chosen("Dark.S01E01.1080p", {for_adults(candidate(3393, 2000, {"Daraku", "Dark"})),
+                                     candidate(4531, 1991, {"Dark Cat"})}) == 0);
+  CHECK(chosen("Heroes.S01E01", {candidate(1120, 2002, {"Pokémon Heroes"}, {"Pokemon Movie 5"}),
+                                 candidate(36288, 2017, {"Glamorous Heroes"})}) == 0);
+  CHECK(chosen("Sherlock.S01E01", {candidate(1972, 1984, {"Meitantei Holmes", "Sherlock Hound"})}) == 0);
+}
+
+TEST_CASE("AniList search: the season of the name", "[app][series_match]") {
+  CHECK(chosen("Frieren - 05", frieren()) == 52991);
+  CHECK(chosen("Sousou no Frieren - S01E05", frieren()) == 52991);
+  CHECK(chosen("Frieren Beyond Journeys End - S02E05", frieren()) == 59978);
+  CHECK(chosen("Sousou no Frieren 2nd Season - 05", frieren()) == 59978);
+  // Numerals: the season is written "II" and "Ⅱ".
+  const std::vector<SeriesCandidate> mushoku = {
+      candidate(
+          51179, 2023,
+          {"Mushoku Tensei II: Isekai Ittara Honki Dasu", "Mushoku Tensei: Jobless Reincarnation Season 2"}),
+      candidate(55888, 2024, {"Mushoku Tensei II: Isekai Ittara Honki Dasu Part 2"}),
+      candidate(45576, 2021, {"Mushoku Tensei: Isekai Ittara Honki Dasu Part 2"})};
+  CHECK(chosen("Mushoku Tensei S02E05", mushoku) == 51179);
+  const std::vector<SeriesCandidate> overlord = {
+      candidate(35073, 2018, {"Overlord II", "オーバーロードⅡ"}, {"Over Lord 2"}),
+      candidate(37675, 2018, {"Overlord III", "オーバーロードⅢ"}, {"Over Lord 3"})};
+  CHECK(chosen("Overlord II - 05", overlord) == 35073);
+  CHECK(chosen("Overlord S3 - 05", overlord) == 37675);
+  CHECK(chosen("Overlord - 05", overlord) == 0);
+  CHECK(chosen("Mob Psycho 100 S03E05",
+               {candidate(50172, 2022, {"Mob Psycho 100 III", "モブサイコ100 Ⅲ"})}) == 50172);
+  // A digit of the title is not a season.
+  CHECK(chosen("Kaiju No. 8 - 05",
+               {candidate(52588, 2024, {"Kaijuu 8-gou", "Kaiju No. 8"}),
+                candidate(59177, 2025, {"Kaijuu 8-gou 2nd Season", "Kaiju No. 8 Season 2"})}) == 52588);
+}
+
+TEST_CASE("AniList search: the ways of writing one title", "[app][series_match]") {
+  // The advertisement has the title of the film among its other names.
+  CHECK(chosen(
+            "Kimi no Na wa 2016 1080p",
+            {candidate(33902, 2016, {"Suntory Minami Alps no Tennen Mizu"}, {"Kimi no Na wa.", "Your Name."}),
+             candidate(32281, 2016, {"Kimi no Na wa.", "Your Name."})}) == 32281);
+  CHECK(chosen("Kono Subarashii Sekai ni Shukufuku o - 05",
+               {candidate(32380, 2016, {"Kono Subarashii Sekai ni Shukufuku wo!: Kono Subarashii Choker"}),
+                candidate(30831, 2016, {"Kono Subarashii Sekai ni Shukufuku wo!"})}) == 30831);
+  CHECK(chosen("Shingeki no Kyojin The Final Season - 05",
+               {candidate(40028, 2021, {"Shingeki no Kyojin: The Final Season"},
+                          {"Attack on Titan Season 4"})}) == 40028);
+  CHECK(chosen("Spy x Family S02E05", {candidate(53887, 2023, {"SPY×FAMILY Season 2"}),
+                                       candidate(50602, 2022, {"SPY×FAMILY Part 2"})}) == 53887);
+  CHECK(chosen("Ranma 1-2 - 05", {candidate(210, 1989, {"Ranma 1/2", "Ranma ½"})}) == 210);
+  CHECK(chosen("Shippūden - 05", {candidate(1, 2007, {"Shippuuden"})}) == 1);
+  CHECK(chosen("葬送のフリーレン - 05", frieren()) == 52991);
+}
+
+TEST_CASE("AniList search: a season no candidate says", "[app][series_match]") {
+  const std::vector<SeriesCandidate> piece = {
+      candidate(21, 1999, {"ONE PIECE"}, {"OP"}),
+      candidate(459, 2000, {"ONE PIECE (Movie)", "ONE PIECE: The Movie"})};
+  const auto match = match_series({.title = "One Piece", .season = 21, .episode = 1085}, piece);
+  REQUIRE(match);
+  CHECK(match->series.mal_id == 21);
+  CHECK_FALSE(match->season_found);
+  // The second OVA is not the second season.
+  const auto hunter =
+      match_series({.title = "Hunter x Hunter", .season = 2, .episode = 5}, hunter_x_hunter());
+  REQUIRE(hunter);
+  CHECK(hunter->series.mal_id == 136);
+  CHECK_FALSE(hunter->season_found);
+  // A candidate of another season is not it either.
+  CHECK_FALSE(match_series({.title = "Overlord", .season = 4, .episode = 5},
+                           std::vector{candidate(35073, 2018, {"Overlord II"})}));
+}
+
+TEST_CASE("Discord: a series that is not the file's keeps the file's title", "[app][series_match]") {
+  constexpr std::string_view kAnswer =
+      R"({"data":{"Page":{"media":[{"id":830,"idMal":830,"title":{"userPreferred":"Sexfriend","romaji":"Sexfriend",)"
+      R"("english":null,"native":"\u30bb"},"synonyms":["Sex Friend","Sex \"Friends\""],"isAdult":true,)"
+      R"("seasonYear":2004,"episodes":2}]}}})";
+  const std::vector<SeriesCandidate> found = anilist_candidates(kAnswer);
+  REQUIRE(found.size() == 1);
+  CHECK(found[0].adult);
+  CHECK(found[0].titles == std::vector<std::string>{"Sexfriend", "\u30bb"});
+  CHECK(found[0].synonyms == std::vector<std::string>{"Sex Friend", "Sex \"Friends\""});
+
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-lookup";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Friends");
+  const WebQueries web{.open = [&](auto, auto, auto, auto) -> std::expected<std::string, kirari::Refusal> {
+                         return std::string(kAnswer);
+                       },
+                       .with_token = {}};
+  const std::filesystem::path file = dir / "Friends" / "Friends.S01E01.1080p.mkv";
+  SeriesLookup lookup(file, dir / "series.tsv", web);
+  CHECK_FALSE(lookup.wait_for({}, std::chrono::seconds(20)));
+  CHECK(discord_lines(file, lookup.name(), std::nullopt, false).details == "Friends");
+
+  // Confirmed for the folder by the user, it is the file's, without a question.
+  REQUIRE(remember_folder_series(dir / "series.tsv", dir / "Friends",
+                                 {.anilist_id = 830,
+                                  .mal_id = 830,
+                                  .title = "Sexfriend",
+                                  .name_title = "Friends",
+                                  .name_season = 1,
+                                  .offset = 12}));
+  std::atomic<bool> asked = false;
+  const WebQueries watched{
+      .open = [&](auto, auto, auto, auto) -> std::expected<std::string, kirari::Refusal> {
+        asked = true;
+        return std::string(kAnswer);
+      },
+      .with_token = {}};
+  SeriesLookup confirmed(dir / "Friends" / "Friends.S01E15.mkv", dir / "series.tsv", watched);
+  const auto series = confirmed.wait_for({}, std::chrono::seconds(20));
+  REQUIRE(series);
+  CHECK(series->series.title == "Sexfriend");
+  CHECK(series->episode == 3);
+  CHECK_FALSE(asked);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Series of a file: its title alone when AniList has no such season", "[app][series_match]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-alone";
+  constexpr std::string_view kPiece =
+      R"({"data":{"Page":{"media":[{"id":21,"idMal":21,"title":{"userPreferred":"ONE PIECE","romaji":"ONE PIECE"},)"
+      R"("synonyms":[],"isAdult":false,"seasonYear":1999,"episodes":null}]}}})";
+  std::atomic<int> asked = 0;
+  const WebQueries web{.open = [&](auto, std::optional<std::string_view> body, auto,
+                                   auto) -> std::expected<std::string, kirari::Refusal> {
+                         ++asked;
+                         const bool alone = body && body->contains(R"("s":"One Piece")");
+                         return std::string(alone ? kPiece : R"({"data":{"Page":{"media":[]}}})");
+                       },
+                       .with_token = {}};
+  // The number counts from the first episode of the series: AniSkip knows it.
+  SeriesLookup absolute(dir / "One Piece - S21E1085.mkv", dir / "series.tsv", web);
+  const auto found = absolute.wait_for({}, std::chrono::seconds(20));
+  REQUIRE(found);
+  CHECK(found->series.mal_id == 21);
+  CHECK(found->episode == 1085);
+  CHECK(asked == 2);
+  // Here it counts from an unknown season: its times would be those of the first one.
+  SeriesLookup seasonal(dir / "One Piece - S02E05.mkv", dir / "series.tsv", web);
+  const auto unsure = seasonal.wait_for({}, std::chrono::seconds(20));
+  REQUIRE(unsure);
+  CHECK(unsure->series.mal_id == 21);
+  CHECK_FALSE(unsure->episode);
+}

@@ -565,6 +565,12 @@ std::optional<int> season_group(std::string_view text) {
   return number ? std::optional(number->value) : std::nullopt;
 }
 
+// The year alone in a group: "(2019)"; 0 otherwise.
+int year_group(std::string_view text) {
+  const std::optional<Number> number = number_in(text);
+  return number && year(number->value) ? number->value : 0;
+}
+
 // The title in brackets, between the release group and the number: "[Group][Title][05]", "[Title][05]".
 std::string bracketed_title(const std::vector<Group>& groups, std::size_t number) {
   std::string title;
@@ -581,12 +587,16 @@ std::string bracketed_title(const std::vector<Group>& groups, std::size_t number
 // A film: no episode number, but a year after at least one title word; the title stops there.
 std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
   for (std::size_t i = 1; i < words.size(); ++i) {
-    if (words[i].size() != 4 || !std::ranges::all_of(words[i], digit)) continue;
-    if (!words[i].starts_with("19") && !words[i].starts_with("20")) continue;
+    const std::optional<Number> number = number_in(words[i]);
+    if (!number || words[i].size() != 4 || !year(number->value)) continue;
     std::optional<int> season;
     std::string title = title_of(words, i, season);
     if (title.empty()) return std::nullopt;
-    return EpisodeName{.title = std::move(title), .season = season.value_or(0), .episode = 1, .film = true};
+    return EpisodeName{.title = std::move(title),
+                       .season = season.value_or(0),
+                       .episode = 1,
+                       .film = true,
+                       .year = number->value};
   }
   return std::nullopt;
 }
@@ -668,6 +678,15 @@ void read_folder(std::string_view folder, Reading& reading) {
     if (season_folder(parts)) return;
   }
   reading.title = title_of(parts.words, parts.words.size(), reading.season);
+  for (const Group& group : parts.groups)
+    if (const int written = year_group(group.text); written > 0 && group.before > 0) reading.year = written;
+}
+
+// The year the folder writes after the same title: "Hunter x Hunter (2011)/Hunter x Hunter - 01".
+int folder_year(std::string_view folder, std::string_view title) {
+  Reading reading;
+  read_folder(folder, reading);
+  return core::iequal(reading.title, title) ? reading.year : 0;
 }
 
 std::optional<Reading> read_episode(const NameParts& parts, const Found& found, std::string_view folder) {
@@ -680,10 +699,12 @@ std::optional<Reading> read_episode(const NameParts& parts, const Found& found, 
   for (const Group& group : parts.groups) {
     if (&group == &parts.groups.front() && group.before == 0) continue;  // the release group
     if (!reading.season) reading.season = season_group(group.text);
-    if (const auto number = number_in(group.text); number && year(number->value))
-      reading.year = number->value;
+    if (const int written = year_group(group.text); written > 0) reading.year = written;
   }
-  if (reading.title.empty()) read_folder(folder, reading);
+  if (reading.title.empty())
+    read_folder(folder, reading);
+  else if (reading.year == 0)
+    reading.year = folder_year(folder, reading.title);
   if (reading.title.empty()) return std::nullopt;
   if (std::optional<NumberPair>& pair = reading.number.pair) {
     pair->season = reading.season;
@@ -730,7 +751,8 @@ std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view 
   return EpisodeName{.title = std::move(read->title),
                      .season = read->season.value_or(0),
                      .episode = read->number.value,
-                     .special = read->season == 0};
+                     .special = read->season == 0,
+                     .year = read->year};
 }
 
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder) {

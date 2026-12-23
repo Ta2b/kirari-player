@@ -78,8 +78,7 @@ class ThemeFinder {
   bool retry_online(const std::stop_token& stop, EpisodeThemes& themes);
   bool compare_missing(const std::stop_token& stop, const std::filesystem::path& neighbour,
                        std::optional<EpisodeThemes>& themes);
-  bool complete_from_aniskip(const std::stop_token& stop, const EpisodeName& name, int mal_id,
-                             EpisodeThemes& themes);
+  bool complete_from_aniskip(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
   bool complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
 
   std::filesystem::path file_;

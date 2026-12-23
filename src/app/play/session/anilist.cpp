@@ -11,8 +11,8 @@ namespace kirari::app::play {
 
 namespace {
 
-// A series' fields, the same for a search and for the list of candidates.
-constexpr std::string_view kFields = "id idMal title{userPreferred} seasonYear episodes";
+constexpr std::string_view kFields =
+    "id idMal title{userPreferred romaji english native} synonyms isAdult seasonYear episodes";
 constexpr int kAskSeconds = 10;
 
 int whole(std::string_view object, std::string_view key) {
@@ -20,18 +20,7 @@ int whole(std::string_view object, std::string_view key) {
   return value && *value >= 1.0 && *value <= 1e9 ? static_cast<int>(*value) : 0;
 }
 
-std::expected<std::string, Refusal> ask(const std::string& body, const WebQueries& web,
-                                        const std::stop_token& stop) {
-  return web.open("https://graphql.anilist.co", body, kAskSeconds, stop);
-}
-
 }  // namespace
-
-std::string anilist_request(std::string_view search) {
-  return std::format(
-      R"({{"query":"query($s:String){{Media(search:$s,type:ANIME){{{}}}}}","variables":{{"s":{}}}}})",
-      kFields, json_quoted(search));
-}
 
 std::optional<AniListSeries> anilist_series(std::string_view answer) {
   // Shown on the card, kept in series.tsv and sent to Discord: cleaned like a file's tags (no control
@@ -53,23 +42,30 @@ std::string anilist_candidates_request(std::string_view search) {
       kCandidates, kFields, json_quoted(search));
 }
 
-std::vector<AniListSeries> anilist_candidates(std::string_view answer) {
+std::vector<SeriesCandidate> anilist_candidates(std::string_view answer) {
   // Each series of the list is the object that contains its "idMal" key.
-  std::vector<AniListSeries> out;
+  std::vector<SeriesCandidate> out;
   for (std::size_t at = answer.find("\"idMal\""); at != std::string_view::npos && out.size() < kCandidates;
        at = answer.find("\"idMal\"", at + 1)) {
-    if (auto series = anilist_series(json_enclosing_object(answer, at)); series && series->id > 0)
-      out.push_back(std::move(*series));
+    const std::string_view media = json_enclosing_object(answer, at);
+    auto series = anilist_series(media);
+    if (!series || series->id <= 0) continue;
+    SeriesCandidate one{.series = std::move(*series),
+                        .synonyms = json_texts(media, "synonyms"),
+                        .adult = json_bool(media, "isAdult").value_or(false)};
+    for (const std::string_view language : {"romaji", "english", "native"})
+      if (auto title = json_text(media, language)) one.titles.push_back(std::move(*title));
+    out.push_back(std::move(one));
   }
   return out;
 }
 
-std::expected<std::vector<AniListSeries>, Refusal> ask_candidates(std::string_view search,
-                                                                  const WebQueries& web,
-                                                                  const std::stop_token& stop) {
-  auto found = ask(anilist_candidates_request(search), web, stop);
+std::expected<std::vector<SeriesCandidate>, Refusal> ask_candidates(std::string_view search,
+                                                                    const WebQueries& web,
+                                                                    const std::stop_token& stop) {
+  auto found = web.open("https://graphql.anilist.co", anilist_candidates_request(search), kAskSeconds, stop);
   if (!found) {
-    if (unknown_answer(found.error())) return std::vector<AniListSeries>();
+    if (unknown_answer(found.error())) return std::vector<SeriesCandidate>();
     return std::unexpected(found.error());
   }
   return anilist_candidates(*found);
@@ -77,16 +73,6 @@ std::expected<std::vector<AniListSeries>, Refusal> ask_candidates(std::string_vi
 
 bool unknown_answer(const Refusal& refusal) {
   return refusal.code == RefusalCode::TrackUnavailable;
-}
-
-std::expected<std::optional<AniListSeries>, Refusal> ask_series(std::string_view search,
-                                                                const std::stop_token& stop) {
-  auto found = ask(anilist_request(search), system_queries(), stop);
-  if (!found) {
-    if (unknown_answer(found.error())) return std::optional<AniListSeries>();
-    return std::unexpected(found.error());
-  }
-  return anilist_series(*found);
 }
 
 }  // namespace kirari::app::play

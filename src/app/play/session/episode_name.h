@@ -19,6 +19,8 @@ struct EpisodeName {
   bool film = false;  // a film ("Title 2025 1080p"): without a number, counted as episode 1 online
   // Of season 0 ("S00E02", a "Specials" folder): its number is not one of the series' episodes.
   bool special = false;
+  int year =
+      0;  // written after the title ("(2019)", "2025 1080p"), which tells a version of the series; 0: none
   bool operator==(const EpisodeName&) const = default;
 };
 

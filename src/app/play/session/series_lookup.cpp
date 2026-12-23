@@ -4,10 +4,36 @@
 #include <algorithm>
 #include <utility>
 
+#include "app/play/session/list_sync.h"
+#include "app/play/session/series_folders.h"
+#include "app/play/session/series_match.h"
 #include "app/play/system/background_thread.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
+namespace {
+
+// The series the user confirmed for the folder, when it is this file's.
+std::optional<FoundSeries> confirmed_series(const std::filesystem::path& folders,
+                                            const std::filesystem::path& file, const EpisodeName& name) {
+  const std::optional<FolderSeries> kept = folder_series(folders, file.parent_path());
+  if (!kept || !kept->track || !tracks_file(*kept, name)) return std::nullopt;
+  const int episode = name.episode - kept->offset.value_or(0);
+  return FoundSeries{.series = {.title = kept->title,
+                                .mal_id = kept->mal_id,
+                                .id = kept->anilist_id,
+                                .episodes = kept->episodes},
+                     .episode = episode > 0 ? std::optional(episode) : std::nullopt};
+}
+
+// A number that counts from the first episode of the series, whatever the season written before it: "One
+// Piece - S21E1085". No season is that long.
+bool absolute_number(int episode, const AniListSeries& series) {
+  constexpr int kLongestSeason = 200;
+  return episode > kLongestSeason && (series.episodes == 0 || episode <= series.episodes);
+}
+
+}  // namespace
 
 std::chrono::seconds series_retry_delay(int failures) {
   constexpr std::chrono::seconds kFirst{30};
@@ -16,8 +42,21 @@ std::chrono::seconds series_retry_delay(int failures) {
   return std::min(kLongest, kFirst * (1 << doubled));
 }
 
-SeriesLookup::SeriesLookup(std::filesystem::path file)
-    : file_(std::move(file)), name_(file_episode_name(file_)) {
+std::expected<std::vector<SeriesCandidate>, Refusal> series_candidates(const EpisodeName& name,
+                                                                       const WebQueries& web,
+                                                                       const std::stop_token& stop) {
+  const std::string search = series_search(name);
+  auto found = ask_candidates(search, web, stop);
+  if (!found || !found->empty() || search == name.title) return found;
+  log_channel("app")->info("AniList: \"{}\" unknown, asking for \"{}\"", search, name.title);
+  return ask_candidates(name.title, web, stop);
+}
+
+SeriesLookup::SeriesLookup(std::filesystem::path file, std::filesystem::path folders, WebQueries web)
+    : file_(std::move(file)),
+      folders_(std::move(folders)),
+      web_(std::move(web)),
+      name_(file_episode_name(file_)) {
   if (!name_) {
     settled_ = true;
     return;
@@ -29,39 +68,51 @@ SeriesLookup::~SeriesLookup() {
   thread_.request_stop();
 }
 
-std::optional<AniListSeries> SeriesLookup::series() const {
+std::optional<FoundSeries> SeriesLookup::series() const {
   const std::scoped_lock lock(mutex_);
   return series_;
 }
 
-std::optional<AniListSeries> SeriesLookup::wait(const std::stop_token& stop) {
+std::optional<FoundSeries> SeriesLookup::wait(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
   changed_.wait(lock, stop, [this] { return settled_; });
   return series_;
 }
 
-std::optional<AniListSeries> SeriesLookup::wait_for(const std::stop_token& stop,
-                                                    std::chrono::milliseconds patience) {
+std::optional<FoundSeries> SeriesLookup::wait_for(const std::stop_token& stop,
+                                                  std::chrono::milliseconds patience) {
   std::unique_lock lock(mutex_);
   changed_.wait_for(lock, stop, patience, [this] { return settled_; });
   return series_;
 }
 
+void SeriesLookup::settle(std::optional<FoundSeries> found) {
+  const std::scoped_lock lock(mutex_);
+  series_ = std::move(found);
+  settled_ = true;
+  changed_.notify_all();
+}
+
 void SeriesLookup::run(const std::stop_token& stop) {
   if (!name_) return;
+  if (auto confirmed = confirmed_series(folders_, file_, *name_)) {
+    log_channel("app")->info("series: \"{}\", confirmed for the folder", confirmed->series.title);
+    return settle(std::move(confirmed));
+  }
   const std::string search = series_search(*name_);
   for (int failures = 0; !stop.stop_requested();) {
-    auto asked = ask_series(search, stop);
+    const auto asked = series_candidates(*name_, web_, stop);
     if (asked) {
-      if (*asked)
-        log_channel("app")->info("AniList: \"{}\" is \"{}\"", search, (*asked)->title);
-      else
-        log_channel("app")->info("AniList: \"{}\" unknown", search);
-      const std::scoped_lock lock(mutex_);
-      series_ = std::move(*asked);
-      settled_ = true;
-      changed_.notify_all();
-      return;
+      const std::optional<SeriesMatch> match = match_series(*name_, *asked);
+      if (!match) {
+        log_channel("app")->info("AniList: \"{}\" unknown ({} other series)", search, asked->size());
+        return settle(std::nullopt);
+      }
+      log_channel("app")->info("AniList: \"{}\" is \"{}\"{}", search, match->series.title,
+                               match->season_found ? "" : ", season unknown");
+      const bool numbered = match->season_found || absolute_number(name_->episode, match->series);
+      return settle(FoundSeries{.series = match->series,
+                                .episode = numbered ? std::optional(name_->episode) : std::nullopt});
     }
     if (asked.error().code == RefusalCode::Cancelled) return;
     const std::chrono::seconds delay = series_retry_delay(++failures);

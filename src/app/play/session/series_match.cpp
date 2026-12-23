@@ -1,0 +1,307 @@
+// The candidate a file name means (series_match.h).
+#include "app/play/session/series_match.h"
+
+#include <algorithm>
+#include <array>
+#include <compare>
+#include <cstdint>
+#include <cstdlib>
+#include <format>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "core/charconv.h"
+#include "core/text.h"
+#include "core/utf8.h"
+
+namespace kirari::app::play {
+namespace {
+
+// --- Words of a title ---
+
+// The letters U+00C0 to U+00FF in lower case without their accents; a space for a sign.
+constexpr std::string_view kLatin1 = "aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuyty";
+
+// A character as titles are compared: lower case, without accent, width nor typography. "-" and "~" cut a
+// subtitle, as ":" does.
+std::string plain_character(char32_t c, std::string_view written) {
+  if (c >= 0xFF01 && c <= 0xFF5E) c -= 0xFEE0;  // full width
+  if (c < 0x80) return {core::ascii_lower(static_cast<char>(c))};
+  if (c == 0xD7) return "x";    // "SPY×FAMILY"
+  if (c == 0xBD) return "1/2";  // "Ranma ½"
+  if (c >= 0xC0 && c <= 0xFF) return {kLatin1[c - 0xC0]};
+  switch (c) {  // the long vowels of a romanization
+    case 0x100:
+    case 0x101:
+      return "a";
+    case 0x112:
+    case 0x113:
+      return "e";
+    case 0x12A:
+    case 0x12B:
+      return "i";
+    case 0x14C:
+    case 0x14D:
+      return "o";
+    case 0x16A:
+    case 0x16B:
+      return "u";
+    default:
+      break;
+  }
+  if (c >= 0x2160 && c <= 0x2168)
+    return std::format(" {}", core::roman_numeral(static_cast<int>(c - 0x215F)));
+  if (c >= 0x300 && c <= 0x36F) return {};       // the accents of a decomposed name (macOS)
+  if (c == 0x2018 || c == 0x2019) return {};     // "Journey’s"
+  if (c >= 0x2010 && c <= 0x2015) return " - ";  // dashes
+  if (c == 0x301C || c == 0x223C) return "~";    // wave dashes
+  const bool sign =
+      (c >= 0x2000 && c <= 0x2BFF) || (c >= 0x3000 && c <= 0x303F && c != 0x3005) || c == 0x30FB;
+  return sign ? " " : std::string(written);
+}
+
+std::string plain_text(std::string_view title) {
+  std::string out;
+  for (std::size_t i = 0; i < title.size();) {
+    const std::size_t length = core::utf8_sequence_length(title, i);
+    if (length > 0)
+      out += plain_character(core::utf8_code_point(title.substr(i, length)), title.substr(i, length));
+    i += std::max<std::size_t>(length, 1);
+  }
+  return out;
+}
+
+struct Word {
+  std::string text;
+  bool subtitle = false;  // the first of a subtitle: after ":", " - " or "~"
+};
+
+// The words of a title; groups: those in parentheses too.
+std::vector<Word> words_of(std::string_view title, bool groups) {
+  const std::string text = plain_text(title);
+  std::vector<Word> words;
+  std::string word;
+  bool cut = false;
+  bool inside = false;
+  const auto close = [&] {
+    if (word.empty()) return;
+    words.push_back(
+        {.text = std::exchange(word, {}), .subtitle = std::exchange(cut, false) && !words.empty()});
+  };
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (c == '(' || c == ')') inside = !groups && c == '(';
+    const bool letter =
+        (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || static_cast<unsigned char>(c) >= 0x80;
+    if (letter && !inside) word.push_back(c);
+    if (letter || c == '\'') continue;
+    close();
+    const bool spaced = i == 0 || i + 1 == text.size() || text[i - 1] == ' ' || text[i + 1] == ' ';
+    if (c == ':' || c == '~' || (c == '-' && spaced)) cut = true;
+  }
+  close();
+  return words;
+}
+
+// The first count words as one text, the spellings of a romanization made one: "wo" or "o", "ou" or "o".
+std::string key_of(std::span<const Word> words) {
+  std::string key;
+  for (const Word& word : words) key += word.text == "wo" ? "o" : word.text;
+  for (const std::string_view vowels : {"ou", "oo", "uu"})
+    for (std::size_t at = key.find(vowels); at != std::string::npos; at = key.find(vowels, at))
+      key.erase(at + 1, 1);
+  return key;
+}
+
+// --- The season and the year a title says ---
+
+struct Season {
+  int number = 0;  // 0: not said
+  std::size_t at = 0;
+  std::size_t words = 0;
+  // Otherwise a digit alone at the end, which can be the title's: "Oshi no Ko 2", but "Kaijuu 8".
+  bool sure = true;
+};
+
+bool season_word(const Word& word) {
+  return word.text == "season" || word.text == "saison";
+}
+
+// "2nd", "3rd".
+std::optional<int> ordinal(std::string_view word) {
+  constexpr std::array<std::string_view, 4> kEnds{"st", "nd", "rd", "th"};
+  if (word.size() < 3 || !std::ranges::contains(kEnds, word.substr(word.size() - 2))) return std::nullopt;
+  return core::parse_int(word.substr(0, word.size() - 2));
+}
+
+// "Hunter x Hunter OVA 2", "Kaiju No. 8": the digit counts something else than the seasons.
+bool counts_otherwise(std::string_view word) {
+  constexpr std::array<std::string_view, 6> kCounted{"part", "cour", "ova", "movie", "special", "no"};
+  return std::ranges::contains(kCounted, word);
+}
+
+Season season_of(std::span<const Word> words) {
+  for (std::size_t i = 1; i < words.size(); ++i) {
+    const std::string_view word = words[i].text;
+    const bool last = i + 1 == words.size();
+    if (!last && season_word(words[i]))
+      if (const auto n = core::parse_int(words[i + 1].text)) return {.number = *n, .at = i, .words = 2};
+    if (!last && season_word(words[i + 1]))
+      if (const auto n = ordinal(word)) return {.number = *n, .at = i, .words = 2};
+    if (word.size() > 1 && word.size() < 4 && word.starts_with('s'))
+      if (const auto n = core::parse_int(word.substr(1))) return {.number = *n, .at = i, .words = 1};
+    for (int n = 2; n < 10; ++n)
+      if (word.size() > 1 && word == core::roman_numeral(n)) return {.number = n, .at = i, .words = 1};
+    if (last && word.size() == 1 && word[0] >= '2' && word[0] <= '9' && !counts_otherwise(words[i - 1].text))
+      return {.number = word[0] - '0', .at = i, .words = 1, .sure = false};
+  }
+  return {};
+}
+
+// "Part 2", "Cour 2": the episodes after those of the series.
+bool later_part(std::span<const Word> words) {
+  for (std::size_t i = 0; i + 1 < words.size(); ++i)
+    if (words[i].text == "part" || words[i].text == "cour")
+      if (const auto n = core::parse_int(words[i + 1].text); n && *n > 1) return true;
+  return false;
+}
+
+// A year alone at the end: "Dororo 2019".
+int closing_year(std::span<const Word> words) {
+  if (words.size() < 2 || words.back().text.size() != 4) return 0;
+  const int year = core::parse_int(words.back().text).value_or(0);
+  return year >= 1950 && year < 2100 ? year : 0;
+}
+
+// --- The name against a candidate ---
+
+// What of a title is the name's, the surest first.
+enum class Likeness : std::uint8_t {
+  Whole,
+  WithoutGroups,  // "Fruits Basket (2019)"
+  BeforeSeason,   // "Fruits Basket: 2nd Season"
+  Head,           // "Frieren: Beyond Journey's End"
+};
+
+struct TitleRead {
+  std::string whole;
+  std::vector<Word> words;  // without those in parentheses
+  Season season;
+};
+
+TitleRead read_title(std::string_view title) {
+  TitleRead read{.whole = key_of(words_of(title, true)), .words = words_of(title, false)};
+  read.season = season_of(read.words);
+  return read;
+}
+
+std::optional<Likeness> likeness(const TitleRead& title, const std::string& key) {
+  const std::span<const Word> words = title.words;
+  if (title.whole == key) return Likeness::Whole;
+  if (key_of(words) == key) return Likeness::WithoutGroups;
+  const Season& season = title.season;
+  const std::size_t end = season.number > 0 ? season.at : words.size();
+  if (season.number > 0 && key_of(words.first(end)) == key)
+    return end + season.words == words.size() ? Likeness::BeforeSeason : Likeness::Head;
+  for (std::size_t i = 1; i < end; ++i)
+    if (words[i].subtitle && key_of(words.first(i)) == key) return Likeness::Head;
+  return std::nullopt;
+}
+
+// A way of reading the name.
+struct Wanted {
+  std::string key;
+  int season = 0;  // 0 and 1 are the first one
+  int year = 0;
+  bool season_guessed = false;  // "Overlord 2": worth something only for a series that says this season
+};
+
+std::vector<Wanted> readings(const EpisodeName& name) {
+  const std::vector<Word> words = words_of(name.title, true);
+  std::vector<Wanted> out{{.key = key_of(words), .season = name.season, .year = name.year}};
+  const std::span<const Word> all = words;
+  if (const int year = closing_year(all); year > 0 && name.year == 0)
+    out.push_back({.key = key_of(all.first(all.size() - 1)), .season = name.season, .year = year});
+  if (const Season season = season_of(all); season.number > 1 && name.season <= 1)
+    out.push_back({.key = key_of(all.first(season.at)),
+                   .season = season.number,
+                   .year = name.year,
+                   .season_guessed = true});
+  return out;
+}
+
+// How well a candidate answers a reading: the smaller, the better.
+struct Fit {
+  bool season_missing = false;
+  int years = 0;
+  Likeness likeness = Likeness::Head;
+  bool later_part = false;
+  bool synonym = false;
+  auto operator<=>(const Fit&) const = default;
+};
+
+// How far the candidate is from the year of the name, which is the one of the series' first season; nothing
+// for another version. One year of play: databases do not date a winter series alike.
+std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted) {
+  if (wanted.year == 0) return 0;
+  if (series.year == 0) return 1;
+  const int years = series.year - wanted.year;
+  if (wanted.season > 1 ? years < 0 : std::abs(years) > 1) return std::nullopt;
+  return std::abs(years);
+}
+
+std::optional<Fit> fit(const SeriesCandidate& candidate, const Wanted& wanted) {
+  const std::optional<int> years = years_apart(candidate.series, wanted);
+  if (candidate.adult || !years || wanted.key.empty()) return std::nullopt;
+  std::vector<TitleRead> titles;
+  for (const std::vector<std::string>* list : {&candidate.titles, &candidate.synonyms})
+    for (const std::string& title : *list) titles.push_back(read_title(title));
+  const bool later = wanted.season > 1;
+  const auto says = [&](int season) {
+    return std::ranges::any_of(titles, [&](const TitleRead& t) { return t.season.number == season; });
+  };
+  const bool found = later && says(wanted.season);
+  // Its titles say another season, and none the first one.
+  const bool other = !found && !says(1) && std::ranges::any_of(titles, [](const TitleRead& t) {
+    return t.season.number > 1 && t.season.sure;
+  });
+  std::optional<Fit> best;
+  for (std::size_t i = 0; i < titles.size(); ++i) {
+    const std::optional<Likeness> like = likeness(titles[i], wanted.key);
+    if (!like) continue;
+    const bool synonym = i >= candidate.titles.size();
+    const bool exact = *like <= Likeness::WithoutGroups;
+    // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
+    const bool named = !later && exact && (!synonym || titles[i].season.number > 0);
+    if (!found && !named && (other || (!exact && titles[i].season.number > 1))) continue;
+    const Fit one{.season_missing = later && !found,
+                  .years = *years,
+                  .likeness = *like,
+                  .later_part = later_part(titles[i].words),
+                  .synonym = synonym};
+    if (!best || one < *best) best = one;
+  }
+  return best;
+}
+
+}  // namespace
+
+std::optional<SeriesMatch> match_series(const EpisodeName& name,
+                                        std::span<const SeriesCandidate> candidates) {
+  for (const Wanted& wanted : readings(name)) {
+    const SeriesCandidate* chosen = nullptr;
+    std::optional<Fit> best;
+    for (const SeriesCandidate& candidate : candidates) {
+      const std::optional<Fit> one = fit(candidate, wanted);
+      if (!one || (wanted.season_guessed && one->season_missing) || (best && *best <= *one)) continue;
+      best = one;
+      chosen = &candidate;
+    }
+    if (chosen) return SeriesMatch{.series = chosen->series, .season_found = !best->season_missing};
+  }
+  return std::nullopt;
+}
+
+}  // namespace kirari::app::play

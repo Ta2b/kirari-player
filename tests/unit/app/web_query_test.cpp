@@ -40,7 +40,7 @@ std::filesystem::path scratch_dir(std::string_view name) {
 TEST_CASE("curl: only ASCII on the command line", "[app][web_query]") {
   // U+FF02 becomes '"' and U+00A5 '\' through Windows' best-fit mapping (cp1252, cp932).
   const std::string title = "Show\uFF02 x \u00A5 \u9032\u6483";
-  const std::string body = anilist_request(title);
+  const std::string body = anilist_candidates_request(title);
   const auto args = query_https_args("https://graphql.anilist.co", body, 10);
   REQUIRE(args);
   CHECK(ascii_only(*args));

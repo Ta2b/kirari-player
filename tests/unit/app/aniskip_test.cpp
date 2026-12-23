@@ -32,7 +32,8 @@ TEST_CASE("Episode name: group, quality and checksum discarded", "[app][aniskip]
   CHECK(episode_name("Bocchi_the_Rock_EP03") == EpisodeName{"Bocchi the Rock", 0, 3});
   CHECK(episode_name("Bocchi the Rock Episode 4") == EpisodeName{"Bocchi the Rock", 0, 4});
   CHECK(episode_name("[Group] Spy x Family S2 - 07 [1080p]") == EpisodeName{"Spy x Family", 2, 7});
-  CHECK(episode_name("Cowboy Bebop (1998) 05") == EpisodeName{"Cowboy Bebop", 0, 5});
+  CHECK(episode_name("Cowboy Bebop (1998) 05") ==
+        EpisodeName{.title = "Cowboy Bebop", .episode = 5, .year = 1998});
 }
 
 TEST_CASE("Episode name: a channel layout, a codec or a year is not the episode", "[app][aniskip]") {
@@ -59,9 +60,9 @@ TEST_CASE("Episode name: the folder gives the title of a name that only has the 
 TEST_CASE("AniList search: the season beyond the first, the escaped title", "[app][aniskip]") {
   CHECK(series_search({"Mushoku Tensei", 2, 5}) == "Mushoku Tensei Season 2");
   CHECK(series_search({"Frieren", 1, 5}) == "Frieren");
-  const std::string body = anilist_request(R"(Say "hi" \ now)");
+  const std::string body = anilist_candidates_request(R"(Say "hi" \ now)");
   CHECK(body.find(R"("s":"Say \"hi\" \\ now")") != std::string::npos);
-  CHECK(body.find("title{userPreferred}") != std::string::npos);
+  CHECK(body.find("title{userPreferred ") != std::string::npos);
   CHECK(
       anilist_series(R"({"data":{"Media":{"idMal":52991,"title":{"userPreferred":"Sousou no Frieren"}}}})") ==
       AniListSeries{.title = "Sousou no Frieren", .mal_id = 52991});

@@ -209,11 +209,11 @@ TEST_CASE("Tracking: the candidate series of an AniList search", "[app][list_syn
       R"(Frieren 2nd Season"},"seasonYear":2026,"episodes":null}]}}})";
   const auto found = anilist_candidates(kAnswer);
   REQUIRE(found.size() == 2);
-  CHECK(found[0] ==
+  CHECK(found[0].series ==
         AniListSeries{
             .title = "Sousou no Frieren", .mal_id = 52991, .id = 154587, .year = 2023, .episodes = 28});
-  CHECK(found[1].title == "Sousou no Frieren 2nd Season");
-  CHECK(found[1].episodes == 0);
+  CHECK(found[1].series.title == "Sousou no Frieren 2nd Season");
+  CHECK(found[1].series.episodes == 0);
   CHECK(anilist_candidates_request("Frieren").find("Page(perPage:6)") != std::string::npos);
 }
 
