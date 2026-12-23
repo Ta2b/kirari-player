@@ -96,6 +96,7 @@ void Session::command(const Command& command) {
                  // replays keep it doubled.
                  [this](const cmd::Seek& seek) {
                    seek_lost_at_us_.reset();
+                   burst_.reset();  // the next arrow starts from this target
                    seek_to(seek.target_us, seek.exact);
                  },
                  [this](const cmd::SeekRelative& seek) {

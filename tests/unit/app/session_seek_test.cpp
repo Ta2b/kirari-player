@@ -298,4 +298,17 @@ TEST_CASE("A held arrow never goes back (F25-03)", "[app][session]") {
   CHECK(rig.stages.log.back() == "seek 12000000 fast");
 }
 
+// A chapter reached between two arrows: the second one starts from it, not from where the first one led.
+TEST_CASE("An arrow after a jump starts from the jump", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig(SessionConfig{.duration_us = 600'000'000});
+  rig.session.handle(ring_frame(0, 100'000'000));
+  rig.tick();
+  rig.session.command(cmd::SeekRelative{.delta_us = 5'000'000, .exact = false});
+  CHECK(rig.stages.log.back() == "seek 105000000 fast");
+  rig.session.command(cmd::Seek{.target_us = 30'000'000});
+  rig.session.command(cmd::SeekRelative{.delta_us = 5'000'000, .exact = false});
+  CHECK(rig.stages.log.back() == "seek 35000000 fast");
+}
+
 }  // namespace kirari::app::play
