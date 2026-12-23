@@ -1,0 +1,118 @@
+// The settings menu at the widths it takes: whatever the language, the interface scale and the length of a
+// text, its buttons, boxes and lists stay inside their box.
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_vector.hpp>
+
+#include "../../support/eventually.h"
+#include "../../support/scratch_dir.h"
+#include "app/play/i18n/i18n.h"
+#include "app/play/session/episode_name.h"
+#include "app/play/session/list_accounts.h"
+#include "app/play/session/list_tracker.h"
+#include "app/play/session/series_folders.h"
+#include "app/play/settings/paths.h"
+#include "app/play/settings/settings.h"
+#include "chain/plan/auto_config.h"
+#include "chain/plan/model_choice.h"
+#include "panel_rig.h"
+
+namespace kirari::app::play {
+namespace {
+
+using test::PanelRig;
+using test::RigWindow;
+
+// The language of the menu for a scope.
+struct Speaks {
+  explicit Speaks(i18n::Language language) { i18n::set_language(language); }
+  ~Speaks() { i18n::set_language(i18n::Language::English); }
+  Speaks(const Speaks&) = delete;
+  Speaks& operator=(const Speaks&) = delete;
+};
+
+i18n::Language any_language() {
+  return GENERATE(i18n::Language::English, i18n::Language::French);
+}
+
+// The default panel over a video, and the narrowest one (520 points), at 100 and 150 %. Tall enough for every
+// box to be on screen; the page's scrollbar, absent then, is taken off the width.
+RigWindow any_window() {
+  return GENERATE(RigWindow{.size = {1912.0F, 3000.0F}, .scale = 1.0F},
+                  RigWindow{.size = {548.0F, 3000.0F}, .scale = 1.0F},
+                  RigWindow{.size = {2868.0F, 4500.0F}, .scale = 1.5F},
+                  RigWindow{.size = {822.0F, 4500.0F}, .scale = 1.5F});
+}
+
+// A machine that shows every row of the menu, with names as long as a system gives them.
+SettingsChoices everything() {
+  SettingsChoices choices;
+  choices.source_width = 1920;
+  choices.source_height = 1080;
+  choices.source_fps = 24000.0 / 1001.0;
+  choices.source_rate = {.num = 24000, .den = 1001};
+  choices.display_hz = 144.0;
+  choices.display_height = 1440;
+  choices.display_width = 2560;
+  choices.display_vrr = true;
+  choices.display_oled = true;
+  choices.machine_tier = static_cast<int>(Tier::Quality);
+  choices.models = {std::string(kDefaultModelFile)};
+  choices.default_model = kDefaultModelFile;
+  choices.rife_available = true;
+  choices.distil_drba_available = true;
+  choices.gmfss_available = true;
+  choices.rife_models = {std::string(kRife422LiteFile), std::string(kRife425File)};
+  choices.default_rife_model = kRife425File;
+  choices.engine_in_use = core::EngineId::Cuda;
+  choices.switchable = {core::EngineId::Cuda, core::EngineId::Vulkan};
+  choices.span_tiers.quality = true;
+  choices.auto_peak = 1000;
+  choices.gpu_name = "NVIDIA GeForce RTX 4070 Ti SUPER Founders Edition";
+  choices.gpus = {choices.gpu_name, "Intel(R) UHD Graphics 770 (Raptor Lake-S GT1)"};
+  choices.audio_outputs = {{.name = "Starship/Matisse HD Audio Controller, Analog Stereo (front panel)",
+                            .channels = 2,
+                            .is_default = true},
+                           {.name = "WH-1000XM5 Hands-Free Headset of the living room", .channels = 2}};
+  return choices;
+}
+
+}  // namespace
+
+TEST_CASE("Menu: the folder's series can be changed whatever the length of its title",
+          "[app][settings][layout]") {
+  const Speaks speaks(any_language());
+  const RigWindow window = any_window();
+  const std::string title =
+      GENERATE(as<std::string>{}, "Bocchi", "Tensei Shitara Slime Datta Ken 2nd Season Part 2",
+               "Re:Zero kara Hajimeru Isekai Seikatsu 3rd Season: Shuugeki-hen");
+  const kirari::test::ScratchDir dir("menu-lists");
+  const std::filesystem::path file = dir / "Series" / "Series - 03.mkv";
+  std::filesystem::create_directories(file.parent_path());
+  REQUIRE(save_list_accounts(
+      dir / "list-accounts.tsv",
+      {.anilist = ListAccount{.token = "a", .user = "An account with quite a long name of its own"}}));
+  REQUIRE(remember_folder_series(dir / "series.tsv", file.parent_path(),
+                                 FolderSeries{.track = true, .anilist_id = 7, .title = title}));
+  auto tracker = std::make_shared<ListTracker>(dir.path(), WebQueries{});
+  tracker->follow({.file = file, .name = file_episode_name(file), .anilist = true});
+  REQUIRE(kirari::test::eventually([&] { return tracker->folder_series().has_value(); }));
+  SettingsChoices choices = everything();
+  choices.settings_dir = dir.path();
+  choices.lists = tracker;
+  PlaySettings settings;
+  settings.anilist_list = true;
+  PanelRig menu(settings, choices, window);
+  menu.page(0, "Online");
+  CAPTURE(window.size.x, title);
+  CHECK(menu.text().contains(i18n::tr("Change")));
+  CHECK_THAT(menu.cut(), Catch::Matchers::Equals(std::vector<std::string>{}));
+}
+
+}  // namespace kirari::app::play

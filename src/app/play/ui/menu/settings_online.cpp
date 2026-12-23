@@ -46,7 +46,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
   const bool anilist = service == ListService::AniList;
   if (account) {
     note(i18n::tr_format("Connected as {}.", account->user));
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Disconnect"));
     if (ImGui::SmallButton(i18n::tr("Disconnect"))) lists.job->disconnect(service);
   } else if (state.busy == service && (anilist || !state.waiting_browser)) {
     note(i18n::tr("Checking with the service…"));
@@ -124,7 +124,7 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   if (!folder) return;
   note(folder->track ? i18n::tr_format("This folder: {}.", folder->title)
                      : i18n::tr("This folder is not tracked."));
-  ImGui::SameLine();
+  panel::same_line_if_fits(i18n::tr("Change"));
   if (ImGui::SmallButton(i18n::tr("Change"))) tracker->forget_folder();
   panel::tip(i18n::tr("Change"), i18n::tr("Forgets the answer given for this video: the card asks again."));
 }
