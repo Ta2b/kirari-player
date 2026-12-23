@@ -366,6 +366,14 @@ TEST_CASE("Neighbouring episode: a part out of the total in an episode's title",
   CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
 }
 
+TEST_CASE("Neighbouring episode: a number in the title after \"02 of 12\" (P72-01)", "[app][episodes]") {
+  const Names all{"[Grp]_Show_01_of_12_Awakening", "[Grp]_Show_02_of_12_The_War_Part_1",
+                  "[Grp]_Show_03_of_12_The_War_Part_2", "[Grp]_Show_04_of_12_Farewell"};
+  const Shelf shelf("counted-title-number", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+}
+
 TEST_CASE("Neighbouring episode: a version of ten digits is the latest", "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-long-version";
   std::filesystem::remove_all(dir);

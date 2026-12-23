@@ -482,6 +482,17 @@ bool part_of_title(const std::vector<std::string>& words, std::size_t at) {
   return at > 1 && words[at - 2] != "-" && out_of_total(words[at]);
 }
 
+// "Show 02 of 12 The War Part 1": the title of the episode follows, with its own numbers.
+std::optional<Found> counted_episode(const std::vector<std::string>& words) {
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    const std::optional<Number> number = out_of_total(words[i]);
+    if (!number) continue;
+    const std::string before = i > 0 ? upper(words[i - 1]) : std::string();
+    if (before != "PART" && before != "PARTIE") return Found{.at = i, .number = *number};
+  }
+  return std::nullopt;
+}
+
 // The number of a name without a mark. The title of the series and the title of the episode can hold one too:
 // what surrounds the number decides, then the way it is written.
 std::optional<Found> bare_episode(const NameParts& parts, PictureNumber pictures) {
@@ -493,7 +504,8 @@ std::optional<Found> bare_episode(const NameParts& parts, PictureNumber pictures
                              !after->number.padded && title_goes_on(words, after->at);
     return opens_title ? before : after;
   }
-  const std::optional<Found> last = last_number(words, pictures);
+  std::optional<Found> last = last_number(words, pictures);
+  if (const auto counted = counted_episode(words); last && counted && counted->at < last->at) last = counted;
   if (auto bracketed = bracketed_episode(parts, last, pictures)) return bracketed;
   if (auto hash = hash_number(words)) return hash;
   if (!before || before->number.padded || !last) return before ? before : last;

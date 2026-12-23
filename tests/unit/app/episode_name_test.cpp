@@ -210,6 +210,12 @@ constexpr std::array kRead = {
     Read{"Show S2 1 of 12", "show", 1, 2},
     Read{"Show OVA 1 of 2 [1080p]", "show ova", 1},
     Read{"Show - The Trial 1 of 12", "show - the trial", 1},
+    // --- "2 of 12", then a title that holds a number ---
+    Read{"Show 02 of 12 The War Part 1", "show", 2},
+    Read{"[Grp]_Show_03_of_12_The_War_Part_2", "show", 3},
+    Read{"Show 2 of 12 Apollo 13", "show", 2},
+    Read{"86 1 of 12 The War Part 1", "86", 1},
+    Read{"Show Part 1 of 2 05", "show part 1 of 2", 5},
     Read{"Show 01 of 05 - The Last Battle", "show", 1},
     Read{"Show 1 of 12 - 7 Blades", "show", 1},
     Read{"Show 1 of 12 [10][1080p]", "show", 1},
