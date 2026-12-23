@@ -1,13 +1,14 @@
 // Fused RIFE seen as a gpu::Engine (kernels/spec/rife_fused.h). A chain of CUDA kernels queued on the
 // backend's stream and captured in a single CUDA graph: the encoder (nets/rife/encoder.h), then for each
-// block the assembly of its input with its first convolution (nets/rife/glue.h), its other convolutions
-// (nets/rife/net.h) and the tables that give its output to the blocks after it (nets/rife/tables.h). The
-// interface is that of the whole RIFE engine: an input 1 × 11 × H × W (rife_input) and an output 1 × 3 × H ×
-// W, or, for the motion variant, the flow 1 × 4 × H × W and the mask 1 × 1 × H × W. What a call computes on
-// its way lives in the lane's shared area (SharedActivations). Not the pair's images and their encodings,
-// which the engine keeps from one call to the next (nets/rife/frames.h): whole for another instant of the
-// same pair (next_times_only), B's for A at the next pair (next_pair_follows). The backend orders the lanes
-// on the engine: they never run it at the same time.
+// block the assembly of its input with its first convolution (nets/rife/glue.h), its second convolution
+// (kernels/conv/down.h), its residual layers (kernels/conv/residual.h), and its last layer with what the
+// blocks after it need of it, or the motion (nets/rife/head.h). The interface is that of the whole RIFE
+// engine: an input 1 × 11 × H × W (rife_input) and an output 1 × 3 × H × W (nets/rife/image.h), or, for the
+// motion variant, the flow 1 × 4 × H × W and the mask 1 × 1 × H × W. What a call computes on its way lives in
+// the lane's shared area (SharedActivations), or where its motion goes. Not the pair's images and their
+// encodings, which the engine keeps from one call to the next (nets/rife/frames.h): whole for another instant
+// of the same pair (next_times_only), B's for A at the next pair (next_pair_follows). The backend orders the
+// lanes on the engine: they never run it at the same time.
 #pragma once
 
 #include <array>
@@ -22,10 +23,13 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/kernels/conv/down.h"
+#include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/conv/residual.h"
 #include "gpu/nvidia/nets/rife/encoder.h"
 #include "gpu/nvidia/nets/rife/frames.h"
 #include "gpu/nvidia/nets/rife/glue.h"
-#include "gpu/nvidia/nets/rife/net.h"
+#include "gpu/nvidia/nets/rife/head.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/keys.h"
@@ -38,11 +42,10 @@ class RifeFusedEngine final : public Engine {
  public:
   // Loads the pieces (the encoder, then the blocks), makes room in shared and passes a frame of zeros three
   // times through the whole chain (a cold run, a graph capture, a replay): a kernel that does not run on this
-  // device shows up here, at load time, not in the middle of playback. fast: f16 sums where the finer blocks
-  // have them (Glue::create, RifeNativeNet::create). Refusal: a split or layers the kernels do not take,
-  // memory, CUDA error of the test.
+  // device shows up here, at load time, not in the middle of playback. Refusal: a split or layers the kernels
+  // do not take, memory, CUDA error of the test.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> load(
-      const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces, bool fast,
+      const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared);
   ~RifeFusedEngine() override = default;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
@@ -86,10 +89,17 @@ class RifeFusedEngine final : public Engine {
  private:
   RifeFusedEngine() = default;
   static std::unique_ptr<RifeFusedEngine> for_key(const RifeFusedKey& key);
+  // A block of the network, in the order of its layers.
+  struct Block {
+    std::unique_ptr<rife::Glue> glue;
+    std::unique_ptr<Down> down;
+    std::unique_ptr<residual::Chain> chain;
+    std::unique_ptr<rife::Head> head;
+  };
   // The parts of the network, their weights through loading. Empty, or why they are refused.
-  std::expected<void, Refusal> build(const std::vector<RifeNativePiece>& pieces, bool fast,
-                                     cudaStream_t loading);
-  void lay_out(const std::vector<RifeNativePiece>& pieces);
+  std::expected<void, Refusal> build(const std::vector<RifeNativePiece>& pieces, cudaStream_t loading);
+  std::expected<void, Refusal> add_block(const RifeNativePiece& piece, cudaStream_t loading);
+  void lay_out();
   std::expected<void, Refusal> check_loaded(const std::shared_ptr<SharedActivations>& shared);
   // What the encoder does at this call: both frames, B alone (the encoding of the previous B becomes A's by
   // changing slot), nothing (the encoding of the previous call serves as is).
@@ -114,26 +124,25 @@ class RifeFusedEngine final : public Engine {
   void forget_passes();
   // The tables in the area whose start is base.
   rife::Tables tables(std::byte* base) const;
-  // The end of a pass: input in, tables as they are after the last block but one, outputs.
-  FusedFinishParams finish_params(const void* in, const rife::Tables& tables,
-                                  std::span<const Tensor> outputs) const;
+  // The pixels of an image reduced by scale, and the bytes of the motion before the mask.
+  std::size_t points(int scale) const;
+  std::size_t flow_bytes() const;
 
   std::unique_ptr<rife::Frames> frames_;
   std::unique_ptr<rife::Encoder> encoder_;
-  std::vector<std::unique_ptr<rife::Glue>> glues_;  // one per block
-  std::unique_ptr<RifeNativeNet> net_;              // the blocks, after their first convolution
+  std::vector<Block> blocks_;
   kernels::RifeFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;
   bool motion_ = false;
   kernels::RifeWarp warp_ = kernels::RifeWarp::Bilinear;
   kernels::Window window_;  // set_window
-  // Where each thing starts in the area, in bytes: the network's own work first.
+  // Where each thing starts in the area, in bytes.
   struct Layout {
     std::array<std::size_t, rife::kFlowTables> flow{};
     std::size_t features = 0;
     std::size_t mask = 0;
-    std::size_t block = 0;  // what a block reads, then what it writes: never needed together
+    std::size_t motion = 0;  // of the image variant: from the last head to the image
     std::int64_t bytes = 0;
   };
   Layout layout_;

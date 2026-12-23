@@ -3,7 +3,6 @@
 // glue. Reference: the last block of the DistilDRBA ONNX graph (tests/unit/backend_cuda/drba_fused_test.cpp,
 // drba_native_kernel_test.cpp).
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -12,6 +11,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/down.h"
 #include "gpu/nvidia/kernels/conv/residual.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/drba/tail.cuh"
@@ -28,7 +28,6 @@ constexpr int kPackedInput = 112;
 constexpr int kMidChannels = 48;
 constexpr int kFlowAndMask = 20;
 constexpr std::size_t kMiddleBytes = 4U * kWidth * kHeight * kMidChannels * sizeof(__half);
-constexpr std::size_t kStateHalves = static_cast<std::size_t>(kWidth) * kHeight * kChannels;
 
 template <class T>
 cudaError_t upload_sync(DeviceBuffer& buffer, const std::vector<T>& values, cudaStream_t stream) {
@@ -104,52 +103,30 @@ bool compatible_recipe(std::span<const RifeNativeConv> layers) {
 // One of the eight residual 96 → 96 Convs of block 2 (Conv, Mul β, Add, LeakyReLU). A model of other sizes
 // goes to the common engine (DrbaFusedEngine::load_cuda).
 bool matches_residual(const RifeNativeConv& conv) {
-  return conv.cin == kChannels && conv.cout == kChannels && conv.stride == 1 && !conv.transposed &&
-         conv.scale.size() == kChannels &&
+  return conv.cin == kChannels && residual::takes(conv) &&
          conv.weights.size() == static_cast<std::size_t>(9 * kChannels * kChannels) &&
-         conv.bias.size() == kChannels && conv.slope.size() == kChannels;
-}
-
-// In f32 sums, the shared direct kernel, β folded into the weights as in every native ResConv
-// (kernels/conv/weights.cu), the model's own slopes.
-cudaError_t prepare_residual(rn::Layer& layer, const RifeNativeConv& conv, cudaStream_t stream) {
-  layer.kind = rn::Kind::kSame;
-  layer.ih = layer.oh = kHeight;
-  layer.iw = layer.ow = kWidth;
-  layer.in_ld = layer.out_ld = layer.out_ch = layer.cin = layer.cout = kChannels;
-  layer.residual = true;
-  layer.activation = true;
-  if (!rn::shape(layer, rn::Config{.kc = 32, .ct = 32, .rows = 2})) return cudaErrorInvalidValue;
-  const auto dense = rn::dense_weights(conv, layer.kind, kChannels);
-  if (auto status = upload_sync(layer.w, rn::packed_weights(dense, layer.cfg.ct), stream);
-      status != cudaSuccess)
-    return status;
-  if (auto status = upload_sync(layer.bias, dense.bias, stream); status != cudaSuccess) return status;
-  return upload_sync(layer.slope, conv.slope, stream);
+         conv.bias.size() == kChannels;
 }
 
 class Native final : public DrbaTailNative {
  public:
-  cudaError_t setup(std::span<const RifeNativeConv> layers, bool fast, cudaStream_t stream) {
+  cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
     if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
-    if (auto status =
-            boundary_[0].prepare(layers[0], stream, 4 * kHeight, 4 * kWidth, kPackedInput, kMidChannels);
+    if (auto status = first_.prepare(layers[0], stream, 4 * kHeight, 4 * kWidth, kPackedInput, kMidChannels);
         status != cudaSuccess)
       return status;
-    if (auto status =
-            boundary_[1].prepare(layers[1], stream, 2 * kHeight, 2 * kWidth, kMidChannels, kChannels);
+    if (auto status = last_.prepare(layers.back(), stream, kHeight, kWidth, kChannels, kOutputPitch);
         status != cudaSuccess)
       return status;
-    if (auto status = boundary_[2].prepare(layers.back(), stream, kHeight, kWidth, kChannels, kOutputPitch);
-        status != cudaSuccess)
-      return status;
-    if (auto status = prepare_residuals(layers.subspan(2, residuals_.size()), fast, stream);
-        status != cudaSuccess)
-      return status;
-    // The output of the first Conv, its cache, then the states of the residual layers without a chain.
-    const std::size_t states = chain_ ? 0 : 2 * kStateHalves * sizeof(__half);
-    if (auto status = workspace_.allocate(kMiddleBytes + cache_bytes() + states); status != cudaSuccess)
-      return status;
+    const auto residuals = layers.subspan(2, layers.size() - 3);
+    if (!std::ranges::all_of(residuals, matches_residual)) return cudaErrorInvalidValue;
+    cudaError_t created = cudaSuccess;
+    down_ = Down::create(layers[1], kHeight, kWidth, stream, created);
+    if (!down_) return created;
+    chain_ = residual::Chain::create(residuals, kHeight, kWidth, stream, created);
+    if (!chain_) return created;
+    // The output of the first Conv, then its cache.
+    if (auto status = workspace_.allocate(kMiddleBytes + cache_bytes()); status != cudaSuccess) return status;
     // The narrow grid does not compute the fragments outside the image: the cache starts at zero there.
     if (auto status = cudaMemsetAsync(workspace_.as<std::byte>() + kMiddleBytes, 0, cache_bytes(), stream);
         status != cudaSuccess)
@@ -157,20 +134,8 @@ class Native final : public DrbaTailNative {
     return cudaStreamSynchronize(stream);
   }
 
-  cudaError_t prepare_residuals(std::span<const RifeNativeConv> layers, bool fast, cudaStream_t stream) {
-    if (!std::ranges::all_of(layers, matches_residual)) return cudaErrorInvalidValue;
-    const auto taken = [&](const RifeNativeConv& layer) { return residual::takes(layer, fast); };
-    cudaError_t error = cudaSuccess;
-    if (std::ranges::all_of(layers, taken))
-      chain_ = residual::Chain::create(layers, kHeight, kWidth, stream, error);
-    else
-      for (std::size_t i = 0; i < residuals_.size() && error == cudaSuccess; ++i)
-        error = prepare_residual(residuals_[i], layers[i], stream);
-    return error;
-  }
-
   std::size_t cache_bytes() const {
-    const dim3 grid = boundary_[0].layer.grid;
+    const dim3 grid = first_.layer.grid;
     return static_cast<std::size_t>(grid.x) * grid.y * grid.z * rn::kThreads * 12U * sizeof(float4);
   }
 
@@ -178,60 +143,41 @@ class Native final : public DrbaTailNative {
                       const DrbaGlueParams& glue) const override {
     auto* const base = workspace_.as<std::byte>();
     auto* const mid = reinterpret_cast<__half*>(base);
-    auto* const state =
-        chain_ ? chain_->input() : reinterpret_cast<__half*>(base + kMiddleBytes + cache_bytes());
     auto* const cache = reinterpret_cast<float4*>(base + kMiddleBytes);
-    const auto& first = boundary_[0];
-    const auto& second = boundary_[1];
     // The glue computes the first Conv's input tile: p.in is not read.
-    const auto entry = first.params(nullptr, mid);
+    const auto entry = first_.params(nullptr, mid);
     if (glue.full_width != 1920 || glue.full_height != 1088 || glue.width != entry.iw ||
         glue.height != entry.ih || glue.x == nullptr || glue.y == nullptr || glue.pair01 == nullptr)
       return cudaErrorInvalidValue;
     constexpr int tile = drba_hot::kNarrowWidth;
-    const dim3 grid((entry.ow + tile - 1) / tile, first.layer.grid.y);
+    const dim3 grid((entry.ow + tile - 1) / tile, first_.layer.grid.y);
     if (reuse)
       drba_hot::conv_glue<false><<<grid, rn::kThreads, drba_hot::kFusedSmem, stream>>>(entry, glue, cache);
     else
       drba_hot::conv_glue<true><<<grid, rn::kThreads, drba_hot::kFusedSmem, stream>>>(entry, glue, cache);
     if (auto result = cudaGetLastError(); result != cudaSuccess) return result;
-    auto reduction = second.params(mid, state);
-    reduction.out_gap = chain_ ? chain_->gap() : 0;
-    rn::conv_kernel<16, 48, 3, 2, 1, rn::In::kNhwc, rn::Out::kNhwc, rn::Acc::kF32>
-        <<<second.layer.grid, rn::kThreads, second.layer.smem, stream>>>(reduction);
-    if (auto result = chain_ ? chain_->run(stream) : residuals(stream, state); result != cudaSuccess)
+    if (auto result = down_->run(stream, mid, chain_->input(), chain_->gap()); result != cudaSuccess)
       return result;
-    auto projection = boundary_[2].params(chain_ ? chain_->output() : state, static_cast<__half*>(output));
-    projection.in_gap = chain_ ? chain_->gap() : 0;
+    if (auto result = chain_->run(stream); result != cudaSuccess) return result;
+    auto projection = last_.params(chain_->output(), static_cast<__half*>(output));
+    projection.in_gap = chain_->gap();
     drba_tail_projection::launch(projection, stream);
     return cudaGetLastError();
   }
 
  private:
-  // In f32 sums, between state and the part of the workspace that follows it; there are eight of them: the
-  // last one leaves its output in state.
-  cudaError_t residuals(cudaStream_t stream, __half* state) const {
-    auto* next = state + kStateHalves;
-    for (const auto& layer : residuals_) {
-      layer.launch(layer.grid, layer.smem, stream,
-                   rn::params(layer, state, next, nullptr, layer.w.as<const void>()));
-      std::swap(state, next);
-    }
-    return cudaGetLastError();
-  }
-
-  std::array<Boundary, 3> boundary_;
-  std::array<rn::Layer, 8> residuals_;
-  std::unique_ptr<residual::Chain> chain_;  // the residual layers in f16 sums, null in f32
+  Boundary first_, last_;
+  std::unique_ptr<Down> down_;              // the second Conv
+  std::unique_ptr<residual::Chain> chain_;  // the residual layers
   DeviceBuffer workspace_;
 };
 
 }  // namespace
 
-std::unique_ptr<DrbaTailNative> DrbaTailNative::create(std::span<const RifeNativeConv> layers, bool fast,
+std::unique_ptr<DrbaTailNative> DrbaTailNative::create(std::span<const RifeNativeConv> layers,
                                                        cudaStream_t stream, cudaError_t& error) {
   auto native = std::make_unique<Native>();
-  error = native->setup(layers, fast, stream);
+  error = native->setup(layers, stream);
   if (error != cudaSuccess) return {};
   return native;
 }

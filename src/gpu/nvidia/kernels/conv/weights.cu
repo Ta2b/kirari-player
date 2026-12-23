@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "gpu/nvidia/nets/rife/plan.h"
+#include "gpu/nvidia/kernels/conv/plan.h"
 
 namespace kirari::gpu::cuda::conv_native {
 namespace {

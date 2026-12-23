@@ -63,10 +63,8 @@ class DrbaTailNative {
  public:
   virtual ~DrbaTailNative() = default;
 
-  // fast: the eight residual 96 → 96 Convs in f16 sums (kernels/conv/residual.h), otherwise in f32 (the
-  // kernel of kernels/conv/plan.h).
-  static std::unique_ptr<DrbaTailNative> create(std::span<const RifeNativeConv> layers, bool fast,
-                                                cudaStream_t stream, cudaError_t& error);
+  static std::unique_ptr<DrbaTailNative> create(std::span<const RifeNativeConv> layers, cudaStream_t stream,
+                                                cudaError_t& error);
 
   static constexpr int kOutputPitch = 24;
 

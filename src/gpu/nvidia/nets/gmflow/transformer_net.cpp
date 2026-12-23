@@ -1,6 +1,6 @@
 // GMFlow's transformer under CUDA (net.h): the plan checked, then its version, that of
-// resident_transformer.cu or the attention and MLP networks chained here (attention_net.cu, mlp_net.cu), on
-// an RTX 20 and in f32 sums. Reference: GMFlow (arXiv 2111.13680).
+// resident_transformer.cu or, on an RTX 20, the attention and MLP networks chained here (attention_net.cu,
+// mlp_net.cu). Reference: GMFlow (arXiv 2111.13680).
 #include <cstdint>
 #include <limits>
 #include <utility>
@@ -84,10 +84,23 @@ class LayerTransformer final : public GmflowTransformerNet {
 
 }  // namespace
 
+std::unique_ptr<GmflowTransformerNet> make_layer_transformer(const onnx::GmflowAttention& attention,
+                                                             const onnx::GmflowMlp& mlp, int scale,
+                                                             int height, int width, std::string& error) {
+  const int batch = scale == 0 ? 2 : 4;
+  auto attn = GmflowAttentionNet::create(attention, scale, batch, height, width, error);
+  if (!attn) return nullptr;
+  const long tokens = long{batch} * height * width;
+  auto mlp_net = GmflowMlpNet::create(mlp, tokens, error, scale == 1);
+  if (!mlp_net) return nullptr;
+  return std::make_unique<LayerTransformer>(std::move(attn), std::move(mlp_net), tokens,
+                                            static_cast<std::size_t>(tokens) * kBytesPerToken);
+}
+
 std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::GmflowAttention& attention,
                                                                    const onnx::GmflowMlp& mlp, int scale,
-                                                                   int height, int width, std::string& error,
-                                                                   bool fast) {
+                                                                   int height, int width,
+                                                                   std::string& error) {
   const std::uint64_t batch = scale == 0 ? 2 : 4;
   const auto area = static_cast<std::uint64_t>(height) * static_cast<std::uint64_t>(width);
   // The tokens of a launch are ints, and its launches round them.
@@ -97,22 +110,10 @@ std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::G
     return nullptr;
   }
   if (!check_plans(attention, mlp, error)) return nullptr;
-  if (fast && resident::supported()) {
-    bands::Card card;
-    if (!resident::read_card(card, error)) return nullptr;
-    return make_resident_transformer(attention, mlp, scale, height, width, card, error);
-  }
-  // The layers' f16 sums, less precise than the resident kernels', are kept away from the eighth, whose flow
-  // the quarter only corrects.
-  const bool halves = fast && scale == 1;
-  auto attn =
-      GmflowAttentionNet::create(attention, scale, static_cast<int>(batch), height, width, error, halves);
-  if (!attn) return nullptr;
-  const auto tokens = static_cast<long>(batch * area);
-  auto mlp_net = GmflowMlpNet::create(mlp, tokens, error, halves);
-  if (!mlp_net) return nullptr;
-  return std::make_unique<LayerTransformer>(std::move(attn), std::move(mlp_net), tokens,
-                                            static_cast<std::size_t>(tokens) * kBytesPerToken);
+  if (!resident::supported()) return make_layer_transformer(attention, mlp, scale, height, width, error);
+  bands::Card card;
+  if (!resident::read_card(card, error)) return nullptr;
+  return make_resident_transformer(attention, mlp, scale, height, width, card, error);
 }
 
 cudaError_t GmflowTransformerNet::run(cudaStream_t stream, const void* in, void* out, void* scratch) const {

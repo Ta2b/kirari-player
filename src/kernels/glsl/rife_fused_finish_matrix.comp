@@ -1,7 +1,7 @@
 #version 450
 // Fused RIFE, the final ConvTranspose of the last block and the finish, fused, with 16 × 16 × 16 cooperative
-// matrices (the counterpart of rife_fused_finish_conv.comp, in FMA, for cards with matrices; that of
-// finish_conv_kernel in the CUDA backend, nets/rife/finish.cu). Per phase (py, px) of Y, the stride-2 4 × 4
+// matrices (the counterpart of rife_fused_finish_conv.comp, in FMA, for cards with matrices; the CUDA backend
+// does this layer by Winograd, nets/rife/head.cuh). Per phase (py, px) of Y, the stride-2 4 × 4
 // ConvTranspose has only four useful taps: point (2m + py, 2n + px) of Y sums the points of F (m + py − ty, n
 // + px − tx), ty and tx in {0, 1}, with weight (2ty + 1 − py, 2tx + 1 − px). Each phase is therefore a matrix
 // product with K = 4 × CIN: 16 points of F in a row (A, read from the window in shared memory), and the 20

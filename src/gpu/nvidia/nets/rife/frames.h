@@ -1,7 +1,7 @@
 // The two images of a pair and their encodings as RIFE's assembly reads them (nets/rife/glue.h): textures,
 // which the card interpolates at the positions asked. Twelve bytes per pixel: the colours on ten bits each,
-// then the four channels of the encoding by twos, on sixteen signed bits. Between the blocks only: the last
-// warp reads the frames themselves (nets/rife/finish.cu).
+// then the four channels of the encoding by twos, on sixteen signed bits. For the blocks only: the created
+// image is warped from the images themselves (nets/rife/image.h, kernels/warp/warp.h).
 #pragma once
 
 #include <array>

@@ -48,28 +48,23 @@ bool Bench::failed(const char* what, cudaError_t result, std::string& error) {
 }
 
 bool Bench::reserve(const Shot& shot, std::string& error) {
-  // The size is kept only once allocated: after a refusal, a smaller shot does not take a null buffer for a
+  // The sizes are kept only once allocated: after a refusal, a smaller shot does not take a null buffer for a
   // ready one.
-  const auto grow = [&](DeviceBuffer& buffer, std::int64_t& have, std::int64_t want) {
-    if (want <= have) return cudaSuccess;
-    const cudaError_t allocated = buffer.allocate(static_cast<std::size_t>(want));
-    if (allocated == cudaSuccess) have = want;
-    return allocated;
-  };
-  const std::int64_t had = in_bytes_;
-  cudaError_t result = grow(in_, in_bytes_, shot.in_bytes);
-  if (result == cudaSuccess && in_bytes_ != had) {
-    const long n = static_cast<long>(in_bytes_ / 2);
-    fill_kernel<<<blocks_for(n), 256, 0, stream_>>>(in_.as<__half>(), n);
-    result = cudaGetLastError();
+  cudaError_t result = cudaSuccess;
+  if (shot.in_bytes > in_bytes_) {
+    result = in_.allocate(static_cast<std::size_t>(shot.in_bytes));
+    if (result == cudaSuccess) {
+      in_bytes_ = shot.in_bytes;
+      const long n = static_cast<long>(in_bytes_ / 2);
+      fill_kernel<<<blocks_for(n), 256, 0, stream_>>>(in_.as<__half>(), n);
+      result = cudaGetLastError();
+    }
   }
   if (result == cudaSuccess && shot.out_bytes > out_bytes_) {
     result = out_.allocate(static_cast<std::size_t>(shot.out_bytes));
     if (result == cudaSuccess) result = ref_.allocate(static_cast<std::size_t>(shot.out_bytes));
     if (result == cudaSuccess) out_bytes_ = shot.out_bytes;
   }
-  if (result == cudaSuccess)
-    result = grow(partial_, partial_bytes_, std::max<std::int64_t>(shot.partial_bytes, 256));
   if (result == cudaSuccess && stats_.as<void>() == nullptr) result = stats_.allocate(sizeof(unsigned));
   return result == cudaSuccess || failed("memory", result, error);
 }
@@ -83,7 +78,7 @@ bool Bench::reference(const Shot& shot, std::string& error) {
   if (!reserve(shot, error)) return false;
   cudaError_t result = poison(ref_, shot);
   if (result == cudaSuccess) {
-    shot.enqueue(stream_, in_.as<const __half>(), ref_.as<__half>(), partial_.as<float>());
+    shot.enqueue(stream_, in_.as<const __half>(), ref_.as<__half>());
     result = cudaGetLastError();
   }
   return result == cudaSuccess || failed("reference shape", result, error);
@@ -111,9 +106,7 @@ std::optional<bool> Bench::differs(const Shot& shot, std::string& error) {
 std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
   constexpr int kBatch = 3;
   if (!reserve(shot, error)) return std::nullopt;
-  const auto run = [&] {
-    shot.enqueue(stream_, in_.as<const __half>(), out_.as<__half>(), partial_.as<float>());
-  };
+  const auto run = [&] { shot.enqueue(stream_, in_.as<const __half>(), out_.as<__half>()); };
   if (const cudaError_t result = poison(out_, shot); result != cudaSuccess) {
     failed("output", result, error);
     return std::nullopt;

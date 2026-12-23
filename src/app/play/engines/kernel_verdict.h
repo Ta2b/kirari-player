@@ -144,9 +144,8 @@ struct KernelVerdictKey {
   int width = 0;
   int height = 0;
   int variant = -1;  // SpanVariantKind of SPAN's native variant, -1 without a variant
-  // gpu::BackendInit::trials. The bits read by the Vulkan backend alone never enter the key, nor the bits
-  // that the network's CUDA kernels do not read (SPAN's Winograd outside SPAN, the warp's bits outside RIFE
-  // and DistilDRBA, "Speed over precision" outside GMFSS).
+  // gpu::BackendInit::trials. The bits read by the Vulkan backend alone never enter the key, nor does SPAN's
+  // Winograd outside SPAN.
   std::uint32_t trials = 0;
   // The KIRARI_AB_ bench variables set that change the CUDA kernels (player/bench_env.h): a bench pass does
   // not read the verdict of the default kernels, nor leave its own to playback. Empty outside a bench, where

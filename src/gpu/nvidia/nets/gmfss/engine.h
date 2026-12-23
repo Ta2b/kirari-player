@@ -36,10 +36,9 @@ struct GmfssContract {
 
 class GmfssFusedEngine final : public Engine {
  public:
-  // fast: f16 sums for the residual layers of the IFNet's finer blocks (RifeNativeNet::create_ifnet).
   static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct(
       const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int height, int width,
-      bool fast, cudaStream_t stream);
+      cudaStream_t stream);
   ~GmfssFusedEngine() override;
   GmfssFusedEngine(const GmfssFusedEngine&) = delete;
   GmfssFusedEngine& operator=(const GmfssFusedEngine&) = delete;
@@ -100,15 +99,13 @@ class GmfssPairEngine final : public Engine {
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(std::span<const std::byte> pair,
                                                                               const onnx::GmfssPairNets& nets,
                                                                               int height, int width,
-                                                                              cudaStream_t stream, bool fast);
+                                                                              cudaStream_t stream);
   ~GmfssPairEngine() override;
   GmfssPairEngine(const GmfssPairEngine&) = delete;
   GmfssPairEngine& operator=(const GmfssPairEngine&) = delete;
 
   std::span<const std::string> input_names() const override;
   std::span<const std::string> output_names() const override;
-  // GMFlow's transformer sums in f16 (GmflowPairFlowNet::fast).
-  bool fast_gmflow() const { return gmflow_->fast(); }
   bool next_gmfss_pair(bool follows) override {
     reuse_next_ = follows && right_features_.front().handle != 0;
     return reuse_next_;

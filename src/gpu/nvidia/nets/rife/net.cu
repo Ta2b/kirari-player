@@ -1,9 +1,9 @@
 // The blocks of the RIFE family (nets/rife/net.h): the layers of each piece planned once, their shape
-// (nets/rife/plan.h) set at load time (RIFE's compiled shapes, the bench, or the reference shape), then one
-// launch per layer. The activations between two layers alternate between two buffers of the work zone; a
-// ResConv's input therefore stays readable for its residual addition. A split-K layer stores its partial sums
-// in a third buffer, after the two. The ResConvs of a block are one chain (kernels/conv/residual.h), unless
-// its kernels do not take them; it has its own memory: the layers around it read and write there.
+// (nets/rife/plan.h) set at load time (the bench, or the reference shape), then one launch per layer. The
+// activations between two layers alternate between two buffers of the work zone; a ResConv's input therefore
+// stays readable for its residual addition. The ResConvs of a block are one chain (kernels/conv/residual.h),
+// unless its kernels do not take them; it has its own memory: the layers around it read and write there. The
+// convolution before it has its own kernel too (kernels/conv/down.h).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -16,18 +16,15 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/nets/rife/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
 namespace rn = rife_native;
-using rn::Config;
 using rn::Kind;
 using rn::Layer;
-
-// Waves of one tile per multiprocessor that a split-K layer fills (split_for).
-constexpr int kSplitWaves = 3;
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
@@ -40,21 +37,13 @@ constexpr int pad8(int c) {
 // planes), expected output out_h × out_w (that of the transpose).
 struct Entry {
   int ih = 0, iw = 0, in_ld = 0, out_h = 0, out_w = 0;
-  bool finish = false;  // the last block of RIFE: its last layer does the end (finish_layer)
 };
 
 class Net final : public RifeNativeNet {
  public:
-  // fast: f16 sums for the chains that have them; bench: tunes each layer without a compiled shape (null: the
-  // reference shape).
-  Net(cudaStream_t loading, bool encoder, bool fast, rn::Bench* bench)
-      : loading_(loading), bench_(bench), fast_(fast), first_block_(encoder ? 1 : 0) {
-    int device = 0;
-    if (cudaGetDevice(&device) == cudaSuccess) {
-      static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
-    }
-    sms_ = std::max(sms_, 1);
-  }
+  // bench: tunes each layer of the common kernels (null: the reference shape).
+  Net(cudaStream_t loading, bool encoder, rn::Bench* bench)
+      : loading_(loading), bench_(bench), first_block_(encoder ? 1 : 0) {}
 
   // The input, kind and output size of layer i of a piece that starts at at.
   static bool layer_shape(const RifeNativeConv& conv, std::size_t i, const Entry& at, Layer& layer,
@@ -86,10 +75,7 @@ class Net final : public RifeNativeNet {
     return true;
   }
 
-  // The layers of a piece, each in its compiled shape (shapes), tuned on the bench or in the reference shape.
-  bool plan(const RifeNativePiece& piece, Entry at, std::span<const RifeLayerShape> shapes,
-            std::string& error) {
-    const int index = static_cast<int>(pieces_.size());
+  bool plan(const RifeNativePiece& piece, Entry at, std::string& error) {
     std::vector<Layer> layers;
     for (std::size_t i = 0; i < piece.size(); ++i) {
       Layer& layer = layers.emplace_back();
@@ -101,14 +87,7 @@ class Net final : public RifeNativeNet {
       const RifeNativeConv& conv = piece[i];
       const bool last = i + 1 == piece.size();
       if (!layer_shape(conv, i, at, layer, error)) return false;
-      rn::Dense dense;
-      const auto known = std::ranges::find_if(shapes, [&](const RifeLayerShape& s) {
-        return s.piece == index && s.layer == static_cast<int>(i);
-      });
-      if (!build(conv, layer, last, dense, error) ||
-          !(known != shapes.end() ? take_shape(*known, dense, layer, error)
-                                  : tune(conv, dense, layer, error)) ||
-          (last && at.finish && !finish_layer(layer, dense, error))) {
+      if (!(halves(conv, layer) ? own_kernel(conv, layer, error) : build(conv, layer, last, error))) {
         error = "layer " + std::to_string(i) + ": " + error;
         return false;
       }
@@ -119,24 +98,21 @@ class Net final : public RifeNativeNet {
       at.ih = layer.oh;
       at.iw = layer.ow;
       at.in_ld = layer.out_ld;
-      partial_ = std::max(partial_, layer.partial_bytes());
     }
     join(layers);
     pieces_.push_back(std::move(layers));
     return true;
   }
 
-  std::int64_t workspace_bytes() const override { return 2 * peak_ + partial_; }
+  std::int64_t workspace_bytes() const override { return 2 * peak_; }
 
   cudaError_t encode(cudaStream_t stream, const void* image, void* encoded, void* workspace) const override {
     if (first_block_ == 0) return cudaErrorInvalidValue;
-    return run(stream, 0, image, encoded, workspace, nullptr);
+    return run(stream, 0, image, encoded, workspace);
   }
-  cudaError_t block(cudaStream_t stream, int k, const void* x, void* y, void* workspace,
-                    const FusedFinishParams* finish) const override {
+  cudaError_t block(cudaStream_t stream, int k, const void* x, void* y, void* workspace) const override {
     if (k < 0) return cudaErrorInvalidValue;
-    return run(stream, static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_), x, y, workspace,
-               finish);
+    return run(stream, static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_), x, y, workspace);
   }
 
   // The loading lane belongs to the caller of create, who destroys it on return: forgotten there, an upload
@@ -153,7 +129,7 @@ class Net final : public RifeNativeNet {
     if (i < 1) return 0;
     const RifeNativeConv& before = piece[i - 1];
     std::size_t end = i;
-    while (end < piece.size() && residual::takes(piece[end], fast_) && piece[end].cin == piece[i].cin) ++end;
+    while (end < piece.size() && residual::takes(piece[end]) && piece[end].cin == piece[i].cin) ++end;
     const bool ready = !before.transposed && before.scale.empty() && before.cout == piece[i].cin;
     return ready && end < piece.size() ? end - i : 0;
   }
@@ -161,9 +137,25 @@ class Net final : public RifeNativeNet {
   bool chain(std::span<const RifeNativeConv> convs, const Entry& at, Layer& layer, std::string& error) const {
     cudaError_t result = cudaSuccess;
     layer.chain = residual::Chain::create(convs, at.ih, at.iw, loading_, result);
-    if (layer.chain) return true;
+    return layer.chain != nullptr || refused("residual layers", result, error);
+  }
+
+  // Whether the second convolutions' kernels do this layer: they read two whole rows and columns per output.
+  static bool halves(const RifeNativeConv& conv, const Layer& layer) {
+    return layer.kind == Kind::kHalf && layer.ih == 2 * layer.oh && layer.iw == 2 * layer.ow &&
+           Down::takes(conv);
+  }
+
+  bool own_kernel(const RifeNativeConv& conv, Layer& layer, std::string& error) const {
+    layer.cout = layer.out_ld = layer.out_ch = conv.cout;
+    cudaError_t result = cudaSuccess;
+    layer.down = Down::create(conv, layer.oh, layer.ow, loading_, result);
+    return layer.down != nullptr || refused("second convolution", result, error);
+  }
+
+  static bool refused(const char* what, cudaError_t result, std::string& error) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("residual layers: ") + cudaGetErrorString(result);
+    error = std::string(what) + ": " + cudaGetErrorString(result);
     return false;
   }
 
@@ -180,11 +172,11 @@ class Net final : public RifeNativeNet {
     }
   }
 
-  // Bias and slope uploaded, weights in FP16; the output's dimensions.
-  bool build(const RifeNativeConv& conv, Layer& layer, bool last, rn::Dense& dense, std::string& error) {
+  // A layer of the common kernels: the output's dimensions, bias and slope uploaded, then its shape.
+  bool build(const RifeNativeConv& conv, Layer& layer, bool last, std::string& error) {
     layer.residual = !conv.scale.empty();
     layer.activation = !conv.slope.empty();
-    dense = rn::dense_weights(conv, layer.kind, layer.cin);
+    const rn::Dense dense = rn::dense_weights(conv, layer.kind, layer.cin);
     layer.phases = dense.phases;
     layer.cout = dense.cout;
     layer.out_ld = last ? pad8(conv.cout) : layer.cout;
@@ -194,7 +186,8 @@ class Net final : public RifeNativeNet {
       std::copy(conv.slope.begin(), conv.slope.end(), slope.begin());
       if (!send(layer.slope, slope.data(), slope.size() * sizeof(float), error)) return false;
     }
-    return send(layer.bias, dense.bias.data(), dense.bias.size() * sizeof(float), error);
+    return send(layer.bias, dense.bias.data(), dense.bias.size() * sizeof(float), error) &&
+           tune(dense, layer, error);
   }
 
   bool send(DeviceBuffer& to, const void* from, std::size_t bytes, std::string& error) const {
@@ -203,10 +196,7 @@ class Net final : public RifeNativeNet {
       return false;
     }
     const cudaError_t result = to.upload(from, bytes, loading_);
-    if (result == cudaSuccess) return true;
-    static_cast<void>(cudaGetLastError());
-    error = std::string("native RIFE weights: ") + cudaGetErrorString(result);
-    return false;
+    return result == cudaSuccess || refused("native RIFE weights", result, error);
   }
 
   bool upload_weights(DeviceBuffer& to, const rn::Dense& dense, int ct, std::string& error) const {
@@ -214,126 +204,59 @@ class Net final : public RifeNativeNet {
     return send(to, packed.data(), packed.size() * sizeof(std::uint32_t), error);
   }
 
-  // The last layer of the last block, which does the end in its epilogue: its weights packed for a tile of 32
-  // (the flow and the mask are in the first).
-  bool finish_layer(Layer& layer, const rn::Dense& dense, std::string& error) const {
-    if (layer.kind != Kind::kPhase || layer.cin != rn::kFinishChannels || layer.cout % 32 != 0 ||
-        layer.out_ld < 20) {
-      error = "no kernel does the end after this layer";
-      return false;
-    }
-    layer.finish_tiles = layer.cout / 32;
-    return upload_weights(layer.finish_w, dense, 32, error);
-  }
-
-  static bool same_shape(const Config& a, const Config& b) {
-    return a.kc == b.kc && a.ct == b.ct && a.rows == b.rows && a.ksplit == b.ksplit &&
-           a.resident_residual == b.resident_residual;
-  }
-
-  // The layer in its compiled shape, its weights packed for its tile.
-  bool take_shape(const RifeLayerShape& known, const rn::Dense& dense, Layer& layer,
-                  std::string& error) const {
-    Config cfg{
-        .kc = known.kc, .ct = known.ct, .rows = known.rows, .resident_residual = known.resident_residual};
-    if (!shape(layer, cfg)) {
-      error = "its compiled shape does not fit";
-      return false;
-    }
-    cfg.ksplit = split_for(layer);
-    static_cast<void>(shape(layer, cfg));
-    return upload_weights(layer.w, dense, cfg.ct, error);
-  }
-
-  // The parts of K of a layer in its compiled shape: the coarse blocks (60 × 34 pixels at 1080p) make
-  // too few tiles to occupy a large card; K is then split into partial sums that a second kernel adds: as
-  // many parts as three waves of one tile per multiprocessor hold, rounded down, since a fourth wave would
-  // start for a few tiles (docs/engines.md, "RIFE's layer shapes").
-  int split_for(const Layer& layer) const {
-    if (layer.kind == Kind::kImage || layer.cfg.resident_residual) return 1;
-    const int blocks = static_cast<int>(layer.grid.x * layer.grid.y * layer.grid.z);
-    const int size = rn::kernel_size(layer.kind);
-    return std::clamp(kSplitWaves * sms_ / blocks, 1, layer.cin / layer.cfg.kc * size * size);
-  }
-
-  // The layer's shape without a compiled one: the fastest on the bench among those that return the output of
-  // the reference shape (slice and tile of 16, without split K: the simplest), or that one without a bench;
-  // its weights packed for its tile.
-  bool tune(const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer, std::string& error) const {
-    const Config reference{.kc = 16, .ct = 16, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2, .ksplit = 1};
-    if (bench_ == nullptr) {
-      if (!shape(layer, reference)) {
-        error = "no reference shape";
-        return false;
-      }
-      return upload_weights(layer.w, dense, reference.ct, error);
-    }
-    const rn::Extent extent{
-        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
-    std::array<DeviceBuffer, 3> packs;  // tiles of 16, 32 and 64
-    const auto packed = [&](int ct) -> const void* {
-      DeviceBuffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
-      if (pack.as<void>() == nullptr && !upload_weights(pack, dense, ct, error)) return nullptr;
-      return pack.as<void>();
+  // The layer's shape, its weights packed for its tile of outputs: the narrowest tile, the reference, or the
+  // other if it returns the same bits faster on the bench. The slice of 16 inputs, common to both, keeps the
+  // order of the sums.
+  bool tune(const rn::Dense& dense, Layer& layer, std::string& error) const {
+    constexpr int kNarrow = 16, kWide = 32;
+    const auto take = [&](int tile) {
+      return shape(layer, {.kc = 16, .ct = tile, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2});
     };
-    if (!shape(layer, reference)) {
-      error = "no reference shape";
+    if (!take(kNarrow)) {
+      error = "no kernel for its " + std::to_string(dense.cout) + " outputs";
       return false;
     }
-    const void* w = packed(16);
-    if (w == nullptr || !bench_->reference(rn::bench_shot(layer, w), error)) return false;
-    // Only the shapes that sum in the reference order: slice of 16 (slice then tap), K not split. The others
-    // cannot return the reference bits on every input, even when they happen to on the bench's.
-    auto configs = rn::configs(layer.kind, extent, sms_);
-    std::erase_if(configs, [](const Config& cfg) { return cfg.kc != 16 || cfg.ksplit != 1; });
-    Config best = reference;
-    float fastest = std::numeric_limits<float>::infinity();
-    for (const Config& cfg : configs) {
-      const bool simplest = same_shape(cfg, reference);
-      if (!shape(layer, cfg)) continue;
-      w = packed(cfg.ct);
-      if (w == nullptr) return false;
-      const std::optional<rn::Bench::Timing> timed = bench_->time(rn::bench_shot(layer, w), error);
-      if (!timed) return false;
-      if (timed->differs && !simplest) continue;
-      if (timed->ms < fastest) {
+    int best = kNarrow;
+    if (bench_ != nullptr && take(kWide)) {
+      float fastest = std::numeric_limits<float>::infinity();
+      for (const int tile : {kNarrow, kWide}) {
+        DeviceBuffer weights;
+        static_cast<void>(take(tile));
+        if (!upload_weights(weights, dense, tile, error)) return false;
+        const rn::Bench::Shot shot = rn::bench_shot(layer, weights.as<const void>());
+        if (tile == kNarrow && !bench_->reference(shot, error)) return false;
+        const std::optional<rn::Bench::Timing> timed = bench_->time(shot, error);
+        if (!timed) return false;
+        if ((timed->differs && tile != kNarrow) || timed->ms >= fastest) continue;
         fastest = timed->ms;
-        best = cfg;
+        best = tile;
       }
     }
-    if (fastest == std::numeric_limits<float>::infinity() || !shape(layer, best)) {
-      error = "no kernel does the layer " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
-      return false;
-    }
-    return upload_weights(layer.w, dense, best.ct, error);
+    static_cast<void>(take(best));
+    return upload_weights(layer.w, dense, best, error);
   }
 
-  // The layers of a piece. finish: the last one does the end (rn::finish_fits), and out is not written.
-  cudaError_t run(cudaStream_t stream, std::size_t piece, const void* in, void* out, void* workspace,
-                  const FusedFinishParams* finish) const {
+  cudaError_t run(cudaStream_t stream, std::size_t piece, const void* in, void* out, void* workspace) const {
     if (piece >= pieces_.size() || pieces_[piece].empty()) return cudaErrorInvalidValue;
     const std::vector<Layer>& layers = pieces_[piece];
-    if (finish != nullptr && !rn::finish_fits(layers.back(), *finish)) return cudaErrorInvalidValue;
-    auto* ws = static_cast<std::uint8_t*>(workspace);
+    auto* const ws = static_cast<std::uint8_t*>(workspace);
     __half* const buffers[2] = {reinterpret_cast<__half*>(ws), reinterpret_cast<__half*>(ws + peak_)};
-    auto* const partial = reinterpret_cast<float*>(ws + 2 * peak_);
     const __half* from = static_cast<const __half*>(in);
     for (std::size_t i = 0; i < layers.size(); ++i) {
-      if (const auto& chain = layers[i].chain) {
-        if (const cudaError_t error = chain->run(stream); error != cudaSuccess) return error;
-        from = chain->output();
+      const Layer& layer = layers[i];
+      if (layer.chain) {
+        if (const cudaError_t error = layer.chain->run(stream); error != cudaSuccess) return error;
+        from = layer.chain->output();
         continue;
       }
-      __half* to = i + 1 == layers.size() ? static_cast<__half*>(out)
-                   : layers[i + 1].chain  ? layers[i + 1].chain->input()
-                                          : buffers[i % 2];
-      const Layer& layer = layers[i];
-      if (i + 1 == layers.size() && finish != nullptr) {
-        rn::Params p = rn::params(layer, from, to, partial, layer.finish_w.as<const void>());
-        p.tiles = layer.finish_tiles;
-        rn::launch_finish(stream, p, with_window(*finish));
+      __half* const to = i + 1 == layers.size() ? static_cast<__half*>(out)
+                         : layers[i + 1].chain  ? layers[i + 1].chain->input()
+                                                : buffers[i % 2];
+      if (layer.down) {
+        if (const cudaError_t error = layer.down->run(stream, from, to, layer.out_gap); error != cudaSuccess)
+          return error;
       } else {
-        rn::enqueue(layer, stream, rn::params(layer, from, to, partial, layer.w.as<const void>()));
+        rn::enqueue(layer, stream, rn::params(layer, from, to, layer.w.as<const void>()));
       }
       from = to;
     }
@@ -342,26 +265,23 @@ class Net final : public RifeNativeNet {
 
   cudaStream_t loading_;  // the loading lane: uploads and bench, until create returns (loaded_)
   rn::Bench* bench_;      // until create returns
-  bool fast_ = false;
   bool loaded_ = false;
   int first_block_ = 1;
-  int sms_ = 1;
   std::int64_t peak_ = 0;
-  std::int64_t partial_ = 0;  // partial sums of the largest split-K layer
   std::vector<std::vector<Layer>> pieces_;
 };
 
 }  // namespace
 
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<RifeNativePiece, 4>& pieces,
-                                                           int height, int width, bool fast,
-                                                           cudaStream_t stream, std::string& error) {
+                                                           int height, int width, cudaStream_t stream,
+                                                           std::string& error) {
   // Two stride-2 convolutions per block, then a stride-2 ConvTranspose.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0) {
     error = "expected IFNet size: multiples of 32";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(stream, false, fast, nullptr);
+  auto net = std::make_unique<Net>(stream, false, nullptr);
   for (std::size_t k = 0; k < pieces.size(); ++k) {
     const int d = kIfnetScales[k];
     if (pieces[k].empty()) {
@@ -370,7 +290,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
     }
     const Entry at{
         .ih = height / d, .iw = width / d, .in_ld = 16, .out_h = height / (2 * d), .out_w = width / (2 * d)};
-    if (!net->plan(pieces[k], at, {}, error)) {
+    if (!net->plan(pieces[k], at, error)) {
       error = "IFNet block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
@@ -388,16 +308,15 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeNativePiece, 4>& pieces,
                                                           int enc_height, int enc_width,
                                                           const std::array<std::array<int, 2>, 3>& x_sizes,
-                                                          bool fast, cudaStream_t stream,
-                                                          std::string& error) {
+                                                          cudaStream_t stream, std::string& error) {
   rn::Bench bench(stream);
   if (!bench.ready()) {
     error = "CUDA events of the tuning";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(stream, true, fast, &bench);
+  auto net = std::make_unique<Net>(stream, true, &bench);
   const Entry encoder{.ih = enc_height, .iw = enc_width, .in_ld = 0, .out_h = enc_height, .out_w = enc_width};
-  if (!net->plan(pieces[0], encoder, {}, error)) {
+  if (!net->plan(pieces[0], encoder, error)) {
     error = "DistilDRBA encoder: " + error;
     return nullptr;
   }
@@ -412,7 +331,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
                    .in_ld = pad16(piece.front().cin),
                    .out_h = x_sizes[k][0] / 2,
                    .out_w = x_sizes[k][1] / 2};
-    if (!net->plan(piece, at, {}, error)) {
+    if (!net->plan(piece, at, error)) {
       error = "DistilDRBA block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
@@ -420,43 +339,6 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = cudaGetErrorString(result);
-    return nullptr;
-  }
-  net->loaded();
-  return net;
-}
-
-std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativePiece>& blocks,
-                                                     const std::vector<int>& reduce, int height, int width,
-                                                     bool fast, cudaStream_t stream,
-                                                     std::span<const RifeLayerShape> shapes,
-                                                     std::string& error) {
-  if (blocks.size() != reduce.size() || blocks.empty()) {
-    error = "a reduction per block expected";
-    return nullptr;
-  }
-  auto net = std::make_unique<Net>(stream, false, fast, nullptr);
-  for (std::size_t k = 0; k < blocks.size(); ++k) {
-    const int d = 2 * reduce[k];
-    if (blocks[k].empty()) {
-      error = "block " + std::to_string(k) + ": empty";
-      return nullptr;
-    }
-    const Entry at{.ih = height / d,
-                   .iw = width / d,
-                   .in_ld = blocks[k].front().cin,
-                   .out_h = height / d,
-                   .out_w = width / d,
-                   .finish = k + 1 == blocks.size()};
-    if (!net->plan(blocks[k], at, shapes, error)) {
-      error = "block " + std::to_string(k) + ": " + error;
-      return nullptr;
-    }
-  }
-  // The uploads on stream finished before another lane (playback) launches the network.
-  if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
-    static_cast<void>(cudaGetLastError());
-    error = std::string("loading: ") + cudaGetErrorString(result);
     return nullptr;
   }
   net->loaded();

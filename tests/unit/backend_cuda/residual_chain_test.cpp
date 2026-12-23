@@ -141,14 +141,11 @@ TEST_CASE("Residual layers: a chain replays its layers, and its frame stays at z
 TEST_CASE("Residual layers: the chains refuse what their kernels do not do", "[backend_cuda][residual]") {
   Draw draw(9);
   const cuda::RifeNativeConv layer = drawn_layer(draw, 32);
-  CHECK(cuda::residual::takes(layer, true));
-  // Without the f16 sums, the first blocks only.
-  CHECK(!cuda::residual::takes(layer, false));
-  CHECK(cuda::residual::takes(drawn_layer(draw, 128), false));
+  CHECK(cuda::residual::takes(layer));
   const auto refused = [&](const auto& change) {
     cuda::RifeNativeConv other = layer;
     change(other);
-    return !cuda::residual::takes(other, true);
+    return !cuda::residual::takes(other);
   };
   CHECK(refused([](auto& l) { l.stride = 2; }));
   CHECK(refused([](auto& l) { l.transposed = true; }));
