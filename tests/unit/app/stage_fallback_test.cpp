@@ -483,6 +483,13 @@ TEST_CASE("A TemporalFix refusal during playback only removes it, SPAN stays", "
   CHECK(plan->notes[0].fresh);
   CHECK(stage_notice(plan->notes).str().find("Temporal stabilization") != std::string::npos);
   CHECK(stage_panel_note(plan->notes).find("Upscaling") == std::string::npos);
+  // A setting that reloads the chain does not say it again: the panel keeps it.
+  memory.note_said();
+  plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Off);
+  REQUIRE(plan->notes.size() == 1);
+  CHECK(stage_notice(plan->notes).empty());
   // The next video of the same size does not rebuild it; another size tries it again.
   plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep02.mkv", true);
   REQUIRE(plan);
@@ -491,6 +498,19 @@ TEST_CASE("A TemporalFix refusal during playback only removes it, SPAN stays", "
   CHECK_FALSE(plan->notes[0].fresh);  // in the panel only
   CHECK(stage_notice(plan->notes).empty());
   plan = plan_stages(wanted, memory, kWidth / 2, kHeight / 2, kLibrary, "ep03.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
+  // So do another strength, and the half size of a full one.
+  PlaySettings lighter = wanted;
+  lighter.temporal_fix = TemporalFix::Light;
+  plan = plan_stages(lighter, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Light);
+  PlaySettings full = wanted;
+  full.temporal_fix_full = true;
+  StageMemory after_full;
+  REQUIRE(retreat_stage(&after_full, temporal, full, true, true, kWidth, kHeight, kLibrary, "ep01.mkv"));
+  plan = plan_stages(wanted, after_full, kWidth, kHeight, kLibrary, "ep01.mkv", true);
   REQUIRE(plan);
   CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
   // TemporalFix already off: nothing to remove.

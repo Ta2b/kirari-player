@@ -491,6 +491,7 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
   announce_start(p, c, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
   p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
+  if (p.stages != nullptr) p.stages->note_said();
   if (!p.notice.empty()) {
     p.ui.controls().warn(p.notice, host_now_us());
     p.notice = {};

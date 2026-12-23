@@ -312,7 +312,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     const std::string signature =
         !failure.temporal_fix        ? stage_signature(stage, plan->settings, width, height, library, rates)
         : watch_now(failure.refusal) ? temporal_cancel_signature(library)
-                                     : temporal_refusal_signature(library, width, height);
+                                     : temporal_refusal_signature(library, plan->settings, width, height);
     refused.remember({.stage = stage,
                       .signature = signature,
                       .refusal = failure.refusal,

@@ -36,8 +36,10 @@ std::string temporal_cancel_signature(std::string_view library) {
   return std::format("temporal-fix-cancelled|{}", library);
 }
 
-std::string temporal_refusal_signature(std::string_view library, int source_width, int source_height) {
-  return std::format("temporal-fix-refused|{}|{}x{}", library, source_width, source_height);
+std::string temporal_refusal_signature(std::string_view library, const PlaySettings& settings,
+                                       int source_width, int source_height) {
+  return std::format("temporal-fix-refused|{}|{}|{}|{}x{}", library, name(settings.temporal_fix),
+                     settings.temporal_fix_full ? "full" : "half", source_width, source_height);
 }
 
 std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_width, int source_height,
@@ -161,7 +163,7 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
   if (played.temporal_fix != TemporalFix::Off &&
       (blamed == kTemporalRefusalKey || (whole_chain && !motion_on && !upscale_on))) {
     memory->remember({.stage = ChainStage::Upscale,
-                      .signature = temporal_refusal_signature(library, source_width, source_height),
+                      .signature = temporal_refusal_signature(library, played, source_width, source_height),
                       .refusal = refusal,
                       .file = file});
     log_channel("app")->warn(
@@ -220,8 +222,9 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   StagePlan plan{.settings = wanted, .notes = {}};
   // TemporalFix refused in playback: it goes alone, before the SPAN signature that could count it.
   if (plan.settings.temporal_fix != TemporalFix::Off) {
-    const auto* refused = memory.find(ChainStage::Upscale,
-                                      temporal_refusal_signature(library, source_width, source_height), file);
+    const auto* refused =
+        memory.find(ChainStage::Upscale,
+                    temporal_refusal_signature(library, plan.settings, source_width, source_height), file);
     if (refused != nullptr) {
       if (!allow_drop) return std::nullopt;
       plan.settings.temporal_fix = TemporalFix::Off;
@@ -230,7 +233,7 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                             .change = StageChange::Fallback,
                             .refusal = refused->refusal,
                             .part = StagePart::TemporalFix,
-                            .fresh = refused->file == file});
+                            .fresh = refused->file == file && !refused->said});
     }
   }
   // SPAN first: retiring it changes the work size, hence interpolation's signature.
