@@ -361,6 +361,11 @@ ImU32 chapter_color(ChapterKind kind, float alpha) {
   return white(0.0F);
 }
 
+// The next episode card stays above two lines of subtitles, themselves above the bar when it is there: a
+// share of the height, a little over what two lines of a text track and their margin take (subs/srt.cpp, 69
+// of 360). It does not follow the bar: its buttons would move under the pointer.
+constexpr float kSubtitleRoom = 0.2F;
+
 // Above the bar: the next episode card at the end (even with the bar hidden, next_card.h), otherwise "Skip
 // opening" during a theme; nothing with the menu open. True if the mouse hovers over one.
 struct Pills {
@@ -386,7 +391,7 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
     const float right = screen.x - kBarPad * s + (1.0F - card_shown) * 24.0F * s;
     const NextCardResult result = draw_next_card(card,
                                                  {.right = right,
-                                                  .bottom = top - 8.0F * s,
+                                                  .bottom = top - screen.y * kSubtitleRoom,
                                                   .top = title_height(s),
                                                   .scale = s,
                                                   .alpha = card_shown,

@@ -21,6 +21,7 @@
 #include "app/play/player/latest_writer.h"
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
+#include "app/play/ui/controls_draw.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
@@ -118,6 +119,20 @@ class PlayedEpisode {
     play();
     click_at(*ui_, x, y, now_, actions);
     play();
+  }
+
+  // The last seconds, the next episode card settled, with this message; the bar held on screen by a pause.
+  // Returns the card.
+  const ImGuiWindow& play_to_card(const std::string& message, bool bar_shown) {
+    view_.position_us = view_.duration_us - 10'000'000;
+    view_.paused = bar_shown;
+    for (int i = 0; i < 60; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
+    if (!message.empty()) ui_->controls().notify(i18n::ui_tr_format("{}", message), now_);
+    play();
+    const ImGuiWindow* card = ImGui::FindWindowByName("##next-episode");
+    REQUIRE(card != nullptr);
+    REQUIRE(card->WasActive);
+    return *card;
   }
 
   std::vector<Input> actions;
@@ -223,6 +238,46 @@ TEST_CASE("A setting play.toml refuses is named, and its write is not tried agai
   CHECK(dirty);
   CHECK((*ui)->controls().toast(now) != std::nullopt);
   CHECK(settings_save_due(writer, **ui, dirty, saved_at, now + kSettingsRetryUs));
+}
+
+TEST_CASE("The next episode card leaves two lines of subtitles in view, the bar shown or not", "[app][ui]") {
+  for (const WindowCase& size :
+       {WindowCase{1280, 720, 100}, WindowCase{1920, 1080, 100}, WindowCase{800, 450, 100},
+        WindowCase{1280, 720, 200}, WindowCase{640, 360, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    const auto height = static_cast<float>(size.height);
+    // A text track (subs/srt.cpp): two lines of 22 above a margin of 25, on 360, raised above the bar.
+    const float lines = height * (2.0F * 22.0F + 25.0F) / 360.0F;
+    const float bar = controls_height(static_cast<float>(size.scale) / 100.0F);
+    float still = 0.0F;
+    for (const bool bar_shown : {false, true}) {
+      PlayedEpisode episode(size.width, size.height, size.scale, 2);
+      const ImGuiWindow& card = episode.play_to_card("", bar_shown);
+      CHECK(card.Pos.y >= 0.0F);
+      CHECK(card.Pos.y + card.Size.y <= height - bar - lines);
+      if (bar_shown) CHECK(card.Pos.y == still);  // its buttons do not move under the pointer
+      still = card.Pos.y;
+    }
+  }
+}
+
+TEST_CASE("A short message does not cover the next episode card", "[app][ui]") {
+  for (const WindowCase& size : {WindowCase{1280, 720, 100}, WindowCase{800, 450, 100},
+                                 WindowCase{1280, 720, 200}, WindowCase{640, 360, 100}}) {
+    for (const bool bar_shown : {false, true}) {
+      INFO(size.width << " x " << size.height << " at " << size.scale << " %, bar " << bar_shown);
+      PlayedEpisode episode(size.width, size.height, size.scale, 2);
+      const ImRect card = episode.play_to_card("Subtitle delay: -100 ms", bar_shown).Rect();
+      const ImDrawList& over = *ImGui::GetForegroundDrawList();
+      REQUIRE(over.VtxBuffer.Size > 0);
+      CHECK(
+          std::ranges::none_of(over.VtxBuffer, [&](const ImDrawVert& at) { return card.Contains(at.pos); }));
+      // The message is wider than the gap between its corners: neither rectangle may hold the other's.
+      float top = static_cast<float>(size.height);
+      for (const ImDrawVert& at : over.VtxBuffer) top = std::min(top, at.pos.y);
+      CHECK(top >= card.Max.y);
+    }
+  }
 }
 
 TEST_CASE("The next episode's image goes when the window is too short for it", "[app][next_card]") {
