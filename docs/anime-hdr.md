@@ -118,7 +118,7 @@ KWin (Windows: none); there is no measurement yet. Measurement plan: HDR10 captu
 Windows 11, on a 1,000-nit display; deleted at its date unless a capture shows the grade's compression losing to
 KWin's.
 
-On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default,
+On Windows, "System HDR during playback" (`video.system_hdr`, off by default,
 `src/app/play/screen/windows_hdr.h`) turns on HDR for the window's display only at the start of a video, on a separate
 thread, then restores it as it was: at the end of the video, when the display changes, when the option or the HDR output
 is turned off, and at the next launch after a crash (`windows-hdr.txt`). The output switches to HDR10 at the next

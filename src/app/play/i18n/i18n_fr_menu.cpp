@@ -149,7 +149,7 @@ constexpr std::array kMenuTexts{
           "; Spline36 garde un peu plus de détails. Impact sur la qualité : mineur. Recommandé : Hermite."},
     Entry{"HDR", "HDR"},
     Entry{"Now: HDR10.", "En ce moment : HDR10."},
-    Entry{"Turn on the system's HDR during playback", "Allumer le HDR du système pendant la lecture"},
+    Entry{"System HDR during playback", "HDR du système pendant la lecture"},
     Entry{
         "Turns on HDR for the display of the window when a video starts, and puts it back as it was when the "
         "video ends, when the window moves to another display, and at the next start after a crash. Only "

@@ -923,7 +923,7 @@ index b94d3e0..2c59d88 100644
  
      // usable after rasterizer_set_outline
 diff --git a/libass/ass_render.c b/libass/ass_render.c
-index 18f856a..9da79a3 100644
+index 18f856a..1a26db4 100644
 --- a/libass/ass_render.c
 +++ b/libass/ass_render.c
 @@ -47,6 +47,14 @@
@@ -1449,13 +1449,14 @@ index 18f856a..9da79a3 100644
  
      if (!(flags & FILTER_FILL_IN_BORDER) && !(flags & FILTER_FILL_IN_SHADOW))
          ass_fix_outline(&v->bm, &v->bm_o);
-@@ -3020,6 +3298,22 @@ ass_render_event(RenderContext *state, ASS_Event *event,
+@@ -3020,6 +3298,24 @@ ass_render_event(RenderContext *state, ASS_Event *event,
   */
  static void check_cache_limits(ASS_Renderer *priv, CacheStore *cache)
  {
 +    // A bitmap refused for lack of memory (ass_aligned_alloc) is cached empty.
 +    // Once the heavy frames are gone, everything is drawn anew, or the glyphs they
-+    // share with later text would stay missing.
++    // share with later text would stay missing. The last heavy frame is freed only
++    // after the next one is drawn, which may be refused too.
 +    size_t refusals = ass_aligned_refusals();
 +    if (refusals != priv->seen_refusals) {
 +        priv->seen_refusals = refusals;
@@ -1463,7 +1464,8 @@ index 18f856a..9da79a3 100644
 +            ass_msg(priv->library, MSGL_WARN,
 +                    "Subtitle bitmaps take too much memory: some are left out");
 +        priv->starved = true;
-+    } else if (priv->starved && ass_aligned_has_room()) {
++    }
++    if (priv->starved && ass_aligned_has_room()) {
 +        ass_cache_empty(cache->composite_cache);
 +        ass_cache_empty(cache->bitmap_cache);
 +        priv->starved = false;
@@ -1472,7 +1474,7 @@ index 18f856a..9da79a3 100644
      ass_cache_cut(cache->composite_cache, cache->composite_max_size);
      ass_cache_cut(cache->bitmap_cache, cache->bitmap_max_size);
      ass_cache_cut(cache->outline_cache, cache->glyph_max);
-@@ -3072,6 +3366,12 @@ ass_start_frame(ASS_Renderer *render_priv, ASS_Track *track,
+@@ -3072,6 +3368,12 @@ ass_start_frame(ASS_Renderer *render_priv, ASS_Track *track,
      }
  
      setup_shaper(render_priv->state.shaper, render_priv);
@@ -1485,7 +1487,7 @@ index 18f856a..9da79a3 100644
  
      // PAR correction
      double par = render_priv->settings.par;
-@@ -3358,6 +3658,76 @@ static ASS_Image *ass_free_image(ASS_Image *img) {
+@@ -3358,6 +3660,76 @@ static ASS_Image *ass_free_image(ASS_Image *img) {
      return next;
  }
  
@@ -1562,7 +1564,7 @@ index 18f856a..9da79a3 100644
  /**
   * \brief render a frame
   * \param priv library handle
-@@ -3379,6 +3749,12 @@ ASS_Image *ass_render_frame(ASS_Renderer *priv, ASS_Track *track,
+@@ -3379,6 +3751,12 @@ ASS_Image *ass_render_frame(ASS_Renderer *priv, ASS_Track *track,
  
      // render events separately
      int cnt = 0;
@@ -1575,7 +1577,7 @@ index 18f856a..9da79a3 100644
      for (int i = 0; i < track->n_events; i++) {
          ASS_Event *event = track->events + i;
          if ((event->Start <= now)
-@@ -3450,7 +3826,7 @@ void ass_frame_ref(ASS_Image *img)
+@@ -3450,7 +3828,7 @@ void ass_frame_ref(ASS_Image *img)
  {
      if (!img)
          return;
@@ -1584,7 +1586,7 @@ index 18f856a..9da79a3 100644
  }
  
  /**
-@@ -3459,7 +3835,7 @@ void ass_frame_ref(ASS_Image *img)
+@@ -3459,7 +3837,7 @@ void ass_frame_ref(ASS_Image *img)
   */
  void ass_frame_unref(ASS_Image *img)
  {
