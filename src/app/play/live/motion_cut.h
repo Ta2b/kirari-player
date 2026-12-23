@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 
+#include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/run/motion_tally.h"
@@ -90,6 +91,9 @@ struct MotionMemory {
   std::optional<InterpolationChoice> cut;  // interpolation turned off, under this choice
   bool gmfss_told = false;                 // MotionGuard::watch_gmfss has spoken
 };
+
+// What the screen says of the cut-off: it names GMFSS only when GMFSS is what ran.
+i18n::Translated cut_notice(const OpenedChain& opened);
 
 // run_chain's guard (motion_cut.cpp): MotionWatch on the chain's counters, the cut-off and its return.
 class MotionGuard {
