@@ -345,6 +345,9 @@
         "include": {
           "label": "nvidia|gpu|models|cuda"
         }
+      },
+      "execution": {
+        "noTestsAction": "error"
       }
     },
     {
