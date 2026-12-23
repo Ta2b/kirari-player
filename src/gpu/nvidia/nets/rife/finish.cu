@@ -1,18 +1,77 @@
-// The last layer of the last block of the native RIFE, end included (nets/rife/plan.h, launch_finish). This
-// layer, the 4 × 4 stride-2 transpose, used to write Y (52 channels, 56 stored, at half the full resolution:
-// 58 MB at 1920 × 1088), of which the end (fused_finish) only read back the first 20: the block's flow and
-// its mask, in four parities. Here the layer only computes those channels and does the end in its epilogue,
-// from shared memory: the sums of conv_kernel (same order), the same FP16 rounding as when Y was written,
-// then the end's functions (nets/rife/fused.cuh). The output is therefore that of the layer followed by
-// fused_finish, to the bit; Y is not written. The four phases of the transpose read the same input: one block
-// of threads keeps it in shared memory and does them one after the other.
+// The last layer of the last block of RIFE, end of the network included (nets/rife/plan.h, launch_finish).
+// The layer, a transposed 4 × 4 of stride 2, has 52 outputs by pixel, of which the end reads the first 20:
+// the flow of the block and its mask, in four parities. Only those are computed, and the end is done from
+// shared memory: that flow added to those of the blocks before, both frames warped by the sum, blended by the
+// mask. The four phases of the transposed one read the same input: one block of threads keeps it in shared
+// memory and does them one after the other.
 #include <cstddef>
 
-#include "gpu/nvidia/nets/rife/fused.cuh"
+#include "gpu/nvidia/kernels/warp/motion.cuh"
+#include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::rife_native {
 namespace {
+
+// --- The end at a pixel ---
+
+// The flow of the blocks before the last at (x, y), in pixels: the tables enlarged there, and added.
+__device__ __forceinline__ float4 flow_before(const FusedFinishParams& p, int x, int y) {
+  float4 sum = make_float4(0.F, 0.F, 0.F, 0.F);
+#pragma unroll
+  for (int j = 0; j < rife::kFlowTables; ++j) {
+    const rife::FlowTable& table = p.flow_before[j];
+    const auto scale = static_cast<float>(8 >> j);
+    const warp::Axis ax = warp::coarse_axis(x, 1.F / scale, table.width);
+    const warp::Axis ay = warp::coarse_axis(y, 1.F / scale, table.height);
+    const auto top = static_cast<unsigned>(ay.i0 * table.width),
+               bottom = static_cast<unsigned>(ay.i1 * table.width);
+    const auto left = static_cast<unsigned>(ax.i0), right = static_cast<unsigned>(ax.i1);
+    const float4 v = warp::flow_at(static_cast<const uint2*>(table.data),
+                                   {top + left, top + right, bottom + left, bottom + right, ax.w, ay.w});
+    sum = make_float4(sum.x + v.x * scale, sum.y + v.y * scale, sum.z + v.z * scale, sum.w + v.w * scale);
+  }
+  return sum;
+}
+
+// z: the five channels of the last block at this point, its flow then the mask before the sigmoid. The mask
+// and the images are rounded to FP16 where the graph rounds them.
+__device__ __forceinline__ void end_at(const FusedFinishParams& p, int x, int y, const float (&z)[5]) {
+  using warp::rounded;
+  const auto plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
+  const auto i =
+      static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x);
+  const float4 before = flow_before(p, x, y);
+  const float flow[4] = {before.x + z[0], before.y + z[1], before.z + z[2], before.w + z[3]};
+  const float mask = rounded(1.0F / (1.0F + __expf(-z[4])));
+  if (p.image == nullptr) {  // motion variant
+    warp::store_flow(p.flow, i, flow[0], flow[1], flow[2], flow[3]);
+    static_cast<__half*>(p.mask)[i] = __float2half_rn(mask);
+    return;
+  }
+  const auto* input = static_cast<const __half*>(p.input);
+  float warped[2][3];
+  const warp::Bounds window{p.window_left, p.window_top, p.window_left + p.window_width,
+                            p.window_top + p.window_height};
+#pragma unroll
+  for (int n = 0; n < 2; ++n) {
+    const warp::Tap tap = warp::tap_at(x, y, flow[2 * n], flow[2 * n + 1], window);
+#pragma unroll
+    for (int ch = 0; ch < 3; ++ch) {
+      const __half* source = input + static_cast<std::size_t>(3 * n + ch) * plane;
+      warped[n][ch] = rounded(p.cubic != 0 ? warp::catmull_rom(source, tap, p.width, window)
+                                           : warp::bilinear(source, tap, p.width));
+    }
+  }
+  const float rest = rounded(1.0F - mask);
+  auto* image = static_cast<__half*>(p.image);
+#pragma unroll
+  for (int ch = 0; ch < 3; ++ch)
+    image[static_cast<std::size_t>(ch) * plane + i] =
+        __float2half_rn(rounded(warped[0][ch] * mask) + rounded(warped[1][ch] * rest));
+}
+
+// --- The layer ---
 
 constexpr int kCT = 32;  // the weights are packed for a tile of 32: the first one holds the channels read
 constexpr int kUsedChannels = 20;
@@ -26,22 +85,16 @@ constexpr int kPitch = 8 * kFragments;
 __device__ __forceinline__ void finish_tile(const __half* o, const Params& p, const FusedFinishParams& f,
                                             int ty0, int tx0, int phase) {
   const int py = phase >> 1, px = phase & 1;
-  const std::size_t plane = static_cast<std::size_t>(f.height) * static_cast<std::size_t>(f.width);
   for (int i = static_cast<int>(threadIdx.x); i < kWarps * kTW * 4; i += kThreads) {
     const int b = i & 1, col = (i >> 1) % kTW, rest = (i >> 1) / kTW;
     const int a = rest & 1, row = rest >> 1;
     const int gy = ty0 + row, gx = tx0 + col;
     if (gy >= p.oh || gx >= p.ow) continue;
-    const int x = 2 * (2 * gx + px) + b, y = 2 * (2 * gy + py) + a;
     const __half* v = o + (row * kTW + col) * kPitch + 2 * a + b;
     float z[5];
 #pragma unroll
     for (int c = 0; c < 5; ++c) z[c] = __half2float(v[4 * c]);
-    const std::size_t pixel =
-        static_cast<std::size_t>(y) * static_cast<std::size_t>(f.width) + static_cast<std::size_t>(x);
-    float acc[4];
-    finish::accumulated(f, pixel, plane, acc);
-    finish::at(f, x, y, pixel, plane, acc, z);
+    end_at(f, 2 * (2 * gx + px) + b, 2 * (2 * gy + py) + a, z);
   }
 }
 

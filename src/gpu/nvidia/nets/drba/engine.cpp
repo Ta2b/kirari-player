@@ -182,7 +182,7 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
       !ok)
     return ok;
   if (auto ok = cuda_check(generic_->block(stream, block, generic_in_.as<void>(), generic_out_.as<void>(),
-                                           generic_workspace_.as<void>(), nullptr, nullptr),
+                                           generic_workspace_.as<void>(), nullptr),
                            "direct CUDA DistilDRBA: block");
       !ok)
     return ok;
@@ -192,8 +192,8 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
 }
 
 std::size_t DrbaFusedEngine::scratch_offset_for(SharedActivations& zone) {
-  // Its own region, above the activations and the regions of the other fused engines of the zone: full RIFE
-  // and half-size RIFE (per-pair scale) no longer erase each other's kept encoding.
+  // Its own region, above the activations and the regions of the other fused engines of the zone: the engines
+  // of two sizes (scale of the pair) do not erase each other's kept encoding.
   return static_cast<std::size_t>(zone.region_offset(this, 0, static_cast<std::int64_t>(layout_.bytes)));
 }
 

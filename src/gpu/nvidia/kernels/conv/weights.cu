@@ -35,27 +35,6 @@ Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin) {
   const Folded f{conv};
   Dense d;
   d.cin = cin;
-  if (kind == Kind::kPlanes4) {
-    // The encoder's transpose: 16 outputs j = phase · 4 + c over a 3 × 3 window of the input. Tap (dy, dx)
-    // serves phase (py, px) if dy ∈ {py - 1, py}, at weight (3 - py - 2 ty, 3 - px - 2 tx), ty = dy - py + 1.
-    d.cout = 16;
-    d.w.resize(static_cast<std::size_t>(16) * 9 * static_cast<std::size_t>(cin));
-    for (int j = 0; j < 16; ++j) {
-      for (int tap = 0; tap < 9; ++tap) {
-        const int py = j >> 3, px = (j >> 2) & 1;
-        const int ty = tap / 3 - py, tx = tap % 3 - px;
-        const bool used = ty >= 0 && ty <= 1 && tx >= 0 && tx <= 1;
-        for (int c = 0; c < cin; ++c) {
-          const float v = used ? f.weight(j & 3, (3 - py - 2 * ty) * 4 + (3 - px - 2 * tx), c) : 0.F;
-          d.w[(static_cast<std::size_t>(j) * 9 + static_cast<std::size_t>(tap)) *
-                  static_cast<std::size_t>(cin) +
-              static_cast<std::size_t>(c)] = __float2half_rn(v);
-        }
-      }
-      d.bias.push_back(f.bias(j & 3));
-    }
-    return d;
-  }
   // A 3 × 3 convolution, or a block transpose in four 2 × 2 phases (taps (ty, tx) at offsets py - 1 + ty,
   // weights (3 - py - 2 ty, 3 - px - 2 tx)).
   const bool phase = kind == Kind::kPhase;

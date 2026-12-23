@@ -1,9 +1,9 @@
 #version 450
 // Fused RIFE, input X_k of a block k ≥ 1 in memory (see rife_fused_glue.glsl and rife_fused.glsl). Downscaled
-// (REDUCE > 1), like fused_glue in the CUDA backend (nets/rife/fused_kernels.cu): one thread per point of the
-// input Resize, the four points of an output in four neighboring threads, summed through shared memory in the
-// order of x_at. Four times more threads than outputs keep the card busy at small scales, where a thread that
-// chained the four points waited four times for its scattered reads.
+// (REDUCE > 1): one thread per point of the input Resize, the four points of an output in four neighboring
+// threads, summed through shared memory in the order of x_at. Four times more threads than outputs keep the
+// card busy at small scales, where a thread that chained the four points waited four times for its scattered
+// reads.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"

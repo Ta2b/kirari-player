@@ -2,10 +2,9 @@
 // (gpu::Engine::next_times_only, another instant of the same pair; next_pair_follows, B taken over as A at
 // the next pair) returns the exact bytes of the chain that encodes both images at each call. Three images,
 // two pairs in two input buffers, two instants per pair; the run three times in a row (direct execution, CUDA
-// graph capture, replay). Another fused engine run between two calls, in the same activation zone, erases the
-// kept encoding: the next announcement encodes again, the output stays exact. Hidden test, on the NVIDIA card
-// and the player's models: kirari_backend_cuda_tests "[.rife_fused]". A SPAN on the same lane, however, only
-// writes below the kept buffers: they still serve.
+// graph capture, replay). Another engine that runs between two calls in the same activation area, a second
+// RIFE or a SPAN, does not touch it: each RIFE keeps its own images (nets/rife/frames.h). Hidden test, on the
+// NVIDIA card and the player's models: kirari_backend_cuda_tests "[.rife_fused]".
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -172,8 +171,8 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     }
   }
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
-  // The zone's other fused engine has its own region (SharedActivations::region_offset): it runs between two
-  // calls without touching the kept encoding, which the next call takes over as is (encoder skipped).
+  // The other engine of the area runs between two calls: the next one still takes over the kept encoding as
+  // it is (encoder skipped).
   const std::array other_in{inputs[0]->tensor()};
   REQUIRE(backend.kernels()->rife_input(images[0]->tensor(), images[1]->tensor(), 0.5F, inputs[0]->tensor()));
   for (const float t : {0.5F, 0.25F}) {
@@ -191,9 +190,9 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   CHECK(call(1, 1, 0.5F, false, Say::TimesOnly) == want[2]);
 }
 
-// On a single lane, SPAN and RIFE share the activation zone. A SPAN run between two calls only writes below
-// RIFE's buffers: the kept encoding still serves (counted by the engine), and the bytes stay those of the
-// chain that encodes everything.
+// On a single lane, SPAN and RIFE share the activation area. A SPAN run between two calls writes over what
+// RIFE computed there, not over the images it keeps: the encoding still serves (counted by the engine), and
+// the bytes stay those of the chain that encodes everything.
 void kept_encoding_survives_span(const std::string& file) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   const fs::path span_model(KIRARI_SPAN_MODEL);
@@ -260,7 +259,6 @@ void kept_encoding_survives_span(const std::string& file) {
     REQUIRE(backend.enqueue(*fused, ins, outs));
     return bytes_of((*output)->tensor());
   };
-  // SPAN first: its activations declared, RIFE's buffers go up above them.
   run_span();
   const auto want = call(0.75F, false);
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());

@@ -1,10 +1,9 @@
 #version 450
 // Fused RIFE, the first Conv of the last block, or of the second-to-last one downscaled by 2 (3 × 3, stride
 // 2, pad 1, bias, LeakyRelu) on X computed on the fly, with 16 × 16 × 16 cooperative matrices: the
-// counterpart of rife_fused_glue_conv.comp (in FMA) for cards with matrices, like glue_layer in the CUDA
-// backend (nets/rife/glue.cu), whose Conv goes through the tensor cores. X, its roundings and the accumulated
-// flow written for the finish are those of rife_fused_glue_conv; the Conv sums FP16 weights in float (RIFE's
-// strict gate), like the network's Convs. Per output row and per tap (ky, kx), a product of 16 points of X
+// counterpart of rife_fused_glue_conv.comp (in FMA) for cards with matrices. X, its roundings and the
+// accumulated flow written for the finish are those of rife_fused_glue_conv; the Conv sums FP16 weights in
+// float (RIFE's strict gate), like the network's Convs. Per output row and per tap (ky, kx), a product of 16 points of X
 // (A, read from the tile in shared memory) by the tap's weights (B), K = 32 channels in two halves (28
 // useful, the last 4 zero, with zero weights).
 #extension GL_KHR_cooperative_matrix : require
