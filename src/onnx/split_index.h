@@ -36,12 +36,15 @@ class Index {
     return found != producer_.end() ? found->second : nullptr;
   }
   // The tensor from before the Casts that produce it: tools/rife/convert_rife_fp16.py surrounds Resize and
-  // GridSample with FP16 ↔ FP32 Casts, which the kernels do not have to redo.
+  // GridSample with FP16 ↔ FP32 Casts, which the kernels do not have to redo. Bounded: the decoder accepts a
+  // Cast that reads itself.
   const std::string& uncast(const std::string& tensor) const {
     const std::string* at = &tensor;
-    for (const OnnxFullNode* node = producer(*at);
-         node != nullptr && node->op_type == "Cast" && !node->inputs.empty(); node = producer(*at))
+    for (int hops = 0; hops < 16; ++hops) {
+      const OnnxFullNode* node = producer(*at);
+      if (node == nullptr || node->op_type != "Cast" || node->inputs.empty()) break;
       at = &node->inputs[0];
+    }
     return *at;
   }
   // The producer of the tensor, Casts skipped.
