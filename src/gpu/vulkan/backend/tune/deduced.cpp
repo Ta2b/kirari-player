@@ -271,8 +271,8 @@ bool cn_wino_choice(const KernelChoice& choice) {
 // chosen returned as is when nothing replaces it: each caller passes a table rank or a candidate, never a
 // temporary.
 // NOLINTBEGIN(bugprone-return-const-ref-from-parameter)
-const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
-                                 std::span<const KernelChoice> candidates, std::uint64_t pixels) {
+const KernelChoice& recipe_choice(const Target& target, const KernelChoice& chosen,
+                                  std::span<const KernelChoice> candidates, std::uint64_t pixels) {
   // On a large grid, cN_wino in float16 sums (fused SPAN gate) goes ahead of everything: SPAN b8f64, RTX 4070
   // Ti, in playback, verification checked: 15.5 ms with c64_wino against 19.4 with coopmat_acc16 halo tiles
   // at 1080p, 3.65 against 4.51 ms at 540p. In float sums, at 64 channels, the choice stays. On a small grid,
@@ -312,11 +312,11 @@ const KernelChoice& trial_choice(const Target& target, const KernelChoice& chose
 }
 // NOLINTEND(bugprone-return-const-ref-from-parameter)
 
-std::vector<KernelChoice> with_trials(const Target& target, std::span<const KernelChoice> ranks,
-                                      std::span<const KernelChoice> candidates) {
+std::vector<KernelChoice> with_recipes(const Target& target, std::span<const KernelChoice> ranks,
+                                       std::span<const KernelChoice> candidates) {
   std::vector<KernelChoice> out;
   for (const KernelChoice& rank : ranks) {
-    for (const KernelChoice* c : {&trial_choice(target, rank, candidates), &rank})
+    for (const KernelChoice* c : {&recipe_choice(target, rank, candidates), &rank})
       if (!std::ranges::contains(out, *c)) out.push_back(*c);
   }
   return out;

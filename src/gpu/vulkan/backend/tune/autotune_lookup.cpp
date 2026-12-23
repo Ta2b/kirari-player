@@ -192,12 +192,12 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
       deduced_choice(profile_.target, candidates, pixels, channels, conv_outputs(graph, node),
                      pointwise_channels(graph, node), conv_stride(graph, node));
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  // What a lowering trial takes first in its place (tune/deduced.h), then the deduced choice. Without a
+  // What a lowering recipe takes first in its place (tune/deduced.h), then the deduced choice. Without a
   // direct kernel, nothing to check it: the first, which the end-to-end gate then judges.
-  const Target tried = trial_target();
-  const KernelChoice& trial = trial_choice(tried, deduced, candidates, pixels);
-  const std::size_t tries = &trial == &deduced ? 1 : 2;
-  const std::array<const KernelChoice*, 2> order{&trial, &deduced};
+  const Target target = recipe_target();
+  const KernelChoice& recipe = recipe_choice(target, deduced, candidates, pixels);
+  const std::size_t tries = &recipe == &deduced ? 1 : 2;
+  const std::array<const KernelChoice*, 2> order{&recipe, &deduced};
   for (std::size_t i = 0; i < tries; ++i) {
     const KernelChoice* first = order[i];
     if (options_.verify && first->variant != "direct" && direct != candidates.end()) {
@@ -215,7 +215,7 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   return *direct;
 }
 
-Target lowering_trial_target(Target target, const TunerOptions& options) {
+Target lowering_recipe_target(Target target, const TunerOptions& options) {
   if (options.strict && options.verify) target.wino_cn = false;
   return target;
 }

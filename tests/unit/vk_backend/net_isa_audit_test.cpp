@@ -102,7 +102,7 @@ std::pair<std::uint32_t, std::uint32_t> input_channels(const lw::Graph& graph, s
 // coopmat_acc16.
 std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net::Target& target,
                                                bool strict) {
-  const net::Target tried = net::lowering_trial_target(target, {.strict = strict, .verify = true});
+  const net::Target tried = net::lowering_recipe_target(target, {.strict = strict, .verify = true});
   std::vector<net::KernelChoice> out;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     std::vector<net::KernelChoice> all = require_value(net::candidates(graph, k, target));
@@ -128,7 +128,7 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
     const auto [channels, pointwise] = input_channels(graph, k);
     const net::KernelChoice& deduced =
         net::deduced_choice(target, cands, pixels, channels, outputs, pointwise);
-    out.push_back(net::trial_choice(tried, deduced, cands, pixels));
+    out.push_back(net::recipe_choice(tried, deduced, cands, pixels));
   }
   return out;
 }

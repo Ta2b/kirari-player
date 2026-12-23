@@ -35,7 +35,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     queue_bench_test.cpp
     recording_rotation_test.cpp
     net_f16p_flush_test.cpp
-    net_lowering_trials_test.cpp
+    net_lowering_recipes_test.cpp
     net_gate_test.cpp
     net_gmfss_test.cpp
     net_hoist_test.cpp
