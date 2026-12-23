@@ -1,12 +1,17 @@
 // The theme search on two real files, up to the end of the comparison with the neighbour (theme_finder.h). On
-// Windows, it checks the thread the neighbour is read on: a pool thread that returns in background mode stops
-// the process (STATUS_CALLBACK_RETURNED_PRI_BACK), and this test with it.
+// Windows, it also checks the threads the episodes are read on: the system's pool stops the process when a
+// thread comes back to it in background mode (STATUS_CALLBACK_RETURNED_PRI_BACK).
 #include "app/play/session/theme_finder.h"
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -25,9 +30,24 @@ std::filesystem::path episode(const std::string& name) {
   return *clip;
 }
 
+#ifdef _WIN32
+// The pool's refusal, seen when it is raised: the process only stops once Windows's error reporting has
+// started, and the search and this test may be over before that.
+std::atomic<bool> g_pool_refusal{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+LONG CALLBACK note_pool_refusal(EXCEPTION_POINTERS* info) {
+  constexpr DWORD kReturnedInBackground = 0xC0000720;  // STATUS_CALLBACK_RETURNED_PRI_BACK
+  if (info->ExceptionRecord->ExceptionCode == kReturnedInBackground) g_pool_refusal = true;
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 }  // namespace
 
 TEST_CASE("Themes: the comparison with the neighbouring episode goes to its end", "[app][credits]") {
+#ifdef _WIN32
+  REQUIRE(AddVectoredExceptionHandler(1, note_pool_refusal) != nullptr);
+#endif
   const test::ScratchDir dir("themes");
   const std::filesystem::path store = dir / "themes.tsv";
   const std::filesystem::path file = episode("theme-finder-01.mkv");
@@ -40,6 +60,10 @@ TEST_CASE("Themes: the comparison with the neighbouring episode goes to its end"
   CHECK(kept->finished);
   CHECK_FALSE(kept->themes.opening);
   CHECK_FALSE(kept->themes.ending);
+#ifdef _WIN32
+  // A reading thread gives its result just before it goes back to the pool: the time for it to get there.
+  CHECK_FALSE(test::eventually([] { return g_pool_refusal.load(); }, std::chrono::seconds(1)));
+#endif
 }
 
 }  // namespace kirari::app::play
