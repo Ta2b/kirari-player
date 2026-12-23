@@ -33,6 +33,7 @@ kirari_add_unit_tests(vk_backend
     net_conv_depthwise_test.cpp
     tfix_fused_bench_test.cpp
     queue_bench_test.cpp
+    recording_rotation_test.cpp
     net_f16p_flush_test.cpp
     net_lowering_trials_test.cpp
     net_gate_test.cpp

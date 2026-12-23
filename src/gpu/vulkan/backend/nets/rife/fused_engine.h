@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/cadence.h"
 #include "core/types.h"
 #include "gpu/backend.h"
 #include "gpu/tensor.h"
@@ -207,6 +208,10 @@ Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
 
 class RifeFusedEngine final : public Engine {
  public:
+  // The glue recordings kept, one per set of tensors: in motion, two inputs × one motion per output of a pair
+  // with strong motion, plus those of the middle.
+  static constexpr std::size_t kMaxGlues = (2 * core::kMaxInstantsPerPair) + 4;
+
   // The loaded pieces (encoder, then one per block): checks their inputs and outputs against the split and
   // allocates the intermediate buffers. heads: the head of each block rife_glue_conv_block, in order, read
   // from its ONNX (its piece is deprived of it); tail, the final ConvTranspose of the last block, likewise.
@@ -357,7 +362,6 @@ class RifeFusedEngine final : public Engine {
   BufferView y_view(int k) const;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;
-  static constexpr std::size_t kMaxGlues = 16;
   RecordingSets<Glue> glues_;
   RetiredRecordings retired_;
   // Destroyed before the buffers they bind (each waits for its end).
