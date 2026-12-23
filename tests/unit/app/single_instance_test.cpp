@@ -290,14 +290,17 @@ TEST_CASE("Single instance: a player that leaves to start again keeps the files 
   const std::string key = instance_key(dir);
   auto leaving = claim_instance(dir, key, {});
   REQUIRE(leaving.listener != nullptr);
-  REQUIRE(push_forwarded_files({"/x/a.mkv"}));  // in the queue of a loop that has just ended
+  REQUIRE(push_forwarded_files({"/x/ep2.mkv"}));  // in the queue of a loop that has just ended
   keep_files_for_relaunch();
   mark_instance_closing();
   // Before: "closing", and the launch became a second player beside the one that came back.
-  const auto next = claim_instance(dir, key, {"/x/b.mkv"});
+  const auto next = claim_instance(dir, key, {"/x/ep1.mkv"});
   CHECK(next.forwarded);
+  // A season opened with one gesture: the last file left is the one that comes back, its first episode.
+  CHECK(claim_instance(dir, key, {"/x/ep3.mkv"}).forwarded);
+  CHECK(claim_instance(dir, key, {"/x/ep1.ass"}).forwarded);
   // The channel is still held when a frozen closing takes them: nobody would take a later one.
-  CHECK(take_left_files() == std::vector<std::string>{"/x/a.mkv", "/x/b.mkv"});
+  CHECK(take_left_files() == std::vector<std::string>{"/x/ep2.mkv", "/x/ep1.mkv", "/x/ep1.ass"});
   auto later = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/x/c.mkv"}); });
   CHECK(later.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
   leaving.listener.reset();

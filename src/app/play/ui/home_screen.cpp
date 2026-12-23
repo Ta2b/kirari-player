@@ -35,6 +35,7 @@
 #include "app/play/live/chain_stats.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/model_lookup.h"
+#include "app/play/player/opened_together.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/screen/display_edid.h"
@@ -304,7 +305,8 @@ bool DeferredDrops::keep(const SDL_Event& event) {
 
 void DeferredDrops::release() {
   if (files_.empty()) return;
-  push_forwarded_files(files_);
+  // Alone: given back together, two videos opened minutes apart would pass for one gesture.
+  push_forwarded_files({files_.back()});
   files_.clear();
 }
 
@@ -330,6 +332,7 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
   // disk: a network share or a sleeping disk would block the event loop. Whether a "video" is there, and is
   // not a folder named "x.mkv", is asked off this thread (drop_check.h, probe_video).
   const DropKind kind = drop_kind(path);
+  if (kind == DropKind::Video && !opens_now(path, event.common.timestamp)) return std::nullopt;
   return Dropped{.path = std::move(path), .kind = kind};
 }
 
@@ -418,7 +421,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
       last_event = host_now_us();
       display.handle(event);
       if (auto drop = dropped(event)) {
-        if (!chosen) chosen = dropped_on_home(view, std::move(*drop));
+        if (auto video = dropped_on_home(view, std::move(*drop))) chosen = std::move(video);
         continue;
       }
       if (h.ui.handle(event, host_now_us(), actions)) continue;

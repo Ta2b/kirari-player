@@ -49,6 +49,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/player/bench_env.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/launch_data.h"
+#include "app/play/player/opened_together.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/problem_report.h"
@@ -670,11 +671,15 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
     return {};
   std::vector<std::string> files;
   std::error_code absolute;
-  if (!options.file.empty())
-    files.push_back(kirari::core::to_utf8(std::filesystem::absolute(options.file, absolute)));
+  const std::filesystem::path file = std::filesystem::absolute(options.file, absolute);
+  if (!options.file.empty()) files.push_back(kirari::core::to_utf8(file));
+  const bool relaunched = options.relaunched != kirari::app::play::RelaunchedFor::None;
   // A relaunched player takes the old one's place, even if it still holds the channel.
-  return kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files,
-                                           options.relaunched != kirari::app::play::RelaunchedFor::None);
+  auto claim =
+      kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files, relaunched);
+  // The player that opens: the other files of the same gesture reach it from the start of SDL's clock on.
+  if (!claim.forwarded && !relaunched && !files.empty()) kirari::app::play::opens_now(file, 0);
+  return claim;
 }
 
 // The user's player, before it loads anything from its folder (update_trial.h). A version installed at the

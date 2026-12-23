@@ -10,7 +10,6 @@
 #include <deque>
 #include <expected>
 #include <format>
-#include <iterator>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -37,9 +36,12 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_timer.h>
 
+#include "app/play/player/opened_together.h"
 #include "app/play/player/options.h"
 #include "app/play/system/unix_socket.h"
+#include "app/play/ui/home_screen.h"
 #include "core/fnv1a.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -124,9 +126,14 @@ struct ClosingState {
 std::mutex g_closing_mutex;             // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::weak_ptr<ClosingState> g_closing;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
+struct KeptFile {
+  std::string path;
+  std::uint64_t at_ns = 0;  // its arrival, on SDL's clock
+};
+
 // The files kept for the relaunched player, taken once the listener has stopped (take_left_files).
-std::mutex g_kept_mutex;          // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-std::vector<std::string> g_kept;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+std::mutex g_kept_mutex;       // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+std::vector<KeptFile> g_kept;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 std::shared_ptr<ClosingState> register_closing_state() {
   auto state = std::make_shared<ClosingState>();
@@ -166,11 +173,15 @@ std::vector<std::string> take_left_files() {
     state->closing = true;
   }
   std::vector<std::string> files;
+  const auto left = [&files](std::string_view file, std::uint64_t at_ns) {
+    const std::filesystem::path path = core::path_from_utf8(file);
+    if (drop_kind(path) != DropKind::Video || opens_now(path, at_ns)) files.emplace_back(file);
+  };
   SDL_Event event{};
   while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1)
-    if (event.drop.data != nullptr && *event.drop.data != '\0') files.emplace_back(event.drop.data);
+    if (event.drop.data != nullptr && *event.drop.data != '\0') left(event.drop.data, event.common.timestamp);
   const std::scoped_lock lock(g_kept_mutex);
-  std::ranges::move(std::exchange(g_kept, {}), std::back_inserter(files));
+  for (const KeptFile& kept : std::exchange(g_kept, {})) left(kept.path, kept.at_ns);
   return files;
 }
 
@@ -265,7 +276,7 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
     if (!closing.relaunching) return false;
     received();
     const std::scoped_lock keeping(g_kept_mutex);
-    g_kept.insert(g_kept.end(), files.begin(), files.end());
+    for (const std::string& file : files) g_kept.push_back({.path = file, .at_ns = SDL_GetTicksNS()});
     return true;
   };
   if (kept()) {

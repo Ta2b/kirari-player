@@ -62,7 +62,7 @@ TEST_CASE("Subtitles dropped during a preparation wait for the video to open", "
   CHECK(waiting.front().path == at.dir / "ep01.ass");
   CHECK(waiting.front().kind == DropKind::Subtitles);
   CHECK(waiting.back().kind == DropKind::Other);  // refused with a message by the chain
-  // A video asks the disk at once: it can stop the preparation.
+  // A video asks the disk: it can stop the preparation.
   keep_drop({.path = at.dir / "ep02.mkv", .kind = DropKind::Video}, check, at.dir / "ep01.mkv", waiting);
   CHECK(check.pending());
   CHECK(waiting.size() == 2);

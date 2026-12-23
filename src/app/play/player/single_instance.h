@@ -69,8 +69,8 @@ void mark_instance_closing();
 // instead would play beside it.
 void keep_files_for_relaunch();
 // The files received that no loop will open any more, the oldest first: the drops left in SDL's queue, from
-// the window or another launch, then the kept ones. Both are emptied; a file that comes after is answered
-// "closing" again.
+// the window or another launch, then the kept ones, without the videos that follow another one opened with
+// them (opened_together.h). Both are emptied; a file that comes after is answered "closing" again.
 std::vector<std::string> take_left_files();
 
 // Puts files back into SDL's queue, like a drag and drop coming from another launch (the window comes to the

@@ -98,6 +98,7 @@ kirari_add_unit_tests(app
     next_card_test.cpp
     next_preview_test.cpp
     odd_geometry_test.cpp
+    opened_together_test.cpp
     options_test.cpp
     osd_text_test.cpp
     output_announcement_test.cpp
