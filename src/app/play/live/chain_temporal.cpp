@@ -55,8 +55,10 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   const gpu::Shape shape{.dims = {1, kernels::kTfixImage, c.work.height, c.work.width}};
   const auto build =
       [&](onnx::TfixRole role) -> std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> {
-    auto manifest =
-        onnx::derive_tfix_fused(onnx, paths::derived_models(p.paths), role, net_height, net_width, half);
+    auto manifest = derive_pumped(
+        [model = onnx, dir = paths::derived_models(p.paths), role, net_height, net_width, half] {
+          return onnx::derive_tfix_fused(model, dir, role, net_height, net_width, half);
+        });
     if (!manifest) return std::unexpected(std::move(manifest.error()));
     // One set of pieces per role, size and half size: only the last sizes served stay.
     purge_sized_derivatives(paths::derived_models(p.paths), onnx::tfix_fused_family(onnx, role, half),

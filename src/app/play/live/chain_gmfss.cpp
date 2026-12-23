@@ -28,11 +28,13 @@ namespace {
 // A consistent pair of manifests, for the native kernels: GMFlow estimates the motion at the fusion's size,
 // which the verdict judges against Vulkan.
 std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width) {
-  if (auto pair = onnx::derive_gmfss_pair(models.pair, height, width))
+  if (auto pair = derive_pumped(
+          [model = models.pair, height, width] { return onnx::derive_gmfss_pair(model, height, width); }))
     models.pair = std::move(*pair);
   else
     return std::unexpected(std::move(pair.error()));
-  if (auto fusion = onnx::derive_gmfss_fused(models.fusion, height, width))
+  if (auto fusion = derive_pumped(
+          [model = models.fusion, height, width] { return onnx::derive_gmfss_fused(model, height, width); }))
     models.fusion = std::move(*fusion);
   else
     return std::unexpected(std::move(fusion.error()));

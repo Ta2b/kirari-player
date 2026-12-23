@@ -270,6 +270,19 @@ void show_loading(PlaceboScreen& screen, PlayerUi& ui, i18n::Translated label) {
     log_channel("app")->warn("preparation: {}", shown.error().detail);
 }
 
+std::expected<std::filesystem::path, Refusal> derive_pumped(
+    std::function<std::expected<std::filesystem::path, Refusal>()> derive) {
+  const auto from = std::chrono::steady_clock::now();
+  auto manifest = run_pumped<std::filesystem::path>("derive", std::move(derive));
+  // A cut takes a fraction of a second: beyond, another instance held the folder, or the disk is slow.
+  const std::chrono::duration<double> spent = std::chrono::steady_clock::now() - from;
+  if (spent > std::chrono::seconds(1))
+    log_channel("app")->info(
+        "cutting the model: {:.1f} s, the folder of the derived models held by another kirari or slow",
+        spent.count());
+  return manifest;
+}
+
 // --- Building and loading an engine ---
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engine(
@@ -354,8 +367,10 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
     onnx::RifeFusedOutput output, gpu::Lane lane) {
-  auto manifest =
-      onnx::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height, geometry.padded_width, output);
+  auto manifest = derive_pumped(
+      [rife_onnx, models_dir, height = geometry.padded_height, width = geometry.padded_width, output] {
+        return onnx::derive_rife_fused(rife_onnx, models_dir, height, width, output);
+      });
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   // Six pieces per size, shared by the outputs: only the last sizes served stay. The manifest's name ends
   // with its output, the fingerprint is given.
@@ -384,8 +399,9 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
         Refusal{RefusalCode::FormatUnsupported, "direct CUDA DistilDRBA: weights not found"});
   const auto g = kernels::rife_geometry(work_width, work_height);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
-  auto manifest =
-      onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
+  auto manifest = derive_pumped([model = found->path, dir = paths::derived_models(p.paths), g] {
+    return onnx::derive_drba_fused(model, dir, g.padded_height, g.padded_width);
+  });
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   // As under Vulkan: only the last sizes served stay.
   purge_sized_derivatives(paths::derived_models(p.paths), onnx::drba_fused_family(found->path), *manifest);
@@ -424,8 +440,9 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                           .height = g.padded_height};
   // The split graph first: a refusal of the split, the build or the load keeps the whole one.
   if (fused != nullptr) {
-    auto manifest =
-        onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
+    auto manifest = derive_pumped([model = found->path, dir = paths::derived_models(p.paths), g] {
+      return onnx::derive_drba_fused(model, dir, g.padded_height, g.padded_width);
+    });
     if (!manifest) {
       if (!engine_may_retry(manifest.error())) return std::unexpected(std::move(manifest.error()));
       fused->declined = manifest.error().detail;

@@ -8,6 +8,7 @@
 #include <deque>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -260,6 +261,11 @@ inline bool preparation_stopped(const Refusal& refusal) {
   return refusal.key == kDroppedVideoKey || refusal.key == kSettingsChangedKey;
 }
 Refusal settings_changed_refusal();
+
+// Cutting a model (onnx::derive_*), the window pumped meanwhile: a cut waits for the lock of its folder, held
+// by another instance that cuts there too. derive captures by value. Cancelled if the window closes.
+std::expected<std::filesystem::path, Refusal> derive_pumped(
+    std::function<std::expected<std::filesystem::path, Refusal>()> derive);
 
 // --- Preparing the engines: SPAN, RIFE, DistilDRBA ---
 
