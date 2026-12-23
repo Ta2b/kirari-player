@@ -249,7 +249,7 @@ TEST_CASE("CUDA backend: warp with the poses instant in the flow, close to the r
 }
 
 TEST_CASE("CUDA backend: RIFE input, 11 planes filled, then crop of the window",
-          "[backend_cuda][cuda][rife]") {
+          "[backend_cuda][cuda][rife][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 36;  // padded to 64: 14 rows above (even number), 14 below
@@ -313,7 +313,8 @@ TEST_CASE("CUDA backend: RIFE input, 11 planes filled, then crop of the window",
         RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("CUDA backend: measurements of a pair, scene cut and worst block", "[backend_cuda][cuda][rife]") {
+TEST_CASE("CUDA backend: measurements of a pair, scene cut and worst block",
+          "[backend_cuda][cuda][rife][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 36;

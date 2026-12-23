@@ -251,7 +251,7 @@ TEST_CASE("CUDA backend: the RGB10A2 ring write follows kernels/spec/ring_pack.h
 }
 
 TEST_CASE("CUDA backend: the copy to the ring outside the computed tiles leaves them intact",
-          "[backend_cuda][cuda][ring]") {
+          "[backend_cuda][cuda][ring][parity]") {
   // SPAN by tiles to a slot: the tail writes its tiles, launch_write_rgba16_untiled the rest, with
   // write_rgba16's code.
   if (!has_cuda()) SKIP("no NVIDIA GPU");
@@ -305,7 +305,7 @@ TEST_CASE("CUDA backend: the copy to the ring outside the computed tiles leaves 
 }
 
 TEST_CASE("CUDA backend: ingestion of software-decoded frames, like those of NVDEC",
-          "[backend_cuda][cuda][host]") {
+          "[backend_cuda][cuda][host][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // 10-bit H.264 (Hi10P) comes out as 10-bit planar YUV 4:2:0; the other software formats.
   const kernels::Format format = GENERATE(kernels::Format::Yuv420p10, kernels::Format::Yuv420p,
@@ -362,7 +362,7 @@ TEST_CASE("CUDA backend: ingestion of software-decoded frames, like those of NVD
 }
 
 TEST_CASE("CUDA backend: Area reduction fused into ingestion, ratio 1.5 (1080p to 720p)",
-          "[backend_cuda][cuda]") {
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 96;
   constexpr int h = 54;

@@ -327,10 +327,11 @@ hardware_build() {  # name parity-cases-of-backend_cuda
   echo "$dir"
 }
 if command -v ctest >/dev/null; then
+  parity_floor="$(sed -n 's|^backend_cuda/kirari_backend_cuda_tests ||p' "$here/check-hardware-tests.sh")"
   expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 26)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw "$parity_floor")"
   expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 25)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl $((parity_floor - 1)))"
 fi
 
 # check-parity-tags: a CUDA case that compares a kernel with its reference carries [parity].
@@ -349,6 +350,27 @@ dir="$(parity_repo pt2 'TEST_CASE("CUDA backend: the ring write follows the spec
 expect 0 "check-parity-tags: a comparison tagged [parity] passes" "" python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
 dir="$(parity_repo pt3 'TEST_CASE("CUDA backend: ABI and named refusals", "[backend_cuda][cuda]") {}')"
 expect 0 "check-parity-tags: a case that compares nothing passes" "" python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+# A name that says nothing: the body, or a helper it calls, computes the reference.
+dir="$(parity_repo pt4 'TEST_CASE("CUDA backend: the 4:4:4 keeps its chroma", "[backend_cuda][cuda]") {
+  const auto expected = kernels::ref::yuv_to_rgb(image);
+}')"
+expect 1 "check-parity-tags: a body that computes a reference without [parity] refused" "without [parity]" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+dir="$(parity_repo pt5 'using namespace kirari;
+std::vector<float> wanted(const Image& image) {
+  return lower::run(image);
+}
+
+TEST_CASE("CUDA backend: native ArtCNN renders its frame", "[backend_cuda][cuda]") {
+  CHECK(got == wanted(image));
+}')"
+expect 1 "check-parity-tags: a helper that computes the reference without [parity] refused" "without [parity]" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+dir="$(parity_repo pt6 'TEST_CASE("CUDA backend: a refused target", "[backend_cuda][cuda]") {
+  upload(kernels::ref::float_to_half(0.5F));  // not kernels::ref::yuv_to_rgb(image)
+}')"
+expect 0 "check-parity-tags: an input converted to FP16 is not a comparison" "" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
 
 # A checkout that keeps the token on disk is refused, unless the step says why.
 pinned_repo() {  # name checkout-step-lines
