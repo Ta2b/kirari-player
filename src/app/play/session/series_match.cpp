@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/session/latin_letters.h"
 #include "core/charconv.h"
 #include "core/text.h"
 #include "core/utf8.h"
@@ -20,9 +21,6 @@ namespace kirari::app::play {
 namespace {
 
 // --- Words of a title ---
-
-// The letters U+00C0 to U+00FF in lower case without their accents; a space for a sign.
-constexpr std::string_view kLatin1 = "aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuyty";
 
 // How the other characters are read; the first range that holds one counts.
 struct Reading {
@@ -38,7 +36,6 @@ constexpr auto kReadings = std::to_array<Reading>({
     {0x12A, 0x12B, "i"},
     {0x14C, 0x14D, "o"},
     {0x16A, 0x16B, "u"},
-    {0x300, 0x36F, ""},       // the accents of a decomposed name (macOS)
     {0x2010, 0x2015, " - "},  // dashes
     {0x2018, 0x2019, ""},     // "Journey’s"
     {0x223C, 0x223C, "~"},    // wave dashes
@@ -59,8 +56,7 @@ std::string plain_character(char32_t c, std::string_view written) {
     return std::format(" {}", core::roman_numeral(static_cast<int>(c - 0x215F)));
   for (const Reading& range : kReadings)
     if (c >= range.first && c <= range.last) return std::string(range.read);
-  if (c >= 0xC0 && c <= 0xFF) return {kLatin1[c - 0xC0]};
-  return std::string(written);
+  return std::string(latin_letter(c).value_or(written));
 }
 
 std::string plain_text(std::string_view title) {

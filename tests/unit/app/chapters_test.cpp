@@ -104,17 +104,48 @@ TEST_CASE("A chapter's color on the bar comes from its title", "[app][chapters]"
 
 TEST_CASE("A scene after the credits is not an ending", "[app][chapters]") {
   const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
-  for (const char* title :
-       {"Post-credits scene", "Post-Credits", "After the credits", "After the end credits",
-        "Mid-credits scene", "Credits scene", "Post-ED", "Post-OP", "Scène post-générique",
-        "Après le générique", "APRÈS LE GÉNÉRIQUE", "Apres le generique"}) {
+  for (const char* title : {"Post-credits scene",
+                            "Post-Credits",
+                            "After the credits",
+                            "After the end credits",
+                            "Mid-credits scene",
+                            "Credits scene",
+                            "Post-ED",
+                            "Post-OP",
+                            "Scène post-générique",
+                            "Après le générique",
+                            "APRÈS LE GÉNÉRIQUE",
+                            "Apres le generique",
+                            "Scène pendant le générique",
+                            "Pendant le générique de fin",
+                            "Scène mi-générique",
+                            "Mi-générique",
+                            "Scène du générique",
+                            "Sce\xCC\x80ne du ge\xCC\x81ne\xCC\x81rique",
+                            "Après l'ending",
+                            "Après l’ending",
+                            "Part B (after OP)",
+                            "Mid ED",
+                            "Post - Credits",
+                            "Prégénérique",
+                            "ED + Post-credits"}) {
     INFO(title);
     CHECK(kind(title) == ChapterKind::Other);
   }
   // The same words in the title of the song.
   CHECK(kind("ED - After the Rain") == ChapterKind::Ending);
   CHECK(kind("OP: Midnight, After Dark") == ChapterKind::Opening);
+  CHECK(kind("Opening: The Day After Ending") == ChapterKind::Opening);
+  CHECK(kind("After Dark (Opening 5)") == ChapterKind::Opening);
+  CHECK(kind("After Story - Opening") == ChapterKind::Opening);
+  for (const char* title : {"After the Rain (ED)", "Ever After - Ending", "Après la pluie (Ending)",
+                            "Un après-midi - Générique de fin", "Do Re Mi (ED)"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Ending);
+  }
   CHECK(kind("End credits") == ChapterKind::Ending);
+  CHECK(kind("Crédits de fin") == ChapterKind::Ending);
+  CHECK(kind("Crédits d’ouverture") == ChapterKind::Opening);
   // The ending leads to the scene, which plays.
   constexpr std::int64_t kDuration = 100'000'000;
   const std::vector<ChapterMark> chapters{
