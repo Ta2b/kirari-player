@@ -43,9 +43,9 @@ std::string temporal_refusal_signature(std::string_view library, int source_widt
 std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_width, int source_height,
                             std::string_view library, const StageRates& rates) {
   // The work size and the source fix the engines' shape; the model, the level and the module, the graph and
-  // its build.
-  const std::string common = std::format("{}|{}x{}|{}|{}|{}", library, source_width, source_height,
-                                         s.work_height, name(s.downscale), s.restore_lines);
+  // its build. Not the reduction filter: it changes live, without touching an engine.
+  const std::string common =
+      std::format("{}|{}x{}|{}|{}", library, source_width, source_height, s.work_height, s.restore_lines);
   if (stage == ChainStage::Upscale)
     return std::format("span|{}|{}|{}", common, s.model, name(s.span_precision));
   // Interpolation also depends on SPAN: the warp order, which the highest factor and the output fix, computed

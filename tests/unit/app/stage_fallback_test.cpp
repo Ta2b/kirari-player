@@ -610,6 +610,21 @@ TEST_CASE("The shortcut holds an interpolation off only where a reopening would 
   CHECK_FALSE(refused(wanted, kWidth, kHeight, "ep02.mkv"));
 }
 
+TEST_CASE("A refused stage stays refused after a live change of the reduction filter", "[stage_fallback]") {
+  PlaySettings opened = chain(PrecisionTier::Balanced);
+  opened.downscale = Downscale::Area;
+  PlaySettings running = opened;
+  running.downscale = Downscale::Hermite;
+  const Refusal lost{
+      .code = RefusalCode::VendorCallFailed, .detail = "enqueue", .key = fatal_stage_key(kMotionRefusalKey)};
+  StageMemory memory;
+  REQUIRE(retreat_stage(&memory, lost, opened, true, true, kWidth, kHeight, kLibrary, "ep01.mkv") ==
+          ChainStage::Motion);
+  const auto reopened = plan(running, memory);
+  REQUIRE(reopened);
+  CHECK(reopened->settings.rife_factor == 0);
+}
+
 TEST_CASE("A full video memory only keeps an internal fallback for its video", "[stage_fallback]") {
   StageMemory memory;
   std::vector<StageNote> notes;
