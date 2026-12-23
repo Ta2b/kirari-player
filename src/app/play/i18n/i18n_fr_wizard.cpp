@@ -96,6 +96,13 @@ constexpr std::array kWizardTexts{
           "Recommended: your choice.",
           "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
           "les cas. Recommandé : à votre choix."},
+    Entry{
+        "Videos open in Kirari on a double click. Windows asks you to confirm: at the end, its settings "
+        "open, and \"Set default\" is at the top of the page. Kirari is added to \"Open with\" in any case. "
+        "Recommended: your choice.",
+        "Les vidéos s'ouvrent dans Kirari d'un double clic. Windows demande une confirmation : à la fin, "
+        "ses paramètres s'ouvrent, et « Définir par défaut » est en haut de la page. Kirari s'ajoute à "
+        "« Ouvrir avec » dans tous les cas. Recommandé : à votre choix."},
     Entry{"skipping is off", "le bouton Passer est désactivé"},
     Entry{"Default video player: asked at the end of the wizard (General > Application)",
           "Lecteur vidéo par défaut : demandé à la fin de l'assistant (Général > Application)"},

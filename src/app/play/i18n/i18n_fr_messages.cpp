@@ -219,6 +219,7 @@ constexpr std::array kMessages{
           "\"always\"",
           "xdg-mime introuvable (paquet xdg-utils) : clic droit sur une vidéo > Ouvrir avec > Kirari, en "
           "cochant « toujours »"},
+    Entry{"Kirari is not the default video player: {}", "Kirari n'est pas le lecteur vidéo par défaut : {}"},
     Entry{"{} is available", "{} est disponible"},
 };
 

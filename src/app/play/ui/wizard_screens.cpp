@@ -159,9 +159,18 @@ void draw_comfort(Wizard& wizard) {
                             "Application can also install updates without asking. Recommended: on.")}))
     wizard.update_mode = wanted ? UpdateMode::Ask : UpdateMode::Never;
   section(i18n::tr("Default player"));
-  panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false,
-               {.body = i18n::tr("Videos open in Kirari on a double click. Kirari is added to \"Open "
-                                 "with\" in any case. Recommended: your choice.")});
+#if defined(_WIN32)
+  // No program can choose itself there (default_player.h).
+  const char* const what = i18n::tr(
+      "Videos open in Kirari on a double click. Windows asks you to confirm: at the end, its "
+      "settings open, and \"Set default\" is at the top of the page. Kirari is added to \"Open "
+      "with\" in any case. Recommended: your choice.");
+#else
+  const char* const what = i18n::tr(
+      "Videos open in Kirari on a double click. Kirari is added to \"Open with\" in any case. "
+      "Recommended: your choice.");
+#endif
+  panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false, {.body = what});
 }
 
 // --- Fitting this PC ---

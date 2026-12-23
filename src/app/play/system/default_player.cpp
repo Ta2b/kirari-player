@@ -27,6 +27,7 @@
 #include "app/play/system/mime_names.h"
 #include "app/play/system/mimeapps.h"
 #include "app/play/system/player_registry.h"
+#include "app/play/ui/visible_error.h"
 #include "core/ansi_path.h"
 #include "core/binary_file.h"
 #include "core/file_sync.h"
@@ -538,10 +539,9 @@ std::expected<std::string, Refusal> make_default([[maybe_unused]] const PlayerPl
     if (auto set = set_default_with(tool, place); !set) return std::unexpected(std::move(set.error()));
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }
-  return refuse(
-      RefusalCode::LibraryUnavailable,
-      i18n::tr("xdg-mime not found (xdg-utils package): right-click a video > Open with > Kirari and "
-               "tick \"always\""));
+  return std::unexpected(Refusal{.code = RefusalCode::LibraryUnavailable,
+                                 .detail = "xdg-mime not found",
+                                 .key = std::string(kNoXdgMimeKey)});
 #endif
 }
 }  // namespace

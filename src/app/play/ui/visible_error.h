@@ -23,6 +23,8 @@ inline constexpr std::string_view kVideoCodecKey = "video-codec";  // a codec th
 inline constexpr std::string_view kFileMissingKey = "file-missing";
 inline constexpr std::string_view kFolderKey = "folder";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
+inline constexpr std::string_view kNoXdgMimeKey =
+    "xdg-mime-missing";  // the tool that sets the default player
 inline constexpr std::string_view kAudioReplacedKey = "audio-replaced";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
@@ -148,6 +150,10 @@ inline std::string keyed_error(std::string_view key) {
   if (key == kNoAnswerKey) return i18n::tr("its disk or network share does not answer");
   if (key == kImageSubtitlesKey)
     return i18n::tr("image subtitles (PGS, VobSub) are not supported: no subtitles");
+  if (key == kNoXdgMimeKey)
+    return i18n::tr(
+        "xdg-mime not found (xdg-utils package): right-click a video > Open with > Kirari and "
+        "tick \"always\"");
   if (key == kAudioReplacedKey)
     return i18n::tr("the audio track of your languages cannot be played: another one plays instead");
   if (key == kSubtitlesLostKey)

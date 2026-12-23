@@ -507,6 +507,10 @@ TEST_CASE("Dolby Vision 5, audio only and an unopened codec: stated plainly at o
   kirari::Refusal codec{kirari::RefusalCode::DecoderUnavailable, "x"};
   codec.key = std::string(kirari::app::play::kVideoCodecKey);
   CHECK(kirari::app::play::visible_error(codec).contains("format vidéo"));
+  // Without xdg-utils, reinstalling the player would not help: what does is said.
+  kirari::Refusal tool{kirari::RefusalCode::LibraryUnavailable, "x"};
+  tool.key = std::string(kirari::app::play::kNoXdgMimeKey);
+  CHECK(kirari::app::play::visible_error(tool).contains("Ouvrir avec"));
 }
 
 TEST_CASE("The refusal families each have a translated sentence (A20-09, A24-09)", "[i18n]") {

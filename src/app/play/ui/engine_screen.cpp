@@ -37,6 +37,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/show_errors.h"
+#include "app/play/ui/visible_error.h"
 #include "app/play/ui/wizard.h"
 #include "app/play/ui/wizard_screens.h"
 #include "chain/plan/auto_config.h"
@@ -195,7 +196,7 @@ void keep_before_wizard(const std::filesystem::path& play_path) {
 
 // "Open with" and the default player, on a thread, the window pumped: under Linux update-desktop-database and
 // xdg-mime take up to tens of seconds on a slow disk, and KDE would offer to kill the frozen window.
-void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& engines) {
+void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& engines, Controls& controls) {
   const auto log = log_channel("app");
   const PlayerPlace place = place_of(paths);
   // Once, without confirmation (it adds an entry, it takes nobody's place).
@@ -215,10 +216,16 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
   const auto make_default = [place, just_registered] {
     return just_registered ? default_once_registered(place, *just_registered) : choose_as_default(place);
   };
-  if (auto made = run_pumped<std::string>("default-player", make_default))
+  const auto made = run_pumped<std::string>("default-player", make_default);
+  if (made)
     log->info("default player: {}", *made);
   else
     log->warn("default player: {}", made.error().detail);
+  // Said on the video, until seen: Windows' settings are in front of it, with what remains to do there.
+  controls.defer(
+      made ? i18n::Translated::data(*made)
+           : i18n::ui_tr_format("Kirari is not the default video player: {}", visible_error(made.error())),
+      true);
 }
 
 // The level estimated for this card, and what Auto plays there with the choices made so far (play.toml's for
@@ -368,7 +375,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
                                     matrix_units(gpu), plays_on_cuda(gpu, here, engines)));
     log->info("wizard: settings by hand, Custom from the estimate for this card");
   }
-  integrate(s.paths, wizard, engines);
+  integrate(s.paths, wizard, engines, s.ui.controls());
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
   if (auto written = save_engine_settings(s.engines_path, engines); !written)
