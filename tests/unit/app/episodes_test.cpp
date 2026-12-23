@@ -340,6 +340,23 @@ TEST_CASE("Neighbouring episode: files of two episodes in a season named by its 
   }
 }
 
+TEST_CASE("Neighbouring episode: an episode whose number is also a codec's, after a number in the title",
+          "[app][episodes]") {
+  const Names all{"Conan 2 263", "Conan 2 264", "Conan 2 265", "Conan 2 266"};
+  const Shelf shelf("codec-number", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  // The same number after each episode is the picture's.
+  const Names heights{"Show 104 720", "Show 105 720", "Show 106 720"};
+  const Shelf picture("picture-height", heights);
+  CHECK(picture.played(heights.front()) == heights);
+  CHECK(picture.played(heights.back(), -1) == Names(heights.rbegin(), heights.rend()));
+  // The season of the file whose number only the folder tells.
+  const Names seasons{"Conan 2 S2 263", "Conan 2 S2 264", "Conan 2 S3 01"};
+  const Shelf seasonal("codec-number-season", seasons);
+  CHECK(seasonal.played(seasons.front()) == seasons);
+}
+
 TEST_CASE("Neighbouring episode: a part out of the total in an episode's title", "[app][episodes]") {
   const Names all{"Cowboy Bebop - 11 - Toys in the Attic", "Cowboy Bebop - 12 - Jupiter Jazz Part 1 of 2",
                   "Cowboy Bebop - 13 - Jupiter Jazz Part 2 of 2", "Cowboy Bebop - 14 - Bohemian Rhapsody",

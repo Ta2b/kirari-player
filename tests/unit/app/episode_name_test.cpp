@@ -173,6 +173,11 @@ constexpr std::array kRead = {
     Read{"[Group] Show - 01-12 [Batch][1080p]", "show", 1, 1, 0, 12},
     Read{"Show S01E01-E02", "show", 1, 1, 0, 2},
     Read{"Show 05 4-3 VOSTFR", "show", 5},
+    Read{"Show 05 AAC 5-1", "show", 5},
+    Read{"Show 05 1080p DTS-HD MA 7-1 x264", "show", 5},
+    Read{"Show 05 FLAC 2-0 [1080p]", "show", 5},
+    Read{"Show 2-05 E-AC3 5-1", "show", 5, 2},
+    Read{"Show 5-1", "show", 1, 5},
     // --- What looks like a number and is not one ---
     Read{"3x3 Eyes - 05", "3x3 eyes", 5},
     Read{"2.43 Seiin Koukou Danshi Volley-bu - 05", "2.43 seiin koukou danshi volley-bu", 5},
