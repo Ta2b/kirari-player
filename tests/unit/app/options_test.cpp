@@ -88,7 +88,7 @@ TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[
     INFO(name);
     const auto line = std::ranges::find(kTrialOptions, name, &TrialOption::name);
     REQUIRE(line != std::ranges::end(kTrialOptions));
-    CHECK(line->kind == Trial::Secours);
+    CHECK(line->kind == Trial::Fallback);
     CHECK_FALSE(line->until.empty());
   }
 }

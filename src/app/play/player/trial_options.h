@@ -17,12 +17,12 @@
 namespace kirari::app::play {
 
 enum class Trial : std::uint8_t {
-  Essai,    // a toggle to judge, off by default: default, fallback or deletion at the given date
-  Secours,  // the old path of a default (the new path is on), to compare or fall back; deleted at the date
-            // unless measured
-  Outil,    // a measurement or diagnostic aid, without a date; does not change the default
-  Retenu,   // a switchless path of the reference card, measured and kept as its default: no date, its
-            // document holds the measurement (kTrialReservedPaths only)
+  Candidate,  // a toggle to judge, off by default: default, fallback or deletion at the given date
+  Fallback,   // the old path of a default (the new path is on), to compare or fall back; deleted at the date
+              // unless measured
+  Tool,       // a measurement or diagnostic aid, without a date; does not change the default
+  Kept,       // a switchless path of the reference card, measured and kept as its default: no date, its
+              // document holds the measurement (kTrialReservedPaths only)
 };
 
 struct TrialOption {
@@ -46,50 +46,50 @@ struct TrialBit {
 // clang-format off
 inline constexpr TrialOption kTrialOptions[]{
     // SPAN.
-    {"--span-tiles-check",       Trial::Outil,   "",           "docs/engines.md"},
+    {"--span-tiles-check",       Trial::Tool,      "",           "docs/engines.md"},
     // RIFE, DistilDRBA and the warp: the former paths of two decided defaults.
     // Measure: --snapshot at the same PTS with and without it, RIFE 4.25 at 1080p, Vulkan and CUDA; deleted at
     // the date unless the image variant shows a fault the motion variant cannot fix.
-    {"--rife-image",             Trial::Secours, "2027-01-31", "docs/interpolation.md"},
+    {"--rife-image",             Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
     // Measure: bench.sh --b="--debug --exact-pose-time" on a CUDA card other than the RTX 4070 Ti, warp time
     // and a --snapshot at the same PTS; deleted at the date without such a card.
-    {"--exact-pose-time",        Trial::Secours, "2027-01-31", "docs/interpolation.md"},
+    {"--exact-pose-time",        Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
     // The ring, the held frames and shot by shot.
-    {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
-    {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
-    {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},
-    {"--shot-plan",              Trial::Essai,   "2027-01-15", "docs/interpolation.md"},
+    {"--ring-rgb10a2",           Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
+    {"--no-ring-rgb10a2",        Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
+    {"--no-skip-held",           Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
+    {"--shot-plan",              Trial::Candidate, "2027-01-15", "docs/interpolation.md"},
     // The display loop, the clock and presentation.
     // Measure: bench.sh --b="--debug --no-present", frames lost and latency, HDR10 at 165 Hz, RTX 4070 Ti.
-    {"--no-present",             Trial::Secours, "2027-01-31", "docs/ARCHITECTURE.md"},
-    {"--swap-mode",              Trial::Outil,   "",           "docs/interpolation.md"},
-    {"--vrr-margin",             Trial::Outil,   "",           "docs/interpolation.md"},
+    {"--no-present",             Trial::Fallback,  "2027-01-31", "docs/ARCHITECTURE.md"},
+    {"--swap-mode",              Trial::Tool,      "",           "docs/interpolation.md"},
+    {"--vrr-margin",             Trial::Tool,      "",           "docs/interpolation.md"},
     // The pre-analysis and the grade.
     // Measure: the pre-analysis time with NVDEC and with --no-probe-nvdec on the test clip of [.shot_nvdec],
     // read in the log ("shots: ... analysed in").
-    {"--no-probe-nvdec",         Trial::Secours, "2027-01-31", "docs/interpolation.md"},
+    {"--no-probe-nvdec",         Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
     // Measure: by eye on the cut clips of tools/bench/clips.toml, --snapshot with and without it, SDR output.
-    {"--no-anime-shots",         Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
+    {"--no-anime-shots",         Trial::Fallback,  "2027-01-31", "docs/anime-hdr.md"},
     // Measure: HDR10 captures with and without it under KDE and Windows 11, on a 1,000-nit display.
-    {"--no-hdr-metadata",        Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
-    {"--no-emitters",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
+    {"--no-hdr-metadata",        Trial::Fallback,  "2027-01-31", "docs/anime-hdr.md"},
+    {"--no-emitters",            Trial::Fallback,  "2027-01-31", "docs/anime-hdr.md"},
     // The export.
-    {"--export-vulkan-frames",   Trial::Essai,   "2027-02-28", "docs/ARCHITECTURE.md"},
+    {"--export-vulkan-frames",   Trial::Candidate, "2027-02-28", "docs/ARCHITECTURE.md"},
     // The measurement and diagnostic tools.
-    {"--emitters-mask",          Trial::Outil,   "",           "docs/anime-hdr.md"},
-    {"--hdr-metadata",           Trial::Outil,   "",           "docs/anime-hdr.md"},
-    {"--present",                Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
-    {"--no-vrr",                 Trial::Outil,   "",           "docs/interpolation.md"},
-    {"--one-lane",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
-    {"--profile-dispatches",     Trial::Outil,   "",           "docs/engines.md"},
-    {"--smooth-drawings",        Trial::Outil,   "",           "docs/interpolation.md"},
-    {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
-    {"--vk-no-matrix",           Trial::Outil,   "",           "docs/engines.md"},
-    {"--vk-autotune",            Trial::Outil,   "",           "docs/engines.md"},
-    {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/engines.md"},
+    {"--emitters-mask",          Trial::Tool,      "",           "docs/anime-hdr.md"},
+    {"--hdr-metadata",           Trial::Tool,      "",           "docs/anime-hdr.md"},
+    {"--present",                Trial::Tool,      "",           "docs/ARCHITECTURE.md"},
+    {"--no-vrr",                 Trial::Tool,      "",           "docs/interpolation.md"},
+    {"--one-lane",               Trial::Tool,      "",           "docs/ARCHITECTURE.md"},
+    {"--profile-dispatches",     Trial::Tool,      "",           "docs/engines.md"},
+    {"--smooth-drawings",        Trial::Tool,      "",           "docs/interpolation.md"},
+    {"--pause-at",               Trial::Tool,      "",           "docs/ARCHITECTURE.md"},
+    {"--vk-no-matrix",           Trial::Tool,      "",           "docs/engines.md"},
+    {"--vk-autotune",            Trial::Tool,      "",           "docs/engines.md"},
+    {"--vk-coopmat-m8",          Trial::Candidate, "2027-03-31", "docs/engines.md"},
     // Measure: ABBA on a Radeon 860M, bench.sh --b="--debug --vk-weights-columns", Vulkan, SPAN; deleted at the
     // date without that card.
-    {"--vk-weights-columns",     Trial::Essai,   "2027-01-31", "docs/engines.md"},
+    {"--vk-weights-columns",     Trial::Candidate, "2027-01-31", "docs/engines.md"},
 };
 
 // The menu's trial settings, by their play.toml key: the "(test)" boxes ([experimental]) and the settings
@@ -97,123 +97,123 @@ inline constexpr TrialOption kTrialOptions[]{
 // one playback.
 inline constexpr TrialOption kTrialSettings[]{
     // Measure: the ABBA of KIRARI_AB_SPAN_SHARP1_WINOGRAD below, which turns off the same path.
-    {"experimental.sharp1_winograd",     Trial::Secours, "2027-01-22", "docs/engines.md"},
+    {"experimental.sharp1_winograd",     Trial::Fallback,  "2027-01-22", "docs/engines.md"},
     // Measure: bench.sh on a long pan, off then on (its quality is measured, docs/interpolation.md).
-    {"interpolation.fewer_fast_passes",  Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
-    {"hdr.bright_lights",                Trial::Essai,   "2027-01-31", "docs/anime-hdr.md"},
+    {"interpolation.fewer_fast_passes",  Trial::Candidate, "2027-01-31", "docs/interpolation.md"},
+    {"hdr.bright_lights",                Trial::Candidate, "2027-01-31", "docs/anime-hdr.md"},
 };
 
 // The environment variables of the A/B trials ("env: bench" marker, tools/ci/check-no-getenv.sh): the only
 // exception to the "no getenv" rule, held in the same registry and to the same dates.
 inline constexpr TrialOption kTrialEnv[]{
-    // A Secours line keeps a default path on and gives its former path back with "=0"; an Essai stays off
+    // A Fallback line keeps a default path on and gives its former path back with "=0"; an Candidate stays off
     // unless set. SPAN: measured with tools/bench/bench.sh --b-env="<variable>=0", CUDA, 1080p source,
     // RTX 4070 Ti.
     // Measure: --b-env="KIRARI_AB_SPAN_GATE_CAT=0", once on SPAN Balanced (b8f64), once on Sharp1 (b5f48).
-    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Fallback,  "2027-01-22", "docs/engines.md"},
     // Measure: --b-env="KIRARI_AB_SPAN_DIRECT_GATE_CAT=1", SPAN Balanced (b8f64) without the vertical
     // Winograd (another card than the RTX 4070 Ti, or KIRARI_AB_SPAN_GATE_CAT=0 on it).
-    {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Essai, "2027-01-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Candidate, "2027-01-22", "docs/engines.md"},
     // Measure: --b-env="KIRARI_AB_SPAN_L1_INPUT=0", SPAN Balanced (b8f64).
-    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Fallback,  "2027-01-22", "docs/engines.md"},
     // Measure: --b-env="KIRARI_AB_SPAN_SHARP1_WINOGRAD=0", SPAN Sharp1 Performance (b5f48).
-    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2027-01-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Fallback,  "2027-01-22", "docs/engines.md"},
     // CUDA RIFE without a preset: tuned on the bench, same bits as the reference shape (nets/rife/engine.cpp).
     // Measure: bench.sh with and without it on a 1920 × 800 clip, RIFE 4.25, nsys "fused RIFE engine" and the
     // load time in the log.
-    {"KIRARI_AB_RIFE_TUNE",                   Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_RIFE_TUNE",                   Trial::Candidate, "2027-01-31", "docs/engines.md"},
     // Measure: nsys at x6 with and without KIRARI_AB_WARP_PAN_ONCE=1, the warp range, time per pair.
-    {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Candidate, "2027-01-31", "docs/engines.md"},
     // Measure: ABBA of its cost with --b-env="KIRARI_AB_ORDERED_REDUCTIONS=1", and two playbacks of the same
     // clip bit-identical with it (--snapshot at the same PTS).
-    {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Candidate, "2027-01-31", "docs/engines.md"},
     // CUDA TemporalFix: the sums of its convolutions, "mixed" or "f32" instead of the default f16, to measure
     // the quality each gains against the Vulkan reference and the time it costs (docs/temporalfix.md).
-    {"KIRARI_AB_TFIX_SUMS",                   Trial::Essai, "2027-01-31", "docs/temporalfix.md"},
+    {"KIRARI_AB_TFIX_SUMS",                   Trial::Candidate, "2027-01-31", "docs/temporalfix.md"},
     // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     // Measure: ABBA and the strict gate on an RX 6500 XT; deleted at the date without that card.
-    {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Candidate, "2027-01-31", "docs/engines.md"},
     // Vulkan: GMFSS splat by native atomic float addition (VK_EXT_shader_atomic_float, gmfss_splat.comp).
-    {"KIRARI_AB_VK_ATOMIC_FLOAT",             Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_VK_ATOMIC_FLOAT",             Trial::Candidate, "2027-01-31", "docs/engines.md"},
     // Vulkan: Conv as float16 products in pairs with a float sum (v_dot2_f32_f16, net/program.h,
     // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
     // the AMD driver (trial to measure on a Radeon 860M).
-    {"KIRARI_AB_VK_F16_DOT2",                 Trial::Secours, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_VK_F16_DOT2",                 Trial::Fallback,  "2027-01-31", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
-    {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/engines.md"},
+    {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},
     // GMFSS and GMFlow.
     // Measure: nsys with and without KIRARI_AB_GMFLOW_ATTN_PADDING=0, GMFSS alone at 1080p, the GMFlow range.
-    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Secours, "2027-02-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Fallback,  "2027-02-05", "docs/engines.md"},
     // Measure: nsys with and without KIRARI_AB_GMFSS_GRID_TAIL=0, GMFSS alone at 1080p, the GridNet range.
-    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Secours, "2027-02-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Fallback,  "2027-02-05", "docs/engines.md"},
     // Presentation.
     // Measure: ABBA of the display losses in HDR10, --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1".
-    {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
+    {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Fallback,  "2027-01-31", "docs/anime-hdr.md"},
     // Measure: the ABBA on current main the document asks for, depth 2 against 3, skips and latency.
-    {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2027-01-31", "docs/interpolation.md"},
+    {"KIRARI_AB_SWAP_DEPTH",                  Trial::Candidate, "2027-01-31", "docs/interpolation.md"},
 };
 
 // The compile-time gates of the chain plan (auto_config.h): a path built and tested, kept out of Auto until
 // its bench has spoken.
 inline constexpr TrialOption kTrialConstants[]{
-    {"kDistilDrbaInAuto",                     Trial::Essai, "2027-01-31", "docs/interpolation.md"},
-    {"kLightSpanInAuto",                      Trial::Essai, "2027-01-31", "docs/engines.md"},
-    {"kAnime4kInAuto",                        Trial::Essai, "2027-01-31", "docs/anime4k.md"},
+    {"kDistilDrbaInAuto",                     Trial::Candidate, "2027-01-31", "docs/interpolation.md"},
+    {"kLightSpanInAuto",                      Trial::Candidate, "2027-01-31", "docs/engines.md"},
+    {"kAnime4kInAuto",                        Trial::Candidate, "2027-01-31", "docs/anime4k.md"},
 };
 
 // The kernel choices reserved to the reference card (tuned_card, tuned_device: gpu/nvidia/card_rules.h) that
 // have no switch: the comparison takes a build without them, through tools/bench/pr_bench.sh (frames and nsys
 // time against the branch that keeps them), on the RTX 4070 Ti at 1080p. Kept if faster, deleted otherwise;
-// Retenu: already measured and kept.
+// Kept: already measured and kept.
 inline constexpr TrialOption kTrialReservedPaths[]{
     // RIFE layer shapes of the RTX 4070 Ti at 1920 × 1088 (nets/rife/engine.cpp). Measure: pr_bench.sh on a
     // branch where native_preset returns nothing, RIFE 4.25 and 4.22 lite, 1080p, nsys "fused RIFE engine".
-    {"native_preset",                         Trial::Secours, "2027-01-31", "docs/engines.md"},
+    {"native_preset",                         Trial::Fallback,  "2027-01-31", "docs/engines.md"},
     // The RGB read of the compact RIFE encoder by mma m16n8k8 on sm 8.9 (kernels/conv/pick.cu). Measure:
     // pr_bench.sh on a branch without it, RIFE 4.22 lite, 1080p, nsys "fused RIFE engine".
-    {"mma_rgb_k8",                            Trial::Secours, "2027-01-31", "docs/engines.md"},
+    {"mma_rgb_k8",                            Trial::Fallback,  "2027-01-31", "docs/engines.md"},
     // RIFE's glue, finish and resident shapes (nets/rife/net.cu). Measure: pr_bench.sh on a branch where
     // tuned_ stays false, RIFE 4.25 and 4.22 lite, nsys "fused RIFE engine".
-    {"rife_glue",                             Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"rife_glue",                             Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The compact 4K cubic warp (kernels/warp/warp_ops.cpp, gpu::kTrialPackedWarp).
-    {"packed_warp",                           Trial::Retenu,  "",           "docs/engines.md"},
+    {"packed_warp",                           Trial::Kept,      "",           "docs/engines.md"},
     // SPAN's vertical Winograd at 1080p (nets/span/backend.cpp). Measure: pr_bench.sh on a branch without it,
     // SPAN Balanced (b8f64) and Sharp1 (b5f48), nsys SPAN range.
-    {"span_vertical_winograd",                Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"span_vertical_winograd",                Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The 64-channel gate cache outside the vertical Winograd (nets/span/native16.cu). Measure: pr_bench.sh
     // on a branch without it, SPAN Balanced (b8f64), nsys SPAN range.
-    {"span_gate_cache",                       Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"span_gate_cache",                       Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The b5f48 direct ReLU stores and compact second convolution (nets/span/native16.cu), and the direct
     // ReLU of Balanced in Standard precision (nets/span/engine.cpp). Measure: pr_bench.sh on a branch without
     // them, SPAN Sharp1 (b5f48) and Balanced, nsys SPAN range.
-    {"span_direct_relu",                      Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"span_direct_relu",                      Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The DistilDRBA kernels dedicated to 1920 × 1088 (nets/drba/backend.cpp): hot and cold glue, interleaved
     // B0 → B1 glue, shared finish tile. Measure: pr_bench.sh on a branch without them, DistilDRBA at 1080p,
     // nsys "fused DistilDRBA".
-    {"drba_dedicated_glue",                   Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"drba_dedicated_glue",                   Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // DistilDRBA's coarse blocks (nets/drba/coarse.cu). Measure: as drba_dedicated_glue.
-    {"drba_coarse_blocks",                    Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"drba_coarse_blocks",                    Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // DistilDRBA's narrow tail grid (nets/drba/tail.cu). Measure: as drba_dedicated_glue.
-    {"drba_tail_grid",                        Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"drba_tail_grid",                        Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Fast GMFlow, f16 sums at the quarter (nets/gmflow/pair_flow_net.cpp).
-    {"gmflow_fast",                           Trial::Retenu,  "",           "docs/engines.md"},
+    {"gmflow_fast",                           Trial::Kept,      "",           "docs/engines.md"},
     // GMFlow's paired MLP, two hidden slices per pass (nets/gmflow/mlp_net.cu).
-    {"gmflow_mlp_pairs",                      Trial::Retenu,  "",           "docs/engines.md"},
+    {"gmflow_mlp_pairs",                      Trial::Kept,      "",           "docs/engines.md"},
     // FeatureNet tiles of 32 then 64 channels (nets/gmfss/conv_plan.cu).
-    {"gmfss_feature_width",                   Trial::Retenu,  "",           "docs/engines.md"},
+    {"gmfss_feature_width",                   Trial::Kept,      "",           "docs/engines.md"},
     // GridNet's tile masks at 960 × 576 (nets/gmfss/conv_plan.cu). Measure: pr_bench.sh on a branch without
     // them, GMFSS alone at 1080p, nsys GridNet range.
-    {"gmfss_grid_masks",                      Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"gmfss_grid_masks",                      Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The splats written straight into the native GridNet's input (nets/gmfss/backend_fused.cpp,
     // gpu::kTrialGmfssDirectSplats). Measure: as gmfss_grid_masks, splats and fusion range, and the GMFSS cross
     // parity ([gmfss], ctest -L parity): the order of the sums changes.
-    {"gmfss_direct_splats",                   Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"gmfss_direct_splats",                   Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The indexed splats (nets/gmfss/backend.cpp). Measure: as gmfss_grid_masks, splats and fusion range.
-    {"gmfss_indexed_splats",                  Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"gmfss_indexed_splats",                  Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // The tiled unpack of the pair's outputs (nets/gmfss/pair_native_net.cu). Measure: as gmfss_grid_masks,
     // the pair range.
-    {"gmfss_tiled_unpack",                    Trial::Secours, "2027-02-28", "docs/engines.md"},
+    {"gmfss_tiled_unpack",                    Trial::Fallback,  "2027-02-28", "docs/engines.md"},
 };
 
 // The bits of gpu::BackendInit::trials, set by chain_backend_init (player_engines.cpp): each one is governed by

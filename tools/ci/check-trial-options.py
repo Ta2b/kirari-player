@@ -11,7 +11,7 @@ Reads the registry src/app/play/player/trial_options.h and refuses:
 - a setting called a trial or experimental, by the comment of its field (SETTING_MODELS) or by its menu tooltip
   (src/app/play/ui/menu), whose play.toml key (settings_schema.cpp) is not in the registry;
 - a KIRARI_AB_ variable read in src/ ("env: bench") missing from the registry, or a registry variable that nothing
-  reads any more; an Essai variable whose code compares it with "0" (on by default: a Secours);
+  reads any more; a Candidate variable whose code compares it with "0" (on by default: a Fallback);
 - a compile-time gate of the chain plan (constexpr bool k...InAuto) missing from the registry;
 - a bit of BackendInit::trials (constexpr std::uint32_t k... = 1U << under src/gpu, except NOT_TRIAL_BITS) missing
   from kTrialBits, or governed by a line that is not in the registry ("reference card" alone has no date: the bit
@@ -19,7 +19,7 @@ Reads the registry src/app/play/player/trial_options.h and refuses:
 - a call to tuned_card or tuned_device under src/gpu/nvidia (a path reserved to the reference card) without a
   "reserved path: name" marker on its line or the three above, or whose name is not in the registry; a line of
   kTrialReservedPaths that src/gpu no longer names;
-- a Retenu (measured and kept) outside kTrialReservedPaths, or with a date;
+- a Kept (measured and kept) outside kTrialReservedPaths, or with a date;
 - a dated entry whose document says it is not measured ("no figure", "not measured"...) in the paragraph that
   names it, without a "// Measure:" recipe above its registry line.
 A date within seven days is reported without failing. --today=YYYY-MM-DD sets the day (the script's trials).
@@ -218,9 +218,9 @@ def main(argv):
         if name in names:
             errors.append(f"{name}: twice in the registry")
         names.add(name)
-        if kind == "Retenu" and name not in reserved:
-            errors.append(f"{name}: Retenu outside kTrialReservedPaths")
-        if kind in ("Outil", "Retenu"):
+        if kind == "Kept" and name not in reserved:
+            errors.append(f"{name}: Kept outside kTrialReservedPaths")
+        if kind in ("Tool", "Kept"):
             if until:
                 errors.append(f"{name}: a {kind.lower()} line has no date")
         elif not until:
@@ -250,8 +250,8 @@ def main(argv):
         errors.append(f"{env}: bench variable missing from the registry ({REGISTRY}, kTrialEnv)")
     for env in sorted(n for n in names if n.startswith("KIRARI_AB_") and n not in read_envs):
         errors.append(f"{env}: in the registry but no longer read in src/: remove the line")
-    for env in sorted(n for n, zero in read_envs.items() if zero and kinds.get(n) == "Essai"):
-        errors.append(f'{env}: compared with "0", so on by default: a Secours, not an Essai')
+    for env in sorted(n for n, zero in read_envs.items() if zero and kinds.get(n) == "Candidate"):
+        errors.append(f'{env}: compared with "0", so on by default: a Fallback, not a Candidate')
     gates = {g for _, text in sources("src/chain") for g in GATE_DECL.findall(text)}
     for gate in sorted(gates - names):
         errors.append(f"{gate}: compile-time gate missing from the registry ({REGISTRY}, kTrialConstants)")

@@ -94,7 +94,7 @@ narrow tail grid: the whole dedicated engine, `DrbaFusedEngine::dedicated`; `net
 rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
 Each call to `tuned_card` or `tuned_device` under `src/gpu/nvidia` names its line of `kTrialReservedPaths` in the trial
-registry (a `reserved path: name` comment, checked by `tools/ci/check-trial-options.py`). Measured and kept (Retenu,
+registry (a `reserved path: name` comment, checked by `tools/ci/check-trial-options.py`). Measured and kept (Kept,
 without a date):
 
 - `packed_warp`: the compact warp above;
@@ -104,7 +104,7 @@ without a date):
 - `gmfss_feature_width`: FeatureNet tiles of 32 then 64 channels, 10.163 → 6.246 ms isolated, same FP16 codes (its
   fallback `KIRARI_AB_GMFSS_FEATURE_WIDTH` is removed).
 
-Not measured yet, decided by 2027-02-28 (Secours): each one by `tools/bench/pr_bench.sh` on a branch without it,
+Not measured yet, decided by 2027-02-28 (Fallback): each one by `tools/bench/pr_bench.sh` on a branch without it,
 on the RTX 4070 Ti at 1080p, frames and the nsys range of its network; kept if faster, deleted otherwise:
 `rife_glue` (RIFE's glue, finish and resident shapes), `span_vertical_winograd`, `span_gate_cache` (the 64-channel
 gate cache outside the vertical Winograd), `span_direct_relu` (direct ReLU stores and compact second convolution of
@@ -336,33 +336,33 @@ input moves to a stride of 24 (the head recomputes time and zeros); otherwise th
 ## Trials
 
 Every trial has one line in the registry `src/app/play/player/trial_options.h` with its decision date;
-`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. An
-**Essai** is off unless set; a **Secours** keeps the fast path on by default and `=0` gives the former path back,
+`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. A
+**Candidate** is off unless set; a **Fallback** keeps the fast path on by default and `=0` gives the former path back,
 to compare or fall back.
 
-- **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
+- **SPAN** (Fallback, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
   `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`, bit
   `kDisableSharp1Winograd`): no measurement recorded yet. `KIRARI_AB_SPAN_L1_INPUT` and the vertical `gate_cat`
   are on by default on the measurement card only: `=0` turns them off (the earlier path). The direct `gate_cat`,
-  outside the vertical Winograd, is an Essai of its own, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT=1`,
+  outside the vertical Winograd, is a Candidate of its own, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT=1`,
   measured by `--b-env="KIRARI_AB_SPAN_DIRECT_GATE_CAT=1"` on Balanced (b8f64) without the vertical Winograd.
   Each one is decided on an ABBA on the RTX 4070 Ti, CUDA, 1080p source, A the default and B the former path: `tools/bench/bench.sh --b-env="KIRARI_AB_SPAN_GATE_CAT=0"` on Balanced (b8f64) then Sharp1
   (b5f48), `--b-env="KIRARI_AB_SPAN_L1_INPUT=0"` on Balanced, `--b-env="KIRARI_AB_SPAN_SHARP1_WINOGRAD=0"` on
   Sharp1 Performance (b5f48), which also measures `experimental.sharp1_winograd` (the same path). Kept as
   default if the gain holds over five rounds, deleted otherwise.
-- **CUDA RIFE without a preset** (Essai, `KIRARI_AB_RIFE_TUNE=1`): a card or size other than the RTX 4070 Ti at
+- **CUDA RIFE without a preset** (Candidate, `KIRARI_AB_RIFE_TUNE=1`): a card or size other than the RTX 4070 Ti at
   1920 × 1088 tunes each layer on the bench (same bits as the reference shape, above) instead of taking the
   reference shape everywhere. To keep as default if the pair gets faster for a bearable load time: measure a
   1920 × 800 clip in RIFE 4.25 on the reference card with and without it (`tools/bench/bench.sh`, nsys range
   "fused RIFE engine", and the log time between "engine" and "ready").
-- **CUDA reductions** (Essai, until 2027-01-31): `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair
+- **CUDA reductions** (Candidate, until 2027-01-31): `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair
   instead of once per warp (same estimate), decided on nsys at ×6 with and without it (the warp range, time per
   pair); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order passes
   (`io/ordered_sum.cuh`), for bit-reproducible playback, decided on an ABBA of its cost and two playbacks of the
   same clip bit-identical with it. GMFSS is the exception: its splats sum by FP32
   atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the atomics) as
   under Vulkan, so two runs of the same frame can differ in their last bits even with the trial.
-- **GMFlow** (Secours, measurement card, bit-identical outputs; RTX 4070 Ti, November 2026):
+- **GMFlow** (Fallback, measurement card, bit-identical outputs; RTX 4070 Ti, November 2026):
   - `KIRARI_AB_GMFLOW_ATTN_PADDING`: the attention skips the padding it does not need; no time recorded. Decided
     by 2027-02-05 on nsys with and without `=0`, GMFSS alone at 1080p, the GMFlow range.
 
@@ -372,7 +372,7 @@ to compare or fall back.
   72 × 120 and 36 × 60 grids of the retired half flow: no working size reaches them since GMFlow reads the
   fusion's half images, so they were deleted with their trials. Their gains were never measured at 960 × 576.
 - **GMFSS** (RTX 4070 Ti, fusion at 960 × 576):
-  - `KIRARI_AB_GMFSS_GRID_TAIL` (Secours): GridNet's output processed by bands in a ring; no time recorded.
+  - `KIRARI_AB_GMFSS_GRID_TAIL` (Fallback): GridNet's output processed by bands in a ring; no time recorded.
     Decided by 2027-02-05 on nsys with and without `=0`, GMFSS alone at 1080p, the GridNet range.
 
   Measured and decided, so removed with their switch: the splat window (`KIRARI_AB_GMFSS_SPLAT_CROP`, splats and
@@ -389,15 +389,15 @@ to compare or fall back.
     by columns in each 16 × 16 tile (`matrix_weights_columns`), bit-identical, to be judged by 2027-01-31 on an
     ABBA on a Radeon 860M (`tools/bench/bench.sh --b="--debug --vk-weights-columns"`, SPAN); deleted at its date
     without that card;
-  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Essai): the packed fp16 direct kernel flushes its sums to float every N
+  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Candidate): the packed fp16 direct kernel flushes its sums to float every N
     channels instead of 8, to be judged by 2027-01-31 on an ABBA and the strict gate on an RX 6500 XT; deleted at
     its date without that card;
-  - `KIRARI_AB_VK_ATOMIC_FLOAT=1` (Essai): the GMFSS splat adds with the native atomic float addition
+  - `KIRARI_AB_VK_ATOMIC_FLOAT=1` (Candidate): the GMFSS splat adds with the native atomic float addition
     (`VK_EXT_shader_atomic_float`, enabled where the driver offers it) instead of a compare-exchange loop
     (about 500 M atomics per interpolated frame at 1080p). The order of the additions is free in both. To be
     judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
     `gmfss_splat` with and without it;
-  - `KIRARI_AB_VK_F16_DOT2` (Secours): see "Paired float16 products";
+  - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the
