@@ -1,5 +1,6 @@
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 
+#include <array>
 #include <format>
 #include <string>
 
@@ -53,6 +54,27 @@ std::expected<WeightViews, Refusal> record_weights(Recorder& recorder, const Wei
   return WeightViews{.start = *start, .weights = *weights, .taps = table.taps};
 }
 
+std::expected<ChromaUpsampling, Refusal> prepare_chroma(Recorder& recorder, kernels::Format format,
+                                                        kernels::Siting siting, kernels::Filter filter,
+                                                        std::uint32_t width, std::uint32_t height) {
+  const std::uint32_t cw = chroma_width(format, width);
+  const std::uint32_t ch = chroma_height(format, height);
+  const kernels::ChromaShift shift = kernels::chroma_shift_up(siting);
+  auto wx = compute_weights(static_cast<int>(cw), static_cast<int>(width), shift.x, filter);
+  if (!wx) return std::unexpected(wx.error());
+  auto wy = compute_weights(static_cast<int>(ch), static_cast<int>(height), shift.y, filter);
+  if (!wy) return std::unexpected(wy.error());
+  auto tx = record_weights(recorder, *wx);
+  if (!tx) return std::unexpected(tx.error());
+  auto ty = record_weights(recorder, *wy);
+  if (!ty) return std::unexpected(ty.error());
+  auto rows = recorder.scratch(tensor_bytes(width, ch, 2, Precision::F32));
+  if (!rows) return std::unexpected(rows.error());
+  auto full = recorder.scratch(tensor_bytes(width, height, 2, Precision::F32));
+  if (!full) return std::unexpected(full.error());
+  return ChromaUpsampling{.width = cw, .height = ch, .x = *tx, .y = *ty, .rows = *rows, .full = *full};
+}
+
 Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
          std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
          std::span<const VkImageView> images, std::span<const std::byte> push,
@@ -83,6 +105,14 @@ Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view s
                                  .push_bytes = static_cast<std::uint32_t>(push.size())});
   if (!pipeline) return std::unexpected(pipeline.error());
   return recorder.dispatch(**pipeline, buffers, sampled, push, groups, DispatchOrder::AfterPrevious);
+}
+
+Done upsample_rows(PipelineCache& pipelines, Recorder& recorder, const ChromaUpsampling& chroma,
+                   std::uint32_t width, std::uint32_t height) {
+  const ResamplePush vertical{width, chroma.height, height, chroma.y.taps};
+  const std::array buffers{chroma.rows, chroma.y.start, chroma.y.weights, chroma.full};
+  return run(pipelines, recorder, "resample_v", Precision::F32, {}, buffers, {}, bytes_of(vertical),
+             {groups_for(width), groups_for(height), 2});
 }
 
 }  // namespace kirari::gpu::vk::detail

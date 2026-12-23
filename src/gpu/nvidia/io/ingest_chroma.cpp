@@ -7,39 +7,10 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/slice_kernels.h"
+#include "gpu/nvidia/io/weight_upload.h"
 #include "kernels/ref/resample.h"
 
 namespace kirari::gpu::cuda {
-namespace {
-
-// A table copied to the device: start of each output and weights, in a row. In the pool, on the lane's
-// stream; cudaMemcpyAsync from the host's pageable memory has copied the tables when it returns, the stream
-// is waited for all the same before returning (once per size change).
-std::expected<void, Refusal> upload_table(const kernels::ref::Weights& table, int*& start, float*& weights,
-                                          cudaStream_t stream) {
-  const std::size_t starts = table.start.size() * sizeof(int);
-  const std::size_t taps = table.w.size() * sizeof(float);
-  if (auto ok =
-          cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&start), starts, stream), "cudaMallocAsync");
-      !ok)
-    return ok;
-  if (auto ok =
-          cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&weights), taps, stream), "cudaMallocAsync");
-      !ok)
-    return ok;
-  if (auto ok = cuda_check(cudaMemcpyAsync(start, table.start.data(), starts, cudaMemcpyHostToDevice, stream),
-                           "cudaMemcpyAsync");
-      !ok)
-    return ok;
-  if (auto ok = cuda_check(cudaMemcpyAsync(weights, table.w.data(), taps, cudaMemcpyHostToDevice, stream),
-                           "cudaMemcpyAsync");
-      !ok)
-    return ok;
-  return cuda_check(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
-}
-
-}  // namespace
-
 void CudaBackend::release_chroma_tables(bool behind_lanes) {
   // The ingestion that reads these tables may be in flight on another lane: in playback, returned behind all
   // lanes; at destruction, cudaFree waits for the end of everything the device runs.
@@ -74,7 +45,7 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
     const auto wx = kernels::ref::compute_weights(params.chroma_width, params.width, shift.x, filter);
     if (!wx)
       return refuse(RefusalCode::ShapeInvalid, std::format("ingestion: chroma table {}", wx.error().detail));
-    if (auto ok = upload_table(*wx, chroma_.x_start, chroma_.x_weights, stream_); !ok) {
+    if (auto ok = upload_weights(*wx, chroma_.x_start, chroma_.x_weights, stream_); !ok) {
       release_chroma_tables(true);
       return ok;
     }
@@ -86,7 +57,7 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
         return refuse(RefusalCode::ShapeInvalid,
                       std::format("ingestion: chroma table {}", wy.error().detail));
       }
-      if (auto ok = upload_table(*wy, chroma_.y_start, chroma_.y_weights, stream_); !ok) {
+      if (auto ok = upload_weights(*wy, chroma_.y_start, chroma_.y_weights, stream_); !ok) {
         release_chroma_tables(true);
         return ok;
       }

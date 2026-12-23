@@ -170,6 +170,19 @@ struct WeightViews {
 };
 std::expected<WeightViews, Refusal> record_weights(Recorder& recorder, const WeightTable& table);
 
+// The chroma of a subsampled frame raised to the luma's size, for both ingestions: the tables and the images
+// of its two passes. The first one reads the frame, each ingestion its own way; the second is upsample_rows.
+struct ChromaUpsampling {
+  std::uint32_t width;  // of the chroma planes
+  std::uint32_t height;
+  WeightViews x;
+  WeightViews y;
+  BufferView rows;  // after the horizontal pass: the luma's width, the chroma's height
+  BufferView full;
+};
+std::expected<ChromaUpsampling, Refusal> prepare_chroma(Recorder& recorder, kernels::Format format,
+                                                        kernels::Siting siting, kernels::Filter filter,
+                                                        std::uint32_t width, std::uint32_t height);
 // Launches the named shader, in its "_f16" variant if variant is F16. subgroup_size: the required subgroup
 // size (PipelineDesc), 0 for the driver's.
 Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
@@ -183,5 +196,8 @@ Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view s
                 std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
                 std::span<const VkImageView> sampled, std::span<const std::byte> push,
                 std::array<std::uint32_t, 3> groups);
+// The vertical pass of the chroma (ChromaUpsampling), from rows to full, for a luma of this size.
+Done upsample_rows(PipelineCache& pipelines, Recorder& recorder, const ChromaUpsampling& chroma,
+                   std::uint32_t width, std::uint32_t height);
 
 }  // namespace kirari::gpu::vk::detail

@@ -32,37 +32,18 @@ Done KernelRunner::ingest(Recorder& recorder, const YuvView& src, const ColorSpe
                        bytes_of(planes), groups);
   }
 
-  const std::uint32_t cw = chroma_width(src.format, w);
-  const std::uint32_t ch = chroma_height(src.format, h);
-  const kernels::ChromaShift shift = kernels::chroma_shift_up(color.siting);
-  auto wx = compute_weights(static_cast<int>(cw), static_cast<int>(w), shift.x, chroma);
-  if (!wx) return std::unexpected(wx.error());
-  auto wy = compute_weights(static_cast<int>(ch), static_cast<int>(h), shift.y, chroma);
-  if (!wy) return std::unexpected(wy.error());
-  auto tx = detail::record_weights(recorder, *wx);
-  if (!tx) return std::unexpected(tx.error());
-  auto ty = detail::record_weights(recorder, *wy);
-  if (!ty) return std::unexpected(ty.error());
-  auto rows = recorder.scratch(tensor_bytes(w, ch, 2, Precision::F32));
-  if (!rows) return std::unexpected(rows.error());
-  auto full = recorder.scratch(tensor_bytes(w, h, 2, Precision::F32));
-  if (!full) return std::unexpected(full.error());
-
-  const detail::ChromaPush horizontal{l.cb.offset, l.cb.pitch, l.cr.offset, l.cr.pitch, cw, ch, w, tx->taps};
-  const std::array h_buffers{src.buffer, tx->start, tx->weights, *rows};
+  const auto up = detail::prepare_chroma(recorder, src.format, color.siting, chroma, w, h);
+  if (!up) return std::unexpected(up.error());
+  const detail::ChromaPush horizontal{l.cb.offset, l.cb.pitch, l.cr.offset, l.cr.pitch,
+                                      up->width,   up->height, w,           up->x.taps};
+  const std::array h_buffers{src.buffer, up->x.start, up->x.weights, up->rows};
   if (auto ok = detail::run(*pipelines_, recorder, "ingest_chroma_h", Precision::F32, constants, h_buffers,
-                            {}, bytes_of(horizontal), {groups_for(w), groups_for(ch), 1});
+                            {}, bytes_of(horizontal), {groups_for(w), groups_for(up->height), 1});
       !ok) {
     return ok;
   }
-  const detail::ResamplePush vertical{w, ch, h, ty->taps};
-  const std::array v_buffers{*rows, ty->start, ty->weights, *full};
-  if (auto ok = detail::run(*pipelines_, recorder, "resample_v", Precision::F32, {}, v_buffers, {},
-                            bytes_of(vertical), {groups_for(w), groups_for(h), 2});
-      !ok) {
-    return ok;
-  }
-  const std::array buffers{src.buffer, *full, dst.buffer};
+  if (auto ok = detail::upsample_rows(*pipelines_, recorder, *up, w, h); !ok) return ok;
+  const std::array buffers{src.buffer, up->full, dst.buffer};
   return detail::run(*pipelines_, recorder, "ingest_combine", dst.precision, constants, buffers, {},
                      bytes_of(planes), groups);
 }

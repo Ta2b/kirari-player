@@ -20,13 +20,6 @@ __device__ int clamp_index(int i, int n) {
   return i < 0 ? 0 : (i >= n ? n - 1 : i);
 }
 
-// Half-sample mirror, then clamp (kernels/spec/resample.h, mirror_index).
-__device__ int mirror_index(int i, int n) {
-  i = i < 0 ? -i - 1 : i;
-  i = i >= n ? 2 * n - 1 - i : i;
-  return i < 0 ? 0 : (i >= n ? n - 1 : i);
-}
-
 // Raw chroma code at the point (x, y) of its plane; c is 0 (Cb) or 1 (Cr). Interleaved: Cb and Cr alternate
 // in chroma. Planar: Cb in chroma, Cr in chroma_v.
 __device__ float chroma_code(const IngestParams& p, int x, int y, int c) {
