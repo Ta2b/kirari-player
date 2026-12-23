@@ -170,6 +170,8 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
     row.chosen = offer.id == core::EngineId::Vulkan || (wanted && (row.usable || row.waits_for_driver));
     view.engines.push_back(std::move(row));
   }
+  // The engine that will play, not the one installed: Vulkan chosen in the Engine box runs it unfused.
+  view.facts.steady_recommended = plays_on_cuda(gpu, here, settings_after(view, current));
   return view;
 }
 

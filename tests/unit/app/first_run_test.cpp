@@ -488,3 +488,16 @@ TEST_CASE("the assistant run again keeps the Engine box choice", "[app][first_ru
   CHECK(settings_after(first_run_view(kRtx, kHere), core::Settings{})
             .preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
 }
+
+TEST_CASE("the steadier picture is recommended when CUDA plays, not when it is only installed",
+          "[app][first_run]") {
+  CHECK(first_run_view(kRtx, kHere).facts.steady_recommended);
+  // Vulkan set in the menu, CUDA still ticked in the Engine box.
+  const core::Settings done = settings_after(first_run_view(kRtx, kHere), core::Settings{});
+  const core::Settings vulkan = using_engine(done, core::EngineId::Vulkan);
+  REQUIRE(chosen(vulkan, core::EngineId::Cuda));
+  CHECK_FALSE(first_run_view(kRtx, kHere, vulkan).facts.steady_recommended);
+  CHECK(first_run_view(kRtx, kHere, done).facts.steady_recommended);
+  // Its module absent.
+  CHECK_FALSE(first_run_view(kRtx, EnginesHere{.os = core::Os::Linux}).facts.steady_recommended);
+}

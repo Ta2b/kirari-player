@@ -393,9 +393,6 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.during_playback = during_playback;
   const bool from_start = s.options.first_run || s.restart_wizard;
-  view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
-    return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
-  });
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
