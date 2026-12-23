@@ -23,7 +23,7 @@ if [ ! -s "$notes" ]; then
   notes=/dev/null
 fi
 
-# The three platforms can create the release at the same moment: a creation refusal only counts if the release
+# The platform workflows can create the release at the same moment: a creation refusal only counts if it
 # still does not exist.
 gh release view "$tag" -R "$repo" >/dev/null 2>&1 \
   || gh release create "$tag" -R "$repo" --prerelease --latest=false --title "$tag" --notes-file "$notes" \

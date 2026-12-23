@@ -201,8 +201,8 @@ begin
   end;
 end;
 
-// The player's data is not in {app}: settings and logs (%APPDATA%\kirari), kernel verdicts, derived models
-// and caches (%LOCALAPPDATA%\kirari), often several GB. Uninstalling says so and offers to remove them; a
+// The player's data is not in {app}: settings (%APPDATA%\kirari), logs, kernel verdicts, derived models and
+// caches (%LOCALAPPDATA%\kirari), often several GB. Uninstalling says so and offers to remove them; a
 // silent uninstall keeps them.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
