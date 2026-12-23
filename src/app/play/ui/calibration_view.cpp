@@ -268,7 +268,9 @@ void draw_running(CalibrationView& view, float tall) {
 }
 
 void draw_done(CalibrationView& view, float tall) {
-  ImGui::TextColored(view.failed ? panel::kWarn : panel::kGood, "%s", view.headline.c_str());
+  ImGui::PushStyleColor(ImGuiCol_Text, view.failed ? panel::kWarn : panel::kGood);
+  panel::wrapped(view.headline);
+  ImGui::PopStyleColor();
   ImGui::Spacing();
   for (const StageVerdict& stage : view.verdicts) {
     ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
@@ -290,13 +292,13 @@ void draw_done(CalibrationView& view, float tall) {
   // that an Escape meant for full screen does not throw minutes of measure away.
   if (apply_offered(view)) {
     if (primary(i18n::tr("Apply the calibrated profile"), tall)) view.close = true;
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Keep my settings"));
     if (ImGui::Button(i18n::tr("Keep my settings"), {0.0F, tall}) || escape_pressed()) view.keep_mine = true;
   } else if (primary(i18n::tr("Continue"), tall) || escape_pressed()) {
     view.close = true;
   }
   if (view.offer_without_steady) {
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Measure without stabilization"));
     ImGui::BeginDisabled(view.on_battery);  // no measure starts on battery
     if (ImGui::Button(i18n::tr("Measure without stabilization"), {0.0F, tall})) view.without_steady = true;
     ImGui::EndDisabled();
@@ -326,7 +328,7 @@ void draw_calibration_progress(const CalibrationProgress& progress) {
     spent = i18n::tr_format("{}:{:02} spent · usually one to two minutes", minutes, seconds);
   else
     spent = i18n::tr_format("{}:{:02} spent · longer on this PC; Stop keeps your settings", minutes, seconds);
-  ImGui::TextUnformatted(spent.c_str());
+  panel::wrapped(spent);
   if (progress.trying)
     note(i18n::tr_format("Trying: {}", chain_words(*progress.trying)));
   else if (progress.running)

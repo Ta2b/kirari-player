@@ -29,6 +29,12 @@ void wish(const char* label, bool& value, const char* body) {
   panel::check(label, value, true, {.body = body});
 }
 
+// A line of the result, wrapped: ImGui's own bulleted text stops at the window's edge.
+void bullet(const std::string& text) {
+  ImGui::Bullet();
+  panel::wrapped(text);
+}
+
 }  // namespace
 
 // --- Welcome ---
@@ -39,6 +45,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   note(view.tier_line);
   if (!view.display_line.empty()) note(view.display_line);
   // The interface language: the system's by default, confirmed here; applied live.
+  const FieldRoom room({i18n::tr("Interface language")});
   if (interface_language_combo(i18n::tr("Interface language"), wizard.interface_language)) {
     const i18n::Language wanted = interface_language(wizard.interface_language);
     if (wanted != i18n::language()) {
@@ -55,7 +62,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   panel::tip(i18n::tr("Customize"),
              i18n::tr("Three short screens of tastes, then how to fit this PC: calibrate it, take the "
                       "estimate for this card, or set it yourself. Recommended: if you know what you like."));
-  ImGui::SameLine();
+  panel::same_line_if_fits(i18n::tr("Keep the recommended settings"));
   if (ImGui::Button(i18n::tr("Keep the recommended settings"), {0.0F, tall})) keep_recommended(wizard);
   panel::tip(i18n::tr("Keep the recommended settings"),
              i18n::tr("The picture stages recommended for this card, then how to fit this PC: calibrate it, "
@@ -128,7 +135,10 @@ void draw_picture(Wizard& wizard) {
 
 void draw_comfort(Wizard& wizard) {
   section(i18n::tr("Look"));
-  accent_combo(wizard.accent);
+  {
+    const FieldRoom room({i18n::tr("Accent colour")});
+    accent_combo(wizard.accent);
+  }
   panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});
@@ -363,18 +373,19 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
     draw_copy_results(calibration_report(calibration), view.report_copied);
   } else if (wizard.by_hand) {
     // The chain written depends on this display, not only on the level: Video shows it stage by stage.
-    ImGui::BulletText("%s", i18n::tr("Custom settings, from the estimate for this card: Kirari never "
-                                     "changes them by itself (Video > General)"));
-    ImGui::BulletText("%s", view.tier_line.c_str());
+    bullet(
+        i18n::tr("Custom settings, from the estimate for this card: Kirari never changes them by itself "
+                 "(Video > General)"));
+    bullet(view.tier_line);
   } else if (view.profile_followed && bench_wanted(wizard)) {
-    ImGui::BulletText("%s", i18n::tr("Auto, calibrated: the profile measured on this display stays followed "
-                                     "(Video > General)"));
+    bullet(
+        i18n::tr("Auto, calibrated: the profile measured on this display stays followed (Video > General)"));
     if (!view.profile_kept)
       note(
           i18n::tr("It was measured with a different stabilization setting. Calibrate now, in Video > "
                    "General, measures again with yours."));
   } else {
-    ImGui::BulletText("%s", view.tier_line.c_str());
+    bullet(view.tier_line);
     if (!view.tier_detail.empty()) note(view.tier_detail);
     if (bench_wanted(wizard))
       note(
@@ -382,9 +393,9 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
                    "Video > General, measures whenever you like."));
   }
   const CalibrationWish wished = calibration_wish(wizard);
-  if (!wished.span) ImGui::BulletText("%s", i18n::tr("Sharper picture: off, as you chose"));
-  if (!wished.rife) ImGui::BulletText("%s", i18n::tr("Smoother motion: off, as you chose"));
-  for (const std::string& line : wizard_summary(wizard)) ImGui::BulletText("%s", line.c_str());
+  if (!wished.span) bullet(i18n::tr("Sharper picture: off, as you chose"));
+  if (!wished.rife) bullet(i18n::tr("Smoother motion: off, as you chose"));
+  for (const std::string& line : wizard_summary(wizard)) bullet(line);
   // What keeps the engine recommended for this card away (an old driver, a missing module): said here, not
   // only in the log. The first line, the engines kept, says nothing new.
   const std::vector<std::string> engines = engines_summary(view.engines);

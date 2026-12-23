@@ -17,10 +17,13 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
+#include "app/play/ui/calibration_run.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/card_button.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
@@ -841,6 +844,32 @@ class AssistantFrames {
   std::unique_ptr<PlayerUi> ui_;
 };
 
+TEST_CASE("The assistant's screens cut no text", "[app][ui][wizard]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& at : kAssistantWindows) {
+    const auto whole = [&](AssistantFrames& assistant, std::string_view screen) {
+      INFO(at.width << " x " << at.height << " at " << at.scale << " %, " << screen);
+      assistant.compose();
+      assistant.scroll_through([&](const ImGuiWindow&) { CHECK(test::cut_text() <= test::kWholeText); });
+    };
+    for (const WizardStep step : wizard_steps()) {
+      AssistantFrames assistant(at, step);
+      whole(assistant, title(step));
+    }
+    // The result of the other ways: by hand, and a profile already followed.
+    AssistantFrames result(at, WizardStep::Result);
+    result.view.wizard.by_hand = true;
+    result.view.wizard.sharper = result.view.wizard.smoother = false;
+    whole(result, "by hand");
+    result.view.wizard.by_hand = false;
+    result.view.wizard.sharper = true;
+    result.view.profile_followed = true;
+    whole(result, "profile followed");
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
 TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui][wizard]") {
   const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
   i18n::set_language(language);
@@ -875,6 +904,51 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
         CHECK(std::ranges::none_of(glyphs, [&](ImVec2 glyph) { return frame.Contains(glyph); }));
     });
     CHECK(arrows >= 20);
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("The calibration screen cuts no text", "[app][ui][calibration]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  const ChainCandidate chain{.span = true, .rife = true, .height = 1080, .finer = true};
+  const CandidateTrial trial{.chain = chain, .lost_percent = 0.0, .fps = 47.9, .target_fps = 48.0};
+  for (const WindowCase& at : kAssistantWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    const HiddenWindow hidden(at.width, at.height);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+    REQUIRE(ui);
+    PlaySettings settings;
+    settings.ui_scale = at.scale;
+    (*ui)->set_running(settings);
+    test::draw_plain_lines();
+    const auto whole = [&](CalibrationView view) {
+      for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->calibration(host_now_us(), view));
+      ImGuiWindow& page = menu_window("###calibration");
+      for (float y = 0.0F;; y += page.InnerRect.GetHeight() * 0.5F) {
+        ImGui::SetScrollY(&page, y);
+        for (int i = 0; i < 2; ++i) static_cast<void>((*ui)->calibration(host_now_us(), view));
+        CHECK(test::cut_text() <= test::kWholeText);
+        if (y >= page.ScrollMax.y) break;
+      }
+    };
+    whole({.progress = {
+               .running = true, .fraction = 0.9F, .elapsed_s = 200, .trying = chain, .trials = {trial}}});
+    MachineCalibration done;
+    done.chosen = chain;
+    done.tried = {trial};
+    whole({.stage = CalibrationStage::Done,
+           .headline = result_headline(done),
+           .verdicts = stage_verdicts(done, {}, true, true),
+           .note = result_note(done),
+           .offer_without_steady = true,
+           .report = calibration_report(done),
+           .custom = true});
+    whole({.stage = CalibrationStage::Done,
+           .failed = true,
+           .headline = i18n::tr("The calibration did not finish"),
+           .report = "report"});
   }
   i18n::set_language(i18n::Language::English);
 }
