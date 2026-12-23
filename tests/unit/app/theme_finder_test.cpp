@@ -66,4 +66,25 @@ TEST_CASE("Themes: the comparison with the neighbouring episode goes to its end"
 #endif
 }
 
+// Half of an online answer, for the first episode of a folder: its ending waits for the second one.
+TEST_CASE("Themes: a search without its comparison is not finished", "[app][credits]") {
+  const test::ScratchDir dir("themes-alone");
+  const std::filesystem::path store = dir / "themes.tsv";
+  const std::filesystem::path file = episode("theme-finder-03.mkv");
+  const EpisodeThemes half{.opening = ThemeRange{.start_us = 0, .end_us = 1'000'000}};
+  REQUIRE(remember_themes(store, file, half, false));
+  const auto finished = [&] {
+    const std::optional<CachedThemes> kept = cached_search(store, file);
+    return kept && kept->finished;
+  };
+  {
+    ThemeFinder alone(file, std::nullopt, store, ThemeSources{}, 2'000'000, nullptr);
+    REQUIRE(test::eventually([&] { return alone.result().has_value(); }, std::chrono::seconds(30)));
+    CHECK_FALSE(test::eventually(finished, std::chrono::seconds(1)));
+  }
+  // The second episode arrives: compared, the search is over.
+  ThemeFinder beside(file, episode("theme-finder-04.mkv"), store, ThemeSources{}, 2'000'000, nullptr);
+  CHECK(test::eventually(finished, std::chrono::seconds(30)));
+}
+
 }  // namespace kirari::app::play

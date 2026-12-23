@@ -89,7 +89,8 @@ class ThemeFinder {
   std::optional<EpisodeAudio> mine_;  // the episode's sound, once read
   bool aniskip_asked_ = false;
   bool animethemes_asked_ = false;
-  bool outage_ = false;  // the last AniSkip or AnimeThemes request got no answer
+  bool compared_ = false;  // the comparison with the neighbour went to its end
+  bool outage_ = false;    // the last AniSkip or AnimeThemes request got no answer
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};

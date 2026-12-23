@@ -258,6 +258,7 @@ bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesy
   if ((themes && complete(*themes)) || stop.stop_requested()) return false;
   const std::optional<EpisodeThemes> compared = compare(stop, neighbour, themes.value_or(EpisodeThemes{}));
   if (!compared) return false;
+  compared_ = true;
   EpisodeThemes merged = themes.value_or(EpisodeThemes{});
   const bool added = fill(merged, *compared) || !themes;
   themes = merged;
@@ -315,7 +316,10 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
     }
   }
   if (!themes || stop.stop_requested()) return;
-  if (fresh || (cached && !cached->finished)) publish(*themes, true, true);
+  // Without the comparison (no neighbour yet, or one still being downloaded), what is missing is searched
+  // again at the next opening.
+  const bool finished = !unfinished || compared_ || complete(*themes);
+  if (fresh || (cached && finished != cached->finished)) publish(*themes, true, finished);
 }
 
 }  // namespace kirari::app::play
