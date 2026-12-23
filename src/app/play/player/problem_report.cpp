@@ -26,6 +26,7 @@
 #include "app/play/player/options.h"
 #include "app/play/screen/windows_hdr.h"
 #include "app/play/system/updater.h"
+#include "core/dynamic_library.h"
 #include "core/log.h"
 #include "core/log_file.h"
 #include "core/log_redact.h"
@@ -122,9 +123,47 @@ void forget_report_fact(std::string_view name) {
   std::erase_if(s.facts, [&](const auto& fact) { return fact.first == name; });
 }
 
+std::string with_loaded_version(std::string_view built, std::string_view library, std::string_view version) {
+  const std::string listed = std::format(", {}", built);
+  const std::size_t entry = listed.find(std::format(", {} ", library));
+  if (version.empty() || entry == std::string::npos) return std::string(built);
+  const std::size_t from = entry + library.size() + 3;
+  const std::size_t to = std::min(listed.find(',', from), listed.size());
+  return listed.substr(2, from - 2) + std::string(version) + listed.substr(to);
+}
+
+LoadedVersions loaded_versions() {
+  LoadedVersions found;
+#ifdef __linux__
+  if (const auto harfbuzz = DynamicLibrary::open_system("libharfbuzz.so.0"))
+    if (const auto version = harfbuzz->symbol<const char*()>("hb_version_string"))
+      found.harfbuzz = (*version)();
+  if (const auto freetype = DynamicLibrary::open_system("libfreetype.so.6")) {
+    // FT_Library, an opaque pointer.
+    const auto init = freetype->symbol<int(void**)>("FT_Init_FreeType");
+    const auto version = freetype->symbol<void(void*, int*, int*, int*)>("FT_Library_Version");
+    const auto done = freetype->symbol<int(void*)>("FT_Done_FreeType");
+    void* library = nullptr;
+    if (init && version && done && (*init)(&library) == 0) {
+      int major = 0;
+      int minor = 0;
+      int patch = 0;
+      (*version)(library, &major, &minor, &patch);
+      (*done)(library);
+      found.freetype = std::format("{}.{}.{}", major, minor, patch);
+    }
+  }
+#endif
+  return found;
+}
+
 void note_system_library_facts() {
 #ifdef KIRARI_SYSTEM_LIBS
-  if (const std::string_view libs = KIRARI_SYSTEM_LIBS; !libs.empty()) note_report_fact("Libraries", libs);
+  const std::string_view built = KIRARI_SYSTEM_LIBS;
+  if (built.empty()) return;
+  static const LoadedVersions loaded = loaded_versions();
+  note_report_fact("Libraries", with_loaded_version(with_loaded_version(built, "freetype2", loaded.freetype),
+                                                    "harfbuzz", loaded.harfbuzz));
 #endif
 }
 

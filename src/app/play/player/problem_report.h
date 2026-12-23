@@ -24,11 +24,21 @@ namespace kirari::app::play {
 void note_report_fact(std::string_view name, std::string_view value);
 // Removes a fact that has become false (nothing if absent).
 void forget_report_fact(std::string_view name);
-// The versions, at build time, of the image and decoding libraries the repository does not pin (dav1d,
-// shaderc, lcms2, FreeType, HarfBuzz, FriBidi: the distribution's under Linux, vcpkg's under Windows). A
-// rendering or speed difference between two systems is looked for first in these versions. No effect if the
-// build recorded none.
+// The versions of the image and decoding libraries the repository does not pin (dav1d, shaderc, lcms2,
+// FreeType, HarfBuzz, FriBidi: the distribution's under Linux, vcpkg's under Windows): those of the build,
+// which the package ships, except FreeType and HarfBuzz under Linux, taken from the system that plays
+// (package-linux.sh) and read there. A rendering or speed difference between two systems is looked for first
+// in these versions. No effect if the build recorded none.
 void note_system_library_facts();  // called by note_engine_facts
+// Of the libraries the Linux package leaves to the system; empty where they do not read.
+struct LoadedVersions {
+  std::string freetype;
+  std::string harfbuzz;
+};
+LoadedVersions loaded_versions();
+// The list "name version, name version…" with this library's version replaced; as is if version is empty or
+// the library is not in it. Pure.
+std::string with_loaded_version(std::string_view built, std::string_view library, std::string_view version);
 // The chosen engine and those that refused the device before it, with their reasons (empty: no refusal).
 void note_engine_facts(std::string_view engine, std::string_view passed_over);
 // The last refusal of an engine build, its cause in one line, held like the "Build" fact.
