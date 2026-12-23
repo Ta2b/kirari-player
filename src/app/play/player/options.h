@@ -231,6 +231,11 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
 // effect. Empty: none.
 std::string_view retired_option(std::string_view arg);
 
+// The options of a launch as the log and the report give them: "--debug --sdr --stats=stats.csv". Neither the
+// files to play nor any folder; the removed options and --relaunched, which the log says by themselves, are
+// left out. Empty: an ordinary launch.
+std::string launch_options_text(std::span<const std::string_view> args);
+
 // debug: with the trial options (--debug --help).
 std::string play_usage(bool debug = false);
 // What --help or --version write before the player stops; nothing without either.

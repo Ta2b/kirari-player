@@ -3,6 +3,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include "chain/plan/chain_settings.h"
 
@@ -20,5 +21,7 @@ bool system_hdr(std::optional<double> peak_nits);
 // The wanted HDR output (Video > General): Auto follows system_hdr; On takes HDR as soon as the system
 // receives it (peak_nits known), even under kMinHdrPeakNits; Off and --sdr (forced_sdr) keep SDR.
 bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits);
+// Why hdr_wanted refused, for the log: what the launch or the setting asks, before what the system lacks.
+std::string sdr_cause(HdrMode mode, bool forced_sdr);
 
 }  // namespace kirari::app::play

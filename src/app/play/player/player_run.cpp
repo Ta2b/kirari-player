@@ -337,8 +337,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   // SDR, the swapchain in SDR as with --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
   if (!settings.hdr_native)
-    log->info("SDR output (setting {}, system HDR missing, off or below {} nits): graded SDR picture",
-              name(settings.hdr_mode), kMinHdrPeakNits);
+    log->info("SDR output ({}): graded SDR picture", sdr_cause(settings.hdr_mode, p.options.sdr));
   p.screen.set_sdr_output(!settings.hdr_native);
   // The source's colour as the stream tags it: the screen converts gamut, curve, HDR10, HLG.
   const ColorInfo source = media::track_color(p.video).value_or(ColorInfo{});

@@ -178,6 +178,12 @@ bench="$(trials_repo tb 2026-12-31 trial_box)"
 printf 'const char* v = std::getenv("KIRARI_AB_NEW");  // env: bench\n' > "$work/tb/src/bench.cpp"
 expect 1 "check-trial-options: bench variable outside the registry refused" "bench variable missing" \
   python3 -I "$bench" --today=2026-12-02
+printf '{"KIRARI_AB_NEW", Trial::Candidate, "2026-12-31", "docs/a.md"},\n' >> "$work/tb/src/app/play/player/trial_options.h"
+printf 'KIRARI_AB_NEW\n' >> "$work/tb/docs/a.md"
+expect 0 "check-trial-options: registered bench variable accepted" "" python3 -I "$bench" --today=2026-12-02
+mv "$work/tb/src/bench.cpp" "$work/tb/src/app/play/player/bench_env.cpp"
+expect 1 "check-trial-options: bench variable only the report reads refused" "KIRARI_AB_NEW: in the registry but" \
+  python3 -I "$bench" --today=2026-12-02
 unnamed="$(trials_repo tn 2026-12-31 trial_box)"
 printf 'kTrialBit\n' > "$work/tn/docs/a.md"
 expect 1 "check-trial-options: entry its document does not name refused" "not named in docs/a.md" \

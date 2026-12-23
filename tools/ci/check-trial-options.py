@@ -45,6 +45,8 @@ TUNED_CALL = re.compile(r"\btuned_(?:card|device)\(")
 RESERVED_MARK = re.compile(r"reserved paths?: ([\w ,]+)")
 UNMEASURED = re.compile(r"no figure|no time recorded|without a recorded figure|not measured|"
                         r"no measurement recorded|no recorded measurement")
+# Reads them all, to say in the log which ones are set: that alone does not keep a variable alive.
+BENCH_REPORT = "src/app/play/player/bench_env.cpp"
 BENCH_ENV = re.compile(r'getenv\("(KIRARI_AB_\w+)"\)')
 ENTRY = re.compile(r'\{"([^"]+)",\s*Trial::(\w+),\s*"([^"]*)",\s*"([^"]*)"\}')
 BIT_ENTRY = re.compile(r'\{"(k\w+)",\s*"([^"]+)",\s*"([^"]*)"\}')
@@ -78,7 +80,9 @@ def sources(folder, endings=(".h", ".cpp", ".cu", ".cuh")):
 def bench_reads():
     """Each KIRARI_AB_ variable read in src/, and whether its code compares it with "0" (on by default)."""
     found = {}
-    for _, text in sources("src"):
+    for path, text in sources("src"):
+        if path == BENCH_REPORT:
+            continue
         lines = text.split("\n")
         for i, line in enumerate(lines):
             for env in BENCH_ENV.findall(line):
