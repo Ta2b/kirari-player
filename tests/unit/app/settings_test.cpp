@@ -403,7 +403,7 @@ TEST_CASE("What a change requires: live or reopening, stated before applying", "
   live.downscale = Downscale::Mitchell;
   live.volume = 0.5F;
   live.stats.all = true;
-  live.grade_values = render::GradeSettings{};
+  live.grade_values.shadows = 0.15;
   CHECK(change_between(running, live, true).cost == ChangeCost::Live);
   CHECK(live_part(running, live, true) == live);
   PlaySettings height = running;
