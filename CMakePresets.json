@@ -532,7 +532,10 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower|vk_backend|vk_compute): "
+        },
+        "exclude": {
+          "label": "vulkan_device"
         }
       },
       "execution": {
@@ -555,7 +558,10 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower|vk_backend|vk_compute): "
+        },
+        "exclude": {
+          "label": "vulkan_device"
         }
       },
       "execution": {

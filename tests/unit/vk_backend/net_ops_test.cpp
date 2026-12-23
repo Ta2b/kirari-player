@@ -442,7 +442,7 @@ TEST_CASE("Network: a float16 tensor that overflows saturates instead of becomin
   }
 }
 
-TEST_CASE("Network: operator without a kernel refused at lowering", "[vk_backend][net]") {
+TEST_CASE("Network: operator without a kernel refused at lowering", "[vk_backend][net][no_device]") {
   ModelBuilder m;
   m.input("x", {1, 3, 4, 4}).node("Shape", {"x"}, {"y"}).output("y", kirari::lower::onnx::kInt64);
   const kirari::lower::Graph graph = build(m, false);

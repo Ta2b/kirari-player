@@ -283,7 +283,8 @@ TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced",
 }
 
 // DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices.
-TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting", "[vk_backend][backend]") {
+TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting",
+          "[vk_backend][backend][no_device]") {
   CHECK(vk::drba_tail_float16(true, {}));
   CHECK_FALSE(vk::drba_tail_float16(true, {.strict_precision = true}));
   CHECK_FALSE(vk::drba_tail_float16(true, {.drba_tail_strict = true}));
@@ -482,7 +483,7 @@ TEST_CASE("Backend: --profile-dispatches arrives through BackendInit and writes 
 }
 
 TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are purged (A45-07)",
-          "[vk_backend][backend]") {
+          "[vk_backend][backend][no_device]") {
   TempDir dir("purge");
   const std::filesystem::path folder = dir.path() / "vulkan";
   const std::vector<std::byte> bytes(64, std::byte{7});
@@ -517,7 +518,8 @@ TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are pu
 
 // Each work size of each network makes its own artifact: per network, only the most recently served stay,
 // and none unused for months (a derived model removed, a card gone).
-TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last use", "[vk_backend][backend]") {
+TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last use",
+          "[vk_backend][backend][no_device]") {
   TempDir dir("bound");
   const std::filesystem::path folder = dir.path() / "vulkan";
   std::filesystem::create_directories(folder);

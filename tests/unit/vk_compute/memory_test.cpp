@@ -202,7 +202,8 @@ TEST_CASE("memory: device limits within bounds", "[vk_compute][memory]") {
 
 // A mobile RTX 4050 without ReBAR: the VRAM, system memory (coherent, then cached) and the 256 MiB BAR, the
 // only DEVICE_LOCAL type visible to the host; then a lazily allocated type, never taken.
-TEST_CASE("memory: candidate types from the preferred to the last resort", "[vk_compute][memory]") {
+TEST_CASE("memory: candidate types from the preferred to the last resort",
+          "[vk_compute][memory][no_device]") {
   constexpr VkMemoryPropertyFlags kLocal = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
   constexpr VkMemoryPropertyFlags kHost =
       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -281,7 +282,7 @@ TEST_CASE("RGBA16 image: both views, read back at its size", "[vk_compute][memor
   CHECK(codes.size() == 7U * 5U * 4U);
 }
 
-TEST_CASE("destruction log: read from a mark, lost beyond its capacity", "[vk_compute][memory]") {
+TEST_CASE("destruction log: read from a mark, lost beyond its capacity", "[vk_compute][memory][no_device]") {
   DestroyedLog log;
   const std::uint64_t start = log.mark();
   log.note(11);

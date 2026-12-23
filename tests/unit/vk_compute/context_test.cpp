@@ -139,7 +139,8 @@ PFN_vkVoidFunction VKAPI_CALL driverless_proc_addr(VkInstance /*instance*/, cons
 
 }  // namespace
 
-TEST_CASE("loader: Vulkan library not found or without vkGetInstanceProcAddr", "[vk_compute][context]") {
+TEST_CASE("loader: Vulkan library not found or without vkGetInstanceProcAddr",
+          "[vk_compute][context][no_device]") {
   const std::filesystem::path missing = "/nonexistent/kirari/libvulkan-fake.so.1";
   require_refusal(VulkanLibrary::open(missing), RefusalCode::LibraryUnavailable);
   require_refusal(VkContext::create({.library = missing}), RefusalCode::LibraryUnavailable);
@@ -306,7 +307,8 @@ TEST_CASE("adoption: incomplete device, version, timeline or queue refused", "[v
   require_refusal(VkContext::adopt(bad_queue), RefusalCode::DeviceUnavailable);
 }
 
-TEST_CASE("Pipeline cache: a damaged file or one from another device is not given to the driver", "[vk]") {
+TEST_CASE("Pipeline cache: a damaged file or one from another device is not given to the driver",
+          "[vk][no_device]") {
   // A 32-byte VkPipelineCacheHeaderVersionOne header (device 0x10de:0x2782, cache UUID 7…7), then data.
   std::vector<std::byte> driver(48, std::byte{7});
   const std::array<std::uint32_t, 4> head{32, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, 0x10de, 0x2782};

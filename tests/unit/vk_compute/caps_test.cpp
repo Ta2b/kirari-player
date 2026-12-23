@@ -57,7 +57,7 @@ InstanceFunctions fake_functions() {
 
 }  // namespace
 
-TEST_CASE("Capabilities: the PCI address is read on a 1.2 API too", "[vk_compute][caps]") {
+TEST_CASE("Capabilities: the PCI address is read on a 1.2 API too", "[vk_compute][caps][no_device]") {
   // Without API 1.3, the PCI structure was not chained and matching by address failed.
   const InstanceFunctions fn = fake_functions();
   for (const std::uint32_t api : {VK_API_VERSION_1_2, VK_API_VERSION_1_3}) {
@@ -72,7 +72,7 @@ TEST_CASE("Capabilities: the PCI address is read on a 1.2 API too", "[vk_compute
 // The capabilities line says what the VkDevice has enabled, and reports an extension that is present but
 // inactive.
 TEST_CASE("Capabilities: describe tells present, enabled or not enabled cooperative matrices apart",
-          "[vk_compute][caps]") {
+          "[vk_compute][caps][no_device]") {
   DeviceCaps caps;
   caps.device_name = "trial";
   CHECK(describe(caps).find("matrices") == std::string::npos);
@@ -88,7 +88,7 @@ TEST_CASE("Capabilities: describe tells present, enabled or not enabled cooperat
 }
 
 TEST_CASE("Capabilities: paired float16 products are read in the enabled chain and in the log",
-          "[vk_compute][caps]") {
+          "[vk_compute][caps][no_device]") {
   // Like VkContext::adopt: the chain that libplacebo enabled, with the structure of
   // VK_VALVE_shader_mixed_float_dot_product (Target::f16_dot2).
   VkPhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE dot{

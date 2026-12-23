@@ -57,7 +57,7 @@ struct Sets {
 };
 
 TEST_CASE("recording sets: found by their views, the least recently used evicted",
-          "[vk_compute][recording_sets]") {
+          "[vk_compute][recording_sets][no_device]") {
   Sets s;
   CHECK(s.find(1, 2) == nullptr);
   FakeSet* a = s.keep(1, 2);
@@ -77,7 +77,7 @@ TEST_CASE("recording sets: found by their views, the least recently used evicted
 }
 
 TEST_CASE("recording sets: a destroyed buffer makes its sets forgotten, once",
-          "[vk_compute][recording_sets]") {
+          "[vk_compute][recording_sets][no_device]") {
   Sets s;
   s.keep(1, 2);
   FakeSet* other = s.keep(3, 4);
@@ -98,7 +98,8 @@ TEST_CASE("recording sets: a destroyed buffer makes its sets forgotten, once",
   CHECK(s.find(1, 2) == again);
 }
 
-TEST_CASE("recording sets: an overflowed log makes everything forgotten", "[vk_compute][recording_sets]") {
+TEST_CASE("recording sets: an overflowed log makes everything forgotten",
+          "[vk_compute][recording_sets][no_device]") {
   Sets s;
   s.keep(1, 2);
   s.keep(3, 4);

@@ -36,7 +36,7 @@ void check_resize(Rig& rig, int w, int h, int dw, int dh, k::Filter filter, Prec
 
 }  // namespace
 
-TEST_CASE("weights: host tables identical to the bit to the reference", "[vk_compute][resample]") {
+TEST_CASE("weights: host tables identical to the bit to the reference", "[vk_compute][resample][no_device]") {
   int compared = 0;
   for (const int src : {1, 2, 3, 7, 11, 64, 100, 1080}) {
     for (const int dst : {1, 2, 5, 22, 128, 1920}) {
@@ -63,7 +63,8 @@ TEST_CASE("weights: host tables identical to the bit to the reference", "[vk_com
   CHECK(compared > 300);
 }
 
-TEST_CASE("weights: offsets, dimensions and Area outside the contract refused", "[vk_compute][resample]") {
+TEST_CASE("weights: offsets, dimensions and Area outside the contract refused",
+          "[vk_compute][resample][no_device]") {
   require_refusal(compute_weights(0, 4, 0.0, k::Filter::Spline36), RefusalCode::InputMismatch);
   require_refusal(compute_weights(4, k::kMaxDimension + 1, 0.0, k::Filter::Spline36),
                   RefusalCode::InputMismatch);

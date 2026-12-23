@@ -53,14 +53,16 @@ function(kirari_add_module name)
   add_library(kirari::${name} ALIAS ${target})
 endfunction()
 
-# kirari_add_unit_tests(<module> SOURCES ... [DEPS ...] [MAIN <target>] [FUZZ])
+# kirari_add_unit_tests(<module> SOURCES ... [DEPS ...] [MAIN <target>] [FUZZ | DEVICE])
 #
 # One Catch2 executable per module, kirari_<module>_tests, discovered by CTest. Tests live in
 # tests/unit/<module>/, next to nothing else. MAIN: a target that brings its own main in place of Catch2's
 # (tests/support). FUZZ: the cases tagged [fuzz] also carry the CTest fuzz label, which the
 # linux-prefix-asan-fuzz preset replays under ASan and UBSan (a Catch2 tag does not become a CTest label).
+# DEVICE: a module whose cases create a Vulkan device, except those tagged [no_device]; the others carry the
+# CTest vulkan_device label, which the presets of a runner without Vulkan leave out (windows-ci).
 function(kirari_add_unit_tests module)
-  cmake_parse_arguments(ARG "FUZZ" "MAIN" "SOURCES;DEPS" ${ARGN})
+  cmake_parse_arguments(ARG "FUZZ;DEVICE" "MAIN" "SOURCES;DEPS" ${ARGN})
   set(target kirari_${module}_tests)
   add_executable(${target} ${ARG_SOURCES})
   if(ARG_MAIN)
@@ -85,6 +87,10 @@ function(kirari_add_unit_tests module)
     catch_discover_tests(${target} TEST_SPEC "~[fuzz]" TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST)
     catch_discover_tests(${target} TEST_SPEC "[fuzz]" TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST
                          PROPERTIES LABELS fuzz)
+  elseif(ARG_DEVICE)
+    catch_discover_tests(${target} TEST_SPEC "[no_device]" TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(${target} TEST_SPEC "~[no_device]" TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST
+                         PROPERTIES LABELS vulkan_device)
   else()
     catch_discover_tests(${target} TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST)
   endif()

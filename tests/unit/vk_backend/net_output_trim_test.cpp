@@ -86,7 +86,7 @@ TEST_CASE("Network: output ConvTranspose reduced to its first channels", "[vk_ba
   require_close(device[0], got[0], kFp32, "reduced y");
 }
 
-TEST_CASE("Network: reduced output, refusal", "[vk_backend][net][output_trim]") {
+TEST_CASE("Network: reduced output, refusal", "[vk_backend][net][output_trim][no_device]") {
   // Outside ]0, 12[: nothing to cut, or more than the layer has.
   for (const std::int64_t channels : {std::int64_t{0}, kOut, kOut + 1}) {
     kirari::lower::Graph g = build(model());

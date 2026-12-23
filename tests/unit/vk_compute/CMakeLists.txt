@@ -1,13 +1,14 @@
 # vk_compute tests on the system's Vulkan device (lavapipe in CI): each kernel against kernels/ref, replayed
 # execution, timeline semaphores, the allocator and adoption. Without Vulkan, the tests that need it are
-# skipped with their reason.
+# skipped with their reason; those that open no device carry [no_device] and also run on Windows, whose runner
+# has none.
 
 # A dummy loader, built here and never stored in the repository: it opens but does not export
 # vkGetInstanceProcAddr.
 add_library(kirari_vk_compute_fake_loader SHARED fake_loader.cpp)
 kirari_set_warnings(kirari_vk_compute_fake_loader)
 
-kirari_add_unit_tests(vk_compute
+kirari_add_unit_tests(vk_compute DEVICE
   SOURCES
     caps_test.cpp
     color_test.cpp

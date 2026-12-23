@@ -358,7 +358,7 @@ jobs:
         run: tools/ci/check-shadow.sh build/linux-prefix
 
   # MSVC and vcpkg, without a GPU: the build with /WX (a break in MSVC or in a port shows here and not at
-  # shipping time), then the tests of the modules that open no device (windows-ci test preset). Same short
+  # shipping time), then the tests that open no Vulkan device (windows-ci test preset). Same short
   # paths, triplet and port cache as release-windows.yml; restore and save separate, the save right after a
   # complete vcpkg installation, to keep the compiled ports even when the build fails.
   windows:

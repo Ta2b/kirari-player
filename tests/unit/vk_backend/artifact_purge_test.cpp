@@ -35,7 +35,7 @@ std::vector<std::byte> artifact(const std::string& device_key, std::uint32_t low
 
 }  // namespace
 
-TEST_CASE("Vulkan cache: purge of stale artifacts", "[vk_backend][backend]") {
+TEST_CASE("Vulkan cache: purge of stale artifacts", "[vk_backend][backend][no_device]") {
   const kirari::test::ScratchDir dir("purge");
   DeviceProfile profile;
   profile.driver_build = "620.85.02:9b154080";
