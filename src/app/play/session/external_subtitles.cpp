@@ -171,7 +171,7 @@ bool forced_in(std::string_view tags) {
 
 // The language of a file named after the video. A word of the title ("It Came…") is not one: it is read in
 // what the file adds to the video's name, then in the tags of the release, which both names have ("[VOSTFR]",
-// "Film.2010.VOSTFR.BDRip"). Two letters in a group are rather a format ("SD") than a language.
+// "Film.2010.VOSTFR.BDRip", "Show - 05 VOSTFR").
 std::pair<std::string, std::string> language_beside(const std::filesystem::path& path, const Tags& tags) {
   if (auto named = language_of(tags.rest); !named.first.empty()) return named;
   for (const std::string& groups : {tags.groups, tags.shared}) {
