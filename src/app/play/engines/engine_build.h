@@ -49,8 +49,6 @@ class EngineBuild {
 
   // The result, once the build is finished; nothing before.
   std::optional<std::expected<gpu::Artifact, Refusal>> result();
-  // "37 %: kernels: 12 / 37", for the OSD.
-  std::string progress() const;
   // The backend's last marker: fraction and step.
   struct Status {
     float fraction = 0.0F;

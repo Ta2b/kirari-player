@@ -65,9 +65,6 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
   std::vector<gpu::Lane> ran;  // the lane of each engine call
 
   gpu::BackendCaps capabilities() const override { return {.name = "host", .ring_targets = ring_targets}; }
-  gpu::DeviceMatch match(const DeviceUuid& /*render_device*/) const override {
-    return gpu::DeviceMatch::Same;
-  }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& /*model*/,
                                               const gpu::ShapeSet& /*shapes*/,
                                               gpu::Progress& /*progress*/) override {

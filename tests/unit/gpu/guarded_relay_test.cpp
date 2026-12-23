@@ -65,7 +65,7 @@ TEST_CASE("GuardedBackend relays each virtual of Backend (B21-06)", "[gpu][guard
   virtuals.erase("Backend");  // the destructor
   const std::set<std::string> relayed =
       matches(relay, std::regex(R"(\b(\w+)\s*\([^()]*\)\s*(?:const\s*)?override)"));
-  CHECK(virtuals.size() >= 12);  // bounds the reading of the headers, as above
+  CHECK(virtuals.size() >= 11);  // bounds the reading of the headers, as above
   CHECK(virtuals.contains("enqueue_ring"));
   CHECK(virtuals.contains("drain"));
   CHECK(relayed == virtuals);

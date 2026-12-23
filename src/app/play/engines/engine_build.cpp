@@ -1,7 +1,6 @@
 // Building an engine on its thread; the contract is in engine_build.h.
 #include "app/play/engines/engine_build.h"
 
-#include <cmath>
 #include <format>
 #include <utility>
 
@@ -98,11 +97,6 @@ std::optional<std::expected<gpu::Artifact, Refusal>> EngineBuild::result() {
 EngineBuild::Status EngineBuild::status() const {
   const std::scoped_lock lock(mutex_);
   return Status{.fraction = fraction_, .stage = stage_};
-}
-
-std::string EngineBuild::progress() const {
-  const std::scoped_lock lock(mutex_);
-  return std::format("{} %: {}", std::lround(fraction_ * 100.0F), stage_);
 }
 
 }  // namespace kirari::app::play

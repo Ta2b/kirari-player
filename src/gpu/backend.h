@@ -38,11 +38,9 @@ namespace kirari::gpu {
 // moved in KernelOps or Backend, any field added to or removed from a type that crosses the boundary, and any
 // change to the RefusalCode numbers needs a new version: an older module would call the wrong entry or read
 // another layout. The kBackendLayout fingerprint catches what a forgotten version lets through.
-inline constexpr int kBackendAbi = 83;
+inline constexpr int kBackendAbi = 84;
 
 using DeviceUuid = kirari::DeviceUuid;
-
-enum class DeviceMatch : std::uint8_t { Same, Different, Unknown };
 
 // A backend logs through BackendInit::log, which app links to log_channel("backend") (core/log.h); its
 // channels go there through install_module_log_sinks. The callback never throws.
@@ -108,7 +106,6 @@ struct BackendCaps {
   std::string name;  // "cuda", "vulkan"
   std::string device_name;
   std::string driver_version;
-  bool fp16 = false;
   // The native FP16 SPAN through our kernels (".span8" package with the fp16 flag; f32 sums at the Quality
   // level): sm 7.5 to 12.0 (SpanFp8Net::supported_fp16_device), judged on the card at load time.
   bool span_fp16_cutlass = false;
@@ -119,7 +116,6 @@ struct BackendCaps {
   // GMFSS Fortuna Union: KernelOps::gmfss_frames and soft_splat_fill, and an engine that builds its two
   // graphs (GMFlow and its transformers).
   bool gmfss = false;
-  bool matrix_units = false;  // matrix units in use
   // Lanes that really overlap on the device (gpu/lanes.h); 1: use_lane changes nothing.
   int lanes = 1;
   // Intermediate frames written directly into the slot (KernelOps::warp_blend_ring…).
@@ -227,7 +223,6 @@ class Backend {
  public:
   virtual ~Backend() = default;
   virtual BackendCaps capabilities() const = 0;
-  virtual DeviceMatch match(const DeviceUuid& render_device) const = 0;  // render UUID
   virtual std::expected<Artifact, Refusal> build(const ModelSpec& model, const ShapeSet& shapes,
                                                  Progress& progress) = 0;
   virtual std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact& artifact) = 0;

@@ -151,9 +151,6 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
             .ring_targets = ring_targets_,
             .yuv_targets = yuv_targets_};
   }
-  gpu::DeviceMatch match(const DeviceUuid& /*render_device*/) const override {
-    return gpu::DeviceMatch::Same;
-  }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& model, const gpu::ShapeSet& /*shapes*/,
                                               gpu::Progress& /*progress*/) override;
   std::expected<std::unique_ptr<gpu::Engine>, Refusal> load(const gpu::Artifact& artifact) override;

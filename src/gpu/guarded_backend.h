@@ -206,14 +206,6 @@ class GuardedBackend final : public Backend {
   BackendCaps capabilities() const override {
     return guarded_detail::call("capabilities", [&] { return in_->capabilities(); });
   }
-  DeviceMatch match(const DeviceUuid& render_device) const override {
-    try {
-      return in_->match(render_device);
-    } catch (...) {
-      guarded_detail::log_exception("match");
-      return DeviceMatch::Unknown;
-    }
-  }
   std::expected<Artifact, Refusal> build(const ModelSpec& model, const ShapeSet& shapes,
                                          Progress& progress) override {
     return guarded_detail::call("build", [&] { return in_->build(model, shapes, progress); });
