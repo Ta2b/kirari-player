@@ -410,7 +410,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_rife_cuda(cons
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto pieces = native_pieces(artifact.path, *manifest);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  auto engine = RifeFusedEngine::load(rife_key(*manifest), *pieces, arena());
+  auto engine = RifeFusedEngine::load(rife_key(*manifest), *pieces, fast_sums_, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info, std::format("direct CUDA RIFE: {}×{}, {} blocks", manifest->width,
                                          manifest->height, manifest->plan.blocks));

@@ -46,13 +46,15 @@ KernelVerdictKey key_of(const std::string& network, const std::filesystem::path&
 TEST_CASE("Verdict key: \"Speed over precision\" replays the networks whose CUDA kernels read it",
           "[app][kernel_verdict]") {
   const Model model("strict");
-  // The CUDA backend turns fast GMFlow off (gpu/backend.h): the verdict of the other kernels does not hold
-  // for GMFSS.
-  CHECK(verdict_key_text(key_of("gmfss", model.path, gpu::kStrictPrecision)) !=
-        verdict_key_text(key_of("gmfss", model.path)));
-  // SPAN, TemporalFix, RIFE and DistilDRBA (its dedicated tail sums in f32 either way) do not read it.
-  for (const std::string network :
-       {"span", "temporalfix-half", "rife-motion", "rife-image", "drba-motion", "drba-image"}) {
+  // The CUDA backend turns off the f16 sums of the interpolation networks (gpu/backend.h): the verdict of the
+  // other kernels does not hold for them.
+  for (const std::string network : {"gmfss", "rife-motion", "rife-image", "drba-motion", "drba-image"}) {
+    INFO(network);
+    CHECK(verdict_key_text(key_of(network, model.path, gpu::kStrictPrecision)) !=
+          verdict_key_text(key_of(network, model.path)));
+  }
+  // SPAN and TemporalFix do not read it.
+  for (const std::string network : {"span", "temporalfix-half"}) {
     INFO(network);
     CHECK(verdict_key_text(key_of(network, model.path, gpu::kStrictPrecision)) ==
           verdict_key_text(key_of(network, model.path)));
@@ -66,12 +68,12 @@ TEST_CASE("Verdict key: each trial bit replays only the networks that read it", 
            verdict_key_text(key_of(network, model.path));
   };
   CHECK(changes("span", gpu::kDisableSharp1Winograd));
-  CHECK_FALSE(changes("gmfss", gpu::kDisableSharp1Winograd));
-  // RIFE, DistilDRBA and TemporalFix read none of them.
-  for (const std::string network : {"rife-motion", "rife-motion-cubic", "drba-motion", "temporalfix-full"}) {
+  for (const std::string network : {"gmfss", "rife-motion", "rife-motion-cubic", "drba-motion"}) {
     INFO(network);
-    CHECK_FALSE(changes(network, gpu::kDisableSharp1Winograd | gpu::kStrictPrecision));
+    CHECK_FALSE(changes(network, gpu::kDisableSharp1Winograd));
   }
+  // TemporalFix reads none of them.
+  CHECK_FALSE(changes("temporalfix-full", gpu::kDisableSharp1Winograd | gpu::kStrictPrecision));
   // The Vulkan-only bits replay nothing; a bit placed nowhere stays in every key.
   CHECK_FALSE(changes("drba-motion", gpu::kTrialVkNoMatrix | gpu::kReferenceKernels | gpu::kTrialVkAutotune));
   CHECK(changes("temporalfix-full", 1U << 30U));

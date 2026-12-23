@@ -12,6 +12,7 @@
 #include <cuda_runtime_api.h>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -21,6 +22,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
+#include "gpu/nvidia/kernels/conv/residual.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/nets/rife/net.h"
 
@@ -63,6 +65,7 @@ struct Layer {
   int phases = 1, cout = 16, tiles = 1;  // cout: padded to 16, tiles = cout / cfg.ct
   int ih = 0, iw = 0, oh = 0, ow = 0;
   int in_ld = 0, out_ld = 0, out_ch = 0, cin = 0;
+  int in_gap = 0, out_gap = 0;  // beside a chain: Params::in_gap, out_gap
   bool residual = false;
   bool activation = false;
   DeviceBuffer w, bias, slope;
@@ -79,6 +82,8 @@ struct Layer {
   // writes Y) and its weights stored for them.
   int finish_tiles = 0;
   DeviceBuffer finish_w;
+  // Not a layer but all the residual ones of the block (null otherwise): nothing above serves.
+  std::unique_ptr<residual::Chain> chain;
 
   std::int64_t in_bytes() const { return std::int64_t{ih} * iw * (in_ld == 0 ? 3 : in_ld) * 2; }
   std::int64_t out_bytes() const {
@@ -146,6 +151,8 @@ inline Params params(const Layer& layer, const __half* from, __half* to, float* 
   p.tiles = layer.tiles;
   p.ksplit = layer.cfg.ksplit;
   p.partial = layer.cfg.ksplit > 1 ? partial : nullptr;
+  p.in_gap = layer.in_gap;
+  p.out_gap = layer.out_gap;
   return p;
 }
 

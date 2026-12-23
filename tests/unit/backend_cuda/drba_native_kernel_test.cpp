@@ -1,9 +1,10 @@
 // Parity of fused DistilDRBA's kernels dedicated to 1920 × 1088 (nets/drba/net.h: batched encoder, coarse
 // blocks, the last block with its fused glue, shared finish) against the common convolution engine
 // (RifeNativeNet::create_drba), whose every layer is tuned and checked bit for bit against the reference
-// shape at load time. Both engines load the same pieces of the player's model and run the same pairs; the
-// image is judged like the cross parity (cross_parity.h: PSNR and worst tile), one report row per instant.
-// With the player's model: `kirari_backend_cuda_tests "[parity]"`.
+// shape at load time; then of both with their residual layers in f16 sums (kernels/conv/residual.h). The
+// engines load the same pieces of the player's model and run the same pairs; the image is judged like the
+// cross parity (cross_parity.h: PSNR and worst tile), one report row per instant. With the player's model:
+// `kirari_backend_cuda_tests "[parity]"`.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -120,16 +121,24 @@ TEST_CASE("DistilDRBA parity: the dedicated 1080p kernels against the common eng
   const cuda::DrbaFusedKey key{.height = kHeight, .width = kWidth, .plan = loaded->plan};
 
   const auto zone = std::make_shared<cuda::SharedActivations>();
-  auto dedicated = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe);
-  INFO((dedicated ? "" : dedicated.error().detail));
-  REQUIRE(dedicated);
+  const auto load = [&](bool fast, bool common) {
+    auto engine = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, fast, common);
+    INFO((engine ? "" : engine.error().detail));
+    REQUIRE(engine);
+    return std::move(*engine);
+  };
+  const auto reference = load(false, true);
+  REQUIRE(reference->generic());
+  struct Judged {
+    std::string name;
+    std::unique_ptr<cuda::DrbaFusedEngine> engine;
+  };
+  std::array<Judged, 3> judged{{{.name = "dedicated", .engine = load(false, false)},
+                                {.name = "dedicated.fast", .engine = load(true, false)},
+                                {.name = "common.fast", .engine = load(true, true)}}};
   // An export whose pieces do not have the dedicated shapes falls back to the common engine: nothing to
   // judge.
-  if ((*dedicated)->generic()) SKIP("the model's pieces do not have the dedicated shapes");
-  auto common = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, true);
-  INFO((common ? "" : common.error().detail));
-  REQUIRE(common);
-  REQUIRE((*common)->generic());
+  if (judged[0].engine->generic()) SKIP("the model's pieces do not have the dedicated shapes");
 
   std::array<kernels::RgbImage, 3> frames{cross::scene_frame(0, kWidth, kHeight),
                                           cross::scene_frame(1, kWidth, kHeight),
@@ -145,15 +154,15 @@ TEST_CASE("DistilDRBA parity: the dedicated 1080p kernels against the common eng
     const kernels::DrbaCall call = kernels::drba_call(t);
     upload_pair(pair01, frames[0], frames[1], call.u);
     upload_pair(pair12, frames[1], frames[2], call.u);
-    std::array<kernels::RgbImage, 2> images;
-    for (std::size_t side = 0; side < images.size(); ++side) {
-      cuda::DrbaFusedEngine& engine = side == 0 ? **common : **dedicated;
+    const auto image = [&](cuda::DrbaFusedEngine& engine) {
       const auto ran = engine.enqueue(nullptr, zone, inputs, outputs);
       INFO((ran ? "" : ran.error().detail));
       REQUIRE(ran);
-      images[side] = download_image(out);
-    }
-    cross::judge(std::format("distil_drba.dedicated.1920x1088.t{:.2f}", t), images[0], images[1]);
+      return download_image(out);
+    };
+    const kernels::RgbImage want = image(*reference);
+    for (const Judged& j : judged)
+      cross::judge(std::format("distil_drba.{}.1920x1088.t{:.2f}", j.name, t), want, image(*j.engine));
   }
 }
 

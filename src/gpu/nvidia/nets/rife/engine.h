@@ -35,10 +35,11 @@ class RifeFusedEngine final : public Engine {
  public:
   // Tunes the native network on the pieces, takes the place of the intermediate buffers in shared and passes
   // a frame of zeros three times through the whole chain (a cold run, a graph capture, a replay): a kernel
-  // that does not run on this device shows up here, at load time, not in the middle of playback. Refusal:
-  // layers the kernels do not take, memory, CUDA error of the test.
+  // that does not run on this device shows up here, at load time, not in the middle of playback. fast: f16
+  // sums for the residual layers of its finer blocks (RifeNativeNet::create). Refusal: layers the kernels do
+  // not take, memory, CUDA error of the test.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> load(
-      const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+      const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces, bool fast,
       const std::shared_ptr<SharedActivations>& shared);
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;

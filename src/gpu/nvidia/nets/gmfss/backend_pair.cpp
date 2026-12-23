@@ -61,7 +61,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
       !ok)
     return std::unexpected(std::move(ok.error()));
   auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream,
-                                             gmflow_fast_);
+                                             fast_sums_);
   if (!direct) return std::unexpected(std::move(direct.error()));
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();

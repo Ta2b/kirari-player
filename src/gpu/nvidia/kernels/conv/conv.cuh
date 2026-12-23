@@ -61,6 +61,9 @@ struct Params {
   int ksplit = 1;            // shares of K (blockIdx.z = pack · ksplit + share)
   float* partial = nullptr;  // ksplit > 1: [ksplit][oh · ow][channels of the z grid], f32
   float in_slope = 1.F;      // PReLU of the input, applied to the loaded tile (1: none); the image too
+  // Pixels from the end of a row to the start of the next, by pixels only (kernels/conv/residual.h): of the
+  // input, of an output without residual.
+  int in_gap = 0, out_gap = 0;
 };
 
 // A batch of images (TemporalFix: the six supports): blockIdx.z = image · (z grid per image) + remainder,
@@ -178,7 +181,7 @@ __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, in
     const int r = q / IC, col = q - r * IC;
     const int y = y0 + r, x = x0 + col;
     const bool ok = y >= 0 && y < p.ih && x >= 0 && x < p.iw;
-    const long pixel = static_cast<long>(y) * p.iw + x;
+    const long pixel = static_cast<long>(y) * (p.iw + p.in_gap) + x;
     const long src = Blocked8 ? ((c0 / 8 + c) * p.in_plane + pixel) * 8 : pixel * p.in_ld + c0 + c * 8;
     const __half* from = ok ? p.in + src : p.in;
     const int at = r * IC + smem_col<S, IC>(col);
@@ -381,7 +384,7 @@ __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0,
       if constexpr (O == Out::kPhase) {
         pixel = static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x + px;
       } else {
-        pixel = static_cast<long>(y) * p.ow + x;
+        pixel = static_cast<long>(y) * (p.ow + p.out_gap) + x;
         v = finish8(v, p, pixel, n);
       }
       *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + n) = v;
@@ -442,13 +445,12 @@ __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
     w[j] = *reinterpret_cast<const std::uint32_t*>(&h);
   }
   uint4 v = make_uint4(w[0], w[1], w[2], w[3]);
-  long at = pixel;
-  if constexpr (O == Out::kPhase) {
-    const long y = pixel / p.ow, x = pixel - y * p.ow;
+  const int y = static_cast<int>(pixel) / p.ow, x = static_cast<int>(pixel) - y * p.ow;
+  long at = pixel + static_cast<long>(y) * p.out_gap;
+  if constexpr (O == Out::kPhase)
     at = (2 * y + (phase >> 1)) * (2L * p.ow) + 2 * x + (phase & 1);
-  } else {
-    v = finish8(v, p, pixel, n);
-  }
+  else
+    v = finish8(v, p, at, n);
   *reinterpret_cast<uint4*>(p.out + at * p.out_ld + n) = v;
 }
 

@@ -50,10 +50,10 @@ GmfssFusedEngine::~GmfssFusedEngine() {
 }
 
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load_direct(
-    const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w,
+    const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w, bool fast,
     cudaStream_t stream) {
   std::string error;
-  auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, stream, error);
+  auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, fast, stream, error);
   if (!native_ifnet) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS IFNet: " + error);
   auto native = GmfssNativeNet::create(grid, h, w, stream, error);
   if (!native) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS GridNet: " + error);

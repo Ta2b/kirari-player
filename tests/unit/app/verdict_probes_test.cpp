@@ -207,6 +207,7 @@ TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_
   const auto ring = std::ranges::find_if(*shots, [](const VerdictShot& s) { return s.clamped; });
   REQUIRE(ring != shots->end());
   CHECK((*shots)[ring->reference].what.starts_with("from the middle"));
+  for (const VerdictShot& shot : *shots) CHECK(shot.floors.image_db == kRifeVerdictFloors.image_db);
   // Without a slot (the reference side), the same shots but the ring's.
   RecordingBackend reference;
   Engine reference_engine({"input"}, {"flow", "mask"});
@@ -251,6 +252,7 @@ TEST_CASE("Verdict passes: DistilDRBA takes the call that only changes the insta
   CHECK((*shots)[2].what.find("times only") != std::string::npos);
   CHECK((*shots)[4].clamped);
   CHECK((*shots)[4].reference == 1);
+  for (const VerdictShot& shot : *shots) CHECK(shot.floors.image_db == kDrbaVerdictFloors.image_db);
   for (const Warped& w : backend.warps) {
     CHECK(w.motion.pan_lock);
     CHECK(w.motion.at_instant);
@@ -315,7 +317,7 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   CHECK((*shots)[0].what == "t 0.25");
   CHECK((*shots)[1].what == "t 0.50");
   CHECK((*shots)[2].what == "pair 1 t 0.25");
-  for (const VerdictShot& shot : *shots) CHECK(shot.line_min_db == kKernelVerdictFlowLineMinDb);
+  for (const VerdictShot& shot : *shots) CHECK(shot.floors.line_db == kGmfssVerdictFloors.line_db);
 }
 
 TEST_CASE("Verdict passes: the ingestion reads host frames of the source's colour with playback's spec",

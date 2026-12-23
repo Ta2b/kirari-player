@@ -68,8 +68,8 @@ Launch pick_compact_encoder(Kind kind, const Config& cfg);
 Launch pick_blocked8(const Config& cfg);
 // The shapes to try when tuning: every slice, tile and height that a kernel does, each without
 // splitting K, and split enough for two waves on sms multiprocessors when its grid makes fewer (the coarse
-// blocks, 30 × 17 pixels at 1/32 of 1080p), at most one part per tap and slice. Neither the encoder nor a
-// layer read from the frame splits K: at full size, their grid already fills the card.
+// blocks, 60 × 34 pixels at 1080p), at most one part per tap and slice. Neither the encoder nor a layer read
+// from the frame splits K: at full size, their grid already fills the card.
 std::vector<Config> configs(Kind kind, const Extent& extent, int sms);
 // The end of a layer with K split (reduce_kernel), width: channels of the z grid.
 void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);
