@@ -312,3 +312,29 @@ TEST_CASE("Series of a file: one kept without its name's title says nothing of t
   CHECK(series_of("Friends.S01E01.1080p.mkv") == 0);
   CHECK(anilist.asked == std::vector<std::string>{"Dandadan", "Friends"});
 }
+
+TEST_CASE("AniList search: \"and\" and \"&\" are the same word", "[app][series_match]") {
+  const std::vector<SeriesCandidate> chunibyo = {
+      candidate(14741, 2012, {"Chuunibyou demo Koi ga Shitai!", "Love, Chunibyo & Other Delusions!"})};
+  for (const std::string_view stem :
+       {"Love.Chunibyo.and.Other.Delusions.S01E05", "Love, Chunibyo & Other Delusions! - 05",
+        "Love.Chunibyo.Other.Delusions.S01E05", "Love, Chunibyo ＆ Other Delusions - 05"}) {
+    INFO(stem);
+    CHECK(chosen(stem, chunibyo) == 14741);
+  }
+  CHECK(chosen("Spice & Wolf - 05", {candidate(2966, 2008, {"Ookami to Koushinryou", "Spice and Wolf"})}) ==
+        2966);
+}
+
+TEST_CASE("AniList search: a name that leaves the season out of the middle of its title",
+          "[app][series_match]") {
+  const SeriesCandidate first = candidate(52299, 2024, {"Ore dake Level Up na Ken"});
+  const SeriesCandidate shadow =
+      candidate(58567, 2025, {"Ore dake Level Up na Ken: Season 2 - Arise from the Shadow"});
+  CHECK(chosen("Ore dake Level Up na Ken - Arise from the Shadow - 05", {first, shadow}) == 58567);
+  CHECK(chosen("Ore dake Level Up na Ken - 05", {shadow}) == 0);
+  // The first season has the whole title.
+  CHECK(chosen("Mushoku Tensei - Isekai Ittara Honki Dasu - 05",
+               {candidate(51179, 2023, {"Mushoku Tensei II: Isekai Ittara Honki Dasu"}),
+                candidate(39535, 2021, {"Mushoku Tensei: Isekai Ittara Honki Dasu"})}) == 39535);
+}

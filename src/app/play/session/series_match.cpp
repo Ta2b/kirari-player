@@ -105,10 +105,12 @@ std::vector<Word> words_of(std::string_view title, bool groups) {
   return words;
 }
 
-// The first count words as one text, the spellings of a romanization made one: "wo" or "o", "ou" or "o".
+// The words as one text, the spellings of a romanization made one: "wo" or "o", "ou" or "o". Without "and",
+// which a name writes for the "&" of a title or leaves out.
 std::string key_of(std::span<const Word> words) {
   std::string key;
-  for (const Word& word : words) key += word.text == "wo" ? "o" : word.text;
+  for (const Word& word : words)
+    if (word.text != "and") key += word.text == "wo" ? "o" : word.text;
   for (const std::string_view vowels : {"ou", "oo", "uu"})
     for (std::size_t at = key.find(vowels); at != std::string::npos; at = key.find(vowels, at))
       key.erase(at + 1, 1);
@@ -181,6 +183,8 @@ int closing_year(std::span<const Word> words) {
 enum class Likeness : std::uint8_t {
   Whole,
   WithoutGroups,  // "Fruits Basket (2019)"
+  AroundSeason,   // "Solo Leveling Season 2 -Arise from the Shadow-", but "Solo Leveling: Arise from the
+                  // Shadow"
   BeforeSeason,   // "Fruits Basket: 2nd Season"
   Head,           // "Frieren: Beyond Journey's End"
 };
@@ -203,8 +207,13 @@ std::optional<Likeness> likeness(const TitleRead& title, const std::string& key)
   if (key_of(words) == key) return Likeness::WithoutGroups;
   const Season& season = title.season;
   const std::size_t end = season.number > 0 ? season.at : words.size();
-  if (season.number > 0 && key_of(words.first(end)) == key)
-    return end + season.words == words.size() ? Likeness::BeforeSeason : Likeness::Head;
+  if (season.number > 0) {
+    const std::span<const Word> after = words.subspan(end + season.words);
+    if (key_of(words.first(end)) == key) return after.empty() ? Likeness::BeforeSeason : Likeness::Head;
+    std::vector<Word> around(words.begin(), words.begin() + static_cast<std::ptrdiff_t>(end));
+    around.insert(around.end(), after.begin(), after.end());
+    if (!after.empty() && key_of(around) == key) return Likeness::AroundSeason;
+  }
   for (std::size_t i = 1; i < end; ++i)
     if (words[i].subtitle && key_of(words.first(i)) == key) return Likeness::Head;
   return std::nullopt;
@@ -272,10 +281,10 @@ std::optional<Fit> fit(const SeriesCandidate& candidate, const Wanted& wanted) {
     const std::optional<Likeness> like = likeness(titles[i], wanted.key);
     if (!like) continue;
     const bool synonym = i >= candidate.titles.size();
-    const bool exact = *like <= Likeness::WithoutGroups;
+    const bool whole = *like <= Likeness::AroundSeason;
     // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
-    const bool named = !later && exact && (!synonym || titles[i].season.number > 0);
-    if (!found && !named && (other || (!exact && titles[i].season.number > 1))) continue;
+    const bool named = !later && whole && (!synonym || titles[i].season.number > 0);
+    if (!found && !named && (other || (!whole && titles[i].season.number > 1))) continue;
     const Fit one{.season_missing = later && !found,
                   .years = *years,
                   .likeness = *like,
