@@ -30,13 +30,13 @@ std::string utf8_prefix(std::string_view text, std::size_t max_bytes) {
   return std::string(text.substr(0, cut));
 }
 
-std::string file_name_safe(std::string_view name) {
+std::string file_name_safe(std::string_view name, std::size_t max_bytes) {
   std::string out;
   for (const char c : name) {
     const bool control = static_cast<unsigned char>(c) < 0x20;
     out.push_back(control || std::string_view(R"(<>:"/\|?*)").find(c) != std::string_view::npos ? '_' : c);
   }
-  out = utf8_prefix(out, kNameStemBytes);
+  out = utf8_prefix(out, max_bytes);
   while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
   while (!out.empty() && out.front() == ' ') out.erase(out.begin());
   if (out.empty()) return "Kirari";
@@ -52,12 +52,28 @@ std::string screenshot_clock(std::int64_t position_us) {
 }
 
 std::filesystem::path screenshot_path(const std::filesystem::path& folder, const std::filesystem::path& video,
-                                      std::int64_t position_us) {
+                                      std::int64_t position_us, std::size_t max_path) {
   const std::optional<EpisodeName> name = file_episode_name(video);
   const std::string series = name ? name->title : core::to_utf8(video.parent_path().filename());
-  const std::filesystem::path dir = folder / core::path_from_utf8(file_name_safe(series));
-  return dir / core::path_from_utf8(std::format("{} {}.png", file_name_safe(core::to_utf8(video.stem())),
-                                                screenshot_clock(position_us)));
+  const std::string stem = core::to_utf8(video.stem());
+  const std::string instant = std::format(" {}.png", screenshot_clock(position_us));
+  const auto path = [&](std::size_t series_bytes, std::size_t stem_bytes) {
+    return folder / core::path_from_utf8(file_name_safe(series, series_bytes)) /
+           core::path_from_utf8(file_name_safe(stem, stem_bytes) + instant);
+  };
+  constexpr std::size_t kCopy = 6;  // " (999)", which free_screenshot_path may add
+  constexpr std::size_t kShortSeries = 40;
+  const auto too_long = [&](const std::filesystem::path& file) {
+    return max_path > kCopy && file.native().size() > max_path - kCopy;
+  };
+  std::filesystem::path file = path(kNameStemBytes, kNameStemBytes);
+  if (!too_long(file)) return file;
+  // Byte by byte: the system counts in its own characters. A folder too long by itself keeps its path, which
+  // the write refuses with its reason.
+  std::size_t stem_bytes = std::min(stem.size(), kNameStemBytes);
+  file = path(kShortSeries, stem_bytes);
+  while (too_long(file) && stem_bytes > 1) file = path(kShortSeries, --stem_bytes);
+  return file;
 }
 
 std::filesystem::path free_screenshot_path(const std::filesystem::path& wanted,
