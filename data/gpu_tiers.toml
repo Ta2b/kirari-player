@@ -233,6 +233,9 @@ rules = [
   # In a processor: 8 Xe cores (140V, 140T) or 7 (130V, 130T).
   { vendor = "intel", contains = ["arc", "140"], tier = 1, integrated = true },
   { vendor = "intel", contains = ["arc", "130"], tier = 1, integrated = true },
+  # Mesa's name for the 140V and the 130V (iris_pci_ids.h). Its "(ARL)" is no rule: the same name covers the 140T
+  # and the Arrow Lake processors with half as many Xe cores or fewer.
+  { vendor = "intel", contains = ["(lnl)"], tier = 1, integrated = true },
   { vendor = "intel", contains = ["arc", "a3"], tier = 0 },
   { vendor = "intel", contains = ["arc", "graphics"], tier = 0, integrated = true },
   { vendor = "intel", contains = ["iris xe"], tier = 0, integrated = true },

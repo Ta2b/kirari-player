@@ -187,6 +187,10 @@ TEST_CASE("cards of the same chip, or a smaller one, do not rank above", "[gpu_t
     CHECK(amd(name, true).tier == rx9070gre);
     CHECK(amd_matrix_cores(name));
   }
+  // Mesa names Lunar Lake after its generation: the Arc 140V or 130V of Windows.
+  const TierEstimate lunar = intel("Intel(R) Graphics (LNL)");
+  CHECK(lunar.tier == intel("Intel(R) Arc(TM) 140V GPU (16GB)").tier);
+  CHECK(lunar.integrated);
   // TU117, as in the GTX 1650, without Tensor cores.
   const auto turing = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 4).tier; };
   CHECK(turing("NVIDIA GeForce GTX 1650") == Tier::Economy);
