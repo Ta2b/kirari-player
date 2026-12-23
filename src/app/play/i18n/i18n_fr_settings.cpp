@@ -300,12 +300,14 @@ constexpr std::array kSettingsPages{
     Entry{"Run the wizard again", "Relancer l'assistant"},
     Entry{"Report a problem", "Signaler un problème"},
     Entry{"Copy the report and open the page", "Copier le rapport et ouvrir la page"},
-    Entry{"Copies the version, the system, the graphics card, the preset and the end of the log (and the one "
-          "before it after a crash), with only the file names of your videos, then opens the report page. "
-          "Paste the report there.",
-          "Copie la version, le système, la carte graphique, le préréglage et la fin du journal (et celui "
-          "d'avant après un plantage), avec le seul nom des fichiers de vos vidéos, puis ouvre la page de "
-          "signalement. Collez-y le rapport."},
+    Entry{
+        "Copies the version, the system, the graphics card, the preset, the settings you changed, and the "
+        "start and the end of the log (and of the one before it after a crash, an error or a restart), with "
+        "only the file names of your videos, then opens the report page. Paste the report there.",
+        "Copie la version, le système, la carte graphique, le préréglage, les réglages que vous avez "
+        "changés, le début et la fin du journal (et de celui d'avant après un plantage, une erreur ou un "
+        "redémarrage), avec le seul nom des fichiers de vos vidéos, puis ouvre la page de signalement. "
+        "Collez-y le rapport."},
     Entry{"Report copied. Paste it into the page that opened.",
           "Rapport copié. Collez-le dans la page qui s'est ouverte."},
     Entry{"Report copied. Open {} and paste it there.", "Rapport copié. Ouvrez {} et collez-le."},
