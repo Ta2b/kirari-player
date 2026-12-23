@@ -66,6 +66,7 @@ struct Presented {
   int fresh = 0;
   std::int64_t dropped = 0;
   std::vector<std::int64_t> pts_us;  // of the new frames, in the order of their presentation
+  std::vector<std::int64_t> lag_us;  // theirs behind the playback clock, which the sound leads
 };
 
 inline Presented read_stats(const fs::path& path) {
@@ -83,16 +84,19 @@ inline Presented read_stats(const fs::path& path) {
     std::size_t column = 0;
     bool fresh = false;
     std::int64_t pts = 0;
+    std::int64_t lag = 0;
     for (std::string cell; std::getline(row, cell, '\t'); ++column) {
       if (column >= names.size()) break;
       if (cell.empty()) continue;
       if (names[column] == "fresh") fresh = cell == "1";
       if (names[column] == "pts_us") pts = std::stoll(cell);
+      if (names[column] == "lag_us") lag = std::stoll(cell);
       if (names[column] == "dropped") out.dropped = std::max<std::int64_t>(out.dropped, std::stoll(cell));
     }
     if (!fresh) continue;
     ++out.fresh;
     out.pts_us.push_back(pts);
+    out.lag_us.push_back(lag);
   }
   return out;
 }

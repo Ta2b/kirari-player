@@ -366,6 +366,60 @@ TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frame
   CHECK(presented.fresh + presented.dropped >= 30);
 }
 
+#if defined(__linux__)
+// Sound, subtitles and picture in the same playback: the sound leads the clock, the picture follows it, and
+// the subtitle is composed on the frame of its instant. SDL's dummy driver consumes the sound at its rate.
+TEST_CASE("End to end: a clip with sound and subtitles plays in step", "[.e2e][app]") {
+  // A green shot, and a red ASS drawing in the middle of the picture (a script of 64 x 48) from 1 to 2 s.
+  const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{
+      .name = "e2e-sound.mkv",
+      .width = 320,
+      .height = 180,
+      .frames = 100,
+      .audio = {{.is_default = true, .encoder = "aac"}},
+      .subtitles =
+          {{.language = "fre",
+            .is_default = true,
+            .events = {{.start_ms = 1000,
+                        .duration_ms = 1000,
+                        .text = R"({\an5\pos(32,16)\bord0\shad0\c&H0000FF&\p1}m 0 0 l 16 0 16 8 0 8)"}}}},
+      .interleave_subtitles = true,
+      .shot_frames = 100,
+      .shot_lumas = {120}});
+  REQUIRE(clip);
+  const fs::path dir = fresh_dir("kirari-e2e-sound");
+  const fs::path stats = dir / "stats.tsv";
+  const auto shown_at = [&](const std::string& instant) {
+    const fs::path snapshot = dir / ("at-" + instant + ".ppm");
+    const Run run = run_player({"play", kirari::core::to_utf8(alone(*clip, dir)), "--software-gpu",
+                                "--no-upscale", "--rife=0", "--no-resume", "--window=640x360", "--seconds=3",
+                                "--data-dir=" + kirari::core::to_utf8(dir / "settings"),
+                                "--stats=" + kirari::core::to_utf8(stats),
+                                "--snapshot=" + kirari::core::to_utf8(snapshot), "--snapshot-at=" + instant});
+    INFO(run.output);
+    CHECK(run.code == 0);
+    CHECK(run.output.contains("audio aac"));
+    CHECK_FALSE(run.output.contains("playing without sound"));
+    const Picture picture = read_ppm(snapshot);
+    REQUIRE(picture.width > 0);
+    const std::size_t probe =
+        (static_cast<std::size_t>(picture.height / 3) * static_cast<std::size_t>(picture.width) +
+         static_cast<std::size_t>(picture.width / 2)) *
+        3;
+    return picture.rgb[probe] > 150 && picture.rgb[probe + 1] < 60;
+  };
+  ::setenv("SDL_AUDIO_DRIVER", "dummy", 1);
+  CHECK(shown_at("1.5"));
+  Presented presented = read_stats(stats);
+  REQUIRE(presented.fresh >= 2);
+  CHECK(std::ranges::is_sorted(presented.pts_us, std::ranges::less_equal{}));
+  CHECK(presented.pts_us.back() >= 2'000'000);  // the sound's clock ran: the picture followed it to the end
+  std::ranges::sort(presented.lag_us);
+  CHECK(presented.lag_us[presented.lag_us.size() / 2] < 500'000);
+  CHECK_FALSE(shown_at("2.6"));  // the subtitle left with its instant
+}
+#endif
+
 namespace {
 
 // The settings folder of a first trial launch: "Open with" already noted, so that the assistant does not
