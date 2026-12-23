@@ -13,6 +13,9 @@
 // - File read error: retried by the Demuxer; if it lasts, `recoverable` refusal, then the decoder returns its
 //   last images and the end of stream is reported, as at the end of the file. Any other refusal stops the
 //   source.
+// - ReadOn: where the timestamps of the file start over (SourceLinks::restarts, media/splice_finder.h), the
+//   stream is reported ended, with ReadExtent::restarts_us; once it has been played, app sends Flush{e} then
+//   ReadOn, and what follows leaves under epoch e, without a repositioning.
 // - cmd::Quit, or the std::jthread's stop: the loop ends.
 // - Credit: a consumer freed a slot; the thread retries its delivery.
 // The other commands (pause, frame step, relative seek) are translated in app, which knows the displayed
@@ -56,11 +59,14 @@
 
 namespace kirari::media {
 
-using SourceInbox = Inbox<Credit, Command, Flush>;
+// After a Flush: goes on past the place where the timestamps start over.
+struct ReadOn {};
 
-// Mailbox bounds: Credit, Command, Flush. A Credit refused on a full bound is lossless: another one is
-// already waiting in the mailbox.
-inline constexpr SourceInbox::Bounds kSourceInboxBounds{8, 16, 4};
+using SourceInbox = Inbox<Credit, Command, Flush, ReadOn>;
+
+// Mailbox bounds: Credit, Command, Flush, ReadOn. A Credit refused on a full bound is lossless: another one
+// is already waiting in the mailbox.
+inline constexpr SourceInbox::Bounds kSourceInboxBounds{8, 16, 4, 4};
 
 // What the source thread reports, from its thread: the implementation pushes into app's mailbox.
 class SourceListener {
@@ -103,6 +109,9 @@ struct SourceLinks {
   // Reading starts in the middle of the file (Demuxer::seek_byte): the timestamps there have an origin of
   // their own, playback starts at the first sound or frame and not at 0.
   bool mid_file = false;
+  // The stream ends where the timestamps of the file start over, and goes on after a ReadOn: a clock that has
+  // passed them would find late, and skip, all that follows. Without it, the timestamps leave as they are.
+  bool restarts = false;
 };
 
 // What the thread owns: the open file and the decoder of its video track.

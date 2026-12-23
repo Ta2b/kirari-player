@@ -16,6 +16,7 @@
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/machine_lag.h"
 #include "app/play/player/player_probe.h"
@@ -273,6 +274,41 @@ TEST_CASE("A jump of the file's timestamps does not freeze the picture", "[app][
   CHECK(playing.run([&] { return shows_past(33'000'000); }, 10s));
   CHECK(host_leads(playing) == screen_leads);
   CHECK(longest_hold_us(playing.screen) < 500'000 + playing.lag.total().count());
+}
+
+// The second recording is dated from the start again: a clock that goes on would find all of it late, and the
+// picture would run through it, mute.
+TEST_CASE("A file whose timestamps start over plays its second part at its pace", "[app][pipeline]") {
+  const bool screen_leads = GENERATE(false, true);
+  CAPTURE(screen_leads);
+  Playing playing(spliced_clip("app-pipeline-starts-over", 0));
+  if (screen_leads) REQUIRE(playing.pipeline->stages().set_speed(1.001));
+  REQUIRE(playing.run([] { return false; }));
+  CHECK(playing.session->played_out());
+  CHECK_FALSE(playing.session->cut_short_at());
+  CHECK(host_leads(playing) == screen_leads);
+
+  const auto frames = shown_frames(playing.screen);
+  const auto back = std::ranges::adjacent_find(
+      frames, [](const RingFrame& a, const RingFrame& b) { return b.pts_us < a.pts_us; });
+  REQUIRE(back != frames.end());
+  CHECK(back->pts_us > 1'900'000);  // the first part to its end
+  const auto second = back + 1;
+  CHECK(second->pts_us < 100'000);
+  CHECK(frames.end() - second + playing.most_dropped() >= 50);
+  CHECK(playing.session->stats().dropped <= 2 * playing.most_dropped());
+
+  const auto shown_at = [&](const RingFrame& frame) {
+    for (std::size_t i = 0; i < playing.screen.record.shown.size(); ++i) {
+      const auto& shown = playing.screen.record.shown[i].frame;
+      if (shown && shown->epoch == frame.epoch && shown->pts_us == frame.pts_us)
+        return playing.screen.shown_at_us[i];
+    }
+    return std::int64_t{0};
+  };
+  const std::int64_t lag_us = playing.lag.total().count();
+  CHECK(shown_at(frames.back()) - shown_at(*second) > 1'700'000 - lag_us);
+  CHECK(longest_hold_us(playing.screen) < 500'000 + lag_us);
 }
 
 // A still picture under music, a fixed title card: the next frame is far, and its sound goes on.

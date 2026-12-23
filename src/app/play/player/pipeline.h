@@ -56,6 +56,7 @@ struct PipelineConfig {
   bool subtitles = true;     // false: no subtitle track
   bool measure_all = false;  // the tracks left out count in the extent read (media::SourceLinks)
   bool from_seek = false;    // the session starts with a seek (media::SourceLinks::from_seek)
+  bool restarts = true;  // the stream stops where the timestamps start over (media::SourceLinks::restarts)
   std::optional<std::int64_t> start_byte;  // where reading starts, without a seek (media::Demuxer::seek_byte)
   // Tracks chosen before a reopening of the chain: they replace the choice by language if they exist.
   // subtitle_track: nothing = choice by language; nullopt inside = none.

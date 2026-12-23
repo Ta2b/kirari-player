@@ -10,6 +10,7 @@
 
 #include "media/packet_reserve.h"
 #include "media/source.h"
+#include "media/splice_finder.h"
 
 namespace kirari::media {
 
@@ -30,6 +31,7 @@ class SourceLoop {
   void handle(SourceInbox::Message message);
   void on_flush(const Flush& flush);
   void on_seek(const cmd::Seek& seek);
+  void on_read_on();
   void forget_position();
   void recover_position();  // a seek refused after moving the file: back to the last image
   Progress advance();
@@ -37,8 +39,12 @@ class SourceLoop {
   Progress route(Packet packet);
   // What the demuxer's read() returns: a packet, nothing at the end of the file, or a refusal.
   using Reading = std::expected<std::optional<Packet>, Refusal>;
-  Reading read_file();
-  Reading next_packet();  // what was read ahead first, then the file
+  // One packet more of the file. Nothing: it was set aside, the timestamps may start over there (seen_).
+  std::optional<Reading> read_file();
+  std::optional<Reading> next_packet();  // what was read ahead first, then the file
+  void note_read(const Reading& packet);
+  void set_aside(Reading packet);  // to seen_, until the others say
+  void settle(SpliceFinder::State state);
   bool read_ahead();
   void note_key(const Packet& packet);
   void keep(DecodedFrame frame);
@@ -53,6 +59,18 @@ class SourceLoop {
   // Read while an image was held back, not yet decoded: video packets, then the end of the file or a refusal.
   std::deque<Reading> ahead_;
   std::size_t ahead_bytes_ = 0;
+  // Where the timestamps may start over: the packets read since a track went back, until the others say
+  // (seen_, with which side they are on), then in the order to give them, the end of the stream among them if
+  // the file does start over (settled_). beyond_: what follows that end, until the ReadOn.
+  struct Seen {
+    Reading packet;
+    bool beyond = false;
+  };
+  SpliceFinder splice_;
+  std::deque<Seen> seen_;
+  std::size_t seen_bytes_ = 0;
+  std::deque<Reading> settled_;
+  std::deque<Reading> beyond_;
   std::optional<DecodedFrame> held_frame_;   // decoded, not yet accepted
   std::optional<std::int64_t> drop_before_;  // exact seek in progress: target in µs
   // The epoch's side packets carry the instant where playback really resumes, the start of the file, an exact

@@ -30,6 +30,11 @@ constexpr std::size_t kMaxKeysHeld = 64;
 // a broadcast or a Blu-ray and the usual holes. Beyond, the picture goes on without it.
 constexpr std::size_t kMaxAheadPackets = 128;
 constexpr std::size_t kMaxAheadBytes = std::size_t{64} << 20U;
+// What it reads at most to know whether the file starts over: SpliceFinder asks for two seconds, which a
+// TrueHD track fills with 2,400 packets.
+constexpr std::size_t kMaxSeenPackets = 8192;
+constexpr std::size_t kMaxSeenBytes = std::size_t{64} << 20U;
+
 bool ends_before(const DecodedFrame& frame, std::int64_t target_us) {
   if (frame.pts_us == kNoPts) return true;
   const auto duration = static_cast<std::uint64_t>(std::max<std::int64_t>(frame.duration_us, 1));
@@ -88,6 +93,7 @@ void SourceLoop::handle(SourceInbox::Message message) {
                               },
                               command);
                  },
+                 [this](const ReadOn&) { on_read_on(); },
              },
              message);
 }
@@ -137,15 +143,29 @@ void SourceLoop::on_seek(const cmd::Seek& seek) {
   last_pts_us_ = seek.target_us;
   media_.decoder.flush();
   forget_position();
+  beyond_.clear();
   drop_before_ = seek.exact ? std::optional(seek.target_us) : std::nullopt;
   trim_before_ = drop_before_;
   media_.decoder.skip_before(drop_before_);
   idle_ = false;
 }
 
+// The decoder starts again as on another file, with the packets read past the end of the stretch. An exact
+// seek whose target was never reached stops looking for it.
+void SourceLoop::on_read_on() {
+  awaiting_seek_ = false;
+  idle_ = false;
+  drop_before_.reset();
+  media_.decoder.skip_before(std::nullopt);
+  media_.decoder.flush();
+  settled_ = std::exchange(beyond_, {});
+  for (const Reading& packet : settled_) note_read(packet);
+}
+
 void SourceLoop::recover_position() {
   media_.decoder.flush();
   forget_position();
+  beyond_.clear();
   idle_ = true;  // without a safe position, nothing leaves before the next successful seek
   trim_before_.reset();
   if (!last_pts_us_) return;
@@ -174,6 +194,10 @@ void SourceLoop::forget_position() {
   tell_held_back(false);
   ahead_.clear();
   ahead_bytes_ = 0;
+  seen_.clear();
+  seen_bytes_ = 0;
+  settled_.clear();
+  splice_.reset();
   last_dropped_.reset();
   reserve_.clear();
   keys_.clear();
@@ -248,13 +272,16 @@ SourceLoop::Progress SourceLoop::decode() {
     return Progress::Idle;
   }
   if (!input_ended_) {
-    Reading packet = next_packet();
+    std::optional<Reading> read = next_packet();
+    if (!read) return Progress::Moved;
+    Reading packet = std::move(*read);
     if (!packet && !packet.error().recoverable) {
       fail(packet.error());
       return Progress::Idle;
     }
     if (packet && *packet) return route(std::move(**packet));
-    // End of the file, or unreadable remainder: the decoder returns its last images, then end of stream.
+    // End of the file or of a stretch, or unreadable remainder: the decoder returns its last images, then end
+    // of stream.
     if (!packet) links_.listener->failed(packet.error());
     input_ended_ = true;
     if (auto ended = media_.decoder.send_end(); !ended) fail(ended.error());
@@ -264,16 +291,60 @@ SourceLoop::Progress SourceLoop::decode() {
   return Progress::Moved;
 }
 
-SourceLoop::Reading SourceLoop::read_file() {
-  Reading packet = media_.demuxer.read();
-  if (packet && *packet) {
-    if (const TrackInfo* track = media_.demuxer.track((*packet)->track))
-      read_.add(track->kind, (*packet)->pts_us, (*packet)->duration_us);
+std::optional<SourceLoop::Reading> SourceLoop::read_file() {
+  if (settled_.empty()) {
+    Reading packet = media_.demuxer.read();
+    note_read(packet);
+    if (!links_.restarts) return packet;
+    const bool more = packet && *packet;
+    const TrackInfo* track = more ? media_.demuxer.track((*packet)->track) : nullptr;
+    SpliceFinder::State state = seen_.empty() ? SpliceFinder::State::None : SpliceFinder::State::Open;
+    if (!more)
+      state = splice_.end();
+    else if (track != nullptr)
+      state = splice_.note(**packet, track->kind);
+    if (seen_.empty() && state == SpliceFinder::State::None) return packet;
+    set_aside(std::move(packet));
+    if (state == SpliceFinder::State::Open &&
+        (seen_.size() >= kMaxSeenPackets || seen_bytes_ >= kMaxSeenBytes))
+      state = splice_.end();
+    if (state == SpliceFinder::State::Open) return std::nullopt;
+    settle(state);
   }
-  return packet;
+  Reading next = std::move(settled_.front());
+  settled_.pop_front();
+  return next;
 }
 
-SourceLoop::Reading SourceLoop::next_packet() {
+void SourceLoop::note_read(const Reading& packet) {
+  if (!packet || !*packet) return;
+  if (const TrackInfo* track = media_.demuxer.track((*packet)->track))
+    read_.add(track->kind, (*packet)->pts_us, (*packet)->duration_us);
+}
+
+void SourceLoop::set_aside(Reading packet) {
+  const bool more = packet && *packet;
+  if (more) seen_bytes_ += (*packet)->footprint();
+  // What ends the file comes after all of it.
+  seen_.push_back({.packet = std::move(packet), .beyond = !more || splice_.beyond()});
+}
+
+// The other tracks have said: either the packets set aside go on in their order, or the stream ends after
+// those of the first recording, and the others wait for the ReadOn.
+void SourceLoop::settle(SpliceFinder::State state) {
+  const bool found = state == SpliceFinder::State::Found;
+  for (Seen& seen : std::exchange(seen_, {}))
+    (found && seen.beyond ? beyond_ : settled_).push_back(std::move(seen.packet));
+  seen_bytes_ = 0;
+  if (!found) return;
+  settled_.emplace_back(std::nullopt);
+  read_ = {
+      .played_us = splice_.stops_us(), .all_us = splice_.stops_us(), .restarts_us = splice_.restarts_us()};
+  make_logger()->info("the timestamps go back from {} to {} ms: the file starts over there",
+                      splice_.stops_us() / 1000, splice_.restarts_us() / 1000);
+}
+
+std::optional<SourceLoop::Reading> SourceLoop::next_packet() {
   if (ahead_.empty()) return read_file();
   Reading first = std::move(ahead_.front());
   ahead_.pop_front();
@@ -292,7 +363,9 @@ bool SourceLoop::read_ahead() {
   if (!ahead_.empty() && (!ahead_.back() || !*ahead_.back())) return false;  // end of the file, or a refusal
   const auto lacks = [&](const PacketRoute& route) { return route.sink->lacks(epoch_, pts_us); };
   if (std::ranges::none_of(links_.packets, lacks)) return false;
-  Reading packet = read_file();
+  std::optional<Reading> read = read_file();
+  if (!read) return true;
+  Reading packet = std::move(*read);
   if (packet && *packet) {
     if ((*packet)->track != media_.video_track) {
       std::ignore = route(std::move(**packet));

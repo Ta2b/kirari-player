@@ -291,6 +291,16 @@ class Session {
 
  private:
   void seek_to(std::int64_t target_us, bool exact);
+  // Where a new epoch takes its frames: from a seek, or from what follows the place where the timestamps of
+  // the file start over (read_on), target_us being then its first date.
+  struct Restart {
+    std::int64_t target_us = 0;
+    bool exact = false;
+    bool read_on = false;
+  };
+  void restart(const Restart& from);
+  // Everything before that place has been played.
+  bool starts_over(std::int64_t host_now) const;
   void on_frame(const RingFrame& frame);
   void on_subtitles(subs::SubtitleFrame&& frame);
   void on_refusal(const StageRefusal& refusal);
@@ -381,6 +391,8 @@ class Session {
   bool paused_ = false;   // pause requested by the user
   bool stream_ended_ = false;
   media::ReadExtent read_;  // what the source read up to that end
+  // Past the place where the timestamps start over, until a seek: the file's duration says nothing there.
+  bool started_over_ = false;
   bool finished_ = false;
   std::optional<Refusal> failure_;
   std::optional<Refusal> read_lost_;  // playback abandoned by the source in the current epoch
@@ -402,8 +414,7 @@ class Session {
   std::optional<RelativeBurst> burst_;
   // Seek for which a box refused the Flush or the Seek: replayed by tick, until everything goes through.
   struct SeekRetry {
-    std::int64_t target_us = 0;
-    bool exact = false;
+    Restart from;
     std::int64_t at_us = 0;
   };
   std::optional<SeekRetry> retry_seek_;
