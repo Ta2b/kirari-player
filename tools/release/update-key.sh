@@ -73,7 +73,8 @@ fi
 if [ -z "$found" ]; then
   lines="$(printf '%s\n' "$raw" | wc -l)"
   first="$(printf '%s\n' "$raw" | head -1 | tr -d '\r')"
-  case "$first" in -----*) shown="$first" ;; *) shown="(no -----BEGIN header)" ;; esac
+  # The header alone: on a key pasted on one line, the body follows it.
+  shown="$(grep -o -- '^-----BEGIN [A-Z ]*-----' <<<"$first" || echo "(no whole -----BEGIN header)")"
   cr=non; printf '%s' "$raw" | grep -q $'\r' && cr=oui
   echo "::error::AJP_UPDATE_KEY unreadable: ${#raw} characters, $lines line(s), CR: $cr, first line: $shown. Expected: the file from 'openssl genpkey -algorithm ed25519' (BEGIN PRIVATE KEY), or its 'base64 -w0' form."
   exit 1
