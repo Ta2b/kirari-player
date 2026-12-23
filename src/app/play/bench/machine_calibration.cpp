@@ -922,6 +922,18 @@ std::expected<CalibrationWish, Refusal> measurable_wish(const CalibrationWish& w
 
 }  // namespace
 
+TrialPlayer watching_battery(TrialPlayer play, std::function<bool()> on_battery, bool& seen) {
+  return [play = std::move(play), on_battery = std::move(on_battery), &seen](
+             const ChainCandidate& chain, int index, bool first) -> std::expected<BenchReading, Refusal> {
+    auto reading = play(chain, index, first);
+    if (!seen && on_battery()) {
+      seen = true;
+      log_channel("app")->warn("machine calibration: went on battery, measurement underestimated");
+    }
+    return reading;
+  };
+}
+
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
@@ -958,13 +970,8 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.on_battery = on_battery();
   if (out.on_battery)
     log->warn("machine calibration: on battery, measurement underestimated (redo on mains power)");
-  const TrialPlayer play = [&](const ChainCandidate& chain, int index,
-                               bool first) -> std::expected<BenchReading, Refusal> {
-    // Read again at each run: a laptop unplugged along the way throttles its card.
-    if (!out.on_battery && on_battery()) {
-      out.on_battery = true;
-      log->warn("machine calibration: went on battery, measurement underestimated");
-    }
+  const auto play_chain = [&](const ChainCandidate& chain, int index,
+                              bool first) -> std::expected<BenchReading, Refusal> {
     const std::filesystem::path settings = plan.work_dir / std::format("chain-{}.toml", index);
     const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
     if (auto written = save_settings(settings, trial_settings(chain, base, models)); !written)
@@ -972,6 +979,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     return play_variant(plan, Variant{.name = describe(chain), .settings = settings}, index, stop,
                         first ? plan.first_allowance : plan.build_allowance);
   };
+  const TrialPlayer play = watching_battery(play_chain, on_battery, out.on_battery);
   const bool steady = base.temporal_fix != TemporalFix::Off;
   auto trials =
       run_calibration_trials(play, stop, watch,

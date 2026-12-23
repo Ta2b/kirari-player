@@ -1027,6 +1027,31 @@ TEST_CASE("a skipped frame, seen as dropped and as a hole, counts once", "[machi
   CHECK_FALSE(trial_holds({.span = true, .rife = false, .height = 1080}, reading, 24.0));
 }
 
+TEST_CASE("a laptop unplugged during the last trial is seen", "[machine_calibration]") {
+  int played = 0;
+  int unplugged_at = 0;
+  bool seen = false;
+  const TrialPlayer play = watching_battery(
+      [&](const ChainCandidate&, int, bool) -> std::expected<BenchReading, kirari::Refusal> {
+        ++played;
+        BenchReading reading{.gpu = "RTX 4060 Laptop", .engine = "cuda"};
+        reading.run = {.presents = 240, .lag_p95_us = 4000, .period_us = 16'667};
+        reading.interval_mean_us = 41'667;
+        reading.new_frames = 240;
+        return reading;
+      },
+      [&] { return played >= unplugged_at; }, seen);
+  const SearchStart sharp{.height = 1080, .wish = {.span = true, .rife = false}};
+  unplugged_at = 100;
+  REQUIRE(run_calibration_trials(play, std::stop_token{}, {}, sharp));
+  CHECK_FALSE(seen);
+  REQUIRE(played == 1);  // the highest step holds: this search has one trial, the last too
+  unplugged_at = 2;
+  REQUIRE(run_calibration_trials(play, std::stop_token{}, {}, sharp));
+  CHECK(played == 2);
+  CHECK(seen);
+}
+
 TEST_CASE("a calibration with nothing to measure is refused before any trial", "[machine_calibration]") {
   const BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .work_dir = "/nonexistent/kirari"};
   const auto refused = calibrate_machine(plan, PlaySettings{}, 1080, Tier::Normal, std::stop_token{}, {},

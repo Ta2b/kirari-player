@@ -290,6 +290,9 @@ struct CalibrationTrials {
   std::string driver;
   std::string engine;
 };
+// play, with the power source read after each run, the last one included: a laptop unplugged along the way
+// throttles its card. seen becomes true at the first reading on battery and stays so.
+TrialPlayer watching_battery(TrialPlayer play, std::function<bool()> on_battery, bool& seen);
 // What the screen follows of the search. Every member may stay empty.
 struct SearchWatch {
   std::function<void(const ChainCandidate&)> starts;    // a run is about to play this chain
