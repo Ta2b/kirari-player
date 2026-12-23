@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -75,6 +76,32 @@ TEST_CASE("plan: a 50 fps source keeps the height SPAN alone holds", "[chain_pla
   CHECK(apply_preset(automatic, calibrated, pal50).work_height == 1080);
   calibrated.calibrated->height = 720;
   CHECK(apply_preset(automatic, calibrated, pal50).work_height == 720);
+}
+
+TEST_CASE("plan: a source between two steps is not reduced when a taller one is kept whole", "[chain_plan]") {
+  const ChainSettings automatic;
+  const double fps = 60000.0 / 1001.0;
+  Machine cuda{.tier = Tier::Quality, .display_height = 2160, .display_hz = 144.0};
+  cuda.on_cuda = true;
+  for (const auto& [width, height] :
+       {std::pair{1920, 1078}, std::pair{1920, 1036}, std::pair{1920, 800}, std::pair{1280, 718}}) {
+    CAPTURE(width, height);
+    CHECK(apply_preset(automatic, cuda, {.width = width, .height = height, .fps = fps}).work_height ==
+          height);
+  }
+  CHECK(apply_preset(automatic, cuda, {.width = 720, .height = 576, .fps = 50.0}).work_height == 576);
+  // Without matrix units, the level's 1080 lines at 24 fps are worth 763 at 59.94: a source under that is
+  // whole, one above goes down to the step below.
+  Machine plain = cuda;
+  plain.on_cuda = false;
+  plain.matrices = false;
+  CHECK(apply_preset(automatic, plain, {.width = 1280, .height = 720, .fps = fps}).work_height == 720);
+  CHECK(apply_preset(automatic, plain, {.width = 1280, .height = 718, .fps = fps}).work_height == 718);
+  CHECK(apply_preset(automatic, plain, {.width = 1920, .height = 800, .fps = fps}).work_height == 720);
+  // The same under a calibration that held 1080 lines at 24 fps.
+  plain.calibrated = CalibratedChain{.span = true, .rife = true, .height = 1080};
+  CHECK(apply_preset(automatic, plain, {.width = 1000, .height = 750, .fps = fps}).work_height == 750);
+  CHECK(apply_preset(automatic, plain, {.width = 1920, .height = 800, .fps = fps}).work_height == 720);
 }
 
 namespace {

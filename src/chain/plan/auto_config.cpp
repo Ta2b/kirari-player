@@ -148,24 +148,42 @@ int level_work_height(Tier level, int display_height) {
 
 namespace {
 
-// The per-frame budget: SPAN runs once per source frame, and its cost follows the number of pixels (the
-// height squared, at equal aspect ratio). A height held at kCalibrationFps (calibration, or the level's
-// chain) no longer holds at 60 fps, where a frame only has 16.7 ms: the height goes down to the highest step
-// of heights whose pixel rate stays under that of the measurement, with kRateMargin of margin. 30 fps (NTSC
-// 29.97) thus keeps the measured height: 25 % more pixels per second, which the trials' margin covers (not
-// measured at 30 fps). This bound counts the whole chain held at 24 fps as SPAN's: safe, but it ignores the
-// budget RIFE leaves when the source is not interpolated (span_alone_height). Unknown frame rate (0): 24 fps,
-// nothing changes.
-constexpr double kRateMargin = 1.25;
-int height_for_rate(int height, double fps, std::span<const int> heights) {
-  if (!(fps > kCalibrationFps * kRateMargin) || height <= 0) return height;
-  const double budget =
-      static_cast<double>(height) * static_cast<double>(height) * kCalibrationFps * kRateMargin;
+// Never above the source, which SPAN does not enlarge first; a tiny one still counts for the lowest step.
+int within_source(int height, const core::SourceInfo& source) {
+  return source.height > 0 ? std::min(height, std::max(source.height, kWorkHeights.front())) : height;
+}
+
+// wanted when it fits the budget itself, a source between two steps being kept whole; otherwise the highest
+// step of heights that does.
+template <typename Fits>
+int highest_fitting(int wanted, std::span<const int> heights, const Fits& fits) {
+  if (fits(wanted)) return wanted;
   int kept = heights.front();
   for (const int step : heights) {
-    if (step <= height && static_cast<double>(step) * static_cast<double>(step) * fps <= budget) kept = step;
+    if (step <= wanted && fits(step)) kept = step;
   }
-  return std::min(kept, height);
+  return std::min(kept, wanted);
+}
+
+// The per-frame budget: SPAN runs once per source frame, and its cost follows the number of pixels (the
+// height squared, at equal aspect ratio). A height held at kCalibrationFps (calibration, or the level's
+// chain) no longer holds at 60 fps, where a frame only has 16.7 ms: the height goes down until its pixel rate
+// stays under that of the measurement, with kRateMargin of margin. The budget is that of the height held, not
+// of a lower source: it would lose lines a taller source keeps. 30 fps (NTSC 29.97) thus keeps the measured
+// height: 25 % more pixels per second, which the trials' margin covers (not measured at 30 fps). This bound
+// counts the whole chain held at 24 fps as SPAN's: safe, but it ignores the budget RIFE leaves when the
+// source is not interpolated (span_alone_height). Unknown frame rate (0): 24 fps, nothing changes.
+constexpr double kRateMargin = 1.25;
+bool keeps_held_height(double fps) {
+  return !(fps > kCalibrationFps * kRateMargin);
+}
+int height_for_rate(int held, const core::SourceInfo& source, std::span<const int> heights) {
+  const int wanted = within_source(held, source);
+  if (keeps_held_height(source.fps) || held <= 0) return wanted;
+  const double budget = static_cast<double>(held) * static_cast<double>(held) * kCalibrationFps * kRateMargin;
+  return highest_fitting(wanted, heights, [&](int height) {
+    return static_cast<double>(height) * static_cast<double>(height) * source.fps <= budget;
+  });
 }
 
 // --- SPAN alone, on a source that is not interpolated ---
@@ -181,29 +199,28 @@ constexpr double kReferenceSpanHeight = 1088.0;
 constexpr std::array<double, kTierCount> kLevelSpeed{0.0, 0.2, 0.4, 0.7, 1.2};
 
 // The height of a source that the chain does not interpolate (source_fit.h: not an anime frame rate): SPAN
-// is then the whole network cost, and the level's budget at 24 fps (SPAN and RIFE) no longer applies. Each
-// step is held when SPAN's deduced time, the reference card's on this engine scaled by the pixels and divided
-// by the level's smallest throughput, fits the frame with kRateMargin. A card ranked by its CUDA throughput
-// that plays under Vulkan already has its tier lowered for Vulkan (estimate_for_engine): its level is divided
-// into the CUDA time, the Vulkan penalty counted once. Deduced, not measured at 50 or 60 fps: nsys on the RTX
-// 4070 Ti settles it, SPAN's time per frame against 16.7 ms on a 1080p59.94 clip. `kirari --data-dir=FOLDER`
-// plays the chain FOLDER asks for: `[video] preset = "quality"` in its play.toml, then "cuda" and "vulkan" in
-// turn as `upscale` of `[engines.preferred]` in its settings.toml. Without matrix units (ArtCNN in Auto)
-// nothing is measured: height_for_rate.
-int span_alone_height(int height, double fps, Tier level, const Machine& machine,
+// is then the whole network cost, and the level's budget at 24 fps (SPAN and RIFE) no longer applies. A
+// height is held when SPAN's deduced time, the reference card's on this engine scaled by the pixels and
+// divided by the level's smallest throughput, fits the frame with kRateMargin. A card ranked by its CUDA
+// throughput that plays under Vulkan already has its tier lowered for Vulkan (estimate_for_engine): its level
+// is divided into the CUDA time, the Vulkan penalty counted once. Deduced, not measured at 50 or 60 fps: nsys
+// on the RTX 4070 Ti settles it, SPAN's time per frame against 16.7 ms on a 1080p59.94 clip. `kirari
+// --data-dir=FOLDER` plays the chain FOLDER asks for: `[video] preset = "quality"` in its play.toml, then
+// "cuda" and "vulkan" in turn as `upscale` of `[engines.preferred]` in its settings.toml. Without matrix
+// units (ArtCNN in Auto) nothing is measured: height_for_rate.
+int span_alone_height(int held, const core::SourceInfo& source, Tier level, const Machine& machine,
                       std::span<const int> heights) {
+  const int wanted = within_source(held, source);
   const double speed = kLevelSpeed[static_cast<std::size_t>(level)];
-  if (!(fps > kCalibrationFps * kRateMargin) || height <= 0 || speed <= 0.0) return height;
+  if (keeps_held_height(source.fps) || held <= 0 || speed <= 0.0) return wanted;
   const double reference_ms =
       machine.on_cuda || machine.cuda_ranked ? kReferenceSpanMsCuda : kReferenceSpanMsVulkan;
-  const double frame_ms = 1000.0 / fps;
-  int kept = heights.front();
-  for (const int step : heights) {
-    const double scale = static_cast<double>(step) / kReferenceSpanHeight;
-    const double span_ms = reference_ms * scale * scale / speed;
-    if (step <= height && span_ms * kRateMargin <= frame_ms) kept = step;
-  }
-  return std::min(std::max(kept, height_for_rate(height, fps, heights)), height);
+  const double frame_ms = 1000.0 / source.fps;
+  const int alone = highest_fitting(wanted, heights, [&](int height) {
+    const double scale = static_cast<double>(height) / kReferenceSpanHeight;
+    return reference_ms * scale * scale / speed * kRateMargin <= frame_ms;
+  });
+  return std::max(alone, height_for_rate(held, source, heights));
 }
 
 // The multiplier the refresh rate asks for, rounded with 1 % tolerance: 59.94 Hz on a 30 fps source counts as
@@ -216,12 +233,12 @@ int wanted_factor(double display_hz, double fps) {
 
 // The height a calibration held at kCalibrationFps, for this source: a source the chain interpolates goes
 // down with its frame rate (height_for_rate); one it does not interpolate only pays SPAN, under the same rule
-// as the estimate (span_alone_height), never above the measured height. One rule, calibrated or not: a
-// calibration no longer lowers a 59.94 fps source below the estimate.
+// as the estimate (span_alone_height), never above the measured height nor the source. One rule, calibrated
+// or not: a calibration no longer lowers a 59.94 fps source below the estimate.
 int calibrated_height(int height, const core::SourceInfo& source, Tier level, const Machine& machine) {
   if (!anime_rate(source.fps) && machine.matrices)
-    return span_alone_height(height, source.fps, level, machine, kCalibrationHeights);
-  return height_for_rate(height, source.fps, kCalibrationHeights);
+    return span_alone_height(height, source, level, machine, kCalibrationHeights);
+  return height_for_rate(height, source, kCalibrationHeights);
 }
 
 // --- Calibrated Auto ---
@@ -235,13 +252,8 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
   // height would downscale the source without upscaling it back, an image loss neither measured nor
   // announced.
   if (!cal.span) out.work_height = 0;
-  int height = cal.span ? cal.height : 0;
-  if (height > 0) {
-    // The measurement holds at kCalibrationFps: a faster source goes down accordingly.
-    height = calibrated_height(height, source, level, machine);
-    out.work_height =
-        source.height > 0 ? std::min(height, std::max(source.height, kWorkHeights.front())) : height;
-  }
+  // The measurement holds at kCalibrationFps: a faster source goes down accordingly.
+  if (cal.span && cal.height > 0) out.work_height = calibrated_height(cal.height, source, level, machine);
   out.model = cal.span_model;
   // The natural line art applies here too: the AnimeJaNai variant as trained has the same cost as the
   // measured Sharp1.
@@ -353,10 +365,9 @@ int preset_work_height(const ChainSettings& settings, const Machine& machine, co
   int work = level_work_height(level, image_height(machine.display_height, machine.display_width, source));
   if (settings.preset == Preset::Auto && machine.explored_work_height > 0)
     work = std::max(work, machine.explored_work_height);
-  if (source.height > 0) work = std::min(work, std::max(source.height, kWorkHeights.front()));
   return !anime_rate(source.fps) && matrix_span
-             ? span_alone_height(work, source.fps, level, machine, kWorkHeights)
-             : height_for_rate(work, source.fps, kWorkHeights);
+             ? span_alone_height(work, source, level, machine, kWorkHeights)
+             : height_for_rate(work, source, kWorkHeights);
 }
 
 }  // namespace
