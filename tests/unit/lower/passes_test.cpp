@@ -4,8 +4,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <format>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -415,6 +418,41 @@ TEST_CASE("passes: dead code, no-op node between input and output", "[lower][pas
   CHECK(execute1(kept, {{.name = "x", .value = floats({2}, {1, 2})}}).f == std::vector<float>{1, 2});
 }
 
+TEST_CASE("passes: a long chain of no-op nodes disappears in linear time", "[lower][passes]") {
+  // One removal per node over 100,000 nodes: rereading the graph each time made ten billion visits.
+  constexpr int kCount = 100'000;
+  ModelBuilder m;
+  m.input("t0", {3});
+  for (int n = 1; n <= kCount; ++n) m.node("Identity", {std::format("t{}", n - 1)}, {std::format("t{}", n)});
+  m.node("Relu", {std::format("t{}", kCount)}, {"r"}).node("Identity", {"r"}, {"y"});
+  m.node("Sigmoid", {"r"}, {"z"}).output("y").output("z");
+  Graph graph = build(m);
+  const auto started = std::chrono::steady_clock::now();
+  const auto stats = optimize(graph);
+  const auto spent = std::chrono::steady_clock::now() - started;
+  REQUIRE(stats);
+  CHECK(stats->identities == kCount + 1);
+  REQUIRE(graph.nodes.size() == 2);
+  // The Relu writes the graph output, which its other reader now reads.
+  CHECK(graph.tensors[graph.nodes[0].inputs[0]].name == "t0");
+  CHECK(graph.tensors[graph.nodes[0].outputs[0]].name == "y");
+  CHECK(graph.tensors[graph.nodes[1].inputs[0]].name == "y");
+  INFO("passes: " << std::chrono::duration_cast<std::chrono::milliseconds>(spent).count() << " ms");
+  CHECK(spent < std::chrono::seconds(10));
+}
+
+TEST_CASE("passes: a graph of too many nodes is refused before the fusions", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("t0", {3});
+  constexpr int kCount = 20'000;
+  for (int n = 1; n <= kCount; ++n) m.node("Relu", {std::format("t{}", n - 1)}, {std::format("t{}", n)});
+  m.output(std::format("t{}", kCount));
+  Graph graph = build(m);
+  const auto stats = optimize(graph);
+  REQUIRE_FALSE(stats);
+  CHECK(stats.error().code == RefusalCode::FieldOutOfRange);
+}
+
 TEST_CASE("passes: a fully constant graph folds", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {3})
@@ -429,6 +467,91 @@ TEST_CASE("passes: a fully constant graph folds", "[lower][passes]") {
   CHECK(stats->folded == 1);
   REQUIRE(graph.nodes.size() == 1);
   CHECK(graph.tensors[graph.nodes[0].inputs[1]].value.f == std::vector<float>{4, 10, 18});
+}
+
+TEST_CASE("passes: a chain of constant nodes written twice is computed once", "[lower][passes]") {
+  // GMFlow's window mask: each attention layer expands it to its own shape, then repeats it for its images,
+  // with shapes of its own. Beyond the folding's size, so the nodes stay.
+  ModelBuilder m;
+  m.input("x", {1, 1, 1000})
+      .weight("rows", {1, 1200, 1}, sequence(1200, -1, 1, 1))
+      .weight("columns", {1, 1, 1000}, sequence(1000, -1, 1, 2))
+      .ints("windows", {4, 1200, 1000})
+      .node("Sub", {"rows", "columns"}, {"offsets"})
+      .node("Expand", {"offsets", "windows"}, {"mask"});
+  std::string sum = "x";
+  for (const std::string layer : {"1", "3"}) {
+    m.ints("shape" + layer, {4, 1200, 1000}).ints("repeats" + layer, {2, 1, 1});
+    m.node("Expand", {"mask", "shape" + layer}, {"same" + layer});
+    m.node("Tile", {"same" + layer, "repeats" + layer}, {"tiled" + layer});
+    m.node("Add", {sum, "tiled" + layer}, {"sum" + layer});
+    sum = "sum" + layer;
+  }
+  m.node("Relu", {sum}, {"y"}).output("y");
+  const Graph before = build(m);
+  Graph after = before;
+  REQUIRE(optimize(after));
+  CHECK(count_ops(after, OpKind::Expand) == 1);
+  CHECK(count_ops(after, OpKind::Tile) == 1);
+  CHECK(count_ops(after, OpKind::Add) == 2);
+  CHECK(constant_nodes_first(after) == 2);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 1, 1000}, 3)}};
+  CHECK(execute1(after, inputs).f == execute1(before, inputs).f);
+}
+
+TEST_CASE("passes: folding stops at its budget, and nothing is folded for nobody", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {100}).ints("shape", {100});
+  std::string sum = "x";
+  for (int k = 0; k < 5; ++k) {
+    const std::string n = std::to_string(k);
+    m.weight("w" + n, {1}, {static_cast<float>(k)}).node("Expand", {"w" + n, "shape"}, {"c" + n});
+    m.node("Add", {sum, "c" + n}, {"s" + n});
+    m.node("Expand", {"w" + n, "shape"}, {"dead" + n});
+    sum = "s" + n;
+  }
+  m.node("Relu", {sum}, {"y"}).output("y");
+  const Graph before = build(m);
+  Graph graph = before;
+  CHECK(eliminate_dead_code(graph) == 5);
+  // Two values of 100 floats fit, the three others stay computed at run time, with the same result.
+  const auto folded = fold_constants(graph, 999);
+  REQUIRE(folded);
+  CHECK(*folded == 2);
+  CHECK(count_ops(graph, OpKind::Expand) == 3);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({100}, 7)}};
+  CHECK(execute1(graph, inputs).f == execute1(before, inputs).f);
+
+  // The dead nodes leave before the folding, which does not spend its budget on them.
+  Graph whole = before;
+  const auto stats = optimize(whole);
+  REQUIRE(stats);
+  CHECK(stats->dead == 5);
+  CHECK(stats->folded == 5);
+}
+
+TEST_CASE("passes: constants of the same bits are one tensor", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {3})
+      .weight("a", {3}, {0, 1, 2})
+      .weight("b", {3}, {0, 1, 2})
+      .weight("c", {3}, {-0.0F, 1, 2})
+      .weight("d", {1, 3}, {0, 1, 2})
+      .node("Mul", {"x", "a"}, {"xa"})
+      .node("Mul", {"xa", "b"}, {"xb"})
+      .node("Mul", {"xb", "c"}, {"xc"})
+      .node("Mul", {"xc", "d"}, {"y"})
+      .output("y");
+  Graph graph = build(m);
+  const Graph before = graph;
+  CHECK(merge_constants(graph) == 1);
+  CHECK(graph.nodes[0].inputs[1] == graph.nodes[1].inputs[1]);
+  CHECK(graph.nodes[2].inputs[1] != graph.nodes[1].inputs[1]);  // -0 is not 0
+  CHECK(graph.nodes[3].inputs[1] != graph.nodes[1].inputs[1]);  // nor [1, 3] the shape [3]
+  CHECK(std::ranges::count(graph.tensors, TensorKind::Constant, &Tensor::kind) == 3);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({3}, 5)}};
+  CHECK(execute1(graph, inputs).f == execute1(before, inputs).f);
+  CHECK(merge_constants(graph) == 0);
 }
 
 TEST_CASE("passes: optimize requires inferred shapes", "[lower][passes]") {
@@ -640,4 +763,28 @@ TEST_CASE("passes: a rank-5 window with a leading 1 is brought down to rank 4", 
       check_preserved(before, after, {{.name = "x", .value = random_floats({1, 14, 4, 4}, 5)}});
   CHECK(stats.ranks > 0);
   for (const Tensor& t : after.tensors) CHECK(t.dims.size() <= 4);
+}
+
+TEST_CASE("passes: a rank-5 Slice without axes but with steps keeps its rank", "[lower][passes]") {
+  // Its bounds apply to the first axes, the leading 1 included: shifted, they would cut the next one, of the
+  // same size here, and the last frame asked for would become the first.
+  ModelBuilder m(17);
+  m.input("x", {3, 1, 2, 2})
+      .ints("shape5", {1, 3, 1, 2, 2})
+      .ints("starts", {0, -1})
+      .ints("ends", {1, 9})
+      .ints("steps", {1, 1})
+      .node("Reshape", {"x", "shape5"}, {"window"})
+      .node("Slice", {"window", "starts", "ends", "", "steps"}, {"last"})
+      .ints("shape3", {1, 2, 2})
+      .node("Reshape", {"last", "shape3"}, {"y"})
+      .output("y");
+  std::vector<float> frames(12);
+  std::iota(frames.begin(), frames.end(), 0.0F);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = floats({3, 1, 2, 2}, frames)}};
+  const Graph before = build(m);
+  CHECK(execute1(before, inputs).f == std::vector<float>{8, 9, 10, 11});
+  Graph after = before;
+  REQUIRE(optimize(after));
+  CHECK(execute1(after, inputs).f == std::vector<float>{8, 9, 10, 11});
 }

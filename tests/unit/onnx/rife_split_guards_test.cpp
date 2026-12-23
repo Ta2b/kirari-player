@@ -1,5 +1,5 @@
 // The guards of RIFE's split against a graph that looks like it without being the same: Resize with
-// antialias; and of the piece extraction against a malformed node attribute.
+// antialias, a Cast that reads itself; and of the piece extraction against a malformed node attribute.
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -19,6 +19,13 @@ TEST_CASE("C04-02: a Resize with antialias is refused (RIFE)", "[onnx][rife_fuse
   Fake filtered;
   filtered.antialias = true;
   CHECK_FALSE(analyze_rife(fake_rife(filtered)).has_value());
+}
+
+// The decoder accepts a cycle: going up through the Casts in front of a block has an end anyway.
+TEST_CASE("RIFE split: a Cast that reads itself is refused, not followed forever", "[onnx][rife_fused]") {
+  Fake looped;
+  looped.looped_cast = true;
+  CHECK(test::refusal(analyze_rife(fake_rife(looped))) == RefusalCode::FieldMissing);
 }
 
 // The attribute walk looked for nested graphs without checking that the attribute itself read to its end.

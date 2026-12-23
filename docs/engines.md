@@ -85,8 +85,9 @@ When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, Di
 ingestion of the source's frames are judged against the same model or call under Vulkan in reference mode
 (`gpu::kReferenceKernels`: the direct kernel of each layer, float sums). The inputs are synthetic frames at the
 working size (flat areas, thin lines, gradient, grain, saturated flats, a moving disc); the CUDA side goes through
-the playback paths: the ingestion of NV12 and P010 host frames in the source's colour, with the downscale filter
-and the debanding; for SPAN the ring epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
+the playback paths: the ingestion of NV12 and P010 host frames (and of planar ones when NVDEC does not take the
+source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
+epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
 call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
@@ -113,11 +114,12 @@ with the same chain within 30 minutes keeps it for 3 days; a loss on waking from
 moves the chain (card, driver, module, SPAN model, size and the networks under CUDA) to Vulkan, with a relaunch
 that says so; "Retry" in Video > General forgets the kept refusals and reopens CUDA. Verdicts are cached per card,
 driver, CUDA and Vulkan modules, network, model, size and trials (`kernel-verdicts.tsv`; a full file drops its
-passed verdicts before its refusals and crashes); a missing Vulkan reference is retried after a day, and a
-reference out of video memory, like a CUDA pass out of memory, is not kept (said on screen). Opening cost: the
-SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are
-paid once per key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
-checkbox "Check the kernels" (on by default), which also turns off the Vulkan checks below. Code:
+passed verdicts, the least recently opened first, before its refusals and crashes); a missing Vulkan reference is
+retried after a day, and a reference out of video memory, like a CUDA pass out of memory, is not kept (said on
+screen). Opening cost: the SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not
+measured yet and are paid once per key. A kept refusal applies even with the check turned off, which is done by
+`--no-kernel-check` or the Advanced checkbox "Check the kernels" (on by default), which also turns off the Vulkan
+checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.
 
@@ -310,9 +312,8 @@ Nothing is measured at load time. A layer takes, in order:
    matched by PCI vendor and device (`records_card`);
 3. the deduced choice of the family (`tune/deduced.h`, deduced, not measured).
 
-Another card of the family, or of a neighbouring one (Ampere and Blackwell next to Ada, RDNA 3 and 4 next to
-RDNA 2), does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. Their ranks only
-guide a short measurement on that card (`TuneMode::ShortList`).
+Another card of the family does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. It
+keeps the deduced choices, until `--vk-autotune` measures it.
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -359,6 +360,10 @@ where they pay off:
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
   instant to the next; the tail reads Z through shared memory.
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
+- **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
+  the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
+  longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
+  takes 70 MiB less. Counted on the graph, the time not measured on a card.
 - **ArtCNN**: the color difference, its ×2 bilinear resize, the clips and the final add run in one pass
   (`fuse_luma_chroma`, `net_luma_chroma.comp`): 15 dispatches become 9.
 
@@ -431,8 +436,10 @@ path (SPAN b8f64 15.4 ms against 8.3 ms, in playback, driver 620.85.02; RIFE 4.2
 
 ## Scheduling
 
-The whole chain runs on a single CUDA stream, except GMFSS alone, which keeps its three lanes (measurement,
-upscaling, interpolation, in that priority order); `--one-lane` brings it back to one stream for profiling.
+The whole chain runs on a single CUDA stream, except GMFSS alone, which keeps its four lanes (`gpu/lanes.h`:
+measurement, upscaling, then interpolation and, at the same rank, the pair, so that the next pair runs during the
+fusions of the current one); `--one-lane` brings it back to one stream for profiling. A card with less than 4.4 GiB
+free at opening has one lane, and GMFSS alone then says so on screen.
 
 Under Vulkan, the backend adopts libplacebo's device and takes the second queue of its graphics family,
 otherwise of its compute family (`placebo_open.cpp`). On NVIDIA, the second queue of the compute family costs
@@ -473,17 +480,17 @@ input moves to a stride of 24 (the head recomputes time and zeros); otherwise th
 ## Trials
 
 Every trial has one line in the registry `src/app/play/player/trial_options.h` with its decision date;
-`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. An
-**Essai** is off unless set; a **Secours** keeps the fast path on by default and `=0` gives the former path back,
+`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. A
+**Candidate** is off unless set; a **Fallback** keeps the fast path on by default and `=0` gives the former path back,
 to compare or fall back.
 
-- **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
+- **SPAN** (Fallback, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
   `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`, bit
-  `kDisableSharp1Winograd`; Essai, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT`): they change the vertical and
+  `kDisableSharp1Winograd`; Candidate, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT`): they change the vertical and
   direct kernels, so nothing on a card that keeps the resident Winograd. The vertical kernels and all these
   switches are deleted once the resident Winograd is measured faster on the RTX 4070 Ti
   (`tools/bench/pr_bench.sh`, SPAN Balanced then Performance), without another trial of their own.
-- **CUDA reductions** (Essai, until 2027-01-31): `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and
+- **CUDA reductions** (Candidate, until 2027-01-31): `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and
   `frame_stats` in two fixed-order passes (`io/ordered_sum.cuh`), for bit-reproducible playback, decided on an
   ABBA of its cost and two playbacks of the same clip bit-identical with it. GMFSS is the exception: its splats
   sum by FP32 atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the
@@ -495,15 +502,15 @@ to compare or fall back.
     by columns in each 16 × 16 tile (`matrix_weights_columns`), bit-identical, to be judged by 2027-01-31 on an
     ABBA on a Radeon 860M (`tools/bench/bench.sh --b="--debug --vk-weights-columns"`, SPAN); deleted at its date
     without that card;
-  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Essai): the packed fp16 direct kernel flushes its sums to float every N
+  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Candidate): the packed fp16 direct kernel flushes its sums to float every N
     channels instead of 8, to be judged by 2027-01-31 on an ABBA and the strict gate on an RX 6500 XT; deleted at
     its date without that card;
-  - `KIRARI_AB_VK_ATOMIC_FLOAT=1` (Essai): the GMFSS splat adds with the native atomic float addition
+  - `KIRARI_AB_VK_ATOMIC_FLOAT=1` (Candidate): the GMFSS splat adds with the native atomic float addition
     (`VK_EXT_shader_atomic_float`, enabled where the driver offers it) instead of a compare-exchange loop
     (about 500 M atomics per interpolated frame at 1080p). The order of the additions is free in both. To be
     judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
     `gmfss_splat` with and without it;
-  - `KIRARI_AB_VK_F16_DOT2` (Secours): see "Paired float16 products";
+  - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

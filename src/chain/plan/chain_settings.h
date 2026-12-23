@@ -68,14 +68,14 @@ constexpr std::optional<InterpLevel> interp_level(MotionEngine engine, std::stri
 // upscales each output, intermediate frames included (×3: three passes per source frame), and cleans the
 // warp's defects. After: SPAN upscales each source frame once, and the warp deforms the upscaled frames at
 // the output size. Auto: after as soon as the output exceeds kWarpAfterSpanAbove lines, where SPAN costs the
-// most (1080p → 4K: 14.7 ms per pass in FP16 on an RTX 4070 Ti, docs/engines.md, against 0.4 ms for the
-// warp), or as soon as the factor reaches ×3 (two frames created per pair, two more SPAN passes against two
-// warps): chosen by hand, or in Auto the highest that the display allows it (order_factor, chain_shape.h).
+// most (1080p → 4K on an RTX 4070 Ti: 8.3 ms per pass under CUDA, 15.4 ms under Vulkan, docs/engines.md,
+// against 0.4 ms for the warp), or as soon as the factor reaches ×3 (two frames created per pair, two more
+// SPAN passes against two warps): chosen by hand, or in Auto the highest that the display allows it
+// (order_factor, chain_shape.h).
 // Quality of both orders measured on the bench (tools/bench/quality/order.py): as close to the true frame as
 // each other (0.1 dB), the frame created after SPAN 0.5 to 1.3 % less sharp and less "SPAN" (2 to 3 dB more
 // distance from SPAN of the true frame); gain: one SPAN pass per source instead of one per shown frame.
 enum class SpanOrder : std::uint8_t { Auto, Before, After };
-inline constexpr int kSpanOrderCount = 3;
 inline constexpr int kWarpAfterSpanAbove = 1080;
 
 inline constexpr int kWarpAfterSpanFactor = 3;
@@ -117,8 +117,8 @@ inline constexpr core::Range<int> kTrueHdrPeak{350, 4000};  // or 0: automatic
 
 struct ChainSettings {
   ExperimentalSettings experimental;
-  // Auto-configuration: Auto by default, including at the first double-click on a video (the wizard does not
-  // open) and after "Reset all". A play.toml from before the [auto] section reads as Custom: its settings do
+  // Auto-configuration: Auto by default, including when the first launch's wizard is skipped and after "Reset
+  // all". A play.toml from before the [auto] section reads as Custom: its settings do
   // not move. Outside Custom, the chain is rebuilt for each video.
   Preset preset = Preset::Auto;
   // The stages Auto plays and measures (the assistant's tastes, Video > General): an unticked one stays off,

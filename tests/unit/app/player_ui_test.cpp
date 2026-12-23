@@ -211,6 +211,25 @@ TEST_CASE("The home screen shows the notice of settings that cannot be saved", "
   }
 }
 
+TEST_CASE("A message that waits for the user is read from the first gesture", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  Controls& controls = (*ui)->controls();
+  controls.defer(i18n::Translated::data("Export done"), true);
+  controls.show_deferred(1'000'000);
+  const std::int64_t back = 3'600'000'000;
+  SDL_Event resized{};  // not a gesture
+  resized.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+  std::vector<Input> actions;
+  (*ui)->handle(resized, back, actions);
+  CHECK(controls.toast(back + kNoticeMaxUs) == "Export done");
+  point_at(**ui, 200.0F, 200.0F, back, actions);
+  CHECK(controls.toast(back) == "Export done");
+  CHECK_FALSE(controls.toast(back + kNoticeMaxUs));
+}
+
 TEST_CASE("A setting play.toml refuses is named, and its write is not tried again", "[app][ui][settings]") {
   const HiddenWindow hidden;
   FontSearch fonts = FontSearch::start();

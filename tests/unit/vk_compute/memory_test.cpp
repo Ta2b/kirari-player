@@ -202,7 +202,8 @@ TEST_CASE("memory: device limits within bounds", "[vk_compute][memory]") {
 
 // A mobile RTX 4050 without ReBAR: the VRAM, system memory (coherent, then cached) and the 256 MiB BAR, the
 // only DEVICE_LOCAL type visible to the host; then a lazily allocated type, never taken.
-TEST_CASE("memory: candidate types from the preferred to the last resort", "[vk_compute][memory]") {
+TEST_CASE("memory: candidate types from the preferred to the last resort",
+          "[vk_compute][memory][no_device]") {
   constexpr VkMemoryPropertyFlags kLocal = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
   constexpr VkMemoryPropertyFlags kHost =
       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -281,7 +282,7 @@ TEST_CASE("RGBA16 image: both views, read back at its size", "[vk_compute][memor
   CHECK(codes.size() == 7U * 5U * 4U);
 }
 
-TEST_CASE("destruction log: read from a mark, lost beyond its capacity", "[vk_compute][memory]") {
+TEST_CASE("destruction log: read from a mark, lost beyond its capacity", "[vk_compute][memory][no_device]") {
   DestroyedLog log;
   const std::uint64_t start = log.mark();
   log.note(11);
@@ -310,4 +311,23 @@ TEST_CASE("buffers: each destruction enters the context's log", "[vk_compute][me
   std::vector<std::uint64_t> gone;
   CHECK(rig.context->destroyed().since(before, gone).complete);
   CHECK(gone == std::vector<std::uint64_t>{handle});
+}
+
+TEST_CASE("memory: what is taken on the card, from the driver's budget", "[vk_compute][memory][no_device]") {
+  VkPhysicalDeviceMemoryProperties memory{.memoryHeapCount = 3};
+  memory.memoryHeaps[0] = {.size = 32'000 * kMiB};  // system memory: not the card's
+  memory.memoryHeaps[1] = {.size = 256 * kMiB, .flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};
+  memory.memoryHeaps[2] = {.size = 12'000 * kMiB, .flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};
+  VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
+  budget.heapBudget[2] = 9'000 * kMiB;  // the other programs hold the difference
+  budget.heapUsage[2] = 2'000 * kMiB;
+  const std::optional<gpu::HeapUse> use = gpu::heap_use(memory, budget);
+  REQUIRE(use);
+  CHECK(use->used == 5'000 * kMiB);
+  CHECK(use->total == 12'000 * kMiB);
+  // A process beyond its budget: nothing is left, the heap is full.
+  budget.heapUsage[2] = 9'500 * kMiB;
+  CHECK(gpu::heap_use(memory, budget)->used == 12'000 * kMiB);
+  memory.memoryHeapCount = 1;
+  CHECK_FALSE(gpu::heap_use(memory, budget));
 }

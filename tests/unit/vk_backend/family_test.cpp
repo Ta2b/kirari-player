@@ -34,7 +34,7 @@ using namespace kirari::gpu;
 using namespace kirari::gpu::vk;
 using namespace kirari::gpu::vk::test;
 
-TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
+TEST_CASE("Families: known PCI identifiers", "[vk_backend][family][no_device]") {
   CHECK(detect_family(pci::kNvidia, 0x2782, false) == GpuFamily::NvidiaAda);        // RTX 4070 Ti
   CHECK(detect_family(pci::kNvidia, 0x2684, false) == GpuFamily::NvidiaAda);        // RTX 4090
   CHECK(detect_family(pci::kNvidia, 0x2206, false) == GpuFamily::NvidiaAmpere);     // RTX 3080
@@ -59,12 +59,19 @@ TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
   CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 890M") == GpuFamily::AmdBeforeRdna3);
   CHECK(detect_family(pci::kAmd, 0x1114, false, "AMD Radeon 860M") == GpuFamily::AmdRdna3);   // Krackan
   CHECK(detect_family(pci::kAmd, 0x1586, false, "AMD Radeon 8060S") == GpuFamily::AmdRdna3);  // Strix Halo
+  // Hawk Point, by its identifier, and the name RADV gives it and Phoenix.
+  CHECK(detect_family(pci::kAmd, 0x1900, false, "AMD Radeon 780M Graphics") == GpuFamily::AmdRdna3);
+  CHECK(detect_family(pci::kAmd, 0x1901, false, "AMD Radeon 740M Graphics") == GpuFamily::AmdRdna3);
+  CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 780M Graphics (RADV PHOENIX)") ==
+        GpuFamily::AmdRdna3);
+  CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 740M Graphics (RADV PHOENIX2)") ==
+        GpuFamily::AmdRdna3);
   CHECK(detect_family(pci::kNvidia, 0x2782, true) == GpuFamily::Software);
   CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro under MoltenVK
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
 }
 
-TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_backend][family]") {
+TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_backend][family][no_device]") {
   // AMD's Windows driver, identifier unknown to the tables: FP8 tiles only exist from RDNA 4 on.
   const GpuFamily unlisted = detect_family(pci::kAmd, 0x7600, false, "AMD Radeon RX 9050");
   REQUIRE(unlisted == GpuFamily::AmdBeforeRdna3);
@@ -73,10 +80,21 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
   const GpuFamily apu = family_from_tiles(unlisted, "AMD Radeon 890M", true, false);
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
-  // Without a tile, or a chip RADV names, or an already known family: nothing changes.
+  // Without a tile, or a chip of before RDNA 3 that RADV names, or an already known family: nothing changes.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==
         GpuFamily::AmdBeforeRdna3);
+  // The other chips before RDNA 3 as RADV names them: it advertises tiles there without a matrix unit.
+  for (const char* const chip : {"RAPHAEL_MENDOCINO", "REMBRANDT", "VANGOGH", "GFX1013", "NAVI10", "VEGA20",
+                                 "RAVEN2", "RENOIR", "POLARIS10", "MI200", "GFX940", "HAWAII"}) {
+    INFO(chip);
+    const std::string named = std::format("AMD Radeon (RADV {})", chip);
+    CHECK(detect_family(pci::kAmd, 0x1999, false, named) == GpuFamily::AmdBeforeRdna3);
+    CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, named, true, false) == GpuFamily::AmdBeforeRdna3);
+  }
+  // A name RADV did not have yet when this list was written: a newer chip, judged on its tiles.
+  CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon (RADV MEDUSA)", true, false) ==
+        GpuFamily::Unknown);
   CHECK(family_from_tiles(GpuFamily::AmdRdna3, "AMD Radeon RX 7900 XTX", true, false) == GpuFamily::AmdRdna3);
   CHECK(family_from_tiles(GpuFamily::NvidiaBlackwell, "NVIDIA GeForce RTX 5090", true, true) ==
         GpuFamily::NvidiaBlackwell);
@@ -84,7 +102,7 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
         GpuFamily::IntelXeLp);
 }
 
-TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
+TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family][no_device]") {
   CHECK(driver_kind("NVIDIA") == DriverKind::NvidiaProprietary);
   CHECK(driver_kind("radv") == DriverKind::Radv);
   CHECK(driver_kind("llvmpipe") == DriverKind::Other);
@@ -127,7 +145,7 @@ TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
 
 // cN_wino goes first only where an ABBA measured it (Ada, RTX 4070 Ti): Winograd is not bit-identical, a
 // path of the reference card does not serve another family without its measurement.
-TEST_CASE("Families: cN_wino first only where measured", "[vk_backend][family]") {
+TEST_CASE("Families: cN_wino first only where measured", "[vk_backend][family][no_device]") {
   CHECK(cn_wino_first_suited(GpuFamily::NvidiaAda));
   for (const GpuFamily family : {GpuFamily::NvidiaTuring, GpuFamily::NvidiaAmpere, GpuFamily::NvidiaBlackwell,
                                  GpuFamily::AmdRdna3, GpuFamily::AmdRdna4, GpuFamily::IntelXe2}) {
@@ -273,7 +291,7 @@ TEST_CASE("Autotuner: measurement, per-device cache and read-back", "[vk_backend
   CHECK(narrow.pruned() + narrow.rejected() < options.size());
 }
 
-TEST_CASE("Autotuner: pseudo-random and periodic input pattern", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: pseudo-random and periodic input pattern", "[vk_backend][autotune][no_device]") {
   for (const auto& [type, period] : {std::pair{kirari::lower::DataType::F16, net::kPatternPeriodF16},
                                      std::pair{kirari::lower::DataType::F32, net::kPatternPeriodF32}}) {
     std::set<float> distinct;
@@ -378,7 +396,7 @@ TEST_CASE("Autotuner: each candidate against the host, pseudo-random inputs", "[
 
 // Equal timestamps (small node, coarse clock) do not incriminate the clock; reversed, they do.
 TEST_CASE("Autotuner: equal timestamps lengthen the pass, reversed ones blame the clock",
-          "[vk_backend][autotune]") {
+          "[vk_backend][autotune][no_device]") {
   using vk::net::check_stamps;
   using vk::net::StampCheck;
   CHECK(check_stamps(std::vector<std::uint64_t>{10, 20, 35}) == StampCheck::Ok);

@@ -22,6 +22,7 @@
 #include <libplacebo/vulkan.h>
 
 #include "app/play/player/options.h"
+#include "app/play/screen/output_announcement.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
@@ -240,16 +241,16 @@ void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
 // --hdr-metadata has no value and KDE gives it, otherwise the option's.
 double PlaceboScreen::Impl::sdr_reference() const {
 #if defined(_WIN32)
-  // Windows does not apply its SDR white to an application's PQ: content = screen (k = 1), the pass
-  // compresses like KWin at 203 nits, towards the screen's peak read from DXGI.
-  return render::kContentReferenceNits;
+  constexpr bool kWindows = true;
 #else
-  if (kde_sdr_auto && contract && contract->from_compositor) return contract->reference_nits;
-  if (kde_sdr_nits) return *kde_sdr_nits;
-  // Without KDE (GNOME, Hyprland, Sway…): no known SDR white, PQ goes through as is as under Windows (content
-  // = screen, k = 1), and the pass compresses towards the screen's peak.
-  return render::kContentReferenceNits;
+  constexpr bool kWindows = false;
 #endif
+  return sdr_reference_nits({.windows = kWindows,
+                             .automatic = kde_sdr_auto,
+                             .option = kde_sdr_nits,
+                             .compositor = contract && contract->from_compositor
+                                               ? std::optional(contract->reference_nits)
+                                               : std::nullopt});
 }
 
 // The last pass (compression towards the screen's peak, then the highlights) and the metadata: wherever the
@@ -269,13 +270,18 @@ void PlaceboScreen::Impl::match_kwin() {
     grade->set_kwin_match(std::nullopt);
     return;
   }
-  const bool on = kwin_metadata() && hdr_output && grade_loaded_pq == true;
   // The grade's peak is in content units; the pass clips at the panel's peak, and the output announces the
   // content's: KWin brings it back to its white (render::kwin_hint).
   const render::GradeParams& params = grade->params();
   const double peak = params.peak;
   const double reference = sdr_reference();
   const render::KwinHint hint = render::kwin_hint(peak, reference);
+  const auto [on, max_nits] = output_announcement(
+      {.metadata = kwin_metadata(),
+       .hdr10 = hdr_output,
+       .graded = grade_loaded_pq == true,
+       .graded_nits = hint.max_content_nits,
+       .screen_nits = contract ? std::optional(contract->content_peak_nits()) : std::nullopt});
   const std::optional<render::Grade::KwinMatch> match =
       on ? std::optional(render::Grade::KwinMatch{.reference = reference, .peak = hint.panel_peak_nits})
          : std::nullopt;
@@ -283,12 +289,6 @@ void PlaceboScreen::Impl::match_kwin() {
   if (match != kwin_applied) ++grade_serial;
   kwin_applied = match;
   grade->set_kwin_match(match);
-  // Without a grade on an HDR10 output (source already HDR, or grade off), and without an announcement,
-  // libplacebo would believe the target is at 10,000 nits and would let the screen clip a source mastered
-  // higher than it. The screen contract's peak is therefore announced, and libplacebo brings the source back
-  // to that peak.
-  const bool bare = !on && kwin_metadata() && hdr_output && grade_loaded_pq != true && contract.has_value();
-  const double max_nits = on ? hint.max_content_nits : bare ? contract->content_peak_nits() : 0.0;
   // MaxFALL: the screen contract's when it knows it (the limiter's full screen), otherwise the real average
   // of an all-white frame: the surface white the last pass renders, in content units (at the fixed lift, not
   // the shot's: the announcement does not move at each cut). Without the last pass (`on` false), nothing.

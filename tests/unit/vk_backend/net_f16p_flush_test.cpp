@@ -78,7 +78,8 @@ std::string describe_choice(std::size_t node, const vk::net::KernelChoice& c) {
 
 // FLUSH as constant 36, after SPLIT, for direct_f16p only; the sum of the K slices and the other variants
 // keep their constants; without the trial, nothing changes.
-TEST_CASE("Network: packed fp16 flush lowered only under a trial", "[vk_backend][conv][f16p_flush]") {
+TEST_CASE("Network: packed fp16 flush lowered only under a trial",
+          "[vk_backend][conv][f16p_flush][no_device]") {
   const kirari::lower::Graph graph = build(chain_model(16, 64));
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
     if (graph.nodes[node].op != kirari::lower::OpKind::Conv) continue;

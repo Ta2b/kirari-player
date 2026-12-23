@@ -25,11 +25,13 @@
 #include "gpu/nvidia/io/deband_kernels.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "kernels/ref/color.h"
+#include "kernels/ref/deband.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/warp.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/ring_pack.h"
+#include "kernels/spec/tolerance.h"
 
 namespace {
 
@@ -136,7 +138,8 @@ TEST_CASE("CUDA backend: a refused allocation does not fail the next launch", "[
   CHECK(ingested);
 }
 
-TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the way", "[backend_cuda][cuda]") {
+TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the way",
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -190,6 +193,23 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
     for (std::size_t i = 0; i < separate.size(); ++i)
       apart = std::max(apart, std::fabs(static_cast<double>(separate[i]) - static_cast<double>(got[i])));
     CHECK(apart <= 1e-3);
+    // And that of kernels/ref/deband.h, under the bounds of the Vulkan shader (vk_backend/deband_test.cpp):
+    // another offset where the card's sine and cosine round to the next pixel, on one point in a hundred.
+    kernels::RgbImage source(w, h);
+    const std::size_t plane = source.planes[0].data.size();
+    for (std::size_t i = 0; i < want.size(); ++i) source.planes[i / plane].data[i % plane] = want[i];
+    const auto reference = kernels::ref::deband(source);
+    REQUIRE(reference);
+    double from_reference = 0.0;
+    std::size_t elsewhere = 0;
+    for (std::size_t i = 0; i < separate.size(); ++i) {
+      const double delta = std::fabs(static_cast<double>(separate[i]) -
+                                     static_cast<double>(reference->planes[i / plane].data[i % plane]));
+      from_reference = std::max(from_reference, delta);
+      if (delta > kernels::tolerance::kRgbF16) ++elsewhere;
+    }
+    CHECK(from_reference <= kernels::ref::kDebandSpread + kernels::tolerance::kRgbF16);
+    CHECK(elsewhere * 100 <= separate.size());
   }
 }
 
@@ -251,7 +271,7 @@ TEST_CASE("CUDA backend: the RGB10A2 ring write follows kernels/spec/ring_pack.h
 }
 
 TEST_CASE("CUDA backend: the copy to the ring outside the computed tiles leaves them intact",
-          "[backend_cuda][cuda][ring]") {
+          "[backend_cuda][cuda][ring][parity]") {
   // SPAN by tiles to a slot: the tail writes its tiles, launch_write_rgba16_untiled the rest, with
   // write_rgba16's code.
   if (!has_cuda()) SKIP("no NVIDIA GPU");
@@ -305,7 +325,7 @@ TEST_CASE("CUDA backend: the copy to the ring outside the computed tiles leaves 
 }
 
 TEST_CASE("CUDA backend: ingestion of software-decoded frames, like those of NVDEC",
-          "[backend_cuda][cuda][host]") {
+          "[backend_cuda][cuda][host][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // 10-bit H.264 (Hi10P) comes out as 10-bit planar YUV 4:2:0; the other software formats.
   const kernels::Format format = GENERATE(kernels::Format::Yuv420p10, kernels::Format::Yuv420p,
@@ -362,7 +382,7 @@ TEST_CASE("CUDA backend: ingestion of software-decoded frames, like those of NVD
 }
 
 TEST_CASE("CUDA backend: Area reduction fused into ingestion, ratio 1.5 (1080p to 720p)",
-          "[backend_cuda][cuda]") {
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 96;
   constexpr int h = 54;

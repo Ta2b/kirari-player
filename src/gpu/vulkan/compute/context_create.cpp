@@ -228,8 +228,13 @@ Done VkContext::create_instance(const CreateOptions& options) {
                                   .ppEnabledLayerNames = layers.data(),
                                   .enabledExtensionCount = static_cast<std::uint32_t>(extensions.size()),
                                   .ppEnabledExtensionNames = extensions.data()};
-  if (auto ok = check(global->vkCreateInstance(&info, nullptr, &instance_), "vkCreateInstance"); !ok)
-    return ok;
+  const VkResult created = global->vkCreateInstance(&info, nullptr, &instance_);
+  // What a loader without any driver answers: no device, like an empty list of devices.
+  if (created == VK_ERROR_INCOMPATIBLE_DRIVER) {
+    return refuse(RefusalCode::DeviceUnavailable,
+                  std::format("no Vulkan driver (vkCreateInstance: {})", result_name(created)));
+  }
+  if (auto ok = check(created, "vkCreateInstance"); !ok) return ok;
   owns_instance_ = true;
   // Destroyed without waiting for the other functions: an incomplete table does not make it leak.
   instance_fn_.vkDestroyInstance =

@@ -397,33 +397,37 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
     return gate_on_reference(context, memory, pipelines, graph, std::move(gated), std::move(*reference),
                              target);
   }
-  gated.against_float = true;
-  gated.floor_db = fidelity->db[0];
   // A twin or reference kernels that output a non-finite value (a constant that overflows in float16, a
   // network that diverges) judge nothing: -∞ for all sets passed for "no loss". Refusal.
-  if (!std::isfinite(gated.floor_db)) {
+  if (!std::isfinite(fidelity->db[0])) {
     return refuse(RefusalCode::GraphInvalid,
                   "the reference computation outputs a non-finite value: the network cannot be judged");
   }
-  gated.db = fidelity->db[1];
-  const std::optional<double> wider = sets.size() == 3 ? std::optional(fidelity->db[2]) : std::nullopt;
-  const GateVerdict verdict = gate_verdict(gated.floor_db, gated.db, wider, strict);
-  if (verdict == GateVerdict::Keep) return gated;
-  if (verdict == GateVerdict::FullPrecision) {
+  return settle_gate(std::move(gated), std::move(sets), fidelity->db, strict);
+}
+
+Gated settle_gate(Gated gated, std::vector<std::vector<KernelChoice>> sets, std::span<const double> played_db,
+                  bool strict) {
+  gated.against_float = true;
+  gated.floor_db = played_db[0];
+  gated.db = played_db[1];
+  const std::optional<double> wider = played_db.size() == 3 ? std::optional(played_db[2]) : std::nullopt;
+  gated.verdict = gate_verdict(gated.floor_db, gated.db, wider, strict);
+  if (gated.verdict == GateVerdict::Keep) return gated;
+  if (gated.verdict == GateVerdict::FullPrecision && wider) {
     gated.choices = std::move(sets[2]);
     gated.fallback = std::format(
         "full precision instead of reduced precision ({:.1f} dB then {:.1f} dB "
         "against the float computation, {:.1f} dB for the reference kernels)",
         gated.db, *wider, gated.floor_db);
-    gated.verdict = verdict;
+    gated.db = *wider;
     return gated;
   }
-  gated.choices = std::move(*reference);
+  gated.choices = std::move(sets[0]);
   gated.fallback = std::format(
       "reference kernels everywhere ({:.1f} dB against the float computation, {:.1f} dB "
       "for the reference kernels)",
       gated.db, gated.floor_db);
-  gated.verdict = verdict;
   return gated;
 }
 
@@ -522,7 +526,7 @@ std::string reduced_precision_notice(std::string_view model, std::span<const Ker
                                      "{:.1f} dB against the float computation, {:+.2f} dB versus the "
                                      "reference kernels ({:.1f} dB)",
                                      gated.db, gated.db - gated.floor_db, gated.floor_db)
-                               : std::string("loss not measured (the float computation could not be played)");
+                               : std::string("loss not measured (the float computation was not played)");
   return std::format("{}: reduced precision on {} layer(s) to gain speed: {}; {}", model, sum.layers, loss,
                      gain);
 }

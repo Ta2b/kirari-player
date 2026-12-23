@@ -113,6 +113,10 @@ void Session::command(const Command& command) {
                    }
                    if (burst)
                      base = forward ? std::max(base, burst_->target_us) : std::min(base, burst_->target_us);
+                   // In the log once per burst; the exact stop a held key ends with moves nothing (delta 0).
+                   if (!burst && seek.delta_us != 0)
+                     log_channel("app")->info("action: seek {:+g} s",
+                                              static_cast<double>(seek.delta_us) / 1e6);
                    const std::int64_t target = base + seek.delta_us;
                    burst_ = RelativeBurst{.target_us = target, .at_us = last_tick_us_, .forward = forward};
                    seek_to(target, seek.exact);
@@ -204,7 +208,9 @@ void Session::set_subtitles(bool on) {
 }
 
 void Session::toggle_fullscreen() {
-  screen_.set_fullscreen(!screen_.fullscreen());
+  const bool on = !screen_.fullscreen();
+  log_channel("app")->info("action: full screen {}", on ? "on" : "off");
+  screen_.set_fullscreen(on);
 }
 
 // --- Seek and stage messages ---

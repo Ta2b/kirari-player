@@ -18,9 +18,9 @@ from torch import nn
 LEVELS = (1, 2, 3)
 SIDES = (0, 1)
 
-# Version of the graph format, written into each graph's "ajp.gmfss.export" metadata and read by the player
-# (app/play/engines/gmfss_model.h: kGmfssExportVersion); to bump along with it when an export change alters
-# the contract, the result or the cost.
+# Version of the graph format, written into each graph's "ajp.gmfss.export" metadata; to bump when an export
+# change alters the contract, the result or the cost. The player does not read it: it asks the pair for the
+# outputs of format 2 (src/app/play/engines/gmfss_model.h: kGmfssPairLevel1).
 #   1 (metadata missing): the earlier exports, source{k}_1 as one 67-channel tensor (a Concat
 #       of 3 + 64 channels per side in the pair, 1.2 ms profiled at 1280x768); some still read
 #       GMFlow's local window through a GridSample of 159 million values (before a12132d).

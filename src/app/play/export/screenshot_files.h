@@ -10,6 +10,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace kirari::app::play {
 
@@ -28,10 +29,17 @@ std::string file_name_safe(std::string_view name);
 // "12-03.250", "1-02-03.250" beyond an hour: the instant, readable and sortable in a file name.
 std::string screenshot_clock(std::int64_t position_us);
 
-// The path of video's screenshot at position_us under folder; a file already there, or a name reserved by a
-// screenshot still waiting to be written (taken), gives "… (2).png"; an empty path if "(999)" is taken too.
+// The path of video's screenshot at position_us under folder. The disk is not asked.
 std::filesystem::path screenshot_path(const std::filesystem::path& folder, const std::filesystem::path& video,
-                                      std::int64_t position_us,
-                                      const std::function<bool(const std::filesystem::path&)>& taken = {});
+                                      std::int64_t position_us);
+
+// wanted, or "… (2).png" when a file is already there; an empty path if "(999)" is taken too. It asks the
+// disk, once per name tried: a folder on a sleeping disk answers in seconds. taken: replaced by the tests.
+std::filesystem::path free_screenshot_path(
+    const std::filesystem::path& wanted,
+    const std::function<bool(const std::filesystem::path&)>& taken = [](const std::filesystem::path& path) {
+      std::error_code error;
+      return std::filesystem::exists(path, error);
+    });
 
 }  // namespace kirari::app::play

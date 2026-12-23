@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <format>
 #include <optional>
-#include <system_error>
 
 #include "app/play/session/episode_name.h"
 #include "core/text.h"
@@ -53,22 +52,24 @@ std::string screenshot_clock(std::int64_t position_us) {
 }
 
 std::filesystem::path screenshot_path(const std::filesystem::path& folder, const std::filesystem::path& video,
-                                      std::int64_t position_us,
-                                      const std::function<bool(const std::filesystem::path&)>& taken) {
+                                      std::int64_t position_us) {
   const std::optional<EpisodeName> name = file_episode_name(video);
   const std::string series = name ? name->title : core::to_utf8(video.parent_path().filename());
   const std::filesystem::path dir = folder / core::path_from_utf8(file_name_safe(series));
-  const std::string stem =
-      std::format("{} {}", file_name_safe(core::to_utf8(video.stem())), screenshot_clock(position_us));
-  std::filesystem::path file = dir / core::path_from_utf8(stem + ".png");
-  std::error_code error;
-  const auto used = [&](const std::filesystem::path& path) {
-    return std::filesystem::exists(path, error) || (taken && taken(path));
-  };
-  for (int copy = 2; used(file) && copy < 1000; ++copy)
-    file = dir / core::path_from_utf8(std::format("{} ({}).png", stem, copy));
-  // Past "(999)", no name rather than replacing a screenshot already taken.
-  return used(file) ? std::filesystem::path() : file;
+  return dir / core::path_from_utf8(std::format("{} {}.png", file_name_safe(core::to_utf8(video.stem())),
+                                                screenshot_clock(position_us)));
+}
+
+std::filesystem::path free_screenshot_path(const std::filesystem::path& wanted,
+                                           const std::function<bool(const std::filesystem::path&)>& taken) {
+  if (!taken(wanted)) return wanted;
+  const std::string stem = core::to_utf8(wanted.stem());
+  for (int copy = 2; copy < 1000; ++copy) {
+    std::filesystem::path file =
+        wanted.parent_path() / core::path_from_utf8(std::format("{} ({}).png", stem, copy));
+    if (!taken(file)) return file;
+  }
+  return {};  // no name rather than replacing a screenshot already taken
 }
 
 }  // namespace kirari::app::play

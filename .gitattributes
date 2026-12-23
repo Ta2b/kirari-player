@@ -35,5 +35,7 @@ third_party/anime4k/** -text
 *.otf binary
 *.ttf binary
 third_party/**/LICENSE.txt -text
+# The licences of the AppImage runtime: likewise.
+third_party/appimage-runtime/*.txt -text
 # The Wayland protocols: exact bytes, which their PROVENANCE.md hashes.
 third_party/wayland-protocols/*.xml -text

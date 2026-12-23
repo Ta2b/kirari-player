@@ -63,7 +63,8 @@ bool blocked(const vk::net::KernelChoice& c) {
 
 }  // namespace
 
-TEST_CASE("Float twins: offered under a trial only, kept by the strict gate", "[vk_backend][conv][twins]") {
+TEST_CASE("Float twins: offered under a trial only, kept by the strict gate",
+          "[vk_backend][conv][twins][no_device]") {
   const kirari::lower::Graph graph = twin_graph();
   std::size_t twins = 0;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {

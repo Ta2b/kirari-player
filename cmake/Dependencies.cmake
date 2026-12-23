@@ -104,7 +104,7 @@ kirari_require_patched(libplacebo "${KIRARI_PLACEBO_INCLUDE_DIRS}" libplacebo/vu
 kirari_alias_dep(placebo PkgConfig::KIRARI_PLACEBO)
 
 # Upstream libass 0.17.5 plus multithreaded rendering (ports/libass overlay, its patch and its portfile).
-pkg_check_modules(KIRARI_ASS REQUIRED IMPORTED_TARGET libass)
+pkg_check_modules(KIRARI_ASS REQUIRED IMPORTED_TARGET libass>=0.17.5)
 kirari_require_patched(libass "${KIRARI_ASS_INCLUDE_DIRS}" ass/ass.h ass_set_render_thread_count)
 kirari_alias_dep(ass PkgConfig::KIRARI_ASS)
 

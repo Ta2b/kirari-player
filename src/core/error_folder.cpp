@@ -2,22 +2,33 @@
 #include "core/error_folder.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <utility>
 
 namespace kirari {
 namespace {
 
-// The line without its numbers: "Invalid NAL unit size (123 > 45)" and "(124 > 50)" are the same.
+constexpr std::string_view kDigits = "0123456789";
+constexpr std::string_view kHexDigits = "0123456789abcdefABCDEF";
+
+// The line without its numbers: "Invalid NAL unit size (123 > 45)" and "(124 > 50)" are the same, "glyph
+// 0x12000" and "glyph 0xE0A1" too.
 std::string without_numbers(std::string_view line) {
   std::string key;
   key.reserve(line.size());
-  for (const char c : line) {
-    if (c >= '0' && c <= '9') {
-      if (key.empty() || key.back() != '#') key.push_back('#');
-    } else {
-      key.push_back(c);
+  for (std::size_t at = 0; at < line.size();) {
+    if (!kDigits.contains(line[at])) {
+      key.push_back(line[at++]);
+      continue;
     }
+    const std::string_view rest = line.substr(at);
+    const bool hexadecimal =
+        rest.size() > 2 && (rest.starts_with("0x") || rest.starts_with("0X")) && kHexDigits.contains(rest[2]);
+    const std::size_t length =
+        hexadecimal ? rest.find_first_not_of(kHexDigits, 2) : rest.find_first_not_of(kDigits);
+    key.push_back('#');
+    at = length == std::string_view::npos ? line.size() : at + length;
   }
   return key;
 }

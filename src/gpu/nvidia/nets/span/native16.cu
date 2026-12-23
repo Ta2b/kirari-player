@@ -269,8 +269,8 @@ class NativeBody final : public SpanFp8Body {
     configure_gate_cat_override();
   }
 
-  // Two trials: KIRARI_AB_SPAN_GATE_CAT=0 turns the vertical gate_cat off (a Secours), and
-  // KIRARI_AB_SPAN_DIRECT_GATE_CAT=1 turns the direct one on outside the vertical Winograd (an Essai).
+  // Two trials: KIRARI_AB_SPAN_GATE_CAT=0 turns the vertical gate_cat off (a Fallback), and
+  // KIRARI_AB_SPAN_DIRECT_GATE_CAT=1 turns the direct one on outside the vertical Winograd (a Candidate).
   void configure_gate_cat_override() {
     const char* vertical = std::getenv("KIRARI_AB_SPAN_GATE_CAT");  // env: bench
     if (vertical != nullptr && std::string_view(vertical) == "0") vertical_gate_cat_ = false;

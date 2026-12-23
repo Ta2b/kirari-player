@@ -53,6 +53,43 @@ TEST_CASE("F54-02: the home screen before the first chain is not the session's r
   CHECK(watch.add(at(950), 1).empty());
 }
 
+TEST_CASE("resources: the video memory left by the closed chains is watched", "[app][resources]") {
+  const auto at = [](std::uint64_t mib) {
+    return ProcessResources{.resident_bytes = 400ULL << 20U,
+                            .threads = 40,
+                            .handles = 100,
+                            .video_bytes = mib << 20U,
+                            .video_total_bytes = 12282ULL << 20U};
+  };
+  CHECK(describe(at(1200)).find("video memory 1200 / 12282 MiB") != std::string::npos);
+  CHECK(describe(ProcessResources{.threads = 40}).find("video") == std::string::npos);
+
+  // 40 MiB lost per episode: said once the card holds half again what it held after the first chain.
+  ClosingWatch closings;
+  std::uint64_t taken = 1160;
+  std::string told;
+  while (taken < 4000 && told.empty()) told = closings.add(at(taken += 40));
+  CHECK(taken == 1840);
+  CHECK(told.find("video memory 1840 MiB against 1200") != std::string::npos);
+
+  // A readout the driver did not give is neither a reference nor a rise.
+  ClosingWatch late;
+  CHECK(late.add(ProcessResources{.threads = 40}).empty());
+  CHECK(late.add(at(1200)).empty());
+  CHECK(late.add(ProcessResources{.threads = 40}).empty());
+  CHECK_FALSE(late.add(at(2400)).empty());
+}
+
+TEST_CASE("resources: a heavier chain is not a video memory leak", "[app][resources]") {
+  DriftWatch watch;
+  const auto at = [](std::uint64_t mib) {
+    return ProcessResources{.resident_bytes = 400ULL << 20U, .video_bytes = mib << 20U};
+  };
+  CHECK(watch.add(at(1200), 1).empty());                                    // without a network
+  CHECK(watch.add(at(4800), 2).empty());                                    // an interpolation network
+  CHECK(watch.add(at(7300), 2).find("video memory") != std::string::npos);  // the same chain grows
+}
+
 TEST_CASE("D55-10: Linux memory is the private part, like Windows's commit", "[resources]") {
   // VmRSS counts mapped files and GPU buffers; RssAnon + VmSwap is what the process allocated itself.
   const std::string status =

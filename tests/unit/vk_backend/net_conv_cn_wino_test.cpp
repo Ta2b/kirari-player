@@ -161,7 +161,8 @@ double direct_conv(const std::vector<float>& w, const std::vector<float>& image,
 
 }  // namespace
 
-TEST_CASE("Network: c64_wino offered for the 3 × 3 of 64 channels only", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: c64_wino offered for the 3 × 3 of 64 channels only",
+          "[vk_backend][conv][wino64][no_device]") {
   const vk::net::Target target = rtx_target();
   // The first Conv reads the graph's input (16 channels): only the next two.
   CHECK(wino_layers(build(body_model(64, 13, 37)), target) == 2);
@@ -174,7 +175,8 @@ TEST_CASE("Network: c64_wino offered for the 3 × 3 of 64 channels only", "[vk_b
   CHECK(wino_layers(build(body_model(64, 13, 37)), wave64) == 0);
 }
 
-TEST_CASE("Network: cN_wino offered at each width, for its own width only", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: cN_wino offered at each width, for its own width only",
+          "[vk_backend][conv][wino64][no_device]") {
   const vk::net::Target target = rtx_target();
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " channels");
@@ -205,7 +207,8 @@ TEST_CASE("Network: cN_wino offered at each width, for its own width only", "[vk
   CHECK(three);
 }
 
-TEST_CASE("Network: names of the cN_wino variants and of their modules", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: names of the cN_wino variants and of their modules",
+          "[vk_backend][conv][wino64][no_device]") {
   using namespace vk::net::detail;
   CHECK(cn_wino_variant(64) == "c64_wino");
   CHECK(cn_wino_shader(64) == "net_conv_c64_wino_f16");
@@ -218,7 +221,7 @@ TEST_CASE("Network: names of the cN_wino variants and of their modules", "[vk_ba
 }
 
 TEST_CASE("Network: c64_wino shared memory equal to that of its SPIR-V module",
-          "[vk_backend][conv][wino64]") {
+          "[vk_backend][conv][wino64][no_device]") {
   for (const std::uint32_t channels : vk::net::detail::kWinoChannels) {
     const std::span<const std::uint32_t> words =
         vk::net::spirv::words(vk::net::detail::cn_wino_shader(channels));
@@ -236,7 +239,8 @@ TEST_CASE("Network: c64_wino shared memory equal to that of its SPIR-V module",
 
 // The transformed weights, read back like the kernel (tile [dx × 4 + p][input / 16][output / 16], row =
 // input), applied to the transformed rows v0…v3 of a column, give back the direct Conv on two rows.
-TEST_CASE("Network: transformed weights of cN_wino against the direct Conv", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: transformed weights of cN_wino against the direct Conv",
+          "[vk_backend][conv][wino64][no_device]") {
   constexpr int kH = 6;
   constexpr int kW = 5;
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
@@ -294,7 +298,8 @@ TEST_CASE("Network: transformed weights of cN_wino against the direct Conv", "[v
   }
 }
 
-TEST_CASE("Network: the SPAN gate fused into the c64_wino 3 × 3 before it", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: the SPAN gate fused into the c64_wino 3 × 3 before it",
+          "[vk_backend][conv][wino64][no_device]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " channels");
     const kirari::lower::Graph graph = build(gate_model(13, 37, c));
@@ -323,7 +328,7 @@ TEST_CASE("Network: the SPAN gate fused into the c64_wino 3 × 3 before it", "[v
 
 // The fused dispatch runs at the 3 × 3's rank: a gate whose residual is written after it is not fused.
 TEST_CASE("Network: the SPAN gate is not fused when its residual comes after the 3 × 3",
-          "[vk_backend][conv][wino64]") {
+          "[vk_backend][conv][wino64][no_device]") {
   const auto gated_convs = [](const kirari::lower::Graph& graph) {
     const std::vector<kirari::lower::Alias> aliases(graph.tensors.size());
     std::size_t count = 0;

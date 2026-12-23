@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bench for small cards (docs/engines.md): what each light upscaler costs and gives, to decide
-# kLightSpanInAuto (src/chain/plan/auto_config.h). Five variants, without interpolation, at the same working
+# kLightSpanInAuto (src/chain/plan/auto_config.h). Four variants, without interpolation, at the same working
 # height:
 #
 #   econome         the source as is, without a network (today's Economy tier)

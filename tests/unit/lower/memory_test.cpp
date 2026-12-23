@@ -87,6 +87,46 @@ TEST_CASE("memory: a buffer read further on stays reserved", "[lower][memory]") 
   check_disjoint(plan);
 }
 
+TEST_CASE("memory: what the constant nodes leave to the others keeps its place", "[lower][memory]") {
+  ModelBuilder m;
+  m.input("x", {1, 4, 8, 8})
+      .weight("w", {1, 4, 8, 8}, sequence(256, -1, 1, 5))
+      .node("Relu", {"x"}, {"a"})
+      .node("Sigmoid", {"w"}, {"once"})  // read by the next constant node alone
+      .node("Tanh", {"once"}, {"kept"})  // read by each run
+      .node("Add", {"a", "kept"}, {"b"})
+      .node("Relu", {"b"}, {"c"})
+      .node("Tanh", {"c"}, {"d"})
+      .node("Relu", {"d"}, {"y"})
+      .node("Relu", {"w"}, {"z"})  // written by constants alone, but the caller gives its place
+      .output("y")
+      .output("z");
+  Graph graph = build(m);
+  CHECK(constant_prefix(graph) == 0);
+  REQUIRE(constant_nodes_first(graph) == 2);
+  CHECK(constant_prefix(graph) == 2);
+  CHECK(graph.nodes[2].op == OpKind::Relu);  // the others keep their order
+  const auto plan = plan_memory(graph);
+  REQUIRE(plan);
+  constexpr std::uint64_t kBuffer = std::uint64_t{4} * 8 * 8 * 4;
+  CHECK(plan->held_bytes == kBuffer);
+  const auto place = [&](std::string_view name) {
+    const TensorId id = find_tensor(graph, name).value_or(kNoTensor);
+    const auto found = std::ranges::find(plan->allocations, id, &Allocation::tensor);
+    REQUIRE(found != plan->allocations.end());
+    return *found;
+  };
+  // Nothing takes the place of "kept", even after its last reader: the next run reads it again.
+  const Allocation kept = place("kept");
+  CHECK(kept.last == graph.nodes.size());
+  for (const std::string_view name : {"once", "a", "b", "c", "d"}) {
+    INFO(name);
+    CHECK(place(name).offset != kept.offset);
+  }
+  CHECK(plan->arena_bytes == 3 * kBuffer);
+  check_disjoint(*plan);
+}
+
 TEST_CASE("memory: various sizes, chosen alignment", "[lower][memory]") {
   ModelBuilder m;
   m.input("x", {1, 3, 9, 7})

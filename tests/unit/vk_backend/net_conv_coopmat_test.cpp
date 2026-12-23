@@ -136,7 +136,7 @@ std::uint16_t half_at(const std::vector<std::byte>& blob, std::size_t index) {
 // (uvec4). In both layouts, the same value at each element (r, c) of each tile, and the tiled layout
 // contiguous.
 TEST_CASE("Network: coopmat tiled weights, same values at the indices the kernel reads",
-          "[vk_backend][conv][coopmat_tb]") {
+          "[vk_backend][conv][coopmat_tb][no_device]") {
   for (const auto& [cout, cin, k] : {std::tuple<std::int64_t, std::int64_t, std::int64_t>{64, 64, 3},
                                      {40, 20, 3},
                                      {8, 48, 1},
@@ -173,7 +173,7 @@ TEST_CASE("Network: coopmat tiled weights, same values at the indices the kernel
 }
 
 TEST_CASE("Network: coopmat by tiles and K split offered, behind the others",
-          "[vk_backend][conv][coopmat_tb]") {
+          "[vk_backend][conv][coopmat_tb][no_device]") {
   const vk::net::Target target = rtx_target();
   const kirari::lower::Graph graph = build(chain_model(16, 64));
   const std::size_t conv = nth_conv(graph, 2);
@@ -219,7 +219,7 @@ TEST_CASE("Network: coopmat by tiles and K split offered, behind the others",
 // The twin with weights by tiles: same constants and same grid, its "_tb" module, its weights stored by
 // tiles; the seventh binding empty without K split.
 TEST_CASE("Network: coopmat by tiles lowered, same constants, its module and its weights",
-          "[vk_backend][conv][coopmat_tb]") {
+          "[vk_backend][conv][coopmat_tb][no_device]") {
   const vk::net::Target target = rtx_target();
   const kirari::lower::Graph graph = build(chain_model(16, 48));
   const std::size_t conv = nth_conv(graph, 2);
@@ -263,7 +263,8 @@ TEST_CASE("Network: coopmat by tiles lowered, same constants, its module and its
 // K split: the coopmat Conv writes its raw sums into the work buffer (seventh binding, SPLIT as constant 40,
 // the grid in z multiplied), then net_conv_reduce sums them with the epilogue; its constants are those that
 // the split direct Conv of the same node would have (shapes, epilogue, DepthToSpace, slices).
-TEST_CASE("Network: coopmat K split lowered, then the sum of the slices", "[vk_backend][conv][coopmat_tb]") {
+TEST_CASE("Network: coopmat K split lowered, then the sum of the slices",
+          "[vk_backend][conv][coopmat_tb][no_device]") {
   const vk::net::Target target = rtx_target();
   const kirari::lower::Graph graph = build(chain_model(16, 64));
   const std::size_t conv = nth_conv(graph, 2);
@@ -318,7 +319,7 @@ TEST_CASE("Network: coopmat K split lowered, then the sum of the slices", "[vk_b
 // modules and their neighbours, K split included (SpecId 40), as the driver evaluates it: SpecId 13 COUT, 30
 // TM, 31 WG, 32 SGS, 33 KC, 36 SHARED_B, 38 HALO.
 TEST_CASE("Network: shared memory of the coopmat tile modules equal to the host's count",
-          "[vk_backend][conv][coopmat_tb]") {
+          "[vk_backend][conv][coopmat_tb][no_device]") {
   for (const char* name : {"net_conv_coopmat_tb_f16", "net_conv_coopmat_tb_acc16", "net_conv_coopmat_f16",
                            "net_conv_coopmat_acc16"}) {
     const std::span<const std::uint32_t> words = vk::net::spirv::words(name);
@@ -444,7 +445,7 @@ TEST_CASE("Network: stride-2 halo tiles against the interpreter on the device",
 // kMatrixFillSubgroups subgroups goes first, without K split if it can, otherwise with the shortest; a large
 // grid keeps the first. Pure: no device.
 TEST_CASE("Network: deduced coopmat that fills the card on a small grid",
-          "[vk_backend][conv][coopmat_fill]") {
+          "[vk_backend][conv][coopmat_fill][no_device]") {
   namespace d = vk::net::detail;
   const vk::net::Target target = rtx_target();
   const auto shape = [](std::int64_t c, std::int64_t h, std::int64_t w) {

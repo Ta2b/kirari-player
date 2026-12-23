@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app/play/player/links.h"
@@ -120,6 +121,9 @@ class PlaceboScreen final : public Screen {
     bool integrated = false;  // VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
   };
   DeviceFacts device_facts() const;
+  // The card's memory at this moment (gpu/heap_use.h), used then total; it answers without any open chain.
+  // Nothing without VK_EXT_memory_budget.
+  std::optional<std::pair<std::uint64_t, std::uint64_t>> video_memory() const;
   // The names of all Vulkan cards in the system, for choosing the card (laptops with two cards).
   std::vector<std::string> device_names() const;
   SDL_Window* window() const;

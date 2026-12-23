@@ -30,6 +30,7 @@ constexpr std::array kStatsTexts{
     Entry{"Exporting · Esc to cancel", "Export en cours · Échap pour annuler"},
     Entry{"Press Esc again to cancel the export and delete the file",
           "Appuyez encore sur Échap pour annuler l'export et effacer le fichier"},
+    Entry{"After the export: {}", "Après l'export : {}"},
     Entry{"Stop the export? The file being written will be deleted.",
           "Arrêter l'export ? Le fichier en cours d'écriture sera effacé."},
     Entry{"Stop the export", "Arrêter l'export"},

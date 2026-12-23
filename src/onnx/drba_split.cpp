@@ -25,7 +25,6 @@ namespace {
 
 using split::block_name;
 using split::Index;
-using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::FieldMissing,
@@ -305,23 +304,11 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
   std::size_t grids = 0;
   std::size_t shuffles = 0;
   for (const OnnxFullNode& node : graph.nodes) {
-    if (node.op_type == "Resize") {
-      ++resizes;
-      if (node.inputs.size() != 3 || !node.inputs[1].empty() || !text_is(node, "mode", "linear") ||
-          !text_is(node, "coordinate_transformation_mode", "half_pixel") || !node.resize_without_antialias())
-        return node.name + ": Resize not linear/half-pixel at a constant scale";
-    } else if (node.op_type == "GridSample") {
-      ++grids;
-      const OnnxAttribute* align = node.attribute("align_corners");
-      if (align == nullptr || !align->integer || *align->integer != 1 ||
-          !text_is(node, "padding_mode", "border") || !text_is(node, "mode", "bilinear"))
-        return node.name + ": GridSample outside aligned corners, repeated edges, bilinear";
-    } else if (node.op_type == "DepthToSpace") {
-      ++shuffles;
-      const OnnxAttribute* size = node.attribute("blocksize");
-      if (size == nullptr || !size->integer || *size->integer != 2 || !text_is(node, "mode", "CRD"))
-        return node.name + ": DepthToSpace outside CRD of block 2";
-    }
+    if (const std::string_view problem = split::kernel_operator_problem(node); !problem.empty())
+      return std::format("{}: {}", node.name, problem);
+    resizes += node.op_type == "Resize" ? 1U : 0U;
+    grids += node.op_type == "GridSample" ? 1U : 0U;
+    shuffles += node.op_type == "DepthToSpace" ? 1U : 0U;
   }
   if (resizes != 26 || grids != 10 || shuffles != 3) return "operator count";
   return std::nullopt;
@@ -422,29 +409,23 @@ std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::b
                 std::format("fused DistilDRBA: size {}x{} that the split does not take", width, height)});
   }
   const int t = split.plan.tail;
-  std::vector<DrbaPiece> pieces;
-  {
-    // The batch of three images: the encoder's weights are shared, the convolution does not depend on the
-    // batch.
-    const SplitTensor in{
-        .name = split.encode_input, .elem_type = split.elem_type, .dims = {3, 3, height / t, width / t}};
-    const SplitTensor out{.name = split.encode_output, .elem_type = split.elem_type};
-    auto cut = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), drba_piece_name(0));
-    if (!cut) return std::unexpected(std::move(cut.error()));
-    pieces.push_back({.name = drba_piece_name(0), .model = std::move(*cut)});
-  }
+  const auto cut_of = [&](int piece, const std::string& input, std::vector<std::int64_t> dims,
+                          const std::string& output) {
+    return SplitPiece{.name = drba_piece_name(piece),
+                      .inputs = {{.name = input, .elem_type = split.elem_type, .dims = std::move(dims)}},
+                      .outputs = {{.name = output, .elem_type = split.elem_type}}};
+  };
+  // The encoder on the batch of three images: its weights are shared, the convolution does not depend on the
+  // batch.
+  std::vector<SplitPiece> cuts{
+      cut_of(0, split.encode_input, {3, 3, height / t, width / t}, split.encode_output)};
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     const auto i = static_cast<std::size_t>(b);
     const kernels::DrbaFusedDims x = kernels::drba_fused_x(split.plan, b, height, width);
-    const SplitTensor in{.name = split.block_input[i],
-                         .elem_type = split.elem_type,
-                         .dims = {1, x.channels, x.height, x.width}};
-    const SplitTensor out{.name = split.block_output[i], .elem_type = split.elem_type};
-    auto cut = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), drba_piece_name(b + 1));
-    if (!cut) return std::unexpected(std::move(cut.error()));
-    pieces.push_back({.name = drba_piece_name(b + 1), .model = std::move(*cut)});
+    cuts.push_back(
+        cut_of(b + 1, split.block_input[i], {1, x.channels, x.height, x.width}, split.block_output[i]));
   }
-  return pieces;
+  return split::cut_pieces<DrbaPiece>(model, std::move(cuts));
 }
 
 std::string format_drba_manifest(const DrbaFusedManifest& manifest) {

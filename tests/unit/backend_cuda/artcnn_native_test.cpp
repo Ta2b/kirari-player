@@ -77,7 +77,7 @@ std::vector<float> reference(const fs::path& onnx, const std::vector<float>& rgb
 }  // namespace
 
 TEST_CASE("CUDA backend: native ArtCNN renders the shipped graph's frame, without trtexec",
-          "[backend_cuda][cuda][artcnn]") {
+          "[backend_cuda][cuda][artcnn][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

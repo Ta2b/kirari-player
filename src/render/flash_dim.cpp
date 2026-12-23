@@ -12,6 +12,8 @@
 #include <libplacebo/dispatch.h>
 #include <libplacebo/shaders/colorspace.h>
 
+#include "core/fnv1a.h"
+
 namespace kirari::render {
 namespace {
 
@@ -55,14 +57,10 @@ const std::string& graded_header() {
 }
 
 std::uint64_t hash_of(int w, int h, std::span<const float> gains, const std::optional<GradeCurve>& curve) {
-  constexpr std::uint64_t kBasis = 14695981039346656037U;
-  constexpr std::uint64_t kPrime = 1099511628211U;
-  std::uint64_t hash = kBasis ^ ((static_cast<std::uint64_t>(w) << 8U) | static_cast<std::uint64_t>(h));
+  std::uint64_t hash = core::fnv1a_step(
+      core::kFnv1aBasis, (static_cast<std::uint64_t>(w) << 8U) | static_cast<std::uint64_t>(h));
   const auto mix = [&hash](std::span<const float> values) {
-    for (const float value : values) {
-      hash ^= std::uint64_t{std::bit_cast<std::uint32_t>(value)};
-      hash *= kPrime;
-    }
+    for (const float value : values) hash = core::fnv1a_step(hash, std::bit_cast<std::uint32_t>(value));
   };
   mix(gains);
   if (curve) mix(curve->codes);

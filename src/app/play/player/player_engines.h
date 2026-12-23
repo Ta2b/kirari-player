@@ -235,8 +235,9 @@ struct Player {
 // The backends' messages, on the log's "backend" channel.
 gpu::BackendLog backend_log();
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings);
-// True once after a CUDA opening reduced to a single compute lane.
-bool take_single_lane_notice();
+// True once after a CUDA opening reduced to a single compute lane, for a chain that plays several: only GMFSS
+// alone does (chain_setup.cpp, settle_chain), the others lose nothing.
+bool take_single_lane_notice(bool one_lane_chain, int backend_lanes);
 
 // One overlay frame before a blocking step (loading an engine): the window says what it is waiting for
 // instead of staying black.

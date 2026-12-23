@@ -104,9 +104,15 @@ std::optional<ColorInfo> track_color(const TrackInfo& track);
 // container's, which one frame does not give.
 void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 
-// Why the video track's images would be refused (no decoder for them, pixel format nothing converts, gray,
-// planar RGB, matrix or transfer outside the vocabulary), stated at probing rather than at the first image,
-// once the chain is built. Nothing if they can be read, or if the container does not say.
+// The planar format, read by both ingestions, in which a CUDA chain receives the images of a track that NVDEC
+// does not take: 4:4:4, whose surfaces no ingestion reads (frame_data.h), and H.264 over 8 bits before the
+// RTX 50 series. Nothing for the others: NVDEC's interleaved chroma, a 4:2:2 that only CUDA reads whole, or a
+// container that does not say.
+std::optional<PixelFormat> software_planar_format(const TrackInfo& track);
+
+// Why the video track's images would be refused (no decoder for them, pixel format nothing converts, RGB,
+// matrix or transfer outside the vocabulary), stated at probing rather than at the first image, once the
+// chain is built. Nothing if they can be read, or if the container does not say.
 std::optional<Refusal> unreadable_video(const TrackInfo& track);
 
 struct Chapter {

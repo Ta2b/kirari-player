@@ -335,8 +335,8 @@ void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
     log_channel("app")->warn("fused DistilDRBA unavailable ({}): whole DistilDRBA", fused.declined);
 }
 
-// GMFSS alone gains from the three lanes (−3.6 % per instant on a 4070 Ti, three series); --one-lane keeps a
-// single lane, for profiling. Then shot by shot (settle_shot_plan).
+// GMFSS alone gains from the parallel lanes (−3.6 % per instant on a 4070 Ti, three series); --one-lane keeps
+// a single lane, for profiling. Then shot by shot (settle_shot_plan).
 void settle_chain(ChainEngines& c, const PlayOptions& o) {
   if (c.gmfss_use == GmfssUse::Only && !o.one_lane) c.one_lane = false;
   settle_shot_plan(c);
@@ -346,7 +346,7 @@ void settle_chain(ChainEngines& c, const PlayOptions& o) {
 
 void take_trials(ChainEngines& c, const PlayOptions& o) {
   // A single lane except for GMFSS alone (settle_chain): on a 4070 Ti in native CUDA (SPAN ×2 to 4K, RIFE,
-  // TemporalFix), the three lanes make 149.7 frames per second in motion against 157.6 with one queue.
+  // TemporalFix), the parallel lanes make 149.7 frames per second in motion against 157.6 with one queue.
   c.one_lane = true;
   c.skip_held = o.skip_held;
   c.span_tiles_check = o.span_tiles_check;
@@ -676,14 +676,6 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
                                                     decoded.width, decoded.height)
                                   : std::format("{}x{}", video.width, video.height);
   if (reduced) c.reduce += std::format(" → {} {}x{}", label(settings.downscale), c.work.width, c.work.height);
-  // Spline36 only holds 32 taps: beyond a ratio of about 5.3 the filter is truncated.
-  constexpr double kSplineMaxRatio = 5.3;
-  if (reduced && settings.downscale == Downscale::Spline36 &&
-      static_cast<double>(decoded.width) / c.work.width > kSplineMaxRatio)
-    log->warn(
-        "Spline36 reduction from {}x{} to {}x{}: ratio beyond 5.3, truncated filter; Area or a "
-        "higher work height avoids it",
-        decoded.width, decoded.height, c.work.width, c.work.height);
   const GpuFacts gpu = gpu_facts(p.screen);
   log->info("GPU: {}", gpu_line(gpu));
   note_gpu_facts(gpu, settings, p.screen.device());

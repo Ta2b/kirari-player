@@ -43,42 +43,6 @@
       }
     },
     {
-      "name": "core",
-      "displayName": "Core only through vcpkg (no player)",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "KIRARI_BUILD_PLAYER": "OFF",
-        "VCPKG_MANIFEST_FEATURES": "tests"
-      }
-    },
-    {
-      "name": "release",
-      "displayName": "Release",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "KIRARI_BUILD_TESTS": "OFF",
-        "VCPKG_MANIFEST_FEATURES": "player"
-      }
-    },
-    {
-      "name": "asan",
-      "displayName": "Debug under ASan and UBSan",
-      "inherits": "debug",
-      "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
-      }
-    },
-    {
-      "name": "tsan",
-      "displayName": "Debug under TSan (Inbox)",
-      "inherits": "debug",
-      "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fsanitize=thread"
-      }
-    },
-    {
       "name": "windows-ci",
       "displayName": "Windows, MSVC build and tests without a GPU (CI), vcpkg",
       "inherits": "base",
@@ -246,18 +210,6 @@
       "configurePreset": "debug"
     },
     {
-      "name": "release",
-      "configurePreset": "release"
-    },
-    {
-      "name": "asan",
-      "configurePreset": "asan"
-    },
-    {
-      "name": "tsan",
-      "configurePreset": "tsan"
-    },
-    {
       "name": "windows-rtx",
       "configurePreset": "windows-rtx"
     },
@@ -294,10 +246,6 @@
       "configurePreset": "linux-prefix-tsan-player"
     },
     {
-      "name": "core",
-      "configurePreset": "core"
-    },
-    {
       "name": "linux-prefix-asan-core",
       "configurePreset": "linux-prefix-asan-core"
     },
@@ -327,32 +275,6 @@
       "configurePreset": "debug",
       "output": {
         "outputOnFailure": true
-      }
-    },
-    {
-      "name": "asan",
-      "configurePreset": "asan",
-      "output": {
-        "outputOnFailure": true
-      },
-      "environment": {
-        "LSAN_OPTIONS": "suppressions=${sourceDir}/tools/ci/lsan.supp",
-        "VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING": "1"
-      }
-    },
-    {
-      "name": "tsan",
-      "configurePreset": "tsan",
-      "output": {
-        "outputOnFailure": true
-      },
-      "filter": {
-        "include": {
-          "name": "Inbox"
-        }
-      },
-      "execution": {
-        "noTestsAction": "error"
       }
     },
     {
@@ -423,6 +345,9 @@
         "include": {
           "label": "nvidia|gpu|models|cuda"
         }
+      },
+      "execution": {
+        "noTestsAction": "error"
       }
     },
     {
@@ -508,13 +433,6 @@
       }
     },
     {
-      "name": "core",
-      "configurePreset": "core",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
       "name": "linux-prefix-asan-core",
       "configurePreset": "linux-prefix-asan-core",
       "output": {
@@ -532,7 +450,10 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower|vk_backend|vk_compute): "
+        },
+        "exclude": {
+          "label": "vulkan_device"
         }
       },
       "execution": {
@@ -555,7 +476,10 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower|vk_backend|vk_compute): "
+        },
+        "exclude": {
+          "label": "vulkan_device"
         }
       },
       "execution": {

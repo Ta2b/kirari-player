@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,10 +56,10 @@ std::expected<kernels::RgbImage, Refusal> take_verdict_image(gpu::Backend& backe
 // --- Ingestion ---
 
 // KernelOps::ingest as playback makes it, on frames in host memory that the CUDA backend uploads then reads
-// with the kernels of its NVDEC frames: verdict_image of width × height in 8-bit NV12 and in P010, of the
-// source's matrix, range and siting (color), into an RGB tensor of out_width × out_height (the reduction
-// spec.reduce when smaller), with the chroma filter of spec. deband: the debanding before SPAN, fused into
-// the ingestion where the backend can, otherwise after it (deband).
+// with the kernels of its NVDEC frames: verdict_image of width × height in 8-bit NV12, in P010 and in planar
+// if the source is decoded so, of its matrix, range and siting (color), into an RGB tensor of out_width ×
+// out_height (the reduction spec.reduce when smaller), with the chroma filter of spec. deband: the debanding
+// before SPAN, fused into the ingestion where the backend can, otherwise after it (deband).
 struct IngestProbe {
   int width = 0;
   int height = 0;
@@ -67,6 +68,9 @@ struct IngestProbe {
   int out_height = 0;
   gpu::IngestSpec spec;
   bool deband = false;
+  // Judged too: the planar format of a source that NVDEC does not take (media::software_planar_format), which
+  // goes through other branches of the kernel.
+  std::optional<PixelFormat> planar = std::nullopt;
 };
 std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, const IngestProbe& probe);
 

@@ -8,7 +8,7 @@
 
 using kirari::gpu::vk::net::median;
 
-TEST_CASE("Vulkan measurement: median", "[vk_backend][measure]") {
+TEST_CASE("Vulkan measurement: median", "[vk_backend][measure][no_device]") {
   CHECK(median(std::vector<double>{}) == 0.0);
   CHECK(median(std::vector<double>{3.0}) == 3.0);
   CHECK(median(std::vector<double>{4.0, 1.0, 3.0}) == 3.0);

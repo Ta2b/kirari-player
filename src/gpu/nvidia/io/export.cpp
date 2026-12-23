@@ -17,6 +17,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/export_kernels.h"
+#include "gpu/nvidia/io/weight_upload.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "kernels/ref/resample.h"
 #include "kernels/spec/color.h"
@@ -38,34 +39,6 @@ void signal_done(void* opaque) {
   auto* signal = static_cast<DoneSignal*>(opaque);
   signal->done->store(signal->value, std::memory_order_release);
   delete signal;  // NOLINT(cppcoreguidelines-owning-memory): allocated by write_yuv for this callback
-}
-
-// A weight table copied to the device: start of each output and weights, in a row. On the lane's stream, in
-// the pool: neither cudaMalloc nor cudaMemcpy, which wait for the whole device; the stream is waited for
-// before returning, the host tables die on return.
-std::expected<void, Refusal> upload(const kernels::ref::Weights& table, int*& start, float*& weights,
-                                    cudaStream_t stream) {
-  const std::size_t starts = table.start.size() * sizeof(int);
-  const std::size_t taps = table.w.size() * sizeof(float);
-  if (auto ok =
-          cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&start), starts, stream), "cudaMallocAsync");
-      !ok)
-    return ok;
-  if (auto ok =
-          cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&weights), taps, stream), "cudaMallocAsync");
-      !ok)
-    return ok;
-  if (auto ok = cuda_check(cudaMemcpyAsync(start, table.start.data(), starts, cudaMemcpyHostToDevice, stream),
-                           "cudaMemcpyAsync");
-      !ok) {
-    return ok;
-  }
-  if (auto ok = cuda_check(cudaMemcpyAsync(weights, table.w.data(), taps, cudaMemcpyHostToDevice, stream),
-                           "cudaMemcpyAsync");
-      !ok) {
-    return ok;
-  }
-  return cuda_check(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
 }
 
 }  // namespace
@@ -100,8 +73,8 @@ std::expected<void, Refusal> CudaBackend::yuv_tables(int width, int height, kern
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("write_yuv: {} and {} taps, {} at most", wx->taps, wy->taps, kMaxYuvTaps));
   }
-  if (auto ok = upload(*wx, yuv_.x_start, yuv_.x_weights, stream_); !ok) return ok;
-  if (auto ok = upload(*wy, yuv_.y_start, yuv_.y_weights, stream_); !ok) return ok;
+  if (auto ok = upload_weights(*wx, yuv_.x_start, yuv_.x_weights, stream_); !ok) return ok;
+  if (auto ok = upload_weights(*wy, yuv_.y_start, yuv_.y_weights, stream_); !ok) return ok;
   if (auto ok =
           cuda_check(cudaMallocAsync(&yuv_.rows, yuv_rows_bytes(width, height), stream_), "cudaMallocAsync");
       !ok)

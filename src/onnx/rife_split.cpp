@@ -24,7 +24,6 @@ namespace {
 
 using split::block_name;
 using split::Index;
-using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::FieldMissing,
@@ -42,10 +41,7 @@ bool same(const std::vector<double>& got, std::initializer_list<double> want) {
 
 // A half-pixel linear Resize of scale (1, 1, s, s): s, or 0 if it is not one.
 double resize_scale(const Index& index, const OnnxFullNode& node) {
-  if (node.op_type != "Resize" || node.inputs.size() != 3 || !node.inputs[1].empty() ||
-      !text_is(node, "mode", "linear") || !text_is(node, "coordinate_transformation_mode", "half_pixel") ||
-      !node.resize_without_antialias())
-    return 0.0;
+  if (!split::linear_resize(node)) return 0.0;
   const std::vector<double>& scales = index.constant(node.inputs[2]);
   if (scales.size() != 4 || scales[0] != 1.0 || scales[1] != 1.0 || scales[2] != scales[3]) return 0.0;
   return scales[2];
@@ -141,6 +137,8 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
                                                        Glue& glue) {
   OperatorCounts counts;
   for (const OnnxFullNode& node : graph.nodes) {
+    if (const std::string_view problem = split::kernel_operator_problem(node); !problem.empty())
+      return unknown(std::format("{}: {}", node.name, problem));
     if (node.op_type == "Resize") {
       ++counts.resizes;
       if (resize_scale(index, node) == 0.0)
@@ -148,15 +146,8 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
     } else if (node.op_type == "GridSample") {
       ++counts.grids;
       glue.grids.push_back(&node);
-      const OnnxAttribute* align = node.attribute("align_corners");
-      if (align == nullptr || !align->integer || *align->integer != 1 ||
-          !text_is(node, "padding_mode", "border") || !text_is(node, "mode", "bilinear"))
-        return unknown(node.name + ": GridSample outside aligned corners, repeated edges, bilinear");
     } else if (node.op_type == "DepthToSpace") {
       ++counts.shuffles;
-      const OnnxAttribute* size = node.attribute("blocksize");
-      if (size == nullptr || !size->integer || *size->integer != 2 || !text_is(node, "mode", "CRD"))
-        return unknown(node.name + ": DepthToSpace outside CRD of block 2");
     }
   }
   return counts;
@@ -324,27 +315,20 @@ std::expected<std::vector<RifePiece>, Refusal> split_rife(std::span<const std::b
         Refusal{RefusalCode::ShapeInvalid,
                 std::format("fused RIFE: size {}x{} that the split does not take", width, height)});
   }
-  std::vector<RifePiece> pieces;
-  {
-    const SplitTensor in{
-        .name = split.encode_input, .elem_type = split.elem_type, .dims = {1, 3, height, width}};
-    const SplitTensor out{.name = split.encode_output, .elem_type = split.elem_type};
-    auto cut = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), rife_piece_name(0));
-    if (!cut) return std::unexpected(std::move(cut.error()));
-    pieces.push_back({.name = rife_piece_name(0), .model = std::move(*cut)});
-  }
+  const auto cut_of = [&](int piece, const std::string& input, std::vector<std::int64_t> dims,
+                          const std::string& output) {
+    return SplitPiece{.name = rife_piece_name(piece),
+                      .inputs = {{.name = input, .elem_type = split.elem_type, .dims = std::move(dims)}},
+                      .outputs = {{.name = output, .elem_type = split.elem_type}}};
+  };
+  std::vector<SplitPiece> cuts{cut_of(0, split.encode_input, {1, 3, height, width}, split.encode_output)};
   for (int b = 0; b < split.plan.blocks; ++b) {
     const auto i = static_cast<std::size_t>(b);
     const kernels::FusedDims x = kernels::rife_fused_x(split.plan, b, height, width);
-    const SplitTensor in{.name = split.block_input[i],
-                         .elem_type = split.elem_type,
-                         .dims = {1, x.channels, x.height, x.width}};
-    const SplitTensor out{.name = split.block_output[i], .elem_type = split.elem_type};
-    auto cut = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), rife_piece_name(b + 1));
-    if (!cut) return std::unexpected(std::move(cut.error()));
-    pieces.push_back({.name = rife_piece_name(b + 1), .model = std::move(*cut)});
+    cuts.push_back(
+        cut_of(b + 1, split.block_input[i], {1, x.channels, x.height, x.width}, split.block_output[i]));
   }
-  return pieces;
+  return split::cut_pieces<RifePiece>(model, std::move(cuts));
 }
 
 std::string_view output_name(RifeFusedOutput output) {

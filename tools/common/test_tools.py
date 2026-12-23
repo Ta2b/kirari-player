@@ -104,6 +104,40 @@ class Scripts(unittest.TestCase):
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # 0 before
             self.assertIn("measurement failed", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
 
+    def test_ring_gate_gives_its_verdict_and_its_figures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            grey = np.full((8, 8, 3), 30000, np.uint16)
+            write_ppm16(t / "a.ppm", grey)
+            write_ppm16(t / "b.ppm", grey + 3000)
+            stub = t / "stub.sh"  # --x: another image than without
+            stub.write_text(
+                f'#!/bin/bash\ni={t}/a.ppm\nfor a in "$@"; do case $a in --snapshot=*) o=${{a#--snapshot=}};; '
+                f'--x) i={t}/b.ppm;; esac; done\ncp "$i" "$o"\n')
+            stub.chmod(0o755)
+            (t / "cal.mkv").write_bytes(b"")
+            (t / "shots.tsv").write_text("cal01\tcal\t0\tcalibration\n")
+            env = dict(os.environ, L=str(stub), CAL=str(t / "cal.mkv"), STILLS=tmp, SHOTS=str(t / "shots.tsv"))
+            for options, code, verdict in (("", 0, "pass"), ("--x", 1, "FAIL")):
+                run = subprocess.run(["bash", str(TOOLS / "grade/compare_shots.sh"), "", options, str(t / "out")],
+                                     env=env, capture_output=True, text=True, timeout=120)
+                self.assertEqual(run.returncode, code, run.stdout + run.stderr)
+                row = (t / "out/resume.tsv").read_text(encoding="utf-8").splitlines()[1].split("\t")
+                self.assertEqual(row[-1], verdict)
+                self.assertEqual(all(row[2:-1]), True, row)  # the five figures kept
+
+
+class Witness(unittest.TestCase):
+    def test_an_export_sent_to_vulkan_proves_nothing(self):
+        witness = load("witness", "bench/witness/witness.py")
+        export = "[app] [info] export: a.mkv; SPAN · cuda · 1920x1080\n"
+        self.assertIsNone(witness.engine_refusal(export, "cuda"))
+        # The player's line (src/app/play/live/chain_verdict.cpp), after a chain that had started on CUDA.
+        moved = "[app] [warning] kernel verdict: SPAN refused, the chain moves to kirari_backend_vulkan.so\n"
+        self.assertIn("the chain moves to {}", (TOOLS.parent / "src/app/play/live/chain_verdict.cpp").read_text(
+            encoding="utf-8"))
+        self.assertIn("kernel verdict", witness.engine_refusal(export + moved, "cuda") or "")
+
 
 class WrapLumaRgb(unittest.TestCase):
     def test_both_chroma_upsamplings_give_a_valid_model(self):
@@ -226,20 +260,31 @@ class AuditE16Scripts(unittest.TestCase):
             stub.write_text('#!/bin/bash\necho "$@" >> "%s"\nfor a in "$@"; do case $a in --snapshot=*) o=${a#--snapshot=};; esac; done\n'
                             "printf 'P6\\n2 2\\n65535\\n' > \"$o\"\n" % (t / "appels.txt"))
             stub.chmod(0o755)
-            (t / "cal.mkv").write_bytes(b"")
-            (t / "shots.tsv").write_text("cal01\tcal\t3\tcalibration\ncal02\tcal\t9\tcalibration\n")
-            env = dict(os.environ, L=str(stub), CAL=str(t / "cal.mkv"), STILLS=tmp, SHOTS=str(t / "shots.tsv"))
-            self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out")], env)
-            calls = (t / "appels.txt").read_text()
-            # cal01 lasts 6 s (3 → 9): the capture 4 s after its start is in the shot, not at 6 s (the next
-            # shot).
-            self.assertIn("--start=3 ", calls)
-            self.assertIn("--snapshot-at=4 ", calls)
-            self.assertNotIn("--snapshot-at=6 ", calls)
-            (t / "appels.txt").unlink()
-            env["SNAP_AT"] = "10"  # asked beyond the shot: brought back to its duration minus 1 s
-            self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out2")], env)
-            self.assertIn("--snapshot-at=5 ", (t / "appels.txt").read_text())
+            # The clip and the list as they are: eighteen shots of 6 s, one chapter each.
+            clip = TOOLS.parent / "data/calibration/calibration.mkv"
+            chapters = [(6.0 * k, 6.0 * k + 6.0) for k in range(18)]
+            if shutil.which("ffprobe"):
+                probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "chapter=start_time,end_time",
+                                        "-of", "csv=p=0", str(clip)], capture_output=True, text=True, check=True)
+                self.assertEqual(chapters, [tuple(map(float, line.split(",")[:2]))
+                                            for line in probe.stdout.splitlines()])
+            env = dict(os.environ, L=str(stub), CAL=str(clip), STILLS=tmp)
+
+            def captures():  # the instant of each capture with the options A
+                calls = [line for line in (t / "appels.txt").read_text().splitlines() if "--x" not in line]
+                (t / "appels.txt").unlink()
+                option = lambda line, name: float(line.split(f"--{name}=")[1].split()[0])  # noqa: E731
+                return [option(line, "start") + option(line, "snapshot-at") for line in calls]
+
+            for snap_at in ("4", "10"):  # 10: beyond the shot, brought back to its duration minus 1 s
+                env["SNAP_AT"] = snap_at
+                self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out")], env)
+                taken = captures()
+                self.assertEqual(len(taken), 18)
+                if snap_at == "10" and not shutil.which("ffprobe"):
+                    taken.pop()  # the last shot ends with the file, whose duration ffprobe gives
+                for (start, end), instant in zip(chapters, taken):
+                    self.assertTrue(start < instant < end, f"SNAP_AT={snap_at}: {instant} s, shot {start} to {end} s")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg absent")
     def test_excerpt_cut_at_the_shot_not_at_the_keyframe(self):  # C46-02

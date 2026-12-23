@@ -2,6 +2,7 @@
 #include "app/play/engines/verdict_judge.h"
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 #include "app/play/engines/cuda_loss.h"
@@ -69,6 +70,11 @@ std::vector<std::size_t> read_kept(const std::filesystem::path& file,
       }
     }
   }
+  std::vector<KernelVerdictKey> read;
+  for (std::size_t i = 0; i < networks.size(); ++i)
+    if (result.networks[i].cached) read.push_back(networks[i].key);
+  // Not written: these verdicts may leave a full file earlier, and be redone then.
+  std::ignore = refresh_verdicts(file, read);
   return pending;
 }
 

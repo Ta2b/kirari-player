@@ -159,6 +159,7 @@ struct Fake {
   bool antialias = false;             // the Resizes filter before sampling (opset 18)
   bool grid_ignores_flow = false;     // a GridSample's grid depends on no flow
   bool casts = false;                 // FP16 ↔ FP32 Casts around the Resizes
+  bool looped_cast = false;           // block 1 reads a Cast that reads itself
 };
 
 // [[maybe_unused]]: rife_native_test.cpp only takes its protobuf helpers (GCC otherwise refuses an
@@ -244,6 +245,10 @@ struct Fake {
       add(node(p + "Resize", "Resize", {cast(entry, "cast32"), "", p + "Constant_output_0"},
                {p + "Resize_output_0"}, linear));
       conv_in = cast(p + "Resize_output_0", "cast16");
+    }
+    if (b == 1 && f.looped_cast) {
+      conv_in = p + "loop";
+      add(node(conv_in, "Cast", {conv_in}, {conv_in}));
     }
     add(node(p + "conv0/conv0.0/conv0.0.0/Conv", "Conv", {conv_in, "w", "w"}, {p + "conv_out"}));
     add(node(p + "lastconv/lastconv.0/ConvTranspose", "ConvTranspose", {p + "conv_out", "w"},

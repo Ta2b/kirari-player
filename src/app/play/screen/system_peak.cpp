@@ -212,10 +212,6 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
 
 // --- KWin's file ---
 
-namespace {
-
-// Is KDE among the desktops of this session (a list separated by ":")? KWin's file stays in the user's folder
-// after a Plasma session: under another compositor, it says nothing of the screen's state.
 bool kde_session() {
   const char* desktops = std::getenv("XDG_CURRENT_DESKTOP");  // env: system
   return desktops != nullptr &&
@@ -223,6 +219,10 @@ bool kde_session() {
                              [](const auto& desktop) { return std::string_view(desktop) == "KDE"; });
 }
 
+namespace {
+
+// KWin's file stays in the user's folder after a Plasma session: under another compositor, it says nothing of
+// the screen's state.
 [[maybe_unused]] std::optional<std::filesystem::path> kwin_config_path() {  // Linux only
   if (!kde_session()) return std::nullopt;
   const auto config = config_home();

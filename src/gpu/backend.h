@@ -54,8 +54,8 @@ using BackendLog = std::function<void(BackendLogLevel level, std::string_view me
 // 25 to 30 are reserved.
 // Precision asked for (app/play/settings/settings.h, strict_precision: "Quality · FP32" in the Precision
 // list, or SPAN's Quality notch): the Vulkan engine gate keeps a reduced precision only within 0.5 dB of the
-// reference kernels, even when the loss does not show (net_gate.h); the CUDA backend turns fast GMFlow
-// off.
+// reference kernels, even when the loss does not show (vulkan/backend/tune/gate.h); the CUDA backend
+// turns fast GMFlow off.
 inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 // --vk-no-matrix (tool): the Vulkan backend acts as if the card had no cooperative matrices, like

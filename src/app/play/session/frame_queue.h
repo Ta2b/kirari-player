@@ -4,7 +4,7 @@
 // At each round, the frame shown is the last one that is due; those it overtakes are late, never shown, and
 // their slots are returned at once. Two rules say what is due, chosen by Session::pick: the clock has reached
 // the frame's pts (pick), or the vblank where the frame falls has come (pick_by, with core/vsync_index.h, on
-// a screen whose vblanks are numbered). The speed locked on the screen (core/vsync_lock.h) and the VRR floor
+// a screen whose vblanks are numbered). The speed locked on the screen (core/pacing.h) and the VRR floor
 // (core/vrr_floor.h) are the session's.
 #pragma once
 

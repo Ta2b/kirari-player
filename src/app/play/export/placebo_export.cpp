@@ -19,6 +19,7 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 }
 
+#include "app/play/export/frame_area.h"
 #include "app/play/screen/placebo_impl.h"
 #include "core/log.h"
 #include "render/display_model.h"
@@ -326,8 +327,17 @@ bool FrameExport::has_room() const {
   return std::ranges::any_of(buffers_, [](const Buffer& b) { return !b.in_flight && !b.held.load(); });
 }
 
-FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<const pl_tex> targets,
-                                           bool packed) {
+pl_render_params export_render_params() {
+  pl_render_params params = pl_render_high_quality_params;
+  // libplacebo's plain clear writes nothing in planes closed to transfers, and an encoder's own frames do not
+  // promise more than rendering.
+  params.border = PL_CLEAR_TILES;
+  for (auto& tile : params.tile_colors) std::ranges::fill(tile, 0.0F);
+  return params;
+}
+
+FrameExport::Converted FrameExport::render(const RingFrame& frame, double shape,
+                                           std::span<const pl_tex> targets, bool packed) {
   PlaceboScreen::Impl& s = *screen_.impl_;
   const pl_gpu gpu = s.vk->gpu;
   const auto given_back = [&](std::optional<Refusal> failure) {
@@ -358,13 +368,16 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
   target.repr = repr_of(setup_.layout, setup_.color, packed);
   // Without a grade, the ring's colour without conversion; with one, the grade's target (HDR10 or BT.709).
   target.color = grade_ ? graded_color_ : s.source;
-  target.crop = {0, 0, static_cast<float>(setup_.width), static_cast<float>(setup_.height)};
+  const FrameArea area = frame_area(static_cast<double>(pl_rect2df_aspect(&image.crop)) * shape,
+                                    static_cast<double>(setup_.width) / setup_.height,
+                                    {.width = setup_.width, .height = setup_.height});
+  target.crop = {static_cast<float>(area.x0), static_cast<float>(area.y0), static_cast<float>(area.x1),
+                 static_cast<float>(area.y1)};
   pl_frame_set_chroma_location(&target, chroma_of(setup_.color.siting));
 
-  // libplacebo's finest filters (EWA Lanczos), dithering to the output's depth. Debanding as on screen
-  // (PlaceboScreen::Impl::compose): the Debanding box, on a frame the engine did not deband, without grain
-  // under the grade, which would stretch it in dark flat areas.
-  pl_render_params params = pl_render_high_quality_params;
+  // Debanding as on screen (PlaceboScreen::Impl::compose): the Debanding box, on a frame the engine did not
+  // deband, without grain under the grade, which would stretch it in dark flat areas.
+  pl_render_params params = export_render_params();
   static const pl_deband_params kQuietDeband = [] {
     pl_deband_params quiet = pl_deband_default_params;
     quiet.grain = 0.0F;
@@ -407,8 +420,8 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
   return out;
 }
 
-FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
-  if (vulkan_) return convert_vulkan(*vulkan_, frame);
+FrameExport::Converted FrameExport::convert(const RingFrame& frame, double shape) {
+  if (vulkan_) return convert_vulkan(*vulkan_, frame, shape);
   PlaceboScreen::Impl& s = *screen_.impl_;
   const pl_gpu gpu = s.vk->gpu;
   const auto free =
@@ -420,8 +433,8 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
   const std::size_t set = next_set_;
   next_set_ = (next_set_ + 1) % kPlaneSets;
   const std::array<pl_tex, 3>& targets = planes_[set];
-  Converted out =
-      render(frame, std::span<const pl_tex>(targets.data(), static_cast<std::size_t>(plane_count_)), false);
+  Converted out = render(
+      frame, shape, std::span<const pl_tex>(targets.data(), static_cast<std::size_t>(plane_count_)), false);
   if (out.failure) return out;
   const std::vector<PlaneFormat> planes = planes_of(setup_.layout);
 

@@ -2,6 +2,7 @@
 #include "app/play/player/drop_check.h"
 
 #include <chrono>
+#include <thread>
 #include <utility>
 
 #include "app/play/player/player_probe.h"
@@ -15,6 +16,7 @@ namespace {
 
 // Well under the bound of the whole question (kProbeLimit), which would refuse the dropped video.
 constexpr std::chrono::milliseconds kCurrentFileLimit{2000};
+constexpr std::chrono::milliseconds kWaitStep{10};
 
 }  // namespace
 
@@ -35,7 +37,7 @@ void DropCheck::start(std::filesystem::path video, std::filesystem::path current
 }
 
 std::optional<DropCheck::Answer> DropCheck::take() {
-  if (!video_) return std::nullopt;
+  if (!video_ || held_) return std::nullopt;
   std::optional<std::expected<bool, Refusal>> found;
   if (!task_) {
     auto started = PumpedTask<bool>::start(
@@ -60,6 +62,21 @@ std::optional<DropCheck::Answer> DropCheck::take() {
   // starting again a build of several minutes, would change nothing.
   log_channel("app")->info("dropped video already open, ignored: {}", core::to_utf8(video.filename()));
   return std::nullopt;
+}
+
+std::optional<DropCheck::Answer> DropCheck::wait() {
+  while (video_ && !held_) {
+    if (auto answer = take()) return answer;
+    pump_window_events();
+    std::this_thread::sleep_for(kWaitStep);
+  }
+  return std::nullopt;
+}
+
+std::string held_drop_text(const DropCheck& check) {
+  const std::filesystem::path* video = check.held_video();
+  return video != nullptr ? i18n::tr_format("After the export: {}", core::to_utf8(video->filename()))
+                          : std::string();
 }
 
 std::optional<std::filesystem::path> DropCheck::give_up() {

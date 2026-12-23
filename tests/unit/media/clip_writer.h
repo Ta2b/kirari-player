@@ -18,7 +18,7 @@ extern "C" {
 
 namespace kirari::media::test {
 
-enum class VideoCodec : std::uint8_t { Mpeg4, Mpeg2, Ffv1 };
+enum class VideoCodec : std::uint8_t { Mpeg4, Mpeg2, Flv1, Ffv1 };  // Flv1 has no B-frames
 // The two fields of an image of a clip in shots: from the same film image; from the images of a 2:3 pulldown,
 // four of the film for five of the video; or from two instants, as a camera films them.
 enum class Fields : std::uint8_t { Progressive, Telecined, Native };
@@ -38,7 +38,7 @@ struct AudioSpec {
   std::string title;
   bool is_default = false;
   // FFmpeg encoder of a pure tone, instead of the PCM: "tta", "wavpack", "adpcm_ms" (that
-  // the player does not read), or "truehd" (1200 packets per second).
+  // the player does not read), "truehd" (1200 packets per second), or "aac".
   std::string encoder;
 };
 
@@ -82,7 +82,7 @@ struct ColorSpec {
 
 struct ClipSpec {
   std::string name;                    // file name in the clips folder
-  std::string container = "matroska";  // or "mp4", "avi", "mpegts", "vob"
+  std::string container = "matroska";  // or "mp4", "avi", "mpegts", "vob", "flv"
   bool m2ts = false;                   // "mpegts" as on a Blu-ray: 192-byte packets, TrueHD allowed
   VideoCodec codec = VideoCodec::Ffv1;
   AVPixelFormat pixel_format = AV_PIX_FMT_YUV420P;

@@ -60,12 +60,9 @@ class TelecineMeter {
 };
 
 // Measures `demuxer`'s video track: a few seconds decoded in software around the first quarter of the file.
-// The demuxer is then put back at the start. std::nullopt: inconclusive (file too short, decoder failing,
-// image without motion), playback then keeps its earlier choice.
-std::optional<bool> measure_telecine(Demuxer& demuxer, const TrackInfo& track);
-
-// The same read, with the two verdicts of an interlaced track: telecine or not (like measure_telecine), and
-// fields from the same instant or not (FieldAlignmentMeter). std::nullopt: inconclusive.
+// The demuxer is then put back at the start. Two verdicts of an interlaced track: telecine or not
+// (TelecineMeter), and fields from the same instant or not (FieldAlignmentMeter). std::nullopt: inconclusive
+// (file too short, decoder failing, image without motion), playback then keeps its earlier choice.
 struct InterlaceMeasure {
   std::optional<bool> telecine;
   std::optional<bool> aligned;

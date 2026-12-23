@@ -1,9 +1,10 @@
 // Writing pieces of an ONNX graph at the protobuf format level, without an onnx dependency: nodes,
-// attributes, input descriptions. Shared by the splits that add nodes to a graph (onnx_frames, onnx_cache).
-// Field numbers of onnx.proto (ONNX 1.19.1): NodeProto.input = 1, .output = 2, .name = 3, .op_type = 4,
-// .attribute = 5; AttributeProto.name = 1, .i = 3, .s = 4, .ints = 8, .type = 20 (INT = 2, STRING = 3, INTS =
-// 7); ValueInfoProto.name = 1, .type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1, .shape =
-// 2; TensorShapeProto.dim = 1; Dimension.dim_value = 1, .dim_param = 2.
+// attributes, descriptions of inputs and outputs. Shared by what adds nodes to a graph (onnx_frames,
+// onnx_cache) or gives it other inputs or outputs (onnx_split, onnx_outputs). Field numbers of onnx.proto
+// (ONNX 1.19.1): NodeProto.input = 1, .output = 2, .name = 3, .op_type = 4, .attribute = 5;
+// AttributeProto.name = 1, .i = 3, .s = 4, .ints = 8, .type = 20 (INT = 2, STRING = 3, INTS = 7);
+// ValueInfoProto.name = 1, .type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1, .shape = 2;
+// TensorShapeProto.dim = 1; Dimension.dim_value = 1, .dim_param = 2.
 #pragma once
 
 #include <array>
@@ -58,7 +59,7 @@ class Message {
 
 // ValueInfoProto { name; type { tensor_type { elem_type; shape { dim… } } } }; a free dimension (-1) takes a
 // name according to its rank (batch, channels, height, width): inputs with the same names thus share their
-// free dimensions.
+// free dimensions. Without dimensions, no shape at all: it is left to the consumer.
 inline Message value_info(std::string_view name, std::int32_t elem_type, std::span<const std::int64_t> dims) {
   constexpr std::array<std::string_view, 4> kNames = {"batch", "channels", "height", "width"};
   Message shape;
@@ -72,7 +73,8 @@ inline Message value_info(std::string_view name, std::int32_t elem_type, std::sp
     shape.message(1, dim);
   }
   Message tensor;
-  tensor.varint(1, static_cast<std::uint64_t>(static_cast<std::uint32_t>(elem_type))).message(2, shape);
+  tensor.varint(1, static_cast<std::uint64_t>(static_cast<std::uint32_t>(elem_type)));
+  if (!dims.empty()) tensor.message(2, shape);
   Message info;
   info.text(kValueInfoName, name).message(2, Message().message(1, tensor));
   return info;

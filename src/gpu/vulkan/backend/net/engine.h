@@ -1,8 +1,10 @@
 // Network loaded on the device: pipelines created, weights uploaded once, activation arena allocated
 // according to lower's memory plan; a tensor stored in another (net/alias.h) is bound through a view into its
-// root. One recording per set of input and output tensors, made at the first pass then replayed as is:
-// nothing is allocated or recomputed per frame. Beyond kMaxRecordings sets, the oldest leaves the cache and
-// is freed at the end of its last run, without a host wait (RetiredRecordings).
+// root. The dispatches that depend on no input run once, at load time: the plan keeps their values in the
+// arena (lower::constant_prefix), and the recordings start after them. One recording per set of input and
+// output tensors, made at the first pass then replayed as is: nothing is allocated or recomputed per frame.
+// Beyond kMaxRecordings sets, the oldest leaves the cache and is freed at the end of its last run, without a
+// host wait (RetiredRecordings).
 #pragma once
 
 #include <chrono>
@@ -43,9 +45,12 @@ struct NetEngineOptions {
 
 class NetEngine {
  public:
-  // SPAN in steady state: two RGB inputs × two alternating outputs, plus the final output and the middle
-  // image: up to 7 sets; twice that for read-ahead and export.
-  static constexpr std::size_t kMaxRecordings = 16;
+  // The sets that rotate in playback. SPAN: two RGB inputs × two alternating outputs, plus the final output
+  // and the middle image, up to 7; twice that for read-ahead and export. RIFE on pairs with strong motion:
+  // two inputs × one motion per output of the pair, plus those of the middle, 24. The window of TemporalFix,
+  // whose buffers and output rotate at their own pace: 9 × 4 under DistilDRBA, 13 × 3 with smoothed held
+  // drawings.
+  static constexpr std::size_t kMaxRecordings = 40;
   // Runs kept for the profile's report; beyond that, the following ones are no longer read.
   static constexpr std::size_t kMaxProfileRuns = 1024;
 
@@ -72,6 +77,8 @@ class NetEngine {
   std::uint64_t input_bytes(std::size_t k) const;
   std::uint64_t output_bytes(std::size_t k) const;
   std::uint64_t arena_bytes() const { return plan_.arena_bytes; }
+  // Leading dispatches of the program that ran at load time and are in no recording.
+  std::size_t constant_dispatches() const { return constant_dispatches_; }
 
   // The recording of these tensors, in the order of input_names() and output_names(), created at the first
   // request. Refusal InputMismatch: number of views or view too small.
@@ -99,9 +106,9 @@ class NetEngine {
   // Forgets the runs read (the warm-up, before the measurement).
   void clear_profile() { profile_runs_.clear(); }
   // The medians of the runs read so far.
-  ProfileReport profile_report() const { return summarize_profile(program_.dispatches, profile_runs_); }
+  ProfileReport profile_report() const { return summarize_profile(run_dispatches(), profile_runs_); }
   std::vector<NodeTime> node_profile() const {
-    return summarize_nodes(graph_, program_.dispatches, profile_runs_);
+    return summarize_nodes(graph_, run_dispatches(), profile_runs_);
   }
 
  private:
@@ -122,6 +129,14 @@ class NetEngine {
         options_(std::move(options)),
         destroyed_(context.destroyed()) {}
   std::expected<void, Refusal> prepare(PipelineCache& pipelines);
+  // The dispatches of each run: the program after the ones of the load.
+  std::span<const Dispatch> run_dispatches() const {
+    return std::span(program_.dispatches).subspan(constant_dispatches_);
+  }
+  // The dispatches [first, end[, by slices, on these tensors (run_stepwise).
+  std::expected<void, Refusal> run_slices(std::size_t first, std::size_t end,
+                                          std::span<const BufferView> inputs,
+                                          std::span<const BufferView> outputs);
   // Refusal InputMismatch: number of views or view too small.
   std::expected<void, Refusal> check_views(std::span<const BufferView> inputs,
                                            std::span<const BufferView> outputs) const;
@@ -147,7 +162,8 @@ class NetEngine {
   lower::MemoryPlan plan_;
   std::vector<std::string> input_names_;
   std::vector<std::string> output_names_;
-  std::vector<const Pipeline*> pipelines_;                // one per dispatch
+  std::vector<const Pipeline*> pipelines_;  // one per dispatch
+  std::size_t constant_dispatches_ = 0;
   std::vector<std::optional<lower::Allocation>> places_;  // per tensor: its place in the arena
   std::vector<VkDeviceSize> blob_offsets_;
   std::vector<VkDeviceSize> blob_sizes_;

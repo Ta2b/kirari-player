@@ -111,6 +111,15 @@ TEST_CASE("Verdict key: the bench variables are those of the trial registry", "[
     CHECK(variable.name.starts_with("KIRARI_AB_"));
     CHECK(std::ranges::find(kTrialEnv, variable.name, &TrialOption::name) != std::ranges::end(kTrialEnv));
   }
+  // The log and the report give them all: a line of the registry left out would go unsaid.
+  std::vector<std::string_view> all;
+  for (const auto& known : {variables, other_bench_variables()})
+    for (const BenchVariable& variable : known) all.push_back(variable.name);
+  std::vector<std::string_view> registered;
+  for (const TrialOption& entry : kTrialEnv) registered.push_back(entry.name);
+  std::ranges::sort(all);
+  std::ranges::sort(registered);
+  CHECK(all == registered);
   CHECK(bench_text(std::array{BenchVariable{"KIRARI_AB_A", "1"}, BenchVariable{"KIRARI_AB_B", nullptr},
                               BenchVariable{"KIRARI_AB_C", "f32"}}) == "KIRARI_AB_A=1,KIRARI_AB_C=f32");
 }

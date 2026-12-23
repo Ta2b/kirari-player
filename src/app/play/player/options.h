@@ -147,7 +147,7 @@ struct PlayOptions {
   bool vk_weights_columns = false;  // --vk-weights-columns: matrix weights in columns, RDNA 3 and 4.
   bool vk_autotune = false;         // --vk-autotune: Vulkan measures each layer (kTrialVkAutotune).
   // --one-lane: a single compute queue (UpscaleSetup::one_lane) even for GMFSS alone, which otherwise takes
-  // three, to profile each engine's own cost.
+  // four, to profile each engine's own cost.
   bool one_lane = false;
   // In playback, an instant identical to the displayed frame is neither computed nor written: the default
   // (docs/interpolation.md); --no-skip-held, as a fallback, writes it.
@@ -226,6 +226,11 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
 // The removed option an argument names, alone or with its value ("--name=value"): it is still read, without
 // effect. Empty: none.
 std::string_view retired_option(std::string_view arg);
+
+// The options of a launch as the log and the report give them: "--debug --sdr --stats=stats.csv". Neither the
+// files to play nor any folder; the removed options and --relaunched, which the log says by themselves, are
+// left out. Empty: an ordinary launch.
+std::string launch_options_text(std::span<const std::string_view> args);
 
 // debug: with the trial options (--debug --help).
 std::string play_usage(bool debug = false);

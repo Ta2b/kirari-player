@@ -14,6 +14,7 @@
 #include "app/play/player/trial_options.h"
 #include "app/play/settings/settings.h"
 #include "core/charconv.h"
+#include "core/log_redact.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -459,6 +460,60 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
     }
   }
   return validate_play_options(std::move(options));
+}
+
+namespace {
+
+// A path without its folders, which can carry the user's name: the home folder itself is "~".
+std::string bare_name(std::string_view path) {
+  while (path.size() > 1 && (path.back() == '/' || path.back() == '\\')) path.remove_suffix(1);
+  const std::string clean = reduce_log_paths(redact_log_text(path));
+  const std::size_t cut = clean.find_last_of("/\\");
+  return cut == std::string::npos ? clean : clean.substr(cut + 1);
+}
+
+// The value of --keys: its "export=FILE.mkv" without the folders.
+std::string bare_keys(std::string_view text) {
+  std::string out;
+  while (!text.empty()) {
+    const std::size_t comma = text.find(',');
+    const std::string_view item = text.substr(0, comma);
+    text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
+    if (!out.empty()) out += ',';
+    const std::size_t value = item.find('=');
+    if (value == std::string_view::npos)
+      out += item;
+    else
+      out.append(item.substr(0, value + 1)).append(bare_name(item.substr(value + 1)));
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string launch_options_text(std::span<const std::string_view> args) {
+  std::string out;
+  for (std::size_t i = 0; i < args.size() && args[i] != "--"; ++i) {
+    std::string_view name = args[i];
+    if (!name.starts_with("--") || name.starts_with("--relaunched=") || !retired_option(name).empty())
+      continue;
+    std::optional<std::string_view> value;
+    if (const std::size_t equal = name.find('='); equal != std::string_view::npos) {
+      value = name.substr(equal + 1);
+      name = name.substr(0, equal);
+    } else if (std::ranges::contains(kValuedOptions, name) && i + 1 < args.size()) {
+      value = args[++i];
+    }
+    if (!out.empty()) out += ' ';
+    out += name;
+    if (!value) continue;
+    out += '=';
+    if (path_option(name))
+      out += bare_name(*value);
+    else
+      out += name == "--keys" ? bare_keys(*value) : std::string(*value);
+  }
+  return out;
 }
 
 std::string_view relaunched_name(RelaunchedFor reason) {

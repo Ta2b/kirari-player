@@ -11,16 +11,30 @@
 
 namespace kirari::lower {
 
-// Constant folding: a node whose inputs are all constant, or a Shape of a known shape, becomes a constant.
-// Returns the number of folded nodes.
-std::expected<int, Refusal> fold_constants(Graph& graph);
+// All the values folded in a graph, in bytes as the host stores them: the intermediate ones are only freed at
+// the end. GMFSS's pair takes the most of the player's networks, 596 MiB at the largest frame whose window
+// masks still fold (537 at 1280 × 768).
+inline constexpr std::uint64_t kMaxFoldedBytes = std::uint64_t{640} << 20U;
+
+// Constant folding: a node whose inputs are all constant, or a Shape of a known shape, becomes a constant,
+// unless its value would be too large or exceed what is left of budget. Such nodes that compute the same
+// thing are one. Returns the number of nodes folded or repeated.
+std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget = kMaxFoldedBytes);
+
+// Constants of the same type, shape and bits: a single tensor, for all their readers. Returns the number of
+// constants removed. After the fusions, which write new weights.
+int merge_constants(Graph& graph);
+
+// The nodes that depend on no graph input and write no graph output, first and in the same order: an engine
+// runs them once (graph.h, constant_prefix). Returns their number.
+int constant_nodes_first(Graph& graph);
 
 // Removes the nodes none of whose outputs reaches a graph output, then the orphan tensors.
 int eliminate_dead_code(Graph& graph);
 
 // Removes Identity and no-op nodes: Cast to the same type (except F16, where it rounds), Reshape, Unsqueeze
-// or Squeeze that keep the shape, identity Transpose, whole Slice, zero Pad, Resize of scale 1, Concat of one
-// input, Split of one output.
+// or Squeeze that keep the shape, Expand or Tile that repeat nothing, identity Transpose, whole Slice, zero
+// Pad, Resize of scale 1, Concat of one input, Split of one output.
 int eliminate_identities(Graph& graph);
 
 // Recognizes rank-6 Reshape, Transpose, Reshape: PyTorch's pixel_shuffle and pixel_unshuffle (CRD), or their
@@ -150,6 +164,7 @@ struct PassStats {
   int ranks = 0;
   int tiles = 0;
   int space_pairs = 0;
+  int constants = 0;
 };
 
 struct OptimizeOptions {
@@ -163,7 +178,8 @@ struct OptimizeOptions {
   bool float16 = true;                           // false: computed in float, fused weights not rounded
 };
 
-// All passes, in order. Requires known shapes (infer_shapes).
+// All passes, in order. Requires known shapes (infer_shapes). Refuses a graph of too many nodes once its
+// constants are folded (kMaxFusedNodes): the fusions would hold up the opening of the video.
 std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& options = {});
 
 }  // namespace kirari::lower

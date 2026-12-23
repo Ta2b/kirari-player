@@ -9,6 +9,8 @@
 #include <numeric>
 #include <string_view>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #include <array>
@@ -28,6 +30,7 @@
 #include "core/log.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
+#include "export/track_copy.h"
 
 namespace kirari::app::play {
 namespace {
@@ -46,6 +49,25 @@ exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks
           .subtitle = subtitle < kExternalSubtitleBase ? subtitle : -1,
           .subtitles_off = !tracks.subtitle_selected,
           .audio_delay_us = job.audio_delay ? std::int64_t{audio_delay_ms} * 1000 : 0};
+}
+
+std::string export_left_out(std::span<const media::TrackInfo> tracks, int video,
+                            exporter::Container container) {
+  std::vector<std::string> names;
+  for (const media::TrackInfo& track : tracks) {
+    if (track.index == video) continue;
+    const exporter::SourceTrack source{.codec = track.parameters ? &track.parameters->av() : nullptr,
+                                       .cover = track.attached_picture,
+                                       .attachment = track.kind == media::TrackKind::Attachment,
+                                       .filename = track.filename,
+                                       .mime_type = track.mime_type};
+    if (exporter::track_copy(container, source) != exporter::TrackCopy::LeftOut) continue;
+    std::string name = exporter::left_out_name(source);
+    if (!name.empty() && !std::ranges::contains(names, name)) names.push_back(std::move(name));
+  }
+  std::string text;
+  for (const std::string& name : names) text += text.empty() ? name : ", " + name;
+  return text;
 }
 
 // --- Chain and grade ---
@@ -81,6 +103,10 @@ ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::C
 
 bool export_range_allowed(ExportRange range, exporter::Codec codec) {
   return range != ExportRange::Hdr10 || codec != exporter::Codec::H264;
+}
+
+bool export_banding(bool source_hdr, exporter::Codec codec) {
+  return source_hdr && !export_range_allowed(ExportRange::Hdr10, codec);
 }
 
 std::optional<ColorInfo> export_color(ExportGrade grade) {

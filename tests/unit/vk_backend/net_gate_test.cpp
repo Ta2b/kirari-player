@@ -72,7 +72,7 @@ TEST_CASE("End-to-end gate: the reference kernels have no gap, correct variants 
 }
 
 TEST_CASE("End-to-end gate: the verdict follows the loss under the reference kernels",
-          "[vk_backend][net][gate]") {
+          "[vk_backend][net][gate][no_device]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
   // SPAN b5f48 on lavapipe (docs/engines.md): 81.6 dB with reference kernels, 74.3 dB in float16 sums.
@@ -178,7 +178,7 @@ TEST_CASE("End-to-end gate: an Nhwc16 input is judged on the same drawing", "[vk
 }
 
 TEST_CASE("End-to-end gate: a kept reduced precision announces itself with its loss and its gain",
-          "[vk_backend][net][gate]") {
+          "[vk_backend][net][gate][no_device]") {
   using vk::net::KernelChoice;
   using vk::net::ReducedChoice;
   const std::vector<KernelChoice> choices{{.variant = "direct"}, {.variant = "coopmat_acc16"}};
@@ -205,7 +205,8 @@ TEST_CASE("End-to-end gate: a kept reduced precision announces itself with its l
   CHECK(vk::net::reduced_precision_notice("span", choices, gated, measured).contains("loss not measured"));
 }
 
-TEST_CASE("End-to-end gate: the figures shown on screen follow the log", "[vk_backend][net][gate]") {
+TEST_CASE("End-to-end gate: the figures shown on screen follow the log",
+          "[vk_backend][net][gate][no_device]") {
   using vk::net::KernelChoice;
   using vk::net::ReducedChoice;
   const std::vector<KernelChoice> choices{{.variant = "direct"}, {.variant = "coopmat_acc16"}};
@@ -229,7 +230,8 @@ TEST_CASE("End-to-end gate: the figures shown on screen follow the log", "[vk_ba
   CHECK_FALSE(unmeasured.gain_measured);
 }
 
-TEST_CASE("End-to-end gate: the float-sum cN_wino forms are announced", "[vk_backend][net][gate]") {
+TEST_CASE("End-to-end gate: the float-sum cN_wino forms are announced",
+          "[vk_backend][net][gate][no_device]") {
   using vk::net::KernelChoice;
   using vk::net::ReducedChoice;
   // c96_wino_f32 rounds its transformed weights and its input transform in float16: kept by the strict gate,
@@ -262,7 +264,39 @@ TEST_CASE("End-to-end gate: the float-sum cN_wino forms are announced", "[vk_bac
   CHECK(timed.gain_percent == Catch::Approx(50.0F));
 }
 
-TEST_CASE("End-to-end gate: a fused engine announces what its pieces announce", "[vk_backend][net][gate]") {
+// Float sums taken back for the reduced precision layers leave the float-sum cN_wino in place: still a
+// rounding to announce, with the loss of what is played, not of what the gate refused.
+TEST_CASE("End-to-end gate: what float sums keep is announced with its own loss",
+          "[vk_backend][net][gate][no_device]") {
+  using vk::net::GateVerdict;
+  using vk::net::KernelChoice;
+  const std::vector<KernelChoice> tuned{{.variant = "coopmat_acc16"}, {.variant = "c64_wino_f32"}};
+  const std::vector<KernelChoice> reference{{.variant = "direct"}, {.variant = "direct"}};
+  const std::vector<std::vector<KernelChoice>> sets{reference, tuned,
+                                                    vk::net::full_precision(tuned, reference)};
+  const vk::net::Gated wider =
+      vk::net::settle_gate({.choices = tuned}, sets, std::vector<double>{58.0, 50.0, 57.9});
+  REQUIRE(wider.verdict == GateVerdict::FullPrecision);
+  CHECK(wider.choices == std::vector<KernelChoice>{{.variant = "coopmat"}, {.variant = "c64_wino_f32"}});
+  const PrecisionNotice notice = vk::net::precision_notice(wider.choices, wider, {});
+  CHECK(notice.layers == 1);
+  CHECK(notice.loss_measured);
+  CHECK(notice.loss_db == Catch::Approx(57.9F));
+  // Kept: the loss of the autotuner's choices. Reference kernels: nothing to say.
+  const vk::net::Gated kept =
+      vk::net::settle_gate({.choices = tuned}, sets, std::vector<double>{58.0, 57.8, 57.9});
+  CHECK(kept.verdict == GateVerdict::Keep);
+  CHECK(vk::net::precision_notice(kept.choices, kept, {}).layers == 2);
+  CHECK(vk::net::precision_notice(kept.choices, kept, {}).loss_db == Catch::Approx(57.8F));
+  const vk::net::Gated refused =
+      vk::net::settle_gate({.choices = tuned}, sets, std::vector<double>{58.0, 50.0, 50.0});
+  CHECK(refused.verdict == GateVerdict::Reference);
+  CHECK(refused.choices == reference);
+  CHECK(vk::net::precision_notice(refused.choices, refused, {}).layers == 0);
+}
+
+TEST_CASE("End-to-end gate: a fused engine announces what its pieces announce",
+          "[vk_backend][net][gate][no_device]") {
   using vk::net::merge_notices;
   const PrecisionNotice none{};
   const PrecisionNotice a{
@@ -300,7 +334,7 @@ TEST_CASE("End-to-end gate: a fused engine announces what its pieces announce", 
 
 // Exact reference kernels (200 dB) do not reject a variant that is correct but not identical.
 TEST_CASE("End-to-end gate: an exact floor does not reject a variant within rounding",
-          "[vk_backend][net][gate]") {
+          "[vk_backend][net][gate][no_device]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
   CHECK(gate_verdict(vk::net::kGateExactDb, 100.0, std::nullopt) == GateVerdict::Keep);

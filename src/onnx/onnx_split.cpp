@@ -7,14 +7,15 @@
 #include "onnx/onnx_split.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
+#include <memory>
 #include <set>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 
 #include "lower/onnx_model.h"
+#include "onnx/onnx_build.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/protobuf_fields.h"
 
@@ -25,7 +26,6 @@ using protobuf::Bytes;
 using protobuf::Fields;
 using protobuf::malformed;
 using protobuf::put_delimited;
-using protobuf::put_varint;
 using protobuf::RawField;
 
 using protobuf::kModelGraph;
@@ -35,10 +35,6 @@ constexpr std::uint32_t kGraphName = 2;
 constexpr std::uint32_t kGraphInitializer = 5;
 constexpr std::uint32_t kGraphInput = 11;
 constexpr std::uint32_t kGraphOutput = 12;
-
-Bytes as_bytes(std::string_view text) {
-  return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
-}
 
 std::expected<lower::onnx::Model, Refusal> decode(Bytes model) {
   auto decoded = lower::onnx::read_onnx(model);
@@ -82,32 +78,8 @@ bool carries_graph(const lower::onnx::Attribute& attribute) {
          attribute.type == lower::onnx::AttributeType::Graphs;
 }
 
-// ValueInfoProto { name ; type { tensor_type { elem_type ; shape { dim { dim_value | dim_param }… } } } }.
 std::vector<std::byte> value_info(const SplitTensor& tensor) {
-  std::vector<std::byte> inner;
-  put_varint(inner, (1U << 3U) | 0U);
-  put_varint(inner, static_cast<std::uint64_t>(static_cast<std::uint32_t>(tensor.elem_type)));
-  if (!tensor.dims.empty()) {
-    std::vector<std::byte> shape;
-    constexpr std::array<std::string_view, 4> kFree = {"batch", "channels", "height", "width"};
-    for (std::size_t i = 0; i < tensor.dims.size(); ++i) {
-      std::vector<std::byte> one;
-      if (tensor.dims[i] < 0) {  // free: named by its rank, like onnx_build::value_info
-        put_delimited(one, 2, as_bytes(i < kFree.size() ? kFree[i] : std::string_view("dim")));
-      } else {
-        put_varint(one, (1U << 3U) | 0U);
-        put_varint(one, static_cast<std::uint64_t>(tensor.dims[i]));
-      }
-      put_delimited(shape, 1, one);
-    }
-    put_delimited(inner, 2, shape);
-  }
-  std::vector<std::byte> type;
-  put_delimited(type, 1, inner);
-  std::vector<std::byte> info;
-  put_delimited(info, 1, as_bytes(tensor.name));
-  put_delimited(info, 2, type);
-  return info;
+  return onnx_build::value_info(tensor.name, tensor.elem_type, tensor.dims).data();
 }
 
 }  // namespace
@@ -166,22 +138,11 @@ std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> mod
   return out;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const std::byte> model,
-                                                                std::span<const SplitTensor> inputs,
-                                                                std::span<const SplitTensor> outputs,
-                                                                std::string_view graph_name) {
-  // The decoder decides what is read; the cut then pairs each decoded node and initializer with its bytes,
-  // in the order of the file.
-  auto decoded = decode(model);
-  if (!decoded) return std::unexpected(std::move(decoded.error()));
-  const lower::onnx::Graph& parsed = decoded->graph;
-  for (const lower::onnx::Node& node : parsed.nodes)
-    if (std::ranges::any_of(node.attributes, carries_graph))
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
-  auto graph = onnx_graph_field(model);
-  if (!graph) return std::unexpected(std::move(graph.error()));
+namespace {
 
+// A decoded model with the bytes of each node and initializer, from which pieces are cut. The model's bytes
+// must outlive it.
+struct Parts {
   struct Node {
     Bytes raw;  // the whole field, tag included
     const std::vector<std::string>* inputs;
@@ -191,8 +152,29 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
     Bytes raw;
     std::string_view name;
   };
+  lower::onnx::Model decoded;
   std::vector<Node> nodes;
   std::vector<Initializer> initializers;
+  std::unordered_map<std::string_view, std::size_t> producer;
+  std::unordered_map<std::string_view, std::size_t> initializer;
+};
+
+// The decoder decides what is read; each decoded node and initializer is then paired with its bytes, in the
+// order of the file.
+std::expected<std::unique_ptr<const Parts>, Refusal> read_parts(std::span<const std::byte> model) {
+  auto decoded = decode(model);
+  if (!decoded) return std::unexpected(std::move(decoded.error()));
+  auto parts = std::make_unique<Parts>();
+  parts->decoded = std::move(*decoded);
+  const lower::onnx::Graph& parsed = parts->decoded.graph;
+  for (const lower::onnx::Node& node : parsed.nodes)
+    if (std::ranges::any_of(node.attributes, carries_graph))
+      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
+  auto graph = onnx_graph_field(model);
+  if (!graph) return std::unexpected(std::move(graph.error()));
+
+  std::vector<Parts::Node>& nodes = parts->nodes;
+  std::vector<Parts::Initializer>& initializers = parts->initializers;
   Fields fields(*graph);
   RawField field;
   while (fields.next(field)) {
@@ -200,7 +182,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
     if (field.number == kGraphNode) {
       if (nodes.size() >= parsed.nodes.size()) return malformed("ONNX: nodes the decoder did not read");
       const lower::onnx::Node& node = parsed.nodes[nodes.size()];
-      nodes.push_back(Node{.raw = field.raw, .inputs = &node.inputs, .outputs = &node.outputs});
+      nodes.push_back({.raw = field.raw, .inputs = &node.inputs, .outputs = &node.outputs});
     } else if (field.number == kGraphInitializer) {
       if (initializers.size() >= parsed.initializers.size())
         return malformed("ONNX: initializers the decoder did not read");
@@ -210,58 +192,97 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
   if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   if (nodes.size() != parsed.nodes.size() || initializers.size() != parsed.initializers.size())
     return malformed("ONNX: graph read differently twice");
-
-  std::unordered_map<std::string, std::size_t> producer;
   for (std::size_t i = 0; i < nodes.size(); ++i) {
-    for (const std::string& name : *nodes[i].outputs) producer.emplace(name, i);
+    for (const std::string& name : *nodes[i].outputs) parts->producer.emplace(name, i);
   }
-  std::unordered_map<std::string, std::size_t> initializer;
-  for (std::size_t i = 0; i < initializers.size(); ++i)
-    initializer.emplace(std::string(initializers[i].name), i);
-  std::set<std::string, std::less<>> stops;
-  for (const SplitTensor& tensor : inputs) stops.insert(tensor.name);
+  for (std::size_t i = 0; i < initializers.size(); ++i) parts->initializer.emplace(initializers[i].name, i);
+  return parts;
+}
 
-  // The useful tensors, from the outputs going up to the piece's inputs.
-  std::vector<bool> keep_node(nodes.size(), false);
-  std::vector<bool> keep_initializer(initializers.size(), false);
+// The nodes and the initializers a piece keeps, by index.
+struct Kept {
+  std::vector<bool> nodes;
+  std::vector<bool> initializers;
+};
+
+// From the piece's outputs going up to its inputs.
+std::expected<Kept, Refusal> useful(const Parts& parts, const SplitPiece& piece) {
+  std::set<std::string, std::less<>> stops;
+  for (const SplitTensor& tensor : piece.inputs) stops.insert(tensor.name);
+  Kept kept{.nodes = std::vector<bool>(parts.nodes.size(), false),
+            .initializers = std::vector<bool>(parts.initializers.size(), false)};
   std::set<std::string, std::less<>> seen;
   std::vector<std::string> pending;
-  for (const SplitTensor& tensor : outputs) pending.push_back(tensor.name);
+  pending.reserve(piece.outputs.size());
+  for (const SplitTensor& tensor : piece.outputs) pending.push_back(tensor.name);
   while (!pending.empty()) {
     std::string name = std::move(pending.back());
     pending.pop_back();
     if (name.empty() || !seen.insert(name).second || stops.contains(name)) continue;
-    if (const auto node = producer.find(name); node != producer.end()) {
-      if (keep_node[node->second]) continue;
-      keep_node[node->second] = true;
-      for (const std::string& input : *nodes[node->second].inputs) pending.push_back(input);
-    } else if (const auto init = initializer.find(name); init != initializer.end()) {
-      keep_initializer[init->second] = true;
+    if (const auto node = parts.producer.find(name); node != parts.producer.end()) {
+      if (kept.nodes[node->second]) continue;
+      kept.nodes[node->second] = true;
+      for (const std::string& input : *parts.nodes[node->second].inputs) pending.push_back(input);
+    } else if (const auto init = parts.initializer.find(name); init != parts.initializer.end()) {
+      kept.initializers[init->second] = true;
     } else {
       return std::unexpected(Refusal{
           RefusalCode::FieldMissing,
           std::format("ONNX: \"{}\" is neither an input of the piece, nor a constant, nor produced", name)});
     }
   }
-  for (const SplitTensor& tensor : outputs) {
-    if (stops.contains(tensor.name) || !producer.contains(tensor.name))
+  for (const SplitTensor& tensor : piece.outputs) {
+    if (stops.contains(tensor.name) || !parts.producer.contains(tensor.name))
       return std::unexpected(
           Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node produces \"{}\"", tensor.name)});
   }
+  return kept;
+}
 
-  std::vector<std::byte> new_graph;
-  for (std::size_t i = 0; i < nodes.size(); ++i) {
-    if (keep_node[i]) new_graph.insert(new_graph.end(), nodes[i].raw.begin(), nodes[i].raw.end());
+std::expected<std::vector<std::byte>, Refusal> cut(std::span<const std::byte> model, const Parts& parts,
+                                                   const SplitPiece& piece) {
+  auto kept = useful(parts, piece);
+  if (!kept) return std::unexpected(std::move(kept.error()));
+  std::vector<std::byte> graph;
+  for (std::size_t i = 0; i < parts.nodes.size(); ++i) {
+    if (kept->nodes[i]) graph.insert(graph.end(), parts.nodes[i].raw.begin(), parts.nodes[i].raw.end());
   }
-  put_delimited(new_graph, kGraphName, as_bytes(graph_name));
-  for (std::size_t i = 0; i < initializers.size(); ++i) {
-    if (keep_initializer[i])
-      new_graph.insert(new_graph.end(), initializers[i].raw.begin(), initializers[i].raw.end());
+  put_delimited(graph, kGraphName, onnx_build::as_bytes(piece.name));
+  for (std::size_t i = 0; i < parts.initializers.size(); ++i) {
+    const Bytes raw = parts.initializers[i].raw;
+    if (kept->initializers[i]) graph.insert(graph.end(), raw.begin(), raw.end());
   }
-  for (const SplitTensor& tensor : inputs) put_delimited(new_graph, kGraphInput, value_info(tensor));
-  for (const SplitTensor& tensor : outputs) put_delimited(new_graph, kGraphOutput, value_info(tensor));
+  for (const SplitTensor& tensor : piece.inputs) put_delimited(graph, kGraphInput, value_info(tensor));
+  for (const SplitTensor& tensor : piece.outputs) put_delimited(graph, kGraphOutput, value_info(tensor));
+  return with_graph(model, graph);
+}
 
-  return with_graph(model, new_graph);
+}  // namespace
+
+std::expected<std::vector<std::vector<std::byte>>, Refusal> extract_subgraphs(
+    std::span<const std::byte> model, std::span<const SplitPiece> pieces) {
+  auto parts = read_parts(model);
+  if (!parts) return std::unexpected(std::move(parts.error()));
+  std::vector<std::vector<std::byte>> models;
+  models.reserve(pieces.size());
+  for (const SplitPiece& piece : pieces) {
+    auto made = cut(model, **parts, piece);
+    if (!made) return std::unexpected(std::move(made.error()));
+    models.push_back(std::move(*made));
+  }
+  return models;
+}
+
+std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const std::byte> model,
+                                                                std::span<const SplitTensor> inputs,
+                                                                std::span<const SplitTensor> outputs,
+                                                                std::string_view graph_name) {
+  const SplitPiece piece{.name = std::string(graph_name),
+                         .inputs = {inputs.begin(), inputs.end()},
+                         .outputs = {outputs.begin(), outputs.end()}};
+  auto models = extract_subgraphs(model, std::span(&piece, 1));
+  if (!models) return std::unexpected(std::move(models.error()));
+  return std::move(models->front());
 }
 
 }  // namespace kirari::onnx

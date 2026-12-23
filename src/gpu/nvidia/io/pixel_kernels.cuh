@@ -40,6 +40,13 @@ __device__ float block_reduce(float value, float identity, Op op) {
   return value;
 }
 
+// Half-sample mirror, then clamp (kernels/spec/resample.h, mirror_index).
+__device__ inline int mirror_index(int i, int n) {
+  i = i < 0 ? -i - 1 : i;
+  i = i >= n ? 2 * n - 1 - i : i;
+  return i < 0 ? 0 : (i >= n ? n - 1 : i);
+}
+
 // kernels/spec/color.h unorm16: clamp, × 65535, + 0.5, truncation.
 __device__ inline unsigned short unorm16(float v) {
   v = v != v ? 0.0F : fminf(fmaxf(v, 0.0F), 1.0F);  // NaN gives 0

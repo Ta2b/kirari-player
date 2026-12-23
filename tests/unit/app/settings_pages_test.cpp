@@ -20,6 +20,7 @@
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -329,4 +330,11 @@ TEST_CASE("track choices save without the padding", "[settings][pages]") {
   const auto kept = without_padding(shown);
   REQUIRE(kept.size() == 3);
   CHECK(kept[2].audio == "eng");
+}
+
+// Under GNOME, Hyprland or Windows, a PQ picture is displayed as it is: a KDE factor there would have a right
+// peak corrected.
+TEST_CASE("Display peak: only a KDE session speaks of KDE's brightness", "[settings][pages]") {
+  CHECK(std::string_view(display_peak_tip(true)).contains("KDE"));
+  CHECK_FALSE(std::string_view(display_peak_tip(false)).contains("KDE"));
 }

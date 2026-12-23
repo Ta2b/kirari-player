@@ -11,13 +11,6 @@ namespace {
 constexpr int kBlockX = 32;
 constexpr int kBlockY = kPixelThreads / kBlockX;
 
-// kernels/spec/resample.h mirror_index: mirror without repeating the border, then clamp.
-__device__ inline int mirror_index(int i, int n) {
-  i = i < 0 ? -i - 1 : i;
-  i = i >= n ? 2 * n - 1 - i : i;
-  return i < 0 ? 0 : (i >= n ? n - 1 : i);
-}
-
 // kernels/spec/color.h bayer8_threshold.
 __device__ inline float bayer8_threshold(int x, int y) {
   const auto m = [](int a, int b) { return 2 * (a ^ b) + b; };

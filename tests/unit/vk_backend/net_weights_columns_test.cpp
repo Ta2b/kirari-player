@@ -134,7 +134,7 @@ bool is_matrix(const vk::net::KernelChoice& c) {
 // shared memory (SHARED_B), the copy starts from k0 × NP as with TILED_B. Without the trial, in rows at k ×
 // NP + j × 16 at stride NP.
 TEST_CASE("Network: coopmat weights in columns, same values at the indices the kernel reads",
-          "[vk_backend][conv][weights_columns]") {
+          "[vk_backend][conv][weights_columns][no_device]") {
   for (const auto& [cout, cin, k] : {std::tuple<std::int64_t, std::int64_t, std::int64_t>{64, 64, 3},
                                      {40, 20, 3},
                                      {8, 48, 1},
@@ -162,7 +162,7 @@ TEST_CASE("Network: coopmat weights in columns, same values at the indices the k
 // net_conv_cn_wino_f16.comp reads each tile at tile × 256 at stride 16; the gate, in rows at k × C + j × 16
 // at stride C, in columns at (k / 16 × NT + j) × 256.
 TEST_CASE("Network: cN_wino and gate weights in columns, same values at the kernel's indices",
-          "[vk_backend][conv][weights_columns]") {
+          "[vk_backend][conv][weights_columns][no_device]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " channels");
     const kirari::lower::Tensor w = random_weights(c, c, 3, c);
@@ -189,7 +189,8 @@ TEST_CASE("Network: cN_wino and gate weights in columns, same values at the kern
 
 // With the trial: B_COLS set (constant 41 of coopmat, 40 of cN_wino), weights in columns, no "_tb" twins;
 // without it, the earlier program (no extra constant).
-TEST_CASE("Network: column weights lowered only under a trial", "[vk_backend][conv][weights_columns]") {
+TEST_CASE("Network: column weights lowered only under a trial",
+          "[vk_backend][conv][weights_columns][no_device]") {
   const kirari::lower::Graph graph = build(matrix_model(64));
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
     if (graph.nodes[node].op != kirari::lower::OpKind::Conv) continue;
@@ -237,7 +238,7 @@ TEST_CASE("Network: column weights lowered only under a trial", "[vk_backend][co
 
 // RDNA 3 keeps one float16 sum per register: 48 and 64 channels in one part are no longer offered.
 TEST_CASE("Network: cN_wino without the tunings that spill on RDNA 3",
-          "[vk_backend][conv][weights_columns]") {
+          "[vk_backend][conv][weights_columns][no_device]") {
   for (const auto& [c, kept] : {std::pair<std::uint32_t, std::size_t>{64, 4}, {48, 2}, {32, 4}, {16, 2}}) {
     INFO(c << " channels");
     const kirari::lower::Graph graph = build(matrix_model(c));

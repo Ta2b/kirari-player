@@ -1,18 +1,18 @@
 # Tests of the Vulkan backend on the system's Vulkan device (the RTX on the reference PC, lavapipe in CI):
 # each operation of the network engine against lower's interpreter, SPAN-like and RIFE-like graphs, artifacts,
 # replayed recordings, KernelOps against kernels/ref, GPU families, autotuner, loading the library with the
-# right ABI and a wrong one. Without Vulkan, the tests that need it are skipped with their reason.
+# right ABI and a wrong one. Without Vulkan, the tests that need it are skipped with their reason; those that
+# open no device carry [no_device] and also run on Windows, whose runner has none.
 
 # A backend library of another ABI, built here and never stored in the repository.
 add_library(kirari_vk_backend_fake MODULE fake_backend.cpp)
 set_target_properties(kirari_vk_backend_fake PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden)
 kirari_set_warnings(kirari_vk_backend_fake)
 
-kirari_add_unit_tests(vk_backend
+kirari_add_unit_tests(vk_backend DEVICE
   SOURCES
     backend_rig.cpp
     backend_test.cpp
-    checked_artifacts_test.cpp
     checked_artifacts_test.cpp
     deband_test.cpp
     entry_test.cpp
@@ -33,6 +33,7 @@ kirari_add_unit_tests(vk_backend
     net_conv_depthwise_test.cpp
     tfix_fused_bench_test.cpp
     queue_bench_test.cpp
+    recording_rotation_test.cpp
     net_f16p_flush_test.cpp
     net_lowering_trials_test.cpp
     net_gate_test.cpp

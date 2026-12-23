@@ -78,8 +78,8 @@ kirari::lower::Graph conv_graph(std::int64_t channels = 8, std::int64_t side = 1
 
 }  // namespace
 
-TEST_CASE("Preset tables: recorded card, another card, neighbour and stale tables",
-          "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: recorded card, another card and stale tables",
+          "[vk_backend][autotune][no_device]") {
   const std::array<net::PresetEntry, 0> none{};
   constexpr std::string_view k4070Ti = "10de:2782:NVIDIA";
   const std::array<net::PresetTable, 4> tables{{
@@ -106,48 +106,44 @@ TEST_CASE("Preset tables: recorded card, another card, neighbour and stale table
     const auto ada =
         net::select_presets(tables, GpuFamily::NvidiaAda, DriverKind::NvidiaProprietary, card, "c13", 18);
     CHECK(ada.own == &tables[0]);
-    CHECK(ada.neighbour == nullptr);
+    CHECK(ada.other_card == nullptr);
     REQUIRE(ada.ignored.size() == 1);  // that of c12
     CHECK(ada.ignored[0].find("c12") != std::string::npos);
   }
-  // Another Ada card (RTX 4090, 10de:2684): the 4070 Ti's table only guides a measurement.
+  // Another Ada card (RTX 4090, 10de:2684): the 4070 Ti's table is named, not taken.
   const auto other = net::select_presets(tables, GpuFamily::NvidiaAda, DriverKind::NvidiaProprietary,
                                          "10de:2684:NVIDIA", "c13", 18);
   CHECK(other.own == nullptr);
-  CHECK(other.neighbour == &tables[0]);
+  CHECK(other.other_card == &tables[0]);
   CHECK(net::describe(other, GpuFamily::NvidiaAda).find("not taken") != std::string::npos);
-  // Ampere and Blackwell: Ada's table as a neighbour, never as their own.
+  // Ampere and Blackwell: Ada's table does not concern them.
   for (const GpuFamily family : {GpuFamily::NvidiaAmpere, GpuFamily::NvidiaBlackwell}) {
-    const auto near =
+    const auto none_here =
         net::select_presets(tables, family, DriverKind::NvidiaProprietary, "10de:2206:NVIDIA", "c13", 18);
-    CHECK(near.own == nullptr);
-    CHECK(near.neighbour == &tables[0]);
+    CHECK(none_here.own == nullptr);
+    CHECK(none_here.other_card == nullptr);
+    CHECK(net::describe(none_here, family).find("no preset table") != std::string::npos);
   }
   // A table of another lowering is ignored, and reported.
   const auto turing = net::select_presets(tables, GpuFamily::NvidiaTuring, DriverKind::NvidiaProprietary,
                                           "10de:1e07:NVIDIA", "c13", 18);
   CHECK(turing.own == nullptr);
-  CHECK(turing.neighbour == nullptr);
+  CHECK(turing.other_card == nullptr);
   CHECK(turing.ignored.size() == 1);
-  // An RX 6600 (RDNA 2, 1002:73ff) does not take the RX 6500's table; RDNA 3 takes it as a neighbour, with
-  // the table's driver.
+  // An RX 6600 (RDNA 2, 1002:73ff) does not take the RX 6500's table, recorded under RADV only.
   const auto rx6600 =
       net::select_presets(tables, GpuFamily::AmdBeforeRdna3, DriverKind::Radv, "1002:73ff:radv", "c13", 18);
   CHECK(rx6600.own == nullptr);
-  CHECK(rx6600.neighbour == &tables[3]);
+  CHECK(rx6600.other_card == &tables[3]);
   CHECK(net::select_presets(tables, GpuFamily::AmdBeforeRdna3, DriverKind::Radv, "1002:743f:radv", "c13", 18)
             .own == &tables[3]);
-  CHECK(net::select_presets(tables, GpuFamily::AmdRdna3, DriverKind::Radv, "1002:744c:radv", "c13", 18)
-            .neighbour == &tables[3]);
-  CHECK(
-      net::select_presets(tables, GpuFamily::AmdRdna3, DriverKind::AmdProprietary, "1002:744c:amd", "c13", 18)
-          .neighbour == nullptr);
-  CHECK_FALSE(net::neighbour_family(GpuFamily::Unknown));
-  CHECK_FALSE(net::neighbour_family(GpuFamily::NvidiaAda));
+  CHECK(net::select_presets(tables, GpuFamily::AmdBeforeRdna3, DriverKind::AmdProprietary, "1002:743f:amd",
+                            "c13", 18)
+            .own == nullptr);
 }
 
 TEST_CASE("Preset tables: the shipped tables serve the cards they were recorded on",
-          "[vk_backend][autotune]") {
+          "[vk_backend][autotune][no_device]") {
   for (const net::PresetTable& table : net::preset_tables()) {
     INFO(name(table.family) << ": " << table.cards);
     CHECK_FALSE(table.cards.empty());
@@ -163,11 +159,11 @@ TEST_CASE("Preset tables: the shipped tables serve the cards they were recorded 
 
 // The shipped tables and the users' caches are looked up by signature: a change of this value loses them all,
 // without another test seeing it.
-TEST_CASE("Preset tables: the signature of a layer does not move", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: the signature of a layer does not move", "[vk_backend][autotune][no_device]") {
   CHECK(net::layer_signature(conv_graph(), 0) == 0x7f8f4f71e72678c3ULL);
 }
 
-TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backend][autotune][no_device]") {
   const std::array<net::PresetEntry, 1> entries{{
       {.signature = 7, .ranked = {{{"coopmat", "64,2", 1.0}, {"absent", "", 1.1}, {"pix", "x", 1.2}}}},
   }};
@@ -183,7 +179,8 @@ TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backe
   CHECK(net::ranked_choices(table, 8, candidates).empty());
 }
 
-TEST_CASE("Preset tables: the gain a table recorded for an announced choice", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: the gain a table recorded for an announced choice",
+          "[vk_backend][autotune][no_device]") {
   const std::array<net::PresetEntry, 2> entries{{
       {.signature = 7,
        .ranked = {{{"c96_wino_f32", "1,6", 1.0}, {"coopmat", "2,4,1", 1.3}, {"coopmat", "1,2", 1.2}}}},
@@ -204,28 +201,11 @@ TEST_CASE("Preset tables: the gain a table recorded for an announced choice", "[
   CHECK_FALSE(net::table_gain(table, 9, wino, net::announced_precision));
 }
 
-TEST_CASE("Preset tables: a neighbour without matrices does not remove them", "[vk_backend][autotune]") {
-  // A Radeon 860M (RDNA 3.5, matrices allowed and first) that only has the table of an RX 6500 (RDNA 2).
-  const std::vector<net::KernelChoice> matrices{{.variant = "coopmat", .tuning = {1, 8}},
-                                                {.variant = "coopmat", .tuning = {2, 4}},
-                                                {.variant = "direct", .tuning = {4, 64}},
-                                                {.variant = "direct", .tuning = {4, 64, 2}},
-                                                {.variant = "winograd", .tuning = {2, 64}}};
-  const std::vector<net::KernelChoice> rdna2{matrices[4], matrices[3]};
-  CHECK(net::drops_matrices(rdna2, matrices));
-  CHECK(net::short_list(rdna2, matrices) ==
-        std::vector<net::KernelChoice>{matrices[2], matrices[4], matrices[3], matrices[0]});
-  // A neighbour that carries some (Ada for an Ampere): its ranks alone, with the direct kernel.
-  const std::vector<net::KernelChoice> ada{matrices[1], matrices[4]};
-  CHECK_FALSE(net::drops_matrices(ada, matrices));
-  CHECK(net::short_list(ada, matrices) ==
-        std::vector<net::KernelChoice>{matrices[2], matrices[1], matrices[4]});
-  // A card without matrices (the RX 6500 itself): nothing is added.
-  const std::vector<net::KernelChoice> plain(matrices.begin() + 2, matrices.end());
-  CHECK_FALSE(net::drops_matrices(rdna2, plain));
-  CHECK(net::short_list(rdna2, plain).size() == 3);
+TEST_CASE("Preset tables: the variants on cooperative matrices", "[vk_backend][autotune][no_device]") {
+  CHECK(net::matrix_variant({.variant = "coopmat", .tuning = {1, 8}}));
   CHECK(net::matrix_variant({.variant = "c64_wino", .tuning = {}}));
   CHECK_FALSE(net::matrix_variant({.variant = "winograd_tiles", .tuning = {}}));
+  CHECK_FALSE(net::matrix_variant({.variant = "direct", .tuning = {4, 64}}));
 }
 
 TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]") {
@@ -333,7 +313,7 @@ TEST_CASE("Autotuner: off the tables, the deduced choice keeps the float16 sums"
 }
 
 // The float-sum candidates: none of the reduced precision variants, coopmat_acc16 kept only on request.
-TEST_CASE("Deduced choice: float sums on a card with matrices", "[vk_backend][autotune]") {
+TEST_CASE("Deduced choice: float sums on a card with matrices", "[vk_backend][autotune][no_device]") {
   const net::Target target{.matrix_units = true};
   const std::vector<net::KernelChoice> candidates{
       {.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}},
@@ -428,48 +408,25 @@ TEST_CASE("Autotuner: stale table or another card's table ignored", "[vk_backend
   }
 }
 
-TEST_CASE("Autotuner: short list of a card without a table", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: a measured layer goes to the cache with its ranks", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
-  DeviceProfile profile = profile_device(*rig.context);
-  profile.family = GpuFamily::NvidiaBlackwell;
+  const DeviceProfile profile = profile_device(*rig.context);
   const kirari::lower::Graph graph = conv_graph();
   const auto options = require_value(net::candidates(graph, 0, profile.target));
-  std::vector<net::KernelChoice> floats;
-  std::ranges::copy_if(options, std::back_inserter(floats), [&](const net::KernelChoice& c) {
-    return c != options.front() && !net::low_precision(c);
-  });
-  REQUIRE(floats.size() >= 2);
-  const std::vector<net::KernelChoice> top(
-      floats.begin(),
-      floats.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(floats.size(), net::kPresetRanks)));
-  const std::uint64_t signature = net::layer_signature(graph, 0);
-  const OneLayerTable ada(GpuFamily::NvidiaAda, signature, top, net::candidate_set(profile.target));
   const std::filesystem::path file =
       kirari::test::scratch_root() /
-      std::format("kirari-short-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
-  const net::TunerOptions quick{.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1e9};
-  net::TunerOptions shortlist = quick;
-  shortlist.mode = net::TuneMode::ShortList;
-  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, file, shortlist,
-                       std::span(&ada.table, 1));
+      std::format("kirari-measured-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
+  // The full autotuner sets the card's own table aside: every candidate is timed.
+  const OneLayerTable own(profile.family, net::layer_signature(graph, 0), {options.back()},
+                          net::candidate_set(profile.target), net::kLoweringVersion, profile.stable_key);
+  net::Autotuner tuner(
+      *rig.context, *rig.memory, *rig.pipelines, profile, file,
+      {.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1e9, .mode = net::TuneMode::Full},
+      std::span(&own.table, 1));
   const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-  // The neighbour's ranks and the direct kernel, reference of the outputs (and the first matrix candidate if
-  // the card has some): probed then measured, nothing else.
-  const std::vector<net::KernelChoice> listed_choices = net::short_list(top, options);
-  CHECK(std::ranges::contains(listed_choices, chosen));
   CHECK(tuner.measured() == 1);
   CHECK(tuner.from_table() == 0);
-  const std::size_t listed = listed_choices.size();
-  CHECK(tuner.timings() >= listed);
-  CHECK(tuner.timings() <= 3 * listed);  // probe, measurement, retry of a noisy measurement
-  if (options.size() > listed) {
-    net::TunerOptions full = quick;
-    full.mode = net::TuneMode::Full;
-    net::Autotuner everything(*rig.context, *rig.memory, *rig.pipelines, profile, {}, full,
-                              std::span(&ada.table, 1));
-    (void)require_value(everything.choose(graph, 0, options, "test"));
-    CHECK(everything.timings() >= options.size());
-  }
+  CHECK(tuner.timings() >= options.size());
   // The measurement goes to the cache with its lowering and its ranks, which tools/vk/presets_from_cache.py
   // reads.
   require_ok(tuner.save());
@@ -487,7 +444,7 @@ TEST_CASE("Autotuner: short list of a card without a table", "[vk_backend][autot
   std::filesystem::remove(file);
 }
 
-TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend][autotune]") {
+TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend][autotune][no_device]") {
   using net::KernelChoice;
   const KernelChoice direct{.variant = "direct", .tuning = {2, 64}};
   const KernelChoice packed{.variant = "direct_f16p", .tuning = {2, 64}};
@@ -517,6 +474,13 @@ TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend]
   CHECK(net::deduced_choice(plain, one_pixel) == packed);
   const std::array only_direct{direct};
   CHECK(net::deduced_choice(plain, only_direct) == direct);
+  // A family outside the tables takes them too, its direct kernel first among the candidates: each layer is
+  // checked against it.
+  net::Target unlisted;
+  unlisted.matrix_units = true;
+  const std::vector<net::KernelChoice> direct_first{
+      {.variant = "direct", .tuning = {4, 64}}, {.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}}};
+  CHECK(net::deduced_choice(unlisted, direct_first, 960 * 540, 64, 64).variant == "coopmat");
   // Matrix units first (Target::matrix_first): the first matrix candidate stays.
   net::Target matrices;
   matrices.matrix_first = true;

@@ -11,6 +11,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -119,6 +124,12 @@ TEST_CASE("Export: the anime HDR grade, in HDR10 or SDR depending on the codec a
   CHECK_FALSE(export_range_allowed(ExportRange::Hdr10, exporter::Codec::H264));
   CHECK(export_range_allowed(ExportRange::Sdr, exporter::Codec::H264));
   CHECK(export_range_allowed(ExportRange::Hdr10, exporter::Codec::Hevc));
+  // An HDR source, exported as is, keeps its curve on the 8 bits of H.264.
+  CHECK(export_banding(true, exporter::Codec::H264));
+  CHECK_FALSE(export_banding(false, exporter::Codec::H264));
+  CHECK_FALSE(export_banding(true, exporter::Codec::Hevc));
+  CHECK_FALSE(export_banding(true, exporter::Codec::Av1));
+  CHECK_FALSE(export_banding(true, exporter::Codec::Lossless));
   s.grade = false;  // the Export tab's box, separate from playback
   CHECK(export_grade(s, false, exporter::Codec::Hevc) == ExportGrade::None);
   CHECK(export_grade(s, false, exporter::Codec::Hevc, ExportRange::Hdr10) == ExportGrade::None);
@@ -347,6 +358,49 @@ TEST_CASE("Export: a FAT32 destination is refused and says why", "[app][export]"
   CHECK(problem->key == kExportFatKey);
   CHECK(visible_error(*problem).contains("FAT32"));
   CHECK(visible_error(*problem).contains("4 Gio"));
+}
+
+namespace {
+
+// A track as the player's reader describes it.
+media::TrackInfo file_track(int index, media::TrackKind kind, AVMediaType type, AVCodecID codec,
+                            AVSampleFormat format = AV_SAMPLE_FMT_NONE) {
+  AVCodecParameters* par = avcodec_parameters_alloc();
+  REQUIRE(par != nullptr);
+  par->codec_type = type;
+  par->codec_id = codec;
+  if (type == AVMEDIA_TYPE_AUDIO) {
+    par->sample_rate = 48'000;
+    par->format = format;
+    par->ch_layout = AV_CHANNEL_LAYOUT_STEREO;
+  }
+  auto copied = media::CodecParameters::copy_of(*par);
+  avcodec_parameters_free(&par);
+  REQUIRE(copied);
+  return {.index = index, .kind = kind, .parameters = std::move(*copied)};
+}
+
+}  // namespace
+
+// The tab says before the export what its end would only say after hours.
+TEST_CASE("Export: the tracks the file will not contain are known before it starts", "[app][export]") {
+  using exporter::Container;
+  using media::TrackKind;
+  std::vector<media::TrackInfo> tracks{
+      file_track(0, TrackKind::Video, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_H264),
+      file_track(1, TrackKind::Audio, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_PCM_BLURAY, AV_SAMPLE_FMT_S32),
+      file_track(2, TrackKind::Audio, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AAC, AV_SAMPLE_FMT_FLTP),
+      file_track(3, TrackKind::Subtitle, AVMEDIA_TYPE_SUBTITLE, AV_CODEC_ID_ASS),
+      file_track(4, TrackKind::Subtitle, AVMEDIA_TYPE_SUBTITLE, AV_CODEC_ID_ASS)};
+  tracks.push_back({.index = 5, .kind = TrackKind::Attachment, .filename = "font.ttf"});
+  CHECK(export_left_out(tracks, 0, Container::Matroska).empty());
+  CHECK(export_left_out(tracks, 0, Container::Mp4) == "audio pcm_bluray, subtitles ass, attachments");
+  CHECK(export_left_out(tracks, 0, Container::Mov) == "subtitles ass, attachments");
+  // The LPCM whose format the reader could not tell is not promised.
+  tracks[1] = file_track(1, TrackKind::Audio, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_PCM_BLURAY);
+  tracks.push_back(file_track(6, TrackKind::Video, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_MJPEG));
+  tracks.back().attached_picture = true;
+  CHECK(export_left_out(tracks, 0, Container::Matroska) == "audio pcm_bluray, cover image");
 }
 
 }  // namespace kirari::app::play

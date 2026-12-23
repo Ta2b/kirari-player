@@ -181,10 +181,14 @@ class Controls {
   // notice resumes.
   void warn(const i18n::Translated& text, std::int64_t now_us);
   // Message from before playback (installation, fallback): set aside, shown at the first frame, like notices.
-  void defer(const i18n::Translated& text);
+  // until_seen: the end of a work left alone for hours. It then stays, after the other messages, until the
+  // user's next gesture (seen), and for its reading time from there.
+  void defer(const i18n::Translated& text, bool until_seen = false);
   void show_deferred(std::int64_t now_us);
-  // Forgets the message on screen and the waiting notices, not the deferred ones: they spoke of a video that
-  // has ended.
+  // The user made a gesture (mouse, key): what waited for it is being read.
+  void seen(std::int64_t now_us);
+  // Forgets the message on screen and the waiting notices, not the deferred ones nor those not seen yet: they
+  // spoke of a video that has ended.
   void clear_messages();
   std::optional<std::string_view> toast(std::int64_t now_us) const;
   float toast_opacity(std::int64_t now_us) const;
@@ -202,8 +206,8 @@ class Controls {
   // The play icon that becomes pause, and the reverse, over kMorphUs after the change: 0 play, 1 pause.
   float play_pause_shape(std::int64_t now_us, bool paused) const;
 
-  // A fade, a message, a card or the play icon in motion: the loop does not sleep more than one interface
-  // frame (kUiFrameUs), otherwise the animation follows the video's pace, or 30 Hz while paused.
+  // A fade, a message about to pass, a card or the play icon in motion: the loop does not sleep more than one
+  // interface frame (kUiFrameUs), otherwise the animation follows the video's pace, or 30 Hz while paused.
   bool animating(std::int64_t now_us, bool paused) const;
 
   // The springs of the bar's buttons, from one frame to the next (button_motion.h).
@@ -236,11 +240,20 @@ class Controls {
     std::int64_t at_us = 0;
     std::int64_t duration_us = kNoticeUs;
   };
+  struct Deferred {
+    std::string text;
+    bool until_seen = false;
+  };
   bool brief_shown(std::int64_t now_us) const;
   const Notice* notice_at(std::int64_t now_us) const;
+  // The message that waits for the user, once the others have passed. On OLED it leaves the screen after
+  // kPausedHideUs, and comes back with the gesture.
+  const std::string* standing_at(std::int64_t now_us) const;
 
   std::string toast_;
-  std::vector<std::string> deferred_;
+  std::vector<Deferred> deferred_;
+  std::vector<std::string> standing_;  // until seen, the first one shown
+  std::int64_t standing_since_us_ = 0;
   std::vector<Notice> notices_;  // in order: each one starts when the previous one ends
   std::int64_t toast_at_us_ = 0;
   std::optional<std::int64_t> framed_at_;

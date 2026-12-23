@@ -72,7 +72,7 @@ std::string_view OnnxView::base(std::string_view tensor) const {
 
 const ir::Node* OnnxView::made_by(std::string_view tensor, std::string_view op) const {
   const ir::Node* p = producer(base(tensor));
-  return p != nullptr && p->op_type == op ? p : nullptr;
+  return p != nullptr && p->op_type == op && has_arity(*p) ? p : nullptr;
 }
 
 }  // namespace kirari::onnx

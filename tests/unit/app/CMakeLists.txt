@@ -60,6 +60,7 @@ kirari_add_unit_tests(app
     export_sink_test.cpp
     external_subtitles_test.cpp
     first_run_test.cpp
+    frame_area_test.cpp
     frame_latency_test.cpp
     frame_queue_test.cpp
     free_pacing_test.cpp
@@ -99,6 +100,7 @@ kirari_add_unit_tests(app
     odd_geometry_test.cpp
     options_test.cpp
     osd_text_test.cpp
+    output_announcement_test.cpp
     overlay_hold_test.cpp
     pair_marks_test.cpp
     panel_controls_test.cpp

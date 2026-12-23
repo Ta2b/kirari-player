@@ -12,10 +12,12 @@
 # TemporalFix's encoder on the real s2 model, absent without models (onnx_cache_test.cpp): 23 (run
 # 49485950608). Then the end-to-end case of an HDR file opened after a graded SDR one, which needs an
 # interpolation model (e2e_play_test.cpp): the lavapipe job plays it in the complete scope, with the shipped
-# models, and skips 14: 24 (run 51189662621). Raising it requires a reason.
-lavapipe 24
-asan-ubsan 24
-tsan 24
+# models, and skips 14: 24 (run 51189662621). Then the Vulkan engine's passes on the shipped models, the
+# SPANs and GMFSS's pair and fusion (3 cases, net_passes_test.cpp), which only the complete scope downloads: 27.
+# Raising it requires a reason.
+lavapipe 27
+asan-ubsan 27
+tsan 27
 tsan-pr 0
 # The replay of the fuzz corpus under ASan, on each run: no skip.
 asan-fuzz 0
@@ -37,8 +39,9 @@ asan-fuzz 0
 # GPU renders played under lavapipe: 67). Then the HDR chain on a small dark dot, on an edge between two flats
 # and on grain, and the AV1 grain of two instants (4 GPU renders played under lavapipe), over the 65 of run
 # 51131839496: 69 (run 51208664417). Then the frames graded before the warp and the HDR/SDR switch within a pair
-# (6 GPU renders played under lavapipe): 75.
-windows 75
+# (6 GPU renders played under lavapipe): 75. Then the black bars around an exported frame (1 GPU render played
+# under lavapipe): 76.
+windows 76
 # Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0
@@ -46,7 +49,7 @@ core-asan-ubsan 0
 core-tsan 0
 arch 0
 # The whole player under Arch's GCC, lavapipe: like the lavapipe job.
-arch-player 24
+arch-player 27
 # The shipped version (Release, LTO) under lavapipe, in release-linux.yml: like the lavapipe job (the count of
 # 14, forgotten here until the untagged check package, the three cooperative matrices and the paired float16
 # products, then the five above). asan-ubsan, tsan and arch-player too: they run the same whole player under
@@ -54,4 +57,4 @@ arch-player 24
 # cases) skipped without an NVIDIA card: 30 (v0.13.1-rc.1 release run 50681566505, the same 23 as the lavapipe
 # job plus these 7). The linux-release test preset now leaves them out like backend_cuda (its filter named a
 # prefix that no longer exists, span_fp8_kernels): back to the count of the lavapipe job.
-linux-release 24
+linux-release 27

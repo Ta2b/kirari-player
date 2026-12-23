@@ -13,6 +13,7 @@
 #include "chain/plan/chain_shape.h"
 #include "chain/run/stage_blame.h"
 #include "core/clock.h"
+#include "core/fnv1a.h"
 #include "core/log.h"
 #include "core/trace.h"
 #include "kernels/ref/deband.h"
@@ -127,8 +128,8 @@ struct TileContext {
 
 // The recipe of SPAN's input (TileFacts::input_key): FNV-1a of what makes it.
 std::uint64_t input_recipe(bool debanded, const gpu::Reduction& reduce) {
-  std::uint64_t key = 1469598103934665603ULL;
-  const auto mix = [&key](std::uint64_t value) { key = (key ^ value) * 1099511628211ULL; };
+  std::uint64_t key = core::kFnv1aBasis;
+  const auto mix = [&key](std::uint64_t value) { key = core::fnv1a_step(key, value); };
   mix(debanded ? 1U : 0U);
   mix(static_cast<std::uint64_t>(reduce.kind));
   mix(std::bit_cast<std::uint32_t>(reduce.b));

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/fnv1a.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
@@ -218,6 +219,9 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     restore_rife_interface(graph);
     if (auto ok = lower::validate(graph); !ok) return ok;
   }
+  // What depends on no image (GMFlow's window masks, TemporalFix's grids) runs once, when the network is
+  // loaded (net/engine.h).
+  (void)lower::constant_nodes_first(graph);
   return check_interface(graph);
 }
 
@@ -418,7 +422,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
       request.nhwc_output ? "|nhwc_out" : "");
-  return fnv1a(std::as_bytes(std::span(text)));
+  return core::fnv1a(std::as_bytes(std::span(text)));
 }
 
 // --- Files ---

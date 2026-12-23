@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -46,6 +47,12 @@ class DropCheck {
   // the current video, which goes on.
   std::optional<Answer> take();
   bool pending() const { return video_.has_value(); }
+  // An export runs, and its engines' preparation reads take() too: a dropped video waits for its end, take()
+  // gives nothing until released, and wait() then follows the question to its end, the window pumped.
+  void hold(bool held) { held_ = held; }
+  std::optional<Answer> wait();
+  // The video that waits for the end of the export; null when none does.
+  const std::filesystem::path* held_video() const { return held_ && video_ ? &*video_ : nullptr; }
   // The current video ends before the answer: the dropped one, to open without it (the probe is bounded too).
   std::optional<std::filesystem::path> give_up();
 
@@ -54,8 +61,11 @@ class DropCheck {
   std::optional<std::filesystem::path> video_;
   std::filesystem::path current_;
   std::optional<PumpedTask<bool>> task_;
+  bool held_ = false;
 };
 
+// What the screen says of a video that waits for the end of the export; empty when none does.
+std::string held_drop_text(const DropCheck& check);
 // What the screen says of a dropped video that cannot be opened.
 i18n::Translated refused_drop_text(const std::filesystem::path& video, const Refusal& why);
 

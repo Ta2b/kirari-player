@@ -1,5 +1,5 @@
-// Lookup in the preset tables (tune/presets.h): the card's table, the neighbour's, the stale tables set
-// aside, and the ranks of a signature among the candidates.
+// Lookup in the preset tables (tune/presets.h): the card's table, the tables set aside, and the ranks of a
+// signature among the candidates.
 #include <algorithm>
 #include <charconv>
 #include <format>
@@ -27,19 +27,6 @@ std::optional<std::vector<std::uint32_t>> tuning_of(std::string_view text) {
     out.push_back(v);
   }
   return out;
-}
-
-std::optional<GpuFamily> neighbour_family(GpuFamily family) {
-  switch (family) {
-    case GpuFamily::NvidiaAmpere:
-    case GpuFamily::NvidiaBlackwell:
-      return GpuFamily::NvidiaAda;
-    case GpuFamily::AmdRdna3:
-    case GpuFamily::AmdRdna4:
-      return GpuFamily::AmdBeforeRdna3;
-    default:
-      return std::nullopt;
-  }
 }
 
 namespace {
@@ -91,10 +78,8 @@ PresetSelection select_presets(std::span<const PresetTable> tables, GpuFamily fa
   const PresetTable* family_table = table_for(tables, family, driver, candidates, lowering, out.ignored);
   if (family_table != nullptr && records_card(*family_table, card)) {
     out.own = family_table;
-  } else if (family_table != nullptr) {
-    out.neighbour = family_table;
-  } else if (const auto near = neighbour_family(family)) {
-    out.neighbour = table_for(tables, *near, driver, candidates, lowering, out.ignored);
+  } else {
+    out.other_card = family_table;
   }
   return out;
 }
@@ -106,11 +91,11 @@ std::string describe(const PresetSelection& selection, GpuFamily family) {
                        t.cards.empty() ? "?" : t.cards, t.candidates, t.lowering);
   };
   if (selection.own != nullptr) return "preset table " + one(*selection.own);
-  if (selection.neighbour != nullptr)
+  if (selection.other_card != nullptr)
     return std::format(
         "preset table of another card, {}, not taken without measurement: default choices for {} "
         "(--vk-autotune to measure)",
-        one(*selection.neighbour), name(family));
+        one(*selection.other_card), name(family));
   return std::format(
       "no preset table for {}: default choices, without measurement (--vk-autotune to "
       "measure)",
@@ -151,25 +136,8 @@ std::optional<TableGain> table_gain(const PresetTable& table, std::uint64_t sign
   return TableGain{.chosen = *mine, .exact = *exact};
 }
 
-// --- Neighbour's ranks ---
-
 bool matrix_variant(const KernelChoice& choice) {
   return choice.variant.starts_with("coopmat") || cn_wino_choice(choice);
-}
-
-bool drops_matrices(std::span<const KernelChoice> ranks, std::span<const KernelChoice> candidates) {
-  return std::ranges::any_of(candidates, matrix_variant) && std::ranges::none_of(ranks, matrix_variant);
-}
-
-std::vector<KernelChoice> short_list(std::span<const KernelChoice> ranks,
-                                     std::span<const KernelChoice> candidates) {
-  std::vector<KernelChoice> out(ranks.begin(), ranks.end());
-  const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  if (direct != candidates.end() && !std::ranges::contains(out, *direct)) out.insert(out.begin(), *direct);
-  // The first matrix candidate is the one the default would take (Target::matrix_first): a neighbour recorded
-  // without matrices does not remove it from the measurement.
-  if (drops_matrices(ranks, candidates)) out.push_back(*std::ranges::find_if(candidates, matrix_variant));
-  return out;
 }
 
 }  // namespace kirari::gpu::vk::net

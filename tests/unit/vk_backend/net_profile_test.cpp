@@ -56,7 +56,8 @@ Buffer filled_input(NetRig& rig, std::uint64_t bytes) {
 
 }  // namespace
 
-TEST_CASE("Dispatch profile: the shares use the medians of the same table", "[vk_backend][net_profile]") {
+TEST_CASE("Dispatch profile: the shares use the medians of the same table",
+          "[vk_backend][net_profile][no_device]") {
   const std::array dispatches{net::Dispatch{.node = 0, .shader = "a"},
                               net::Dispatch{.node = 1, .shader = "b"}};
   const std::array runs{net::ProfileRun{.dispatch_ms = {100.0, 0.0}, .span_ms = 120.0},

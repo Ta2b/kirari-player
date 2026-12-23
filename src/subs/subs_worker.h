@@ -19,6 +19,10 @@
 #include "subs/subtitle_renderer.h"
 #include "subs/subtitle_track.h"
 
+namespace spdlog {
+class logger;
+}
+
 namespace kirari::subs {
 
 class SubsWorker {

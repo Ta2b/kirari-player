@@ -1,12 +1,17 @@
-// What the RIFE and DistilDRBA splits share to read a graph: its index by node name and by tensor, the
-// reading of a text attribute and the name of a block node. Internal to onnx/.
+// What the RIFE, DistilDRBA and TemporalFix splits share: the graph's index by node name and by tensor, the
+// checks of attributes, the name of a block node and the cut into pieces. Internal to onnx/.
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <format>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "onnx/node_arity.h"
@@ -36,12 +41,15 @@ class Index {
     return found != producer_.end() ? found->second : nullptr;
   }
   // The tensor from before the Casts that produce it: tools/rife/convert_rife_fp16.py surrounds Resize and
-  // GridSample with FP16 ↔ FP32 Casts, which the kernels do not have to redo.
+  // GridSample with FP16 ↔ FP32 Casts, which the kernels do not have to redo. Bounded: the decoder accepts a
+  // Cast that reads itself.
   const std::string& uncast(const std::string& tensor) const {
     const std::string* at = &tensor;
-    for (const OnnxFullNode* node = producer(*at);
-         node != nullptr && node->op_type == "Cast" && !node->inputs.empty(); node = producer(*at))
+    for (int hops = 0; hops < 16; ++hops) {
+      const OnnxFullNode* node = producer(*at);
+      if (node == nullptr || node->op_type != "Cast" || node->inputs.empty()) break;
       at = &node->inputs[0];
+    }
     return *at;
   }
   // The producer of the tensor, Casts skipped.
@@ -80,8 +88,46 @@ inline bool text_is(const OnnxFullNode& node, std::string_view attribute, std::s
   return found != nullptr && found->text && *found->text == value;
 }
 
+// A linear, half-pixel Resize, given by its scales and without a filter.
+inline bool linear_resize(const OnnxFullNode& node) {
+  return node.op_type == "Resize" && node.inputs.size() == 3 && node.inputs[1].empty() &&
+         text_is(node, "mode", "linear") && text_is(node, "coordinate_transformation_mode", "half_pixel") &&
+         node.resize_without_antialias();
+}
+
+// The attributes of the operators that the RIFE and DistilDRBA kernels redo by themselves: what differs from
+// what they do; empty for a node as they redo it, and for any other operator.
+inline std::string_view kernel_operator_problem(const OnnxFullNode& node) {
+  const auto integer_is = [&](std::string_view attribute, std::int64_t value) {
+    const OnnxAttribute* found = node.attribute(attribute);
+    return found != nullptr && found->integer == value;
+  };
+  if (node.op_type == "Resize" && !linear_resize(node))
+    return "Resize not linear/half-pixel at a constant scale";
+  if (node.op_type == "GridSample" &&
+      (!integer_is("align_corners", 1) || !text_is(node, "padding_mode", "border") ||
+       !text_is(node, "mode", "bilinear")))
+    return "GridSample outside aligned corners, repeated edges, bilinear";
+  if (node.op_type == "DepthToSpace" && (!integer_is("blocksize", 2) || !text_is(node, "mode", "CRD")))
+    return "DepthToSpace outside CRD of block 2";
+  return {};
+}
+
 inline std::string block_name(int b, std::string_view tail) {
   return std::format("/block{}/{}", b, tail);
+}
+
+// The cuts made from one decoding of the model, as the pieces (name, model) of a split.
+template <class Piece>
+std::expected<std::vector<Piece>, Refusal> cut_pieces(std::span<const std::byte> model,
+                                                      std::vector<SplitPiece> cuts) {
+  auto models = extract_subgraphs(model, cuts);
+  if (!models) return std::unexpected(std::move(models.error()));
+  std::vector<Piece> pieces;
+  pieces.reserve(cuts.size());
+  for (std::size_t i = 0; i < cuts.size(); ++i)
+    pieces.push_back({.name = std::move(cuts[i].name), .model = std::move((*models)[i])});
+  return pieces;
 }
 
 }  // namespace kirari::onnx::split

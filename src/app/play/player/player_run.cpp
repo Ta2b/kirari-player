@@ -30,6 +30,7 @@
 #include "app/play/engines/engine_build.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/span_variants.h"
+#include "app/play/export/export_job.h"
 #include "app/play/export/export_run.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
@@ -52,6 +53,7 @@
 #include "app/play/player/player_after.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_screenshots.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -245,15 +247,17 @@ std::optional<ChainStage> retreat(Player& p, const ChainEngines& c, const Refusa
 
 // The start-of-playback announcements: resuming where it had stopped, and CUDA opened with a single compute
 // lane for lack of free video memory.
-void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) {
+void announce_start(Player& p, const ChainEngines& c, std::int64_t start_us, std::int64_t duration_us) {
   if (p.resumed) {
     p.ui.controls().notify(i18n::ui_tr_format("Resumed at {}", format_clock(start_us, duration_us)),
                            host_now_us());
     p.resumed = false;
   }
-  if (take_single_lane_notice())
+  if (take_single_lane_notice(c.one_lane, c.backend ? c.backend->capabilities().lanes : 0)) {
+    note_report_fact("CUDA lanes", "one: not enough free video memory at opening (kirari.log)");
     p.ui.controls().notify(i18n::ui_tr("CUDA: one compute lane, not enough free video memory"),
                            host_now_us());
+  }
 }
 
 // The screen before the first frame: the user's LUT folder (created at the first launch: they only have to
@@ -337,8 +341,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   // SDR, the swapchain in SDR as with --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
   if (!settings.hdr_native)
-    log->info("SDR output (setting {}, system HDR missing, off or below {} nits): graded SDR picture",
-              name(settings.hdr_mode), kMinHdrPeakNits);
+    log->info("SDR output ({}): graded SDR picture", sdr_cause(settings.hdr_mode, p.options.sdr));
   p.screen.set_sdr_output(!settings.hdr_native);
   // The source's colour as the stream tags it: the screen converts gamut, curve, HDR10, HLG.
   const ColorInfo source = media::track_color(p.video).value_or(ColorInfo{});
@@ -486,7 +489,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
 void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start_us,
                             std::int64_t duration_us) {
   save_reopened(p);
-  announce_start(p, start_us, duration_us);
+  announce_start(p, c, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
   p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
   if (!p.notice.empty()) {
@@ -805,6 +808,9 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
   p.ui.set_tracks(pipeline.tracks());
   SettingsChoices choices = chain_choices(p, c, color.auto_peak, color.source_hdr);
   fill_host_choices(choices, p.screen, p.display, p.paths, p.settings_path.parent_path());
+  for (std::size_t i = 0; i < choices.export_left_out.size(); ++i)
+    choices.export_left_out[i] =
+        export_left_out(pipeline.file_tracks(), p.video.index, static_cast<exporter::Container>(i));
   p.ui.set_settings(settings, choices, true);
   return Chain{.session = session,
                .screen = p.screen,

@@ -29,6 +29,11 @@ expect 0 "Windows package: leaves out old engine modules" "" grep -Fq \
   'Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"' "$R/package-windows.ps1"
 expect 0 "inventory of production models and backends" "" python3 "$R/test-production-package.py"
 
+# The .desktop of the AppImage offers the player for the types the player declares itself (default_player.cpp).
+player_types="$(sed -n '/kMimeTypes{/,/};/p' "$R/../../src/app/play/system/default_player.cpp" | grep -o '"video/[^"]*"' | tr -d '"')"
+expect 0 "AppImage: the video types of the player" "" diff \
+  <(printf '%s\n' "$player_types") <(sed -n 's/^MimeType=//p' "$R/appimage.sh" | tr ';' '\n' | sed '/^$/d')
+
 # The downloaded archives are those of the build.
 mkdir rel && echo archive > rel/kirari-linux-x64.tar.gz
 sum="$(sha256sum rel/kirari-linux-x64.tar.gz | cut -d' ' -f1)"
@@ -84,6 +89,28 @@ zip_stage nvidia_rel.stage/kirari nvidia_rel/kirari-windows-x64.zip
 expect 1 "NVIDIA file in the Windows archive refused" "cudart64_13.dll" "$R/check-release.sh" v1.0.0 nvidia_rel
 mkdir missing_rel
 expect 1 "archive missing from the release" "missing from the release" "$R/check-release.sh" v1.0.0 missing_rel
+
+# attach-assets.sh leaves a published release final, and takes one without a signed manifest back to a
+# pre-release. The fake gh gives its lines one at a time, as a slow answer does.
+mkdir fake-gh
+cat > fake-gh/gh <<'GH'
+#!/usr/bin/env bash
+case "$*" in
+  *"--json isPrerelease"*) echo false ;;
+  *"--json assets"*) for name in $GH_ASSETS; do echo "$name"; sleep 0.2; done ;;
+  "release edit"* | "release upload"*) echo "$*" >> gh-calls ;;
+esac
+GH
+chmod +x fake-gh/gh
+attached() {  # assets-of-the-release: the calls that change it
+  rm -f gh-calls
+  GH_ASSETS="$1" PATH="$work/fake-gh:$PATH" "$R/attach-assets.sh" v0.0.1-rc.1 kirari-linux-x64.tar.gz >/dev/null
+  cat gh-calls
+}
+expect 0 "published release: neither edited nor its files replaced" "" test \
+  "$(attached "manifest.toml manifest.toml.sig" | grep -cE -- "--prerelease|--clobber" || true)" = 0
+expect 0 "release without a signed manifest: back to a pre-release" "" test \
+  "$(attached "hardware-linux.txt hardware-windows.txt" | grep -cE -- "--prerelease|--clobber" || true)" = 2
 
 # No final release without a compiled backup key.
 printf 'set(KIRARI_UPDATE_PUBKEY "%s" CACHE STRING "")\nset(KIRARI_UPDATE_PUBKEY_BACKUP "" CACHE STRING "")\n' "$(printf 'a%.0s' {1..64})" > cmake-empty.txt

@@ -23,7 +23,7 @@ if [ ! -s "$notes" ]; then
   notes=/dev/null
 fi
 
-# The three platforms can create the release at the same moment: a creation refusal only counts if the release
+# The platform workflows can create the release at the same moment: a creation refusal only counts if it
 # still does not exist.
 gh release view "$tag" -R "$repo" >/dev/null 2>&1 \
   || gh release create "$tag" -R "$repo" --prerelease --latest=false --title "$tag" --notes-file "$notes" \
@@ -32,9 +32,10 @@ gh release view "$tag" -R "$repo" >/dev/null 2>&1 \
 pre="$(gh release view "$tag" -R "$repo" --json isPrerelease -q .isPrerelease)"
 # A release created by hand to hold the hardware reports is final and "latest" by default: "latest" would name
 # a release without a signed manifest until "publish". Without manifest.toml it goes back to a pre-release,
-# which "publish" makes final.
-if [ "$pre" != true ] && ! gh release view "$tag" -R "$repo" --json assets -q '.assets[].name' | grep -qx manifest.toml
-then
+# which "publish" makes final. The list is read whole first: grep -q closes the pipe at the first match, and
+# under pipefail a gh still writing made a published release pass for one without a manifest.
+assets="$(gh release view "$tag" -R "$repo" --json assets -q '.assets[].name')"
+if [ "$pre" != true ] && ! grep -qx manifest.toml <<<"$assets"; then
   gh release edit "$tag" -R "$repo" --prerelease --latest=false
   pre=true
 fi

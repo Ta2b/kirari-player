@@ -72,6 +72,19 @@ TEST_CASE("ErrorFolder: the last counts come out when nothing follows", "[core][
   CHECK(omitted[0].contains("3 error lines omitted"));
 }
 
+// A code point or an address: its letters are digits too.
+TEST_CASE("ErrorFolder: a hexadecimal number is a number", "[core][log]") {
+  ErrorFolder folder;
+  const auto start = Clock::now();
+  CHECK(folder.push("no font has glyph 0x12000", start).size() == 1);
+  CHECK(folder.push("no font has glyph 0xE0A1", start).empty());
+  CHECK(folder.push("no font has glyph 0XfAcE", start).empty());
+  const auto counts = folder.take_counts();
+  REQUIRE(counts.size() == 1);
+  CHECK(counts[0] == "no font has glyph # (2 more times)");
+  CHECK(folder.push("no font has glyph 0xE0A1 for box", start).size() == 1);
+}
+
 // A damaged episode gives several faults per image, one after the other: none is like the line before it.
 TEST_CASE("ErrorFolder: faults that take turns are each written once", "[core][log]") {
   ErrorFolder folder("ffmpeg: ");

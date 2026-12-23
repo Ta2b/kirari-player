@@ -242,6 +242,12 @@ TEST_CASE("Chain verdict: the ingestion is judged under the key of its settings"
       played_ingest(c, settings, 1920, 1080, {.matrix = ColorMatrix::Bt709, .range = ColorRange::Full}));
   CHECK(verdict_key_text(full.networks.back().network.key) !=
         verdict_key_text(spline.networks.back().network.key));
+  // A source decoded in planar: another branch of the kernel, another verdict; the others keep their key.
+  const VerdictPlan planar =
+      plan_verdict(base_key(), c, {}, played_ingest(c, settings, 1920, 1080, color, PixelFormat::Yuv420p10));
+  CHECK(verdict_key_text(planar.networks.back().network.key) !=
+        verdict_key_text(spline.networks.back().network.key));
+  CHECK_FALSE(spline.networks.back().network.key.network.contains("-f"));
   settings.deband = true;
   CHECK_FALSE(played_ingest(c, settings, 1920, 1080, color).deband);  // without SPAN, no debanding here
   c.engine = std::make_unique<NamedEngine>();

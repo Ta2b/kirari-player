@@ -56,6 +56,11 @@ TEST_CASE("Single instance: a second launch passes its video to the first, which
   CHECK_FALSE(shares_instance(scripted));
 }
 
+// Two versions of the player meet on this name: a new one hands its files to an older one still open.
+TEST_CASE("Single instance: the name of the socket does not change with the version", "[app][instance]") {
+  CHECK(instance_key("/home/me/.config/kirari") == "kirari-b3e792b7271a6da8");
+}
+
 TEST_CASE("Single instance: the activation token follows the files, readable by an older player (C34-15)",
           "[app][instance]") {
   const std::string message = instance_message({"/a.mkv", "/b.mkv"}, "token-42");
@@ -348,6 +353,9 @@ TEST_CASE("F19-01: --log-debug and the other diagnostic options stay the user's 
   CHECK(shares_instance(log_debug));
   CHECK(shares_instance(diagnostics));
   CHECK(shares_instance(debug));
+  // The measurement the README asks testers for: a crash of it must reach the next report.
+  const std::array<std::string_view, 4> measured{"--debug", "--vk-autotune", "--stats=stats.csv", "a.mkv"};
+  CHECK(shares_instance(measured));
   // A scripted run with them stays scripted.
   const std::array<std::string_view, 3> scripted{"--log-debug", "--seconds=3", "a.mkv"};
   CHECK_FALSE(shares_instance(scripted));

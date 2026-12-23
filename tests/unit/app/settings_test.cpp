@@ -128,6 +128,10 @@ TEST_CASE("HDR output: Auto, On, Off and --sdr", "[app][settings]") {
   CHECK_FALSE(hdr_wanted(HdrMode::Off, false, 1000.0));
   CHECK_FALSE(hdr_wanted(HdrMode::On, true, 1000.0));
   CHECK_FALSE(hdr_wanted(HdrMode::Auto, true, 1000.0));
+  // The log does not accuse the system of what the launch or the setting asks.
+  CHECK(sdr_cause(HdrMode::Auto, true) == "--sdr");
+  CHECK(sdr_cause(HdrMode::Off, false) == "setting off");
+  CHECK(sdr_cause(HdrMode::Auto, false) == "setting auto, system HDR missing, off or below 350 nits");
 }
 
 TEST_CASE("HDR mode is no longer a setting: only the peak is read, older files too", "[app][settings]") {

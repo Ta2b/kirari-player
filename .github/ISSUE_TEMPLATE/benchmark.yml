@@ -10,7 +10,9 @@ body:
         ```sh
         kirari --debug --vk-autotune --stats=stats.csv your_episode.mkv
         ```
-        **RTX cards:** choose **Vulkan** first in **Settings → Video → General → Engine**. CUDA is the default there: under it, `--vk-autotune` measures nothing and writes no file. You can go back to CUDA afterwards.
+        Close Kirari first: a player already open would take the file and measure nothing.
+
+        **RTX cards:** choose **Vulkan** first in **Settings → Video → General → Backend**. CUDA is the default there: under it, `--vk-autotune` measures nothing and writes no file. You can go back to CUDA afterwards.
 
         Then attach or paste the `autotune.tsv` cache file (`~/.cache/kirari/engines/vulkan/autotune.tsv` on Linux, or under `$XDG_CACHE_HOME`; `%LOCALAPPDATA%\kirari\engines\vulkan\autotune.tsv` on Windows) and the log from **Settings → General → Report a problem**.
   - type: input

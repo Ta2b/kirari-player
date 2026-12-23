@@ -74,8 +74,6 @@ class FreeGrid {
   void reset();
   std::expected<void, Refusal> flush(std::uint32_t epoch);
 
-  std::optional<std::int64_t> next_due_us() const { return next_due_; }
-
   // The last pushed pair only has its source because the step wanted it: neither the predicted clock nor the
   // minimum spacing prevented an interpolated frame. Nothing then measures the service time the step is drawn
   // from (FreeRate::starved).

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -267,7 +268,8 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   CHECK(current_report("").find("segfault") == std::string::npos);
   CHECK(current_report("").find("kirari-1.dmp") == std::string::npos);  // clean session: no minidump named
 
-  CHECK(begin_session(dir));  // the mark stayed: crash
+  write(dir / "crashes" / "kirari-1.dmp", "x");  // this session's own
+  CHECK(begin_session(dir));                     // the mark stayed: crash
   const std::string report = current_report("");
   CHECK(report.find("kirari-1.dmp") != std::string::npos);
   CHECK(report.find("segfault in nvinfer") != std::string::npos);
@@ -388,8 +390,15 @@ TEST_CASE("the report names the minidump only after a crashed session", "[proble
   end_session();
   CHECK_FALSE(begin_session(dir));  // the previous session closed cleanly
   CHECK(current_report("").find("Minidump") == std::string::npos);
-  CHECK(begin_session(dir));  // the mark stayed: crash
+  write(dir / "crashes" / "kirari-20240101-000000-1.dmp", "x");  // this session's own
+  CHECK(begin_session(dir));                                     // the mark stayed: crash
   CHECK(current_report("").find("kirari-20240101-000000-1.dmp") != std::string::npos);
+  // The session before that one wrote it: the one that has just stopped abruptly (closed by the task manager)
+  // left none.
+  fs::last_write_time(dir / "crashes" / "kirari-20240101-000000-1.dmp",
+                      fs::last_write_time(dir / "session.open") - std::chrono::hours(24));
+  CHECK(begin_session(dir));
+  CHECK(current_report("").find("Minidump") == std::string::npos);
   end_session();
 }
 
@@ -430,4 +439,25 @@ TEST_CASE("changed settings hide the folder and device names", "[problem_report]
   CHECK(text.find("screenshot_folder = (set)") != std::string::npos);
   CHECK(text.find("someone") == std::string::npos);
   CHECK(text.find("Someone") == std::string::npos);
+}
+
+// The form refuses an issue without its driver, and the report in the clipboard already has it.
+TEST_CASE("the issue page opens with what the report knows", "[problem_report]") {
+  using Facts = std::vector<std::pair<std::string, std::string>>;
+  const std::string nvidia =
+      issue_page_url("0.13.1", "NVIDIA GeForce RTX 4070 Ti",
+                     Facts{{"System", "Windows 10.0.26100"},
+                           {"NVIDIA driver", "620.85.02"},
+                           {"Backend", "cuda on NVIDIA GeForce RTX 4070 Ti · CUDA 13.0"}});
+  CHECK(
+      nvidia.ends_with("&version=0.13.1&gpu=NVIDIA%20GeForce%20RTX%204070%20Ti&driver=620.85.02&engine=CUDA"
+                       "&os=Windows%2011"));
+  const std::string mesa = issue_page_url("0.13.1", "AMD Radeon 860M (RADV)",
+                                          Facts{{"System", "CachyOS · Linux 6.18.1"},
+                                                {"Backend", "vulkan on AMD Radeon 860M (RADV) · Mesa 26.1"}});
+  CHECK(mesa.ends_with("&driver=Mesa%2026.1&engine=Vulkan&os=Linux"));
+  CHECK(issue_page_url("0.13.1", "", Facts{{"System", "Windows 10.0.19045"}}).ends_with("&os=Windows%2010"));
+  // On the home screen no chain has said its driver: the user fills the field.
+  const std::string home = issue_page_url("0.13.1", "", Facts{});
+  CHECK(home.ends_with("template=bug.yml&version=0.13.1"));
 }

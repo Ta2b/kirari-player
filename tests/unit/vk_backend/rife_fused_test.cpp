@@ -549,7 +549,7 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
 }
 
 TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared memory",
-          "[vk_backend][rife_fused]") {
+          "[vk_backend][rife_fused][no_device]") {
   constexpr std::uint32_t kAmdWindows = 32768;
   CHECK(rife_fused_project_shared_bytes(192, 4) == 34000);  // block 0 of RIFE 4.22 lite and 4.25
   CHECK(rife_fused_project_pad(192, 49152) == 4U);
@@ -559,7 +559,21 @@ TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared
   CHECK_FALSE(rife_fused_project_pad(192, 16384));
 }
 
-TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused]") {
+// Nothing compares a glue with its FMA twin in playback: a chip outside the tables does not take the matrix
+// ones, while its layers, which the autotuner checks, do.
+TEST_CASE("Fused RIFE: the matrix glues are left to the listed families",
+          "[vk_backend][rife_fused][no_device]") {
+  net::Target target{.matrix_units = true, .matrix_first = true, .subgroup_min = 8, .subgroup_max = 64};
+  CHECK(fused_glue_matrix_subgroup(target) == 32);
+  target.matrix_first = false;
+  CHECK(fused_glue_matrix_subgroup(target) == 0);
+  target.matrix_first = true;
+  target.subgroup_max = 16;
+  CHECK(fused_glue_matrix_subgroup(target) == 0);
+  CHECK(fused_glue_matrix_subgroup({.subgroup_min = 8, .subgroup_max = 64}) == 0);
+}
+
+TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused][no_device]") {
   const RifeFusedKey key{
       .height = 1088,
       .width = 1920,

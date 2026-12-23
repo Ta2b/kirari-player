@@ -48,8 +48,6 @@ class RingStage : public VideoStage, public FrameSink {
     return frames == 0 || (frames <= frames_ahead() && !ended_.load());
   }
   const std::optional<DecodedFrame>& resized() const override { return resized_; }
-  // The frames in flight at most: kMaxFrames, plus extra_frames.
-  std::size_t max_frames() const { return max_frames_; }
 
  protected:
   // slots: number of ring slots; generation: the ring's. extra_frames: frames in flight beyond kMaxFrames,

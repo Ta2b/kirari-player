@@ -283,7 +283,8 @@ TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced",
 }
 
 // DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices.
-TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting", "[vk_backend][backend]") {
+TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting",
+          "[vk_backend][backend][no_device]") {
   CHECK(vk::drba_tail_float16(true, {}));
   CHECK_FALSE(vk::drba_tail_float16(true, {.strict_precision = true}));
   CHECK_FALSE(vk::drba_tail_float16(true, {.drba_tail_strict = true}));
@@ -482,7 +483,7 @@ TEST_CASE("Backend: --profile-dispatches arrives through BackendInit and writes 
 }
 
 TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are purged (A45-07)",
-          "[vk_backend][backend]") {
+          "[vk_backend][backend][no_device]") {
   TempDir dir("purge");
   const std::filesystem::path folder = dir.path() / "vulkan";
   const std::vector<std::byte> bytes(64, std::byte{7});
@@ -517,7 +518,8 @@ TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are pu
 
 // Each work size of each network makes its own artifact: per network, only the most recently served stay,
 // and none unused for months (a derived model removed, a card gone).
-TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last use", "[vk_backend][backend]") {
+TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last use",
+          "[vk_backend][backend][no_device]") {
   TempDir dir("bound");
   const std::filesystem::path folder = dir.path() / "vulkan";
   std::filesystem::create_directories(folder);
@@ -546,6 +548,33 @@ TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last us
   (void)vk::net::purge_unused_artifacts(folder);
   CHECK(std::filesystem::exists(span[vk::net::kArtifactsKept - 1]));
   CHECK_FALSE(std::filesystem::exists(span[vk::net::kArtifactsKept - 2]));
+}
+
+// The driver only ever adds to its cache: past the bound, the next opening starts it over.
+TEST_CASE("Backend: the driver's pipeline cache is bounded", "[vk_backend][backend]") {
+  TempDir dir("pipelines");
+  const std::filesystem::path cache = dir.path() / "cache";
+  Journal journal;
+  const vk::DeviceCaps caps =
+      make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false})->context().caps();
+  const std::filesystem::path file =
+      cache / "vulkan" / std::format("pipelines-{:04x}-{:04x}.bin", caps.vendor_id, caps.device_id);
+  const std::vector<std::byte> own = require_value(vk::net::read_file(file));
+  // A file this driver accepts, of a given size: its own header, then bytes it does not know.
+  const auto fill = [&](std::size_t size) {
+    std::vector<std::byte> driver(own.begin(), own.begin() + 32);
+    driver.resize(size - sizeof(std::uint64_t));
+    require_ok(vk::net::write_file(file, vk::seal_pipeline_cache(std::move(driver))));
+    REQUIRE(std::filesystem::file_size(file) == size);
+  };
+  fill(vk::kPipelineCacheCap);
+  make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false}).reset();
+  CHECK(std::filesystem::file_size(file) == vk::kPipelineCacheCap);
+  CHECK_FALSE(journal.text().contains("starts over"));
+  fill(vk::kPipelineCacheCap + 1);
+  make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false}).reset();
+  CHECK(std::filesystem::file_size(file) == own.size());
+  CHECK(journal.text().contains("starts over"));
 }
 
 // A network built and checked in memory serves even when the cache cannot be written (disk full, read-only

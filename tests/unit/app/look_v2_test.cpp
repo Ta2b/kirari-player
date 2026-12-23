@@ -8,8 +8,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/live/chain.h"
 #include "app/play/screen/look_catalog.h"
 #include "app/play/settings/settings.h"
+#include "captured_log.h"
 #include "render/cube_lut.h"
 
 using namespace kirari::app::play;
@@ -76,4 +79,15 @@ TEST_CASE("anime HDR look: each file of the stack reads", "[app][look]") {
     REQUIRE(lut);
     CHECK(lut->size >= kirari::render::kLutMinSize);
   }
+}
+
+TEST_CASE("anime HDR look: a refused file is said once, without a doubled prefix", "[app][look]") {
+  const test::CapturedLog log;
+  const kirari::test::ScratchDir empty("look-missing");
+  PlaySettings s;
+  s.look_contrast = -100;
+  s.look_highlight = -100;
+  CHECK_FALSE(load_looks(s, empty.path()).failed.empty());
+  CHECK(log.line("look: ").ends_with(".cube not found"));
+  for (const std::string& line : log.lines) CHECK_FALSE(line.contains("look: look:"));
 }

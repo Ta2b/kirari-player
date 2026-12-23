@@ -30,7 +30,8 @@ bool check_module(const std::string& name, std::span<const std::uint32_t> words)
   return !sizes->empty();
 }
 
-TEST_CASE("Cooperative matrices: every shared array takes a multiple of 16 bytes", "[vk_backend][shared]") {
+TEST_CASE("Cooperative matrices: every shared array takes a multiple of 16 bytes",
+          "[vk_backend][shared][no_device]") {
   int fused = 0;
   for (const auto& shader : spirv::shaders())
     fused += check_module(std::string(shader.name), shader.words) ? 1 : 0;

@@ -85,7 +85,7 @@ TEST_CASE("CUDA backend: ingestion follows the chroma filter and the siting (B03
 }
 
 TEST_CASE("CUDA backend: the 4:4:4 of software decoding keeps its whole chroma (B01-03)",
-          "[backend_cuda][cuda][host]") {
+          "[backend_cuda][cuda][host][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 70;
   constexpr int h = 38;
@@ -115,7 +115,7 @@ TEST_CASE("CUDA backend: the 4:4:4 of software decoding keeps its whole chroma (
 }
 
 TEST_CASE("CUDA backend: the 4:2:2 of software decoding is upsampled in width only (B01-03)",
-          "[backend_cuda][cuda][host]") {
+          "[backend_cuda][cuda][host][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   const ChromaSiting siting = GENERATE(ChromaSiting::Left, ChromaSiting::Center);
   CAPTURE(static_cast<int>(siting));

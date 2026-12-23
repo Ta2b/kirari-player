@@ -162,7 +162,7 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
   CHECK(max_abs_diff(download_rgb(rig, middle), download_rgb(rig, aside)) == 0.0F);
 }
 
-TEST_CASE("execution: the readonly bindings read in the SPIR-V", "[vk_compute][execution]") {
+TEST_CASE("execution: the readonly bindings read in the SPIR-V", "[vk_compute][execution][no_device]") {
   // transfer: readonly source (0), writeonly destination (1).
   CHECK(spirv_readonly_bindings(transfer_spirv()) == 0b01U);
   // rife_fused_glue: input, encoding and Y_0 to Y_3 read (0, 1, 3 to 6), X written (2).

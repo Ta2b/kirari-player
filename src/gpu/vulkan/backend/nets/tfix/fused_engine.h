@@ -59,6 +59,10 @@ TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width);
 
 class TfixFusedEngine final : public Engine {
  public:
+  // The kernel recordings kept: of the encoder, per (image, kept buffer) pair; of the window, per set of
+  // inputs and output, which rotate at their own pace (net::NetEngine::kMaxRecordings).
+  static constexpr std::size_t kMaxSteps = 40;
+
   // The loaded pieces (the encoder alone, or the three blocks and the head): checks their shapes and
   // allocates the engine's buffer. Refusal: InputMismatch (piece of unexpected shape), those of the
   // allocation.
@@ -112,8 +116,6 @@ class TfixFusedEngine final : public Engine {
   std::optional<Buffer> zone_;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_;
-  // The encoder: the recordings per (image, kept buffer) pair; the window: per set of inputs.
-  static constexpr std::size_t kMaxSteps = 16;
   RecordingSets<Steps> steps_;
   RetiredRecordings retired_;
 };

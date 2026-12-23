@@ -1,12 +1,19 @@
 // The Vulkan engine's passes (engine_passes) keep the network's outputs: the interpreter on the imported
 // graph against the interpreter on the graph the engine lowers, on RIFE and SPAN in small. The input is a
 // smooth image shifted from one image to the next: on noise, an optical flow network amplifies the slightest
-// rounding and the agreement no longer measures the passes.
+// rounding and the agreement no longer measures the passes. Then on the shipped SPAN and GMFSS, which no
+// other test compares with their file: that of the pair on the device takes the graph already rewritten as
+// its reference. Without the models (KIRARI_SPAN_MODEL, KIRARI_GMFSS_MODEL_DIR), these are skipped.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,8 +23,10 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/ref/half.h"
 #include "lower/graph.h"
+#include "lower/import.h"
 #include "lower/onnx_model.h"
 #include "lower/passes.h"
+#include "lower/shape.h"
 #include "net_rig.h"
 #include "test_models.h"
 
@@ -109,10 +118,80 @@ kirari::lower::test::ModelBuilder input_conv(bool half) {
   return m;
 }
 
+// --- Shipped models ---
+
+// Everything in float, so that only the rewrites play: the constants keep their values.
+void to_float(kirari::lower::Graph& graph) {
+  using kirari::lower::DataType;
+  const auto widen = [](DataType& type) {
+    if (type == DataType::F16) type = DataType::F32;
+  };
+  for (kirari::lower::Tensor& t : graph.tensors) {
+    widen(t.type);
+    widen(t.value.type);
+  }
+  for (kirari::lower::Node& node : graph.nodes) {
+    if (auto* cast = std::get_if<kirari::lower::CastAttrs>(&node.attrs)) widen(cast->to);
+    if (auto* fill = std::get_if<kirari::lower::FillAttrs>(&node.attrs)) widen(fill->type);
+  }
+}
+
+// GMFSS's fusion takes three levels of images, numbered from 1: each is half the size of the one before.
+std::int64_t downscale_of(std::string_view input) {
+  if (input.ends_with("_2")) return 2;
+  return input.ends_with("_3") ? 4 : 1;
+}
+
+// Each output of the shipped model at size × size, before and after the engine's passes: at most 1e-4 of its
+// largest value apart, or of 1.
+void check_shipped(const std::filesystem::path& file, std::int64_t size) {
+  if (!std::filesystem::exists(file)) SKIP("no model: " << file.string());
+  CAPTURE(file.string());
+  kirari::lower::Graph before = require_value(kirari::lower::load_onnx_file(file));
+  to_float(before);
+  std::vector<kirari::lower::InputShape> shapes;
+  for (const kirari::lower::TensorId id : before.inputs) {
+    const kirari::lower::Tensor& input = before.tensors[id];
+    kirari::lower::Dims dims = input.dims;
+    std::ranges::replace_if(dims, [](std::int64_t d) { return d < 0; }, size / downscale_of(input.name));
+    shapes.push_back({.name = input.name, .dims = std::move(dims)});
+  }
+  require_ok(kirari::lower::infer_shapes(before, shapes));
+  std::vector<kirari::lower::NamedValue> inputs;
+  for (const kirari::lower::TensorId id : before.inputs)
+    inputs.push_back({.name = before.tensors[id].name, .value = smooth_input(before.tensors[id])});
+  const std::vector<kirari::lower::Value> want = run_reference(before, inputs);
+  for (const bool matrices : {false, true}) {
+    CAPTURE(matrices);
+    kirari::lower::Graph after = before;
+    const vk::net::Target target{.f16_storage = true, .matrix_units = matrices};
+    require_ok(vk::net::engine_passes(after, file.filename().string(), true, target, false));
+    CHECK(after.nodes.size() < before.nodes.size());
+    const std::vector<kirari::lower::Value> got = run_reference(after, inputs);
+    REQUIRE(got.size() == want.size());
+    for (std::size_t k = 0; k < want.size(); ++k) {
+      CAPTURE(before.tensors[before.outputs[k]].name);
+      REQUIRE(got[k].dims == want[k].dims);
+      double apart = 0.0;
+      double largest = 1.0;
+      std::size_t not_finite = 0;
+      for (std::size_t i = 0; i < want[k].f.size(); ++i) {
+        const double w = want[k].f[i];
+        const double g = got[k].f[i];
+        if (!std::isfinite(w) || !std::isfinite(g)) ++not_finite;
+        apart = std::max(apart, std::abs(g - w));
+        largest = std::max(largest, std::abs(w));
+      }
+      CHECK(not_finite == 0);
+      CHECK(apart <= 1e-4 * largest);
+    }
+  }
+}
+
 }  // namespace
 
 TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float",
-          "[vk_backend][net][passes]") {
+          "[vk_backend][net][passes][no_device]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
     // In float, only the rewrites play: the difference is that of the order of the sums.
@@ -123,7 +202,7 @@ TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float",
 }
 
 TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float16",
-          "[vk_backend][net][passes]") {
+          "[vk_backend][net][passes][no_device]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
     // In float16, the fused or rewritten weights are rounded once (pass_fuse.cpp): above the step of an 8-bit
@@ -137,7 +216,7 @@ TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float16
 }
 
 TEST_CASE("Network: the engine's passes rewrite the ConvTranspose, with or without cooperative matrices",
-          "[vk_backend][net][passes]") {
+          "[vk_backend][net][passes][no_device]") {
   kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(graph, "trial", false, {.f16_storage = true, .matrix_units = true}));
   CHECK(kirari::lower::test::count_ops(graph, kirari::lower::OpKind::ConvTranspose) == 0);
@@ -153,7 +232,7 @@ TEST_CASE("Network: the engine's passes rewrite the ConvTranspose, with or witho
 
 TEST_CASE(
     "Vulkan RIFE: the weights and the computation go to float before the passes, FP16 interfaces unchanged",
-    "[vk_backend][net][passes]") {
+    "[vk_backend][net][passes][no_device]") {
   const auto model = scaled_blocks(true, 11);
   const auto before = kirari::lower::test::build(model);
   auto stable = before;
@@ -212,4 +291,25 @@ TEST_CASE("Network: an input read by a single Conv goes to Nhwc16", "[vk_backend
       require_close(got[0], want[0], tolerance, "without the copy");
     }
   }
+}
+
+TEST_CASE("Network: the engine's passes keep the output of the shipped SPANs", "[vk_backend][net][passes]") {
+  constexpr std::array<std::string_view, 4> kFiles{
+      "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx"};
+  const std::filesystem::path folder = std::filesystem::path(KIRARI_SPAN_MODEL).parent_path();
+  for (const std::string_view file : kFiles) check_shipped(folder / file, 16);
+}
+
+// The smallest frames that these two networks take.
+TEST_CASE("Network: the engine's passes keep the output of the shipped GMFSS pair",
+          "[vk_backend][net][passes][gmfss]") {
+  check_shipped(std::filesystem::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx", 64);
+}
+
+TEST_CASE("Network: the engine's passes keep the output of the shipped GMFSS fusion",
+          "[vk_backend][net][passes][gmfss]") {
+  check_shipped(std::filesystem::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_fusion.onnx", 32);
 }
