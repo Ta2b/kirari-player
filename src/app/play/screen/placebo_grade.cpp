@@ -296,8 +296,7 @@ void PlaceboScreen::Impl::match_kwin() {
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
   hinted_max_fall = max_fall;
-  const pl_color_space space = hinted_hdr10(max_nits, max_fall);
-  if (swapchain != nullptr) pl_swapchain_colorspace_hint(swapchain, &space);
+  announce(hinted_hdr10(max_nits, max_fall));
   channel->info(
       "--hdr-metadata: announced maximum {:.0f} nits, MaxFALL {:.0f} (peak {:.0f}, SDR white {:.0f})",
       max_nits, max_fall, peak, reference);

@@ -273,6 +273,10 @@ struct PlaceboScreen::Impl {
                             // swapchain
   bool sdr_forced =
       false;  // SDR output (HDR absent from the system, or --sdr): swapchain in SDR even on an HDR screen
+  // The swapchain's color space and metadata. libplacebo holds the swapchain's lock from start_frame to
+  // submit, and the hint takes it again: asked for in between, it leaves after submit.
+  void announce(const pl_color_space& space);
+  std::optional<pl_color_space> announcement;  // waiting for submit
   OutputSize offscreen_size;
   std::array<pl_tex, 2> offscreen_tex{};
   std::size_t offscreen_index = 0;

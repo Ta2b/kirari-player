@@ -105,8 +105,18 @@ void PlaceboScreen::set_sdr_output(bool sdr) {
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
   s.hinted_max_nits = 0.0;
   s.hinted_max_fall = 0.0;
-  pl_swapchain_colorspace_hint(s.swapchain, s.hdr_wanted ? &pl_color_space_hdr10 : nullptr);
+  s.announce(s.hdr_wanted ? pl_color_space_hdr10 : pl_color_space_srgb);
   s.composed_key.reset();
+}
+
+void PlaceboScreen::Impl::announce(const pl_color_space& space) {
+  if (swapchain == nullptr) return;
+  if (frame_pending) {
+    announcement = space;
+    return;
+  }
+  announcement.reset();
+  pl_swapchain_colorspace_hint(swapchain, &space);
 }
 
 void PlaceboScreen::new_scene() {
@@ -503,15 +513,15 @@ void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
 // (pl_gpu_limits.thread_safe under Vulkan; _begin_cmd and _end_cmd in its vulkan/gpu.c), and the swapchain
 // and its image are only touched by this thread, between start_frame and this submission.
 std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
-  frame_pending = false;
-  if (present == nullptr) {
-    if (pl_swapchain_submit_frame(swapchain)) return {};
-    return refuse(RefusalCode::VendorCallFailed, "pl_swapchain_submit_frame");
-  }
   VkResult result = VK_SUCCESS;
-  const bool ok = pl_vulkan_swapchain_submit(swapchain, present, &result);
-  feedback->submitted(result);
-  if (!ok) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_swapchain_submit");
+  const bool ok = present != nullptr ? pl_vulkan_swapchain_submit(swapchain, present, &result)
+                                     : pl_swapchain_submit_frame(swapchain);
+  frame_pending = false;
+  if (present != nullptr) feedback->submitted(result);
+  if (const auto waiting = std::exchange(announcement, std::nullopt)) announce(*waiting);
+  if (!ok)
+    return refuse(RefusalCode::VendorCallFailed,
+                  present != nullptr ? "pl_vulkan_swapchain_submit" : "pl_swapchain_submit_frame");
   return {};
 }
 
