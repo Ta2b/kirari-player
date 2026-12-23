@@ -68,6 +68,8 @@ constexpr std::array kSettingsPages{
           "machine cannot keep up.",
           "Vert : recommandé, avec de la marge. Orange : tient de justesse, ou rate de peu. Rouge : la "
           "machine ne suit pas."},
+    Entry{"Incomplete: could not run in full on this PC ({}).",
+          "Incomplet : n'a pas pu tourner en entier sur ce PC ({})."},
     Entry{" ; playback resumes at the same spot", " ; la lecture reprend au même endroit"},
     Entry{"All statistics", "Toutes les statistiques"},
     Entry{"All statistics ({})", "Toutes les statistiques ({})"},
