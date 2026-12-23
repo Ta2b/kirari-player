@@ -546,4 +546,67 @@ expect 0 "run-fuzz-targets: every target runs" "" "$here/run-fuzz-targets.sh" "$
 expect 1 "run-fuzz-targets: a target that does not start refused" "incompatible ASan runtimes" \
   "$here/run-fuzz-targets.sh" "$(fuzz_build fb 1)" "$work/fb-work" -runs=1
 
+# check-shaders: a shader that does not compile, alone or in its float16 variant. The generator of the constants
+# header is a stand-in: this repository only has the shaders to try.
+shader_repo() {  # name body-of-a.comp
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/src/kernels/glsl" "$dir/src/gpu/vulkan/compute"
+  cp "$here/check-shaders.sh" "$dir/tools/ci/"
+  echo 'inline constexpr unsigned kMinApiVersion = VK_API_VERSION_1_2;' > "$dir/src/gpu/vulkan/compute/vulkan.h"
+  : > "$dir/src/kernels/glsl.cpp"
+  printf '#include <fstream>\nint main(int, char** argv) { std::ofstream(argv[1]) << "// spec\\n"; }\n' > "$dir/src/kernels/glsl_main.cpp"
+  : > "$dir/src/kernels/glsl/tensor.glsl"
+  printf '#version 450\n#extension GL_GOOGLE_include_directive : require\nlayout(local_size_x = 1) in;\n%s\n' "$2" \
+    > "$dir/src/kernels/glsl/a.comp"
+  echo "$dir/tools/ci/check-shaders.sh"
+}
+export CXX="${CXX:-g++-13}"  # as in rules.yml's step
+expect 0 "check-shaders: a shader that compiles passes" "" "$(shader_repo ga 'void main() {}')"
+expect 1 "check-shaders: a shader that does not compile refused" "a.comp::does not compile" \
+  "$(shader_repo gb 'void main() { undeclared = 1; }')"
+expect 1 "check-shaders: a float16 variant that does not compile refused" "does not compile in float16" \
+  "$(shader_repo gc '#include "tensor.glsl"
+#ifdef KIRARI_TENSOR_F16
+#error no float16
+#endif
+void main() {}')"
+# check-third-party-provenance: an embedded file altered, then PROVENANCE.md files whose list is no longer read.
+provenance_repo() {  # name
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/third_party"
+  cp "$here/check-third-party-provenance.sh" "$dir/tools/ci/"
+  cp -r "$here/../../third_party"/{gandhi-sans,inter,wayland-protocols} "$dir/third_party/"
+  echo "$dir/tools/ci/check-third-party-provenance.sh"
+}
+expect 0 "check-third-party-provenance: the embedded files as they are pass" "" "$(provenance_repo oa)"
+script="$(provenance_repo ob)"
+for font in "$work"/ob/third_party/inter/*.[ot]tf; do echo >> "$font"; done
+expect 1 "check-third-party-provenance: an altered font refused" "PROVENANCE.md records" "$script"
+script="$(provenance_repo oc)"
+sed -i 's/^  - `/  * `/' "$work"/oc/third_party/*/PROVENANCE.md
+expect 1 "check-third-party-provenance: an unread list refused" "files found in the PROVENANCE.md files" "$script"
+# check-vk-presets: tables recorded under another lowering are none.
+presets_repo() {  # name lowering-version
+  local dir="$work/$1/src/gpu/vulkan/backend"
+  mkdir -p "$dir/net" "$dir/tune"
+  echo "inline constexpr int kLoweringVersion = $2;" > "$dir/net/lower.h"
+  echo 'constexpr std::string_view kCandidateSet = "c1";' > "$dir/tune/autotune.cpp"
+  printf 'Table{.candidates = "c1m8",\n      .lowering = 7,\n};\n' > "$dir/tune/presets.cpp"
+  echo "$work/$1"
+}
+expect 0 "check-vk-presets: a table of the current lowering passes" "" "$here/check-vk-presets.sh" "$(presets_repo wa 7)"
+expect 1 "check-vk-presets: tables of another lowering refused" "no Vulkan table collected" \
+  "$here/check-vk-presets.sh" "$(presets_repo wb 8)"
+expect 0 "check-vk-presets: the repository's own tables are read" "" "$here/check-vk-presets.sh"
+
+# Every check of tools/ci is tried here or in check-release-scripts.sh. Left out: check-cuda.sh and check-msl.sh,
+# which need nvcc and Apple's compiler, and check-release-scripts.sh, itself a list of refusals.
+for script in "$here"/check-*; do
+  name="$(basename "$script")"
+  case "$name" in check-cuda.sh|check-msl.sh|check-release-scripts.sh) continue;; esac
+  if ! grep -qF "$name" "$here/test-ci-scripts.sh" "$here/check-release-scripts.sh"; then
+    echo "FAIL: $name: no refusal tried (tools/ci/test-ci-scripts.sh)" >&2; fail=1
+  fi
+done
+
 exit "$fail"
