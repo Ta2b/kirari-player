@@ -92,10 +92,7 @@ void Session::follow_display() {
   if (lock) speed = *lock + phase_trim_.trim();
   if (!lock) phase_trim_.reset();
   if (speed == speed_) return;
-  if (stages_.set_speed(speed)) {  // audio box full: requested again at the next round
-    speed_ = speed;
-    osd_at_us_.reset();
-  }
+  if (stages_.set_speed(speed)) speed_ = speed;  // audio box full: requested again at the next round
 }
 
 }  // namespace kirari::app::play

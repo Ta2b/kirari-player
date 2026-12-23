@@ -336,7 +336,6 @@ void Session::on_refusal(const StageRefusal& refusal) {
   for (const std::string& line : refusal_lines_.push(refusals_.back(), std::chrono::steady_clock::now()))
     log_channel("app")->warn("{}", line);
   if (refusals_.size() > kMaxRefusals) refusals_.erase(refusals_.begin());
-  osd_at_us_.reset();  // the refusal appears at the next round
   if (refusal.refusal.code == RefusalCode::SourceResized) resized_ = true;
   if (refusal.fatal && !resized_ && !failure_)
     failure_ = Refusal{.code = refusal.refusal.code,

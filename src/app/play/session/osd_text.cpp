@@ -10,7 +10,6 @@
 
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/ui/ui_fonts.h"
-#include "core/clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -62,11 +61,6 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
       size.width, size.height, kUiFontFamily, font, std::max(2, font / 4), font, font, font, text);
 }
 
-bool osd_refresh_due(bool had_text, bool has_text, bool size_changed, std::int64_t since_render_us) {
-  if (size_changed || had_text != has_text || !had_text) return true;
-  return since_render_us >= kOsdRefreshUs;
-}
-
 OsdText::OsdText(subs::AssLibrary library, subs::SubtitleRenderer renderer)
     : library_(std::move(library)), renderer_(std::move(renderer)) {
   // Everything lives on the main thread: a released atlas goes straight back into the pool.
@@ -96,12 +90,7 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
 std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<const std::string> lines,
                                                                    OutputSize size) {
   if (size.width <= 0 || size.height <= 0) return nullptr;  // window minimised
-  bool same = size == size_ && std::ranges::equal(lines, lines_);
-  const std::int64_t now_us = host_now_us();
-  if (!same && !osd_refresh_due(!lines_.empty(), !lines.empty(), size != size_, now_us - rendered_at_us_))
-    same = true;  // the previous text stays displayed until the next render
-  if (!same) {
-    rendered_at_us_ = now_us;
+  if (size != size_ || !std::ranges::equal(lines, lines_)) {
     auto track = subs::SubtitleTrack::from_ass(library_, osd_script(lines, size));
     if (!track) return std::unexpected(std::move(track.error()));
     track_.emplace(std::move(*track));
