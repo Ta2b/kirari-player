@@ -387,6 +387,11 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     h.ui.set_running(running);
     dirty = true;
   };
+  // The next video plays with it: said here too.
+  const auto volume_key = [&](const Input& key) {
+    change_volume(h.ui.controls(), key, host_now_us());
+    changed(running);
+  };
   const core::KeyMap& keys = configured_keys();
   const std::int64_t opened = host_now_us();
   std::vector<Input> actions;
@@ -427,14 +432,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
                             [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings&) { h.ui.toggle_settings(); },
-                            [&](const ToggleMute&) {
-                              static_cast<void>(h.ui.controls().toggle_mute());
-                              changed(running);
-                            },
-                            [&](const VolumeStep& step) {
-                              static_cast<void>(h.ui.controls().step_volume(step.delta));
-                              changed(running);
-                            },
+                            [&](const ToggleMute& mute) { volume_key(mute); },
+                            [&](const VolumeStep& step) { volume_key(step); },
                             [&](const ApplySettings& apply) { changed(apply.settings); },
                             [&](const RestartPlayer& restart) {
                               changed(restart.settings);  // written when leaving the home screen, then the

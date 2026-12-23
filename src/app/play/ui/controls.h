@@ -19,6 +19,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/chapters.h"
+#include "app/play/session/input.h"
 #include "app/play/ui/button_motion.h"
 #include "app/play/ui/motion.h"
 #include "core/frame.h"
@@ -267,5 +268,9 @@ class Controls {
   std::int64_t paused_changed_us_ = 0;  // the last pause change seen by framed, for the transformation
   bool drawn_ = false;
 };
+
+// A volume step or the mute, during playback as on the home screen: the volume changes and a short message
+// says it. Returns the command for audio; nothing, and no message, for another input.
+std::optional<cmd::SetVolume> change_volume(Controls& controls, const Input& input, std::int64_t now_us);
 
 }  // namespace kirari::app::play

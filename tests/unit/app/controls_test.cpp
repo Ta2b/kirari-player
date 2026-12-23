@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -253,6 +254,24 @@ TEST_CASE("Volume: the saved volume applied when a video opens keeps mute", "[ap
   controls.restore_volume(3.0F);
   CHECK(controls.volume() == kMaxVolume);
   CHECK_FALSE(controls.muted());
+}
+
+TEST_CASE("The volume keys change the volume and say it", "[app][controls]") {
+  Controls controls;
+  const auto said = [&](std::int64_t now) { return std::string(controls.toast(now).value_or("")); };
+  const auto lower = change_volume(controls, VolumeStep{.delta = -kVolumeStep}, kS);
+  REQUIRE(lower);
+  CHECK_THAT(lower->gain, WithinAbs(0.95, 1e-5));
+  CHECK(said(kS) == "Volume 95 %");
+  const auto muted = change_volume(controls, ToggleMute{}, 2 * kS);
+  REQUIRE(muted);
+  CHECK(muted->gain == 0.0F);
+  CHECK(said(2 * kS) == "Muted");
+  CHECK(change_volume(controls, ToggleMute{}, 3 * kS));
+  CHECK(said(3 * kS) == "Volume 95 %");
+  // Another key neither changes nor says anything.
+  CHECK_FALSE(change_volume(controls, ToggleSettings{}, 10 * kS));
+  CHECK_FALSE(controls.toast(10 * kS));
 }
 
 TEST_CASE("Click on the frame: a single one asks for a pause, a double one for full screen (P3.77)",

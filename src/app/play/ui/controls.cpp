@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <utility>
+#include <variant>
 
 #include "subs/subtitle_renderer.h"
 
@@ -150,6 +151,20 @@ cmd::SetVolume Controls::step_volume(float delta) {
 cmd::SetVolume Controls::toggle_mute() {
   muted_ = !muted_;
   return volume_command();
+}
+
+std::optional<cmd::SetVolume> change_volume(Controls& controls, const Input& input, std::int64_t now_us) {
+  std::optional<cmd::SetVolume> command;
+  if (std::holds_alternative<ToggleMute>(input))
+    command = controls.toggle_mute();
+  else if (const auto* step = std::get_if<VolumeStep>(&input))
+    command = controls.step_volume(step->delta);
+  if (command)
+    controls.notify(controls.muted()
+                        ? i18n::ui_tr("Muted")
+                        : i18n::ui_tr_format("Volume {} %", std::lround(controls.volume() * 100.0F)),
+                    now_us);
+  return command;
 }
 
 // --- Clicks and progress bar ---
