@@ -364,6 +364,12 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
 // the calibration) is not undone by the panel.
 PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen, const PlaySettings& running);
 
+// The delay of the device that plays in a state of the panel, which may show another device waiting for
+// "Apply": the playing one's was then put aside (switch_device_delay). Not aside, both names are the same
+// card. take_playing_delay: running's put there.
+int playing_delay_ms(const PlaySettings& shown, const std::string& playing_device);
+void take_playing_delay(PlaySettings& shown, const PlaySettings& running);
+
 // The delay the system output takes back when the chosen device disappears: the one remembered for it, 0
 // without a memory. Nothing when already following the system: its delay is the session's.
 std::optional<std::int64_t> audio_fallback_delay_us(const PlaySettings& settings);

@@ -554,6 +554,24 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   return s;
 }
 
+int playing_delay_ms(const PlaySettings& shown, const std::string& playing_device) {
+  if (shown.audio_device != playing_device)
+    if (const auto aside = shown.audio_device_delays_ms.find(playing_device);
+        aside != shown.audio_device_delays_ms.end())
+      return aside->second;
+  return shown.audio_delay_ms;
+}
+
+void take_playing_delay(PlaySettings& shown, const PlaySettings& running) {
+  if (shown.audio_device != running.audio_device)
+    if (const auto aside = shown.audio_device_delays_ms.find(running.audio_device);
+        aside != shown.audio_device_delays_ms.end()) {
+      aside->second = running.audio_delay_ms;
+      return;
+    }
+  shown.audio_delay_ms = running.audio_delay_ms;
+}
+
 PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
                             const PlaySettings& running) {
   // A three-way merge: what running changed since seen comes from elsewhere (the keys, the assistant, the
@@ -562,14 +580,10 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   PlaySettings s = running;
   for (const SettingKey& key : setting_keys())
     if (!setting_differs(key, seen, running)) copy_setting(key, draft, s);
-  // The delay is the playing device's. Another device chosen in the draft keeps its own, and the playing
-  // one's was put aside (switch_device_delay): it takes the change. Not aside, both names are the same card.
-  if (s.audio_device != running.audio_device && running.audio_delay_ms != seen.audio_delay_ms) {
-    if (const auto aside = s.audio_device_delays_ms.find(running.audio_device);
-        aside != s.audio_device_delays_ms.end()) {
-      aside->second = running.audio_delay_ms;
-      s.audio_delay_ms = draft.audio_delay_ms;
-    }
+  // Another device chosen in the draft keeps its own delay.
+  if (running.audio_delay_ms != seen.audio_delay_ms) {
+    s.audio_delay_ms = draft.audio_delay_ms;
+    take_playing_delay(s, running);
   }
   // The panel's settings outside play.toml.
   if (running.subtitle_delay_ms == seen.subtitle_delay_ms) s.subtitle_delay_ms = draft.subtitle_delay_ms;
