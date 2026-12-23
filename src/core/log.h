@@ -30,10 +30,11 @@ namespace kirari {
 // its level. The channel does not enter spdlog's registry.
 std::shared_ptr<spdlog::logger> log_channel(std::string_view module);
 
-// Replaces the sinks of all channels with sinks, at level level. The first call sets a single dispatcher in
-// the default logger; the following ones only change its contents. asynchronous (first call only): lines go
-// through a bounded queue (kLogQueue, the oldest lost if it overflows) and a spdlog thread writes the sinks;
-// the logging thread does not wait for the disk.
+// Replaces the sinks of all channels with sinks, at level level. The first call, or the first one after
+// close_log, sets a single dispatcher in the default logger; the following ones only change its contents.
+// asynchronous (read by a call that sets the dispatcher): lines go through a bounded queue (kLogQueue, the
+// oldest lost if it overflows) and a spdlog thread writes the sinks; the logging thread does not wait for the
+// disk.
 inline constexpr std::size_t kLogQueue = 8192;
 void install_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level::level_enum level,
                        bool asynchronous = false);
@@ -49,7 +50,7 @@ void install_module_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level
 int run_logged(const std::function<int()>& body);
 
 // Flushes and closes the log (spdlog::shutdown): the asynchronous queue is written up to its last line.
-// Nothing logs afterwards.
+// Nothing logs afterwards, unless install_log_sinks starts a new log.
 void close_log();
 
 // Writes every line logged so far and flushes the sinks, waiting for the asynchronous queue at most limit;

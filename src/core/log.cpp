@@ -145,7 +145,9 @@ std::shared_ptr<spdlog::logger> log_channel(std::string_view module) {
 
 void install_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level::level_enum level,
                        bool asynchronous) {
-  const std::shared_ptr<spdlog::logger> current = spdlog::default_logger();
+  std::shared_ptr<spdlog::logger> current = spdlog::default_logger();
+  // close_log leaves no default logger: a new log starts, as the first one did.
+  if (current == nullptr) current = std::make_shared<spdlog::logger>("");
   std::shared_ptr<LogHub> hub = hub_of(*current);
   if (hub == nullptr) {
     hub = std::make_shared<LogHub>();
