@@ -160,12 +160,17 @@ class ShotCutter {
   // End of the video (or of the analysis) at end_us: returns the shots still kept, in order (two at most).
   std::vector<Shot> finish(std::int64_t end_us);
   // The analysis stops at end_us before the end of the video, in a zone already known or at a playback jump.
-  // A jump still pending has its next images elsewhere: it is a cut, and its images are left out.
+  // A cut seen in the last images, or a jump still pending, has its next images elsewhere: the last shot ends
+  // there, and these images are left out.
   struct Stopped {
     std::vector<Shot> shots;             // as finish
-    std::optional<std::int64_t> cut_us;  // the pending cut; the last shot ends there
+    std::optional<std::int64_t> cut_us;  // that cut
   };
   Stopped stop(std::int64_t end_us);
+  // The first image of the jump that waits to be judged.
+  std::optional<std::int64_t> jump_us() const {
+    return jumped_.empty() ? std::nullopt : std::optional(jumped_.front().pts_us);
+  }
 
  private:
   // The sums of a shot (or of one of its edges): the current shot does not keep its images, a two-hour stream

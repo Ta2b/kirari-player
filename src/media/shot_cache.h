@@ -37,7 +37,8 @@ struct CachedShots {
 // its red image shows; 16: the cuts of an interlaced track, between two images, and a dimming that ends at
 // the cut after its last flash; 17: a soft telecine at its even pace, without a lost image; 18: the cut on
 // which a stopped analysis ended, and the edges of a dimming in the film of a telecine; 19: the impacts kept
-// in a shot, the light of a flash measured on the whole image. Without this bump, a cache written before kept
+// in a shot, the light of a flash measured on the whole image, no cut on a flash where two passes meet.
+// Without this bump, a cache written before kept
 // its old sequences, and the change did not show on an already watched video.
 inline constexpr std::uint32_t kShotAnalysis = 19;
 inline constexpr std::size_t kShotCacheKeep = 400;  // files kept

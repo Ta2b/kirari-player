@@ -449,10 +449,14 @@ std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
 }
 
 ShotCutter::Stopped ShotCutter::stop(std::int64_t end_us) {
-  if (jumped_.empty()) return {.shots = finish(end_us), .cut_us = std::nullopt};
-  const std::int64_t cut_us = jumped_.front().pts_us;
+  std::optional<std::int64_t> cut_us = jump_us();
+  // A shot the last judged jump has just opened: its images are those that waited.
+  if (!first_shot_ && totals_.count > 0 && totals_.count + jumped_.size() <= kFlashFrames + 1) {
+    cut_us = start_us_;
+    discard_shot();
+  }
   jumped_.clear();
-  return {.shots = finish(cut_us), .cut_us = cut_us};
+  return {.shots = finish(cut_us.value_or(end_us)), .cut_us = cut_us};
 }
 
 // A cut confirmed at end_us, with jump jump. The shot that ends there waits for what follows (held_); if it

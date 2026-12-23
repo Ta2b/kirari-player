@@ -218,6 +218,27 @@ TEST_CASE("shots: flashes do not make the shots be copied again (C42-09)", "[med
   CHECK(snapshot->size() == 1);  // the old snapshot does not move under its reader
 }
 
+// A keyframe on a flash opens a known zone as one on a cut does: the images after it tell the two apart.
+TEST_CASE("shots: a known zone is skipped once the jump at its entrance is judged", "[media][shots]") {
+  constexpr std::int64_t kSkip = 5'000'000;
+  constexpr std::int64_t kImage = 41'667;
+  ShotTimeline timeline;
+  timeline.add(Shot{.start_us = 10'000'000, .end_us = 60'000'000, .cut_before = false});
+  KnownZones zones(kSkip);
+  CHECK_FALSE(zones.skip_to(timeline, 9'900'000, std::nullopt));
+  CHECK_FALSE(zones.skip_to(timeline, 10'000'000, 10'000'000));
+  CHECK_FALSE(zones.skip_to(timeline, 10'000'000 + kImage, 10'000'000));
+  // Judged; another jump after the entrance is in the known part.
+  CHECK(zones.skip_to(timeline, 10'000'000 + (2 * kImage), 10'000'000 + (2 * kImage)) == 60'000'000);
+  // The keyframe before the end of the zone brings the analysis back in it: not skipped again.
+  CHECK_FALSE(zones.skip_to(timeline, 50'000'000, std::nullopt));
+  zones.reset();
+  CHECK(zones.skip_to(timeline, 50'000'000, std::nullopt) == 60'000'000);
+  // Shorter than the skip: read again.
+  zones.reset();
+  CHECK_FALSE(zones.skip_to(timeline, 56'000'000, std::nullopt));
+}
+
 // Where the analysis starts again after a playback jump.
 TEST_CASE("shots: the start of an analysis after a jump", "[media][shots]") {
   constexpr std::int64_t kSkip = 5'000'000;

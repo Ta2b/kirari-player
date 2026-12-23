@@ -79,6 +79,7 @@ class Analysis {
     dimmer_.finish();
     deliver();
   }
+  std::optional<std::int64_t> jump_us() const { return cutter_.jump_us(); }
   // The analysis goes elsewhere: the current shot is closed at end_us, or at the cut seen just before, which
   // the shot already known after it then opens on.
   void stop(std::int64_t end_us) {
@@ -425,9 +426,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   // The instant of the first image of a cutting started from the beginning goes to the timeline.
   bool from_origin = start_us <= 0;
   file_end = open->opened.demuxer.duration_us();
-  // The end of a skipped known zone (the jump falls back on the previous keyframe: this guard keeps it from
-  // repeating); reset to zero at any other start, otherwise a second pass would decode it whole.
-  std::int64_t skipped_to = -1;
+  KnownZones zones(options.skip_known_us);
   std::int64_t pass_start = start_us;  // where the running pass started: measured from there to the frontier
   const auto restart = [&](std::int64_t at_us) -> bool {
     analysis.stop(last_pts + last_duration);
@@ -439,7 +438,6 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     open->opened.decoder.flush();
     analysis.restart(at_us <= 0);
     from_origin = at_us <= 0;
-    skipped_to = -1;
     finished.store(false, std::memory_order_release);
     frontier.store(at_us, std::memory_order_relaxed);
     pass_start = at_us;
@@ -464,16 +462,15 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
           if (!reopened) return fail(std::move(reopened.error()));
           open = std::move(*reopened);
         }
+        zones.reset();
         if (!restart(*from)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
         ended = false;
       }
     }
     if (wait_turn(stop, ended, pace)) continue;
-    // A zone already analyzed ahead (after going back): skipped.
-    if (const std::int64_t known = timeline->analyzed_until(last_pts + 1);
-        frames > 0 && known - last_pts > options.skip_known_us && known > skipped_to) {
-      if (!restart(known)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
-      skipped_to = known;
+    if (const auto known = frames > 0 ? zones.skip_to(*timeline, last_pts, analysis.jump_us()) : std::nullopt;
+        known) {
+      if (!restart(*known)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
       continue;
     }
     Demuxer& demuxer = open->opened.demuxer;
@@ -503,6 +500,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       // known whole (the cache, media/shot_cache.h). Each gap is only taken up once.
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {
         filled_from = gap;
+        zones.reset();
         if (!restart(gap)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
         continue;
       }

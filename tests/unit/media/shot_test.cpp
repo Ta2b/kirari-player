@@ -385,7 +385,8 @@ TEST_CASE("shots: a shot resumed after a jump fills the gap instead of being thr
 
 // The images after the stop are in a shot analysed already: nothing else tells that it opens on a cut.
 TEST_CASE("shots: an analysis stopped on a pending jump gives its cut", "[media][shots]") {
-  for (int after = 1; after <= 3; ++after) {
+  // Three images still wait; the fourth has confirmed the cut, and the shot it opens is the known one.
+  for (int after = 1; after <= 4; ++after) {
     CAPTURE(after);
     ShotCutter cutter;
     for (int i = 0; i < 50 + after; ++i) REQUIRE_FALSE(cutter.push(flat(i, i < 50 ? 0.2F : 0.7F)));
@@ -585,6 +586,40 @@ TEST_CASE("shots: the cut where an analysis started from a jump is known in the 
     CHECK(shot->cut_before);
   }
   CHECK(timeline->first_gap_us() == timeline->end_us());
+}
+
+// The encoder puts a keyframe on a flash as on a cut: the pass that comes back to the start meets the flash
+// where the known part begins, and has to see what follows to tell the two apart.
+TEST_CASE("shots: a flash where an analysis started from a jump is not a cut", "[media][shots]") {
+  const std::filesystem::path clip = test::require_clip(test::ClipSpec{
+      .name = "shots-resumed-on-flash.mkv",
+      .width = 160,
+      .height = 90,
+      .frames = 480,
+      .frame_rate = {24, 1},
+      .gop = 120,
+      .shot_frames = 480,
+      .shot_lumas = {70},
+      .flash_images = {120, 121},
+  });
+  const auto analyse = [&](std::int64_t from_us) {
+    const auto timeline = std::make_shared<ShotTimeline>();
+    const auto probe = ShotProbe::start(clip, timeline, from_us, ShotProbeOptions{.pace = 0.0});
+    for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    REQUIRE(probe->finished());
+    REQUIRE_FALSE(probe->failure());
+    CHECK(timeline->first_gap_us() == timeline->end_us());
+    return timeline->shots();
+  };
+  CHECK(analyse(0).size() == 1);
+  const std::vector<Shot> resumed = analyse(6'000'000);
+  REQUIRE_FALSE(resumed.empty());
+  CHECK(resumed.front().start_us == 0);
+  for (std::size_t i = 1; i < resumed.size(); ++i) {
+    CAPTURE(i, resumed.at(i).start_us);
+    CHECK_FALSE(resumed.at(i).cut_before);
+  }
 }
 
 // An export reads the whole video before its first frame: no playhead comes to release the lead or the pace.

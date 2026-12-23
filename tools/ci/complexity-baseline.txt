@@ -25,7 +25,7 @@ src/lower/interpreter.cpp	kirari::lower::run	28	61
 src/lower/op_sample.cpp	kirari::lower::detail::resize_plan	30	58
 src/lower/pass_transpose.cpp	kirari::lower::rewrite	49	120
 src/media/bench_clip.cpp	kirari::media::draw_frame	26	73
-src/media/shot_probe.cpp	kirari::media::ShotProbe::State::run	31	114
+src/media/shot_probe.cpp	kirari::media::ShotProbe::State::run	30	111
 src/onnx/drba_split.cpp	kirari::onnx::analyze_drba	42	79
 src/onnx/drba_split.cpp	kirari::onnx::drba_expected_wiring	6	158
 src/onnx/onnx_scan.cpp	kirari::onnx::child_kind	28	32

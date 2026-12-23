@@ -119,6 +119,7 @@ struct ClipSpec {
   // shot_lumas[shot] and a specific chroma; hard cut from one shot to the next.
   int shot_frames = 0;
   std::vector<int> shot_lumas;
+  std::vector<int> flash_images;  // the images of a still shot drawn white
   // Not Progressive: a moving pattern instead of the gradient, top field first, and shot_frames counts the
   // instants filmed.
   Fields fields = Fields::Progressive;
