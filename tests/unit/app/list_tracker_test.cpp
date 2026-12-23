@@ -347,6 +347,24 @@ TEST_CASE("Lists: a trouble of another series is not the current folder's", "[ap
   CHECK(tracker.troubles().empty());
 }
 
+TEST_CASE("Lists: turned off between two videos, what waited is not sent", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 1, .mal_id = 2, .episodes = 24, .title = "Show", .name_title = "Show"});
+  scene.services.answer("PATCH", "{}");
+  scene.services.answer("anime/2?", R"({"num_episodes":24,"my_list_status":{"num_episodes_watched":4}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  scene.watch_cut(tracker, "Show - 05");
+  tracker.end_video();
+  const int asked = scene.services.asked("Media(id:1)");
+  tracker.keep_to(false, true);  // AniList unticked on the home screen
+  scene.services.cut(false);
+  ListWatch next = scene.at("Show - 06", 0.01);
+  next.anilist = false;
+  tracker.follow(next);
+  CHECK(eventually([&] { return scene.services.asked("num_watched_episodes=5") == 1; }));
+  CHECK(scene.services.asked("Media(id:1)") == asked);
+}
+
 TEST_CASE("Lists: a question left without an answer goes with its video", "[app][list_tracker]") {
   Scene scene;
   scene.services.answer("Page", R"({"data":{"Page":{"media":[{"id":5,"idMal":6,"title":{"userPreferred":)"

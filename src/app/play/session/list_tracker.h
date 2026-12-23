@@ -49,6 +49,8 @@ class ListTracker {
   // The video is over, before the home screen or the next one: its folder has no question nor series any
   // more, and the same file opened again counts again. What waits is still sent.
   void end_video();
+  // The settings changed: what waits is not sent to a list turned off.
+  void keep_to(bool anilist, bool mal);
   // The card's question, as long as the folder has no answer.
   std::optional<SeriesQuestion> question() const;
   // The card's answer: the chosen series, or nothing for "not this folder" (kept too, by the thread).

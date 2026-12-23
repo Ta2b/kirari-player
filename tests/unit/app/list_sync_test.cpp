@@ -149,6 +149,22 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   REQUIRE(queue.next());
   CHECK_FALSE(queue.next()->watch.anilist);
   CHECK(queue.next()->watch.mal);
+  queue.done(*queue.next());
+  CHECK(queue.empty());
+  // AniList turned off: what waits is for MyAnimeList alone, and what only AniList wanted leaves. A send
+  // under way at that moment does not bring AniList back.
+  queue.add(both, a);
+  queue.add(watched("B", 4), b);
+  const auto under_way = queue.next();
+  queue.keep_to(false, true);
+  REQUIRE(queue.next());
+  CHECK(queue.next()->series == a);
+  CHECK_FALSE(queue.next()->watch.anilist);
+  CHECK(queue.next()->watch.mal);
+  queue.retry_later(*under_way, true, true);
+  CHECK_FALSE(queue.next()->watch.anilist);
+  queue.done(*queue.next());
+  CHECK(queue.empty());
   // Only a 4xx that asking again cannot change.
   CHECK(refused_for_good(404));
   CHECK(refused_for_good(400));

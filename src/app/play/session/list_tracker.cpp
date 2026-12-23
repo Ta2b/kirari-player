@@ -80,8 +80,8 @@ void ListTracker::follow(const ListWatch& watch) {
       new_file && was_wanted && wanted &&
       (watch.name->season != watch_.name->season || !core::iequal(watch.name->title, watch_.name->title));
   watch_ = watch;
-  // Tracking turned off: what waits is not sent. A file that is not an episode leaves the queue alone.
-  if (!watch.anilist && !watch.mal) queue_.clear();
+  // A file that is not an episode leaves the queue alone.
+  queue_.keep_to(watch.anilist, watch.mal);
   if (!wanted) {
     question_.reset();
     folder_known_ = false;
@@ -115,6 +115,11 @@ void ListTracker::end_video() {
   question_.reset();
   queued_file_.clear();
   forget_folder_troubles();
+}
+
+void ListTracker::keep_to(bool anilist, bool mal) {
+  const std::scoped_lock lock(mutex_);
+  queue_.keep_to(anilist, mal);
 }
 
 void ListTracker::queue_watched(const ListWatch& watch) {

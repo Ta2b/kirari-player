@@ -92,7 +92,7 @@ struct SettingsChoices {
   std::string display_text;                     // the screen according to its EDID (display_edid.h: describe)
   std::filesystem::path source_file;            // the file being played: the export is offered next to it
   std::filesystem::path subtitle_file;          // the chosen external subtitles: "Align to audio"
-  std::shared_ptr<ListTracker> lists;           // anime list tracking, during playback; null otherwise
+  std::shared_ptr<ListTracker> lists;           // anime list tracking; null: never turned on
   std::string black_status;                     // current true black thresholds
   // Video > General (auto_config.h): the machine as the Auto preset sees it.
   int machine_tier =

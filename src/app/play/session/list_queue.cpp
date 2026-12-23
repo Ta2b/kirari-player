@@ -44,10 +44,19 @@ void ListQueue::retry_later(const QueuedSend& failed, bool anilist, bool mal) {
       entries_, [&](const QueuedSend& e) { return one_series(e.series, failed.series); });
   if (kept == entries_.end()) return;
   if (episode_of(*kept) == episode_of(failed)) {
-    kept->watch.anilist = anilist;
-    kept->watch.mal = mal;
+    // A list turned off during the send stays off.
+    kept->watch.anilist = kept->watch.anilist && anilist;
+    kept->watch.mal = kept->watch.mal && mal;
   }
   std::rotate(kept, kept + 1, entries_.end());
+}
+
+void ListQueue::keep_to(bool anilist, bool mal) {
+  for (QueuedSend& e : entries_) {
+    e.watch.anilist = e.watch.anilist && anilist;
+    e.watch.mal = e.watch.mal && mal;
+  }
+  std::erase_if(entries_, [](const QueuedSend& e) { return !e.watch.anilist && !e.watch.mal; });
 }
 
 }  // namespace kirari::app::play

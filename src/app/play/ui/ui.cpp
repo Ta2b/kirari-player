@@ -629,7 +629,6 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
 void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& view,
                                      std::vector<Input>& actions) {
   refresh_choices(now_us);
-  choices_.lists = lists_;
   choices_.themes_note = themes_note(view.chapters, view.duration_us);
   choices_.subtitle_file = look_.tracks.subtitle_file;
   const SettingsPanel::Result result =
@@ -798,6 +797,8 @@ void PlayerUi::preparing(const PlaySettings& settings) {
 }
 
 void PlayerUi::set_running(const PlaySettings& running) {
+  // On the home screen too, where nothing follows a video.
+  if (lists_) lists_->keep_to(running.anilist_list, running.mal_list);
   const bool rescale = restyle(running, running_);
   // The end card only announces an episode that continuous playback will start (player_after.cpp).
   if (running.autoplay_next != running_.autoplay_next)
@@ -808,6 +809,7 @@ void PlayerUi::set_running(const PlaySettings& running) {
 }
 
 void PlayerUi::refresh_choices(std::int64_t now_us) {
+  choices_.lists = lists_;
   if (!refresh_host_ || (!refresh_pending_ && now_us - refreshed_us_ < kChoicesRefreshUs)) return;
   if (refresh_pending_ && choices_.refresh_motion_models) choices_.refresh_motion_models(choices_, running_);
   refresh_host_choices(choices_);
