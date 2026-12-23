@@ -128,7 +128,7 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
     switched.hdr_native = !switched.hdr_native;
     chain_.auto_peak = auto_peak_nits(peak_now);
     log_->info("HDR {} (setting {}): output {}", switched.hdr_native ? "on" : "off",
-               name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "graded SDR");
+               name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "SDR");
     apply(Input{ApplySettings{.settings = switched}}, chain_, host_now_us());
   } else {
     follow_display(chain_, auto_peak_nits(peak_now));

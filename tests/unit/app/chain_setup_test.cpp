@@ -434,6 +434,36 @@ TEST_CASE("The report follows a setting applied live", "[app][chain]") {
   clear_report_facts();
 }
 
+// "graded" while the grade is off sent a report of dull colours after the wrong cause.
+TEST_CASE("The report says graded only when the grade plays", "[app][chain]") {
+  clear_report_facts();
+  const auto output = [] {
+    for (const auto& [key, value] : report_facts())
+      if (key == "Output") return value;
+    return std::string();
+  };
+  PlaySettings settings;
+  REQUIRE(settings.grade);
+  note_running_facts(settings, "SPAN ×2");
+  CHECK(output() == "SDR (graded picture)");
+  note_running_facts(settings, "SPAN ×2", true);  // an HDR source is not graded
+  CHECK(output() == "SDR (no anime grade)");
+  settings.grade = false;
+  note_running_facts(settings, "SPAN ×2");
+  CHECK(output() == "SDR (no anime grade)");
+  // The same at the opening of a video.
+  const auto opened = [&](Transfer transfer) {
+    note_playback_facts(media::TrackInfo{}, ColorInfo{.transfer = transfer}, "screen", settings, "SPAN ×2",
+                        "ep01.mkv");
+    return output();
+  };
+  CHECK(opened(Transfer::Bt1886) == "SDR (no anime grade)");
+  settings.grade = true;
+  CHECK(opened(Transfer::Bt1886) == "SDR (graded picture)");
+  CHECK(opened(Transfer::Pq) == "SDR (no anime grade)");
+  clear_report_facts();
+}
+
 // F60-02: no engine opens: the cause is in the report, not only on the screen.
 TEST_CASE("An engine that does not open leaves its cause in the report", "[app][chain]") {
   clear_report_facts();

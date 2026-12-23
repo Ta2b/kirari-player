@@ -340,17 +340,18 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   // HDR follows the system (system_hdr): HDR10 output if the screen accepts enough of it, otherwise graded
   // SDR, the swapchain in SDR as with --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
-  if (!settings.hdr_native)
-    log->info("SDR output ({}): graded SDR picture", sdr_cause(settings.hdr_mode, p.options.sdr));
   p.screen.set_sdr_output(!settings.hdr_native);
   // The source's colour as the stream tags it: the screen converts gamut, curve, HDR10, HLG.
   const ColorInfo source = media::track_color(p.video).value_or(ColorInfo{});
   const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
+  if (!settings.hdr_native)
+    log->info("SDR output ({}): {}", sdr_cause(settings.hdr_mode, p.options.sdr),
+              settings.grade && !source_hdr ? "graded SDR picture" : "no anime grade");
   p.screen.set_source_color(source);
   const std::string label_text = std::format("{}{}{}", c.motion_label(settings),
                                              // HDR, if it really runs on an HDR10 output.
                                              settings.hdr_native ? "HDR · " : "", c.span_label(settings));
-  announce_playback(p, source, settings.hdr_native, label_text);
+  announce_playback(p, source, settings, label_text);
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(c.interpolates() ? factor_of(played) : Factor{});
   set_live_picture(*live, settings);

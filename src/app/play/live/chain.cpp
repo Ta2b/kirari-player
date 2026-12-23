@@ -279,7 +279,7 @@ void show_held(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
 
 // The report's facts after a live change: the settings and the chain that play now.
 void note_live_facts(const Chain& to) {
-  note_running_facts(to.running, to.header_text ? to.header_text(to.running) : std::string());
+  note_running_facts(to.running, to.header_text ? to.header_text(to.running) : std::string(), to.source_hdr);
 }
 
 }  // namespace

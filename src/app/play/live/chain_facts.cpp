@@ -15,19 +15,27 @@ namespace kirari::app::play {
 
 // --- Report facts ---
 
+// Graded only when the grade plays: a report of dull colours must not blame a grade that is off.
+static const char* output_fact(bool hdr_output, bool graded) {
+  if (hdr_output) return "HDR10";
+  return graded ? "SDR (graded picture)" : "SDR (no anime grade)";
+}
+
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts) {
   std::string rate = facts.frame_rate > 0.0 ? std::format("{:.3f} fps", facts.frame_rate) : "unknown cadence";
   std::vector<std::pair<std::string, std::string>> out;
   out.emplace_back("Video", std::format("{} · {} · {}x{} · {} · source {}", facts.file, facts.codec,
                                         facts.width, facts.height, rate, facts.transfer));
   out.emplace_back("Screen", facts.screen);
-  out.emplace_back("Output", facts.hdr_output ? "HDR10" : "SDR (graded picture)");
+  out.emplace_back("Output", output_fact(facts.hdr_output, facts.graded));
   out.emplace_back("Chain played", facts.chain);
   return out;
 }
 
 void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source, const std::string& screen,
-                         bool hdr_output, const std::string& chain, const std::filesystem::path& file) {
+                         const PlaySettings& running, const std::string& chain,
+                         const std::filesystem::path& file) {
+  const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
   const PlaybackFacts facts{
       .file = core::to_utf8(file.filename()),
       .codec = video.codec,
@@ -38,20 +46,22 @@ void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source,
                                              : 0.0,
       .transfer = source.transfer == Transfer::Pq ? "PQ" : (source.transfer == Transfer::Hlg ? "HLG" : "SDR"),
       .screen = screen,
-      .hdr_output = hdr_output,
+      .hdr_output = running.hdr_native,
+      .graded = running.grade && !source_hdr,
       .chain = chain};
   for (const auto& [name, value] : playback_facts(facts)) note_report_fact(name, value);
 }
 
-void note_running_facts(const PlaySettings& running, const std::string& chain) {
+void note_running_facts(const PlaySettings& running, const std::string& chain, bool source_hdr) {
   note_preset_facts(running);
-  note_report_fact("Output", running.hdr_native ? "HDR10" : "SDR (graded picture)");
+  note_report_fact("Output", output_fact(running.hdr_native, running.grade && !source_hdr));
   if (!chain.empty()) note_report_fact("Chain played", chain);
 }
 
-void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain) {
+void announce_playback(const Player& p, const ColorInfo& source, const PlaySettings& running,
+                       const std::string& chain) {
   log_channel("app")->info("{}: {}", core::to_utf8(p.options.file.filename()), chain);
-  note_playback_facts(p.video, source, describe_hdr(p.screen.window()), hdr_output, chain, p.options.file);
+  note_playback_facts(p.video, source, describe_hdr(p.screen.window()), running, chain, p.options.file);
 }
 
 // --- Decoder ---

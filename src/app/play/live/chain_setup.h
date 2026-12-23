@@ -54,17 +54,20 @@ struct PlaybackFacts {
   std::string transfer;   // "SDR", "PQ", "HLG"
   std::string screen;     // describe_hdr: peak, system HDR, refresh rate
   bool hdr_output = false;
-  std::string chain;  // the chain's label: SPAN, RIFE, factor
+  bool graded = false;  // the anime grade plays: on, and the source is SDR
+  std::string chain;    // the chain's label: SPAN, RIFE, factor
 };
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts);
 // The facts of the playback that opens, kept for the report.
 void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source, const std::string& screen,
-                         bool hdr_output, const std::string& chain, const std::filesystem::path& file);
+                         const PlaySettings& running, const std::string& chain,
+                         const std::filesystem::path& file);
 // The chain that plays: in the log with the file name, and in the report's facts.
-void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain);
+void announce_playback(const Player& p, const ColorInfo& source, const PlaySettings& running,
+                       const std::string& chain);
 // The facts a setting applied live changes (apply_live): "Preset", "Changed settings", "Output" and, when
 // given, "Chain played", so that a report sent after the change does not describe the opening's.
-void note_running_facts(const PlaySettings& running, const std::string& chain);
+void note_running_facts(const PlaySettings& running, const std::string& chain, bool source_hdr = false);
 
 // --- Decoder ---
 
