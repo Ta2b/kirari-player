@@ -75,22 +75,24 @@ bool moves_to_drop(Player& p) {
 // the next build.
 constexpr double kMeasuredBuildS = 3.0;
 
-// The preparation screen's title, with a countdown (BuildProgress::remaining_seconds): it corrects itself on
-// the observed speed when the builder reports its steps. Countdown exhausted: "finalizing" if the steps still
-// advance, otherwise the elapsed time rather than an invented figure.
+}  // namespace
+
 i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress,
                                   std::int64_t now) {
   const auto clock = [](std::int64_t s) { return format_clock(s * 1'000'000, 0); };
+  if (!engine.expected_known)
+    return i18n::ui_tr_format("Preparing engine {} · first time, {} elapsed", engine.name,
+                              clock(static_cast<std::int64_t>(progress.elapsed_seconds(now))));
   const std::int64_t left = shown_remaining_seconds(progress.remaining_seconds(now));
   if (left <= 0 && progress.stepped())
     return i18n::ui_tr_format("Preparing engine {} · finishing", engine.name);
   if (left <= 0)
     return i18n::ui_tr_format("Preparing engine {} · taking longer than usual, {} elapsed", engine.name,
                               clock(static_cast<std::int64_t>(progress.elapsed_seconds(now))));
-  if (!engine.expected_known)
-    return i18n::ui_tr_format("Preparing engine {} · first time, about {} left", engine.name, clock(left));
   return i18n::ui_tr_format("Preparing engine {} · about {} left", engine.name, clock(left));
 }
+
+namespace {
 
 // A step after others: its number in front, so that a second bar does not appear to start again.
 i18n::Translated preparation_label(const EngineLabel& engine, const BuildProgress& progress, std::int64_t now,
@@ -112,7 +114,7 @@ std::string prepared_line(const std::vector<PreparedStep>& done) {
 
 // The build estimate in the log, made for Vulkan's plans: under CUDA, nothing is built.
 std::string planned_build(const EngineLabel& engine) {
-  if (engine.backend == "cuda") return {};
+  if (engine.backend == "cuda" || !engine.expected_known) return {};
   return std::format(" (build planned {:.0f} s)", engine.expected_s);
 }
 
@@ -184,8 +186,11 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(Player& p, Engi
           .steps =
               p.drop_check.held_video() != nullptr ? held_drop_text(p.drop_check) : prepared_line(p.prepared),
           .details = {build_stage_text(status.stage),
-                      i18n::tr_format("elapsed {} · expected ~{}", seconds(progress.elapsed_seconds(now)),
-                                      seconds(progress.expected_seconds())),
+                      engine.expected_known
+                          ? i18n::tr_format("elapsed {} · expected ~{}",
+                                            seconds(progress.elapsed_seconds(now)),
+                                            seconds(progress.expected_seconds()))
+                          : i18n::tr_format("elapsed {}", seconds(progress.elapsed_seconds(now))),
                       i18n::tr_format("{} · input {}x{} · {}", engine.model, engine.width, engine.height,
                                       engine.backend)},
           .show_details = p.details,
@@ -413,14 +418,10 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   }
   const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
-  // The duration announced at the first build of the whole graph, as long as no past build gives it: 147 s
-  // measured at 1920x1088 on an RTX 4070 Ti (motion variant), brought down to 1280x720.
-  constexpr double kDrbaFirstBuildS = 76.0;
   const EngineLabel label{.name = "DistilDRBA",
                           .model = core::to_utf8(found->path.stem()),
                           .width = g.padded_width,
-                          .height = g.padded_height,
-                          .first_build_s = kDrbaFirstBuildS};
+                          .height = g.padded_height};
   // The split graph first: a refusal of the split, the build or the load keeps the whole one.
   if (fused != nullptr) {
     auto manifest =

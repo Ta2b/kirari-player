@@ -25,12 +25,6 @@
 namespace kirari::app::play {
 namespace {
 
-// Durations announced at the first preparation, for lack of a measured preparation (build_history.h replaces
-// them afterwards): measured on an RTX 4070 Ti (720p work) with the former TensorRT builder, pair 1280x768 in
-// 179 s, fusion 640x384 in 218 s.
-constexpr double kGmfssPairFirstBuildS = 170.0;    // 179 s at 1280x768, brought down to 1280x720
-constexpr double kGmfssFusionFirstBuildS = 220.0;  // at 640x384, under kReferencePixels: as is
-
 // A consistent pair of manifests, for the native kernels: GMFlow estimates the motion at the fusion's size,
 // which the verdict judges against Vulkan.
 std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width) {
@@ -54,22 +48,22 @@ using GmfssLoad = std::expected<std::optional<GmfssNetworks>, Refusal>;
 GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
                                const GmfssModels& models, const kernels::RifeGeometry& g, bool direct) {
   const auto build = [&](const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
-                         gpu::Lane lane, double first_s) {
+                         gpu::Lane lane) {
     return prepare_engine(p, init, backend, model, shape,
                           EngineLabel{.name = std::move(name),
                                       .model = core::to_utf8(model.stem()),
                                       .width = static_cast<int>(shape.dims[3]),
                                       .height = static_cast<int>(shape.dims[2]),
-                                      .first_build_s = direct ? 1.0 : first_s},
+                                      .first_build_s = direct ? 1.0 : kDefaultBuildSeconds},
                           lane);
   };
   auto pair =
       build(models.pair, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
-            i18n::tr("GMFSS (pair)"), gpu::Lane::Pair, kGmfssPairFirstBuildS);
+            i18n::tr("GMFSS (pair)"), gpu::Lane::Pair);
   if (!pair) return std::unexpected(std::move(pair.error()));
   if (!*pair) return std::nullopt;
   auto fusion = build(models.fusion, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
-                      i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate, kGmfssFusionFirstBuildS);
+                      i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate);
   if (!fusion) return std::unexpected(std::move(fusion.error()));
   if (!*fusion) return std::nullopt;
   return GmfssNetworks{.pair = std::move(**pair), .fusion = std::move(**fusion)};

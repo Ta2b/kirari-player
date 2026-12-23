@@ -67,14 +67,19 @@ struct EngineLabel {
   int width = 0;        // engine input
   int height = 0;
   double expected_s = kDefaultBuildSeconds;
-  // Duration announced without a measured preparation of the same model (expected_build_seconds): GMFSS lasts
-  // much longer than the others.
+  // Without a measured preparation of the same model, what the bar advances on until the builder reports its
+  // steps (expected_build_seconds); never announced.
   double first_build_s = kDefaultBuildSeconds;
   // expected_s comes from a measured preparation of this model on this machine (build_history.h): the
-  // remaining time is said; otherwise, the screen announces a first preparation, with an approximate
-  // duration.
+  // remaining time is said; otherwise, the screen announces a first preparation and the time elapsed.
   bool expected_known = false;
 };
+
+// The preparation screen's title. After a measured preparation, with a countdown
+// (BuildProgress::remaining_seconds) that corrects itself on the observed speed when the builder reports its
+// steps; exhausted: "finishing" if the steps still advance, otherwise the elapsed time rather than an
+// invented figure. The first time, the elapsed time too: nothing measured says how long it lasts.
+i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress, std::int64_t now);
 
 // Requested snapshot (--snapshot): taken during the first engine build that lasts until at_us, otherwise
 // during playback.
