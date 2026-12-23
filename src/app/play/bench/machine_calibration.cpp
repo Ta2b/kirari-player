@@ -644,9 +644,9 @@ std::string unplayed_part(const ChainCandidate& chain, const BenchReading& readi
   if (!reading.played) return {};
   const PlayedStages& played = *reading.played;
   if (chain.span && !played.span) return "SPAN";
-  if (chain.rife && !played.rife) return "interpolation";
+  if (chain.rife && !played.rife) return std::string(kUnplayedMotion);
   // Stabilization runs before SPAN: without SPAN there is none to play.
-  if (chain.span && asked.steady && played.temporal_fix_refused) return "stabilization";
+  if (chain.span && asked.steady && played.temporal_fix_refused) return std::string(kUnplayedSteady);
   const CalibrationModels& models = chain.finer ? asked.finer : asked.models;
   // A missing model plays the default one (model_lookup.h): a lighter chain than the one measured.
   if (chain.span && !models.span.empty() && !played.span_model.empty() && played.span_model != models.span)
@@ -654,6 +654,12 @@ std::string unplayed_part(const ChainCandidate& chain, const BenchReading& readi
   if (chain.rife && !models.rife.empty() && !played.rife_model.empty() && played.rife_model != models.rife)
     return played.rife_model;
   return {};
+}
+
+std::string unplayed_words(const CandidateTrial& trial) {
+  if (trial.unplayed == kUnplayedSteady) return i18n::tr("stabilization");
+  if (trial.unplayed == kUnplayedMotion) return i18n::tr("interpolation");
+  return trial.unplayed;  // SPAN, or the model played in place of the one asked for
 }
 
 namespace {
