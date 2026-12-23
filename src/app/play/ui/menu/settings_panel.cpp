@@ -108,10 +108,14 @@ bool SettingsPanel::lists_busy() const {
   return lists_ && lists_->job && lists_->job->state().busy.has_value();
 }
 
+bool SettingsPanel::task_running() const {
+  return (sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
+         system_.pending || updates_.pending || export_->waiting();
+}
+
 bool SettingsPanel::busy() const {
   // alpha_: the panel comes back after a slider is released, in a few frames, even while paused.
-  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
-                   export_->waiting() || alpha_ < 0.99F);
+  return open_ && (task_running() || task_drawn_ || alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {
@@ -684,9 +688,12 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     bool sub_delay_held = false;
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
-    // Whatever the page: the one of the folder may have been left before the answer.
+    task_drawn_ = task_running();
+    // Whatever the page: the one that asked may have been left before the answer.
     screenshots_folder_.drawn_only = closing;
     if (!closing) take_folder(draft_.screenshot_dir, screenshots_folder_);
+    take_finished(system_);
+    take_finished(updates_);
     const PlaySettings& before = before_;
     const SettingsChoices& shown = choices;
     // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever

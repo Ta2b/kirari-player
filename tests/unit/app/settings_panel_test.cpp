@@ -14,6 +14,12 @@
 #include <utility>
 #include <variant>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -308,6 +314,60 @@ TEST_CASE("Menu: \"Calibrate now\" can be pressed while a video is prepared", "[
   CHECK(std::ranges::any_of(
       menu.actions, [](const Input& input) { return std::holds_alternative<StartCalibration>(input); }));
 }
+
+#ifdef __linux__  // elsewhere, the action writes to the system's registration
+// Paused, the menu is drawn again only while it is busy: a task that did not count left "Working…" on screen.
+TEST_CASE("Menu: an action of the Application page keeps the menu drawn until its answer shows",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir home("menu-registration");
+  SettingsChoices choices = episode();
+  choices.place = {.executable = home / "kirari", .home = home.path(), .app_data = home.path()};
+  PanelRig menu(PlaySettings{}, choices);
+  menu.page(0, "Application");
+  REQUIRE_FALSE(menu.panel.busy());
+  menu.asked_frames = false;
+  menu.press("Remove from \"Open with\"");
+  CHECK(menu.asked_frames);
+  // Another page meanwhile: the answer is taken all the same, and the menu rests.
+  menu.page(1, "Image");
+  CHECK(kirari::test::eventually([&] {
+    menu.round();
+    return !menu.panel.busy();
+  }));
+  menu.page(0, "Application");
+  CHECK(menu.text().contains("nothing to remove"));
+}
+#endif
+
+#ifndef _WIN32  // a named pipe holds the task until the test opens its other end
+// The player draws a paused menu only while it is busy; a task often ends between two of these frames.
+TEST_CASE("Menu: paused, the answer of a task that ends between two frames is drawn",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir dir("menu-sync");
+  SettingsChoices choices = episode();
+  choices.source_file = dir / "ep.mkv";
+  choices.subtitle_file = dir / "ep.srt";
+  std::ofstream(choices.subtitle_file) << "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+  REQUIRE(mkfifo(choices.source_file.c_str(), 0600) == 0);
+  PanelRig menu(PlaySettings{}, choices);
+  menu.page(3, nullptr);
+  menu.press("Sync to the audio");
+  std::string drawn = menu.text();
+  REQUIRE(drawn.contains("Syncing to the audio"));
+  int end = -1;
+  REQUIRE(kirari::test::eventually([&] {
+    end = open(choices.source_file.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    return end >= 0;
+  }));
+  close(end);
+  CHECK(kirari::test::eventually([&] {
+    if (!menu.panel.busy()) return true;
+    drawn = menu.text();
+    return false;
+  }));
+  CHECK_FALSE(drawn.contains("Syncing to the audio"));
+}
+#endif
 
 TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][panel]") {
   const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());

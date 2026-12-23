@@ -166,6 +166,7 @@ class PanelRig {
   std::vector<Input> actions;
   std::optional<PlaySettings> reopen;   // the last "Apply (reloads the video)"
   std::optional<PlaySettings> restart;  // the last "Apply (restarts the player)"
+  bool asked_frames = false;            // busy after one of the frames: drawn again even while paused
 
   // One round of the player: its menu, open or not.
   void round() { frame(); }
@@ -212,6 +213,7 @@ class PanelRig {
     SettingsPanel::Result result = panel.draw(running, choices, scale_, actions, PanelBackdrop::Video);
     if (log) ImGui::LogFinish();
     ImGui::Render();
+    asked_frames = asked_frames || panel.busy();
     if (result.live) running = std::move(*result.live);
     if (result.reopen) reopen = std::move(result.reopen);
     if (result.restart) restart = std::move(result.restart);

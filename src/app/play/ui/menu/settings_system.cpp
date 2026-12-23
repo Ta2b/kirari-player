@@ -41,6 +41,16 @@ using panel::section;
 
 // --- Default player, interface language and size ---
 
+void take_finished(SystemNote& last) {
+  if (!last.pending || last.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+  const std::expected<std::string, Refusal> done = last.pending->get();
+  if (!done) log_channel("app")->warn("registration: {} {}", name(done.error().code), done.error().detail);
+  // Only the action's own fields: the line of "Copy the report", which shares this note, stays.
+  last.text = done ? *done : visible_error(done.error());
+  last.refused = !done;
+  last.pending.reset();
+}
+
 void default_player_page(const PlayerPlace& place, SystemNote& last, bool already_default) {
   section(i18n::tr("Default player"));
   panel::wrapped(i18n::tr("Videos (mkv, mp4, webm, avi, mov…) open in Kirari from the file manager."));
@@ -49,14 +59,6 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
   static_cast<void>(last);
   note(register_player(place).value_or(std::string()));
 #else
-  if (last.pending && last.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const std::expected<std::string, Refusal> done = last.pending->get();
-    if (!done) log_channel("app")->warn("registration: {} {}", name(done.error().code), done.error().detail);
-    // Only the action's own fields: the line of "Copy the report", which shares this note, stays.
-    last.text = done ? *done : visible_error(done.error());
-    last.refused = !done;
-    last.pending.reset();
-  }
   const bool busy = last.pending != nullptr;
   const auto start = [&](std::expected<std::string, Refusal> (*action)(const PlayerPlace&)) {
     last.pending =
@@ -300,19 +302,6 @@ void restart_to_install(const std::filesystem::path& state_file, UpdateNote& res
   result.restart_asked = true;
 }
 
-// The end of the task in progress: its message. After "Install now", the page offers "Restart to install", as
-// the applications that download their updates do: playback is not cut without the user's word.
-void take_finished(UpdateNote& result) {
-  if (!result.pending || result.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-    return;
-  const std::expected<std::string, Refusal> done = result.pending->get();
-  if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
-  result.pending.reset();
-  result.text = done ? *done : update_error(done.error());
-  result.refused = !done;
-  result.state.reset();  // the task has just rewritten update.toml
-}
-
 // "Skip this version" for a copy without a launch screen, and the release's page.
 void release_buttons(const UpdateState& state, const std::filesystem::path& state_file, bool self_updating,
                      UpdateNote& result) {
@@ -340,12 +329,24 @@ void release_buttons(const UpdateState& state, const std::filesystem::path& stat
 
 }  // namespace
 
+// After "Install now", the page offers "Restart to install", as the applications that download their updates
+// do: playback is not cut without the user's word.
+void take_finished(UpdateNote& result) {
+  if (!result.pending || result.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return;
+  const std::expected<std::string, Refusal> done = result.pending->get();
+  if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
+  result.pending.reset();
+  result.text = done ? *done : update_error(done.error());
+  result.refused = !done;
+  result.state.reset();  // the task has just rewritten update.toml
+}
+
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = launch_install_place(place.executable);
   result.playing->store(playing);
-  take_finished(result);
   const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
   update_choices(d);

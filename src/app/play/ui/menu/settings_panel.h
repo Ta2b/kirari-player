@@ -207,7 +207,7 @@ class SettingsPanel {
   std::optional<ToastSlot> toast_slot() const {
     return open_ && toast_slot_.right > toast_slot_.left ? std::optional(toast_slot_) : std::nullopt;
   }
-  // A task is running in the panel (optimisation, preparation): regular frames, even while paused.
+  // A task is running in the panel, or its answer is not shown yet: regular frames, even while paused.
   bool busy() const;
   // There is something to draw: the panel open, or fading out after closing.
   bool wants_draw() const { return open_ || appear_.moving(host_now_us()); }
@@ -258,6 +258,11 @@ class SettingsPanel {
   PlaySettings applied_now(const PlaySettings& running, const SettingsChoices& choices) const;
   // The text of the "Apply" banner and what the button will do; empty when nothing is waiting.
   void measure_pending(const PlaySettings& running, const SettingsChoices& choices);
+
+  // A task of one of the pages has not answered yet.
+  bool task_running() const;
+  // One ran when the last frame was drawn: its answer, if it has come since, is not on screen.
+  bool task_drawn_ = false;
 
   bool open_ = false;
   Appear appear_{380'000, 200'000};      // opening (it grows) and closing (it goes back in)

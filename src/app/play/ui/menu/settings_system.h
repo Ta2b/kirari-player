@@ -53,6 +53,10 @@ struct UpdateNote {
   UpdateNote(UpdateNote&&) = delete;
   UpdateNote& operator=(UpdateNote&&) = delete;
 };
+// The end of the action or of the check in progress: its message, for the page. SettingsPanel::draw takes it
+// whatever the page shown.
+void take_finished(SystemNote& last);
+void take_finished(UpdateNote& note);
 // The interface language: English or French, taken live.
 void language_section(PlaySettings& d);
 // The interface language list: System (the computer's), English, Français. code: the setting ("system", "en",
