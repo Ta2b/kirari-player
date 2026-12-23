@@ -22,7 +22,7 @@ struct Allocation {
   std::uint64_t offset = 0;
   std::uint64_t bytes = 0;  // rounded to the alignment
   std::size_t first = 0;    // node that writes the tensor
-  std::size_t last = 0;     // last node that reads it
+  std::size_t last = 0;     // last node that reads it; the number of nodes if every run reads it again
 };
 
 // A tensor stored inside another, without a copy: a contiguous slice (input of a Concat that its producer
@@ -41,13 +41,16 @@ struct MemoryPlan {
   std::vector<Allocation> allocations;  // internal activations, by tensor identifier
   std::uint64_t arena_bytes = 0;        // arena size with reuse
   std::uint64_t unshared_bytes = 0;     // sum of the buffers without reuse
+  std::uint64_t held_bytes = 0;         // values of the constant nodes, kept in the arena from run to run
   std::uint64_t constant_bytes = 0;     // weights and other constants read by the nodes
   std::uint64_t io_bytes = 0;           // graph inputs and outputs, outside the arena
 };
 
 // Greedy placement from largest to smallest, at the lowest offset free during the whole lifetime. Sizes
 // follow each tensor's layout (storage_bytes). A tensor stored inside another (aliases, one per tensor, or
-// empty) has no place of its own: its root stands for it, reserved for the life of its whole family. Refuses
+// empty) has no place of its own: its root stands for it, reserved for the life of its whole family. What the
+// constant nodes at the head of the graph (graph.h, constant_prefix) leave to the others keeps its place to
+// the end: an engine runs these nodes once, then only the others, in the same arena. Refuses
 // an invalid graph, an unknown shape, an alignment outside [1, kMaxBufferAlignment] and aliases of a size
 // other than the graph's.
 std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t alignment = kBufferAlignment,

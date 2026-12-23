@@ -50,9 +50,10 @@ struct VerdictPlan {
 // motion RIFE is loaded, the global motion with any motion network; no slot.
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings);
 // The ingestion as playback makes it for c: frames of the decoded source (width × height, color) into c's
-// work size, with the downscale filter and, SPAN loaded, the debanding of settings.
+// work size, with the downscale filter and, SPAN loaded, the debanding of settings. planar: the format of a
+// source that NVDEC does not take.
 IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
-                          const ColorInfo& color);
+                          const ColorInfo& color, std::optional<PixelFormat> planar = std::nullopt);
 // A motion network judged through Catmull-Rom has its own key ("rife-motion-cubic"). ingest: the ingestion
 // judged too, its settings in its key.
 VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, const WarpPlay& play = {},

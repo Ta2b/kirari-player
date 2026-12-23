@@ -3,8 +3,8 @@
 
 The autotuner (src/gpu/vulkan/backend/tune/autotune.cpp) writes, at each build,
 "<cache>/vulkan/autotune.tsv": one line per decided layer, "key \\t variant \\t settings \\t driver version", the key
-being "card|scope|signature|candidates version". A measured layer (TuneMode::Full, or the short list) carries two
-more columns: the lowering version under which it was measured, and its ranks, "variant/settings/relative time"
+being "card|scope|signature|candidates version". A measured layer (TuneMode::Full) carries two more
+columns: the lowering version under which it was measured, and its ranks, "variant/settings/relative time"
 separated by ";", the choice first then the others by increasing time, at most three. A line without these columns
 (older cache, choice taken from a table or rechecked without measurement) is not a measurement: ignored.
 

@@ -45,6 +45,7 @@
 #include "core/file_sync.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "gpu/heap_use.h"
 
 namespace kirari::app::play {
 namespace {
@@ -902,6 +903,24 @@ PlaceboScreen::DeviceFacts PlaceboScreen::device_facts() const {
   }
   facts.matrix_tile16 = offers_matrix_tile16(vk);
   return facts;
+}
+
+std::optional<std::pair<std::uint64_t, std::uint64_t>> PlaceboScreen::video_memory() const {
+  const pl_vulkan vk = impl_->vk;
+  const std::span<const char* const> enabled(vk->extensions, static_cast<std::size_t>(vk->num_extensions));
+  const auto memory_of = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+      vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceMemoryProperties2"));
+  if (memory_of == nullptr ||
+      !std::ranges::contains(enabled, std::string_view(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME),
+                             [](const char* name) { return std::string_view(name); }))
+    return std::nullopt;
+  VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+  VkPhysicalDeviceMemoryProperties2 memory{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2,
+                                           .pNext = &budget};
+  memory_of(vk->phys_device, &memory);
+  const std::optional<gpu::HeapUse> use = gpu::heap_use(memory.memoryProperties, budget);
+  return use ? std::optional(std::pair{use->used, use->total}) : std::nullopt;
 }
 
 }  // namespace kirari::app::play

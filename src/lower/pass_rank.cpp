@@ -124,8 +124,9 @@ std::optional<Dims> shifted(const Dims& axes) {
   return out;
 }
 
+// The axes given as input index. Without them, the node works on its first axes, the leading 1 included.
 bool shift_input(Graph& graph, Node& node, std::size_t index) {
-  if (index >= node.inputs.size() || node.inputs[index] == kNoTensor) return true;
+  if (index >= node.inputs.size() || node.inputs[index] == kNoTensor) return false;
   const Value* value = constant_operand(graph, node, index);
   if (value == nullptr || value->type != DataType::I64) return false;
   auto axes = shifted(value->i);
@@ -198,7 +199,7 @@ bool rewire(Graph& graph, Node& node, bool rank5) {
     case OpKind::Split:
       return !rank5 || shift_axis(node);
     case OpKind::Slice:
-      return !rank5 || (node.inputs.size() > 3 && shift_input(graph, node, 3));
+      return !rank5 || shift_input(graph, node, 3);
     case OpKind::ReduceMean:
     case OpKind::ReduceSum:
     case OpKind::ReduceL2:

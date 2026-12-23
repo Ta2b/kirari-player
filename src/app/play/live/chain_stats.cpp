@@ -180,14 +180,12 @@ void ChainStats::stop() {
     sampler_.join();
   }
   // At each chain closing, what the process and the card still hold.
-  std::string line = describe(process_resources());
+  ProcessResources now = process_resources();
   if (const auto memory = kernels_.device_memory()) {
-    constexpr double kMiB = 1024.0 * 1024.0;
-    constexpr std::string_view kVideo = ", video memory";  // i18n-ok: log
-    line += std::format("{} {:.0f} / {:.0f} MiB", kVideo, static_cast<double>(memory->used) / kMiB,
-                        static_cast<double>(memory->total) / kMiB);
+    now.video_bytes = memory->used;
+    now.video_total_bytes = memory->total;
   }
-  log_channel("app")->info("resources when the chain closes: {}", line);  // i18n-ok: log
+  log_channel("app")->info("resources when the chain closes: {}", describe(now));  // i18n-ok: log
 }
 
 std::optional<std::string> ChainStats::memory() {

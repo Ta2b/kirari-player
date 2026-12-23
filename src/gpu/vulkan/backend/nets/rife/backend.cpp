@@ -29,21 +29,22 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   }
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
-  RifeFusedKey key{
-      .height = h,
-      .width = w,
-      .motion = manifest->output == onnx::RifeFusedOutput::Motion,
-      .warp = manifest->output == onnx::RifeFusedOutput::ImageCubic ? kernels::RifeWarp::CatmullRom
-                                                                    : kernels::RifeWarp::Bilinear,
-      .plan = manifest->plan,
-      // The end computes the final ConvTranspose: through matrices on the cards that have them
-      // (rife_fused_finish_matrix_subgroup), in FMA without matrices (−0.23 ms); in FMA, it lost with
-      // matrices (RTX 4070 Ti: +0.13 ms), hence the ConvTranspose then kept in the last piece when the
-      // subgroups do not suit.
-      .fused_tail = !profile_.target.matrix_units || rife_fused_finish_matrix_subgroup(profile_.target) != 0};
+  const bool matrix_glue = fused_glue_matrix_subgroup(profile_.target) != 0;
+  RifeFusedKey key{.height = h,
+                   .width = w,
+                   .motion = manifest->output == onnx::RifeFusedOutput::Motion,
+                   .warp = manifest->output == onnx::RifeFusedOutput::ImageCubic
+                               ? kernels::RifeWarp::CatmullRom
+                               : kernels::RifeWarp::Bilinear,
+                   .plan = manifest->plan,
+                   // The end computes the final ConvTranspose: through matrices on the cards that have them
+                   // (fused_glue_matrix_subgroup), in FMA without matrices (−0.23 ms); in FMA, it lost with
+                   // matrices (RTX 4070 Ti: +0.13 ms), hence the ConvTranspose then kept in the last piece
+                   // when the glues do not take them.
+                   .fused_tail = !profile_.target.matrix_units || matrix_glue};
   // With the matrix end, the final ConvTranspose of the other blocks is also done by phases and matrices
   // (rife_fused_project_matrix), in one dispatch instead of the four Convs per phase of their piece.
-  key.matrix_blocks = profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
+  key.matrix_blocks = matrix_glue;
   PrecisionNotice reduced;
   bool reused = true;
   for (std::size_t i = 0; i < count; ++i) {
@@ -71,8 +72,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
       request->tail_dropped = true;  // the final ConvTranspose, computed by the end
       // F read by the matrix end in Nhwc16: four 16-byte reads per point instead of 32 2-byte reads on
       // planes.
-      request->nhwc_output =
-          profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
+      request->nhwc_output = matrix_glue;
     } else if (i == count - 1) {
       request->output_channels = kRifeLastYChannels;
     } else if (i > 0 && key.matrix_blocks) {
@@ -141,8 +141,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
         block_tails.push_back(std::move(*read));
     }
   }
-  const std::uint32_t matrix_subgroup =
-      profile_.target.matrix_units ? rife_fused_finish_matrix_subgroup(profile_.target) : 0;
+  const std::uint32_t matrix_subgroup = fused_glue_matrix_subgroup(profile_.target);
   if (key->matrix_blocks && matrix_subgroup == 0)
     return refuse(RefusalCode::GraphInvalid, "fused RIFE: block tails without the end by matrices");
   auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads,

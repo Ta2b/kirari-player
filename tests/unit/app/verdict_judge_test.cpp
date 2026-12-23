@@ -133,6 +133,30 @@ TEST_CASE("Chain verdict: passing networks are kept, and a new network alone is 
   CHECK(off.reference_calls == 0);
 }
 
+// The file keeps 64 verdicts: the chain of every day, judged first, must not be the first to leave.
+TEST_CASE("Chain verdict: the chain that is opened again outlives those that are not",
+          "[app][kernel_verdict]") {
+  Bench bench("used", 1);
+  const kernels::RgbImage image = verdict_image(64, 48);
+  auto runs = bench.runs(
+      image, [&](std::size_t) -> std::expected<VerdictShots, Refusal> { return Bench::shots(image); });
+  REQUIRE(judge_networks(bench.file, bench.networks, true, runs).check == KernelCheck::Passed);
+  KernelVerdictKey other = bench.networks[0].key;
+  const auto written = [&] { return std::filesystem::last_write_time(bench.file); };
+  for (int other_chain = 0; other_chain < 100; ++other_chain) {
+    other.width = 100 + other_chain;
+    REQUIRE(keep_verdict(bench.file, other, {.state = VerdictState::Passed, .psnr_db = 50.0}));
+    REQUIRE(judge_networks(bench.file, bench.networks, true, runs).networks[0].cached);
+  }
+  CHECK(bench.native_calls == 1);
+  // The verdict is among the latest: reading it again writes nothing.
+  const auto before = written();
+  REQUIRE(judge_networks(bench.file, bench.networks, true, runs).networks[0].cached);
+  CHECK(written() == before);
+  other.width = 100;
+  CHECK_FALSE(cached_verdict(bench.file, other));
+}
+
 TEST_CASE("Chain verdict: without a Vulkan reference, nothing is judged for a day", "[app][kernel_verdict]") {
   Bench bench("noref", 1);
   int references = 0;

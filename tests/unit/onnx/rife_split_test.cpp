@@ -79,6 +79,17 @@ TEST_CASE("A graph piece is extracted with its constants and weights", "[onnx][o
   const SplitTensor lost{.name = "zzz", .elem_type = 10, .dims = {1}};
   CHECK(test::refusal(extract_subgraph(model, std::span(&lost, 1), std::span(&out, 1), "p")) ==
         RefusalCode::FieldMissing);
+
+  // Several pieces from one decoding: those of as many extractions, and none if one is refused.
+  std::vector<SplitPiece> pieces{{.name = "piece", .inputs = {in}, .outputs = {out}},
+                                 {.name = "p", .inputs = {other}, .outputs = {out}}};
+  const auto both = extract_subgraphs(model, pieces);
+  REQUIRE(both);
+  REQUIRE(both->size() == 2);
+  CHECK(both->at(0) == *cut);
+  CHECK(both->at(1) == extract_subgraph(model, std::span(&other, 1), std::span(&out, 1), "p"));
+  pieces.push_back({.name = "p", .inputs = {in}, .outputs = {nothing}});
+  CHECK(test::refusal(extract_subgraphs(model, pieces)) == RefusalCode::FieldMissing);
 }
 
 TEST_CASE("A graph with the structure of RIFE is recognized and split", "[onnx][onnx][rife_fused]") {

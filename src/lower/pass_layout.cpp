@@ -116,6 +116,10 @@ bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, T
   });
 }
 
+// Nodes the fusions accept. Each fusion rereads the whole graph, so their time grows with the square of the
+// node count: about a second at this bound. The largest graph the player runs, GMFSS's pair, has 1,900 here.
+constexpr std::size_t kMaxFusedNodes = std::size_t{1} << 13U;
+
 }  // namespace
 
 int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
@@ -214,11 +218,18 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
     }
   }
   PassStats stats;
+  // First the nodes that nothing reads: folding them would spend its budget for nothing.
+  stats.dead = eliminate_dead_code(graph);
   auto folded = fold_constants(graph);
   if (!folded) return std::unexpected(folded.error());
   stats.folded = *folded;
-  stats.dead = eliminate_dead_code(graph);
+  stats.dead += eliminate_dead_code(graph);
   stats.identities = eliminate_identities(graph);
+  if (graph.nodes.size() > kMaxFusedNodes) {
+    return std::unexpected(Refusal{
+        RefusalCode::FieldOutOfRange,
+        std::format("{} nodes after constant folding, {} at most", graph.nodes.size(), kMaxFusedNodes)});
+  }
   stats.gathers = gathers_as_slices(graph);
   stats.tiles = tiles_as_expands(graph);
   stats.ranks = squeeze_unit_batch(graph);
@@ -236,6 +247,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.spaces = fuse_spaces(graph);
   stats.luma_chroma = fuse_luma_chroma(graph);
   stats.dead += eliminate_dead_code(graph);
+  stats.constants = merge_constants(graph);
   if (options.input_nhwc && !options.input_nhwc_external)
     stats.input_copies = inputs_as_nhwc(graph, options.input_nhwc_min_channels);
   stats.nhwc = assign_layout(graph);
@@ -248,12 +260,12 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
       "residuals, "
       "{} activations, {} gates, {} DepthToSpace fused, {} luma and colour ends, {} grids folded, {} "
       "ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs cancelled, {} Gathers as Slices, {} "
-      "rank-5 tensors brought down, {} Tiles as Expands, {} inputs copied to NHWC16, {} NHWC16 tensors; {} "
-      "nodes left",
+      "rank-5 tensors brought down, {} Tiles as Expands, {} repeated constants, {} inputs copied to NHWC16, "
+      "{} NHWC16 tensors; {} nodes left",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.residuals,
       stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
-      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.input_copies,
-      stats.nhwc, graph.nodes.size());
+      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.constants,
+      stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;
 }
 

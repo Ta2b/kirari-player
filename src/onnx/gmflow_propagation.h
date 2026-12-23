@@ -1,3 +1,5 @@
+// The two projections of GMFlow's flow propagation, read by their names in the ONNX pair for the native
+// kernel of the CUDA backend (docs/engines.md).
 #pragma once
 
 #include <cstddef>

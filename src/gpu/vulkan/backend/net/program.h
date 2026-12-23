@@ -60,8 +60,9 @@ struct Target {
   bool f16_math = false;     // fp16 compute ("_f16p")
   // Cooperative matrices in 16 × 16 × 16 tiles offered (family and driver, see device/family.h).
   bool matrix_units = false;
-  // And first among the candidates, default choice without the autotuner: family of the allow list; false for
-  // a device outside the list (matrix_units_unlisted).
+  // And first among the candidates, default choice without the autotuner, and in the glues of the fused
+  // networks: family of the allow list; false for a device outside the list (matrix_units_unlisted), whose
+  // layers still take them by the deduced choice, under the autotuner's check.
   bool matrix_first = false;
   // 16 × 16 × 16 tiles with float16 sums also advertised (coopmat_acc16 variant, twice as fast on GeForce,
   // kept only if its output agrees).

@@ -50,6 +50,10 @@ std::vector<std::vector<std::size_t>> consumers(const Graph& graph);
 // For each tensor, the node that writes it, or kNoNode.
 std::vector<std::size_t> producers(const Graph& graph);
 
+// The leading nodes that read no graph input, even through others, and write no graph output: their values
+// are the same at every run (constant_nodes_first puts them there). An engine runs them once.
+std::size_t constant_prefix(const Graph& graph);
+
 // The value of the constant that is input `index` of the node, or nullptr (absent, optional or computed).
 const Value* constant_operand(const Graph& graph, const Node& node, std::size_t index);
 

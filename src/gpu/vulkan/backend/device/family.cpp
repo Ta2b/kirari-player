@@ -1,6 +1,8 @@
 #include "gpu/vulkan/backend/device/family.h"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 
 #include "core/gpu_device.h"
@@ -31,6 +33,7 @@ constexpr Range kAmd[] = {
     {0x7480, 0x749F, GpuFamily::AmdRdna3},  // Navi 33
     {0x15BF, 0x15BF, GpuFamily::AmdRdna3},  // Phoenix
     {0x15C8, 0x15C8, GpuFamily::AmdRdna3},  // Phoenix 2
+    {0x1900, 0x1901, GpuFamily::AmdRdna3},  // Hawk Point
     {0x150E, 0x150E, GpuFamily::AmdRdna3},  // Strix
     {0x1114, 0x1114, GpuFamily::AmdRdna3},  // Krackan
     {0x1586, 0x1586, GpuFamily::AmdRdna3},  // Strix Halo
@@ -58,14 +61,32 @@ GpuFamily find(const Range (&ranges)[N], std::uint32_t device, GpuFamily otherwi
   return otherwise;
 }
 
-// The chip RADV puts in parentheses: NAVI3x and GFX11xx are RDNA3 (3.5 included), NAVI4x and GFX12xx RDNA4;
-// the rest, or another driver, stays before RDNA3.
+// The chip RADV puts in parentheses ("NAVI48)"); empty for another driver.
+std::string_view radv_chip(std::string_view device_name) {
+  constexpr std::string_view kOpen = "(RADV ";
+  const std::size_t at = device_name.find(kOpen);
+  return at == std::string_view::npos ? std::string_view{} : device_name.substr(at + kOpen.size());
+}
+
+template <std::size_t N>
+bool starts_with_any(std::string_view chip, const std::array<std::string_view, N>& names) {
+  return std::ranges::any_of(names, [chip](std::string_view name) { return chip.starts_with(name); });
+}
+
+// The names Mesa gives its chips (ac_get_family_name). RDNA3 with its APUs, 3.5 included; the chips before it
+// are a closed list: a name in none of the three is a chip newer than this table.
+constexpr std::array<std::string_view, 3> kRadvRdna3{"NAVI3", "GFX11", "PHOENIX"};
+constexpr std::array<std::string_view, 2> kRadvRdna4{"NAVI4", "GFX12"};
+constexpr std::array<std::string_view, 27> kRadvBeforeRdna3{
+    "TAHITI", "PITCAIRN", "VERDE",   "OLAND", "HAINAN", "BONAIRE", "KAVERI",  "KABINI",    "HAWAII",
+    "TONGA",  "ICELAND",  "CARRIZO", "FIJI",  "STONEY", "POLARIS", "VEGA",    "RAVEN",     "RENOIR",
+    "MI100",  "MI200",    "GFX9",    "GFX10", "NAVI1",  "NAVI2",   "VANGOGH", "REMBRANDT", "RAPHAEL"};
+
+// The family of the chip RADV names; the rest, or another driver, stays before RDNA3.
 GpuFamily radv_family(std::string_view device_name) {
-  const std::size_t at = device_name.find("(RADV ");
-  if (at == std::string_view::npos) return GpuFamily::AmdBeforeRdna3;
-  const std::string_view chip = device_name.substr(at + 6);
-  if (chip.starts_with("NAVI3") || chip.starts_with("GFX11")) return GpuFamily::AmdRdna3;
-  if (chip.starts_with("NAVI4") || chip.starts_with("GFX12")) return GpuFamily::AmdRdna4;
+  const std::string_view chip = radv_chip(device_name);
+  if (starts_with_any(chip, kRadvRdna3)) return GpuFamily::AmdRdna3;
+  if (starts_with_any(chip, kRadvRdna4)) return GpuFamily::AmdRdna4;
   return GpuFamily::AmdBeforeRdna3;
 }
 
@@ -125,7 +146,7 @@ GpuFamily detect_family(std::uint32_t vendor_id, std::uint32_t device_id, bool c
 }
 
 GpuFamily family_from_tiles(GpuFamily family, std::string_view device_name, bool f16_tile, bool e4m3_tile) {
-  if (family != GpuFamily::AmdBeforeRdna3 || device_name.find("(RADV ") != std::string_view::npos)
+  if (family != GpuFamily::AmdBeforeRdna3 || starts_with_any(radv_chip(device_name), kRadvBeforeRdna3))
     return family;
   if (e4m3_tile) return GpuFamily::AmdRdna4;
   return f16_tile ? GpuFamily::Unknown : family;

@@ -39,8 +39,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   // On a card with matrices, the glue computes the head of block 2 (drba_fused_glue_conv_matrix.comp) and the
   // projection its tail (drba_fused_project_matrix.comp): its piece goes from the output of this head to the
   // input of the tail, and its fixed part is not built.
-  const bool glue_conv =
-      profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
+  const bool glue_conv = fused_glue_matrix_subgroup(profile_.target) != 0;
   DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan, .glue_conv = glue_conv};
   // The encoder, the remainder of blocks 0 to 2 (without the fixed channels of their head), then the fixed
   // parts of these heads (net/head_split.h), in the order of DrbaFusedKey::artifacts.
@@ -146,7 +145,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
     tail = std::move(read->second);
   }
   auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), head, tail,
-                                        rife_fused_finish_matrix_subgroup(profile_.target));
+                                        fused_glue_matrix_subgroup(profile_.target));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("fused DistilDRBA loaded: {}×{}, reduction {}{}", key->width, key->height, key->plan.tail,

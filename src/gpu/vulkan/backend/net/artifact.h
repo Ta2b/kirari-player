@@ -57,8 +57,9 @@ namespace kirari::gpu::vk::net {
 // (ConvAttrs::in_quant and out_quant, the FakeQuantInt8 operation and their constants in the Conv kernels go,
 // the following operation numbers shift); 50: off the tables, the deduced choice takes float16 sums again
 // (coopmat_acc16, cN_wino, packed fp16), and SPAN with the kernels unchecked keeps coopmat_acc16: the
-// artifacts built on float sums are rebuilt
-inline constexpr std::uint32_t kArtifactVersion = 50;
+// artifacts built on float sums are rebuilt; 51: the nodes that depend on no input come first, once each, and
+// equal constants are one tensor
+inline constexpr std::uint32_t kArtifactVersion = 51;
 
 struct ShaderHash {
   std::string shader;
@@ -84,7 +85,6 @@ struct ArtifactData {
   bool short_of_memory = false;
 };
 
-std::uint64_t fnv1a(std::span<const std::byte> bytes, std::uint64_t hash = 0xCBF29CE484222325ULL);
 std::uint64_t spirv_hash(std::span<const std::uint32_t> words);
 
 std::vector<std::byte> serialize(const ArtifactData& data);

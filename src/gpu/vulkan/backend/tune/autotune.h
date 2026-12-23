@@ -5,12 +5,10 @@
 // another card is not taken without measurement. In TuneMode::Tables, nothing is timed: a table or default
 // choice is only checked against the direct kernel, like a cache choice decided under another driver version;
 // the default candidate is the one the family's rule deduces (tune/deduced.h). The player always sticks to
-// that. In TuneMode::Full
-// (--vk-autotune only), everything the cache does not know is measured, without the tables: each candidate is
-// probed (one pass) then, if it is not far from the fastest, timed alone, on pseudo-random inputs, through
-// timestamp queries: all its passes (warm-up included, several dispatches chained each) in one submission, a
-// timestamp between two, and the median of the counted passes wins. TuneMode::ShortList only measures the
-// first three of another card's table (short_list).
+// that. In TuneMode::Full (--vk-autotune only), everything the cache does not know is measured, without the
+// tables: each candidate is probed (one pass) then, if it is not far from the fastest, timed alone, on
+// pseudo-random inputs, through timestamp queries: all its passes (warm-up included, several dispatches
+// chained each) in one submission, a timestamp between two, and the median of the counted passes wins.
 #pragma once
 
 #include <algorithm>
@@ -97,11 +95,9 @@ constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
 }
 
 // What the autotuner times. Tables, the default: nothing; the first launch on a recorded card only waits for
-// the output check. ShortList: like Tables, except that a layer only another card's table knows is decided
-// by measuring its three ranks (and the direct kernel, reference of the outputs), not all candidates: seconds
-// instead of minutes on an unknown card. Full: the full autotuner, the bench that fills the tables; no table
-// serves there, so that each layer receives its measured ranks.
-enum class TuneMode : std::uint8_t { Tables, ShortList, Full };
+// the output check. Full: the full autotuner, the bench that fills the tables; no table serves there, so that
+// each layer receives its measured ranks.
+enum class TuneMode : std::uint8_t { Tables, Full };
 
 struct TunerOptions {
   // Passes not counted: enough for the card, idle during the candidate's compilation, to ramp its frequency
@@ -123,8 +119,7 @@ struct TunerOptions {
   // Autotuner::choose).
   bool verify = true;
   // Tables, always at load time, table or not: nothing is measured, an unknown layer takes the deduced choice
-  // (tune/deduced.h). Full only on request (--vk-autotune, kTrialVkAutotune); ShortList for the tests and the
-  // tool.
+  // (tune/deduced.h). Full only on request (--vk-autotune, kTrialVkAutotune).
   TuneMode mode = TuneMode::Tables;
   // Target duration of a measurement submission, and duration of a first pass beyond which it alone measures
   // the candidate (Autotuner::time_passes): far below the driver's timeout (amdgpu, Windows: 2 s), even when
@@ -211,12 +206,12 @@ class Autotuner {
   // and nothing if it is reduced precision (its gain does not carry over from one driver to another).
   std::optional<KernelChoice> from_cache(const lower::Graph& graph, std::size_t node, const std::string& key,
                                          std::span<const KernelChoice> candidates);
-  // The first of a table's ranks whose output agrees with the direct kernel; low: the reduced precision
-  // variants allowed. An announced choice takes the gain `table` recorded at `signature` (table_gain).
+  // The first of a table's ranks whose output agrees with the direct kernel. An announced choice takes the
+  // gain `table` recorded at `signature` (table_gain).
   std::optional<KernelChoice> from_ranks(const lower::Graph& graph, std::size_t node,
                                          std::span<const KernelChoice> ranks,
-                                         std::span<const KernelChoice> candidates, bool low,
-                                         const PresetTable* table, std::uint64_t signature);
+                                         std::span<const KernelChoice> candidates, const PresetTable& table,
+                                         std::uint64_t signature);
   // The input channels of a group of a Conv with several taps (0: a 1 × 1, or not a Conv).
   static std::uint32_t input_channels(const lower::Graph& graph, std::size_t node);
   // Those of a 1 × 1 Conv (0: another layer).

@@ -22,7 +22,7 @@
 namespace kirari::gpu::vk::net {
 
 // The variants kept per signature: enough for the recorded card to find a variant that agrees after a driver
-// update, and for the short list of another card (TuneMode::ShortList), which only measures them.
+// update.
 inline constexpr std::size_t kPresetRanks = 3;
 
 struct PresetChoice {
@@ -54,25 +54,18 @@ struct PresetTable {
 };
 std::span<const PresetTable> preset_tables();
 
-// The family whose table guides the short list of a family without a table. Deduced, not measured: Ampere and
-// Blackwell take Ada (same tensor cores with 16 × 16 × 16 tiles, same shader compiler in the driver); RDNA 3
-// and 4 take RDNA 2 (AmdBeforeRdna3), whose table carries no matrix variant: its ranks only serve the layers
-// without matrices (drops_matrices, short_list).
-std::optional<GpuFamily> neighbour_family(GpuFamily family);
-
 // Was the table recorded on this card? card: a stable key ("10de:2782:NVIDIA…"); only vendor and device
 // count, so that a driver or a lowering suffix does not change the card.
 bool records_card(const PresetTable& table, std::string_view card);
 
-// The tables that serve a card: own, a table of its family recorded on it, taken without measurement; the
-// neighbour, recorded on another card (of the family, or else of the neighbouring family), which only guides
-// a measurement on this card (TuneMode::ShortList): without measurement, the default choice serves. A table
-// of the family or of the neighbour, for the right driver, but of another candidates or lowering version, is
-// ignored and reported in `ignored` (one log line each). A table tied to the driver goes before a table valid
-// for all.
+// The tables that serve a card: own, a table of its family recorded on it, taken without measurement;
+// other_card, one of its family recorded on another card, not taken (a rank tuned there may be slower here)
+// and only named in the log. A table of the family, for the right driver, but of another candidates or
+// lowering version, is ignored and reported in `ignored` (one log line each). A table tied to the driver goes
+// before a table valid for all.
 struct PresetSelection {
   const PresetTable* own = nullptr;
-  const PresetTable* neighbour = nullptr;
+  const PresetTable* other_card = nullptr;
   std::vector<std::string> ignored;
 };
 PresetSelection select_presets(std::span<const PresetTable> tables, GpuFamily family, DriverKind driver,
@@ -100,15 +93,6 @@ std::optional<TableGain> table_gain(const PresetTable& table, std::uint64_t sign
 // A variant on cooperative matrices: coopmat and its variations, vertical Winograd (cN_wino, float16 or float
 // sums).
 bool matrix_variant(const KernelChoice& choice);
-
-// Do a neighbour's ranks remove the matrices? True when the layer's candidates carry some (the card has them,
-// allowed) and the ranks none: an RDNA 2 table served to a Radeon 860M (RDNA 3.5).
-bool drops_matrices(std::span<const KernelChoice> ranks, std::span<const KernelChoice> candidates);
-
-// The short list (TuneMode::ShortList) of a layer that only the neighbour knows: the direct kernel, reference
-// of the outputs, then the ranks, then the first matrix candidate when the ranks have none.
-std::vector<KernelChoice> short_list(std::span<const KernelChoice> ranks,
-                                     std::span<const KernelChoice> candidates);
 
 // The settings of a choice as in the cache ("64,2,1") and the reverse; an unreadable value: nothing.
 std::string tuning_text(const KernelChoice& choice);

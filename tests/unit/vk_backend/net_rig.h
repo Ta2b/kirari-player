@@ -17,6 +17,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/fnv1a.h"
 #include "core/types.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
@@ -96,11 +97,8 @@ void check_graph(NetRig& rig, const kirari::lower::Graph& graph,
 // Deterministic values of the given shape, in [lo, hi[, rounded to float16 if type F16. FNV-1a fingerprint of
 // the bits of an output: the benches write it, to compare two versions of a shader to the bit.
 inline std::uint64_t fingerprint(std::span<const float> values) {
-  std::uint64_t h = 1469598103934665603ULL;
-  for (const float v : values) {
-    h ^= std::bit_cast<std::uint32_t>(v);
-    h *= 1099511628211ULL;
-  }
+  std::uint64_t h = kirari::core::kFnv1aBasis;
+  for (const float v : values) h = kirari::core::fnv1a_step(h, std::bit_cast<std::uint32_t>(v));
   return h;
 }
 

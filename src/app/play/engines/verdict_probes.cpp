@@ -6,9 +6,12 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "app/play/engines/frame_color.h"
@@ -73,8 +76,8 @@ std::expected<kernels::RgbImage, Refusal> take_verdict_image(gpu::Backend& backe
 
 namespace {
 
-// A YUV frame in host memory, as software decoding returns it: luma, then the chroma interleaved (NV12,
-// P010), 8- or 16-bit samples, rows with a margin.
+// A YUV frame in host memory, as software decoding returns it: luma, then the chroma, interleaved (NV12,
+// P010) or in two planes, 8- or 16-bit samples, rows with a margin.
 class HostYuvFrame final : public FrameData {
  public:
   explicit HostYuvFrame(const kernels::YuvImage& image)
@@ -83,14 +86,23 @@ class HostYuvFrame final : public FrameData {
     const auto height = static_cast<std::size_t>(image.y.height);
     plane(width, height,
           [&](std::size_t x, std::size_t y) { return image.y.at(static_cast<int>(x), static_cast<int>(y)); });
-    plane(2 * static_cast<std::size_t>(image.u.width), static_cast<std::size_t>(image.u.height),
-          [&](std::size_t x, std::size_t y) {
-            const kernels::PlaneU16& chroma = x % 2 == 0 ? image.u : image.v;
-            return chroma.at(static_cast<int>(x / 2), static_cast<int>(y));
-          });
+    const auto chroma_width = static_cast<std::size_t>(image.u.width);
+    const auto chroma_height = static_cast<std::size_t>(image.u.height);
+    if (kernels::info(image.format).interleaved) {
+      plane(2 * chroma_width, chroma_height, [&](std::size_t x, std::size_t y) {
+        const kernels::PlaneU16& chroma = x % 2 == 0 ? image.u : image.v;
+        return chroma.at(static_cast<int>(x / 2), static_cast<int>(y));
+      });
+      return;
+    }
+    for (const kernels::PlaneU16* chroma : {&image.u, &image.v}) {
+      plane(chroma_width, chroma_height, [&](std::size_t x, std::size_t y) {
+        return chroma->at(static_cast<int>(x), static_cast<int>(y));
+      });
+    }
   }
   FrameMemory memory() const override { return FrameMemory::Host; }
-  int plane_count() const override { return 2; }
+  int plane_count() const override { return static_cast<int>(bytes_.size()); }
   std::span<const std::byte> host_plane(int plane) const override {
     return bytes_[static_cast<std::size_t>(plane)];
   }
@@ -122,6 +134,21 @@ class HostYuvFrame final : public FrameData {
   std::vector<std::size_t> strides_;
 };
 
+// A format the ingestion is judged on: the decoder's, the reference's, the shot's name.
+struct IngestFormat {
+  PixelFormat decoded = PixelFormat::Nv12;
+  kernels::Format kernel = kernels::Format::Nv12;
+  std::string_view name;
+};
+constexpr std::array kInterleaved{
+    IngestFormat{.decoded = PixelFormat::Nv12, .kernel = kernels::Format::Nv12, .name = "NV12"},
+    IngestFormat{.decoded = PixelFormat::P010, .kernel = kernels::Format::P010, .name = "P010"}};
+constexpr std::array kPlanar{
+    IngestFormat{
+        .decoded = PixelFormat::Yuv420p10, .kernel = kernels::Format::Yuv420p10, .name = "planar 4:2:0"},
+    IngestFormat{
+        .decoded = PixelFormat::Yuv444p16, .kernel = kernels::Format::Yuv444p16, .name = "planar 4:4:4"}};
+
 }  // namespace
 
 std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, const IngestProbe& probe) {
@@ -131,16 +158,17 @@ std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, 
   backend.use_lane(gpu::Lane::Upscale);
   const kernels::RgbImage image = verdict_image(probe.width, probe.height);
   VerdictShots shots;
-  constexpr std::array kFormats{std::pair{PixelFormat::Nv12, kernels::Format::Nv12},
-                                std::pair{PixelFormat::P010, kernels::Format::P010}};
+  std::vector<IngestFormat> formats(kInterleaved.begin(), kInterleaved.end());
+  std::ranges::copy_if(kPlanar, std::back_inserter(formats),
+                       [&](const IngestFormat& f) { return f.decoded == probe.planar; });
   std::uint32_t id = 1;
-  for (const auto& [format, kernel_format] : kFormats) {
-    auto yuv = kernels::ref::rgb_to_yuv(image, kernel_format, kernel_color(probe.color));
+  for (const IngestFormat& format : formats) {
+    auto yuv = kernels::ref::rgb_to_yuv(image, format.kernel, kernel_color(probe.color));
     if (!yuv) return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "verdict: YUV of the ingestion"});
     const DecodedFrame frame{.id = SourceId{id++},
                              .width = probe.width,
                              .height = probe.height,
-                             .format = format,
+                             .format = format.decoded,
                              .color = probe.color,
                              .data = std::make_shared<HostYuvFrame>(*yuv)};
     auto rgb = verdict_tensor(backend, 3, probe.out_width, probe.out_height);
@@ -156,9 +184,7 @@ std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, 
     }
     auto out = take_verdict_image(backend, (*rgb)->tensor());
     if (!out) return std::unexpected(std::move(out.error()));
-    shots.push_back({.what = kernel_format == kernels::Format::Nv12 ? "NV12" : "P010",
-                     .reference = shots.size(),
-                     .image = std::move(*out)});
+    shots.push_back({.what = std::string(format.name), .reference = shots.size(), .image = std::move(*out)});
   }
   backend.drain();
   return shots;

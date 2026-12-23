@@ -353,7 +353,7 @@ WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
 }
 
 IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
-                          const ColorInfo& color) {
+                          const ColorInfo& color, std::optional<PixelFormat> planar) {
   // TemporalIngest::ingest_plain: the reduction of the live settings, the default chroma filter, the
   // debanding before SPAN when the grade asks for it (LiveSettings::deband_source).
   return {.width = width,
@@ -362,7 +362,8 @@ IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, i
           .out_width = c.work.width,
           .out_height = c.work.height,
           .spec = {.reduce = reduction_of(settings.downscale)},
-          .deband = settings.deband && c.engine != nullptr};
+          .deband = settings.deband && c.engine != nullptr,
+          .planar = planar};
 }
 
 VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, const WarpPlay& play,
@@ -396,6 +397,8 @@ VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, co
                               static_cast<int>(color.matrix), static_cast<int>(color.range),
                               static_cast<int>(color.siting), static_cast<int>(reduce.kind), reduce.b,
                               reduce.c, ingest->deband ? 1 : 0);
+    // Only where a planar format is judged: the verdicts of the other sources keep their key.
+    if (ingest->planar) key.network += std::format("-f{}", static_cast<int>(*ingest->planar));
     key.width = ingest->out_width;
     key.height = ingest->out_height;
     plan.networks.push_back(
@@ -535,7 +538,8 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
   const VerdictPlan judged =
       plan_verdict(chain_key(p, init.trials, c), c, play,
                    played_ingest(c, settings, p.video.decoded_width(), p.video.decoded_height(),
-                                 media::track_color(p.video).value_or(ColorInfo{})));
+                                 media::track_color(p.video).value_or(ColorInfo{}),
+                                 media::software_planar_format(p.video)));
   std::vector<VerdictNetwork> networks;
   networks.reserve(judged.networks.size());
   for (const JudgedNetwork& j : judged.networks) networks.push_back(j.network);

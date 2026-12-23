@@ -550,6 +550,33 @@ TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last us
   CHECK_FALSE(std::filesystem::exists(span[vk::net::kArtifactsKept - 2]));
 }
 
+// The driver only ever adds to its cache: past the bound, the next opening starts it over.
+TEST_CASE("Backend: the driver's pipeline cache is bounded", "[vk_backend][backend]") {
+  TempDir dir("pipelines");
+  const std::filesystem::path cache = dir.path() / "cache";
+  Journal journal;
+  const vk::DeviceCaps caps =
+      make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false})->context().caps();
+  const std::filesystem::path file =
+      cache / "vulkan" / std::format("pipelines-{:04x}-{:04x}.bin", caps.vendor_id, caps.device_id);
+  const std::vector<std::byte> own = require_value(vk::net::read_file(file));
+  // A file this driver accepts, of a given size: its own header, then bytes it does not know.
+  const auto fill = [&](std::size_t size) {
+    std::vector<std::byte> driver(own.begin(), own.begin() + 32);
+    driver.resize(size - sizeof(std::uint64_t));
+    require_ok(vk::net::write_file(file, vk::seal_pipeline_cache(std::move(driver))));
+    REQUIRE(std::filesystem::file_size(file) == size);
+  };
+  fill(vk::kPipelineCacheCap);
+  make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false}).reset();
+  CHECK(std::filesystem::file_size(file) == vk::kPipelineCacheCap);
+  CHECK_FALSE(journal.text().contains("starts over"));
+  fill(vk::kPipelineCacheCap + 1);
+  make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false}).reset();
+  CHECK(std::filesystem::file_size(file) == own.size());
+  CHECK(journal.text().contains("starts over"));
+}
+
 // A network built and checked in memory serves even when the cache cannot be written (disk full, read-only
 // folder): load() takes it from the store, instead of losing the stage for the session.
 TEST_CASE("Backend: an artifact that cannot be written still loads", "[vk_backend][backend]") {

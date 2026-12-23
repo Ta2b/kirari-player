@@ -10,12 +10,17 @@
 namespace kirari::onnx {
 
 // The required inputs of the operators whose inputs the readers index without checking (ONNX operator
-// specifications): the binary ones, and the data of a Resize. The readers check the other inputs themselves.
+// specifications): the binary ones, and the data of those that carry or reshape a tensor. The readers check
+// the other inputs themselves.
 constexpr std::size_t required_inputs(std::string_view op) {
   constexpr std::array<std::string_view, 6> kBinary{"Add", "Sub", "Mul", "Div", "Pow", "MatMul"};
+  constexpr std::array<std::string_view, 8> kData{"Resize",  "Tile",      "Expand",    "Shape",
+                                                  "Reshape", "Transpose", "Unsqueeze", "Cast"};
   for (const std::string_view name : kBinary)
     if (name == op) return 2;
-  return op == "Resize" ? 1 : 0;
+  for (const std::string_view name : kData)
+    if (name == op) return 1;
+  return 0;
 }
 
 template <class Node>

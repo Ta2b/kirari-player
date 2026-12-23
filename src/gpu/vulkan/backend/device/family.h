@@ -34,11 +34,12 @@ std::string_view name(GpuFamily family);
 GpuFamily detect_family(std::uint32_t vendor_id, std::uint32_t device_id, bool cpu,
                         std::string_view device_name = {});
 
-// The family revised from the tiles the driver advertises, for an AMD device outside the PCI ranges that RADV
-// does not name (AMD's Windows driver, a chip newer than the tables): detect_family places it before RDNA3,
-// without matrix units. FP8 E4M3 tiles only exist from RDNA 4 on: it is placed there. The single float16 16 ×
-// 16 × 16 tile makes it an unknown family: the matrix units are offered to the autotuner, which checks and
-// measures them (matrix_units_unlisted), instead of being set aside. A chip that RADV names keeps its family.
+// The family revised from the tiles the driver advertises, for an AMD device outside the PCI ranges and the
+// chips RADV is known to name (AMD's Windows driver, a chip newer than the tables): detect_family places it
+// before RDNA3, without matrix units. FP8 E4M3 tiles only exist from RDNA 4 on: it is placed there. The
+// single float16 16 × 16 × 16 tile makes it an unknown family: the matrix units are offered to the autotuner,
+// which checks and measures them (matrix_units_unlisted), instead of being set aside. A chip before RDNA3
+// that RADV names keeps its family: it advertises tiles there without a matrix unit.
 GpuFamily family_from_tiles(GpuFamily family, std::string_view device_name, bool f16_tile, bool e4m3_tile);
 
 // Known drivers, from VkPhysicalDeviceDriverProperties::driverName.
@@ -73,8 +74,9 @@ bool matrix_b_columns_suited(GpuFamily family);
 // ABBA measures it there.
 bool cn_wino_first_suited(GpuFamily family);
 
-// Allowed on an unknown family (chip outside the PCI ranges): offered and checked by the autotuner, never
-// first among the candidates.
+// Allowed on an unknown family (chip outside the PCI ranges): its layers take the matrix units like those of
+// a known family (tune/deduced.h), each checked against its direct kernel, which stays first among the
+// candidates; the glues of the fused networks, which nothing checks, do not (fused_glue_matrix_subgroup).
 bool matrix_units_unlisted(GpuFamily family, DriverKind driver);
 
 }  // namespace kirari::gpu::vk

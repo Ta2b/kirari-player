@@ -9,6 +9,7 @@
 #include <utility>
 #include <variant>
 
+#include "core/fnv1a.h"
 #include "core/xxh64.h"
 
 namespace kirari::gpu::vk::net {
@@ -384,16 +385,8 @@ bool host_enums_valid(const ArtifactData& a) {
 
 // --- Hashes, serialization ---
 
-std::uint64_t fnv1a(std::span<const std::byte> bytes, std::uint64_t hash) {
-  for (const std::byte b : bytes) {
-    hash ^= std::to_integer<std::uint64_t>(b);
-    hash *= 0x100000001B3ULL;
-  }
-  return hash;
-}
-
 std::uint64_t spirv_hash(std::span<const std::uint32_t> words) {
-  return fnv1a(std::as_bytes(words));
+  return core::fnv1a(std::as_bytes(words));
 }
 
 std::vector<std::byte> serialize(const ArtifactData& data) {

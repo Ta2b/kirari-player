@@ -85,8 +85,9 @@ When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, Di
 ingestion of the source's frames are judged against the same model or call under Vulkan in reference mode
 (`gpu::kReferenceKernels`: the direct kernel of each layer, float sums). The inputs are synthetic frames at the
 working size (flat areas, thin lines, gradient, grain, saturated flats, a moving disc); the CUDA side goes through
-the playback paths: the ingestion of NV12 and P010 host frames in the source's colour, with the downscale filter
-and the debanding; for SPAN the ring epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
+the playback paths: the ingestion of NV12 and P010 host frames (and of planar ones when NVDEC does not take the
+source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
+epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
 call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
@@ -113,11 +114,12 @@ with the same chain within 30 minutes keeps it for 3 days; a loss on waking from
 moves the chain (card, driver, module, SPAN model, size and the networks under CUDA) to Vulkan, with a relaunch
 that says so; "Retry" in Video > General forgets the kept refusals and reopens CUDA. Verdicts are cached per card,
 driver, CUDA and Vulkan modules, network, model, size and trials (`kernel-verdicts.tsv`; a full file drops its
-passed verdicts before its refusals and crashes); a missing Vulkan reference is retried after a day, and a
-reference out of video memory, like a CUDA pass out of memory, is not kept (said on screen). Opening cost: the
-SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are
-paid once per key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
-checkbox "Check the kernels" (on by default), which also turns off the Vulkan checks below. Code:
+passed verdicts, the least recently opened first, before its refusals and crashes); a missing Vulkan reference is
+retried after a day, and a reference out of video memory, like a CUDA pass out of memory, is not kept (said on
+screen). Opening cost: the SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not
+measured yet and are paid once per key. A kept refusal applies even with the check turned off, which is done by
+`--no-kernel-check` or the Advanced checkbox "Check the kernels" (on by default), which also turns off the Vulkan
+checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.
 
@@ -310,9 +312,8 @@ Nothing is measured at load time. A layer takes, in order:
    matched by PCI vendor and device (`records_card`);
 3. the deduced choice of the family (`tune/deduced.h`, deduced, not measured).
 
-Another card of the family, or of a neighbouring one (Ampere and Blackwell next to Ada, RDNA 3 and 4 next to
-RDNA 2), does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. Their ranks only
-guide a short measurement on that card (`TuneMode::ShortList`).
+Another card of the family does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. It
+keeps the deduced choices, until `--vk-autotune` measures it.
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -359,6 +360,10 @@ where they pay off:
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
   instant to the next; the tail reads Z through shared memory.
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
+- **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
+  the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
+  longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
+  takes 70 MiB less. Counted on the graph, the time not measured on a card.
 - **ArtCNN**: the color difference, its ×2 bilinear resize, the clips and the final add run in one pass
   (`fuse_luma_chroma`, `net_luma_chroma.comp`): 15 dispatches become 9.
 

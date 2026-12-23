@@ -22,7 +22,6 @@ src/gpu/vulkan/compute/spirv_access.cpp	kirari::gpu::vk::spirv_readonly_bindings
 src/kernels/ref/frame_stats.cpp	kirari::kernels::ref::frame_counts	27	83
 src/lower/import_attrs.cpp	kirari::lower::detail::import_attrs	36	80
 src/lower/interpreter.cpp	kirari::lower::run	28	61
-src/lower/memory_plan.cpp	kirari::lower::plan_memory	32	98
 src/lower/op_sample.cpp	kirari::lower::detail::resize_plan	30	58
 src/lower/pass_transpose.cpp	kirari::lower::rewrite	49	120
 src/media/bench_clip.cpp	kirari::media::draw_frame	26	73
@@ -30,7 +29,6 @@ src/media/shot_probe.cpp	kirari::media::ShotProbe::State::run	31	114
 src/onnx/drba_split.cpp	kirari::onnx::analyze_drba	42	79
 src/onnx/drba_split.cpp	kirari::onnx::drba_expected_wiring	6	158
 src/onnx/onnx_scan.cpp	kirari::onnx::child_kind	28	32
-src/onnx/onnx_split.cpp	kirari::onnx::extract_subgraph	36	96
 src/onnx/rife_split.cpp	kirari::onnx::analyze_rife	71	123
 src/render/cube_lut.cpp	kirari::render::fill_unreachable	28	56
 src/render/cube_lut.cpp	kirari::render::parse_cube	36	79

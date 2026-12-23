@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/cadence.h"
 #include "core/types.h"
 #include "gpu/backend.h"
 #include "gpu/tensor.h"
@@ -168,6 +169,10 @@ std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvH
 // The subgroup size required by rife_fused_finish_matrix.comp on target: 32 if the device allows requiring
 // it; 0, the matrix end does not run there (its sums hold four subgroups per group).
 std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target);
+// The subgroup size of the glue kernels on cooperative matrices of fused RIFE and DistilDRBA; 0: the device
+// plays their FMA twins. Unlike the layers, which the autotuner and the gate check, nothing compares their
+// output in playback: only a family of the allow list takes them (Target::matrix_first).
+std::uint32_t fused_glue_matrix_subgroup(const net::Target& target);
 // The same fused end on cooperative matrices (rife_fused_finish_matrix.comp), subgroups of subgroup_size
 // (rife_fused_finish_matrix_subgroup): weights and bias, rife_fused_tail_matrix. feature_hwc: F stored in
 // Nhwc16 (kernels::rife_fused_nhwc16_pitch), otherwise in planes.
@@ -203,6 +208,10 @@ Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
 
 class RifeFusedEngine final : public Engine {
  public:
+  // The glue recordings kept, one per set of tensors: in motion, two inputs × one motion per output of a pair
+  // with strong motion, plus those of the middle.
+  static constexpr std::size_t kMaxGlues = (2 * core::kMaxInstantsPerPair) + 4;
+
   // The loaded pieces (encoder, then one per block): checks their inputs and outputs against the split and
   // allocates the intermediate buffers. heads: the head of each block rife_glue_conv_block, in order, read
   // from its ONNX (its piece is deprived of it); tail, the final ConvTranspose of the last block, likewise.
@@ -353,7 +362,6 @@ class RifeFusedEngine final : public Engine {
   BufferView y_view(int k) const;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;
-  static constexpr std::size_t kMaxGlues = 16;
   RecordingSets<Glue> glues_;
   RetiredRecordings retired_;
   // Destroyed before the buffers they bind (each waits for its end).

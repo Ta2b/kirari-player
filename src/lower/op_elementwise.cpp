@@ -247,7 +247,12 @@ Evaluated eval_unary(const Node& node, std::span<const Value* const> in, std::sp
   if (node.op == OpKind::Identity) return std::vector<Value>{x};
   if (x.type == DataType::I64) {  // Neg of integers (infer_unary leaves no other)
     Value out = make_output(outs[0]);
-    for (std::size_t k = 0; k < x.i.size(); ++k) out.i[k] = -x.i[k];
+    for (std::size_t k = 0; k < x.i.size(); ++k) {
+      if (x.i[k] == std::numeric_limits<std::int64_t>::min()) {
+        return graph_error(node, "integer negation that overflows");
+      }
+      out.i[k] = -x.i[k];
+    }
     return std::vector<Value>{std::move(out)};
   }
 
