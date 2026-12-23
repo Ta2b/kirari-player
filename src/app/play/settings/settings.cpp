@@ -499,6 +499,12 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
   s.language = wanted.language;
+  // "My language" and the version wait with the choices they made; alone (choices set one by one), they
+  // change no track.
+  if (!languages_changed(running, wanted)) {
+    s.own_language = wanted.own_language;
+    s.language_version = wanted.language_version;
+  }
   s.ui_scale = wanted.ui_scale;
   s.accent = wanted.accent;
   s.reduce_motion = wanted.reduce_motion;
@@ -729,8 +735,7 @@ Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vect
 }  // namespace
 
 bool languages_changed(const PlaySettings& running, const PlaySettings& wanted) {
-  return running.language_presets != wanted.language_presets || running.own_language != wanted.own_language ||
-         running.language_version != wanted.language_version;
+  return running.language_presets != wanted.language_presets;
 }
 
 Change change_between(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,

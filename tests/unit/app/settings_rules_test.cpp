@@ -89,6 +89,24 @@ TEST_CASE("Audio device: a delay changed elsewhere stays with the device that pl
   CHECK(follow_running(seen, seen, running).audio_delay_ms == 60);
 }
 
+// Only the list of choices picks the tracks at opening: the language and the version it was built from do
+// not.
+TEST_CASE("Languages: a language that changes no choice applies live", "[app][settings]") {
+  PlaySettings running;
+  running.own_language = "eng";
+  running.language_presets = {{.audio = "jpn", .subtitles = "eng"}};
+  PlaySettings wanted = running;
+  wanted.own_language = "fre";
+  const PlaySettings live = live_part(running, wanted, false);
+  CHECK(live.own_language == "fre");
+  CHECK(change_between(live, wanted, false).cost == ChangeCost::None);
+  CHECK(change_between(running, wanted, false).cost == ChangeCost::Live);
+  // With the choices it makes, it waits for "Apply" like them: "Discard changes" leaves both.
+  wanted.language_presets.front().subtitles = "fre";
+  CHECK(change_between(running, wanted, false).cost == ChangeCost::Reopen);
+  CHECK(live_part(running, wanted, false).own_language == "eng");
+}
+
 // Explorer's "Copy as path" gives a path in quotes.
 TEST_CASE("Installation folder: quotes and edge blanks removed (C23-08)", "[app][settings]") {
   CHECK(clean_folder_text("\"D:\\Engines\"") == "D:\\Engines");
