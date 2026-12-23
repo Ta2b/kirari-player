@@ -12,6 +12,8 @@ std::filesystem::path closed_gop_hevc();
 // As broadcasters send HLG: the SPS and the container say the BT.2020 curve, which an SDR set reads, and a
 // SEI beside the images says HLG.
 std::filesystem::path signalled_hlg_hevc();
+// PQ, its HDR10 metadata in the images only, as a transport stream carries them: the container has none.
+std::filesystem::path image_hdr10_hevc();
 // PQ BT.2020 for the container alone: the stream says nothing of its colour.
 std::filesystem::path container_pq_hevc();
 // 58x62 pixels shown of the 64x64 coded: 6 columns cropped on the left and 2 rows at the top. The luma of
