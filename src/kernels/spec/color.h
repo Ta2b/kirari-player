@@ -1,13 +1,11 @@
 // Contract of the YUV ↔ RGB conversions: formats, matrices, ranges, siting and quantization.
 //
-// The matrix, range and siting rules for untagged sources follow the-database/mpv
-// video/filter/vf_animejanai.c:337-366. Tests: tests/unit/kernels/color_test.cpp.
+// Tests: tests/unit/kernels/color_test.cpp.
 //
 // All formulas are evaluated in float, in the written order, without FMA contraction.
 #pragma once
 
 #include <cstdint>
-#include <optional>
 
 #include "kernels/spec/fp_off_begin.h"  // IWYU pragma: keep
 
@@ -251,30 +249,14 @@ constexpr std::uint16_t unorm16(float v) {
   return static_cast<std::uint16_t>(biased);
 }
 
-// The source's tags (vf_animejanai.c:337-366). std::nullopt: absent or unknown. Untagged matrix: BT.601 for
-// an SD image, BT.709 otherwise. SD: fewer than 1280 columns and at most 576 rows, the rule of mpv and
-// libplacebo. The player's only rule: media/color.cpp, the export (export/av_handles.cpp) and the subtitle
-// colors (app/play/player/pipeline.cpp) read it here.
+// An SD image, whose untagged matrix is BT.601: fewer than 1280 columns and at most 576 rows, the rule of mpv
+// and libplacebo. media/color.cpp, which guesses the missing tags, and the subtitle colors
+// (app/play/player/pipeline.cpp) read it here.
 inline constexpr int kSdWidthLimit = 1280;  // excluded
 inline constexpr int kSdMaxHeight = 576;    // included
 
 constexpr bool sd_size(int width, int height) {
   return width < kSdWidthLimit && height <= kSdMaxHeight;
-}
-
-constexpr Matrix effective_matrix(std::optional<Matrix> tagged, int width, int height) {
-  if (tagged) return *tagged;
-  return sd_size(width, height) ? Matrix::Bt601 : Matrix::Bt709;
-}
-
-// Untagged range: limited.
-constexpr Range effective_range(std::optional<Range> tagged) {
-  return tagged.value_or(Range::Limited);
-}
-
-// Untagged siting: left.
-constexpr Siting effective_siting(std::optional<Siting> tagged) {
-  return tagged.value_or(Siting::Left);
 }
 
 // The 4:2:0 output is always subsampled with left siting, whatever the source's tag: the reference chain's

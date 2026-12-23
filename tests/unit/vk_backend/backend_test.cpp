@@ -343,7 +343,7 @@ TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]")
   CHECK(data.choices.size() == data.graph.nodes.size());
   CHECK_FALSE(data.shaders.empty());
   CHECK(data.device_key == backend->profile().key);
-  (void)require_value(vk::net::verify_artifact(data, backend->profile()));
+  require_ok(vk::net::check_artifact(data, backend->profile()));
 
   std::vector<std::byte> corrupt = bytes;
   corrupt[corrupt.size() / 2] ^= std::byte{0x40};
@@ -355,13 +355,17 @@ TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]")
 
   vk::DeviceProfile other = backend->profile();
   other.key = "1002:744c:radv:Mesa:0";
-  require_refusal(vk::net::verify_artifact(data, other), RefusalCode::DeviceMismatch);
+  require_refusal(vk::net::check_artifact(data, other), RefusalCode::DeviceMismatch);
   vk::net::ArtifactData changed = data;
   changed.shaders.front().hash ^= 1;
-  require_refusal(vk::net::verify_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
+  // Shaders changed since the build: neither checked nor loaded, build redoes the artifact.
+  require_refusal(vk::net::check_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
+  require_ok(vk::net::write_file(artifact.path, vk::net::serialize(changed)));
+  require_refusal(backend->load(artifact), RefusalCode::FormatVersion);
+  CHECK(build(*backend, model, shapes(12, 16)).path == artifact.path);
+  CHECK(require_value(vk::net::read_file(artifact.path)) == bytes);
   changed = data;
   changed.dispatches.front().groups[0] += 1;
-  require_refusal(vk::net::verify_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
   // Without lowering, nothing shows; the load redoes the program and rewrites the artifact.
   require_ok(vk::net::check_artifact(changed, backend->profile()));
   require_ok(vk::net::write_file(artifact.path, vk::net::serialize(changed)));
@@ -698,9 +702,12 @@ TEST_CASE("Backend: an artifact whose program changed goes through the gate agai
   (void)require_value(backend->load(artifact));
   CHECK(gates() > built);
   CHECK(journal.text().find("program rebuilt differently") != std::string::npos);
-  (void)require_value(vk::net::verify_artifact(
-      require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))),
-      backend->profile()));
+  // Rewritten for the program that serves: the next load has nothing to redo.
+  const std::vector<std::byte> rewritten = require_value(vk::net::read_file(artifact.path));
+  const std::size_t replayed = gates();
+  (void)require_value(backend->load(artifact));
+  CHECK(gates() == replayed);
+  CHECK(require_value(vk::net::read_file(artifact.path)) == rewritten);
 }
 
 // The gate's lines are only written at build time: a network read back from the cache says in the log of

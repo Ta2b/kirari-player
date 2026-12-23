@@ -11,7 +11,7 @@
 
 namespace kirari::kernels::ref {
 
-// Color description of a YUV image, already resolved (effective_matrix, effective_range, effective_siting).
+// Color description of a YUV image, its missing tags already guessed (media/color.cpp).
 struct ColorSpec {
   Matrix matrix = Matrix::Bt709;
   Range range = Range::Limited;

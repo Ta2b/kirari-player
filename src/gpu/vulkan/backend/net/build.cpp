@@ -395,17 +395,6 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
   return {};
 }
 
-std::expected<Program, Refusal> verify_artifact(const ArtifactData& data, const DeviceProfile& profile) {
-  if (auto ok = check_artifact(data, profile); !ok) return std::unexpected(ok.error());
-  auto program = lower(data.graph, data.choices, profile.target);
-  if (!program) return std::unexpected(program.error());
-  if (program->dispatches != data.dispatches || shader_hashes(program->dispatches) != data.shaders) {
-    return refuse(RefusalCode::FormatVersion,
-                  "the program does not rebuild identically: artifact to rebuild");
-  }
-  return program;
-}
-
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile) {
   // "|m8": a device with 8 × 16 × 16 tiles (Target::matrix_m8) rebuilds the artifacts built before the
   // coopmat_m8 variant, which the autotuner then measures; the key of the other devices does not change.
