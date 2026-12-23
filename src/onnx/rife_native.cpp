@@ -10,6 +10,7 @@
 
 #include "lower/onnx_model.h"
 #include "onnx/conv_weights.h"
+#include "onnx/onnx_scan.h"
 
 namespace kirari::onnx {
 namespace {
@@ -280,7 +281,7 @@ std::expected<void, Refusal> step(Walk& walk, const ir::Node& node, const std::s
 
 std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::span<const std::byte> piece) {
   auto model = ir::read_onnx(piece);
-  if (!model) return std::unexpected(std::move(model.error()));
+  if (!model) return std::unexpected(decoder_refusal(std::move(model.error())));
   const ir::Graph& graph = model->graph;
   Walk walk;
   index_graph(graph, walk);

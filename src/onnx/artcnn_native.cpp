@@ -9,6 +9,7 @@
 
 #include "lower/onnx_model.h"
 #include "onnx/conv_weights.h"
+#include "onnx/onnx_scan.h"
 
 // --- Graph reading ---
 
@@ -243,7 +244,7 @@ std::expected<void, Refusal> wrapper_out(Reader& r, const ArtcnnNative& net, con
 
 std::expected<ArtcnnNative, Refusal> artcnn_native(std::span<const std::byte> onnx_bytes) {
   auto model = ir::read_onnx(onnx_bytes);
-  if (!model) return std::unexpected(std::move(model.error()));
+  if (!model) return std::unexpected(decoder_refusal(std::move(model.error())));
   const ir::Graph& graph = model->graph;
   Reader r(graph);
   ArtcnnNative net;
