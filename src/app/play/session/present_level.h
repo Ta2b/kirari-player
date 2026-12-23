@@ -245,19 +245,20 @@ constexpr bool host_stamp_in_ticks(std::uint64_t value, std::uint64_t per_second
 
 // --- Lost surface, snapshot ---
 
-// The swapchain image acquisitions that fail in a row on a visible window, with a healthy device: lost
-// surface (VK_ERROR_SURFACE_LOST_KHR, unplugged screen that the compositor destroyed). Nothing brings it back
-// in this process: beyond kLostSurfaceUs, the screen says so and playback restarts (as for a lost GPU),
-// instead of an endlessly frozen image under the continuing sound.
+// The images that fail in a row on a visible window, with a healthy device, at their acquisition or at their
+// presentation (a driver says a lost surface first to either): lost surface (VK_ERROR_SURFACE_LOST_KHR,
+// unplugged screen that the compositor destroyed). Nothing brings it back in this process: beyond
+// kLostSurfaceUs, the screen says so and playback restarts (as for a lost GPU), instead of an endlessly
+// frozen image under the continuing sound.
 inline constexpr std::int64_t kLostSurfaceUs = 3'000'000;
 class AcquireStreak {
  public:
-  // A failure at now_us; true when the failures have lasted kLostSurfaceUs without a success.
+  // A failure at now_us; true when the failures have lasted kLostSurfaceUs without an image presented.
   constexpr bool failed(std::int64_t now_us) {
     if (since_us_ == 0) since_us_ = now_us;
     return now_us - since_us_ >= kLostSurfaceUs;
   }
-  // An image acquired, or a hidden window (nothing is requested there): the series stops.
+  // An image presented, or a hidden window (nothing is requested there): the series stops.
   constexpr void reset() { since_us_ = 0; }
 
  private:

@@ -19,6 +19,9 @@ int ass_render(const std::uint8_t* data, std::size_t size);    // ASS script rea
 int keys(const std::uint8_t* data, std::size_t size);          // user.toml's [keys]
 int span_package(const std::uint8_t* data, std::size_t size);  // .span8 weight package
 int mkv_chapters(const std::uint8_t* data, std::size_t size);  // an MKV's chapters
+int shots(const std::uint8_t* data, std::size_t size);         // .shots cache of the analyzed shots
+int vk_artifact(const std::uint8_t* data, std::size_t size);   // artifact of the Vulkan engine
+int container(const std::uint8_t* data, std::size_t size);     // a video file, demuxed and decoded
 // fuzz_parsers.cpp
 int onnx(const std::uint8_t* data, std::size_t size);            // ONNX model (protobuf)
 int srt(const std::uint8_t* data, std::size_t size);             // SRT and WebVTT, encoding included

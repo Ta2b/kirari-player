@@ -66,8 +66,18 @@ bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths) {
          cuda_backend_present(paths);
 }
 
-bool relaunch_allowed(bool lost_recently, std::int64_t launched_s) {
-  return !(lost_recently && core::unix_now_s() - launched_s < kRelaunchAgainS);
+std::int64_t LossRight::from_s(RelaunchReason reason) const {
+  const bool changes_engine = reason == RelaunchReason::CudaCrash && !after_crash;
+  return after_loss && !changes_engine ? launched_s + kRelaunchAgainS : 0;
+}
+
+LossRight loss_right(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
+                     std::int64_t launched_s) {
+  return {.scripted = scripted_run(options) || options.data_dir,
+          .after_loss = relaunched_after_loss(options, reopened),
+          .after_crash = options.relaunched == RelaunchedFor::CudaCrash ||
+                         (reopened && reopened->reason == RelaunchReason::CudaCrash),
+          .launched_s = launched_s};
 }
 
 std::optional<std::int64_t> resume_from(const std::filesystem::path& store,

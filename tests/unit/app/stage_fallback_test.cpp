@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "app/play/export/export_checks.h"
 #include "app/play/player/links.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/ui/visible_error.h"
@@ -352,6 +353,21 @@ TEST_CASE("a TemporalFix refused at preparation is said on screen, under its own
     CHECK(stage_notice(notes).empty());
     CHECK(stage_panel_note(notes).find("Temporal stabilization") != std::string::npos);
   }
+  {
+    // Fused, it leaves the place to its graph with the encoder's cache where there is one: nothing is missing
+    // from the picture, on screen or in an exported file.
+    std::vector<StageNote> notes;
+    bool fresh = false;
+    InnerFallbacks inner(&memory, "ep02.mkv", notes, fresh);
+    inner.failed(ChainStage::Upscale, key, why, fused_temporal_part(true));
+    CHECK(stage_notice(notes).empty());
+    CHECK(stage_panel_note(notes).find("fallback engine") != std::string::npos);
+    CHECK_FALSE(export_chain_gap({.temporal_fix_wanted = true, .temporal_fix = true, .notes = notes}));
+    // That graph refused too: said by its name.
+    inner.failed(ChainStage::Upscale, "temporal-fix", why, StagePart::TemporalFix);
+    CHECK(stage_notice(notes).str().find("Temporal stabilization") != std::string::npos);
+  }
+  CHECK(fused_temporal_part(false) == StagePart::TemporalFix);
   // GMFSS replaced by RIFE says so, apart from a fallback of RIFE's own engine.
   std::vector<StageNote> notes;
   bool fresh = false;
@@ -657,6 +673,11 @@ TEST_CASE("A full video memory only keeps an internal fallback for its video", "
   CHECK(first.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr);
   InnerFallbacks next(&memory, "ep02.mkv", notes, fresh);
   CHECK(next.refused(ChainStage::Motion, key, StagePart::Gmfss) == nullptr);
+  // A derived model a full disk refuses: the same, the space can come back.
+  const std::string fused = inner_key("rife-fused", kLibrary, {}, kWidth, kHeight);
+  first.failed(ChainStage::Motion, fused, Refusal{RefusalCode::InsufficientSpace, "12 MiB free"});
+  CHECK(first.refused(ChainStage::Motion, fused) != nullptr);
+  CHECK(next.refused(ChainStage::Motion, fused) == nullptr);
   // A real refusal of the same engine holds for every video.
   next.failed(ChainStage::Motion, key, Refusal{RefusalCode::OperatorUnknown, "graph not taken"},
               StagePart::Gmfss);

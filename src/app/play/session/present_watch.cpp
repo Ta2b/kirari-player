@@ -76,12 +76,18 @@ std::string read_present_stall(const std::filesystem::path& file) {
   return confirmed_present_stall(present_stall_text(file));
 }
 
-PresentWatch::PresentWatch(std::filesystem::path file, std::string key, bool tell)
-    : file_(std::move(file)), key_(std::move(key)), tell_(tell), clock_(&sleep_unaware_now_us) {
+PresentWatch::PresentWatch(std::filesystem::path file, std::string key, bool tell,
+                           std::chrono::milliseconds limit)
+    : file_(std::move(file)),
+      key_(std::move(key)),
+      tell_(tell),
+      limit_(limit),
+      clock_(&sleep_unaware_now_us) {
   start();
 }
 
-PresentWatch::PresentWatch(Clock clock, OnStall on_stall) : clock_(clock), on_stall_(std::move(on_stall)) {
+PresentWatch::PresentWatch(Clock clock, OnStall on_stall, std::chrono::milliseconds limit)
+    : limit_(limit), clock_(clock), on_stall_(std::move(on_stall)) {
   start();
 }
 
@@ -110,7 +116,7 @@ void PresentWatch::run(const std::stop_token& stop) {
     const std::int64_t since = since_us_.load(std::memory_order_acquire);
     if (since == 0) continue;
     const std::int64_t waited = clock_() - since;
-    if (waited < std::chrono::duration_cast<std::chrono::microseconds>(kPresentStallLimit).count()) continue;
+    if (waited < limit_.count()) continue;
     if (!on_stall_) stalled(stage_.load(std::memory_order_relaxed), waited);
     on_stall_(stage_.load(std::memory_order_relaxed), waited);
     since_us_.store(0, std::memory_order_release);  // said once per guarded call
@@ -122,30 +128,39 @@ void PresentWatch::stalled(const char* stage, std::int64_t for_us) {
   // A TDR or a wake-up holds the call as a lost GPU does: the player relaunches on its video, as after a
   // loss, rather than closing in the middle of the episode.
   const bool relaunching = ask_stall_relaunch();
-  const std::string record = present_stall_record(present_stall_text(file_), key_, core::unix_now_s());
-  const bool confirmed = !confirmed_present_stall(record).empty();
-  if (auto written = core::write_text_atomically(file_, record); !written)
-    log->warn("presentation: {} not written ({})", core::to_utf8(file_.filename()), written.error().detail);
-  log->error("presentation: the driver has not returned for {} s ({}, {}); {} ({})", for_us / 1'000'000,
+  const bool feedback = !file_.empty();
+  bool confirmed = false;
+  if (feedback) {
+    const std::string record = present_stall_record(present_stall_text(file_), key_, core::unix_now_s());
+    confirmed = !confirmed_present_stall(record).empty();
+    if (auto written = core::write_text_atomically(file_, record); !written)
+      log->warn("presentation: {} not written ({})", core::to_utf8(file_.filename()), written.error().detail);
+  }
+  log->error("presentation: the driver has not returned for {} s ({}, {}); {}", for_us / 1'000'000,
              stage != nullptr ? stage : "?", key_,
-             confirmed
-                 ? "a second freeze: the next launch will present without presentation feedback on this "
-                   "card and driver"
-                 : "a first freeze, noted: a second one will turn presentation feedback off here",
-             core::to_utf8(file_.filename()));
+             !feedback ? std::string("without presentation feedback already")
+             : confirmed
+                 ? std::format("a second freeze: the next launch will present without presentation feedback "
+                               "on this card and driver ({})",
+                               core::to_utf8(file_.filename()))
+                 : std::format("a first freeze, noted: a second one will turn presentation feedback off "
+                               "here ({})",
+                               core::to_utf8(file_.filename())));
   // Written before the box: nobody may close it, and the exit that follows skips close_log.
   constexpr std::chrono::seconds kFlushLimit{2};
   (void)flush_log(kFlushLimit);
   // The box before exiting: the player exits when it is closed, or after kStuckBoxWait without anyone to
   // close it; otherwise teardown would wait for the guard, hence for a click.
   if (tell_ && !relaunching)
-    tell_before_exit(confirmed
-                         ? i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
-                                    "Start it again: it will present frames without presentation "
-                                    "feedback on this driver.")
-                         : i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
-                                    "Start it again: if it freezes there once more, it will present "
-                                    "frames without presentation feedback on this driver."));
+    tell_before_exit(
+        !feedback   ? i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
+                                 "Start it again.")
+        : confirmed ? i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
+                               "Start it again: it will present frames without presentation "
+                               "feedback on this driver.")
+                    : i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
+                               "Start it again: if it freezes there once more, it will present "
+                               "frames without presentation feedback on this driver."));
   exit_stuck("presentation frozen in the driver");
 }
 

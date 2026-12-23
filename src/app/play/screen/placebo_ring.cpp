@@ -117,6 +117,16 @@ std::expected<pl_fmt, Refusal> ring_format(pl_gpu gpu, RingFormat wanted, bool r
   return format;
 }
 
+// A slot refused at creation. libplacebo does not say why it refuses a texture; ring_format checked the
+// format and its uses, which leaves the memory: a refusal that passes, unlike the others
+// (StageMemory::passing).
+Refusal slot_refusal(std::uint32_t slot, bool has_texture, int width, int height) {
+  if (!has_texture)
+    return {RefusalCode::GpuMemoryExhausted,
+            std::format("slot {}: no memory for a {}x{} image", slot, width, height)};
+  return {RefusalCode::VendorCallFailed, std::format("slot {}: creation or handover refused", slot)};
+}
+
 }  // namespace
 
 // --- Creation ---
@@ -212,7 +222,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
       pl_gpu_finish(gpu);
       drop_handover(i);
       clear(gpu);
-      return refuse(RefusalCode::VendorCallFailed, std::format("slot {}: creation or handover refused", i));
+      return std::unexpected(slot_refusal(i, slot.tex != nullptr, width, height));
     }
     VkFormat vk_format{};
     VkImageUsageFlags usage{};

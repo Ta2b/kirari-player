@@ -60,5 +60,29 @@ TEST_CASE("Presentation guard: a guarded call is timed on its clock, which a sle
   CHECK(stalls.load() == 1);
 }
 
+TEST_CASE("Presentation guard: without feedback too, with more patience", "[app][present_watch]") {
+  using enum PresentLevel;
+  for (const PresentLevel level : {Wayland, Wait, Timing, TimingAbsolute})
+    for (const bool wayland : {false, true}) CHECK(stall_limit(level, wayland, false) == kPresentStallLimit);
+  // The driver offers no feedback, --no-present, or two freezes turned it off: nothing else would end a
+  // frozen window.
+  CHECK(stall_limit(Open, false, false) == kOpenStallLimit);
+  CHECK(kOpenStallLimit > kPresentStallLimit);
+  // A hidden window, or a software device behind its networks, holds the call without a freeze.
+  CHECK_FALSE(stall_limit(Open, true, false));
+  CHECK_FALSE(stall_limit(Open, false, true));
+
+  std::atomic<int> stalls{0};
+  PresentWatch watch(&fake_now_us, [&](const char*, std::int64_t) { ++stalls; }, kOpenStallLimit);
+  const PresentWatch::Scope call(&watch, "acquiring a swapchain image");
+  g_now_us += 20'000'000;
+  std::this_thread::sleep_for(std::chrono::milliseconds(600));
+  CHECK(stalls.load() == 0);
+  g_now_us += 11'000'000;
+  for (int i = 0; i < 40 && stalls.load() == 0; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CHECK(stalls.load() == 1);
+}
+
 }  // namespace
 }  // namespace kirari::app::play

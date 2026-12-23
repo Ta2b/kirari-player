@@ -408,6 +408,7 @@ struct StallRelaunch {
   std::filesystem::path file;
   RelaunchTracks tracks;
   bool paused = false;
+  std::int64_t from_s = 0;
   std::atomic<std::int64_t> position_us{kNoPosition};  // stored at every round, without the lock
 };
 StallRelaunch& stall_relaunch() {
@@ -418,13 +419,14 @@ StallRelaunch& stall_relaunch() {
 }  // namespace
 
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                        const RelaunchTracks& tracks, bool paused) {
+                        const RelaunchTracks& tracks, bool paused, std::int64_t from_s) {
   StallRelaunch& stall = stall_relaunch();
   const std::scoped_lock lock(stall.mutex);
   stall.paths = &paths;
   stall.file = file;
   stall.tracks = tracks;
   stall.paused = paused;
+  stall.from_s = from_s;
   stall.position_us.store(kNoPosition, std::memory_order_relaxed);
 }
 
@@ -454,7 +456,7 @@ void clear_stall_relaunch() {
 bool ask_stall_relaunch() {
   StallRelaunch& stall = stall_relaunch();
   const std::scoped_lock lock(stall.mutex);
-  if (stall.paths == nullptr) return false;
+  if (stall.paths == nullptr || core::unix_now_s() < stall.from_s) return false;
   const std::int64_t position = stall.position_us.load(std::memory_order_relaxed);
   return ask_relaunch(*stall.paths, stall.file,
                       position != kNoPosition ? std::optional(position) : std::nullopt, stall.paused,

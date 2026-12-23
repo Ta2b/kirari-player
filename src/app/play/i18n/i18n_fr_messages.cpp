@@ -97,6 +97,8 @@ constexpr std::array kMessages{
           "La fermeture de la vidéo bloque depuis une minute (pilote graphique, fichier sur un disque ou un "
           "partage qui ne répond plus, ou sous-titres trop lourds à dessiner). Kirari va se fermer : "
           "relancez-le."},
+    Entry{"Kirari stopped responding inside the graphics driver and will close. Start it again.",
+          "Kirari ne répond plus dans le pilote graphique et va se fermer. Relancez-le."},
     Entry{
         "Kirari stopped responding inside the graphics driver and will close. Start it again: if it freezes "
         "there once more, it will present frames without presentation feedback on this driver.",

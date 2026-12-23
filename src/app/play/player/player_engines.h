@@ -28,6 +28,7 @@
 #include "app/play/player/episode_search.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
+#include "app/play/player/player_machine.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/told_once.h"
 #include "app/play/screen/display_edid.h"
@@ -197,9 +198,9 @@ struct Player {
     if (at_us != std::numeric_limits<std::int64_t>::min()) stopped_at_us = at_us < 0 ? 0 : at_us;
     stopped_paused = paused;
   }
-  // A GPU loss will relaunch the player (not a second loss within the minute, not a scripted run); the
-  // relaunch is then requested before the teardown, which the closing guard can cut short.
-  bool relaunch_on_loss = false;
+  // Whether a GPU loss relaunches the player; the relaunch is then requested before the teardown, which the
+  // closing guard can cut short.
+  LossRight loss_right;
   // The last waking from a sleep (suspend_aware_now_us, 0: none): a GPU loss soon after is the sleep's, not
   // our CUDA kernels' (keep_cuda_loss). It survives the chain reopened on waking.
   std::int64_t woke_us = 0;

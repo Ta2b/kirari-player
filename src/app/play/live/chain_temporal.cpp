@@ -48,7 +48,8 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
               net_width, net_height);
     return FusedLoad::Declined;
   }
-  if (inner.refused(ChainStage::Upscale, key, StagePart::TemporalFix) != nullptr) {
+  const StagePart part = fused_temporal_part(c.backend_name != "cuda");
+  if (inner.refused(ChainStage::Upscale, key, part) != nullptr) {
     log->info("fused temporal stabilization refused earlier in the session: encoder cache graph");
     return FusedLoad::Declined;
   }
@@ -78,7 +79,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
       return FusedLoad::Stopped;
     }
     log->warn("fused temporal stabilization refused ({}): encoder cache graph", refusal.detail);
-    inner.failed(ChainStage::Upscale, key, refusal, StagePart::TemporalFix);
+    inner.failed(ChainStage::Upscale, key, refusal, part);
     return FusedLoad::Declined;
   };
   auto encoder = build(onnx::TfixRole::Encoder);

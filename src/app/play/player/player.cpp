@@ -366,31 +366,25 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
 
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
 // playback as on the home screen or when the engines open, and says so. A second loss within the minute of
-// the relaunch stops playback with the message: the home screen cannot draw on the lost device. The
-// --relaunched argument says so even when relaunch.txt could not be written (full disk).
+// the relaunch stops playback with the message (LossRight): the home screen cannot draw on the lost device.
+// The --relaunched argument says so even when relaunch.txt could not be written (full disk).
 struct LossRelaunch {
   const PlayerPaths& paths;
   PlayerUi& ui;  // its bar holds the mute
-  bool scripted = false;
-  bool lost_recently = false;
-  std::int64_t launched_s = 0;
+  LossRight right;
 
   LossRelaunch(const PlayerPaths& at, PlayerUi& player_ui, const PlayOptions& options,
                const std::optional<RelaunchTarget>& reopened, std::int64_t now_s)
-      : paths(at),
-        ui(player_ui),
-        scripted(scripted_run(options) || options.data_dir),
-        lost_recently(relaunched_after_loss(options, reopened)),
-        launched_s(now_s) {}
+      : paths(at), ui(player_ui), right(loss_right(options, reopened, now_s)) {}
 
   // True if the player relaunches: play() then returns without an error.
   bool operator()(const Refusal& refused, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchTracks tracks = {}) const {
-    if (scripted || refused.code != RefusalCode::DeviceLost) return false;
-    if (!relaunch_allowed(lost_recently, launched_s)) return false;
+    if (refused.code != RefusalCode::DeviceLost) return false;
     // Our kernels crashed, or the device was lost twice with the same CUDA chain (run_chain, keep_cuda_loss):
     // the relaunch says so, its chain plays under Vulkan.
     const RelaunchReason reason = loss_reason(refused);
+    if (!right.allows(reason, core::unix_now_s())) return false;
     // Already asked by run_chain before its teardown, for the same reason: relaunch.txt is not written again.
     const bool asked = paths.relaunch != nullptr && *paths.relaunch && paths.relaunch_reason != nullptr &&
                        *paths.relaunch_reason == relaunched_for(reason);
@@ -613,12 +607,13 @@ void log_screen(const std::optional<DisplayFacts>& display) {
 }
 
 // A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
-// loss may relaunch (armed).
+// loss may relaunch.
 class StallRelaunchArmed {
  public:
-  StallRelaunchArmed(bool armed, const PlayerPaths& paths, const std::filesystem::path& file,
+  StallRelaunchArmed(const LossRight& right, const PlayerPaths& paths, const std::filesystem::path& file,
                      const RelaunchTracks& tracks, bool paused) {
-    if (armed) set_stall_relaunch(paths, file, tracks, paused);
+    if (!right.scripted)
+      set_stall_relaunch(paths, file, tracks, paused, right.from_s(RelaunchReason::GpuLost));
   }
   StallRelaunchArmed(const StallRelaunchArmed&) = delete;
   StallRelaunchArmed& operator=(const StallRelaunchArmed&) = delete;
@@ -717,7 +712,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // The wizard opens at the first launch in all cases, double-click included: the requested video waits, then
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, **ui, options, reopened_after, launched_s);
-  const bool scripted = relaunch_after_loss.scripted;
+  const bool scripted = relaunch_after_loss.right.scripted;
   const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted && !engines_unread);
   if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
@@ -910,9 +905,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.subtitle_delay_ms = session.subtitle_delay_ms;
     player.back_home = from_home;
     take_relaunch_tracks(player, relaunch_tracks);
-    player.relaunch_on_loss =
-        !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks(),
+    player.loss_right = relaunch_after_loss.right;
+    const StallRelaunchArmed stall_relaunch(player.loss_right, paths, file, player.relaunch_tracks(),
                                             forced_paused);
     announce_once(player, announced, update_news, saved->update_mode, *saved, hosted, here, scripted);
     announce_first(player.notice, relaunch_note);

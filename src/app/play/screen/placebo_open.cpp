@@ -459,8 +459,9 @@ PresentWanted present_after_stall(const ScreenOptions& options, std::string& sta
   return stalled.empty() ? options.present : PresentWanted::Open;
 }
 
-// The guard of the swapchain calls, with a presentation feedback; the file of a past stall removed when the
-// card or the driver have changed (feedback is retried at the next launch).
+// The guard of the swapchain calls, which only notes a stall with a presentation feedback to turn off; the
+// file of a past stall removed when the card or the driver have changed (feedback is retried at the next
+// launch).
 template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const std::string& stalled) {
   const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
@@ -483,8 +484,14 @@ void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const st
         "at next launch",
         stalled, key);
   }
-  if (impl.present_level != PresentLevel::Open)
-    impl.present_watch = std::make_unique<PresentWatch>(file, key, !options.hidden);
+  const char* const driver = SDL_GetCurrentVideoDriver();
+  const bool wayland = driver != nullptr && std::string_view(driver) == "wayland";
+  const auto limit =
+      stall_limit(impl.present_level, wayland, properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU);
+  if (!limit) return;
+  const bool feedback = impl.present_level != PresentLevel::Open;
+  impl.present_watch =
+      std::make_unique<PresentWatch>(feedback ? file : std::filesystem::path(), key, !options.hidden, *limit);
 }
 
 void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::logger& log) {
