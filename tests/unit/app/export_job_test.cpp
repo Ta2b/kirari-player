@@ -124,6 +124,12 @@ TEST_CASE("Export: the anime HDR grade, in HDR10 or SDR depending on the codec a
   CHECK_FALSE(export_range_allowed(ExportRange::Hdr10, exporter::Codec::H264));
   CHECK(export_range_allowed(ExportRange::Sdr, exporter::Codec::H264));
   CHECK(export_range_allowed(ExportRange::Hdr10, exporter::Codec::Hevc));
+  // An HDR source, exported as is, keeps its curve on the 8 bits of H.264.
+  CHECK(export_banding(true, exporter::Codec::H264));
+  CHECK_FALSE(export_banding(false, exporter::Codec::H264));
+  CHECK_FALSE(export_banding(true, exporter::Codec::Hevc));
+  CHECK_FALSE(export_banding(true, exporter::Codec::Av1));
+  CHECK_FALSE(export_banding(true, exporter::Codec::Lossless));
   s.grade = false;  // the Export tab's box, separate from playback
   CHECK(export_grade(s, false, exporter::Codec::Hevc) == ExportGrade::None);
   CHECK(export_grade(s, false, exporter::Codec::Hevc, ExportRange::Hdr10) == ExportGrade::None);

@@ -105,6 +105,10 @@ bool export_range_allowed(ExportRange range, exporter::Codec codec) {
   return range != ExportRange::Hdr10 || codec != exporter::Codec::H264;
 }
 
+bool export_banding(bool source_hdr, exporter::Codec codec) {
+  return source_hdr && !export_range_allowed(ExportRange::Hdr10, codec);
+}
+
 std::optional<ColorInfo> export_color(ExportGrade grade) {
   switch (grade) {
     case ExportGrade::None:

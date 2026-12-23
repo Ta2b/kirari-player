@@ -45,6 +45,13 @@ std::string height_label(int height, ExportSize chain, ExportSize source) {
   return std::format("{}p · {}x{}", height, size.width, size.height);
 }
 
+// What will be missing or wrong in the file, in the menu's warning colour.
+void warning(const std::string& text) {
+  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  panel::wrapped(text.c_str());
+  ImGui::PopStyleColor();
+}
+
 const char* codec_note(exporter::Codec codec) {
   switch (codec) {
     case exporter::Codec::Hevc:
@@ -96,9 +103,7 @@ std::string disk_problem(OutputState state) {
 // The last verdict on the output file, under its field.
 void output_note(const ExportDraft& draft, bool checked) {
   if (!draft.problem.empty()) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(draft.problem.c_str());
-    ImGui::PopStyleColor();
+    warning(draft.problem);
   } else if (draft.exists) {
     note(i18n::tr("This file exists: it is replaced only when the export succeeds."));
   } else if (!checked && (draft.naming.slow() || draft.disk.slow())) {
@@ -232,6 +237,9 @@ void grade_section(ExportJob& job, bool source_hdr) {
   ImGui::EndDisabled();
   if (source_hdr) {
     note(i18n::tr("The source is already HDR: it is exported as is, without the grade."));
+    if (export_banding(source_hdr, job.codec))
+      warning(
+          i18n::tr("H.264 has 8 bits, too few for HDR: gradients will show banding. HEVC and AV1 keep 10."));
     return;
   }
   if (!job.chain.grade) {
@@ -269,10 +277,7 @@ void playback_differences(ExportJob& job, int delay_ms, bool external_subtitles)
 
 // The tracks the file will not hold, said while another container can still be chosen, not after hours.
 void left_out_note(const std::string& tracks) {
-  if (tracks.empty()) return;
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-  panel::wrapped(i18n::tr_format("Tracks of the video the file will not contain: {}", tracks).c_str());
-  ImGui::PopStyleColor();
+  if (!tracks.empty()) warning(i18n::tr_format("Tracks of the video the file will not contain: {}", tracks));
 }
 
 // The codec, the quality and the fixed frame rate of the exported file.
@@ -336,11 +341,8 @@ namespace {
 // Beyond 60 fps, many TVs and phones refuse or stutter.
 void rate_warning(media::Rational rate) {
   if (rate.den <= 0 || rate.num <= 60 * rate.den) return;
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-  panel::wrapped(i18n::tr_format("{:.0f} fps: many TVs and phones refuse or stutter above 60.",
-                                 static_cast<double>(rate.num) / rate.den)
-                     .c_str());
-  ImGui::PopStyleColor();
+  warning(i18n::tr_format("{:.0f} fps: many TVs and phones refuse or stutter above 60.",
+                          static_cast<double>(rate.num) / rate.den));
 }
 
 }  // namespace
@@ -401,9 +403,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   auto size_problem = export_source_problem(source);
   if (!size_problem) size_problem = export_size_problem(size);
   if (size_problem) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(visible_error(*size_problem).c_str());
-    ImGui::PopStyleColor();
+    warning(visible_error(*size_problem));
   } else if (size.height > chain.height) {
     note(
         i18n::tr("Above the playback output, libplacebo scales further (EWA Lanczos): a bigger file, no more "

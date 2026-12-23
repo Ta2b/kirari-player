@@ -213,6 +213,9 @@ constexpr std::array kSystemPages{
           "La source est déjà HDR : elle est exportée telle quelle, sans étalonnage."},
     Entry{"Without the grade the file keeps the picture of the chain, in the source's colors (SDR).",
           "Sans étalonnage, le fichier garde l'image de la chaîne, aux couleurs de la source (SDR)."},
+    Entry{"H.264 has 8 bits, too few for HDR: gradients will show banding. HEVC and AV1 keep 10.",
+          "H.264 n'a que 8 bits, trop peu pour du HDR : les dégradés montreront des paliers. HEVC et AV1 en "
+          "gardent 10."},
     Entry{"H.264 has 8 bits, too few for HDR10 without banding: the graded file comes out in SDR.",
           "H.264 n'a que 8 bits, trop peu pour du HDR10 sans paliers : le fichier étalonné sort en SDR."},
     Entry{"Graded SDR (BT.709), like playback on an SDR screen: plays everywhere.",

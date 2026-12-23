@@ -71,6 +71,8 @@ ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::C
                          ExportRange range = ExportRange::Auto);
 // H.264 does not carry HDR10: the HDR10 choice is greyed out there.
 bool export_range_allowed(ExportRange range, exporter::Codec codec);
+// An HDR source goes through as is: on the 8 bits of H.264, its gradients come out in steps.
+bool export_banding(bool source_hdr, exporter::Codec codec);
 // The peak of an HDR10 export: the screen is not known, the grade aims at the one playback takes when the
 // screen does not report its own, and the file announces it (mastering and MaxCLL).
 inline constexpr int kExportPeakNits = 1000;
