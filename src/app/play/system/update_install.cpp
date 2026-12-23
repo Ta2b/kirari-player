@@ -639,10 +639,7 @@ bool located_here(const fs::path& ready, const InstallPlace& place) {
 }
 
 bool ready_for(const UpdateState& state, const InstallPlace& place) {
-  if (state.ready_path.empty()) return false;
-  const fs::path ready = core::path_from_utf8(state.ready_path);
-  std::error_code error;
-  return fs::exists(ready, error) && located_here(ready, place);
+  return !prepared_here(state, place).empty();
 }
 
 // Why this round does not download version: an answer for the page, or nothing.
@@ -844,14 +841,21 @@ std::expected<void, Refusal> swap_in(const fs::path& ready, const InstallPlace& 
 #endif
 }
 
-// After a swap that failed: is the prepared update still whole, for the next attempt?
-bool still_prepared(const fs::path& ready, const InstallPlace& place) {
+}  // namespace
+
+fs::path prepared_here(const UpdateState& state, const InstallPlace& place) {
+  if (state.ready_path.empty()) return {};
+  fs::path ready = core::path_from_utf8(state.ready_path);
+  std::error_code error;
+  if (!fs::exists(ready, error) || !located_here(ready, place)) return {};
+  return ready;
+}
+
+bool prepared_whole(const fs::path& ready, const InstallPlace& place) {
   if (folder_kind(place.kind)) return prepared_complete(ready);
   std::error_code error;
   return fs::is_regular_file(ready, error);
 }
-
-}  // namespace
 
 std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, const InstallPlace& place,
                                                 const std::stop_token& stop) {
@@ -990,7 +994,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (auto marked = write_copy_record(place, swapping); !marked) return failed(marked.error(), true);
   if (auto swapped = swap_in(ready, place); !swapped) {
     if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
-    return failed(swapped.error(), still_prepared(ready, place));
+    return failed(swapped.error(), prepared_whole(ready, place));
   }
   remove_quietly(unpack_folder(place.target));
 

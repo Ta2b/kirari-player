@@ -398,6 +398,42 @@ TEST_CASE("update trial: an installation cut at closing is undone at launch", "[
   CHECK(load_update_state(state).refused_version.empty());  // a cut is not the version's fault
 }
 
+TEST_CASE("update trial: an installation cut at closing leaves its update ready to install",
+          "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-cut-ready");
+  two_versions(dir.path());
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
+  const fs::path prepared = dir / "old" / ".kirari-update" / "99.0.0" / "kirari";
+  fs::create_directories(prepared.parent_path());
+  fs::rename(dir / "new", prepared);
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .ready_version = "99.0.0",
+                                    .ready_path = kirari::core::to_utf8(prepared)}));
+  // A power cut after a file added and one replaced: the player and the rest have not moved.
+  const auto cut = [&] {
+    write(dir / "old" / ".kirari-update-journal",
+          "A lib/libnew.so\nR lib/liba.so\nR kirari-files.txt\nR " + kP + "\nR lib/libgone.so\n");
+    fs::rename(prepared / "lib" / "libnew.so", dir / "old" / "lib" / "libnew.so");
+    fs::rename(dir / "old" / "lib" / "liba.so", dir / "old" / "lib" / "liba.so.kirari-old");
+    fs::rename(prepared / "lib" / "liba.so", dir / "old" / "lib" / "liba.so");
+    REQUIRE(write_copy_record(place, {.swapping = "99.0.0", .previous = "98.0.0"}));
+  };
+  cut();
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Relaunch);
+  CHECK(read(dir / "old" / "lib" / "liba.so") == "old lib");
+  CHECK_FALSE(fs::exists(dir / "old" / "lib" / "libnew.so"));
+  // What "ready" says is true: the next installation finds every file.
+  CHECK(load_update_state(state).ready_version == "99.0.0");
+  CHECK(prepared_whole(prepared, place));
+  CHECK(read(prepared / "lib" / "liba.so") == "new lib");
+  // A tree that lacks a file all the same is no longer called ready.
+  cut();
+  fs::remove(prepared / kP);
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Relaunch);
+  CHECK(load_update_state(state).ready_version.empty());
+}
+
 TEST_CASE("update trial: each copy keeps its own trial", "[update-swap]") {
   const kirari::test::ScratchDir dir("trial-copies");
   const InstallPlace x = installed_in_trial(dir.path());

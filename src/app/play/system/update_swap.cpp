@@ -143,7 +143,7 @@ void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftove
 // come back leaves the new one in place, so that none is missing until the next attempt.
 // give_back: the prepared tree the new files came from. They return to it, so the next attempt finds it
 // whole.
-std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::path& give_back = {}) {
+std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::path& give_back) {
   const std::vector<Entry> entries = read_journal(folder);
   bool restored = false;
   std::vector<std::pair<fs::path, fs::path>> discarded;  // relative, set-aside path
@@ -312,7 +312,7 @@ bool swap_kept(const InstallPlace& place) {
   return folder_kind(place.kind) && present(journal_of(place.target));
 }
 
-std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
+std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place, const fs::path& give_back) {
   if (place.kind == InstallKind::AppImage) {
     const fs::path backup = appimage_backup(place.target);
     if (!present(backup)) return false;
@@ -327,7 +327,7 @@ std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
     return true;
   }
   if (!folder_kind(place.kind) || !present(journal_of(place.target))) return false;
-  return roll_back_folder(place.target);
+  return roll_back_folder(place.target, give_back);
 }
 
 void settle_swap(const InstallPlace& place) {

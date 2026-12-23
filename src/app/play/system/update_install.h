@@ -171,6 +171,11 @@ std::int64_t retry_delay_seconds(int failures);
 // they stay for a later launch.
 void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& state_file);
 
+// The prepared update of this copy that update.toml names (ready_*), while it is still there; empty without
+// one, or for another copy's. prepared_whole: with every file its package lists.
+std::filesystem::path prepared_here(const UpdateState& state, const InstallPlace& place);
+bool prepared_whole(const std::filesystem::path& ready, const InstallPlace& place);
+
 // This copy is in trial, or an installation or a rollback of it is unfinished (update_record.h): nothing goes
 // over it before. installs_at_close: something to install over this copy at closing, not blocked; a
 // preparation that has not run yet (fetched only) counts, the closing does it.

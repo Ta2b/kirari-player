@@ -24,7 +24,11 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
     std::ignore = write_copy_record(place, {});
     return TrialStep::Go;
   }
-  const auto restored = roll_back_swap(place);
+  // refused: the version is given up. Otherwise its installation was cut in the middle, and what it had
+  // already moved returns to the prepared update.
+  const std::filesystem::path prepared =
+      refused.empty() ? prepared_here(load_update_state(state_file), place) : std::filesystem::path();
+  const auto restored = roll_back_swap(place, prepared);
   if (!restored || swap_kept(place)) {
     const std::string detail = restored ? why : why + " (" + restored.error().detail + ")";
     log_channel("app")->error("update: rollback unfinished: {}", detail);  // i18n-ok: log
@@ -44,6 +48,7 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
   std::ignore = write_copy_record(place, {});
   std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     if (!refused.empty()) s.refused_version = refused;
+    if (!prepared.empty() && !prepared_whole(prepared, place)) forget_ready(s);
     s.last_error = why;
     s.notice = why;
   });
