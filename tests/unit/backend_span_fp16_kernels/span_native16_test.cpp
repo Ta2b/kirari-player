@@ -1,7 +1,8 @@
 // The native FP16 SPAN (docs/engines.md) on fixed random weights: it follows the FP16 reference
 // (nets/span/ref.h), the shared weights give the same output to the bit, Winograd follows the direct path
-// without the bands or the moving tiles changing a bit, and the compact work area changes none. Without a GPU
-// on which the player enables this SPAN (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
+// without the bands or the moving tiles changing a bit, the resident Winograd follows the reference more
+// closely than the direct path and its waves change nothing, and the compact work area changes none. Without
+// a GPU on which the player enables this SPAN (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -249,6 +250,67 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
   CHECK(snr >= 50.0);
   CHECK(run(mode, 5) == wino);
   if (channels == 64 && mode == SpanWinograd::Vertical) CHECK(run(SpanWinograd::VerticalUnrolled, 5) == wino);
+}
+
+// The resident Winograd (nets/span/resident.cu) against the reference and against the direct path with f16
+// sums, at a size that cuts its tiles, its cells and the pieces of the image. Then in waves, whose tensors
+// are rings filled with NaN before the launch: a row read before it is written, or after another one took its
+// place, would show.
+TEST_CASE("Native FP16 SPAN: the resident Winograd follows the reference, and the waves do not change it",
+          "[cuda][span_native][parity]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
+  const int channels = GENERATE(48, 64);
+  if (!SpanFp8Net::resident_winograd(channels)) SKIP("no GPU that holds the resident Winograd");
+  const auto [height, width] = GENERATE(std::pair(96, 160), std::pair(202, 334));
+  REQUIRE(span_fp8::size_refusal(height, width).empty());
+  INFO(channels << " channels, " << width << "x" << height);
+  const std::size_t count =
+      std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width);
+  Random random;
+  span_fp8::Package package = random_package(random, channels, channels == 48 ? 5 : 8);
+  std::vector<__half> image(count);
+  for (__half& value : image) value = __float2half(random.next() + 0.5F);
+  DeviceBytes in(count * sizeof(__half)), out(count * 4 * sizeof(__half));
+  REQUIRE(cudaMemcpy(in.data, image.data(), count * sizeof(__half), cudaMemcpyHostToDevice) == cudaSuccess);
+  SpanFp8Status status = SpanFp8Status::Ok;
+  std::string error;
+  const auto fetch = [&] {
+    std::vector<__half> half(count * 4);
+    REQUIRE(cudaMemcpy(half.data(), out.data, half.size() * sizeof(__half), cudaMemcpyDeviceToHost) ==
+            cudaSuccess);
+    std::vector<double> values(half.size());
+    for (std::size_t i = 0; i < half.size(); ++i) values[i] = static_cast<double>(__half2float(half[i]));
+    return values;
+  };
+  const auto run = [&](SpanWinograd winograd, int band) {
+    SpanFp8Weights weights = span_fp8_view(package);
+    weights.winograd = winograd;
+    weights.band = band;
+    const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, height, width, status, error);
+    INFO(error);
+    REQUIRE(net != nullptr);
+    if (winograd == SpanWinograd::Resident) CHECK(!net->tile_grid().usable());
+    const auto bytes = static_cast<std::size_t>(net->workspace_bytes());
+    DeviceBytes workspace(bytes);
+    REQUIRE(cudaMemset(workspace.data, 0xff, bytes) == cudaSuccess);
+    net->bind(workspace.data);
+    REQUIRE(net->launch(nullptr, in.data, out.data, error));
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    return fetch();
+  };
+  const std::unique_ptr<SpanFp8Reference> reference =
+      SpanFp8Reference::create(span_fp8_view(package), height, width, status, error);
+  REQUIRE(reference != nullptr);
+  REQUIRE(reference->run(nullptr, in.data, out.data, error));
+  REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+  const std::vector<double> want = fetch(), whole = run(SpanWinograd::Resident, 0);
+  const double direct = snr_db(want, run(SpanWinograd::Off, 0)), resident = snr_db(want, whole);
+  INFO("SNR against the reference: " << resident << " dB, direct with f16 sums " << direct << " dB");
+  CHECK(resident > direct);
+  for (const int band : {1, 12, 20, 32, height / 2 - 1}) {
+    INFO("waves of " << band << " rows");
+    CHECK(run(SpanWinograd::Resident, band) == whole);
+  }
 }
 
 // The compact work area (rolling temporaries of the direct path, served after a refused allocation at load

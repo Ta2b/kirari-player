@@ -74,7 +74,6 @@ struct AttnParams {
   float scale_log2 = 0.F;  // log2(e) / √d
   float mask_log2 = 0.F;   // the mask (-100) · log2(e)
   float eps = 1e-5F;
-  bool skip_padding = false;
 };
 
 using ptx::cp_async_commit;
@@ -166,11 +165,11 @@ __global__ void __launch_bounds__(kThreads) qkv_kernel(QkvParams p) {
 
 // 64 rows of part part (0: q, 1: k, 2: v) of the tokens first.. of the window, in shared memory (stride
 // kLds), zeros beyond the window. regions (non-null): each key's region, -1 beyond.
-template <int Rows, int Threads>
+template <int Rows>
 __device__ __forceinline__ void load_rows(__half* s, int* regions, const AttnParams& p, const __half* qkv,
                                           int window, int first, int part) {
   const int chunk = static_cast<int>(threadIdx.x) & 15;
-  for (int row = static_cast<int>(threadIdx.x) >> 4; row < Rows; row += Threads / 16) {
+  for (int row = static_cast<int>(threadIdx.x) >> 4; row < Rows; row += kThreads / 16) {
     const int t = first + row;
     const bool ok = t < p.grid.length;
     int region = -1;
@@ -272,25 +271,6 @@ __device__ __forceinline__ void accumulate_pv(cn::Frag<Acc::kF32> (&o)[2 * kPair
       o[2 * cp].mma(pa[kk], b[0], b[1]);
       o[2 * cp + 1].mma(pa[kk], b[2], b[3]);
     }
-}
-
-// The scores outside the window are -inf and their weight is zero: the end is limited to the useful rows.
-template <int KeyRows>
-__device__ __forceinline__ void short_tile(bool active, const std::uint32_t (&q)[kSteps][4],
-                                           cn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2], float (&l)[2],
-                                           const int (&qreg)[2], const int* kreg, const AttnParams& p,
-                                           const __half* sk, const __half* sv, int lane) {
-  cp_async_wait<1>();
-  __syncthreads();
-  std::uint32_t pa[KeyRows / 16][4];
-  if (active) {
-    cn::Frag<Acc::kF32> s[KeyRows / 8];
-    scores(s, q, sk, lane);
-    online_softmax<KeyRows>(s, o, pa, m, l, qreg, kreg, p, lane);
-  }
-  cp_async_wait<0>();
-  __syncthreads();
-  if (active) accumulate_pv<KeyRows>(o, pa, sv, lane);
 }
 
 // Normalized bound: the columns are processed in groups of 32. Each tile converts the previous rescaled
@@ -454,63 +434,41 @@ __device__ __forceinline__ void finish(cn::Frag<PV> (&o)[2 * kPairs], const floa
   }
 }
 
-// Two blocks per multiprocessor on sm_120: without this floor, CUDA 13.4's ptxas targets three blocks there
-// (168 registers) and spills 16 bytes; with it, 254 registers and nothing in local memory. The other
-// architectures fit without spilling with their own choice, which an explicit floor would change (even at one
-// block, ptxas then goes up to 254 registers).
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
-#define KIRARI_GMFLOW_ATTN_BOUNDS __launch_bounds__(kThreads, 2)
+// The blocks the shared memory of an SM holds, for which ptxas takes its registers: two, or three with the
+// key tiles of 32 rows, except on Turing (64 KB).
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
+template <bool Normalized>
+inline constexpr int kBlocksPerSm = 2;
 #else
-#define KIRARI_GMFLOW_ATTN_BOUNDS __launch_bounds__(kThreads)
+template <bool Normalized>
+inline constexpr int kBlocksPerSm = Normalized ? 3 : 2;
 #endif
 
-__device__ __forceinline__ void short_attention_tail(int tail, bool active,
-                                                     const std::uint32_t (&q)[kSteps][4],
-                                                     cn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2],
-                                                     float (&l)[2], const int (&qreg)[2], const int* kreg,
-                                                     const AttnParams& p, const __half* sk, const __half* sv,
-                                                     int lane) {
-  if (tail <= 16)
-    short_tile<16>(active, q, o, m, l, qreg, kreg, p, sk, sv, lane);
-  else
-    short_tile<32>(active, q, o, m, l, qreg, kreg, p, sk, sv, lane);
-}
-
-// blockIdx.x covers the tile's queries, blockIdx.y the window and blockIdx.z the batch.
-template <Acc A, bool Normalized, int QueryRows, int Threads>
-__device__ __forceinline__ void attention(const AttnParams& p, unsigned char* smem_raw) {
-  static_assert(QueryRows == 16 * (Threads / 32));
+// blockIdx.x covers the window's queries by 64, blockIdx.y the window and blockIdx.z the batch. Normalized:
+// the key tiles hold 32 rows and O stays divided by its running sum, which FP16 can hold.
+template <Acc A, bool Normalized = false>
+__global__ void __launch_bounds__(kThreads, kBlocksPerSm<Normalized>) attention_kernel(AttnParams p) {
+  extern __shared__ __align__(16) unsigned char smem_raw[];
   constexpr int KeyRows = Normalized ? 32 : kRows;
   auto* sk = reinterpret_cast<__half*>(smem_raw);
   __half* sv = sk + KeyRows * kLds;
-  int* kreg = reinterpret_cast<int*>(sv + QueryRows * kLds);
+  int* kreg = reinterpret_cast<int*>(sv + kRows * kLds);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int window = static_cast<int>(blockIdx.y), batch = static_cast<int>(blockIdx.z);
-  const int first = static_cast<int>(blockIdx.x) * QueryRows;
-  // The gains are measured on Ada. The other architectures keep the full tiles.
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
-  const bool skip_padding = !Normalized && p.skip_padding;
-#else
-  constexpr bool skip_padding = false;
-#endif
-  // The warps outside the window still take part in the block's copies and barriers.
-  const bool active = (!skip_padding && QueryRows == kRows) || first + warp * 16 < p.grid.length;
+  const int first = static_cast<int>(blockIdx.x) * kRows;
   const __half* qkv = p.qkv + static_cast<long>(batch) * p.tokens * kQkv;
   // Q in V's buffer, K of the first tile in its own; Q goes into registers.
-  load_rows<QueryRows, Threads>(sv, nullptr, p, qkv, window, first, 0);
+  load_rows<kRows>(sv, nullptr, p, qkv, window, first, 0);
   cp_async_commit();
-  load_rows<KeyRows, Threads>(sk, kreg, p, qkv, window, 0, 1);
+  load_rows<KeyRows>(sk, kreg, p, qkv, window, 0, 1);
   cp_async_commit();
   cp_async_wait<1>();
   __syncthreads();
   std::uint32_t q[kSteps][4];
-  if (active) {
-    const std::uint32_t base =
-        cn::smem_u32(sv) +
-        static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
+  const std::uint32_t base =
+      cn::smem_u32(sv) + static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
 #pragma unroll
-    for (int ks = 0; ks < kSteps; ++ks) cn::ldmatrix4(q[ks], base + static_cast<std::uint32_t>(ks * 32));
-  }
+  for (int ks = 0; ks < kSteps; ++ks) cn::ldmatrix4(q[ks], base + static_cast<std::uint32_t>(ks * 32));
   int qreg[2], tokens[2];
 #pragma unroll
   for (int h = 0; h < 2; ++h) {
@@ -519,63 +477,46 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
     tokens[h] = t < p.grid.length ? token_of(p.grid, window, t, qreg[h]) : -1;
   }
   __syncthreads();  // Q is in registers: V's buffer is free
-  load_rows<KeyRows, Threads>(sv, nullptr, p, qkv, window, 0, 2);
+  load_rows<KeyRows>(sv, nullptr, p, qkv, window, 0, 2);
   cp_async_commit();
   cn::Frag<Normalized ? Acc::kF16 : Acc::kF32> o[2 * kPairs];
 #pragma unroll
   for (int nt = 0; nt < 2 * kPairs; ++nt) o[nt].clear();
   float m[2] = {-INFINITY, -INFINITY}, l[2] = {0.F, 0.F};
   const int tiles = (p.grid.length + KeyRows - 1) / KeyRows;
-  const int tail = p.grid.length % KeyRows;
-  const bool short_last = skip_padding && tail > 0 && tail <= 32;
-  const int full_tiles = tiles - static_cast<int>(short_last);
 #pragma unroll 1
-  for (int j = 0; j < full_tiles; ++j) {
+  for (int j = 0; j < tiles; ++j) {
     cp_async_wait<1>();  // K of tile j (V may still be coming)
     __syncthreads();
     std::uint32_t pa[KeyRows / 16][4];
     __half2 old_scale[2], new_scale[2];
-    if (active) {
-      cn::Frag<Acc::kF32> s[KeyRows / 8];
-      scores(s, q, sk, lane);
-      if constexpr (Normalized)
-        normalized_softmax<KeyRows>(s, pa, m, l, old_scale, new_scale, qreg, kreg, p, lane);
-      else
-        online_softmax<KeyRows>(s, o, pa, m, l, qreg, kreg, p, lane);
-    }
+    cn::Frag<Acc::kF32> s[KeyRows / 8];
+    scores(s, q, sk, lane);
+    if constexpr (Normalized)
+      normalized_softmax<KeyRows>(s, pa, m, l, old_scale, new_scale, qreg, kreg, p, lane);
+    else
+      online_softmax<KeyRows>(s, o, pa, m, l, qreg, kreg, p, lane);
     __syncthreads();  // K and the tile's regions are no longer read
     const bool more = j + 1 < tiles;
     if (more) {
-      load_rows<KeyRows, Threads>(sk, kreg, p, qkv, window, (j + 1) * KeyRows, 1);
+      load_rows<KeyRows>(sk, kreg, p, qkv, window, (j + 1) * KeyRows, 1);
       cp_async_commit();
       cp_async_wait<1>();  // V of tile j
     } else {
       cp_async_wait<0>();
     }
     __syncthreads();
-    if (active) {
-      if constexpr (Normalized)
-        normalized_pv<KeyRows>(o, pa, old_scale, new_scale, sv, lane);
-      else
-        accumulate_pv<KeyRows>(o, pa, sv, lane);
-    }
+    if constexpr (Normalized)
+      normalized_pv<KeyRows>(o, pa, old_scale, new_scale, sv, lane);
+    else
+      accumulate_pv<KeyRows>(o, pa, sv, lane);
     __syncthreads();  // the tile's V is no longer read
     if (more) {
-      load_rows<KeyRows, Threads>(sv, nullptr, p, qkv, window, (j + 1) * KeyRows, 2);
+      load_rows<KeyRows>(sv, nullptr, p, qkv, window, (j + 1) * KeyRows, 2);
       cp_async_commit();
     }
   }
-  if constexpr (!Normalized) {
-    if (short_last) short_attention_tail(tail, active, q, o, m, l, qreg, kreg, p, sk, sv, lane);
-  }
-  if (active) finish<A>(o, l, tokens, p, batch, lane);
-}
-
-// The other shapes keep the 64-query tiles.
-template <Acc A, bool Normalized = false>
-__global__ void KIRARI_GMFLOW_ATTN_BOUNDS attention_kernel(AttnParams p) {
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  attention<A, Normalized, kRows, kThreads>(p, smem_raw);
+  finish<A>(o, l, tokens, p, batch, lane);
 }
 
 }  // namespace kirari::gpu::cuda::gmflow_attention

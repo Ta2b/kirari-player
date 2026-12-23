@@ -1,488 +1,320 @@
-// The warp kernels (warp.h): the final warp and the blend, modelled on kernels/ref/warp.cpp.
-#include <algorithm>
+// The final warp and its companions (warp.h), modelled on kernels/ref/warp.cpp: the blend of two images along
+// the motion of their pair, the instant that keeps the poses at each point of the motion, and the histogram
+// of the largest displacements.
+#include <cmath>
 #include <cstdint>
 #include <cuda_fp16.h>
-#include <type_traits>
 
 #include "gpu/nvidia/io/pixel_kernels.cuh"
-#include "gpu/nvidia/kernels/warp/warp.cuh"
+#include "gpu/nvidia/kernels/ptx.cuh"
+#include "gpu/nvidia/kernels/warp/image.cuh"
+#include "gpu/nvidia/kernels/warp/motion.cuh"
 #include "gpu/nvidia/kernels/warp/warp.h"
 #include "kernels/spec/poses.h"
 #include "kernels/spec/warp.h"
 #include "kernels/spec/warp_pan.h"
 
 namespace kirari::gpu::cuda {
-
-// --- Final warp and blend ---
-
 namespace {
 
-// --- Interleaved RGB of the ×3 warp ---
+using warp::MotionTap;
+using warp::MotionWindow;
 
-struct CatmullPacked {
-  __device__ static void sample_n(const Planes& t, int, float x, float y, float (&out)[3]) {
-    const auto f = CatmullRom::footprint(t, x, y);
-    const auto corner = static_cast<std::size_t>(t.oy) * t.plane_w + t.ox;
-    const auto* src = reinterpret_cast<const uint2*>(t.data) + corner;
-    float sum[3]{};
-    float lo[3]{3.0e38F, 3.0e38F, 3.0e38F};
-    float hi[3]{-3.0e38F, -3.0e38F, -3.0e38F};
-#pragma unroll
-    for (int j = 0; j < 4; ++j) {
-      float row[3]{};
-#pragma unroll
-      for (int i = 0; i < 4; ++i) {
-        const auto color = __ldg(src + f.rows[j] + f.cols[i]);
-        const float v[3]{
-            __half2float(__ushort_as_half(static_cast<unsigned short>(color.x))),
-            __half2float(__ushort_as_half(static_cast<unsigned short>(color.x >> 16))),
-            __half2float(__ushort_as_half(static_cast<unsigned short>(color.y))),
-        };
-#pragma unroll
-        for (int c = 0; c < 3; ++c) {
-          row[c] += v[c] * f.wx[i];
-          if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
-            lo[c] = fminf(lo[c], v[c]);
-            hi[c] = fmaxf(hi[c], v[c]);
-          }
-        }
-      }
-#pragma unroll
-      for (int c = 0; c < 3; ++c) sum[c] += row[c] * f.wy[j];
-    }
-#pragma unroll
-    for (int c = 0; c < 3; ++c) out[c] = fminf(fmaxf(sum[c], lo[c]), hi[c]);
-  }
+// Four rows of 32 pixels: a warp reads one row of each image, in consecutive words. Eight blocks per SM, that
+// is 64 registers per thread.
+constexpr int kBlockX = 32;
+constexpr int kBlockY = 4;
+constexpr int kBlocksPerSm = 8;
+
+dim3 grid_for(int width, int height, dim3 block) {
+  return dim3((static_cast<unsigned>(width) + block.x - 1U) / block.x,
+              (static_cast<unsigned>(height) + block.y - 1U) / block.y);
+}
+
+MotionWindow window_of(const WarpBlendParams& p) {
+  return {p.plane_width, p.window_x, p.window_y, p.window_width, p.window_height};
+}
+
+// --- The weight of a ---
+//
+// The blend law adds logits; they are kept here in base 2, whose logarithm and exponential are one
+// instruction each.
+
+constexpr float kLn2 = 0.693147180559945F;
+
+__device__ __forceinline__ float logit(float mask) {
+  const float m = fminf(fmaxf(mask, kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
+  return ptx::log2_fast(m) - ptx::log2_fast(1.0F - m);
+}
+
+// The linear cross-fade at t: ln((1 − t) / t), zero at t = 1/2.
+__device__ __forceinline__ float cross_fade(float t) {
+  return ptx::log2_fast(1.0F - t) - ptx::log2_fast(t);
+}
+
+__device__ __forceinline__ float weight_of(float z) {
+  return ptx::inverse_fast(1.0F + ptx::exp2_fast(-z));
+}
+
+// Under half a pixel of displacement (dx, dy), z slides toward the cross-fade (kernels::slow_fade_weight,
+// rewritten here: nvcc does not call a constexpr host function).
+__device__ __forceinline__ float slow_fade(float z, float fade, float dx, float dy) {
+  const float d = ptx::sqrt_fast(dx * dx + dy * dy);
+  const float s =
+      fminf(fmaxf((d - kernels::kSlowFadeLo) / (kernels::kSlowFadeHi - kernels::kSlowFadeLo), 0.0F), 1.0F);
+  const float w = s * s * (3.0F - 2.0F * s);
+  return w * z + (1.0F - w) * fade;
+}
+
+// --- The warp ---
+
+// Which instant the motion has, against the output's.
+enum class Law : std::uint8_t {
+  kDirect,  // the same: the flow and the mask serve as they are
+  kMiddle,  // the middle of the pair: the flow scaled to the output's instant, the mask through the blend law
+  kPoses,   // the middle, and an instant per pixel (pose_field)
 };
 
-__global__ void pack_rgb(const __half* src, uint2* dst, std::size_t count) {
-  const std::size_t i = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (i >= count) return;
-  const unsigned r = __half_as_ushort(src[i]);
-  const unsigned g = __half_as_ushort(src[i + count]);
-  const unsigned b = __half_as_ushort(src[i + 2 * count]);
-  dst[i] = uint2{r | (g << 16), b};
+// The parameters, and what the host works out once for every pixel.
+struct WarpTask {
+  WarpBlendParams in;
+  MotionWindow window;
+  warp::Image image;
+  float2 to_image;   // image pixels per pixel of the motion
+  float2 to_motion;  // the inverse
+  float4 pan_flow;   // the flow of a translation of one image pixel, at the instant of the motion
+  float fade;        // cross_fade(time)
+};
+
+// The global motion (kernels/spec/warp_pan.h; pan: dx, dy, reliable) in place of the flow read, where the
+// flow is small and close to it.
+__device__ __forceinline__ float4 follow_pan(const WarpTask& w, const float3& pan, const float4& f) {
+  const float4 g =
+      make_float4(w.pan_flow.x * pan.x, w.pan_flow.y * pan.y, w.pan_flow.z * pan.x, w.pan_flow.w * pan.y);
+  const float size = fmaxf(fmaxf(fabsf(f.x), fabsf(f.y)), fmaxf(fabsf(f.z), fabsf(f.w)));
+  const float apart =
+      fmaxf(fmaxf(fabsf(f.x - g.x), fabsf(f.y - g.y)), fmaxf(fabsf(f.z - g.z), fabsf(f.w - g.w)));
+  const bool follows = pan.z >= 0.5F && size < kernels::kPanFlowLimit && apart < kernels::kPanAgreement;
+  return make_float4(follows ? g.x : f.x, follows ? g.y : f.y, follows ? g.z : f.z, follows ? g.w : f.w);
 }
 
-// --- Flow and image reads ---
-
-constexpr int kBlock = 16;
-
-dim3 grid_for(int width, int height) {
-  return dim3(static_cast<unsigned>((width + kBlock - 1) / kBlock),
-              static_cast<unsigned>((height + kBlock - 1) / kBlock));
+// The instant of the pixel in the field of launch_pose_field, bilinear between the points of the motion.
+__device__ __forceinline__ float pose_at(const WarpTask& w, float u, float v) {
+  const MotionTap t = warp::motion_tap({w.window.width, 0, 0, w.window.width, w.window.height}, u, v);
+  const float* field = w.in.pose_field;
+  return warp::blend(__ldg(field + t.p00), __ldg(field + t.p01), __ldg(field + t.p10), __ldg(field + t.p11),
+                     t.wx, t.wy);
 }
 
-__device__ Planes motion_planes(const WarpBlendParams& p, const void* data) {
-  return Planes{.data = static_cast<const __half*>(data),
-                .plane_w = p.plane_width,
-                .plane_h = p.plane_height,
-                .ox = p.window_x,
-                .oy = p.window_y,
-                .fw = p.window_width,
-                .fh = p.window_height};
+__device__ __forceinline__ void store(const WarpBlendParams& p, int x, int y, float r, float g, float b) {
+  const __half hr = __float2half_rn(r);
+  const __half hg = __float2half_rn(g);
+  const __half hb = __float2half_rn(b);
+  if (p.surface.object != 0) {
+    store_ring(p.surface, x, y, hr, hg, hb);
+    return;
+  }
+  auto* out = static_cast<__half*>(p.out) + (y * p.width + x);
+  const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<unsigned>(p.height);
+  out[0] = hr;
+  out[plane] = hg;
+  out[2 * plane] = hb;
 }
 
-__device__ Planes image_planes(const WarpBlendParams& p, const void* data) {
-  return Planes{.data = static_cast<const __half*>(data),
-                .plane_w = p.width,
-                .plane_h = p.height,
-                .fw = p.width,
-                .fh = p.height};
+template <bool kCubic, Law kLaw, bool kPan>
+__global__ void __launch_bounds__(kBlockX* kBlockY, kBlocksPerSm) warp_blend(WarpTask w) {
+  const int x = static_cast<int>(blockIdx.x * kBlockX + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockY + threadIdx.y);
+  if (x >= w.image.width || y >= w.image.height) return;
+  const auto* flow = static_cast<const uint2*>(w.in.flow);
+  const auto* mask = static_cast<const __half*>(w.in.mask);
+  const float px = static_cast<float>(x);
+  const float py = static_cast<float>(y);
+  const float u = (px + 0.5F) * w.to_motion.x - 0.5F;
+  const float v = (py + 0.5F) * w.to_motion.y - 0.5F;
+  const MotionTap here = warp::motion_tap(w.window, u, v);
+  float4 f = warp::flow_at(flow, here);
+  float3 pan = make_float3(0.0F, 0.0F, 0.0F);
+  if constexpr (kPan) {
+    pan = make_float3(__ldg(w.in.pan), __ldg(w.in.pan + 1), __ldg(w.in.pan + 2));
+    f = follow_pan(w, pan, f);
+  }
+  float weight;
+  if constexpr (kLaw == Law::kDirect) {
+    weight = warp::mask_at(mask, here);
+    if constexpr (kPan) weight = weight_of(slow_fade(logit(weight), w.fade, f.z - f.x, f.w - f.y));
+  } else {
+    float t = w.in.time;
+    float fade = w.fade;
+    if constexpr (kLaw == Law::kPoses) {
+      t = pose_at(w, u, v);
+      fade = cross_fade(t);
+    }
+    // The point of the middle that passes through the pixel at t, and its displacement over the pair.
+    const MotionTap there =
+        warp::motion_tap(w.window, u - ((1.0F - t) * f.x + t * f.z), v - ((1.0F - t) * f.y + t * f.w));
+    float4 g = warp::flow_at(flow, there);
+    if constexpr (kPan) g = follow_pan(w, pan, g);
+    const float dx = g.z - g.x;
+    const float dy = g.w - g.y;
+    float z = kernels::kBlendLawA * logit(warp::mask_at(mask, there)) + kernels::kBlendLawB * fade +
+              kernels::kBlendLawC / kLn2;
+    if constexpr (kPan) z = slow_fade(z, fade, dx, dy);
+    weight = weight_of(z);
+    f = make_float4(-t * dx, -t * dy, (1.0F - t) * dx, (1.0F - t) * dy);
+  }
+  const float ax = px + w.to_image.x * f.x;
+  const float ay = py + w.to_image.y * f.y;
+  const float bx = px + w.to_image.x * f.z;
+  const float by = py + w.to_image.y * f.w;
+  const float3 a = warp::image_at<kCubic>(w.image, static_cast<const __half*>(w.in.a), ax, ay);
+  const float3 b = warp::image_at<kCubic>(w.image, static_cast<const __half*>(w.in.b), bx, by);
+  const float rest = 1.0F - weight;
+  store(w.in, x, y, a.x * weight + b.x * rest, a.y * weight + b.y * rest, a.z * weight + b.z * rest);
 }
 
-// --- Pose instant ---
+// --- The instant that keeps the poses ---
 
-// The adjusted instant of pixel (u, v) to keep the poses (keeping_poses of ref/warp.cpp). at_uv: the four
-// flow channels read at (u, v), the same at each iteration; each point is read at once (sample_n), same
-// result as channel by channel.
-__device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const float (&at_uv)[4]) {
-  const Planes flow = motion_planes(p, p.flow);
-  const Planes previous = motion_planes(p, p.previous_flow);
+// keeping_poses of ref/warp.cpp at a point of the motion, whose flow is read there.
+__global__ void __launch_bounds__(kBlockX* kBlockY, kBlocksPerSm)
+    pose_field(WarpBlendParams p, MotionWindow window, float* out) {
+  const int x = static_cast<int>(blockIdx.x * kBlockX + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockY + threadIdx.y);
+  if (x >= window.width || y >= window.height) return;
+  const auto* flow = static_cast<const uint2*>(p.flow);
+  const auto* previous = static_cast<const uint2*>(p.previous_flow);
+  const float u = static_cast<float>(x);
+  const float v = static_cast<float>(y);
+  const float4 f =
+      warp::flow_point(flow, static_cast<unsigned>((window.y + y) * window.stride + window.x + x));
   const float t = p.time;
   float tp = t;
+#pragma unroll
   for (int k = 0; k < kernels::kPoseIterations; ++k) {
-    const float u2 = u - ((1.0F - tp) * at_uv[0] + tp * at_uv[2]);
-    const float v2 = v - ((1.0F - tp) * at_uv[1] + tp * at_uv[3]);
-    float at2[4];
-    Exact::sample_n(flow, 0, u2, v2, at2);
-    const float dx = at2[2] - at2[0];
-    const float dy = at2[3] - at2[1];
+    const float4 g = warp::flow_at(flow, warp::motion_tap(window, u - ((1.0F - tp) * f.x + tp * f.z),
+                                                          v - ((1.0F - tp) * f.y + tp * f.w)));
+    const float dx = g.z - g.x;
+    const float dy = g.w - g.y;
     float before = 0.0F;
-    if (p.previous_flow != nullptr) {
+    if (previous != nullptr) {
       const float ax = u - tp * dx;
       const float ay = v - tp * dy;
       float qx = ax;
       float qy = ay;
+#pragma unroll
       for (int step = 0; step < 2; ++step) {
-        float back[2];
-        Exact::sample_n(previous, 2, qx, qy, back);
-        qx = ax - back[0];
-        qy = ay - back[1];
+        const float4 back = warp::flow_at(previous, warp::motion_tap(window, qx, qy));
+        qx = ax - back.z;
+        qy = ay - back.w;
       }
-      float at_q[4];
-      Exact::sample_n(previous, 0, qx, qy, at_q);
-      before = hypotf(at_q[2] - at_q[0], at_q[3] - at_q[1]);
+      const float4 q = warp::flow_at(previous, warp::motion_tap(window, qx, qy));
+      before = ptx::sqrt_fast((q.z - q.x) * (q.z - q.x) + (q.w - q.y) * (q.w - q.y));
     }
-    const float now = hypotf(dx, dy);
-    const float r = (before + kernels::kPoseEpsilon) / (before + now + 2.0F * kernels::kPoseEpsilon);
+    const float now = ptx::sqrt_fast(dx * dx + dy * dy);
+    const float r =
+        (before + kernels::kPoseEpsilon) * ptx::inverse_fast(before + now + 2.0F * kernels::kPoseEpsilon);
     // kernels::pose_time, rewritten here: nvcc does not call a constexpr host function.
     const float timed = t < 0.5F ? 2.0F * t * r : 1.0F - 2.0F * (1.0F - t) * r;
     tp = fminf(fmaxf(timed, kernels::kPoseTimeLimit), 1.0F - kernels::kPoseTimeLimit);
   }
-  return tp;
+  out[y * window.width + x] = tp;
 }
 
-// --- Blending the two images ---
+// --- The largest displacements ---
 
-// The displacement of an output pixel towards a and towards b, in pixels of the motion window, and the weight
-// of a in the blend.
-struct Shift {
-  float ax = 0.0F;
-  float ay = 0.0F;
-  float bx = 0.0F;
-  float by = 0.0F;
-  float weight = 0.5F;
-};
+constexpr int kFlowSide = 16;
+static_assert(kernels::kFlowBins == kFlowSide * kFlowSide);  // a bin per thread, to clear and to add
 
-// The two images read at the displacement of pixel (x, y), scaled to the output, then blended.
-template <bool kCubic, bool Packed = false>
-__device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift& m, float* rgb) {
-  const float sx = static_cast<float>(p.width) / static_cast<float>(p.window_width);
-  const float sy = static_cast<float>(p.height) / static_cast<float>(p.window_height);
-  const Planes a = image_planes(p, p.a);
-  const Planes b = image_planes(p, p.b);
-  const float fx = static_cast<float>(x);
-  const float fy = static_cast<float>(y);
-  using Cubic = std::conditional_t<Packed, CatmullPacked, CatmullRom>;
-  using Image = std::conditional_t<kCubic, Cubic, Exact>;
-  // Each image's tap computed once for its three channels, bilinear as cubic: the same reads and the same
-  // sums as channel by channel.
-  float va[3];
-  float vb[3];
-  Image::sample_n(a, 0, fx + sx * m.ax, fy + sy * m.ay, va);
-  Image::sample_n(b, 0, fx + sx * m.bx, fy + sy * m.by, vb);
-#pragma unroll
-  for (int c = 0; c < 3; ++c) rgb[c] = va[c] * m.weight + vb[c] * (1.0F - m.weight);
-}
-
-// Global motion (kernels/spec/warp_pan.h): the read flow f replaced by the pair's translation at the flow's
-// instant (pan_time: the middle, or time with at_instant), in pixels of the window, where it is small and
-// close to it. Out of line: at a variable instant, the inlined function makes the Catmull-Rom filtered kernel
-// spill registers (128, sm_120, --warn-on-spills); the call only happens with global motion.
-__device__ __noinline__ void pan_substitute(const WarpBlendParams& p, float sx, float sy, float (&f)[4]) {
-  if (p.pan == nullptr || __ldg(p.pan + 2) < 0.5F) return;
-  const float dx = __ldg(p.pan);
-  const float dy = __ldg(p.pan + 1);
-  const float s = p.pan_time;
-  const float g[4] = {-s * dx / sx, -s * dy / sy, (1.0F - s) * dx / sx, (1.0F - s) * dy / sy};
-  float m = 0.0F;
-  float e = 0.0F;
-  for (int c = 0; c < 4; ++c) {
-    m = fmaxf(m, fabsf(f[c]));
-    e = fmaxf(e, fabsf(f[c] - g[c]));
-  }
-  if (m < kernels::kPanFlowLimit && e < kernels::kPanAgreement)
-    for (int c = 0; c < 4; ++c) f[c] = g[c];
-}
-
-// The adjusted instant read in the field of launch_pose_field, bilinear between the flow's points, clamped to
-// the window like Exact.
-__device__ float pose_field_at(const WarpBlendParams& p, float u, float v) {
-  u = fminf(fmaxf(u, 0.0F), static_cast<float>(p.window_width - 1));
-  v = fminf(fmaxf(v, 0.0F), static_cast<float>(p.window_height - 1));
-  const int x0 = static_cast<int>(u);
-  const int y0 = static_cast<int>(v);
-  const int x1 = min(x0 + 1, p.window_width - 1);
-  const int y1 = min(y0 + 1, p.window_height - 1);
-  const float fx = u - static_cast<float>(x0);
-  const float fy = v - static_cast<float>(y0);
-  const float* top = p.pose_field + y0 * p.window_width;
-  const float* bottom = p.pose_field + y1 * p.window_width;
-  const float a = __ldg(top + x0) * (1.0F - fx) + __ldg(top + x1) * fx;
-  const float b = __ldg(bottom + x0) * (1.0F - fx) + __ldg(bottom + x1) * fx;
-  return a * (1.0F - fy) + b * fy;
-}
-
-// kernels::slow_fade_weight, rewritten here: nvcc does not call a constexpr host function.
-__device__ float slow_fade(float d) {
-  const float s =
-      fminf(fmaxf((d - kernels::kSlowFadeLo) / (kernels::kSlowFadeHi - kernels::kSlowFadeLo), 0.0F), 1.0F);
-  return s * s * (3.0F - 2.0F * s);
-}
-
-// --- The pixel and the kernels ---
-
-// The three channels of output pixel (x, y): motion read in the window, then the two images warped and
-// blended. kCubic: the images read by Catmull-Rom (cubic option, off by default), in kernels of their own.
-template <bool kCubic, bool Packed = false>
-__device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
-  const Planes flow = motion_planes(p, p.flow);
-  const Planes mask = motion_planes(p, p.mask);
-  const float sx = static_cast<float>(p.width) / static_cast<float>(p.window_width);
-  const float sy = static_cast<float>(p.height) / static_cast<float>(p.window_height);
-  const float u = (static_cast<float>(x) + 0.5F) / sx - 0.5F;
-  const float v = (static_cast<float>(y) + 0.5F) / sy - 0.5F;
-  float ax;
-  float ay;
-  float bx;
-  float by;
-  float weight;
-  float at_uv[4];
-  Exact::sample_n(flow, 0, u, v, at_uv);
-  const bool pan = p.pan != nullptr && !p.keep_poses;
-  if (pan) pan_substitute(p, sx, sy, at_uv);
-  if (!p.from_middle) {
-    ax = at_uv[0];
-    ay = at_uv[1];
-    bx = at_uv[2];
-    by = at_uv[3];
-    weight = Exact::sample(mask, 0, u, v);
-    if (pan) {  // under half a pixel, the mask slides towards the fade (ln((1 − t) / t), zero at t = 1/2)
-      const float mm = fminf(fmaxf(weight, kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
-      const float w = slow_fade(hypotf(bx - ax, by - ay));
-      const float t = p.time;
-      weight = 1.0F / (1.0F + expf(-(w * logf(mm / (1.0F - mm)) + (1.0F - w) * logf((1.0F - t) / t))));
-    }
-  } else {
-    float t = p.time;
-    if (p.keep_poses && p.pose_field != nullptr) {
-      t = pose_field_at(p, u, v);
-    } else if (p.keep_poses) {
-      t = pose_time_at(p, u, v, at_uv);
-    }
-    const float u2 = u - ((1.0F - t) * at_uv[0] + t * at_uv[2]);
-    const float v2 = v - ((1.0F - t) * at_uv[1] + t * at_uv[3]);
-    float at2[4];
-    Exact::sample_n(flow, 0, u2, v2, at2);
-    if (pan) pan_substitute(p, sx, sy, at2);
-    const float tx = at2[2] - at2[0];
-    const float ty = at2[3] - at2[1];
-    const float mm =
-        fminf(fmaxf(Exact::sample(mask, 0, u2, v2), kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
-    float z = kernels::kBlendLawA * logf(mm / (1.0F - mm)) + kernels::kBlendLawB * logf((1.0F - t) / t) +
-              kernels::kBlendLawC;
-    if (pan) {
-      const float w = slow_fade(hypotf(tx, ty));
-      z = w * z + (1.0F - w) * logf((1.0F - t) / t);
-    }
-    ax = -t * tx;
-    ay = -t * ty;
-    bx = (1.0F - t) * tx;
-    by = (1.0F - t) * ty;
-    weight = 1.0F / (1.0F + expf(-z));
-  }
-  blend_images<kCubic, Packed>(p, x, y, Shift{.ax = ax, .ay = ay, .bx = bx, .by = by, .weight = weight}, rgb);
-}
-
-template <bool kCubic, bool Packed = false>
-__global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) warp_blend(WarpBlendParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.width || y >= p.height) return;
-  float rgb[3];
-  warp_pixel<kCubic, Packed>(p, x, y, rgb);
-  if (p.surface.object != 0) {
-    store_ring(p.surface, x, y, __float2half_rn(rgb[0]), __float2half_rn(rgb[1]), __float2half_rn(rgb[2]));
-    return;
-  }
-  auto* out = static_cast<__half*>(p.out);
-  const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  const std::size_t i =
-      static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x);
-  for (int c = 0; c < 3; ++c) out[static_cast<std::size_t>(c) * plane + i] = __float2half_rn(rgb[c]);
-}
-
-__global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) flow_max(FlowMaxParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
+__global__ void __launch_bounds__(kFlowSide* kFlowSide, kPixelBlocksPerSm) flow_max(FlowMaxParams p) {
+  const int x = static_cast<int>(blockIdx.x * kFlowSide + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kFlowSide + threadIdx.y);
   __shared__ unsigned int bins[kernels::kFlowBins];
-  const int tid = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
-  for (int b = tid; b < kernels::kFlowBins; b += static_cast<int>(blockDim.x * blockDim.y)) bins[b] = 0U;
+  const int tid = static_cast<int>(threadIdx.y * kFlowSide + threadIdx.x);
+  bins[tid] = 0U;
   __syncthreads();
   if (x < p.window_width && y < p.window_height) {
-    float m = 0.0F;
-    const auto* flow = static_cast<const __half*>(p.flow);
-    const std::size_t plane =
-        static_cast<std::size_t>(p.plane_width) * static_cast<std::size_t>(p.plane_height);
-    const std::size_t i = static_cast<std::size_t>(p.window_y + y) * static_cast<std::size_t>(p.plane_width) +
-                          static_cast<std::size_t>(p.window_x + x);
-    for (int c = 0; c < 4; ++c)
-      m = fmaxf(m, fabsf(__half2float(flow[static_cast<std::size_t>(c) * plane + i])));
+    const float4 f =
+        warp::flow_point(static_cast<const uint2*>(p.flow),
+                         static_cast<unsigned>((p.window_y + y) * p.plane_width + p.window_x + x));
+    const float m = fmaxf(fmaxf(fabsf(f.x), fabsf(f.y)), fmaxf(fabsf(f.z), fabsf(f.w)));
     // Same bin as kernels::flow_bin (the quarter pixel is exact in floating point).
     const float scaled = m * 4.0F;
     atomicAdd(&bins[scaled >= 255.0F ? 255 : static_cast<int>(scaled)], 1U);
   }
   __syncthreads();
   // The block's histogram is added to the pair's.
-  for (int b = tid; b < kernels::kFlowBins; b += static_cast<int>(blockDim.x * blockDim.y)) {
-    if (bins[b] != 0U) atomicAdd(&p.result[b], bins[b]);
-  }
+  if (bins[tid] != 0U) atomicAdd(&p.result[tid], bins[tid]);
 }
-
-}  // namespace
-
-// --- Global motion ---
-
-// Global motion (kernels/spec/warp_pan.h): a block of 16 × 16 threads, kPanGrid² points, reduction in shared
-// memory. The validity only depends on a's gradients: the same at each iteration.
-
-__device__ float pan_luma(const __half* img, int plane, int width, int x, int y) {
-  const int i = y * width + x;
-  return kernels::kPanLumaR * __half2float(img[i]) + kernels::kPanLumaG * __half2float(img[plane + i]) +
-         kernels::kPanLumaB * __half2float(img[2 * plane + i]);
-}
-
-__device__ float pan_luma_bilinear(const __half* img, int plane, int width, int height, float x, float y) {
-  x = fminf(fmaxf(x, 0.0F), static_cast<float>(width - 1));
-  y = fminf(fmaxf(y, 0.0F), static_cast<float>(height - 1));
-  const int x0 = static_cast<int>(x);
-  const int y0 = static_cast<int>(y);
-  const int x1 = min(x0 + 1, width - 1);
-  const int y1 = min(y0 + 1, height - 1);
-  const float fx = x - static_cast<float>(x0);
-  const float fy = y - static_cast<float>(y0);
-  const float top =
-      pan_luma(img, plane, width, x0, y0) * (1.0F - fx) + pan_luma(img, plane, width, x1, y0) * fx;
-  const float bottom =
-      pan_luma(img, plane, width, x0, y1) * (1.0F - fx) + pan_luma(img, plane, width, x1, y1) * fx;
-  return top * (1.0F - fy) + bottom * fy;
-}
-
-// kernels::pan_point, rewritten here (constexpr host function).
-__device__ int pan_point(int i, int n) {
-  const int m = max(4, n / 12);
-  return m + (i * (n - 2 * m)) / kernels::kPanGrid;
-}
-
-constexpr int kPanThreads = kBlock * kBlock;
-constexpr int kPanPerThread = kernels::kPanGrid * kernels::kPanGrid / kPanThreads;
-
-__global__ void __launch_bounds__(kPanThreads) pan_global(WarpBlendParams p, float* out) {
-  __shared__ float sums[5][kPanThreads];
-  __shared__ float shift[3];
-  const int tid = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
-  const auto* a = static_cast<const __half*>(p.a);
-  const auto* b = static_cast<const __half*>(p.b);
-  const int plane = p.width * p.height;
-  float la[kPanPerThread];
-  float gx[kPanPerThread];
-  float gy[kPanPerThread];
-  int px[kPanPerThread];
-  int py[kPanPerThread];
-  for (int k = 0; k < kPanPerThread; ++k) {
-    const int q = tid + k * kPanThreads;
-    px[k] = pan_point(q % kernels::kPanGrid, p.width);
-    py[k] = pan_point(q / kernels::kPanGrid, p.height);
-    la[k] = pan_luma(a, plane, p.width, px[k], py[k]);
-    gx[k] = 0.5F *
-            (pan_luma(a, plane, p.width, px[k] + 1, py[k]) - pan_luma(a, plane, p.width, px[k] - 1, py[k]));
-    gy[k] = 0.5F *
-            (pan_luma(a, plane, p.width, px[k], py[k] + 1) - pan_luma(a, plane, p.width, px[k], py[k] - 1));
-  }
-  if (tid == 0) {
-    shift[0] = 0.0F;
-    shift[1] = 0.0F;
-    shift[2] = 0.0F;
-  }
-  __syncthreads();
-  for (int it = 0; it < kernels::kPanIterations; ++it) {
-    const float dx = shift[0];
-    const float dy = shift[1];
-    float s[5] = {0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
-    for (int k = 0; k < kPanPerThread; ++k) {
-      const float r = pan_luma_bilinear(b, plane, p.width, p.height, static_cast<float>(px[k]) + dx,
-                                        static_cast<float>(py[k]) + dy) -
-                      la[k];
-      s[0] += gx[k] * gx[k];
-      s[1] += gx[k] * gy[k];
-      s[2] += gy[k] * gy[k];
-      s[3] += gx[k] * r;
-      s[4] += gy[k] * r;
-    }
-    for (int c = 0; c < 5; ++c) sums[c][tid] = s[c];
-    __syncthreads();
-    for (int h = kPanThreads / 2; h > 0; h >>= 1) {
-      if (tid < h)
-        for (int c = 0; c < 5; ++c) sums[c][tid] += sums[c][tid + h];
-      __syncthreads();
-    }
-    if (tid == 0) {
-      const float sxx = sums[0][0];
-      const float sxy = sums[1][0];
-      const float syy = sums[2][0];
-      const float det = sxx * syy - sxy * sxy;
-      const bool valid = det > kernels::kPanDetRatio * (sxx + syy) * (sxx + syy) && det > 0.0F;
-      if (valid) {
-        shift[0] = dx - (syy * sums[3][0] - sxy * sums[4][0]) / det;
-        shift[1] = dy - (sxx * sums[4][0] - sxy * sums[3][0]) / det;
-      }
-      shift[2] = valid ? 1.0F : 0.0F;
-    }
-    __syncthreads();
-    if (shift[2] < 0.5F) break;
-  }
-  if (tid == 0) {
-    out[0] = shift[0];
-    out[1] = shift[1];
-    out[2] = shift[2] > 0.5F && hypotf(shift[0], shift[1]) < kernels::kPanMaxShift ? 1.0F : 0.0F;
-  }
-}
-
-cudaError_t launch_pan_global(const WarpBlendParams& params, float* out, cudaStream_t stream) {
-  if (params.width < 16 || params.height < 16) return cudaMemsetAsync(out, 0, 3 * sizeof(float), stream);
-  pan_global<<<1, dim3(kBlock, kBlock), 0, stream>>>(params, out);
-  return cudaGetLastError();
-}
-
-namespace {
-
-// One motion point per thread: the adjusted instant that warp_pixel would compute at these exact coordinates.
-__global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
-    pose_field(WarpBlendParams p, float* out) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.window_width || y >= p.window_height) return;
-  const float u = static_cast<float>(x);
-  const float v = static_cast<float>(y);
-  float at_uv[4];
-  Exact::sample_n(motion_planes(p, p.flow), 0, u, v, at_uv);
-  out[y * p.window_width + x] = pose_time_at(p, u, v, at_uv);
-}
-
-}  // namespace
 
 // --- Launchers ---
 
-cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream) {
-  pose_field<<<grid_for(params.window_width, params.window_height), dim3(kBlock, kBlock), 0, stream>>>(params,
-                                                                                                       out);
-  return cudaGetLastError();
+template <bool kCubic, Law kLaw>
+void run_warp(const WarpTask& w, cudaStream_t stream) {
+  const dim3 block(kBlockX, kBlockY);
+  const dim3 grid = grid_for(w.image.width, w.image.height, block);
+  if (kLaw != Law::kPoses && w.in.pan != nullptr)
+    warp_blend<kCubic, kLaw, kLaw != Law::kPoses><<<grid, block, 0, stream>>>(w);
+  else
+    warp_blend<kCubic, kLaw, false><<<grid, block, 0, stream>>>(w);
 }
 
-cudaError_t launch_warp_blend_packed(const WarpBlendParams& p, cudaStream_t stream) {
-  warp_blend<true, true><<<grid_for(p.width, p.height), dim3(kBlock, kBlock), 0, stream>>>(p);
-  return cudaGetLastError();
+template <Law kLaw>
+void run_warp(const WarpTask& w, cudaStream_t stream) {
+  if (w.in.cubic)
+    run_warp<true, kLaw>(w, stream);
+  else
+    run_warp<false, kLaw>(w, stream);
 }
 
-cudaError_t launch_pack_warp_rgb(const void* src, void* dst, std::size_t pixels, cudaStream_t stream) {
-  const unsigned block = 256;
-  pack_rgb<<<(pixels + block - 1) / block, block, 0, stream>>>(static_cast<const __half*>(src),
-                                                               static_cast<uint2*>(dst), pixels);
-  return cudaGetLastError();
+// The two images, of the same size: their rows start on 8 bytes when their planes do and the width is a
+// multiple of four halves.
+warp::Image image_of(const WarpBlendParams& p) {
+  const auto address = reinterpret_cast<std::uintptr_t>(p.a) | reinterpret_cast<std::uintptr_t>(p.b);
+  const bool words = address % sizeof(uint2) == 0 && p.width % 4 == 0;
+  const auto inner = [words](int n, int points) {
+    return words && n >= points ? static_cast<unsigned>(n - points + 1) : 0U;
+  };
+  return {
+      p.width,           p.height,          static_cast<float>(p.width - 1), static_cast<float>(p.height - 1),
+      inner(p.width, 8), inner(p.height, 4)};
 }
+
+}  // namespace
 
 cudaError_t launch_warp_blend(const WarpBlendParams& params, cudaStream_t stream) {
-  const dim3 grid = grid_for(params.width, params.height);
-  if (params.cubic)
-    warp_blend<true><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
+  if (params.keep_poses && params.pose_field == nullptr) return cudaErrorInvalidValue;
+  const float2 to_image =
+      make_float2(static_cast<float>(params.width) / static_cast<float>(params.window_width),
+                  static_cast<float>(params.height) / static_cast<float>(params.window_height));
+  const float2 to_motion = make_float2(1.0F / to_image.x, 1.0F / to_image.y);
+  const float s = params.pan_time;
+  const WarpTask task{.in = params,
+                      .window = window_of(params),
+                      .image = image_of(params),
+                      .to_image = to_image,
+                      .to_motion = to_motion,
+                      .pan_flow = make_float4(-s * to_motion.x, -s * to_motion.y, (1.0F - s) * to_motion.x,
+                                              (1.0F - s) * to_motion.y),
+                      .fade = std::log2((1.0F - params.time) / params.time)};
+  if (params.keep_poses)
+    run_warp<Law::kPoses>(task, stream);
+  else if (params.from_middle)
+    run_warp<Law::kMiddle>(task, stream);
   else
-    warp_blend<false><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
+    run_warp<Law::kDirect>(task, stream);
+  return cudaGetLastError();
+}
+
+cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream) {
+  const dim3 block(kBlockX, kBlockY);
+  pose_field<<<grid_for(params.window_width, params.window_height, block), block, 0, stream>>>(
+      params, window_of(params), out);
   return cudaGetLastError();
 }
 
 cudaError_t launch_flow_max(const FlowMaxParams& params, cudaStream_t stream) {
-  flow_max<<<grid_for(params.window_width, params.window_height), dim3(kBlock, kBlock), 0, stream>>>(params);
+  const dim3 block(kFlowSide, kFlowSide);
+  flow_max<<<grid_for(params.window_width, params.window_height, block), block, 0, stream>>>(params);
   return cudaGetLastError();
 }
 

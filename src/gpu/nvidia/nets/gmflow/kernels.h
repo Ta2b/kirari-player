@@ -51,7 +51,7 @@ namespace kirari::gpu::cuda {
 // Tokens [4][height × width][128] FP16: the two sources, then the two warped targets. Initial flow and output
 // [2][height × width][2] FP32 xy, in quarter pixels. out can be initial.
 cudaError_t launch_gmflow_local_match(cudaStream_t stream, const void* tokens, const void* initial,
-                                      int height, int width, void* out, bool reference_match = false);
+                                      int height, int width, void* out);
 
 // Projections query and keys [2][height × width][128] FP16. Neighbours outside the frame are zero but take
 // part in the softmax. The flows have the same layout as above, distinct regions.

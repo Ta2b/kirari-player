@@ -315,6 +315,7 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   CHECK((*shots)[0].what == "t 0.25");
   CHECK((*shots)[1].what == "t 0.50");
   CHECK((*shots)[2].what == "pair 1 t 0.25");
+  for (const VerdictShot& shot : *shots) CHECK(shot.line_min_db == kKernelVerdictFlowLineMinDb);
 }
 
 TEST_CASE("Verdict passes: the ingestion reads host frames of the source's colour with playback's spec",

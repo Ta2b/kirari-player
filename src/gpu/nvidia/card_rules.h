@@ -8,8 +8,7 @@
 
 namespace kirari::gpu::cuda {
 
-// The measurement card, the RTX 4070 Ti (AD104: sm 8.9 and 60 SMs), by its name as CUDA and Vulkan give it
-// (chain/plan/reference_card.h, kReferenceCard: the same name, tests/unit/gpu/card_rules_test.cpp). A kernel
+// The measurement card, the RTX 4070 Ti (AD104: sm 8.9 and 60 SMs), by its name as CUDA gives it. A kernel
 // choice tuned and measured on it alone (tiles, launch bounds, fusions, sum order) takes the name and the
 // traits, never sm 8.9 alone nor the traits alone: an RTX 4060 (24 SMs) or an RTX 4090 (128 SMs) has not been
 // measured, nor the RTX 4500 Ada Generation, the same chip with 60 SMs at other clocks. Extending a choice to

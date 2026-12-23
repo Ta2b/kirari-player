@@ -19,8 +19,6 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "gpu/gmfss_trials.h"
-#include "gpu/rife_trials.h"
 #include "kernels/ref/half.h"
 #include "onnx/key_lock.h"
 
@@ -278,14 +276,14 @@ VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels
   return m;
 }
 
-std::string verdict_failure(const VerdictMeasure& m) {
+std::string verdict_failure(const VerdictMeasure& m, double line_min_db) {
   if (!m.same_size) return "output of another size";
   if (!(m.psnr_db >= kKernelVerdictMinDb))
     return std::format("PSNR {:.1f} dB under {:.0f}", m.psnr_db, kKernelVerdictMinDb);
   if (!(m.tile_db >= kKernelVerdictTileMinDb))
     return std::format("worst tile {:.1f} dB under {:.0f}", m.tile_db, kKernelVerdictTileMinDb);
-  if (!(m.line_db >= kKernelVerdictLineMinDb))
-    return std::format("worst row or column {:.1f} dB under {:.0f}", m.line_db, kKernelVerdictLineMinDb);
+  if (!(m.line_db >= line_min_db))
+    return std::format("worst row or column {:.1f} dB under {:.0f}", m.line_db, line_min_db);
   if (!(m.plane_bias <= kKernelVerdictPlaneBias))
     return std::format("level shift or colour cast {:.4f} over {:.4f}", m.plane_bias,
                        kKernelVerdictPlaneBias);
@@ -402,28 +400,26 @@ constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialV
 // (kStrictPrecision) turns fast GMFlow off (gpu/backend.h); DistilDRBA and TemporalFix sum in f32 either way.
 // A bit missing from this list stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
-constexpr std::uint32_t kWarpTrials = gpu::kTrialPackedWarp | gpu::kPoseField;
-constexpr std::uint32_t kGmfssTrials = gpu::kTrialGmfssDirectSplats;
-constexpr std::uint32_t kNetworkTrials = kSpanTrials | kWarpTrials | kGmfssTrials | gpu::kStrictPrecision;
+constexpr std::uint32_t kNetworkTrials = kSpanTrials | gpu::kStrictPrecision;
 
 // The bits of kNetworkTrials that the network's kernels read; all of them for a key that names no network.
 std::uint32_t network_trials(std::string_view network) {
   if (network == "span") return kSpanTrials;
-  if (network.starts_with("temporalfix") || network.starts_with("ingest")) return 0;
-  if (network.starts_with("rife")) return kWarpTrials;
-  if (network.starts_with("drba")) return kWarpTrials;
-  if (network.starts_with("gmfss")) return kGmfssTrials | gpu::kStrictPrecision;
+  if (network.starts_with("temporalfix") || network.starts_with("ingest") || network.starts_with("rife") ||
+      network.starts_with("drba"))
+    return 0;
+  if (network.starts_with("gmfss")) return gpu::kStrictPrecision;
   return kNetworkTrials;
 }
 
 // The revision of the network's verdict pass (verdict_probes.h) and of its thresholds (kernel_verdict.h): a
-// verdict kept by an earlier pass or under looser thresholds did not judge what the verdict judges now. 2
+// verdict kept by an earlier pass or under other thresholds did not judge what the verdict judges now. 2
 // for RIFE, DistilDRBA and GMFSS: playback's warps (global motion, law from the middle, poses, frames at
-// twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. One more for
-// every network: the 40 dB floor and the banding criterion.
+// twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. 3 for GMFSS: the
+// floor of its lines. One more for every network: the 40 dB floor and the banding criterion.
 int pass_revision(std::string_view network) {
-  const int passes =
-      network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss") ? 2 : 1;
+  const bool gmfss = network.starts_with("gmfss");
+  const int passes = gmfss ? 3 : network.starts_with("rife") || network.starts_with("drba") ? 2 : 1;
   return passes + 1;
 }
 

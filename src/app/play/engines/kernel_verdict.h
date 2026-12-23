@@ -42,6 +42,11 @@ inline constexpr int kKernelVerdictTile = 64;
 // PSNR and 26 dB on its tiles, but 8 dB on its own row; a seam every 128 columns, 10 dB on its columns. FP16
 // rounding spreads evenly: a row stays near the global PSNR.
 inline constexpr double kKernelVerdictLineMinDb = 25.0;
+// The same floor for a network that moves the pixels by a flow it estimates, GMFSS. A dark line one pixel
+// wide, as long as the image, keeps 22 dB on its own row or column once it lands a tenth of a pixel away, and
+// FP16 rounding separates two right computations of the flow by as much: the reference keeps 20.0 dB against
+// float sums at 640 × 360 and 24.7 dB at 1920 × 800 (NVIDIA L4). The defects above stay under 11 dB.
+inline constexpr double kKernelVerdictFlowLineMinDb = 16.0;
 // The mean signed deviation of a whole plane: a level shift or a colour cast moves it, FP16 rounding does
 // not (its errors average out, well under 0.1 level). One 8-bit level.
 inline constexpr double kKernelVerdictPlaneBias = 1.0 / 255.0;
@@ -95,8 +100,9 @@ struct VerdictMeasure {
   bool same_size = false;
 };
 VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output);
-// The first criterion that refuses, in words for the log; empty: the output passes.
-std::string verdict_failure(const VerdictMeasure& m);
+// The first criterion that refuses, in words for the log; empty: the output passes. line_min_db: the floor of
+// its rows and columns.
+std::string verdict_failure(const VerdictMeasure& m, double line_min_db = kKernelVerdictLineMinDb);
 // The lowest of the three PSNR, the number the cache and the log keep.
 double verdict_score_db(const VerdictMeasure& m);
 // "41.2 dB, tile 33.0, line 36.4, bias 0.0003/0.0011, detail 1.002", for the log and the report.

@@ -2,10 +2,10 @@
 // fused engine (".rifefused", ".drbafused" manifests), which both backends build and load, then run through
 // the player's verdict passes (app/play/engines/verdict_probes.h): rife_input from the work images, the
 // engine, then the cropped image (rife_crop) or, in the motion variant, the warp and blend of the two images
-// at the instant (warp_blend). At 640 × 360 and at 1920 × 1080: the native engines choose their path by size
-// (DistilDRBA's dedicated 1920 × 1088 load, RIFE's measured tile presets), and 1080p is what the player plays
-// most. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests "[.cross_parity]",
-// also run by `ctest -L parity`.
+// at the instant (warp_blend). At 640 × 360 and at 1920 × 1080: DistilDRBA has a dedicated 1920 × 1088 load,
+// and 1080p is what the player plays most; RIFE's layers keep their shapes at every size but split their
+// coarse convolutions by it (nets/rife/net.cu, split_for), so 720p and 1440p too. Hidden test, on the NVIDIA
+// card and the player's models: kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
 #include <array>
 #include <filesystem>
 #include <format>
@@ -32,7 +32,9 @@ struct Size {
   int height = kHeight;
 };
 constexpr Size kSmall{};
+constexpr Size k720{.width = 1280, .height = 720};
 constexpr Size k1080{.width = 1920, .height = 1080};
+constexpr Size k1440{.width = 2560, .height = 1440};
 
 // The name of a report row: the network, then the size when it is not the small one.
 std::string row(const std::string& network, Size size) {
@@ -227,7 +229,12 @@ TEST_CASE("Cross parity: fused RIFE, CUDA against the Vulkan reference",
   SECTION("4.22 lite, flow and mask") {
     rife_parity("rife_v4.22_lite.onnx", "rife_4.22_lite", true);
   }
-  // The measured tile presets of the reference card (rife/engine.cpp) only apply at 1920 × 1088.
+  SECTION("4.25, flow and mask, 720p") {
+    rife_parity("rife_v4.25.onnx", "rife_4.25", true, k720);
+  }
+  SECTION("4.22 lite, flow and mask, 720p") {
+    rife_parity("rife_v4.22_lite.onnx", "rife_4.22_lite", true, k720);
+  }
   SECTION("4.25, image, 1080p") {
     rife_parity("rife_v4.25.onnx", "rife_4.25", false, k1080);
   }
@@ -239,6 +246,12 @@ TEST_CASE("Cross parity: fused RIFE, CUDA against the Vulkan reference",
   }
   SECTION("4.22 lite, flow and mask, 1080p") {
     rife_parity("rife_v4.22_lite.onnx", "rife_4.22_lite", true, k1080);
+  }
+  SECTION("4.25, flow and mask, 1440p") {
+    rife_parity("rife_v4.25.onnx", "rife_4.25", true, k1440);
+  }
+  SECTION("4.22 lite, flow and mask, 1440p") {
+    rife_parity("rife_v4.22_lite.onnx", "rife_4.22_lite", true, k1440);
   }
 }
 

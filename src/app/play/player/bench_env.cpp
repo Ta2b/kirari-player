@@ -15,15 +15,10 @@ std::span<const BenchVariable> cuda_bench_variables() {
                     std::getenv("KIRARI_AB_SPAN_DIRECT_GATE_CAT")},                      // env: bench
       BenchVariable{"KIRARI_AB_SPAN_L1_INPUT", std::getenv("KIRARI_AB_SPAN_L1_INPUT")},  // env: bench
       BenchVariable{"KIRARI_AB_SPAN_SHARP1_WINOGRAD",
-                    std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD")},                      // env: bench
-      BenchVariable{"KIRARI_AB_RIFE_TUNE", std::getenv("KIRARI_AB_RIFE_TUNE")},          // env: bench
-      BenchVariable{"KIRARI_AB_WARP_PAN_ONCE", std::getenv("KIRARI_AB_WARP_PAN_ONCE")},  // env: bench
+                    std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD")},  // env: bench
       BenchVariable{"KIRARI_AB_ORDERED_REDUCTIONS",
                     std::getenv("KIRARI_AB_ORDERED_REDUCTIONS")},                // env: bench
       BenchVariable{"KIRARI_AB_TFIX_SUMS", std::getenv("KIRARI_AB_TFIX_SUMS")},  // env: bench
-      BenchVariable{"KIRARI_AB_GMFLOW_ATTN_PADDING",
-                    std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING")},                           // env: bench
-      BenchVariable{"KIRARI_AB_GMFSS_GRID_TAIL", std::getenv("KIRARI_AB_GMFSS_GRID_TAIL")},  // env: bench
   };
   return variables;
 }

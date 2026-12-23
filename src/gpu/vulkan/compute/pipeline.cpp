@@ -12,6 +12,7 @@
 #include "core/xxh64.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "gpu/vulkan/compute/spirv_access.h"
+#include "gpu/vulkan/compute/spirv_rounding.h"
 #include "kirari_vk_compute_spirv.h"
 
 namespace kirari::gpu::vk {
@@ -181,9 +182,13 @@ std::expected<VkShaderModule, Refusal> PipelineCache::module(std::string_view sh
     return refuse(RefusalCode::FeatureUnavailable,
                   std::format("shader {} missing from the embedded SPIR-V", shader));
   }
+  std::vector<std::uint32_t> rounded;
+  if (context_.caps().float16_to_nearest) rounded = spirv_float16_to_nearest(words);
+  const std::span<const std::uint32_t> code =
+      rounded.empty() ? words : std::span<const std::uint32_t>(rounded);
   const VkShaderModuleCreateInfo info{.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-                                      .codeSize = words.size_bytes(),
-                                      .pCode = words.data()};
+                                      .codeSize = code.size_bytes(),
+                                      .pCode = code.data()};
   VkShaderModule module = VK_NULL_HANDLE;
   if (auto ok = check(context_.fn().vkCreateShaderModule(context_.device(), &info, nullptr, &module),
                       std::format("vkCreateShaderModule({})", shader));

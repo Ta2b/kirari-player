@@ -39,9 +39,8 @@ class Event {
 
 // The tuning bench, on the stream lane: an input of varied values between -1 and 1 (a layout defect does not
 // go unnoticed, as it would on a uniform input) and an output at the size of the largest layer seen, the
-// output of the reference shape, the partial sums. It tunes the layers of the native RIFE network
-// (nets/rife/net.cu) for DistilDRBA's generic path, and for RIFE under the KIRARI_AB_RIFE_TUNE trial; GMFSS's
-// IFNet keeps the reference shape. A shape is a launch to it (Shot).
+// output of the reference shape, the partial sums. It tunes the layers of DistilDRBA's generic path
+// (nets/rife/net.cu, create_drba). A shape is a launch to it (Shot).
 class Bench {
  public:
   struct Timing {

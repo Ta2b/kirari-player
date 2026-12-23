@@ -35,15 +35,18 @@ struct SpanFp8ConvView {
 enum class SpanNativeSums : std::uint8_t { F16, F32 };
 // Shared weights of the native FP16 (SpanFp8Weights::shared_weights): Auto only takes them at 48 channels.
 enum class SpanSharedWeights : std::uint8_t { Auto, On, Off };
-// Winograd of the native FP16: Vertical and its variants, the transform by pairs of rows. Auto leaves the
-// choice to SpanFp8Engine at load time.
+// Winograd of the native SPAN's blocks. Vertical and its variants, for f16 sums: the transform by pairs of
+// rows. Auto leaves the choice to SpanFp8Engine at load time.
 enum class SpanWinograd : std::uint8_t {
   Auto,
   Off,
   Vertical,
   VerticalUnrolled,
   VerticalSecondDirect,
-  VerticalDirectRelu
+  VerticalDirectRelu,
+  // F(4,3) on the rows and F(2,3) on the columns, the weights resident in the registers (nets/span/
+  // resident.cu). The same whatever the sums asked for: f16 in the blocks, f32 around them.
+  Resident
 };
 
 // The content of a gpu/span_fp8/package.h, without its vectors. The pointers only serve during create().
@@ -97,6 +100,9 @@ class SpanFp8Net {
   // kernel library. Loading judges them on the card against the CPU computation (span_fp8_check.h): outside
   // 8.9, nobody has seen them run.
   static bool supported_fp16_device(int major, int minor);
+  // Whether the current device can hold the resident Winograd (SpanWinograd::Resident): one block of a whole
+  // SM's shared memory, from sm 8.6 on.
+  static bool resident_winograd(int channels);
   // Uploads the weights to the current device and prepares the launches. height and width are already judged
   // by span_fp8::size_refusal. Null if the upload fails; status and error say why.
   static std::unique_ptr<SpanFp8Net> create(const SpanFp8Weights& weights, int height, int width,
@@ -181,5 +187,8 @@ class SpanFp8Body {
 // (nets/span/native16.cu, kernels written without CUTLASS): 64 or 48 channels; sums in f16, or in f32
 // (SpanNativeSums).
 std::unique_ptr<SpanFp8Body> make_span_fp8_body16(int height, int width, int channels, SpanNativeSums sums);
+// The same network with SpanWinograd::Resident (nets/span/resident.cu), on a device it is made for
+// (SpanFp8Net::resident_winograd). Whole frames only: no moving tiles.
+std::unique_ptr<SpanFp8Body> make_span_resident_body(int height, int width, int channels);
 
 }  // namespace kirari::gpu::cuda

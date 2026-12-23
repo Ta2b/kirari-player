@@ -20,7 +20,6 @@
 #include "chain/plan/factor.h"
 #include "doubles.h"
 #include "french_ui.h"
-#include "gpu/rife_trials.h"
 
 namespace kirari::app::play {
 namespace {
@@ -53,10 +52,11 @@ TEST_CASE("GMFSS: blend budget retired", "[app][options]") {
 }
 
 // The fallbacks the measurement written in docs/ decided (FeatureNet reuse, the shot cuts, the display losses
-// out of the back-pressure) left the registry: an old command is read without --debug and without effect.
+// out of the back-pressure, the pose instant from the flow) left the registry: an old command is read without
+// --debug and without effect.
 TEST_CASE("Trials decided by their measurement: removed, still read", "[app][options][trials]") {
-  constexpr std::array<std::string_view, 3> kDecided{"--no-gmfss-feature-reuse", "--no-shot-cuts",
-                                                     "--display-loss-pressure"};
+  constexpr std::array<std::string_view, 4> kDecided{"--no-gmfss-feature-reuse", "--no-shot-cuts",
+                                                     "--display-loss-pressure", "--exact-pose-time"};
   for (const std::string_view name : kDecided) {
     INFO(name);
     CHECK_FALSE(is_trial(name));
@@ -66,31 +66,12 @@ TEST_CASE("Trials decided by their measurement: removed, still read", "[app][opt
   }
 }
 
-// The pose field changes the image (docs/interpolation.md): on by default under RIFE, it can be turned off.
-TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[app][options][trials]") {
-  CHECK_FALSE(parse({"épisode.mkv"})->exact_pose_time);
-  CHECK(parse({"épisode.mkv", "--exact-pose-time"})->exact_pose_time);
-  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"épisode.mkv", "--exact-pose-time"}));
-  PlaySettings rife;
-  rife.motion_engine = MotionEngine::Rife;
-  CHECK((warp_trials(rife, 2, false, false) & gpu::kPoseField) != 0);
-  CHECK((warp_trials(rife, 2, false, true) & gpu::kPoseField) == 0);
-  CHECK((warp_trials(rife, 3, true, true) & gpu::kTrialPackedWarp) != 0);
-  PlaySettings drba;
-  drba.motion_engine = MotionEngine::DistilDrba;
-  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kPoseField)) == 0);
-  const auto bit = std::ranges::find(kTrialBits, std::string_view("kPoseField"), &TrialBit::name);
-  REQUIRE(bit != std::ranges::end(kTrialBits));
-  CHECK(bit->set_by == "--exact-pose-time");
-  CHECK(is_trial("--exact-pose-time"));
-  // The former paths of two decided defaults: fallbacks with a date, not tools (F62-03).
-  for (const std::string_view name : {"--exact-pose-time", "--rife-image"}) {
-    INFO(name);
-    const auto line = std::ranges::find(kTrialOptions, name, &TrialOption::name);
-    REQUIRE(line != std::ranges::end(kTrialOptions));
-    CHECK(line->kind == Trial::Secours);
-    CHECK_FALSE(line->until.empty());
-  }
+// The former path of a decided default: a fallback with a date, not a tool (F62-03).
+TEST_CASE("The fallback --rife-image has a date", "[app][options][trials]") {
+  const auto line = std::ranges::find(kTrialOptions, std::string_view("--rife-image"), &TrialOption::name);
+  REQUIRE(line != std::ranges::end(kTrialOptions));
+  CHECK(line->kind == Trial::Secours);
+  CHECK_FALSE(line->until.empty());
 }
 
 TEST_CASE("kirari play: file and options", "[app][options]") {
@@ -204,7 +185,7 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK(profiled->profile_dispatches);
   // The texture warp and persistent L2 trials, removed: read without effect.
   CHECK(parse({"épisode.mkv", "--filtered-warp", "--l2-keep", "--warp-l2"})->retired_flags.size() == 3);
-  // The compact warp and direct splats are no longer options: the RTX 4070 Ti has them, the others do not.
+  // The compact warp is deleted and every card has the direct splats: no longer options.
   CHECK(parse({"épisode.mkv", "--packed-warp", "--gmfss-direct-splats"})->retired_flags.size() == 2);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--tiled-warp"}));
   // The trials against TensorRT, gone with it: read without --debug, without effect.

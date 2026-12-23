@@ -12,8 +12,7 @@
 // times, each between two events (like trtexec --useCudaGraph): median and minimum. --check without --tokens
 // times nothing.
 //
-//   gmflow_mlp_bench PAIR.onnx [--block 64|128] [--layer N] [--iterations N] [--tokens T ...]
-//                   [--check FOLDER]
+//   gmflow_mlp_bench PAIR.onnx [--layer N] [--iterations N] [--tokens T ...] [--check FOLDER]
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -46,7 +45,6 @@ const std::vector<long> kDefaultTokens{2 * 3840, 4 * 15360, 2 * 960,  4 * 3840,
 
 struct Options {
   std::filesystem::path pair;
-  cu::GmflowMlpBlock block = cu::GmflowMlpBlock::k64;
   int layer = 0;
   int iterations = 300;
   std::vector<long> tokens;
@@ -66,9 +64,7 @@ bool parse(int argc, char** argv, Options& o) {
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     const bool more = i + 1 < argc;
-    if (a == "--block" && more) {
-      o.block = std::strcmp(argv[++i], "128") == 0 ? cu::GmflowMlpBlock::k128 : cu::GmflowMlpBlock::k64;
-    } else if ((a == "--layer" || a == "--iterations" || a == "--tokens") && more) {
+    if ((a == "--layer" || a == "--iterations" || a == "--tokens") && more) {
       long v = 0;
       if (!number(argv[++i], v) || v < 0) return false;
       if (a == "--layer") o.layer = static_cast<int>(v);
@@ -251,8 +247,8 @@ int main(int argc, char** argv) {
   Options o;
   if (!parse(argc, argv, o)) {
     std::fprintf(stderr,
-                 "usage: gmflow_mlp_bench PAIR.onnx [--block 64|128] [--layer N] [--iterations N] "
-                 "[--tokens T ...] [--check FOLDER]\n");
+                 "usage: gmflow_mlp_bench PAIR.onnx [--layer N] [--iterations N] [--tokens T ...] "
+                 "[--check FOLDER]\n");
     return 2;
   }
   std::ifstream in(o.pair, std::ios::binary);
@@ -266,15 +262,14 @@ int main(int argc, char** argv) {
   if (!o.check.empty())
     for (const Case& c : read_cases(o.check)) most = std::max(most, c.tokens);
   std::string error;
-  const auto net = cu::GmflowMlpNet::create(*mlp, most, o.block, error);
+  const auto net = cu::GmflowMlpNet::create(*mlp, most, error);
   if (net == nullptr) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return 1;
   }
   cudaDeviceProp prop{};
   static_cast<void>(cudaGetDeviceProperties(&prop, 0));
-  std::printf("Native GMFlow MLP, %s, block of %d tokens, layer %d, f32 sums\n", prop.name,
-              o.block == cu::GmflowMlpBlock::k128 ? 128 : 64, o.layer);
+  std::printf("Native GMFlow MLP, %s, layer %d, f32 sums\n", prop.name, o.layer);
   if (!o.check.empty() && !check(*net, o.check)) return 1;
   if (o.tokens.empty()) return 0;
   std::printf("| tokens | median (ms) | min (ms) | TFLOPS at the median |\n|---|---|---|---|\n");

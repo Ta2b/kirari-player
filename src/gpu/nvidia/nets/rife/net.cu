@@ -1,21 +1,21 @@
 // The native RIFE (nets/rife/net.h): the layers of each piece planned once, their shape (nets/rife/plan.h)
-// chosen at load time (a preset, the bench, or the reference shape), then one launch per layer. The
-// activations between two layers alternate between two buffers of the work zone; a ResConv's input therefore
-// stays readable for its residual addition. A split-K layer stores its partial sums in a third buffer, after
-// the two.
+// set at load time (RIFE's compiled shapes, the bench, or the reference shape), then one launch per layer.
+// The activations between two layers alternate between two buffers of the work zone; a ResConv's input
+// therefore stays readable for its residual addition. A split-K layer stores its partial sums in a third
+// buffer, after the two.
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/rife/plan.h"
-#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -24,6 +24,9 @@ namespace rn = rife_native;
 using rn::Config;
 using rn::Kind;
 using rn::Layer;
+
+// Waves of one tile per multiprocessor that a split-K layer fills (split_for).
+constexpr int kSplitWaves = 3;
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
@@ -46,19 +49,14 @@ struct Entry {
 
 class Net final : public RifeNativeNet {
  public:
-  explicit Net(cudaStream_t loading, bool encoder = true, bool autotune = true, bool direct_lite_1080 = false)
-      : loading_(loading),
-        autotune_(autotune),
-        direct_lite_1080_(direct_lite_1080),
-        first_block_(encoder ? 1 : 0) {
+  // bench: tunes each layer without a compiled shape (null: the reference shape).
+  explicit Net(cudaStream_t loading, bool encoder, rn::Bench* bench)
+      : loading_(loading), bench_(bench), first_block_(encoder ? 1 : 0) {
     int device = 0;
     if (cudaGetDevice(&device) == cudaSuccess) {
       static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
     }
     sms_ = std::max(sms_, 1);
-    // The glue, finish, resident and compact encoder shapes were tuned on the measurement card alone.
-    // reserved path: rife_glue
-    tuned_ = tuned_device();
   }
 
   // The input, kind and output size of layer i of a piece that starts at at.
@@ -91,8 +89,8 @@ class Net final : public RifeNativeNet {
     return true;
   }
 
-  // The layers of a piece, each tuned on the bench or taken over from tuned.
-  bool plan(const RifeNativePiece& piece, Entry at, rn::Bench* bench, std::vector<RifeNativeTuned>& tuned,
+  // The layers of a piece, each in its compiled shape (shapes), tuned on the bench or in the reference shape.
+  bool plan(const RifeNativePiece& piece, Entry at, std::span<const RifeLayerShape> shapes,
             std::string& error) {
     const int index = static_cast<int>(pieces_.size());
     std::vector<Layer> layers(piece.size());
@@ -102,8 +100,12 @@ class Net final : public RifeNativeNet {
       const bool last = i + 1 == piece.size();
       if (!layer_shape(conv, i, at, layer, error)) return false;
       rn::Dense dense;
-      const Tuning tuning{.piece = index, .layer = static_cast<int>(i), .bench = bench, .tuned = tuned};
-      if (!build(conv, layer, last, dense, error) || !tune(tuning, conv, dense, layer, error) ||
+      const auto known = std::ranges::find_if(shapes, [&](const RifeLayerShape& s) {
+        return s.piece == index && s.layer == static_cast<int>(i);
+      });
+      if (!build(conv, layer, last, dense, error) ||
+          !(known != shapes.end() ? take_shape(*known, dense, layer, error)
+                                  : tune(conv, dense, layer, error)) ||
           !ends(layer, dense, at, i == 0, last, error)) {
         error = "layer " + std::to_string(i) + ": " + error;
         return false;
@@ -147,7 +149,10 @@ class Net final : public RifeNativeNet {
 
   // The loading lane belongs to the caller of create, who destroys it on return: forgotten there, an upload
   // after loading is refused instead of going to a destroyed stream.
-  void loaded() { loaded_ = true; }
+  void loaded() {
+    loaded_ = true;
+    bench_ = nullptr;
+  }
 
  private:
   // Bias and slope uploaded, weights in FP16; the output's dimensions.
@@ -193,40 +198,17 @@ class Net final : public RifeNativeNet {
     return send(to, packed.data(), packed.size() * sizeof(std::uint32_t), error);
   }
 
-  rn::GlueLaunch d2_glue(const Layer& layer, std::span<const int> scales) const {
-    if (!tuned_ || autotune_ || layer.cout != 32 || layer.oh != 272 || layer.ow != 480) return nullptr;
-    return rn::pick_d2_direct32(scales);
-  }
-
   // The first layer of a block whose input is computed on the fly (scales: the scales of the blocks before
-  // it, empty otherwise; reduce: the block's own, 1 or 2): its kernel, if there is one for its sums and its
-  // channels (X of 28 channels, 32 stored; a stride-2 convolution without residual, all in one tile), and its
-  // weights packed for it.
+  // it, empty otherwise; reduce: the block's own, 1 or 2): its kernel, if there is one for these scales and
+  // its channels (X of 28 channels, 32 stored; a stride-2 convolution without residual, all in one tile), and
+  // its weights packed for it.
   bool glue_layer(Layer& layer, const rn::Dense& dense, const std::vector<int>& scales, int reduce,
                   std::string& error) const {
     if (scales.empty() || layer.kind != Kind::kHalf || layer.cin != 32 || layer.residual) return true;
-    // The kernel is sized for sources coarser than X by a factor of at least 2 (at most 15 KB of gathering at
-    // full resolution, 10 KB at half): a split that had a finer one keeps the glue apart. The 48 KB bound on
-    // all its shared memory (tile and gathering), which these scales already meet, is only a guard: the
-    // launch does not ask for more than the default carveout.
-    if (std::ranges::any_of(scales, [reduce](int d) { return d < 2 * reduce; }) ||
-        rn::glue_smem(scales, reduce) > 48 * 1024)
-      return true;
-    const int flows = static_cast<int>(scales.size());
-    layer.glue = rn::pick_glue(flows, reduce, layer.cout);
+    layer.glue = rn::pick_glue(scales, reduce, layer.cout);
     if (layer.glue == nullptr) return true;
-    // At half resolution, two neighbouring outputs use the same four texels of each flow.
-    if (reduce == 2) {
-      if (const auto reuse = d2_glue(layer, scales)) layer.glue = reuse;
-    }
-    if (reduce == 1 && !autotune_ && tuned_ && layer.oh == 544 && layer.ow == 960 && layer.cout == 16) {
-      if (const auto fixed = rn::pick_d1_direct32(scales)) layer.glue = fixed;
-    }
     layer.glue_scales = scales;
     layer.glue_reduce = reduce;
-    layer.glue_grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
-                           static_cast<unsigned>((layer.oh + rn::kWarps - 1) / rn::kWarps), 1U);
-    layer.glue_smem = rn::glue_smem(scales, reduce);
     return upload_weights(layer.glue_w, dense, layer.cout, error);
   }
 
@@ -238,25 +220,13 @@ class Net final : public RifeNativeNet {
            (!last || !at.finish || finish_layer(layer, dense, error));
   }
 
-  // The last layer of the last block: its kernel that does the end in its epilogue, if there is one for the
-  // tuned shape (same slice and same rows per warp, without split K), and its weights packed for a tile of 32
-  // (the flow and the mask are in the first).
+  // The last layer of the last block does the end in its epilogue when it has launch_finish's channels; its
+  // weights packed for a tile of 32 (the flow and the mask are in the first).
   bool finish_layer(Layer& layer, const rn::Dense& dense, std::string& error) const {
-    if (layer.kind != Kind::kPhase || layer.cfg.ksplit != 1 || layer.cout % 32 != 0 || layer.out_ld < 20)
+    if (layer.kind != Kind::kPhase || layer.cin != rn::kFinishChannels || layer.cout % 32 != 0 ||
+        layer.out_ld < 20)
       return true;
-    const bool shared_phases =
-        tuned_ && direct_lite_1080_ && layer.cin == 32 && layer.ow == 480 && layer.oh == 272;
-    layer.finish = rn::pick_finish(layer.cfg.kc, layer.cfg.rows, shared_phases);
-    if (layer.finish == nullptr) return true;
     layer.finish_tiles = layer.cout / 32;
-    const int th = rn::kWarps * layer.cfg.rows;
-    layer.finish_grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
-                             static_cast<unsigned>((layer.oh + th - 1) / th), 4U);
-    layer.finish_smem = rn::smem_bytes(layer.cfg.kc, 32, rn::kernel_size(layer.kind), 1, layer.cfg.rows);
-    if (layer.finish_smem > 48 * 1024) {  // the launch does not ask for more than the default carveout
-      layer.finish = nullptr;
-      return true;
-    }
     return upload_weights(layer.finish_w, dense, 32, error);
   }
 
@@ -265,53 +235,50 @@ class Net final : public RifeNativeNet {
            a.compact_encoder == b.compact_encoder && a.resident_residual == b.resident_residual;
   }
 
-  struct Tuning {
-    int piece = 0, layer = 0;
-    rn::Bench* bench;
-    std::vector<RifeNativeTuned>& tuned;
-  };
-
-  // The layer's shape: the one tuned already keeps for these sums, otherwise the fastest on the bench among
-  // those that return the output of the reference shape (slice and tile of 16, without split K: the
-  // simplest), each with its weights packed for its tile. Nothing: the kept shape does not fit, ordinary
-  // tuning takes over. False: shape accepted, but weight upload refused (do not try to mask this error with
-  // another kernel).
-  std::optional<bool> restore_tuned(const Tuning& at, const rn::Dense& dense, Layer& layer,
-                                    const rn::Extent& extent, std::string& error) const {
-    const auto known = std::ranges::find_if(
-        at.tuned, [&](const RifeNativeTuned& t) { return t.piece == at.piece && t.layer == at.layer; });
-    if (known != at.tuned.end()) {
-      const Config cfg{.kc = known->kc,
-                       .ct = known->ct,
-                       .rows = known->rows,
-                       .ksplit = known->ksplit,
-                       .compact_encoder = known->compact_encoder,
-                       .resident_residual = known->resident_residual};
-      // The compiled presets of the reference card are taken as they are, without the bench.
-      if (!autotune_ && shape(layer, cfg)) return upload_weights(layer.w, dense, layer.cfg.ct, error);
-      // With the bench, a kept shape must be one the bench could have chosen.
-      const auto allowed = rn::configs(layer.kind, extent, sms_);
-      if (!cfg.resident_residual &&
-          std::ranges::any_of(allowed, [&](const Config& candidate) { return same_shape(cfg, candidate); }) &&
-          shape(layer, cfg))
-        return upload_weights(layer.w, dense, layer.cfg.ct, error);
+  // The layer in its compiled shape, its weights packed for its tile.
+  bool take_shape(const RifeLayerShape& known, const rn::Dense& dense, Layer& layer,
+                  std::string& error) const {
+    Config cfg{.kc = known.kc,
+               .ct = known.ct,
+               .rows = known.rows,
+               .compact_encoder = known.compact_encoder,
+               .resident_residual = known.resident_residual};
+    if (!shape(layer, cfg)) {
+      error = "its compiled shape does not fit";
+      return false;
     }
-    return std::nullopt;
+    cfg.ksplit = split_for(layer);
+    static_cast<void>(shape(layer, cfg));
+    return upload_weights(layer.w, dense, cfg.ct, error);
   }
 
-  bool tune(const Tuning& at, const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer,
-            std::string& error) const {
+  // The parts of K of a layer in its compiled shape: the coarse blocks (30 × 17 pixels at 1/32 of 1080p) make
+  // too few tiles to occupy a large card; K is then split into partial sums that a second kernel adds: as
+  // many parts as three waves of one tile per multiprocessor hold, rounded down, since a fourth wave would
+  // start for a few tiles (docs/engines.md, "RIFE's layer shapes").
+  int split_for(const Layer& layer) const {
+    if (layer.kind == Kind::kImage || layer.kind == Kind::kPlanes4 || layer.cfg.compact_encoder ||
+        layer.cfg.resident_residual)
+      return 1;
+    const int blocks = static_cast<int>(layer.grid.x * layer.grid.y * layer.grid.z);
+    const int size = rn::kernel_size(layer.kind);
+    return std::clamp(kSplitWaves * sms_ / blocks, 1, layer.cin / layer.cfg.kc * size * size);
+  }
+
+  // The layer's shape without a compiled one: the fastest on the bench among those that return the output of
+  // the reference shape (slice and tile of 16, without split K: the simplest), or that one without a bench;
+  // its weights packed for its tile.
+  bool tune(const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer, std::string& error) const {
     const Config reference{.kc = 16, .ct = 16, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2, .ksplit = 1};
-    const rn::Extent extent{
-        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
-    if (const auto restored = restore_tuned(at, dense, layer, extent, error)) return *restored;
-    if (!autotune_) {
+    if (bench_ == nullptr) {
       if (!shape(layer, reference)) {
         error = "no reference shape";
         return false;
       }
       return upload_weights(layer.w, dense, reference.ct, error);
     }
+    const rn::Extent extent{
+        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
     std::array<DeviceBuffer, 3> packs;  // tiles of 16, 32 and 64
     const auto packed = [&](int ct) -> const void* {
       DeviceBuffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
@@ -323,14 +290,11 @@ class Net final : public RifeNativeNet {
       return false;
     }
     const void* w = packed(16);
-    if (w == nullptr || !at.bench->reference(rn::bench_shot(layer, w), error)) return false;
+    if (w == nullptr || !bench_->reference(rn::bench_shot(layer, w), error)) return false;
     // Only the shapes that sum in the reference order: slice of 16 (slice then tap), K not split. The others
-    // cannot return the reference bits on every input, even when they happen to on the bench's. The compact
-    // encoder (m16n8k8 on Ada) only on the measurement card, where it was chosen.
+    // cannot return the reference bits on every input, even when they happen to on the bench's.
     auto configs = rn::configs(layer.kind, extent, sms_);
-    std::erase_if(configs, [this](const Config& cfg) {
-      return cfg.kc != 16 || cfg.ksplit != 1 || (cfg.compact_encoder && !tuned_);
-    });
+    std::erase_if(configs, [](const Config& cfg) { return cfg.kc != 16 || cfg.ksplit != 1; });
     Config best = reference;
     float fastest = std::numeric_limits<float>::infinity();
     for (const Config& cfg : configs) {
@@ -338,7 +302,7 @@ class Net final : public RifeNativeNet {
       if (!shape(layer, cfg)) continue;
       w = packed(cfg.ct);
       if (w == nullptr) return false;
-      const std::optional<rn::Bench::Timing> timed = at.bench->time(rn::bench_shot(layer, w), error);
+      const std::optional<rn::Bench::Timing> timed = bench_->time(rn::bench_shot(layer, w), error);
       if (!timed) return false;
       if (timed->differs && !simplest) continue;
       if (timed->ms < fastest) {
@@ -350,14 +314,6 @@ class Net final : public RifeNativeNet {
       error = "no kernel does the layer " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
       return false;
     }
-    at.tuned.push_back({.piece = at.piece,
-                        .layer = at.layer,
-                        .kc = best.kc,
-                        .ct = best.ct,
-                        .rows = best.rows,
-                        .ksplit = best.ksplit,
-                        .compact_encoder = best.compact_encoder,
-                        .resident_residual = best.resident_residual});
     return upload_weights(layer.w, dense, best.ct, error);
   }
 
@@ -386,12 +342,12 @@ class Net final : public RifeNativeNet {
       if (i == 0 && glue != nullptr) {
         const Layer& l = layers[0];
         const auto p = rn::params(l, from, to, partial, l.glue_w.as<const void>());
-        l.glue(l.glue_grid, l.glue_smem, stream, p, *glue);
+        l.glue(stream, p, *glue);
       } else if (i + 1 == layers.size() && ends.finish != nullptr) {
         const Layer& l = layers[i];
         rn::Params p = rn::params(l, from, to, partial, l.finish_w.as<const void>());
         p.tiles = l.finish_tiles;
-        l.finish(l.finish_grid, l.finish_smem, stream, p, with_window(*ends.finish));
+        rn::launch_finish(stream, p, with_window(*ends.finish));
       } else {
         const Layer& layer = layers[i];
         auto p = rn::params(layer, from, to, partial, layer.w.as<const void>());
@@ -404,12 +360,10 @@ class Net final : public RifeNativeNet {
   }
 
   cudaStream_t loading_;  // the loading lane: uploads and bench, until create returns (loaded_)
+  rn::Bench* bench_;      // until create returns
   bool loaded_ = false;
-  bool autotune_;
-  bool direct_lite_1080_;
   int first_block_ = 1;
   int sms_ = 1;
-  bool tuned_ = false;
   std::int64_t peak_ = 0;
   std::int64_t partial_ = 0;  // partial sums of the largest split-K layer
   std::vector<std::vector<Layer>> pieces_;
@@ -419,22 +373,13 @@ class Net final : public RifeNativeNet {
 
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<RifeNativePiece, 4>& pieces,
                                                            int height, int width, cudaStream_t stream,
-                                                           std::string& error, bool autotune) {
+                                                           std::string& error) {
   // Two stride-2 convolutions per block, then a stride-2 ConvTranspose.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0) {
     error = "expected IFNet size: multiples of 32";
     return nullptr;
   }
-  std::optional<rn::Bench> bench;
-  if (autotune) {
-    bench.emplace(stream);
-    if (!bench->ready()) {
-      error = "CUDA events of the IFNet tuning";
-      return nullptr;
-    }
-  }
-  auto net = std::make_unique<Net>(stream, false, autotune);
-  std::vector<RifeNativeTuned> tuned;
+  auto net = std::make_unique<Net>(stream, false, nullptr);
   for (std::size_t k = 0; k < pieces.size(); ++k) {
     const int d = kIfnetScales[k];
     if (pieces[k].empty()) {
@@ -447,7 +392,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
                    .out_h = height / (2 * d),
                    .out_w = width / (2 * d),
                    .glue_scales = {}};
-    if (!net->plan(pieces[k], at, bench ? &*bench : nullptr, tuned, error)) {
+    if (!net->plan(pieces[k], at, {}, error)) {
       error = "IFNet block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
@@ -472,8 +417,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
     return nullptr;
   }
   // FP32 sums, like every native RIFE network: the model is fast, its precision is not trimmed.
-  auto net = std::make_unique<Net>(stream);
-  std::vector<RifeNativeTuned> tuned;
+  auto net = std::make_unique<Net>(stream, true, &bench);
   const Entry encoder{.ih = enc_height,
                       .iw = enc_width,
                       .in_ld = 0,
@@ -482,7 +426,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
                       .encoder = true,
                       .glue_scales = {},
                       .phase_output = true};
-  if (!net->plan(pieces[0], encoder, &bench, tuned, error)) {
+  if (!net->plan(pieces[0], encoder, {}, error)) {
     error = "DistilDRBA encoder: " + error;
     return nullptr;
   }
@@ -499,7 +443,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
                    .out_w = x_sizes[k][1] / 2,
                    .encoder = false,
                    .glue_scales = {}};
-    if (!net->plan(piece, at, &bench, tuned, error)) {
+    if (!net->plan(piece, at, {}, error)) {
       error = "DistilDRBA block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
@@ -515,20 +459,14 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
 
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativePiece>& pieces,
                                                      const std::vector<int>& reduce, int height, int width,
-                                                     cudaStream_t stream, std::vector<RifeNativeTuned>& tuned,
-                                                     std::string& error, bool autotune) {
+                                                     cudaStream_t stream,
+                                                     std::span<const RifeLayerShape> shapes,
+                                                     std::string& error) {
   if (pieces.size() != reduce.size() + 1 || pieces.empty()) {
     error = "one encoder and one piece per block expected";
     return nullptr;
   }
-  rn::Bench bench(stream);
-  if (!bench.ready()) {
-    error = "CUDA events of the tuning";
-    return nullptr;
-  }
-  const bool direct_lite_1080 =
-      !autotune && height == 1088 && width == 1920 && std::ranges::equal(reduce, std::array{8, 4, 2, 1});
-  auto net = std::make_unique<Net>(stream, true, autotune, direct_lite_1080);
+  auto net = std::make_unique<Net>(stream, true, nullptr);
   const Entry image{.ih = height,
                     .iw = width,
                     .in_ld = 0,
@@ -536,7 +474,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
                     .out_w = width,
                     .encoder = true,
                     .glue_scales = {}};
-  if (!net->plan(pieces[0], image, &bench, tuned, error)) {
+  if (!net->plan(pieces[0], image, shapes, error)) {
     error = "encoder: " + error;
     return nullptr;
   }
@@ -557,7 +495,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
       at.glue_scales.assign(reduce.begin(), reduce.begin() + static_cast<std::ptrdiff_t>(k));
       at.glue_reduce = d;
     }
-    if (!net->plan(pieces[k + 1], at, &bench, tuned, error)) {
+    if (!net->plan(pieces[k + 1], at, shapes, error)) {
       error = "block " + std::to_string(k) + ": " + error;
       return nullptr;
     }

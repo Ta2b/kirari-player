@@ -1,7 +1,7 @@
 // The last block of DistilDRBA v2 lite at 1920 × 1088 on CUDA (DrbaTailNative, net.h): its two strided
 // Convs, the eight residual Convs at 96 channels and the transposed projection, the first Conv fed by the X2
-// glue on the measurement card. Reference: the last block of the DistilDRBA ONNX graph
-// (tests/unit/backend_cuda/drba_fused_test.cpp, drba_native_kernel_test.cpp).
+// glue. Reference: the last block of the DistilDRBA ONNX graph (tests/unit/backend_cuda/drba_fused_test.cpp,
+// drba_native_kernel_test.cpp).
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,6 @@
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/drba/tail.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
-#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -128,8 +127,7 @@ cudaError_t prepare_residual(rn::Layer& layer, const RifeNativeConv& conv, cudaS
 class Native final : public DrbaTailNative {
  public:
   cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
-    // reserved path: drba_tail_grid. The glue fused into the first Conv exists on the measurement card only.
-    if (!compatible_recipe(layers) || !tuned_device()) return cudaErrorInvalidValue;
+    if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
     if (auto status =
             boundary_[0].prepare(layers[0], stream, 4 * kHeight, 4 * kWidth, kPackedInput, kMidChannels);
         status != cudaSuccess)

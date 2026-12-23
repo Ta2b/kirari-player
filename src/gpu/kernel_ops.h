@@ -54,7 +54,10 @@ struct IngestSpec {
 
 // Motion estimated in the middle of a pair, out of the RIFE engine (kernels/spec/warp.h).
 struct Motion {
-  Tensor flow;           // 1 × 4 × fh × fw: f0x, f0y, f1x, f1y, in window pixels
+  // 1 × 4 × fh × fw: f0x, f0y, f1x, f1y, in window pixels. Only the backend that wrote it reads it, in its
+  // own layout: four planes under Vulkan, the four values of a point side by side under CUDA
+  // (gpu/nvidia/kernels/warp/motion.cuh).
+  Tensor flow;
   Tensor mask;           // 1 × 1 × fh × fw: weight of a, in [0, 1]
   kernels::Window area;  // the frame's window within the filled planes
   // The filter that reads a and b in the warp (kernels/spec/warp.h); the flow and the mask stay bilinear.

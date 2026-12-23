@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "app/play/engines/kernel_verdict.h"
 #include "core/frame.h"
 #include "core/ring.h"
 #include "core/types.h"
@@ -31,12 +32,13 @@ namespace kirari::app::play {
 
 // One image a pass returns. reference: the index of the reference pass's image it must match (the same index
 // for the networks whose two sides run the same pass). clamped: read back from a ring slot (RGBA16 UNORM),
-// to compare with the reference clamped to [0, 1].
+// to compare with the reference clamped to [0, 1]. line_min_db: the floor of its rows and columns.
 struct VerdictShot {
   std::string what;
   std::size_t reference = 0;
   kernels::RgbImage image;
   bool clamped = false;
+  double line_min_db = kKernelVerdictLineMinDb;
 };
 using VerdictShots = std::vector<VerdictShot>;
 

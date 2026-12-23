@@ -1,7 +1,6 @@
-// Global motion of the warp by the CUDA backend (pan_global and warp_pixel of warp.cu) against kernels/ref;
-// then the KIRARI_AB_WARP_PAN_ONCE=1 trial (bench variable), which keeps the pair's estimate from one warp to
-// the next: the same images to the bit, including after an image b is rewritten. Without an NVIDIA GPU, the
-// test SKIPs.
+// Global motion of the warp by the CUDA backend (kernels/warp/pan.cu and warp.cu) against kernels/ref; then
+// the estimate, kept from one warp of a pair to the next: the same images to the bit as a new estimate at
+// each warp, including after an image b is rewritten. Without an NVIDIA GPU, the test SKIPs.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -36,9 +35,8 @@ std::vector<float> planes_of(const kernels::RgbImage& image) {
 }
 
 // Three warps on the pair (a, b), then b rewritten by the backend (write_tensor) and three more: the six
-// outputs end to end.
-std::vector<float> pan_sequence(bool once) {
-  const BenchVariable variable("KIRARI_AB_WARP_PAN_ONCE", once ? "1" : "0");
+// outputs end to end. anew: a rewritten as it is before each warp, which drops the estimate.
+std::vector<float> pan_sequence(bool anew) {
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   auto alloc = [&](std::int64_t c) {
@@ -51,8 +49,14 @@ std::vector<float> pan_sequence(bool once) {
   auto out = alloc(3);
   auto tflow = alloc(4);
   auto tmask = alloc(1);
-  upload(ta->tensor(), planes_of(pan_image(kW, kH, 0.0F, 0.0F)));
-  upload(tb->tensor(), planes_of(pan_image(kW, kH, kPanDx, kPanDy)));
+  const auto write = [&](gpu::TensorBuffer& tensor, const std::vector<float>& values) {
+    std::vector<std::uint16_t> half(values.size());
+    for (std::size_t i = 0; i < values.size(); ++i) half[i] = kernels::ref::float_to_half(values[i]);
+    REQUIRE(loaded.backend->kernels()->write_tensor(tensor.tensor(), std::as_bytes(std::span(half))));
+  };
+  const std::vector<float> first = planes_of(pan_image(kW, kH, 0.0F, 0.0F));
+  write(*ta, first);
+  write(*tb, planes_of(pan_image(kW, kH, kPanDx, kPanDy)));
   upload(tflow->tensor(), std::vector<float>(static_cast<std::size_t>(4 * kW * kH), 0.0F));
   upload(tmask->tensor(), std::vector<float>(static_cast<std::size_t>(kW * kH), 0.5F));
   const kernels::ref::Motion motion = pan_motion(kW, kH, 0.0F, 0.0F, 0.0F, 0.0F);
@@ -61,6 +65,7 @@ std::vector<float> pan_sequence(bool once) {
   std::vector<float> outputs;
   const auto warps = [&] {
     for (const float t : {0.25F, 0.5F, 0.75F}) {
+      if (anew) write(*ta, first);
       REQUIRE(loaded.backend->kernels()->warp_blend(ta->tensor(), tb->tensor(), gm, t, out->tensor()));
       const auto got = download(out->tensor());
       outputs.insert(outputs.end(), got.begin(), got.end());
@@ -68,10 +73,7 @@ std::vector<float> pan_sequence(bool once) {
   };
   warps();
   // Another shift: an estimate kept from the first pair would show.
-  const std::vector<float> moved = planes_of(pan_image(kW, kH, -2.0F * kPanDx, 3.0F * kPanDy));
-  std::vector<std::uint16_t> half(moved.size());
-  for (std::size_t i = 0; i < moved.size(); ++i) half[i] = kernels::ref::float_to_half(moved[i]);
-  REQUIRE(loaded.backend->kernels()->write_tensor(tb->tensor(), std::as_bytes(std::span(half))));
+  write(*tb, planes_of(pan_image(kW, kH, -2.0F * kPanDx, 3.0F * kPanDy)));
   warps();
   return outputs;
 }
@@ -125,7 +127,7 @@ TEST_CASE("CUDA backend: warp with the overall motion, against the reference",
     for (int c = 0; c < 4; ++c)
       std::ranges::fill_n(flow.begin() + static_cast<std::ptrdiff_t>(c * w * h), w * h,
                           motion.flow[static_cast<std::size_t>(c)].at(0, 0));
-    upload(tflow->tensor(), flow);
+    upload(tflow->tensor(), flow_by_point(flow));
     upload(tmask->tensor(), std::vector<float>(static_cast<std::size_t>(w * h), 0.5F));
     // at_instant: the flow is t's (DistilDRBA, direct RIFE), the global motion follows t.
     for (const bool at : {false, true}) {
@@ -158,11 +160,11 @@ TEST_CASE("CUDA backend: warp with the overall motion, against the reference",
 }
 
 TEST_CASE(
-    "CUDA backend: the overall motion kept per pair renders the same frames as the estimate at each warp",
+    "CUDA backend: the overall motion kept per pair renders the same frames as an estimate at each warp",
     "[backend_cuda][cuda][pan]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  const std::vector<float> each = pan_sequence(false);
-  const std::vector<float> once = pan_sequence(true);
+  const std::vector<float> each = pan_sequence(true);
+  const std::vector<float> once = pan_sequence(false);
   REQUIRE(each.size() == once.size());
   // The second pair moves differently from the first: the comparison sees an expired estimate.
   const std::size_t half = each.size() / 2;

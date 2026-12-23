@@ -15,7 +15,6 @@
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "gpu/nvidia/nets/gmfss/pair_flow_glue.h"
-#include "gpu/nvidia/tuned_device.h"
 #include "onnx/gmflow_attention_native.h"
 #include "onnx/gmflow_mlp.h"
 #include "onnx/gmflow_native.h"
@@ -101,10 +100,9 @@ class Net final : public GmflowPairFlowNet {
     std::string error;
     backbone_ = GmflowBackboneNet::create(*backbone, g_.h(), g_.w(), error);
     if (!backbone_) return build_error(error);
-    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), GmflowMlpBlock::k64, error);
+    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error, fast_);
     if (!eighth_) return build_error(error);
-    quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), GmflowMlpBlock::k64, error,
-                                            fast_);
+    quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), error, fast_);
     if (!quarter_) return build_error(error);
     projection_ = GmflowPropagationNet::create(*proj, error);
     if (!projection_) return build_error(error);
@@ -192,7 +190,7 @@ class Net final : public GmflowPairFlowNet {
         e != cudaSuccess)
       return e;
     if (const auto e = quarter_->run(stream, input, result, at(layout_.scratch)); e != cudaSuccess) return e;
-    if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow, fast_); e != cudaSuccess)
+    if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow); e != cudaSuccess)
       return e;
     const auto qk = projections(2);
     if (const auto e =
@@ -236,11 +234,6 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
   if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native GMFlow: network size not a multiple of 32");
-  // Fast GMFlow: all sizes; its f16 kernels only exist on Ada and were measured on the measurement card alone
-  // (tuned_device: −10 % on the pair, 69.6 dB): elsewhere the ordinary native GMFlow replaces it without
-  // refusal. The specialized shapes (1080p) only guard themselves at their size.
-  // reserved path: gmflow_fast
-  if (fast) fast = tuned_device();
   auto net = std::make_unique<Net>(Geometry{.height = height, .width = width}, fast);
   if (auto ok = net->build(pair); !ok) return std::unexpected(std::move(ok.error()));
   return net;

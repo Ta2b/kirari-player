@@ -51,19 +51,17 @@ GmfssFusedEngine::~GmfssFusedEngine() {
 
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load_direct(
     const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w,
-    cudaStream_t stream, bool direct_splats) {
+    cudaStream_t stream) {
   std::string error;
   auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, stream, error);
   if (!native_ifnet) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS IFNet: " + error);
-  auto native = GmfssNativeNet::create(grid, h, w, stream, error, direct_splats);
+  auto native = GmfssNativeNet::create(grid, h, w, stream, error);
   if (!native) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS GridNet: " + error);
   auto engine = std::unique_ptr<GmfssFusedEngine>(new GmfssFusedEngine());
   engine->height_ = h;
   engine->width_ = w;
   engine->native_ifnet_ = std::move(native_ifnet);
   engine->native_ = std::move(native);
-  engine->direct_splats_ = direct_splats;
-  engine->native_->use_tail(true);
   engine->contract_.inputs.assign(kNames.begin(), kNames.end());
   for (std::size_t i = 0; i < kInputs; ++i) engine->contract_.input_shapes.push_back(expected_shape(i, h, w));
   engine->contract_.outputs = {"out"};
@@ -96,7 +94,7 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream, std:
 
 std::optional<std::array<GmfssFusedEngine::SplatTarget, 6>> GmfssFusedEngine::packed_splats(
     std::span<const Tensor> inputs) const {
-  if (!direct_splats_ || inputs.size() != kInputs) return std::nullopt;
+  if (inputs.size() != kInputs) return std::nullopt;
   std::array<SplatTarget, 6> targets;
   const auto planes = native_->feature_inputs();
   for (std::size_t s = 0; s < 2; ++s) {

@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 
+#include "gpu/nvidia/kernels/conv/bands.h"
 #include "onnx/gmflow_attention.h"
 #include "onnx/gmflow_backbone.h"
 #include "onnx/gmflow_mlp_plan.h"
@@ -28,9 +29,9 @@ class GmflowAttentionNet {
   virtual ~GmflowAttentionNet() = default;
   // One scale of the transformer: scale 0 (the eighth) or 1 (the quarter), batch frames of height × width
   // tokens (GMFlow's batch: 2 at the eighth, 4 at the quarter), cut into windows of splits[scale] per side.
-  // Sums of the GEMMs (QKV, merge) and of the attention in f32; with fast (measurement card, the quarter),
-  // QKV and the attention sum in f16. Nothing, and error filled, if the grid does not cut into equal windows,
-  // if the batch is odd or if memory runs out.
+  // Sums of the GEMMs (QKV, merge) and of the attention in f32; with fast (the quarter), QKV and the
+  // attention sum in f16. Nothing, and error filled, if the grid does not cut into equal windows, if the
+  // batch is odd or if memory runs out.
   static std::unique_ptr<GmflowAttentionNet> create(const onnx::GmflowAttention& attention, int scale,
                                                     int batch, int height, int width, std::string& error,
                                                     bool fast = false);
@@ -118,18 +119,14 @@ class GmflowConvexNet {
 
 namespace kirari::gpu::cuda {
 
-// The kernel's block: 64 tokens (4 warps, two blocks per SM, 45 KB of shared memory, any card) or 128 (8
-// warps, one block per SM, 78 KB: not on Turing).
-enum class GmflowMlpBlock : int { k64 = 4, k128 = 8 };
-
 class GmflowMlpNet {
  public:
   virtual ~GmflowMlpNet() = default;
-  // max_tokens: the most tokens of a launch (batch × height × width of the scale). Sums in f32. Nothing, and
-  // error filled, if the MLP goes beyond what the kernel does, if the card lacks the block's shared memory,
-  // or if memory runs out.
-  static std::unique_ptr<GmflowMlpNet> create(const onnx::GmflowMlp& mlp, long max_tokens,
-                                              GmflowMlpBlock block, std::string& error, bool fast = false);
+  // max_tokens: the most tokens of a launch (batch × height × width of the scale). Sums in f32; with fast
+  // (the quarter), in f16 except for the last layer. Nothing, and error filled, if the MLP goes beyond what
+  // the kernel does, if the card lacks the block's shared memory, or if memory runs out.
+  static std::unique_ptr<GmflowMlpNet> create(const onnx::GmflowMlp& mlp, long max_tokens, std::string& error,
+                                              bool fast = false);
   virtual std::int64_t workspace_bytes() const = 0;
   // The layer layer over tokens tokens, x, message and out as [tokens][128] FP16 aligned on 16 bytes
   // (otherwise cudaErrorInvalidValue): out = x + LayerNorm(W2 · GELU(W1 · [x, message])). out can be x.
@@ -168,13 +165,15 @@ namespace kirari::gpu::cuda {
 
 class GmflowTransformerNet {
  public:
-  // 0: eighth (batch 2), 1: quarter (batch 4). Both plans come from the same ONNX pair.
+  virtual ~GmflowTransformerNet() = default;
+  // 0: eighth (batch 2), 1: quarter (batch 4). Both plans come from the same ONNX pair. fast: sums in f16,
+  // from the RTX 30 on by the kernels that keep one block per SM (resident_transformer.cu), on an RTX 20 by
+  // the attention and the MLP above, at the quarter alone. Otherwise these two, in f32.
   static std::unique_ptr<GmflowTransformerNet> create(const onnx::GmflowAttention& attention,
                                                       const onnx::GmflowMlp& mlp, int scale, int height,
-                                                      int width, GmflowMlpBlock block, std::string& error,
-                                                      bool fast = false);
+                                                      int width, std::string& error, bool fast = false);
 
-  // Two FP16 token tensors, in addition to the allocations specific to the attention and the MLP.
+  // Two FP16 token tensors, in addition to what each version allocates.
   std::size_t scratch_bytes() const { return 2 * token_bytes_; }
 
   // in and out: [batch][height][width][128] FP16. The input already holds the positions and, at the quarter,
@@ -182,14 +181,21 @@ class GmflowTransformerNet {
   // launches can be captured in a CUDA graph.
   cudaError_t run(cudaStream_t stream, const void* in, void* out, void* scratch) const;
 
- private:
-  GmflowTransformerNet(std::unique_ptr<GmflowAttentionNet> attention, std::unique_ptr<GmflowMlpNet> mlp,
-                       long tokens, std::size_t token_bytes);
+ protected:
+  explicit GmflowTransformerNet(std::size_t token_bytes) : token_bytes_(token_bytes) {}
 
-  std::unique_ptr<GmflowAttentionNet> attention_;
-  std::unique_ptr<GmflowMlpNet> mlp_;
-  long tokens_;
+ private:
+  // self and message: what the two attentions of a block leave, a token tensor each.
+  virtual cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* self,
+                                    void* message) const = 0;
+
   std::size_t token_bytes_;
 };
+
+// The version of resident_transformer.cu, for a plan already checked, its launches cut for a card.
+std::unique_ptr<GmflowTransformerNet> make_resident_transformer(const onnx::GmflowAttention& attention,
+                                                                const onnx::GmflowMlp& mlp, int scale,
+                                                                int height, int width,
+                                                                const bands::Card& card, std::string& error);
 
 }  // namespace kirari::gpu::cuda

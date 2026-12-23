@@ -122,6 +122,7 @@ class GmfssStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, core::kMaxInstantsPerPair> early_;
   std::array<float, core::kMaxInstantsPerPair> early_t_{};
   bool early_refused_ = false;  // an allocation refused: the fusions come back to the slot
+  bool splats_fused_ = true;    // the splats and the fusion in one call, until the backend says it has none
   std::uint64_t early_fusions_ = 0;
 };
 

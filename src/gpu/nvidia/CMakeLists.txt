@@ -3,11 +3,11 @@
 # fused networks) and its own copy of spdlog; its symbols stay hidden, except the three entry points.
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
-  nets/gmflow/mlp_net.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
-  nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/rife/fused_kernels.cu nets/rife/v1_kernels.cu
-  kernels/conv/bench.cu nets/rife/finish.cu nets/rife/glue.cu nets/rife/net.cu kernels/conv/pick.cu
+  nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
+  nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/fused_kernels.cu nets/rife/v1_kernels.cu
+  kernels/conv/bench.cu kernels/conv/net.cu kernels/conv/units.cu nets/rife/finish.cu nets/rife/glue.cu nets/rife/net.cu kernels/conv/pick.cu
   kernels/conv/weights.cu nets/artcnn/net.cu io/slice_kernels.cu io/stats_kernels.cu
-  nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu nets/tfix/tfix_window_chain.cu kernels/warp/warp.cu)
+  nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu nets/tfix/tfix_window_chain.cu kernels/warp/pan.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda_kernels PRIVATE kirari::dep::cudart)
 # -lineinfo for ncu; ptxas gives the registers of each kernel in the build log, and a register spill to local
@@ -40,7 +40,7 @@ target_include_directories(kirari_backend_span_net PRIVATE "${PROJECT_SOURCE_DIR
 target_link_libraries(kirari_backend_span_net PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
 set_target_properties(kirari_backend_span_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
 kirari_set_warnings(kirari_backend_span_net)
-add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
+add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu nets/span/resident.cu)
 kirari_span_kernel_target(kirari_backend_span_fp16_kernels "75-real;86-real;89-real;120")
 target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
 # The FP16 reference (nets/span/ref.h): for test parity and kirari_span_fp8_run, not for the module.

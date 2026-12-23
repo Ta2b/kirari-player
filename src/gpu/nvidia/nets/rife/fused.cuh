@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/warp/motion.cuh"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
 
@@ -23,13 +24,6 @@ namespace kirari::gpu::cuda::glue {
 // for the last block (flow, mask, attributes: 52 channels, padded to the HWC8 stride).
 constexpr int kFlowStride = 16;
 constexpr int kLastStride = 56;
-
-// Scales of the last block in the RIFE 4.25 and 4.22 Lite splits.
-template <int K>
-__host__ __device__ constexpr int last_scales(int i) {
-  static_assert(K == 3 || K == 4);
-  return i < K - 3 ? 8 : 1 << (K - i);
-}
 
 // Z (DepthToSpace CRD of Y, factor 2) read from a gathered Y: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)].
 __device__ __forceinline__ float z_at(const warp::Staged& s, int c, int zy, int zx) {
@@ -61,14 +55,13 @@ __device__ __forceinline__ warp::Staged stage_source(const FusedFlowSource& f, b
 
 // The accumulated flow at point (px, py) (Add: FP16 sums of each block, multiplied by its Resize's scale);
 // ax, ay: the last block's axes, which the mask and the attributes read.
-template <int K, bool Fixed = false>
+template <int K>
 __device__ __forceinline__ void flow_at(const FusedGlueParams& p, const warp::Staged (&src)[K], int px,
                                         int py, float (&fl)[4], warp::Axis& ax, warp::Axis& ay) {
 #pragma unroll
   for (int j = 0; j < K; ++j) {
     const FusedFlowSource& f = p.source[j];
-    float scale = static_cast<float>(f.scale);
-    if constexpr (Fixed) scale = static_cast<float>(last_scales<K>(j));
+    const auto scale = static_cast<float>(f.scale);
     const float inv = 1.0F / scale;
     ax = warp::coarse_axis(px, inv, 2 * f.width);
     ay = warp::coarse_axis(py, inv, 2 * f.height);
@@ -203,11 +196,8 @@ __device__ __forceinline__ void at(const FusedFinishParams& p, int x, int y, std
   for (int k = 0; k < 4; ++k) fl[k] = rounded(acc[k] + z[k]);
   const float sig = rounded(1.0F / (1.0F + __expf(-z[4])));
   if (p.image == nullptr) {  // motion variant: the final flow and the mask
-    auto* flow = static_cast<__half*>(p.flow);
-    auto* out_mask = static_cast<__half*>(p.mask);
-#pragma unroll
-    for (int k = 0; k < 4; ++k) flow[static_cast<std::size_t>(k) * plane + i] = __float2half_rn(fl[k]);
-    out_mask[i] = __float2half_rn(sig);
+    warp::store_flow(p.flow, i, fl[0], fl[1], fl[2], fl[3]);
+    static_cast<__half*>(p.mask)[i] = __float2half_rn(sig);
     return;
   }
   const auto* input = static_cast<const __half*>(p.input);

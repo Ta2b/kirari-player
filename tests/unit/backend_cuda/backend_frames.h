@@ -35,6 +35,9 @@ class CudaNv12 final : public FrameData {
     REQUIRE(cudaMemcpy2D(luma_, luma_pitch_, y.data(), w, w, h, cudaMemcpyHostToDevice) == cudaSuccess);
     REQUIRE(cudaMemcpy2D(chroma_, chroma_pitch_, uv.data(), w, w, h / 2, cudaMemcpyHostToDevice) ==
             cudaSuccess);
+    // The copy from pageable memory may still be under way (upload, backend_fixture.h), and the ingestion
+    // that follows does not wait for it.
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
   }
   ~CudaNv12() override {
     cudaFree(luma_);

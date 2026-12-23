@@ -6,8 +6,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "chain/plan/reference_card.h"
-
 using kirari::gpu::cuda::tensor_cores;
 using kirari::gpu::cuda::tuned_card;
 
@@ -28,18 +26,6 @@ TEST_CASE("CUDA card rules: the tuned paths serve the measurement card's traits 
 // The same chip with 60 SMs at other clocks: the tuned paths were never measured there.
 TEST_CASE("CUDA card rules: the RTX 4500 Ada does not take the measurement card's paths", "[gpu][cards]") {
   CHECK_FALSE(tuned_card("NVIDIA RTX 4500 Ada Generation", 8, 9, 60));
-}
-
-// The player's guard (chain/plan/reference_card.h, by the name) and the backend's (card_rules.h) give the
-// same answer on the measurement card's traits.
-TEST_CASE("CUDA card rules: one measurement card for the player and the backend", "[gpu][cards]") {
-  for (const std::string_view name :
-       {"NVIDIA GeForce RTX 4070 Ti", "NVIDIA GeForce RTX 4070 Ti SUPER", "NVIDIA RTX 4500 Ada Generation",
-        "NVIDIA GeForce RTX 4070", "NVIDIA GeForce RTX 4090"}) {
-    INFO(name);
-    CHECK(kirari::app::play::reference_card(name) == tuned_card(name, 8, 9, 60));
-  }
-  CHECK(kirari::app::play::kReferenceCard == kirari::gpu::cuda::kMeasurementCard);
 }
 
 TEST_CASE("CUDA card rules: Turing without Tensor cores is refused", "[gpu][cards]") {

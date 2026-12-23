@@ -14,8 +14,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "core/utf8_path.h"
-#include "gpu/gmfss_trials.h"
-#include "gpu/rife_trials.h"
+#include "gpu/backend.h"
 
 namespace kirari::app::play {
 namespace {
@@ -147,6 +146,43 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
   const kernels::RgbImage nan = changed([](kernels::RgbImage& b) { b.planes[1].data[5] = std::nanf(""); });
   CHECK(measure_verdict(a, nan).psnr_db < measure_verdict(a, f16).psnr_db);
   CHECK(refused(verdict_image(32, 48)));
+}
+
+// GMFSS on a film of 1920 × 800: its reference, FP16, moves a line by a tenth of a pixel, and a right output
+// was refused.
+TEST_CASE("Verdict: a network that estimates its motion has another floor for its rows and columns",
+          "[app][kernel_verdict]") {
+  constexpr int kW = 960;
+  constexpr int kH = 540;
+  const kernels::RgbImage behind = verdict_image(kW, kH);
+  // A dark line one pixel wide, from the top to the bottom, `moved` pixels to the right.
+  const auto drawn = [&](float moved) {
+    kernels::RgbImage image = behind;
+    for (kernels::PlaneF& plane : image.planes)
+      for (int y = 0; y < kH; ++y) {
+        plane.at(300, y) = std::lerp(0.0F, plane.at(300, y), moved);
+        plane.at(301, y) = std::lerp(plane.at(301, y), 0.0F, moved);
+      }
+    return image;
+  };
+  const kernels::RgbImage still = drawn(0.0F);
+  const auto failure = [&](const kernels::RgbImage& b, double floor) {
+    return verdict_failure(measure_verdict(still, b), floor);
+  };
+  const kernels::RgbImage near = drawn(0.12F);
+  INFO(verdict_measure_text(measure_verdict(still, near)));
+  CHECK(failure(near, kKernelVerdictLineMinDb).contains("row or column"));
+  CHECK(failure(near, kKernelVerdictFlowLineMinDb).empty());
+  // Half a pixel away, a wrong row and a seam are refused all the same.
+  CHECK_FALSE(failure(drawn(0.5F), kKernelVerdictFlowLineMinDb).empty());
+  kernels::RgbImage row = still;
+  kernels::RgbImage seam = still;
+  for (kernels::PlaneF& plane : row.planes)
+    for (int x = 0; x < kW; ++x) plane.at(x, 200) += 0.4F;
+  for (kernels::PlaneF& plane : seam.planes)
+    for (int y = 0; y < kH; ++y) plane.at(127, y) += 0.3F;
+  CHECK(measure_verdict(still, row).line_db < kKernelVerdictFlowLineMinDb);
+  CHECK(measure_verdict(still, seam).line_db < kKernelVerdictFlowLineMinDb);
 }
 
 // F63-01: a noise of 5 levels RMS (34 dB) and a 6-bit or 8-bit banding (47 dB) passed the 30 dB floor; FP16
@@ -328,20 +364,15 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   CHECK(verdict_key_text(variant) != verdict_key_text(key));
   CHECK(verdict_key_text(trials) != verdict_key_text(key));
   CHECK(verdict_key_text(network) != verdict_key_text(key));
-  // A SPAN kernel trial replays SPAN's verdict; interpolation ones and the Vulkan-only bits do not.
+  // A SPAN kernel trial replays SPAN's verdict; the Vulkan-only bits do not.
   KernelVerdictKey winograd = key;
   winograd.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(winograd) != verdict_key_text(key));
-  KernelVerdictKey motion = key;
-  motion.trials = gpu::kPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssDirectSplats;
-  CHECK(verdict_key_text(motion) == verdict_key_text(key));
   KernelVerdictKey vulkan = key;
   vulkan.trials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kReferenceKernels;
   CHECK(verdict_key_text(vulkan) == verdict_key_text(key));
-  // RIFE's verdict is the other way round: its warp trials count, SPAN's Winograd does not.
+  // SPAN's Winograd does not replay RIFE's.
   KernelVerdictKey rife = network;
-  rife.trials = gpu::kTrialPackedWarp;
-  CHECK(verdict_key_text(rife) != verdict_key_text(network));
   rife.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(rife) == verdict_key_text(network));
   // Another card or another module replays the verdict.

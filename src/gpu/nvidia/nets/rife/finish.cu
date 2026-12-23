@@ -1,10 +1,11 @@
-// The last layer of the last block of the native RIFE, end included (nets/rife/plan.h, pick_finish). This
+// The last layer of the last block of the native RIFE, end included (nets/rife/plan.h, launch_finish). This
 // layer, the 4 × 4 stride-2 transpose, used to write Y (52 channels, 56 stored, at half the full resolution:
 // 58 MB at 1920 × 1088), of which the end (fused_finish) only read back the first 20: the block's flow and
-// its mask, in four parities. Here the layer only computes its first tile of 32 channels and does the end in
-// its epilogue, from the shared memory where stage put it: the sums of conv_kernel (same tile, same order),
-// the same FP16 rounding as when Y was written, then the end's functions (nets/rife/fused.cuh). The output is
-// therefore that of the layer followed by fused_finish, to the bit; Y is not written.
+// its mask, in four parities. Here the layer only computes those channels and does the end in its epilogue,
+// from shared memory: the sums of conv_kernel (same order), the same FP16 rounding as when Y was written,
+// then the end's functions (nets/rife/fused.cuh). The output is therefore that of the layer followed by
+// fused_finish, to the bit; Y is not written. The four phases of the transpose read the same input: one block
+// of threads keeps it in shared memory and does them one after the other.
 #include <cstddef>
 
 #include "gpu/nvidia/nets/rife/fused.cuh"
@@ -13,28 +14,26 @@
 namespace kirari::gpu::cuda::rife_native {
 namespace {
 
-constexpr int kCT = 32;  // weight stride for the first tile of Y
+constexpr int kCT = 32;  // the weights are packed for a tile of 32: the first one holds the channels read
 constexpr int kUsedChannels = 20;
-constexpr int kHeadFragments = (kUsedChannels + 7) / 8;
-constexpr int kHeadPitch = 8 * kHeadFragments;
+constexpr int kFragments = (kUsedChannels + 7) / 8;
+constexpr int kPitch = 8 * kFragments;
 
-// The end on the output tile (o: shared memory at stride Pitch). Pixel (y, x) of the grid, at phase (py, px),
-// is pixel (2y + py, 2x + px) of Y; its channel 4c + 2a + b is channel c of Z at the full-resolution point
-// (2(2y + py) + a, 2(2x + px) + b). One thread per point; two neighbouring threads do two neighbouring points
-// of a row.
-template <int Rows, int Pitch = kCT + 8>
+// The end on the output tile (o: shared memory at stride kPitch). Pixel (y, x) of the grid, at phase (py,
+// px), is pixel (2y + py, 2x + px) of Y; its channel 4c + 2a + b is channel c of Z at the full-resolution
+// point (2(2y + py) + a, 2(2x + px) + b). One thread per point; two neighbouring threads do two neighbouring
+// points of a row.
 __device__ __forceinline__ void finish_tile(const __half* o, const Params& p, const FusedFinishParams& f,
                                             int ty0, int tx0, int phase) {
-  constexpr int kTH = kWarps * Rows;
   const int py = phase >> 1, px = phase & 1;
   const std::size_t plane = static_cast<std::size_t>(f.height) * static_cast<std::size_t>(f.width);
-  for (int i = static_cast<int>(threadIdx.x); i < kTH * kTW * 4; i += kThreads) {
+  for (int i = static_cast<int>(threadIdx.x); i < kWarps * kTW * 4; i += kThreads) {
     const int b = i & 1, col = (i >> 1) % kTW, rest = (i >> 1) / kTW;
     const int a = rest & 1, row = rest >> 1;
     const int gy = ty0 + row, gx = tx0 + col;
     if (gy >= p.oh || gx >= p.ow) continue;
     const int x = 2 * (2 * gx + px) + b, y = 2 * (2 * gy + py) + a;
-    const __half* v = o + (row * kTW + col) * Pitch + 2 * a + b;
+    const __half* v = o + (row * kTW + col) * kPitch + 2 * a + b;
     float z[5];
 #pragma unroll
     for (int c = 0; c < 5; ++c) z[c] = __half2float(v[4 * c]);
@@ -46,63 +45,31 @@ __device__ __forceinline__ void finish_tile(const __half* o, const Params& p, co
   }
 }
 
-// The layer: phase blockIdx.z, its first tile of kCT channels (weights packed for kCT, p.tiles tiles per
-// phase), whole K.
-template <int Kc, int Rows, Acc A>
-__global__ void __launch_bounds__(kThreads, 2) finish_conv_kernel(Params p, FusedFinishParams f) {
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  auto* s = reinterpret_cast<__half*>(smem_raw);
-  const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  const int ty0 = static_cast<int>(blockIdx.y) * kWarps * Rows, tx0 = static_cast<int>(blockIdx.x) * kTW;
-  const int phase = static_cast<int>(blockIdx.z);
-  Frag<A> acc[Rows * 2][kCT / 8];
-  conv_sums<Kc, kCT, 2, 1, Rows, In::kNhwc, A>(acc, s, p, ty0, tx0, phase * p.tiles, 0, warp, lane);
-  __syncthreads();  // the input tile is no longer read: shared memory receives the output
-  stage<kCT, Rows, A>(acc, s, p.bias + static_cast<long>(phase) * p.tiles * kCT, warp, lane);
-  __syncthreads();
-  finish_tile<Rows>(s, p, f, ty0, tx0, phase);
-}
-
-template <int Kc, int Rows, Acc A>
-void finish_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, const FusedFinishParams& f) {
-  finish_conv_kernel<Kc, Rows, A><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, f);
-}
-
-template <int Rows, Acc A>
-FinishLaunch by_slice(int kc) {
-  if (kc == 16) return finish_one<16, Rows, A>;
-  if (kc == 32) return finish_one<32, Rows, A>;
-  if (kc == 64) return finish_one<64, Rows, A>;
-  return nullptr;
-}
-
-// Only 24 channels, of which the 20 read by the final warp.
-template <Acc A>
-__device__ __forceinline__ void stage_head(const Frag<A> (&acc)[2][kHeadFragments], __half* output,
+__device__ __forceinline__ void stage_head(const Frag<Acc::kF32> (&acc)[2][kFragments], __half* output,
                                            const float* bias, int warp, int lane) {
   const int g = lane >> 2, t = lane & 3;
 #pragma unroll
   for (int f = 0; f < 2; ++f) {
     const int q = warp * kTW + 16 * f + g;
 #pragma unroll
-    for (int n = 0; n < kHeadFragments; ++n) {
+    for (int n = 0; n < kFragments; ++n) {
       const int ch = n * 8 + 2 * t;
       const float2 b = __ldg(reinterpret_cast<const float2*>(bias + ch));
 #pragma unroll
       for (int h = 0; h < 2; ++h) {
         const float2 v = acc[f][n].pair(h);
-        *reinterpret_cast<__half2*>(output + (q + 8 * h) * kHeadPitch + ch) = to_half2(v.x + b.x, v.y + b.y);
+        *reinterpret_cast<__half2*>(output + (q + 8 * h) * kPitch + ch) = to_half2(v.x + b.x, v.y + b.y);
       }
     }
   }
 }
 
-// The four phases share the input, kept in shared memory until the last phase.
-template <Acc A>
-__global__ void __launch_bounds__(kThreads, 2) finish_four(Params p, FusedFinishParams f) {
-  constexpr int kK = 32, kLd = kK + 8;
-  constexpr int kRowsIn = kWarps + 2;
-  constexpr int kColsIn = kTW + 2;
+// The input tile, one row per warp: kernel 2 of the transpose, whose phases read one more row and one more
+// column on either side.
+constexpr int kK = kFinishChannels, kLd = kK + 8;
+constexpr int kRowsIn = kWarps + 2, kColsIn = kTW + 2;
+
+__global__ void __launch_bounds__(kThreads, 2) finish_kernel(Params p, FusedFinishParams f) {
   extern __shared__ __align__(16) unsigned char raw[];
   auto* input = reinterpret_cast<__half*>(raw);
   auto* output = input + kRowsIn * kColsIn * kLd;
@@ -117,11 +84,11 @@ __global__ void __launch_bounds__(kThreads, 2) finish_four(Params p, FusedFinish
   for (int phase = 0; phase < 4; ++phase) {
     const int z = phase * p.tiles;
     const auto* weights = p.w + static_cast<long>(z) * 4 * 2 * 2 * 32 + lane;
-    Frag<A> acc[2][kHeadFragments];
+    Frag<Acc::kF32> acc[2][kFragments];
 #pragma unroll
     for (int frag = 0; frag < 2; ++frag)
 #pragma unroll
-      for (int n = 0; n < kHeadFragments; ++n) acc[frag][n].clear();
+      for (int n = 0; n < kFragments; ++n) acc[frag][n].clear();
 #pragma unroll 1
     for (int tap = 0; tap < 4; ++tap) {
       const int row = warp + (phase >> 1) + (tap >> 1);
@@ -145,24 +112,17 @@ __global__ void __launch_bounds__(kThreads, 2) finish_four(Params p, FusedFinish
     if (phase != 0) __syncthreads();  // the previous end has finished reading output
     stage_head(acc, output, p.bias + static_cast<long>(z) * kCT, warp, lane);
     __syncthreads();
-    finish_tile<1, kHeadPitch>(output, p, f, y, x, phase);
+    finish_tile(output, p, f, y, x, phase);
   }
 }
-template <Acc A>
-void finish_four_phases(dim3 grid, int, cudaStream_t stream, const Params& p, const FusedFinishParams& f) {
-  constexpr int kHeight = kWarps + 2;
-  constexpr int kBytes = (kHeight * (kTW + 2) * (kCT + 8) + kWarps * kTW * kHeadPitch) * 2;
-  grid.y = static_cast<unsigned>((p.oh + kWarps - 1) / kWarps);
-  grid.z = 1;
-  finish_four<A><<<grid, kThreads, kBytes, stream>>>(p, f);
-}
-
 }  // namespace
 
-FinishLaunch pick_finish(int kc, int rows, bool shared_phases) {
-  if (rows != 2) return nullptr;
-  if (shared_phases && kc == 32) return finish_four_phases<Acc::kF32>;
-  return by_slice<2, Acc::kF32>(kc);
+void launch_finish(cudaStream_t stream, const Params& p, const FusedFinishParams& f) {
+  constexpr std::size_t kBytes = (kRowsIn * kColsIn * kLd + kWarps * kTW * kPitch) * sizeof(__half);
+  static_assert(kBytes <= 48 * 1024);  // the launch does not ask for more than the default carveout
+  const dim3 grid(static_cast<unsigned>((p.ow + kTW - 1) / kTW),
+                  static_cast<unsigned>((p.oh + kWarps - 1) / kWarps));
+  finish_kernel<<<grid, kThreads, kBytes, stream>>>(p, f);
 }
 
 }  // namespace kirari::gpu::cuda::rife_native

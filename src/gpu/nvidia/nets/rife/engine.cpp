@@ -1,13 +1,11 @@
 // The fused RIFE engine of the CUDA backend (engine.h): the native network (net.cu) between the fused entry,
-// glue and end, its buffers in the lane's activation zone (kernels/spec/rife_fused.h), the check at load and
-// the compiled shape presets of the reference card (docs/engines.md, "Paths reserved for the reference
-// card"). Reference: RIFE v4 (arXiv 2011.06294), the 4.22 lite and 4.25 models.
+// glue and end, the shapes of its layers, its buffers in the lane's activation zone
+// (kernels/spec/rife_fused.h) and the check at load. Reference: RIFE v4 (arXiv 2011.06294), the 4.22 lite and
+// 4.25 models.
 #include "gpu/nvidia/nets/rife/engine.h"
 
 #include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <cstring>
 #include <format>
 #include <optional>
 #include <utility>
@@ -15,84 +13,72 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
-#include "gpu/nvidia/tuned_device.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 
 namespace {
 
-// Chosen outside playback on an RTX 4070 Ti at 1920×1088; not measured yet, a trial of the registry
-// (native_preset, trial_options.h) with its recipe in docs/engines.md. The choices control the tiles, the
-// slices and the parts of K of the FP32 sums: the parts of K change the order of the sums, hence the bits,
-// against the reference shape.
-struct NativeTile {
+// The shape of a layer: slice of K, tile of output channels, rows per warp.
+struct Tile {
   int k = 16;
   int n = 16;
   int rows = 2;
-  int split = 1;
   bool resident = false;
 };
 
-std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
-  constexpr std::array<int, kernels::kFusedMaxBlocks> scale425{8, 8, 4, 2, 1};
-  constexpr std::array<int, kernels::kFusedMaxBlocks> scale422{8, 4, 2, 1, 0};
-  const bool lite = key.plan.blocks == 4 && key.plan.reduce == scale422;
-  if ((!lite && !(key.plan.blocks == 5 && key.plan.reduce == scale425)) || key.height != 1088 ||
-      key.width != 1920)
-    return {};
+struct BlockTiles {
+  Tile input, reduction, residual, head;
+};
 
-  if (!tuned_device()) return {};  // reserved path: native_preset
+// The shapes of the shipped networks, chosen among every tile of the common engine at 1920 × 1088 on an RTX
+// 4070 Ti and kept for every size and card (docs/engines.md, "RIFE's layer shapes"). They sum in another
+// order than the reference shape. Another split has none: its layers take the reference shape.
+std::vector<RifeLayerShape> layer_shapes(const kernels::RifeFusedPlan& plan) {
+  constexpr std::array<int, kernels::kFusedMaxBlocks> kScale425{8, 8, 4, 2, 1};
+  constexpr std::array<int, kernels::kFusedMaxBlocks> kScale422{8, 4, 2, 1, 0};
+  const bool lite = plan.blocks == 4 && plan.reduce == kScale422;
+  if (!lite && !(plan.blocks == 5 && plan.reduce == kScale425)) return {};
 
-  constexpr NativeTile ingress{32, 32, 1};
-  constexpr NativeTile wide{32, 32, 2};
-  constexpr NativeTile fine{.k = 32, .n = 32, .resident = true};
-  using Block = std::array<NativeTile, 4>;  // input, reduction, residuals, head
-  constexpr Block coarse{{{16, 32, 1}, ingress, {64, 16, 2}, {32, 16, 2}}};
-  constexpr Block previous{{ingress, ingress, wide, wide}};
-  constexpr std::array<Block, 5> full{{
-      coarse,
-      {{ingress, {32, 32, 1, 2}, {32, 32, 2, 3}, {32, 16, 2}}},
-      {{{32, 16, 1}, {16, 32, 1}, wide, wide}},
-      previous,
-      {{{16, 16, 1}, {16, 32, 1}, fine, wide}},
+  constexpr Tile kEntry{32, 32, 1};
+  constexpr Tile kWide{32, 32, 2};
+  constexpr Tile kFine{.k = 32, .n = 32, .resident = true};
+  constexpr BlockTiles kCoarse{{16, 32, 1}, kEntry, {64, 16, 2}, {32, 16, 2}};
+  constexpr BlockTiles kPrevious{kEntry, kEntry, kWide, kWide};
+  constexpr std::array<BlockTiles, 5> kFull{{
+      kCoarse,
+      {kEntry, kEntry, kWide, {32, 16, 2}},
+      {{32, 16, 1}, {16, 32, 1}, kWide, kWide},
+      kPrevious,
+      {{16, 16, 1}, {16, 32, 1}, kFine, kWide},
   }};
-  constexpr std::array<Block, 4> light{{
-      coarse,
-      {{ingress, ingress, {32, 16, 2}, wide}},
-      previous,
-      {{{32, 16, 1}, {16, 32, 1}, fine, wide}},
+  constexpr std::array<BlockTiles, 4> kLite{{
+      kCoarse,
+      {kEntry, kEntry, {32, 16, 2}, kWide},
+      kPrevious,
+      {{32, 16, 1}, {16, 32, 1}, kFine, kWide},
   }};
 
-  std::vector<RifeNativeTuned> tuned;
-  const auto use = [&](int piece, int layer, NativeTile tile, bool compact = false) {
-    tuned.push_back({.piece = piece,
-                     .layer = layer,
-                     .kc = tile.k,
-                     .ct = tile.n,
-                     .rows = tile.rows,
-                     .ksplit = tile.split,
-                     .compact_encoder = compact,
-                     .resident_residual = tile.resident});
+  std::vector<RifeLayerShape> shapes;
+  const auto add = [&](int piece, int layer, const Tile& tile, bool compact = false) {
+    shapes.push_back({.piece = piece,
+                      .layer = layer,
+                      .kc = tile.k,
+                      .ct = tile.n,
+                      .rows = tile.rows,
+                      .compact_encoder = compact,
+                      .resident_residual = tile.resident});
   };
-  use(0, 0, {16, 16, 1}, true);
-  use(0, 3, {16, 16, 1}, true);
-  for (int i = 0; i < key.plan.blocks; ++i) {
-    const auto& block = lite ? light[static_cast<std::size_t>(i)] : full[static_cast<std::size_t>(i)];
-    use(i + 1, 0, block[0]);
-    use(i + 1, 1, block[1]);
-    for (int layer = 2; layer < 10; ++layer) use(i + 1, layer, block[2]);
-    use(i + 1, 10, block[3]);
+  add(0, 0, {16, 16, 1}, true);
+  add(0, 3, {16, 16, 1}, true);
+  for (int i = 0; i < plan.blocks; ++i) {
+    const BlockTiles& block = lite ? kLite[static_cast<std::size_t>(i)] : kFull[static_cast<std::size_t>(i)];
+    add(i + 1, 0, block.input);
+    add(i + 1, 1, block.reduction);
+    for (int layer = 2; layer < 10; ++layer) add(i + 1, layer, block.residual);
+    add(i + 1, 10, block.head);
   }
-  return tuned;
-}
-
-// Trial KIRARI_AB_RIFE_TUNE=1: without a preset (any other card or size), each layer is tuned on the bench
-// among the shapes that return the bits of the reference shape, instead of taking the reference shape. The
-// image does not change; the load time and the pair time are to be measured (docs/engines.md).
-bool tune_without_preset() {
-  const char* const tune = std::getenv("KIRARI_AB_RIFE_TUNE");  // env: bench
-  return tune != nullptr && std::strcmp(tune, "1") == 0;
+  return shapes;
 }
 
 }  // namespace
@@ -145,11 +131,9 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
     return std::unexpected(std::move(ok.error()));
 
   const std::vector<int> reduce(key.plan.reduce.begin(), key.plan.reduce.begin() + key.plan.blocks);
-  auto tuned = native_preset(key);
-  const bool autotune = tuned.empty() && tune_without_preset();
   std::string error;
-  auto net =
-      RifeNativeNet::create(pieces, reduce, key.height, key.width, scratch.stream, tuned, error, autotune);
+  auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, scratch.stream,
+                                   layer_shapes(key.plan), error);
   if (!net) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + error);
   auto engine = for_key(key);
   engine->net_ = std::move(net);

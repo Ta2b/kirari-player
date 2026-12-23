@@ -118,7 +118,8 @@ std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, 
 
 // --- Judgement ---
 
-void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda) {
+void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda,
+           double line_min_db) {
   REQUIRE(cuda.width() == reference.width());
   REQUIRE(cuda.height() == reference.height());
   const double db = app::play::verdict_psnr(reference, cuda);
@@ -147,7 +148,7 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
   // The player's other criteria (rows, bias, detail): what would refuse this network on this card.
   const app::play::VerdictMeasure measure = app::play::measure_verdict(reference, cuda);
   INFO("player's verdict: " << app::play::verdict_measure_text(measure));
-  CHECK(app::play::verdict_failure(measure).empty());
+  CHECK(app::play::verdict_failure(measure, line_min_db).empty());
 }
 
 }  // namespace kirari::test::cross

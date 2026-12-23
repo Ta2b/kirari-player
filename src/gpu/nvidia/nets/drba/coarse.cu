@@ -8,7 +8,6 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
-#include "gpu/nvidia/tuned_device.h"
 
 // --- Coarse network kernels ---
 
@@ -54,7 +53,7 @@ __device__ __forceinline__ void load_halo(__half* tile, const cn::Params& p, int
   __syncthreads();
 }
 
-template <int Channels, int CT, int Warps, int Rows, int TapUnroll = 1>
+template <int Channels, int CT, int Warps, int Rows>
 __global__ void __launch_bounds__(Warps * 32, 2)
     resident(cn::Params p, const float* scales, const float* slope) {
   static_assert(CT % 16 == 0 && Channels % CT == 0);
@@ -87,7 +86,7 @@ __global__ void __launch_bounds__(Warps * 32, 2)
   // Identical to conv_kernel<K16> for each output: slice K16, then the nine taps in row order.
 #pragma unroll 1
   for (int q = 0; q < kInner; ++q) {
-#pragma unroll TapUnroll
+#pragma unroll
     for (int tap = 0; tap < kConvTaps; ++tap) {
       const int dy = tap / 3, dx = tap % 3;
       uint4 current[kNP];
@@ -140,11 +139,11 @@ __global__ void __launch_bounds__(Warps * 32, 2)
   }
 }
 
-template <int Channels, int CT, int Warps, int Rows, int TapUnroll = 1>
+template <int Channels, int CT, int Warps, int Rows>
 void launch(cn::Params p, const float* beta, const float* slope, cudaStream_t stream) {
   constexpr int height = Warps * Rows;
   const dim3 grid((p.ow + kWidth - 1) / kWidth, (p.oh + height - 1) / height, Channels / CT);
-  resident<Channels, CT, Warps, Rows, TapUnroll>
+  resident<Channels, CT, Warps, Rows>
       <<<grid, Warps * 32, smem_bytes<Channels, Warps, Rows>(), stream>>>(p, beta, slope);
 }
 
@@ -351,11 +350,6 @@ class Native final : public DrbaCoarseNative {
  public:
   cudaError_t setup(std::span<const RifeNativeConv> recipe, cudaStream_t stream) {
     if (recipe.size() != layers_.size()) return cudaErrorInvalidValue;
-    int device = 0;
-    cudaDeviceProp properties{};
-    if (auto error = cudaGetDevice(&device); error != cudaSuccess) return error;
-    if (auto error = cudaGetDeviceProperties(&properties, device); error != cudaSuccess) return error;
-    tuned_ = tuned_card(properties);  // reserved path: drba_coarse_blocks
     for (std::size_t i = 0; i < layers_.size(); ++i) {
       const bool first = i == 0, stride = i <= 1, last = i + 1 == layers_.size();
       const bool residual = !stride && !last;
@@ -407,10 +401,7 @@ class Native final : public DrbaCoarseNative {
       const auto p = layer.bind(state, next, kH / 4, kW / 4, kH / 4, kW / 4, kChannels, kChannels, kChannels);
       const auto* scale = layer.scales.template as<const float>();
       const auto* slope = layer.slopes.template as<const float>();
-      if (tuned_)
-        coarse::launch<kChannels, kCt, 4, 1, 9>(p, scale, slope, stream);
-      else
-        coarse::launch<kChannels, kCt, 2, 1>(p, scale, slope, stream);
+      coarse::launch<kChannels, kCt, 4, 1>(p, scale, slope, stream);
       if (const auto result = cudaGetLastError(); result != cudaSuccess) return result;
       std::swap(state, next);
     }
@@ -437,7 +428,6 @@ class Native final : public DrbaCoarseNative {
 
   std::array<Layer, kLayers> layers_;
   DeviceBuffer workspace_, partial_;
-  bool tuned_ = false;
 };
 
 template <int Block>

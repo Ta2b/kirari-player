@@ -140,15 +140,13 @@ GMFSS Union holds fast rotations and pans better to the eye; RIFE matches or bea
 Each line of the registry (`src/app/play/player/trial_options.h`) that points here, with its measurement or, when
 there is none, the one that decides. Options take `--debug`.
 
-- **Pose instant from the flow** (`kPoseField`, CUDA, RIFE with kept poses; on by default since decision Q8).
-  The warp computes the instant of kept poses once per flow point, then reads it bilinearly at each output pixel,
-  where Vulkan and the CPU reference compute it at each pixel. RTX 4070 Ti, nsys, SPAN + RIFE in Auto Instant mode:
-  −0.28 ms per warp, warp GPU time 100 → 89 ms per second of playback. Against the per-pixel instant: 65.5 dB at
-  worst on the manifest clips, NMSE 3.8e-3 at worst on the drawing of `backend_motion_test` (threshold 1e-2); the
-  instant blends foreground and background at the edges of held drawings when the output is larger than the
-  flow. `--exact-pose-time` (fallback, until 2027-01-31) goes back to the per-pixel instant, to measure the field
-  on another card: `tools/bench/bench.sh --b="--debug --exact-pose-time"` on a CUDA card other than the RTX 4070
-  Ti, warp time and a `--snapshot` at the same PTS with and without it. Deleted at its date without such a card.
+- **Pose instant from the flow** (CUDA, RIFE with kept poses). The warp computes the instant of kept poses once
+  per flow point, then reads it bilinearly at each output pixel, where Vulkan and the CPU reference compute it at
+  each pixel. Against the per-pixel instant: 65.5 dB at worst on the manifest clips, NMSE 3.8e-3 at worst on the
+  drawing of `backend_motion_test` (threshold 1e-2); the instant blends foreground and background at the edges of
+  held drawings when the output is larger than the flow. RTX 4070 Ti, nsys: −0.28 ms per warp; L4 at 900 MHz, 4K
+  from a 1080p flow, the former kernels: 3.06 ms instead of 3.95. Measured on a second card, the per-pixel instant
+  is removed (`--exact-pose-time` is read without effect).
 - `--rife-image` (fallback, until 2027-01-31): RIFE outputs the image at each instant, the former path without
   the motion variant. Measurement plan: a `--snapshot` at the same PTS with and without it, RIFE 4.25 at 1080p,
   Vulkan and CUDA; deleted at its date unless the image variant shows a fault the motion variant cannot fix.

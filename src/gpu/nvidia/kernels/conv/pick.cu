@@ -20,17 +20,13 @@ void launch_one(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
       <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
-// On Ada, each RGB tap fits in the first half-fragment of K. The weights stay packed as before and the nine
-// taps feed their FP32 accumulators in the same order. Not measured yet: a trial of the registry (mma_rgb_k8,
-// trial_options.h).
+// An RGB tap fits in the first half of K: the same sums as the product of 16, whose other half is zero.
 __device__ __forceinline__ void mma_rgb_k8(Frag<Acc::kF32>& acc, std::uint32_t left, std::uint32_t right,
                                            std::uint32_t weight) {
   asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
       : "+f"(acc.r[0]), "+f"(acc.r[1]), "+f"(acc.r[2]), "+f"(acc.r[3])
       : "r"(left), "r"(right), "r"(weight));
 }
-#endif
 
 // The RGB input only fills two words of the A fragment, and a tap of the transpose only contributes to the
 // accumulator for the two rows of its parity. The non-zero products stay in their order.
@@ -87,15 +83,13 @@ __global__ void __launch_bounds__(kThreads, 2) compact_encoder_kernel(Params p) 
         const int at = ((y + dy) * G::kIC + x + dx + (lane & 15)) * kLds + (lane / 16) * 8;
         ldmatrix4(a, smem_u32(s) + static_cast<std::uint32_t>(2 * at));
       }
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
       if constexpr (Image) {
         mma_rgb_k8(acc[f][0], a[0], a[1], w.x);
         mma_rgb_k8(acc[f][1], a[0], a[1], w.z);
-        continue;
+      } else {
+        if (dy < 2) acc[f][0].mma(a, w.x, w.y);
+        if (dy > 0) acc[f][1].mma(a, w.z, w.w);
       }
-#endif
-      if (Image || dy < 2) acc[f][0].mma(a, w.x, w.y);
-      if (Image || dy > 0) acc[f][1].mma(a, w.z, w.w);
     }
   }
   __syncthreads();

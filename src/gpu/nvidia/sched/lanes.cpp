@@ -110,7 +110,6 @@ void CudaBackend::destroy_lanes() {
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     if (streams_[lane] != nullptr) cudaStreamSynchronize(streams_[lane]);
   }
-  if (warp_rgb_memory_ != nullptr) cuda_warn(cudaFree(warp_rgb_memory_), "release of the warp sources");
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     for (cudaEvent_t event : lane_events_[lane]) {
       if (event != nullptr) cudaEventDestroy(event);
@@ -208,7 +207,7 @@ std::expected<void, Refusal> CudaBackend::order(std::initializer_list<std::uintp
 
 std::expected<void, Refusal> CudaBackend::order(std::span<const std::uintptr_t> reads,
                                                 std::span<const std::uintptr_t> writes) {
-  invalidate_warp_pack(writes);
+  forget_pan(writes);
   if (lanes_ == 1) return {};
   used_lanes_ |= 1U << lane_index(lane_);
   return apply(hazards_.access(lane_, reads, writes));

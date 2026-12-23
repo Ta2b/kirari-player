@@ -50,8 +50,8 @@ enum class BackendLogLevel : std::uint8_t { Debug, Info, Warn, Error };
 using BackendLog = std::function<void(BackendLogLevel level, std::string_view message)>;
 
 // The bits of BackendInit::trials, one per trial or setting, so that a new one does not raise kBackendAbi (an
-// installed backend module stays valid). A removed bit is never reused: bits 0, 2, 3, 5 to 12, 14, 15, 17,
-// 19, 20 and 25 to 30 are reserved. Bits 16, 18 and 21: gmfss_trials.h and rife_trials.h.
+// installed backend module stays valid). A removed bit is never reused: bits 0, 2, 3, 5 to 12, 14 to 21 and
+// 25 to 30 are reserved.
 // Precision asked for (app/play/settings/settings.h, strict_precision: "Quality · FP32" in the Precision
 // list, or SPAN's Quality notch): the Vulkan engine gate keeps a reduced precision only within 0.5 dB of the
 // reference kernels, even when the loss does not show (net_gate.h); the CUDA backend turns fast GMFlow

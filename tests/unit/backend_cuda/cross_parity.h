@@ -68,7 +68,9 @@ kernels::RgbImage scene_frame(int index, int width = kWidth, int height = kHeigh
 std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots);
 
 // The CUDA output against the Vulkan reference: global PSNR (peak 1.0) at least kMinDb and worst tile at
-// least kTileMinDb; the report row is written in every case.
-void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda);
+// least kTileMinDb, then the player's criteria, with its floor for the rows and columns of this network; the
+// report row is written in every case.
+void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda,
+           double line_min_db = app::play::kKernelVerdictLineMinDb);
 
 }  // namespace kirari::test::cross

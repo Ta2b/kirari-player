@@ -132,8 +132,10 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
     sizes.pNext = driver.pNext;
     driver.pNext = &sizes;
   }
+  VkPhysicalDeviceFloatControlsProperties floats{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES, .pNext = &driver};
   VkPhysicalDeviceSubgroupProperties subgroup{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
-                                              .pNext = &driver};
+                                              .pNext = &floats};
   VkPhysicalDeviceIDProperties ids{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES,
                                    .pNext = &subgroup};
   VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
@@ -158,6 +160,7 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
       .max_storage_buffer_range = limits.maxStorageBufferRange,
       .min_storage_buffer_alignment = limits.minStorageBufferOffsetAlignment,
       .max_image_dimension_2d = limits.maxImageDimension2D,
+      .float16_to_nearest = yes(floats.shaderRoundingModeRTEFloat16),
   };
   std::copy(std::begin(ids.deviceUUID), std::end(ids.deviceUUID), caps.uuid.begin());
   std::copy(std::begin(base.pipelineCacheUUID), std::end(base.pipelineCacheUUID),
@@ -238,16 +241,16 @@ std::string describe(const DeviceCaps& caps) {
   if (f.buffer_float32_atomic_add) matrices += ", atomic float addition";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
-      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
+      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
       "shared {} B, buffer {} B{}",
       caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version),
       uuid_text(caps.uuid), caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
       flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
-      flag(f.shader_float16, "fp16"), flag(f.shader_int16, "int16"),
-      flag(f.subgroup_size_control, "subgroup control"), flag(f.compute_full_subgroups, "full subgroups"),
-      caps.subgroup_size, caps.max_push_constants, caps.max_workgroup_invocations, caps.max_shared_memory,
-      caps.max_storage_buffer_range, matrices);
+      flag(f.shader_float16, "fp16"), flag(caps.float16_to_nearest, "fp16 rounded to nearest"),
+      flag(f.shader_int16, "int16"), flag(f.subgroup_size_control, "subgroup control"),
+      flag(f.compute_full_subgroups, "full subgroups"), caps.subgroup_size, caps.max_push_constants,
+      caps.max_workgroup_invocations, caps.max_shared_memory, caps.max_storage_buffer_range, matrices);
 }
 
 }  // namespace kirari::gpu::vk

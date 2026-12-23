@@ -31,46 +31,21 @@ namespace kirari::gpu::cuda::rife_native {
 // The common convolution engine (kernels/conv), which native RIFE completes.
 using namespace conv_native;
 
-// The first layer of the last block at full resolution (d = 1), or of the one before at half (d = 2): a 3 × 3
-// convolution with stride 2 on the 28 channels of X (32 stored), which nets/rife/glue.cu computes on the fly
-// instead of reading them (the glue, nets/rife/fused.cuh). The input tile of one row per warp is 65 × 9
-// pixels of X, 65d × 9d full-resolution points; the gathering of each source (the Y of an earlier block, of
-// scale scale) takes at most glue_capacity(scale, d) pixels of Y there. Over len + 1 full-resolution points,
-// the upscaled Z covers at most ⌈len / scale⌉ + 2 points (coarse_span), the Y half of that rounded up, plus
-// one.
-__host__ __device__ constexpr int glue_span(int len, int scale) {
-  const int z = (len + scale - 1) / scale + 1;
-  return (z + 1) / 2 + 1;
-}
-__host__ __device__ constexpr int glue_capacity(int scale, int reduce) {
-  return glue_span(65 * reduce - 1, scale) * glue_span(9 * reduce - 1, scale);
-}
-using GlueLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
-                            const FusedGlueParams& g);
-// The kernel of this first layer: flows earlier blocks, reduction reduce (the last block of 4.25 or of the
-// lite after 4 or 3 flows, d = 1; the one before after 3 or 2, d = 2), a tile of ct outputs (16 or 32, the
-// whole layer), FP32 sums (native RIFE has no other), encodings grouped per pixel (encode_hwc4); null
-// otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
-GlueLaunch pick_glue(int flows, int reduce, int ct);
-// D2 in direct FP32 CUDA: fixed plans of the Lite (8, 4) and of 4.25 (8, 8, 4).
-GlueLaunch pick_d2_direct32(std::span<const int> scales);
-// These two D1 splits at 1080p keep FP32 sums, with known scales and steps.
-GlueLaunch pick_d1_direct32(std::span<const int> scales);
-// Its shared memory bytes, for sources of scales scales (the last carries 52 channels).
-int glue_smem(std::span<const int> scales, int reduce);
-// The narrow tile of the D2 glue (pick_d2_direct32): the flow and the warp in two steps of the same CUDA
-// block.
-inline constexpr int kStagedGlueWidth = 16;
+// The first layer of the last block at full resolution (reduce = 1), or of the one before at half (reduce =
+// 2): a 3 × 3 convolution with stride 2 on the 28 channels of X (32 stored), which nets/rife/glue.cu computes
+// on the fly instead of reading them (the glue, nets/rife/fused.cuh). FP32 sums, encodings grouped per pixel
+// (encode_hwc4).
+using GlueLaunch = void (*)(cudaStream_t stream, const Params& p, const FusedGlueParams& g);
+// The kernel of this layer for the scales of the blocks before it, those of RIFE's two splits (8 8 4 2 1 for
+// 4.25, 8 4 2 1 for 4.22 lite), and cout outputs; null otherwise: the glue then stays apart. Its weights are
+// packed for a tile of the whole layer.
+GlueLaunch pick_glue(std::span<const int> scales, int reduce, int cout);
 
-// The last layer of the last block (the transposed), end included (nets/rife/finish.cu): only its first tile
-// of 32 channels (the block's flow and the mask are there), then fused_finish in its epilogue instead of
-// writing Y. The kernel of slice kc, two rows per warp, FP32 sums; null otherwise. Its grid: (⌈ow / 32⌉,
-// ⌈oh / 8⌉, 4); its parameters those of the layer, weights stored for a tile of 32, without splitting K.
-using FinishLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
-                              const FusedFinishParams& f);
-// shared_phases: the four phases in one CTA (finish_four), requested only for RIFE 4.22 lite at 1920 × 1088
-// on the measurement card (net.cu, finish_layer).
-FinishLaunch pick_finish(int kc, int rows, bool shared_phases = false);
+// The last layer of the last block (the transposed), end included (nets/rife/finish.cu): only the channels of
+// the block's flow and mask, then fused_finish in its epilogue instead of writing Y. For a block of
+// kFinishChannels channels, those of both networks; FP32 sums, weights packed for a tile of 32.
+inline constexpr int kFinishChannels = 32;
+void launch_finish(cudaStream_t stream, const Params& p, const FusedFinishParams& f);
 
 }  // namespace kirari::gpu::cuda::rife_native
 
@@ -94,21 +69,16 @@ struct Layer {
   dim3 grid;
   int smem = 0;
   // The first layer of the last block at full resolution or of the one before at half, input computed on the
-  // fly (pick_glue): its kernel (null otherwise), its weights stored for a tile of the whole layer, its grid,
-  // its shared memory, the scales of the glue sources that size it and the reduction of its X.
+  // fly (pick_glue): its kernel (null otherwise), its weights stored for a tile of the whole layer, the
+  // scales of the glue sources and the reduction of its X.
   GlueLaunch glue = nullptr;
   DeviceBuffer glue_w;
-  dim3 glue_grid;
-  int glue_smem = 0;
   std::vector<int> glue_scales;
   int glue_reduce = 1;
-  // The last layer of the last block, end included (pick_finish): its kernel (null otherwise), its weights
-  // stored for a tile of 32, its tiles of 32 per phase, its grid and its shared memory.
-  FinishLaunch finish = nullptr;
-  DeviceBuffer finish_w;
+  // The last layer of the last block, end included (launch_finish): its tiles of 32 per phase (0: the layer
+  // writes Y) and its weights stored for them.
   int finish_tiles = 0;
-  dim3 finish_grid;
-  int finish_smem = 0;
+  DeviceBuffer finish_w;
 
   std::int64_t in_bytes() const { return std::int64_t{ih} * iw * (in_ld == 0 ? 3 : in_ld) * 2; }
   std::int64_t out_bytes() const {
@@ -203,14 +173,13 @@ inline bool glue_fits(const Layer& layer, const FusedGlueParams& g) {
 // Does end f suit the kernel of layer: the full resolution of its output (Z, twice Y, itself twice the grid
 // of each phase)?
 inline bool finish_fits(const Layer& layer, const FusedFinishParams& f) {
-  return layer.finish != nullptr && f.height == 4 * layer.oh && f.width == 4 * layer.ow &&
+  return layer.finish_tiles > 0 && f.height == 4 * layer.oh && f.width == 4 * layer.ow &&
          (f.x_pitch == 0 || f.x_pitch == 32 || f.x_pitch == kRifeCompactFlowPitch);
 }
 
 // The launch of a layer for the bench (kernels/conv/bench.h), of the set shape (shape), weights w. Every
 // shape the bench keeps returns the same bits as the reference: the tuning chooses the speed, never the
-// image. The compiled presets of the reference card are not benched, and those that split K do not return the
-// reference's bits (nets/rife/engine.cpp). layer must live as long as the launch.
+// image. layer must live as long as the launch.
 inline Bench::Shot bench_shot(const Layer& layer, const void* w) {
   return Bench::Shot{
       .in_bytes = layer.in_bytes(),
