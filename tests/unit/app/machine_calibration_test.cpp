@@ -562,12 +562,14 @@ TEST_CASE("a trial with RIFE only holds if RIFE really doubles the frame rate (A
   old.new_frames = 0;
   CHECK(credited_fps(old) > 46.9);
   CHECK(credited_fps(BenchReading{}) == 0.0);
-  // The target frame rate: doubled, without exceeding the screen; an unknown screen or one slower than the
-  // source bounds nothing.
+  // The target frame rate: doubled, without exceeding the screen nor going below the source; an unknown
+  // screen bounds nothing.
   CHECK(trial_target_fps(alone, 16'667) == 24.0);
   CHECK(trial_target_fps(both, 16'667) == 48.0);
   CHECK(trial_target_fps(both, 0) == 48.0);
   CHECK(trial_target_fps(both, 25'000) == 40.0);
+  CHECK(trial_target_fps(both, 41'667) == 24.0);
+  CHECK(trial_target_fps(both, 41'708) == 24.0);  // 23.976 Hz
 }
 
 TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07-02, A07-11)",
@@ -1010,6 +1012,33 @@ TEST_CASE("a calibration with nothing to measure is refused before any trial", "
                                          CalibrationWish{.span = false, .rife = false});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == kirari::RefusalCode::FieldOutOfRange);
+  // Interpolation alone, on a display that shows none of its frames.
+  BenchPlan cinema = plan;
+  cinema.display_hz = 23.976;
+  const auto unseen = calibrate_machine(cinema, PlaySettings{}, 1080, Tier::Normal, std::stop_token{}, {},
+                                        CalibrationWish{.span = false, .rife = true});
+  REQUIRE_FALSE(unseen);
+  CHECK(unseen.error().key == kMotionUnseenKey);
+}
+
+TEST_CASE("the display decides whether smoother motion can be measured", "[machine_calibration]") {
+  CHECK_FALSE(display_shows_motion(23.976, 24.0));
+  CHECK_FALSE(display_shows_motion(24.0, 24.0));
+  CHECK(display_shows_motion(48.0, 24.0));
+  CHECK(display_shows_motion(59.94, 24.0));
+  CHECK(display_shows_motion(0.0, 24.0));  // unknown
+  MachineCalibration calibration;
+  calibration.chosen = {.span = true, .rife = false, .height = 1080};
+  calibration.models = finer_models(true);
+  calibration.tried = {{.chain = calibration.chosen, .holds = true, .fps = 24.0, .target_fps = 24.0}};
+  CHECK_FALSE(tried_stages(calibration).rife);
+  // Wanted, and not shown by the display: the profile stays that of the wish, and nothing was given up.
+  calibration.motion_unseen = true;
+  const auto read = parse_calibration(format_calibration(calibration));
+  REQUIRE(read);
+  CHECK(read->motion_unseen);
+  CHECK(tried_stages(*read).rife);
+  CHECK(calibration_notice(*read).contains("full quality kept"));
 }
 
 TEST_CASE("a version 2 calibration.toml (without a noted engine) reads but is no longer followed",

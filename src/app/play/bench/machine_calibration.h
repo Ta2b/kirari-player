@@ -115,7 +115,7 @@ struct CandidateTrial {
 // measured. A reading from an older player (without the count) returns the raw frame rate.
 double credited_fps(const BenchReading& reading);
 // The frame rate a run aims for: the sequence's (24 fps), doubled by RIFE without exceeding the screen's
-// (period_us, 0: unknown), which Fast mode does not exceed either.
+// (period_us, 0: unknown), which Fast mode does not exceed either; never below the sequence's.
 double trial_target_fps(const ChainCandidate& chain, std::int64_t period_us);
 // A run's verdict: losses and delay under their thresholds (holds, auto_bench.h), losses under
 // kMaxLossPerImage of the target frames, and with RIFE the credited frame rate at kMinRifeShare of target_fps
@@ -200,6 +200,9 @@ struct MachineCalibration {
   // The precision of the Vulkan engines during the runs (PlaySettings::fast_precision): full precision
   // doubles SPAN's cost (docs/engines.md). An older file: FP16 where invisible, the default.
   bool fast_precision = true;
+  // Smoother motion was wanted, but this display shows no frame in between (display_shows_motion): RIFE was
+  // not tried, and the card is not what removed it.
+  bool motion_unseen = false;
 };
 
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
@@ -220,8 +223,8 @@ inline constexpr int kMaxCalibrationRuns = 24;
 inline constexpr double kUsualCalibrationSeconds = 120.0;
 
 // The stages a calibration measured (the tastes it was bounded by): each search tries SPAN when it is wanted
-// and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
-// trials, every stage.
+// and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted, except RIFE on
+// a display that shows none of its frames (motion_unseen). Without trials, every stage.
 CalibrationWish tried_stages(const MachineCalibration& calibration);
 // The stability measured differs from the one wanted (on or off, then its size); an older file: never.
 bool stability_differs(const MachineCalibration& calibration, bool steady, bool full);
@@ -323,15 +326,16 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
 // display, unless plan.data is empty, the search was stopped or the card ran on battery (a profile Auto does
 // not follow would replace this display's valid one). A file that cannot be written leaves the result, marked
 // unsaved. Refusals: Cancelled on a stop request (the writing of the sequence included), DecodeFailed if the
-// first run returns nothing. wish: the stages to keep (all by default).
+// first run returns nothing. wish: the stages to keep (all by default); RIFE is not tried on a display that
+// shows none of its frames (motion_unseen).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
                                                              const SearchWatch& watch = {},
                                                              const CalibrationWish& wish = {});
 
-// A wanted stage the calibration could not keep: the screen then offers to measure again without stability,
-// whose cost may be what removed it.
-bool stage_dropped(const ChainCandidate& chosen, const CalibrationWish& wish);
+// A wanted stage the card could not keep: the screen then offers to measure again without stability, whose
+// cost may be what removed it.
+bool stage_dropped(const MachineCalibration& calibration, const CalibrationWish& wish);
 
 }  // namespace kirari::app::play

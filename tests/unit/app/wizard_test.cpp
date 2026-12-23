@@ -179,6 +179,11 @@ TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or 
   CHECK(stages[2].kept);
   // An unticked stage has no line; HDR has one when the grade played during the trials.
   CHECK(stage_verdicts(calibration, {.span = true, .rife = false}, false, true).size() == 2);
+  // A 24 Hz display: the display removes the smoothness, not the card.
+  CHECK(stages[1].detail.contains("La carte"));
+  calibration.display_hz = 24.0;
+  calibration.motion_unseen = true;
+  CHECK(stage_verdicts(calibration, calibration_wish(wizard), false, false).at(1).detail.contains("24 Hz"));
 }
 
 TEST_CASE("the wizard resumed midway finds its choices again (P3.3)", "[wizard]") {
@@ -241,8 +246,10 @@ TEST_CASE("the calibration: a stage removed with stability on is offered a measu
   CHECK(base.temporal_fix == TemporalFix::Normal);
   // The stability the user chose stays: the calibration never turns it off on its own.
   CHECK(settings_after_calibration(base, calibration).temporal_fix == TemporalFix::Normal);
-  CHECK(stage_dropped(calibration.chosen, calibration_wish(wizard)));
-  CHECK_FALSE(stage_dropped(calibration.chosen, {.span = true, .rife = false}));
+  CHECK(stage_dropped(calibration, calibration_wish(wizard)));
+  CHECK_FALSE(stage_dropped(calibration, {.span = true, .rife = false}));
+  calibration.motion_unseen = true;  // nothing the stabilization costs would bring it back
+  CHECK_FALSE(stage_dropped(calibration, calibration_wish(wizard)));
 }
 
 TEST_CASE("back to the calibrated profile: Auto with the choices it was measured with", "[wizard]") {

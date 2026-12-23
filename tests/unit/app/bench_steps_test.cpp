@@ -234,6 +234,22 @@ TEST_CASE("the calibration's note on a first engine build goes with the trial th
   for (const std::string& note : notes) CHECK(note.empty());
 }
 
+TEST_CASE("a calibration on a 24 Hz display does not try RIFE and says the display is why", "[bench_steps]") {
+  const FakePlayer fake(4);
+  const fs::path player = fake.dir / "variant";
+  std::ofstream(player) << "#!/bin/sh\nexec '" << fake.exe.string() << "' \"$@\" --bench-level=2\n";
+  fs::permissions(player, fs::perms::owner_all);
+  std::ofstream(fake.dir / "a.mkv") << "clip";
+  const BenchPlan plan{
+      .executable = player, .video = fake.dir / "a.mkv", .work_dir = fake.dir / "w", .display_hz = 24.0};
+  const auto done = calibrate_machine(plan, PlaySettings{}, 1080, Tier::Normal, std::stop_token{});
+  REQUIRE(done);
+  CHECK(done->motion_unseen);
+  CHECK(done->chosen.span);
+  REQUIRE_FALSE(done->tried.empty());
+  for (const CandidateTrial& trial : done->tried) CHECK_FALSE(trial.chain.rife);
+}
+
 TEST_CASE("a calibration whose profile cannot be written says so in its result", "[bench_steps]") {
   const FakePlayer fake(4);
   const fs::path player = fake.dir / "variant";  // a calibration's run names no level

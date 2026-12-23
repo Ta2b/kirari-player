@@ -78,7 +78,8 @@ measures the card: its profile holds under any limit), and Auto follows what it 
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
 is measured in one or two runs, usually one to two minutes. It always goes to its end, never cut for time: a card
 hard to measure takes up to about six minutes (22 runs at worst). A card that holds the highest step is tried once
-more there with the Quality models, also when only SPAN or only interpolation is wanted. Nothing is measured without the
+more there with the Quality models, also when only SPAN or only interpolation is wanted. On a display that shows no
+frame in between (24 Hz), it measures SPAN alone and says that the display is why. Nothing is measured without the
 user's go-ahead, and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers
 three ways (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now"
 measures whenever the user likes. On a display already measured, the assistant offers to keep the profile Auto follows

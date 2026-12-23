@@ -141,8 +141,8 @@ double credited_fps(const BenchReading& reading) {
 double trial_target_fps(const ChainCandidate& chain, std::int64_t period_us) {
   const auto source = static_cast<double>(media::BenchClipSpec{}.fps);
   if (!chain.rife) return source;
-  const double display = period_us > 0 ? 1e6 / static_cast<double>(period_us) : 0.0;
-  return display > source ? std::min(2.0 * source, display) : 2.0 * source;
+  if (period_us <= 0) return 2.0 * source;
+  return std::clamp(1e6 / static_cast<double>(period_us), source, 2.0 * source);
 }
 
 namespace {
@@ -296,7 +296,8 @@ std::vector<std::string> lowered_parts(const MachineCalibration& calibration) {
     lowered.emplace_back(i18n::tr("SPAN off"));
   else if (chain.span && chain.height < top)
     lowered.push_back(i18n::tr_format("working resolution {}p instead of {}p", chain.height, top));
-  if (!chain.rife && wanted.rife) lowered.emplace_back(i18n::tr("no interpolation"));
+  if (!chain.rife && wanted.rife && !calibration.motion_unseen)
+    lowered.emplace_back(i18n::tr("no interpolation"));
   const bool artcnn = chain.span && calibration.models.span == kLightestSpanModel;
   if (artcnn) lowered.emplace_back(i18n::tr("ArtCNN C4F16 instead of SPAN (no matrix units)"));
   if (chain.finer) return lowered;
@@ -410,6 +411,7 @@ std::string format_calibration(const MachineCalibration& c) {
   if (c.steady.value_or(false)) root.insert("temporal_fix_full", c.steady_full);
   root.insert("kernel_check", c.kernel_check);
   root.insert("speed_before_precision", c.fast_precision);  // the name play.toml gives it
+  if (c.motion_unseen) root.insert("motion_unseen", true);
   const auto chain_table = [](const ChainCandidate& chain) {
     toml::table t;
     t.insert("span", chain.span);
@@ -473,6 +475,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   out.steady_full = root["temporal_fix_full"].value_or(false);
   out.kernel_check = root["kernel_check"].value_or(true);              // absent from older files: the default
   out.fast_precision = root["speed_before_precision"].value_or(true);  // likewise
+  out.motion_unseen = root["motion_unseen"].value_or(false);
   if (const toml::table* chosen = root["chosen"].as_table()) out.chosen = chain_of(*chosen);
   if (const toml::array* trials = root["trials"].as_array()) {
     for (const toml::node& node : *trials) {
@@ -624,7 +627,8 @@ CalibrationWish tried_stages(const MachineCalibration& calibration) {
   if (calibration.tried.empty()) return {};
   return CalibrationWish{
       .span = std::ranges::any_of(calibration.tried, [](const CandidateTrial& t) { return t.chain.span; }),
-      .rife = std::ranges::any_of(calibration.tried, [](const CandidateTrial& t) { return t.chain.rife; })};
+      .rife = calibration.motion_unseen ||
+              std::ranges::any_of(calibration.tried, [](const CandidateTrial& t) { return t.chain.rife; })};
 }
 
 std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,
@@ -897,17 +901,39 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
   return std::move(search).result();
 }
 
+namespace {
+
+// The wanted stages this display lets measure.
+std::expected<CalibrationWish, Refusal> measurable_wish(const CalibrationWish& wish, double display_hz) {
+  // Neither stage wanted: nothing to measure, and a profile without a trial would not read back.
+  if (!wish.span && !wish.rife)
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
+                                   i18n::tr("nothing to measure: upscaling and interpolation are both off")});
+  if (!wish.rife || display_shows_motion(display_hz, media::BenchClipSpec{}.fps)) return wish;
+  if (!wish.span)
+    return std::unexpected(Refusal{
+        .code = RefusalCode::FieldOutOfRange,
+        .detail =
+            std::format("nothing to measure: a display at {:.3f} Hz shows no frame in between", display_hz),
+        .key = std::string(kMotionUnseenKey)});
+  log_channel("app")->info(
+      "machine calibration: a display at {:.3f} Hz shows no frame in between, RIFE is not tried", display_hz);
+  return CalibrationWish{.span = true, .rife = false};
+}
+
+}  // namespace
+
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
                                                              const SearchWatch& watch,
                                                              const CalibrationWish& wish) {
   const auto log = log_channel("app");
-  // Neither stage wanted: nothing to measure, and a profile without a trial would not read back.
-  if (!wish.span && !wish.rife)
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
-                                   i18n::tr("nothing to measure: upscaling and interpolation are both off")});
+  const auto to_measure = measurable_wish(wish, plan.display_hz);
+  if (!to_measure) return std::unexpected(to_measure.error());
+  const CalibrationWish measured = *to_measure;
   MachineCalibration out;
+  out.motion_unseen = wish.rife && !measured.rife;
   out.display_height = display_height;
   out.display_hz = plan.display_hz;
   out.models = calibration_models(tier, plan.matrices);
@@ -948,13 +974,14 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
                         first ? plan.first_allowance : plan.build_allowance);
   };
   const bool steady = base.temporal_fix != TemporalFix::Off;
-  auto trials = run_calibration_trials(play, stop, watch,
-                                       {.height = calibration_start_height(tier, display_height),
-                                        .try_finer = moves_up(out.models, finer_models(plan.matrices), wish),
-                                        .wish = wish,
-                                        .steady = steady,
-                                        .models = out.models,
-                                        .finer = finer_models(plan.matrices)});
+  auto trials =
+      run_calibration_trials(play, stop, watch,
+                             {.height = calibration_start_height(tier, display_height),
+                              .try_finer = moves_up(out.models, finer_models(plan.matrices), measured),
+                              .wish = measured,
+                              .steady = steady,
+                              .models = out.models,
+                              .finer = finer_models(plan.matrices)});
   if (!trials) return std::unexpected(std::move(trials.error()));
   out.tried = std::move(trials->tried);
   out.gpu = std::move(trials->gpu);
@@ -965,7 +992,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.steady_full = steady && base.temporal_fix_full;
   out.kernel_check = base.kernel_check;
   out.fast_precision = base.fast_precision;
-  out.chosen = best_wished(out.tried, wish);
+  out.chosen = best_wished(out.tried, measured);
   // The engine of the chosen chain's trial: the one playback will use for it (calibration_use).
   if (const auto chosen = std::ranges::find_if(
           out.tried, [&](const CandidateTrial& t) { return t.chain == out.chosen && !t.engine.empty(); });
@@ -991,8 +1018,9 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   return out;
 }
 
-bool stage_dropped(const ChainCandidate& chosen, const CalibrationWish& wish) {
-  return (wish.span && !chosen.span) || (wish.rife && !chosen.rife);
+bool stage_dropped(const MachineCalibration& calibration, const CalibrationWish& wish) {
+  const ChainCandidate& chosen = calibration.chosen;
+  return (wish.span && !chosen.span) || (wish.rife && !chosen.rife && !calibration.motion_unseen);
 }
 
 }  // namespace kirari::app::play

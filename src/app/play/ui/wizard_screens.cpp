@@ -326,7 +326,7 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
     }
     // As on the calibration screen: measured on battery, nothing held, or what was lowered for speed.
     note(result_note(calibration));
-    if (view.bench->steady() && stage_dropped(calibration.chosen, view.bench->wish())) {
+    if (view.bench->steady() && stage_dropped(calibration, view.bench->wish())) {
       ImGui::BeginDisabled(view.bench_on_battery);  // no measure starts on battery
       const bool again = ImGui::Button(i18n::tr("Measure without stabilization"));
       ImGui::EndDisabled();

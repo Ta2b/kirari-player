@@ -92,7 +92,7 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
   view.verdicts = stage_verdicts(done, run.wish(), run.steady(), hdr);
   // The same sentence as the assistant's result: not saved, nothing held, or what was lowered for speed.
   view.note = result_note(done);
-  view.offer_without_steady = run.steady() && stage_dropped(done.chosen, run.wish());
+  view.offer_without_steady = run.steady() && stage_dropped(done, run.wish());
   log_channel("app")->info("calibration: {}", calibration_notice(done));
 }
 

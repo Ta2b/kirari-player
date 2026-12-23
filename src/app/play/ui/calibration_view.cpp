@@ -168,6 +168,8 @@ std::string failure_words(const Refusal& refusal) {
     return i18n::tr("a test player stopped without measuring (details in the log)");
   if (refusal.key == kTrialTimedOutKey)
     return i18n::tr("a test player took too long to start: the card may still be preparing its engines");
+  if (refusal.key == kMotionUnseenKey)
+    return i18n::tr("this display shows no frame in between, there is nothing to measure");
   return visible_error(refusal);
 }
 

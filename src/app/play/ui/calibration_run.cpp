@@ -193,11 +193,14 @@ std::vector<StageVerdict> stage_verdicts(const MachineCalibration& calibration, 
                                  : i18n::tr("The card does not keep up with it alongside the rest.")});
   }
   if (wish.rife) {
+    const std::string dropped =
+        calibration.motion_unseen
+            ? i18n::tr_format("This display, at {:.0f} Hz, shows no frame in between: nothing to measure.",
+                              calibration.display_hz)
+            : std::string(i18n::tr("The card does not keep up with it on top of the rest."));
     out.push_back({.name = i18n::tr("Smoother motion"),
                    .kept = chosen.rife,
-                   .detail = chosen.rife
-                                 ? measured(trial)
-                                 : i18n::tr("The card does not keep up with it on top of the rest.")});
+                   .detail = chosen.rife ? measured(trial) : dropped});
   }
   if (steady)
     out.push_back({.name = i18n::tr("Steadier picture"),
