@@ -25,6 +25,7 @@ struct BuildKey {
 struct BuildRecord {
   BuildKey key;
   double seconds = 0.0;
+  std::string later;  // the fields of a later version (tsv_store.h)
 };
 
 // The readable lines of a build-times.tsv text; a faulty line is skipped.

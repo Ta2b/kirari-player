@@ -17,6 +17,7 @@
 #include "app/play/session/resume.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/session/theme_cache.h"
+#include "app/play/ui/build_history.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 
@@ -200,6 +201,12 @@ TEST_CASE("Tab-separated files: rewriting keeps the fields of a later version", 
   REQUIRE(left);
   CHECK(text(accounts) == "anilist\tabc\t\t10\tMe\tlater\nkitsu\tdef\tghi\t20\tMe\n");
   CHECK(read_list_accounts(accounts) == *left);
+
+  const std::filesystem::path builds = dir.path / "build-times.tsv";
+  const std::string other_build = "rife.onnx\t1920\t1080\tvulkan\t90.0\tlater\t\tlast\n";
+  std::ofstream(builds, std::ios::binary) << other_build;
+  record_build(dir.path, {.model = "span.onnx", .width = 1280, .height = 720, .backend = "vulkan"}, 60.0);
+  CHECK(text(builds).ends_with(other_build + "span.onnx\t1280\t720\tvulkan\t60.0\n"));
 }
 
 TEST_CASE("Tab-separated files: the fields after the known ones", "[app][tsv]") {
