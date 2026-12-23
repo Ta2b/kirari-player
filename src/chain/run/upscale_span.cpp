@@ -543,7 +543,7 @@ std::expected<void, Refusal> SpanStage::finish(const gpu::Tensor& rgb, bool sour
   if (source && send_tiles(reuse_, *setup_.engine, nullptr)) {
     // Without YUV export: the tail writes its tiles into the slot too, the backend copies the rest there; no
     // more whole 4K copy afterwards (10 to 15% of the GPU in SPAN playback by tiles).
-    const bool ring = !writer_.yuv() && setup_.backend->capabilities().ring_targets;
+    const bool ring = writer_.ring_targets();
     const gpu::RingTarget target = writer_.target(slot, sync);
     auto ok = ring ? setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target)
                    : setup_.backend->enqueue(*setup_.engine, inputs, outputs);
@@ -557,7 +557,7 @@ std::expected<void, Refusal> SpanStage::finish(const gpu::Tensor& rgb, bool sour
   // keep a tensor cache to reuse.
   if (!writer_.yuv()) {
     const gpu::RingTarget target = writer_.target(slot, sync);
-    if (!source && setup_.backend->capabilities().ring_targets && setup_.engine->span_tile_grid().usable()) {
+    if (!source && writer_.ring_targets() && setup_.engine->span_tile_grid().usable()) {
       auto only = setup_.backend->enqueue_ring(*setup_.engine, inputs, {}, target);
       // Older modules reject the empty list with InputMismatch, before any queuing.
       if (only || (only.error().code != RefusalCode::FormatUnsupported &&

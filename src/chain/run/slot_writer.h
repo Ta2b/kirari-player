@@ -23,6 +23,8 @@ class SlotWriter {
   // The warp and the composition write the intermediate frame directly into the slot
   // (BackendCaps::ring_targets): after SPAN, or without SPAN through the motion variant.
   bool direct() const { return direct_; }
+  // An engine can write the slot itself (Backend::enqueue_ring): read once, each frame asks.
+  bool ring_targets() const { return ring_targets_; }
   bool yuv() const { return setup_.yuv_slots != nullptr; }
   gpu::RingTarget target(std::uint32_t slot, const gpu::RingWrite& sync) const {
     return gpu::RingTarget{.slot = &setup_.slots[slot], .sync = sync};
@@ -33,6 +35,7 @@ class SlotWriter {
 
  private:
   const UpscaleSetup& setup_;
+  bool ring_targets_ = false;
   bool direct_ = false;
   bool fences_mapped_ = false;  // the export's signals written by the GPU (KernelOps::map_fences)
 };
