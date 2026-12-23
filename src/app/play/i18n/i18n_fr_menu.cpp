@@ -139,7 +139,7 @@ constexpr std::array kMenuTexts{
           "images par "
           "seconde en mouvement au lieu de 158 sans grain, 95e centile de 6,3 à 12,2 ms (SPAN, "
           "stabilisation, RIFE "
-          "et grade, RTX 4070 Ti) : le grain fait aussi passer le grade sur chaque image affichée. "
+          "et étalonnage, RTX 4070 Ti) : le grain fait aussi passer l'étalonnage sur chaque image affichée. "
           "Recommandé : 100 "
           "%."},
     Entry{"Filter and precision", "Filtre et précision"},
@@ -315,14 +315,14 @@ constexpr std::array kMenuTexts{
           "Décale les sous-titres quand ils arrivent trop tôt ou trop tard. Positif : sous-titres plus "
           "tard. Touches z et x : 100 ms. Ctrl+clic pour saisir une valeur (jusqu'à ±30 000 ms). Pour "
           "cette séance seulement. Recommandé : 0 ms."},
-    Entry{"Reset size and delay", "Remettre la taille et le délai"},
+    Entry{"Reset size and delay", "Remettre la taille et le décalage"},
     Entry{"Sync to the audio", "Caler sur l'audio"},
     Entry{"Syncing to the audio…", "Calage sur l'audio…"},
     Entry{"Listens to the whole episode and sets the delay where the subtitle lines meet the speech, like "
           "ffsubsync. For a subtitle file next to the video or dropped on it. Takes up to a minute, the disk "
           "left to the video; closing "
           "the menu stops it. A constant shift only: subtitles made for another frame rate stay off.",
-          "Écoute tout l'épisode et pose le délai là où les répliques rencontrent la parole, comme "
+          "Écoute tout l'épisode et pose le décalage là où les répliques rencontrent la parole, comme "
           "ffsubsync. Pour un fichier de sous-titres à côté de la vidéo ou glissé dessus. Jusqu'à une "
           "minute, le disque laissé à la vidéo ; "
           "fermer le menu l'arrête. Un décalage constant seulement : des sous-titres faits pour "
@@ -331,9 +331,9 @@ constexpr std::array kMenuTexts{
         "Sync to the audio: pick a subtitle file next to the video, or drop one on it.",
         "Caler sur l'audio : choisir un fichier de sous-titres à côté de la vidéo, ou en glisser un dessus."},
     Entry{"Delay set to {} ms from the speech. Undo puts the previous one back.",
-          "Délai posé à {} ms d'après la parole. Annuler remet le précédent."},
+          "Décalage posé à {} ms d'après la parole. Annuler remet le précédent."},
     Entry{"These subtitles and the speech don't match clearly: the delay is unchanged.",
-          "Ces sous-titres et la parole ne s'accordent pas nettement : le délai ne change pas."},
+          "Ces sous-titres et la parole ne s'accordent pas nettement : le décalage ne change pas."},
     Entry{"Outline", "Contour"},
     Entry{"Move up", "Monter"},
     Entry{"Move down", "Descendre"},

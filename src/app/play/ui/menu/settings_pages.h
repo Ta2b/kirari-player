@@ -25,7 +25,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
 // General > Application > Advanced: the screenshot folder (screenshots, its input field). What goes through
 // the Internet is in General > Online (settings_online.h).
 void application_advanced(PlaySettings& d, FolderField& screenshots);
-// General > Application > Advanced: "Reset all", and "Go back to the settings from before the assistant" when
+// General > Application > Advanced: "Reset all", and "Restore the settings from before the wizard" when
 // the assistant kept a copy of them. True when one is chosen: the panel then reopens the video with these
 // settings, without waiting for "Apply".
 bool reset_section(PlaySettings& draft, const SettingsChoices& choices);

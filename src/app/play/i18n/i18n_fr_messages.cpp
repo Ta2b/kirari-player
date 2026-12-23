@@ -77,8 +77,9 @@ constexpr std::array kMessages{
     Entry{"The search for a finer picture is left to the next optimization: the engines were just built.",
           "La recherche d'une image plus fine est remise à la prochaine optimisation : les moteurs viennent "
           "d'être construits."},
-    Entry{"Upscaling, interpolation and HDR for anime: adjust the settings here before playback.",
-          "Upscale, interpolation et HDR pour les animes : réglez les paramètres ici avant la lecture."},
+    Entry{
+        "Upscaling, interpolation and HDR for anime: adjust the settings here before playback.",
+        "Agrandissement, interpolation et HDR pour les animes : réglez les paramètres ici avant la lecture."},
     Entry{"Kirari stopped responding inside the graphics driver and will close. Start it again: it will "
           "present "
           "frames without presentation feedback on this driver.",

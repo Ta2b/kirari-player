@@ -15,9 +15,9 @@ constexpr std::array kWizardTexts{
           "Installer maintenant, Ignorer cette version ou Me le rappeler plus tard. Paramètres > Général > "
           "Application peut aussi installer les mises à jour sans demander. Recommandé : activé."},
     Entry{"ask before installing", "demander d'abord"},
-    Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
+    Entry{"Restore the settings from before the wizard", "Revenir aux réglages d'avant l'assistant"},
     Entry{
-        "Puts back every setting as it was when the assistant last started, and undoes what it chose. The "
+        "Puts back every setting as it was when the wizard last started, and undoes what it chose. The "
         "calibration it measured stays for the Auto preset.",
         "Remet chaque réglage tel qu'il était quand l'assistant a commencé, et défait ce qu'il a choisi. La "
         "calibration qu'il a mesurée reste pour le préréglage Auto."},
@@ -89,7 +89,7 @@ constexpr std::array kWizardTexts{
           "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
           "les cas. Recommandé : à votre choix."},
     Entry{"skipping is off", "le bouton Passer est désactivé"},
-    Entry{"Default video player: asked at the end of the assistant (General > Application)",
+    Entry{"Default video player: asked at the end of the wizard (General > Application)",
           "Lecteur vidéo par défaut : demandé à la fin de l'assistant (Général > Application)"},
     Entry{"Make it the default video player", "En faire le lecteur vidéo par défaut"},
     Entry{" · Tensor cores", " · cœurs Tensor"},
@@ -170,19 +170,19 @@ constexpr std::array kWizardTexts{
           "dans le fichier. La piste en cours se change depuis la barre."},
     Entry{"Show the exact track choices", "Voir le choix exact des pistes"},
     Entry{"Recommended: {} (level {} of this card).", "Recommandé : {} (niveau {} de cette carte)."},
-    Entry{"upscaling off", "agrandissement éteint"},
+    Entry{"upscaling off", "agrandissement désactivé"},
     Entry{"the default model", "le modèle par défaut"},
     Entry{"the source, up to 1080p", "la source, jusqu'à 1080p"},
-    Entry{"interpolation off", "interpolation éteinte"},
+    Entry{"interpolation off", "interpolation désactivée"},
     Entry{"Auto plays: {}.", "Auto joue : {}."},
-    Entry{"HDR grade", "grade HDR"},
+    Entry{"HDR grade", "étalonnage HDR"},
     Entry{"temporal stabilization", "stabilisation temporelle"},
     Entry{"upscaling from {}", "agrandissement depuis {}"},
     Entry{"upscaling from the source up to 1080p with the finest models",
           "agrandissement depuis la source jusqu'à 1080p avec les modèles les plus fins"},
     Entry{"interpolation up to the display refresh rate", "interpolation jusqu'à la fréquence de l'écran"},
     Entry{"Upscaling and interpolation stay off: the card keeps up with any video.",
-          "L'agrandissement et l'interpolation restent éteints : la carte suit toute vidéo."},
+          "L'agrandissement et l'interpolation restent désactivés : la carte suit toute vidéo."},
     Entry{"Languages: {}, dubbed (Languages > Languages)", "Langues : {}, doublé (Langues > Langues)"},
     Entry{"Languages: {}, original version with subtitles (Languages > Languages)",
           "Langues : {}, VO sous-titrée (Langues > Langues)"},
@@ -356,7 +356,7 @@ constexpr std::array kWizardTexts{
           "Stabilisation temporelle : stabilise les traits et les couleurs qui tremblent d'une image à "
           "l'autre. Sans CUDA, elle coûte beaucoup plus à cette carte : recommandé désactivé."},
     Entry{
-        "Your video starts when the assistant ends: Use the estimated settings gets there at once.",
+        "Your video starts when the wizard ends: Use the estimated settings gets there at once.",
         "Votre vidéo démarre à la fin de l'assistant : Utiliser les réglages estimés y mène tout de suite."},
     Entry{"Keep the previous profile", "Garder le profil précédent"},
     Entry{"Auto keeps following the profile this display already had, not this measure.",
@@ -378,7 +378,7 @@ constexpr std::array kWizardTexts{
           "Mesure à nouveau avec ce que vous avez coché et remplace le profil : souvent une à deux minutes, "
           "jusqu'à six environ sur un PC difficile à mesurer. La fenêtre peut clignoter ; vous pouvez "
           "arrêter à tout moment."},
-    Entry{"Your video starts when the assistant ends: Keep the calibrated profile gets there at once.",
+    Entry{"Your video starts when the wizard ends: Keep the calibrated profile gets there at once.",
           "Votre vidéo démarre à la fin de l'assistant : Garder le profil calibré y mène tout de suite."},
     Entry{"Recommended. No measure: Auto keeps following the profile already measured on this display, at "
           "once. Calibrate now, in Video > General, measures whenever you like.",

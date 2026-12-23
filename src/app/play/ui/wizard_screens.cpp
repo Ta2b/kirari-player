@@ -240,12 +240,11 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
                "later."));
   const bool keep = view.profile_kept;
   if (view.video_waiting)
-    note(
-        view.profile_followed
-            ? i18n::tr("Your video starts when the assistant ends: Keep the calibrated profile gets there at "
-                       "once.")
-            : i18n::tr("Your video starts when the assistant ends: Use the estimated settings gets there at "
-                       "once."));
+    note(view.profile_followed
+             ? i18n::tr("Your video starts when the wizard ends: Keep the calibrated profile gets there at "
+                        "once.")
+             : i18n::tr("Your video starts when the wizard ends: Use the estimated settings gets there at "
+                        "once."));
   const float tall = ImGui::GetFrameHeight() * 1.4F;
   ImGui::Spacing();
   draw_calibrate(view, wizard, !keep, tall);

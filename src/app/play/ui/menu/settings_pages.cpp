@@ -205,10 +205,10 @@ bool before_wizard(PlaySettings& draft, const SettingsChoices& choices) {
   if (missing) return false;
   if (seen.path != copy || seen.written != written) seen = {copy, written, current_settings_file(copy)};
   if (!seen.current) return false;
-  panel::note_row(i18n::tr("Restore the settings from before the assistant"));
-  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
-  panel::tip(i18n::tr("Restore the settings from before the assistant"),
-             i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
+  panel::note_row(i18n::tr("Restore the settings from before the wizard"));
+  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the wizard"));
+  panel::tip(i18n::tr("Restore the settings from before the wizard"),
+             i18n::tr("Puts back every setting as it was when the wizard last started, and undoes what "
                       "it chose. The calibration it measured stays for the Auto preset."),
              panel::Apply::Reload);
   if (!chosen) return false;
