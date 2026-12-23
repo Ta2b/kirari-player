@@ -71,6 +71,9 @@ class AudioSink {
   // Called, from an SDL thread, when the format of the device under the queue changed: another default
   // output, or another setting of the same one. Must not block.
   virtual void on_reformatted(std::function<void()> callback) { static_cast<void>(callback); }
+  // The queue is on another default output than the one it opened on, and SDL did not say whether its
+  // channels are others: reopen_in_place() reads them again.
+  virtual bool moved() const { return false; }
   // Reopens the queue on the system's default output, or on the chosen device if it is there: an output lost
   // with every other one may come back together with them. Empty queue, paused, gain and speed kept;
   // pushed_frames() continues. To call after clear() or take_back.

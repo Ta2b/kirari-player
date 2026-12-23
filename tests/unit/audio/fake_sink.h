@@ -48,6 +48,7 @@ class FakeSink final : public AudioSink {
     released_ = true;
     ++releases_;
   }
+  bool moved() const override { return moved_; }
   void set_gain(float gain) override { gain_ = gain; }
   float gain() const override { return gain_; }
   void set_ratio(double ratio) override { ratio_ = ratio; }
@@ -91,6 +92,7 @@ class FakeSink final : public AudioSink {
   }
   void on_returned(std::function<void()> callback) override { returned_ = std::move(callback); }
   std::expected<void, Refusal> reopen_in_place() override {
+    moved_ = false;
     if (next_channels_ == 0 || next_channels_ == format_.channels)
       return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "same channels"});
     ++in_place_reopens_;
@@ -107,6 +109,8 @@ class FakeSink final : public AudioSink {
   int releases() const { return releases_; }
   // The released device is no longer there when it is taken back.
   void set_missing(bool missing) { missing_ = missing; }
+  // The default output changed under the queue, without SDL saying a format changed.
+  void move() { moved_ = true; }
   // No output opened: the queue is dormant until a successful reopening.
   void set_dormant(bool dormant) { dormant_ = dormant; }
   // Opened on the system output because the chosen device is missing.
@@ -175,6 +179,7 @@ class FakeSink final : public AudioSink {
   int releases_ = 0;
   bool missing_ = false;
   bool real_time_ = false;
+  bool moved_ = false;
   bool dormant_ = false;
   bool fallback_ = false;
   int next_channels_ = 0;

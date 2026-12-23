@@ -146,6 +146,7 @@ class AudioPlayer {
   void resume();
   void hold_paused();
   void play_reopened();
+  void follow_default(const DeviceReading& reading);
   void set_delay(std::int64_t delay_us);
   void follow_format();
   void apply_ratio(double ratio);
@@ -171,6 +172,7 @@ class AudioPlayer {
   std::optional<std::int64_t> trim_before_us_;
   std::optional<std::int64_t> output_retry_us_;  // without an output: the instant of the next retry
   std::optional<std::int64_t> held_since_us_;    // paused with the device open: since when
+  std::int64_t moved_checked_us_ = 0;            // last time the default output was looked at
   std::int64_t lost_packets_ = 0;                // packets lost since the last log line
   bool last_packet_lost_ = false;
   int push_failures_ = 0;                         // consecutive blocks the device refused

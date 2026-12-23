@@ -175,8 +175,18 @@ void AudioPlayer::handle(const DeviceReading& reading) {
       publish(*heard, reading);
       follow(*heard, reading);
     }
+    follow_default(reading);
   }
   pump();
+}
+
+// SDL does not say that the queue moved to another default output when it opened that one with the queue's
+// own channels: asked once a second, the answer costs a comparison of names.
+void AudioPlayer::follow_default(const DeviceReading& reading) {
+  constexpr std::int64_t kCheckEveryUs = 1'000'000;
+  if (reading.host_us - moved_checked_us_ < kCheckEveryUs) return;
+  moved_checked_us_ = reading.host_us;
+  if (output_->moved()) handle(DeviceReformatted{});
 }
 
 // A device with other channels: the decoder mixes to them from now on, and what was decoded for the old one

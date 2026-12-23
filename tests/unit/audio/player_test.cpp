@@ -182,6 +182,41 @@ TEST_CASE("AudioPlayer: opened paused, the device is released too, a missing one
   CHECK(lost.fake->releases() == 0);
 }
 
+// The system's default output changes under the queue. On Linux, SDL opens the new one with the queue's
+// channels and reports nothing: a 5.1 amplifier would only get the two channels of the headphones before it.
+TEST_CASE("AudioPlayer: the queue takes the channels of the new default output", "[audio][player]") {
+  Rig rig;
+  rig.feed(encode_sine({.seconds = 4.0}));
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(Command{cmd::Play{}});
+  std::int64_t t = t0;
+  std::int64_t last = 0;
+  const auto play_for = [&](int buffers) {
+    for (int k = 0; k < buffers; ++k) {
+      t += 10'000;
+      rig.player->handle(rig.fake->play(480, t));
+      CHECK(rig.clock().media_at(t) >= last);
+      last = rig.clock().media_at(t);
+    }
+  };
+  play_for(150);
+  CHECK(rig.player->output().format().channels == 2);
+
+  rig.fake->set_next_channels(6);
+  rig.fake->move();
+  play_for(110);  // looked at every second, not at each request of the device
+  CHECK(rig.fake->in_place_reopens() == 1);
+  CHECK(rig.player->output().format().channels == 6);
+  CHECK_FALSE(rig.fake->paused());
+  CHECK(rig.refusals.empty());  // no device was lost
+  // 260 buffers of 10 ms, less the device's: the sound neither jumped nor started again.
+  CHECK(std::abs(last - 2'590'000) <= 20'000);
+
+  rig.fake->move();  // another one with the same channels: the queue is kept
+  play_for(110);
+  CHECK(rig.fake->in_place_reopens() == 1);
+}
+
 TEST_CASE("AudioPlayer: the audio clock does not go back when the device is slow to start",
           "[audio][player]") {
   Rig rig;

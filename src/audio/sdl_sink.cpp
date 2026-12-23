@@ -63,6 +63,14 @@ class AudioSubsystem {
   bool ready_ = false;
 };
 
+// PulseAudio and PipeWire open a device with the queue's channels and mix for it: while it is open, its own
+// ones cannot be read, and SDL sees no change of format when the default output moves.
+#ifdef SDL_PLATFORM_LINUX
+constexpr bool kOpensAtQueueChannels = true;
+#else
+constexpr bool kOpensAtQueueChannels = false;
+#endif
+
 // Queue rate when neither the request nor the device states one (dormant queue).
 constexpr int kDormantRate = 48'000;
 
@@ -117,6 +125,7 @@ class SdlSink final : public AudioSink {
     const std::scoped_lock lock(removed_mutex_);
     reformatted_ = std::move(callback);
   }
+  bool moved() const override;
   std::expected<void, Refusal> reopen_default() override;
   std::expected<void, Refusal> reopen_chosen() override;
   std::expected<void, Refusal> reopen_in_place() override;
@@ -138,7 +147,14 @@ class SdlSink final : public AudioSink {
   void close_device() {
     if (const SDL_AudioDeviceID logical = device_.exchange(0); logical != 0) SDL_CloseAudioDevice(logical);
   }
-  void take_device_back();
+  // The device given back, or today's default output; on_removed is called if it is gone.
+  bool take_device_back();
+  // 0: the chosen device is not there.
+  SDL_AudioDeviceID output_device() const {
+    return on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : chosen_device().value_or(0);
+  }
+  // The device's own channels are not the queue's; asked while it is closed (kOpensAtQueueChannels).
+  bool other_channels(SDL_AudioDeviceID device_id) const;
   // Replaces the stream with a new one on device_id; the old one stays in place if the new one does not open.
   std::expected<void, Refusal> reopen(SDL_AudioDeviceID device_id);
   // SDL thread that posts the event: SDL_EVENT_AUDIO_DEVICE_REMOVED or SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED
@@ -154,6 +170,7 @@ class SdlSink final : public AudioSink {
   std::int64_t pushed_ = 0;  // written under the stream's lock, by the audio thread alone
   std::function<void(const DeviceReading&)> demand_;
   std::atomic<SDL_AudioDeviceID> device_{0};  // the stream's logical device, read by on_event; 0: none open
+  std::string opened_on_;                     // the name of its physical device at the opening
   std::atomic<float> gain_{1.0F};             // gain target, read by the postmix callback
   std::atomic<bool> fade_in_{false};          // the next buffer fades in
   std::atomic<bool> night_{false};            // night mode, read by the postmix callback
@@ -310,29 +327,26 @@ std::expected<void, Refusal> SdlSink::attach(SDL_AudioStream* stream, SDL_AudioD
     return refused;
   }
   device_.store(logical);
+  const char* name = SDL_GetAudioDeviceName(logical);
+  opened_on_ = name != nullptr ? name : "";
   paused_ = true;
   fade_in_.store(true);  // the sound fades in
   return {};
 }
 
-// The device released during a pause: the same one, or today's default output. The player learns that it is
-// gone, or that it has other channels, as for a change during playback.
-void SdlSink::take_device_back() {
-  const SDL_AudioDeviceID device_id =
-      on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : chosen_device().value_or(0);
-  SDL_AudioSpec own{};  // read before the opening, which imposes the queue's channels on some systems
-  const bool known = SDL_GetAudioDeviceFormat(device_id, &own, nullptr);
-  if (auto attached = attach(stream_, device_id); !attached) {
-    make_logger()->warn("audio device released during the pause not found again: {}",
-                        attached.error().detail);
-    const std::scoped_lock lock(removed_mutex_);
-    call_locked(removed_);
-    return;
-  }
-  if (known && request_.channels == 0 && queue_channels(own.channels) != format_.channels) {
-    const std::scoped_lock lock(removed_mutex_);
-    call_locked(reformatted_);
-  }
+bool SdlSink::take_device_back() {
+  const auto attached = attach(stream_, output_device());
+  if (attached) return true;
+  make_logger()->warn("audio device given back, not found again: {}", attached.error().detail);
+  const std::scoped_lock lock(removed_mutex_);
+  call_locked(removed_);
+  return false;
+}
+
+bool SdlSink::other_channels(SDL_AudioDeviceID device_id) const {
+  SDL_AudioSpec own{};
+  return request_.channels == 0 && SDL_GetAudioDeviceFormat(device_id, &own, nullptr) &&
+         queue_channels(own.channels) != format_.channels;
 }
 
 // The new stream first; if it does not open, the old one stays in place (a removed device that no longer
@@ -398,15 +412,29 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
   return reopen(*chosen);
 }
 
+// SDL moves a queue opened on the default output by itself.
+bool SdlSink::moved() const {
+  if (!kOpensAtQueueChannels || !on_default_ || device_.load() == 0) return false;
+  const char* name = SDL_GetAudioDeviceName(device_.load());
+  return name != nullptr && opened_on_ != name;
+}
+
 std::expected<void, Refusal> SdlSink::reopen_in_place() {
+  std::unexpected refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   const SDL_AudioDeviceID logical = device_.load();
-  SDL_AudioSpec device{};
-  if (stream_ == nullptr || request_.channels != 0 || !SDL_GetAudioDeviceFormat(logical, &device, nullptr) ||
-      queue_channels(device.channels) == format_.channels) {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
-  }
+  if (logical == 0 || request_.channels != 0) return refused;
   // SDL opens the physical device of a logical one: a chosen device is not looked up again by its name.
-  return reopen(on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical);
+  const SDL_AudioDeviceID device_id = on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical;
+  const bool was_paused = paused_;
+  if (kOpensAtQueueChannels && on_default_) close_device();
+  if (other_channels(device_id)) {
+    auto reopened = reopen(device_id);
+    if (reopened) return reopened;
+    refused = std::unexpected(std::move(reopened.error()));
+  }
+  // The same queue goes on, on the device it is on now.
+  if (device_.load() == 0 && take_device_back()) set_paused(was_paused);
+  return refused;
 }
 
 // --- Writing, reading and flushing ---
@@ -448,7 +476,14 @@ std::int64_t SdlSink::latency_frames() const {
 }
 
 void SdlSink::set_paused(bool paused) {
-  if (stream_ != nullptr && !paused && device_.load() == 0) take_device_back();
+  if (stream_ != nullptr && !paused && device_.load() == 0) {
+    // Released during a pause, it may have other channels at the resume: followed as during playback.
+    const bool reformatted = other_channels(output_device());
+    if (take_device_back() && reformatted) {
+      const std::scoped_lock lock(removed_mutex_);
+      call_locked(reformatted_);
+    }
+  }
   paused_ = paused;
   if (device_.load() == 0) return;
   if (paused) {
