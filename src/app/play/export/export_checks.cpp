@@ -44,12 +44,12 @@ std::optional<i18n::Translated> export_chain_gap(const PreparedStages& stages) {
     if (note.change == StageChange::Cancelled) {
       return note.stage == ChainStage::Upscale
                  ? i18n::ui_tr("Export stopped: the upscaling engine build was cancelled")
-                 : i18n::ui_tr("Export stopped: the smoothing engine build was cancelled");
+                 : i18n::ui_tr("Export stopped: the interpolation engine build was cancelled");
     }
     return note.stage == ChainStage::Upscale
                ? i18n::ui_tr_format("Export stopped: upscaling could not be prepared ({})",
                                     visible_error(note.refusal))
-               : i18n::ui_tr_format("Export stopped: smoothing could not be prepared ({})",
+               : i18n::ui_tr_format("Export stopped: interpolation could not be prepared ({})",
                                     visible_error(note.refusal));
   }
   if (stages.temporal_fix_wanted && !stages.temporal_fix) return temporal_fix_gap();
@@ -67,7 +67,7 @@ i18n::Translated export_fallbacks(const std::vector<StageNote>& notes) {
   }
   i18n::Translated text;
   if (upscale) text = i18n::ui_tr(" — upscaling ran on a fallback engine");
-  if (motion) text = text + i18n::ui_tr(" — smoothing ran on a fallback engine");
+  if (motion) text = text + i18n::ui_tr(" — interpolation ran on a fallback engine");
   return text;
 }
 

@@ -289,13 +289,13 @@ i18n::Translated note_text(const StageNote& note) {
   switch (note.change) {
     case StageChange::Cancelled:
       return span ? i18n::ui_tr("Engine build cancelled: playing without upscaling")
-                  : i18n::ui_tr("Engine build cancelled: playing without smoothing");
+                  : i18n::ui_tr("Engine build cancelled: playing without interpolation");
     case StageChange::Dropped:
       return span ? i18n::ui_tr("Upscaling unavailable: playing without it")
-                  : i18n::ui_tr("Smoothing unavailable: playing without it");
+                  : i18n::ui_tr("Interpolation unavailable: playing without it");
     case StageChange::Fallback:
       return span ? i18n::ui_tr("Upscaling: a fallback engine runs")
-                  : i18n::ui_tr("Smoothing: a fallback engine runs");
+                  : i18n::ui_tr("Interpolation: a fallback engine runs");
   }
   return {};
 }
