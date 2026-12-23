@@ -271,7 +271,8 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
                              list_outcome_name(ListOutcome::UnknownSeries));
     forget_folder_troubles();
     const ListSent unknown{.outcome = ListOutcome::UnknownSeries, .title = watch.name->title};
-    sent_.push_back(unknown);
+    if (unknown_said_.emplace(core::ascii_lower(watch.name->title), watch.name->season).second)
+      sent_.push_back(unknown);
     troubles_.push_back(unknown);
     return;
   }

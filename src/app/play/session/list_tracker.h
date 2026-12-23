@@ -16,8 +16,11 @@
 #include <filesystem>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stop_token>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "app/play/session/anilist.h"
@@ -107,6 +110,9 @@ class ListTracker {
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;
+  // The titles, in lower case, and seasons AniList does not have, said once: the next episodes only show it
+  // in the menu.
+  std::set<std::pair<std::string, int>> unknown_said_;
   std::vector<ListSent> troubles_;
   std::jthread thread_;  // last: stopped and joined before the rest
 };

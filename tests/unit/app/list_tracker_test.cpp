@@ -337,6 +337,25 @@ TEST_CASE("Lists: a series AniList does not have is said", "[app][list_tracker]"
   CHECK(eventually([&] { return tracker.troubles() == other; }));
 }
 
+TEST_CASE("Lists: a series AniList does not have is said once", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("Page", std::string(kNoCandidate));
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  std::vector<ListSent> said;
+  const auto open = [&](const std::string& name) {
+    tracker.follow(scene.at(name, 0.01));
+    REQUIRE(eventually([&] { return !tracker.troubles().empty(); }));  // the menu says it each time
+    for (ListSent& one : tracker.take_sent()) said.push_back(one);
+    tracker.end_video();
+  };
+  open("Home Videos S01E01");
+  open("Home Videos S01E02");
+  open("home videos S01E03");
+  CHECK(said.size() == 1);
+  open("Other Videos S01E01");
+  CHECK(said.size() == 2);
+}
+
 TEST_CASE("Lists: an episode the network held back goes during another series, named",
           "[app][list_tracker]") {
   Scene scene;
