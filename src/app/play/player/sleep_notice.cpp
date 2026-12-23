@@ -3,7 +3,6 @@
 #include "app/play/player/sleep_notice.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -12,6 +11,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "app/play/player/pumped_task.h"
 #include "core/log.h"
 #include "core/thread.h"
 
@@ -34,10 +34,8 @@ bool SleepGate::announce(std::chrono::milliseconds limit) {
   std::unique_lock lock(mutex_);
   announced_ = true;
   ready_ = false;
-  lock.unlock();
-  if (wake_ != nullptr) wake_(context_);
-  lock.lock();
-  const bool done = changed_.wait_for(lock, limit, [&] { return ready_; });
+  if (wake_ != nullptr && !closed_) wake_(context_);
+  const bool done = changed_.wait_for(lock, limit, [&] { return ready_ || closed_; });
   announced_ = false;  // taken or not, the announcement no longer holds after the sleep
   return done;
 }
@@ -50,11 +48,9 @@ bool SleepGate::take() {
 }
 
 void SleepGate::resumed() {
-  {
-    const std::scoped_lock lock(mutex_);
-    resumed_ = true;
-  }
-  if (wake_ != nullptr) wake_(context_);
+  const std::scoped_lock lock(mutex_);
+  resumed_ = true;
+  if (wake_ != nullptr && !closed_) wake_(context_);
 }
 
 bool SleepGate::take_resumed() {
@@ -66,6 +62,14 @@ void SleepGate::ready() {
   {
     const std::scoped_lock lock(mutex_);
     ready_ = true;
+  }
+  changed_.notify_all();
+}
+
+void SleepGate::close() {
+  {
+    const std::scoped_lock lock(mutex_);
+    closed_ = true;
   }
   changed_.notify_all();
 }
@@ -134,35 +138,16 @@ constexpr const char* kLogin = "org.freedesktop.login1";
 constexpr const char* kLoginPath = "/org/freedesktop/login1";
 constexpr const char* kManager = "org.freedesktop.login1.Manager";
 
-}  // namespace
-
-struct SleepNotice::Listener {
-  SleepGate& gate;
+// The conversation with logind. The listening thread makes every call; the state is shared with it, and lives
+// as long as it does.
+struct Logind {
+  std::shared_ptr<SleepGate> gate;
   SdBus sd;
   SdBus::Bus* bus = nullptr;
   int lock_fd = -1;  // logind's "delay" lock; -1: none
   int stop_fd = -1;  // eventfd: a stop request wakes the thread's waits
-  std::atomic<bool> sleeping{false};
-  std::jthread thread;  // last
 
-  explicit Listener(SleepGate& g) : gate(g) {
-    if (!sd.load()) {
-      log_channel("app")->info("sleep: libsystemd missing, the pause will happen on wake-up");
-      return;
-    }
-    stop_fd = eventfd(0, EFD_CLOEXEC);
-    if (stop_fd < 0 || !connect()) return;
-    // Through start_thread: without a thread, the sleep is seen on waking, as without a bus.
-    auto started = start_thread("sleep", ThreadReport([](const Refusal&) {}),
-                                [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
-    if (!started) {
-      disconnect();
-      log_channel("app")->info("sleep: thread refused ({}), the pause will happen on wake-up",
-                               started.error().detail);
-      return;
-    }
-    thread = std::move(*started);
-  }
+  explicit Logind(std::shared_ptr<SleepGate> g) : gate(std::move(g)) {}
 
   // The system bus, the PrepareForSleep signal and the "delay" lock. False (and nothing open) at the first
   // refusal.
@@ -172,7 +157,7 @@ struct SleepNotice::Listener {
       log_channel("app")->info("sleep: system bus unreachable, the pause will happen on wake-up");
       return false;
     }
-    if (sd.match_signal(bus, nullptr, kLogin, kLoginPath, kManager, "PrepareForSleep", &Listener::on_signal,
+    if (sd.match_signal(bus, nullptr, kLogin, kLoginPath, kManager, "PrepareForSleep", &Logind::on_signal,
                         this) < 0) {
       log_channel("app")->info("sleep: PrepareForSleep signal refused, the pause will happen on wake-up");
       disconnect();
@@ -188,18 +173,25 @@ struct SleepNotice::Listener {
     bus = nullptr;
   }
 
-  // Until the descriptor is ready (-1: none), the time has passed, or a stop is requested: the player joins
-  // this thread at the end of every chain, on the window's thread.
+  // Until the descriptor is ready (-1: none), the time has passed, or a stop is requested: the player waits
+  // for this thread at the end of every chain, on the window's thread.
   void wait(int fd, int events, std::chrono::milliseconds limit) const {
     std::array<pollfd, 2> watched{{{.fd = stop_fd, .events = POLLIN, .revents = 0},
                                    {.fd = fd, .events = static_cast<short>(events), .revents = 0}}};
     poll(watched.data(), watched.size(), static_cast<int>(limit.count()));
   }
 
-  // The listening thread. A bus error (logind or D-Bus restarted, systemd update on a rolling-release
+  // The listening thread. Refused by its first connection, it ends: the sleep is seen on waking.
+  void run(const std::stop_token& stop) {
+    if (!connect()) return;
+    listen(stop);
+    disconnect();
+  }
+
+  // A bus error (logind or D-Bus restarted, systemd update on a rolling-release
   // distribution) does not kill it: it reconnects, with a delay that doubles up to half a minute, and says so
   // in the log. Without this, no sleep would be announced any more, without a word.
-  void run(const std::stop_token& stop) {
+  void listen(const std::stop_token& stop) {
     constexpr std::chrono::seconds kBusWait{1};  // no sd-bus deadline of its own to follow: no call in flight
     constexpr std::chrono::seconds kFirstRetry{1};
     constexpr std::chrono::seconds kLastRetry{30};
@@ -227,16 +219,13 @@ struct SleepNotice::Listener {
     }
   }
 
-  ~Listener() {
-    thread.request_stop();
-    if (stop_fd >= 0) eventfd_write(stop_fd, 1);
-    if (thread.joinable()) thread.join();
+  ~Logind() {
     disconnect();
     if (stop_fd >= 0) close(stop_fd);
   }
 
-  Listener(const Listener&) = delete;
-  Listener& operator=(const Listener&) = delete;
+  Logind(const Logind&) = delete;
+  Logind& operator=(const Logind&) = delete;
 
   void take_lock() {
     release_lock();  // a single lock: a "wake" signal without a "sleep" before must not lose one
@@ -263,20 +252,60 @@ struct SleepNotice::Listener {
   }
 
   static int on_signal(SdBus::Message* message, void* self, SdBus::Error*) {
-    auto& listener = *static_cast<Listener*>(self);
+    auto& logind = *static_cast<Logind*>(self);
     int going = 0;
-    if (listener.sd.message_read(message, "b", &going) < 0) return 0;
+    if (logind.sd.message_read(message, "b", &going) < 0) return 0;
     if (going != 0) {
       log_channel("app")->info("sleep announced by logind: pausing playback");
-      if (!listener.gate.announce(kPauseLimit))
+      if (!logind.gate->announce(kPauseLimit))
         log_channel("app")->warn("sleep: playback did not pause in time");
-      listener.release_lock();  // the sleep can follow
+      logind.release_lock();  // the sleep can follow
     } else {
-      listener.take_lock();     // wake: the lock for the next sleep
-      listener.gate.resumed();  // the sleep is over, or cancelled: the announcement no longer holds
+      logind.take_lock();      // wake: the lock for the next sleep
+      logind.gate->resumed();  // the sleep is over, or cancelled: the announcement no longer holds
     }
     return 0;
   }
+};
+
+}  // namespace
+
+struct SleepNotice::Listener {
+  std::shared_ptr<Logind> logind;
+  ExitFlag exited;
+  std::jthread thread;
+
+  explicit Listener(const std::shared_ptr<SleepGate>& gate) : logind(std::make_shared<Logind>(gate)) {
+    if (!logind->sd.load()) {
+      log_channel("app")->info("sleep: libsystemd missing, the pause will happen on wake-up");
+      return;
+    }
+    logind->stop_fd = eventfd(0, EFD_CLOEXEC);
+    if (logind->stop_fd < 0) return;
+    // Through start_thread: without a thread, the sleep is seen on waking, as without a bus.
+    auto started =
+        start_thread("sleep", ThreadReport([](const Refusal&) {}),
+                     [shared = logind, flag = exited](const std::stop_token& stop, const ThreadReport&) {
+                       const ExitFlag::Mark mark = flag.mark();
+                       shared->run(stop);
+                     });
+    if (!started) {
+      log_channel("app")->info("sleep: thread refused ({}), the pause will happen on wake-up",
+                               started.error().detail);
+      return;
+    }
+    thread = std::move(*started);
+  }
+
+  // A thread held by a bus that does not answer is left behind: a synchronous call hears no stop request.
+  ~Listener() {
+    thread.request_stop();
+    if (logind->stop_fd >= 0) eventfd_write(logind->stop_fd, 1);
+    stop_or_abandon("sleep announcement", std::move(thread), exited.finished(), logind);
+  }
+
+  Listener(const Listener&) = delete;
+  Listener& operator=(const Listener&) = delete;
 };
 
 #elif defined(_WIN32)
@@ -322,7 +351,7 @@ struct SleepNotice::Listener {
   PVOID display_handle = nullptr;
   NotifyParameters display_parameters{};
 
-  explicit Listener(SleepGate& g) : gate(g) {
+  explicit Listener(const std::shared_ptr<SleepGate>& shared) : gate(*shared) {
     library = LoadLibraryExW(L"powrprof.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (library == nullptr) return;
     const auto reg = reinterpret_cast<Register>(
@@ -394,7 +423,7 @@ struct SleepNotice::Listener {
 #else
 
 struct SleepNotice::Listener {
-  explicit Listener(SleepGate&) {}
+  explicit Listener(const std::shared_ptr<SleepGate>&) {}
 };
 
 #endif
@@ -402,8 +431,10 @@ struct SleepNotice::Listener {
 // --- SleepNotice ---
 
 SleepNotice::SleepNotice(void (*wake)(void*), void* context)
-    : gate_(wake, context), listener_(std::make_unique<Listener>(gate_)) {}
+    : gate_(std::make_shared<SleepGate>(wake, context)), listener_(std::make_unique<Listener>(gate_)) {}
 
-SleepNotice::~SleepNotice() = default;
+SleepNotice::~SleepNotice() {
+  gate_->close();
+}
 
 }  // namespace kirari::app::play
