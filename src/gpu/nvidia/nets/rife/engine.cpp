@@ -233,7 +233,7 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream, const Sha
   // lines that the L2 holds, rather than have it send to the memory what nobody reads any more.
   void* const work = motion.flow;
   for (const Block& block : blocks_) {
-    residual::Chain& chain = *block.chain;
+    const residual::Chain& chain = *block.chain;
     if (auto ok = cuda_check(block.glue->run(stream, glue, height_, width_, work), "native RIFE: assembly");
         !ok)
       return ok;
