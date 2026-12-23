@@ -17,9 +17,11 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/latest_writer.h"
+#include "app/play/session/list_tracker.h"
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
 #include "app/play/ui/calibration_run.h"
@@ -202,6 +204,23 @@ bool drawn_over(const ImDrawData* data) {
   const ImDrawList* over = ImGui::GetForegroundDrawList();
   return data != nullptr && std::ranges::find(data->CmdLists, over) != data->CmdLists.end() &&
          over->VtxBuffer.Size > 0;
+}
+
+// The player joins the lists' thread under a guard as it leaves, which only its last reference does.
+TEST_CASE("The interface gives back the lists it was following, the menu's hold included", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  const auto lists = std::make_shared<ListTracker>(kirari::test::scratch_root() / "kirari-ui-lists");
+  (*ui)->set_lists(lists);
+  (*ui)->toggle_settings();
+  std::vector<Input> actions;
+  std::int64_t now = 100'000'000;
+  for (int i = 0; i < 5; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, ControlsView{}, actions));
+  CHECK(lists.use_count() > 1);
+  (*ui)->set_lists(nullptr);
+  CHECK(lists.use_count() == 1);
 }
 
 TEST_CASE("The home screen shows the notice of settings that cannot be saved", "[app][ui]") {

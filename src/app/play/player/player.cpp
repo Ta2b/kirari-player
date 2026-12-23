@@ -561,6 +561,15 @@ class RefuseFiles {
 
 // What passes from one video to the next and joins a thread at its end, under a closing guard.
 struct AcrossVideos {
+  explicit AcrossVideos(PlayerUi& shown) : ui(shown) {}
+  AcrossVideos(const AcrossVideos&) = delete;
+  AcrossVideos& operator=(const AcrossVideos&) = delete;
+  AcrossVideos(AcrossVideos&&) = delete;
+  AcrossVideos& operator=(AcrossVideos&&) = delete;
+  // The interface outlives the guard: with its own hold on the lists, their thread was joined without one.
+  ~AcrossVideos() { ui.set_lists(nullptr); }
+
+  PlayerUi& ui;
   std::optional<CloseWatch> stuck;     // over the end of what follows
   std::shared_ptr<ListTracker> lists;  // Player::lists
   WindowsHdr windows_hdr;              // its thread joined, then the screen restored
@@ -737,7 +746,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  AcrossVideos across;        // destroyed before the window
+  AcrossVideos across(**ui);  // destroyed before the window
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
