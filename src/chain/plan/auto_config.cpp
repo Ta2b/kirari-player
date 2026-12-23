@@ -62,8 +62,8 @@ int image_height(int display_height, int display_width, const core::SourceInfo& 
 }
 
 // The largest working resolution the tier holds. Quality and Ultra hold 1080p: the FP16 b8f64 takes 8.3 ms
-// there on an RTX 4070 Ti with native CUDA, for 41.7 ms per source frame, and its calibration holds SPAN and
-// RIFE 4.25 there (docs/interpolation.md).
+// there on an RTX 4070 Ti with native CUDA, before the resident Winograd (docs/engines.md), for 41.7 ms per
+// source frame, and its calibration holds SPAN and RIFE 4.25 there (docs/interpolation.md).
 constexpr std::array<int, kTierCount> kWorkCap{720, 540, 720, 1080, 1080};
 // Resolution step relative to the display's ideal (half its height), for Light and Normal: each level works
 // higher than the previous one (480p, 540p on a 1080p display). Quality and Ultra do not follow the display:
@@ -191,8 +191,9 @@ int height_for_rate(int held, const core::SourceInfo& source, std::span<const in
 // --- SPAN alone, on a source that is not interpolated ---
 
 // SPAN b8f64 (kQualitySpanModel, the heaviest of the levels) at 1088 × 1920 on the RTX 4070 Ti, during
-// playback, driver 620.85.02 (docs/engines.md). The default model of the Fast and Normal levels (b5f48) is
-// lighter: these times bound it from above.
+// playback, driver 620.85.02 (docs/engines.md). The CUDA time dates from before the resident Winograd, which
+// SPAN takes from the RTX 30 on and which this card has not timed: too high, it can lower a source that would
+// hold. The default model of the Fast and Normal levels (b5f48) is lighter: these times bound it from above.
 constexpr double kReferenceSpanMsCuda = 8.3;
 constexpr double kReferenceSpanMsVulkan = 15.4;
 constexpr double kReferenceSpanHeight = 1088.0;
