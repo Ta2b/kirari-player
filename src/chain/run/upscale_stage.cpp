@@ -20,7 +20,7 @@ std::expected<void, Refusal> UpscaleStage::leave_engine() {
     if (auto ok = drba_.forget_next(); !ok) return ok;
   } else {
     if (auto ok = ahead_.forget(); !ok) return ok;
-    if (auto ok = motion_.settle(); !ok) return ok;
+    if (auto ok = blame_motion(motion_.settle()); !ok) return ok;
   }
   motion_.forget();
   return {};
@@ -152,7 +152,7 @@ std::expected<OutputGrid::Step, Refusal> UpscaleStage::plan_grid(const DecodedFr
   // one's grid, says whether it will be heavy (RIFE at every instant).
   const bool anticipates = pace.free && engines_.by_motion();
   if (anticipates) {
-    if (auto ok = motion_.settle(); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = blame_motion(motion_.settle()); !ok) return std::unexpected(std::move(ok.error()));
   }
   auto step = grid_.advance(frame, pace, anticipates && motion_.strong());
   if (step && step->all_late) gmfss_.all_late();
