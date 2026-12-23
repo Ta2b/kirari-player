@@ -13,6 +13,7 @@
 #include "app/play/screen/host_facts.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
+#include "app/play/ui/field_room.h"
 #include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -68,6 +69,8 @@ void draw_watching(Wizard& wizard) {
   section(i18n::tr("Languages"));
   simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
   ImGui::Checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
+  // One choice per row: half of this screen does not hold a field and its name.
+  panel::state().columns = 1;
   if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
   section(i18n::tr("Openings and endings"));
   wish(i18n::tr("Offer to skip them"), wizard.skip_offer,

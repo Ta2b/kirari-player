@@ -22,9 +22,11 @@
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
 #include "app/play/ui/controls_draw.h"
+#include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/wizard.h"
 #include "core/clock.h"
 #include "cut_text.h"
 
@@ -679,6 +681,97 @@ TEST_CASE("A click made before the video opened does not pause it", "[app][ui]")
   CHECK(played().empty());
   click(kOpenedNs + (2000 * kMsNs), 1);
   CHECK(pauses(played()));
+}
+
+// --- The assistant and the calibration ---
+
+constexpr std::array kAssistantWindows{WindowCase{1280, 720, 100}, WindowCase{1280, 720, 150},
+                                       WindowCase{854, 480, 100},  WindowCase{960, 720, 150},
+                                       WindowCase{640, 480, 100},  WindowCase{640, 480, 150}};
+
+// The assistant on one of its screens, as the player draws it.
+class AssistantFrames {
+ public:
+  AssistantFrames(const WindowCase& at, WizardStep step) : hidden_(at.width, at.height) {
+    auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
+    REQUIRE(ui);
+    ui_ = std::move(*ui);
+    PlaySettings settings;
+    settings.ui_scale = at.scale;
+    ui_->set_running(settings);
+    test::draw_plain_lines();
+    view.gpu = "NVIDIA GeForce RTX 4070 Ti SUPER · 16 GB · Resizable BAR active, 16 GB · Tensor cores";
+    view.tier_line = i18n::tr_format("Estimated level: {}", "Normal");
+    view.tier_detail = view.gpu;
+    view.display_line = "Display 2160p · 165 Hz";
+    view.during_playback = true;           // with "Cancel"
+    view.battery_read_us = host_now_us();  // the test machine's battery is not asked
+    view.wizard = begin_wizard({.hdr_display = true, .steady_recommended = true}, 0);
+    view.wizard.advanced_languages = true;
+    view.wizard.make_default = true;
+    view.wizard.at = static_cast<std::size_t>(step) - 1;
+    compose();
+  }
+  void compose() {
+    for (int i = 0; i < 3; ++i) static_cast<void>(ui_->welcome(host_now_us(), view));
+  }
+  // Calls seen at each height of the screen's frame, from top to bottom.
+  template <class Seen>
+  void scroll_through(const Seen& seen) {
+    ImGuiWindow& page = menu_window("/##step_");
+    for (float y = 0.0F;; y += page.InnerRect.GetHeight() * 0.5F) {
+      ImGui::SetScrollY(&page, y);
+      compose();
+      seen(page);
+      if (y >= page.ScrollMax.y) return;
+    }
+  }
+  PlayerUi& ui() { return *ui_; }
+
+  FirstRunView view;
+
+ private:
+  HiddenWindow hidden_;
+  FontSearch fonts_ = FontSearch::start();
+  std::unique_ptr<PlayerUi> ui_;
+};
+
+TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui][wizard]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& at : kAssistantWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    AssistantFrames assistant(at, WizardStep::Watching);
+    // The arrows that move a choice, and those of the lists, told apart by a colour of their own on a square
+    // frame: neither covers a text, a name on the right of its field or a value in it.
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.Colors[ImGuiCol_Button] = ImVec4(1.0F, 0.0F, 1.0F, 1.0F);
+    style.FrameRounding = 0.0F;
+    style.DisabledAlpha = 1.0F;
+    const ImU32 button = ImGui::GetColorU32(ImGuiCol_Button);
+    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+    std::size_t arrows = 0;
+    assistant.scroll_through([&](const ImGuiWindow& page) {
+      std::vector<ImRect> frames;
+      std::vector<ImVec2> glyphs;
+      const ImVector<ImDrawVert>& drawn = page.DrawList->VtxBuffer;
+      for (int i = 0; i < drawn.Size; ++i) {
+        if (drawn[i].uv.x != white.x || drawn[i].uv.y != white.y) {
+          glyphs.push_back(drawn[i].pos);
+        } else if (drawn[i].col == button && i + 3 < drawn.Size) {
+          ImRect frame(drawn[i].pos, drawn[i].pos);
+          for (int k = 1; k < 4; ++k) frame.Add(drawn[i + k].pos);
+          i += 3;
+          frames.push_back(frame);
+        }
+      }
+      arrows += frames.size();
+      for (const ImRect& frame : frames)
+        CHECK(std::ranges::none_of(glyphs, [&](ImVec2 glyph) { return frame.Contains(glyph); }));
+    });
+    CHECK(arrows >= 20);
+  }
+  i18n::set_language(i18n::Language::English);
 }
 
 }  // namespace
