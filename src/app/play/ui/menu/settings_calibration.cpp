@@ -138,6 +138,14 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   return applied;
 }
 
+CalibrationModels trial_models(const ChainCandidate& chain, const MachineCalibration& profile,
+                               const SettingsChoices& choices) {
+  if (chain.finer == profile.chosen.finer) return profile.models;
+  const bool matrices = !choices.slow_networks;
+  const auto tier = static_cast<Tier>(std::clamp(choices.estimated_tier, 0, kTierCount - 1));
+  return chain.finer ? finer_models(matrices) : calibration_models(tier, matrices);
+}
+
 bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
   if (!choices.profile || choices.profile->tried.empty()) return false;
   section(i18n::tr("Calibration trials"));
@@ -157,14 +165,6 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
     ImGui::TableSetupColumn(i18n::tr("1% low"), ImGuiTableColumnFlags_WidthStretch, 1.0F);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableHeadersRow();
-    // Each row with the models it was played with: family 2's (finer) the Quality ones, the others the
-    // level's. The profile keeps the chosen row's.
-    const bool matrices = !choices.slow_networks;
-    const auto tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1));
-    const auto models_of = [&](const ChainCandidate& chain) {
-      if (chain.finer == r.chosen.finer) return r.models;
-      return chain.finer ? finer_models(matrices) : calibration_models(tier, matrices);
-    };
     int row = 0;
     for (const CandidateTrial& trial : r.tried) {
       ImGui::PushID(row++);
@@ -192,7 +192,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
                           french_spaces(i18n::tr_format("{:.1f} % lost", shown_loss_percent(trial))).c_str());
       ImGui::TableNextColumn();
       if (ImGui::SmallButton(i18n::tr("Apply"))) {
-        d = candidate_settings(trial.chain, std::move(d), models_of(trial.chain));
+        d = candidate_settings(trial.chain, std::move(d), trial_models(trial.chain, r, choices));
         applied = true;
       }
       if (recommended) panel::badge(i18n::tr("Recommended"), panel::kGood);

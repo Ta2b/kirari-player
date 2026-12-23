@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -26,6 +27,11 @@ struct CalibrationNote {
 // calibrated profile" changes d and returns true: it applies at once, without "Apply".
 bool calibration_section(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& note,
                          std::vector<Input>& actions);
+
+// The models a trial of the profile was played with: the profile keeps those of its chosen chain; for the
+// other family, the Quality ones (finer) or those of the level a calibration takes, the estimated one.
+CalibrationModels trial_models(const ChainCandidate& chain, const MachineCalibration& profile,
+                               const SettingsChoices& choices);
 
 // Advanced: the profile's trials, coloured by their margin; a row's Apply plays its chain in Custom and
 // returns true.
