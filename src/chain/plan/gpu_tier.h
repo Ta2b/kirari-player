@@ -55,10 +55,11 @@ inline TierEstimate estimate_tier(const GpuFacts& gpu) {
   return estimate_tier(builtin_tier_table(), gpu);
 }
 
-// The estimated tier for the engine that plays: a card ranked by its CUDA throughput one tier lower under
-// Vulkan. The rows already ranked for Vulkan (GTX 1080 Ti, TITAN), AMD and Intel are left as they are: their
-// Vulkan throughput against the reference card is not measured (docs/engines.md). The wizard, the menu and
-// playback all take it here.
+// Is the card's tier one lower under Vulkan? A card ranked by its CUDA throughput, above Fast.
+bool lowered_under_vulkan(const TierEstimate& estimate);
+// The estimated tier for the engine that plays (lowered_under_vulkan). The rows already ranked for Vulkan
+// (GTX 1080 Ti, TITAN), AMD and Intel are left as they are: their Vulkan throughput against the reference
+// card is not measured (docs/engines.md). The wizard, the menu and playback all take it here.
 Tier estimate_for_engine(const TierTable& table, const GpuFacts& gpu, bool on_cuda);
 inline Tier estimate_for_engine(const GpuFacts& gpu, bool on_cuda) {
   return estimate_for_engine(builtin_tier_table(), gpu, on_cuda);

@@ -198,23 +198,22 @@ constexpr double kReferenceSpanHeight = 1088.0;
 // Normal 0.4, Quality 0.7, Ultra 1.2). Economy runs no SPAN.
 constexpr std::array<double, kTierCount> kLevelSpeed{0.0, 0.2, 0.4, 0.7, 1.2};
 
-// The height of a source that the chain does not interpolate (source_fit.h: not an anime frame rate): SPAN
-// is then the whole network cost, and the level's budget at 24 fps (SPAN and RIFE) no longer applies. A
-// height is held when SPAN's deduced time, the reference card's on this engine scaled by the pixels and
-// divided by the level's smallest throughput, fits the frame with kRateMargin. A card ranked by its CUDA
-// throughput that plays under Vulkan already has its tier lowered for Vulkan (estimate_for_engine): its level
-// is divided into the CUDA time, the Vulkan penalty counted once. Deduced, not measured at 50 or 60 fps: nsys
-// on the RTX 4070 Ti settles it, SPAN's time per frame against 16.7 ms on a 1080p59.94 clip. `kirari
-// --data-dir=FOLDER` plays the chain FOLDER asks for: `[video] preset = "quality"` in its play.toml, then
-// "cuda" and "vulkan" in turn as `upscale` of `[engines.preferred]` in its settings.toml. Without matrix
-// units (ArtCNN in Auto) nothing is measured: height_for_rate.
+// The height of a source that the chain does not interpolate (source_fit.h: not an anime frame rate): SPAN is
+// then the whole network cost, and the level's budget at 24 fps (SPAN and RIFE) no longer applies. A height
+// is held when SPAN's deduced time, the reference card's on this engine scaled by the pixels and divided by
+// the level's smallest throughput, fits the frame with kRateMargin. A card whose tier is already lowered for
+// Vulkan (lowered_under_vulkan) has its level divided into the CUDA time, the Vulkan penalty counted once.
+// Deduced, not measured at 50 or 60 fps: nsys on the RTX 4070 Ti settles it, SPAN's time per frame against
+// 16.7 ms on a 1080p59.94 clip. `kirari --data-dir=FOLDER` plays the chain FOLDER asks for: `[video] preset =
+// "quality"` in its play.toml, then "cuda" and "vulkan" in turn as `upscale` of `[engines.preferred]` in its
+// settings.toml. Without matrix units (ArtCNN in Auto) nothing is measured: height_for_rate.
 int span_alone_height(int held, const core::SourceInfo& source, Tier level, const Machine& machine,
                       std::span<const int> heights) {
   const int wanted = within_source(held, source);
   const double speed = kLevelSpeed[static_cast<std::size_t>(level)];
   if (keeps_held_height(source.fps) || held <= 0 || speed <= 0.0) return wanted;
   const double reference_ms =
-      machine.on_cuda || machine.cuda_ranked ? kReferenceSpanMsCuda : kReferenceSpanMsVulkan;
+      machine.on_cuda || machine.vulkan_lowered ? kReferenceSpanMsCuda : kReferenceSpanMsVulkan;
   const double frame_ms = 1000.0 / source.fps;
   const int alone = highest_fitting(wanted, heights, [&](int height) {
     const double scale = static_cast<double>(height) / kReferenceSpanHeight;

@@ -107,11 +107,11 @@ TEST_CASE("plan: a source between two steps is not reduced when a taller one is 
 namespace {
 
 // The machine the player builds (player_machine.cpp: machine_playing): the tier for the engine that plays,
-// and whether the card is ranked by its CUDA throughput.
+// and whether it was lowered for Vulkan.
 Machine playing_on(const GpuFacts& gpu, bool on_cuda) {
   Machine machine{.tier = estimate_for_engine(gpu, on_cuda), .display_height = 1440, .display_hz = 144.0};
   machine.on_cuda = on_cuda;
-  machine.cuda_ranked = estimate_tier(gpu).cuda_ranked;
+  machine.vulkan_lowered = lowered_under_vulkan(estimate_tier(gpu));
   return machine;
 }
 
@@ -137,7 +137,7 @@ TEST_CASE("plan: an RTX under Vulkan keeps the height SPAN alone holds (F09-01)"
                      .vendor = GpuVendor::Amd,
                      .vram_bytes = std::uint64_t{24} << 30U,
                      .wmma = true};
-  REQUIRE_FALSE(estimate_tier(amd).cuda_ranked);
+  REQUIRE_FALSE(lowered_under_vulkan(estimate_tier(amd)));
 }
 
 TEST_CASE("plan: Auto does not ask a source outside the anime rates to be interpolated (F09-03)",
@@ -306,13 +306,20 @@ TEST_CASE("plan: the Vulkan rows of NVIDIA cards are not lowered under Vulkan (E
   CHECK(estimate_for_engine(gtx, true) == Tier::Fast);
   const GpuFacts titan{.name = "NVIDIA TITAN Xp", .vendor = GpuVendor::Nvidia, .vram_bytes = 12 * kGiB};
   CHECK(estimate_for_engine(titan, false) == Tier::Fast);
-  // A row ranked by its CUDA throughput goes one tier lower under Vulkan.
+  // A row ranked by its CUDA throughput goes one tier lower under Vulkan, down to Fast: Economy would turn
+  // off the upscaling and the interpolation the GTX 1080 Ti keeps there.
+  const GpuFacts rtx4070ti{.name = "NVIDIA GeForce RTX 4070 Ti",
+                           .vendor = GpuVendor::Nvidia,
+                           .vram_bytes = 12 * kGiB,
+                           .tensor_cores = true};
+  CHECK(estimate_for_engine(rtx4070ti, true) == Tier::Quality);
+  CHECK(estimate_for_engine(rtx4070ti, false) == Tier::Normal);
   const GpuFacts rtx{.name = "NVIDIA GeForce RTX 3060",
                      .vendor = GpuVendor::Nvidia,
                      .vram_bytes = 12 * kGiB,
                      .tensor_cores = true};
   CHECK(estimate_for_engine(rtx, true) == Tier::Fast);
-  CHECK(estimate_for_engine(rtx, false) == Tier::Economy);
+  CHECK(estimate_for_engine(rtx, false) == Tier::Fast);
   // An unknown NVIDIA card: lowered when its estimate comes from its Tensor cores, not otherwise.
   const GpuFacts unknown_rtx{.name = "NVIDIA GeForce RTX 9090",
                              .vendor = GpuVendor::Nvidia,
@@ -327,6 +334,23 @@ TEST_CASE("plan: the Vulkan rows of NVIDIA cards are not lowered under Vulkan (E
   const GpuFacts amd{
       .name = "AMD Radeon RX 7900 XTX", .vendor = GpuVendor::Amd, .vram_bytes = 24 * kGiB, .wmma = true};
   CHECK(estimate_for_engine(amd, false) == estimate_tier(amd).tier);
+}
+
+TEST_CASE("plan: an RTX ranked Fast keeps upscaling and interpolation under Vulkan", "[chain_plan]") {
+  const GpuFacts rtx4060{.name = "NVIDIA GeForce RTX 4060",
+                         .vendor = GpuVendor::Nvidia,
+                         .vram_bytes = 8 * kGiB,
+                         .tensor_cores = true};
+  const Machine vulkan = playing_on(rtx4060, false);
+  const ChainSettings automatic;
+  const ChainSettings out =
+      apply_preset(automatic, vulkan, {.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0});
+  CHECK(out.upscale);
+  CHECK(out.rife_factor >= 2);
+  // Not lowered, it pays Vulkan's time for SPAN alone at 60 fps, unlike a card lowered to the same tier.
+  const core::SourceInfo sixty{.width = 1920, .height = 1080, .fps = 60000.0 / 1001.0};
+  CHECK(apply_preset(automatic, vulkan, sixty).work_height == 480);
+  CHECK(apply_preset(automatic, playing_on(rtx4060, true), sixty).work_height == 540);
 }
 
 TEST_CASE("plan: a discrete card whose VRAM is unread is not taken for an iGPU (E09-09)", "[chain_plan]") {

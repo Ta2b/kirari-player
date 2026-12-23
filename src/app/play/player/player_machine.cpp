@@ -57,7 +57,7 @@ Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::opt
           ? machine_of(window, opening.tier, nullptr, std::nullopt, opening.matrices, now.on_cuda)
           : machine_of(window, effective_tier(here, measured, now.on_cuda), explored ? &*measured : nullptr,
                        calibrated_chain(data_dir, host), opening.matrices, now.on_cuda);
-  machine.cuda_ranked = estimate_tier(here).cuda_ranked;  // the Vulkan penalty counted once (F09-01)
+  machine.vulkan_lowered = lowered_under_vulkan(estimate_tier(here));
   return machine;
 }
 

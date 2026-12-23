@@ -49,7 +49,7 @@ Machine panel_machine(const SettingsChoices& choices, const PlaySettings& d) {
                  .display_width = choices.display_width,
                  .matrices = !choices.slow_networks,
                  .on_cuda = choices.calibration_host.on_cuda,
-                 .cuda_ranked = choices.cuda_ranked};
+                 .vulkan_lowered = choices.vulkan_lowered};
 }
 
 // A preset chosen in the list. Auto, with a profile it can follow: the settings the profile was measured

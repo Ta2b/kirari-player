@@ -437,30 +437,37 @@ TEST_CASE("CUDA is not offered to whoever had it at hand, nor when it cannot pla
 
 // E58-02: the assistant's level is the engine's, like playback's and the menu's, not the table's CUDA rank.
 TEST_CASE("the wizard's level follows the engine that will play", "[app][first_run]") {
+  const GpuFacts rtx4070ti{.name = "NVIDIA GeForce RTX 4070 Ti",
+                           .vendor = GpuVendor::Nvidia,
+                           .vram_bytes = 12 * kGiB,
+                           .tensor_cores = true};
+  core::Settings cuda;
+  cuda.preferred[static_cast<std::size_t>(core::Usage::Upscale)] = core::EngineId::Cuda;
+  CHECK(plays_on_cuda(rtx4070ti, kHere, cuda));
+  CHECK(wizard_tier(rtx4070ti, kHere, cuda) == Tier::Quality);
+  // CUDA unticked: Vulkan plays, one tier lower.
+  const core::Settings vulkan;
+  CHECK_FALSE(plays_on_cuda(rtx4070ti, kHere, vulkan));
+  CHECK(wizard_tier(rtx4070ti, kHere, vulkan) == Tier::Normal);
+  // CUDA ticked but its module absent, or a driver that does not run it: Vulkan too.
+  CHECK(wizard_tier(rtx4070ti, EnginesHere{.os = core::Os::Linux}, cuda) == Tier::Normal);
+  GpuFacts old = rtx4070ti;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  CHECK_FALSE(plays_on_cuda(old, kHere, cuda));
+  CHECK(wizard_tier(old, kHere, cuda) == Tier::Normal);
+  // The same level as the by-hand Custom chain then freezes: Normal, half the display and the light models.
+  const PlaySettings by_hand = settings_by_hand(
+      PlaySettings{},
+      Machine{.tier = wizard_tier(old, kHere, cuda), .display_height = 1080, .display_hz = 60.0});
+  CHECK(by_hand.work_height == 540);
+  CHECK(by_hand.rife_model == kLightRifeModel);
+  // An RTX 3060 is at Fast already, the floor under Vulkan: SPAN and RIFE stay.
   const GpuFacts rtx3060{.name = "NVIDIA GeForce RTX 3060",
                          .vendor = GpuVendor::Nvidia,
                          .vram_bytes = 12 * kGiB,
                          .tensor_cores = true};
-  core::Settings cuda;
-  cuda.preferred[static_cast<std::size_t>(core::Usage::Upscale)] = core::EngineId::Cuda;
-  CHECK(plays_on_cuda(rtx3060, kHere, cuda));
   CHECK(wizard_tier(rtx3060, kHere, cuda) == Tier::Fast);
-  // CUDA unticked: Vulkan plays, one tier lower.
-  const core::Settings vulkan;
-  CHECK_FALSE(plays_on_cuda(rtx3060, kHere, vulkan));
-  CHECK(wizard_tier(rtx3060, kHere, vulkan) == Tier::Economy);
-  // CUDA ticked but its module absent, or a driver that does not run it: Vulkan too.
-  CHECK(wizard_tier(rtx3060, EnginesHere{.os = core::Os::Linux}, cuda) == Tier::Economy);
-  GpuFacts old = rtx3060;
-  old.driver = std::to_string((575U << 22U) | (64U << 14U));
-  CHECK_FALSE(plays_on_cuda(old, kHere, cuda));
-  CHECK(wizard_tier(old, kHere, cuda) == Tier::Economy);
-  // The same level as the by-hand Custom chain then freezes: Economy, neither SPAN nor RIFE.
-  const PlaySettings by_hand = settings_by_hand(
-      PlaySettings{},
-      Machine{.tier = wizard_tier(old, kHere, cuda), .display_height = 1080, .display_hz = 60.0});
-  CHECK_FALSE(by_hand.upscale);
-  CHECK(by_hand.rife_factor == 0);
+  CHECK(wizard_tier(rtx3060, kHere, vulkan) == Tier::Fast);
   // A GTX 1080 Ti, ranked for Vulkan: Fast either way.
   const GpuFacts gtx{
       .name = "NVIDIA GeForce GTX 1080 Ti", .vendor = GpuVendor::Nvidia, .vram_bytes = 11 * kGiB};
