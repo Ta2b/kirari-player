@@ -623,6 +623,37 @@ TEST_CASE("gpu stage: late on the master clock, the pair comes out without inter
   CHECK(rig.live->counts().pairs == 0);  // not measured: nothing to interpolate
 }
 
+TEST_CASE("gpu stage: a late pair reads the measurement launched ahead for it", "[app][stage]") {
+  // A single slot paces the stage: 3 and 4 wait behind the pair (1, 2), so (3, 4) is measured during (2, 3).
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = 0, .host_us = host_now_us(), .rate = 1e-6, .epoch = 0, .valid = true};
+  UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
+  s.clock = &clock;
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1, false));
+  rig.feed(2, 2);
+  REQUIRE(logged(rig, "rife_input"));
+  rig.feed(3, 4);
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  while (rig.backend.count("scores_start 3 4") == 0 && std::chrono::steady_clock::now() < deadline) {
+    rig.release_all();
+    std::this_thread::sleep_for(1ms);
+  }
+  // An output period later, 3.5 is past, 4 is not.
+  clock.jump(4 * kPeriodUs - 15'000);
+  REQUIRE(rig.collect(6));
+  rig.stage.reset();
+
+  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4"});
+  CHECK(rig.live->counts().late == 1);
+  CHECK(rig.backend.count("scores_start 3 4") == 1);
+  CHECK(rig.backend.count("scores_now 3 4") == 0);  // the host does not wait for a second one
+  CHECK(rig.live->counts().pairs == 2);             // nothing to interpolate in the late one
+}
+
 TEST_CASE("gpu stage: GPU overwhelmed, the frames' measured delay skips the whole pair", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;

@@ -52,8 +52,10 @@ std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFra
   if (!facts.same_epoch) motion_.forget();  // start or jump: the previous motion no longer says anything
   // A "source only" pair (factor 1) is measured too by DistilDRBA, or the next pair would not have the
   // measurements of the side before; in Fast mode, where a held drawing or a cut that the card reduced to its
-  // source is not one more interpolated frame missing (OutputGrid::account); by SPAN alone and SPAN tiles.
-  const bool wanted = facts.factor > 1 || free_mode || engines_.drba() || span_.measures_pairs();
+  // source is not one more interpolated frame missing (OutputGrid::account); by SPAN alone and SPAN tiles. A
+  // late pair reads what was measured ahead for it: without it, SPAN's reuse measures again and waits.
+  const bool wanted =
+      facts.factor > 1 || free_mode || engines_.drba() || span_.measures_pairs() || ahead_.measured();
   if (!wanted || !facts.same_epoch) return 0;
   const auto asked = std::chrono::steady_clock::now();
   auto scores = engines_.drba() ? drba_.scores(frame) : ahead_.scores();
@@ -181,7 +183,9 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // Smooth: decisions from the pair measurements (upscale_smooth.cpp).
   // b's SPAN buffer may receive that of a copy that no longer takes over a's: b redoes its own.
   if (smooth_.advance(frame, facts, grid->on_grid)) span_.forget_ahead();
-  if (auto ok = smooth_.decide(frame, spec, facts, grid->on_grid, motion_.last_held()); !ok)
+  // No hold starts to blend on a pair that is already late.
+  if (auto ok = smooth_.decide(frame, spec, facts, grid->on_grid && !grid->all_late, motion_.last_held());
+      !ok)
     return std::unexpected(std::move(ok.error()));
   const bool runs = grid->on_grid && (smooth_.leading() || rife_runs(facts));
   // Auto mode: only the pairs that loaded the GPU say whether it keeps up; at ×1 nothing runs, time alone

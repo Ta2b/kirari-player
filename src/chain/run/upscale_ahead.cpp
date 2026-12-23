@@ -35,6 +35,12 @@ std::expected<gpu::PairScores, Refusal> LookAhead::scores() {
                         ingest_.decision_source(frames_.now().rgb->tensor()));
 }
 
+bool LookAhead::measured() const {
+  if (!frames_.previous) return false;
+  const SourceId left = frames_.previous->id;
+  return (ticket_ != 0 && left_ == left) || (taken_ && taken_->first == left);
+}
+
 bool LookAhead::next_pair_measured() const {
   if (setup_.live == nullptr) return true;
   if (setup_.live->quiet()) return false;  // hidden, or the interface first: the grid interpolates nothing
