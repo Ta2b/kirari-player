@@ -761,6 +761,32 @@ TEST_CASE("updates: a downloaded file that changed is said at closing", "[update
   CHECK_FALSE(after.last_error.empty());
 }
 
+TEST_CASE("updates: a downloaded file that changed is said when the restart prepares it",
+          "[update-install]") {
+  const kirari::test::ScratchDir dir("update-asked-changed");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, "changed since");
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .fetched_version = "99.0.0",
+                                    .fetched_path = kirari::core::to_utf8(file),
+                                    .fetched_section = "linux-x64",
+                                    .fetched_sha256 = kirari::core::sha256_hex("the archive"),
+                                    .install_asked = true}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  REQUIRE(asked_unprepared(load_update_state(state), place));
+  const auto prepared = prepare_asked(state, place, {}, kNoUnpack);
+  REQUIRE_FALSE(prepared);
+  CHECK(load_update_state(state).fetched_version.empty());  // forgotten with the file, downloaded again
+  install_held_back(state, true, prepared.error(), "99.0.0");
+  const UpdateState after = load_update_state(state);
+  CHECK(after.notice == "Kirari 99.0.0 could not be installed");
+  CHECK(after.last_error == prepared.error().detail);
+  CHECK_FALSE(after.install_asked);
+}
+
 TEST_CASE("updates: a swap that cannot be recorded is said and keeps the prepared update",
           "[update-install]") {
   const kirari::test::ScratchDir dir("update-no-record");

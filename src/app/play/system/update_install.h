@@ -248,8 +248,11 @@ std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state
                                               const onnx::KeyLock& held, const SelfTest& self_test,
                                               const Unpack& unpack);
 
-// The closing could not take the install lock (why): an installation asked for by a player that restarts is
-// said to have failed at the next video, and the request goes in any case.
-void install_held_back(const std::filesystem::path& state_file, bool restarting, const Refusal& why);
+// The preparation was refused, or the closing could not take the install lock (why): an installation asked
+// for by a player that restarts is said to have failed at the next video, and the request goes in any case.
+// version: the one asked for, which a preparation that found the download changed no longer leaves in
+// update.toml; empty, read there.
+void install_held_back(const std::filesystem::path& state_file, bool restarting, const Refusal& why,
+                       std::string version = {});
 
 }  // namespace kirari::app::play

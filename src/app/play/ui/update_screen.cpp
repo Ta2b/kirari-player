@@ -352,7 +352,7 @@ bool prepare_asked_update(const UpdateScreen& s) {
       },
       [&version] { return installing(version); });
   // Refused: said at the next video, as a failure of the closing is, and not tried again there.
-  if (got.end == End::Done && !got.result) install_held_back(state_file, true, got.result.error());
+  if (got.end == End::Done && !got.result) install_held_back(state_file, true, got.result.error(), version);
   if (got.end == End::Cancelled) {
     log_channel("app")->info("update {}: cancelled", version);  // i18n-ok: log
     std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });

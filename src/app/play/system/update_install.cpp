@@ -1078,12 +1078,14 @@ std::expected<bool, Refusal> install_if_asked(const fs::path& state_file, const 
   return install_at_close(state_file, place, held, self_test, unpack);
 }
 
-void install_held_back(const fs::path& state_file, bool restarting, const Refusal& why) {
+void install_held_back(const fs::path& state_file, bool restarting, const Refusal& why, std::string version) {
   const UpdateState state = load_update_state(state_file);
   if (!state.install_asked) return;
   std::ignore = change_update_state(state_file, [](UpdateState& s) { s.install_asked = false; });
-  const std::string& version = state.ready_version.empty() ? state.fetched_version : state.ready_version;
-  if (restarting && !version.empty()) say_not_installed(state_file, version, why);
+  if (version.empty()) version = state.ready_version.empty() ? state.fetched_version : state.ready_version;
+  if (!restarting || version.empty()) return;
+  log_channel("app")->warn("update: {} not installed: {}", version, why.detail);  // i18n-ok: log
+  say_not_installed(state_file, version, why);
 }
 
 }  // namespace kirari::app::play
