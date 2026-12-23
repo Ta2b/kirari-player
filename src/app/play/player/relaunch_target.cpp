@@ -60,12 +60,16 @@ bool parse_int(std::string_view text, std::int64_t& value) {
 }
 
 // The player's window in full screen, read from SDL when the relaunch is asked: the relaunch replays the
-// launch's arguments, where only --fullscreen would say so.
-bool window_fullscreen() {
+// launch's arguments, where only --fullscreen would say so. Nothing without a window.
+std::optional<bool> window_fullscreen() {
   int count = 0;
   SDL_Window** windows = SDL_GetWindows(&count);
+  if (windows == nullptr || count <= 0) {
+    SDL_free(static_cast<void*>(windows));
+    return std::nullopt;
+  }
   bool fullscreen = false;
-  for (int i = 0; windows != nullptr && i < count; ++i)
+  for (int i = 0; i < count; ++i)
     fullscreen = fullscreen || (SDL_GetWindowFlags(windows[i]) & SDL_WINDOW_FULLSCREEN) != 0;
   SDL_free(static_cast<void*>(windows));
   return fullscreen;
@@ -233,10 +237,11 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
       tracks += std::format("subtitle_file={}\n", name);
   }
   tracks += session_lines(target.tracks);
+  const std::string fullscreen =
+      target.fullscreen ? std::format("fullscreen={}\n", *target.fullscreen ? 1 : 0) : std::string();
   return core::write_text_atomically(
       store, std::format("{}{}paused={}\nreason={}\nwritten_s={}\n{}{}", what, start, target.paused ? 1 : 0,
-                         reason_name(target.reason), target.written_s,
-                         target.fullscreen ? "fullscreen=1\n" : "", tracks));
+                         reason_name(target.reason), target.written_s, fullscreen, tracks));
 }
 
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
@@ -389,7 +394,7 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
   }
   options.file = target->file;
   options.start_us = 0;  // --start, replayed with the launch's arguments, placed the video of that launch
-  options.fullscreen = options.fullscreen || target->fullscreen;
+  options.fullscreen = target->fullscreen.value_or(options.fullscreen);
   return target;
 }
 

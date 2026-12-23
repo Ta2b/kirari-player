@@ -5,7 +5,7 @@
 // A text file (relaunch.txt, in the launch's settings folder), one key per line: "file" (or "home=1": the
 // home screen), "start_us", "paused", "reason"
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
-// epoch), "fullscreen" (the window was in full screen: the relaunched one opens so), then the tracks:
+// epoch), "fullscreen" (1 or 0: the relaunched window opens so), then the tracks:
 // "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
 // window; and what holds for the session: "muted", "subtitle_delay_ms", "manual_audio" and "manual_subtitle"
 // (the language, the title, "forced" and the stream index separated by tabs, or "none").
@@ -65,7 +65,8 @@ struct RelaunchTarget {
   bool paused = false;
   RelaunchReason reason = RelaunchReason::EngineUpdated;
   std::int64_t written_s = 0;  // when the relaunch was requested
-  bool fullscreen = false;     // the window was in full screen (key F, Alt+Enter, button)
+  // The window was in full screen (key F, Alt+Enter, button) or not; absent: a file that does not say.
+  std::optional<bool> fullscreen;
   RelaunchTracks tracks;
 };
 
@@ -121,8 +122,8 @@ void clear_stall_relaunch();
 bool ask_stall_relaunch();
 
 // The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
-// and options.fullscreen is set if the window was in full screen. Nothing for a benchmark, which plays its
-// own video.
+// and the window's full screen replaces the --fullscreen of the launch, which the relaunch replays. Nothing
+// for a benchmark, which plays its own video.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,

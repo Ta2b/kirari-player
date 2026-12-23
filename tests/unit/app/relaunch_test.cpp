@@ -461,7 +461,7 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   relaunched.relaunched = RelaunchedFor::Settings;
   const auto taken = take_relaunch(relaunched, paths, core::unix_now_s());
   REQUIRE(taken);
-  CHECK(taken->fullscreen);
+  CHECK(taken->fullscreen == true);
   CHECK(relaunched.fullscreen);
   // A windowed player relaunches windowed; a relaunch.txt of an older player (no key) as well.
   REQUIRE(write_relaunch_target(relaunch_target_file(dir),
@@ -470,6 +470,21 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   windowed.relaunched = RelaunchedFor::Settings;
   REQUIRE(take_relaunch(windowed, paths, core::unix_now_s()));
   CHECK_FALSE(windowed.fullscreen);
+  // Launched with --fullscreen, which the relaunch replays, then put back in a window: the window wins.
+  REQUIRE(write_relaunch_target(
+      relaunch_target_file(dir),
+      RelaunchTarget{.file = "/v/b.mkv", .written_s = core::unix_now_s(), .fullscreen = false}));
+  PlayOptions shortcut;
+  shortcut.relaunched = RelaunchedFor::Settings;
+  shortcut.fullscreen = true;
+  REQUIRE(take_relaunch(shortcut, paths, core::unix_now_s()));
+  CHECK_FALSE(shortcut.fullscreen);
+  // An older player's file does not say which: the argument stays.
+  std::ofstream(relaunch_target_file(dir))
+      << "file=/v/b.mkv\npaused=0\nreason=settings\nwritten_s=" << core::unix_now_s() << "\n";
+  shortcut.fullscreen = true;
+  REQUIRE(take_relaunch(shortcut, paths, core::unix_now_s()));
+  CHECK(shortcut.fullscreen);
 }
 
 TEST_CASE("Relaunch: a player with its own settings folder reopens its video from there", "[app][relaunch]") {
