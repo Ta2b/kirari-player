@@ -102,10 +102,35 @@ TEST_CASE("Pixel shape: the container's correction holds, an unknown one comes f
   PixelShape corrected(1.0);
   corrected.follow(32.0 / 27.0);
   CHECK(corrected.shown() == 1.0);
+  PixelShape corrected_stream(1.0, 32.0 / 27.0);
+  corrected_stream.follow(32.0 / 27.0);
+  CHECK(corrected_stream.shown() == 1.0);
   PixelShape unknown(0.0);
   CHECK(unknown.shown() == 1.0);
   unknown.follow(32.0 / 27.0);
   CHECK(unknown.shown() == 32.0 / 27.0);
+}
+
+// A recording that goes from 4:3 to 16:9, resumed in its second part: no frame has the shape of the track.
+TEST_CASE("Pixel shape: opened after the change, the frames are followed", "[app][session]") {
+  constexpr double kFull = 16.0 / 15.0, kWide = 64.0 / 45.0;
+  PixelShape resumed(kFull, kFull);
+  CHECK(resumed.shown() == kFull);
+  resumed.follow(kWide);
+  CHECK(resumed.shown() == kWide);
+  resumed.follow(12.0 / 11.0);  // back in the first part, its shape written otherwise
+  CHECK(resumed.shown() == kFull);
+  FrenchUi french;
+  Rig rig(SessionConfig{
+      .subtitles = true, .video_width = 720, .video_height = 576, .video_sar = kFull, .stream_sar = kFull});
+  RingFrame frame = ring_frame(0, 0);
+  frame.sample_aspect = kWide;
+  rig.session.handle(std::move(frame));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 0, .epoch = 0});
+  rig.clock.value = {.media_us = 0, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+  rig.tick();
+  CHECK(rig.screen.shown.back().sample_aspect == kWide);
+  CHECK(rig.stages.requests.back().target.sample_aspect == kWide);
 }
 
 TEST_CASE("Subtitles: the bar appears, libass raises the dialogue; it leaves, they go back down (A24-19)",
