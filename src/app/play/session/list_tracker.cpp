@@ -142,6 +142,7 @@ void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeri
   if (!current) return;
   forget_folder_troubles();
   question_.reset();
+  queued_file_.clear();  // the corrected series has not had this episode
   folder_ = series;
   folder_known_ = true;
   reask_ = false;
@@ -167,6 +168,8 @@ void ListTracker::accounts_changed() {
   const std::scoped_lock lock(mutex_);
   std::erase_if(troubles_, [](const ListSent& one) { return one.outcome == ListOutcome::SignedOut; });
   folder_due_ = true;
+  // An episode the old key was refused for goes again: a list that has it already does not move.
+  queued_file_.clear();
   failures_ = 0;
   changed_.notify_all();
 }

@@ -150,6 +150,9 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   REQUIRE(queue.next());
   CHECK_FALSE(queue.next()->watch.anilist);
   CHECK(queue.next()->watch.mal);
+  // The same episode again, its account corrected: both are asked.
+  queue.add(both, a);
+  CHECK(queue.next()->watch.anilist);
   queue.done(*queue.next());
   CHECK(queue.empty());
   // AniList turned off: what waits is for MyAnimeList alone, and what only AniList wanted leaves. A send

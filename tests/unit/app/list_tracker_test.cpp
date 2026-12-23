@@ -34,6 +34,12 @@ class FakeServices {
   void answer(std::string holds, std::string body, int status = 200) {
     answers_.push_back({.holds = std::move(holds), .body = std::move(body), .status = status});
   }
+  // The same question is answered otherwise from now on.
+  void replace(std::string_view holds, std::string body) {
+    const std::scoped_lock lock(mutex_);
+    for (Answer& one : answers_)
+      if (one.holds == holds) one = {.holds = one.holds, .body = std::move(body)};
+  }
   WebQueries queries() {
     return {.open = [this](std::string_view, std::optional<std::string_view> body, int,
                            const std::stop_token&) -> std::expected<std::string, kirari::Refusal> {
@@ -193,6 +199,44 @@ TEST_CASE("Lists: a refused key stays told in the menu until the account changes
   CHECK(tracker.troubles() == std::vector<ListSent>{refused});
   tracker.accounts_changed();
   CHECK(tracker.troubles().empty());
+}
+
+TEST_CASE("Lists: an episode refused is sent again once its cause is corrected", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("relations", std::string(kNoPart));
+  SECTION("the account is connected again") {
+    scene.confirmed({.anilist_id = 1, .episodes = 24, .title = "Show", .name_title = "Show"});
+    scene.services.answer("Media(id:1)", R"({"errors":[{"message":"Invalid token"}]})", 400);
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    CHECK(scene.watch(tracker, "Show - 05").front().outcome == ListOutcome::SignedOut);
+    scene.services.replace("Media(id:1)",
+                           R"({"data":{"Media":{"episodes":24,"mediaListEntry":{"progress":4}}}})");
+    tracker.accounts_changed();
+    REQUIRE(eventually([&] { return tracker.folder_series().has_value(); }));
+    // The player's rounds go on, the video is not opened again.
+    CHECK(eventually([&] {
+      tracker.follow(scene.at("Show - 05", 0.95));
+      return scene.services.asked("progress:5,status:CURRENT") == 1;
+    }));
+  }
+  SECTION("the series is changed") {
+    scene.confirmed({.anilist_id = 7, .title = "Show", .name_title = "Show"});
+    scene.services.answer("Media(id:7)", R"({"data":{"Media":{"episodes":4,"mediaListEntry":null}}})");
+    scene.services.answer("Media(id:8)",
+                          R"({"data":{"Media":{"episodes":12,"mediaListEntry":{"progress":4}}}})");
+    scene.services.answer("Page", R"({"data":{"Page":{"media":[{"id":8,"idMal":9,"title":{"userPreferred":)"
+                                  R"("Show Part 2"},"seasonYear":2024,"episodes":12}]}}})");
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    CHECK(scene.watch(tracker, "Show - 05").front().outcome == ListOutcome::OutsideSeries);
+    tracker.forget_folder();
+    REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+    tracker.answer(scene.folder, tracker.question()->candidates.front());
+    CHECK(eventually([&] {
+      tracker.follow(scene.at("Show - 05", 0.95));
+      return scene.services.asked("progress:5,status:CURRENT") == 1;
+    }));
+  }
 }
 
 TEST_CASE("Lists: the episode count announced later completes the series", "[app][list_tracker]") {

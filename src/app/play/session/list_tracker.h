@@ -102,7 +102,7 @@ class ListTracker {
     FolderSeries series;
   };
   std::optional<Answer> answered_;
-  std::filesystem::path queued_file_;  // the episode already queued
+  std::filesystem::path queued_file_;  // the episode already queued, until its account or series changes
   ListQueue queue_;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
