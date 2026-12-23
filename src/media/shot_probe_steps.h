@@ -58,6 +58,12 @@ class ProbePace {
     }
     const auto due =
         anchor_wall_ + static_cast<std::int64_t>(static_cast<double>(media_us - anchor_media_) / factor_);
+    // Late on the pace, by a wait at the full lead above all: at most this is caught up at full speed.
+    constexpr std::int64_t kOwedUs = 1'000'000;
+    if (wall_us - due > kOwedUs) {
+      anchor_media_ = media_us;
+      anchor_wall_ = wall_us - kOwedUs;
+    }
     return std::max<std::int64_t>(due - wall_us, 0);
   }
 

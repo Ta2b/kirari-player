@@ -311,6 +311,36 @@ TEST_CASE("shots: the pace of the analysis beyond its free lead (C42-01)", "[med
   CHECK(free.delay_us(100'000'000, 100'000'000, 0) == 0);
 }
 
+// The analysis waits for playback at the end of its lead; the time spent there is not owed to it.
+TEST_CASE("shots: a wait at the full lead does not free the pace afterwards", "[media][shots]") {
+  constexpr std::int64_t kSecond = 1'000'000;
+  constexpr std::int64_t kImage = kSecond / 24;
+  constexpr std::int64_t kLead = 180 * kSecond;
+  ProbePace pace(4.0, 20 * kSecond);
+  std::int64_t wall = 0;   // of playback too, which started at 0
+  std::int64_t media = 0;  // the last image measured, a decoding that costs nothing
+  // Ten minutes: the lead fills up at the pace, then follows playback.
+  while (wall < 600 * kSecond) {
+    if (media - wall >= kLead) {
+      wall += kImage;
+      continue;
+    }
+    media += kImage;
+    wall += pace.delay_us(media, media - wall, wall);
+  }
+  REQUIRE(media - wall >= kLead - kImage);
+  // A jump of a minute and a half: half of the lead is left, to fill up again.
+  constexpr std::int64_t kJump = 90 * kSecond;
+  const std::int64_t jumped_at = wall;
+  for (const std::int64_t target = media + kJump; media < target;) {
+    media += kImage;
+    wall += pace.delay_us(media, media - (wall + kJump), wall);
+  }
+  // At four times real time, but for the second it may owe.
+  CHECK(wall - jumped_at >= (kJump / 4) - (2 * kSecond));
+  CHECK(wall - jumped_at <= kJump / 4);
+}
+
 // Each variant (screen with another peak, faces) has its own file: one does not erase the other.
 TEST_CASE("shots: the cache keeps one variant per file (C42-05)", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-variant-test";
