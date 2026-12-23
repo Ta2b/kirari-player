@@ -169,7 +169,7 @@ class PlaceboScreen final : public Screen {
   // Resynthesized AV1 grain (render/film_grain.h), from 0 to 100 %; set when the chain opens.
   void set_grain(int percent);
   // The flash limiter (media/flash_dimmer.h): for the shown frame's instants (content_us, shot_us), its
-  // cells' gains, applied before Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
+  // gain, applied before Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
   using FlashDims = std::function<std::optional<media::FlashDim>(std::int64_t pts_us, std::int64_t at_us)>;
   void set_flash_dims(FlashDims dims);
   // Anime4K (render/anime4k.h) applied on MAIN before sharpening and the grade, for the chain that opens;

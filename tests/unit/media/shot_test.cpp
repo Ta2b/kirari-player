@@ -478,17 +478,17 @@ TEST_CASE("shots: the flash sequences of the timeline merge", "[media][shots]") 
   timeline.add_flash({.from_us = 3'000'000, .until_us = 3'000'000});  // empty: ignored
   CHECK(timeline.flashes().size() == 2);  // The dimming gains modify the timeline too.
   const std::uint64_t before = timeline.version();
-  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'200'000, .w = 1, .h = 1, .gains = {0.5F}}});
+  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'200'000, .gain = 0.5F}});
   CHECK(timeline.version() != before);
 }
 
 TEST_CASE("shots: a pass over a known zone keeps the darker flash gain (F29-06)", "[media][shots]") {
   ShotTimeline timeline;
-  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'000'000, .w = 1, .h = 1, .gains = {0.3F}}});
+  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'000'000, .gain = 0.3F}});
   // Redecoded from the middle of the series, without the limiter's history: a weaker gain.
-  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'000'000, .w = 1, .h = 1, .gains = {0.7F}}});
+  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'000'000, .gain = 0.7F}});
   REQUIRE(timeline.dim_at(1'000'000));
-  CHECK(timeline.dim_at(1'000'000)->gains.at(0) == Approx(0.3F));
+  CHECK(timeline.dim_at(1'000'000)->gain == Approx(0.3F));
 }
 
 TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transition", "[media][shots]") {
@@ -500,7 +500,7 @@ TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transit
     const bool storm = i >= 48 && i < 72;
     ShotFrame frame = flat(i, 0.3F);
     frame.screen_nits = storm && (i / 2) % 2 == 1 ? 180.0F : 30.0F;
-    guard.push(frame.pts_us, zone_nits_of(frame));
+    guard.push(frame.pts_us, zone_cells_of(frame));
     if (const auto danger = guard.danger())
       timeline.add_flash({.from_us = danger->from_us, .until_us = danger->until_us});
   }
@@ -745,10 +745,9 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   shots.at(1).rhythm = {
       .pairs = 40, .held = 20, .strong = 3, .changed = 0.5F, .grain = 0.25F, .still = 0.125F};
   const std::vector<FlashSpan> flashes{{.from_us = 400'000, .until_us = 1'900'000}};
-  // The dimming gains: one byte per cell, gain × 255.
-  const std::vector<FlashDim> dims{
-      {.pts_us = 500'000, .w = 2, .h = 1, .gains = {51.0F / 255.0F, 1.0F}},
-      {.pts_us = 541'708, .w = 4, .h = 4, .gains = std::vector<float>(16, 5.0F / 255.0F)}};
+  // The dimming gains: one byte, gain × 255.
+  const std::vector<FlashDim> dims{{.pts_us = 500'000, .gain = 51.0F / 255.0F},
+                                   {.pts_us = 541'708, .gain = 5.0F / 255.0F}};
   REQUIRE(save_shot_cache(dir, key, shots, true, kShotCacheKeep, flashes, 1, dims));
   // Another decoding path (software against reduced NVDEC) does not measure the same image: redone.
   CHECK_FALSE(load_shot_cache(dir, key));

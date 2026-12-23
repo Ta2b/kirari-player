@@ -83,13 +83,4 @@ FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, st
   return cells;
 }
 
-FlashCells flat_cells(int w, int h, float nits) {
-  FlashCells cells;
-  if (w <= 0 || h <= 0) return cells;
-  cells.w = w;
-  cells.h = h;
-  cells.nits.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), nits);
-  return cells;
-}
-
 }  // namespace kirari::media

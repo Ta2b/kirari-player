@@ -224,7 +224,7 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
   return count;
 }
 
-std::optional<media::FlashDim> PlaceboScreen::Impl::flash_gains() const {
+std::optional<media::FlashDim> PlaceboScreen::Impl::flash_gain() const {
   if (!flash_dims || shown_us == kNoPts) return std::nullopt;
   return flash_dims(shown_us, shown_shot_us);
 }
@@ -238,8 +238,8 @@ const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image,
                                                    const std::optional<render::GradeCurve>& carried) {
   const pl_hook* dim = nullptr;
   if (image != nullptr && flash_dim) {
-    if (const std::optional<media::FlashDim> gains = flash_gains())
-      dim = flash_dim->hook_for(gains->w, gains->h, gains->gains, carried);
+    if (const std::optional<media::FlashDim> shown = flash_gain())
+      dim = flash_dim->hook_for(shown->gain, carried);
   }
   // Once in the log: the sequence itself is reported by the chain (chain_hdr.cpp), and a black frame in the
   // middle of the flashes has nothing to dim.
@@ -704,7 +704,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
                              .primaries = static_cast<int>(target.color.primaries),
                              .max_luma = target.color.hdr.max_luma,
                              .grain = s.frame_grain && s.film_grain ? s.film_grain->strength() : 0.0,
-                             .flash = s.flash_gains()};
+                             .flash = s.flash_gain()};
     const ComposeKey key = compose_key(frame, request.subtitles, out.width, out.height,
                                        request.ui != nullptr ? request.ui_bottom : 0, state);
     auto done = s.compose_kept(shown, target, key, overlays->subtitles);

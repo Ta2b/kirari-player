@@ -122,16 +122,16 @@ namespace kirari::app::play {
 // were ignored for the ingestion's, without lead and without red (F30-03).
 TEST_CASE("Flashes: the gains of a shot still open are used", "[app][shots]") {
   media::ShotTimeline timeline;
-  const media::FlashDim pre{.pts_us = 0, .w = 1, .h = 1, .gains = {0.3F}};
+  const media::FlashDim pre{.pts_us = 0, .gain = 0.3F};
   timeline.add_dims(std::span(&pre, 1));
   const auto chosen = chosen_dim(&timeline, 0, std::nullopt);
   REQUIRE(chosen);
-  CHECK(chosen->gains.at(0) == Catch::Approx(0.3F));
+  CHECK(chosen->gain == Catch::Approx(0.3F));
   // With the ingestion's gains too: the lower of the two.
-  const media::FlashDim live{.pts_us = 0, .w = 1, .h = 1, .gains = {0.6F}};
-  CHECK(chosen_dim(&timeline, 0, live)->gains.at(0) == Catch::Approx(0.3F));
+  const media::FlashDim live{.pts_us = 0, .gain = 0.6F};
+  CHECK(chosen_dim(&timeline, 0, live)->gain == Catch::Approx(0.3F));
   // No timeline for this video: the ingestion.
-  CHECK(chosen_dim(nullptr, 0, live)->gains.at(0) == Catch::Approx(0.6F));
+  CHECK(chosen_dim(nullptr, 0, live)->gain == Catch::Approx(0.6F));
 }
 
 // Two held drawings on a fixed-rate display, shown at the vsyncs 7 ms after and 7 ms before their pts: the

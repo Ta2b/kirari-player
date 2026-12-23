@@ -55,7 +55,7 @@ TEST_CASE("live scenes: a repeated pts does not forget the flashes", "[live_scen
   REQUIRE(live.at(late));
   CHECK(live.at(late)->flashing);
   REQUIRE(live.dim_at(late));
-  CHECK(live.dim_at(late)->gains.at(0) < 0.5F);
+  CHECK(live.dim_at(late)->gain < 0.5F);
 }
 
 TEST_CASE("live scenes: a lost analysis inside a sequence keeps the dimming", "[live_scenes]") {
@@ -77,7 +77,7 @@ TEST_CASE("live scenes: a lost analysis inside a sequence keeps the dimming", "[
     CAPTURE(i);
     const auto dim = live.dim_at(i * kFrameUs);
     REQUIRE(dim);
-    CHECK(dim->gains.at(0) <= live.dim_at(47 * kFrameUs)->gains.at(0) + 0.001F);
+    CHECK(dim->gain <= live.dim_at(47 * kFrameUs)->gain + 0.001F);
     REQUIRE(live.at(i * kFrameUs));
     CHECK(live.at(i * kFrameUs)->flashing);
   }

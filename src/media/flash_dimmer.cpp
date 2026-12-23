@@ -11,13 +11,6 @@
 
 namespace kirari::media {
 
-FlashDim darker(const FlashDim& a, const FlashDim& b) {
-  if (a.w != b.w || a.h != b.h || a.gains.size() != b.gains.size()) return a;
-  FlashDim out = a;
-  for (std::size_t i = 0; i < out.gains.size(); ++i) out.gains[i] = std::min(a.gains[i], b.gains[i]);
-  return out;
-}
-
 std::optional<FlashDim> darkest(const std::optional<FlashDim>& a, const std::optional<FlashDim>& b) {
   if (!a) return b;
   if (!b) return a;
@@ -274,9 +267,9 @@ void FlashDimmer::render(const Frame& frame, const std::vector<Reach>& reaches) 
 void FlashDimmer::give(std::int64_t pts_us, float gain) {
   hold_until(pts_us);
   if (gain >= 0.999F) return;
-  FlashDim dim{.pts_us = pts_us, .w = 1, .h = 1, .gains = {gain}};
+  const FlashDim dim{.pts_us = pts_us, .gain = gain};
   if (dropped_us_ > 0) last_dim_ = dim;
-  out_.push_back(std::move(dim));
+  out_.push_back(dim);
 }
 
 void FlashDimmer::hold_until(std::int64_t next_us) {
@@ -284,7 +277,7 @@ void FlashDimmer::hold_until(std::int64_t next_us) {
   const std::int64_t until_us = next_us - dropped_us_ / 2;  // past the last duplicate, before the next image
   if (until_us > last_dim_->pts_us + dropped_us_) {
     last_dim_->pts_us = until_us;
-    out_.push_back(std::move(*last_dim_));
+    out_.push_back(*last_dim_);
   }
   last_dim_.reset();
 }

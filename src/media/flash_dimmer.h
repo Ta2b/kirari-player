@@ -56,23 +56,22 @@ inline constexpr double kDimSceneFloor = 0.2;  // the gain of a whole scene
 inline constexpr float kDimFloor = 0.02F;      // that of one image, never quite black
 inline constexpr int kDimRounds = 32;          // of the two caps, light and red, one after the other
 
-// The gains of an image: w × h cells, row by row, from kDimFloor to 1; a single cell, the whole screen, since
-// the single gain (the screen hook and the cache keep the grid).
+// The gain of an image, from kDimFloor to 1.
 struct FlashDim {
   std::int64_t pts_us = 0;
-  int w = 0;
-  int h = 0;
-  std::vector<float> gains;
+  float gain = 1.0F;
   friend bool operator==(const FlashDim&, const FlashDim&) = default;
 };
 
-// The gains of two neighboring images combined: the lowest of each cell (an intermediate image).
-FlashDim darker(const FlashDim& a, const FlashDim& b);
-// The lower of two sources of gains for the same image, either possibly absent (the pre-analysis and the
+// The darker of two gains.
+constexpr FlashDim darker(const FlashDim& a, const FlashDim& b) {
+  return b.gain < a.gain ? b : a;
+}
+// The darker of two sources of gains for the same image, either possibly absent (the pre-analysis and the
 // analysis at ingestion).
 std::optional<FlashDim> darkest(const std::optional<FlashDim>& a, const std::optional<FlashDim>& b);
 
-// The gains of the image shown at pts_us, among gains sorted by pts: the source's at that instant, or,
+// The gain of the image shown at pts_us, among gains sorted by pts: the source's at that instant, or,
 // between two consecutive dimmed source images, the lower of the two, as far apart as interpolation fills
 // them: an image left at full light between two dimmed ones would flash. Nothing outside dimming: an image
 // between a dimmed source and one that is not is at the edge of a ramp, where the gain is already close to 1.
@@ -99,12 +98,12 @@ class FlashDimmer {
   void push(std::int64_t pts_us, const FlashCells& cells, const std::optional<FlashDanger>& danger);
   // A cut at pts_us (the first image of the next shot): a sequence's edges align on it.
   void cut(std::int64_t pts_us);
-  // The images returned since last time, with at least one gain under 1.
+  // The images returned since last time, those with a gain under 1.
   std::vector<FlashDim> take();
   // Returns everything waiting (end of the video, jump).
   void finish();
   void reset();
-  // The first image not returned yet: its gains and those after it are still to come. Nothing when all is
+  // The first image not returned yet: its gain and those after it are still to come. Nothing when all is
   // returned.
   std::optional<std::int64_t> pending_from() const;
 

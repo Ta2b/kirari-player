@@ -41,7 +41,7 @@ class ShotTimeline {
   // The dimming gains of the images of these sequences (media/flash_dimmer.h); an already known image is
   // replaced.
   void add_dims(std::span<const FlashDim> dims);
-  // The gains of the image shown at pts_us (dim_in, media/flash_dimmer.h).
+  // The gain of the image shown at pts_us (dim_in, media/flash_dimmer.h).
   std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
   std::vector<FlashDim> dims() const;
   // The pre-analysis returns its gains kDimDelayUs after reading an image (media/flash_dimmer.h), while a

@@ -27,12 +27,12 @@ namespace {
 // --- Format and fingerprint ---
 
 // The magic carries the byte layout number: a cache with another layout is redone.
-constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', 'B'};
+constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', 'C'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
 constexpr std::uint32_t kMaxImpacts = 200'000;  // of all the shots
-// The dimming gains (media/flash_dimmer.h): an instant, the grid, one byte per cell (gain × 255).
+// The dimming gains (media/flash_dimmer.h): an instant and one byte (gain × 255).
 constexpr std::uint32_t kMaxDims = 200'000;
-constexpr std::size_t kDimBytes = sizeof(std::int64_t) + 2 + kFlashCellsMax;
+constexpr std::size_t kDimBytes = sizeof(std::int64_t) + sizeof(std::uint8_t);
 constexpr std::size_t kHeadBytes = 1 << 20;
 constexpr std::uint32_t kMaxShots = 200'000;
 constexpr const char* kExtension = ".shots";
@@ -127,33 +127,20 @@ std::optional<std::vector<FlashSpan>> take_flashes(const std::string& in, std::s
 
 void put_dim(std::string& out, const FlashDim& dim) {
   put(out, dim.pts_us);
-  put(out, static_cast<std::uint8_t>(dim.w));
-  put(out, static_cast<std::uint8_t>(dim.h));
-  for (const float gain : dim.gains)
-    put(out, static_cast<std::uint8_t>(std::lround(std::clamp(gain, 0.0F, 1.0F) * 255.0F)));
+  put(out, static_cast<std::uint8_t>(std::lround(std::clamp(dim.gain, 0.0F, 1.0F) * 255.0F)));
 }
 
 std::optional<std::vector<FlashDim>> take_dims(const std::string& in, std::size_t& at) {
   std::uint32_t count = 0;
   if (!take(in, at, count) || count > kMaxDims) return std::nullopt;
-  if (std::size_t{count} > (in.size() - at) / (sizeof(std::int64_t) + 2 + 1)) return std::nullopt;
+  if (std::size_t{count} > (in.size() - at) / kDimBytes) return std::nullopt;
   std::vector<FlashDim> dims(count);
   std::int64_t previous = INT64_MIN;
   for (FlashDim& dim : dims) {
-    std::uint8_t w = 0, h = 0;
-    if (!take(in, at, dim.pts_us) || !take(in, at, w) || !take(in, at, h) || dim.pts_us <= previous)
-      return std::nullopt;
+    std::uint8_t gain = 0;
+    if (!take(in, at, dim.pts_us) || !take(in, at, gain) || dim.pts_us <= previous) return std::nullopt;
     previous = dim.pts_us;
-    const std::size_t n = std::size_t{w} * h;
-    if (n == 0 || n > kFlashCellsMax || n > in.size() - at) return std::nullopt;
-    dim.w = w;
-    dim.h = h;
-    dim.gains.resize(n);
-    for (float& gain : dim.gains) {
-      std::uint8_t q = 0;
-      if (!take(in, at, q)) return std::nullopt;
-      gain = static_cast<float>(q) / 255.0F;
-    }
+    dim.gain = static_cast<float>(gain) / 255.0F;
   }
   return dims;
 }

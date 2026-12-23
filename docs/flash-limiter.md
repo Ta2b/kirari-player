@@ -63,9 +63,8 @@ IRIS's 0.1, and looked blinding.
   scene.
 - The shot cache carries the analysis version (`kShotAnalysis`): it goes up with every change to the limiter,
   otherwise an already watched video keeps its old gains.
-- On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear light
-  (a one-cell grid; the hook can read several). The grade stretches the highlights: lowering the source lowers the
-  shown highlight at least as much.
+- On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear
+  light. The grade stretches the highlights: lowering the source lowers the shown highlight at least as much.
 - A frame graded before the warp ([`anime-hdr.md`](anime-hdr.md)) reaches the screen with the light of its grade, not
   the source's the gains are computed on: applied to it as is, they left up to 146 nits of a flash between its two
   frames instead of 11 to 13 (lavapipe, shipped LUTs, peaks of 600 to 2,500 nits). In HDR10 the gain goes through the

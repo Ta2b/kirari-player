@@ -75,7 +75,7 @@ void LiveScenes::missed(std::int64_t pts_us) {
 
 void LiveScenes::dim(std::int64_t pts_us) {
   dimmer_.push(pts_us, cells_, flashes_.danger());
-  for (FlashDim& gains : dimmer_.take()) dims_.push_back(std::move(gains));
+  for (const FlashDim& image : dimmer_.take()) dims_.push_back(image);
   while (dims_.size() > kLiveKept) dims_.pop_front();
 }
 

@@ -48,8 +48,7 @@ inline constexpr std::int64_t kFlashLongWindowUs = 5'000'000;
 inline constexpr std::int64_t kFlashLongBusyUs = 4'000'000;
 // The sequence holds one second after the last dangerous instant.
 inline constexpr std::int64_t kFlashHoldUs = 1'000'000;
-inline constexpr double kFlashArea = 0.25;      // of the screen that changes, for a difference to count
-inline constexpr std::size_t kFlashZones = 16;  // the analysis at ingestion: 4 × 4 zones
+inline constexpr double kFlashArea = 0.25;  // of the screen that changes, for a difference to count
 
 // A timestamp equal to the last one or behind it by at most kFlashJumpUs (a badly stamped TS or MKV, two
 // frames with the same best-effort timestamp) is not a jump: the image is skipped. Beyond it, backward or
@@ -77,10 +76,6 @@ class FlashGuard {
  public:
   // The source image at pts_us. True as long as the dangerous sequence holds.
   bool push(std::int64_t pts_us, const FlashCells& cells);
-  // The sixteen zones of the analysis at ingestion (4 × 4, cd/m²).
-  bool push(std::int64_t pts_us, std::span<const float, kFlashZones> zone_nits);
-  // The same luminance everywhere (the tests, and a source without zones).
-  bool push(std::int64_t pts_us, double nits);
 
   // An image whose analysis is missing: in the middle of an already fast series of variations (five
   // transitions in the second: one more hidden flash would make it dangerous), it counts as one transition,
