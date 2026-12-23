@@ -75,9 +75,11 @@ struct StageNote {
 
 class StageMemory {
  public:
-  // A full video memory passes (a game open for a while): it only holds for its video, the next one tries
-  // again, whose engine loads in a few seconds.
-  static bool passing(const Refusal& refusal) { return refusal.code == RefusalCode::GpuMemoryExhausted; }
+  // A full video memory passes (a game open for a while), and a full disk too: they only hold for their
+  // video, the next one tries again, whose engine loads in a few seconds.
+  static bool passing(const Refusal& refusal) {
+    return refusal.code == RefusalCode::GpuMemoryExhausted || refusal.code == RefusalCode::InsufficientSpace;
+  }
   struct Entry {
     ChainStage stage = ChainStage::Upscale;
     std::string signature;

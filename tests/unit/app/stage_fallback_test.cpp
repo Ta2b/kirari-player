@@ -657,6 +657,11 @@ TEST_CASE("A full video memory only keeps an internal fallback for its video", "
   CHECK(first.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr);
   InnerFallbacks next(&memory, "ep02.mkv", notes, fresh);
   CHECK(next.refused(ChainStage::Motion, key, StagePart::Gmfss) == nullptr);
+  // A derived model a full disk refuses: the same, the space can come back.
+  const std::string fused = inner_key("rife-fused", kLibrary, {}, kWidth, kHeight);
+  first.failed(ChainStage::Motion, fused, Refusal{RefusalCode::InsufficientSpace, "12 MiB free"});
+  CHECK(first.refused(ChainStage::Motion, fused) != nullptr);
+  CHECK(next.refused(ChainStage::Motion, fused) == nullptr);
   // A real refusal of the same engine holds for every video.
   next.failed(ChainStage::Motion, key, Refusal{RefusalCode::OperatorUnknown, "graph not taken"},
               StagePart::Gmfss);

@@ -110,6 +110,7 @@ kirari_add_unit_tests(app
     placebo_color_test.cpp
     placebo_feedback_test.cpp
     placebo_peak_test.cpp
+    placebo_ring_test.cpp
     placebo_screen_test.cpp
     player_ui_test.cpp
     present_level_test.cpp
