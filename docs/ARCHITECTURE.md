@@ -35,9 +35,9 @@ slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card fam
 
 ## Shared code
 
-`src/lower` is the ONNX representation of the Vulkan engine (import, passes, CPU interpreter), also read by `onnx`;
-the CUDA backend does not link it. Code shared between networks lives with its backend, and is searched there before
-writing another copy:
+`src/lower` is the ONNX representation of the Vulkan engine (import, passes, CPU interpreter). `src/onnx` reads its
+models through it, and so does the CUDA backend, which uses neither the passes nor the interpreter. Code shared
+between networks lives with its backend, and is searched there before writing another copy:
 
 - CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and a quad sum over four lanes; `conv/`: the
   convolution engine; `warp/`: bilinear sampling, warp and blend);

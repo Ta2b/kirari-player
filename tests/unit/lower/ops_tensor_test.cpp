@@ -200,6 +200,15 @@ TEST_CASE("Integers: Add, Sub and Mul refuse overflow instead of wrapping", "[lo
   }
 }
 
+TEST_CASE("Integers: Neg refuses the value without an opposite", "[lower][ops][elementwise]") {
+  ModelBuilder m;
+  CHECK_FALSE(try_run(m, ints({2}, {1, kMin}), "Neg", {"x"}));
+  ModelBuilder most;
+  const auto out = try_run(most, ints({2}, {kMax, -kMax}), "Neg", {"x"});
+  REQUIRE(out);
+  CHECK((*out)[0].value.i == std::vector<std::int64_t>{-kMax, kMax});
+}
+
 TEST_CASE("Concat, Split and old split attributes", "[lower][ops][shape]") {
   const Value x = random_floats({1, 2, 2, 3}, 1);
   ModelBuilder concat;
