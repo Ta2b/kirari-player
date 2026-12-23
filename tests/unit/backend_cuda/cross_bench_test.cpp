@@ -2,8 +2,8 @@
 // at half size and whole) at 1080p, in the Vulkan backend as the player opens it and in the CUDA backend, one
 // after the other in the same process and under the same continuous load. Two profiled playbacks do not
 // compare: the card sets its clock by the load there (DistilDRBA, RTX 4070 Ti, nsys: 2.3 GHz in Vulkan
-// against 1.3 GHz in CUDA). Strict gate on both sides, like the player's default setting. Times to read,
-// without a threshold: kirari_backend_cuda_tests "[.cross_bench]".
+// against 1.3 GHz in CUDA). The player's default precision on both sides. Times to read, without a threshold:
+// kirari_backend_cuda_tests "[.cross_bench]".
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -88,7 +88,7 @@ std::unique_ptr<gpu::TensorBuffer> frame(gpu::Backend& backend, int index) {
 // loads on the interpolation lane (like prepare_engine); lane: the lane of the passes, the interpolation one,
 // or the main one as in the player, which keeps only one (chain_setup.cpp, one_lane).
 Times rife_times(Side side, const fs::path& onnx, gpu::Lane lane) {
-  const auto loaded = open_side(side, gpu::kStrictPrecision);
+  const auto loaded = open_side(side, 0);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().rife_fused);
   const kernels::RifeGeometry g = kernels::rife_geometry(kBenchWidth, kBenchHeight);
@@ -118,7 +118,7 @@ Times rife_times(Side side, const fs::path& onnx, gpu::Lane lane) {
 
 // Fused DistilDRBA, motion variant: the pairs (0, 1) and (1, 2) at t = 0.25.
 Times drba_times(Side side, const fs::path& onnx, gpu::Lane lane) {
-  const auto loaded = open_side(side, gpu::kStrictPrecision);
+  const auto loaded = open_side(side, 0);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().drba_fused);
   const kernels::RifeGeometry g = kernels::rife_geometry(kBenchWidth, kBenchHeight);
@@ -152,7 +152,7 @@ Times drba_times(Side side, const fs::path& onnx, gpu::Lane lane) {
 // The fused TemporalFix window over seven images encoded once, as the chain runs it
 // (chain/run/upscale_temporal.cpp); full: the window, times_only: the encoder of one image.
 Times tfix_times(Side side, const fs::path& onnx, bool half) {
-  const auto loaded = open_side(side, gpu::kStrictPrecision);
+  const auto loaded = open_side(side, 0);
   gpu::Backend& backend = *loaded->backend;
   backend.use_lane(gpu::Lane::Upscale);
   const int net_height = half ? kBenchHeight / 2 : kBenchHeight;

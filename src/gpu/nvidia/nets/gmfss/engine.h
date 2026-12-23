@@ -36,9 +36,10 @@ struct GmfssContract {
 
 class GmfssFusedEngine final : public Engine {
  public:
+  // fast: f16 sums for the residual layers of the IFNet's finer blocks (RifeNativeNet::create_ifnet).
   static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct(
       const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int height, int width,
-      cudaStream_t stream);
+      bool fast, cudaStream_t stream);
   ~GmfssFusedEngine() override;
   GmfssFusedEngine(const GmfssFusedEngine&) = delete;
   GmfssFusedEngine& operator=(const GmfssFusedEngine&) = delete;

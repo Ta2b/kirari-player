@@ -4,8 +4,8 @@
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
-  nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/fused_kernels.cu nets/rife/v1_kernels.cu
-  kernels/conv/bench.cu kernels/conv/net.cu kernels/conv/units.cu nets/rife/finish.cu nets/rife/glue.cu nets/rife/net.cu kernels/conv/pick.cu
+  nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/finish.cu
+  kernels/conv/bench.cu kernels/conv/net.cu kernels/conv/residual.cu kernels/conv/units.cu nets/rife/frames.cu nets/rife/glue.cu nets/rife/net.cu nets/rife/tables.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
   kernels/conv/weights.cu nets/artcnn/net.cu io/slice_kernels.cu io/stats_kernels.cu
   nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu nets/tfix/tfix_window_chain.cu kernels/warp/pan.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")

@@ -204,7 +204,7 @@ class Ifnet final : public GmfssIfnetNative {
     ifnet_input<K><<<blocks_for((w_ / d) * (h_ / d)), kThreads, 0, stream>>>(im, blocks, x);
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess) return result;
-    return net_->block(stream, K, x, out_[K].as<void>(), workspace_.as<void>(), nullptr, nullptr);
+    return net_->block(stream, K, x, out_[K].as<void>(), workspace_.as<void>(), nullptr);
   }
 
   std::unique_ptr<RifeNativeNet> net_;
@@ -217,9 +217,9 @@ class Ifnet final : public GmfssIfnetNative {
 }  // namespace
 
 std::unique_ptr<GmfssIfnetNative> GmfssIfnetNative::create(const std::array<RifeNativePiece, 4>& pieces,
-                                                           int height, int width, cudaStream_t stream,
-                                                           std::string& error) {
-  auto net = RifeNativeNet::create_ifnet(pieces, height, width, stream, error);
+                                                           int height, int width, bool fast,
+                                                           cudaStream_t stream, std::string& error) {
+  auto net = RifeNativeNet::create_ifnet(pieces, height, width, fast, stream, error);
   if (!net) return nullptr;
   auto ifnet = std::make_unique<Ifnet>(std::move(net), height, width);
   if (const cudaError_t result = ifnet->allocate(); result != cudaSuccess) {

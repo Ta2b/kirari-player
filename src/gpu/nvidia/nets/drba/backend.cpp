@@ -89,7 +89,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
     return refuse(RefusalCode::FormatUnsupported, "DistilDRBA: artifact of a retired engine");
   auto recipe = direct_recipe(artifact.path);
   if (!recipe) return std::unexpected(std::move(recipe.error()));
-  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe);
+  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe, fast_sums_);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,

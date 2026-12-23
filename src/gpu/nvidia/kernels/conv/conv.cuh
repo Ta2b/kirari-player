@@ -37,9 +37,8 @@ inline constexpr int kTW = conv_tile::kTW;
 // Input: FP16 NHWC at stride in_ld, or (kImage) three FP16 planes of an image, padded to 16 with zero
 // channels.
 enum class In : int { kNhwc, kImage, kBlocked8 };
-// Output: NHWC at stride out_ld (kNhwc); the phase (py, px) of a transpose, NHWC twice as large (kPhase); or
-// the encoder's transpose in 16 channels phase · 4 + c, stored in four planes twice as large (kPlanes4).
-enum class Out : int { kNhwc, kPhase, kPlanes4 };
+// Output: NHWC at stride out_ld (kNhwc); the phase (py, px) of a transpose, NHWC twice as large (kPhase).
+enum class Out : int { kNhwc, kPhase };
 
 struct Params {
   const __half* in = nullptr;  // NHWC, or planes (kImage)
@@ -47,9 +46,8 @@ struct Params {
   long in_plane = 0;           // kImage: elements of a plane
   int ih = 0, iw = 0;          // size of the input
   __half* out = nullptr;
-  int out_ld = 0;                // channels per pixel; 4 for the per-pixel encoder
+  int out_ld = 0;                // channels per pixel
   int out_ch = 0;                // channels written: the padding channels beyond are not
-  long out_plane = 0;            // kPlanes4: elements of an output plane
   int oh = 0, ow = 0;            // grid of the convolution (before a transpose's doubling)
   const uint4* w = nullptr;      // packed weights (pack), one pack per blockIdx.z
   const float* bias = nullptr;   // all the channels of the z grid (tile · CT + n)
@@ -61,6 +59,9 @@ struct Params {
   int ksplit = 1;            // shares of K (blockIdx.z = pack · ksplit + share)
   float* partial = nullptr;  // ksplit > 1: [ksplit][oh · ow][channels of the z grid], f32
   float in_slope = 1.F;      // PReLU of the input, applied to the loaded tile (1: none); the image too
+  // Pixels from the end of a row to the start of the next, by pixels only (kernels/conv/residual.h): of the
+  // input, of an output without residual.
+  int in_gap = 0, out_gap = 0;
 };
 
 // A batch of images (TemporalFix: the six supports): blockIdx.z = image · (z grid per image) + remainder,
@@ -178,7 +179,7 @@ __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, in
     const int r = q / IC, col = q - r * IC;
     const int y = y0 + r, x = x0 + col;
     const bool ok = y >= 0 && y < p.ih && x >= 0 && x < p.iw;
-    const long pixel = static_cast<long>(y) * p.iw + x;
+    const long pixel = static_cast<long>(y) * (p.iw + p.in_gap) + x;
     const long src = Blocked8 ? ((c0 / 8 + c) * p.in_plane + pixel) * 8 : pixel * p.in_ld + c0 + c * 8;
     const __half* from = ok ? p.in + src : p.in;
     const int at = r * IC + smem_col<S, IC>(col);
@@ -345,47 +346,22 @@ __device__ __forceinline__ uint4 finish8(uint4 v, const Params& p, long pixel, i
 template <int CT, int Rows, Out O>
 __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0, int tx0, int phase, int n0) {
   constexpr int kTH = kWarps * Rows, kLdo = CT + 8;
-  if constexpr (O == Out::kPlanes4) {
-    // 16 channels phase · 4 + c: for each plane c and each row py, the two columns px of a word.
-    const int w2 = 2 * p.ow;
-    for (int q = static_cast<int>(threadIdx.x); q < kTH * kTW; q += kThreads) {
-      const int y = ty0 + q / kTW, x = tx0 + q % kTW;
-      if (y >= p.oh || x >= p.ow) continue;
-      const __half* v = o + q * kLdo;
-      if (p.out_ld == 4) {
-        // The two horizontal phases already follow each other in shared memory.
-        auto* dst = reinterpret_cast<uint4*>(p.out + 4 * (static_cast<long>(2 * y) * w2 + 2 * x));
-        *dst = *reinterpret_cast<const uint4*>(v);
-        dst[w2 / 2] = *reinterpret_cast<const uint4*>(v + 8);
-        continue;
-      }
-#pragma unroll
-      for (int c = 0; c < 4; ++c)
-#pragma unroll
-        for (int py = 0; py < 2; ++py) {
-          const __half2 pair = __halves2half2(v[(py * 2) * 4 + c], v[(py * 2 + 1) * 4 + c]);
-          *reinterpret_cast<__half2*>(p.out + c * p.out_plane + static_cast<long>(2 * y + py) * w2 + 2 * x) =
-              pair;
-        }
+  constexpr int kChunks = CT / 8;
+  const int py = phase >> 1, px = phase & 1;
+  for (int i = static_cast<int>(threadIdx.x); i < kTH * kTW * kChunks; i += kThreads) {
+    const int q = i / kChunks, c = i - q * kChunks;
+    const int y = ty0 + q / kTW, x = tx0 + q % kTW;
+    const int n = n0 + c * 8;
+    if (y >= p.oh || x >= p.ow || n >= p.out_ch) continue;
+    uint4 v = *reinterpret_cast<const uint4*>(o + q * kLdo + c * 8);
+    long pixel;
+    if constexpr (O == Out::kPhase) {
+      pixel = static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x + px;
+    } else {
+      pixel = static_cast<long>(y) * (p.ow + p.out_gap) + x;
+      v = finish8(v, p, pixel, n);
     }
-  } else {
-    constexpr int kChunks = CT / 8;
-    const int py = phase >> 1, px = phase & 1;
-    for (int i = static_cast<int>(threadIdx.x); i < kTH * kTW * kChunks; i += kThreads) {
-      const int q = i / kChunks, c = i - q * kChunks;
-      const int y = ty0 + q / kTW, x = tx0 + q % kTW;
-      const int n = n0 + c * 8;
-      if (y >= p.oh || x >= p.ow || n >= p.out_ch) continue;
-      uint4 v = *reinterpret_cast<const uint4*>(o + q * kLdo + c * 8);
-      long pixel;
-      if constexpr (O == Out::kPhase) {
-        pixel = static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x + px;
-      } else {
-        pixel = static_cast<long>(y) * p.ow + x;
-        v = finish8(v, p, pixel, n);
-      }
-      *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + n) = v;
-    }
+    *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + n) = v;
   }
 }
 
@@ -442,13 +418,12 @@ __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
     w[j] = *reinterpret_cast<const std::uint32_t*>(&h);
   }
   uint4 v = make_uint4(w[0], w[1], w[2], w[3]);
-  long at = pixel;
-  if constexpr (O == Out::kPhase) {
-    const long y = pixel / p.ow, x = pixel - y * p.ow;
+  const int y = static_cast<int>(pixel) / p.ow, x = static_cast<int>(pixel) - y * p.ow;
+  long at = pixel + static_cast<long>(y) * p.out_gap;
+  if constexpr (O == Out::kPhase)
     at = (2 * y + (phase >> 1)) * (2L * p.ow) + 2 * x + (phase & 1);
-  } else {
-    v = finish8(v, p, pixel, n);
-  }
+  else
+    v = finish8(v, p, at, n);
   *reinterpret_cast<uint4*>(p.out + at * p.out_ld + n) = v;
 }
 
@@ -503,7 +478,6 @@ template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Batc
 __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
   static_assert(Kc % 16 == 0 && CT % 16 == 0, "channels by 16");
   static_assert(I != In::kImage || Kc == 16, "the frame fits in one slice of 16 channels");
-  static_assert(O != Out::kPlanes4 || CT == 16, "the encoder's transposed one: 16 channels");
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;

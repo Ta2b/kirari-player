@@ -1,11 +1,10 @@
 // The cross parity of the networks: each interpolation and stabilization network runs end to end in the CUDA
 // backend and in the Vulkan backend in reference mode (gpu::kReferenceKernels: each layer's direct kernel,
 // float sums), on the same ONNX model and the same images, through the public interface the player uses
-// (gpu::Backend, gpu::KernelOps), both modules loaded by dlopen. The outputs are judged like the native
-// kernels' verdict (app/play/engines/kernel_verdict.h): PSNR over the whole image and worst 64 × 64 tile, at
-// the stricter global threshold of the parity, and by the player's other criteria. The networks run through
-// the player's verdict passes (app/play/engines/verdict_probes.h): what the parity measures here is what the
-// player judges on each card.
+// (gpu::Backend, gpu::KernelOps), both modules loaded by dlopen. The networks run through the passes of the
+// player's verdict (app/play/engines/verdict_probes.h) and their outputs are judged by its criteria, with its
+// floors (app/play/engines/kernel_verdict.h): what the parity measures here is what the player judges on each
+// card.
 //
 // Each judgement writes a row in the KIRARI_PARITE_REPORT report (node_parity.h), with columns ordered like
 // the nodes': network, PSNR (dB), threshold (dB), maximum absolute difference, pixels, PSNR of the worst tile
@@ -19,17 +18,13 @@
 #include <string>
 #include <vector>
 
+#include "app/play/engines/kernel_verdict.h"
 #include "app/play/engines/verdict_probes.h"
 #include "backend_fixture.h"
 #include "gpu/backend.h"
 #include "kernels/image.h"
 
 namespace kirari::test::cross {
-
-// Above the player's verdict (30 dB): two computations of the same network in FP16 must stay much closer than
-// a wrong kernel (deduced, to be measured on the card).
-inline constexpr double kMinDb = 40.0;
-inline constexpr double kTileMinDb = 25.0;
 
 // The work size of the measurements, padded to 640 × 384 (a multiple of 64 as of 128): RIFE's window has a
 // border there, which the cropping removes as in playback.
@@ -67,10 +62,9 @@ kernels::RgbImage scene_frame(int index, int width = kWidth, int height = kHeigh
 // The images of a verdict pass (app/play/engines/verdict_probes.h), which must have run.
 std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots);
 
-// The CUDA output against the Vulkan reference: global PSNR (peak 1.0) at least kMinDb and worst tile at
-// least kTileMinDb, then the player's criteria, with its floor for the rows and columns of this network; the
-// report row is written in every case.
+// The CUDA output against the Vulkan reference, by the criteria of the player with the floors of the network;
+// the report row is written in every case.
 void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda,
-           double line_min_db = app::play::kKernelVerdictLineMinDb);
+           const app::play::VerdictFloors& floors = {});
 
 }  // namespace kirari::test::cross

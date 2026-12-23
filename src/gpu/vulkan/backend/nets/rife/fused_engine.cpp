@@ -179,7 +179,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   engine->width_ = w;
   engine->motion_ = key.motion;
   engine->warp_ = key.warp;
-  engine->layout_ = kernels::rife_fused_layout(key.plan, h, w, false, true, kRifeYHalves);
+  engine->layout_ = kernels::rife_fused_layout(key.plan, h, w, true, kRifeYHalves);
   if (auto ok = engine->read_layouts(tail.has_value(), !block_tails.empty()); !ok)
     return std::unexpected(ok.error());
   engine->outputs_ =

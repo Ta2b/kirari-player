@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <iterator>
 #include <memory>
@@ -581,6 +582,23 @@ std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const Rife
   return {};
 }
 
+// What RIFE's input keeps of the previous call: nothing, its second frame (the pair that follows, whose
+// encoding the engines that keep it reuse), or the pair (the next instant, whose time planes alone change).
+enum class RifeReuse : std::uint8_t { Nothing, Frame, Pair };
+
+// RIFE's input at t, from the pair a, b; filled whole where the backend cannot keep a part of it.
+std::expected<void, Refusal> rife_input(gpu::KernelOps& ops, gpu::Engine& engine, RifeReuse reuse,
+                                        const gpu::Tensor& a, const gpu::Tensor& b, float t,
+                                        const gpu::Tensor& input) {
+  if (reuse == RifeReuse::Frame) engine.next_pair_follows();
+  if (reuse != RifeReuse::Nothing) {
+    auto kept = reuse == RifeReuse::Pair ? ops.rife_time(input, t) : ops.rife_pair(a, b, t, input);
+    if (kept && reuse == RifeReuse::Pair) engine.next_times_only();
+    if (kept || kept.error().code != RefusalCode::FormatUnsupported) return kept;
+  }
+  return ops.rife_input(a, b, t, input);
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -614,23 +632,9 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
     const gpu::Tensor& b = (*frames)[static_cast<std::size_t>(pair) + 1]->tensor();
     for (std::size_t i = 0; i < kInstants.size(); ++i) {
       const float t = kInstants[i];
-      std::expected<void, Refusal> filled;
-      if (i == 0 && pair == 1) {
-        engine.next_pair_follows();
-        filled = ops.rife_pair(a, b, t, (*input)->tensor());
-        if (!filled && filled.error().code == RefusalCode::FormatUnsupported)
-          filled = ops.rife_input(a, b, t, (*input)->tensor());
-      } else if (i == 0) {
-        filled = ops.rife_input(a, b, t, (*input)->tensor());
-      } else {
-        // The next instant of the same pair: only its time planes change.
-        filled = ops.rife_time((*input)->tensor(), t);
-        if (filled)
-          engine.next_times_only();
-        else if (filled.error().code == RefusalCode::FormatUnsupported)
-          filled = ops.rife_input(a, b, t, (*input)->tensor());
-      }
-      if (!filled) return std::unexpected(std::move(filled.error()));
+      const auto reuse = i > 0 ? RifeReuse::Pair : pair > 0 ? RifeReuse::Frame : RifeReuse::Nothing;
+      if (auto filled = rife_input(ops, engine, reuse, a, b, t, (*input)->tensor()); !filled)
+        return std::unexpected(std::move(filled.error()));
       const std::array inputs{(*input)->tensor()};
       std::vector<gpu::Tensor> outputs = out->tensors;
       if (auto ran = backend.enqueue(engine, inputs, outputs); !ran)
@@ -658,6 +662,7 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
         !ok)
       return std::unexpected(std::move(ok.error()));
   }
+  for (VerdictShot& shot : shots) shot.floors = kRifeVerdictFloors;
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();
   return shots;
@@ -768,6 +773,7 @@ std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gp
         !ok)
       return std::unexpected(std::move(ok.error()));
   }
+  for (VerdictShot& shot : shots) shot.floors = kDrbaVerdictFloors;
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();
   return shots;
@@ -966,7 +972,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
                                                : std::format("pair {} t {:.2f}", pair_index, t),
                        .reference = shots.size(),
                        .image = std::move(*image),
-                       .line_min_db = kKernelVerdictFlowLineMinDb});
+                       .floors = kGmfssVerdictFloors});
     }
   }
   backend.use_lane(gpu::Lane::Upscale);

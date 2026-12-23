@@ -122,7 +122,8 @@ void rife_parity(const std::string& file, const std::string& network, bool motio
   const std::vector<kernels::RgbImage> cuda = rife_side(Side::Cuda, onnx, motion, size);
   REQUIRE(cuda.size() == reference.size());
   for (std::size_t i = 0; i < cuda.size(); ++i)
-    judge(row(std::format("{}.{}.{}", network, motion ? "motion" : "frame", i), size), reference[i], cuda[i]);
+    judge(row(std::format("{}.{}.{}", network, motion ? "motion" : "frame", i), size), reference[i], cuda[i],
+          app::play::kRifeVerdictFloors);
 }
 
 // --- DistilDRBA ---
@@ -156,7 +157,7 @@ void drba_parity(bool motion, Size size = kSmall) {
   constexpr std::array<float, 2> kInstants{0.25F, 0.75F};  // drba_verdict_pass's
   for (std::size_t i = 0; i < cuda.size() && i < kInstants.size(); ++i)
     judge(row(std::format("distil_drba.{}.t{:.2f}", motion ? "motion" : "frame", kInstants[i]), size),
-          reference[i], cuda[i]);
+          reference[i], cuda[i], app::play::kDrbaVerdictFloors);
 }
 
 // --- DistilDRBA, instant only ---

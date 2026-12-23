@@ -39,10 +39,10 @@ void DrbaFusedEngine::set_layout() {
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_cuda(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-    const std::array<RifeNativePiece, 4>& recipe, bool common) {
+    const std::array<RifeNativePiece, 4>& recipe, bool fast, bool common) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA DistilDRBA: activation area missing");
   if (common || key.width != 1920 || key.height != 1088 || key.plan.tail != 4)
-    return load_generic(key, shared, recipe);
+    return load_generic(key, shared, recipe, fast);
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
   engine->height_ = key.height;
@@ -69,12 +69,12 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_c
       return std::unexpected(std::move(ok.error()));
   }
   if (error == cudaSuccess) {
-    engine->tail_ = DrbaTailNative::create(recipe[3], upload.stream, error);
+    engine->tail_ = DrbaTailNative::create(recipe[3], fast, upload.stream, error);
     if (auto ok = checked(error, "block 2"); !ok) return std::unexpected(std::move(ok.error()));
   }
   if (error == cudaErrorInvalidValue) {
     static_cast<void>(cudaGetLastError());
-    return load_generic(key, shared, recipe);
+    return load_generic(key, shared, recipe, fast);
   }
   engine->set_layout();
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
@@ -93,7 +93,7 @@ constexpr int kGenericYPitch = 56;  // the 52 channels of Y_k per pixel, at the 
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_generic(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-    const std::array<RifeNativePiece, 4>& recipe) {
+    const std::array<RifeNativePiece, 4>& recipe, bool fast) {
   const int h = key.height, w = key.width, t = key.plan.tail;
   if (!kernels::drba_fused_size_valid(key.plan, h, w))
     return refuse(RefusalCode::ShapeInvalid,
@@ -121,7 +121,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_g
       !ok)
     return std::unexpected(std::move(ok.error()));
   std::string error;
-  engine->generic_ = RifeNativeNet::create_drba(recipe, h / t, w / t, sizes, upload.stream, error);
+  engine->generic_ = RifeNativeNet::create_drba(recipe, h / t, w / t, sizes, fast, upload.stream, error);
   if (!engine->generic_) {
     if (const auto lost = clear_error(); lost != cudaSuccess)
       return std::unexpected(lost_refusal(lost, "direct CUDA DistilDRBA: tuning"));
@@ -182,7 +182,7 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
       !ok)
     return ok;
   if (auto ok = cuda_check(generic_->block(stream, block, generic_in_.as<void>(), generic_out_.as<void>(),
-                                           generic_workspace_.as<void>(), nullptr, nullptr),
+                                           generic_workspace_.as<void>(), nullptr),
                            "direct CUDA DistilDRBA: block");
       !ok)
     return ok;
@@ -192,8 +192,8 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
 }
 
 std::size_t DrbaFusedEngine::scratch_offset_for(SharedActivations& zone) {
-  // Its own region, above the activations and the regions of the other fused engines of the zone: full RIFE
-  // and half-size RIFE (per-pair scale) no longer erase each other's kept encoding.
+  // Its own region, above the activations and the regions of the other fused engines of the zone: the engines
+  // of two sizes (scale of the pair) do not erase each other's kept encoding.
   return static_cast<std::size_t>(zone.region_offset(this, 0, static_cast<std::int64_t>(layout_.bytes)));
 }
 

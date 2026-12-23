@@ -152,8 +152,9 @@ class CudaBackend final : public Backend, public KernelOps {
  public:
   // And below this free memory when the backend opens: an 8 GB card under Windows with the desktop and a
   // browser has 6 to 7; below that (a game, another player), the second area would overflow. Measurement (RTX
-  // 4070 Ti, Linux, TFix + SPAN + RIFE 4.25 to 3840×2160): the chain takes 3.7 GiB after opening on one lane,
-  // the second area 312 MiB with RIFE, 60 with DistilDRBA; 4.4 GiB leave a 400 MiB margin.
+  // 4070 Ti, Linux, TFix + SPAN + RIFE 4.25 to 3840×2160): the chain takes 3.7 GiB after opening on one lane.
+  // The second area is of 32 MiB with RIFE and 60 with DistilDRBA; it was of 312 with RIFE when the threshold
+  // of 4.4 GiB was chosen, for a margin of 400 MiB then.
   static constexpr std::size_t kLaneFreeMemory = std::size_t{4506} << 20;
   // The compute lanes for this total and free memory (create_lanes); pure, for the tests.
   static constexpr int lane_count(std::size_t total, std::size_t free) {
@@ -331,7 +332,8 @@ class CudaBackend final : public Backend, public KernelOps {
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
   ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
-  bool gmflow_fast_ = true;              // GMFlow's f16 sums unless kStrictPrecision (docs/engines.md)
+  // The f16 sums of RIFE, DistilDRBA and GMFSS, unless kStrictPrecision (docs/engines.md).
+  bool fast_sums_ = true;
   bool sharp1_winograd_ = true;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // the queue of the current lane, one of streams_

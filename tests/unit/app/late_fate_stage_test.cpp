@@ -339,8 +339,8 @@ TEST_CASE("gpu stage: Fast, a drawing never shown is written when the next sourc
       ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
   rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 0);
   rig.start(on_vsyncs(rig, clock, kFilmUs + 18'000, drawing, 1), &clock);
-  feed_film(rig, 1, 1);
-  REQUIRE(rig.collect(1, false));  // the only slot is held
+  REQUIRE(rig.push(test::host_frame(1, kWidth, kHeight, kFilmUs)));  // not feed_film, which returns the slots
+  REQUIRE(rig.collect(1, false));                                    // the only slot is held
   REQUIRE(rig.push(test::host_frame(2, kWidth, kHeight, 2 * kFilmUs)));
   REQUIRE(logged(rig, "rife_input"));
   clock.jump(2 * kFilmUs);
@@ -578,7 +578,7 @@ TEST_CASE("gpu stage: Fast, the last drawing before a cut is left once its insta
       ClockSnapshot{.media_us = -1'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
   rig.backend.score(SourceId{2}, SourceId{3}, 0.5, 1000);
   rig.start(on_vsyncs(rig, clock, kFilmUs + 18'000, drawing, 1), &clock);
-  feed_film(rig, 1, 1);
+  REQUIRE(rig.push(test::host_frame(1, kWidth, kHeight, kFilmUs)));  // not feed_film, which returns the slots
   REQUIRE(rig.collect(1, false));
   feed_film(rig, 2, 2);
   REQUIRE(rig.collect(2, false));  // the instant of (1, 2) holds the only slot
@@ -634,13 +634,15 @@ TEST_CASE("gpu stage: Fast, a late instant does not count as made", "[app][stage
     REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, id * kGapUs)));
     REQUIRE(logged(rig, "rife_input", id - 1));
     if (overloaded) clock.jump(id * kGapUs - 100'000);
-    // Until its source, which keeps the slot for the next pair.
+    // Until its source, which keeps the slot for the next pair: only the frames before it return theirs.
     const auto until = std::chrono::steady_clock::now() + 5s;
-    while (rig.sink.frames().back().left != SourceId{id} && std::chrono::steady_clock::now() < until) {
-      rig.release_all();
+    std::vector<RingFrame> shown = rig.sink.frames();
+    while (shown.back().left != SourceId{id} && std::chrono::steady_clock::now() < until) {
+      rig.release_first(shown.size());
       std::this_thread::sleep_for(1ms);
+      shown = rig.sink.frames();
     }
-    REQUIRE(rig.sink.frames().back().left == SourceId{id});
+    REQUIRE(shown.back().left == SourceId{id});
   }
   rig.stage.reset();
   const MotionTally tally = rig.live->motion_tally();

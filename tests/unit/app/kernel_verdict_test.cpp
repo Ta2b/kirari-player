@@ -166,23 +166,23 @@ TEST_CASE("Verdict: a network that estimates its motion has another floor for it
     return image;
   };
   const kernels::RgbImage still = drawn(0.0F);
-  const auto failure = [&](const kernels::RgbImage& b, double floor) {
-    return verdict_failure(measure_verdict(still, b), floor);
+  const auto failure = [&](const kernels::RgbImage& b, const VerdictFloors& floors) {
+    return verdict_failure(measure_verdict(still, b), floors);
   };
   const kernels::RgbImage near = drawn(0.12F);
   INFO(verdict_measure_text(measure_verdict(still, near)));
-  CHECK(failure(near, kKernelVerdictLineMinDb).contains("row or column"));
-  CHECK(failure(near, kKernelVerdictFlowLineMinDb).empty());
+  CHECK(failure(near, {}).contains("row or column"));
+  CHECK(failure(near, kGmfssVerdictFloors).empty());
   // Half a pixel away, a wrong row and a seam are refused all the same.
-  CHECK_FALSE(failure(drawn(0.5F), kKernelVerdictFlowLineMinDb).empty());
+  CHECK_FALSE(failure(drawn(0.5F), kGmfssVerdictFloors).empty());
   kernels::RgbImage row = still;
   kernels::RgbImage seam = still;
   for (kernels::PlaneF& plane : row.planes)
     for (int x = 0; x < kW; ++x) plane.at(x, 200) += 0.4F;
   for (kernels::PlaneF& plane : seam.planes)
     for (int y = 0; y < kH; ++y) plane.at(127, y) += 0.3F;
-  CHECK(measure_verdict(still, row).line_db < kKernelVerdictFlowLineMinDb);
-  CHECK(measure_verdict(still, seam).line_db < kKernelVerdictFlowLineMinDb);
+  CHECK(measure_verdict(still, row).line_db < kGmfssVerdictFloors.line_db);
+  CHECK(measure_verdict(still, seam).line_db < kGmfssVerdictFloors.line_db);
 }
 
 // F63-01: a noise of 5 levels RMS (34 dB) and a 6-bit or 8-bit banding (47 dB) passed the 30 dB floor; FP16

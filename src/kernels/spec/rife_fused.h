@@ -106,34 +106,18 @@ constexpr std::size_t fused_align(std::size_t bytes) {
   return (bytes + 255U) / 256U * 256U;
 }
 
-// Channels stored per pixel of a tensor of C channels in HWC8 format (FP16, that of the native blocks): C
-// rounded up to the multiple of 8 (15 → 16, 28 → 32, 52 → 56).
-constexpr int rife_fused_hwc8_pitch(int channels) {
-  return (channels + 7) / 8 * 8;
-}
-
 // Channels of an X_k stored in Nhwc16 (Vulkan, read without a copy by the block's head): C rounded up to the
 // multiple of 16 (15 → 16, 28 → 32).
 constexpr int rife_fused_nhwc16_pitch(int channels) {
   return (channels + 15) / 16 * 16;
 }
 
-// The buffers a backend never touches, left out of the layout (the native CUDA blocks, nets/rife/engine.cpp):
-// x_pitch[k] > 0 stores X_k at that many values per pixel (the last block computed on the fly only keeps its
-// accumulated flow), < 0 does not store it (a block before computed on the fly writes nothing there); y_last
-// leaves out the Y of the last block, whose last layer does the end without writing it.
-struct RifeFusedUnused {
-  std::array<int, kFusedMaxBlocks> x_pitch{};
-  bool y_last = false;
-};
-
-// hwc8: X_k and Y_k stored per pixel with stride rife_fused_hwc8_pitch (the native blocks, nets/rife/net.h),
-// otherwise in planes. x_nhwc16: the space of X_k counted with stride rife_fused_nhwc16_pitch. y_pitch > 0:
-// that of Y_k, except for the last block, counted at that many values per pixel of Y (Vulkan, stored by
-// phase). unused: the buffers left out; an empty one starts where the next begins.
+// Those of the Vulkan engine (the CUDA one keeps other things from one kernel to the next:
+// gpu/nvidia/nets/rife/engine.h). x_nhwc16: the space of X_k counted with stride rife_fused_nhwc16_pitch.
+// y_pitch > 0: that of Y_k, except for the last block, counted at that many values per pixel of Y (stored by
+// phase).
 constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
-                                            bool hwc8 = false, bool x_nhwc16 = false,
-                                            std::int64_t y_pitch = 0, const RifeFusedUnused& unused = {}) {
+                                            bool x_nhwc16 = false, std::int64_t y_pitch = 0) {
   RifeFusedLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t elements) {
@@ -146,14 +130,8 @@ constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int heigh
     const auto i = static_cast<std::size_t>(k);
     FusedDims x = rife_fused_x(plan, k, height, width);
     FusedDims y = rife_fused_y(plan, k, height, width);
-    if (hwc8) {
-      x.channels = rife_fused_hwc8_pitch(x.channels);
-      y.channels = rife_fused_hwc8_pitch(y.channels);
-    }
     if (x_nhwc16) x.channels = rife_fused_nhwc16_pitch(x.channels);
     if (y_pitch > 0 && k + 1 < plan.blocks) y.channels = static_cast<int>(y_pitch);
-    if (unused.x_pitch[i] != 0) x.channels = unused.x_pitch[i] > 0 ? unused.x_pitch[i] : 0;
-    if (unused.y_last && k + 1 == plan.blocks) y.channels = 0;
     layout.x[i] = take(x.elements());
     layout.y[i] = take(y.elements());
   }
