@@ -448,18 +448,18 @@ std::expected<void, Refusal> SpanStage::upscale(const gpu::Tensor& rgb, std::uin
 std::expected<void, Refusal> SpanStage::pair() {
   if (auto ok = current(); !ok || !engines_.warps_spanned()) return ok;
   const std::uint32_t a = span_of_[frames_.current() ^ 1U];
-  if ((graded_[a] != 0) == (graded_[right_buf()] != 0)) return {};
+  const std::uint32_t wanted = graded_[right_buf()];
+  if (graded_[a] == wanted) return {};
   KIRARI_TRACE("span.a.again");
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Upscale);
+  const Upscaled source = upscaled_[a];
   std::expected<void, Refusal> ok;
-  if (graded_[a] == 0) {
-    const Upscaled source = upscaled_[a];
-    ok = grade(a, source.at, source.debanded);
-  } else {
+  if (graded_[a] != 0) {
     ok = upscale(frames_.before().rgb->tensor(), a);  // the grade was done in place
     graded_[a] = 0;
   }
+  if (ok && wanted != 0) ok = grade(a, source.at, source.debanded);
   lane_.use(back);
   return ok;
 }

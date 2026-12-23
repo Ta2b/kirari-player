@@ -62,6 +62,13 @@ IRIS's 0.1, and looked blinding.
 - On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear light
   (a one-cell grid; the hook can read several). The grade stretches the highlights: lowering the source lowers the
   shown highlight at least as much.
+- A frame graded before the warp ([`anime-hdr.md`](anime-hdr.md)) reaches the screen with the light of its grade, not
+  the source's the gains are computed on: applied to it as is, they left up to 146 nits of a flash between its two
+  frames instead of 11 to 13 (lavapipe, shipped LUTs, peaks of 600 to 2,500 nits). In HDR10 the gain goes through the
+  curve of the grade on grays (`render/grade_curve.h`), by the pixel's luminance: the light left is the one the grade
+  gives the dimmed source (within 1 nit on grays), or a little less on vivid colors. In SDR, the grade is close to the
+  identity and the gain stays as is: 9 to 10 nits left either way at the default contrast, 15.4 at the most with
+  "Contrast" at 200 %.
 - An interpolated frame takes the lower of the gains of the two sources around it.
 - A source is looked up by its own timestamp, not by the vsync Fast mode shows it at on a fixed-rate display: one vsync
   before a cut, the first frame of the sequence would take the gain of the scene before it.

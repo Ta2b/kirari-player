@@ -5,13 +5,20 @@
 // The gain applies in linear light (pl_shader_linearize on the image's space at this step: SDR, PQ or HLG),
 // the same on R, G and B: hue, lines and grain keep their shape, only the light goes down. The grid is small
 // (16 × 9 cells at most): an array of variables, without a texture.
+//
+// The gains are computed on the source's light (media/flash_dimmer.h). A frame graded before the warp has the
+// grade's: the gain goes through the curve of that grade (grade_curve.h), and the light that remains is the
+// one the grade gives the dimmed source.
 #pragma once
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include <libplacebo/shaders/custom.h>
+
+#include "render/grade_curve.h"
 
 namespace kirari::render {
 
@@ -27,8 +34,10 @@ class FlashDimHook {
   ~FlashDimHook() = default;
 
   // The hook of the coming frame, for its gains (w × h cells, row by row, from 0 to 1); nullptr if no gain is
-  // below 1, or if the grid exceeds kFlashDimMaxCells.
-  const pl_hook* hook_for(int w, int h, std::span<const float> gains);
+  // below 1, or if the grid exceeds kFlashDimMaxCells. graded: the curve of the HDR10 grade the frame already
+  // carries; nothing for a frame in its source's light.
+  const pl_hook* hook_for(int w, int h, std::span<const float> gains,
+                          const std::optional<GradeCurve>& graded = std::nullopt);
 
   // Successful and failed passes, for the log.
   std::uint64_t applied() const { return applied_; }
@@ -42,6 +51,7 @@ class FlashDimHook {
   int w_ = 0;
   int h_ = 0;
   std::array<float, kFlashDimMaxCells> gains_{};
+  std::optional<GradeCurve> curve_;
   std::uint64_t applied_ = 0;
   std::uint64_t failed_ = 0;
 };

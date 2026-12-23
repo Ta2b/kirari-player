@@ -230,6 +230,8 @@ struct Grade::Impl {
   // the parameters, the stack or the display change; nothing without the last pass.
   std::optional<OutputTune> tune;
   void put_output();
+  // Read from a frame the grade was already applied to; made on its first read after a change.
+  std::optional<GradeCurve> curve;
   ParsedHook grade;
   ParsedHook look;
   ParsedHook black;
@@ -288,11 +290,6 @@ std::expected<Grade, Refusal> Grade::create(pl_gpu gpu, Target target) {
 }
 
 std::expected<void, Refusal> Grade::set_looks(const std::array<const CubeLut*, kLookSlots>& luts) {
-  auto look = parse_look(impl_->gpu, look_text(luts), impl_->target);
-  if (!look) return std::unexpected(look.error());
-  pl_mpv_user_shader_destroy(&impl_->look.hook);
-  impl_->look = std::move(*look);
-  impl_->hooks[1] = impl_->look.hook;
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> sources;
   for (std::size_t i = 0; i < kLookSlots; ++i) {
     if (luts[i] == nullptr) continue;
@@ -303,10 +300,7 @@ std::expected<void, Refusal> Grade::set_looks(const std::array<const CubeLut*, k
       if (impl_->sources[j].get() == luts[i]) sources[i] = impl_->sources[j];
     if (!sources[i]) sources[i] = std::make_shared<const CubeLut>(*luts[i]);
   }
-  impl_->sources = std::move(sources);
-  impl_->table_stale = true;
-  impl_->write_params();  // the parameters go into the new hook
-  return {};
+  return set_looks(sources);
 }
 
 std::expected<void, Refusal> Grade::set_looks(
@@ -320,7 +314,7 @@ std::expected<void, Refusal> Grade::set_looks(
   impl_->hooks[1] = impl_->look.hook;
   impl_->sources = luts;
   impl_->table_stale = true;
-  impl_->write_params();
+  impl_->write_params();  // the parameters go into the new hook
   return {};
 }
 
@@ -406,6 +400,7 @@ void Grade::Impl::put_table() {
 void Grade::Impl::put_output() {
   const std::array<const CubeLut*, kLookSlots> luts = looks();
   tune = kwin ? std::optional(output_tune(params, luts, kwin->reference, kwin->peak)) : std::nullopt;
+  curve.reset();
   if (pl_var_data* emit = find_param(*grade.hook, "emit_on"))
     emit->f = (kwin && (params.emit_strength > 0.0 || params.emit_view > 0.5)) ? 1.0F : 0.0F;
   const auto put = [this](std::string_view name, double value) {
@@ -421,10 +416,12 @@ void Grade::Impl::put_output() {
 void Grade::set_kwin_match(std::optional<KwinMatch> match) {
   // Called at each presentation; the last pass (output_tune, one traversal of the stack) is only redone if
   // the match changes. set_params and set_looks redo it themselves. Clamped once here: the shader (put_kwin)
-  // and the last pass (output_tune) target the same display.
+  // and the last pass (output_tune) target the same display. The peak follows the reference: only their ratio
+  // counts in the PQ signal, and KDE's slider goes down to 5 nits.
   if (match) {
-    match->reference = std::clamp(match->reference, 50.0, 1000.0);
-    match->peak = std::clamp(match->peak, 100.0, 10000.0);
+    const double reference = std::clamp(match->reference, 50.0, 1000.0);
+    match->peak = std::clamp(match->peak * reference / std::max(match->reference, 1.0), 100.0, 10000.0);
+    match->reference = reference;
   }
   if (impl_->kwin_put && match == impl_->kwin) return;
   impl_->kwin = match;
@@ -454,6 +451,12 @@ std::optional<float> Grade::param(std::string_view name) const {
 
 std::optional<OutputTune> Grade::output() const {
   return impl_->tune;
+}
+
+const std::optional<GradeCurve>& Grade::curve() const {
+  if (!impl_->curve && impl_->params.sdr_tm <= 0.5)
+    impl_->curve = grade_curve(impl_->params, impl_->looks(), impl_->tune);
+  return impl_->curve;
 }
 
 const GradeParams& Grade::params() const {

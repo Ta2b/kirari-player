@@ -209,6 +209,36 @@ TEST_CASE("gpu stage: the grade turned on or off within a pair, both its sources
   }
 }
 
+// A frame between a source graded in PQ and one graded in SDR codes would blend the two codings, whatever
+// output it is then tagged with: a is upscaled again and graded for b's output.
+TEST_CASE("gpu stage: an HDR/SDR switch within a pair, both its sources graded for the new output",
+          "[app][stage]") {
+  const bool span = GENERATE(true, false);
+  CAPTURE(span);
+  Rig rig;
+  auto grader = std::make_shared<CountingGrader>(Answer::Switching);
+  UpscaleSetup s = rig.setup(true);
+  if (!span) {
+    s.engine = nullptr;
+    s.slots = rig.slots(4, kWidth, kHeight);
+  }
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  s.warp_after_span = span;
+  s.grader = grader;
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(7));  // four sources and one frame between each pair
+  rig.stage.reset();
+  CHECK(grader->grade_pts ==
+        std::vector<std::int64_t>{kPeriodUs, 2 * kPeriodUs, 3 * kPeriodUs, 2 * kPeriodUs, 4 * kPeriodUs});
+  CHECK(rig.backend.count(span ? "engine span" : "resample") == 5);
+  for (const RingFrame& frame : rig.sink.frames()) {
+    CAPTURE(frame.pts_us);
+    CHECK(frame.graded == (frame.pts_us > 2 * kPeriodUs ? 2U : 1U));
+  }
+}
+
 TEST_CASE("gpu stage: Smooth grades the future drawing at its own pts", "[app][stage][smooth]") {
   const std::uint32_t hold = GENERATE(2U, 4U);
   Rig rig;
