@@ -6,18 +6,22 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include <SDL3/SDL.h>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "app/play/i18n/i18n.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
+#include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
 
@@ -281,10 +285,10 @@ class HomeFrames {
   std::int64_t now_ = 100'000'000;
 };
 
-constexpr std::array kWindows{WindowCase{1280, 720, 100},  WindowCase{1280, 720, 125},
-                              WindowCase{1280, 720, 150},  WindowCase{1920, 1080, 150},
-                              WindowCase{2304, 1296, 200}, WindowCase{960, 540, 100},
-                              WindowCase{640, 360, 100},   WindowCase{480, 270, 100}};
+constexpr std::array kWindows{
+    WindowCase{1280, 720, 100},  WindowCase{1280, 720, 125},  WindowCase{1280, 720, 150},
+    WindowCase{1920, 1080, 150}, WindowCase{2304, 1296, 200}, WindowCase{960, 540, 100},
+    WindowCase{640, 360, 100},   WindowCase{480, 270, 100},   WindowCase{1920, 1080, 100}};
 
 TEST_CASE("The home screen's card stays in the window and scrolls when it is taller", "[app][ui]") {
   for (const WindowCase& at : kWindows) {
@@ -310,6 +314,75 @@ TEST_CASE("The menu that opens with the home screen leaves its card in view", "[
     if (home.ui().settings_open()) CHECK(menu != nullptr);
     if (menu != nullptr) CHECK_FALSE(card.Rect().Overlaps(menu->Rect()));
   }
+}
+
+// The windows drawn in the last frame inside the one whose name holds `parent`: a page of the menu holds its
+// boxes.
+std::vector<const ImGuiWindow*> drawn_inside(std::string_view parent) {
+  std::vector<const ImGuiWindow*> out;
+  for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    if (window->WasActive && window->ParentWindow != nullptr &&
+        std::string_view(window->ParentWindow->Name).contains(parent))
+      out.push_back(window);
+  return out;
+}
+
+// The window of the menu whose name holds `name`.
+ImGuiWindow& menu_window(std::string_view name) {
+  ImGuiWindow* found = nullptr;
+  for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    if (window->WasActive && std::string_view(window->Name).contains(name)) found = window;
+  INFO(name);
+  REQUIRE(found != nullptr);
+  return *found;
+}
+
+void press_in_menu(HomeFrames& home, ImGuiID item) {
+  ImGui::ActivateItemByID(item);
+  static_cast<void>(home.card());
+}
+
+// The page fits its width, from top to bottom: a box never scrolls, so what leaves it is cut, and a box out
+// of view is not laid out.
+void check_page_whole(HomeFrames& home) {
+  ImGuiWindow& page = menu_window("/##page_");
+  for (float y = 0.0F;; y += page.InnerRect.GetHeight()) {
+    ImGui::SetScrollY(&page, y);
+    static_cast<void>(home.card());
+    CHECK_FALSE(page.ScrollbarX);
+    CHECK(page.ScrollMax.x <= ImGui::GetStyle().ItemSpacing.x);  // the gap after a line's last item
+    for (const ImGuiWindow* box : drawn_inside("/##page_")) {
+      INFO(box->Name);
+      if (!box->SkipItems) CHECK(box->ContentSize.x <= box->WorkRect.GetWidth() + 1.0F);
+    }
+    if (y >= page.ScrollMax.y) return;
+  }
+}
+
+TEST_CASE("The menu that opens with the home screen shows its pages whole", "[app][ui]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& at : kWindows) {
+    HomeFrames home(at.width, at.height, at.scale);
+    home.ui().open_beside_home();
+    static_cast<void>(home.card());
+    if (!home.ui().settings_open()) continue;
+    const ImGuiID categories = menu_window("/##categories_").ID;
+    const ImGuiID tabs = ImHashStr("##onglets", 0, ImGui::FindWindowByName("###settings")->ID);
+    int category = -1;
+    const char* shown = "";
+    for (const SettingsPage& page : settings_pages()) {
+      if (std::string_view(page.category) != std::exchange(shown, page.category)) {
+        ++category;
+        press_in_menu(home, ImHashStr("##categorie", 0, ImHashData(&category, sizeof(category), categories)));
+      }
+      press_in_menu(home, ImHashStr(i18n::tr(page.name), 0, tabs));
+      INFO(at.width << " x " << at.height << " at " << at.scale << " %, " << page.category << " > "
+                    << page.name << (language == i18n::Language::French ? ", French" : ""));
+      check_page_whole(home);
+    }
+  }
+  i18n::set_language(i18n::Language::English);
 }
 
 TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volume", "[app][ui]") {

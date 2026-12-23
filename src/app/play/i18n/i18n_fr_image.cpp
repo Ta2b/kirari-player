@@ -119,7 +119,7 @@ constexpr std::array kImageTabs{
     Entry{"Fused DistilDRBA", "DistilDRBA fusionné"},
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
-    Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
+    Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu"},
     Entry{
         "Long pans are made faster by reusing the middle in-between frame for its neighbors. A trial. Speed: "
         "3 "

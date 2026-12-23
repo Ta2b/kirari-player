@@ -519,10 +519,15 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
                                       std::vector<Input>& actions, Result& result, bool& delay_held,
                                       bool& sub_delay_held, float footer, float scale, std::int64_t now) {
   category_page_[static_cast<std::size_t>(category_of(page_))] = page_;
-  // A page that is too narrow keeps its layout and gains a horizontal scrollbar, as in Dolphin, rather than
-  // squeezing its columns.
-  const float page_min = 680.0F * scale;
-  if (ImGui::GetContentRegionAvail().x < page_min) ImGui::SetNextWindowContentSize(ImVec2(page_min, 0.0F));
+  // A page too narrow for two columns stacks its boxes in one, as wide as a column of the narrowest page of
+  // two, rather than squeezing them. Narrower still, it gains a horizontal scrollbar, as in Dolphin. Only
+  // then: with the flag, ImGui keeps the page as wide as it was before its vertical scrollbar appeared.
+  const float two_columns = 680.0F * scale;
+  const float one_column = two_columns * 0.5F;
+  const float room = ImGui::GetContentRegionAvail().x;
+  const bool scrolls_across = room < one_column;
+  panel::state().columns = room < two_columns ? 1 : 2;
+  if (scrolls_across) ImGui::SetNextWindowContentSize(ImVec2(one_column, 0.0F));
   if (const int before_page = std::exchange(shown_page_, page_); before_page != page_) {
     // The page arrives from the side one is going to: from below for a category lower in the column, from the
     // right for a tab further right.
@@ -535,7 +540,8 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
   }
   const float page_in = page_motion_.amount(now);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_in);
-  ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+  ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None,
+                    scrolls_across ? ImGuiWindowFlags_HorizontalScrollbar : ImGuiWindowFlags_None);
   const ImGuiWindow* page_window = ImGui::GetCurrentWindow();
   panel::begin_page();
   ImGui::PushID(page_);

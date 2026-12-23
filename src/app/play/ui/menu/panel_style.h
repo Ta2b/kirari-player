@@ -282,15 +282,15 @@ inline void section(const char* title) {
   ImGui::Separator();
 }
 
-// Two settings side by side in a box, like Dolphin's grids: each cell() opens the next cell, from left to
-// right then to the next row. A label on the left (left) goes into its cell. Two equal columns separated by a
-// fixed gap; the fields fill their cell, as in Dolphin, and two neighbouring settings are only separated by
-// this gap.
+// Two settings side by side in a box, like Dolphin's grids (one in a narrow page, State::columns): each
+// cell() opens the next cell, from left to right then to the next row. A label on the left (left) goes into
+// its cell. Two equal columns separated by a fixed gap; the fields fill their cell, as in Dolphin, and two
+// neighbouring settings are only separated by this gap.
 inline bool begin_grid(const char* id = "##grille") {
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,
                       ImVec2(ImGui::GetFontSize() * 1.25F, ImGui::GetStyle().CellPadding.y));
   const bool open = ImGui::BeginTable(
-      id, 2,
+      id, state().columns,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
   return open;
@@ -302,13 +302,14 @@ inline void end_grid() {
   ImGui::EndTable();
 }
 
-// Boxes side by side, two per row: next_box() before each section, end_boxes() at the end.
+// Boxes side by side, two per row or one in a narrow page (State::columns): next_box() before each section,
+// end_boxes() at the end.
 inline bool begin_boxes() {
   end_group();
   const float gap = ImGui::GetStyle().ItemSpacing.x;
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(gap * 0.5F, 0.0F));
   const bool open = ImGui::BeginTable(
-      "##encadres", 2,
+      "##encadres", state().columns,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
   state().boxes_open = open;
