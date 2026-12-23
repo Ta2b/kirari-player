@@ -226,6 +226,24 @@ TEST_CASE("a first failing trial gives a refusal that quotes the last error line
       "L'essai de préparation n'a rien rendu : SDL_CreateWindow : aucun écran"));
 }
 
+TEST_CASE("a trial that crashes leaves its minidump beside the player's log", "[bench_steps]") {
+  const FakePlayer fake(0, true);
+  const fs::path crashing = fake.dir / "crashing";
+  std::ofstream(crashing)
+      << "#!/bin/sh\n"
+         "for a in \"$@\"; do case \"$a\" in --data-dir=*) data=\"${a#--data-dir=}\";; esac; done\n"
+         "mkdir -p \"$data/crashes\" && : > \"$data/crashes/kirari-1.dmp\"\nexit 1\n";
+  fs::permissions(crashing, fs::perms::owner_all);
+  const BenchPlan plan{.executable = crashing,
+                       .video = "/v/a.mkv",
+                       .work_dir = fake.dir / "w",
+                       .data = fake.dir / "data",
+                       .diagnostics = fake.dir / "log"};
+  REQUIRE_FALSE(run_bench(plan, std::stop_token{}));
+  CHECK(fs::exists(fake.dir / "log" / "crashes" / "trial-0-kirari-1.dmp"));
+  CHECK_FALSE(fs::exists(fake.dir / "data" / "crashes"));
+}
+
 TEST_CASE("cancelling stops the evaluation quickly, without waiting for the running trial", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   const FakePlayer fake(4, false, true);

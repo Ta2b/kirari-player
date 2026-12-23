@@ -384,6 +384,7 @@ int run_compare_command(const std::vector<std::string_view>& args) {
                              .video = options->file,
                              .work_dir = work,
                              .data = compare_data,
+                             .diagnostics = play::local_data(compare_data),
                              .seconds = options->seconds,
                              .fullscreen = options->fullscreen};
   const play::Variant a{.name = "A", .args = options->a, .settings = options->a_settings};
@@ -420,6 +421,7 @@ int run_bench_command(const std::vector<std::string_view>& args) {
                              .video = options->file,
                              .work_dir = work,
                              .data = data,
+                             .diagnostics = play::local_data(data),
                              .seconds = options->seconds,
                              .fullscreen = options->fullscreen,
                              .silent = options->silent};
@@ -495,6 +497,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
                              .video = kirari::app::play::local_data(data) / std::string(play::kBenchClipName),
                              .work_dir = play::calibration_work_dir(data),
                              .data = data,
+                             .diagnostics = play::local_data(data),
                              .silent = silent,
                              .display_width = display_height * 16 / 9,
                              .display_height = display_height,

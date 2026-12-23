@@ -241,7 +241,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   // Its folder goes; a run that failed leaves its trace first (keep_trial_traces).
   if (!trial.reading && !trial.cancelled) {
     const std::filesystem::path crashes =
-        plan.data.empty() ? std::filesystem::path{} : local_data(plan.data) / "crashes";
+        plan.diagnostics.empty() ? std::filesystem::path{} : plan.diagnostics / "crashes";
     if (const std::string kept = keep_trial_traces(dir / "settings", crashes, index); !kept.empty())
       log->warn("trial {}: end of the child's log:\n{}", what, kept);
   }
