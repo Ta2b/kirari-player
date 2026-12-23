@@ -15,6 +15,7 @@
 #include "app/play/session/series_folders.h"
 #include "app/play/session/tsv_store.h"
 #include "core/text_file.h"
+#include "onnx/key_lock.h"
 
 using namespace kirari::app::play;
 
@@ -285,6 +286,23 @@ TEST_CASE("Tracking: a folder keeps an answer for each of its series", "[app][li
   }
   CHECK(folder_series(store, folder, named("First")).value_or(first).anilist_id == 154587);
   CHECK(folder_series(store, folder, named("Second", 4)).value_or(first).anilist_id == 154587);
+  std::filesystem::remove_all(dir);
+}
+
+// Another player rewriting the file at the same instant: its answer is not lost.
+TEST_CASE("Tracking: an answer waits for the other player's write", "[app][list_sync]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-two-players";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Frieren");
+  const std::filesystem::path store = dir / "series.tsv";
+  {
+    const auto held = kirari::onnx::KeyLock::acquire(dir / "series.tsv.lock");
+    REQUIRE(held);
+    const auto refused = remember_folder_series(store, dir / "Frieren", FolderSeries{.anilist_id = 154587});
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().code == kirari::RefusalCode::CacheBusy);
+  }
+  CHECK(remember_folder_series(store, dir / "Frieren", FolderSeries{.anilist_id = 154587}));
   std::filesystem::remove_all(dir);
 }
 

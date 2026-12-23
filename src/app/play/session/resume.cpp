@@ -1,9 +1,7 @@
-// The playback memory (resume.tsv); the contract is in resume.h. This file adds path comparison according to
-// the system and the lock between players.
+// The playback memory (resume.tsv); the contract is in resume.h.
 #include "app/play/session/resume.h"
 
 #include <algorithm>
-#include <chrono>
 #include <format>
 #include <iterator>
 #include <mutex>
@@ -16,7 +14,6 @@
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
-#include "onnx/key_lock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -57,9 +54,6 @@ std::vector<Entry> load(const std::filesystem::path& store) {
   return tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line).value_or(std::vector<Entry>{});
 }
 
-// The players of one process go one after the other without delay: the file lock, taken by attempts every 20
-// ms, would let a player that rewrites constantly starve the other up to the maximum delay (seen under
-// Windows, where each write waits for the disk).
 std::mutex& writers() {
   static std::mutex mutex;
   return mutex;
@@ -73,18 +67,12 @@ std::expected<void, Refusal> save(const std::filesystem::path& store, const std:
   return core::write_text_atomically(store, text);
 }
 
-// Reads, changes then rewrites the memory under a lock. Two open players read then rewrite the same file;
-// under the lock, each one reads what the other has just written and keeps it. A lock that does not open
-// (read-only folder) does not prevent writing: the write stays atomic. A lock held by another player beyond
-// the delay makes it refuse: writing without it would lose the position the other writes. change returns true
-// if it changed something to write.
+// Reads, changes then rewrites the memory in its turn (tsv::write_turn). change returns true if it changed
+// something to write.
 template <class Change>
 std::expected<void, Refusal> update(const std::filesystem::path& store, Change change) {
-  const std::scoped_lock in_process(writers());
-  std::filesystem::path lock_file = store;
-  lock_file += ".lock";
-  const auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(2));
-  if (!lock && lock.error().code == RefusalCode::CacheBusy) return std::unexpected(lock.error());
+  const auto turn = tsv::write_turn(store, writers());
+  if (!turn) return std::unexpected(turn.error());
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);

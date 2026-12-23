@@ -91,4 +91,15 @@ std::expected<std::string, Refusal> read_text(const std::filesystem::path& store
   }
 }
 
+std::expected<WriteTurn, Refusal> write_turn(const std::filesystem::path& store, std::mutex& writers) {
+  std::unique_lock in_process(writers);
+  std::filesystem::path lock_file = store;
+  lock_file += ".lock";
+  auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(2));
+  if (!lock && lock.error().code == RefusalCode::CacheBusy) return std::unexpected(std::move(lock.error()));
+  WriteTurn turn{.in_process = std::move(in_process), .between_players = std::nullopt};
+  if (lock) turn.between_players.emplace(std::move(*lock));
+  return turn;
+}
+
 }  // namespace kirari::app::play::tsv
