@@ -52,6 +52,7 @@
 #include "app/play/screen/look_catalog.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/input.h"
+#include "app/play/session/list_tracker.h"
 #include "app/play/session/resume.h"
 #include "app/play/session/scripted_input.h"
 #include "app/play/session/session.h"
@@ -683,6 +684,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
+  std::shared_ptr<ListTracker> lists;  // Player::lists
   WindowsHdr windows_hdr;     // destroyed before the window: its thread joined, then the screen restored
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
@@ -813,6 +815,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window()),
+                  .lists = lists,
                   .windows_hdr = windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
     player.kept = std::move(kept);
@@ -919,6 +922,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       log->error("{}", failed);
     }
     // What playback changed carries over to the next video or the home screen.
+    if (lists) lists->end_video();
     library = std::move(player.library);
     cuda_set_aside = player.cuda_set_aside;
     session.subtitle_delay_ms = player.subtitle_delay_ms;

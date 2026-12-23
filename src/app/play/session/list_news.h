@@ -25,8 +25,9 @@ enum class ListOutcome : std::uint8_t {
 struct ListSent {
   ListService service = ListService::AniList;
   ListOutcome outcome = ListOutcome::Moved;
-  int episode = 0;         // Moved, LeftOpen: its number in the series; OutsideSeries: in the file name
-  std::string title = {};  // UnknownSeries: as read in the file name
+  int episode = 0;  // Moved, LeftOpen: its number in the series; OutsideSeries: in the file name
+  // UnknownSeries: as read in the file name. Otherwise the series, when it is not the one on screen.
+  std::string title = {};
   bool operator==(const ListSent&) const = default;
 };
 
