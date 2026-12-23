@@ -210,7 +210,7 @@ void update_choices(PlaySettings& d) {
       {UpdateMode::Never, "Never"},
   }};
   const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
-  if (panel::combo(i18n::tr("When a new version is out"),
+  if (panel::combo(i18n::tr("New version"),
                    i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"),
                    d.update_mode != panel::defaults().update_mode)) {
     for (const ModeChoice& choice : kModes)
@@ -229,7 +229,7 @@ void update_choices(PlaySettings& d) {
                     "properly, the previous version comes back.")},
       {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
   }};
-  panel::tip(i18n::tr("When a new version is out"),
+  panel::tip(i18n::tr("New version"),
              i18n::tr("Kirari checks for a new version and verifies its signature before installing it. "
                       "Nothing is downloaded or installed without it being shown. Recommended: Ask before "
                       "installing."),

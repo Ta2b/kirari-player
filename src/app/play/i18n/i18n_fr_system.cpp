@@ -9,8 +9,8 @@ namespace {
 
 constexpr std::array kSystemPages{
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
-    Entry{"Install automatically", "Installer automatiquement"},
-    Entry{"Ask before installing", "Demander avant d'installer"},
+    Entry{"Install automatically", "Installer d'office"},
+    Entry{"Ask before installing", "Demander d'abord"},
     Entry{"Skip this version", "Ignorer cette version"},
     Entry{"Remind me later", "Me le rappeler plus tard"},
     Entry{
@@ -34,11 +34,11 @@ constexpr std::array kSystemPages{
           "Kirari {} est téléchargé : Redémarrer pour installer le met en place"},
     Entry{"Kirari {} is ready: Settings > General > Application > Restart to install",
           "Kirari {} est prêt : Paramètres > Général > Application > Redémarrer pour installer"},
-    Entry{"When a new version is out", "Quand une nouvelle version sort"},
+    Entry{"New version", "Nouvelle version"},
     Entry{"Kirari checks for a new version and verifies its signature before installing it. Nothing is "
           "downloaded or installed without it being shown. Recommended: Ask before installing.",
           "Kirari cherche une nouvelle version et vérifie sa signature avant de l'installer. Rien n'est "
-          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander avant d'installer."},
+          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander d'abord."},
     Entry{"Available: {} (skipped)", "Disponible : {} (version ignorée)"},
     Entry{"Kirari checks for a new version in the background, then offers it on a screen at the next "
           "launch: Install now, Skip this version or Remind me later.",
@@ -70,7 +70,7 @@ constexpr std::array kSystemPages{
     Entry{"Checking and preparing the new version", "Vérification et préparation de la nouvelle version"},
     Entry{"Kirari {} could not be installed", "Kirari {} n'a pas pu être installé"},
     Entry{"Kirari {} is ready", "Kirari {} est prêt"},
-    Entry{"Check for updates", "Vérifier les mises à jour"},
+    Entry{"Check for updates", "Vérification"},
     Entry{"The update is downloading", "La mise à jour se télécharge"},
     Entry{"cannot read", "lecture impossible"},
     Entry{"cannot replace", "remplacement impossible"},
