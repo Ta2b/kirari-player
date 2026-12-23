@@ -368,7 +368,8 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
               std::ranges::any_of(demuxer.tracks(), high_rate) ? kHighRatePackets : std::size_t{256},
           .player = {.fallback_delay_us = config.audio_fallback_delay_us},
           .credit = [inbox = &source_inbox_](Credit credit) { std::ignore = inbox->try_push(credit); },
-          .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); }};
+          .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); },
+          .resumed = [clock = host_clock_] { clock->release(host_now_us()); }};
       auto thread = audio::AudioThread::start(std::move(*output), std::move(options));
       if (!thread) {
         audio_failure = std::move(thread.error());

@@ -94,8 +94,8 @@ class Stages {
   // nothing changed.
   virtual bool set_speed(double /*speed*/) { return true; }
   // The leading audio no longer provides a clock (unreadable track, gap, late start, end before the video):
-  // the host clock leads in its place, from media_us, until the next Flush. false: nothing changed (no audio,
-  // or the host already leads).
+  // the host clock leads in its place, from media_us, until the next Flush. A host clock that already leads
+  // and still waits for the sound to resume starts. false: nothing changed (no audio, or the host leads).
   virtual bool audio_lost(std::uint32_t /*epoch*/, std::int64_t /*media_us*/) { return false; }
   // No sound can come before a frame leaves: there is no audio output, or the source has been stopped on a
   // frame it cannot deliver, and audio has played every packet read before it.

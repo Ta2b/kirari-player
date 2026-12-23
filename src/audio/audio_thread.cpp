@@ -67,9 +67,10 @@ AudioThread::AudioThread(std::unique_ptr<AudioOutput> output, AudioThreadOptions
   output->on_removed([this] { std::ignore = inbox_.try_push(DeviceRemoved{}); });
   output->on_returned([this] { std::ignore = inbox_.try_push(DeviceReturned{}); });
   output->on_reformatted([this] { std::ignore = inbox_.try_push(DeviceReformatted{}); });
-  player_ = std::make_unique<AudioPlayer>(
-      std::move(output), options.player,
-      PlayerEvents{.packet_released = [this] { release_packet(); }, .refused = std::move(options.refused)});
+  player_ = std::make_unique<AudioPlayer>(std::move(output), options.player,
+                                          PlayerEvents{.packet_released = [this] { release_packet(); },
+                                                       .refused = std::move(options.refused),
+                                                       .resumed = std::move(options.resumed)});
   clock_ = player_->clock();
   output_lost_.store(player_->output_lost());
 }

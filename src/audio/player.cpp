@@ -653,11 +653,14 @@ void AudioPlayer::pause() {
 // The clock stays stopped until the first reading: the device has not played anything yet, and a clock
 // restarted right away would go back at that reading by the device's startup time.
 void AudioPlayer::resume() {
-  if (!paused_) return;
-  paused_ = false;
-  held_since_us_.reset();
-  output_->resume();
-  pump();
+  const bool was_paused = std::exchange(paused_, false);
+  if (was_paused) {
+    held_since_us_.reset();
+    output_->resume();
+    released_.store(false);
+  }
+  if (events_.resumed) events_.resumed();
+  if (was_paused) pump();
 }
 
 // Paused with the device open: release_idle counts from here.
@@ -670,6 +673,7 @@ std::optional<std::int64_t> AudioPlayer::release_idle() {
   const std::int64_t left_us = *held_since_us_ + config_.pause_release_us - output_->reading().host_us;
   if (left_us > 0) return left_us;
   held_since_us_.reset();
+  released_.store(true);
   output_->release();
   log_->info("paused for {} s: audio device released until the resume", config_.pause_release_us / 1'000'000);
   return std::nullopt;

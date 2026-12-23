@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -38,6 +40,7 @@ class FakeSink final : public AudioSink {
   void set_paused(bool paused) override {
     paused_ = paused;
     if (paused || !released_) return;
+    if (opening_us_ > 0) std::this_thread::sleep_for(std::chrono::microseconds(opening_us_));
     released_ = false;
     if (missing_) {
       paused_ = true;  // nothing plays
@@ -107,6 +110,8 @@ class FakeSink final : public AudioSink {
   // The device is with the system, no longer with the queue.
   bool released() const { return released_; }
   int releases() const { return releases_; }
+  // A released device takes this long to open again (the thread that resumes waits).
+  void set_opening_us(std::int64_t opening_us) { opening_us_ = opening_us; }
   // The released device is no longer there when it is taken back.
   void set_missing(bool missing) { missing_ = missing; }
   // The default output changed under the queue, without SDL saying a format changed.
@@ -178,6 +183,7 @@ class FakeSink final : public AudioSink {
   std::atomic<bool> released_{false};     // read by the test while the audio thread waits
   int releases_ = 0;
   bool missing_ = false;
+  std::int64_t opening_us_ = 0;
   bool real_time_ = false;
   bool moved_ = false;
   bool dormant_ = false;
