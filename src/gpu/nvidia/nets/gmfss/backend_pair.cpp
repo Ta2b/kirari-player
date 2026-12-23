@@ -63,15 +63,10 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
   auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream,
                                              gmflow_fast_);
   if (!direct) return std::unexpected(std::move(direct.error()));
-  if (!(*direct)->fast_refused().empty())
-    log(BackendLogLevel::Warn,
-        std::format("direct CUDA GMFSS: fast GMFlow refused ({}), ordinary GMFlow instead",
-                    (*direct)->fast_refused()));
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
   log(BackendLogLevel::Info, std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
-  // The f16 sums of fast GMFlow (measurement card only, nets/gmflow/pair_flow_net.cpp) are said with their
-  // measure, when the loaded GMFlow is the fast one.
+  // The f16 sums of fast GMFlow are said with their measure.
   if ((*direct)->fast_gmflow())
     log(BackendLogLevel::Info,
         "direct CUDA GMFSS: fast GMFlow, f16 sums at the quarter to gain speed (69.6 dB "

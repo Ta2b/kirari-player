@@ -96,16 +96,9 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
 
 // Replay of the boundaries of the ONNX local matcher: each FP16 product precedes the FP32 reduction, then the
 // softmax is stored in FP16. The next product is in absolute coordinates, so a rounded weight no longer
-// simplifies into a displacement.
+// simplifies into a displacement. Fast GMFlow's matcher (pair_flow_net.cpp).
 constexpr int kMatchWidth = 9;
 constexpr int kMatchTaps = kMatchWidth * kMatchWidth;
-// Only fast GMFlow takes this kernel, on the measurement card alone (pair_flow_net.cpp, tuned_device): the
-// whole row per step is chosen for its sm 8.9 machine code.
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
-constexpr int kMatchColumnsPerStep = kMatchWidth;
-#else
-constexpr int kMatchColumnsPerStep = 1;
-#endif
 // sqrt(128) is first rounded to Half, then the kernel divides in FP32.
 constexpr float kScoreScale = 1.F / 11.3125F;
 
@@ -133,15 +126,12 @@ __global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
   const auto* keys = reinterpret_cast<const uint2*>(p.keys + base * kD);
   const auto q = reinterpret_cast<const uint2*>(p.query)[(base + point) * kWarp + lane];
   float peak = -INFINITY;
-  // On Ada, unrolling a row keeps the traversal and the roundings of the ONNX graph.
 #pragma unroll 1
-  for (int step = 0; step < kMatchTaps / kMatchColumnsPerStep; ++step) {
-    const int row = kMatchColumnsPerStep == kMatchWidth ? step : step / kMatchWidth;
-    const int first_col = kMatchColumnsPerStep == kMatchWidth ? 0 : step % kMatchWidth;
+  for (int row = 0; row < kMatchWidth; ++row) {
     const int ny = y + row - kMatchWidth / 2;
 #pragma unroll
-    for (int col = 0; col < kMatchColumnsPerStep; ++col) {
-      const int nx = x + first_col + col - kMatchWidth / 2;
+    for (int col = 0; col < kMatchWidth; ++col) {
+      const int nx = x + col - kMatchWidth / 2;
       const bool valid = nx >= 0 && nx < p.width && ny >= 0 && ny < p.height;
       float value = -INFINITY;
       if (valid) {
@@ -149,7 +139,7 @@ __global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
         value = round_to_half(__fmul_rn(round_to_half(product_half_dot(q, k)), kScoreScale));
       }
       if (lane == 0) {
-        logits[warp][step * kMatchColumnsPerStep + col] = value;
+        logits[warp][row * kMatchWidth + col] = value;
         peak = fmaxf(peak, value);
       }
     }

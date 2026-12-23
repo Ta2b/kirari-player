@@ -11,7 +11,6 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/mlp.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
-#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -23,14 +22,13 @@ using onnx::GmflowMlpLayer;
 static_assert(gm::kChannels == onnx::kGmflowMlpChannels && gm::kHiddenTile == onnx::kGmflowMlpHiddenTile);
 
 constexpr int kMaxSplits = 8;
-constexpr int kLastFastScaleLayer = 5;
+constexpr int kFastLayers = 5;  // of the six, in f16 sums with fast; the last one gives the features
 
 // The kernel reads and writes the tokens by 16 bytes (cp.async, uint4): a buffer offset in a shared workspace
 // must stay aligned.
 bool aligned16(const void* p) {
   return reinterpret_cast<std::uintptr_t>(p) % 16 == 0;
 }
-constexpr int kDefaultSmem = 48 * 1024;
 
 // A lane's B fragment for the pair of n8 tiles [n0, n0 + 16) at k step [k0, k0 + 16), w FP16 [n][ld] (output
 // n, input k): b0 = (k 2t, 2t + 1) and b1 = (k 2t + 8, 2t + 9) of output n0 + g, then of output n0 + 8 + g.
@@ -55,25 +53,24 @@ std::vector<__half> to_half(const std::vector<float>& from) {
   return out;
 }
 
-// A layer's stream of stages, in the order the kernel takes them: for each slice c of 64 hidden channels, 8
-// stages of W1 (k steps 2i and 2i + 1, 4 pairs of tiles, 32 lanes) then 4 stages of W2 (k step j of the
-// slice, 8 pairs, 32 lanes).
-std::vector<uint4> stages(const GmflowMlpLayer& layer, int hidden, bool paired) {
+// A layer's stream of stages, in the order the kernel takes them (mlp.cuh): for each pair of slices of 64
+// hidden channels, 8 stages of W1 (k steps 2i and 2i + 1 of one slice then of the other, 4 pairs of tiles, 32
+// lanes) then 4 stages of W2 (two k steps of a slice, 8 pairs, 32 lanes).
+std::vector<uint4> stages(const GmflowMlpLayer& layer, int hidden) {
   const std::vector<__half> w1 = to_half(layer.w1);  // [hidden][256]
   const std::vector<__half> w2 = to_half(layer.w2);  // [128][hidden]
   std::vector<uint4> out;
-  out.reserve(static_cast<std::size_t>(hidden / gm::kHiddenTile) * gm::kChunkStages * gm::kStageVec);
-  const int group = paired ? 2 : 1;
-  for (int c = 0; c < hidden / gm::kHiddenTile; c += group) {
-    // In a group of two, the W1 stages at the same K are adjacent; W2 keeps its order.
+  const int pairs = hidden / (2 * gm::kHiddenTile);
+  out.reserve(static_cast<std::size_t>(pairs) * gm::kPairStages * gm::kStageVec);
+  for (int c = 0; c < 2 * pairs; c += 2) {
     for (int ks = 0; ks < gm::kK1; ks += 2)
-      for (int part = 0; part < group; ++part)
+      for (int part = 0; part < 2; ++part)
         for (int kl = 0; kl < 2; ++kl)
           for (int np = 0; np < gm::kNP1; ++np)
             for (int lane = 0; lane < 32; ++lane)
               out.push_back(
                   fragment(w1, gm::kIn, (c + part) * gm::kHiddenTile + 16 * np, 16 * (ks + kl), lane));
-    for (int part = 0; part < group; ++part)
+    for (int part = 0; part < 2; ++part)
       for (int j = 0; j < gm::kK2; ++j)
         for (int np = 0; np < gm::kNP2; ++np)
           for (int lane = 0; lane < 32; ++lane)
@@ -82,19 +79,12 @@ std::vector<uint4> stages(const GmflowMlpLayer& layer, int hidden, bool paired) 
   return out;
 }
 
-template <int Warps, bool Paired = false, gm::Acc A = gm::Acc::kF32>
-void launch(dim3 grid, cudaStream_t stream, const gm::Params& p) {
-  constexpr auto smem = Paired ? gm::Block<Warps>::kWideSmemBytes : gm::Block<Warps>::kSmemBytes;
-  gm::mlp_kernel<Warps, A, Paired><<<grid, gm::Block<Warps>::kThreads, smem, stream>>>(p);
-}
-
-// The kernel of the requested block, set up for its shared memory (beyond 48 KB, and the shared memory
-// carveout at its highest for two blocks per SM).
-template <int Warps, bool Paired = false, gm::Acc A = gm::Acc::kF32>
+// The shared memory beyond 48 KB, and its share of L1 at the highest so that two blocks fit per SM.
+template <gm::Acc A>
 cudaError_t prepare_kernel() {
-  const auto kernel = gm::mlp_kernel<Warps, A, Paired>;
-  constexpr auto smem = Paired ? gm::Block<Warps>::kWideSmemBytes : gm::Block<Warps>::kSmemBytes;
-  if (const cudaError_t e = cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
+  const auto kernel = gm::mlp_kernel<A>;
+  if (const cudaError_t e =
+          cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, gm::kSmemBytes);
       e != cudaSuccess)
     return e;
   return cudaFuncSetAttribute(kernel, cudaFuncAttributePreferredSharedMemoryCarveout,
@@ -108,16 +98,16 @@ struct Layer {
 
 class Net final : public GmflowMlpNet {
  public:
-  Net(GmflowMlpBlock block, long max_tokens)
-      : warps_(block == GmflowMlpBlock::k128 ? 8 : 4), max_tokens_(max_tokens) {}
+  explicit Net(long max_tokens) : max_tokens_(max_tokens) {}
 
   bool build(const GmflowMlp& mlp, std::string& error, bool fast) {
     if (!fits(mlp)) {
-      error = "GMFlow MLP: 128 channels, hidden layer by 64 and weights at their size expected";
+      error = "GMFlow MLP: 128 channels, hidden layer by 1024 and weights at their size expected";
       return false;
     }
     hidden_ = mlp.hidden;
-    if (!prepare_device(fast, error)) return false;
+    fast_ = fast;
+    if (!prepare_device(error)) return false;
     if (!upload_layers(mlp, error)) return false;
     partial_floats_ = partial_floats();
     return sent(partial_.allocate(static_cast<std::size_t>(partial_floats_) * sizeof(float)), error);
@@ -132,8 +122,8 @@ class Net final : public GmflowMlpNet {
         !aligned16(out))
       return cudaErrorInvalidValue;
     const Layer& l = layers_[static_cast<std::size_t>(layer)];
-    const bool fast = fast_ && layer < kLastFastScaleLayer;
-    const long blocks = (tokens + tokens_per_block() - 1) / tokens_per_block();
+    const bool fast = fast_ && layer < kFastLayers;
+    const long blocks = (tokens + gm::kTokens - 1) / gm::kTokens;
     gm::Params p;
     p.x = static_cast<const __half*>(x);
     p.message = static_cast<const __half*>(message);
@@ -147,55 +137,35 @@ class Net final : public GmflowMlpNet {
     p.beta = l.beta.as<const float>();
     p.eps = l.eps;
     const dim3 grid(static_cast<unsigned>(blocks), static_cast<unsigned>(p.splits));
-    enqueue(grid, stream, p, fast);
+    if (fast)
+      gm::mlp_kernel<gm::Acc::kF16><<<grid, gm::kThreads, gm::kSmemBytes, stream>>>(p);
+    else
+      gm::mlp_kernel<gm::Acc::kF32><<<grid, gm::kThreads, gm::kSmemBytes, stream>>>(p);
     if (p.splits > 1) gm::finish_kernel<<<static_cast<unsigned>((tokens + 7) / 8), 256, 0, stream>>>(p);
     return cudaGetLastError();
   }
 
  private:
-  void enqueue(dim3 grid, cudaStream_t stream, const gm::Params& p, bool fast) const {
-    if (fast) {
-      launch<4, true, gm::Acc::kF16>(grid, stream, p);
-    } else if (paired_) {
-      launch<4, true>(grid, stream, p);
-    } else if (warps_ == 8) {
-      launch<8>(grid, stream, p);
-    } else {
-      launch<4>(grid, stream, p);
-    }
-  }
-
-  bool prepare_device(bool fast, std::string& error) {
-    int device = 0, optin = 0;
+  bool prepare_device(std::string& error) {
+    int device = 0, sms = 0, optin = 0;
     if (!sent(cudaGetDevice(&device), error) ||
-        !sent(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device), error) ||
+        !sent(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device), error) ||
         !sent(cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, device), error))
       return false;
-    // Only the shape measured on the measurement card (tuned_card) and whose every split can group the slices
-    // by two.
-    // reserved path: gmflow_mlp_pairs
-    paired_ = tuned_device() && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0;
-    const int smem = paired_ ? gm::Block<4>::kWideSmemBytes
-                             : (warps_ == 8 ? gm::Block<8>::kSmemBytes : gm::Block<4>::kSmemBytes);
-    if (smem > std::max(optin, kDefaultSmem)) {
+    if (gm::kSmemBytes > optin) {
       error = "GMFlow MLP: the card lacks the shared memory of this block";
       return false;
     }
-    // Fast where its shape exists (the measurement card, slices grouped by two); elsewhere the ordinary
-    // shape, without refusal.
-    fast_ = fast && paired_;
-    const cudaError_t prepared =
-        paired_ ? prepare_kernel<4, true>() : (warps_ == 8 ? prepare_kernel<8>() : prepare_kernel<4>());
-    if (!sent(prepared, error)) return false;
-    if (fast_ && !sent(prepare_kernel<4, true, gm::Acc::kF16>(), error)) return false;
-    return true;
+    resident_ = static_cast<long>(sms) * std::min(optin / gm::kSmemBytes, 2);
+    if (!sent(prepare_kernel<gm::Acc::kF32>(), error)) return false;
+    return !fast_ || sent(prepare_kernel<gm::Acc::kF16>(), error);
   }
 
   bool upload_layers(const GmflowMlp& mlp, std::string& error) {
     layers_ = std::vector<Layer>(mlp.layers.size());
     for (std::size_t i = 0; i < mlp.layers.size(); ++i) {
       const GmflowMlpLayer& from = mlp.layers[i];
-      const std::vector<uint4> packed = stages(from, hidden_, paired_);
+      const std::vector<uint4> packed = stages(from, hidden_);
       Layer& l = layers_[i];
       l.eps = from.epsilon;
       if (!sent(l.w.upload(packed.data(), packed.size() * sizeof(uint4)), error) ||
@@ -208,8 +178,9 @@ class Net final : public GmflowMlpNet {
 
   static bool fits(const GmflowMlp& mlp) {
     const auto c = static_cast<std::size_t>(mlp.channels), h = static_cast<std::size_t>(mlp.hidden);
-    if (mlp.channels != gm::kChannels || mlp.hidden < gm::kHiddenTile || mlp.hidden % gm::kHiddenTile != 0 ||
-        mlp.layers.empty())
+    // Every split (kMaxSplits) keeps whole pairs of slices.
+    if (mlp.channels != gm::kChannels || mlp.hidden < 1 ||
+        mlp.hidden % (2 * kMaxSplits * gm::kHiddenTile) != 0 || mlp.layers.empty())
       return false;
     return std::ranges::all_of(mlp.layers, [&](const GmflowMlpLayer& l) {
       return l.w1.size() == h * 2 * c && l.w2.size() == c * h && l.gamma.size() == c && l.beta.size() == c;
@@ -223,31 +194,24 @@ class Net final : public GmflowMlpNet {
     return false;
   }
 
-  long tokens_per_block() const { return static_cast<long>(warps_) * gm::kRows; }
-  // The blocks that run together on the card.
-  long resident() const { return static_cast<long>(sms_) * (warps_ == 8 ? 1 : 2); }
-
-  // The hidden layer split into enough shares to fill the card once (8 at most, at least one slice per
-  // share).
+  // The hidden layer split into enough shares to fill the card once.
   int splits_for(long blocks) const {
     int s = 1;
-    while (s < kMaxSplits && 2 * s <= hidden_ / gm::kHiddenTile && blocks * s < resident()) s *= 2;
+    while (s < kMaxSplits && blocks * s < resident_) s *= 2;
     return s;
   }
 
   // The number of shares: s > 1 only if blocks · s / 2 < resident, hence tokens · s < 2 · resident · tokens
   // per block; and s ≤ 8.
   std::int64_t partial_floats() const {
-    const std::int64_t most = std::min<std::int64_t>(2 * std::int64_t{resident()} * tokens_per_block(),
+    const std::int64_t most = std::min<std::int64_t>(2 * std::int64_t{resident_} * gm::kTokens,
                                                      std::int64_t{kMaxSplits} * max_tokens_);
     return most * gm::kChannels;
   }
 
-  int warps_;
   long max_tokens_;
   int hidden_ = 0;
-  int sms_ = 1;
-  bool paired_ = false;
+  long resident_ = 1;  // the blocks that run together on the card: two per SM, one on Turing
   bool fast_ = false;
   std::vector<Layer> layers_;
   std::int64_t partial_floats_ = 0;
@@ -257,12 +221,12 @@ class Net final : public GmflowMlpNet {
 }  // namespace
 
 std::unique_ptr<GmflowMlpNet> GmflowMlpNet::create(const onnx::GmflowMlp& mlp, long max_tokens,
-                                                   GmflowMlpBlock block, std::string& error, bool fast) {
+                                                   std::string& error, bool fast) {
   if (max_tokens < 1) {
     error = "GMFlow MLP: at least one token";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(block, max_tokens);
+  auto net = std::make_unique<Net>(max_tokens);
   if (!net->build(mlp, error, fast)) return nullptr;
   return net;
 }

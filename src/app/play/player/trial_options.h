@@ -21,8 +21,6 @@ enum class Trial : std::uint8_t {
   Secours,  // the old path of a default (the new path is on), to compare or fall back; deleted at the date
             // unless measured
   Outil,    // a measurement or diagnostic aid, without a date; does not change the default
-  Retenu,   // a switchless path of the reference card, measured and kept as its default: no date, its
-            // document holds the measurement (kTrialReservedPaths only)
 };
 
 struct TrialOption {
@@ -32,9 +30,8 @@ struct TrialOption {
   std::string_view where;  // the document that names it, with its measurement or its recipe
 };
 
-// A bit of gpu::BackendInit::trials (backend.h, rife_trials.h, gmfss_trials.h). set_by: the registry line
-// that turns it on or off; a bit of the reference card (chain/plan/reference_card.h) names its line of
-// kTrialReservedPaths.
+// A bit of gpu::BackendInit::trials (backend.h, rife_trials.h). set_by: the registry line that turns it on or
+// off.
 struct TrialBit {
   std::string_view name;  // the constant
   std::string_view set_by;
@@ -113,10 +110,6 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Essai, "2027-01-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2027-01-22", "docs/engines.md"},
-    // CUDA RIFE without a preset: tuned on the bench, same bits as the reference shape (nets/rife/engine.cpp).
-    // Measure: bench.sh with and without it on a 1920 × 800 clip, RIFE 4.25, nsys "fused RIFE engine" and the
-    // load time in the log.
-    {"KIRARI_AB_RIFE_TUNE",                   Trial::Essai, "2027-01-31", "docs/engines.md"},
     // Measure: nsys at x6 with and without KIRARI_AB_WARP_PAN_ONCE=1, the warp range, time per pair.
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2027-01-31", "docs/engines.md"},
     // Measure: ABBA of its cost with --b-env="KIRARI_AB_ORDERED_REDUCTIONS=1", and two playbacks of the same
@@ -137,11 +130,6 @@ inline constexpr TrialOption kTrialEnv[]{
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/engines.md"},
-    // GMFSS and GMFlow.
-    // Measure: nsys with and without KIRARI_AB_GMFLOW_ATTN_PADDING=0, GMFSS alone at 1080p, the GMFlow range.
-    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Secours, "2027-02-05", "docs/engines.md"},
-    // Measure: nsys with and without KIRARI_AB_GMFSS_GRID_TAIL=0, GMFSS alone at 1080p, the GridNet range.
-    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Secours, "2027-02-05", "docs/engines.md"},
     // Presentation.
     // Measure: ABBA of the display losses in HDR10, --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1".
     {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
@@ -159,20 +147,9 @@ inline constexpr TrialOption kTrialConstants[]{
 
 // The kernel choices reserved to the reference card (tuned_card, tuned_device: gpu/nvidia/card_rules.h) that
 // have no switch: the comparison takes a build without them, through tools/bench/pr_bench.sh (frames and nsys
-// time against the branch that keeps them), on the RTX 4070 Ti at 1080p. Kept if faster, deleted otherwise;
-// Retenu: already measured and kept.
+// time against the branch that keeps them), on the RTX 4070 Ti at 1080p. A kernel choice is made for every card
+// (docs/engines.md): at its date, a path below is opened to all of them or deleted.
 inline constexpr TrialOption kTrialReservedPaths[]{
-    // RIFE layer shapes of the RTX 4070 Ti at 1920 × 1088 (nets/rife/engine.cpp). Measure: pr_bench.sh on a
-    // branch where native_preset returns nothing, RIFE 4.25 and 4.22 lite, 1080p, nsys "fused RIFE engine".
-    {"native_preset",                         Trial::Secours, "2027-01-31", "docs/engines.md"},
-    // The RGB read of the compact RIFE encoder by mma m16n8k8 on sm 8.9 (kernels/conv/pick.cu). Measure:
-    // pr_bench.sh on a branch without it, RIFE 4.22 lite, 1080p, nsys "fused RIFE engine".
-    {"mma_rgb_k8",                            Trial::Secours, "2027-01-31", "docs/engines.md"},
-    // RIFE's glue, finish and resident shapes (nets/rife/net.cu). Measure: pr_bench.sh on a branch where
-    // tuned_ stays false, RIFE 4.25 and 4.22 lite, nsys "fused RIFE engine".
-    {"rife_glue",                             Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // The compact 4K cubic warp (kernels/warp/warp_ops.cpp, gpu::kTrialPackedWarp).
-    {"packed_warp",                           Trial::Retenu,  "",           "docs/engines.md"},
     // SPAN's vertical Winograd at 1080p (nets/span/backend.cpp), only tried where the resident one
     // (nets/span/resident.cu) is not kept. Measure: pr_bench.sh of the resident Winograd against the commit
     // before it, SPAN Balanced (b8f64) and Performance (b5f48), nsys SPAN range; the vertical one is deleted if
@@ -183,32 +160,6 @@ inline constexpr TrialOption kTrialReservedPaths[]{
     // The b5f48 direct ReLU stores and compact second convolution (nets/span/native16.cu), and the direct
     // ReLU of Balanced in Standard precision (nets/span/engine.cpp).
     {"span_direct_relu",                      Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // The DistilDRBA kernels dedicated to 1920 × 1088 (nets/drba/backend.cpp): hot and cold glue, interleaved
-    // B0 → B1 glue, shared finish tile. Measure: pr_bench.sh on a branch without them, DistilDRBA at 1080p,
-    // nsys "fused DistilDRBA".
-    {"drba_dedicated_glue",                   Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // DistilDRBA's coarse blocks (nets/drba/coarse.cu). Measure: as drba_dedicated_glue.
-    {"drba_coarse_blocks",                    Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // DistilDRBA's narrow tail grid (nets/drba/tail.cu). Measure: as drba_dedicated_glue.
-    {"drba_tail_grid",                        Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // Fast GMFlow, f16 sums at the quarter (nets/gmflow/pair_flow_net.cpp).
-    {"gmflow_fast",                           Trial::Retenu,  "",           "docs/engines.md"},
-    // GMFlow's paired MLP, two hidden slices per pass (nets/gmflow/mlp_net.cu).
-    {"gmflow_mlp_pairs",                      Trial::Retenu,  "",           "docs/engines.md"},
-    // FeatureNet tiles of 32 then 64 channels (nets/gmfss/conv_plan.cu).
-    {"gmfss_feature_width",                   Trial::Retenu,  "",           "docs/engines.md"},
-    // GridNet's tile masks at 960 × 576 (nets/gmfss/conv_plan.cu). Measure: pr_bench.sh on a branch without
-    // them, GMFSS alone at 1080p, nsys GridNet range.
-    {"gmfss_grid_masks",                      Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // The splats written straight into the native GridNet's input (nets/gmfss/backend_fused.cpp,
-    // gpu::kTrialGmfssDirectSplats). Measure: as gmfss_grid_masks, splats and fusion range, and the GMFSS cross
-    // parity ([gmfss], ctest -L parity): the order of the sums changes.
-    {"gmfss_direct_splats",                   Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // The indexed splats (nets/gmfss/backend.cpp). Measure: as gmfss_grid_masks, splats and fusion range.
-    {"gmfss_indexed_splats",                  Trial::Secours, "2027-02-28", "docs/engines.md"},
-    // The tiled unpack of the pair's outputs (nets/gmfss/pair_native_net.cu). Measure: as gmfss_grid_masks,
-    // the pair range.
-    {"gmfss_tiled_unpack",                    Trial::Secours, "2027-02-28", "docs/engines.md"},
 };
 
 // The bits of gpu::BackendInit::trials, set by chain_backend_init (player_engines.cpp): each one is governed by
@@ -216,8 +167,6 @@ inline constexpr TrialOption kTrialReservedPaths[]{
 // (docs/interpolation.md); --exact-pose-time turns it off.
 inline constexpr TrialBit kTrialBits[]{
     {"kPoseField",               "--exact-pose-time",        "docs/interpolation.md"},
-    {"kTrialPackedWarp",         "packed_warp",              "docs/engines.md"},
-    {"kTrialGmfssDirectSplats",  "gmfss_direct_splats",      "docs/engines.md"},
     {"kDisableSharp1Winograd",   "experimental.sharp1_winograd", "docs/engines.md"},
     {"kTrialVkNoMatrix",         "--vk-no-matrix",           "docs/engines.md"},
     {"kTrialVkAutotune",         "--vk-autotune",            "docs/engines.md"},

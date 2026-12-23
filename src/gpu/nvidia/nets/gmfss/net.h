@@ -37,15 +37,13 @@ class GmfssNativeNet {
   // FP32 sums. Nothing, and error filled, if a convolution goes beyond what the kernels do, or on a CUDA
   // error (memory).
   static std::unique_ptr<GmfssNativeNet> create(const onnx::GmfssGrid& grid, int height, int width,
-                                                cudaStream_t stream, std::string& error,
-                                                bool features_c8 = false);
+                                                cudaStream_t stream, std::string& error);
   // The network on stream: out receives 3 FP16 planes of 2·height × 2·width.
   virtual cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const = 0;
-  // x1 to x3, with the channels of A then B in each pixel.
+  // x1 to x3 by C8 groups, those of A then those of B: a splat can write them directly.
   virtual std::array<void*, 3> feature_inputs() const = 0;
-  // The tail by bands (PixelShuffle then conv_last, grid.cuh), when the fixed plan allows it.
-  virtual bool tail_ready() const = 0;
-  virtual void use_tail(bool enabled) = 0;
+  // The tail runs by bands (PixelShuffle then conv_last, grid.cuh).
+  virtual bool tail() const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

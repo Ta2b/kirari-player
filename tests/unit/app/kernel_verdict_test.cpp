@@ -14,7 +14,6 @@
 
 #include "../../support/scratch_dir.h"
 #include "core/utf8_path.h"
-#include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 
 namespace kirari::app::play {
@@ -333,14 +332,14 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   winograd.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(winograd) != verdict_key_text(key));
   KernelVerdictKey motion = key;
-  motion.trials = gpu::kPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssDirectSplats;
+  motion.trials = gpu::kPoseField;
   CHECK(verdict_key_text(motion) == verdict_key_text(key));
   KernelVerdictKey vulkan = key;
   vulkan.trials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kReferenceKernels;
   CHECK(verdict_key_text(vulkan) == verdict_key_text(key));
-  // RIFE's verdict is the other way round: its warp trials count, SPAN's Winograd does not.
+  // RIFE's verdict is the other way round: its warp trial counts, SPAN's Winograd does not.
   KernelVerdictKey rife = network;
-  rife.trials = gpu::kTrialPackedWarp;
+  rife.trials = gpu::kPoseField;
   CHECK(verdict_key_text(rife) != verdict_key_text(network));
   rife.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(rife) == verdict_key_text(network));

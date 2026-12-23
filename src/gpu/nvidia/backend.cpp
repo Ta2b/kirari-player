@@ -16,7 +16,6 @@
 #endif
 
 #include "core/utf8_path.h"
-#include "gpu/gmfss_trials.h"
 #include "gpu/nvidia/card_rules.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
@@ -147,15 +146,11 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   std::unique_ptr<CudaBackend> backend(new CudaBackend());
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
-  backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
   backend->pose_field_on_ = (init.trials & kPoseField) != 0;
-  backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  // Fast GMFlow (f16 sums at the quarter, reference card only: tuned_card): −10 % on the pair for 69.6 dB
-  // against the f32 sums, RTX 4070 Ti. A precision given up for speed, so "Speed over precision" unchecked
-  // turns it off.
-  backend->strict_precision_ = (init.trials & kStrictPrecision) != 0;
-  backend->gmflow_fast_ = !backend->strict_precision_;
+  // Fast GMFlow (f16 sums at the quarter): −10 % on the pair for 69.6 dB against the f32 sums, RTX 4070 Ti. A
+  // precision given up for speed, so "Speed over precision" unchecked turns it off.
+  backend->gmflow_fast_ = (init.trials & kStrictPrecision) == 0;
   // Three bench trials, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
   const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: bench
   const char* const pan_once = std::getenv("KIRARI_AB_WARP_PAN_ONCE");      // env: bench
@@ -407,7 +402,7 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> CudaBackend::alloc_tensor(
 void CudaBackend::free_after_lanes(void* memory) {
   if (memory == nullptr) return;
   const auto handle = reinterpret_cast<std::uintptr_t>(memory);
-  invalidate_warp_pack(std::span(&handle, 1));
+  forget_pan(std::span(&handle, 1));
   hazards_.forget(handle);  // freed behind all lanes
   // A future allocation at the same address does not inherit RIFE's compact flag.
   forget_rife_input(reinterpret_cast<std::uintptr_t>(memory));

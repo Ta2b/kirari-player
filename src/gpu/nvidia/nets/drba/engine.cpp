@@ -6,7 +6,6 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/nets/drba/dedicated.h"
 #include "gpu/nvidia/nets/drba/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
 
@@ -40,9 +39,10 @@ void DrbaFusedEngine::set_layout() {
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_cuda(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-    const std::array<RifeNativePiece, 4>& recipe, bool tuned) {
+    const std::array<RifeNativePiece, 4>& recipe, bool common) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA DistilDRBA: activation area missing");
-  if (!drba_dedicated(key, tuned)) return load_generic(key, shared, recipe);
+  if (common || key.width != 1920 || key.height != 1088 || key.plan.tail != 4)
+    return load_generic(key, shared, recipe);
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
   engine->height_ = key.height;

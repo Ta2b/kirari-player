@@ -3,27 +3,28 @@
 // the two GEMMs, exact GELU (erf), LayerNorm with learnt scale and shift: what the exported graph does, which
 // onnx/gmflow_mlp.h checks node by node.
 //
-// A block of W warps takes 16 · W tokens: [x, message] (256 FP16 channels) in shared memory, loaded once.
-// Each warp holds 16 tokens. For each slice of 64 channels of the hidden layer: H = X · W1 (mma.sync
-// m16n8k16, sums A), GELU in f32 rounded to FP16 directly into the A fragments of the next mma (the m16n8
-// output of two neighbouring tiles is the m16k16 A fragment: neither shared nor global memory), then O += H ·
-// W2. O (16 tokens × 128 channels in f32 per warp) stays in registers until the end: LayerNorm of each row
-// (the four threads of a row reduced by __shfl_xor), residual read from the x tile in shared memory, FP16
-// rounding, write in whole rows. The hidden layer is never written.
+// A block of 4 warps takes 64 tokens: [x, message] (256 FP16 channels) in shared memory, loaded once. Each
+// warp holds 16 tokens. The hidden layer goes by pairs of slices of 64 channels, which share each ldmatrix of
+// X: H = X · W1 (mma.sync m16n8k16, sums A), GELU in f32 rounded to FP16 directly into the A fragments of the
+// next mma (the m16n8 output of two neighbouring tiles is the m16k16 A fragment: neither shared nor global
+// memory), then O += H · W2, slice after slice. O (16 tokens × 128 channels in f32 per warp) stays in
+// registers until the end: LayerNorm of each row (the four threads of a row reduced by __shfl_xor), residual
+// read from the x tile in shared memory, FP16 rounding, write in whole rows. The hidden layer is never
+// written.
 //
-// The weights go through a ring of three 4 KB stages in shared memory (cp.async), shared by the block's
-// warps: L2 only gives them once per block. nets/gmflow/mlp_net.cu packs them into a stream of stages in the
-// order the kernel takes them: for each slice, 8 stages of W1 (two k steps of 16 inputs × 4 pairs of n8 tiles
-// × 32 lanes) then 4 stages of W2 (one k step × 8 pairs × 32 lanes); one uint4 per lane and per pair, b0 and
-// b1 of the two tiles, the order of the B fragments of conv_native::accumulate.
+// The weights go through a ring of two 8 KB stages in shared memory (cp.async), shared by the block's warps:
+// L2 only gives them once per block. nets/gmflow/mlp_net.cu packs them into a stream of stages in the order
+// the kernel takes them: for each pair of slices, 8 stages of W1 (two k steps of 16 inputs × 4 pairs of n8
+// tiles × 32 lanes, for one slice then the other) then 4 stages of W2 (two k steps × 8 pairs × 32 lanes); one
+// uint4 per lane and per pair, b0 and b1 of the two tiles, the order of the B fragments of
+// conv_native::accumulate.
 //
 // Small grids (the eighth at half flow: 30 blocks): the hidden layer is split between splits blocks
 // (blockIdx.y), each writes its share of O in f32 into partial, and finish_kernel sums the shares in a fixed
 // order (deterministic), then does LayerNorm and the residual.
 //
 // Sums (Acc of kernels/conv/conv.cuh): nets/gmflow/mlp_net.cu instantiates kF32, and kF16 for fast GMFlow
-// (sm 8.9, the first layers of the quarter, gpu::kStrictPrecision off); kMixed would carry into f32 every
-// four k steps of the first GEMM and at the end of each slice of the second (promote).
+// (the first layers of the quarter, gpu::kStrictPrecision off).
 
 #pragma once
 
@@ -41,40 +42,35 @@ namespace kirari::gpu::cuda::gmflow_mlp {
 namespace cn = conv_native;
 using cn::Acc;
 
-inline constexpr int kChannels = 128;          // C
-inline constexpr int kIn = 2 * kChannels;      // [x, message]
-inline constexpr int kHiddenTile = 64;         // hidden channels per slice
-inline constexpr int kRows = 16;               // tokens per warp
-inline constexpr int kLdx = kIn + 8;           // stride of a tile row (ldmatrix without bank conflicts)
-inline constexpr int kK1 = kIn / 16;           // k steps of the first GEMM
-inline constexpr int kNP1 = kHiddenTile / 16;  // pairs of n8 tiles of H
-inline constexpr int kK2 = kHiddenTile / 16;   // k steps of the second GEMM per slice
-inline constexpr int kNP2 = kChannels / 16;    // pairs of n8 tiles of O
-inline constexpr int kTiles = kChannels / 8;   // n8 tiles of O
-inline constexpr int kStageVec = 256;          // uint4 per stage (4 KB)
-inline constexpr int kStages = 3;              // stages of the ring
-inline constexpr int kW1Stages = kK1 / 2;      // two k steps of W1 per stage
-inline constexpr int kChunkStages = kW1Stages + kK2;
+inline constexpr int kChannels = 128;           // C
+inline constexpr int kIn = 2 * kChannels;       // [x, message]
+inline constexpr int kHiddenTile = 64;          // hidden channels per slice
+inline constexpr int kRows = 16;                // tokens per warp
+inline constexpr int kLdx = kIn + 8;            // stride of a tile row (ldmatrix without bank conflicts)
+inline constexpr int kK1 = kIn / 16;            // k steps of the first GEMM
+inline constexpr int kNP1 = kHiddenTile / 16;   // pairs of n8 tiles of H
+inline constexpr int kK2 = kHiddenTile / 16;    // k steps of the second GEMM per slice
+inline constexpr int kNP2 = kChannels / 16;     // pairs of n8 tiles of O
+inline constexpr int kTiles = kChannels / 8;    // n8 tiles of O
+inline constexpr int kStepVec = 256;            // uint4 of a half stage: 2 k steps of W1, or 1 of W2 (4 KB)
+inline constexpr int kStageVec = 2 * kStepVec;  // uint4 of a stage
+inline constexpr int kW1Stages = kK1 / 2;       // of a pair of slices: two k steps of W1, for both
+inline constexpr int kPairStages = kW1Stages + kK2;
 inline constexpr float kInvSqrt2 = 0.70710678118654752F;
-static_assert(2 * kNP1 * 32 == kStageVec && kNP2 * 32 == kStageVec,
-              "one stage: 2 steps of W1 or 1 step of W2");
+static_assert(2 * kNP1 * 32 == kStepVec && kNP2 * 32 == kStepVec, "2 steps of W1 or 1 step of W2");
 
-// The shape of a block of Warps warps.
-template <int Warps>
-struct Block {
-  static constexpr int kThreads = Warps * 32;
-  static constexpr int kTokens = Warps * kRows;
-  static constexpr int kTileBytes = kTokens * kLdx * 2;
-  static constexpr int kSmemBytes = kTileBytes + kStages * kStageVec * 16;
-  static constexpr int kWideSmemBytes = kTileBytes + 4 * kStageVec * 16;
-};
+inline constexpr int kWarps = 4;  // per block
+inline constexpr int kThreads = kWarps * 32;
+inline constexpr int kTokens = kWarps * kRows;
+inline constexpr int kTileBytes = kTokens * kLdx * 2;
+inline constexpr int kSmemBytes = kTileBytes + 2 * kStageVec * 16;
 
 struct Params {
   const __half* x = nullptr;        // [tokens][128] FP16: the source (the residual)
   const __half* message = nullptr;  // [tokens][128] FP16: the attention's output, after its LayerNorm
   __half* out = nullptr;            // [tokens][128] FP16; may be x (each block reads its tile before writing)
   long tokens = 0;
-  int hidden = 0;                // multiple of kHiddenTile
+  int hidden = 0;                // multiple of 2 · kHiddenTile · splits
   int splits = 1;                // shares of the hidden layer (blockIdx.y)
   float* partial = nullptr;      // splits > 1: [splits][tokens][128] f32
   const uint4* w = nullptr;      // the layer's stream of stages (nets/gmflow/mlp_net.cu)
@@ -90,11 +86,10 @@ using ptx::quad_sum;
 
 // The [x, message] tile of tokens [t0, t0 + Tokens): row r, channels 0-127 = x, 128-255 = message; zeros
 // beyond tokens.
-template <int Threads, int Tokens>
 __device__ __forceinline__ void load_tokens(__half* s, const Params& p, long t0) {
   constexpr int kChunks = kIn / 8;  // 16-byte packets per row
   const std::uint32_t base = cn::smem_u32(s);
-  for (int i = static_cast<int>(threadIdx.x); i < Tokens * kChunks; i += Threads) {
+  for (int i = static_cast<int>(threadIdx.x); i < kTokens * kChunks; i += kThreads) {
     const int r = i / kChunks, c = i - r * kChunks;
     const long token = t0 + r;
     const bool ok = token < p.tokens;
@@ -104,7 +99,9 @@ __device__ __forceinline__ void load_tokens(__half* s, const Params& p, long t0)
   }
 }
 
-// The weight ring: stages [next, end) of the stream remain to be launched.
+// The weight ring: stages [next, end) of the stream remain to be launched, in two slots. A slot is only
+// reused after the rendezvous point that publishes the next one; one copy stays in flight during the
+// computation.
 struct Ring {
   const uint4* w;
   uint4* slots;
@@ -112,68 +109,26 @@ struct Ring {
   int end;
 };
 
-// Launches stage next into its place (a cp.async group, empty beyond the end: the count stays regular).
-template <int Threads>
 __device__ __forceinline__ void issue(Ring& r) {
-  if (r.next < r.end) {
-    const uint4* from = r.w + static_cast<long>(r.next) * kStageVec;
-    const std::uint32_t to = cn::smem_u32(r.slots + (r.next % kStages) * kStageVec);
-    for (int i = static_cast<int>(threadIdx.x); i < kStageVec; i += Threads)
-      cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
-  }
-  cp_async_commit();
-  ++r.next;
-}
-
-// Stage q, ready for all threads; stage q + 2 leaves into the place of q - 1, which all have finished.
-template <int Threads>
-__device__ __forceinline__ const uint4* acquire(Ring& r, int q) {
-  cp_async_wait<kStages - 2>();
-  __syncthreads();
-  issue<Threads>(r);
-  return r.slots + (q % kStages) * kStageVec;
-}
-
-// The wide ring uses two slots of two stages. The old slot is only reused after the rendezvous point that
-// publishes the next one; one copy stays in flight during the computation.
-template <int Threads>
-__device__ __forceinline__ void issue_wide(Ring& r) {
   if (r.next == r.end) return;
-  constexpr int kVectors = 2 * kStageVec;
-  const std::uint32_t to = cn::smem_u32(r.slots + (r.next & 1) * kVectors);
-  const uint4* from = r.w + static_cast<long>(r.next) * kVectors;
-  for (int i = static_cast<int>(threadIdx.x); i < kVectors; i += Threads)
+  const std::uint32_t to = cn::smem_u32(r.slots + (r.next & 1) * kStageVec);
+  const uint4* from = r.w + static_cast<long>(r.next) * kStageVec;
+  for (int i = static_cast<int>(threadIdx.x); i < kStageVec; i += kThreads)
     cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
   cp_async_commit();
   ++r.next;
 }
 
-template <int Threads>
-__device__ __forceinline__ const uint4* acquire_wide(Ring& r, int q) {
+// Stage q, ready for all threads.
+__device__ __forceinline__ const uint4* acquire(Ring& r, int q) {
   cp_async_wait<0>();
   __syncthreads();
-  issue_wide<Threads>(r);
-  return r.slots + (q & 1) * (2 * kStageVec);
+  issue(r);
+  return r.slots + (q & 1) * kStageVec;
 }
 
-// A W1 stage: k steps 2i and 2i + 1 of H = X · W1. a_base: the lane's ldmatrix address (row lane % 16 of the
-// warp, half-K lane / 16); slot: the stage in shared memory.
-template <Acc A>
-__device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], std::uint32_t a_base,
-                                            const uint4* slot, int i, int lane) {
-#pragma unroll
-  for (int kl = 0; kl < 2; ++kl) {
-    std::uint32_t a[4];
-    cn::ldmatrix4(a, a_base + static_cast<std::uint32_t>((2 * i + kl) * 16 * 2));
-#pragma unroll
-    for (int np = 0; np < kNP1; ++np) {
-      const uint4 b = slot[(kl * kNP1 + np) * 32 + lane];
-      h[2 * np].mma(a, b.x, b.y);
-      h[2 * np + 1].mma(a, b.z, b.w);
-    }
-  }
-}
-
+// Two k steps of X in registers. a_base: the lane's ldmatrix address (row lane % 16 of the warp, half-K lane
+// / 16).
 using InputStage = std::uint32_t[2][4];
 
 __device__ __forceinline__ void load_input_stage(InputStage& a, std::uint32_t a_base, int i) {
@@ -182,6 +137,7 @@ __device__ __forceinline__ void load_input_stage(InputStage& a, std::uint32_t a_
     cn::ldmatrix4(a[kl], a_base + static_cast<std::uint32_t>((2 * i + kl) * 16 * 2));
 }
 
+// Two k steps of H = X · W1. slot: the slice's half stage in shared memory.
 template <Acc A>
 __device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], const InputStage& a,
                                             const uint4* slot, int lane) {
@@ -196,7 +152,6 @@ __device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], const In
   }
 }
 
-// The graph's exact GELU: x · (erf(x / √2) + 1) · 0.5.
 __device__ __forceinline__ float half_round(float v) {
   return __half2float(__float2half_rn(v));
 }
@@ -212,17 +167,13 @@ __device__ __forceinline__ float erf_fast(float z) {
   return copysignf(fmaf(t * polynomial, exp, 1.F), z);
 }
 
-template <Acc A>
+// The graph's exact GELU: x · (erf(x / √2) + 1) · 0.5.
 __device__ __forceinline__ float gelu(float v) {
-  if constexpr (A == Acc::kF16) {
-    const float z = half_round(v * 0.70703125F);
-    return half_round(.5F * v) * half_round(1.F + half_round(erf_fast(z)));
-  }
   return 0.5F * v * (1.F + erff(v * kInvSqrt2));
 }
 
-// The operations between Half values give exactly the same codes as their f32 → Half boundaries. The
-// polynomial keeps its f32 operations, and the half2_bits limits stay applied at the write.
+// The GELU of the f16 sums, two values at a time, through erf_fast. The products and the sum stay in FP16;
+// the polynomial keeps its f32 operations, and the bounds of half2_bits still apply at the write.
 __device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
   const __half2 x = *reinterpret_cast<const __half2*>(&bits);
   const auto splat = [](float v) { return __floats2half2_rn(v, v); };
@@ -241,33 +192,18 @@ template <Acc A>
 __device__ __forceinline__ void gelu_stage(const cn::Frag<A> (&h)[2 * kNP1], int j, std::uint32_t (&a)[4]) {
 #pragma unroll
   for (int half = 0; half < 2; ++half) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
     if constexpr (A == Acc::kF16) {
       a[2 * half] = gelu_half2(h[2 * j + half].r[0]);
       a[2 * half + 1] = gelu_half2(h[2 * j + half].r[1]);
-    } else
-#endif
-    {
+    } else {
       const float2 lo = h[2 * j + half].pair(0), hi = h[2 * j + half].pair(1);
-      a[2 * half] = half2_bits(gelu<A>(lo.x), gelu<A>(lo.y));
-      a[2 * half + 1] = half2_bits(gelu<A>(hi.x), gelu<A>(hi.y));
+      a[2 * half] = half2_bits(gelu(lo.x), gelu(lo.y));
+      a[2 * half + 1] = half2_bits(gelu(hi.x), gelu(hi.y));
     }
   }
 }
 
-template <Acc A>
-__device__ __forceinline__ void gelu_to_a(const cn::Frag<A> (&h)[2 * kNP1], std::uint32_t (&a)[kK2][4]) {
-#pragma unroll
-  for (int j = 0; j < kK2; ++j)
-#pragma unroll
-    for (int half = 0; half < 2; ++half) {
-      const float2 lo = h[2 * j + half].pair(0), hi = h[2 * j + half].pair(1);
-      a[j][2 * half] = half2_bits(gelu<A>(lo.x), gelu<A>(lo.y));
-      a[j][2 * half + 1] = half2_bits(gelu<A>(hi.x), gelu<A>(hi.y));
-    }
-}
-
-// A W2 stage: O += GELU(H)[k step j] · W2.
+// A k step of W2: O += GELU(H)[k step j] · W2.
 template <Acc A>
 __device__ __forceinline__ void gemm2_stage(cn::Frag<A> (&o)[kTiles], const std::uint32_t (&a)[4],
                                             const uint4* slot, int lane) {
@@ -279,47 +215,25 @@ __device__ __forceinline__ void gemm2_stage(cn::Frag<A> (&o)[kTiles], const std:
   }
 }
 
-// A hidden slice: 8 stages of W1, the GELU, 4 stages of W2.
-template <int Threads, Acc A>
-__device__ __forceinline__ void chunk(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
-                                      int lane) {
-  cn::Frag<A> h[2 * kNP1];
-#pragma unroll
-  for (int nt = 0; nt < 2 * kNP1; ++nt) h[nt].clear();
-#pragma unroll
-  for (int i = 0; i < kW1Stages; ++i) {
-    gemm1_stage<A>(h, a_base, acquire<Threads>(ring, q++), i, lane);
-    if ((i & 1) != 0) {
-#pragma unroll
-      for (int nt = 0; nt < 2 * kNP1; ++nt) h[nt].promote();
-    }
-  }
-  std::uint32_t a[kK2][4];
-  gelu_to_a<A>(h, a);
-#pragma unroll
-  for (int j = 0; j < kK2; ++j) gemm2_stage<A>(o, a[j], acquire<Threads>(ring, q++), lane);
-#pragma unroll
-  for (int nt = 0; nt < kTiles; ++nt) o[nt].promote();
-}
-
-template <int Threads, Acc A>
-__device__ __forceinline__ void paired_gemm2(cn::Frag<A> (&o)[kTiles], const cn::Frag<A> (&h)[2 * kNP1],
-                                             Ring& ring, int& q, int lane) {
+// O += GELU(H) · W2 of a slice. The GELU frees H one k step at a time.
+template <Acc A>
+__device__ __forceinline__ void slice_gemm2(cn::Frag<A> (&o)[kTiles], const cn::Frag<A> (&h)[2 * kNP1],
+                                            Ring& ring, int& q, int lane) {
 #pragma unroll
   for (int j = 0; j < kK2; j += 2) {
     std::uint32_t a[4];
     gelu_stage(h, j, a);
-    const auto* slot = acquire_wide<Threads>(ring, q++);
+    const auto* slot = acquire(ring, q++);
     gemm2_stage(o, a, slot, lane);
     gelu_stage(h, j + 1, a);
-    gemm2_stage(o, a, slot + kStageVec, lane);
+    gemm2_stage(o, a, slot + kStepVec, lane);
   }
 }
 
 // Two hidden slices share each ldmatrix of X. The W1 sums stay independent and W2 always consumes the two
-// slices from left to right. Its GELU frees H one K step at a time.
-template <int Threads, Acc A>
-__device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
+// slices from left to right.
+template <Acc A>
+__device__ __forceinline__ void slice_pair(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
                                            int lane) {
   cn::Frag<A> h0[2 * kNP1], h1[2 * kNP1];
 #pragma unroll
@@ -329,14 +243,14 @@ __device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring,
   }
 #pragma unroll
   for (int i = 0; i < kW1Stages; ++i) {
-    const auto* first = acquire_wide<Threads>(ring, q++);
+    const auto* first = acquire(ring, q++);
     InputStage a;
     load_input_stage(a, a_base, i);
     gemm1_stage(h0, a, first, lane);
-    gemm1_stage(h1, a, first + kStageVec, lane);
+    gemm1_stage(h1, a, first + kStepVec, lane);
   }
-  paired_gemm2<Threads>(o, h0, ring, q, lane);
-  paired_gemm2<Threads>(o, h1, ring, q, lane);
+  slice_gemm2(o, h0, ring, q, lane);
+  slice_gemm2(o, h1, ring, q, lane);
 }
 
 __device__ __forceinline__ __half* residual_at(__half* tile, int row, int channel) {
@@ -423,32 +337,23 @@ __device__ __forceinline__ void round_mlp_output(cn::Frag<A> (&o)[kTiles]) {
   }
 }
 
-// An MLP layer over 16 · Warps tokens (blockIdx.x), for the hidden slices of share blockIdx.y.
-template <int Warps, Acc A, bool Paired = false>
-__global__ void __launch_bounds__(Warps * 32, Warps == 4 ? 2 : 1) mlp_kernel(Params p) {
-  static_assert(Warps == 4 || Warps == 8, "64 or 128 tokens per block");
-  using B = Block<Warps>;
-  constexpr int kGroupsPerChunk = kChunkStages / (Paired ? 2 : 1);
+// An MLP layer over 64 tokens (blockIdx.x), for the hidden slices of share blockIdx.y.
+template <Acc A>
+__global__ void __launch_bounds__(kThreads, 2) mlp_kernel(Params p) {
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  const long t0 = static_cast<long>(blockIdx.x) * B::kTokens;
-  const int chunks = p.hidden / kHiddenTile;
-  const int c0 = static_cast<int>(blockIdx.y) * chunks / p.splits;
-  const int c1 = (static_cast<int>(blockIdx.y) + 1) * chunks / p.splits;
+  const long t0 = static_cast<long>(blockIdx.x) * kTokens;
+  const int pairs = p.hidden / (2 * kHiddenTile * p.splits);
+  const int first = static_cast<int>(blockIdx.y) * pairs;
 
-  load_tokens<B::kThreads, B::kTokens>(s, p, t0);
+  load_tokens(s, p, t0);
   cp_async_commit();
   Ring ring{.w = p.w,
-            .slots = reinterpret_cast<uint4*>(smem_raw + B::kTileBytes),
-            .next = c0 * kGroupsPerChunk,
-            .end = c1 * kGroupsPerChunk};
-  if constexpr (Paired) {
-    issue_wide<B::kThreads>(ring);
-  } else {
-    issue<B::kThreads>(ring);
-    issue<B::kThreads>(ring);
-  }
+            .slots = reinterpret_cast<uint4*>(smem_raw + kTileBytes),
+            .next = first * kPairStages,
+            .end = (first + pairs) * kPairStages};
+  issue(ring);
 
   const std::uint32_t a_base =
       cn::smem_u32(s) +
@@ -456,14 +361,9 @@ __global__ void __launch_bounds__(Warps * 32, Warps == 4 ? 2 : 1) mlp_kernel(Par
   cn::Frag<A> o[kTiles];
 #pragma unroll
   for (int nt = 0; nt < kTiles; ++nt) o[nt].clear();
-  int q = c0 * kGroupsPerChunk;
-  if constexpr (Paired) {
+  int q = first * kPairStages;
 #pragma unroll 1
-    for (int c = c0; c < c1; c += 2) chunk_pair<B::kThreads>(o, ring, q, a_base, lane);
-  } else {
-#pragma unroll 1
-    for (int c = c0; c < c1; ++c) chunk<B::kThreads, A>(o, ring, q, a_base, lane);
-  }
+  for (int c = 0; c < pairs; ++c) slice_pair(o, ring, q, a_base, lane);
   if (p.splits > 1) {
     spill_rows<A>(o, p, t0, warp, lane);
     return;

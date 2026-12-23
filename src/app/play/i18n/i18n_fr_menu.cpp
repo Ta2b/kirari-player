@@ -95,15 +95,16 @@ constexpr std::array kMenuTexts{
         "model, AnimeJaNai then gives 78 to 82 dB, instead of 75 to 78 on an RTX 30 or later and 66 to 69 on "
         "an RTX 20: no difference shows, the rounding of a 10-bit screen alone is worth 71 dB. Speed: about "
         "twice the time per frame on an RTX 30 or later (1080p to 4K, measured on an L4, the chip of the RTX "
-        "4070 Ti). Quality also sums in FP32 where another network keeps FP16 for speed: GMFSS motion on the "
-        "RTX 4070 Ti only (69.6 dB, 10 % faster on the pair). Recommended: Balance.",
+        "4070 Ti). Quality also sums in FP32 where another network keeps FP16 for speed: GMFSS motion (69.6 "
+        "dB, 10 % faster on the pair). Recommended: Balance.",
         "Qualité fait les sommes en pleine précision (FP32) au lieu de FP16, avec les mêmes poids. Face au "
         "modèle exact, AnimeJaNai donne alors 78 à 82 dB, au lieu de 75 à 78 sur une RTX 30 ou plus récente "
         "et de 66 à 69 sur une RTX 20 : aucune différence ne se voit, l'arrondi d'un écran 10 bits vaut "
         "71 dB à lui seul. Vitesse : environ le double de temps par image sur une RTX 30 ou plus récente "
         "(1080p vers 4K, mesuré sur une L4, la puce de la RTX 4070 Ti). Qualité somme aussi en FP32 là où un "
-        "autre réseau garde le FP16 pour la vitesse : le mouvement de GMFSS sur la RTX 4070 Ti seulement "
-        "(69,6 dB, 10 % plus rapide sur la paire). Recommandé : Équilibre."},
+        "autre réseau garde le FP16 pour la vitesse : le mouvement de GMFSS (69,6 dB, 10 % plus rapide sur "
+        "la "
+        "paire). Recommandé : Équilibre."},
     Entry{"Restore line art", "Restaurer les traits"},
     Entry{"Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, firmer "
           "lines, redrawn by the upscaler. Off: such a video is shown as is, with its grain and textures, "

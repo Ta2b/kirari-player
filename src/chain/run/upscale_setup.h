@@ -25,7 +25,6 @@ struct GmfssSetup {
   GmfssUse use = GmfssUse::Off;
   gpu::Engine* pair = nullptr;
   gpu::Engine* fusion = nullptr;
-  bool direct_splats = false;
 };
 
 // The backend lane (gpu/lanes.h) of the work named lane: its own, or the upscaling one in a chain that keeps

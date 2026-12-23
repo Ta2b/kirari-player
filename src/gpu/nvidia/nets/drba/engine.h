@@ -31,12 +31,12 @@ namespace kirari::gpu::cuda {
 
 class DrbaFusedEngine final : public Engine {
  public:
-  // At 1920×1088 with a downscale of 4 on the measurement card (tuned: tuned_card), the dedicated kernels
-  // (drba_dedicated); at any other size or on any other card, the common convolution engine (generic), tuned
-  // and checked layer by layer at load time.
+  // At 1920×1088 with a downscale of 4, the dedicated kernels (nets/drba/net.h); at any other size, or when
+  // the caller asks for it (common), the common convolution engine (generic), tuned and checked layer by
+  // layer at load time.
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_cuda(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-      const std::array<RifeNativePiece, 4>& recipe, bool tuned);
+      const std::array<RifeNativePiece, 4>& recipe, bool common = false);
   bool generic() const { return generic_ != nullptr; }
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;

@@ -59,9 +59,6 @@ cudaError_t launch_warp_blend(const WarpBlendParams& params, cudaStream_t stream
 // The set pose instant at each point of the motion window (pose_field of params, ignored here), into out
 // (window_width × window_height float). params.keep_poses and from_middle expected.
 cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream);
-// These two launchers share the same queue. The interleaved buffer is 8-byte aligned.
-cudaError_t launch_pack_warp_rgb(const void* src, void* dst, std::size_t pixels, cudaStream_t stream);
-cudaError_t launch_warp_blend_packed(const WarpBlendParams& params, cudaStream_t stream);
 
 // Global motion of the pair (a and b of params, kernels/spec/warp_pan.h) into out[0..2]: dx, dy and 1 if the
 // estimate is reliable, 0 otherwise. A single block; pan of params is not read.

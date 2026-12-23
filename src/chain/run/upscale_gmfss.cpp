@@ -313,7 +313,7 @@ std::expected<void, Refusal> GmfssStage::fuse(float t, const gpu::Tensor& padded
   }
   std::array results{padded};
   const std::vector<gpu::Tensor>& inputs = graphs_.fusion_inputs[set_];
-  if (setup_.gmfss.direct_splats) {
+  if (splats_fused_) {
     auto fused = ops.gmfss_fuse_splats(*setup_.gmfss.fusion, graphs_.jobs, graphs_.time, t, inputs, results);
     if (fused) {
       ++fusions_;
@@ -321,6 +321,7 @@ std::expected<void, Refusal> GmfssStage::fuse(float t, const gpu::Tensor& padded
     }
     if (fused.error().code != RefusalCode::FormatUnsupported)
       return blame_stage(std::move(fused), kMotionRefusalKey);
+    splats_fused_ = false;
   }
   {
     KIRARI_TRACE("gmfss.splats");  // Nsight Systems: sending the eight splats and the instant

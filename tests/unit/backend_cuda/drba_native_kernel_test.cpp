@@ -2,9 +2,8 @@
 // blocks, the last block with its fused glue, shared finish) against the common convolution engine
 // (RifeNativeNet::create_drba), whose every layer is tuned and checked bit for bit against the reference
 // shape at load time. Both engines load the same pieces of the player's model and run the same pairs; the
-// image is judged like the cross parity (cross_parity.h: PSNR and worst tile), one report row per instant. On
-// the measurement card only (the dedicated kernels serve no other card), with the player's model:
-// `kirari_backend_cuda_tests "[parity]"`.
+// image is judged like the cross parity (cross_parity.h: PSNR and worst tile), one report row per instant.
+// With the player's model: `kirari_backend_cuda_tests "[parity]"`.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -19,10 +18,8 @@
 
 #include "core/utf8_path.h"
 #include "cross_parity.h"
-#include "gpu/nvidia/nets/drba/dedicated.h"
 #include "gpu/nvidia/nets/drba/engine.h"
 #include "gpu/nvidia/sched/activations.h"
-#include "gpu/nvidia/tuned_device.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/rife.h"
 #include "kernels/spec/distil_drba.h"
@@ -114,7 +111,6 @@ TEST_CASE("DistilDRBA parity: the dedicated 1080p kernels against the common eng
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   int count = 0;
   if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) SKIP("no CUDA device");
-  if (!cuda::tuned_device()) SKIP("not the measurement card: the dedicated kernels do not serve it");
   const auto manifest = onnx::derive_drba_fused(onnx, cross::derived_dir(), kHeight, kWidth);
   INFO((manifest ? "" : manifest.error().detail));
   REQUIRE(manifest);
@@ -122,16 +118,15 @@ TEST_CASE("DistilDRBA parity: the dedicated 1080p kernels against the common eng
   const auto loaded = onnx::load_drba_manifest(*manifest);
   REQUIRE(loaded);
   const cuda::DrbaFusedKey key{.height = kHeight, .width = kWidth, .plan = loaded->plan};
-  REQUIRE(cuda::drba_dedicated(key, true));
 
   const auto zone = std::make_shared<cuda::SharedActivations>();
-  auto dedicated = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, true);
+  auto dedicated = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe);
   INFO((dedicated ? "" : dedicated.error().detail));
   REQUIRE(dedicated);
   // An export whose pieces do not have the dedicated shapes falls back to the common engine: nothing to
   // judge.
   if ((*dedicated)->generic()) SKIP("the model's pieces do not have the dedicated shapes");
-  auto common = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, false);
+  auto common = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, true);
   INFO((common ? "" : common.error().detail));
   REQUIRE(common);
   REQUIRE((*common)->generic());

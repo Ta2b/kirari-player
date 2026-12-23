@@ -58,16 +58,15 @@ void run(const std::filesystem::path& path, int scale, int height, int width) {
   if (!attention) throw std::runtime_error(attention.error().detail);
   const auto mlp = kirari::onnx::gmflow_mlp(pair);
   if (!mlp) throw std::runtime_error(mlp.error().detail);
-  constexpr auto kBlock = GmflowMlpBlock::k64;
   std::string error;
-  auto transformer = GmflowTransformerNet::create(*attention, *mlp, scale, height, width, kBlock, error);
+  auto transformer = GmflowTransformerNet::create(*attention, *mlp, scale, height, width, error);
   if (!transformer) throw std::runtime_error(error);
   const int batch = scale == 0 ? 2 : 4;
   const long tokens = static_cast<long>(height) * width * batch;
   const auto bytes = transformer->scratch_bytes() / 2;
   auto attn_ref = GmflowAttentionNet::create(*attention, scale, batch, height, width, error);
   if (!attn_ref) throw std::runtime_error(error);
-  auto mlp_ref = GmflowMlpNet::create(*mlp, tokens, kBlock, error);
+  auto mlp_ref = GmflowMlpNet::create(*mlp, tokens, error);
   if (!mlp_ref) throw std::runtime_error(error);
   std::vector<std::uint16_t> values(bytes / sizeof(std::uint16_t));
   for (std::size_t i = 0; i < values.size(); ++i) {

@@ -12,7 +12,6 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
-#include "gpu/nvidia/tuned_device.h"
 #include "onnx/drba_split.h"
 #include "onnx/model_source.h"
 #include "onnx/rife_native.h"
@@ -90,13 +89,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
     return refuse(RefusalCode::FormatUnsupported, "DistilDRBA: artifact of a retired engine");
   auto recipe = direct_recipe(artifact.path);
   if (!recipe) return std::unexpected(std::move(recipe.error()));
-  // reserved path: drba_dedicated_glue
-  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe, tuned_card(properties_));
+  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,
-                                         (*engine)->generic() ? "shared convolution engine"
-                                                              : "kernels dedicated to 1920×1088 on the "
-                                                                "measurement card"));
+  log(BackendLogLevel::Info,
+      std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,
+                  (*engine)->generic() ? "shared convolution engine" : "kernels dedicated to 1920×1088"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
