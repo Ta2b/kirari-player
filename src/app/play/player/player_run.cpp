@@ -614,20 +614,21 @@ struct LoopRunner {
     });
   }
 
-  // The tracks now playing go to Player and to the guard of a frozen presentation, whose relaunch reads
-  // nothing from this thread. Every round compares, only a change copies.
+  // The tracks now playing go to Player, and with the pause to the guard of a frozen presentation, whose
+  // relaunch reads nothing from this thread. Every round compares, only a change copies.
   void follow_tracks() {
     const TrackMenu& menu = pipeline.tracks();
     if (!take_marks(playing_marks, {.audio = menu.audio_selected,
                                     .subtitle = menu.subtitle_selected,
                                     .dropped_subtitles = p.dropped_subtitles.size(),
                                     .subtitle_delay_ms = chain.running.subtitle_delay_ms,
-                                    .muted = p.ui.controls().muted()}))
+                                    .muted = p.ui.controls().muted(),
+                                    .paused = session.paused()}))
       return;
     p.audio_track = menu.audio_selected;
     p.subtitle_track = menu.subtitle_selected;
     p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
-    update_stall_relaunch(p.relaunch_tracks());
+    update_stall_relaunch(p.relaunch_tracks(), session.paused());
   }
 
   void apply_auto() { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }

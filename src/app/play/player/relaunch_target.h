@@ -114,11 +114,12 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
 // wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The
 // player names the video it plays (set_stall_relaunch, when a loss may relaunch: not a scripted run, not a
 // second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at its last remembered instant
-// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks that changed since, nothing when
-// no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when nothing is set.
+// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks and the pause that changed since,
+// nothing when no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when
+// nothing is set.
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                        const RelaunchTracks& tracks);
-void update_stall_relaunch(const RelaunchTracks& tracks);
+                        const RelaunchTracks& tracks, bool paused);
+void update_stall_relaunch(const RelaunchTracks& tracks, bool paused);
 void clear_stall_relaunch();
 bool ask_stall_relaunch();
 
@@ -130,6 +131,7 @@ struct PlayingMarks {
   std::size_t dropped_subtitles = 0;
   int subtitle_delay_ms = 0;
   bool muted = false;
+  bool paused = false;
   bool operator==(const PlayingMarks&) const = default;
 };
 // kept becomes now; true if that changed something, and the first time.

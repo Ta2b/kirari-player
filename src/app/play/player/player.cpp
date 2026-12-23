@@ -531,8 +531,8 @@ class RefuseFiles {
 class StallRelaunchArmed {
  public:
   StallRelaunchArmed(bool armed, const PlayerPaths& paths, const std::filesystem::path& file,
-                     const RelaunchTracks& tracks) {
-    if (armed) set_stall_relaunch(paths, file, tracks);
+                     const RelaunchTracks& tracks, bool paused) {
+    if (armed) set_stall_relaunch(paths, file, tracks, paused);
   }
   StallRelaunchArmed(const StallRelaunchArmed&) = delete;
   StallRelaunchArmed& operator=(const StallRelaunchArmed&) = delete;
@@ -830,7 +830,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     take_relaunch_tracks(player, relaunch_tracks);
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks());
+    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks(),
+                                            forced_paused);
     announce_once(player, announced, update_news, saved->update_mode, *saved, hosted, here, scripted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);

@@ -334,6 +334,7 @@ struct StallRelaunch {
   const PlayerPaths* paths = nullptr;  // under mutex; null: nothing to relaunch
   std::filesystem::path file;
   RelaunchTracks tracks;
+  bool paused = false;
 };
 StallRelaunch& stall_relaunch() {
   static StallRelaunch relaunch;
@@ -343,18 +344,21 @@ StallRelaunch& stall_relaunch() {
 }  // namespace
 
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                        const RelaunchTracks& tracks) {
+                        const RelaunchTracks& tracks, bool paused) {
   StallRelaunch& stall = stall_relaunch();
   const std::scoped_lock lock(stall.mutex);
   stall.paths = &paths;
   stall.file = file;
   stall.tracks = tracks;
+  stall.paused = paused;
 }
 
-void update_stall_relaunch(const RelaunchTracks& tracks) {
+void update_stall_relaunch(const RelaunchTracks& tracks, bool paused) {
   StallRelaunch& stall = stall_relaunch();
   const std::scoped_lock lock(stall.mutex);
-  if (stall.paths != nullptr) stall.tracks = tracks;
+  if (stall.paths == nullptr) return;
+  stall.tracks = tracks;
+  stall.paused = paused;
 }
 
 void clear_stall_relaunch() {
@@ -363,6 +367,7 @@ void clear_stall_relaunch() {
   stall.paths = nullptr;
   stall.file.clear();
   stall.tracks = {};
+  stall.paused = false;
 }
 
 bool ask_stall_relaunch() {
@@ -371,7 +376,8 @@ bool ask_stall_relaunch() {
   if (stall.paths == nullptr) return false;
   // No instant: the window's thread is frozen, its position is not read from here; the relaunch resumes at
   // the instant playback last remembered (a few seconds back at most).
-  return ask_relaunch(*stall.paths, stall.file, std::nullopt, false, RelaunchReason::GpuLost, stall.tracks);
+  return ask_relaunch(*stall.paths, stall.file, std::nullopt, stall.paused, RelaunchReason::GpuLost,
+                      stall.tracks);
 }
 
 bool take_marks(std::optional<PlayingMarks>& kept, const PlayingMarks& now) {

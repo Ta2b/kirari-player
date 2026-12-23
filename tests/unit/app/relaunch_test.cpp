@@ -287,7 +287,7 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   clear_stall_relaunch();
   CHECK_FALSE(ask_stall_relaunch());
   CHECK_FALSE(relaunch);
-  set_stall_relaunch(paths, dir / "e01.mkv", RelaunchTracks{.audio = 1});
+  set_stall_relaunch(paths, dir / "e01.mkv", RelaunchTracks{.audio = 1}, false);
   CHECK(ask_stall_relaunch());
   CHECK(relaunch);
   CHECK(reason == RelaunchedFor::GpuLost);
@@ -297,9 +297,11 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(target->reason == RelaunchReason::GpuLost);
   CHECK_FALSE(target->start_us);  // the remembered resume point applies
   CHECK(target->tracks.audio == 1);
-  // Another audio track, subtitles dropped and shifted since the opening: the relaunch gives those back.
+  CHECK_FALSE(target->paused);
+  // Another audio track, subtitles dropped and shifted, a pause since the opening: the relaunch gives those
+  // back.
   update_stall_relaunch(
-      RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250});
+      RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250}, true);
   CHECK(ask_stall_relaunch());
   const auto changed = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   REQUIRE(changed);
@@ -307,11 +309,12 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(changed->tracks.audio == 2);
   CHECK(changed->tracks.dropped_subtitles == std::vector<std::filesystem::path>{dir / "e01.ass"});
   CHECK(changed->tracks.subtitle_delay_ms == -250);
+  CHECK(changed->paused);
   clear_stall_relaunch();
   relaunch = false;
   CHECK_FALSE(ask_stall_relaunch());
   // Nothing armed stays unarmed.
-  update_stall_relaunch(RelaunchTracks{.audio = 2});
+  update_stall_relaunch(RelaunchTracks{.audio = 2}, true);
   CHECK_FALSE(ask_stall_relaunch());
   CHECK_FALSE(relaunch);
 }
@@ -327,6 +330,8 @@ TEST_CASE("Frozen presentation: the state to give back is copied when it changes
   now.subtitle.reset();
   CHECK(take_marks(kept, now));
   CHECK_FALSE(take_marks(kept, now));
+  now.paused = true;
+  CHECK(take_marks(kept, now));
   now.muted = true;
   CHECK(take_marks(kept, now));
   now.dropped_subtitles = 1;
