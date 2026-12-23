@@ -213,6 +213,7 @@ std::expected<Kept, Refusal> useful(const Parts& parts, const SplitPiece& piece)
             .initializers = std::vector<bool>(parts.initializers.size(), false)};
   std::set<std::string, std::less<>> seen;
   std::vector<std::string> pending;
+  pending.reserve(piece.outputs.size());
   for (const SplitTensor& tensor : piece.outputs) pending.push_back(tensor.name);
   while (!pending.empty()) {
     std::string name = std::move(pending.back());
