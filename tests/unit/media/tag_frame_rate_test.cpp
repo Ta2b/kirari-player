@@ -8,6 +8,7 @@
 using kirari::media::clean_tag_text;
 using kirari::media::Rational;
 using kirari::media::standard_frame_rate;
+using kirari::media::track_frame_rate;
 
 // An average estimated by the container falls back on the broadcast rate.
 TEST_CASE("standard_frame_rate: estimated averages find their frame rate again", "[media][frame_rate]") {
@@ -34,6 +35,39 @@ TEST_CASE("standard_frame_rate: a forged denominator does not overflow into a st
   CHECK(standard_frame_rate({1, 2147483647}) == Rational{1, 2147483647});
   // Large but honest terms still find their rate.
   CHECK(standard_frame_rate({24000000, 1001000}) == Rational{24000, 1001});
+}
+
+TEST_CASE("track_frame_rate: a duration rounded to the millisecond gives the stream's rate (P27-01)",
+          "[media][frame_rate]") {
+  constexpr Rational kFilm{24000, 1001};
+  constexpr Rational kVideo{30000, 1001};
+  // 42 ms in the MKV, and what its first images give without a duration.
+  CHECK(track_frame_rate({.average = {500, 21}, .coded = kFilm}) == kFilm);
+  CHECK(track_frame_rate({.average = {293, 12}, .coded = kFilm}) == kFilm);
+  CHECK(track_frame_rate({.average = {1000, 33}, .coded = kVideo}) == kVideo);
+  // The stream says nothing, or the rate of its fields: the rounding is enough.
+  CHECK(track_frame_rate({.average = {500, 21}}) == kFilm);
+  CHECK(track_frame_rate({.average = {500, 21}, .coded = kVideo}) == kFilm);
+  CHECK(track_frame_rate({.average = {1000, 33}}) == kVideo);
+  CHECK(track_frame_rate({.average = {1000, 17}, .coded = {60000, 1001}}) == Rational{60000, 1001});
+  // An AVI of H.264 images counted twice.
+  CHECK(track_frame_rate({.average = {48000, 1001}, .base = kFilm}) == kFilm);
+}
+
+TEST_CASE("track_frame_rate: an average that rounds nothing stays the file's", "[media][frame_rate]") {
+  constexpr Rational kFilm{24000, 1001};
+  // Already a usual rate: what the stream says does not count (soft telecine: 29.97 written, 23.976 played).
+  CHECK(track_frame_rate({.average = {24, 1}, .coded = kFilm}) == Rational{24, 1});
+  CHECK(track_frame_rate({.average = kFilm, .coded = {30000, 1001}}) == kFilm);
+  // An episode that mixes 23.976 and 29.97, a clip at 15, a game at 144.
+  CHECK(track_frame_rate({.average = {2650, 100}, .coded = kFilm}) == Rational{2650, 100});
+  CHECK(track_frame_rate({.average = {15, 1}}) == Rational{15, 1});
+  CHECK(track_frame_rate({.average = {144, 1}, .coded = {144, 1}}) == Rational{144, 1});
+  // No average: the lowest rate that holds the instants, as before; nothing at all: unknown.
+  CHECK(track_frame_rate({.base = {2997, 100}}) == Rational{30000, 1001});
+  CHECK(track_frame_rate({}) == Rational{});
+  CHECK(track_frame_rate({.average = {1, 2147483647}, .coded = kFilm, .base = kFilm}) ==
+        Rational{1, 2147483647});
 }
 
 // A track title comes from the file.

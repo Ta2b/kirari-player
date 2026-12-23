@@ -234,10 +234,10 @@ void load_cues(AVFormatContext& format, int first, int played, std::int64_t star
 }
 
 Rational frame_rate_of(const AVStream& stream) {
-  AVRational rate = stream.avg_frame_rate;
-  if (rate.num <= 0 || rate.den <= 0) rate = stream.r_frame_rate;
-  if (rate.num <= 0 || rate.den <= 0) return {};
-  return standard_frame_rate({rate.num, rate.den});
+  const auto said = [](AVRational rate) { return Rational{rate.num, rate.den}; };
+  return track_frame_rate({.average = said(stream.avg_frame_rate),
+                           .coded = said(stream.codecpar->framerate),
+                           .base = said(stream.r_frame_rate)});
 }
 
 // The number of chapters kept.

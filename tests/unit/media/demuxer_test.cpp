@@ -561,6 +561,43 @@ TEST_CASE("Demuxer: an interlaced track at 29.97 comes out at 23.976 through IVT
   }
 }
 
+// The duration of an image in an MKV remuxed from a list of timestamps, in whole milliseconds, or left out.
+TEST_CASE("Demuxer: an image duration rounded to the millisecond keeps the rate of the stream (P27-01)",
+          "[media][demuxer]") {
+  const auto rewritten = [](test::ClipSpec spec, std::string_view name, const std::string& element) {
+    spec.codec = test::VideoCodec::Mpeg2;
+    spec.subtitles.clear();
+    const std::filesystem::path clip = test::require_clip(spec);
+    std::ifstream in(clip, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::size_t at = bytes.find("\x23\xE3\x83\x84");  // DefaultDuration, an integer of 4 bytes
+    REQUIRE(at != std::string::npos);
+    bytes.replace(at, element.size(), element);
+    const std::filesystem::path patched = clip.parent_path() / name;
+    std::ofstream(patched, std::ios::binary | std::ios::trunc)
+        .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    return patched;
+  };
+  test::ClipSpec film = test::seek_clip();
+  film.name = "mpeg2-film.mkv";
+  film.frame_rate = {24000, 1001};
+  // 42,000,000 ns in place of 41,708,333.
+  auto rounded =
+      Demuxer::open(rewritten(film, "duration-42ms.mkv", std::string("\x23\xE3\x83\x84\x02\x80\xDE\x80", 8)));
+  REQUIRE(rounded.has_value());
+  CHECK(rounded->track(0)->frame_rate == Rational{24000, 1001});
+
+  test::ClipSpec dvd = test::seek_clip();
+  dvd.name = "mpeg2-dvd.mkv";
+  dvd.frame_rate = {30000, 1001};
+  dvd.field_order = AV_FIELD_TT;
+  // A Void of the same size: FFmpeg then estimates the rate from instants in milliseconds.
+  auto unsaid = Demuxer::open(rewritten(dvd, "duration-unsaid.mkv", std::string("\xEC\x86\0\0\0\0\0\0", 8)));
+  REQUIRE(unsaid.has_value());
+  CHECK(unsaid->track(0)->inverse_telecine);
+  CHECK(unsaid->track(0)->frame_rate == Rational{24000, 1001});
+}
+
 // The stream changed size: the container still announces the first one, and guesses a colour from it.
 TEST_CASE("Demuxer: set_resized gives the track the size, shape and colour of a decoded frame",
           "[media][demuxer]") {
