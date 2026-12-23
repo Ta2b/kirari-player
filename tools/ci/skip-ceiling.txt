@@ -34,8 +34,10 @@ asan-fuzz 0
 # the fixed mid-gate block of emitter tracking and zone smoothing at the video cadence (2 cases, GPU renders
 # played under lavapipe), the exported GMFSS pair without the graphs (1 case, which failed instead of
 # skipping), minus one removed case: 64; plus the highlight detection trials (grade_gpu_trials_test, 3 cases,
-# GPU renders played under lavapipe: 67).
-windows 67
+# GPU renders played under lavapipe: 67). Then the HDR chain on a small dark dot, on an edge between two flats
+# and on grain, and the AV1 grain of two instants (4 GPU renders played under lavapipe), over the 65 of run
+# 51131839496: 69 (run 51208664417).
+windows 69
 # Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0
