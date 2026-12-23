@@ -250,10 +250,11 @@ TEST_CASE("play.toml: a passing lock at re-read does not forbid the following wr
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
   REQUIRE(save_settings(path, PlaySettings{}));
-  // The file becomes unreadable for a moment (a folder in its place), the read-back fails...
+  // The file becomes unreadable for a moment (a folder in its place), the read-back gives its last
+  // settings...
   std::filesystem::rename(path, dir / "play.toml.bak");
   std::filesystem::create_directories(path);
-  REQUIRE_FALSE(load_settings(path));
+  REQUIRE(load_settings(path) == PlaySettings{});
   // ...the refusal holds as long as the file is unreadable...
   PlaySettings changed;
   changed.volume = 0.5F;
@@ -269,6 +270,59 @@ TEST_CASE("play.toml: a passing lock at re-read does not forbid the following wr
   std::filesystem::remove_all(dir);
 }
 
+// The caller of a refused re-read keeps what it had, or starts again from the defaults: written back, those
+// are not taken for choices.
+TEST_CASE("play.toml: a passing lock at re-read gives back the settings last read", "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-lock-reread";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  PlaySettings chosen;
+  chosen.volume = 0.4F;
+  chosen.audio_delay_ms = 120;
+  chosen.hdr_mode = HdrMode::Off;
+  REQUIRE(save_settings(path, chosen));
+  std::filesystem::rename(path, dir / "play.toml.bak");
+  std::filesystem::create_directories(path);
+  const auto held = load_settings(path);
+  REQUIRE(held);
+  CHECK(*held == chosen);
+  std::filesystem::remove_all(path);
+  std::filesystem::rename(dir / "play.toml.bak", path);
+  // The assistant's "Next": its own choice on what it read.
+  PlaySettings next = held.value_or(PlaySettings{});
+  next.accent = AccentColor::Violet;
+  REQUIRE(save_settings(path, next));
+  PlaySettings expected = chosen;
+  expected.accent = AccentColor::Violet;
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(*reread == expected);
+  std::filesystem::remove_all(dir);
+}
+
+// A hand edit that is not TOML any more, found by a re-read: its copy is kept, the settings stay.
+TEST_CASE("play.toml: a re-read that finds an invalid file gives back the settings last read",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-invalid-reread";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  PlaySettings chosen;
+  chosen.volume = 0.4F;
+  REQUIRE(save_settings(path, chosen));
+  write_text(path, "version = 2\n[image\nwork_height = 540\n");
+  const auto kept = load_settings(path);
+  REQUIRE(kept);
+  CHECK(*kept == chosen);
+  REQUIRE(save_settings(path, *kept));
+  CHECK(invalid_copies(path).size() == 1);
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(*reread == chosen);
+  std::filesystem::remove_all(dir);
+}
+
 // Without a new read, the write itself reads the file again before refusing.
 TEST_CASE("play.toml: the write re-reads a file that became readable again before refusing (C22-01)",
           "[app][settings]") {
@@ -279,7 +333,7 @@ TEST_CASE("play.toml: the write re-reads a file that became readable again befor
   REQUIRE(save_settings(path, PlaySettings{}));
   std::filesystem::rename(path, dir / "play.toml.bak");
   std::filesystem::create_directories(path);
-  REQUIRE_FALSE(load_settings(path));
+  REQUIRE(load_settings(path) == PlaySettings{});
   std::filesystem::remove_all(path);
   std::filesystem::rename(dir / "play.toml.bak", path);
   PlaySettings changed;

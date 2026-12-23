@@ -276,8 +276,10 @@ std::string settings_changes_text(const PlaySettings& settings);
 void note_preset_facts(const PlaySettings& settings);
 
 // Missing file: the default settings. A file that exists without being readable (transient lock retried,
-// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it. ignored receives
-// the faulty values set aside ("section.key (reason)"), the default replaces them: the caller reports them.
+// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it until it reads
+// again. A file this process already read or wrote is not refused: the settings it last knew come back.
+// ignored receives the faulty values set aside ("section.key (reason)"), the default replaces them: the
+// caller reports them.
 std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& path,
                                                    std::vector<std::string>* ignored = nullptr);
 // Like load_settings, without logging anything or touching save_settings's merge base: for a thread that
