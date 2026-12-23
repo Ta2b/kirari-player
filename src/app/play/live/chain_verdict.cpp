@@ -233,10 +233,11 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
       if (!encoder) return std::unexpected(std::move(encoder.error()));
       auto window = reference_engine(backend, *window_manifest, shape, gpu::Lane::Upscale);
       if (!window) return std::unexpected(std::move(window.error()));
-      return tfix_verdict_pass(backend, **encoder, **window,
-                               {.width = n.size.width,
-                                .height = n.size.height,
-                                .packed_planes = kernels::tfix_packed_planes(net_height, net_width, n.half)});
+      return tfix_verdict_pass(
+          backend, **encoder, **window,
+          {.width = n.size.width,
+           .height = n.size.height,
+           .packed_planes = kernels::tfix_packed_planes(net_height, net_width, n.half, false)});
     }
     case NativeRole::Gmfss: {
       auto fixed =

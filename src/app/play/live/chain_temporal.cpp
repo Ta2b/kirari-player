@@ -103,8 +103,9 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   }
   c.temporal_fix = std::move(**window);
   c.temporal_encoder = std::move(**encoder);
-  c.temporal_features = kernels::tfix_packed_planes(net_height, net_width, half);
-  if (c.backend_name == "cuda")
+  const bool cuda = c.backend_name == "cuda";
+  c.temporal_features = kernels::tfix_packed_planes(net_height, net_width, half, cuda);
+  if (cuda)
     c.native_networks.push_back(
         {.role = NativeRole::TemporalFix, .model = onnx, .size = c.work, .half = half});
   return FusedLoad::Loaded;

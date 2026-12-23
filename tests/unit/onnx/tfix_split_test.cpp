@@ -4,7 +4,6 @@
 // (--tfix-native).
 #include "onnx/tfix_split.h"
 
-#include <array>
 #include <cstring>
 #include <filesystem>
 #include <span>
@@ -244,18 +243,3 @@ TEST_CASE("The TemporalFix models of the catalog split into pieces", "[onnx][onn
 
 }  // namespace
 }  // namespace kirari::onnx
-
-TEST_CASE("native TemporalFix: one role at a time, the encoder alone or the window alone", "[onnx][tfix]") {
-  using kirari::kernels::tfix_native_encoder;
-  const std::array encoder{true, false, false, false, false};
-  const std::array window{false, true, true, true, true};
-  CHECK(tfix_native_encoder(encoder) == true);
-  CHECK(tfix_native_encoder(window) == false);
-  const std::array both{true, true, true, true, true};
-  const std::array none{false, false, false, false, false};
-  const std::array hole{false, true, false, true, true};
-  CHECK_FALSE(tfix_native_encoder(both).has_value());
-  CHECK_FALSE(tfix_native_encoder(none).has_value());
-  CHECK_FALSE(tfix_native_encoder(hole).has_value());
-  CHECK_FALSE(tfix_native_encoder(std::array{true, false}).has_value());
-}

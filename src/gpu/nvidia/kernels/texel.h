@@ -14,18 +14,25 @@
 namespace kirari::gpu::cuda {
 
 enum class Texels : std::uint8_t { kColours, kHalves };
+// What a fetch reads past the borders: their texels again, or zeros.
+enum class Outside : std::uint8_t { kRepeated, kZeros };
 
 // The texels from a row to the next one: the card takes rows of a multiple of 32 bytes.
 __host__ __device__ constexpr int texel_row(int width) {
   return (width + 7) / 8 * 8;
 }
 
+// A texture on texels of the caller, whose address is a multiple of 512 bytes. To destroy.
+struct TexelImage {
+  int height = 0, width = 0;
+  Texels texels = Texels::kHalves;
+};
+cudaError_t texture_on(const std::uint32_t* texels, const TexelImage& image, Outside outside,
+                       cudaTextureObject_t& to);
+
 class Textures {
  public:
-  struct Image {
-    int height = 0, width = 0;
-    Texels texels = Texels::kHalves;
-  };
+  using Image = TexelImage;
   Textures() = default;
   ~Textures();
   Textures(const Textures&) = delete;

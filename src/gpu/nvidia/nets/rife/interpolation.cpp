@@ -106,7 +106,6 @@ std::expected<void, Refusal> InterpolationEngine::queue(cudaStream_t stream,
   // The motion of an image, which goes from the last block to the warp, after the rest.
   const std::int64_t bytes = work_bytes_ + (*motion ? 0 : static_cast<std::int64_t>(5 * plane()));
   if (auto ok = arena->reserve(bytes); !ok) return ok;
-  arena->used(bytes);
   if (arena != zone_ || arena->generation() != zone_generation_) {
     zone_ = arena;
     zone_generation_ = arena->generation();

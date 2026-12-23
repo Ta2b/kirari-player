@@ -480,14 +480,12 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
     return bind_shared();
   }
   if (auto ok = bind_shared(); !ok) return ok;
-  // The lanes finish before the check on its private stream. Signal the use of the zone to the engines that
-  // keep data there between two frames, including DistilDRBA.
+  // The lanes finish before the check on its private stream, which writes into the zone.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("SPAN: trial at load (cudaDeviceSynchronize): {}", cudaGetErrorString(e)));
   }
-  shared->used(need);
   return validate_nets(package, weights, shared->data(), vertical_winograd);
 }
 
@@ -531,7 +529,6 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
     return refuse(RefusalCode::ShapeInvalid, "SPAN: output of a shape or type different from the engine");
   if (!arena) return refuse(RefusalCode::GraphInvalid, "SPAN: activation area missing");
   if (auto ok = use_zone(arena); !ok) return ok;
-  arena->used(net_->workspace_bytes());
   // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   const void* source = reinterpret_cast<const void*>(in.handle + in.offset);
   // NOLINTEND(performance-no-int-to-ptr)

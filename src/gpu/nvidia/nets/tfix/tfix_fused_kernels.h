@@ -1,86 +1,58 @@
-// The fused TemporalFix kernels (kernels/spec/tfix_fused.h), host side. All read and write FP16 stored in
-// planes, and compute in FP32. The window's frames go through an address table in device memory (TfixTable),
-// set by the engine before each window: the captured CUDA graph thus does not depend on the buffers the
-// window chooses, which rotate from one frame to the next.
+// The inputs of TemporalFix's blocks (kernels/spec/tfix_fused.h, docs/temporalfix.md), host side. The frames
+// of the window go through a table in device memory (nets/tfix/window.h), written by the engine before each
+// window: the captured CUDA graph thus does not depend on the buffers the window chooses, which rotate from
+// one frame to the next.
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
+#include "gpu/nvidia/nets/tfix/window.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda {
 
-// The addresses of a window: the seven frames at the working size (rgb) and their kept buffers (packed,
-// kernels::TfixPacked), in window order; the output at the working size. C arrays: read as they are by the
-// kernels.
-struct TfixTable {
-  const void* rgb[kernels::kTfixFrames] = {};     // NOLINT(modernize-avoid-c-arrays)
-  const void* packed[kernels::kTfixFrames] = {};  // NOLINT(modernize-avoid-c-arrays)
-  void* out = nullptr;
-};
-static_assert(sizeof(TfixTable) <= 256);
+// For each block, whether its first convolution makes its input by itself (tfix_glue_conv.h): the buffer of
+// this input then holds nothing but the flow it was given, which the next block reads.
+using TfixGlued = std::array<bool, kernels::kTfixLevels>;
 
-// What all the window's kernels know: the network's size, the half size, the layout of the kept buffers and
-// of the area. The offsets of kernels::TfixPacked and kernels::TfixLayout copied into C arrays (device code
-// does not call the host's constexpr functions): tfix_shape fills them.
+// What the kernels of the blocks know: the sizes, and the buffers of the six supports, one after the other,
+// all in FP16 with the channels of a point side by side. C arrays: read as they are by the kernels.
+// NOLINTBEGIN(modernize-avoid-c-arrays)
 struct TfixShape {
-  int height = 0;  // the network (half the working size at half size)
-  int width = 0;
-  bool half = false;
-  int lh[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays) the levels (tfix_level)
-  int lw[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
-  int yh[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays) Y_b (tfix_block_y)
-  int yw[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
-  std::size_t image = 0;              // TfixPacked
-  std::size_t traits = 0;
-  std::size_t pyramid[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
-  std::size_t x[kernels::kTfixLevels] = {};        // NOLINT(modernize-avoid-c-arrays) TfixLayout
-  std::size_t y[kernels::kTfixLevels] = {};        // NOLINT(modernize-avoid-c-arrays)
-  std::size_t conf_in = 0;
-  std::size_t mask_half = 0;
-  std::size_t conf_out = 0;
-  std::size_t net_out = 0;
-  // The layout of X_b, Y_b, and of the input and output of the head: in planes (the old one), or per pixel
-  // with pitch *_ld (native kernels, kernels::tfix_in_ld and tfix_out_ld). In planes, the pitch is the number
-  // of channels.
-  bool native = false;
-  int xld[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
-  int yld = 0;
-  int conf_ld = 0;  // kTfixHeadCompactLd with flow_compact: the fused head redoes the time and the padding
-  int conf_out_ld = 0;
-  // Fused level-2 glue and head (per pixel), the default: X2's flow stored alone at the start of its place,
-  // two channels per point (tfix::level2_flow), and conf_ld of kTfixHeadCompactLd.
-  bool flow_compact = false;
-  // Fused level-1 glue: X1's flow stored alone at the start of its place, two channels per point
-  // (tfix::level1_flow).
-  bool flow1_compact = false;
-  void* zone = nullptr;              // the start of the window's buffers (TfixLayout)
-  const TfixTable* table = nullptr;  // in the area (TfixLayout::table)
+  int lh[kernels::kTfixLevels] = {};  // the inputs of the blocks (tfix_level)
+  int lw[kernels::kTfixLevels] = {};
+  int yh[kernels::kTfixLevels] = {};  // their outputs (tfix_block_y)
+  int yw[kernels::kTfixLevels] = {};
+  __half* x[kernels::kTfixLevels] = {};  // of tfix_in_ld channels per point
+  __half* y[kernels::kTfixLevels] = {};  // of kOut
+  // The flow that a block was given, two channels, and the channels from a point to the next: in its input,
+  // or alone.
+  __half* flow[kernels::kTfixLevels] = {};
+  int flow_ld[kernels::kTfixLevels] = {};
+  __half* confidence = nullptr;  // a plane per support, of the size of the last input
+  const tfix::Table* table = nullptr;
+  static constexpr int kOut = tfix::LastFlow::kPoint / 2;
+
+  // What the end of the window reads of the last block.
+  tfix::LastFlow last_flow() const;
 };
+// NOLINTEND(modernize-avoid-c-arrays)
 
-// compact: the compact native window (kernels::TfixCompact), whose layout the zone follows.
-TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native,
-                     kernels::TfixCompact compact = {});
-
-// The fused encoder, before the encoder engine (half size): the working frame (3 planes, 2H × 2W) averaged 2
-// × 2 into packed (TfixPacked::image).
-cudaError_t launch_tfix_pool(const void* rgb, void* packed, int height, int width, cudaStream_t stream);
-
-// The fused encoder, after the encoder engine: the three pyramid levels of the frame (image, or
-// TfixPacked::image at half size) and of its features (TfixPacked::traits), into packed.
-cudaError_t launch_tfix_pyramid(const void* image, void* packed, int height, int width, bool half,
-                                cudaStream_t stream);
+// The buffers of a window of height × width of the network, from `zone` on (aligned to 256 bytes), and how
+// many bytes they take, whatever `zone` is.
+struct TfixZone {
+  TfixShape shape;
+  tfix::Table* table = nullptr;  // where the engine copies it
+  std::size_t bytes = 0;
+};
+TfixZone tfix_zone(int height, int width, const TfixGlued& glued, void* zone);
 
 // X0, the input of block 0.
 cudaError_t launch_tfix_first(const TfixShape& shape, cudaStream_t stream);
-// X_level (1 or 2) from Y_{level-1} and X_{level-1}: upscaled flow, displaced supports, Concat.
+// X_level (1 or 2) from Y_{level-1} and the flow of block level-1: upscaled flow, displaced supports, Concat.
 cudaError_t launch_tfix_glue(const TfixShape& shape, int level, cudaStream_t stream);
-// The input of the confidence head and the averaged mask, from Y2 and X2: full-size flow, displaced supports,
-// their blur reduced to half resolution.
-cudaError_t launch_tfix_conf(const TfixShape& shape, cudaStream_t stream);
-// The final blend from the head's output: the output (table->out), or at half size the network's output then
-// its transfer onto the whole frame.
-cudaError_t launch_tfix_blend(const TfixShape& shape, cudaStream_t stream);
 
 }  // namespace kirari::gpu::cuda

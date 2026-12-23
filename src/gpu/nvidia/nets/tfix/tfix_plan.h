@@ -1,8 +1,7 @@
-// The plan of native TemporalFix (tfix_native_net.cu) that depends on the card, without CUDA: the input
-// slice, the output tile and the K split of a layer, chosen from its grid and the number of SMs; whether a
-// block's first layer takes in its glue; the stride of the head's input. tests/unit/gpu/tfix_plan_test.cpp
-// replays it for other cards than the one the parity tests run on. Header without std::expected: nvcc reads
-// it in C++20.
+// The plan of TemporalFix's convolutions (tfix_native_net.cu) that depends on the card, without CUDA: the
+// input slice, the output tile and the K split of a layer, chosen from its grid and the number of SMs;
+// whether a block's first layer takes in its glue. tests/unit/gpu/tfix_plan_test.cpp replays it for other
+// cards than the one the parity tests run on. Header without std::expected: nvcc reads it in C++20.
 #pragma once
 
 #include <algorithm>
@@ -87,30 +86,13 @@ constexpr bool glue_fuses(Kind kind, int cin, const Shape& shape, bool residual)
   return kind == Kind::kHalf && cin == 32 && shape.kc == 32 && shape.ksplit == 1 && !residual;
 }
 
-// The stride of the head's input, which conf_kernel writes and the head reads: kTfixHeadCompactLd only for
-// the fused head with f16 sums (tfix_head.cu) and the fused level-2 glue, since conf_kernel's compact path
-// also stores block 2's flow apart, which only that glue writes (tfix_blend_kernels.cu). Otherwise, the
-// convolutions' stride of 32.
-constexpr int head_in_ld(bool compact_head, bool fused_head, bool glue2, ConvSums sums) {
-  return compact_head && fused_head && glue2 && sums == ConvSums::kF16
-             ? kernels::kTfixHeadCompactLd
-             : kernels::tfix_in_ld(kernels::kTfixConf, true);
-}
-
-// The sums of every TemporalFix convolution (encoder, blocks, head): f16 by default, the only form measured
-// on a card (64.7 dB on the encoder, 56.2 dB on the window, docs/temporalfix.md); the bench trial
-// KIRARI_AB_TFIX_SUMS (trial_options.h) takes "mixed" or "f32", to measure what they cost in time and gain in
-// quality. Any other value keeps f16.
+// The sums of the convolutions of the encoder and of the blocks (those of the confidence are in f16): f16 by
+// default; the bench trial KIRARI_AB_TFIX_SUMS (trial_options.h) takes "mixed" or "f32", to measure what they
+// cost in time and gain in quality. Any other value keeps f16.
 constexpr ConvSums sums_named(std::string_view name) {
   if (name == "mixed") return ConvSums::kMixed;
   if (name == "f32") return ConvSums::kF32;
   return ConvSums::kF16;
-}
-
-// The compact window that follows: X1 holds only its flow when block 1 takes in its glue, X2 when the head
-// reads the compact stride.
-constexpr kernels::TfixCompact compact_of(bool glue1, int head_ld) {
-  return {.flow1 = glue1, .flow2 = head_ld == kernels::kTfixHeadCompactLd};
 }
 
 }  // namespace kirari::gpu::cuda::tfix_plan

@@ -86,7 +86,7 @@ TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused
   const Shape image{.dims = {1, kernels::kTfixImage, kHeight, kWidth}};
   auto encoder = built(*backend, derive(onnx::TfixRole::Encoder), image);
   auto window = built(*backend, derive(onnx::TfixRole::Window), image);
-  const int packed_planes = kernels::tfix_packed_planes(net_height, net_width, half);
+  const int packed_planes = kernels::tfix_packed_planes(net_height, net_width, half, false);
   std::vector<std::unique_ptr<TensorBuffer>> frames;
   std::vector<std::unique_ptr<TensorBuffer>> packed;
   std::array<Tensor, 2 * kFrames> inputs;

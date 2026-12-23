@@ -166,7 +166,7 @@ Times tfix_times(Side side, const fs::path& onnx, bool half) {
   const gpu::Shape image{.dims = {1, kernels::kTfixImage, kBenchHeight, kBenchWidth}};
   const auto encoder = build_engine(backend, derive(onnx::TfixRole::Encoder), image, gpu::Lane::Upscale);
   const auto window = build_engine(backend, derive(onnx::TfixRole::Window), image, gpu::Lane::Upscale);
-  const int packed_planes = kernels::tfix_packed_planes(net_height, net_width, half);
+  const int packed_planes = kernels::tfix_packed_planes(net_height, net_width, half, side == Side::Cuda);
   std::vector<std::unique_ptr<gpu::TensorBuffer>> frames;
   std::vector<std::unique_ptr<gpu::TensorBuffer>> packed;
   std::array<gpu::Tensor, 2 * kFrames> inputs;

@@ -2,18 +2,18 @@
 // engines of the encoder cache (onnx/onnx_cache.h) they replace: the stage (upscale_temporal.cpp) does not
 // see the difference, except for the number of planes of its kept buffers (kernels::tfix_packed_planes).
 //
-// - The encoder: a working frame (1 × 3) → its kept buffer (1 × P): at half size the 2 × 2 averaged frame,
-//   then the features (native encoder kernels), then the three pyramid levels. Launched once per ingested
-//   frame.
+// - The encoder: a working frame (1 × 3) → its kept buffer (1 × P), what the windows sample of it
+//   (nets/tfix/frame.h). Launched once per ingested frame.
 // - The window: seven working frames ("input_0" to "input_6") and their seven kept buffers ("features_0" to
-//   "features_6") → the stabilized middle frame. The six supports go as one batch of six through the three
-//   blocks and the head (native kernels, tfix_native_net.h), joined by the kernels of tfix_fused_kernels.h;
-//   the whole window is captured in a single CUDA graph, which does not depend on the chosen buffers (address
-//   table set before each launch). The intermediate buffers live in the lane's shared area, in the engine's
-//   region (like fused DistilDRBA).
+//   "features_6") → the stabilized middle frame. The three blocks (nets/tfix/tfix_native_net.h), the
+//   confidence (nets/tfix/confidence.h), the blend (nets/tfix/blend.h), captured in a single CUDA graph,
+//   which does not depend on the chosen buffers (tfix::Table, set before each launch).
+//
+// What a call computes on its way lives in the lane's shared area, from its start: nothing of it serves the
+// next call.
 #pragma once
 
-#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
 #include <expected>
@@ -23,6 +23,8 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/nets/tfix/confidence.h"
+#include "gpu/nvidia/nets/tfix/frame.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/graphs.h"
@@ -33,10 +35,10 @@ namespace kirari::gpu::cuda {
 
 class TfixEncoderEngine final : public Engine {
  public:
-  // The native kernels (1 × 3 × H × W → 1 × 4 × H × W); sums: f16 unless the KIRARI_AB_TFIX_SUMS trial.
+  // piece: the encoder's layers up to its last convolution; sums: f16 unless the KIRARI_AB_TFIX_SUMS trial.
   static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load_direct(
-      const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-      const std::shared_ptr<SharedActivations>& shared, ConvSums sums);
+      const TfixFusedKey& key, const RifeNativePiece& piece, const std::shared_ptr<SharedActivations>& shared,
+      ConvSums sums);
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
@@ -48,26 +50,27 @@ class TfixEncoderEngine final : public Engine {
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
  private:
-  TfixEncoderEngine() = default;
-  std::unique_ptr<TfixNativeNet> native_;
-  int height_ = 0;  // the network
-  int width_ = 0;
-  bool half_ = false;
+  explicit TfixEncoderEngine(const TfixFusedKey& key) : key_(key), frames_(key.height, key.width) {}
+  // At half size, the three planes that the convolutions read: at the start of the area, before their own
+  // workspace.
+  std::int64_t image_bytes() const;
+  std::int64_t work_bytes() const { return image_bytes() + net_->workspace_bytes(); }
+
+  TfixFusedKey key_;
+  std::unique_ptr<TfixNativeNet> net_;
+  tfix::Frames frames_;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_{"features"};
 };
 
 class TfixWindowEngine final : public Engine {
  public:
-  // The native kernels (sums: f16 unless the KIRARI_AB_TFIX_SUMS trial); takes the place of the buffers in
-  // shared and passes a window of zeros three times through the whole chain (cold run, capture, replay): a
-  // kernel that does not run on this device shows up at load time.
+  // pieces: the three blocks, then the confidence head. sums: of the blocks, f16 unless the
+  // KIRARI_AB_TFIX_SUMS trial. Passes a window of zeros three times through the whole chain (sched/trial.h):
+  // a kernel that does not run on this device shows up at load time.
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load_direct(
-      const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+      const TfixFusedKey& key, std::span<const RifeNativePiece> pieces,
       const std::shared_ptr<SharedActivations>& shared, ConvSums sums);
-  ~TfixWindowEngine() override;
-  TfixWindowEngine(const TfixWindowEngine&) = delete;
-  TfixWindowEngine& operator=(const TfixWindowEngine&) = delete;
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
@@ -79,30 +82,24 @@ class TfixWindowEngine final : public Engine {
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
   std::string take_notice() { return graphs_.take_notice(); }
-  // For the load log: empty when the block-2 flow is stored apart (compact).
-  std::string layout_note() const;
 
  private:
-  TfixWindowEngine() = default;
-  std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
-  std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
-  // Three passes of a window of zeros at the end of loading (cold run, capture, replay).
-  std::expected<void, Refusal> warm_up(const std::shared_ptr<SharedActivations>& shared);
-  std::expected<void, Refusal> follow_zone(const std::shared_ptr<SharedActivations>& arena);
-  std::size_t scratch_offset_for(SharedActivations& zone);
+  explicit TfixWindowEngine(const TfixFusedKey& key);
+  std::expected<void, Refusal> try_out(const std::shared_ptr<SharedActivations>& shared);
+  // The places of a window in the area, after the workspace that the blocks and the confidence share.
+  TfixZone zone(void* after) const { return tfix_zone(key_.height, key_.width, net_->glued(), after); }
+  std::expected<void, Refusal> chain(cudaStream_t stream, const TfixShape& shape, void* workspace) const;
 
-  int height_ = 0;  // the network
-  int width_ = 0;
-  bool half_ = false;
-  kernels::TfixCompact compact_;  // what the plan of native_ allows (tfix_window_compact)
-  kernels::TfixLayout layout_;
-  std::unique_ptr<TfixNativeNet> native_;
-  std::size_t scratch_offset_ = 0;
-  std::int64_t own_activation_ = 0;
+  TfixFusedKey key_;
+  std::unique_ptr<TfixNativeNet> net_;
+  std::unique_ptr<tfix::Confidence> confidence_;
+  tfix::Frames frames_;
+  int sms_ = 1;
+  std::int64_t work_bytes_ = 0, zone_bytes_ = 0;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_{"output"};
-  std::shared_ptr<SharedActivations> zone_;
-  std::uint64_t zone_generation_ = 0;
+  std::shared_ptr<SharedActivations> area_;  // of the last call
+  std::uint64_t area_generation_ = 0;
   // One graph per area: the window's addresses go through the table.
   static constexpr std::size_t kMaxGraphs = 4;
   FusedGraphs graphs_{kMaxGraphs, "fused TemporalFix"};

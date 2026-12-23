@@ -69,8 +69,10 @@ Values unpacked(std::span<const std::uint16_t> halves, Layout layout, int height
 Values convolved(const onnx::GmfssGridConv& conv, const Values& in, const Values* more) {
   const auto cin = static_cast<std::size_t>(conv.cin), cout = static_cast<std::size_t>(conv.cout);
   const int side = conv.transposed ? 4 : 3;
-  Values out(conv.transposed ? 2 * in.height : in.height / conv.stride,
-             conv.transposed ? 2 * in.width : in.width / conv.stride, conv.cout);
+  const auto size = [&](int from) {
+    return conv.transposed ? 2 * from : (from + conv.stride - 1) / conv.stride;
+  };
+  Values out(size(in.height), size(in.width), conv.cout);
   // By input then output: the inner loop adds to all the outputs of a pixel.
   const auto taps = static_cast<std::size_t>(side * side);
   std::vector<double> weights(taps * cin * cout);

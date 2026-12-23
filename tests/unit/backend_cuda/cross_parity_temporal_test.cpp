@@ -57,7 +57,7 @@ kernels::RgbImage tfix_side(Side side, const fs::path& onnx, bool half, int widt
       backend, *encoder, *window,
       {.width = width,
        .height = height,
-       .packed_planes = kernels::tfix_packed_planes(net_height, net_width, half)}));
+       .packed_planes = kernels::tfix_packed_planes(net_height, net_width, half, side == Side::Cuda)}));
   REQUIRE(images.size() == 1);
   return images.front();
 }

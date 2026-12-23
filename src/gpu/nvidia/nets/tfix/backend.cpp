@@ -19,12 +19,12 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// The layers of the pieces the manifest names, checked by their fingerprint, packed for TfixNativeNet: the
-// encoder alone (cut before its Resize), or the blocks and the head, the other places empty.
+// The layers of the pieces the manifest names, checked by their fingerprint: the encoder (cut before its
+// Resize), or the three blocks and the head.
 std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& path,
                                                                    const onnx::TfixFusedManifest& manifest) {
   const bool window = manifest.role == onnx::TfixRole::Window;
-  std::vector<RifeNativePiece> pieces(2 + kernels::kTfixLevels);
+  std::vector<RifeNativePiece> pieces;
   // Every piece is checked by its fingerprint: a manifest without them would load unchecked weights.
   if (manifest.digests.size() != manifest.pieces.size())
     return refuse(RefusalCode::ModelUnreadable,
@@ -45,7 +45,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
       in = b < kernels::kTfixLevels ? kernels::tfix_block_x(b, 16, 16).channels : kernels::kTfixConf;
       out = b < kernels::kTfixLevels ? kernels::kTfixY : 1;
     } else {
-      // The encoder without its Resize: the native kernels enlarge it themselves.
+      // The encoder without its Resize: the kernel of the reduced sizes makes it (nets/tfix/frame.cu).
       const onnx::TfixSplit split;
       const onnx::SplitTensor from{.name = split.encode_input,
                                    .dims = {1, kernels::kTfixImage, manifest.height, manifest.width}};
@@ -58,7 +58,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
     if (!layers) return std::unexpected(std::move(layers.error()));
     if (auto ok = onnx::conv_chain_check(*layers, in, out); !ok)
       return std::unexpected(std::move(ok.error()));
-    RifeNativePiece& piece = pieces[window ? i + 1 : 0];
+    RifeNativePiece& piece = pieces.emplace_back();
     for (onnx::RifeNativeLayer& layer : *layers) {
       piece.push_back(RifeNativeConv{.transposed = layer.transposed,
                                      .cin = layer.cin,
@@ -93,7 +93,6 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
   // The weights are read back from the manifest at load time.
   const bool window = manifest->role == onnx::TfixRole::Window;
   const TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half};
-  // The convolutions sum in f16 (tfix_plan.h, docs/temporalfix.md) at both precision levels: the log says so.
   return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
 }
 
@@ -105,7 +104,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   auto parts = native_pieces(artifact.path, *manifest);
   if (!parts) return std::unexpected(std::move(parts.error()));
   if (!key->window) {
-    auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena(), tfix_sums_);
+    if (parts->size() != 1)
+      return refuse(RefusalCode::ModelUnreadable, "native TemporalFix: one encoder expected");
+    auto engine = TfixEncoderEngine::load_direct(*key, parts->front(), arena(), tfix_sums_);
     if (!engine) return std::unexpected(std::move(engine.error()));
     log(BackendLogLevel::Info,
         std::format("direct CUDA TemporalFix: encoder {}×{}", key->width, key->height));
@@ -113,12 +114,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   }
   auto engine = TfixWindowEngine::load_direct(*key, *parts, arena(), tfix_sums_);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info,
-      std::format("direct CUDA TemporalFix: window {}×{}{}{}{}", key->width, key->height,
-                  key->half ? ", half size" : "", (*engine)->layout_note(),
-                  tfix_sums_ == ConvSums::kF16     ? ", f16 sums"
-                  : tfix_sums_ == ConvSums::kMixed ? ", mixed sums (trial)"
-                                                   : ", f32 sums (trial)"));
+  log(BackendLogLevel::Info, std::format("direct CUDA TemporalFix: window {}×{}{}{}", key->width, key->height,
+                                         key->half ? ", half size" : "",
+                                         tfix_sums_ == ConvSums::kF16     ? ""
+                                         : tfix_sums_ == ConvSums::kMixed ? ", blocks in mixed sums (trial)"
+                                                                          : ", blocks in f32 sums (trial)"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

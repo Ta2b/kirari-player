@@ -150,8 +150,8 @@ gpu::cuda::RifeNativeConv native(const onnx::GmfssGridConv& conv) {
   return out;
 }
 
-onnx::GmfssGridConv first_conv(Draw& draw, const Values& in, int outputs) {
-  onnx::GmfssGridConv conv = draw.conv(in.channels, outputs, 2, false, 1.F, kSlope);
+onnx::GmfssGridConv first_conv(Draw& draw, const Values& in, int outputs, int stride) {
+  onnx::GmfssGridConv conv = draw.conv(in.channels, outputs, stride, false, 1.F, kSlope);
   std::vector<double> energy(static_cast<std::size_t>(in.channels), 1e-12);
   for (std::size_t i = 0; i < in.v.size(); ++i) energy[i % energy.size()] += in.v[i] * in.v[i];
   for (std::size_t i = 0; i < conv.weights.size(); ++i)
