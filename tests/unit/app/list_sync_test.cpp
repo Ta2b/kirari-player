@@ -188,8 +188,9 @@ TEST_CASE("Tracking: the name's title is kept with the folder's series", "[app][
   const FolderSeries kept{.anilist_id = 154587,
                           .title = "Sousou no Frieren",
                           .name_title = "Sousou no Frieren",
-                          .name_season = 2};
-  const EpisodeName second{.title = "sousou no frieren", .season = 2, .episode = 1};
+                          .name_season = 2,
+                          .name_year = 2023};
+  const EpisodeName second{.title = "sousou no frieren", .season = 2, .episode = 1, .year = 2023};
   REQUIRE(remember_folder_series(store, dir / "Downloads", kept));
   CHECK(folder_series(store, dir / "Downloads", second) == kept);
   // A line from before (six fields) is still read: the path as the store writes it, which Windows gives in
@@ -266,8 +267,8 @@ TEST_CASE("Tracking: a folder keeps an answer for each of its series", "[app][li
   const auto path = kirari::app::play::tsv::path_field(folder);
   REQUIRE(path);
   CHECK(kirari::core::read_text_file(store).value() ==
-        "1\t1\t-1\t0\tFirst\t" + *path + "\tFirst\t0\t-1\n" + "1\t2\t-1\t0\tSecond\t" + *path +
-            "\tSecond\t0\t-1\n" + "1\t3\t-1\t0\tFirst II\t" + *path + "\tFirst\t2\t-1\n");
+        "1\t1\t-1\t0\tFirst\t" + *path + "\tFirst\t0\t-1\t0\n" + "1\t2\t-1\t0\tSecond\t" + *path +
+            "\tSecond\t0\t-1\t0\n" + "1\t3\t-1\t0\tFirst II\t" + *path + "\tFirst\t2\t-1\t0\n");
   // The same title again replaces its own line alone.
   const FolderSeries corrected{.anilist_id = 9, .title = "Other", .name_title = "SECOND"};
   REQUIRE(remember_folder_series(store, folder, corrected));

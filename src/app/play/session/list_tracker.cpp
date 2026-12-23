@@ -67,7 +67,8 @@ void ListTracker::follow(const ListWatch& watch) {
   // Another anime in the same folder (Downloads) has its own series.
   const bool new_title =
       new_file && was_wanted && wanted &&
-      (watch.name->season != watch_.name->season || !core::iequal(watch.name->title, watch_.name->title));
+      (watch.name->season != watch_.name->season || watch.name->year != watch_.name->year ||
+       !core::iequal(watch.name->title, watch_.name->title));
   watch_ = watch;
   // A file that is not an episode leaves the queue alone.
   queue_.keep_to(watch.anilist, watch.mal);
@@ -137,6 +138,7 @@ void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeri
   if (current && question_name_) {
     series.name_title = question_name_->title;
     series.name_season = question_name_->season;
+    series.name_year = question_name_->year;
   }
   answered_ = Answer{.folder = folder, .series = series};
   changed_.notify_all();

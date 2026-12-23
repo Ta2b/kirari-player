@@ -276,6 +276,33 @@ TEST_CASE("Lists: a second cour numbered on starts at its first episode", "[app]
   CHECK(scene.services.asked("relations") == asked);
 }
 
+TEST_CASE("Lists: two versions of one series in a folder each have their question", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer(
+      "Page",
+      R"({"data":{"Page":{"media":[)"
+      R"({"id":136,"idMal":136,"title":{"userPreferred":"HUNTER X HUNTER","romaji":"HUNTER X HUNTER"},)"
+      R"("seasonYear":1999,"episodes":62},)"
+      R"json({"id":11061,"idMal":11061,"title":{"userPreferred":"HUNTER X HUNTER (2011)",)json"
+      R"json("romaji":"HUNTER X HUNTER (2011)"},)json"
+      R"("seasonYear":2011,"episodes":148}]}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  const auto confirm = [&](const std::string& name) {
+    tracker.follow(scene.at(name, 0.01));
+    CHECK(eventually([&] { return tracker.question().has_value(); }));
+    if (!tracker.question()) return 0;
+    const SeriesQuestion question = *tracker.question();
+    tracker.answer(question.folder, question.candidates.front());
+    return question.candidates.front().id;
+  };
+  CHECK(confirm("Hunter x Hunter (1999) - 03") == 136);
+  CHECK(confirm("Hunter x Hunter (2011) - 01") == 11061);
+  // Each file finds its own again, without the card.
+  tracker.follow(scene.at("Hunter x Hunter (1999) - 04", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+  CHECK(tracker.folder_series().value_or(FolderSeries{}).anilist_id == 136);
+}
+
 TEST_CASE("Lists: a jump to the last episode, its numbering unknown, leaves the series open",
           "[app][list_tracker]") {
   Scene scene;

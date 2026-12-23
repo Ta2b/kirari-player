@@ -22,8 +22,8 @@ struct Entry {
   std::string later;  // the fields of a later version (tsv_store.h)
 };
 
-// tracking, AniList, MyAnimeList, episodes, title, path, then the name's title and season, then the offset;
-// separated by tabs.
+// tracking, AniList, MyAnimeList, episodes, title, path, then the name's title and season, then the offset,
+// then the name's year; separated by tabs.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
   if (fields.size() < 6 || fields[5].empty() || (fields[0] != "0" && fields[0] != "1")) return std::nullopt;
@@ -40,7 +40,8 @@ std::optional<Entry> parse_line(std::string_view line) {
     e.series.name_title = std::string(fields[6]);
   int offset = -1;
   if (fields.size() >= 9 && tsv::number(fields[8], offset) && offset >= 0) e.series.offset = offset;
-  e.later = tsv::later_fields(line, 9);
+  if (fields.size() >= 10 && !tsv::number(fields[9], e.series.name_year)) e.series.name_year = 0;
+  e.later = tsv::later_fields(line, 10);
   return e;
 }
 
@@ -52,7 +53,8 @@ bool whole_folder(const FolderSeries& series) {
 // This answer takes the place of the kept one, for the same folder.
 bool replaces(const FolderSeries& answer, const FolderSeries& kept) {
   if (whole_folder(answer) || whole_folder(kept)) return true;
-  return answer.name_season == kept.name_season && core::iequal(answer.name_title, kept.name_title);
+  return answer.name_season == kept.name_season && answer.name_year == kept.name_year &&
+         core::iequal(answer.name_title, kept.name_title);
 }
 
 std::mutex& writers() {
@@ -69,9 +71,14 @@ std::optional<FolderSeries> folder_series(const std::filesystem::path& store,
   const std::scoped_lock lock(writers());
   const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line);
   if (!entries) return std::nullopt;
-  for (const Entry& e : *entries)
-    if (tsv::same_path(e.path, *key) && (!e.series.track || tracks_file(e.series, name))) return e.series;
-  return std::nullopt;
+  std::optional<FolderSeries> found;
+  for (const Entry& e : *entries) {
+    if (!tsv::same_path(e.path, *key) || (e.series.track && !tracks_file(e.series, name))) continue;
+    if (!e.series.track || e.series.name_year == name.year) return e.series;
+    if (!found)
+      found = e.series;  // the year is missing on one side: the version of this very year comes first
+  }
+  return found;
 }
 
 std::expected<void, Refusal> remember_folder_series(const std::filesystem::path& store,
@@ -91,10 +98,10 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   tsv::keep_last(entries, kFolderEntries);
   std::string text;
   for (const Entry& e : entries)
-    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n", e.series.track ? 1 : 0, e.series.anilist_id,
-                        e.series.mal_id.value_or(-1), e.series.episodes, tsv::one_line(e.series.title),
-                        e.path, tsv::one_line(e.series.name_title), e.series.name_season,
-                        e.series.offset.value_or(-1), e.later);
+    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n", e.series.track ? 1 : 0,
+                        e.series.anilist_id, e.series.mal_id.value_or(-1), e.series.episodes,
+                        tsv::one_line(e.series.title), e.path, tsv::one_line(e.series.name_title),
+                        e.series.name_season, e.series.offset.value_or(-1), e.series.name_year, e.later);
   return core::write_text_atomically(store, text);
 }
 

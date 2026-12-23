@@ -76,8 +76,11 @@ std::optional<EpisodePlace> place_before_title(std::string_view stem, std::strin
 // it.
 std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning);
 
-// Two files of the same series: a title and a season read in both names, equal regardless of case. A mixed
-// folder (episodes of different series, a film) has no neighbour for the themes.
+// Two names of the same series: the title, regardless of case, and the season. A year in both tells two
+// versions apart; one name alone often writes it.
+bool same_series(const EpisodeName& a, const EpisodeName& b);
+// Two files of the same series, read in both names. A mixed folder (episodes of different series, a film) has
+// no neighbour for the themes.
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b);
 // The episode whose credits a file is compared with: the next one of the folder when it is of the same
 // series, otherwise the previous one; the last episode of a series often stands before another series.

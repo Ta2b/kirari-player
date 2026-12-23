@@ -184,12 +184,13 @@ TEST_CASE("Tab-separated files: rewriting keeps the fields of a later version", 
   CHECK(text(themes).starts_with(other_themes));
 
   const std::filesystem::path folders = dir.path / "folders.tsv";
-  const std::string other_folder = "1\t154587\t52991\t28\tFrieren\t/videos/Frieren\tFrieren\t1\t12\tlater\n";
+  const std::string other_folder =
+      "1\t154587\t52991\t28\tFrieren\t/videos/Frieren\tFrieren\t1\t12\t2023\tlater\n";
   // Written before the last fields: they are filled in, nothing is added after them.
   const std::string old_folder = "0\t1\t-1\t12\tOld\t/videos/Old\n";
   std::ofstream(folders, std::ios::binary) << other_folder << old_folder;
   REQUIRE(remember_folder_series(folders, dir.path, {.anilist_id = 5, .episodes = 13, .title = "New"}));
-  CHECK(text(folders).starts_with(other_folder + "0\t1\t-1\t12\tOld\t/videos/Old\t\t0\t-1\n"));
+  CHECK(text(folders).starts_with(other_folder + "0\t1\t-1\t12\tOld\t/videos/Old\t\t0\t-1\t0\n"));
 
   const std::filesystem::path accounts = dir.path / "accounts.tsv";
   std::ofstream(accounts, std::ios::binary) << "anilist\tabc\t\t10\tMe\tlater\n"

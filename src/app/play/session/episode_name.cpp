@@ -822,11 +822,15 @@ std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) 
   return episode_name(core::to_utf8(file.stem()), naming_folder(file.parent_path()));
 }
 
+bool same_series(const EpisodeName& a, const EpisodeName& b) {
+  const bool version = a.year == b.year || a.year == 0 || b.year == 0;
+  return version && a.season == b.season && core::iequal(a.title, b.title);
+}
+
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {
   const std::optional<EpisodeName> first = file_episode_name(a);
   const std::optional<EpisodeName> second = file_episode_name(b);
-  if (!first || !second || first->season != second->season || first->title.empty()) return false;
-  return core::iequal(first->title, second->title);
+  return first && second && !first->title.empty() && same_series(*first, *second);
 }
 
 std::optional<std::filesystem::path> theme_neighbour(const std::filesystem::path& file,

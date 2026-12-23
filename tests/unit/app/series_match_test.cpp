@@ -476,3 +476,41 @@ TEST_CASE("AniList search: a name that leaves the season out of the middle of it
                {candidate(51179, 2023, {"Mushoku Tensei II: Isekai Ittara Honki Dasu"}),
                 candidate(39535, 2021, {"Mushoku Tensei: Isekai Ittara Honki Dasu"})}) == 39535);
 }
+
+TEST_CASE("Series of a file: two versions of one series in a folder", "[app][series_match]") {
+  const kirari::test::ScratchDir dir("series-years");
+  std::filesystem::create_directories(dir / "Downloads");
+  const std::filesystem::path old_one = dir / "Downloads" / "Hunter x Hunter (1999) - 03.mkv";
+  const std::filesystem::path new_one = dir / "Downloads" / "Hunter x Hunter (2011) - 01.mkv";
+  FolderSeries kept{
+      .anilist_id = 136, .mal_id = 136, .title = "HUNTER×HUNTER", .name_title = "Hunter x Hunter"};
+  const auto series_of = [&](const std::filesystem::path& file) {
+    const auto found = folder_series(dir / "series.tsv", dir / "Downloads", *file_episode_name(file));
+    return found ? found->anilist_id : 0;
+  };
+  // Kept before the year was: it holds for both, as it did.
+  REQUIRE(remember_folder_series(dir / "series.tsv", dir / "Downloads", kept));
+  CHECK(series_of(old_one) == 136);
+  CHECK(series_of(new_one) == 136);
+  std::filesystem::remove(dir / "series.tsv");
+  kept.name_year = 1999;
+  REQUIRE(remember_folder_series(dir / "series.tsv", dir / "Downloads", kept));
+  CHECK(series_of(old_one) == 136);
+  CHECK(series_of(new_one) == 0);
+  // A name that does not write the year follows the version confirmed.
+  const std::filesystem::path undated = dir / "Downloads" / "Hunter x Hunter - 04.mkv";
+  CHECK(series_of(undated) == 136);
+  kept = {.anilist_id = 11061,
+          .title = "HUNTER×HUNTER (2011)",
+          .name_title = "Hunter x Hunter",
+          .name_year = 2011};
+  REQUIRE(remember_folder_series(dir / "series.tsv", dir / "Downloads", kept));
+  CHECK(series_of(old_one) == 136);
+  CHECK(series_of(new_one) == 11061);
+  // Its own answer comes first, and leaves theirs to the two versions.
+  kept = {.anilist_id = 137, .title = "OVA", .name_title = "Hunter x Hunter"};
+  REQUIRE(remember_folder_series(dir / "series.tsv", dir / "Downloads", kept));
+  CHECK(series_of(undated) == 137);
+  CHECK(series_of(old_one) == 136);
+  CHECK(series_of(new_one) == 11061);
+}
