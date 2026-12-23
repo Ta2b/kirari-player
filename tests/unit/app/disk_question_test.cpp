@@ -6,11 +6,13 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -18,6 +20,7 @@
 #include <imgui.h>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/session/resume.h"
 #include "app/play/ui/menu/settings_engines.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -134,6 +137,29 @@ TEST_CASE("The state of a folder typed in the menu", "[app][panel]") {
   CHECK(folder_state(core::to_utf8(dir.path() / "missing" / "new")) == FolderState::Missing);
   std::ofstream(dir.path() / "file") << 'x';
   CHECK(folder_state(core::to_utf8(dir.path() / "file")) == FolderState::File);
+}
+
+TEST_CASE("Leaving a video: the size its position is kept under is that of the file now", "[app][resume]") {
+  const test::ScratchDir dir("last-look");
+  const fs::path file = dir.path() / "episode.mkv";
+  const fs::path store = dir.path() / "resume.tsv";
+  std::ofstream(file) << std::string(16, 'x');
+  const std::optional<VideoIdentity> looked = video_identity(file);
+  std::ofstream(file, std::ios::app) << std::string(16, 'x');  // the download ends after the last look
+  const auto last = ask_once_more([file] { return video_identity(file); }, looked);
+  REQUIRE(last);
+  constexpr std::int64_t kWatchedUs = 600'000'000;
+  REQUIRE(remember_position(store, *last, kWatchedUs, 0));
+  CHECK(resume_position(store, file) == kWatchedUs);
+  // A disk that went silent: what it last said, without waiting for it.
+  SleepingDisk disk;
+  const auto silent = disk.answering(std::optional<VideoIdentity>());
+  const auto begun = std::chrono::steady_clock::now();
+  const auto kept = ask_once_more([silent] { return silent({}); }, last, 40ms);
+  CHECK(std::chrono::steady_clock::now() - begun < 5s);
+  REQUIRE(kept);
+  CHECK(kept->size == 32);
+  disk.wake();
 }
 
 TEST_CASE("The state of an export's output file", "[app][panel]") {

@@ -597,15 +597,19 @@ struct LoopRunner {
     if (*found) opened_file = std::move(**found);
   }
 
-  void remember() {
+  // leaving: the position is the last one, kept again if it did not move, under the size the file has now.
+  void remember(bool leaving = false) {
     if (p.resume_path.empty()) return;
     const ControlsView view = session.view();
     const bool over = session.played_out();  // the last frame may be kept already, as a point to resume at
-    if (view.position_us == kNoPts || (view.position_us == kept_us && !over)) return;
+    if (view.position_us == kNoPts || (view.position_us == kept_us && !over && !leaving)) return;
     // A download still changes its size, and a video deleted meanwhile is not kept. A disk that does not
     // answer leaves what it last said.
     constexpr std::chrono::milliseconds kLookEvery{kResumeEveryUs / 1000};
     if (const auto* seen = identity_look.follow(p.options.file, kLookEvery)) opened_file.identity = *seen;
+    if (leaving && !identity_look.silent())
+      opened_file.identity = ask_once_more([file = p.options.file] { return video_identity(file); },
+                                           std::move(opened_file.identity));
     if (!opened_file.identity) return;
     kept_us = view.position_us;
     writer.post("resume", [store = p.resume_path, video = *opened_file.identity, at = view.position_us,
@@ -708,7 +712,7 @@ struct LoopRunner {
     if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
     follow_opened_file(true);
-    remember();
+    remember(true);
     stats_sink.reset();
     finish_settings_writes(writer, p.settings_path, saved_settings());  // bounded wait
   }
