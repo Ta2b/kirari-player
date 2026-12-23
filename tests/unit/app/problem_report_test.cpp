@@ -10,10 +10,12 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/live/chain_setup.h"
 #include "app/play/settings/settings.h"
 
 using namespace kirari::app::play;
@@ -363,6 +365,31 @@ TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused 
   clear_report_facts();
 }
 
+// A player opened again after a crash stays on the home screen: the report is sent from there.
+TEST_CASE("the report knows the card and the chosen engine before any video", "[problem_report]") {
+  clear_report_facts();
+  const auto value = [](std::string_view name) {
+    const auto facts = report_facts();
+    const auto found = std::ranges::find(facts, name, &std::pair<std::string, std::string>::first);
+    return found == facts.end() ? std::string("(absent)") : found->second;
+  };
+  kirari::GpuDevice device;
+  note_card_facts({.name = "AMD Radeon 860M"}, device);
+  CHECK(value("GPU") == "AMD Radeon 860M");
+  CHECK(value("Driver") == "(absent)");
+  device.driver_version = "Mesa 26.1";
+  note_card_facts({.name = "AMD Radeon 860M"}, device);
+  CHECK(value("Driver") == "Mesa 26.1");
+  note_chosen_engine("CUDA");
+  note_chosen_engine("Vulkan");  // chosen in the menu since
+  CHECK(value("Engine") == "Vulkan (chosen, not opened yet)");
+  CHECK(issue_page_url("1", "", report_facts()).ends_with("&driver=Mesa%2026.1&engine=Vulkan"));
+  note_engine_facts("libkirari_backend_vulkan.so", "");
+  note_chosen_engine("CUDA");  // back on the home screen: the one that played
+  CHECK(value("Engine") == "libkirari_backend_vulkan.so");
+  clear_report_facts();
+}
+
 // A refused verdict moves the chain to Vulkan, and the chain is prepared again there without a verdict: the
 // reason must outlive that opening, and the next videos'.
 TEST_CASE("the \"Kernel verdict\" fact stays while CUDA is set aside", "[problem_report]") {
@@ -447,7 +474,7 @@ TEST_CASE("the issue page opens with what the report knows", "[problem_report]")
   const std::string nvidia =
       issue_page_url("0.13.1", "NVIDIA GeForce RTX 4070 Ti",
                      Facts{{"System", "Windows 10.0.26100"},
-                           {"NVIDIA driver", "620.85.02"},
+                           {"Driver", "620.85.02"},
                            {"Backend", "cuda on NVIDIA GeForce RTX 4070 Ti · CUDA 13.0"}});
   CHECK(
       nvidia.ends_with("&version=0.13.1&gpu=NVIDIA%20GeForce%20RTX%204070%20Ti&driver=620.85.02&engine=CUDA"
@@ -457,7 +484,11 @@ TEST_CASE("the issue page opens with what the report knows", "[problem_report]")
                                                 {"Backend", "vulkan on AMD Radeon 860M (RADV) · Mesa 26.1"}});
   CHECK(mesa.ends_with("&driver=Mesa%2026.1&engine=Vulkan&os=Linux"));
   CHECK(issue_page_url("0.13.1", "", Facts{{"System", "Windows 10.0.19045"}}).ends_with("&os=Windows%2010"));
-  // On the home screen no chain has said its driver: the user fills the field.
+  // On the home screen, no video has opened an engine: the chosen one.
+  CHECK(issue_page_url("0.13.1", "",
+                       Facts{{"Driver", "Mesa 26.1"}, {"Engine", "Vulkan (chosen, not opened yet)"}})
+            .ends_with("&driver=Mesa%2026.1&engine=Vulkan"));
+  // Nothing known: the user fills the fields.
   const std::string home = issue_page_url("0.13.1", "", Facts{});
   CHECK(home.ends_with("template=bug.yml&version=0.13.1"));
 }

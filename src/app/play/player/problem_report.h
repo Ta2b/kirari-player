@@ -31,6 +31,9 @@ void forget_report_fact(std::string_view name);
 void note_system_library_facts();  // called by note_engine_facts
 // The chosen engine and those that refused the device before it, with their reasons (empty: no refusal).
 void note_engine_facts(std::string_view engine, std::string_view passed_over);
+// Before any video, the engine chosen for them ("CUDA (chosen, not opened yet)"); no effect once one was
+// opened.
+void note_chosen_engine(std::string_view engine);
 // The last refusal of an engine build, its cause in one line, held like the "Build" fact.
 void note_build_failure(std::string_view code, std::string_view detail);
 // At each opening of a chain: the facts of the one before (another video, a retry) would read as this one's.

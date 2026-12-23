@@ -525,6 +525,19 @@ pl_vulkan_swapchain_params swapchain_params(const ScreenImpl& impl, SwapMode mod
 
 // --- Device description ---
 
+// Which driver, in its own words; empty before Vulkan 1.2.
+VkPhysicalDeviceDriverProperties driver_properties(pl_vulkan vk) {
+  VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+  if (const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+          vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties2"));
+      properties_of != nullptr) {
+    VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                                           .pNext = &driver};
+    properties_of(vk->phys_device, &properties);
+  }
+  return driver;
+}
+
 GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
   GpuDevice device{.api = GpuApi::Vulkan, .name = "Vulkan (libplacebo)"};
   for (std::size_t i = 0; i < device.uuid.size(); ++i) device.uuid[i] = vk->gpu->uuid[i];
@@ -540,10 +553,13 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
     device.pci_vendor = properties.vendorID;
     device.pci_device = properties.deviceID;
     device.name = properties.deviceName;
-    if (device.vendor() == GpuVendor::Nvidia) {
+    const VkPhysicalDeviceDriverProperties driver = driver_properties(vk);
+    if (device.vendor() == GpuVendor::Nvidia && driver.driverID != VK_DRIVER_ID_MESA_NVK) {
       // NVIDIA encodes its version as 10.8.8.6: "615.78.08".
       const std::uint32_t v = properties.driverVersion;
       device.driver_version = std::format("{}.{}.{:02}", v >> 22, (v >> 14) & 0xFF, (v >> 6) & 0xFF);
+    } else {
+      device.driver_version = driver.driverInfo;  // "Mesa 25.1.4"
     }
   }
   return device;
@@ -882,15 +898,7 @@ PlaceboScreen::DeviceFacts PlaceboScreen::device_facts() const {
     facts.driver = std::to_string(properties.driverVersion);
     facts.integrated = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
   }
-  const auto properties2_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
-      vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties2"));
-  if (properties2_of != nullptr) {
-    VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-    VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-                                           .pNext = &driver};
-    properties2_of(vk->phys_device, &properties);
-    facts.mesa_nvk = driver.driverID == VK_DRIVER_ID_MESA_NVK;
-  }
+  facts.mesa_nvk = driver_properties(vk).driverID == VK_DRIVER_ID_MESA_NVK;
   const auto memory = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceMemoryProperties"));
   if (memory != nullptr) {

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <iterator>
@@ -36,6 +37,7 @@
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/opened_together.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/screen/display_edid.h"
@@ -211,6 +213,18 @@ RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
   return session;
 }
 
+// For the report, which can be asked for here before any video.
+void note_home_facts(const HomeState& st, const PlaySettings& running) {
+  note_preset_facts(running);
+  if (const auto engine = st.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)])
+    note_chosen_engine(engine_label(*engine));
+}
+
+void show_home_settings(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
+  h.ui.set_settings(running, home_choices(h, st, running), true);
+  note_home_facts(st, running);
+}
+
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
 bool home_busy(const HomeScreen& h, const HomeView& view) {
   const bool scripted = !h.options.keys.empty() || h.options.snapshot.has_value();
@@ -367,7 +381,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   PlaySettings running = home_settings(h, st.saved);
   PlaySettings started = running;
   HomeDisplay display(h.screen.window(), h.options.sdr);
-  const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
+  const auto refresh = [&] { show_home_settings(h, st, running); };
   refresh();
   h.ui.controls().restore_volume(running.volume);  // the keys start from it, and changed() writes it back
   h.ui.controls().clear_messages();
@@ -381,6 +395,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   LatestWriter writer;
   const auto save = [&] {
     st.saved = settings_to_save(running, from_file, started, h.options);
+    note_home_facts(st, running);
     writer.post("play.toml", save_job(h.settings_path, st.saved));
     dirty = false;
     saved_at = host_now_us();

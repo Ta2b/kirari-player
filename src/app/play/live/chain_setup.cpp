@@ -41,13 +41,6 @@ namespace kirari::app::play {
 
 namespace {
 
-// What the "Report a problem" report says about the card and the played preset.
-void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const GpuDevice& device) {
-  note_report_fact("GPU", gpu_line(gpu));
-  note_preset_facts(settings);  // preset and changed settings
-  if (device.vendor() == GpuVendor::Nvidia) note_report_fact("NVIDIA driver", device.driver_version);
-}
-
 // The Quality level's f32 sums are not held (span_variant_order): the log and the report say so.
 void warn_span_fallback(spdlog::logger& log) {
   log.warn("SPAN: no usable package with f32 sums, f16 sums instead");
@@ -680,7 +673,8 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
                                        : std::format("{}x{}", video.width, video.height);
   const GpuFacts gpu = gpu_facts(p.screen);
   log->info("GPU: {}", gpu_line(gpu));
-  note_gpu_facts(gpu, settings, p.screen.device());
+  note_card_facts(gpu, p.screen.device());
+  note_preset_facts(settings);
   if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
                                      p.screen.device());
       told)

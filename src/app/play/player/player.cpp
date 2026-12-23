@@ -442,6 +442,17 @@ std::optional<std::int64_t> asked_start(const PlayOptions& options) {
   return options.start_us > 0 ? std::optional(options.start_us) : std::nullopt;
 }
 
+// The screen just opened. Its card and its driver: in the log from the launch on, and in the report. A crash
+// before the first video, or a player opened again only to report one, has no other line about them.
+void note_screen(const PlaceboScreen& screen) {
+  set_relaunch_card(screen.device_facts().name);
+  allow_screensaver();
+  const GpuFacts gpu = gpu_facts(screen);
+  const std::string& driver = screen.device().driver_version;
+  log_channel("app")->info("card: {} · driver {}", gpu_line(gpu), driver.empty() ? "unknown" : driver);
+  note_card_facts(gpu, screen.device());
+}
+
 // The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
@@ -684,8 +695,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = open_screen(screen_options(options, *saved, paths, title), options, reopened_after);
   if (!screen) return std::unexpected(std::move(screen.error()));
-  set_relaunch_card((*screen)->device_facts().name);
-  allow_screensaver();
+  note_screen(**screen);
   std::optional<CloseWatch> stuck_ui;  // the screen has its own guard
   auto ui = open_ui(**screen, *saved, given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));

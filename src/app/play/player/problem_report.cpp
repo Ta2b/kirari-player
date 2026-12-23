@@ -148,6 +148,13 @@ void note_build_failure(std::string_view code, std::string_view detail) {
 void forget_chain_facts(bool cuda_set_aside) {
   for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
   if (!cuda_set_aside) forget_report_fact("Kernel verdict");
+void note_chosen_engine(std::string_view engine) {
+  constexpr std::string_view kNotOpened = " (chosen, not opened yet)";  // i18n-ok: report, read in English
+  for (const auto& [name, value] : report_facts())
+    if (name == "Engine" && !value.ends_with(kNotOpened)) return;
+  note_report_fact("Engine", std::format("{}{}", engine, kNotOpened));
+}
+
 }
 
 std::vector<std::pair<std::string, std::string>> report_facts() {
@@ -707,17 +714,19 @@ std::string issue_page_url(std::string_view version, std::string_view gpu,
   // "vulkan on Radeon 860M · Mesa 25.3" (announce_backend). Under CUDA the end is CUDA's version: the card's
   // own fact carries the driver.
   const std::string_view backend = fact("Backend");
-  std::string_view driver = fact("NVIDIA driver");
+  std::string_view driver = fact("Driver");
   constexpr std::string_view kDriverMark = " · ";
   if (const std::size_t mark = backend.rfind(kDriverMark); driver.empty() && mark != std::string_view::npos)
     driver = backend.substr(mark + kDriverMark.size());
   field("version", version);
   field("gpu", gpu);
   field("driver", driver);
-  if (backend.starts_with("cuda")) field("engine", "CUDA");
-  if (backend.starts_with("vulkan")) field("engine", "Vulkan");
+  if (backend.starts_with("cuda") || chosen.starts_with("CUDA")) field("engine", "CUDA");
+  if (backend.starts_with("vulkan") || chosen.starts_with("Vulkan")) field("engine", "Vulkan");
   field("os", system_choice(fact("System")));
   return url;
 }
 
 }  // namespace kirari::app::play
+  // Before any video, the engine chosen for them.
+  const std::string_view chosen = backend.empty() ? fact("Engine") : std::string_view();
