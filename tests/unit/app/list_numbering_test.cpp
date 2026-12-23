@@ -56,6 +56,20 @@ TEST_CASE("Numbering: nothing is deduced from a doubt", "[app][list_numbering]")
   CHECK_FALSE(numbering_of({.episode = 25, .episodes = 12, .lowest = 25, .highest = 25}, first).fits);
 }
 
+TEST_CASE("Numbering: beyond the series, the folder's first file decides, or it is said",
+          "[app][list_numbering]") {
+  // A third part of 25 episodes after two of 12, numbered on: 30 is its 18th or its 6th.
+  const EarlierParts parts{.before = {12, 24}, .complete = true};
+  CHECK(numbering_of({.episode = 30, .episodes = 25, .lowest = 25, .highest = 30}, parts).offset == 24);
+  CHECK(numbering_of({.episode = 30, .episodes = 25, .lowest = 13, .highest = 37}, parts).offset == 12);
+  // Tracked from the middle: nothing can be written, and the list is behind.
+  CHECK(numbering_of({.episode = 30, .episodes = 25, .lowest = 28, .highest = 30}, parts) ==
+        Numbering{.fits = false});
+  // A list already past both readings has nothing to be told.
+  CHECK(numbering_of({.episode = 30, .progress = 20, .episodes = 25, .lowest = 28, .highest = 30}, parts) ==
+        Numbering{});
+}
+
 TEST_CASE("Numbering: the parts before a series, films and specials left out", "[app][list_numbering]") {
   const auto media = [](const std::string& edges, const std::string& next = "null") {
     return R"({"data":{"Media":{"nextAiringEpisode":)" + next + R"(,"relations":{"edges":[)" + edges +

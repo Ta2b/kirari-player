@@ -32,7 +32,9 @@ bool in_series(const NumberedEpisode& seen, int offset);
 bool needs_offset(const NumberedEpisode& seen);
 
 struct Numbering {
-  bool fits = true;           // false: with no offset is the number an episode of the series
+  // False: with no offset is the number an episode of the series, or several offsets make it one the list
+  // does not have yet and nothing decides between them.
+  bool fits = true;
   std::optional<int> offset;  // the only one that agrees with what is known; nothing when several do
   bool operator==(const Numbering&) const = default;
 };

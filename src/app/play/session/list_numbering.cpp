@@ -32,8 +32,13 @@ Numbering numbering_of(const NumberedEpisode& seen, const EarlierParts& parts) {
   // One more than aired: a release may come out a little before the official broadcast.
   if (parts.aired > 0) prefer([&](int offset) { return seen.episode - offset <= parts.aired + 1; });
   prefer([&](int offset) { return seen.episode - offset == seen.progress + 1; });
-  if (fits.size() != 1 || (fits.front() == 0 && !parts.complete)) return {};
-  return {.offset = fits.front()};
+  // Beyond the series, a folder whose first file follows the earlier parts starts with the series.
+  const bool beyond = !in_series(seen, 0);
+  if (beyond) prefer([&](int offset) { return seen.lowest == offset + 1; });
+  if (fits.size() == 1 && (fits.front() != 0 || parts.complete)) return {.offset = fits.front()};
+  // Several offsets left: the number cannot be written. Silent when the list is past it with any of them.
+  const auto ahead = [&](int offset) { return seen.episode - offset > seen.progress; };
+  return {.fits = !beyond || std::ranges::none_of(fits, ahead)};
 }
 
 }  // namespace kirari::app::play
