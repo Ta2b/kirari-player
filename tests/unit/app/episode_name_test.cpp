@@ -244,6 +244,32 @@ TEST_CASE("Episode place: the number, the season and the title of real names", "
   }
 }
 
+// The other reading a folder can prefer (episodes_test.cpp): only where the name alone took a later number.
+TEST_CASE("Episode place: the number before the title of the episode", "[app][episodes]") {
+  struct Before {
+    std::string_view stem;
+    std::string_view series;
+    int episode = 0;
+  };
+  for (const Before& read : std::array{
+           Before{"12 - Jupiter Jazz 1", "my show", 12}, Before{"003 - Team 7", "my show", 3},
+           Before{"24 - Apollo 13 VOSTFR [1080p]", "my show", 24}, Before{"12 - 7 Blades", "my show", 12},
+           Before{"Naruto 012 - Room 10", "naruto", 12}, Before{"86 - Eighty Six 10", "my show", 86}}) {
+    INFO(read.stem);
+    const auto place = place_before_title(read.stem, kFolder);
+    CHECK(place.has_value());
+    if (!place) continue;
+    CHECK(place->series == read.series);
+    CHECK(place->episode == read.episode);
+  }
+  for (const std::string_view stem :
+       {"01 - Room 10", "13 - The Last Battle Part 2", "Naruto - 003 - Team 7", "Show - 05", "86 - 12 VOSTFR",
+        "Show S01E12 - Jupiter Jazz 1", "E12 - Jupiter Jazz 1", "Suzume (2022)"}) {
+    INFO(stem);
+    CHECK_FALSE(place_before_title(stem, kFolder));
+  }
+}
+
 // The titles of the home screen, of "Next episode" and of the window: cut out of the same names, they must
 // tell one episode from another.
 TEST_CASE("The title shown for a real name reads as the same episode", "[app][episodes]") {

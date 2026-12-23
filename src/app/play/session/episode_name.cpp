@@ -409,12 +409,14 @@ bool picture_number(int number) {
   return std::ranges::contains(kPictureNumbers, number);
 }
 
-// Whether a number that can be the picture's gives way to another one of the name.
-enum class PictureNumber : std::uint8_t { Aside, Episode };
+// Which number of a name without a mark is the episode: the likeliest one, or another that only the other
+// names of the folder can prefer (episodes.cpp): the one that could be the picture's, the one an episode
+// title follows.
+enum class NumberChoice : std::uint8_t { Likeliest, Picture, BeforeTitle };
 
 // The last number of the name, or the number the name starts with when there is no other. "Show 05 1080 x264"
 // is episode 5, but "One Piece 1080" is a number too.
-std::optional<Found> last_number(const std::vector<std::string>& words, PictureNumber pictures) {
+std::optional<Found> last_number(const std::vector<std::string>& words, NumberChoice choice) {
   std::optional<Found> picture;
   for (std::size_t i = words.size(); i-- > 0;) {
     const std::optional<Found> found = word_number(words, i);
@@ -422,7 +424,7 @@ std::optional<Found> last_number(const std::vector<std::string>& words, PictureN
     if (found->number.value == 0 && found->number.digits == 1 && !found->number.pair && !found->number.padded)
       continue;  // "Steins;Gate 0"
     if (i + 1 < words.size() && core::iequal(words[i + 1], "fps")) continue;
-    if (found->number.pair || pictures == PictureNumber::Episode || !picture_number(found->number.value))
+    if (found->number.pair || choice == NumberChoice::Picture || !picture_number(found->number.value))
       return found;
     if (!picture) picture = found;
   }
@@ -444,7 +446,7 @@ std::optional<Found> group_number(const Group& group) {
 // "[264]" a codec; beside one that only an episode is written as ("Title 05"), "[10]" is a bit depth or a
 // total, unless it is written so too ("Title 02 [05]").
 std::optional<Found> bracketed_episode(const NameParts& parts, const std::optional<Found>& written,
-                                       PictureNumber pictures) {
+                                       NumberChoice choice) {
   const bool all_brackets = parts.words.empty();
   // "07 Ghost [10]": at the head of the name, "07" can be the title's.
   const bool episode_written =
@@ -453,7 +455,7 @@ std::optional<Found> bracketed_episode(const NameParts& parts, const std::option
     if (!all_brackets && parts.groups[i].before == 0) continue;
     std::optional<Found> found = group_number(parts.groups[i]);
     if (!found) continue;
-    if (written && pictures == PictureNumber::Aside && picture_number(found->number.value)) continue;
+    if (written && choice != NumberChoice::Picture && picture_number(found->number.value)) continue;
     if (episode_written && !found->number.padded) continue;
     if (all_brackets) {
       // "[Group][86][05]": the first of the two is the title.
@@ -495,18 +497,20 @@ std::optional<Found> counted_episode(const std::vector<std::string>& words) {
 
 // The number of a name without a mark. The title of the series and the title of the episode can hold one too:
 // what surrounds the number decides, then the way it is written.
-std::optional<Found> bare_episode(const NameParts& parts, PictureNumber pictures) {
+std::optional<Found> bare_episode(const NameParts& parts, NumberChoice choice) {
   const std::vector<std::string>& words = parts.words;
   const std::optional<Found> before = before_title(words);
+  const bool before_first = before && choice == NumberChoice::BeforeTitle;
   if (const std::optional<Found> after = after_dash(words)) {
     // "03 - 7 Blades", but "Mob Psycho 100 - 05" and "86 - 12 VOSTFR".
-    const bool opens_title = before && before->number.padded && before->at + 2 == after->at &&
-                             !after->number.padded && title_goes_on(words, after->at);
-    return opens_title ? before : after;
+    const bool opens_title =
+        before && before->at + 2 == after->at && !after->number.padded && title_goes_on(words, after->at);
+    return opens_title && (before->number.padded || before_first) ? before : after;
   }
-  std::optional<Found> last = last_number(words, pictures);
+  if (before_first) return before;
+  std::optional<Found> last = last_number(words, choice);
   if (const auto counted = counted_episode(words); last && counted && counted->at < last->at) last = counted;
-  if (auto bracketed = bracketed_episode(parts, last, pictures)) return bracketed;
+  if (auto bracketed = bracketed_episode(parts, last, choice)) return bracketed;
   if (auto hash = hash_number(words)) return hash;
   if (!before || before->number.padded || !last) return before ? before : last;
   // "Zom 100 - Bucket List of the Dead 11", but "13 - The 7 Blades" and "13 - The Last Battle Part 2".
@@ -638,9 +642,9 @@ bool season_word(const std::vector<std::string>& words, const Found& found) {
   return found.at < 2 || !names_season(words[found.at - 2]);
 }
 
-std::optional<Found> find_episode(const NameParts& parts, PictureNumber pictures = PictureNumber::Aside) {
+std::optional<Found> find_episode(const NameParts& parts, NumberChoice choice = NumberChoice::Likeliest) {
   const std::optional<Found> marked = marked_episode(parts.words);
-  return marked ? marked : bare_episode(parts, pictures);
+  return marked ? marked : bare_episode(parts, choice);
 }
 
 // "Season 1", "S01", "Saison 2", "Specials" (season 0): a folder that only says the season, as media
@@ -736,8 +740,16 @@ std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_vie
 
 std::optional<EpisodePlace> place_by_picture_number(std::string_view stem, std::string_view folder) {
   const NameParts parts = parts_of(stem);
-  std::optional<EpisodePlace> place = place_of(parts, find_episode(parts, PictureNumber::Episode), folder);
+  std::optional<EpisodePlace> place = place_of(parts, find_episode(parts, NumberChoice::Picture), folder);
   return place && picture_number(place->episode) ? place : std::nullopt;
+}
+
+std::optional<EpisodePlace> place_before_title(std::string_view stem, std::string_view folder) {
+  const NameParts parts = parts_of(stem);
+  const std::optional<Found> likeliest = find_episode(parts);
+  const std::optional<Found> before = find_episode(parts, NumberChoice::BeforeTitle);
+  if (!likeliest || !before || before->at == likeliest->at) return std::nullopt;
+  return place_of(parts, before, folder);
 }
 
 std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning) {

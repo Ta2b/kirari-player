@@ -223,6 +223,7 @@ struct Video {
   // "[B] Show - 02", "Show S01E03") follows the episodes, not the groups' names.
   std::optional<EpisodePlace> place;
   std::optional<EpisodePlace> by_picture;  // the same, by a number like a height or a codec ("Conan 2 264")
+  std::optional<EpisodePlace> by_title;  // the same, by the number before the episode's title ("12 - Jazz 1")
   std::string group;  // "[A]": the release group, preferred among the copies of the next episode
 };
 
@@ -299,6 +300,39 @@ void share_picture_numbers(std::vector<Video>& videos) {
       video.place = video.by_picture;
 }
 
+// "12 - Jupiter Jazz 1" beside "11 - Toys in the Attic" and "13 - Jupiter Jazz 2": the numbers before the
+// titles follow each other, they are the episodes. The same one before several numbers is the title's: "86 -
+// Eighty Six 10", "86 - Eighty Six 11".
+void share_title_numbers(std::vector<Video>& videos) {
+  struct Series {
+    std::set<int> held;                        // the episodes read without a doubt
+    std::map<int, EpisodePlace> before_title;  // and the others, with what the name alone says
+    bool distinct = true;
+  };
+  std::map<std::pair<std::string, int>, Series> all;
+  for (const Video& video : videos) {
+    if (!video.place) continue;
+    const EpisodePlace& place = video.by_title ? *video.by_title : *video.place;
+    Series& series = all[{place.series, place.season}];
+    if (!video.by_title) {
+      series.held.insert(place.episode);
+      continue;
+    }
+    const auto [other, first] = series.before_title.try_emplace(place.episode, *video.place);
+    series.distinct = series.distinct && (first || other->second == *video.place);
+  }
+  for (Video& video : videos) {
+    if (!video.place || !video.by_title) continue;
+    const Series& series = all[{video.by_title->series, video.by_title->season}];
+    const auto known = [&](int episode) {
+      return series.held.contains(episode) || series.before_title.contains(episode);
+    };
+    const int episode = video.by_title->episode;
+    if (series.distinct && !series.held.contains(episode) && (known(episode - 1) || known(episode + 1)))
+      video.place = video.by_title;
+  }
+}
+
 // What the joined numbers of one series mean, from all of them. The files of several episodes never share
 // one: "01-02" then "01-03" are a season and its episodes, unless all end on the same number, the total.
 PairMeaning meaning_of(const std::set<NumberPair>& pairs) {
@@ -364,10 +398,12 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
                       .version = version,
                       .place = episodes ? std::move(place) : std::nullopt,
                       .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
+                      .by_title = episodes ? place_before_title(stem, folder) : std::nullopt,
                       .group = group_of(stem)});
   }
   if (error) return std::nullopt;
   share_picture_numbers(videos);
+  share_title_numbers(videos);
   share_pairs(videos);
   share_years(videos);
   std::ranges::sort(videos, before);

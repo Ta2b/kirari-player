@@ -328,6 +328,46 @@ TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][ep
         Names{"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
 }
 
+TEST_CASE("Neighbouring episode: the number first, a title that ends with another one", "[app][episodes]") {
+  const std::vector<Names> folders{
+      {"11 - Toys in the Attic", "12 - Jupiter Jazz 1", "13 - Jupiter Jazz 2", "14 - Bohemian Rhapsody"},
+      {"12 - Jupiter Jazz 1", "13 - Jupiter Jazz 2"},
+      {"002 - My Name is Konohamaru", "003 - Team 7", "004 - Pass or Fail"},
+      {"23 - The Long Night", "24 - Apollo 13", "25 - The Return"},
+      {"11 - Prologue [1080p]", "12 - Agent 47 [1080p]", "13 - Epilogue [1080p]"},
+      {"101 - Arrival VOSTFR", "102 - Zone 51 VOSTFR", "103 - Departure VOSTFR"},
+      {"Naruto 011 - Haku", "Naruto 012 - Room 10", "Naruto 013 - Zabuza"},
+      {"11 - The Duel", "12 - 7 Blades", "13 - The Return"},
+      {"11 - The Duel [10][1080p]", "12 - The Return [10][1080p]", "13 - The End [10][1080p]"},
+  };
+  for (const Names& all : folders) {
+    INFO(all.front());
+    const Shelf shelf("title-ends-with-number", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // The first number repeats: it is the title's.
+  const std::vector<Names> series{
+      {"86 - Eighty Six 09", "86 - Eighty Six 10", "86 - Eighty Six 11"},
+      {"Zom 100 - Bucket List of the Dead 9", "Zom 100 - Bucket List of the Dead 10",
+       "Zom 100 - Bucket List of the Dead 11"},
+      {"Mob Psycho 100 - 11", "Mob Psycho 100 - 12"},
+      // A single episode of the second season, the first beside it.
+      {"Show - 01", "Show - 02", "Show - 03", "Show 2 - Phantom Bullet 01"},
+      {"Show - 01", "Show - 02", "Show - 03", "Show 2 - 01"},
+  };
+  for (const Names& all : series) {
+    INFO(all.front());
+    const Shelf shelf("title-starts-with-number", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // Beside the 85th episode of the folder too.
+  const Shelf mixed("title-number-mixed", {"85 - Prologue", "86 - Eighty Six 10", "86 - Eighty Six 11"});
+  CHECK(mixed.played("86 - Eighty Six 10") ==
+        Names{"86 - Eighty Six 10", "86 - Eighty Six 11", "85 - Prologue"});
+}
+
 TEST_CASE("Neighbouring episode: files of two episodes in a season named by its rank", "[app][episodes]") {
   for (const char* const season : {"Final Season", "2nd Season"}) {
     INFO(season);

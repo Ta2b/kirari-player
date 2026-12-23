@@ -65,6 +65,11 @@ std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_vie
 // of "Conan" by itself, but the 264th of "Conan 2" beside its 263rd, which only the folder tells
 // (episodes.cpp). Nothing without such a number.
 std::optional<EpisodePlace> place_by_picture_number(std::string_view stem, std::string_view folder = {});
+// The place of a name by the number the title of the episode follows, when the name alone prefers a later
+// one: "12 - Jupiter Jazz 1" is episode 1 of "12 - Jupiter Jazz" by itself, as "86 - Eighty Six 10" is the
+// tenth of its series, but the twelfth of its folder beside "11 - Toys in the Attic". Nothing when both
+// agree.
+std::optional<EpisodePlace> place_before_title(std::string_view stem, std::string_view folder = {});
 // The place of joined numbers read again with this meaning; nothing if the season written beside them denies
 // it.
 std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning);
