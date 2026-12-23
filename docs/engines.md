@@ -89,8 +89,11 @@ the playback paths: the ingestion of NV12 and P010 host frames (and of planar on
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
-global motion, the law from the middle, the poses, frames at twice the flow's size when SPAN plays, the ring write), DistilDRBA's
-call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
+global motion, the law from the middle, the poses, frames at twice the flow's size when SPAN plays, the ring write),
+DistilDRBA's call that only changes the instant and GMFSS's second pair. Not judged: the other formats a CPU decoder
+hands over (8-bit planar 4:2:0, 4:2:2, 12-bit 4:2:0), among them an AV1 source on a card whose NVDEC does not take it;
+the poses written straight into a ring slot, as playback does (`warp_blend_poses_ring`), seen towards a tensor only;
+a pair after a still one. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
 holds "Speed over precision" for the networks that interpolate, whose CUDA kernels read it, and the `KIRARI_AB_*`
 bench variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image must pass every
