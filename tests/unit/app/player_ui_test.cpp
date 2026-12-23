@@ -22,6 +22,7 @@
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
 
@@ -222,6 +223,32 @@ TEST_CASE("A setting play.toml refuses is named, and its write is not tried agai
   CHECK(dirty);
   CHECK((*ui)->controls().toast(now) != std::nullopt);
   CHECK(settings_save_due(writer, **ui, dirty, saved_at, now + kSettingsRetryUs));
+}
+
+TEST_CASE("The next episode's image goes when the window is too short for it", "[app][next_card]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  ImTextureData picture;
+  picture.Create(ImTextureFormat_RGBA32, 4, 4);
+  const NextCardView card{.title = "Episode 2",
+                          .image = PreviewTile{.texture = &picture, .width = 320.0F, .height = 180.0F},
+                          .clock = "Starts in 0:12"};
+  const auto drawn = [&](float bottom) {
+    ImRect rect;
+    static_cast<void>((*ui)->dialog(host_now_us(), [&](float) {
+      static_cast<void>(draw_next_card(card, {.right = 1262.0F, .bottom = bottom, .top = 50.0F}, actions));
+      rect = ImGui::FindWindowByName("##next-episode")->Rect();
+    }));
+    return rect;
+  };
+  const ImRect whole = drawn(600.0F);
+  const ImRect without = drawn(260.0F);
+  CHECK(whole.GetHeight() > without.GetHeight() + 100.0F);  // with its image, then without
+  CHECK(without.Min.y >= 50.0F);
+  CHECK(without.Max.y == 260.0F);
 }
 
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {

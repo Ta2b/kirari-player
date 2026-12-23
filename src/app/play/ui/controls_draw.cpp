@@ -384,9 +384,14 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
                             .image = look.next_image,
                             .clock = next_card_clock(view, !look.next_title.empty(), look.skips_in_us)};
     const float right = screen.x - kBarPad * s + (1.0F - card_shown) * 24.0F * s;
-    const NextCardResult result = draw_next_card(
-        card, {.right = right, .bottom = top - 8.0F * s, .scale = s, .alpha = card_shown, .inputs = due},
-        actions);
+    const NextCardResult result = draw_next_card(card,
+                                                 {.right = right,
+                                                  .bottom = top - 8.0F * s,
+                                                  .top = title_height(s),
+                                                  .scale = s,
+                                                  .alpha = card_shown,
+                                                  .inputs = due},
+                                                 actions);
     if (result.dismissed) controls.dismiss_next(look.next_episode);
     return {.hovered = result.hovered, .shown = true};
   }

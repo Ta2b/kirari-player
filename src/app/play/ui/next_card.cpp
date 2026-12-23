@@ -48,12 +48,13 @@ NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& pla
   const float width = kWidth * s;
   const float pad = kPad * s;
   const float inner = width - 2.0F * pad;
-  const float image_h = card.image ? inner * card.image->height / std::max(card.image->width, 1.0F) : 0.0F;
   const float line = ImGui::GetFontSize();
   const float button_h = line + 2.0F * ImGui::GetStyle().FramePadding.y;
   const float lines = card.clock.empty() ? 2.0F : 3.0F;
-  const float height =
-      pad + (card.image ? image_h + pad : 0.0F) + lines * (line + 4.0F * s) + pad * 0.5F + button_h + pad;
+  float height = pad + lines * (line + 4.0F * s) + pad * 0.5F + button_h + pad;
+  const float image_h = card.image ? inner * card.image->height / std::max(card.image->width, 1.0F) : 0.0F;
+  const bool image = card.image && place.bottom - height - image_h - pad >= place.top;
+  if (image) height += image_h + pad;
 
   ImGui::SetNextWindowPos({place.right - width, place.bottom - height});
   ImGui::SetNextWindowSize({width, height});
@@ -67,7 +68,7 @@ NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& pla
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav;
   ImGui::Begin("##next-episode", nullptr, place.inputs ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
-  if (card.image) {
+  if (image) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::GetWindowDrawList()->AddImageRounded(
         card.image->texture->GetTexRef(), at, {at.x + inner, at.y + image_h}, {0.0F, 0.0F},

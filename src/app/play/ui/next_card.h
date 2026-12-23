@@ -38,11 +38,13 @@ struct NextCardResult {
   bool dismissed = false;  // "Watch credits"
 };
 
-// Where and how to place it: right and bottom, its edges in pixels; alpha during its appearance; inputs false
-// while it disappears (its buttons no longer respond).
+// Where and how to place it: right and bottom, its edges in pixels; top, how high it may go, its image left
+// out when there is no room for it; alpha during its appearance; inputs false while it disappears (its
+// buttons no longer respond).
 struct NextCardPlace {
   float right = 0.0F;
   float bottom = 0.0F;
+  float top = 0.0F;
   float scale = 1.0F;
   float alpha = 1.0F;
   bool inputs = true;
