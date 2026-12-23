@@ -131,6 +131,38 @@ TEST_CASE("Neighbouring episode: an extra stuck to its number is not an episode 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Neighbouring episode: a theme or an extra written otherwise is not an episode",
+          "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-extras";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const auto touch = [&](const char* name) { std::ofstream(dir / name) << "x"; };
+  touch("Show - 12.mkv");
+  for (const char* name :
+       {"Show - Clean Opening.mkv", "Show - Textless Ending.mkv", "Show - Clean ED2.mkv", "Show - OP01.mkv",
+        "Show - ED01.mkv", "Show ED2 [1080p].mkv", "Show - OP 1.mkv", "Show - Extra 1.mkv", "Extra1.mkv"}) {
+    INFO(name);
+    touch(name);
+    CHECK_FALSE(sibling_episode(dir / "Show - 12.mkv", 1));
+    CHECK(sibling_episode(dir / name, -1) != dir / "Show - 12.mkv");
+    std::filesystem::remove(dir / name);
+  }
+  // The same words in a title.
+  for (const char* name : {"Show - 13 - Clean Opening.mkv", "Show - Clean Freak.mkv", "Show - Opening.mkv",
+                           "Show - Ed and Al.mkv"}) {
+    INFO(name);
+    touch(name);
+    CHECK(sibling_episode(dir / "Show - 12.mkv", 1) == dir / name);
+    std::filesystem::remove(dir / name);
+  }
+  touch("Fate Extra - 05.mkv");
+  touch("Fate Extra - 06.mkv");
+  CHECK(sibling_episode(dir / "Fate Extra - 05.mkv", 1) == dir / "Fate Extra - 06.mkv");
+  touch("Fate Extra 07.mkv");
+  CHECK(sibling_episode(dir / "Fate Extra - 06.mkv", 1) == dir / "Fate Extra 07.mkv");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Neighbouring episode: a folder past the scan cap names no wrong neighbour (D50-10)",
           "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-d5010";

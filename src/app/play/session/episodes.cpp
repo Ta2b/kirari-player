@@ -3,6 +3,7 @@
 #include "app/play/session/episodes.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <tuple>
@@ -37,16 +39,19 @@ char folded(char c) {
   return core::ascii_lower(c);
 }
 
-// The words of a name (letters and digits), in uppercase.
+// The words of a name (letters and digits), in uppercase; a "-" between two spaces is one too.
 std::vector<std::string> words_of(std::string_view name) {
   std::vector<std::string> words;
   std::string word;
-  for (const char c : name) {
-    if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
-      word.push_back(core::ascii_upper(c));
-    } else if (!word.empty()) {
-      words.push_back(std::exchange(word, {}));
+  for (std::size_t i = 0; i < name.size(); ++i) {
+    if (std::isalnum(static_cast<unsigned char>(name[i])) != 0) {
+      word.push_back(core::ascii_upper(name[i]));
+      continue;
     }
+    if (!word.empty()) words.push_back(std::exchange(word, {}));
+    const bool alone = i > 0 && i + 1 < name.size() && (name[i - 1] == ' ' || name[i - 1] == '_') &&
+                       (name[i + 1] == ' ' || name[i + 1] == '_');
+    if (name[i] == '-' && alone) words.emplace_back("-");
   }
   if (!word.empty()) words.push_back(word);
   return words;
@@ -68,15 +73,32 @@ bool episode_number(const std::vector<std::string>& words, std::size_t i) {
          before != "DVD";
 }
 
-// An extra and not an episode: textless theme (NCOP, NCED), trailer, commercial, menu. NCOP, NCED and
-// CREDITLESS say so everywhere. The other words are also title words ("Soma - 05 - The Menu"): they only
-// count if no episode number precedes them. The extra's word, alone or stuck to its number ("CM01", "PV2",
-// "Menu01": words_of keeps letters and digits together).
-bool extra_word(std::string_view w) {
-  for (const std::string_view tag : {"PV", "CM", "MENU", "TRAILER", "TEASER", "PREVIEW"}) {
-    if (w.starts_with(tag) && std::ranges::all_of(w.substr(tag.size()), digit)) return true;
-  }
-  return false;
+// One of these words, alone or stuck to its number ("CM01", "PV2", "Menu01": words_of keeps letters and
+// digits together).
+bool tagged(std::string_view word, std::span<const std::string_view> tags) {
+  return std::ranges::any_of(tags, [&](std::string_view tag) {
+    return word.starts_with(tag) && std::ranges::all_of(word.substr(tag.size()), digit);
+  });
+}
+
+bool extra_word(std::string_view word) {
+  static constexpr std::array<std::string_view, 6> kExtras{"PV",      "CM",     "MENU",
+                                                           "TRAILER", "TEASER", "PREVIEW"};
+  return tagged(word, kExtras);
+}
+
+// "Clean Opening", "Textless ED2".
+bool textless_theme(std::span<const std::string> words) {
+  static constexpr std::array<std::string_view, 4> kThemes{"OPENING", "ENDING", "OP", "ED"};
+  return words.size() > 1 && (words[0] == "CLEAN" || words[0] == "TEXTLESS") && tagged(words[1], kThemes);
+}
+
+// "OP01", "ED2", or "- Extra 1": the number apart counts right after "-" only ("Fate Extra 05").
+bool numbered_extra(std::span<const std::string> words, std::size_t i) {
+  static constexpr std::array<std::string_view, 3> kNumbered{"OP", "ED", "EXTRA"};
+  if (!tagged(words[i], kNumbered)) return false;
+  if (!std::ranges::contains(kNumbered, words[i])) return true;
+  return (i == 0 || words[i - 1] == "-") && i + 1 < words.size() && pure_number(words[i + 1]);
 }
 
 // The extra's word alone in a bracket ("[Menu]", "[PV01]"): not a word of the title, wherever the number is.
@@ -88,6 +110,9 @@ bool bracketed_extra(std::string_view stem) {
   return false;
 }
 
+// An extra and not an episode: textless theme (NCOP, NCED), trailer, commercial, menu. NCOP, NCED and
+// CREDITLESS say so everywhere. The other words are also title words ("Soma - 05 - The Menu"): they only
+// count if no episode number precedes them.
 bool extra(std::string_view stem) {
   if (bracketed_extra(stem)) return true;
   const std::vector<std::string> words = words_of(stem);
@@ -95,7 +120,9 @@ bool extra(std::string_view stem) {
   for (std::size_t i = 0; i < words.size(); ++i) {
     const std::string& w = words[i];
     if (w.starts_with("NCOP") || w.starts_with("NCED") || w == "CREDITLESS") return true;
-    if (!numbered && extra_word(w)) return true;
+    if (!numbered &&
+        (extra_word(w) || textless_theme(std::span(words).subspan(i)) || numbered_extra(words, i)))
+      return true;
     numbered = numbered || episode_number(words, i);
   }
   return false;
