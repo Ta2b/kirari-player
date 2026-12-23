@@ -188,6 +188,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
+  p->file_ = config.file;
   p->video_track_ = *demuxer->track(*choice.video);
   p->duration_us_ = demuxer->duration_us();
   p->played_duration_us_ = demuxer->played_duration_us();
@@ -593,8 +594,9 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
   if (external_.size() >= kMaxExternalSubtitles)
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "too many external subtitles"});
   const int index = kExternalSubtitleBase + static_cast<int>(external_.size());
-  external_.push_back(
-      {.path = file, .label = i18n::tr_format("External · {}", core::to_utf8(file.filename()))});
+  external_.push_back({.path = file,
+                       .label = i18n::tr_format("External · {}", core::to_utf8(file.filename())),
+                       .tags = tags_after_video(file, file_)});
   menu_.subtitles.push_back({.index = index, .label = external_.back().label});
   tracks_.push_back({.index = index,
                      .kind = media::TrackKind::Subtitle,

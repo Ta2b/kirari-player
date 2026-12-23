@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <ranges>
 #include <string>
+#include <vector>
 
 #include "core/text.h"
 #include "core/utf8.h"
@@ -346,6 +348,87 @@ Suffix suffix_of(std::string_view words) {
   return kind;
 }
 
+struct Suffixes {
+  std::string_view words;
+  bool language = false;  // one of them is a language or an encoding
+};
+
+// The words that end `name`. after_video: words that say nothing may follow the language.
+Suffixes last_suffixes(std::string_view name, bool after_video) {
+  std::size_t begin = name.size();
+  bool language = false;
+  // The first word is never a suffix: it has no dot before it.
+  for (std::size_t end = name.size(), dot = name.rfind('.'); dot != std::string_view::npos;
+       end = dot, dot = dot == 0 ? std::string_view::npos : name.rfind('.', dot - 1)) {
+    const Suffix kind = suffix_of(name.substr(dot + 1, end - dot - 1));
+    if (kind == Suffix::Unknown && (!after_video || language)) break;
+    if (kind != Suffix::Unknown) begin = dot + 1;
+    language = language || kind == Suffix::Language;
+  }
+  return {.words = name.substr(begin), .language = language};
+}
+
+constexpr std::string_view kDigits = "0123456789";
+
+// The words a release puts after the title: anything with a digit ("1080p", "x264-GRP", "v2"), a source or a
+// format, alone or before a dash ("WEB-DL", "XviD-GRP").
+bool release_word(std::string_view word) {
+  if (word.find_first_of(kDigits) != std::string_view::npos) return true;
+  constexpr std::string_view kWords[] = {
+      "bd",   "bdrip", "bluray", "blu",  "brrip", "dvd",   "dvdrip", "hdrip", "hdtv",   "tv",
+      "uhd",  "web",   "webrip", "amzn", "nf",    "cr",    "hdr",    "hevc",  "avc",    "xvid",
+      "divx", "aac",   "flac",   "opus", "dts",   "remux", "multi",  "dual",  "proper", "repack"};
+  std::string base;
+  for (const char c : word.substr(0, word.find('-'))) base.push_back(core::ascii_lower(c));
+  return std::ranges::contains(kWords, std::string_view(base));
+}
+
+bool capitalized(std::string_view word) {
+  return word.size() > 1 && core::ascii_lower(word[0]) != word[0] && core::ascii_lower(word[1]) == word[1];
+}
+
+// "S01E05" or a year: the title is over, but that of the episode can follow.
+bool ends_title(std::string_view word) {
+  const auto digits = [](std::string_view text) {
+    return std::min(text.find_first_not_of(kDigits), text.size());
+  };
+  if (word.size() == 4 && (word.starts_with("19") || word.starts_with("20"))) return digits(word) == 4;
+  if (word.empty() || core::ascii_lower(word.front()) != 's') return false;
+  const std::size_t season = digits(word.substr(1));
+  const std::string_view episode = word.substr(1 + season);
+  return season > 0 && !episode.empty() && core::ascii_lower(episode.front()) == 'e' &&
+         digits(episode.substr(1)) > 0;
+}
+
+// The language among the release words of a name; empty without one. An episode's title is made of words that
+// would say one, too ("S01E05.He.Came.Back", "S01E05.Le.Garcon.et.le.Heron", "S01E05.C.Est.La.Vie.1080p"). A
+// language counts there before a release word or at the end, written as a code after a title ("Title.HUN"),
+// or right after the episode or the year, where the group's name can follow it ("pl.Group").
+std::string_view release_language(std::string_view name) {
+  std::vector<std::string_view> words = core::split(name, '.');
+  const auto last = std::ranges::find_if(words | std::views::reverse, ends_title).base();
+  if (last - words.begin() < 2) return {};  // none, or the first word: a title
+  words.erase(words.begin(), last);
+  bool in_release = true;  // no word of a title yet
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    const Suffix kind = suffix_of(words[i]);
+    if (kind != Suffix::Language) {
+      in_release = in_release && (kind == Suffix::Mark || release_word(words[i]));
+      continue;
+    }
+    std::size_t next = i + 1;
+    while (next < words.size() && suffix_of(words[next]) == Suffix::Language) ++next;
+    const bool code = !capitalized(words[i]);
+    const bool ends =
+        next == words.size() ? code : release_word(words[next]) || suffix_of(words[next]) == Suffix::Mark;
+    if (in_release && (ends || (code && next + 1 == words.size()))) return words[i];
+    if (!in_release && ends && code && (capitalized(words[i - 1]) || release_word(words[i - 1])))
+      return words[i];
+    in_release = false;
+  }
+  return {};
+}
+
 // The name's suffixes, from last to first ("ep01.chs&jpn.forced"): the first recognized word.
 std::optional<Hint> hinted(std::string_view hint) {
   while (!hint.empty()) {
@@ -463,18 +546,11 @@ std::optional<std::string> decode_guessed(std::string_view bytes, std::string_vi
 
 }  // namespace
 
-std::string_view name_suffixes(std::string_view name, bool after_video) {
-  std::size_t begin = name.size();
-  bool language = false;
-  // The first word is never a suffix: it has no dot before it.
-  for (std::size_t end = name.size(), dot = name.rfind('.'); dot != std::string_view::npos;
-       end = dot, dot = dot == 0 ? std::string_view::npos : name.rfind('.', dot - 1)) {
-    const Suffix kind = suffix_of(name.substr(dot + 1, end - dot - 1));
-    if (kind == Suffix::Unknown && (!after_video || language)) break;
-    if (kind != Suffix::Unknown) begin = dot + 1;
-    language = language || kind == Suffix::Language;
-  }
-  return name.substr(begin);
+std::string_view name_hint(std::string_view stem, std::optional<std::string_view> tags) {
+  const Suffixes last = tags ? last_suffixes(*tags, true) : last_suffixes(stem, false);
+  if (last.language) return last.words;
+  const std::string_view release = release_language(stem);
+  return release.empty() ? last.words : release;
 }
 
 std::string to_utf8(std::string_view bytes, std::string_view hint) {

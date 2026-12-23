@@ -14,12 +14,13 @@ namespace kirari::subs {
 // lets the shape of the bytes decide. The fallback stays the Windows-1252 of Western European SRTs.
 std::string to_utf8(std::string_view bytes, std::string_view hint = {});
 
-// The hint of a file name (without its extension): the words that end it, separated by dots, up to the first
-// that is neither a language, nor an encoding, nor a mark of the track ("forced", "sdh"). A title is made of
-// words that would say one: "Oshi.no.Ko" is not Korean, "Le.Garcon.et.le.Heron.fr" not Estonian. after_video:
-// `name` is only what the file adds to the video's name; other words ("pl.Group") may then follow the
-// language. Pure.
-std::string_view name_suffixes(std::string_view name, bool after_video);
+// The hint of a file name (`stem`, without its extension), whose words are separated by dots. A title is made
+// of words that would say a language: "Oshi.no.Ko" is not Korean, "Le.Garcon.et.le.Heron.fr" not Estonian. So
+// it is read in what the file adds to the video's name (`tags`: ".pl.group"), where other words may follow
+// the language; without it, in the words that end the name, up to the first that is neither a language, nor
+// an encoding, nor a mark of the track ("forced", "sdh"). Neither names one: in the release words after the
+// episode or the year ("Film.2010.HUN.BDRip.x264-GRP"). Pure.
+std::string_view name_hint(std::string_view stem, std::optional<std::string_view> tags);
 
 // Adds the UTF-8 form of a Unicode scalar value.
 void append_utf8(std::string& out, char32_t code);

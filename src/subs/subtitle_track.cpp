@@ -61,7 +61,7 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
     return refuse(RefusalCode::SubtitleUnreadable, std::format("{}: read", core::to_utf8(path.filename())));
   }
   text.resize(static_cast<std::size_t>(file.gcount()));
-  return to_utf8(text, tags ? name_suffixes(*tags, true) : name_suffixes(core::to_utf8(path.stem()), false));
+  return to_utf8(text, name_hint(core::to_utf8(path.stem()), tags));
 }
 
 }  // namespace

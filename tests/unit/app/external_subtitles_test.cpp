@@ -16,6 +16,7 @@
 #include "media/track.h"
 
 using kirari::app::play::find_external_subtitles;
+using kirari::app::play::tags_after_video;
 
 namespace {
 
@@ -85,6 +86,14 @@ TEST_CASE("External subtitles: what the name adds to the video's", "[subtitles]"
   CHECK(tags["Oshi.no.Ko.S01E01.srt"] == "");
   CHECK(tags["Oshi.no.Ko.S01E01.pl.srt"] == ".pl");
   CHECK_FALSE(tags["2_English.srt"]);
+}
+
+TEST_CASE("External subtitles: a file added by hand is read by the name of the open video too",
+          "[subtitles]") {
+  CHECK(tags_after_video("/subs/Show.S01E01.pl.Group.srt", "/videos/Show.S01E01.mkv") == ".pl.group");
+  CHECK(tags_after_video("/subs/[G] Show - 01.pl.srt", "/videos/Show_-_01 [1080p].mkv") == ".pl");
+  CHECK(tags_after_video("/subs/Show.S01E01.srt", "/videos/Show.S01E01.mkv") == "");
+  CHECK_FALSE(tags_after_video("/subs/Show.S01E02.pl.srt", "/videos/Show.S01E01.mkv"));
 }
 
 TEST_CASE("External subtitles: the wanted language goes before the cut at 16 (A17-11)", "[subtitles]") {

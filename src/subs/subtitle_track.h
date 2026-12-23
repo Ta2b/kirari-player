@@ -60,8 +60,7 @@ class SubtitleTrack {
   // Complete ASS or SSA script, in memory.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
   // External file of an extension that external_script() knows, of at most kMaxScriptBytes. tags: what its
-  // name adds to the video's (".fr.forced"), where the encoding is read; without it, the last suffixes of the
-  // name (text_encoding.h: name_suffixes).
+  // name adds to the video's (".fr.forced"), where the encoding is read first (text_encoding.h: name_hint).
   static std::expected<SubtitleTrack, Refusal> load(const AssLibrary& library,
                                                     const std::filesystem::path& path,
                                                     TextLook look = TextLook::Outline,
