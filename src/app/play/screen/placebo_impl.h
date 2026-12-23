@@ -45,6 +45,7 @@
 #include "render/flash_dim.h"
 #include "render/grade.h"
 #include "render/grade_curve.h"
+#include "render/graded_scale.h"
 #include "render/sharpen.h"
 #include "subs/subtitle_frame.h"
 
@@ -174,9 +175,10 @@ struct PlaceboScreen::Impl {
   // profiled: the render counts in the GPU profiles and the stats; not an offscreen render (snapshot,
   // screenshot), which would add a sample to them.
   std::expected<void, Refusal> compose(const pl_frame* image, const pl_frame& target, bool profiled = true);
-  // The video frame's hooks, in their order (Anime4K, sharpening, grade), for a target; their number.
+  // The video frame's hooks, in their order (Anime4K, enlargement, sharpening, grade), for a target; their
+  // number.
   std::size_t video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image,
-                          const pl_color_space& target, bool graded_now);
+                          const pl_frame& target, bool graded_now);
   // The curve of the HDR10 grade the shown frame received before the warp; nothing for a frame without it, in
   // SDR (that grade is close to the identity), or just after a switch to SDR.
   std::optional<render::GradeCurve> carried_curve(const pl_frame& image) const;
@@ -344,6 +346,8 @@ struct PlaceboScreen::Impl {
   std::optional<media::FlashDim> flash_gains() const;  // those of the shown frame, or nothing
   // That of the shown frame, or nullptr.
   const pl_hook* flash_dim_hook(const pl_frame* image, const std::optional<render::GradeCurve>& carried);
+  // The enlargement of a frame graded before the warp (render/graded_scale.h).
+  render::GradedScaleHook graded_scale;
   // The grade the screen applies, published at each presentation for the grade before the warp
   // (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();

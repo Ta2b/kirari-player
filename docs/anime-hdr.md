@@ -55,6 +55,8 @@ source:
   The flash limiter and sharpening stay on the screen, after that grade. In HDR10 they read the source's light back
   through its curve on grays (`src/render/grade_curve.h`) and act as on the path below: sharpened in PQ codes, a
   40 / 235 edge at 50 % rose to 1,010 nits on a 361-nit flat instead of 410 (lavapipe, shipped LUTs).
+  So does the display's enlargement (`src/render/graded_scale.h`): libplacebo enlarges an HDR image in its PQ codes,
+  and the same edge without sharpening, ×1.5, rose to 570 nits on a 360-nit flat instead of 388; it now gives 387.
 - **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
   Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
   (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or
