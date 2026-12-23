@@ -18,6 +18,7 @@
 #include "app/play/live/chain.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/screen/display_edid.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/session/session.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ui.h"
@@ -68,6 +69,7 @@ TEST_CASE("screen: without HDR in the system, it opens in SDR", "[app][screen][g
   for (const HdrMode mode : {HdrMode::Auto, HdrMode::On, HdrMode::Off}) {
     CAPTURE(static_cast<int>(mode));
     const std::unique_ptr<PlaceboScreen> screen = open(mode);
+    if (content_peak_nits(screen->window())) SKIP("HDR is on in this system");
     CHECK_FALSE(screen->hdr_output());
     REQUIRE(screen->show(ShowRequest{}));
     CHECK_FALSE(screen->hdr_output());
@@ -78,6 +80,7 @@ TEST_CASE("screen: the output asked for is known before the next presentation", 
   const Video video;
   if (!video.ready) SKIP("no display server: " << SDL_GetError());
   const std::unique_ptr<PlaceboScreen> screen = open(HdrMode::Auto);
+  screen->set_sdr_output(true);  // whatever the system's HDR
   REQUIRE(screen->show(ShowRequest{}));
   const std::string sdr = screen->output_description();
   for (const bool hdr : {true, false}) {
