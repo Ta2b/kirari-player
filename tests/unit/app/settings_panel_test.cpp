@@ -116,7 +116,7 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
   PanelRig menu(settings, playing(episode(), settings));
   menu.press("Interpolation", "##onglets");
   menu.choose("Interpolation", "RIFE 4.22 lite");
-  menu.choose("Interpolation", "Off");
+  menu.choose("Interpolation", "Off##interpolation");
   CHECK(menu.running.rife_factor == 0);
   SECTION("the level waiting before: \"Apply\" reloads the video with it") {
     menu.choose("Interpolation", "RIFE 4.22 lite");

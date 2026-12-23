@@ -172,13 +172,13 @@ constexpr std::array kMenuTexts{
           "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0.",
           "Plus ou moins de contraste que le rendu de référence. Plus haut, les couleurs claquent davantage "
           "; plus bas, l'image est plus douce et plus proche de la source. 0 : le rendu de référence ; −100 "
-          ": retirée ; 100 : doublée. Recommandé : 0."},
+          ": aucun ; 100 : doublé. Recommandé : 0."},
     Entry{"LUT highlights", "Éclats des LUT"},
     Entry{"How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to the "
           "source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0.",
           "À quel point les lumières, les étincelles et les ciels brillent. Plus haut, ils éclatent "
           "davantage ; plus bas, ils restent proches de la source. 0 : le rendu de référence ; −100 : "
-          "retirée ; 100 : doublée. Recommandé : 0."},
+          "aucun ; 100 : doublés. Recommandé : 0."},
     Entry{"Defaults##couleurs", "Par défaut##couleurs"},
     Entry{"The output is SDR: the HDR settings below apply when it is HDR (Video > General).",
           "La sortie est en SDR : les réglages HDR ci-dessous s'appliquent quand elle est en HDR (Vidéo > "

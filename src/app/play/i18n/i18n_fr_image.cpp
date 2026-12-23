@@ -239,6 +239,8 @@ constexpr std::array kImageTabs{
     Entry{"Without VRR, motion may judder at a fixed refresh rate.",
           "Sans VRR, le mouvement peut vibrer à fréquence fixe."},
     Entry{"Off##stabilization", "Désactivée##stabilization"},
+    Entry{"Off##interpolation", "Désactivée##interpolation"},
+    Entry{"Off##sharpness", "Désactivée##sharpness"},
     Entry{"Light", "Légère"},
     Entry{"Normal##stabilization", "Normale##stabilization"},
     Entry{"Strong", "Forte"},

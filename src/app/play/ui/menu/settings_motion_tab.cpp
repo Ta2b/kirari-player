@@ -226,10 +226,10 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const bool available = interpolation_available(choices) && (!exporting || anime_rate(choices.source_fps));
   if (!on || !available ||
       (!choices.rife_available && !choices.rife_loaded && d.motion_engine != MotionEngine::Gmfss))
-    shown = i18n::tr("Off");
+    shown = i18n::tr("Off##interpolation");
   ImGui::BeginDisabled(!available);
   if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
-    if (panel::option(i18n::tr("Off"), !on)) {
+    if (panel::option(i18n::tr("Off##interpolation"), !on)) {
       d.rife_auto = false;
       d.rife_factor = 0;
       d.rife_factor_den = 1;

@@ -210,6 +210,16 @@ TEST_CASE("i18n: a recommended choice has in French the name its list gives it",
   CHECK(checked > 0);
 }
 
+// "Interpolation : Désactivée": the settings whose French name is feminine have their own key.
+TEST_CASE("i18n: in French, a choice agrees with the setting it belongs to", "[i18n]") {
+  const FrenchUi french;
+  CHECK(i18n::tr_view("Off") == "Désactivé");
+  for (const std::string_view setting : {"interpolation", "sharpness", "stabilization"}) {
+    INFO(setting);
+    CHECK(i18n::tr_view("Off##" + std::string(setting)) == "Désactivée##" + std::string(setting));
+  }
+}
+
 TEST_CASE("i18n: comments are left out of the scan, literals are kept whole", "[i18n]") {
   CHECK(without_comments("a(\"x\"); // \"y\"\nb") == "a(\"x\"); \nb");
   CHECK(without_comments("u(\"https://e.org\"); /* \"z\"\n */ v") == "u(\"https://e.org\"); \n v");

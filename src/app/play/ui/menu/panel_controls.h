@@ -87,13 +87,18 @@ inline void slider_ends(const char* low, const char* high) {
   const float size = ImGui::GetFontSize() * 0.8F;
   ImFont* font = ImGui::GetFont();
   const ImU32 color = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-  const auto width = [&](const char* text) { return font->CalcTextSizeA(size, 1e9F, 0.0F, text).x; };
-  const float after_low = lo.x + width(low) + size;
+  const char* low_end = ImGui::FindRenderedTextEnd(low);
+  const char* high_end = ImGui::FindRenderedTextEnd(high);
+  const auto width = [&](const char* text, const char* end) {
+    return font->CalcTextSizeA(size, 1e9F, 0.0F, text, end).x;
+  };
+  const float after_low = lo.x + width(low, low_end) + size;
   const float edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-  const float right = std::min(std::max(hi.x - width(high), after_low), edge - width(high));
+  const float right =
+      std::min(std::max(hi.x - width(high, high_end), after_low), edge - width(high, high_end));
   ImDrawList* draw = ImGui::GetWindowDrawList();
-  draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low);
-  if (right >= after_low) draw->AddText(font, size, ImVec2(right, hi.y), color, high);
+  draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low, low_end);
+  if (right >= after_low) draw->AddText(font, size, ImVec2(right, hi.y), color, high, high_end);
   ImGui::Dummy(ImVec2(0.0F, size));
 }
 

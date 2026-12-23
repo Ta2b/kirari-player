@@ -261,7 +261,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
       limits::kSharpness.hi, std::format("{} %", d.sharpness),
       {.body = i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture "
                         "look harsh. Speed: imperceptible cost. Recommended: 0 %, to taste.")},
-      i18n::tr("Off"), i18n::tr("Strong"));
+      i18n::tr("Off##sharpness"), i18n::tr("Strong"));
   panel::slider(i18n::tr("Film grain"), d.grain, panel::defaults().grain, limits::kGrain.lo,
                 limits::kGrain.hi, std::format("{} %", d.grain),
                 {.body = i18n::tr(
