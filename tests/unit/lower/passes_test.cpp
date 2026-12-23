@@ -530,6 +530,24 @@ TEST_CASE("passes: folding stops at its budget, and nothing is folded for nobody
   CHECK(stats->folded == 5);
 }
 
+// The bound held for each node: a chain of constant products, each under it, froze the loading.
+TEST_CASE("passes: the work of a folding is bounded for the whole graph", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {4, 4});
+  m.weight("c0", {4, 4}, std::vector<float>(16, 0.25F)).weight("w", {4, 4}, std::vector<float>(16, 0.5F));
+  for (int k = 0; k < 5; ++k) m.node("MatMul", {"c" + std::to_string(k), "w"}, {"c" + std::to_string(k + 1)});
+  m.node("Add", {"x", "c5"}, {"y"}).output("y");
+  const Graph before = build(m);
+  Graph graph = before;
+  // 16 values out, 16 in: two products fit in 600, the three others stay computed at run time.
+  const auto folded = fold_constants(graph, kMaxFoldedBytes, 600);
+  REQUIRE(folded);
+  CHECK(*folded == 2);
+  CHECK(count_ops(graph, OpKind::MatMul) == 3);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({4, 4}, 11)}};
+  CHECK(execute1(graph, inputs).f == execute1(before, inputs).f);
+}
+
 TEST_CASE("passes: constants of the same bits are one tensor", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {3})

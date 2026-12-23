@@ -353,13 +353,15 @@ Evaluated eval_average_pool(const Node& node, std::span<const Value* const> in,
 
   Value out = make_output(outs[0]);
   for_each_index(out.dims, [&](std::span<const std::int64_t> o, std::size_t pos) {
+    // Only the part of the kernel inside the input: a model may pad it with millions of zeros.
+    const std::int64_t top = (o[2] * a.strides[0]) - win->pads[0];
+    const std::int64_t left = (o[3] * a.strides[1]) - win->pads[1];
+    const std::int64_t ih_end = std::min(top + a.kernel[0], x.dims[2]);
+    const std::int64_t iw_end = std::min(left + a.kernel[1], x.dims[3]);
     float sum = 0.0F;
     std::int64_t count = 0;
-    for (std::int64_t kh = 0; kh < a.kernel[0]; ++kh) {
-      const std::int64_t ih = (o[2] * a.strides[0]) - win->pads[0] + kh;
-      for (std::int64_t kw = 0; kw < a.kernel[1]; ++kw) {
-        const std::int64_t iw = (o[3] * a.strides[1]) - win->pads[1] + kw;
-        if (ih < 0 || ih >= x.dims[2] || iw < 0 || iw >= x.dims[3]) continue;
+    for (std::int64_t ih = std::max<std::int64_t>(top, 0); ih < ih_end; ++ih) {
+      for (std::int64_t iw = std::max<std::int64_t>(left, 0); iw < iw_end; ++iw) {
         sum += x.f[at4(x.dims, o[0], o[1], ih, iw)];
         ++count;
       }

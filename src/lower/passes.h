@@ -16,10 +16,15 @@ namespace kirari::lower {
 // masks still fold (537 at 1280 × 768).
 inline constexpr std::uint64_t kMaxFoldedBytes = std::uint64_t{640} << 20U;
 
+// Work of all the convolutions, products and samplings folded in a graph (output × largest input): beyond
+// this, the next ones stay at run time rather than freezing the loading of a hostile model on a single core.
+inline constexpr std::uint64_t kMaxFoldedWork = std::uint64_t{1} << 32U;
+
 // Constant folding: a node whose inputs are all constant, or a Shape of a known shape, becomes a constant,
-// unless its value would be too large or exceed what is left of budget. Such nodes that compute the same
-// thing are one. Returns the number of nodes folded or repeated.
-std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget = kMaxFoldedBytes);
+// unless its value would be too large or exceed what is left of budget (bytes) or of work. Such nodes that
+// compute the same thing are one. Returns the number of nodes folded or repeated.
+std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget = kMaxFoldedBytes,
+                                           std::uint64_t work = kMaxFoldedWork);
 
 // Constants of the same type, shape and bits: a single tensor, for all their readers. Returns the number of
 // constants removed. After the fusions, which write new weights.
