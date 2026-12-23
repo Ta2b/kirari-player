@@ -1,6 +1,6 @@
-// The planning of GMFSS's native networks (nets/gmfss/plan.cuh): the tensors placed by lifetime, then each
-// convolution set to its fixed shape (nets/gmfss/conv_shape.cu) and packed for it (cn::Dense, the weights of
-// the shape's tile by cn::packed_weights).
+// The planning of GMFSS's native networks for the RTX 20 (nets/gmfss/plan.cuh): the tensors placed by
+// lifetime, then each convolution set to its fixed shape (nets/gmfss/conv_shape.cu) and packed for it
+// (cn::Dense, the weights of the shape's tile by cn::packed_weights).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/nets/gmfss/grid.cuh"
 #include "gpu/nvidia/nets/gmfss/plan.cuh"
 
@@ -74,6 +75,11 @@ bool supports_rgb(const Layer& layer) {
 
 }  // namespace
 
+std::unique_ptr<Network> make_network(int height, int width) {
+  if (resident::supported()) return make_resident_network(height, width);
+  return std::make_unique<ConvNet>(height, width);
+}
+
 bool phased(cn::Kind kind) {
   return kind == cn::Kind::kPhase || kind == cn::Kind::kShuffle;
 }
@@ -128,7 +134,7 @@ bool ConvNet::tail_fits() const {
   const std::size_t i = layers_.size() - 2;
   const Layer& first = layers_[i];
   const Layer& last = layers_[i + 1];
-  const Placed& between = tensor(first.to);
+  const Item& between = item(first.to);
   return shuffle_ring_source(first) && supports_rgb(last) && last.from == first.to && last.cin == 64 &&
          last.in_ld == 64 && last.skip < 0 && last.in_slope == 1.F && last.ih == 2 * first.oh &&
          last.iw == 2 * first.ow && last.ih >= gmfss_grid_tail::kRingRows && between.external < 0 &&
@@ -162,7 +168,7 @@ bool ConvNet::run(cudaStream_t stream, void* zone, std::span<const void* const> 
 }
 
 __half* ConvNet::address(int id, void* zone, std::span<const void* const> bound) const {
-  const Placed& t = tensor(id);
+  const Item& t = item(id);
   if (t.external < 0) return at(zone, t);
   return static_cast<__half*>(const_cast<void*>(bound[static_cast<std::size_t>(t.external)]));
 }
@@ -172,7 +178,7 @@ void ConvNet::lifetimes(const onnx::GmfssGrid& grid, const Io& io) {
   for (std::size_t s = 0; s < grid.steps.size(); ++s) {
     const onnx::GmfssGridStep& step = grid.steps[s];
     const auto now = static_cast<int>(s);
-    Placed& to = tensors_[static_cast<std::size_t>(step.to)];
+    Item& to = tensors_[static_cast<std::size_t>(step.to)];
     to.first = std::min(to.first, now);
     for (const int read : {step.from, step.skip}) {
       if (read >= 0) tensors_[static_cast<std::size_t>(read)].last = now;
@@ -182,16 +188,16 @@ void ConvNet::lifetimes(const onnx::GmfssGrid& grid, const Io& io) {
   for (const int id : io.kept) tensors_[static_cast<std::size_t>(id)].last = steps;
   // A tensor written but never read back lives at least as long as its write: otherwise it could overlap the
   // input of the convolution that writes it.
-  for (Placed& t : tensors_) t.last = std::max(t.last, t.first);
+  for (Item& t : tensors_) t.last = std::max(t.last, t.first);
 }
 
 // The lifetime and place of each tensor of the zone: the largest first, each as low as possible in the zone
 // without overlapping an already placed tensor that lives at the same time.
 void ConvNet::place(const onnx::GmfssGrid& grid, const Io& io) {
-  tensors_.assign(grid.tensors.size(), Placed{});
+  tensors_.assign(grid.tensors.size(), Item{});
   for (std::size_t i = 0; i < grid.tensors.size(); ++i) {
     const onnx::GmfssGridTensor& t = grid.tensors[i];
-    Placed& p = tensors_[i];
+    Item& p = tensors_[i];
     const bool full = t.level == onnx::kGmfssFullLevel;
     p.height = full ? 2 * height_ : height_ >> t.level;
     p.width = full ? 2 * width_ : width_ >> t.level;
@@ -216,10 +222,10 @@ void ConvNet::pack() {
       order, [&](std::size_t a, std::size_t b) { return tensors_[a].bytes > tensors_[b].bytes; });
   std::vector<std::size_t> placed;
   for (const std::size_t i : order) {
-    Placed& p = tensors_[i];
+    Item& p = tensors_[i];
     std::vector<std::pair<std::int64_t, std::int64_t>> taken;
     for (const std::size_t j : placed) {
-      const Placed& q = tensors_[j];
+      const Item& q = tensors_[j];
       if (q.first <= p.last && p.first <= q.last) taken.emplace_back(q.offset, q.offset + q.bytes);
     }
     std::ranges::sort(taken);
@@ -236,8 +242,8 @@ void ConvNet::pack() {
 
 bool ConvNet::layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const {
   const onnx::GmfssGridConv& conv = step.conv;
-  const Placed& from = tensor(step.from);
-  const Placed& to = tensor(step.to);
+  const Item& from = item(step.from);
+  const Item& to = item(step.to);
   const bool image = step.from == io.image;
   layer.kind = kind_of(step, image);
   layer.blocked8 = io.grid && step.from > 0 && step.from < onnx::kGmfssGridInputs;
@@ -274,8 +280,8 @@ bool ConvNet::layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer
 }
 
 bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
-  const Placed& from = tensor(layer.from);
-  const Placed& to = tensor(layer.to);
+  const Item& from = item(layer.from);
+  const Item& to = item(layer.to);
   const bool phases = phased(layer.kind);
   const int scale = phases ? 2 : 1;
   if (layer.cin != layer.in_ld || to.height != scale * layer.oh || to.width != scale * layer.ow ||
@@ -288,7 +294,7 @@ bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
     return false;
   }
   if (layer.skip >= 0) {
-    const Placed& skip = tensor(layer.skip);
+    const Item& skip = item(layer.skip);
     layer.skip_ld = skip.channels;
     if (phases || skip.channels != to.channels || skip.height != to.height) {
       error = "residual";

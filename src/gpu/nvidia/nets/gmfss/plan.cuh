@@ -1,18 +1,18 @@
 #pragma once
-// The shared planning of GMFSS's small native networks (docs/engines.md), done by nets/gmfss/conv_plan.cu:
-// each convolution of a network of onnx/gmfss_grid.h types planned once, its weights packed in the order of
-// the mma's B fragments, and the tensors placed in a zone by lifetime: two that live together never overlap
-// (the residual is therefore never the output), two that follow each other share the memory. The kernels are
-// those of kernels/conv (pick.cu), in FP32 sums; each convolution takes a fixed shape there (conv_shape.cu),
-// the widest tile of outputs that fits. For the pair
-// (nets/gmfss/pair_native_net.cu): external tensors, given at launch; an image in three planes read by
-// In::kImage at stride 2; the zone given at launch, which two networks share. Read by nvcc only (C++20).
+// The planning of GMFSS's small native networks for the RTX 20 (nets/gmfss/network.cuh), done by
+// nets/gmfss/conv_plan.cu: each convolution planned once, its weights packed in the order of the mma's B
+// fragments, and the tensors placed in a zone by lifetime: two that live together never overlap (the residual
+// is therefore never the output), two that follow each other share the memory. The kernels are those of
+// kernels/conv (pick.cu), in FP32 sums; each convolution takes a fixed shape there (conv_shape.cu), the
+// widest tile of outputs that fits. The image in three planes is read by In::kImage at stride 2. Read by nvcc
+// only (C++20).
 #include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/nets/gmfss/network.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "onnx/gmfss_grid.h"
 
@@ -22,9 +22,6 @@ namespace cn = conv_native;
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
-}
-inline unsigned blocks_for(long count) {
-  return static_cast<unsigned>((count + 255) / 256);
 }
 
 // A convolution's shape: its launch, its grid and its shared memory.
@@ -52,27 +49,12 @@ struct Layer {
   DeviceBuffer bias, slope;
 };
 
-struct Placed {
-  int height = 0;
-  int width = 0;
-  int channels = 0;
-  std::int64_t offset = 0;
+// A tensor and its lifetime.
+struct Item : Placed {
   std::int64_t bytes = 0;
   int first = 0;      // first write (-1: written before the first convolution)
   int last = 0;       // last read (the number of convolutions: read after the last)
   int external = -1;  // rank among the tensors given at launch; -1: in the zone
-};
-
-// What the network takes and returns outside its convolutions. external: the tensors whose memory is given at
-// launch (in the order of bound); image: one of them, three FP16 planes (-1: none); written: those of the
-// zone filled before the first convolution; kept: those read after the last, the network's outputs.
-struct Io {
-  std::vector<int> external;
-  int image = -1;
-  std::vector<int> written;
-  std::vector<int> kept;
-  int rgb = -1;       // optional final image, in kept
-  bool grid = false;  // the GridNet: its three feature inputs come in C8 groups
 };
 
 // The launched rows and ih, the input rows they read (beyond, the zero border of a lower image).
@@ -86,32 +68,19 @@ struct Rows {
 bool phased(cn::Kind kind);
 cn::Params params_of(const Layer& layer, Rows rows, const __half* from, __half* to, const __half* skip);
 
-// A network planned for a size: height × width at level 0 (kGmfssFullLevel at twice that).
-class ConvNet {
+class ConvNet final : public Network {
  public:
   ConvNet(int height, int width) : height_(height), width_(width) {}
 
-  // The placed tensors, then each convolution planned at its fixed shape. False and error filled if a
-  // convolution goes beyond what the kernels do, or on a CUDA error (weight upload).
-  // The weights go through stream.
-  bool plan(const onnx::GmfssGrid& grid, const Io& io, cudaStream_t stream, std::string& error);
-
-  // Bytes of the tensor zone.
-  std::int64_t zone_bytes() const { return zone_bytes_; }
-  const Placed& tensor(int id) const { return tensors_[static_cast<std::size_t>(id)]; }
-  // A tensor of the zone that starts at zone.
-  static __half* at(void* zone, const Placed& t) {
-    return reinterpret_cast<__half*>(static_cast<std::uint8_t*>(zone) + t.offset);
-  }
-
-  // The last two convolutions run by bands (nets/gmfss/grid.cuh).
-  bool tail() const { return tail_; }
-
-  // The convolutions on stream; bound: the memory of the external tensors, in the order of Io::external. With
-  // rgb, tries to write directly into three planes. Returns true if these planes were written.
-  bool run(cudaStream_t stream, void* zone, std::span<const void* const> bound, __half* rgb = nullptr) const;
+  // Each convolution at its fixed shape.
+  bool plan(const onnx::GmfssGrid& grid, const Io& io, cudaStream_t stream, std::string& error) override;
+  std::int64_t zone_bytes() const override { return zone_bytes_; }
+  Placed tensor(int id) const override { return item(id); }
+  bool tail() const override { return tail_; }  // by bands (nets/gmfss/grid.cuh)
+  bool run(cudaStream_t stream, void* zone, std::span<const void* const> bound, __half* rgb) const override;
 
  private:
+  const Item& item(int id) const { return tensors_[static_cast<std::size_t>(id)]; }
   bool pick_shape(Layer& layer, std::string& error) const;
   bool tail_fits() const;
   void lifetimes(const onnx::GmfssGrid& grid, const Io& io);
@@ -124,7 +93,7 @@ class ConvNet {
 
   int height_;
   int width_;
-  std::vector<Placed> tensors_;
+  std::vector<Item> tensors_;
   bool tail_ = false;
   std::vector<Layer> layers_;
   std::int64_t zone_bytes_ = 0;

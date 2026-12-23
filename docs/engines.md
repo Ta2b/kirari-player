@@ -19,12 +19,12 @@ reason to keep another engine. An old `settings.toml` that says `tensorrt` reads
 The module links neither TensorRT nor any NVIDIA library except cudart, statically: every network runs on our
 kernels (`src/gpu/nvidia/nets/<network>`), with no engine build at first launch. Convolutions share
 `kernels/conv` (`conv_native`). A kernel and its shape are chosen for every card and every size, by a rule drawn
-from measurements: RIFE and GMFSS compile the shapes of their layers (below), with no bench at load. The generic
+from measurements: RIFE and GMFSS compile the kernels of their layers (below), with no bench at load. The generic
 path of DistilDRBA, taken at the sizes other than 1920 × 1088, tunes each layer at load time instead, with a bench
 that requires the same bits as the reference shape: it only tries the shapes that sum in the reference order
 (slice of 16 channels, K not split), varying the tile and the rows per warp; a shape that differs is rejected
-before being timed. Native RIFE, GMFSS's convolutions and that generic path sum in f32 only. A model without
-native kernels is refused at load time.
+before being timed. Native RIFE and that generic path sum in f32 only. A model without native kernels is refused at
+load time.
 
 - **SPAN**: native FP16, built for `75-real;86-real;89-real;120`. From the RTX 30 on, the resident Winograd
   (below); on an RTX 20, and for the f32 sums of the Quality notch, direct kernels. About 8.3 ms for 1080p → 4K on
@@ -151,31 +151,45 @@ batches, tail by bands: `DrbaFusedEngine`, `nets/drba`), for every card; the oth
 Generic → dedicated on the same L4: pair 3.74 → 1.98 ms (−47 %), instant 3.18 → 1.55 ms (−51 %); at the f32 rate
 of a GeForce, 4.18 → 2.61 ms (−37 %) and 3.59 → 2.16 ms (−40 %).
 
-### Shapes of GMFSS
+### GMFSS's networks
 
-One version of each kernel, for every card and every size:
+**FeatureNet, MetricNet and GridNet** (`nets/gmfss/network.cuh`), from the RTX 30 on, use the resident kernels
+(`kernels/conv/net.h`), whose weights stay in the registers of one block per SM while the image goes through shared
+memory:
 
-- the convolutions of FeatureNet, MetricNet and the fusion take the widest tile of outputs (64, 32, then 16) that
-  divides the layer's (`nets/gmfss/conv_shape.cu`): at the f32 rate of a GeForce, tiles of 32 cost 1.4 to 1.7 %
-  more on the pair and 4 to 6 % on the fusion, tiles of 16 up to 7 % and 30 %;
-- GridNet's output goes through a ring, band by band (3 to 4 % of the splats and the fusion), and the splats are
-  written directly into its input, by indexed slots;
-- GMFlow sums in f16 at the quarter (below), its MLP takes two slices of the hidden layer per pass, and its
-  attention keeps at least two blocks per SM.
+- the 3 × 3 of 64 inputs and outputs, or of several times as many, by SPAN's Winograd (`winograd_layer.cuh`), 24
+  products for eight pixels against 72; the others directly, down strips of the image (`strip.cuh`, `image.cuh`);
+- by bands (`kernels/conv/bands.h`, replayed row by row by `conv_bands_test.cpp`): at 1080p a tensor of GridNet takes
+  71 MB, and the memory carried it for longer than the SMs computed it. Its layers are cut into chains that go down
+  the image a few rows at a time, each output a ring in the L2. The cuts and the height of the bands are those that
+  take the least time, from the time of each kernel, the L2, the SMs and the memory of the card. An RTX 30, whose L2
+  holds a few rows, keeps whole layers;
+- GridNet's end, 64 to 256 channels, PixelShuffle, 64 to 3 colours, is linear: one convolution at load time, 26 times
+  fewer products (`nets/gmfss/grid_tail.cuh`).
 
-L4 (58 SMs, 900 MHz), five ABBA rounds, what the cards other than the RTX 4070 Ti ran before → now, 95 %
-interval of 0.1 point at most:
+On an RTX 20, without the shared memory for it, the convolutions of `kernels/conv` in f32 sums, by the widest tile of
+outputs (64, 32, then 16) that divides the layer's (`nets/gmfss/plan.cuh`), and GridNet's end by bands. On every card
+the splats are written directly into GridNet's input, by indexed slots.
+
+**GMFlow** sums in f16 at the quarter (below), its MLP takes two slices of the hidden layer per pass, and its attention
+keeps at least two blocks per SM.
+
+L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
+of the former kernels for every card, then with the resident ones, 95 % interval of 0.1 point at most (0.8 on the
+fusion at 1440p):
 
 | Source | Pair (GMFlow, FeatureNet, MetricNet) | Splats and fusion, per created frame |
 |---|---|---|
-| 1280 × 720 | 43.97 → 37.08 ms (−16 %) | 45.21 → 27.33 ms (−40 %) |
-| 1920 × 800 | 85.87 → 71.35 ms (−17 %) | 78.76 → 45.05 ms (−43 %) |
-| 1440 × 1080 | 87.40 → 72.61 ms (−17 %) | 80.46 → 45.83 ms (−43 %) |
-| 1920 × 1080 | 120.15 → 99.78 ms (−17 %) | 108.06 → 56.94 ms (−47 %) |
+| 1280 × 720 | 43.97 → 37.04 → 33.95 ms | 45.21 → 27.27 → 16.52 ms |
+| 1920 × 800 | 85.87 → 71.32 → 65.53 ms | 78.76 → 44.99 → 26.76 ms |
+| 1920 × 1080 | 120.15 → 99.68 → 92.46 ms | 108.06 → 57.15 → 33.47 ms |
+| 2560 × 1440 | 221.49 → 208.48 ms (the last two) | 108.29 → 58.49 ms (the last two) |
 
-At the f32 rate of a GeForce: pair −19 %, splats and fusion −22 % at 720p and −28 % at 1080p. Against the former
-presets of the RTX 4070 Ti, the same version wins 2.9 and 4.0 % on the pair at 720p and 1080p, 0.6 and 0.5 % on
-the fusion.
+At 1,620 MHz, where the L4's memory gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 →
+64.43 ms, splats and fusion 40.90 → 21.87 ms; layer by layer, without the bands, the resident kernels take 29.9 ms.
+
+Compute Sanitizer finds no error in them (L4). racecheck warns, as for SPAN's, about the steps of the Winograd that
+write over what the same warp has just read.
 
 ### Paths reserved for the reference card
 
@@ -224,6 +238,7 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 | SPAN, direct kernels, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
 | TemporalFix (`nets/tfix`) | f16 | against TensorRT FP16 on a real picture (RTX 4070 Ti): 64.7 dB on the encoder, 56.2 dB on the window | time not measured: the f32 form has never run on a card | unchanged, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
+| GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | unchanged, f16 |
 | Fast GMFlow, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
 
 Fast GMFlow and TemporalFix's sums are said in the log.

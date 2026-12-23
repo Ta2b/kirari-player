@@ -25,8 +25,8 @@ nothing depends on `app`; `kernels` is a leaf.
 | `app` | SDL3 loop, menu, interface, threads | main |
 
 Under `src/gpu/nvidia`: `nets/` (one folder per network: span, artcnn, rife, drba, gmfss, gmflow, tfix),
-`kernels/conv` (the shared convolution engine, `conv_native`) and `kernels/warp`, `io/` (ingestion, ring, export),
-`sched/`, `verdict/`.
+`kernels/conv` (the two shared convolution engines) and `kernels/warp`, `io/` (ingestion, ring, export), `sched/`,
+`verdict/`.
 
 Under `src/gpu/vulkan`: `compute/` (the base: device, memory, pipelines, recordings, queue), `shaders/`, and
 `backend/`, laid out like `nvidia`: `nets/` (the fused rife, drba and tfix engines), `net/` (lowering a `lower` graph
@@ -39,8 +39,9 @@ slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card fam
 the CUDA backend does not link it. Code shared between networks lives with its backend, and is searched there before
 writing another copy:
 
-- CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and a quad sum over four lanes; `conv/`: the
-  convolution engine; `warp/`: bilinear sampling, warp and blend);
+- CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and a quad sum over four lanes; `conv/`: a
+  layer at a time by tiles, `conv_native` (`conv.cuh`), and networks whose weights stay in registers, run by bands
+  (`net.h`), for new ones; `warp/`: bilinear sampling, warp and blend);
 - GLSL: `src/kernels/glsl/` (`common.glsl`, `half.glsl`, `tensor.glsl`, `planes.glsl`) and the constants generated
   from `src/kernels/spec` (`glsl.cpp`);
 - host: the weight readers of `src/onnx` (one layout conversion for all the native networks).

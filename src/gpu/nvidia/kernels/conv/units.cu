@@ -1,0 +1,313 @@
+// The layers of the resident networks (kernels/conv/net.h): for each convolution, the kernel that does it,
+// its weights packed for it, its launches. A 3×3 of 64·n inputs and outputs goes to the Winograd
+// (kernels/conv/winograd_layer.cuh), the others to the strips (kernels/conv/strip.cuh), an image to its own
+// kernel (kernels/conv/image.cuh). The costs, in cycles of an SM, were measured on an L4 at 900 MHz.
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/image.cuh"
+#include "gpu/nvidia/kernels/conv/net.h"
+#include "gpu/nvidia/kernels/conv/strip.cuh"
+#include "gpu/nvidia/kernels/conv/winograd_layer.cuh"
+
+namespace kirari::gpu::cuda::resident {
+namespace {
+
+using bands::Reach;
+
+// The weight (output, tap, input) of a convolution as a half; zero in the padding of the channels.
+std::uint32_t weight(const Conv& c, int o, int tap, int i) {
+  if (o >= c.cout || i >= c.cin) return 0U;
+  const auto taps = static_cast<std::size_t>(c.kind == Kind::kDouble ? 16 : 9);
+  const std::size_t at =
+      (static_cast<std::size_t>(o) * taps + static_cast<std::size_t>(tap)) * static_cast<std::size_t>(c.cin) +
+      static_cast<std::size_t>(i);
+  return __half_as_ushort(__float2half_rn((*c.weights)[at]));
+}
+
+// What the units share: their buffers, uploaded on a stream, and the shared memory of their kernels.
+class Loaded : public Unit {
+ protected:
+  // The biases of the outputs; none (zeros) for the launches that only add to them.
+  bool load_bias(const Conv& c, int outputs, cudaStream_t stream, std::string& error) {
+    std::vector<float> bias(static_cast<std::size_t>(outputs), 0.F);
+    std::ranges::copy(*c.bias, bias.begin());
+    return load(bias_, bias, stream, error);
+  }
+  template <class T>
+  static bool load(DeviceBuffer& to, const std::vector<T>& from, cudaStream_t stream, std::string& error) {
+    return done(to.upload(from.data(), from.size() * sizeof(T), stream), error);
+  }
+  template <class P>
+  static bool allow(void (*kernel)(P), int shared, std::string& error) {
+    return done(cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, shared), error);
+  }
+  static bool done(cudaError_t result, std::string& error) {
+    if (result == cudaSuccess) return true;
+    static_cast<void>(cudaGetLastError());
+    error = std::string("weights of a resident layer: ") + cudaGetErrorString(result);
+    return false;
+  }
+  // The blocks of a launch for each of its pieces, side by side on the SMs.
+  static int share_of(int sms, int pieces) { return std::max(sms / pieces, 1); }
+
+  DeviceBuffer bias_;
+};
+
+// --- Winograd ---
+
+class Winograd final : public Loaded {
+ public:
+  static constexpr int kC = 64;
+  static bool takes(const Conv& c) { return c.kind == Kind::kSame && c.cin > 16 && c.cout > 8; }
+
+  Winograd(const Conv& c, int sms)
+      : groups_(padded(c.cin) / kC),
+        pieces_(padded(c.cout) / kC),
+        height_(c.ih),
+        width_(c.iw),
+        sms_(share_of(sms, pieces_)),
+        more_(c.more),
+        in_slope_(c.in_slope),
+        out_slope_(c.out_slope) {}
+
+  bool load(const Conv& c, cudaStream_t stream, std::string& error) {
+    weights_ = std::vector<DeviceBuffer>(static_cast<std::size_t>(groups_));
+    for (int g = 0; g < groups_; ++g) {
+      std::vector<std::uint32_t> packed;
+      for (int piece = 0; piece < pieces_; ++piece) {
+        const std::vector<std::uint32_t> part = winograd::pack<kC>(
+            [&](int o, int tap, int i) { return weight(c, piece * kC + o, tap, g * kC + i); },
+            [](int place) { return place; });
+        packed.insert(packed.end(), part.begin(), part.end());
+      }
+      if (!Loaded::load(weights_[static_cast<std::size_t>(g)], packed, stream, error)) return false;
+    }
+    const std::vector<float> zeros(static_cast<std::size_t>(pieces_ * kC), 0.F);
+    if (!Loaded::load(zeros_, zeros, stream, error) || !load_bias(c, pieces_ * kC, stream, error))
+      return false;
+    for (int g = 0; g < groups_; ++g)
+      if (!allow(kernel(g), winograd::Shape<kC>::kShared, error)) return false;
+    return true;
+  }
+
+  Reach reach() const override { return Reach::kSame; }
+  bands::Cost cost() const override {
+    const double activations = (in_slope_ != 1.F ? 180. : 0.) + (more_ || groups_ > 1 ? 256. : 0.);
+    return {.launches = groups_,
+            .pieces = pieces_,
+            .high = winograd::kHeight,
+            .across = (width_ + winograd::kWidth - 1) / winograd::kWidth,
+            .tile = 4770. + activations,
+            .start = 12800.};
+  }
+  void launch(cudaStream_t stream, const Place& from, const Place* more, const Place& to,
+              bands::Rows rows) const override {
+    winograd::LayerParams p;
+    p.in_ring = from.ring;
+    p.in_at = from.at;
+    p.out = to.data;
+    p.out_ring = to.ring;
+    p.out_at = to.at;
+    p.in_slope = in_slope_;
+    p.out_slope = out_slope_;
+    p.fh = height_;
+    p.fw = width_;
+    p.y0 = p.top = rows.from;
+    p.y1 = rows.to;
+    const dim3 grid(winograd::blocks_for(winograd::tiles_for(width_, rows.count()), sms_),
+                    static_cast<unsigned>(pieces_));
+    for (int g = 0; g < groups_; ++g) {
+      const Place* const before = g > 0 ? &to : more;
+      p.in = from.data + std::int64_t{g} * (kC / 8) * from.at.piece;
+      p.more = before != nullptr ? before->data : nullptr;
+      p.more_ring = before != nullptr ? before->ring : Ring{};
+      p.w = weights_[static_cast<std::size_t>(g)].as<const uint4>();
+      p.bias = (g + 1 == groups_ ? bias_ : zeros_).as<const float>();
+      kernel(g)<<<grid, winograd::kThreads, winograd::Shape<kC>::kShared, stream>>>(p);
+    }
+  }
+
+ private:
+  // The first launch adds the residual, the next ones what the one before has left; the last one ends with
+  // the activation.
+  winograd::LayerKernel kernel(int g) const {
+    return winograd::layer_kernel<kC>(in_slope_ != 1.F, more_ || g > 0,
+                                      g + 1 == groups_ && out_slope_ != 1.F);
+  }
+
+  int groups_, pieces_, height_, width_, sms_;
+  bool more_;
+  float in_slope_, out_slope_;
+  std::vector<DeviceBuffer> weights_;
+  DeviceBuffer zeros_;
+};
+
+// --- Strips ---
+
+template <Reach R, int Cin, int Cout>
+class Strip final : public Loaded {
+ public:
+  using S = strip::Shape<R, Cin, Cout>;
+
+  Strip(const Conv& c, int sms)
+      : pieces_(padded(c.cout) / Cout),
+        ih_(c.ih),
+        iw_(c.iw),
+        ow_(c.ow),
+        sms_(share_of(sms, pieces_)),
+        in_slope_(c.in_slope),
+        out_slope_(c.out_slope),
+        kernel_(strip::kernel<R, Cin, Cout>(in_slope_ != 1.F, out_slope_ != 1.F)) {}
+
+  bool load(const Conv& c, cudaStream_t stream, std::string& error) {
+    const std::vector<std::uint32_t> packed =
+        strip::pack<R, Cin, Cout>([&](int o, int tap, int i) { return weight(c, o, tap, i); }, pieces_);
+    return Loaded::load(weights_, packed, stream, error) && load_bias(c, pieces_ * Cout, stream, error) &&
+           allow(kernel_, S::kShared, error);
+  }
+
+  Reach reach() const override { return R; }
+  bands::Cost cost() const override {
+    // The products at seven tenths of the peak; the weights at 18 bytes per cycle.
+    const double products = double{S::kSpan} * Cin * Cout * (S::kDouble ? 16 : 9);
+    return {.launches = 1,
+            .pieces = pieces_,
+            .high = S::kGives,
+            .across = (across() + S::kSpan - 1) / S::kSpan,
+            .tile = products / (.7 * 512.),
+            .start = 2500. + S::kWords * strip::kThreads * 4 / 18.};
+  }
+  void launch(cudaStream_t stream, const Place& from, const Place* /*more*/, const Place& to,
+              bands::Rows rows) const override {
+    strip::Params p;
+    p.in = from.data;
+    p.in_ring = from.ring;
+    p.in_at = from.at;
+    p.out = to.data;
+    p.out_ring = to.ring;
+    p.out_at = to.at;
+    p.w = weights_.as<const uint4>();
+    p.bias = bias_.as<const float>();
+    p.ih = ih_;
+    p.iw = iw_;
+    p.ow = ow_;
+    p.y0 = rows.from;
+    p.y1 = rows.to;
+    p.in_slope = in_slope_;
+    p.out_slope = out_slope_;
+    const strip::Units units = strip::units<S>(rows.from, rows.to);
+    const dim3 grid(S::Way::blocks(across(), units.bottom - units.top, sms_), static_cast<unsigned>(pieces_));
+    kernel_<<<grid, strip::kThreads, S::kShared, stream>>>(p);
+  }
+
+ private:
+  int across() const { return S::kDouble ? iw_ : ow_; }
+
+  int pieces_, ih_, iw_, ow_, sms_;
+  float in_slope_, out_slope_;
+  strip::Kernel kernel_;
+  DeviceBuffer weights_;
+};
+
+// --- Image ---
+
+template <int Cout>
+class Image final : public Loaded {
+ public:
+  Image(const Conv& c, int sms)
+      : ih_(c.ih),
+        iw_(c.iw),
+        ow_(c.ow),
+        sms_(sms),
+        in_slope_(c.in_slope),
+        out_slope_(c.out_slope),
+        kernel_(image::kernel<Cout>(c.in_slope != 1.F, c.out_slope != 1.F)) {}
+
+  bool load(const Conv& c, cudaStream_t stream, std::string& error) {
+    const std::vector<std::uint32_t> packed = image::pack<Cout>(
+        [&](int o, int tap, int plane) { return static_cast<std::uint16_t>(weight(c, o, tap, plane)); });
+    return Loaded::load(weights_, packed, stream, error) && load_bias(c, Cout, stream, error);
+  }
+
+  Reach reach() const override { return Reach::kHalf; }
+  bands::Cost cost() const override {
+    // As long as the writes, at eleven bytes per cycle.
+    return {.launches = 1,
+            .pieces = 1,
+            .high = 1,
+            .across = (ow_ + image::kPixels - 1) / image::kPixels,
+            .tile = image::kPixels * Cout * 2 / 11.,
+            .start = 2500.};
+  }
+  void launch(cudaStream_t stream, const Place& from, const Place* /*more*/, const Place& to,
+              bands::Rows rows) const override {
+    image::Params p;
+    p.in = from.data;
+    p.out = to.data;
+    p.out_ring = to.ring;
+    p.out_at = to.at;
+    p.w = weights_.as<const uint2>();
+    p.bias = bias_.as<const float>();
+    p.ih = ih_;
+    p.iw = iw_;
+    p.ow = ow_;
+    p.y0 = rows.from;
+    p.y1 = rows.to;
+    p.in_slope = in_slope_;
+    p.out_slope = out_slope_;
+    // Two blocks per SM: a warp mostly waits for what it reads.
+    kernel_<<<static_cast<unsigned>(2 * sms_), image::kThreads, image::kShared, stream>>>(p);
+  }
+
+ private:
+  int ih_, iw_, ow_, sms_;
+  float in_slope_, out_slope_;
+  image::Kernel kernel_;
+  DeviceBuffer weights_;
+};
+
+template <class U>
+std::unique_ptr<Unit> made(const Conv& c, int sms, cudaStream_t stream, std::string& error) {
+  auto unit = std::make_unique<U>(c, sms);
+  if (!unit->load(c, stream, error)) return nullptr;
+  return unit;
+}
+
+}  // namespace
+
+std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStream_t stream,
+                                std::string& error) {
+  const int cin = padded(c.cin), cout = padded(c.cout), sms = card.sms;
+  const auto is = [&](Kind kind, int inputs) { return c.kind == kind && cin == inputs; };
+  // max(x, slope · x) is a PReLU up to a slope of 1.
+  if (c.in_slope > 1.F || c.out_slope > 1.F) {
+    error = "PReLU of a slope above 1";
+    return nullptr;
+  }
+  if (Winograd::takes(c)) return made<Winograd>(c, sms, stream, error);
+  if (!c.more) {
+    if (c.kind == Kind::kImage && c.cin == 3 && cout == 64 && c.iw % 2 == 0)
+      return made<Image<64>>(c, sms, stream, error);
+    if (is(Kind::kSame, 16) && cout == 64) return made<Strip<Reach::kSame, 16, 64>>(c, sms, stream, error);
+    if (is(Kind::kSame, 64) && cout == 8) return made<Strip<Reach::kSame, 64, 8>>(c, sms, stream, error);
+    if (is(Kind::kHalf, 64) && cout % 128 == 0)
+      return made<Strip<Reach::kHalf, 64, 128>>(c, sms, stream, error);
+    if (is(Kind::kHalf, 128) && cout % 64 == 0)
+      return made<Strip<Reach::kHalf, 128, 64>>(c, sms, stream, error);
+    if (is(Kind::kDouble, 128) && cout % 64 == 0)
+      return made<Strip<Reach::kDouble, 128, 32>>(c, sms, stream, error);
+    if (is(Kind::kDouble, 192) && cout % 64 == 0)
+      return made<Strip<Reach::kDouble, 192, 32>>(c, sms, stream, error);
+  }
+  error = "no resident kernel for " + std::to_string(c.cin) + " inputs and " + std::to_string(c.cout) +
+          " outputs";
+  return nullptr;
+}
+
+}  // namespace kirari::gpu::cuda::resident
