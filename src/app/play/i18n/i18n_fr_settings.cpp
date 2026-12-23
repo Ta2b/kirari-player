@@ -233,9 +233,11 @@ constexpr std::array kSettingsPages{
     Entry{"Performance", "Performance"},
     Entry{"Colors", "Couleurs"},
     Entry{"All settings", "Tous les réglages"},
-    Entry{"Every setting goes back to its default. Undo brings them back until the panel closes.",
-          "Tous les réglages reviennent à leur valeur par défaut. Annuler les rétablit tant que le panneau "
-          "reste ouvert."},
+    Entry{"Every setting except the interface language goes back to its default; your anime list accounts "
+          "stay connected. Undo brings the settings back until the panel closes.",
+          "Tous les réglages sauf la langue de l'interface reviennent à leur valeur par défaut ; vos comptes "
+          "de listes d'anime restent connectés. Annuler rétablit les réglages tant que le panneau reste "
+          "ouvert."},
     Entry{"Yes, reset everything", "Oui, tout réinitialiser"},
     Entry{"Keep my settings", "Garder mes réglages"},
     Entry{"Reset all settings", "Tout réinitialiser"},
