@@ -8,7 +8,8 @@ namespace kirari::app::play {
 // into that terminal's console, in UTF-8. Nothing elsewhere.
 void leave_lone_console();
 // The output or the errors go into a pipe or a file: a script reads the player ("kirari --version 2>&1 |
-// head"), and an options error must not wait for the click of a dialog box.
+// head"), and an options error must not wait for the click of a dialog box. Not the log of a desktop session:
+// a launch from a menu ends there, and nobody would see the error.
 bool output_captured();
 
 }  // namespace kirari::app::play

@@ -3,6 +3,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <system_error>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -16,9 +19,28 @@
 #else
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include "core/utf8_path.h"
 #endif
 
 namespace kirari::app::play {
+
+#ifndef _WIN32
+namespace {
+
+// The file a desktop session sends its applications' output to, which nobody reads: ~/.xsession-errors
+// (Xsession, LightDM; followed by the display's name on some systems) or SDDM's logs. Known by its name on
+// Linux alone.
+bool session_log(int fd) {
+  std::error_code unreadable;
+  const std::filesystem::path file =
+      std::filesystem::read_symlink(std::format("/proc/self/fd/{}", fd), unreadable);
+  return core::to_utf8(file.filename()).starts_with(".xsession-errors") ||
+         file.parent_path().filename() == "sddm";
+}
+
+}  // namespace
+#endif
 
 void leave_lone_console() {
 #ifdef _WIN32
@@ -60,7 +82,7 @@ bool output_captured() {
 #else
   const auto captured = [](int fd) {
     struct stat st{};
-    return fstat(fd, &st) == 0 && (S_ISFIFO(st.st_mode) || S_ISREG(st.st_mode));
+    return fstat(fd, &st) == 0 && (S_ISFIFO(st.st_mode) || (S_ISREG(st.st_mode) && !session_log(fd)));
   };
   return captured(STDOUT_FILENO) || captured(STDERR_FILENO);
 #endif

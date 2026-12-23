@@ -27,6 +27,7 @@ kirari_add_unit_tests(app
     close_watch_test.cpp
     compose_key_test.cpp
     config_home_test.cpp
+    console_test.cpp
     controls_test.cpp
     crash_dump_test.cpp
     cuda_arch_test.cpp
