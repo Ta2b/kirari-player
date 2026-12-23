@@ -107,6 +107,19 @@ TEST_CASE("Languages: a language that changes no choice applies live", "[app][se
   CHECK(live_part(running, wanted, false).own_language == "eng");
 }
 
+// save_settings writes the rest of the file only when the refusal names its key.
+TEST_CASE("Settings: every refused color value names its play.toml key", "[app][settings]") {
+  const auto refused = [](auto change) {
+    PlaySettings s;
+    change(s.grade_values);
+    const auto valid = validate(s);
+    return valid ? std::string("accepted") : valid.error().key;
+  };
+  CHECK(refused([](render::GradeSettings& g) { g.anime_contrast = 300; }) == "colors.contrast");
+  CHECK(refused([](render::GradeSettings& g) { g.anime_saturation = -1; }) == "colors.saturation");
+  CHECK(refused([](render::GradeSettings& g) { g.shadows = 5.0F; }) == "colors.deep_blacks");
+}
+
 // Explorer's "Copy as path" gives a path in quotes.
 TEST_CASE("Installation folder: quotes and edge blanks removed (C23-08)", "[app][settings]") {
   CHECK(clean_folder_text("\"D:\\Engines\"") == "D:\\Engines");

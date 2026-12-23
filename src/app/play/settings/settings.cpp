@@ -322,8 +322,16 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
     if (auto peak = check("hdr.peak", s.true_hdr_peak, limits::kTrueHdrPeak); !peak)
       return std::unexpected(peak.error());
   }
+  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
+                                     std::pair{"colors.saturation", s.grade_values.anime_saturation}}) {
+    if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
+      return std::unexpected(in.error());
+  }
+  // Contrast and saturation checked, play.toml only holds the deep blacks among what render checks (its
+  // margin for a slider's float included). Its refusal names no key: save_settings would take it for a file
+  // that cannot be written.
   if (auto grade = render::check_grade_settings(s.grade_values); !grade)
-    return std::unexpected(grade.error());
+    return refuse_key(grade.error().code, "colors.deep_blacks", std::format(": {}", grade.error().detail));
   if (auto steps = check("video.true_black_threshold", s.oled_black_steps, render::grade_limits::kBlackSteps);
       !steps)
     return std::unexpected(steps.error());
@@ -332,11 +340,6 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
                                             {"colors.lut_highlights", s.look_highlight, kLookSlider},
                                             {"hdr.white_level", s.white_level, kWhiteLevel}}) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
-  }
-  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
-                                     std::pair{"colors.saturation", s.grade_values.anime_saturation}}) {
-    if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
-      return std::unexpected(in.error());
   }
   return {};
 }
