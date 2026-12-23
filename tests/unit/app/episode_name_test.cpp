@@ -277,6 +277,41 @@ TEST_CASE("Episode place: a film or a bonus without a number has none", "[app][e
   }
 }
 
+// The layout of media libraries: the title is the folder's above the season's.
+TEST_CASE("Episode name: a folder that only says the season leaves the title to the one above",
+          "[app][episodes]") {
+  struct InFolder {
+    std::string_view file;
+    EpisodeName name;
+  };
+  const std::array kInFolders = {
+      InFolder{"/anime/Frieren/Season 1/S01E05.mkv", {"Frieren", 1, 5}},
+      InFolder{"/anime/Frieren/Season 01/05.mkv", {"Frieren", 1, 5}},
+      InFolder{"/anime/Frieren/Season 1/05 - Phantoms of the Dead.mkv", {"Frieren", 1, 5}},
+      InFolder{"/anime/Frieren/Saison 2/Episode 05.mkv", {"Frieren", 2, 5}},
+      InFolder{"/anime/[Group] Frieren (BD 1080p)/S02 [1080p]/05.mkv", {"Frieren", 2, 5}},
+      InFolder{"/anime/Frieren/2nd Season/05.mkv", {"Frieren", 2, 5}},
+      // The season written in the name wins over the folder's.
+      InFolder{"/anime/Frieren/Season 1/S02E05.mkv", {"Frieren", 2, 5}},
+      InFolder{"/anime/Frieren/Season 1/Dandadan - 05.mkv", {"Dandadan", 0, 5}},
+      InFolder{"/anime/Frieren/Specials/S00E02.mkv",
+               {.title = "Frieren", .season = 0, .episode = 2, .special = true}},
+      InFolder{"/anime/Frieren/Specials/02.mkv",
+               {.title = "Frieren", .season = 0, .episode = 2, .special = true}},
+      InFolder{"/anime/Special A/05.mkv", {"Special A", 0, 5}},
+  };
+  for (const InFolder& one : kInFolders) {
+    INFO(one.file);
+    CHECK(file_episode_name(core::path_from_utf8(one.file)) == one.name);
+  }
+  // No title above either: nothing is asked for a season's name.
+  for (const std::string_view file :
+       {"/Season 1/S01E05.mkv", "Season 1/S01E05.mkv", "/anime/Frieren/Season 1/Specials/S00E01.mkv"}) {
+    INFO(file);
+    CHECK_FALSE(file_episode_name(core::path_from_utf8(file)));
+  }
+}
+
 TEST_CASE("Episode name: online, only an episode that a single number names", "[app][episodes]") {
   CHECK(episode_name("[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p]") == EpisodeName{"Mob Psycho 100", 0, 1});
   CHECK(episode_name("[Judas] Show (Season 2) - 05 [1080p]") == EpisodeName{"Show", 2, 5});

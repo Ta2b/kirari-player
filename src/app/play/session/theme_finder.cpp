@@ -172,7 +172,8 @@ void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished)
 bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes,
                                   std::optional<std::chrono::milliseconds> patience) {
   const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
-  if (!name) {
+  // The databases number a special apart: its number would bring the times of an episode of the series.
+  if (!name || name->special) {
     log_channel("app")->info("online themes: no title or episode read in the name");
     return false;
   }

@@ -94,7 +94,7 @@ bool reads_as(std::string_view title, std::string_view folder, const EpisodePlac
 
 std::string recent_title(const std::filesystem::path& file) {
   std::string stem = core::to_utf8(file.stem());
-  const std::string folder = core::to_utf8(file.parent_path().filename());
+  const std::string folder = naming_folder(file.parent_path());
   std::string title = without_tags(stem);
   const std::optional<EpisodePlace> place = episode_place(stem, folder);
   if (!place) return title.empty() ? stem : title;

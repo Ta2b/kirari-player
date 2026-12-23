@@ -340,7 +340,7 @@ void share_pairs(std::vector<Video>& videos) {
 // The videos of one shelf of the folder, in the folder's order; nothing past the scan cap or if the folder
 // does not read.
 std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, Shelf shelf) {
-  const std::string folder = core::to_utf8(dir.filename());
+  const std::string folder = naming_folder(dir);
   std::vector<Video> videos;
   std::error_code error;
   std::size_t scanned = 0;
@@ -422,7 +422,7 @@ std::optional<Place> place_of(const std::filesystem::path& current) {
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
   const std::string stem = core::to_utf8(current.stem());
-  const Shelf shelf = shelf_of(stem, episode_place(stem, core::to_utf8(dir.filename())));
+  const Shelf shelf = shelf_of(stem, episode_place(stem, naming_folder(dir)));
   std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
   if (!videos) return std::nullopt;
   auto here =

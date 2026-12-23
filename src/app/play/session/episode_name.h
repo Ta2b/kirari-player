@@ -17,8 +17,14 @@ struct EpisodeName {
   int season = 0;     // 0: not written
   int episode = 0;    // from 1
   bool film = false;  // a film ("Title 2025 1080p"): without a number, counted as episode 1 online
+  // Of season 0 ("S00E02", a "Specials" folder): its number is not one of the series' episodes.
+  bool special = false;
   bool operator==(const EpisodeName&) const = default;
 };
+
+// A folder as the readers below take it, after the one above it ("Frieren/Season 1"): it gives the title of a
+// name that only has the number, and a folder that only says the season leaves the title to the one above.
+std::string naming_folder(const std::filesystem::path& dir);
 
 // The title and the episode of a name (without extension); without an episode number, a film if a year
 // follows the title ("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p"); nothing otherwise, nor for an episode 00,

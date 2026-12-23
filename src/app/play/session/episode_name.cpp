@@ -643,6 +643,29 @@ std::optional<Found> find_episode(const NameParts& parts, PictureNumber pictures
   return marked ? marked : bare_episode(parts, pictures);
 }
 
+// "Season 1", "S01", "Saison 2", "Specials" (season 0): a folder that only says the season, as media
+// libraries lay a series out.
+std::optional<int> season_folder(const NameParts& folder) {
+  std::string name;
+  for (const std::string& word : folder.words) name += (name.empty() ? "" : " ") + word;
+  const std::string plain = upper_plain(name);
+  if (plain == "SPECIALS" || plain == "SPECIAL" || plain == "SPECIAUX") return 0;
+  return season_group(name);
+}
+
+// The title from the folder (naming_folder), and the season if it says it; no title when neither folder has
+// one.
+void read_folder(std::string_view folder, Reading& reading) {
+  const std::size_t slash = folder.rfind('/');
+  NameParts parts = parts_of(slash == std::string_view::npos ? folder : folder.substr(slash + 1));
+  if (const std::optional<int> season = season_folder(parts)) {
+    if (!reading.season) reading.season = season;
+    parts = parts_of(slash == std::string_view::npos ? std::string_view() : folder.substr(0, slash));
+    if (season_folder(parts)) return;
+  }
+  reading.title = title_of(parts.words, parts.words.size(), reading.season);
+}
+
 std::optional<Reading> read_episode(const NameParts& parts, const Found& found, std::string_view folder) {
   Reading reading;
   reading.season = found.season;
@@ -656,10 +679,7 @@ std::optional<Reading> read_episode(const NameParts& parts, const Found& found, 
     if (const auto number = number_in(group.text); number && year(number->value))
       reading.year = number->value;
   }
-  if (reading.title.empty()) {
-    const std::vector<std::string> folder_words = parts_of(folder).words;
-    reading.title = title_of(folder_words, folder_words.size(), reading.season);
-  }
+  if (reading.title.empty()) read_folder(folder, reading);
   if (reading.title.empty()) return std::nullopt;
   if (std::optional<NumberPair>& pair = reading.number.pair) {
     pair->season = reading.season;
@@ -703,8 +723,10 @@ std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view 
   // "Golgo 13-05": more likely a number of the title than a season.
   if (const auto& pair = read->number.pair; pair && !pair->spelled && read->season.value_or(0) >= 10)
     return std::nullopt;
-  return EpisodeName{
-      .title = std::move(read->title), .season = read->season.value_or(0), .episode = read->number.value};
+  return EpisodeName{.title = std::move(read->title),
+                     .season = read->season.value_or(0),
+                     .episode = read->number.value,
+                     .special = read->season == 0};
 }
 
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder) {
@@ -729,8 +751,12 @@ std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning) {
   return place;
 }
 
+std::string naming_folder(const std::filesystem::path& dir) {
+  return std::format("{}/{}", core::to_utf8(dir.parent_path().filename()), core::to_utf8(dir.filename()));
+}
+
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) {
-  return episode_name(core::to_utf8(file.stem()), core::to_utf8(file.parent_path().filename()));
+  return episode_name(core::to_utf8(file.stem()), naming_folder(file.parent_path()));
 }
 
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {
