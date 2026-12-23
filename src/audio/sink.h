@@ -46,7 +46,12 @@ class AudioSink {
   virtual DeviceReading reading() const = 0;
   // Device buffer, in input frames: what is consumed but not yet heard.
   virtual std::int64_t latency_frames() const = 0;
+  // Resumed after release(), the queue takes the device back; without it, on_removed says so, and a device
+  // that now has other channels goes through on_reformatted.
   virtual void set_paused(bool paused) = 0;
+  // Paused: gives the device back to the system, which an open one keeps awake even in silence. The queue
+  // keeps its content, and still accepts and drops some.
+  virtual void release() = 0;
   virtual void set_gain(float gain) = 0;
   virtual float gain() const = 0;
   virtual void set_ratio(double ratio) = 0;

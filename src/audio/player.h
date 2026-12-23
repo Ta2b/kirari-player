@@ -67,6 +67,9 @@ struct PlayerConfig {
   // Output removed without a default output to replace it: playback continues without sound, and the default
   // output is reopened at most every reopen_retry_us.
   std::int64_t reopen_retry_us = 2'000'000;
+  // Paused this long, the device goes back to the system: an open one keeps a computer from going to sleep,
+  // even in silence. Shorter, the resume does not wait for it to open.
+  std::int64_t pause_release_us = 10'000'000;
 };
 
 // The configuration as is if it is within its bounds, a refusal otherwise.
@@ -96,6 +99,10 @@ class AudioPlayer {
   void handle(const DeviceRemoved& removed);
   void handle(const DeviceReturned& returned);
   void handle(const DeviceReformatted& reformatted);
+
+  // Gives the device back when the pause has lasted PlayerConfig::pause_release_us. Returns the time left
+  // before that, nothing when there is none to wait for.
+  std::optional<std::int64_t> release_idle();
 
   // No output: what arrives leaves without being played, and the clock says nothing until one is there again.
   bool output_lost() const { return output_retry_us_.has_value(); }
@@ -137,6 +144,8 @@ class AudioPlayer {
   void realign();
   void pause();
   void resume();
+  void hold_paused();
+  void play_reopened();
   void set_delay(std::int64_t delay_us);
   void follow_format();
   void apply_ratio(double ratio);
@@ -161,6 +170,7 @@ class AudioPlayer {
   std::deque<PcmBlock> ready_;               // decoded, not yet pushed
   std::optional<std::int64_t> trim_before_us_;
   std::optional<std::int64_t> output_retry_us_;  // without an output: the instant of the next retry
+  std::optional<std::int64_t> held_since_us_;    // paused with the device open: since when
   std::int64_t lost_packets_ = 0;                // packets lost since the last log line
   bool last_packet_lost_ = false;
   int push_failures_ = 0;                         // consecutive blocks the device refused

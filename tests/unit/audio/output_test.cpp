@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_audio.h>
@@ -212,6 +213,52 @@ TEST_CASE("SDL AudioOutput: the position follows the device, pause stops it", "[
   const std::int64_t paused_at = output->reading().consumed_frames;
   std::this_thread::sleep_for(150ms);
   CHECK(output->reading().consumed_frames == paused_at);
+}
+
+// Released, the device no longer runs; the queue waits as it is, and the resume goes on from the same frame.
+TEST_CASE("SDL AudioOutput: a released device is taken back without losing a frame", "[audio][output][sdl]") {
+  const auto output = open_dummy();
+  int removed = 0;
+  output->on_removed([&removed] { ++removed; });
+  REQUIRE(output->set_volume(0.5F));
+  REQUIRE(output->set_ratio(1.001));
+  REQUIRE(output->push(1'000'000, frames_of(48'000, 2)));
+  output->resume();
+  REQUIRE(kirari::test::eventually([&] { return output->queued_us() < 950'000; }));
+  output->release();  // playing: kept
+  CHECK(output->latency_us() > 0);
+  output->pause();
+  std::this_thread::sleep_for(100ms);
+  const std::int64_t consumed = output->reading().consumed_frames;
+  const std::int64_t opened_latency = output->latency_us();
+  CHECK(opened_latency > 0);
+
+  output->release();
+  CHECK(output->latency_us() == 0);  // no device any more
+  CHECK(output->ready());
+  CHECK(output->reading().consumed_frames == consumed);
+  REQUIRE(output->push(2'000'000, frames_of(4'800, 2)));  // the queue still takes sound
+  CHECK(output->pushed_frames() == 52'800);
+  std::this_thread::sleep_for(50ms);
+  CHECK(output->reading().consumed_frames == consumed);
+
+  DeviceReading first{};
+  std::mutex mutex;
+  bool read = false;
+  output->on_demand([&](const DeviceReading& reading) {
+    const std::scoped_lock lock(mutex);
+    if (!std::exchange(read, true)) first = reading;
+  });
+  output->resume();
+  REQUIRE(kirari::test::eventually([&] { return output->reading().consumed_frames > consumed; }));
+  output->on_demand({});
+  CHECK(output->latency_us() == opened_latency);
+  CHECK(output->volume() == 0.5F);
+  CHECK(first.consumed_frames == consumed);
+  const auto heard = output->position(first);
+  REQUIRE(heard);
+  CHECK(std::abs(*heard - (1'000'000 + frames_to_us(consumed, 48'000) - opened_latency)) <= 1);
+  CHECK(removed == 0);
 }
 
 TEST_CASE("SDL AudioOutput: the device calls back at each request, consistent measurement",

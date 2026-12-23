@@ -49,6 +49,8 @@ class AudioOutput {
   void pause();
   void resume();
   bool paused() const { return paused_; }
+  // Paused: the device goes back to the system, the queue waits as it is; resume() takes it back (sink.h).
+  void release() { sink_->release(); }
   std::expected<void, Refusal> set_volume(float gain);  // from 0 to 2
   float volume() const { return sink_->gain(); }
   // Audio delay: > 0, the sound is heard later than the image.

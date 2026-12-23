@@ -56,6 +56,10 @@ std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config) {
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("audio.reopen_retry_us = {}, expected positive", config.reopen_retry_us));
   }
+  if (config.pause_release_us < 0) {
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("audio.pause_release_us = {}, expected positive", config.pause_release_us));
+  }
   if (config.resync_us < kMinResyncUs || config.resync_us > kMaxResyncUs) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("audio.resync_us = {}, expected {} to {}",
                                                             config.resync_us, kMinResyncUs, kMaxResyncUs));
@@ -83,6 +87,7 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
   } else {
     if (output_->on_fallback()) log_->info("chosen audio device missing: sound on the system output");
     follow_device_delay();
+    hold_paused();
   }
 }
 
@@ -196,7 +201,16 @@ void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
   last_follow_us_.reset();
   resampling_ = false;
   restart_pll();
-  if (!paused_) output_->resume();
+  play_reopened();
+}
+
+// A queue reopens paused.
+void AudioPlayer::play_reopened() {
+  if (paused_) {
+    hold_paused();
+  } else {
+    output_->resume();
+  }
 }
 
 void AudioPlayer::follow_device_delay() {
@@ -303,6 +317,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
 
 void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
+  held_since_us_.reset();
   log_->warn("no audio output ({}): playing without sound, retrying every {} ms", why.detail,
              config_.reopen_retry_us / 1000);
   // One refusal, not one per block (47 per second).
@@ -334,7 +349,7 @@ bool AudioPlayer::output_back() {
   regulator_.restart();
   last_follow_us_.reset();
   restart_pll();
-  if (!paused_) output_->resume();
+  play_reopened();
   log_->info("audio output found again: sound resumes{}",
              output_->on_fallback() ? " on the system output, the chosen device missing" : "");
   follow_device_delay();
@@ -595,6 +610,7 @@ void AudioPlayer::pause() {
   if (paused_) return;
   paused_ = true;
   output_->pause();
+  if (!output_retry_us_) hold_paused();
   const ClockSnapshot now = clock_->snapshot();
   const std::int64_t host = output_->reading().host_us;
   clock_->publish({.media_us = now.media_at(host), .host_us = host, .epoch = now.epoch, .valid = now.valid});
@@ -605,8 +621,24 @@ void AudioPlayer::pause() {
 void AudioPlayer::resume() {
   if (!paused_) return;
   paused_ = false;
+  held_since_us_.reset();
   output_->resume();
   pump();
+}
+
+// Paused with the device open: release_idle counts from here.
+void AudioPlayer::hold_paused() {
+  held_since_us_ = output_->reading().host_us;
+}
+
+std::optional<std::int64_t> AudioPlayer::release_idle() {
+  if (!held_since_us_) return std::nullopt;
+  const std::int64_t left_us = *held_since_us_ + config_.pause_release_us - output_->reading().host_us;
+  if (left_us > 0) return left_us;
+  held_since_us_.reset();
+  output_->release();
+  log_->info("paused for {} s: audio device released until the resume", config_.pause_release_us / 1'000'000);
+  return std::nullopt;
 }
 
 void AudioPlayer::set_delay(std::int64_t delay_us) {
