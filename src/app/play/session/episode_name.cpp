@@ -182,8 +182,18 @@ struct Number {
   std::optional<NumberPair> pair = std::nullopt;  // "1-05": value and last are its two numbers
 };
 
+// "05A", "05b": the letter of an episode in several files; 0 without one. Two digits at least: "3D" is a
+// word.
+int part_letter(std::string_view word) {
+  if (word.size() < 3 || word.size() > 4 || !std::ranges::all_of(word.substr(0, word.size() - 1), digit))
+    return 0;
+  const char letter = core::ascii_upper(word.back());
+  return letter >= 'A' && letter <= 'C' ? letter - 'A' + 1 : 0;
+}
+
 // The number that fills word, a "v2" version allowed, a half episode ("12.5") read as its whole part, its
-// decimals in thousandths; nothing otherwise, nor for a channel layout ("5.1", "2.0").
+// decimals in thousandths, and a part ("05B") as the next of these; nothing otherwise, nor for a channel
+// layout ("5.1", "2.0").
 std::optional<Number> number_in(std::string_view word) {
   std::string_view digits = word;
   int thousandths = 0;
@@ -202,6 +212,10 @@ std::optional<Number> number_in(std::string_view word) {
                                                         v + 1 < digits.size() &&
                                                         std::ranges::all_of(digits.substr(v + 1), digit))
     digits = digits.substr(0, v);
+  if (const int part = part_letter(digits); part > 0 && thousandths == 0) {
+    thousandths = part;
+    digits.remove_suffix(1);
+  }
   if (digits.empty() || digits.size() > 4 || !std::ranges::all_of(digits, digit)) return std::nullopt;
   int value = 0;
   std::from_chars(digits.data(), digits.data() + digits.size(), value);
@@ -291,12 +305,12 @@ struct Found {
   std::optional<std::size_t> group = std::nullopt;
 };
 
-// "S02E05", "S02EP05", "2x05".
+// "S02E05", "S02EP05", "S02-E05", "2x05".
 std::optional<Found> season_and_episode(std::string_view w) {
   const bool written_s = w.size() > 3 && w[0] == 'S' && digit(w[1]);
   const std::size_t split = w.find(written_s ? 'E' : 'X');
   if (split == std::string_view::npos || split == 0) return std::nullopt;
-  const std::string_view before = written_s ? w.substr(1, split - 1) : w.substr(0, split);
+  const std::string_view before = written_s ? core::trim(w.substr(1, split - 1), "-") : w.substr(0, split);
   const std::string_view after = written_s ? without_marks(w.substr(split)) : w.substr(split + 1);
   // "1280x720" is a size, "3x3 Eyes" a title.
   if (!written_s && (before.size() > 2 || after.size() < 2 || !digit(after[1]))) return std::nullopt;

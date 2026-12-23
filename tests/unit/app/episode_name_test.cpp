@@ -220,6 +220,16 @@ constexpr std::array kRead = {
     Read{"Show 1 of 12 - 7 Blades", "show", 1},
     Read{"Show 1 of 12 [10][1080p]", "show", 1},
     Read{"Mob Psycho 100 1 of 12", "mob psycho 100", 1},
+    // --- A dash between the season and the episode, an episode in several parts ---
+    Read{"Show S01-E05 1080p", "show", 5},
+    Read{"Show.S02-EP05.1080p", "show", 5, 2},
+    Read{"Show - 05A", "show", 5, 1, 1},
+    Read{"Show - 05b [1080p]", "show", 5, 1, 2},
+    Read{"Show S01E05A 1080p", "show", 5, 1, 1},
+    Read{"Show - 12Bv2", "show", 12, 1, 2},
+    Read{"[Group][Show][05B][1080p]", "show", 5, 1, 2},
+    Read{"Show 3D - 05", "show 3d", 5},
+    Read{"Show 05 10bit", "show", 5},
     // --- "Épisode", composed or not ---
     Read{"Naruto Épisode 05 VOSTFR", "naruto", 5},
     Read{"Naruto épisode 5", "naruto", 5},
