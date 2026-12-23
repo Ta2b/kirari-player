@@ -316,6 +316,26 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK_FALSE(relaunch);
 }
 
+TEST_CASE("Frozen presentation: the state to give back is copied when it changes, subtitles off too",
+          "[app][relaunch]") {
+  std::optional<PlayingMarks> kept;
+  PlayingMarks now{.audio = 1};  // no subtitle shown
+  CHECK(take_marks(kept, now));
+  CHECK_FALSE(take_marks(kept, now));
+  now.subtitle = 3;
+  CHECK(take_marks(kept, now));
+  now.subtitle.reset();
+  CHECK(take_marks(kept, now));
+  CHECK_FALSE(take_marks(kept, now));
+  now.muted = true;
+  CHECK(take_marks(kept, now));
+  now.dropped_subtitles = 1;
+  CHECK(take_marks(kept, now));
+  now.subtitle_delay_ms = -250;
+  CHECK(take_marks(kept, now));
+  CHECK_FALSE(take_marks(kept, now));
+}
+
 // D52-01: our CUDA kernels crashing on a healthy screen is not a lost card; the relaunch keeps its reason and
 // says the truth.
 TEST_CASE("Relaunch: a CUDA crash keeps its reason and is not said as a lost card", "[app][relaunch]") {

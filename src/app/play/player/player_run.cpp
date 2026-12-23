@@ -574,8 +574,7 @@ struct LoopRunner {
   ScreenSaverHold screen_saver;      // turned off only while a video advances
   InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
   std::int64_t kept_us = kNoPts;
-  // What follow_tracks compares beside the tracks themselves: the dropped subtitles, the mute.
-  std::optional<std::pair<std::size_t, bool>> track_marks;
+  std::optional<PlayingMarks> playing_marks;  // what follow_tracks last passed on
   DiskQuestion<std::filesystem::path, std::optional<VideoIdentity>> identity_look{&video_identity};
   std::int64_t remembered_at = host_now_us();
   std::int64_t saved_at = remembered_at;
@@ -619,14 +618,15 @@ struct LoopRunner {
   // nothing from this thread. Every round compares, only a change copies.
   void follow_tracks() {
     const TrackMenu& menu = pipeline.tracks();
-    const std::pair marks{p.dropped_subtitles.size(), p.ui.controls().muted()};
-    if (p.audio_track == menu.audio_selected && p.subtitle_track == std::optional(menu.subtitle_selected) &&
-        p.subtitle_delay_ms == chain.running.subtitle_delay_ms && track_marks == marks)
+    if (!take_marks(playing_marks, {.audio = menu.audio_selected,
+                                    .subtitle = menu.subtitle_selected,
+                                    .dropped_subtitles = p.dropped_subtitles.size(),
+                                    .subtitle_delay_ms = chain.running.subtitle_delay_ms,
+                                    .muted = p.ui.controls().muted()}))
       return;
     p.audio_track = menu.audio_selected;
     p.subtitle_track = menu.subtitle_selected;
     p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
-    track_marks = marks;
     update_stall_relaunch(p.relaunch_tracks());
   }
 

@@ -12,6 +12,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -120,6 +121,19 @@ void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& f
 void update_stall_relaunch(const RelaunchTracks& tracks);
 void clear_stall_relaunch();
 bool ask_stall_relaunch();
+
+// What update_stall_relaunch is told of, as the loop that presents compares it at every round: no path nor
+// string, so that only a change copies some.
+struct PlayingMarks {
+  std::optional<int> audio;
+  std::optional<int> subtitle;  // nothing: off
+  std::size_t dropped_subtitles = 0;
+  int subtitle_delay_ms = 0;
+  bool muted = false;
+  bool operator==(const PlayingMarks&) const = default;
+};
+// kept becomes now; true if that changed something, and the first time.
+bool take_marks(std::optional<PlayingMarks>& kept, const PlayingMarks& now);
 
 // The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
 // and the window's full screen replaces the --fullscreen of the launch, which the relaunch replays. Nothing

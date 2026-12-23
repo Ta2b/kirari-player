@@ -374,6 +374,10 @@ bool ask_stall_relaunch() {
   return ask_relaunch(*stall.paths, stall.file, std::nullopt, false, RelaunchReason::GpuLost, stall.tracks);
 }
 
+bool take_marks(std::optional<PlayingMarks>& kept, const PlayingMarks& now) {
+  return std::exchange(kept, now) != now;
+}
+
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,
                                             std::int64_t now_s) {
   if (options.bench_out) return std::nullopt;
