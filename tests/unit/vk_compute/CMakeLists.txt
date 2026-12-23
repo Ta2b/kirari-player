@@ -19,6 +19,7 @@ kirari_add_unit_tests(vk_compute
     resample_test.cpp
     rife_test.cpp
     rig.cpp
+    spirv_rounding_test.cpp
     storage_image.cpp
     transfer_kernel.cpp
     transfer_test.cpp
@@ -26,10 +27,11 @@ kirari_add_unit_tests(vk_compute
   DEPS kirari::kernels
   MAIN kirari_test_vulkan)
 
-# The test kernel of the execution engine (transfer_kernel.h): the player does not ship it.
+# The test kernels of the execution engine (transfer_kernel.h) and of the float16 rounding
+# (spirv_rounding_test.cpp): the player does not ship them.
 kirari_add_spirv(kirari_vk_compute_tests
   NAMESPACE kirari::gpu::vk::test_shaders
-  SHADERS transfer.comp
+  SHADERS transfer.comp rounding.comp
   VARIANT f16
   DEFINES KIRARI_TENSOR_F16
   VARIANT_SHADERS transfer.comp)

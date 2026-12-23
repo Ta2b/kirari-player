@@ -1,0 +1,15 @@
+#version 450
+// Test kernel of the rounding of float16 (spirv_rounding.h): each float stored in float16, as the networks'
+// kernels write their tensors. The player does not run it.
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Source { float v[]; } src;
+layout(std430, binding = 1) writeonly buffer Destination { float16_t v[]; } dst;
+
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  if (i < uint(src.v.length())) dst.v[i] = float16_t(src.v[i]);
+}
