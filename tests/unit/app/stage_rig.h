@@ -405,8 +405,10 @@ struct StageRig {
   // Waits for n frames in the box, returning each slot received as soon as it arrives if release.
   bool collect(std::size_t n, bool release = true,
                std::chrono::milliseconds timeout = std::chrono::seconds(20));
-  // Returns the slots of frames received and not yet returned; how many.
+  // Returns the slots of frames received and not yet returned; how many. release_first: among the first
+  // `received`, to leave its slot to a frame that arrives meanwhile.
   std::size_t release_all();
+  std::size_t release_first(std::size_t received);
   std::vector<Refusal> reported();
 
  private:

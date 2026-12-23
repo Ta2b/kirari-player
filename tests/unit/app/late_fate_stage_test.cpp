@@ -610,13 +610,15 @@ TEST_CASE("gpu stage: Fast, a late instant does not count as made", "[app][stage
     REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, id * kGapUs)));
     REQUIRE(logged(rig, "rife_input", id - 1));
     if (overloaded) clock.jump(id * kGapUs - 100'000);
-    // Until its source, which keeps the slot for the next pair.
+    // Until its source, which keeps the slot for the next pair: only the frames before it return theirs.
     const auto until = std::chrono::steady_clock::now() + 5s;
-    while (rig.sink.frames().back().left != SourceId{id} && std::chrono::steady_clock::now() < until) {
-      rig.release_all();
+    std::vector<RingFrame> shown = rig.sink.frames();
+    while (shown.back().left != SourceId{id} && std::chrono::steady_clock::now() < until) {
+      rig.release_first(shown.size());
       std::this_thread::sleep_for(1ms);
+      shown = rig.sink.frames();
     }
-    REQUIRE(rig.sink.frames().back().left == SourceId{id});
+    REQUIRE(shown.back().left == SourceId{id});
   }
   rig.stage.reset();
   const MotionTally tally = rig.live->motion_tally();
