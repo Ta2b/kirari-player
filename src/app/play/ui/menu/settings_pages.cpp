@@ -90,9 +90,9 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   }
   panel::tip(
       i18n::tr("Quality preset"),
-      i18n::tr("Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the "
-               "level of this machine. Changing a setting by hand switches to Custom. Recommended: "
-               "Auto."),
+      i18n::tr("Sets upscaling and interpolation together, from Economy (light) to Quality. Ultra is like "
+               "Quality for anime, with a higher budget for faster videos. Auto picks the level of this "
+               "machine. Changing a setting by hand switches to Custom. Recommended: Auto."),
       panel::Apply::Reload);
   if (d.preset != Preset::Auto) return;
   // The stages Auto plays, chosen in the assistant: a change rebuilds the chain at once (the estimate for a

@@ -262,10 +262,13 @@ constexpr std::array kMenuTexts{
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Auto: sharper picture", "Auto : image plus nette"},
     Entry{"Auto: smoother motion", "Auto : mouvement plus fluide"},
-    Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
-          "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
-          "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Ultra. Auto prend le "
-          "niveau de cette machine. Changer un réglage à la main passe en Personnalisé. Recommandé : Auto."},
+    Entry{
+        "Sets upscaling and interpolation together, from Economy (light) to Quality. Ultra is like Quality "
+        "for anime, with a higher budget for faster videos. Auto picks the level of this machine. Changing "
+        "a setting by hand switches to Custom. Recommended: Auto.",
+        "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Qualité. Ultra donne la "
+        "même chose que Qualité sur un anime, avec plus de marge pour les vidéos plus rapides. Auto prend le "
+        "niveau de cette machine. Changer un réglage à la main passe en Personnalisé. Recommandé : Auto."},
     Entry{"On screen", "À l'écran"},
     Entry{"Show FPS", "Afficher les FPS"},
     Entry{"The frame rate on screen, top left. {} shows every statistic. Recommended: off.",
