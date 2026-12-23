@@ -174,8 +174,10 @@ int highest_fitting(int wanted, std::span<const int> heights, const Fits& fits) 
 // counts the whole chain held at 24 fps as SPAN's: safe, but it ignores the budget RIFE leaves when the
 // source is not interpolated (span_alone_height). Unknown frame rate (0): 24 fps, nothing changes.
 constexpr double kRateMargin = 1.25;
+// Up to the fastest anime rate and its tolerance: an average read at 30.05 keeps the height 30 fps keeps.
+static_assert(kCalibrationFps * kRateMargin == kFastestAnimeRate);
 bool keeps_held_height(double fps) {
-  return !(fps > kCalibrationFps * kRateMargin);
+  return !(fps > kFastestAnimeRate * (1.0 + kAnimeRateTolerance));
 }
 int height_for_rate(int held, const core::SourceInfo& source, std::span<const int> heights) {
   const int wanted = within_source(held, source);

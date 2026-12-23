@@ -104,6 +104,16 @@ TEST_CASE("plan: a source between two steps is not reduced when a taller one is 
   CHECK(apply_preset(automatic, plain, {.width = 1920, .height = 800, .fps = fps}).work_height == 720);
 }
 
+TEST_CASE("plan: the working height does not drop at the edge of the anime rates", "[chain_plan]") {
+  const ChainSettings automatic;
+  const Machine machine{.tier = Tier::Quality, .display_height = 1080, .display_hz = 144.0};
+  for (const double fps : {30.0, 30.05, 30.14}) {
+    CAPTURE(fps);
+    REQUIRE(anime_rate(fps));
+    CHECK(apply_preset(automatic, machine, {.width = 1920, .height = 1080, .fps = fps}).work_height == 1080);
+  }
+}
+
 namespace {
 
 // The machine the player builds (player_machine.cpp: machine_playing): the tier for the engine that plays,
