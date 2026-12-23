@@ -1,5 +1,6 @@
 #include "app/play/live/chain_shots.h"
 
+#include <cerrno>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -12,6 +13,10 @@
 
 #include "chain/run/live_settings.h"
 #include "clip_writer.h"
+
+extern "C" {
+#include <libavutil/error.h>
+}
 
 namespace kirari::app::play {
 namespace {
@@ -264,6 +269,35 @@ TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
   CHECK_FALSE(live.shot_plan().at(2'000'000));
   give_shots(live, shots, true);
   CHECK(live.shot_plan().at(2'000'000));
+}
+
+// The share had stopped answering during playback; no jump comes from an export to start the analysis again.
+TEST_CASE("Pre-analysis: an export takes up an analysis that lost its file", "[app][shots]") {
+  const auto clip = media::test::write_clip({.name = "export-lost-shots.mkv",
+                                             .width = 320,
+                                             .height = 180,
+                                             .frames = 96,
+                                             .frame_rate = {24, 1},
+                                             .shot_frames = 24,
+                                             .shot_lumas = {60, 120, 60, 180}});
+  REQUIRE(clip);
+  PlaySettings settings;
+  settings.rife_factor = 2;
+  ShotWork work;
+  work.probe.read_fault = {.after_packets = 60, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 50};
+  open_shots(work, *clip, settings, 0);
+  REQUIRE(settles(work));
+  REQUIRE(work.current.probe->failure());
+  REQUIRE(work.current.timeline->end_us() < 3'000'000);
+  open_whole_shots(work, *clip, {});
+  CHECK_FALSE(shots_settled(work));
+  REQUIRE(settles(work));
+  CHECK_FALSE(work.current.probe->failure());
+  const auto shots = known_shots(work, *clip);
+  REQUIRE(shots);
+  CHECK(shots->front().start_us == 0);
+  CHECK(shots->back().end_us == Catch::Approx(4'000'000).margin(42'000));
+  CHECK(shots_share(work).value_or(0.0F) == Catch::Approx(1.0F).margin(0.02));
 }
 
 // A file the analysis cannot read does not hold the export: it goes on with RIFE's own measurement, as

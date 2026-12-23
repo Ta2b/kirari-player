@@ -88,8 +88,11 @@ class ShotProbe {
   // A playback jump: the analysis starts again from at_us, unless that place is already analyzed.
   void seek(std::int64_t at_us);
   // The analysis reached the end of the file, or stopped on a refusal (failure()): for good, unless it is
-  // `recoverable`, a file that no longer answers. The next jump then opens it again.
+  // `recoverable`, a file that no longer answers or that refused a jump. The next jump then opens it again.
   bool finished() const;
+  // Finished without a refusal. Not finished() then failure(): the analysis can be lost, or start again,
+  // between the two.
+  bool reached_end() const;
   std::optional<Refusal> failure() const;
   // The last measured image; -1 while the file does not answer.
   std::int64_t frontier_us() const;
