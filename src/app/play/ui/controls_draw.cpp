@@ -207,17 +207,18 @@ void gear_button(Controls& controls, const Pen& pen, std::string_view chain_note
   if (!chain_note.empty()) warn_dot(pen, {c.x + icon * 0.42F, c.y - icon * 0.42F});
 }
 
-// Text tooltip centred on x, placed above bottom, kept between min_x and max_x. In the foreground: it goes
-// past the top of the bar's window.
-void bubble(const Pen& pen, float x, float bottom, std::string_view text, float min_x, float max_x) {
+// Text tooltip centred on x, placed above bottom, kept between min_x and max_x, a longer text (a chapter's
+// title) cut with "…". In the foreground: it goes past the top of the bar's window.
+void bubble(const Pen& pen, float x, float bottom, std::string_view whole, float min_x, float max_x) {
   ImDrawList* list = ImGui::GetForegroundDrawList();
-  const ImVec2 size = ImGui::CalcTextSize(text.data(), text.data() + text.size());
   const ImVec2 pad{9.0F * pen.scale, 4.0F * pen.scale};
+  const std::string text = ellipsize(std::string(whole), max_x - min_x - 2.0F * pad.x);
+  const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   const float width = size.x + 2.0F * pad.x;
   const float x0 = std::clamp(x - width * 0.5F, min_x, std::max(min_x, max_x - width));
   const ImVec2 p0{x0, bottom - size.y - 2.0F * pad.y};
   list->AddRectFilled(p0, {x0 + width, bottom}, black(0.82F * pen.opacity), 6.0F * pen.scale);
-  list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.data(), text.data() + text.size());
+  list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.c_str());
 }
 
 // The thumbnail of the hovered instant, above its tooltip, kept within the bar.

@@ -132,6 +132,7 @@ class PlayedEpisode {
     for (int i = 0; i < 40; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
   }
   void set_next(const std::string& title) { ui_->set_episodes("Episode 1", title); }
+  void set_chapter(std::string title) { chapters_[1].title = std::move(title); }
 
   // The last seconds, the next episode card settled, with this message; the bar held on screen by a pause.
   // Returns the card.
@@ -377,7 +378,10 @@ TEST_CASE("The bar's tooltips stay whole in the window", "[app][ui]") {
       PlayedEpisode episode(size.width, size.height, size.scale, 2);
       test::draw_plain_lines();
       episode.set_next(std::string(title));
+      episode.set_chapter(std::string(title));
+      const float points = static_cast<float>(size.width) * 100.0F / static_cast<float>(size.scale);
       const float row = kBarPad + kBarRow * 0.5F;
+      const float progress = kBarPad + kBarRow + 11.0F;
       int tooltips = 0;
       const auto check = [&](float x, float y) {
         episode.hover(x, y);
@@ -396,6 +400,7 @@ TEST_CASE("The bar's tooltips stay whole in the window", "[app][ui]") {
       for (int button = 0; button < 4; ++button)
         check(-(kBarPad + kBarRow * (static_cast<float>(button) + 0.5F)), row);
       CHECK(tooltips >= 6);
+      for (const float share : {0.02F, 0.3F, 0.5F, 0.7F, 0.98F}) check(points * share, progress);
     }
   }
   i18n::set_language(i18n::Language::English);
