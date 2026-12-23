@@ -76,6 +76,7 @@ void Session::seek_line(int direction) {
     // The neighbours from before the jump are no longer valid: a second press waits for the next frame.
     previous_line_us_.reset();
     next_line_us_.reset();
+    burst_.reset();  // the next arrow starts from the line
     // An exact seek shows the frame on screen at its target, which starts before the line: aim at the first
     // frame that shows it.
     return seek_to(*target + source_period() - 1, true);
