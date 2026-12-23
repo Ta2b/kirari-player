@@ -1,5 +1,6 @@
 // The folding of repeated or too many error lines before they reach the log: FFmpeg's (media/ffmpeg_log.h),
-// the refusals of playback (Session). A fault that comes back at each frame is counted, not copied.
+// libass's (subs/ass_library.h), the refusals of playback (Session). A fault that comes back at each frame is
+// counted, not copied.
 #pragma once
 
 #include <chrono>

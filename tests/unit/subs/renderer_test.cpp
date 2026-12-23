@@ -5,11 +5,13 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../app/captured_log.h"
 #include "subs/ass_library.h"
 #include "subs/atlas_pool.h"
 #include "subs/subtitle_renderer.h"
@@ -456,4 +458,28 @@ TEST_CASE("Rendering: the raise moves bottom dialogue above the bar, not the sig
       bench.pool);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == kirari::RefusalCode::FieldOutOfRange);
+}
+
+// Two cuneiform signs no usual font carries, on screen for two seconds: libass says so for each one at each
+// image.
+TEST_CASE("libass: a missing glyph is said once, then counted", "[render][log]") {
+  kirari::app::play::test::CapturedLog log;
+  {
+    Bench bench(
+        "[Script Info]\n"
+        "PlayResX: 640\n"
+        "PlayResY: 360\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, Alignment\n"
+        "Style: Default,sans-serif,40,&H00FFFFFF,2\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,\U00012000 \U00012001\n");
+    for (int image = 0; image < 48; ++image) std::ignore = bench.render(image / 24.0);
+  }
+  const auto missing = std::ranges::count_if(
+      log.lines, [](const std::string& line) { return line.contains("find any fallback with glyph"); });
+  CHECK(missing >= 1);
+  CHECK(missing <= 2);  // the line, then how many times it came back
+  CHECK(log.lines.size() <= 4);
 }
