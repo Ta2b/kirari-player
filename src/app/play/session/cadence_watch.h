@@ -30,6 +30,7 @@
 #include <string>
 #include <string_view>
 
+#include "app/play/session/frame_stats.h"
 #include "core/free_rate.h"
 
 namespace kirari::app::play {
@@ -95,12 +96,12 @@ struct LossCounts {
   std::int64_t dropped_ready = 0;  // of which written before being due: lost by the display
 };
 
-// The losses that widen Fast mode's gap, between two records (deltas). A skipped frame also leaves a hole in
-// the pts: the display's are taken out of both counts.
+// The losses that widen Fast mode's gap, between two records (deltas): the display's are taken out of both
+// counts.
 constexpr std::int64_t pressure_losses(const LossCounts& delta) {
   const std::int64_t missing = delta.missing - delta.dropped_ready;
   const std::int64_t dropped = delta.dropped - delta.dropped_ready;
-  return std::max<std::int64_t>({missing, dropped, 0});
+  return std::max<std::int64_t>(lost_frames(missing, dropped), 0);
 }
 
 // After an interpolation suspension, the time for the frames from before the resume to leave the ring.

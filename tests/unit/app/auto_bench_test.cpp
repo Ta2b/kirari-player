@@ -19,11 +19,12 @@ using namespace kirari::app::play;
 
 namespace {
 
+// lost: the missed frames, half of them skipped at presentation (a skipped frame leaves a hole too).
 BenchRun run(Tier level, std::int64_t lost = 0, std::int64_t presents = 2000, std::int64_t lag_us = 3000) {
   return BenchRun{.level = level,
                   .presents = presents,
                   .dropped = lost / 2,
-                  .missing = lost - lost / 2,
+                  .missing = lost,
                   .lag_p95_us = lag_us,
                   .period_us = 6060};
 }
@@ -192,7 +193,8 @@ TEST_CASE("reading a trial: round trip and refusals", "[auto_bench]") {
   CHECK(read->driver == "7");
   CHECK(read->run.level == Tier::Quality);
   CHECK(read->run.presents == 2000);
-  CHECK(read->run.dropped + read->run.missing == 10);
+  CHECK(read->run.dropped == 5);
+  CHECK(read->run.missing == 10);
   CHECK(read->run.lag_p95_us == 3000);
   CHECK(read->run.period_us == 6060);
   CHECK(read->span_variant == "FP16 natif");

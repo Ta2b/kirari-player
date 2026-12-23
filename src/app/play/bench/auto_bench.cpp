@@ -10,6 +10,7 @@
 #include <sstream>
 #include <utility>
 
+#include "app/play/session/frame_stats.h"
 #include "chain/plan/auto_config.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
@@ -28,11 +29,18 @@ constexpr std::int64_t kDefaultPeriodUs = 16'667;  // 60 Hz
 
 // --- Decision ---
 
+std::int64_t lost_frames(const BenchRun& run) {
+  return lost_frames(run.missing, run.dropped);
+}
+
+double loss_rate(const BenchRun& run) {
+  return run.presents > 0 ? static_cast<double>(lost_frames(run)) / static_cast<double>(run.presents) : 1.0;
+}
+
 bool holds(const BenchRun& run) {
   if (run.short_of_target || run.presents < kMinPresents) return false;
-  const double lost = static_cast<double>(run.dropped + run.missing) / static_cast<double>(run.presents);
   const std::int64_t period = run.period_us > 0 ? run.period_us : kDefaultPeriodUs;
-  return lost <= kMaxLossRate && run.lag_p95_us <= kMaxLagPeriods * period;
+  return loss_rate(run) <= kMaxLossRate && run.lag_p95_us <= kMaxLagPeriods * period;
 }
 
 std::optional<int> next_work_height(int held, int source_height) {

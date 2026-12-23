@@ -25,7 +25,7 @@ namespace kirari::app::play {
 struct BenchRun {
   Tier level = Tier::Normal;
   std::int64_t presents = 0;    // screen presentations during the run
-  std::int64_t dropped = 0;     // frames that arrived too late, never shown
+  std::int64_t dropped = 0;     // frames that arrived too late, never shown; each is also a missed one
   std::int64_t missing = 0;     // missed frames (GPU late), apart from intended ones
   std::int64_t lag_p95_us = 0;  // presentation delay, 95th percentile
   std::int64_t period_us = 0;   // screen period; 0: unknown (60 Hz)
@@ -43,6 +43,10 @@ inline constexpr std::int64_t kMinPresents = 120;  // under this number, the run
 // --seconds=10 --stats=s.tsv` on the RTX 4070 Ti, missing/dropped over time, tells where the start ends.
 inline constexpr std::int64_t kBenchWarmupUs = 1'000'000;
 
+// The frames a run lost, skipped or never made (lost_frames, frame_stats.h).
+std::int64_t lost_frames(const BenchRun& run);
+// Their share of the presentations; 1 for a run that presented nothing.
+double loss_rate(const BenchRun& run);
 // Does the machine hold this level? A run that is too short, or below its target frame rate, does not hold.
 bool holds(const BenchRun& run);
 

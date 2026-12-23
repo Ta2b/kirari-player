@@ -306,12 +306,6 @@ bool compare_holds(const BenchReading& r) {
   return trial_holds(chain, r, trial_target_fps(chain, r.run.period_us));
 }
 
-double loss_rate(const BenchReading& r) {
-  return r.run.presents > 0
-             ? static_cast<double>(r.run.dropped + r.run.missing) / static_cast<double>(r.run.presents)
-             : 1.0;
-}
-
 }  // namespace
 
 BenchReading worse_pass(const BenchReading& x, const BenchReading& y) {
@@ -320,7 +314,7 @@ BenchReading worse_pass(const BenchReading& x, const BenchReading& y) {
   // only.
   const bool x_holds = compare_holds(x);
   if (x_holds != compare_holds(y)) return x_holds ? y : x;
-  BenchReading out = loss_rate(y) > loss_rate(x) ? y : x;
+  BenchReading out = loss_rate(y.run) > loss_rate(x.run) ? y : x;
   // Shown side by side in the report: the longer of each.
   out.run.lag_p95_us = std::max(x.run.lag_p95_us, y.run.lag_p95_us);
   out.interval_median_us = std::max(x.interval_median_us, y.interval_median_us);
@@ -356,13 +350,10 @@ std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const 
 
 std::string format_compare_report(const CompareOutcome& outcome) {
   const auto line = [](const Variant& variant, const BenchReading& r) {
-    const double lost = r.run.presents > 0 ? 100.0 * static_cast<double>(r.run.dropped + r.run.missing) /
-                                                 static_cast<double>(r.run.presents)
-                                           : 100.0;
     return i18n::tr_format(
         "  {:<24} {:>5.1f} % lost, p95 delay {:>6.1f} ms, frame {:>6.1f} ms (p95 {:>6.1f}), compositing "
         "{:>5.1f} ms: {}\n",
-        variant.name, lost, static_cast<double>(r.run.lag_p95_us) / 1000.0,
+        variant.name, 100.0 * loss_rate(r.run), static_cast<double>(r.run.lag_p95_us) / 1000.0,
         static_cast<double>(r.interval_median_us) / 1000.0, static_cast<double>(r.interval_p95_us) / 1000.0,
         static_cast<double>(r.render_median_us) / 1000.0,
         compare_holds(r) ? i18n::tr("holds") : i18n::tr("does not hold"));
@@ -526,11 +517,8 @@ std::string format_bench_report(const BenchOutcome& outcome) {
       outcome.result.driver.empty() ? std::string(i18n::tr("unknown")) : outcome.result.driver,
       tier_label(outcome.estimated));
   for (const BenchRun& run : outcome.runs) {
-    const double lost = run.presents > 0 ? 100.0 * static_cast<double>(run.dropped + run.missing) /
-                                               static_cast<double>(run.presents)
-                                         : 100.0;
     out += i18n::tr_format("  {:<8} {:>5} presentations, {:>5.1f} % lost, p95 delay {:>6.1f} ms: {}\n",
-                           tier_label(run.level), run.presents, lost,
+                           tier_label(run.level), run.presents, 100.0 * loss_rate(run),
                            static_cast<double>(run.lag_p95_us) / 1000.0,
                            holds(run) ? i18n::tr("holds") : i18n::tr("does not hold"));
   }

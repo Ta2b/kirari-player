@@ -1006,6 +1006,27 @@ TEST_CASE("a trial's losses are counted per target frame whatever the presentati
   CHECK_FALSE(trial_holds({.span = true, .rife = false, .height = 720}, reading, 24.0));
 }
 
+TEST_CASE("a skipped frame, seen as dropped and as a hole, counts once", "[machine_calibration]") {
+  // Nine seconds measured of a 24 fps clip: 216 frames, one in 200 allowed.
+  BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "cuda"};
+  reading.run = {.presents = 216, .dropped = 1, .missing = 1, .lag_p95_us = 4000, .period_us = 16'667};
+  reading.interval_mean_us = 41'667;
+  reading.new_frames = 216;
+  CHECK(trial_holds({.span = true, .rife = false, .height = 1080}, reading, 24.0));
+  // What the notice and the table show of a trial is that share too.
+  const TrialPlayer play = [&](const ChainCandidate&, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> { return reading; };
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {},
+                                             {.height = 1080, .wish = {.span = true, .rife = false}});
+  REQUIRE(trials);
+  REQUIRE(trials->tried.size() == 1);
+  CHECK(trials->tried[0].lost_per_image < 0.005);
+  CHECK(trials->tried[0].lost_percent < 0.5);
+  // Holes the GPU left without a frame to skip still count, each one.
+  reading.run.missing = 2;
+  CHECK_FALSE(trial_holds({.span = true, .rife = false, .height = 1080}, reading, 24.0));
+}
+
 TEST_CASE("a calibration with nothing to measure is refused before any trial", "[machine_calibration]") {
   const BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .work_dir = "/nonexistent/kirari"};
   const auto refused = calibrate_machine(plan, PlaySettings{}, 1080, Tier::Normal, std::stop_token{}, {},

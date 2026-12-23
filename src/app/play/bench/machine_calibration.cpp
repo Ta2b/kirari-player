@@ -157,7 +157,7 @@ double loss_per_image(const BenchReading& reading, double target_fps) {
   const double framed_us = static_cast<double>(reading.new_frames) *
                            static_cast<double>(std::max<std::int64_t>(reading.interval_mean_us, 0));
   const double images = std::max(presented_us, framed_us) * 1e-6 * std::max(target_fps, 1.0);
-  const auto lost = static_cast<double>(reading.run.dropped + reading.run.missing);
+  const auto lost = static_cast<double>(lost_frames(reading.run));
   return images > 0.0 ? lost / images : 1.0;
 }
 
@@ -688,8 +688,7 @@ CandidateTrial measured_trial(const ChainCandidate& chain,
   trial.lost_per_image = loss_per_image(*reading, trial.target_fps);
   trial.engine = reading->engine;
   const auto presents = std::max<std::int64_t>(reading->run.presents, 1);
-  trial.lost_percent = 100.0 * static_cast<double>(reading->run.dropped + reading->run.missing) /
-                       static_cast<double>(presents);
+  trial.lost_percent = 100.0 * static_cast<double>(lost_frames(reading->run)) / static_cast<double>(presents);
   // The credited frame rate the verdict judged, bounded by the target: at 144 Hz, Auto goes beyond the
   // target, and a raw rate above it read as a miss of another chain.
   if (const double credited = credited_fps(*reading); credited > 0.0)
