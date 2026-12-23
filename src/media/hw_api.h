@@ -67,7 +67,7 @@ struct DecoderOptions {
   // map, and the image would be lost. The price: about 25 more surfaces than with the copy, ~80 MB at 1080p 8
   // bits; beyond kMaxDirectSurfacePixels, the copy stays.
   int direct_surfaces = 0;
-  // Software decoding through FFmpeg's NVDEC decoder (<codec>_cuvid), which returns the image reduced to this
+  // Software decoding through FFmpeg's NVDEC decoder (cuvid_decoder), which returns the image reduced to this
   // size ("256x144", its resize option) in host memory: the shot pre-analysis only needs a few points. Empty,
   // or cuvid decoder missing or refused (no NVIDIA GPU): the ordinary software decoder, the logged fallback.
   // So does a track in fields (TrackInfo::in_fields): reduced, its lines mix the two, and FFmpeg's decoder

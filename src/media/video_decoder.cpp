@@ -486,14 +486,14 @@ struct VideoDecoder::State {
       if (!options.cuvid_resize.empty() && track.in_fields()) {
         log->info("track in fields: full-size software decoding");
       } else if (!options.cuvid_resize.empty()) {
-        const std::string cuvid = std::format("{}_cuvid", avcodec_get_name(id));
-        if (const AVCodec* reduced = avcodec_find_decoder_by_name(cuvid.c_str()); reduced == nullptr) {
-          log->info("{} missing from FFmpeg: full-size software decoding", cuvid);
+        if (const AVCodec* reduced = cuvid_decoder(id); reduced == nullptr) {
+          log->info("no NVDEC decoder of {} in FFmpeg: full-size software decoding", avcodec_get_name(id));
         } else if (auto opened_reduced = open_codec(*reduced, track, 1, options.cuvid_resize);
                    !opened_reduced) {
-          log->info("{} refused ({}): full-size software decoding", cuvid, opened_reduced.error().detail);
+          log->info("{} refused ({}): full-size software decoding", reduced->name,
+                    opened_reduced.error().detail);
         } else {
-          log->info("{}: frames reduced to {}", cuvid, options.cuvid_resize);
+          log->info("{}: frames reduced to {}", reduced->name, options.cuvid_resize);
           return {};
         }
       }

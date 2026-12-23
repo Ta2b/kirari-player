@@ -3,10 +3,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/avstring.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
 }
 
+#include "av/input_whitelist.h"
 #include "media/cuda_driver.h"
 #include "media/hw_device.h"
 
@@ -47,6 +50,22 @@ TEST_CASE("hw: CUDA requires the renderer's UUID", "[media][hw]") {
 #else
   CHECK(device.error().detail.find("UUID") != std::string::npos);
 #endif
+}
+
+TEST_CASE("hw: each codec NVDEC reads has its decoder in FFmpeg, and the list of decoders lets it open",
+          "[media][hw]") {
+  if (avcodec_find_decoder_by_name("h264_cuvid") == nullptr) SKIP("FFmpeg built without NVDEC");
+  for (const AVCodecID codec :
+       {AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_AV1, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9,
+        AV_CODEC_ID_MPEG1VIDEO, AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_MPEG4, AV_CODEC_ID_VC1}) {
+    INFO(avcodec_get_name(codec));
+    const AVCodec* decoder = cuvid_decoder(codec);
+    CHECK(decoder != nullptr);
+    if (decoder == nullptr) continue;
+    CHECK(decoder->id == codec);
+    CHECK(av_match_list(decoder->name, kirari::av::kAllowedDecoders, ',') > 0);
+  }
+  CHECK(cuvid_decoder(AV_CODEC_ID_FFV1) == nullptr);
 }
 
 TEST_CASE("hw: an API without a decoder for this codec is discarded before any device", "[media][hw]") {
