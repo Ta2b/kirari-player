@@ -20,7 +20,7 @@ std::int64_t service_after_pairs(int copies) {
       const bool copy = image >= 4 - copies;
       const std::int64_t submitted = now;
       now += copy ? 100 : 1000;
-      live.auto_written(image == 3 ? pair : pair - 1, pair, submitted, now, copy);
+      live.auto_written(pair, submitted, now, copy);
     }
   }
   return live.free_info(now).service_us;
@@ -41,9 +41,9 @@ TEST_CASE("Fast mode: a write read back out of order does not count twice", "[ap
   live.set_free(true, 1000, 0);
   constexpr std::int64_t start = 20'000'000;
   live.auto_expect(2, 3, 0);
-  live.auto_written(1, 2, start + 1000, start + 6000);
-  live.auto_written(1, 2, start + 2000, start + 4000);
-  live.auto_written(2, 2, start + 3000, start + 8000);
+  live.auto_written(2, start + 1000, start + 6000);
+  live.auto_written(2, start + 2000, start + 4000);
+  live.auto_written(2, start + 3000, start + 8000);
   // The first write covers 5 ms, the second falls inside that interval, the third adds 2 ms.
   CHECK(live.free_info(start + 8000).service_us == 2333);
 }
@@ -55,8 +55,8 @@ TEST_CASE("Fast mode: the window before submission to the ring and a fully past 
   constexpr std::int64_t start = 20'000'000;
   live.auto_expect(2, 2, 0);
   // 8 ms outside the ring (slot reservation, early SPAN, or both).
-  live.auto_written(1, 2, start + 8000, start + 10'000);
-  live.auto_written(2, 2, start + 10'000, start + 12'000);
+  live.auto_written(2, start + 8000, start + 10'000);
+  live.auto_written(2, start + 10'000, start + 12'000);
   live.auto_expect(3, 2, 0);
   live.auto_unexpect(3, 2);
   CHECK(live.free_info(start + 20'000).service_us == 2000);
@@ -105,7 +105,7 @@ TEST_CASE("Fast mode: a one-frame pair only counts if it is interpolated (A12-12
     live.auto_expect(pair, 1, 0, false, lone);
     const std::int64_t submitted = now;
     now += cost_us;
-    live.auto_written(lone == LonePair::Interpolated ? pair - 1 : pair, pair, submitted, now);
+    live.auto_written(pair, submitted, now);
   };
   // A lone interpolated frame: its cost is the service time.
   one(LonePair::Interpolated, 20'000);
@@ -124,7 +124,7 @@ TEST_CASE("Fast mode: what is left of a pair is measured if it is interpolated",
   std::int64_t now = 20'000'000;
   const auto written = [&](std::uint32_t pair, std::int64_t cost_us) {
     const std::int64_t submitted = std::exchange(now, now + cost_us);
-    live.auto_written(pair - 1, pair, submitted, now);
+    live.auto_written(pair, submitted, now);
   };
   // Its source dropped after its interpolated frame was seen, then before.
   live.auto_expect(2, 2, 0);
@@ -160,7 +160,7 @@ TEST_CASE("Fast mode: a pair's service time counts the wait for measurements, no
       const bool copy = image == 4;
       const std::int64_t submitted = now;
       now += copy ? 100 : (image == 0 ? 22'000 : 4'000);
-      live.auto_written(pair - 1, pair, submitted, now, copy);
+      live.auto_written(pair, submitted, now, copy);
     }
     now += 10'000;  // the GPU waits for a slot: nothing is counted
   }

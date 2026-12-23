@@ -134,6 +134,8 @@ TEST_CASE("gpu stage: Smooth, a hold of three to six sources melts into a single
   const std::vector<std::int64_t> pts = pts_of(frames);
   for (std::size_t i = 0; i < pts.size(); ++i)
     CHECK(pts[i] == kPeriodUs + static_cast<std::int64_t>(i) * 20'000);
+  // Each counts in the pair that made it, the one its instant falls in, whatever drawing it goes to.
+  for (const RingFrame& f : frames) CHECK(f.pair.value == (f.pts_us + kPeriodUs - 1) / kPeriodUs);
   // The hold's instants: (k + 1/2) / n and (k + 1) / n, up to the last half pair (n - 1/2) / n.
   std::vector<float> ts = rig.backend.warp_ts();
   const std::vector<float> rife = rig.backend.rife_ts();

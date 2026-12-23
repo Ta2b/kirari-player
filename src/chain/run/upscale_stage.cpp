@@ -299,7 +299,11 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   if (left_late(frame, output)) ++late_computed_;  // between fate and here: must not happen
   grid_.served(output);
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
-  if (instant.left) return produce_before(instant.pts_us, slot, sync);
+  if (instant.left) {
+    auto left = produce_before(instant.pts_us, slot, sync);
+    if (left) left->before_pair = true;
+    return left;
+  }
   if (again_ != Again::No) return produce_again(frame, instant, slot, sync);
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);

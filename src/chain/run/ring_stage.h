@@ -75,6 +75,7 @@ class RingStage : public VideoStage, public FrameSink {
     // The source shown as is when it is not the frame (the one before it): its instants and its AV1 grain.
     std::optional<SourceAt> shown;
     std::int64_t file_us = kNoPts;  // RingFrame::file_us of an interpolated frame
+    bool before_pair = false;       // shown before the pair: it does not count in it (RingFrame::pair)
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.

@@ -456,8 +456,8 @@ std::vector<RingFrame> movement_ends(After after, Drawing drawing, std::int64_t 
   const std::int64_t now = host_now_us();
   if (service_us > 0) {
     rig.live->auto_expect(1'000, 2, 0);
-    rig.live->auto_written(999, 1'000, now - 2 * service_us, now - service_us);
-    rig.live->auto_written(999, 1'000, now - service_us, now);
+    rig.live->auto_written(1'000, now - 2 * service_us, now - service_us);
+    rig.live->auto_written(1'000, now - service_us, now);
   }
   const bool cut = after == After::Cut;
   rig.backend.score(SourceId{kLastMoving}, SourceId{kLastMoving + 1}, cut ? 0.5 : 0.0, cut ? 1000 : 0);
@@ -701,7 +701,7 @@ TEST_CASE("gpu stage: Fast, a pair that loses its source still measures its inte
   REQUIRE(drained(rig));
   REQUIRE(rig.sink.frames().size() == 2);  // the source is late
   CHECK(rig.live->free_info(made.submitted_us).service_us == 0);
-  rig.live->auto_written(made.left.value, made.right.value, made.submitted_us, made.submitted_us + 15'000);
+  rig.live->auto_written(made.pair.value, made.submitted_us, made.submitted_us + 15'000);
   CHECK(rig.live->free_info(made.submitted_us).service_us >= 15'000);
 }
 

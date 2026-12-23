@@ -93,6 +93,10 @@ struct RingFrame {
   // The pair the frame comes from: left == right for a source shown as is.
   SourceId left;
   SourceId right;
+  // The arriving frame whose pair made this one, under which its cost is counted (LiveSettings::auto_expect);
+  // not always right: a held drawing blended into the motion goes toward a later source. A source shown
+  // before its pair carries its own number: it does not count there.
+  SourceId pair;
   // Instant in the pair, t = t_num / t_den in [0, 1[: 0 is the left source.
   std::int64_t t_num = 0;
   std::int64_t t_den = 1;
