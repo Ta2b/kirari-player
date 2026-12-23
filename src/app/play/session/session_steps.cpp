@@ -174,10 +174,6 @@ void Session::check_end(std::int64_t host_now) {
         now.media_at(host_now) >= plan_.end_us())
       follow_plan(plan_.over());
   }
-  if (starts_over(host_now)) {
-    started_over_ = true;
-    return restart({.target_us = read_.restarts_us, .read_on = true});
-  }
   if (stream_ended_ && !paused_ && queue_.empty() && stages_.idle() &&
       host_now - last_fresh_host_us_ > kEndGraceUs && media_over(host_now)) {
     if (failure_) {
@@ -186,17 +182,6 @@ void Session::check_end(std::int64_t host_now) {
       follow_plan(plan_.over());  // the end of the file is not that of an ordered edition
     }
   }
-}
-
-bool Session::starts_over(std::int64_t host_now) const {
-  if (!stream_ended_ || read_.restarts_us == kNoPts || plan_.active()) return false;
-  if (!queue_.empty() || !stages_.idle()) return false;
-  // A clock that does not run: not started yet by the frame just shown, or by none at all, a seek having
-  // landed past the last one.
-  const ClockSnapshot now = clock_.snapshot();
-  const bool runs = now.valid && now.epoch == epoch_ && now.rate > 0.0;
-  if (!runs && host_now - last_fresh_host_us_ <= kEndGraceUs) return false;
-  return prerolling_ || (!paused_ && media_over(host_now));
 }
 
 void Session::follow_plan(const EditionPlan::Step& step) {
@@ -222,12 +207,12 @@ bool Session::media_over(std::int64_t host_now) const {
   const bool resuming = resumed_at_us_ && host_now - *resumed_at_us_ <= kResumeWaitUs;
   if (now.rate <= 0.0 && !resuming) return true;
   std::int64_t end_us = current_->pts_us + source_period();
-  if (failure_from_read_ || read_.restarts_us != kNoPts) {
+  if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
   } else {
     // In an ordered edition, a part ends before the file does.
     const std::int64_t file_end_us =
-        started_over_ || read_.stops_short_of(config_.duration_us) ? read_.all_us : config_.duration_us;
+        read_.stops_short_of(config_.duration_us) ? read_.all_us : config_.duration_us;
     end_us = std::max(end_us, std::min(file_end_us, plan_.end_us()));
   }
   if (host_now - last_fresh_host_us_ > kEndWaitMaxUs) end_us = std::min(end_us, read_.played_us);
@@ -239,7 +224,7 @@ std::optional<std::int64_t> Session::cut_short_at() const {
 }
 
 bool Session::read_whole() const {
-  return stream_ended_ && !failure_from_read_ && !plan_.active() && !started_over_;
+  return stream_ended_ && !failure_from_read_ && !plan_.active();
 }
 
 // The start of the source on screen, the left one of an interpolated frame; 0 without a timed frame.

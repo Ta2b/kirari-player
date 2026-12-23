@@ -231,11 +231,6 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
     }
     target_us = *planned;
   }
-  started_over_ = false;
-  restart({.target_us = target_us, .exact = exact});
-}
-
-void Session::restart(const Restart& from) {
   const bool retrying = retry_seek_.has_value();
   retry_seek_.reset();
   clock_stalled_since_us_.reset();
@@ -262,16 +257,13 @@ void Session::restart(const Restart& from) {
   // to resume (media/source.h). The broadcast is then replayed, at a new epoch, as long as a box has refused
   // something.
   const bool flushed = stages_.flush(epoch_);
-  // The source gives what it read past that place only once: not to an epoch about to be replayed.
-  const bool sought = from.read_on
-                          ? flushed && stages_.read_on()
-                          : stages_.seek(cmd::Seek{.target_us = from.target_us, .exact = from.exact});
+  const bool sought = stages_.seek(cmd::Seek{.target_us = target_us, .exact = exact});
   if (!flushed || !sought) {
-    retry_seek_ = SeekRetry{.from = from, .at_us = last_tick_us_ + kSeekRetryUs};
+    retry_seek_ = SeekRetry{.target_us = target_us, .exact = exact, .at_us = last_tick_us_ + kSeekRetryUs};
     if (!retrying) {
       on_refusal({.stage = "main",
                   .refusal = {RefusalCode::SeekFailed,
-                              std::format("seek to {}: mailbox full", format_position(from.target_us))}});
+                              std::format("seek to {}: mailbox full", format_position(target_us))}});
     }
   }
   for (const RingFrame& frame : queue_.take_stale(epoch_)) {
@@ -294,8 +286,8 @@ void Session::restart(const Restart& from) {
   prerolling_ = true;
   preroll_since_us_.reset();
   stream_ended_ = false;
-  pending_seek_us_ = from.target_us;
-  sought_us_ = from.exact ? from.target_us : kNoPts;
+  pending_seek_us_ = target_us;
+  sought_us_ = exact ? target_us : kNoPts;
 }
 
 void Session::on_frame(const RingFrame& frame) {
@@ -402,12 +394,7 @@ void Session::send_pause() {
 }
 
 void Session::retry_pending(std::int64_t host_now) {
-  if (retry_seek_ && host_now >= retry_seek_->at_us) {
-    if (const Restart from = retry_seek_->from; from.read_on)
-      restart(from);
-    else
-      seek_to(from.target_us, from.exact);
-  }
+  if (retry_seek_ && host_now >= retry_seek_->at_us) seek_to(retry_seek_->target_us, retry_seek_->exact);
   if (seek_lost_at_us_ && host_now >= *seek_lost_at_us_ && prerolling_ && pending_seek_us_ &&
       queue_.first_of(epoch_) == nullptr) {
     seek_lost_wait_us_ = std::min(seek_lost_wait_us_ * 2, kSeekLostMaxUs);

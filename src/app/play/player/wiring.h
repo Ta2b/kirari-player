@@ -144,7 +144,6 @@ class ThreadStages final : public Stages {
 
   bool flush(std::uint32_t epoch) override;
   bool seek(const cmd::Seek& seek) override;
-  bool read_on() override { return links_.source->try_push(media::ReadOn{}); }
   bool play(std::uint32_t epoch, std::int64_t media_us) override;
   bool pause() override;
   bool slot_free(const SlotFree& free) override { return links_.video->post(free); }

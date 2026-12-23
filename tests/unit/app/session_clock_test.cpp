@@ -5,7 +5,6 @@
 #include <format>
 #include <optional>
 #include <string>
-#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -252,98 +251,6 @@ TEST_CASE("A line of subtitles left open past the end is not a cut file", "[app]
   // Lengths copied from a longer file: the container's duration still bounds them.
   const Ending copied = ending(8'000'000, {.played_us = 7'900'000, .all_us = 7'900'000}, false, 60'000'000);
   CHECK_FALSE(copied.cut_at_us);
-}
-
-namespace {
-
-// A file of 2 s whose timestamps start over at 80 ms: two frames of the first stretch, the clock, and what
-// the session asked for.
-struct StartsOver {
-  static constexpr std::int64_t kEndUs = 2'000'000;
-  static constexpr std::int64_t kAgainUs = 80'000;
-  FakeStages stages;
-  FakeScreen screen;
-  FakeClock clock;
-  Session session{SessionConfig{.duration_us = 60'000'000, .display_period_us = 16'667}, stages, screen,
-                  clock};
-  std::int64_t media = 0;
-  double rate = 1.0;
-
-  void end(std::uint32_t epoch, std::int64_t restarts_us) {
-    session.handle(StreamEnded{.epoch = epoch,
-                               .read = {.played_us = kEndUs, .all_us = kEndUs, .restarts_us = restarts_us}});
-  }
-  void run(std::int64_t for_us, std::uint32_t epoch = 0) {
-    for (const std::int64_t until = screen.now_us + for_us; screen.now_us < until && !session.finished();) {
-      clock.value = {
-          .media_us = media, .host_us = screen.now_us, .rate = rate, .epoch = epoch, .valid = true};
-      REQUIRE(session.tick(screen.now_us));
-      screen.now_us += 10'000;
-      if (rate > 0.0) media += 10'000;
-    }
-  }
-  std::ptrdiff_t asked(std::string_view what) const { return std::ranges::count(stages.log, what); }
-};
-
-}  // namespace
-
-TEST_CASE("Timestamps that start over: the rest is asked for once the end is heard", "[app][session]") {
-  StartsOver file;
-  file.session.handle(ring_frame(0, 0));
-  file.session.handle(ring_frame(1, kSourceUs));
-  file.end(0, StartsOver::kAgainUs);
-  file.run(1'900'000);
-  CHECK(file.asked("read on") == 0);
-  SECTION("then it plays as after a seek, to its own end") {
-    file.run(200'000);
-    REQUIRE(file.asked("read on") == 1);
-    CHECK(file.asked("flush 1") == 1);
-    CHECK(file.asked("seek 80000") == 0);
-    REQUIRE_FALSE(file.session.finished());
-    file.session.handle(ring_frame(2, StartsOver::kAgainUs, 1));
-    file.media = StartsOver::kAgainUs;
-    file.run(20'000, 1);
-    CHECK(file.asked("play 1 80000") == 1);
-    file.end(1, kNoPts);
-    file.run(1'700'000, 1);
-    CHECK_FALSE(file.session.finished());
-    file.run(400'000, 1);
-    CHECK(file.session.played_out());
-    CHECK_FALSE(file.session.cut_short_at());  // the announced duration is not that stretch's
-    CHECK(file.asked("read on") == 1);
-  }
-  SECTION("not under a pause") {
-    file.session.command(cmd::Pause{});
-    file.rate = 0.0;
-    file.run(5'000'000);
-    CHECK(file.asked("read on") == 0);
-    file.session.command(cmd::Play{});
-    file.rate = 1.0;
-    file.run(300'000);
-    CHECK(file.asked("read on") == 1);
-  }
-  SECTION("a full mailbox: asked again, never without its flush") {
-    file.stages.refuse_flushes = 1;
-    file.run(200'000);
-    CHECK(file.asked("flush 1 refused") == 1);
-    CHECK(file.asked("flush 2") == 1);
-    CHECK(file.asked("read on") == 1);
-  }
-  SECTION("not after a seek") {
-    file.session.command(cmd::Seek{.target_us = 500'000});
-    file.run(500'000);
-    CHECK(file.asked("read on") == 0);
-  }
-}
-
-TEST_CASE("Timestamps that start over: a seek past the last frame before them goes on", "[app][session]") {
-  StartsOver file;
-  file.session.handle(ring_frame(0, 0));
-  file.run(100'000);
-  file.session.command(cmd::Seek{.target_us = 1'990'000});
-  file.end(1, StartsOver::kAgainUs);
-  file.run(2'000'000);
-  CHECK(file.asked("read on") == 1);
 }
 
 TEST_CASE("C13-07: previous frame from an interpolated one, the left source", "[app][session]") {

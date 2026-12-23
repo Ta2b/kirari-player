@@ -14,9 +14,6 @@ namespace kirari::media {
 struct ReadExtent {
   std::int64_t played_us = kNoPts;  // the end of the picture and the sound
   std::int64_t all_us = kNoPts;     // of the subtitles too
-  // The file goes on past this end, but its timestamps start over there, at this one (SourceLinks::restarts);
-  // kNoPts: it ends there.
-  std::int64_t restarts_us = kNoPts;
 
   void add(TrackKind kind, std::int64_t pts_us, std::int64_t duration_us);
   // Read to its end, the file stops well before duration_us: an unfinished download, or a damaged end. False

@@ -16,7 +16,6 @@
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/machine_lag.h"
 #include "app/play/player/player_probe.h"
@@ -276,39 +275,33 @@ TEST_CASE("A jump of the file's timestamps does not freeze the picture", "[app][
   CHECK(longest_hold_us(playing.screen) < 500'000 + playing.lag.total().count());
 }
 
-// The second recording is dated from the start again: a clock that goes on would find all of it late, and the
-// picture would run through it, mute.
-TEST_CASE("A file whose timestamps start over plays its second part at its pace", "[app][pipeline]") {
-  const bool screen_leads = GENERATE(false, true);
-  CAPTURE(screen_leads);
-  Playing playing(spliced_clip("app-pipeline-starts-over", 0));
-  if (screen_leads) REQUIRE(playing.pipeline->stages().set_speed(1.001));
-  REQUIRE(playing.run([] { return false; }));
+// What is left of an anime without its repeated images, an MP4 with B-frames: a drawing held for seconds is
+// decoded before the short images that precede it on screen, with a duration that covers them all. Such a
+// file is read to its end as one stretch, no image lost and each in its time.
+TEST_CASE("Images held for seconds in a file with B-frames all show in their time", "[app][pipeline]") {
+  media::test::ClipSpec spec{.name = "app-pipeline-held-b.mp4",
+                             .container = "mp4",
+                             .codec = media::test::VideoCodec::Mpeg4,
+                             .frames = 80,
+                             .gop = 80,
+                             .b_frames = 3,
+                             .audio = {{.language = "jpn", .is_default = true, .encoder = "aac"}}};
+  std::int64_t tick = 0;
+  for (int n = 0; n < spec.frames; ++n) {
+    spec.frame_ticks.push_back(tick);
+    tick += n % 20 == 16 ? 50 : 1;  // a P-frame stays 2 s
+  }
+  const auto file = media::test::write_clip(spec);
+  REQUIRE(file);
+  Playing playing(*file);
+  REQUIRE(playing.run([] { return false; }, 30s));
   CHECK(playing.session->played_out());
-  CHECK_FALSE(playing.session->cut_short_at());
-  CHECK(host_leads(playing) == screen_leads);
-
   const auto frames = shown_frames(playing.screen);
-  const auto back = std::ranges::adjacent_find(
-      frames, [](const RingFrame& a, const RingFrame& b) { return b.pts_us < a.pts_us; });
-  REQUIRE(back != frames.end());
-  CHECK(back->pts_us > 1'900'000);  // the first part to its end
-  const auto second = back + 1;
-  CHECK(second->pts_us < 100'000);
-  CHECK(frames.end() - second + playing.most_dropped() >= 50);
-  CHECK(playing.session->stats().dropped <= 2 * playing.most_dropped());
-
-  const auto shown_at = [&](const RingFrame& frame) {
-    for (std::size_t i = 0; i < playing.screen.record.shown.size(); ++i) {
-      const auto& shown = playing.screen.record.shown[i].frame;
-      if (shown && shown->epoch == frame.epoch && shown->pts_us == frame.pts_us)
-        return playing.screen.shown_at_us[i];
-    }
-    return std::int64_t{0};
-  };
-  const std::int64_t lag_us = playing.lag.total().count();
-  CHECK(shown_at(frames.back()) - shown_at(*second) > 1'700'000 - lag_us);
-  CHECK(longest_hold_us(playing.screen) < 500'000 + lag_us);
+  const std::int64_t dropped = playing.session->stats().dropped;
+  CHECK(static_cast<std::int64_t>(frames.size()) + dropped == spec.frames);
+  CHECK(dropped <= playing.most_dropped());
+  CHECK(std::ranges::is_sorted(frames, {}, &RingFrame::pts_us));
+  CHECK(longest_hold_us(playing.screen) < 2'400'000 + playing.lag.total().count());
 }
 
 // A still picture under music, a fixed title card: the next frame is far, and its sound goes on.

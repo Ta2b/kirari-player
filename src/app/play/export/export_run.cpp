@@ -118,7 +118,6 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
           .audio = false,
           .subtitles = false,
           .measure_all = true,  // export_cut_short
-          .restarts = false,    // one stream from end to end, without a session to go on
           .resized = p.resized,
           .probed = p.video};
 }
