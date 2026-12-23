@@ -5,6 +5,8 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/session.h"
+#include "core/saturated.h"
+#include "core/timestamp_jump.h"
 
 namespace kirari::app::play {
 namespace {
@@ -138,6 +140,20 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
   on_refusal({.stage = "main",
               .refusal = {RefusalCode::DeviceUnavailable, i18n::tr("audio missing: the display clock leads")},
               .fatal = false});
+}
+
+// The timestamps of the file jump after the frame on screen: a leading host clock would live through the gap,
+// the picture frozen and the sound mute. True: it went to the other side.
+bool Session::follow_jump() {
+  const RingFrame* next = queue_.first_of(epoch_);
+  if (!current_ || current_->pts_us == kNoPts || next == nullptr || next->pts_us == kNoPts ||
+      !core::jumps(current_->pts_us, next->pts_us) || content_us(*next) >= plan_.end_us() ||
+      !screen_.ready(*next))
+    return false;
+  if (!stages_.follow_jump(epoch_, add_saturated(current_->pts_us, source_period()), next->pts_us))
+    return false;
+  phase_trim_.reset();  // like a seek: the clock restarts at an arbitrary phase of the vblank grid
+  return true;
 }
 
 void Session::check_end(std::int64_t host_now) {

@@ -153,6 +153,7 @@ class ThreadStages final : public Stages {
   bool audio(const Command& command) override;
   bool set_speed(double speed) override;
   bool audio_lost(std::uint32_t epoch, std::int64_t media_us) override;
+  bool follow_jump(std::uint32_t epoch, std::int64_t shown_end_us, std::int64_t next_us) override;
   bool sound_exhausted() const override;
   void quit() override;
 

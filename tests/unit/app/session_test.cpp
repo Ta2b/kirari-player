@@ -139,6 +139,59 @@ TEST_CASE("Frames overtaken by the clock are skipped and their slots returned", 
   CHECK(rig.stages.freed[2].slot == 0);
 }
 
+// The clock itself, and the sound, decide (core/timestamp_jump.h): the session says where the frames are.
+TEST_CASE("A frame far ahead of the one on screen is asked about, and nothing else is", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig;
+  const auto asked = [&] {
+    std::vector<std::string> jumps = rig.stages.log;
+    std::erase_if(jumps, [](const std::string& line) { return !line.starts_with("jump "); });
+    return jumps;
+  };
+  rig.session.handle(ring_frame(0, 0));
+  rig.tick();
+  rig.run_clock(20'000);
+  SECTION("a held image of a variable rate file, up to ten seconds") {
+    rig.session.handle(ring_frame(1, 9'000'000));
+    rig.tick();
+    CHECK(asked().empty());
+  }
+  SECTION("timestamps that go back") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.run_clock(30'000'000);
+    rig.tick();
+    rig.stages.log.clear();
+    rig.session.handle(ring_frame(2, 40'000));
+    rig.tick();
+    CHECK(asked().empty());
+  }
+  SECTION("a frame not written yet") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.screen.unwritten = {1};
+    rig.tick();
+    CHECK(asked().empty());
+    rig.screen.write(1);
+    rig.tick();
+    CHECK(asked().size() == 1);
+  }
+  SECTION("a pause") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.session.command(cmd::Pause{});
+    rig.tick();
+    CHECK(asked().empty());
+  }
+  SECTION("a jump: the frame shows in the round where the clock follows") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.tick();
+    CHECK(asked() == std::vector<std::string>{"jump 0 41667 30000000"});
+    CHECK(rig.shown_pts() == 0);
+    rig.stages.follow_jumps = true;
+    rig.run_clock(30'000'000);
+    rig.tick();
+    CHECK(rig.shown_pts() == 30'000'000);
+  }
+}
+
 TEST_CASE("A frame not yet written is neither shown nor returned: the screen keeps its own",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
