@@ -162,8 +162,11 @@ std::string calibration_report(const MachineCalibration& calibration, std::strin
   out += "|---|---|---|---|---|---|\n";
   for (const CandidateTrial& trial : calibration.tried) {
     const bool read = trial.lost_percent >= 0.0 && trial.target_fps > 0.0;
-    const std::string verdict =
-        !read ? i18n::tr("did not play") : (trial.holds ? i18n::tr("holds") : i18n::tr("does not hold"));
+    std::string verdict = trial.holds ? i18n::tr("holds") : i18n::tr("does not hold");
+    if (!read)
+      verdict = i18n::tr("did not play");
+    else if (!trial.unplayed.empty())
+      verdict = i18n::tr_format("could not run in full ({})", unplayed_words(trial));
     out += read ? std::format("| {} | {:.1f} | {:.1f} | {:.1f} % | {:.0f} | {} |\n", chain_words(trial.chain),
                               trial.fps, shown_low_fps(trial), shown_loss_percent(trial), trial.target_fps,
                               verdict)
@@ -235,13 +238,21 @@ bool primary(const char* label, float tall) {
 // A trial line: its chain, its verdict and what it reached.
 void trial_line(const CandidateTrial& trial) {
   const bool read = trial.lost_percent >= 0.0 && trial.target_fps > 0.0;
-  const char* verdict =
-      !read ? i18n::tr("Did not play") : (trial.holds ? i18n::tr("Holds") : i18n::tr("Does not hold"));
+  // A trial that left a part of its chain out: neither the card nor its frame rate is the reason.
+  const std::string part = read ? unplayed_words(trial) : std::string();
+  const char* verdict = trial.holds ? i18n::tr("Holds") : i18n::tr("Does not hold");
+  if (!read)
+    verdict = i18n::tr("Did not play");
+  else if (!part.empty())
+    verdict = i18n::tr("Incomplete");
   ImGui::TextColored(trial.holds ? panel::kGood : panel::kWarn, "%s", verdict);
   ImGui::SameLine();
-  const std::string reached = read ? i18n::tr_format("{} · {:.1f} frames per second for {:.0f}",
-                                                     chain_words(trial.chain), trial.fps, trial.target_fps)
-                                   : chain_words(trial.chain);
+  std::string reached = chain_words(trial.chain);
+  if (!part.empty())
+    reached = i18n::tr_format("{} · could not run in full ({})", reached, part);
+  else if (read)
+    reached =
+        i18n::tr_format("{} · {:.1f} frames per second for {:.0f}", reached, trial.fps, trial.target_fps);
   // Wrapped: in French or at a large scale, a long chain went past the fixed-width window.
   ImGui::PushTextWrapPos(0.0F);
   ImGui::TextUnformatted(reached.c_str());
@@ -268,7 +279,9 @@ void draw_running(CalibrationView& view, float tall) {
 }
 
 void draw_done(CalibrationView& view, float tall) {
-  ImGui::TextColored(view.failed ? panel::kWarn : panel::kGood, "%s", view.headline.c_str());
+  ImGui::PushStyleColor(ImGuiCol_Text, view.failed ? panel::kWarn : panel::kGood);
+  panel::wrapped(view.headline);
+  ImGui::PopStyleColor();
   ImGui::Spacing();
   for (const StageVerdict& stage : view.verdicts) {
     ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
@@ -290,13 +303,13 @@ void draw_done(CalibrationView& view, float tall) {
   // that an Escape meant for full screen does not throw minutes of measure away.
   if (apply_offered(view)) {
     if (primary(i18n::tr("Apply the calibrated profile"), tall)) view.close = true;
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Keep my settings"));
     if (ImGui::Button(i18n::tr("Keep my settings"), {0.0F, tall}) || escape_pressed()) view.keep_mine = true;
   } else if (primary(i18n::tr("Continue"), tall) || escape_pressed()) {
     view.close = true;
   }
   if (view.offer_without_steady) {
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Measure without stabilization"));
     ImGui::BeginDisabled(view.on_battery);  // no measure starts on battery
     if (ImGui::Button(i18n::tr("Measure without stabilization"), {0.0F, tall})) view.without_steady = true;
     ImGui::EndDisabled();
@@ -326,7 +339,7 @@ void draw_calibration_progress(const CalibrationProgress& progress) {
     spent = i18n::tr_format("{}:{:02} spent · usually one to two minutes", minutes, seconds);
   else
     spent = i18n::tr_format("{}:{:02} spent · longer on this PC; Stop keeps your settings", minutes, seconds);
-  ImGui::TextUnformatted(spent.c_str());
+  panel::wrapped(spent);
   if (progress.trying)
     note(i18n::tr_format("Trying: {}", chain_words(*progress.trying)));
   else if (progress.running)

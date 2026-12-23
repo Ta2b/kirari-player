@@ -2,13 +2,21 @@
 // through ImGui's own text log.
 #include "app/play/ui/wizard_screens.h"
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 
 #include <catch2/catch_test_macros.hpp>
 #include <imgui.h>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/bench/auto_bench_run.h"
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/wizard.h"
@@ -165,5 +173,41 @@ TEST_CASE("a finished measure leaves the two other ways on the fitting screen", 
   CHECK(kept.contains("Keep the previous profile"));
   CHECK_FALSE(kept.contains("Use the estimated settings"));
 }
+
+#ifndef _WIN32
+// A trial player that holds the card until it is stopped.
+TEST_CASE("the fitting screen left during a measure waits for its end on the way back", "[app][wizard]") {
+  const kirari::test::ScratchDir scratch("left-bench");
+  const std::filesystem::path& dir = scratch.path();
+  const std::filesystem::path player = dir / "player.sh";
+  std::ofstream(player) << "#!/bin/sh\nexec sleep 60\n";
+  std::filesystem::permissions(player, std::filesystem::perms::owner_all);
+  std::ofstream(dir / "clip.mkv") << "clip";
+  FirstRunView view = at_bench(std::nullopt, {});
+  view.bench = std::make_shared<CalibrationRun>(BenchPlan{.executable = player,
+                                                          .video = dir / "clip.mkv",
+                                                          .work_dir = dir / "work",
+                                                          .data = dir,
+                                                          .write_profile = false,
+                                                          .display_height = 1080,
+                                                          .display_hz = 60.0},
+                                                1080, Tier::Normal);
+  view.bench->start({}, {});
+  REQUIRE_FALSE(view.bench->finished());
+
+  leave_bench(view);
+  back_on_bench(view, true);
+  // Until its trial player has ended, nothing starts another one beside it.
+  if (view.bench && !view.bench->finished()) CHECK(view.bench_stopping);
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  while (view.bench && !view.bench->finished() && std::chrono::steady_clock::now() < until)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  REQUIRE(view.bench);  // kept to be waited for
+  REQUIRE(view.bench->finished());
+  back_on_bench(view, false);
+  CHECK_FALSE(view.bench);
+  CHECK(bench_text(view).contains("Calibrate this PC"));
+}
+#endif
 
 }  // namespace kirari::app::play

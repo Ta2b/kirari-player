@@ -55,6 +55,7 @@
 #include "app/play/ui/home_recent.h"
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/show_errors.h"
 #include "audio/devices.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
@@ -237,7 +238,7 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
 bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   writer.flush();  // the screen that opens writes play.toml: the home screen's last write first
   CalibrationOutcome calibrated =
-      calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved);
+      calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved, h.options.sdr);
   if (calibrated.settings != st.saved) {
     st.saved = std::move(calibrated.settings);
     if (auto written = save_settings(h.settings_path, st.saved); !written)
@@ -387,10 +388,16 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     h.ui.set_running(running);
     dirty = true;
   };
+  // The next video plays with it: said here too.
+  const auto volume_key = [&](const Input& key) {
+    change_volume(h.ui.controls(), key, host_now_us());
+    changed(running);
+  };
   const core::KeyMap& keys = configured_keys();
   const std::int64_t opened = host_now_us();
   std::vector<Input> actions;
   std::optional<std::filesystem::path> chosen;
+  ShowErrors errors("home");
   bool quit = false;
   // A screen over the home screen that writes play.toml (assistant, calibration): it starts from the
   // up-to-date settings, and the home screen starts again from what it wrote.
@@ -427,14 +434,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
                             [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings&) { h.ui.toggle_settings(); },
-                            [&](const ToggleMute&) {
-                              static_cast<void>(h.ui.controls().toggle_mute());
-                              changed(running);
-                            },
-                            [&](const VolumeStep& step) {
-                              static_cast<void>(h.ui.controls().step_volume(step.delta));
-                              changed(running);
-                            },
+                            [&](const ToggleMute& mute) { volume_key(mute); },
+                            [&](const VolumeStep& step) { volume_key(step); },
                             [&](const ApplySettings& apply) { changed(apply.settings); },
                             [&](const RestartPlayer& restart) {
                               changed(restart.settings);  // written when leaving the home screen, then the
@@ -464,8 +465,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
     if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();
-    if (auto shown = h.screen.show(ShowRequest{.ui = draw}); !shown)
-      return std::unexpected(std::move(shown.error()));
+    auto shown = h.screen.show(ShowRequest{.ui = draw});
+    if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));
     (void)SDL_WaitEventTimeout(nullptr, home_wait_ms(host_now_us(), last_event, home_busy(h, view)));
   }
   if (dirty) save();

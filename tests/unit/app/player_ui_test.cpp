@@ -17,15 +17,22 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
+#include "app/play/ui/calibration_run.h"
+#include "app/play/ui/calibration_view.h"
+#include "app/play/ui/card_button.h"
 #include "app/play/ui/controls_draw.h"
+#include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/wizard.h"
 #include "core/clock.h"
+#include "cut_text.h"
 
 namespace kirari::app::play {
 namespace {
@@ -120,6 +127,16 @@ class PlayedEpisode {
     click_at(*ui_, x, y, now_, actions);
     play();
   }
+
+  // The pointer still at x points from the left (from the right if negative) and y from the bottom, for the
+  // time a tooltip takes.
+  void hover(float x, float y) {
+    point_at(*ui_, (x < 0.0F ? static_cast<float>(width_) : 0.0F) + x * scale_,
+             static_cast<float>(height_) - y * scale_, now_, actions);
+    for (int i = 0; i < 40; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
+  }
+  void set_next(const std::string& title) { ui_->set_episodes("Episode 1", title); }
+  void set_chapter(std::string title) { chapters_[1].title = std::move(title); }
 
   // The last seconds, the next episode card settled, with this message; the bar held on screen by a pause.
   // Returns the card.
@@ -352,6 +369,100 @@ TEST_CASE("While an engine is prepared, the title stops before the Settings butt
     CHECK(right > 0.0F);
     CHECK(right < button->Pos.x);
   }
+}
+
+TEST_CASE("While an engine is prepared, no text is cut and the percentage stays", "[app][ui]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  const std::string label(kLongTitle);
+  for (const WindowCase& size : {WindowCase{640, 360, 100}, WindowCase{960, 540, 150},
+                                 WindowCase{1280, 720, 100}, WindowCase{480, 270, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    const HiddenWindow hidden(size.width, size.height);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "Episode 1", fonts);
+    REQUIRE(ui);
+    PlaySettings settings;
+    settings.ui_scale = size.scale;
+    (*ui)->set_running(settings);
+    test::draw_plain_lines();
+    bool watch_now = false;
+    PrepareView view{.label = i18n::Translated::data(label),
+                     .fraction = 0.42F,
+                     .steps = label,
+                     .details = {label},
+                     .show_details = true,
+                     .watch_now = &watch_now};
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->preparation(host_now_us(), view, nullptr));
+    CHECK(test::cut_text() <= test::kWholeText);
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+// Whatever the video's titles and the window: what the pointer brings up on the bar stays in the window.
+TEST_CASE("The bar's tooltips stay whole in the window", "[app][ui]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& size :
+       {WindowCase{960, 540, 100}, WindowCase{1250, 700, 100}, WindowCase{640, 360, 100},
+        WindowCase{1280, 720, 150}, WindowCase{480, 270, 100}, WindowCase{960, 540, 200}}) {
+    for (const std::string_view title : {std::string_view("Show - 05"), kLongTitle}) {
+      PlayedEpisode episode(size.width, size.height, size.scale, 2);
+      test::draw_plain_lines();
+      episode.set_next(std::string(title));
+      episode.set_chapter(std::string(title));
+      const float points = static_cast<float>(size.width) * 100.0F / static_cast<float>(size.scale);
+      const float row = kBarPad + kBarRow * 0.5F;
+      const float progress = kBarPad + kBarRow + 11.0F;
+      int tooltips = 0;
+      const auto check = [&](float x, float y) {
+        episode.hover(x, y);
+        INFO(size.width << " x " << size.height << " at " << size.scale << " %, pointer " << x << ", " << y);
+        CHECK(test::cut_text() <= test::kWholeText);
+        for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+          if (!window->WasActive || (window->Flags & ImGuiWindowFlags_Tooltip) == 0) continue;
+          ++tooltips;
+          CHECK(window->Pos.x >= 0.0F);
+          CHECK(window->Pos.y >= 0.0F);
+          CHECK(window->Pos.x + window->Size.x <= static_cast<float>(size.width));
+        }
+      };
+      for (int button = 0; button < 7; ++button)
+        check(kBarPad + kBarRow * (static_cast<float>(button) + 0.5F), row);
+      for (int button = 0; button < 4; ++button)
+        check(-(kBarPad + kBarRow * (static_cast<float>(button) + 0.5F)), row);
+      CHECK(tooltips >= 6);
+      for (const float share : {0.02F, 0.3F, 0.5F, 0.7F, 0.98F}) check(points * share, progress);
+    }
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("The path of a video to resume stays whole in the window", "[app][ui]") {
+  const HiddenWindow hidden(640, 480);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  test::draw_plain_lines();
+  const std::filesystem::path file = std::filesystem::path("/videos") / kLongTitle / kLongTitle;
+  HomeView view{.recent = {{.file = file, .title = std::string(kLongTitle), .remaining = "12 min left"}}};
+  std::vector<Input> actions;
+  std::int64_t now = 100'000'000;
+  const auto compose = [&] {
+    for (int i = 0; i < 40; ++i) static_cast<void>((*ui)->home(now += kUiFrameUs, view, actions));
+  };
+  compose();
+  const ImGuiWindow* card = ImGui::FindWindowByName("##home");
+  REQUIRE(card != nullptr);
+  int tooltips = 0;
+  for (float y = card->InnerRect.Max.y; y > card->InnerRect.Min.y; y -= 12.0F) {
+    point_at(**ui, card->InnerRect.GetCenter().x, y, now, actions);
+    compose();
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+      if (window->WasActive && (window->Flags & ImGuiWindowFlags_Tooltip) != 0) ++tooltips;
+    CHECK(test::cut_text() <= test::kWholeText);
+  }
+  CHECK(tooltips > 0);
 }
 
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {
@@ -607,6 +718,270 @@ TEST_CASE("A click made before the video opened does not pause it", "[app][ui]")
   CHECK(played().empty());
   click(kOpenedNs + (2000 * kMsNs), 1);
   CHECK(pauses(played()));
+}
+
+TEST_CASE("A video played again from the home screen skips its opening again", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  PlaySettings settings;
+  settings.auto_skip = true;
+  settings.auto_skip_delay_s = 0;
+  (*ui)->set_running(settings);
+  const std::vector<ChapterMark> chapters{{.start_us = 0, .title = "Opening"},
+                                          {.start_us = 90'000'000, .title = "Part A"}};
+  const ControlsView view{.position_us = 1'000'000, .duration_us = 1'420'000'000, .chapters = chapters};
+  std::int64_t now = 100'000'000;
+  const auto skips = [&] {
+    std::vector<Input> actions;
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, view, actions));
+    return std::ranges::count_if(
+        actions, [](const Input& input) { return std::holds_alternative<SkipCredits>(input); });
+  };
+  (*ui)->set_file("film.mkv");
+  CHECK(skips() == 1);
+  // Reopened by a setting: the user is already past it, or came back to see it.
+  (*ui)->set_file("film.mkv");
+  CHECK(skips() == 0);
+  std::vector<Input> actions;
+  HomeView home;
+  static_cast<void>((*ui)->home(now += kUiFrameUs, home, actions));
+  (*ui)->set_file("film.mkv");
+  CHECK(skips() == 1);
+}
+
+TEST_CASE("The cards' buttons hold their labels", "[app][ui][series_card][next_card]") {
+  constexpr float kInner = 316.0F;  // of the series card, in points
+  constexpr float kGap = 8.0F;
+  for (const char* language : {"en", "fr"}) {
+    for (const int percent : {100, 150, 200}) {
+      INFO(language << ", " << percent << " %");
+      const i18n::Language before = i18n::language();
+      i18n::set_language(i18n::language_from_code(language));
+      const HiddenWindow hidden(1920, 1080);
+      FontSearch fonts = FontSearch::start();
+      auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+      REQUIRE(ui);
+      PlaySettings settings;
+      settings.ui_scale = percent;
+      (*ui)->set_running(settings);
+      const auto check = [&](std::vector<const char*> labels, float inner, float s) {
+        std::vector<float> needs;
+        for (const char* label : labels) needs.push_back(card_button_width(label));
+        const std::vector<CardSlot> slots = card_row(needs, inner * s, kGap * s);
+        REQUIRE(slots.size() == labels.size());
+        float line = -kGap * s;
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+          INFO(labels[i]);
+          CHECK(slots[i].width >= needs[i]);
+          line = (slots[i].new_line ? 0.0F : line + kGap * s) + slots[i].width;
+          CHECK(line <= inner * s + 0.5F);
+        }
+        return slots;
+      };
+      static_cast<void>((*ui)->dialog(100'000'000, [&](float s) {
+        check({i18n::tr("Yes"), i18n::tr("Other season"), i18n::tr("Not this folder")}, kInner, s);
+        check({i18n::tr("Yes"), i18n::tr("Not this folder")}, kInner, s);
+        // The next episode's card has a fixed height: one line.
+        CHECK_FALSE(check({i18n::tr("Play now"), i18n::tr("Watch credits")}, kNextImageWidth, s)[1].new_line);
+      }));
+      i18n::set_language(before);
+    }
+  }
+}
+
+TEST_CASE("The assistant leaves Alt+Enter and full screen's Escape to the window", "[app][ui][wizard]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  (*ui)->set_keyboard_nav(true, true);
+  // Taken by the interface: the player does not see the key.
+  const auto taken = [&](SDL_Keycode code, SDL_Keymod mod) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = code;
+    event.key.mod = mod;
+    std::vector<Input> actions;
+    const bool kept = (*ui)->handle(event, host_now_us(), actions);
+    event.type = SDL_EVENT_KEY_UP;
+    static_cast<void>((*ui)->handle(event, host_now_us(), actions));
+    return kept;
+  };
+  CHECK(taken(SDLK_RETURN, SDL_KMOD_NONE));
+  CHECK(taken(SDLK_ESCAPE, SDL_KMOD_NONE));
+  CHECK_FALSE(taken(SDLK_RETURN, SDL_KMOD_LALT));
+  CHECK_FALSE(taken(SDLK_KP_ENTER, SDL_KMOD_RALT));
+  REQUIRE(SDL_SetWindowFullscreen(hidden.get(), true));
+  REQUIRE((SDL_GetWindowFlags(hidden.get()) & SDL_WINDOW_FULLSCREEN) != 0);
+  CHECK_FALSE(taken(SDLK_ESCAPE, SDL_KMOD_NONE));
+  CHECK(taken(SDLK_RETURN, SDL_KMOD_NONE));
+  // A screen that has its own use of Escape keeps it (update_screen.cpp).
+  (*ui)->set_keyboard_nav(true);
+  CHECK(taken(SDLK_ESCAPE, SDL_KMOD_NONE));
+}
+
+// --- The assistant and the calibration ---
+
+constexpr std::array kAssistantWindows{WindowCase{1280, 720, 100}, WindowCase{1280, 720, 150},
+                                       WindowCase{854, 480, 100},  WindowCase{960, 720, 150},
+                                       WindowCase{640, 480, 100},  WindowCase{640, 480, 150}};
+
+// The assistant on one of its screens, as the player draws it.
+class AssistantFrames {
+ public:
+  AssistantFrames(const WindowCase& at, WizardStep step) : hidden_(at.width, at.height) {
+    auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
+    REQUIRE(ui);
+    ui_ = std::move(*ui);
+    PlaySettings settings;
+    settings.ui_scale = at.scale;
+    ui_->set_running(settings);
+    test::draw_plain_lines();
+    view.gpu = "NVIDIA GeForce RTX 4070 Ti SUPER · 16 GB · Resizable BAR active, 16 GB · Tensor cores";
+    view.tier_line = i18n::tr_format("Estimated level: {}", "Normal");
+    view.tier_detail = view.gpu;
+    view.display_line = "Display 2160p · 165 Hz";
+    view.during_playback = true;           // with "Cancel"
+    view.battery_read_us = host_now_us();  // the test machine's battery is not asked
+    view.wizard = begin_wizard({.hdr_display = true, .steady_recommended = true}, 0);
+    view.wizard.advanced_languages = true;
+    view.wizard.make_default = true;
+    view.wizard.at = static_cast<std::size_t>(step) - 1;
+    compose();
+  }
+  void compose() {
+    for (int i = 0; i < 3; ++i) static_cast<void>(ui_->welcome(host_now_us(), view));
+  }
+  // Calls seen at each height of the screen's frame, from top to bottom.
+  template <class Seen>
+  void scroll_through(const Seen& seen) {
+    ImGuiWindow& page = menu_window("/##step_");
+    for (float y = 0.0F;; y += page.InnerRect.GetHeight() * 0.5F) {
+      ImGui::SetScrollY(&page, y);
+      compose();
+      seen(page);
+      if (y >= page.ScrollMax.y) return;
+    }
+  }
+  PlayerUi& ui() { return *ui_; }
+
+  FirstRunView view;
+
+ private:
+  HiddenWindow hidden_;
+  FontSearch fonts_ = FontSearch::start();
+  std::unique_ptr<PlayerUi> ui_;
+};
+
+TEST_CASE("The assistant's screens cut no text", "[app][ui][wizard]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& at : kAssistantWindows) {
+    const auto whole = [&](AssistantFrames& assistant, std::string_view screen) {
+      INFO(at.width << " x " << at.height << " at " << at.scale << " %, " << screen);
+      assistant.compose();
+      assistant.scroll_through([&](const ImGuiWindow&) { CHECK(test::cut_text() <= test::kWholeText); });
+    };
+    for (const WizardStep step : wizard_steps()) {
+      AssistantFrames assistant(at, step);
+      whole(assistant, title(step));
+    }
+    // The result of the other ways: by hand, and a profile already followed.
+    AssistantFrames result(at, WizardStep::Result);
+    result.view.wizard.by_hand = true;
+    result.view.wizard.sharper = result.view.wizard.smoother = false;
+    whole(result, "by hand");
+    result.view.wizard.by_hand = false;
+    result.view.wizard.sharper = true;
+    result.view.profile_followed = true;
+    whole(result, "profile followed");
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui][wizard]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& at : kAssistantWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    AssistantFrames assistant(at, WizardStep::Watching);
+    // The arrows that move a choice, and those of the lists, told apart by a colour of their own on a square
+    // frame: neither covers a text, a name on the right of its field or a value in it.
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.Colors[ImGuiCol_Button] = ImVec4(1.0F, 0.0F, 1.0F, 1.0F);
+    style.FrameRounding = 0.0F;
+    style.DisabledAlpha = 1.0F;
+    const ImU32 button = ImGui::GetColorU32(ImGuiCol_Button);
+    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+    std::size_t arrows = 0;
+    assistant.scroll_through([&](const ImGuiWindow& page) {
+      std::vector<ImRect> frames;
+      std::vector<ImVec2> glyphs;
+      const ImVector<ImDrawVert>& drawn = page.DrawList->VtxBuffer;
+      for (int i = 0; i < drawn.Size; ++i) {
+        if (drawn[i].uv.x != white.x || drawn[i].uv.y != white.y) {
+          glyphs.push_back(drawn[i].pos);
+        } else if (drawn[i].col == button && i + 3 < drawn.Size) {
+          ImRect frame(drawn[i].pos, drawn[i].pos);
+          for (int k = 1; k < 4; ++k) frame.Add(drawn[i + k].pos);
+          i += 3;
+          frames.push_back(frame);
+        }
+      }
+      arrows += frames.size();
+      for (const ImRect& frame : frames)
+        CHECK(std::ranges::none_of(glyphs, [&](ImVec2 glyph) { return frame.Contains(glyph); }));
+    });
+    CHECK(arrows >= 20);
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("The calibration screen cuts no text", "[app][ui][calibration]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  const ChainCandidate chain{.span = true, .rife = true, .height = 1080, .finer = true};
+  const CandidateTrial trial{.chain = chain, .lost_percent = 0.0, .fps = 47.9, .target_fps = 48.0};
+  for (const WindowCase& at : kAssistantWindows) {
+    INFO(at.width << " x " << at.height << " at " << at.scale << " %");
+    const HiddenWindow hidden(at.width, at.height);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+    REQUIRE(ui);
+    PlaySettings settings;
+    settings.ui_scale = at.scale;
+    (*ui)->set_running(settings);
+    test::draw_plain_lines();
+    const auto whole = [&](CalibrationView view) {
+      for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->calibration(host_now_us(), view));
+      ImGuiWindow& page = menu_window("###calibration");
+      for (float y = 0.0F;; y += page.InnerRect.GetHeight() * 0.5F) {
+        ImGui::SetScrollY(&page, y);
+        for (int i = 0; i < 2; ++i) static_cast<void>((*ui)->calibration(host_now_us(), view));
+        CHECK(test::cut_text() <= test::kWholeText);
+        if (y >= page.ScrollMax.y) break;
+      }
+    };
+    whole({.progress = {
+               .running = true, .fraction = 0.9F, .elapsed_s = 200, .trying = chain, .trials = {trial}}});
+    MachineCalibration done;
+    done.chosen = chain;
+    done.tried = {trial};
+    whole({.stage = CalibrationStage::Done,
+           .headline = result_headline(done),
+           .verdicts = stage_verdicts(done, {}, true, true),
+           .note = result_note(done),
+           .offer_without_steady = true,
+           .report = calibration_report(done),
+           .custom = true});
+    whole({.stage = CalibrationStage::Done,
+           .failed = true,
+           .headline = i18n::tr("The calibration did not finish"),
+           .report = "report"});
+  }
+  i18n::set_language(i18n::Language::English);
 }
 
 }  // namespace

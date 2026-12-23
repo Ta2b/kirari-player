@@ -27,6 +27,7 @@
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/window_motion.h"
+#include "app/play/ui/window_tip.h"
 #include "core/keys.h"
 
 namespace kirari::app::play {
@@ -122,20 +123,26 @@ ButtonMotion& round_button(Controls& controls, const Pen& pen, const char* id, I
 
 // The bar's tooltips sit above their button, centred, as on YouTube: under the pointer, where ImGui puts
 // them, the bottom of the screen pushed them back onto the icon, which they half covered. Near an edge, the
-// tooltip aligns with the button rather than overflowing the screen.
-void above_item() {
+// tooltip aligns with the button; a long one (the next episode's title) then stays inside the window, which
+// ImGui does not see to when the place is given. text_width: its widest line.
+void above_item(float text_width) {
   const ImVec2 min = ImGui::GetItemRectMin();
   const ImVec2 max = ImGui::GetItemRectMax();
   const float width = ImGui::GetIO().DisplaySize.x;
   const float middle = (min.x + max.x) * 0.5F;
-  const float y = min.y - ImGui::GetFontSize() * 0.25F;
-  if (middle > width * 0.8F) {
-    ImGui::SetNextWindowPos({max.x, y}, ImGuiCond_Always, {1.0F, 1.0F});
-  } else if (middle < width * 0.2F) {
-    ImGui::SetNextWindowPos({min.x, y}, ImGuiCond_Always, {0.0F, 1.0F});
-  } else {
-    ImGui::SetNextWindowPos({middle, y}, ImGuiCond_Always, {0.5F, 1.0F});
-  }
+  const float tip = text_width + 2.0F * ImGui::GetStyle().WindowPadding.x;
+  float left = middle - tip * 0.5F;
+  if (middle > width * 0.8F)
+    left = max.x - tip;
+  else if (middle < width * 0.2F)
+    left = min.x;
+  left = std::clamp(left, tip_margin(), std::max(tip_margin(), width - tip_margin() - tip));
+  ImGui::SetNextWindowPos({left, min.y - ImGui::GetFontSize() * 0.25F}, ImGuiCond_Always, {0.0F, 1.0F});
+}
+
+// The width of a text wrapped at this width.
+float wrapped_width(const std::string& text, float wrap) {
+  return ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, wrap).x;
 }
 
 // The pointer's place on the bar, nothing when ImGui no longer knows the mouse (focus lost, mouse gone).
@@ -146,29 +153,32 @@ std::optional<double> valid_pointer(double pointer) {
 
 void tooltip(std::string_view text) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
-  above_item();
   const std::string shown = localized_spaces(text);  // ":", "%" do not go alone at the start of a line
-  ImGui::SetTooltip("%s", shown.c_str());
+  above_item(wrapped_width(shown, tip_room()));
+  draw_tip(shown);
 }
 
 // The wheel: its tooltip also states the removed step, cut into readable lines.
 void gear_tooltip(std::string_view chain_note, float scale) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
-  above_item();
+  if (chain_note.empty()) {
+    tooltip(i18n::tr("Settings (p)"));
+    return;
+  }
+  const std::string note = localized_spaces(chain_note);
+  // The notice under the frame has no button: the way to try the stage again is said here.
+  const std::string retry =
+      localized_spaces(i18n::tr("Settings > Video > General offers \"Retry\" to prepare the stage again."));
+  const float wrap = std::min(360.0F * scale, tip_room());
+  above_item(std::max(wrapped_width(note, wrap), wrapped_width(retry, wrap)));
   ImGui::BeginTooltip();
   ImGui::TextUnformatted(i18n::tr("Settings (p)"));
-  if (!chain_note.empty()) {
-    const std::string note = localized_spaces(chain_note);
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.0F * scale);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // the menu's kWarn
-    ImGui::TextUnformatted(note.c_str());
-    ImGui::PopStyleColor();
-    // The notice under the frame has no button: the way to try the stage again is said here.
-    ImGui::TextUnformatted(
-        localized_spaces(i18n::tr("Settings > Video > General offers \"Retry\" to prepare the stage again."))
-            .c_str());
-    ImGui::PopTextWrapPos();
-  }
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // the menu's kWarn
+  ImGui::TextUnformatted(note.c_str());
+  ImGui::PopStyleColor();
+  ImGui::TextUnformatted(retry.c_str());
+  ImGui::PopTextWrapPos();
   ImGui::EndTooltip();
 }
 
@@ -197,17 +207,18 @@ void gear_button(Controls& controls, const Pen& pen, std::string_view chain_note
   if (!chain_note.empty()) warn_dot(pen, {c.x + icon * 0.42F, c.y - icon * 0.42F});
 }
 
-// Text tooltip centred on x, placed above bottom, kept between min_x and max_x. In the foreground: it goes
-// past the top of the bar's window.
-void bubble(const Pen& pen, float x, float bottom, std::string_view text, float min_x, float max_x) {
+// Text tooltip centred on x, placed above bottom, kept between min_x and max_x, a longer text (a chapter's
+// title) cut with "…". In the foreground: it goes past the top of the bar's window.
+void bubble(const Pen& pen, float x, float bottom, std::string_view whole, float min_x, float max_x) {
   ImDrawList* list = ImGui::GetForegroundDrawList();
-  const ImVec2 size = ImGui::CalcTextSize(text.data(), text.data() + text.size());
   const ImVec2 pad{9.0F * pen.scale, 4.0F * pen.scale};
+  const std::string text = ellipsize(std::string(whole), max_x - min_x - 2.0F * pad.x);
+  const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   const float width = size.x + 2.0F * pad.x;
   const float x0 = std::clamp(x - width * 0.5F, min_x, std::max(min_x, max_x - width));
   const ImVec2 p0{x0, bottom - size.y - 2.0F * pad.y};
   list->AddRectFilled(p0, {x0 + width, bottom}, black(0.82F * pen.opacity), 6.0F * pen.scale);
-  list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.data(), text.data() + text.size());
+  list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.c_str());
 }
 
 // The thumbnail of the hovered instant, above its tooltip, kept within the bar.
@@ -216,8 +227,7 @@ void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, flo
   const std::optional<PreviewTile> tile = previews.tile(at_us);
   if (!tile || tile->texture == nullptr) return;
   const float s = pen.scale;
-  constexpr float kShownWidth = 192.0F;  // like YouTube: readable without hiding the image
-  const ImVec2 size{kShownWidth * s, kShownWidth * s * tile->height / std::max(tile->width, 1.0F)};
+  const ImVec2 size{kPreviewWidth * s, kPreviewWidth * s * tile->height / std::max(tile->width, 1.0F)};
   const float bottom = bubble_bottom - ImGui::GetFontSize() - 8.0F * s - 6.0F * s;
   const float left = std::clamp(x - size.x * 0.5F, span.x, std::max(span.x, span.y - size.x));
   ImDrawList* list = ImGui::GetForegroundDrawList();
@@ -830,13 +840,13 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   const float bar_y = height - pad - kBarRow * s - kBarZone * s * 0.5F;
   const float thick = 3.5F * s;
   list->AddRectFilled({x0, bar_y - thick * 0.5F}, {x1, bar_y + thick * 0.5F}, white(0.22F), thick * 0.5F);
-  std::string text = view.label.str();
+  std::string percent;
   if (view.fraction) {
     const float f = std::clamp(*view.fraction, 0.0F, 1.0F);
     list->AddRectFilled({x0, bar_y - thick * 0.5F},
                         {std::max(x0 + thick, x0 + f * (x1 - x0)), bar_y + thick * 0.5F}, accent(1.0F),
                         thick * 0.5F);
-    text += std::format(" · {} %", static_cast<int>(std::floor(f * 100.0F)));
+    percent = std::format("{} %", static_cast<int>(std::floor(f * 100.0F)));
   } else {
     // Unknown duration: a segment that runs along the bar.
     const float span = (x1 - x0) * 0.18F;
@@ -846,30 +856,27 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                         {std::min(start + span, x1), bar_y + thick * 0.5F}, accent(1.0F), thick * 0.5F);
   }
   const float cy = height - pad - kBarRow * s * 0.5F;
-  const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   // The text stops before "Cancel and watch" and at the window's edge, instead of going under the button or
-  // leaving at 1,280 px.
+  // leaving at 1,280 px: the label is cut, the percentage stays.
   const char* watch = view.watch_now != nullptr ? i18n::tr("Cancel and watch") : nullptr;
-  list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, watch, s), height});
-  list->AddText({x0, cy - size.y * 0.5F}, white(0.95F), text.c_str());
-  list->PopClipRect();
+  const std::string end = percent.empty() ? percent : " · " + percent;
+  const std::string label =
+      ellipsize(view.label.str(), preparing_text_limit(x0, x1, watch, s) - x0 - shown_width(end));
+  const std::string text = label.empty() ? percent : label + end;
+  list->AddText({x0, cy - ImGui::GetFontSize() * 0.5F}, white(0.95F), text.c_str());
   const float line = ImGui::GetTextLineHeightWithSpacing();
   // The steps already ready, just above the bar; the details (Tab) go up accordingly.
   float above = bar_y - 14.0F * s;
   if (!view.steps.empty()) {
     above -= line;
-    list->PushClipRect({x0, 0.0F}, {x1, height});
-    list->AddText({x0, above}, white(0.7F), view.steps.c_str());
-    list->PopClipRect();
+    list->AddText({x0, above}, white(0.7F), ellipsize(view.steps, x1 - x0).c_str());
   }
   if (view.show_details && !view.details.empty()) {
     float y = above - line * static_cast<float>(view.details.size());
-    list->PushClipRect({x0, 0.0F}, {x1, height});
     for (const std::string& detail : view.details) {
-      list->AddText({x0, y}, white(0.7F), detail.c_str());
+      list->AddText({x0, y}, white(0.7F), ellipsize(detail, x1 - x0).c_str());
       y += line;
     }
-    list->PopClipRect();
   }
   // "Cancel and watch" on the right of the text line: the video starts without this engine.
   if (view.watch_now != nullptr) {

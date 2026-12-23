@@ -34,11 +34,6 @@ namespace {
 
 using core::Overloaded;
 
-i18n::Translated volume_text(const Controls& controls) {
-  if (controls.muted()) return i18n::ui_tr("Muted");
-  return i18n::ui_tr_format("Volume {} %", std::lround(controls.volume() * 100.0F));
-}
-
 // A file in the log: its name only, the public report says neither the folder nor the user.
 std::string file_for_log(const std::filesystem::path& file) {
   return file.empty() ? std::string("the home screen") : core::to_utf8(file.filename());
@@ -519,6 +514,14 @@ void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   }
 }
 
+// A volume key: the volume changes and play.toml keeps it (dirty).
+void apply_volume(const Input& key, Chain& to, std::int64_t now_us) {
+  if (const auto volume = change_volume(to.ui.controls(), key, now_us)) to.session.command(Command{*volume});
+  to.running.volume = to.ui.controls().volume();
+  to.ui.set_running(to.running);
+  to.dirty = true;
+}
+
 // Another file to open (home, drag and drop, chosen episode): the chain reopens with it.
 void play_file(Chain& to, const PlayFile& play) {
   log_channel("app")->info("playing {}", file_for_log(play.file));
@@ -536,12 +539,6 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
   Session& session = to.session;
   PlaceboScreen& screen = to.screen;
   Controls& controls = to.ui.controls();
-  const auto volume_changed = [&] {
-    to.running.volume = controls.volume();
-    to.ui.set_running(to.running);
-    to.dirty = true;
-    controls.notify(volume_text(controls), now_us);
-  };
   std::visit(
       Overloaded{
           [&](const Command& command) {
@@ -605,10 +602,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               session.toggle_fullscreen();
             }
           },
-          [&](const ToggleMute&) {
-            session.command(Command{controls.toggle_mute()});
-            volume_changed();
-          },
+          [&](const ToggleMute& mute) { apply_volume(mute, to, now_us); },
           [&](const SubtitleDelayStep& step) {
             PlaySettings wanted = to.running;
             if (step.audio) {
@@ -620,10 +614,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
             apply_live(to, wanted, now_us);
           },
-          [&](const VolumeStep& step) {
-            session.command(Command{controls.step_volume(step.delta)});
-            volume_changed();
-          },
+          [&](const VolumeStep& step) { apply_volume(step, to, now_us); },
           [&](const SelectAudio& select) { switch_audio(to, select.track, now_us); },
           [&](const SelectSubtitles& select) { switch_subtitles(to, select.track, now_us); },
           [&](const CycleAudio&) {

@@ -16,10 +16,12 @@
 
 namespace kirari::app::play {
 
-// The calibration runs on this window's display, in the data folder. engines: the engines the runs play
-// (the assistant's choice, not yet in settings.toml); nothing: those of settings.toml.
+// The calibration runs on this window's display, in the data folder. display_hdr: the output a playback will
+// ask for (hdr_wanted), not the one the window has now: the home screen can still be in HDR10 after the
+// setting changed. engines: the engines the runs play (the assistant's choice, not yet in settings.toml);
+// nothing: those of settings.toml.
 BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
-                           const std::filesystem::path& data_dir,
+                           const std::filesystem::path& data_dir, bool display_hdr,
                            const std::optional<core::Settings>& engines = std::nullopt);
 
 // What the screen leaves: the settings as they should be written (the calibrated Auto after a measure, or
@@ -30,8 +32,9 @@ struct CalibrationOutcome {
   bool closed = false;
 };
 
-// The calibration on this window. base: the settings of play.toml.
+// The calibration on this window. base: the settings of play.toml; forced_sdr: --sdr.
 CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                       const std::filesystem::path& data_dir, PlaySettings base);
+                                       const std::filesystem::path& data_dir, PlaySettings base,
+                                       bool forced_sdr);
 
 }  // namespace kirari::app::play

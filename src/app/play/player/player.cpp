@@ -221,8 +221,9 @@ void save_before_leaving(Player& player, const std::expected<std::optional<Reope
 bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
                            const core::SourceInfo& source, const PlayOptions& file_options) {
   note_crash_stage("calibrating in playback");
-  const CalibrationOutcome calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
-                                                            player.settings_path.parent_path(), settings);
+  const CalibrationOutcome calibrated =
+      calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
+                          settings, player.options.sdr);
   settings =
       settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
                    file_options);

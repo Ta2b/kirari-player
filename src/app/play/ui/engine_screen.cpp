@@ -36,7 +36,9 @@
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
+#include "app/play/ui/show_errors.h"
 #include "app/play/ui/wizard.h"
+#include "app/play/ui/wizard_screens.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
@@ -65,7 +67,7 @@ constexpr std::size_t usage(core::Usage u) {
 // Keyboard navigation of the interface, for the duration of the screen.
 class KeyboardNav {
  public:
-  explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true); }
+  explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true, true); }
   ~KeyboardNav() { ui_.set_keyboard_nav(false); }
   KeyboardNav(const KeyboardNav&) = delete;
   KeyboardNav& operator=(const KeyboardNav&) = delete;
@@ -103,6 +105,7 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
   std::int64_t last_event_us = started;
   std::int64_t last_shown_us = 0;
   const KeyboardNav nav(ui);
+  ShowErrors errors("wizard");
   DeferredDrops drops;  // the video of a second launch waits for the end of the assistant
   while (!view.done && !view.cancelled) {
     // Each "Next", "Skip" or "Back" saves the choices made so far; "Start the calibration" starts it.
@@ -133,8 +136,8 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
     const bool scripted = next_key < options.keys.size() || snapshot.path.has_value();
     if (!measuring || scripted || measuring_frame_due(host_now_us(), last_shown_us, pressed)) {
       last_shown_us = host_now_us();
-      if (auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)}); !shown)
-        return std::unexpected(std::move(shown.error()));
+      auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)});
+      if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));
     }
     // One frame every 16 ms (250 ms at rest), earlier if an event arrives.
     (void)SDL_WaitEventTimeout(nullptr, welcome_wait_ms(host_now_us() - last_event_us, scripted));
@@ -268,7 +271,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   const Wizard& wizard = shown.wizard;
   const bool asked = std::exchange(shown.bench_asked, false);
   if (current(wizard) != WizardStep::Bench) {
-    if (shown.bench) shown.bench->cancel();
+    leave_bench(shown);
     return;
   }
   // On battery the card is throttled and the measure would not be followed: the button waits for mains power
@@ -295,10 +298,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   shown.profile_followed = profile_followed(measured, host, base);
   shown.profile_kept = profile_kept(measured, host, base);
   if (!asked) {
-    // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
-    // other tastes, a stop or a failure need a new one.
-    const auto done = shown.bench ? shown.bench->result() : std::nullopt;
-    if (!done || !*done || stale()) shown.bench.reset();
+    back_on_bench(shown, shown.bench && stale());
     return;
   }
   if (!bench_wanted(wizard) || shown.bench_on_battery) {
@@ -308,7 +308,8 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   }
   // The engines the assistant chose, saved at the end: an RTX measures under the CUDA it will play, not under
   // the Vulkan of settings.toml before the assistant.
-  BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
+  BenchPlan plan =
+      calibration_plan(s.screen, s.paths, data_dir, shown.facts.hdr_display, settings_after(shown, engines));
   // Written by finish_wizard if the measure is kept: "Cancel" or the estimate leave the profile as it was.
   plan.write_profile = false;
   const int height = plan.display_height;
@@ -392,9 +393,6 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.during_playback = during_playback;
   const bool from_start = s.options.first_run || s.restart_wizard;
-  view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
-    return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
-  });
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);

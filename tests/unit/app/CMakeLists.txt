@@ -155,6 +155,7 @@ kirari_add_unit_tests(app
     settings_rules_test.cpp
     settings_schema_test.cpp
     settings_test.cpp
+    show_errors_test.cpp
     single_instance_test.cpp
     skip_offer_test.cpp
     sleep_notice_test.cpp

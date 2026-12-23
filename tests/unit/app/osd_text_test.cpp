@@ -66,3 +66,26 @@ TEST_CASE("OSD: the lines given are the lines drawn", "[app][osd]") {
   CHECK(width("24 FPS, dropped 0, missed 0, late 0.0 ms") > brief + 100);
   CHECK(width("24 FPS") == brief);
 }
+
+// One box per line overlapped its neighbours by its margins: over the picture, a darker bar between two
+// lines.
+TEST_CASE("OSD: the boxes behind the lines do not overlap", "[app][osd]") {
+  using namespace kirari::app::play;
+  constexpr OutputSize kSize{.width = 1280, .height = 720};
+  const auto osd = OsdText::create();
+  REQUIRE(osd);
+  const std::vector<std::string> lines{"Video: H.264 1920x1080", "24 FPS, dropped 0", "SPAN 1080p"};
+  const auto drawn = (*osd)->render(lines, kSize);
+  REQUIRE(drawn);
+  REQUIRE(*drawn != nullptr);
+  std::vector<kirari::subs::SubtitleRect> boxes;
+  for (const auto& rect : (*drawn)->rects)
+    if (rect.color.a > 0 && rect.color.a < 255) boxes.push_back(rect);
+  CHECK_FALSE(boxes.empty());
+  const auto overlap = [](const kirari::subs::SubtitleRect& a, const kirari::subs::SubtitleRect& b) {
+    return a.dst_x < b.dst_x + b.src.width && b.dst_x < a.dst_x + a.src.width &&
+           a.dst_y < b.dst_y + b.src.height && b.dst_y < a.dst_y + a.src.height;
+  };
+  for (std::size_t i = 0; i < boxes.size(); ++i)
+    for (std::size_t k = i + 1; k < boxes.size(); ++k) CHECK_FALSE(overlap(boxes[i], boxes[k]));
+}

@@ -45,8 +45,10 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
     if (i > 0) text += "\\N";
     text += escaped(lines[i]);
   }
-  // A translucent navy box (BorderStyle 3) behind each line, the colour of the menu: on a bright scene, an
-  // outline alone left the digits unreadable. Its margin follows the font.
+  // A translucent navy box behind the lines, the colour of the menu: on a bright scene, an outline alone left
+  // the digits unreadable. libass's BorderStyle 4, one box in the shadow's colour for the whole text, as for
+  // the text subtitles (subs/srt.cpp): BorderStyle 3 draws one per line, darker where two overlap. Its
+  // margin, an outline nobody sees, follows the font.
   return std::format(
       "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 0\nScaledBorderAndShadow: "
       "yes\n\n"
@@ -54,7 +56,7 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
       "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
       "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
       "Style: "
-      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&H40211310,&H40211310,0,0,0,0,100,100,0,0,3,{},0,7,{},{},{},"
+      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&HFF000000,&H40211310,0,0,0,0,100,100,0,0,4,{},0,7,{},{},{},"
       "1\n\n"
       "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
       "Dialogue: 0,0:00:00.00,9:59:59.99,Osd,,0,0,0,,{}\n",

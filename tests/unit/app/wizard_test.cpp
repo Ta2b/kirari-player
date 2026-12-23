@@ -648,3 +648,61 @@ TEST_CASE(
   CHECK_FALSE(apply_offered(view));
   CHECK_FALSE(apply_offered(CalibrationView{}));  // Auto: "Continue"
 }
+
+TEST_CASE("the online box left as found keeps the choice of each service", "[wizard]") {
+  PlaySettings saved;
+  saved.online_themes = true;
+  saved.animethemes = false;  // refused in the menu
+  Wizard wizard = begin_wizard(WizardFacts{}, 0);
+  resume_choices(wizard, saved);
+  CHECK(wizard.online_themes);
+  // Each step writes play.toml and the next one starts from it.
+  PlaySettings written = wizard_progress_settings(wizard, saved);
+  written = wizard_play_settings(wizard, written);
+  CHECK(written.online_themes);
+  CHECK_FALSE(written.animethemes);
+  // The box changed: it speaks for both.
+  wizard.online_themes = false;
+  written = wizard_play_settings(wizard, saved);
+  CHECK_FALSE(written.online_themes);
+  CHECK_FALSE(written.animethemes);
+  wizard.online_themes = true;
+  written = wizard_play_settings(wizard, PlaySettings{});
+  CHECK(written.online_themes);
+  CHECK(written.animethemes);
+}
+
+TEST_CASE("a stage a trial could not play is said as such, not blamed on the card", "[wizard]") {
+  MachineCalibration calibration;
+  calibration.chosen = ChainCandidate{.span = true, .rife = false, .height = 720};
+  CandidateTrial kept{.chain = calibration.chosen,
+                      .holds = true,
+                      .lost_percent = 0.0,
+                      .fps = 24.0,
+                      .target_fps = 24.0,
+                      .lost_per_image = 0.0};
+  CandidateTrial heavier{.chain = {.span = true, .rife = true, .height = 720},
+                         .lost_percent = 0.0,
+                         .fps = 47.9,
+                         .target_fps = 48.0,
+                         .lost_per_image = 0.0,
+                         .unplayed = "stabilization"};
+  calibration.tried = {kept, heavier};
+  std::vector<StageVerdict> stages = stage_verdicts(calibration, {}, true, false);
+  REQUIRE(stages.size() == 3);
+  CHECK_FALSE(stages[1].kept);
+  CHECK(stages[1].detail == "Its trials could not run in full on this PC (stabilization).");
+  CHECK(stages[2].detail == "Could not run in every trial: the measures above do not all include it.");
+  CHECK(calibration_report(calibration).contains("| could not run in full (stabilization) |"));
+  // A trial that ran in full and did not hold: the card is the reason.
+  CandidateTrial slow = heavier;
+  slow.unplayed.clear();
+  slow.chain.height = 540;
+  slow.fps = 40.0;
+  calibration.tried.push_back(slow);
+  stages = stage_verdicts(calibration, {}, true, false);
+  CHECK(stages[1].detail.contains("The card does not keep up"));
+  // Without stabilization nothing changes, and a trial of another part does not question it.
+  calibration.tried[1].unplayed = "interpolation";
+  CHECK(stage_verdicts(calibration, {}, true, false)[2].detail.contains("Played during every trial"));
+}

@@ -19,6 +19,13 @@ void draw_result(FirstRunView& view, Wizard& wizard);
 bool bench_running(const FirstRunView& view);
 // The fitting screen shows its three ways: nothing measured yet, or a measure that failed.
 bool way_to_choose(const FirstRunView& view);
+// The fitting screen is left: a measure in progress is stopped, and its end waited for on the way back, as
+// after "Stop".
+void leave_bench(FirstRunView& view);
+// Back on it, no measure asked: one finished with the same tastes stays, its profile written at the end;
+// other tastes (stale), a stop or a failure need a new one. One still stopping stays too: its trial player
+// holds the card, and a new measure beside it would be wrong.
+void back_on_bench(FirstRunView& view, bool stale);
 // "Next" waits on the fitting screen: while the calibration runs, and until one of the three ways is taken.
 bool bench_blocks_next(const FirstRunView& view);
 

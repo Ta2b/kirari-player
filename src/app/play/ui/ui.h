@@ -97,8 +97,10 @@ class PlayerUi {
   // scale.
   const ImDrawData* dialog(std::int64_t now_us, const std::function<void(float scale)>& draw);
   // ImGui's keyboard navigation, for as long as the assistant lasts: Tab and the arrows go through the
-  // choices, Enter and Space activate them, and letters are no longer player shortcuts.
-  void set_keyboard_nav(bool on);
+  // choices, Enter and Space activate them, and letters are no longer player shortcuts. Alt+Enter stays the
+  // desktop's full screen gesture. leaves_fullscreen: Escape leaves full screen before it reaches the screen,
+  // which answers LeaveFullscreen.
+  void set_keyboard_nav(bool on, bool leaves_fullscreen = false);
   // The home screen frame (home_view.h) and the settings menu if it is open; recomposed on every call.
   // Settings changed in the menu go into actions.
   const ImDrawData* home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions);
@@ -135,7 +137,8 @@ class PlayerUi {
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
   // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h). The same video
-  // reopened (a setting that reloads it) keeps its skipped themes, "Watch credits" and the series card.
+  // reopened (a setting that reloads it) keeps its skipped themes, "Watch credits" and the series card;
+  // chosen again on the home screen, it is played anew (home).
   void set_file(std::filesystem::path file) {
     if (file == file_) return;
     file_ = file;
@@ -162,6 +165,7 @@ class PlayerUi {
  private:
   // Keys: "Skip", modifiers, Escape on a list, text input.
   bool handle_key(const SDL_Event& event, std::vector<Input>& actions);
+  bool window_key(const SDL_KeyboardEvent& key) const;  // full screen's, under set_keyboard_nav
   bool skip_key(const SDL_Event& event, std::vector<Input>& actions);  // Enter and Escape for the "Skip"
                                                                        // button
   PlayerUi(SDL_Window* window, std::string title);
@@ -239,10 +243,11 @@ class PlayerUi {
   void off_playback();
   bool text_input_ = false;
   bool keyboard_nav_ = false;  // the assistant: Tab, arrows, Enter and Space go to ImGui
+  bool nav_leaves_fullscreen_ = false;
   // A screen of its own is shown (home, assistant, calibration, preparation, dialog): the wheel scrolls what
   // is under the pointer, never the volume.
   bool screen_ = false;
-  std::filesystem::path file_;  // the video set_file last gave
+  std::filesystem::path file_;  // the video set_file last gave; empty once back on the home screen
   std::int64_t last_frame_us_ = 0;
   const ImDrawData* draw_ = nullptr;  // last frame recomposed, if anything is visible in it
   std::uint64_t serial_ = 0;          // counts frame() recompositions (UiFrame::serial)

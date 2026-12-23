@@ -223,8 +223,11 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.language_version = wizard.language_version;
     settings.language_presets = wizard.language_presets;
     settings.skip_button = wizard.skip_offer;
-    settings.online_themes = wizard.online_themes;
-    settings.animethemes = wizard.online_themes;
+    // One box for two services: left as the settings have it, it keeps the one refused in the menu.
+    if (wizard.online_themes != (settings.online_themes || settings.animethemes)) {
+      settings.online_themes = wizard.online_themes;
+      settings.animethemes = wizard.online_themes;
+    }
     settings.autoplay_next = wizard.autoplay_next;
   }
   // A notch already chosen in the menu stays; when checked, stability starts from the Normal notch. "Keep the
