@@ -106,9 +106,10 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   const auto text = [](PrecisionTier t) {
     return std::format("{} · {}", i18n::tr_view(label(t)), i18n::tr_view(precision_text(t)));
   };
+  const PrecisionTier base = panel::defaults().span_precision;
   const std::string shown = text(support.effective(tier));
   bool changed = false;
-  if (panel::begin_combo(panel::left(title).c_str(), shown.c_str())) {
+  if (panel::combo(title, shown.c_str(), support.effective(tier) != base)) {
     for (int i = 0; i < kPrecisionTierCount; ++i) {
       const auto candidate = static_cast<PrecisionTier>(i);
       if (!support.has(candidate)) continue;
@@ -119,6 +120,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
     }
     ImGui::EndCombo();
   }
+  changed = panel::reset_on_right_click(tier, base) || changed;
   panel::tip(
       title,
       i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "

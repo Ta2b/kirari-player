@@ -81,6 +81,19 @@ class PanelRig {
     press(line);
   }
 
+  // "Reset to default" in the right-click menu of the list named label, when it has one.
+  void reset(const char* label) {
+    ImGuiContext& context = *ImGui::GetCurrentContext();
+    for (const ImGuiID seed : windows()) {
+      context_menu_ = ImHashStr(("##" + std::string(label)).c_str(), 0, seed);
+      context.NavId = context_menu_;
+      frame();
+    }
+    context_menu_ = 0;
+    settle();                       // the menu is a window of its own from the next frame
+    press("", "Reset to default");  // ImGui names a menu's line by its parent
+  }
+
   // A tab, by its category (counted from 0) and its English name; null: a category without tabs.
   void page(int category_index, const char* tab) {
     category(category_index);
@@ -209,6 +222,7 @@ class PanelRig {
     if (auto answered = panel.folder_answer(running)) running = std::move(*answered);
     ImGui::NewFrame();
     if (pressed != 0) ImGui::ActivateItemByID(pressed);
+    if (context_menu_ != 0) ImGui::GetCurrentContext()->NavOpenContextMenuItemId = context_menu_;
     if (log) ImGui::LogToClipboard();
     SettingsPanel::Result result = panel.draw(running, choices, scale_, actions, PanelBackdrop::Video);
     if (log) ImGui::LogFinish();
@@ -220,6 +234,7 @@ class PanelRig {
   }
 
   panel::State state_;
+  ImGuiID context_menu_ = 0;  // the item whose right-click menu the next frame opens
   float scale_ = 1.0F;
   std::vector<FontFile> fallbacks_;
 };

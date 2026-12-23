@@ -85,7 +85,7 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 #endif
 }
 
-bool interface_language_combo(const char* label, std::string& code) {
+bool interface_language_combo(const char* label, std::string& code, bool modified) {
   // The languages' names stay in their own language; "System" states the one it gives here.
   const auto name = [](i18n::Language language) {
     return language == i18n::Language::French ? "Français" : "English";  // i18n-ok: language names
@@ -95,7 +95,12 @@ bool interface_language_combo(const char* label, std::string& code) {
   const bool follows = code.empty() || code == kSystemInterfaceLanguage;
   const std::string shown = follows ? system : name(i18n::language_from_code(code));
   bool picked = false;
-  if (panel::begin_combo(label, shown.c_str())) {
+  bool open = false;
+  {
+    const panel::BoldIf bold(modified);
+    open = panel::begin_combo(label, shown.c_str());
+  }
+  if (open) {
     const auto entry = [&](const char* text, std::string_view value, bool selected) {
       if (panel::option(text, selected) && !selected) {
         code = std::string(value);
@@ -169,7 +174,15 @@ void accent_combo(AccentColor& color) {
 
 void language_section(PlaySettings& d) {
   section(i18n::tr("Interface"));
-  interface_language_combo(panel::left(i18n::tr("Interface language")).c_str(), d.language);
+  const std::string& system_language = panel::defaults().language;
+  const bool chosen = !d.language.empty() && d.language != system_language;
+  std::string label;
+  {
+    const panel::BoldIf bold(chosen);
+    label = panel::left(i18n::tr("Interface language"));
+  }
+  interface_language_combo(label.c_str(), d.language, chosen);
+  if (chosen) panel::reset_on_right_click(d.language, system_language);
   panel::tip(
       i18n::tr("Interface language"),
       i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "

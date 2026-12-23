@@ -1,6 +1,8 @@
 // The menu's controls in the manner of Dolphin: a setting that is no longer at its default value is written
 // in bold, and a right click brings it back; a greyed element says why in its tooltip; a slider names its two
-// ends. The reference (the default value) comes from the caller: PlaySettings{} for the menu.
+// ends. The reference (the default value) comes from the caller: PlaySettings{} for the menu. The three lists
+// of engines (upscaling, interpolation, backend) are the exception: what is advised depends on the card, and
+// the list says it by name, "(recommended)", without bold or reset.
 #pragma once
 
 #include <algorithm>

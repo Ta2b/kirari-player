@@ -230,6 +230,28 @@ TEST_CASE("Menu: without upscaling, the working resolution is greyed and reloads
   CHECK(menu.text().contains(kApply) == playing.upscale);
 }
 
+TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's language",
+          "[app][settings][panel]") {
+  PlaySettings playing;
+  playing.span_precision = PrecisionTier::Quality;
+  playing.language = "en";
+  SettingsChoices choices = episode();
+  choices.models = {std::string(kDefaultModelFile)};
+  choices.default_model = kDefaultModelFile;
+  choices.engine_in_use = core::EngineId::Cuda;
+  choices.span_tiers.quality = true;
+  // Tall enough for the box of the precision, at the bottom of its page, to be on screen.
+  PanelRig menu(playing, choices, test::RigWindow{.size = {1912.0F, 3000.0F}});
+  menu.page(1, "Upscaling");
+  menu.reset("Precision");
+  menu.press(kApply);
+  REQUIRE(menu.reopen);
+  CHECK(menu.reopen->span_precision == PrecisionTier::Balanced);
+  menu.page(0, "Application");
+  menu.reset("Interface language");
+  CHECK(menu.running.language == PlaySettings{}.language);
+}
+
 TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommends",
           "[app][settings][panel]") {
   SettingsChoices offered = episode();
