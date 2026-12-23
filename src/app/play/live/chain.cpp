@@ -70,6 +70,12 @@ PlaySettings with_kept_choices(const Chain& to, PlaySettings settings) {
   return with_kept_choices(to.kept, std::move(settings));
 }
 
+void set_live_picture(LiveSettings& live, const PlaySettings& settings) {
+  live.set_reduction(reduction_of(settings.downscale));
+  live.set_deband_source(settings.deband);
+  set_live_motion(live, settings);
+}
+
 namespace {
 
 // What recomposes the grade: a single list for applying the grade and for recomposing while paused.

@@ -471,10 +471,7 @@ std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor f
                                           bool shot_plan) {
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(factor);
-  live->set_reduction(reduction_of(settings.downscale));
-  // The Debanding box as in playback (chain.cpp): before SPAN where the engine does it, otherwise at render.
-  live->set_deband_source(settings.deband);
-  set_live_motion(*live, settings);
+  set_live_picture(*live, settings);
   if (shots) give_shots(*live, std::move(shots), shot_plan);
   return live;
 }

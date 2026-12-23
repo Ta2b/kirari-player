@@ -352,8 +352,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   announce_playback(p, source, settings.hdr_native, label_text);
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(c.interpolates() ? factor_of(played) : Factor{});
-  live->set_reduction(reduction_of(settings.downscale));
-  set_live_motion(*live, settings);
+  set_live_picture(*live, settings);
   live->set_pair_marks(settings.stats.pairs);
   live->set_film_grain(settings.grain > 0);
   return {.auto_peak = auto_peak,

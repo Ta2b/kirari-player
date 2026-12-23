@@ -92,6 +92,16 @@ TEST_CASE("the chain's header names the reduction filter that plays, not the ope
   CHECK_FALSE(chain.span_label(settings).contains(label(settings.downscale)));
 }
 
+TEST_CASE("the first frame reads the Debanding box and the reduction filter", "[app][chain]") {
+  LiveSettings live;
+  PlaySettings settings;
+  settings.deband = true;
+  settings.downscale = Downscale::Spline36;
+  set_live_picture(live, settings);
+  CHECK(live.deband_source());
+  CHECK(live.reduction() == reduction_of(Downscale::Spline36));
+}
+
 TEST_CASE("the option --vk-autotune under CUDA is announced as without effect", "[app][chain]") {
   CHECK(idle_autotune_notice(true, "cuda").str().contains("measures nothing under CUDA"));
   CHECK(idle_autotune_notice(true, "vulkan").empty());

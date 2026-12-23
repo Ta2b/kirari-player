@@ -68,6 +68,11 @@ struct KeptChoices {
 std::pair<int, int> toggled_interpolation(int factor, int den,
                                           const std::optional<std::pair<int, int>>& kept);
 
+// What the gpu thread reads of these settings from its first frame, in playback as in the export: the
+// reduction, the Debanding box (before SPAN where the engine does it, otherwise at render) and the
+// interpolation choices.
+void set_live_picture(LiveSettings& live, const PlaySettings& settings);
+
 // --- The open chain ---
 
 // What lives for one opening of the chain, and what the actions change in it.
