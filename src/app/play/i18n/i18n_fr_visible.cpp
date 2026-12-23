@@ -117,7 +117,7 @@ constexpr std::array kVisibleTexts{
     Entry{"temporal stabilization needs even work dimensions (multiples of four at half size)",
           "la stabilisation temporelle demande des dimensions paires (multiples de quatre à demi-taille)"},
     Entry{"Temporal stabilization unavailable at this work size: playing without it",
-          "stabilisation temporelle indisponible à cette taille de travail : lecture sans elle"},
+          "Stabilisation temporelle indisponible à cette taille de travail : lecture sans elle"},
     Entry{"the subtitles could not be drawn: playback continues without them",
           "les sous-titres n'ont pas pu être dessinés : la lecture continue sans eux"},
     Entry{"image subtitles (PGS, VobSub) are not supported: no subtitles",
