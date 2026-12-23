@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <ctime>
 #include <expected>
 #include <format>
@@ -410,36 +409,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
 // --- Report a problem ---
 
-namespace {
-
-// Encodes a value for a query string (everything that is not unreserved becomes %XX).
-std::string url_encoded(std::string_view text) {
-  std::string out;
-  for (const char raw : text) {
-    const auto c = static_cast<unsigned char>(raw);
-    if (std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') {
-      out.push_back(raw);
-    } else {
-      out += std::format("%{:02X}", c);
-    }
-  }
-  return out;
-}
-
-// The report page with what the player already knows: version, graphics card and video driver. No path goes
-// through it. The repository is the one that carries the form (.github/ISSUE_TEMPLATE/bug.yml): the releases
-// repository does not have this form.
-std::string issue_url(const std::string& gpu_name) {
-  std::string url = "https://github.com/Ta2b/kirari-player/issues/new?template=bug.yml";
-  url += "&version=" + url_encoded(installed_version());
-  if (!gpu_name.empty()) url += "&gpu=" + url_encoded(gpu_name);
-  return url;
-}
-
-}  // namespace
-
 void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last) {
-  const std::string issue = issue_url(gpu_name);
   section(i18n::tr("Report a problem"));
   if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {
     // The detailed GPU fact the player noted (VRAM, Resizable BAR, matrix units) stays; the name alone only
@@ -450,6 +420,7 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
     if (const char* driver = SDL_GetCurrentVideoDriver(); driver != nullptr)
       note_report_fact("SDL video", driver);
     ImGui::SetClipboardText(current_report(core::to_utf8(place.home)).c_str());
+    const std::string issue = issue_page_url(installed_version(), gpu_name, facts);
     last = SDL_OpenURL(issue.c_str()) ? i18n::tr("Report copied. Paste it into the page that opened.")
                                       : i18n::tr_format("Report copied. Open {} and paste it there.", issue);
   }

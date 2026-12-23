@@ -120,4 +120,13 @@ std::filesystem::path report_log_file();
 // The full report for this launch: reads the logs and the minidumps folder.
 std::string current_report(std::string_view home);
 
+// --- The page that receives the report ---
+
+// The new issue page with the fields the facts answer: version, card, video driver, backend, system. A field
+// nothing answers stays out of the address. The repository is the one that carries the form, whose field
+// names and options these are (.github/ISSUE_TEMPLATE/bug.yml): the releases repository does not have this
+// form.
+std::string issue_page_url(std::string_view version, std::string_view gpu,
+                           std::span<const std::pair<std::string, std::string>> facts);
+
 }  // namespace kirari::app::play

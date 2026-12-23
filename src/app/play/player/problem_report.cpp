@@ -4,6 +4,7 @@
 #include "app/play/player/problem_report.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <charconv>
 #include <chrono>
@@ -658,6 +659,65 @@ std::string current_report(std::string_view home) {
   }
   if (parts.current_log.empty()) parts.current_log = "(log not found)\n";
   return compose_report(parts, kBody);
+}
+
+// --- The page that receives the report ---
+
+namespace {
+
+// Encodes a value for a query string (everything that is not unreserved becomes %XX).
+std::string url_encoded(std::string_view text) {
+  std::string out;
+  for (const char raw : text) {
+    const auto c = static_cast<unsigned char>(raw);
+    if (std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.' || c == '~') {
+      out.push_back(raw);
+    } else {
+      out += std::format("%{:02X}", c);
+    }
+  }
+  return out;
+}
+
+// The form's choice for the "System" fact (os_description); empty: the form has none for it.
+std::string_view system_choice(std::string_view system) {
+  constexpr std::string_view kWindows = "Windows 10.0.";  // Windows 11 kept the version of 10
+  constexpr int kFirstWindows11Build = 22000;
+  if (system.starts_with(kWindows)) {
+    system.remove_prefix(kWindows.size());
+    int build = 0;
+    std::from_chars(system.data(), system.data() + system.size(), build);
+    return build >= kFirstWindows11Build ? "Windows 11" : "Windows 10";
+  }
+  return system.contains("Linux") ? "Linux" : "";
+}
+
+}  // namespace
+
+std::string issue_page_url(std::string_view version, std::string_view gpu,
+                           std::span<const std::pair<std::string, std::string>> facts) {
+  const auto fact = [&](std::string_view name) {
+    const auto found = std::ranges::find(facts, name, &std::pair<std::string, std::string>::first);
+    return found == facts.end() ? std::string_view() : std::string_view(found->second);
+  };
+  std::string url = "https://github.com/Ta2b/kirari-player/issues/new?template=bug.yml";
+  const auto field = [&](std::string_view id, std::string_view value) {
+    if (!value.empty()) url += std::format("&{}={}", id, url_encoded(value));
+  };
+  // "vulkan on Radeon 860M · Mesa 25.3" (announce_backend). Under CUDA the end is CUDA's version: the card's
+  // own fact carries the driver.
+  const std::string_view backend = fact("Backend");
+  std::string_view driver = fact("NVIDIA driver");
+  constexpr std::string_view kDriverMark = " · ";
+  if (const std::size_t mark = backend.rfind(kDriverMark); driver.empty() && mark != std::string_view::npos)
+    driver = backend.substr(mark + kDriverMark.size());
+  field("version", version);
+  field("gpu", gpu);
+  field("driver", driver);
+  if (backend.starts_with("cuda")) field("engine", "CUDA");
+  if (backend.starts_with("vulkan")) field("engine", "Vulkan");
+  field("os", system_choice(fact("System")));
+  return url;
 }
 
 }  // namespace kirari::app::play
