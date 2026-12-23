@@ -21,7 +21,8 @@ stopped on an error or restarted by itself. When the player no longer opens, the
 - `crashes/`: the last five minidumps (Windows). A minidump may contain process memory: do not attach it to a public
   issue; the maintainer will ask for it privately.
 - Linux: a stack (module + offset) is written to `kirari.log`; it can be resolved with the build-id given at the top
-  of the report.
+  of the report. The symbols of a release, like the PDBs of Windows, are an artifact of its workflow run, kept 90
+  days.
 - More detail in the log: `kirari --log-debug` keeps the debug lines too (the level is `info` otherwise). Among them,
   the reading of Fast interpolation every 5 s; without it, that line is written in the first 8 s, then only when the
   service gap or the lost frames change clearly.

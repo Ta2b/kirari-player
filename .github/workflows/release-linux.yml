@@ -219,6 +219,17 @@ jobs:
         run: |
           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" --inventory-only
+      # The line tables of the package's binaries (package-linux.sh): without them, the stack a crash leaves in
+      # kirari.log names no file or line. Like the Windows PDBs: a run artifact kept 90 days, never attached to
+      # the release, and a failed upload stops a tag's release.
+      - name: Symbols
+        continue-on-error: ${{ env.KIRARI_TAG == '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: 90
+          name: kirari-linux-x64-symbols
+          path: ${{ runner.temp }}/package/symbols/*.debug
+          if-no-files-found: error
       # The account's artifact storage quota may be full: the package is built anyway.
       - name: Artifact
         if: env.KIRARI_TAG == ''
