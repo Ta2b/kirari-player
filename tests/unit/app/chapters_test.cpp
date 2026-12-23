@@ -126,6 +126,19 @@ TEST_CASE("A scene after the credits is not an ending", "[app][chapters]") {
   CHECK_FALSE(credits_skip_target(chapters, 65'000'000, kDuration));
 }
 
+TEST_CASE("The opening credits are read without their accents", "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title :
+       {"GENERIQUE DE DEBUT", "Generique debut", "Générique de debut", "Generique de début"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Opening);
+  }
+  for (const char* title : {"GENERIQUE DE FIN", "Generique", "Générique"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Ending);
+  }
+}
+
 TEST_CASE("The found opening and ending become chapters", "[app][chapters]") {
   const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
                              .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};

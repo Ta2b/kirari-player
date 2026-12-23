@@ -106,17 +106,20 @@ ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
     return ChapterKind::Other;
   constexpr std::string_view kOpening[] = {"opening"};
   constexpr std::string_view kIntro[] = {"intro"};
+  constexpr std::string_view kCredits[] = {"generique"};
+  constexpr std::string_view kStart[] = {"debut"};
+  const bool credits = has_word(words, kCredits) || title.contains("générique");
+  const bool start = has_word(words, kStart) || title.contains("début");
   if (has_word(words, kOpening) || (intro && has_word(words, kIntro)) || has_mark(title, words, "op") ||
-      title.contains("オープニング"))
+      title.contains("オープニング") || (credits && start))
     return ChapterKind::Opening;
   constexpr std::string_view kScene[] = {"scene"};
   if (has_word(words, kScene)) return ChapterKind::Other;  // "Credits scene"
-  constexpr std::string_view kEnding[] = {"ending", "outro", "credits", "credit", "generique"};
+  constexpr std::string_view kEnding[] = {"ending", "outro", "credits", "credit"};
   constexpr std::string_view kEndingJa[] = {"エンディング", "スタッフ"};
-  if (has_word(words, kEnding) || has_mark(title, words, "ed") || std::ranges::any_of(kEndingJa, contains))
+  if (has_word(words, kEnding) || has_mark(title, words, "ed") || std::ranges::any_of(kEndingJa, contains) ||
+      credits)
     return ChapterKind::Ending;
-  if (title.contains("générique"))
-    return title.contains("début") ? ChapterKind::Opening : ChapterKind::Ending;
   return ChapterKind::Other;
 }
 
