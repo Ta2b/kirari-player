@@ -19,7 +19,7 @@ class OnnxView {
  public:
   explicit OnnxView(const lower::onnx::Model& model);
 
-  // Node name if it exists and does op, otherwise null.
+  // Node name if it exists, does op and has its required inputs (node_arity.h), otherwise null.
   const lower::onnx::Node* node(std::string_view name, std::string_view op) const;
   // The node that writes tensor (null: graph input or constant).
   const lower::onnx::Node* producer(std::string_view tensor) const;
@@ -32,7 +32,7 @@ class OnnxView {
   std::optional<float> scalar(std::string_view tensor) const;
   // tensor without the Cast, Unsqueeze and Identity nodes that write it: the first tensor computed otherwise.
   std::string_view base(std::string_view tensor) const;
-  // The producer of base(tensor) if it does op, otherwise null.
+  // The producer of base(tensor) if it does op and has its required inputs, otherwise null.
   const lower::onnx::Node* made_by(std::string_view tensor, std::string_view op) const;
 
  private:

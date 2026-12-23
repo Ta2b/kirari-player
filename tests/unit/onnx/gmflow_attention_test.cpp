@@ -46,6 +46,7 @@ struct FakeTransformer {
   bool regions_swapped = false;     // the region's row counted by the column comparisons
   bool mask_unwindowed = false;     // the map of regions compared without being cut into windows
   std::int64_t norm1_stash = 1;     // statistics of norm1 (1: f32)
+  std::string_view bare;            // the operator whose nodes lose their inputs
 };
 
 // The ONNX weight [input][output] of part part (q, k, v, merge) of layer layer: exact in FP32.
@@ -92,6 +93,7 @@ class Graph {
   std::string op(std::string name, std::string_view type, std::vector<std::string> in,
                  const std::vector<Bytes>& attrs = {}) {
     if (name.empty()) name = std::format("/flownet/n{}", count_++);
+    if (type == f_.bare) in.clear();
     Bytes n = node(name, type, std::move(in), {name + "_output_0"});
     for (const Bytes& a : attrs) delimited(n, 5, a);
     delimited(graph_, 1, n);
@@ -391,6 +393,20 @@ TEST_CASE("native GMFlow: the attention plan holds, its faults are refused", "[o
   CHECK(broken([](GmflowAttention& a) { a.layers[2].qkv[7] = 1e5F; }));  // outside the kernels' FP16
   CHECK(broken([](GmflowAttention& a) { a.layers[9].merge[3] = std::numeric_limits<float>::infinity(); }));
   CHECK(broken([](GmflowAttention& a) { a.layers[4].gamma[0] = std::numeric_limits<float>::quiet_NaN(); }));
+}
+
+// The nodes found by their output and not by their name, which the reader indexes too.
+TEST_CASE("native GMFlow: an operator without its inputs is refused, not read", "[onnx][gmflow]") {
+  for (const std::string_view op :
+       {"Tile",      "Expand", "Shape",  "Cast",          "Reshape", "Transpose",
+        "Unsqueeze", "Gather", "Concat", "Slice",         "Add",     "Sub",
+        "Mul",       "Div",    "Pow",    "MatMul",        "Softmax", "LayerNormalization",
+        "Where",     "Equal",  "Not",    "GreaterOrEqual"}) {
+    CAPTURE(op);
+    const auto read = gmflow_attention(fake_transformer({.bare = op}));
+    REQUIRE_FALSE(read);
+    CHECK(read.error().code == RefusalCode::FieldMissing);
+  }
 }
 
 // A node of the right name and operator but without its output: refused at lookup. Before, the reader took
