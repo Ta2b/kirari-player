@@ -191,6 +191,32 @@ void ListLoginJob::cancel() {
 }
 
 void ListLoginJob::disconnect(ListService service) {
+  {
+    const std::scoped_lock lock(mutex_);
+    leaving_.push_back(service);
+    if (std::exchange(departing_, true)) return;
+  }
+  departures_ = background_thread("lists", [this](const std::stop_token&) { write_departures(); });
+  if (!departures_.joinable()) write_departures();
+}
+
+void ListLoginJob::write_departures() {
+  while (true) {
+    ListService service{};
+    {
+      const std::scoped_lock lock(mutex_);
+      if (leaving_.empty()) {
+        departing_ = false;
+        return;
+      }
+      service = leaving_.front();
+      leaving_.erase(leaving_.begin());
+    }
+    forget_account(service);
+  }
+}
+
+void ListLoginJob::forget_account(ListService service) {
   std::expected<ListAccounts, Refusal> updated;
   {
     const std::scoped_lock file_lock(file_mutex_);

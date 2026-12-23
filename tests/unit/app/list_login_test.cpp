@@ -13,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
 #include "app/play/session/list_accounts.h"
 #include "app/play/session/list_client.h"
@@ -230,6 +231,41 @@ TEST_CASE("Lists: without a connected account, no question; the card's answer is
   REQUIRE(kept);
   CHECK(*kept ==
         FolderSeries{.anilist_id = 154587, .mal_id = 52991, .episodes = 28, .title = "Sousou no Frieren"});
+  std::filesystem::remove_all(dir);
+}
+
+// The menu calls it from the window's thread, while a video plays.
+TEST_CASE("Lists: a disconnection does not wait for the disk", "[app][list_login]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-list-disconnect";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path file = dir / "list-accounts.tsv";
+  REQUIRE(save_list_accounts(file, {.anilist = ListAccount{.token = "a", .user = "t"},
+                                    .mal = ListAccount{.token = "m", .user = "t"}}));
+  ListLoginJob job(dir);
+  REQUIRE(job.accounts().anilist);
+  // A write that lasts: the file is held.
+  std::promise<void> started;
+  std::promise<void> release;
+  std::jthread slow([&] {
+    (void)update_list_accounts(file, [&](ListAccounts&) {
+      started.set_value();
+      release.get_future().wait();
+    });
+  });
+  started.get_future().wait();
+  std::future<void> asked = std::async(std::launch::async, [&] {
+    job.disconnect(ListService::AniList);
+    job.disconnect(ListService::MyAnimeList);
+  });
+  CHECK(asked.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
+  release.set_value();
+  asked.wait();
+  CHECK(kirari::test::eventually([&] { return job.state().serial == 2; }, std::chrono::seconds(20)));
+  CHECK_FALSE(job.accounts().anilist);
+  CHECK_FALSE(job.accounts().mal);
+  CHECK_FALSE(read_list_accounts(file).anilist);
+  CHECK_FALSE(read_list_accounts(file).mal);
   std::filesystem::remove_all(dir);
 }
 
