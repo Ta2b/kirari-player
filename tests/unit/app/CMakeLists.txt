@@ -195,6 +195,7 @@ kirari_add_unit_tests(app
     upscale_stage_passes_test.cpp
     upscale_stage_test.cpp
     upscale_tiles_test.cpp
+    user_keys_test.cpp
     verdict_judge_test.cpp
     vrr_watch_test.cpp
     wayland_stamp_test.cpp

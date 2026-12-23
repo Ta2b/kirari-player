@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "core/keys.h"
 
@@ -16,17 +15,15 @@ class Controls;
 
 // The [keys] shortcuts, for the screens and playback. As long as apply_user_keys has not been called, they
 // are the default shortcuts. A faulty entry is ignored alone (log, then note_ignored_keys): the other
-// redefinitions hold.
+// redefinitions hold. A text that is not TOML: the default shortcuts, said the same way.
 void apply_user_keys(std::string_view user_toml);
 // Reads user.toml if it exists and applies its [keys]; missing or unreadable: the default shortcuts.
 void load_user_keys(const std::filesystem::path& user_toml);
 const core::KeyMap& configured_keys();
 // The key [keys] binds to this action, as the tooltips name it; nothing without one.
 std::optional<std::string> key_name(core::Action action);
-// The entries ignored by the last read, only once.
-std::vector<std::string> take_ignored_keys();
-// Says them on screen, at the interface's first message: a shortcut that does not respond has a visible
-// reason.
+// Says on screen, once and at the interface's first message, what the last read left out: a file that gave no
+// shortcut, or each ignored entry. A shortcut that does not respond has a visible reason.
 void note_ignored_keys(Controls& controls);
 
 }  // namespace kirari::app::play
