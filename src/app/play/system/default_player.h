@@ -35,7 +35,7 @@ struct PlayerPlace {
   // The user's configuration folder (config_home: $XDG_CONFIG_HOME first), where xdg-mime writes
   // mimeapps.list. Empty: <home>/.config.
   std::filesystem::path config;
-  // The player's own folder (SDL_GetPrefPath): update.toml and updates/ live there.
+  // The player's own folder (SDL_GetPrefPath): update.toml and update-downloads/ live there.
   std::filesystem::path app_data;
   // The user's player, holder of the single instance: only it downloads and installs updates.
   bool installs = false;
