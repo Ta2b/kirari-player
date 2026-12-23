@@ -1,6 +1,7 @@
 // The engines in the settings menu (settings_engines.h).
 #include "app/play/ui/menu/settings_engines.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include <imgui.h>
 
@@ -146,13 +148,17 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
 
 namespace {
 
-// The playback card, on a machine that has two or more (laptops).
+// The playback card, on a machine that has two or more (laptops). The setting keeps a name, and the first
+// card of that name plays: two cards of the same model make one choice, which cannot tell them apart.
 void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
-  if (gpus.size() < 2) return;
+  std::vector<std::string> names;
+  for (const std::string& name : gpus)
+    if (!std::ranges::contains(names, name)) names.push_back(name);
+  if (names.size() < 2) return;
   const char* shown = gpu.empty() ? i18n::tr("Automatic (dedicated card first)") : gpu.c_str();
   if (panel::combo(i18n::tr("Graphics card"), shown, !gpu.empty())) {
     if (panel::option(i18n::tr("Automatic (dedicated card first)"), gpu.empty())) gpu.clear();
-    for (const std::string& name : gpus)
+    for (const std::string& name : names)
       if (panel::option(name.c_str(), gpu == name)) gpu = name;
     ImGui::EndCombo();
   }

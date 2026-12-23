@@ -255,6 +255,25 @@ TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's l
   CHECK(menu.running.language == PlaySettings{}.language);
 }
 
+// The setting keeps the card's name: a second line of the same name could not mean the second card.
+TEST_CASE("Menu: two graphics cards of the same model are listed once", "[app][settings][panel]") {
+  SettingsChoices choices = episode();
+  choices.gpus = {"GeForce RTX 4090", "GeForce RTX 4090", "UHD Graphics 770"};
+  SECTION("next to another card") {
+    PanelRig menu(PlaySettings{}, choices);
+    menu.press("##Graphics card");
+    const std::string listed = menu.text();
+    const std::size_t first = listed.find("GeForce RTX 4090");
+    REQUIRE(first != std::string::npos);
+    CHECK(listed.find("GeForce RTX 4090", first + 1) == std::string::npos);
+  }
+  SECTION("alone, there is nothing to choose") {
+    choices.gpus.pop_back();
+    PanelRig menu(PlaySettings{}, choices);
+    CHECK_FALSE(menu.text().contains("Graphics card"));
+  }
+}
+
 TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommends",
           "[app][settings][panel]") {
   SettingsChoices offered = episode();
