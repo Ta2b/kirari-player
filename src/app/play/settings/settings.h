@@ -264,7 +264,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& settings);
 // out-of-range value (FieldOutOfRange) is refused, invalid TOML (ProfileUnreadable) too.
 std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text);
 // Like parse_settings, but a faulty value only invalidates its key: it is set aside (the default replaces
-// it), reported in `dropped` ("section.key: reason"), and the rest of the file stays in force. Invalid TOML:
+// it), reported in `dropped` ("section.key (reason)"), and the rest of the file stays in force. Invalid TOML:
 // refused.
 std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view toml_text,
                                                             std::vector<std::string>* dropped = nullptr);

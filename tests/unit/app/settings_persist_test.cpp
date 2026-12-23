@@ -537,6 +537,8 @@ TEST_CASE("play.toml: discarded values reported (B22-05)", "[app][settings]") {
   const std::string note = ignored_values_note(ignored);
   CHECK(note.find("upscaling.work_height") != std::string::npos);
   CHECK(note.find("hdr.peak") != std::string::npos);
+  // The keys alone: the reasons, in English, are for the log.
+  CHECK(note.ends_with(": upscaling.work_height, hdr.peak"));
   CHECK(ignored_values_note({}).empty());
   std::filesystem::remove_all(dir);
 }

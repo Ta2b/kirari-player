@@ -86,7 +86,7 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
       key_name = refusal.key.substr(dot + 1);
     }
     if (table != nullptr && table->erase(key_name)) {
-      if (dropped != nullptr) dropped->push_back(refusal.detail);
+      if (dropped != nullptr) dropped->push_back(set_aside_text(refusal));
       continue;
     }
     // The refusal does not name a key of the file (a rule between two values, a list): the first key whose
@@ -269,7 +269,7 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
                                core::to_utf8(path.filename()), *version, kSettingsVersion);
   }
   for (const std::string& why : dropped)
-    log_channel("app")->warn("{}: value set aside, default kept ({})", core::to_utf8(path.filename()), why);
+    log_channel("app")->warn("{}: value set aside, default kept: {}", core::to_utf8(path.filename()), why);
   if (ignored != nullptr) *ignored = std::move(dropped);
   if (!settings)
     return last_known(path,
