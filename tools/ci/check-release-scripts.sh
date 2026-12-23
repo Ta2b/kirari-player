@@ -85,6 +85,28 @@ expect 1 "NVIDIA file in the Windows archive refused" "cudart64_13.dll" "$R/chec
 mkdir missing_rel
 expect 1 "archive missing from the release" "missing from the release" "$R/check-release.sh" v1.0.0 missing_rel
 
+# attach-assets.sh leaves a published release final, and takes one without a signed manifest back to a
+# pre-release. The fake gh gives its lines one at a time, as a slow answer does.
+mkdir fake-gh
+cat > fake-gh/gh <<'GH'
+#!/usr/bin/env bash
+case "$*" in
+  *"--json isPrerelease"*) echo false ;;
+  *"--json assets"*) for name in $GH_ASSETS; do echo "$name"; sleep 0.2; done ;;
+  "release edit"* | "release upload"*) echo "$*" >> gh-calls ;;
+esac
+GH
+chmod +x fake-gh/gh
+attached() {  # assets-of-the-release: the calls that change it
+  rm -f gh-calls
+  GH_ASSETS="$1" PATH="$work/fake-gh:$PATH" "$R/attach-assets.sh" v0.0.1-rc.1 kirari-linux-x64.tar.gz >/dev/null
+  cat gh-calls
+}
+expect 0 "published release: neither edited nor its files replaced" "" test \
+  "$(attached "manifest.toml manifest.toml.sig" | grep -cE -- "--prerelease|--clobber" || true)" = 0
+expect 0 "release without a signed manifest: back to a pre-release" "" test \
+  "$(attached "hardware-linux.txt hardware-windows.txt" | grep -cE -- "--prerelease|--clobber" || true)" = 2
+
 # No final release without a compiled backup key.
 printf 'set(KIRARI_UPDATE_PUBKEY "%s" CACHE STRING "")\nset(KIRARI_UPDATE_PUBKEY_BACKUP "" CACHE STRING "")\n' "$(printf 'a%.0s' {1..64})" > cmake-empty.txt
 printf 'set(KIRARI_UPDATE_PUBKEY "%s" CACHE STRING "")\nset(KIRARI_UPDATE_PUBKEY_BACKUP "%s" CACHE STRING "")\n' "$(printf 'a%.0s' {1..64})" "$(printf 'b%.0s' {1..64})" > cmake-backup.txt
