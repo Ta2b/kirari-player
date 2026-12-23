@@ -198,8 +198,12 @@ RelaunchedFor relaunched_for(RelaunchReason reason) {
   return RelaunchedFor::EngineUpdated;
 }
 
-std::filesystem::path relaunch_target_file(const std::filesystem::path& data) {
-  return data / "relaunch.txt";
+std::filesystem::path relaunch_target_file(const std::filesystem::path& dir) {
+  return dir / "relaunch.txt";
+}
+
+std::filesystem::path relaunch_target_file(const PlayerPaths& paths) {
+  return relaunch_target_file(paths.settings.empty() ? paths.data : paths.settings);
 }
 
 bool relaunched_after_loss(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened) {
@@ -300,7 +304,7 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
     std::error_code absolute_error;
     const std::filesystem::path absolute =
         file.empty() ? file : std::filesystem::absolute(file, absolute_error);
-    if (auto written = write_relaunch_target(relaunch_target_file(paths.data),
+    if (auto written = write_relaunch_target(relaunch_target_file(paths),
                                              RelaunchTarget{.file = absolute_error ? file : absolute,
                                                             .start_us = start_us,
                                                             .paused = paused,
@@ -367,8 +371,8 @@ bool ask_stall_relaunch() {
 
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,
                                             std::int64_t now_s) {
-  if (options.bench_out || options.data_dir) return std::nullopt;
-  const std::filesystem::path store = relaunch_target_file(paths.data);
+  if (options.bench_out) return std::nullopt;
+  const std::filesystem::path store = relaunch_target_file(paths);
   if (options.relaunched == RelaunchedFor::None) {
     std::error_code error;
     if (std::filesystem::remove(store, error)) log_channel("app")->info("restart: file still removed");

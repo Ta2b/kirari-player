@@ -344,7 +344,7 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   SDL_Quit();
   // Last: the installation can outlast the freshness of the video to reopen.
   if (played && restarting)
-    kirari::app::play::redate_relaunch_target(kirari::app::play::relaunch_target_file(paths.data),
+    kirari::app::play::redate_relaunch_target(kirari::app::play::relaunch_target_file(paths),
                                               kirari::core::unix_now_s());
 }
 

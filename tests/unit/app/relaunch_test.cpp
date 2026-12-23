@@ -472,6 +472,29 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   CHECK_FALSE(windowed.fullscreen);
 }
 
+TEST_CASE("Relaunch: a player with its own settings folder reopens its video from there", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-data-dir");
+  std::filesystem::create_directories(dir / "own");
+  std::filesystem::create_directories(dir / "user");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir / "user", .settings = dir / "own", .relaunch = &relaunch};
+  REQUIRE(ask_relaunch(paths, dir / "e02.mkv", 5'000'000, true, RelaunchReason::Settings));
+  // The user's own player would find it there.
+  CHECK_FALSE(std::filesystem::exists(relaunch_target_file(dir / "user")));
+  PlayOptions options;
+  options.data_dir = dir / "own";
+  options.relaunched = RelaunchedFor::Settings;
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(options.file == dir / "e02.mkv");
+  CHECK(taken->start_us == 5'000'000);
+  CHECK(taken->paused);
+  // A benchmark plays its own video whatever the file says.
+  REQUIRE(ask_relaunch(paths, dir / "e02.mkv", 5'000'000, true, RelaunchReason::Settings));
+  options.bench_out = dir / "measures.toml";
+  CHECK_FALSE(take_relaunch(options, paths, core::unix_now_s()));
+}
+
 // In an AppImage, the executable is under a temporary mount that close_on_exec_all makes disappear: the
 // restart starts from the .AppImage file, and the player no longer closes without reopening.
 TEST_CASE("Relaunch: the .AppImage file inside an AppImage, the executable elsewhere", "[app][relaunch]") {

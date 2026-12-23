@@ -2,8 +2,8 @@
 // which do not name the current video. The player that relaunches writes the video, the instant and the pause
 // here, and why; the next one reads them once, then deletes the file.
 //
-// A text file (relaunch.txt, in the data folder), one key per line: "file" (or "home=1": the home screen),
-// "start_us", "paused", "reason"
+// A text file (relaunch.txt, in the launch's settings folder), one key per line: "file" (or "home=1": the
+// home screen), "start_us", "paused", "reason"
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
 // epoch), "fullscreen" (the window was in full screen: the relaunched one opens so), then the tracks:
 // "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
@@ -82,7 +82,11 @@ RelaunchReason loss_reason(const Refusal& lost);
 // The reason as the relaunched player's --relaunched= says it.
 RelaunchedFor relaunched_for(RelaunchReason reason);
 
-std::filesystem::path relaunch_target_file(const std::filesystem::path& data);
+struct PlayerPaths;
+std::filesystem::path relaunch_target_file(const std::filesystem::path& dir);
+// This launch's: in the settings folder it was given (--data-dir, which the relaunch replays), otherwise in
+// the player's data folder.
+std::filesystem::path relaunch_target_file(const PlayerPaths& paths);
 
 // A relaunch after a loss: the card (GpuLost), our kernels or the device lost twice with the same CUDA chain,
 // a TDR too (CudaCrash), or the window's surface (SurfaceLost). Such a relaunch waits for the card to come
@@ -100,7 +104,6 @@ void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now
 
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
 // is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.
-struct PlayerPaths;
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks = {});
@@ -118,7 +121,8 @@ void clear_stall_relaunch();
 bool ask_stall_relaunch();
 
 // The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
-// and options.fullscreen is set if the window was in full screen. Nothing for a run or a benchmark.
+// and options.fullscreen is set if the window was in full screen. Nothing for a benchmark, which plays its
+// own video.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,
