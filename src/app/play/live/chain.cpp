@@ -210,7 +210,7 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
   if (wanted.rife_factor < 2 || to.opened.rife_loaded || to.stages == nullptr ||
       !to.stages->holds(ChainStage::Motion, to.file))
     return false;
-  to.ui.controls().notify(i18n::ui_tr("Smoothing unavailable: playing without it"), now_us);
+  to.ui.controls().notify(i18n::ui_tr("Interpolation unavailable: playing without it"), now_us);
   return true;
 }
 
@@ -220,7 +220,7 @@ void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
   if (wanted.rife_factor >= 2 && !to.opened.rife_loaded) {
     log_channel("app")->info("interpolation {} requested, no engine loaded", factor_text(factor_of(wanted)));
-    controls.notify(i18n::ui_tr("Smoothing unavailable: playing without it"), now_us);
+    controls.notify(i18n::ui_tr("Interpolation unavailable: playing without it"), now_us);
     return;
   }
   log_channel("app")->info("live interpolation: {}", factor_text(factor_of(wanted)));

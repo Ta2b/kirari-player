@@ -26,15 +26,13 @@ void warn(const std::string& text) {
 
 // The field where the token or the address is pasted, and its button: true on click (or Enter) with a text.
 bool pasted_field(const char* id, std::array<char, 2048>& text, const char* hint) {
-  const ImGuiStyle& style = ImGui::GetStyle();
-  ImGui::SetNextItemWidth(
-      -(ImGui::CalcTextSize(i18n::tr("OK")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
+  ImGui::SetNextItemWidth(-(panel::button_width(i18n::tr("OK")) + ImGui::GetStyle().ItemSpacing.x));
   const bool entered =
       ImGui::InputTextWithHint(id, hint, text.data(), text.size(),
                                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_Password);
   ImGui::SameLine();
   ImGui::BeginDisabled(text[0] == '\0');
-  const bool clicked = ImGui::Button(i18n::tr("OK"));
+  const bool clicked = panel::button(i18n::tr("OK"));
   ImGui::EndDisabled();
   return (entered || clicked) && text[0] != '\0';
 }
@@ -46,7 +44,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
   const bool anilist = service == ListService::AniList;
   if (account) {
     note(i18n::tr_format("Connected as {}.", account->user));
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Disconnect"));
     if (ImGui::SmallButton(i18n::tr("Disconnect"))) lists.job->disconnect(service);
   } else if (state.busy == service && (anilist || !state.waiting_browser)) {
     note(i18n::tr("Checking with the service…"));
@@ -74,7 +72,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       lists.job->cancel();
     }
   } else {
-    if (ImGui::Button(anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"))) {
+    if (panel::button(anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"))) {
       if (anilist) {
         lists.anilist_opened = true;
         SDL_OpenURL(anilist_login_url().c_str());
@@ -124,7 +122,7 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   if (!folder) return;
   note(folder->track ? i18n::tr_format("This folder: {}.", folder->title)
                      : i18n::tr("This folder is not tracked."));
-  ImGui::SameLine();
+  panel::same_line_if_fits(i18n::tr("Change"));
   if (ImGui::SmallButton(i18n::tr("Change"))) tracker->forget_folder();
   panel::tip(i18n::tr("Change"), i18n::tr("Forgets the answer given for this video: the card asks again."));
 }

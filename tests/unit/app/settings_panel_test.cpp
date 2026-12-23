@@ -8,11 +8,18 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
 #include <variant>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -24,6 +31,8 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
@@ -107,7 +116,7 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
   PanelRig menu(settings, playing(episode(), settings));
   menu.press("Interpolation", "##onglets");
   menu.choose("Interpolation", "RIFE 4.22 lite");
-  menu.choose("Interpolation", "Off");
+  menu.choose("Interpolation", "Off##interpolation");
   CHECK(menu.running.rife_factor == 0);
   SECTION("the level waiting before: \"Apply\" reloads the video with it") {
     menu.choose("Interpolation", "RIFE 4.22 lite");
@@ -211,6 +220,60 @@ TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain
   }
 }
 
+TEST_CASE("Menu: without upscaling, the working resolution is greyed and reloads nothing",
+          "[app][settings][panel]") {
+  PlaySettings playing;
+  playing.upscale = GENERATE(true, false);
+  SettingsChoices choices = episode();
+  choices.models = {std::string(kDefaultModelFile)};
+  choices.default_model = kDefaultModelFile;
+  PanelRig menu(playing, choices);
+  menu.page(1, "Upscaling");
+  menu.choose("Working resolution", "480p");
+  CHECK(menu.text().contains(kApply) == playing.upscale);
+}
+
+TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's language",
+          "[app][settings][panel]") {
+  PlaySettings playing;
+  playing.span_precision = PrecisionTier::Quality;
+  playing.language = "en";
+  SettingsChoices choices = episode();
+  choices.models = {std::string(kDefaultModelFile)};
+  choices.default_model = kDefaultModelFile;
+  choices.engine_in_use = core::EngineId::Cuda;
+  choices.span_tiers.quality = true;
+  // Tall enough for the box of the precision, at the bottom of its page, to be on screen.
+  PanelRig menu(playing, choices, test::RigWindow{.size = {1912.0F, 3000.0F}});
+  menu.page(1, "Upscaling");
+  menu.reset("Precision");
+  menu.press(kApply);
+  REQUIRE(menu.reopen);
+  CHECK(menu.reopen->span_precision == PrecisionTier::Balanced);
+  menu.page(0, "Application");
+  menu.reset("Interface language");
+  CHECK(menu.running.language == PlaySettings{}.language);
+}
+
+// The setting keeps the card's name: a second line of the same name could not mean the second card.
+TEST_CASE("Menu: two graphics cards of the same model are listed once", "[app][settings][panel]") {
+  SettingsChoices choices = episode();
+  choices.gpus = {"GeForce RTX 4090", "GeForce RTX 4090", "UHD Graphics 770"};
+  SECTION("next to another card") {
+    PanelRig menu(PlaySettings{}, choices);
+    menu.press("##Graphics card");
+    const std::string listed = menu.text();
+    const std::size_t first = listed.find("GeForce RTX 4090");
+    REQUIRE(first != std::string::npos);
+    CHECK(listed.find("GeForce RTX 4090", first + 1) == std::string::npos);
+  }
+  SECTION("alone, there is nothing to choose") {
+    choices.gpus.pop_back();
+    PanelRig menu(PlaySettings{}, choices);
+    CHECK_FALSE(menu.text().contains("Graphics card"));
+  }
+}
+
 TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommends",
           "[app][settings][panel]") {
   SettingsChoices offered = episode();
@@ -294,6 +357,89 @@ TEST_CASE("Menu: \"Calibrate now\" can be pressed while a video is prepared", "[
   menu.press("Calibrate now");
   CHECK(std::ranges::any_of(
       menu.actions, [](const Input& input) { return std::holds_alternative<StartCalibration>(input); }));
+}
+
+#ifdef __linux__  // elsewhere, the action writes to the system's registration
+// Paused, the menu is drawn again only while it is busy: a task that did not count left "Working…" on screen.
+TEST_CASE("Menu: an action of the Application page keeps the menu drawn until its answer shows",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir home("menu-registration");
+  SettingsChoices choices = episode();
+  choices.place = {.executable = home / "kirari", .home = home.path(), .app_data = home.path()};
+  PanelRig menu(PlaySettings{}, choices);
+  menu.page(0, "Application");
+  REQUIRE_FALSE(menu.panel.busy());
+  menu.asked_frames = false;
+  menu.press("Remove from \"Open with\"");
+  CHECK(menu.asked_frames);
+  // Another page meanwhile: the answer is taken all the same, and the menu rests.
+  menu.page(1, "Image");
+  CHECK(kirari::test::eventually([&] {
+    menu.round();
+    return !menu.panel.busy();
+  }));
+  menu.page(0, "Application");
+  CHECK(menu.text().contains("nothing to remove"));
+}
+#endif
+
+#ifndef _WIN32  // a named pipe holds the task until the test opens its other end
+// The player draws a paused menu only while it is busy; a task often ends between two of these frames.
+TEST_CASE("Menu: paused, the answer of a task that ends between two frames is drawn",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir dir("menu-sync");
+  SettingsChoices choices = episode();
+  choices.source_file = dir / "ep.mkv";
+  choices.subtitle_file = dir / "ep.srt";
+  std::ofstream(choices.subtitle_file) << "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+  REQUIRE(mkfifo(choices.source_file.c_str(), 0600) == 0);
+  PanelRig menu(PlaySettings{}, choices);
+  menu.page(3, nullptr);
+  menu.press("Sync to the audio");
+  std::string drawn = menu.text();
+  REQUIRE(drawn.contains("Syncing to the audio"));
+  int end = -1;
+  REQUIRE(kirari::test::eventually([&] {
+    end = open(choices.source_file.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    return end >= 0;
+  }));
+  close(end);
+  CHECK(kirari::test::eventually([&] {
+    if (!menu.panel.busy()) return true;
+    drawn = menu.text();
+    return false;
+  }));
+  CHECK_FALSE(drawn.contains("Syncing to the audio"));
+}
+#endif
+
+// The panel takes it each time it draws, whatever the page.
+TEST_CASE("Menu: the delay the subtitle sync finds goes into the settings once", "[app][settings][panel]") {
+  PanelRig menu(PlaySettings{},
+                SettingsChoices{});  // the menu's state, where "Undo" reads the setting's name
+  SubtitleSyncNote sync{.job = SubtitleSyncJob([](const std::filesystem::path&, const std::filesystem::path&,
+                                                  const std::stop_token&) {
+                          return audio::OffsetFound{.offset_us = 1'500'000};
+                        }),
+                        .file = "ep.srt",
+                        .text = {}};
+  PlaySettings draft;
+  sync.job.start("ep.mkv", "ep.srt");
+  REQUIRE(kirari::test::eventually([&] { return !sync.job.running(); }));
+  SECTION("for the subtitles it was asked for") {
+    take_sync(draft, "ep.srt", sync);
+    CHECK(draft.subtitle_delay_ms == 1500);
+    CHECK_FALSE(sync.text.empty());
+    CHECK(panel::state().changed_label == "Delay");
+    draft.subtitle_delay_ms = 0;  // "Undo": not set again
+    take_sync(draft, "ep.srt", sync);
+    CHECK(draft.subtitle_delay_ms == 0);
+  }
+  SECTION("not for others chosen meanwhile") {
+    take_sync(draft, "other.srt", sync);
+    CHECK(draft.subtitle_delay_ms == 0);
+    CHECK(sync.text.empty());
+  }
 }
 
 TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][panel]") {

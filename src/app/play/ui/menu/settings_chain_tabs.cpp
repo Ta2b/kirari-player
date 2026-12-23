@@ -106,9 +106,10 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   const auto text = [](PrecisionTier t) {
     return std::format("{} · {}", i18n::tr_view(label(t)), i18n::tr_view(precision_text(t)));
   };
+  const PrecisionTier base = panel::defaults().span_precision;
   const std::string shown = text(support.effective(tier));
   bool changed = false;
-  if (ImGui::BeginCombo(panel::left(title).c_str(), shown.c_str())) {
+  if (panel::combo(title, shown.c_str(), support.effective(tier) != base)) {
     for (int i = 0; i < kPrecisionTierCount; ++i) {
       const auto candidate = static_cast<PrecisionTier>(i);
       if (!support.has(candidate)) continue;
@@ -119,6 +120,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
     }
     ImGui::EndCombo();
   }
+  changed = panel::reset_on_right_click(tier, base) || changed;
   panel::tip(
       title,
       i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
@@ -147,7 +149,7 @@ bool vulkan_precision(PlaySettings& d) {
   bool open = false;
   {
     const panel::BoldIf bold(d.fast_precision != panel::defaults().fast_precision);
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
+    open = panel::begin_combo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
   }
   const auto pick = [&](const std::string& text, bool selected, bool fast) {
     if (!panel::option(text.c_str(), selected) || selected) return;
@@ -203,6 +205,8 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const auto height = std::ranges::find(kHeights, d.work_height, &HeightChoice::lines);
   const std::string height_label =
       height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
+  const bool upscaling = upscale_on(d, choices);
+  ImGui::BeginDisabled(!upscaling);
   if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
                    d.work_height != panel::defaults().work_height)) {
     for (const HeightChoice& choice : kHeights) {
@@ -213,14 +217,15 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
-  panel::reset_on_right_click(d.work_height, panel::defaults().work_height);
+  ImGui::EndDisabled();
+  if (upscaling) panel::reset_on_right_click(d.work_height, panel::defaults().work_height);
   panel::tip(
       i18n::tr("Working resolution"),
       std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
                            "more detail but asks much more of the card: lower it first if the video "
                            "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
           " " + advice_line(choices, work_height_advice),
-      panel::Apply::Reload);
+      panel::Apply::Reload, panel::unless(upscaling, i18n::tr("upscaling is off")));
   if (choices.source_height > 0) output_notes(d, choices);
   panel::next_box();
   stability_section(d);
@@ -256,7 +261,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
       limits::kSharpness.hi, std::format("{} %", d.sharpness),
       {.body = i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture "
                         "look harsh. Speed: imperceptible cost. Recommended: 0 %, to taste.")},
-      i18n::tr("Off"), i18n::tr("Strong"));
+      i18n::tr("Off##sharpness"), i18n::tr("Strong"));
   panel::slider(i18n::tr("Film grain"), d.grain, panel::defaults().grain, limits::kGrain.lo,
                 limits::kGrain.hi, std::format("{} %", d.grain),
                 {.body = i18n::tr(

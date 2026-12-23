@@ -148,6 +148,7 @@ kirari_add_unit_tests(app
     settings_export_test.cpp
     settings_gmfss_test.cpp
     settings_history_test.cpp
+    settings_layout_test.cpp
     settings_pages_test.cpp
     settings_panel_test.cpp
     settings_persist_test.cpp

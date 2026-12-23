@@ -2,25 +2,18 @@
 // formatting (format_settings) is in settings_schema.cpp. The values read go through validate()
 // (settings.cpp).
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <set>
-#include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <thread>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -86,7 +79,7 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
       key_name = refusal.key.substr(dot + 1);
     }
     if (table != nullptr && table->erase(key_name)) {
-      if (dropped != nullptr) dropped->push_back(refusal.detail);
+      if (dropped != nullptr) dropped->push_back(set_aside_text(refusal));
       continue;
     }
     // The refusal does not name a key of the file (a rule between two values, a list): the first key whose
@@ -206,6 +199,19 @@ std::filesystem::path old_version_name(const std::filesystem::path& path, std::i
   return unused_name(kept);
 }
 
+// A reading refused during the session (a file another program holds, a hand edit that is not TOML): what
+// this process last read or wrote of the file. The defaults a caller would start from instead would be
+// written over the user's settings, taken for choices.
+std::expected<PlaySettings, Refusal> last_known(const std::filesystem::path& path, Refusal refusal) {
+  if (const auto last = remembered(path))
+    if (auto settings = settings_from_table(*last)) {
+      log_channel("app")->warn("{}: not read again, its last settings stay ({})",
+                               core::to_utf8(path.filename()), refusal.detail);
+      return settings;
+    }
+  return std::unexpected(std::move(refusal));
+}
+
 }  // namespace
 
 // --- Loading ---
@@ -214,9 +220,10 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
                                                    std::vector<std::string>* ignored) {
   auto read_text = read_file(path);
   if (!read_text) {
-    // Default settings for the session, but the file is not theirs: save_settings does not overwrite it.
+    // At launch, default settings for the session, but the file is not theirs: save_settings does not
+    // overwrite it.
     set_unreadable(path, true);
-    return std::unexpected(read_text.error());
+    return last_known(path, std::move(read_text.error()));
   }
   // Read, or missing: the transient lock has gone, writes resume.
   set_unreadable(path, false);
@@ -255,13 +262,13 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
                                core::to_utf8(path.filename()), *version, kSettingsVersion);
   }
   for (const std::string& why : dropped)
-    log_channel("app")->warn("{}: value set aside, default kept ({})", core::to_utf8(path.filename()), why);
+    log_channel("app")->warn("{}: value set aside, default kept: {}", core::to_utf8(path.filename()), why);
   if (ignored != nullptr) *ignored = std::move(dropped);
   if (!settings)
-    return std::unexpected(
-        Refusal{.code = settings.error().code,
-                .detail = std::format("{}: {}", core::to_utf8(path), settings.error().detail),
-                .key = settings.error().key});
+    return last_known(path,
+                      Refusal{.code = settings.error().code,
+                              .detail = std::format("{}: {}", core::to_utf8(path), settings.error().detail),
+                              .key = settings.error().key});
   if (toml::parse_result seen_now = toml::parse(format_settings(*settings)); seen_now)
     remember(path, std::move(seen_now).table());
   return settings;

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -210,63 +211,56 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
     if (present(entry.variants[i].model, choices)) shown.push_back(static_cast<int>(i));
   }
   if (shown.empty()) shown = {0, 1};
-  std::vector<const char*> names;
-  names.reserve(shown.size());
-  for (int i : shown) names.push_back(i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name));
-  const int now = variant_of(entry, current);
-  const int reference =
-      static_cast<int>(std::ranges::find(shown, preferred_variant(entry, choices)) - shown.begin());
-  int chosen = static_cast<int>(std::ranges::find(shown, now) - shown.begin());
-  // Outside the catalogue, no variant is its own: the greyed row shows the preferred one, without bold.
-  if (chosen >= static_cast<int>(shown.size())) chosen = reference;
-  const bool usable = upscale_on(d, choices) && engine.has_value() && shown.size() > 1;
-  ImGui::BeginDisabled(!usable);
-  if (panel::segmented(i18n::tr("Variant"), chosen, reference, names) && usable)
-    set_model(
-        d, choices,
-        upscale_engine_model(entry.engine, shown.at(static_cast<std::size_t>(chosen)), is_sharp(current)));
-  ImGui::EndDisabled();
   std::vector<std::string> texts;
-  texts.reserve(shown.size());
-  std::vector<panel::ChoiceLine> lines;
+  texts.reserve(shown.size());  // the options keep views of them
+  std::vector<panel::Option<int>> variants;
   for (int i : shown) {
     texts.push_back(upscale_variant_text(entry.engine, i, choices));
-    lines.push_back(
-        {.name = i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name), .text = texts.back()});
+    variants.push_back({.value = i,
+                        .name = i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name),
+                        .text = texts.back()});
   }
+  const int preferred = preferred_variant(entry, choices);
+  const int reference = std::ranges::contains(shown, preferred) ? preferred : shown.front();
+  // Outside the catalogue, no variant is its own: the greyed row shows the preferred one, without bold.
+  const int now = variant_of(entry, current);
+  int chosen = std::ranges::contains(shown, now) ? now : reference;
+  const bool usable = upscale_on(d, choices) && engine.has_value() && shown.size() > 1;
   const char* why = !upscale_on(d, choices) ? i18n::tr("upscaling is off")
                     : !engine               ? i18n::tr("a model chosen on the command line")
                                             : i18n::tr("only one variant is installed");
-  panel::tip(i18n::tr("Variant"), i18n::tr("The lighter or finer version of the chosen engine."),
-             panel::Apply::Reload, usable ? std::string_view() : std::string_view(why), lines);
+  if (panel::choice(i18n::tr("Variant"), chosen, reference, std::span<const panel::Option<int>>(variants),
+                    {.body = i18n::tr("The lighter or finer version of the chosen engine."),
+                     .apply = panel::Apply::Reload,
+                     .unavailable = panel::unless(usable, why)}))
+    set_model(d, choices, upscale_engine_model(entry.engine, chosen, is_sharp(current)));
 }
 
 void lines_choice(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const bool usable = upscale_on(d, choices) && upscale_engine(current) == UpscaleEngine::AnimeJaNai;
-  // The default model's line style (Sharp1 in the package) is the reference: neither bold nor reset
-  // elsewhere.
-  const int reference = is_sharp(choices.default_model) ? 1 : 0;
-  ImGui::BeginDisabled(!usable);
-  // Two buttons rather than a checkbox: both line styles are matters of taste, neither is "off".
-  const std::array<const char*, 2> names{i18n::tr("Standard"), i18n::tr("Sharper")};
-  int chosen = is_sharp(current) ? 1 : 0;
-  if (panel::segmented(i18n::tr("Lines"), chosen, reference, names) && usable) {
-    const int variant = variant_of(entry_of(UpscaleEngine::AnimeJaNai), current);
-    set_model(d, choices, upscale_engine_model(UpscaleEngine::AnimeJaNai, variant, chosen == 1));
-    // Kept for the Auto too, which remakes the model at each video: the chosen line style stays its own.
-    d.natural_lines = chosen == 0;
-  }
-  ImGui::EndDisabled();
-  std::array<std::string, 2> texts{i18n::tr("AnimeJaNai as trained: natural lines."),
-                                   i18n::tr("Crisper lines, a little harsher; a matter of taste.")};
-  texts.at(static_cast<std::size_t>(reference)) += std::string(" ") + i18n::tr("Recommended.");
-  const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = i18n::tr("Standard"), .text = texts[0]},
-      {.name = i18n::tr("Sharper"), .text = texts[1]},
+  // The default model's line style (Sharp1 in the package) is the reference.
+  const bool reference = is_sharp(choices.default_model);
+  const auto text = [&](bool sharp, const char* what) {
+    return sharp == reference ? std::string(what) + " " + i18n::tr("Recommended.") : std::string(what);
+  };
+  const std::string natural = text(false, i18n::tr("AnimeJaNai as trained: natural lines."));
+  const std::string sharper = text(true, i18n::tr("Crisper lines, a little harsher; a matter of taste."));
+  // Two choices rather than a checkbox: both line styles are matters of taste, neither is "off".
+  const std::array<panel::Option<bool>, 2> styles{{
+      {.value = false, .name = i18n::tr("Standard"), .text = natural},
+      {.value = true, .name = i18n::tr("Sharper"), .text = sharper},
   }};
-  panel::tip(i18n::tr("Lines"), i18n::tr("How AnimeJaNai draws lines."), panel::Apply::Reload,
-             usable ? std::string_view() : std::string_view(i18n::tr("AnimeJaNai only")), lines);
+  bool sharp = is_sharp(current);
+  if (!panel::choice(i18n::tr("Lines"), sharp, reference, std::span<const panel::Option<bool>>(styles),
+                     {.body = i18n::tr("How AnimeJaNai draws lines."),
+                      .apply = panel::Apply::Reload,
+                      .unavailable = panel::unless(usable, i18n::tr("AnimeJaNai only"))}))
+    return;
+  const int variant = variant_of(entry_of(UpscaleEngine::AnimeJaNai), current);
+  set_model(d, choices, upscale_engine_model(UpscaleEngine::AnimeJaNai, variant, sharp));
+  // Kept for the Auto too, which remakes the model at each video: the chosen line style stays its own.
+  d.natural_lines = !sharp;
 }
 
 bool upscale_on(const PlaySettings& d, const SettingsChoices& choices) {

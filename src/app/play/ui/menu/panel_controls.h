@@ -1,6 +1,8 @@
 // The menu's controls in the manner of Dolphin: a setting that is no longer at its default value is written
 // in bold, and a right click brings it back; a greyed element says why in its tooltip; a slider names its two
-// ends. The reference (the default value) comes from the caller: PlaySettings{} for the menu.
+// ends. The reference (the default value) comes from the caller: PlaySettings{} for the menu. The three lists
+// of engines (upscaling, interpolation, backend) are the exception: what is advised depends on the card, and
+// the list says it by name, "(recommended)", without bold or reset.
 #pragma once
 
 #include <algorithm>
@@ -50,7 +52,7 @@ bool reset_on_right_click(T& value, const T& reference, const char* popup = null
 // lists choice does not cover (computed choices, extra entries). Followed by reset_on_right_click.
 inline bool combo(const char* label, const char* preview, bool modified) {
   const BoldIf bold(modified);
-  return ImGui::BeginCombo(left(label).c_str(), preview);
+  return begin_combo(left(label).c_str(), preview);
 }
 
 // The reason for greying when ok is false, otherwise nothing: Tip::unavailable.
@@ -68,7 +70,7 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   {
     const BoldIf bold(value != reference);
     const GreyIfDisabled grey;
-    changed = ImGui::Checkbox(label, &value);
+    changed = checkbox(label, &value);
   }
   ImGui::EndDisabled();
   if (!disabled) changed = reset_on_right_click(value, reference) || changed;
@@ -77,30 +79,38 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   return changed;
 }
 
-// The two ends of the last slider, small and grey under its rail: "Off" on the left, "Strong" on the right.
+// The two ends of the last slider, small and grey under its rail: "Off" on the left, "Strong" on the right. A
+// rail too short for both sends the right one under the value, next to the rail.
 inline void slider_ends(const char* low, const char* high) {
   const ImVec2 lo = ImGui::GetItemRectMin();
   const ImVec2 hi = ImGui::GetItemRectMax();
   const float size = ImGui::GetFontSize() * 0.8F;
   ImFont* font = ImGui::GetFont();
   const ImU32 color = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-  const float right = font->CalcTextSizeA(size, 1e9F, 0.0F, high).x;
+  const char* low_end = ImGui::FindRenderedTextEnd(low);
+  const char* high_end = ImGui::FindRenderedTextEnd(high);
+  const auto width = [&](const char* text, const char* end) {
+    return font->CalcTextSizeA(size, 1e9F, 0.0F, text, end).x;
+  };
+  const float after_low = lo.x + width(low, low_end) + size;
+  const float edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+  const float right =
+      std::min(std::max(hi.x - width(high, high_end), after_low), edge - width(high, high_end));
   ImDrawList* draw = ImGui::GetWindowDrawList();
-  draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low);
-  draw->AddText(font, size, ImVec2(hi.x - right, hi.y), color, high);
+  draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low, low_end);
+  if (right >= after_low) draw->AddText(font, size, ImVec2(right, hi.y), color, high, high_end);
   ImGui::Dummy(ImVec2(0.0F, size));
 }
 
-// Adjacent buttons for two or three short choices, in place of a list or a checkbox: the current choice in
-// the pressed button colour, the label on the left (left), in bold away from reference. The group is the last
-// element: the tooltip that follows covers all of it. Returns true if the choice changed.
-inline bool segmented(const char* label, int& chosen, int reference, std::span<const char* const> names) {
-  const BoldIf bold(chosen != reference);  // the label too, like the other settings
-  const std::string id = left(label);
-  const ImGuiStyle& style = ImGui::GetStyle();
-  const float each =
-      (ImGui::GetContentRegionAvail().x - style.ItemInnerSpacing.x * static_cast<float>(names.size() - 1)) /
-      static_cast<float>(names.size());
+// The width of each of count adjacent buttons that fill the place left.
+inline float segment_width(std::size_t count) {
+  const float gaps = ImGui::GetStyle().ItemInnerSpacing.x * static_cast<float>(count - 1);
+  return (ImGui::GetContentRegionAvail().x - gaps) / static_cast<float>(count);
+}
+
+// The buttons of segmented, after their label; id: what left() returned.
+inline bool segments(const std::string& id, int& chosen, std::span<const char* const> names) {
+  const float each = segment_width(names.size());
   bool changed = false;
   ImGui::PushID(id.c_str());
   const GreyIfDisabled grey;
@@ -112,7 +122,7 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
                               : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
   ImGui::BeginGroup();
   for (std::size_t i = 0; i < names.size(); ++i) {
-    if (i > 0) ImGui::SameLine(0.0F, style.ItemInnerSpacing.x);
+    if (i > 0) ImGui::SameLine(0.0F, ImGui::GetStyle().ItemInnerSpacing.x);
     const bool on = static_cast<int>(i) == chosen;
     // The hovered current choice stays lit, a touch lighter: the common hover made it look turned off.
     if (on) ImGui::PushStyleColor(ImGuiCol_Button, lit);
@@ -128,6 +138,15 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
   return changed;
 }
 
+// Adjacent buttons for two or three short choices, in place of a list or a checkbox: the current choice in
+// the pressed button colour, the label on the left (left), in bold away from reference. The group is the last
+// element: the tooltip that follows covers all of it. Returns true if the choice changed. In the menu, whose
+// width changes, choice() takes them only when every name fits.
+inline bool segmented(const char* label, int& chosen, int reference, std::span<const char* const> names) {
+  const BoldIf bold(chosen != reference);  // the label too, like the other settings
+  return segments(left(label), chosen, names);
+}
+
 // --- One choice among several ---
 
 // A choice of a setting: its value, its name on screen, and what it does and costs (empty: nothing to say).
@@ -137,6 +156,18 @@ struct Option {
   const char* name;
   std::string_view text = {};
 };
+
+inline constexpr std::size_t kMostSegments = 3;
+
+// Buttons when each name fits in its own with some margin, next to the label just drawn; otherwise a list. In
+// bold, wider: the control does not change with the value.
+template <class T>
+bool names_fit(std::span<const Option<T>> options) {
+  if (options.empty() || options.size() > kMostSegments) return false;
+  const BoldIf bold(true);
+  const float room = segment_width(options.size()) - 4.0F * ImGui::GetStyle().FramePadding.x;
+  return std::ranges::all_of(options, [&](const Option<T>& o) { return label_width(o.name) <= room; });
+}
 
 // A choice setting, in the manner of Dolphin, in one call: two or three short choices become adjacent
 // buttons, more become a list; in bold away from reference, reset on right click, greyed with its reason
@@ -148,34 +179,26 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
   int at = 0;
   for (std::size_t i = 0; i < options.size(); ++i)
     if (options[i].value == value) at = static_cast<int>(i);
-  int base = -1;
-  for (std::size_t i = 0; i < options.size(); ++i)
-    if (options[i].value == reference) base = static_cast<int>(i);
-  // Buttons when each name fits in its own, next to the label: otherwise a list.
-  const ImGuiStyle& style = ImGui::GetStyle();
-  const float room =
-      ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(label).x - 4.0F * style.ItemSpacing.x;
-  bool short_names = options.size() <= 3;
-  for (const Option<T>& option : options)
-    short_names = short_names && ImGui::CalcTextSize(option.name).x + 4.0F * style.FramePadding.x <
-                                     room / static_cast<float>(options.size());
   bool changed = false;
   ImGui::BeginDisabled(disabled);
-  if (short_names) {
-    std::array<const char*, 3> names{};
-    for (std::size_t i = 0; i < options.size(); ++i) names[i] = options[i].name;
-    changed = segmented(label, at, base, std::span<const char* const>(names.data(), options.size()));
-  } else {
+  {
     const BoldIf bold(value != reference);
-    const GreyIfDisabled grey;
-    if (combo(label, options.empty() ? "" : options[static_cast<std::size_t>(at)].name)) {
-      for (std::size_t i = 0; i < options.size(); ++i) {
-        if (option(options[i].name, static_cast<int>(i) == at) && static_cast<int>(i) != at) {
-          at = static_cast<int>(i);
-          changed = true;
+    const std::string id = left(label);
+    if (names_fit<T>(options)) {
+      std::array<const char*, kMostSegments> names{};
+      for (std::size_t i = 0; i < options.size(); ++i) names[i] = options[i].name;
+      changed = segments(id, at, std::span<const char* const>(names.data(), options.size()));
+    } else {
+      const GreyIfDisabled grey;
+      if (begin_combo(id.c_str(), options.empty() ? "" : options[static_cast<std::size_t>(at)].name)) {
+        for (std::size_t i = 0; i < options.size(); ++i) {
+          if (option(options[i].name, static_cast<int>(i) == at) && static_cast<int>(i) != at) {
+            at = static_cast<int>(i);
+            changed = true;
+          }
         }
+        ImGui::EndCombo();
       }
-      ImGui::EndCombo();
     }
   }
   ImGui::EndDisabled();

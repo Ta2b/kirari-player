@@ -222,7 +222,7 @@ void grade_order_note(const ExportJob& job) {
 void grade_section(ExportJob& job, bool source_hdr) {
   section(i18n::tr("HDR anime grade"));
   ImGui::BeginDisabled(source_hdr);
-  ImGui::Checkbox(i18n::tr("Grade the export"), &job.chain.grade);
+  panel::checkbox(i18n::tr("Grade the export"), &job.chain.grade);
   ImGui::BeginDisabled(!job.chain.grade);
   if (panel::combo(i18n::tr("Dynamic range"), range_label(job.range))) {
     for (int i = 0; i < kExportRangeCount; ++i) {
@@ -269,7 +269,7 @@ void playback_differences(ExportJob& job, int delay_ms, bool external_subtitles)
     note(i18n::tr("The subtitle file shown in playback is a separate file: the export does not include it."));
   if (delay_ms == 0) return;
   const std::string label = i18n::tr_format("Shift the audio by the playback delay ({} ms)", delay_ms);
-  ImGui::Checkbox((label + "##audio-delay").c_str(), &job.audio_delay);
+  panel::checkbox((label + "##audio-delay").c_str(), &job.audio_delay);
   note(
       i18n::tr("This delay compensates your current speakers or headphones: other devices play the file "
                "out of sync if it is applied."));
@@ -306,7 +306,7 @@ void encoding_section(ExportJob& job, double source_fps) {
   // Without interpolation, each source frame comes out as it is: the frame rate is fixed anyway.
   const Factor exported = export_factor(job.chain, source_fps);
   ImGui::BeginDisabled(exported.num <= exported.den);
-  ImGui::Checkbox(i18n::tr("Constant frame rate"), &job.constant_rate);
+  panel::checkbox(i18n::tr("Constant frame rate"), &job.constant_rate);
   ImGui::EndDisabled();
   note(job.constant_rate ? i18n::tr("At scene cuts and held drawings the previous frame repeats, so the file "
                                     "keeps a constant frame rate any editor reads.")
@@ -347,14 +347,16 @@ void rate_warning(media::Rational rate) {
 
 }  // namespace
 
+const char* export_button_label(const ExportDraft& draft) {
+  return draft.ready && draft.ready->replace ? i18n::tr("Replace the file and export")
+                                             : i18n::tr("Start export");
+}
+
 void export_button(ExportDraft& draft, std::vector<Input>& actions) {
   if (!draft.ready) return;
   const ExportDraft::Ready& ready = *draft.ready;
   ImGui::BeginDisabled(ready.blocked);
-  // An existing file is only replaced through a button that says so.
-  if (ImGui::Button(ready.replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export"))) {
-    actions.emplace_back(StartExport{.job = ready.job});
-  }
+  if (panel::button(export_button_label(draft))) actions.emplace_back(StartExport{.job = ready.job});
   ImGui::EndDisabled();
 }
 
@@ -423,12 +425,11 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   rate_warning(rate);
   const bool named = propose_name(draft, {.source = choices.source_file, .size = size, .rate = rate});
   // A field over the whole width, its button on the right: the box's title says what it is.
-  const ImGuiStyle& style = ImGui::GetStyle();
-  ImGui::SetNextItemWidth(-(ImGui::CalcTextSize(i18n::tr("Suggested name")).x + 2.0F * style.FramePadding.x +
-                            style.ItemSpacing.x));
+  ImGui::SetNextItemWidth(
+      -(panel::button_width(i18n::tr("Suggested name")) + ImGui::GetStyle().ItemSpacing.x));
   if (ImGui::InputText("##fichier", draft.path.data(), draft.path.size())) draft.path_edited = true;
   ImGui::SameLine();
-  if (ImGui::Button(i18n::tr("Suggested name"))) {
+  if (panel::button(i18n::tr("Suggested name"))) {
     draft.path_edited = false;
     draft.named_for.clear();
     draft.naming.forget();  // a file may have taken the name since
@@ -462,7 +463,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
                                    .blocked = !checked || !draft.problem.empty() || size_problem.has_value()};
 
   panel::advanced_header();
-  if (ImGui::Button(i18n::tr("Use the playback settings"))) draft.taken = job.chain = running;
+  if (panel::button(i18n::tr("Use the playback settings"))) draft.taken = job.chain = running;
   note(job.chain == running ? i18n::tr("Same engines and settings as playback, with no skipped frame.")
                             : i18n::tr("The export's own settings below differ from playback's."));
   chain_headers(job, choices);

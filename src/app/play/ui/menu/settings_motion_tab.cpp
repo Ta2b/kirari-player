@@ -226,10 +226,10 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const bool available = interpolation_available(choices) && (!exporting || anime_rate(choices.source_fps));
   if (!on || !available ||
       (!choices.rife_available && !choices.rife_loaded && d.motion_engine != MotionEngine::Gmfss))
-    shown = i18n::tr("Off");
+    shown = i18n::tr("Off##interpolation");
   ImGui::BeginDisabled(!available);
   if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
-    if (panel::option(i18n::tr("Off"), !on)) {
+    if (panel::option(i18n::tr("Off##interpolation"), !on)) {
       d.rife_auto = false;
       d.rife_factor = 0;
       d.rife_factor_den = 1;
@@ -294,7 +294,7 @@ void held_drawings_combo(PlaySettings& d) {
   bool open = false;
   {
     const panel::BoldIf bold(now != reference);
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
+    open = panel::begin_combo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
   }
   if (open) {
     for (const HeldDrawings held : {HeldDrawings::Keep, HeldDrawings::Smooth, HeldDrawings::Plain})
@@ -387,7 +387,7 @@ void vrr_notes(const SettingsChoices& choices) {
 // another mode.
 void fixed_combo(PlaySettings& d) {
   const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
+  if (panel::begin_combo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
     if (panel::option(i18n::tr("Auto"), false)) {
       d.rife_auto = true;
       d.rife_factor = core::kAutoMaxStep;
@@ -444,7 +444,7 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
   };
   const Factor now = export_factor(d, source_fps);
   const std::string factor_shown = factor_label(now);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Multiplier")).c_str(), factor_shown.c_str())) {
+  if (panel::begin_combo(panel::left(i18n::tr("Multiplier")).c_str(), factor_shown.c_str())) {
     for (const Factor factor : kFactors) {
       const bool chosen = now == factor || (factor.num == 0 && now.num <= now.den);
       if (panel::option(factor_label(factor).c_str(), chosen)) {

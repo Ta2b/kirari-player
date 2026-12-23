@@ -52,7 +52,7 @@ constexpr std::array kSettingsPages{
     Entry{"lighter interpolation model (RIFE 4.22 lite)",
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
     Entry{"nothing to measure: upscaling and interpolation are both off",
-          "rien à mesurer : la mise à l'échelle et l'interpolation sont toutes deux coupées"},
+          "rien à mesurer : l'agrandissement et l'interpolation sont tous deux coupés"},
     Entry{"Interpolation runs in Auto mode. The working resolution goes up to the 1080p of the test "
           "sequence; SPAN doubles it.",
           "L'interpolation tourne en mode Auto. La résolution de travail monte jusqu'à 1080p, la "
@@ -380,7 +380,6 @@ constexpr std::array kSettingsPages{
     Entry{"the audio and subtitle tracks are chosen again",
           "les pistes audio et de sous-titres sont choisies à nouveau"},
     Entry{"the subtitle style changes", "l'allure des sous-titres change"},
-    Entry{"the working resolution changes", "la résolution de travail change"},
     Entry{"warp order follows the output", "l'ordre du warp suit la sortie"},
     Entry{"warp runs after SPAN", "le warp passe après SPAN"},
     Entry{"warp runs before SPAN", "le warp passe avant SPAN"},

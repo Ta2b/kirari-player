@@ -44,8 +44,12 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
 PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& from_file,
                               const PlaySettings& started, const PlayOptions& options) {
   PlaySettings out = running;
-  const auto keep = [&](std::string_view option, auto member) {
-    if (options.was_given(option) && running.*member == started.*member) out.*member = from_file.*member;
+  // with: the other fields of the same choice in the menu. One of them changed there makes this one a choice
+  // too: x4 chosen over --rife=2 also leaves Auto.
+  const auto keep = [&](std::string_view option, auto member, auto... with) {
+    if (options.was_given(option) && running.*member == started.*member &&
+        ((running.*with == started.*with) && ...))
+      out.*member = from_file.*member;
   };
   keep("--mute", &PlaySettings::volume);
   keep("--no-upscale", &PlaySettings::upscale);
@@ -53,11 +57,12 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   keep("--model", &PlaySettings::model);
   keep("--work-height", &PlaySettings::work_height);
   keep("--rife-model", &PlaySettings::rife_model);
-  keep("--rife-model", &PlaySettings::motion_engine);
+  keep("--rife-model", &PlaySettings::motion_engine, &PlaySettings::rife_model);
   keep("--motion", &PlaySettings::motion_engine);
-  keep("--rife", &PlaySettings::rife_factor);
-  keep("--rife", &PlaySettings::rife_factor_den);
-  keep("--rife", &PlaySettings::rife_auto);  // the option turns it off for this playback only
+  keep("--rife", &PlaySettings::rife_factor, &PlaySettings::rife_factor_den, &PlaySettings::rife_auto);
+  keep("--rife", &PlaySettings::rife_factor_den, &PlaySettings::rife_factor, &PlaySettings::rife_auto);
+  // The option turns Auto off for this playback only.
+  keep("--rife", &PlaySettings::rife_auto, &PlaySettings::rife_factor, &PlaySettings::rife_factor_den);
   keep("--truehdr-peak", &PlaySettings::true_hdr_peak);
   // --smooth-drawings is a flag (missing from `given`): the command-line trial is not saved.
   if (options.smooth_drawings && running.smooth_drawings == started.smooth_drawings)

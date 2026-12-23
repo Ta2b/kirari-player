@@ -53,11 +53,16 @@ struct UpdateNote {
   UpdateNote(UpdateNote&&) = delete;
   UpdateNote& operator=(UpdateNote&&) = delete;
 };
+// The end of the action or of the check in progress: its message, for the page. SettingsPanel::draw takes it
+// whatever the page shown.
+void take_finished(SystemNote& last);
+void take_finished(UpdateNote& note);
 // The interface language: English or French, taken live.
 void language_section(PlaySettings& d);
 // The interface language list: System (the computer's), English, Français. code: the setting ("system", "en",
-// "fr"); empty shows as System. True when another one is chosen.
-bool interface_language_combo(const char* label, std::string& code);
+// "fr"); empty shows as System. modified: written in bold, like the menu's settings away from their default.
+// True when another one is chosen.
+bool interface_language_combo(const char* label, std::string& code, bool modified = false);
 // The accent colour, taken live (the menu and the assistant).
 void accent_combo(AccentColor& color);
 // playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits for the

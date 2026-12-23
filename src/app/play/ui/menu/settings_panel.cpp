@@ -15,6 +15,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/close_button.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -107,10 +108,14 @@ bool SettingsPanel::lists_busy() const {
   return lists_ && lists_->job && lists_->job->state().busy.has_value();
 }
 
+bool SettingsPanel::task_running() const {
+  return (sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
+         system_.pending || updates_.pending || export_->waiting();
+}
+
 bool SettingsPanel::busy() const {
   // alpha_: the panel comes back after a slider is released, in a few frames, even while paused.
-  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
-                   export_->waiting() || alpha_ < 0.99F);
+  return open_ && (task_running() || task_drawn_ || alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {
@@ -127,6 +132,52 @@ std::optional<PlaySettings> SettingsPanel::folder_answer(const PlaySettings& run
   take_folder(answered.screenshot_dir, screenshots_folder_);
   return answered != running ? std::optional(std::move(answered)) : std::nullopt;
 }
+
+namespace {
+
+// The row of tabs a category needs to write its names whole: their texts, without the margins inside each
+// tab.
+struct TabRow {
+  float texts = 0.0F;
+  int count = 0;
+  float width(float margin) const {
+    return texts + static_cast<float>(count) * (2.0F * margin + kTabRounding) +
+           static_cast<float>(count - 1) * ImGui::GetStyle().ItemInnerSpacing.x;
+  }
+  static constexpr float kTabRounding = 1.0F;  // ImGui adds a pixel to each tab
+};
+
+TabRow tab_row(int category) {
+  TabRow row;
+  for (int i = first_page(category); i < static_cast<int>(kPages.size()) && category_of(i) == category; ++i) {
+    row.texts += panel::label_width(i18n::tr(kPages[static_cast<std::size_t>(i)].name));
+    ++row.count;
+  }
+  return row;
+}
+
+constexpr float kCategoryInset = 12.0F;   // of a category's name in its row, in points
+constexpr float kCategoryPadding = 6.0F;  // of the column around its rows
+
+// The column's width: a quarter of the panel at most. A narrow panel takes it down to its longest name, for
+// the tabs beside it: French names are longer. The same whatever the category, so that nothing moves from
+// one to the other.
+float category_column(float scale) {
+  const float usual = std::min(170.0F * scale, ImGui::GetWindowWidth() * 0.26F);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  float names = 0.0F;
+  float tabs = 0.0F;
+  for (int category = 0; category < category_count(); ++category) {
+    const char* name = i18n::tr(kPages[static_cast<std::size_t>(first_page(category))].category);
+    names = std::max(names, panel::label_width(name));
+    tabs = std::max(tabs, tab_row(category).width(style.FramePadding.x));
+  }
+  names += 2.0F * (kCategoryInset + kCategoryPadding) * scale;
+  const float left = ImGui::GetContentRegionAvail().x - style.ItemSpacing.x - tabs;
+  return std::clamp(left, std::min(names, usual), usual);
+}
+
+}  // namespace
 
 // The category column, like Dolphin's: one row per category, the chosen one on an accent background. It
 // brings back the tab last seen in the category.
@@ -167,7 +218,7 @@ void SettingsPanel::draw_categories(float scale) {
   draw->AddRectFilled(lit, {lit.x + row_width, lit.y + row_height}, accent, 4.0F * scale);
   for (int category = 0; category < category_count(); ++category) {
     const ImVec2 at = rows[static_cast<std::size_t>(category)];
-    draw->AddText({at.x + 12.0F * scale, at.y + (row_height - ImGui::GetFontSize()) * 0.5F},
+    draw->AddText({at.x + kCategoryInset * scale, at.y + (row_height - ImGui::GetFontSize()) * 0.5F},
                   ImGui::GetColorU32(ImGuiCol_Text),
                   i18n::tr(kPages[static_cast<std::size_t>(first_page(category))].category));
   }
@@ -178,10 +229,20 @@ void SettingsPanel::draw_categories(float scale) {
 void SettingsPanel::draw_tabs() {
   const int category = category_of(page_);
   const int first = first_page(category);
-  int count = 0;
-  for (int i = first; i < static_cast<int>(kPages.size()) && category_of(i) == category; ++i) ++count;
+  const TabRow row = tab_row(category);
+  const int count = row.count;
   if (count < 2) return;
-  if (!ImGui::BeginTabBar("##onglets")) return;
+  // A row too wide gives up its margins, down to a few points, before ImGui cuts the names with "…".
+  const ImVec2 margins = ImGui::GetStyle().FramePadding;
+  const float missing = row.width(margins.x) - ImGui::GetContentRegionAvail().x;
+  const float margin =
+      std::clamp(margins.x - missing / (2.0F * static_cast<float>(count)), margins.x * 0.4F, margins.x);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(margin, margins.y));
+  const bool open = ImGui::BeginTabBar("##onglets");
+  if (!open) {
+    ImGui::PopStyleVar();
+    return;
+  }
   ImVec2 lit_min{};
   ImVec2 lit_max{};
   for (int i = first; i < first + count; ++i) {
@@ -195,6 +256,7 @@ void SettingsPanel::draw_tabs() {
   }
   select_tab_ = -1;
   ImGui::EndTabBar();
+  ImGui::PopStyleVar();
   // The accent line under the chosen tab slides towards the next one; the leading end moves faster than the
   // other, the line stretches along the way then tightens (like Android's tabs).
   if (lit_max.x <= lit_min.x) return;
@@ -347,12 +409,22 @@ std::string short_label(const std::string& label, std::size_t max) {
 
 constexpr std::size_t kUndoLabelChars = 28;
 
+const char* apply_label(ChangeCost cost) {
+  return cost == ChangeCost::Restart ? i18n::tr("Apply (restarts the player)")
+                                     : i18n::tr("Apply (reloads the video)");
+}
+
 }  // namespace
 
-void SettingsPanel::draw_undo_redo() {
+void SettingsPanel::draw_undo_redo(float width) {
   const std::string& undo = history_.undo_label();
-  const std::string shown = undo.empty() ? std::string(i18n::tr("Undo"))
-                                         : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars));
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float room =
+      width - panel::button_width(i18n::tr("Redo")) - style.ItemSpacing.x - 2.0F * style.FramePadding.x;
+  const std::string shown =
+      ellipsize(undo.empty() ? std::string(i18n::tr("Undo"))
+                             : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars)),
+                room);
   // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), outside a text field, which keeps its own.
   const bool typing = ImGui::GetIO().WantTextInput;
   const bool undo_key = !typing && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
@@ -361,13 +433,13 @@ void SettingsPanel::draw_undo_redo() {
   if (undo_key && history_.can_undo()) draft_ = history_.undo(draft_);
   if (redo_key && history_.can_redo()) draft_ = history_.redo(draft_);
   ImGui::BeginDisabled(!history_.can_undo());
-  if (ImGui::Button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
+  if (panel::button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
   if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
     ImGui::SetTooltip("%s", undo.c_str());
   ImGui::EndDisabled();
   ImGui::SameLine();
   ImGui::BeginDisabled(!history_.can_redo());
-  if (ImGui::Button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
+  if (panel::button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
   if (const std::string& redo = history_.redo_label();
       !redo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
     ImGui::SetTooltip("%s", i18n::tr_format("Redo: {}", redo).c_str());
@@ -382,24 +454,23 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   draft_.preset = preset_after_edit(before, draft_);
   // Undo and redo: a state is only kept when no slider is held any more (a drag counts as a single change).
   if (!ImGui::IsAnyItemActive()) history_.settle(draft_, std::exchange(panel::state().changed_label, {}));
-  draw_undo_redo();
   {
-    const ImVec2 lo = ImGui::GetItemRectMin();
-    const ImVec2 hi = ImGui::GetItemRectMax();
     const float gap = ImGui::GetStyle().ItemSpacing.x * 3.0F;
     float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
-    // The Export button, set to the right of the footer: visible without scrolling the page.
-    if (kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready) {
-      const char* label =
-          export_->ready->replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export");
-      const float width = ImGui::CalcTextSize(label).x + 2.0F * ImGui::GetStyle().FramePadding.x;
-      right -= width;
+    // The Export button, set to the right of the footer: visible without scrolling the page. Its room is
+    // taken off that of "Undo", which names a setting.
+    const bool exports = kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready;
+    const float export_left = right - (exports ? panel::button_width(export_button_label(*export_)) : 0.0F);
+    if (exports) right = export_left - gap;
+    draw_undo_redo(right - ImGui::GetCursorScreenPos().x);
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    if (exports) {
       ImGui::SameLine();
-      ImGui::SetCursorScreenPos(ImVec2(right, lo.y));
+      ImGui::SetCursorScreenPos(ImVec2(export_left, lo.y));
       ImGui::BeginDisabled(choices.preparing);
       export_button(*export_, actions);
       ImGui::EndDisabled();
-      right -= gap;
     }
     toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
   }
@@ -429,8 +500,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   panel::wrapped(pending_text_);
   ImGui::PopStyleColor();
   const bool restart = pending_cost_ == ChangeCost::Restart;
-  if (ImGui::Button(restart ? i18n::tr("Apply (restarts the player)")
-                            : i18n::tr("Apply (reloads the video)"))) {
+  if (panel::button(apply_label(pending_cost_))) {
     if (engine_draft_ && engine_draft_ != choices.engine_in_use)
       actions.emplace_back(UseEngine{.id = *engine_draft_});
     engine_draft_.reset();
@@ -440,8 +510,8 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
       result.reopen = draft_;
     }
   }
-  ImGui::SameLine();
-  if (ImGui::Button(i18n::tr("Discard changes"))) {
+  panel::same_line_if_fits(i18n::tr("Discard changes"));
+  if (panel::button(i18n::tr("Discard changes"))) {
     draft_ = live;
     engine_draft_.reset();
   }
@@ -618,9 +688,13 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     bool sub_delay_held = false;
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
-    // Whatever the page: the one of the folder may have been left before the answer.
+    task_drawn_ = task_running();
+    // Whatever the page: the one that asked may have been left before the answer.
     screenshots_folder_.drawn_only = closing;
     if (!closing) take_folder(draft_.screenshot_dir, screenshots_folder_);
+    if (!closing && sync_) take_sync(draft_, choices.subtitle_file, *sync_);
+    take_finished(system_);
+    take_finished(updates_);
     const PlaySettings& before = before_;
     const SettingsChoices& shown = choices;
     // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever
@@ -632,16 +706,22 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
       const std::string measured = french_spaces(pending_text_);
       const float text_height =
           ImGui::CalcTextSize(measured.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y;
-      // Space, rule, text, row of buttons: the spacing between each.
+      // Space, rule, text, row of buttons: the spacing between each. "Discard" goes under "Apply" on a
+      // narrow panel (same_line_if_fits).
       banner = text_height + ImGui::GetFrameHeight() + 4.0F * style.ItemSpacing.y + 2.0F * scale;
+      if (panel::button_width(apply_label(pending_cost_)) + style.ItemSpacing.x +
+              panel::button_width(i18n::tr("Discard changes")) >
+          ImGui::GetContentRegionAvail().x)
+        banner += ImGui::GetFrameHeightWithSpacing();
     }
     // Under the two columns: undo and redo (and the "Apply" banner when it is there).
     const float footer = banner + ImGui::GetFrameHeightWithSpacing() + 2.0F * style.ItemSpacing.y;
-    const float column = std::min(170.0F * scale, ImGui::GetWindowWidth() * 0.26F);
+    const float column = category_column(scale);
     // Thin scrollbar, stuck to the outer edge of the two areas.
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8.0F * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 4.0F * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0F * scale, 6.0F * scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        ImVec2(kCategoryPadding * scale, kCategoryPadding * scale));
     ImGui::BeginChild("##categories", ImVec2(column, -footer), ImGuiChildFlags_Borders);
     ImGui::PopStyleVar();
     scroll_categories();

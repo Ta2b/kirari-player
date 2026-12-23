@@ -357,6 +357,40 @@ TEST_CASE("A trial option does not enter play.toml, a menu change does", "[app][
   CHECK(saved.volume == 0.4F);
 }
 
+TEST_CASE("An option that sets several fields: a menu change of one saves them all", "[app][settings]") {
+  PlaySettings file;  // Auto, DistilDRBA
+  file.rife_auto = true;
+  file.motion_engine = MotionEngine::DistilDrba;
+  file.rife_model = "rife_v4.22_lite.onnx";
+  const std::array<std::string_view, 2> twice{"film.mkv", "--rife=2"};
+  const auto rife = parse_play_options(twice);
+  REQUIRE(rife);
+  PlaySettings started = settings_for(file, *rife);
+  PlaySettings running = started;
+  running.rife_factor = 4;  // x4 in the menu, already off Auto
+  PlaySettings saved = settings_to_save(running, file, started, *rife);
+  CHECK(saved.rife_factor == 4);
+  CHECK_FALSE(saved.rife_auto);
+
+  const std::array<std::string_view, 2> model{"film.mkv", "--rife-model=/models/rife_v4.22_lite.onnx"};
+  const auto lite = parse_play_options(model);
+  REQUIRE(lite);
+  started = settings_for(file, *lite);
+  running = started;
+  running.rife_model = "rife_v4.25.onnx";  // RIFE 4.25 in the menu
+  saved = settings_to_save(running, file, started, *lite);
+  CHECK(saved.rife_model == "rife_v4.25.onnx");
+  CHECK(saved.motion_engine == MotionEngine::Rife);
+  // Another engine: the option's RIFE model, which it does not play, does not enter the file.
+  file.rife_model = "rife_v4.25.onnx";
+  started = settings_for(file, *lite);
+  running = started;
+  running.motion_engine = MotionEngine::Gmfss;
+  saved = settings_to_save(running, file, started, *lite);
+  CHECK(saved.motion_engine == MotionEngine::Gmfss);
+  CHECK(saved.rife_model == "rife_v4.25.onnx");
+}
+
 TEST_CASE(
     "Engine options: --rife-model and --motion, the menu shows the loaded engine, play.toml keeps "
     "none of them (A18-17, A18-09)",

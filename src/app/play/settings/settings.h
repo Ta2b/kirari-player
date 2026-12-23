@@ -108,7 +108,7 @@ struct PlaySettings : ChainSettings {
   // export), and debanding of flat areas and gradients (the export too); live.
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
-  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [picture]
+  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [upscaling]
   // sharpness in play.toml.
   int sharpness = 0;
   // The sources' AV1 grain (docs/av1-grain.md), from 0 to 100 %. It is always removed at decoding, the chain
@@ -264,7 +264,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& settings);
 // out-of-range value (FieldOutOfRange) is refused, invalid TOML (ProfileUnreadable) too.
 std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text);
 // Like parse_settings, but a faulty value only invalidates its key: it is set aside (the default replaces
-// it), reported in `dropped` ("section.key: reason"), and the rest of the file stays in force. Invalid TOML:
+// it), reported in `dropped` ("section.key (reason)"), and the rest of the file stays in force. Invalid TOML:
 // refused.
 std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view toml_text,
                                                             std::vector<std::string>* dropped = nullptr);
@@ -276,8 +276,10 @@ std::string settings_changes_text(const PlaySettings& settings);
 void note_preset_facts(const PlaySettings& settings);
 
 // Missing file: the default settings. A file that exists without being readable (transient lock retried,
-// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it. ignored receives
-// the faulty values set aside ("section.key (reason)"), the default replaces them: the caller reports them.
+// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it until it reads
+// again. A file this process already read or wrote is not refused: the settings it last knew come back.
+// ignored receives the faulty values set aside ("section.key (reason)"), the default replaces them: the
+// caller reports them.
 std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& path,
                                                    std::vector<std::string>* ignored = nullptr);
 // Like load_settings, without logging anything or touching save_settings's merge base: for a thread that
@@ -337,7 +339,8 @@ struct Change {
   std::string reason;  // for Reopen and Restart: what will be rebuilt or reloaded, shown before applying
 };
 struct OpenedChain;  // chain_shape.h
-// A language setting changed: the reopened video chooses its audio and subtitle tracks again.
+// The language choices changed: the reopened video chooses its audio and subtitle tracks again. "My language"
+// and the version only count through the choices they make.
 bool languages_changed(const PlaySettings& running, const PlaySettings& wanted);
 // rife_loaded: a RIFE engine is loaded (going from 0 to ×N is then live). opened: the open chain; a factor,
 // Auto, Fast or cap that requires a deeper ring or another warp order reopens it. nullptr: no open chain,

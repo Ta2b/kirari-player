@@ -41,6 +41,16 @@ using panel::section;
 
 // --- Default player, interface language and size ---
 
+void take_finished(SystemNote& last) {
+  if (!last.pending || last.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+  const std::expected<std::string, Refusal> done = last.pending->get();
+  if (!done) log_channel("app")->warn("registration: {} {}", name(done.error().code), done.error().detail);
+  // Only the action's own fields: the line of "Copy the report", which shares this note, stays.
+  last.text = done ? *done : visible_error(done.error());
+  last.refused = !done;
+  last.pending.reset();
+}
+
 void default_player_page(const PlayerPlace& place, SystemNote& last, bool already_default) {
   section(i18n::tr("Default player"));
   panel::wrapped(i18n::tr("Videos (mkv, mp4, webm, avi, mov…) open in Kirari from the file manager."));
@@ -49,14 +59,6 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
   static_cast<void>(last);
   note(register_player(place).value_or(std::string()));
 #else
-  if (last.pending && last.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const std::expected<std::string, Refusal> done = last.pending->get();
-    if (!done) log_channel("app")->warn("registration: {} {}", name(done.error().code), done.error().detail);
-    // Only the action's own fields: the line of "Copy the report", which shares this note, stays.
-    last.text = done ? *done : visible_error(done.error());
-    last.refused = !done;
-    last.pending.reset();
-  }
   const bool busy = last.pending != nullptr;
   const auto start = [&](std::expected<std::string, Refusal> (*action)(const PlayerPlace&)) {
     last.pending =
@@ -65,11 +67,11 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
     last.refused = false;
   };
   ImGui::BeginDisabled(busy);
-  if (ImGui::Button(i18n::tr("Make this the default player"))) start(&choose_as_default);
+  if (panel::button(i18n::tr("Make this the default player"))) start(&choose_as_default);
   panel::same_line_if_fits(i18n::tr("Add to \"Open with\""));
-  if (ImGui::Button(i18n::tr("Add to \"Open with\""))) start(&register_player);
+  if (panel::button(i18n::tr("Add to \"Open with\""))) start(&register_player);
   panel::same_line_if_fits(i18n::tr("Remove from \"Open with\""));
-  if (ImGui::Button(i18n::tr("Remove from \"Open with\""))) start(&unregister_player);
+  if (panel::button(i18n::tr("Remove from \"Open with\""))) start(&unregister_player);
   ImGui::EndDisabled();
   if (busy) {
     note(i18n::tr("Working…"));
@@ -83,7 +85,7 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 #endif
 }
 
-bool interface_language_combo(const char* label, std::string& code) {
+bool interface_language_combo(const char* label, std::string& code, bool modified) {
   // The languages' names stay in their own language; "System" states the one it gives here.
   const auto name = [](i18n::Language language) {
     return language == i18n::Language::French ? "Français" : "English";  // i18n-ok: language names
@@ -93,7 +95,12 @@ bool interface_language_combo(const char* label, std::string& code) {
   const bool follows = code.empty() || code == kSystemInterfaceLanguage;
   const std::string shown = follows ? system : name(i18n::language_from_code(code));
   bool picked = false;
-  if (ImGui::BeginCombo(label, shown.c_str())) {
+  bool open = false;
+  {
+    const panel::BoldIf bold(modified);
+    open = panel::begin_combo(label, shown.c_str());
+  }
+  if (open) {
     const auto entry = [&](const char* text, std::string_view value, bool selected) {
       if (panel::option(text, selected) && !selected) {
         code = std::string(value);
@@ -167,7 +174,15 @@ void accent_combo(AccentColor& color) {
 
 void language_section(PlaySettings& d) {
   section(i18n::tr("Interface"));
-  interface_language_combo(panel::left(i18n::tr("Interface language")).c_str(), d.language);
+  const std::string& system_language = panel::defaults().language;
+  const bool chosen = !d.language.empty() && d.language != system_language;
+  std::string label;
+  {
+    const panel::BoldIf bold(chosen);
+    label = panel::left(i18n::tr("Interface language"));
+  }
+  interface_language_combo(label.c_str(), d.language, chosen);
+  if (chosen) panel::reset_on_right_click(d.language, system_language);
   panel::tip(
       i18n::tr("Interface language"),
       i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
@@ -300,8 +315,35 @@ void restart_to_install(const std::filesystem::path& state_file, UpdateNote& res
   result.restart_asked = true;
 }
 
-// The end of the task in progress: its message. After "Install now", the page offers "Restart to install", as
-// the applications that download their updates do: playback is not cut without the user's word.
+// "Skip this version" for a copy without a launch screen, and the release's page.
+void release_buttons(const UpdateState& state, const std::filesystem::path& state_file, bool self_updating,
+                     UpdateNote& result) {
+  // A copy the player does not update (system package) has no launch screen to skip a version: the notice
+  // on the video stops here until a newer one.
+  if (!self_updating && !state.latest_version.empty() && state.latest_version != state.skipped_version) {
+    panel::same_line_if_fits(i18n::tr("Skip this version"));
+    if (panel::button(i18n::tr("Skip this version"))) {
+      const std::string skipped = state.latest_version;
+      std::ignore =
+          change_update_state(state_file, [&skipped](UpdateState& s) { s.skipped_version = skipped; });
+      result.read_at = {};  // read again at the next frame (state stays valid for this one)
+    }
+  }
+  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
+  // user takes the archive or the installer there.
+  if (!state.latest_version.empty()) {
+    panel::same_line_if_fits(i18n::tr("Download page"));
+    if (panel::button(i18n::tr("Download page"))) {
+      const std::string url = download_page_url(state.notes_url, release_repo());
+      SDL_OpenURL(url.c_str());
+    }
+  }
+}
+
+}  // namespace
+
+// After "Install now", the page offers "Restart to install", as the applications that download their updates
+// do: playback is not cut without the user's word.
 void take_finished(UpdateNote& result) {
   if (!result.pending || result.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
     return;
@@ -313,39 +355,11 @@ void take_finished(UpdateNote& result) {
   result.state.reset();  // the task has just rewritten update.toml
 }
 
-// "Skip this version" for a copy without a launch screen, and the release's page.
-void release_buttons(const UpdateState& state, const std::filesystem::path& state_file, bool self_updating,
-                     UpdateNote& result) {
-  // A copy the player does not update (system package) has no launch screen to skip a version: the notice
-  // on the video stops here until a newer one.
-  if (!self_updating && !state.latest_version.empty() && state.latest_version != state.skipped_version) {
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Skip this version"))) {
-      const std::string skipped = state.latest_version;
-      std::ignore =
-          change_update_state(state_file, [&skipped](UpdateState& s) { s.skipped_version = skipped; });
-      result.read_at = {};  // read again at the next frame (state stays valid for this one)
-    }
-  }
-  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
-  // user takes the archive or the installer there.
-  if (!state.latest_version.empty()) {
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Download page"))) {
-      const std::string url = download_page_url(state.notes_url, release_repo());
-      SDL_OpenURL(url.c_str());
-    }
-  }
-}
-
-}  // namespace
-
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = launch_install_place(place.executable);
   result.playing->store(playing);
-  take_finished(result);
   const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
   update_choices(d);
@@ -360,7 +374,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
-  if (ImGui::Button(i18n::tr("Check now"))) {
+  if (panel::button(i18n::tr("Check now"))) {
     result.pending = start_task<std::string>(
         "settings", [state_file, stop = result.stop] -> std::expected<std::string, Refusal> {
           return check_updates_now(state_file, stop->get_token());
@@ -371,8 +385,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   // Asked here, the download may begin during a video (slowly); "Restart to install" follows once it is
   // ready.
   if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Install now"))) {
+    panel::same_line_if_fits(i18n::tr("Install now"));
+    if (panel::button(i18n::tr("Install now"))) {
       result.pending = start_task<std::string>(
           "settings",
           [state_file, playing = result.playing, target = *result.install,
@@ -390,8 +404,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   }
   ImGui::EndDisabled();
   if (ready_here) {
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
+    panel::same_line_if_fits(i18n::tr("Restart to install"));
+    if (panel::button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
   }
   release_buttons(state, state_file, self_updating, result);
   if (busy) {
@@ -411,7 +425,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
 void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last) {
   section(i18n::tr("Report a problem"));
-  if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {
+  if (panel::button(i18n::tr("Copy the report and open the page"))) {
     // The detailed GPU fact the player noted (VRAM, Resizable BAR, matrix units) stays; the name alone only
     // when there is none.
     const auto facts = report_facts();
@@ -424,11 +438,11 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
     last = SDL_OpenURL(issue.c_str()) ? i18n::tr("Report copied. Paste it into the page that opened.")
                                       : i18n::tr_format("Report copied. Open {} and paste it there.", issue);
   }
-  if (!last.empty()) panel::wrapped(last.c_str());
   panel::tip(i18n::tr(
       "Copies the version, the system, the graphics card, the preset and the end of the log (and the one "
       "before it after a crash), with only the file names of your videos, then opens the report page. "
       "Paste the report there."));
+  if (!last.empty()) panel::wrapped(last.c_str());
 }
 
 }  // namespace kirari::app::play

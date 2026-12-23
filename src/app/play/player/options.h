@@ -242,6 +242,10 @@ std::optional<std::string> help_or_version(const PlayOptions& options);
 // answer a box, the wizard or the home screen, and it ends by itself. A settings folder of its own (data_dir)
 // is another question: a person may be in front of it.
 bool scripted_run(const PlayOptions& options);
+// The options with their video, which a terminal gives relative to its folder ("ep.mkv"), as a full path: the
+// names built next to it (the export's) are full paths too. Left as given when the current folder cannot be
+// read.
+PlayOptions with_full_path(PlayOptions options);
 
 // --- kirari bench and kirari compare ---
 
