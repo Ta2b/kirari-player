@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/types.h"
+#include "gpu/heap_use.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/vulkan.h"
 
@@ -43,13 +44,8 @@ struct MemoryLimits {
 // three-quarter rule or going below 1 GiB. The reserve of own blocks: an eighth of the budget, at most 1 GiB.
 MemoryLimits device_limits(const VkContext& context);
 
-// The largest DEVICE_LOCAL heap as the driver sees it at this moment: its size, and how much of it is taken,
-// all programs together (the size minus what the driver says is still available to the process). Nothing
-// without VK_EXT_memory_budget. Callable from any thread.
-struct HeapUse {
-  VkDeviceSize used = 0;
-  VkDeviceSize total = 0;
-};
+// What heap_use says of the context's card at this moment (gpu/heap_use.h). Nothing without
+// VK_EXT_memory_budget. Callable from any thread.
 std::optional<HeapUse> device_heap_use(const VkContext& context);
 
 // Memory types allowed for use, from the preferred to the last resort (at equal score, the driver's order):

@@ -30,7 +30,7 @@ kirari_add_module(vk_compute
     spirv_access.cpp
     sync.cpp
     weights.cpp
-  DEPS kirari::core_types kirari::core_os kirari::kernels kirari::dep::vulkan
+  DEPS kirari::core_types kirari::core_os kirari::gpu kirari::kernels kirari::dep::vulkan
   PRIVATE_DEPS kirari::core_log kirari::dep::spdlog ${CMAKE_DL_LIBS})
 
 # No Vulkan prototypes, here as in those who include our headers.

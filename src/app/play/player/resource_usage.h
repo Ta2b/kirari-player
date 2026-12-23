@@ -20,13 +20,18 @@ struct ProcessResources {
   std::optional<std::uint64_t> resident_bytes;
   std::optional<int> threads;
   std::optional<int> handles;  // open descriptors (Linux), handles (Windows)
+  // The card's memory that is taken, all programs together: neither CUDA nor every driver gives the process's
+  // own part. Set by the caller: only an open chain or the screen can read it.
+  std::optional<std::uint64_t> video_bytes;
+  std::uint64_t video_total_bytes = 0;
 };
 
 ProcessResources process_resources();
 // Linux: that private memory read from the text of /proc/self/status, in bytes; VmRSS on a kernel without
 // RssAnon (before 4.5); nothing without either. Pure.
 std::optional<std::uint64_t> private_bytes_from_status(std::string_view status);
-// "memory 812 MiB, 46 threads, 131 descriptors"; what the system does not say is left out.
+// "memory 812 MiB, 46 threads, 131 descriptors, video memory 2100 / 12282 MiB"; what the system does not say
+// is left out.
 std::string describe(const ProcessResources& resources);
 
 // The open chain's video memory (used, total), added to the 5-minute line; null: no chain. Set by ChainStats
@@ -34,8 +39,8 @@ std::string describe(const ProcessResources& resources);
 using DeviceMemoryReader = std::function<std::optional<std::pair<std::uint64_t, std::uint64_t>>()>;
 void set_device_memory_reader(DeviceMemoryReader reader);
 
-// The drift to report: resident memory or descriptors beyond half again the first sample (at 5 min), the
-// warning's text; empty otherwise.
+// The drift to report: resident memory, video memory, threads or descriptors beyond half again the first
+// sample (at 5 min), the warning's text; empty otherwise.
 std::string resource_drift(const ProcessResources& first, const ProcessResources& now);
 
 // The two references of the drift: the open chain's first readout, and the session's very first one. A leak
@@ -50,6 +55,17 @@ class DriftWatch {
   std::optional<ProcessResources> chain_first_;
   std::optional<ProcessResources> session_first_;
   std::optional<std::uint64_t> chains_;
+};
+
+// The video memory still taken once a chain is torn down, against the first teardown: a leak of a few tens of
+// MB per episode adds up there, whatever each chain's networks weigh.
+class ClosingWatch {
+ public:
+  // The warning's text, empty if nothing rises.
+  std::string add(const ProcessResources& now);
+
+ private:
+  std::optional<std::uint64_t> first_video_;
 };
 
 // A "resources: …" line in the log every 5 minutes, until the thread is destroyed, with the video memory and

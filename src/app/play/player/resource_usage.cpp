@@ -114,7 +114,11 @@ std::string describe(const ProcessResources& resources) {
                     kMeasure));
   if (resources.threads) add(std::format("{} threads", *resources.threads));
   if (resources.handles) add(std::format("{} descriptors", *resources.handles));  // i18n-ok: log
-  return out.empty() ? std::string("unknown") : out;                              // i18n-ok: log
+  if (resources.video_bytes)
+    add(std::format("video memory {:.0f} / {:.0f} MiB",  // i18n-ok: log
+                    static_cast<double>(*resources.video_bytes) / kMib,
+                    static_cast<double>(resources.video_total_bytes) / kMib));
+  return out.empty() ? std::string("unknown") : out;  // i18n-ok: log
 }
 
 namespace {
@@ -129,14 +133,17 @@ DeviceMemoryReader& reader_slot() {
   return reader;
 }
 
-std::string device_memory_text() {
-  const std::scoped_lock lock(reader_mutex());  // the chain does not close during playback
-  if (!reader_slot()) return {};
-  const auto memory = reader_slot()();
-  if (!memory) return {};
-  constexpr double kMib = 1024.0 * 1024.0;
-  return std::format(", video memory {:.0f} / {:.0f} MiB",  // i18n-ok: log
-                     static_cast<double>(memory->first) / kMib, static_cast<double>(memory->second) / kMib);
+std::optional<std::pair<std::uint64_t, std::uint64_t>> chain_video_memory() {
+  const std::scoped_lock lock(reader_mutex());  // the chain does not close during the reading
+  return reader_slot() ? reader_slot()() : std::nullopt;
+}
+
+ProcessResources with_video(ProcessResources resources,
+                            const std::optional<std::pair<std::uint64_t, std::uint64_t>>& memory) {
+  if (!memory) return resources;
+  resources.video_bytes = memory->first;
+  resources.video_total_bytes = memory->second;
+  return resources;
 }
 
 }  // namespace
@@ -172,7 +179,18 @@ std::string resource_drift(const ProcessResources& first, const ProcessResources
       static_cast<double>(*now.threads) > kDrift * static_cast<double>(*first.threads))
     out += std::format("{}{} threads against {} at the first readout",  // i18n-ok: log
                        out.empty() ? "" : ", ", *now.threads, *first.threads);
+  // The reading covers the whole card: a game opened beside the player rises too.
+  if (first.video_bytes && now.video_bytes && *first.video_bytes > 0 &&
+      static_cast<double>(*now.video_bytes) > kDrift * static_cast<double>(*first.video_bytes))
+    out += std::format(
+        "{}video memory {} MiB against {} at the first readout (whole card, all programs)",  // i18n-ok: log
+        out.empty() ? "" : ", ", *now.video_bytes >> 20U, *first.video_bytes >> 20U);
   return out;
+}
+
+std::string ClosingWatch::add(const ProcessResources& now) {
+  if (!first_video_) first_video_ = now.video_bytes;
+  return resource_drift({.video_bytes = first_video_}, {.video_bytes = now.video_bytes});
 }
 
 std::string DriftWatch::add(const ProcessResources& now, std::uint64_t chains) {
@@ -180,7 +198,11 @@ std::string DriftWatch::add(const ProcessResources& now, std::uint64_t chains) {
   chains_ = chains;
   if (!chain_first_) chain_first_ = now;
   // The home screen before the first chain is no reference: a chain's memory would pass for a leak.
-  if (!session_first_ && chains > 0) session_first_ = now;
+  if (!session_first_ && chains > 0) {
+    session_first_ = now;
+    // The networks of two chains differ by gigabytes: across chains, ClosingWatch compares the video memory.
+    session_first_->video_bytes.reset();
+  }
   if (!session_first_) return resource_drift(*chain_first_, now);
   std::string drift = resource_drift(*chain_first_, now);
   // The session's reference only says what the chain's does not already say.
@@ -202,8 +224,11 @@ void return_free_memory() {
 ResourcesAfterTeardown::~ResourcesAfterTeardown() {
   screen_.release_ring();
   return_free_memory();
-  log_channel("app")->info("resources after closing the chain: {}",  // i18n-ok: log
-                           describe(process_resources()));
+  const ProcessResources now = with_video(process_resources(), screen_.video_memory());
+  log_channel("app")->info("resources after closing the chain: {}", describe(now));  // i18n-ok: log
+  static ClosingWatch closings;  // chains close one after the other, on the thread that runs them
+  if (const std::string drift = closings.add(now); !drift.empty())
+    log_channel("app")->warn("resources rising from one chain to the next: {}", drift);  // i18n-ok: log
 }
 
 std::jthread start_resource_log() {
@@ -220,8 +245,8 @@ std::jthread start_resource_log() {
           if (wake.wait_for(lock, stop, std::chrono::minutes(5), [] { return false; }) ||
               stop.stop_requested())
             return;
-          const ProcessResources now = process_resources();
-          log_channel("app")->info("resources: {}{}", describe(now), device_memory_text());  // i18n-ok
+          const ProcessResources now = with_video(process_resources(), chain_video_memory());
+          log_channel("app")->info("resources: {}", describe(now));  // i18n-ok: log
           if (const std::string drift = drift_watch.add(now, chains_opened().load(std::memory_order_relaxed));
               !drift.empty())
             log_channel("app")->warn("resources rising: {}", drift);  // i18n-ok: log

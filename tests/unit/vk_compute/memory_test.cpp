@@ -311,3 +311,22 @@ TEST_CASE("buffers: each destruction enters the context's log", "[vk_compute][me
   CHECK(rig.context->destroyed().since(before, gone).complete);
   CHECK(gone == std::vector<std::uint64_t>{handle});
 }
+
+TEST_CASE("memory: what is taken on the card, from the driver's budget", "[vk_compute][memory]") {
+  VkPhysicalDeviceMemoryProperties memory{.memoryHeapCount = 3};
+  memory.memoryHeaps[0] = {.size = 32'000 * kMiB};  // system memory: not the card's
+  memory.memoryHeaps[1] = {.size = 256 * kMiB, .flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};
+  memory.memoryHeaps[2] = {.size = 12'000 * kMiB, .flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};
+  VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
+  budget.heapBudget[2] = 9'000 * kMiB;  // the other programs hold the difference
+  budget.heapUsage[2] = 2'000 * kMiB;
+  const std::optional<gpu::HeapUse> use = gpu::heap_use(memory, budget);
+  REQUIRE(use);
+  CHECK(use->used == 5'000 * kMiB);
+  CHECK(use->total == 12'000 * kMiB);
+  // A process beyond its budget: nothing is left, the heap is full.
+  budget.heapUsage[2] = 9'500 * kMiB;
+  CHECK(gpu::heap_use(memory, budget)->used == 12'000 * kMiB);
+  memory.memoryHeapCount = 1;
+  CHECK_FALSE(gpu::heap_use(memory, budget));
+}
