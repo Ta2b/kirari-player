@@ -26,8 +26,9 @@ namespace kirari::app::play {
 // The wait after failures failed questions (1: the first).
 std::chrono::seconds series_retry_delay(int failures);
 
-// AniList's candidates for a name, by its title alone when nothing carries its season: a sequel is often
-// named by its arc, and a long series is a single one there.
+// AniList's candidates for a name, the closest first: those of its title and season, then, as long as none is
+// its series (series_match.h), those of its title alone. A sequel is often named by its arc, and a long
+// series is a single one there.
 std::expected<std::vector<SeriesCandidate>, Refusal> series_candidates(const EpisodeName& name,
                                                                        const WebQueries& web,
                                                                        const std::stop_token& stop);

@@ -26,8 +26,10 @@
 #include "app/play/session/series_lookup.h"
 #include "app/play/session/tsv_store.h"
 #include "app/play/system/json_scan.h"
+#include "core/utf8_path.h"
 
 using namespace kirari::app::play;
+namespace core = kirari::core;
 
 namespace {
 
@@ -82,6 +84,13 @@ struct FakeAniList {
             .with_token = {}};
   }
 };
+
+// The series found for a file name, without any series confirmed by the user.
+std::optional<FoundSeries> found_for(FakeAniList& anilist, std::string_view stem) {
+  SeriesLookup lookup(core::path_from_utf8(std::format("/nowhere/x/{}.mkv", stem)), "/nowhere/series.tsv",
+                      anilist.queries());
+  return lookup.wait_for({}, std::chrono::seconds(20));
+}
 
 // The MyAnimeList number of the series this file means; 0 for none.
 int chosen(std::string_view file, const std::vector<SeriesCandidate>& candidates) {
@@ -219,6 +228,14 @@ TEST_CASE("AniList search: a season no candidate says", "[app][series_match]") {
                            std::vector{candidate(35073, 2018, {"Overlord II"})}));
 }
 
+TEST_CASE("AniList search: a franchise's name is no series of an unknown season", "[app][series_match]") {
+  const std::vector<SeriesCandidate> digimon = {
+      candidate(874, 2001, {"Digimon Tamers"}, {"Digimon: Digital Monsters 03"})};
+  CHECK(chosen("Digimon.S02E05", digimon) == 0);
+  CHECK(chosen("Digimon Tamers S02E05", digimon) == 874);
+  CHECK(chosen("Gundam S01E05", {candidate(95, 1999, {"∀ Gundam", "Turn A Gundam"})}) == 0);
+}
+
 TEST_CASE("Discord: a series that is not the file's keeps the file's title", "[app][series_match]") {
   constexpr std::string_view kAnswer =
       R"({"data":{"Page":{"media":[{"id":830,"idMal":830,"title":{"userPreferred":"Sexfriend","romaji":"Sexfriend",)"
@@ -311,6 +328,38 @@ TEST_CASE("Series of a file: one kept without its name's title says nothing of t
   CHECK(series_of("[SubsPlease] Dandadan - 05 (1080p).mkv") == 57334);
   CHECK(series_of("Friends.S01E01.1080p.mkv") == 0);
   CHECK(anilist.asked == std::vector<std::string>{"Dandadan", "Friends"});
+}
+
+TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[app][series_match]") {
+  FakeAniList anilist;
+  const SeriesCandidate stone =
+      of_episodes(1, candidate(936, 2005,
+                               {"NARUTO: Dai Gekitotsu! Maboroshi no Chitei Iseki Dattebayo",
+                                "Naruto the Movie: Legend of the Stone of Gelel"},
+                               {"Naruto THE Movie vol.2", "Naruto Movie 2"}));
+  anilist.answers["Naruto Season 2"] = {stone};
+  anilist.answers["Naruto"] = {of_episodes(220, candidate(20, 2002, {"NARUTO"})), stone};
+  // A long series AniList does not cut by seasons, which its first question answers with a film.
+  anilist.answers["Bleach Season 2"] = {
+      of_episodes(1, candidate(2889, 2007, {"BLEACH: The DiamondDust Rebellion - Mou Hitotsu no Hyourinmaru"},
+                               {"Bleach Movie 2"}))};
+  anilist.answers["Bleach"] = {of_episodes(366, candidate(269, 2004, {"BLEACH"}))};
+  anilist.answers["InuYasha Season 2"] = {
+      of_episodes(1, candidate(450, 2002, {"Inuyasha: Kagami no Naka no Mugenjo"}))};
+  anilist.answers["InuYasha"] = {of_episodes(167, candidate(249, 2000, {"Inuyasha"}))};
+  for (const auto& [stem, mal] : {std::pair{"Naruto.S02E05", 20}, std::pair{"Naruto.S02E01", 20},
+                                  std::pair{"Bleach.S02E05", 269}, std::pair{"InuYasha.S02E05", 249}}) {
+    INFO(stem);
+    const auto found = found_for(anilist, stem);
+    CHECK((found ? found->series.mal_id : std::nullopt) == mal);
+    CHECK_FALSE((found ? found->episode : std::nullopt));
+  }
+  // An advertisement for the series, of one episode, has its very title.
+  CHECK(chosen("Castle.S01E05", {of_episodes(1, candidate(52195, 0, {"Castle"}))}) == 0);
+  // And a name without a number is not one of the episodes of a series.
+  CHECK(chosen("Suzume (2022) [1080p]", {of_episodes(1, candidate(50594, 2022, {"Suzume"}))}) == 50594);
+  CHECK(chosen("Fruits Basket (2019) [1080p]",
+               {of_episodes(25, candidate(38680, 2019, {"Fruits Basket (2019)"}))}) == 0);
 }
 
 TEST_CASE("AniList search: \"and\" and \"&\" are the same word", "[app][series_match]") {

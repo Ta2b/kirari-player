@@ -43,8 +43,9 @@ constexpr auto kReadings = std::to_array<Reading>({
     {0x2018, 0x2019, ""},     // "Journey’s"
     {0x223C, 0x223C, "~"},    // wave dashes
     {0x301C, 0x301C, "~"},
-    {0x3005, 0x3005, "々"},  // a letter among the signs
-    {0x2000, 0x2BFF, " "},   // signs
+    {0x2200, 0x2200, "∀"},  // letters among the signs: "∀ Gundam"
+    {0x3005, 0x3005, "々"},
+    {0x2000, 0x2BFF, " "},  // signs
     {0x3000, 0x303F, " "},
     {0x30FB, 0x30FB, " "},  // the dot between two foreign words
 });
@@ -251,6 +252,10 @@ struct Fit {
   auto operator<=>(const Fit&) const = default;
 };
 
+bool exact(Likeness likeness) {
+  return likeness <= Likeness::WithoutGroups;
+}
+
 // How far the candidate is from the year of the name, which is the one of the series' first season; nothing
 // for another version. One year of play: databases do not date a winter series alike.
 std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted) {
@@ -261,9 +266,18 @@ std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted
   return std::abs(years);
 }
 
-std::optional<Fit> fit(const SeriesCandidate& candidate, const Wanted& wanted) {
+// The number of episodes agrees with the name: a film, or a special, is neither a season nor a fifth episode,
+// and a name without a number is not an episode of a series.
+bool episodes_agree(const AniListSeries& series, const EpisodeName& name, const Wanted& wanted) {
+  if (series.episodes == 0) return true;  // not known
+  if (name.film) return series.episodes == 1;
+  return series.episodes > 1 || (name.episode == 1 && wanted.season <= 1);
+}
+
+std::optional<Fit> fit(const SeriesCandidate& candidate, const EpisodeName& name, const Wanted& wanted) {
   const std::optional<int> years = years_apart(candidate.series, wanted);
   if (candidate.adult || !years || wanted.key.empty()) return std::nullopt;
+  if (!episodes_agree(candidate.series, name, wanted)) return std::nullopt;
   std::vector<TitleRead> titles;
   for (const std::vector<std::string>* list : {&candidate.titles, &candidate.synonyms})
     for (const std::string& title : *list) titles.push_back(read_title(title));
@@ -279,7 +293,9 @@ std::optional<Fit> fit(const SeriesCandidate& candidate, const Wanted& wanted) {
   std::optional<Fit> best;
   for (std::size_t i = 0; i < titles.size(); ++i) {
     const std::optional<Likeness> like = likeness(titles[i], wanted.key);
-    if (!like) continue;
+    // Without the season of the name, only the very title tells the series: "Digimon Tamers" is one of
+    // several named "Digimon".
+    if (!like || (later && !found && !exact(*like))) continue;
     const bool synonym = i >= candidate.titles.size();
     const bool whole = *like <= Likeness::AroundSeason;
     // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
@@ -303,7 +319,7 @@ std::optional<SeriesMatch> match_series(const EpisodeName& name,
     const SeriesCandidate* chosen = nullptr;
     std::optional<Fit> best;
     for (const SeriesCandidate& candidate : candidates) {
-      const std::optional<Fit> one = fit(candidate, wanted);
+      const std::optional<Fit> one = fit(candidate, name, wanted);
       if (!one || (wanted.season_guessed && one->season_missing) || (best && *best <= *one)) continue;
       best = one;
       chosen = &candidate;

@@ -1,7 +1,8 @@
 // Which of AniList's candidates (anilist.h) a file name means. A search always answers with the closest words
 // it knows: its first series is another one for a live-action show ("Friends" gives "Sexfriend"), and the old
 // version of a remade one. A candidate is taken only when one of its titles is the file's, at the year and
-// the season the name says; without one, nothing is shown on Discord nor asked to AniSkip.
+// the season the name says, and its number of episodes does not deny it; without one, nothing is shown on
+// Discord nor asked to AniSkip.
 #pragma once
 
 #include <optional>

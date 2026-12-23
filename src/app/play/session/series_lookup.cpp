@@ -34,6 +34,14 @@ bool absolute_number(int episode, const AniListSeries& series) {
   return episode > kLongestSeason && (series.episodes == 0 || episode <= series.episodes);
 }
 
+// What a name is searched by, in order. The season first: a sequel is a series of its own there. The title
+// alone finds a series that is not cut by seasons.
+std::vector<std::string> searches_of(const EpisodeName& name) {
+  std::vector<std::string> searches{series_search(name)};
+  if (searches.front() != name.title) searches.push_back(name.title);
+  return searches;
+}
+
 }  // namespace
 
 std::chrono::seconds series_retry_delay(int failures) {
@@ -46,11 +54,26 @@ std::chrono::seconds series_retry_delay(int failures) {
 std::expected<std::vector<SeriesCandidate>, Refusal> series_candidates(const EpisodeName& name,
                                                                        const WebQueries& web,
                                                                        const std::stop_token& stop) {
-  const std::string search = series_search(name);
-  auto found = ask_candidates(search, web, stop);
-  if (!found || !found->empty() || search == name.title) return found;
-  log_channel("app")->info("AniList: \"{}\" unknown, asking for \"{}\"", search, name.title);
-  return ask_candidates(name.title, web, stop);
+  std::vector<SeriesCandidate> all;
+  std::optional<SeriesMatch> match;
+  const std::vector<std::string> searches = searches_of(name);
+  for (const std::string& search : searches) {
+    if (search != searches.front())
+      log_channel("app")->info("AniList: \"{}\" not found, asking for \"{}\"", searches.front(), search);
+    auto found = ask_candidates(search, web, stop);
+    if (!found) return found;
+    for (SeriesCandidate& one : *found)
+      if (!std::ranges::contains(all, one.series.id, [](const auto& c) { return c.series.id; }))
+        all.push_back(std::move(one));
+    match = match_series(name, all);
+    if (match) break;
+  }
+  // The closest first: the card of the lists proposes it.
+  if (match) {
+    const auto closest = std::ranges::find(all, match->series.id, [](const auto& c) { return c.series.id; });
+    std::rotate(all.begin(), closest, closest + 1);
+  }
+  return all;
 }
 
 SeriesLookup::SeriesLookup(std::filesystem::path file, std::filesystem::path folders, WebQueries web)

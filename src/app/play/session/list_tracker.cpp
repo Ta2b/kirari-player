@@ -2,6 +2,7 @@
 #include "app/play/session/list_tracker.h"
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 #include "app/play/session/list_client.h"
@@ -277,7 +278,9 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
     return;
   }
   question_ = SeriesQuestion{.folder = folder, .candidates = {}};
-  for (SeriesCandidate& one : *candidates) question_->candidates.push_back(std::move(one.series));
+  // As many as one search gives: the card has no room for those of several.
+  for (SeriesCandidate& one : *candidates | std::views::take(kCandidates))
+    question_->candidates.push_back(std::move(one.series));
   question_name_ = watch.name;
 }
 
