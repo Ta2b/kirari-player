@@ -49,6 +49,9 @@ struct VerdictPlan {
 // The warp playback gives the motion networks (ChainEngines::upscale): Catmull-Rom with cubic_warp when
 // motion RIFE is loaded, the global motion with any motion network; no slot.
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings);
+// The reference's play on the CUDA side: the same, plus the ring slot. Both sides must give the same shots,
+// or judge_networks refuses the network.
+WarpPlay cuda_side(const WarpPlay& reference, const RingSlotDesc* slot);
 // The ingestion as playback makes it for c: frames of the decoded source (width × height, color) into c's
 // work size, with the downscale filter and, SPAN loaded, the debanding of settings. planar: the format of a
 // source that NVDEC does not take.

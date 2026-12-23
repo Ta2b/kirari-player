@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <string>
@@ -12,6 +13,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/engines/verdict_judge.h"
+#include "app/play/live/chain_setup.h"
+#include "app/play/live/chain_verdict.h"
+#include "app/play/settings/settings.h"
 #include "core/frame.h"
 #include "core/ring.h"
 #include "kernels/spec/distil_drba.h"
@@ -277,6 +283,55 @@ TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playb
                              .motion = true,
                              .play = {.pan_lock = true, .doubled = false}}));
   CHECK(std::ranges::all_of(alone.warps, [](const Warped& w) { return w.width == kWidth; }));
+}
+
+// Both sides of the verdict as check_chain_kernels plays them, on two backends that agree on every image: a
+// shot of one side only is what refuses the network.
+TEST_CASE("Verdict passes: with or without SPAN, both sides give the same shots", "[app][kernel_verdict]") {
+  const bool span = GENERATE(true, false);
+  const bool drba = GENERATE(true, false);
+  const bool ring = GENERATE(true, false);
+  CAPTURE(span, drba, ring);
+  ChainEngines chain;
+  if (span) chain.engine = std::make_unique<Engine>(std::vector<std::string>{}, std::vector<std::string>{});
+  chain.drba_motion = drba;
+  if (!drba)
+    chain.rife_motion = std::make_unique<Engine>(std::vector<std::string>{}, std::vector<std::string>{});
+  const WarpPlay play = played_warp(chain, PlaySettings{});
+  const auto pass = [&](const WarpPlay& side) {
+    RecordingBackend backend;
+    Engine engine(drba ? std::vector<std::string>{"pair01", "pair12"} : std::vector<std::string>{"input"},
+                  {"flow", "mask"});
+    const kernels::RifeGeometry geometry = kernels::rife_geometry(kWidth, kHeight);
+    return drba
+               ? drba_verdict_pass(
+                     backend, engine,
+                     {.geometry = geometry, .width = kWidth, .height = kHeight, .motion = true, .play = side})
+               : rife_verdict_pass(backend, engine,
+                                   {.geometry = geometry,
+                                    .width = kWidth,
+                                    .height = kHeight,
+                                    .motion = true,
+                                    .play = side});
+  };
+  const RingSlotDesc slot{.width = kWidth, .height = kHeight};
+  const VerdictRuns runs{
+      .reference = [&](std::span<const std::size_t>)
+          -> std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal> {
+        std::vector<std::expected<VerdictShots, Refusal>> shots;
+        shots.push_back(pass(play));
+        return shots;
+      },
+      .native = [&](std::size_t) { return pass(cuda_side(play, ring ? &slot : nullptr)); }};
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-verdict-sides.tsv";
+  std::filesystem::remove(file);
+  const std::vector<VerdictNetwork> networks{{.key = {}, .label = "motion"}};
+  const ChainJudgement judged = judge_networks(file, networks, true, runs);
+  std::filesystem::remove(file);
+  REQUIRE(judged.networks.size() == 1);
+  INFO(judged.networks[0].reason);
+  CHECK(judged.networks[0].outcome == NetworkOutcome::Passed);
+  CHECK_FALSE(moves_to_vulkan(judged));
 }
 
 // An engine called on another lane than its own moves to that lane's activation area, and the area it leaves
