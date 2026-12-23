@@ -1,7 +1,9 @@
 // The pacing of Instant mode on a fixed-rate display (FreeInputs::steady, core/free_grid.h): Steady rounds
 // the step to a whole number of periods, Highest rate keeps the GPU's average step.
+#include <cmath>
 #include <cstdint>
 #include <map>
+#include <random>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -155,4 +157,40 @@ TEST_CASE("Fixed display: a ceiling between one and two periods keeps its averag
   const auto steady = gaps(true, 3'000, 240, kPeriod, cap);
   REQUIRE(steady.size() == 1);
   CHECK(steady.begin()->first == 2);
+}
+
+// The media clock read at each pair moves by some 20 µs around its line. The phase carried by the grid slides
+// against the display, and comes back regularly next to a vsync: the rounding then hesitates between two of
+// them.
+TEST_CASE("Steady cadence: constant gaps with 20 µs of clock noise", "[core][free][pacing]") {
+  constexpr double kMinutes = 10.0;
+  const double period = 1e6 / 164.78;
+  std::mt19937 rng(7);
+  std::normal_distribution<double> noise(0.0, 20.0);
+  FreeGrid grid;
+  grid.push(stamp(1, 0), {});
+  int irregular = 0;
+  int single = 0;
+  double previous = -1.0;
+  const auto pairs = static_cast<std::uint32_t>(kMinutes * 60e6 / static_cast<double>(kSourcePeriod));
+  for (std::uint32_t k = 1; k <= pairs; ++k) {
+    // The vsync near the pair, in content time, with the noise of the reading.
+    const double near = std::floor(static_cast<double>(k * kSourcePeriod) / period) * period;
+    const double origin = near + noise(rng);
+    const FreeInputs inputs{.min_gap_us = std::llround(period),
+                            .step_us = 6'500,
+                            .vsync_period_us = std::llround(period),
+                            .vsync_origin_us = std::llround(origin),
+                            .steady = true};
+    const CadenceStep step = grid.push(stamp(k + 1, k * kSourcePeriod), inputs);
+    for (const OutputInstant& at : step.instants()) {
+      const double index = std::round((static_cast<double>(*at.pts_us) - origin + near) / period);
+      if (previous >= 0.0 && index - previous != 2.0) ++irregular;
+      if (previous >= 0.0 && index - previous < 2.0) ++single;
+      previous = index;
+    }
+  }
+  CAPTURE(irregular, single);
+  CHECK(irregular <= static_cast<int>(kMinutes));
+  CHECK(single == 0);
 }
