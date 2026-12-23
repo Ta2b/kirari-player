@@ -175,14 +175,14 @@ TEST_CASE("to_ms: nearest millisecond, half toward +∞", "[track]") {
   STATIC_REQUIRE(kirari::subs::to_ms(-1500) == -1);
 }
 
-TEST_CASE("SubtitleTrack::from_srt: an out-of-bounds cue is discarded, not the file (A17-07)", "[track]") {
+TEST_CASE("SubtitleTrack::load: an out-of-bounds cue is discarded, not the file (A17-07)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   const std::string srt =
       "1\n00:00:01,000 --> 00:00:03,000\nFirst line of dialogue\n\n"
       "2\n00:00:00,000 --> 30:00:00,000\nsubs by Group\n\n"
       "3\n00:00:05,000 --> 00:00:07,000\nThird line of dialogue\n";
-  auto track = SubtitleTrack::from_srt(*library, srt);
+  auto track = kirari::subs::test::srt_track(*library, srt);
   REQUIRE(track);
   CHECK(track->event_count() == 2);
 }
@@ -255,10 +255,10 @@ TEST_CASE("SubtitleTrack: substitute_font replaces the font of the styles that n
 TEST_CASE("SubtitleTrack: the previous and the next line (Ctrl+← and Ctrl+→)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  auto track = SubtitleTrack::from_srt(*library,
-                                       "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
-                                       "2\n00:00:04,000 --> 00:00:05,000\nTwo\n\n"
-                                       "3\n00:00:08,000 --> 00:00:09,000\nThree\n");
+  auto track = kirari::subs::test::srt_track(*library,
+                                             "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                             "2\n00:00:04,000 --> 00:00:05,000\nTwo\n\n"
+                                             "3\n00:00:08,000 --> 00:00:09,000\nThree\n");
   REQUIRE(track);
   // Between two lines, at 6.5 s: the previous one starts at 4 s, the next one at 8 s.
   CHECK(track->step_us(6'500'000, -1) == -2'500'000);
@@ -271,9 +271,9 @@ TEST_CASE("SubtitleTrack: the previous and the next line (Ctrl+← and Ctrl+→)
 TEST_CASE("SubtitleTrack: the next change, start or end of a line", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  auto track = SubtitleTrack::from_srt(*library,
-                                       "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
-                                       "2\n00:00:01,500 --> 00:00:05,000\nTwo\n");
+  auto track = kirari::subs::test::srt_track(*library,
+                                             "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                             "2\n00:00:01,500 --> 00:00:05,000\nTwo\n");
   REQUIRE(track);
   CHECK(track->change_us(250'500) == 749'500);      // the start of "One", to the µs
   CHECK(track->change_us(1'200'000) == 300'000);    // the start of "Two", during "One"

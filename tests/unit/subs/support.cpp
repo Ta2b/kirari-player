@@ -281,4 +281,10 @@ TempFile::~TempFile() {
   std::filesystem::remove(path_, ignored);
 }
 
+std::expected<SubtitleTrack, Refusal> srt_track(const AssLibrary& library, std::string_view contents,
+                                                TextLook look) {
+  const TempFile file("track.srt", contents);
+  return SubtitleTrack::load(library, file.path(), look);
+}
+
 }  // namespace kirari::subs::test

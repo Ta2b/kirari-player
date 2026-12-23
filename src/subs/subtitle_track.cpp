@@ -127,11 +127,6 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& 
   return SubtitleTrack(std::move(track), TrackKind::Ass, has_fonts_section(script));
 }
 
-std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& library,
-                                                              std::string_view file, TextLook look) {
-  return from_cues(library, file, look, TextMarkup::Srt);
-}
-
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary& library,
                                                                std::string_view file, TextLook look,
                                                                TextMarkup markup) {

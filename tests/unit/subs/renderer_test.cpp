@@ -49,7 +49,7 @@ struct Bench {
   explicit Bench(std::string_view script, Format format = Format::Ass,
                  kirari::subs::TextLook look = kirari::subs::TextLook::Outline)
       : track(format == Format::Ass ? kirari::subs::SubtitleTrack::from_ass(library, script).value()
-                                    : kirari::subs::SubtitleTrack::from_srt(library, script, look).value()) {}
+                                    : kirari::subs::test::srt_track(library, script, look).value()) {}
 
   void recycle() {
     for (auto& atlas : returned) pool.give_back(std::move(atlas));

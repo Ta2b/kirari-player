@@ -59,9 +59,6 @@ class SubtitleTrack {
                                                     TextMarkup markup = TextMarkup::Srt);
   // Complete ASS or SSA script, in memory.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
-  // Complete SRT file, in memory.
-  static std::expected<SubtitleTrack, Refusal> from_srt(const AssLibrary& library, std::string_view file,
-                                                        TextLook look = TextLook::Outline);
   // External file of an extension that external_script() knows, of at most kMaxScriptBytes. tags: what its
   // name adds to the video's (".fr.forced"), where the encoding is read; without it, the last suffixes of the
   // name (text_encoding.h: name_suffixes).
