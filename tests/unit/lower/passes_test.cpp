@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -762,4 +763,28 @@ TEST_CASE("passes: a rank-5 window with a leading 1 is brought down to rank 4", 
       check_preserved(before, after, {{.name = "x", .value = random_floats({1, 14, 4, 4}, 5)}});
   CHECK(stats.ranks > 0);
   for (const Tensor& t : after.tensors) CHECK(t.dims.size() <= 4);
+}
+
+TEST_CASE("passes: a rank-5 Slice without axes but with steps keeps its rank", "[lower][passes]") {
+  // Its bounds apply to the first axes, the leading 1 included: shifted, they would cut the next one, of the
+  // same size here, and the last frame asked for would become the first.
+  ModelBuilder m(17);
+  m.input("x", {3, 1, 2, 2})
+      .ints("shape5", {1, 3, 1, 2, 2})
+      .ints("starts", {0, -1})
+      .ints("ends", {1, 9})
+      .ints("steps", {1, 1})
+      .node("Reshape", {"x", "shape5"}, {"window"})
+      .node("Slice", {"window", "starts", "ends", "", "steps"}, {"last"})
+      .ints("shape3", {1, 2, 2})
+      .node("Reshape", {"last", "shape3"}, {"y"})
+      .output("y");
+  std::vector<float> frames(12);
+  std::iota(frames.begin(), frames.end(), 0.0F);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = floats({3, 1, 2, 2}, frames)}};
+  const Graph before = build(m);
+  CHECK(execute1(before, inputs).f == std::vector<float>{8, 9, 10, 11});
+  Graph after = before;
+  REQUIRE(optimize(after));
+  CHECK(execute1(after, inputs).f == std::vector<float>{8, 9, 10, 11});
 }
