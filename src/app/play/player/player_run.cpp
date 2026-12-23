@@ -1015,6 +1015,13 @@ bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const Cha
   return c.moved_to_vulkan && settings.preset != Preset::Custom && !p.options.bench_out;
 }
 
+// Nobody reads the next launch's files any more once the player leaves, and its last writes wait for the
+// disk. A failure can still reopen the chain.
+void refuse_files_if_leaving(const Session& session, const Chain& chain,
+                             const std::optional<Refusal>& failure) {
+  if (session.quit_asked() && !chain.reopen && !failure && !session.failure()) mark_instance_closing();
+}
+
 }  // namespace
 
 // --- run_chain ---
@@ -1103,6 +1110,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   note_crash_stage(std::format("playing {}", file_name));
   loop.run(failure);
   note_crash_stage(std::format("closing the chain of {}", file_name));
+  refuse_files_if_leaving(session, chain, failure);
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
