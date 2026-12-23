@@ -78,7 +78,9 @@ std::unique_ptr<OwnDevice> own_device() {
   own->global = require_value(load_global(own->library.get_instance_proc_addr()));
   const VkApplicationInfo app{.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = own->api};
   const VkInstanceCreateInfo info{.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app};
-  REQUIRE(own->global.vkCreateInstance(&info, nullptr, &own->instance) == VK_SUCCESS);
+  const VkResult created = own->global.vkCreateInstance(&info, nullptr, &own->instance);
+  if (created == VK_ERROR_INCOMPATIBLE_DRIVER) SKIP("no Vulkan driver");
+  REQUIRE(created == VK_SUCCESS);
   own->instance_fn = require_value(load_instance(own->library.get_instance_proc_addr(), own->instance));
   std::uint32_t count = 1;
   const VkResult listed = own->instance_fn.vkEnumeratePhysicalDevices(own->instance, &count, &own->physical);
@@ -107,6 +109,34 @@ std::unique_ptr<OwnDevice> own_device() {
   return own;
 }
 
+// The loader of a machine without any Vulkan driver: it answers everything except the creation of an
+// instance.
+PFN_vkVoidFunction VKAPI_CALL driverless_proc_addr(VkInstance /*instance*/, const char* name) {
+  const PFN_vkEnumerateInstanceVersion version = [](std::uint32_t* out) {
+    *out = VK_API_VERSION_1_3;
+    return VK_SUCCESS;
+  };
+  const PFN_vkEnumerateInstanceExtensionProperties extensions =
+      [](const char* /*layer*/, std::uint32_t* count, VkExtensionProperties* /*out*/) {
+        *count = 0;
+        return VK_SUCCESS;
+      };
+  const PFN_vkEnumerateInstanceLayerProperties layers = [](std::uint32_t* count, VkLayerProperties* /*out*/) {
+    *count = 0;
+    return VK_SUCCESS;
+  };
+  const PFN_vkCreateInstance create = [](const VkInstanceCreateInfo* /*info*/,
+                                         const VkAllocationCallbacks* /*allocator*/,
+                                         VkInstance* /*out*/) { return VK_ERROR_INCOMPATIBLE_DRIVER; };
+  const std::string_view wanted(name);
+  if (wanted == "vkEnumerateInstanceVersion") return reinterpret_cast<PFN_vkVoidFunction>(version);
+  if (wanted == "vkEnumerateInstanceExtensionProperties")
+    return reinterpret_cast<PFN_vkVoidFunction>(extensions);
+  if (wanted == "vkEnumerateInstanceLayerProperties") return reinterpret_cast<PFN_vkVoidFunction>(layers);
+  if (wanted == "vkCreateInstance") return reinterpret_cast<PFN_vkVoidFunction>(create);
+  return nullptr;
+}
+
 }  // namespace
 
 TEST_CASE("loader: Vulkan library not found or without vkGetInstanceProcAddr", "[vk_compute][context]") {
@@ -119,6 +149,12 @@ TEST_CASE("loader: Vulkan library not found or without vkGetInstanceProcAddr", "
   require_refusal(VulkanLibrary::open(fake), RefusalCode::LibraryUnavailable);
   require_refusal(VkContext::create({.library = fake}), RefusalCode::LibraryUnavailable);
   require_refusal(load_global(nullptr), RefusalCode::LibraryUnavailable);
+}
+
+TEST_CASE("context: a loader without a driver is a missing device", "[vk_compute][context][no_device]") {
+  const auto refused = VkContext::create({.get_instance_proc_addr = &driverless_proc_addr});
+  require_refusal(refused, RefusalCode::DeviceUnavailable);
+  CHECK(refused.error().detail.find("VK_ERROR_INCOMPATIBLE_DRIVER") != std::string::npos);
 }
 
 TEST_CASE("context: device created, compute queue, capabilities reported", "[vk_compute][context]") {
@@ -303,7 +339,8 @@ TEST_CASE("context: device lost, submissions refused as DeviceLost (P2.8)", "[vk
 }
 
 TEST_CASE("context: GPU held as stalled, then re-armed when it caught up (P2.16)", "[vk_compute][context]") {
-  auto ctx = require_value(VkContext::create({.settle_floor = std::chrono::milliseconds(50)}));
+  const Rig rig = make_rig({.settle_floor = std::chrono::milliseconds(50)});
+  VkContext* const ctx = rig.context.get();
   CHECK(ctx->settle_timeout() >= std::chrono::milliseconds(50));
   auto timeline = require_value(TimelineSemaphore::create(*ctx));
   CHECK_FALSE(ctx->settle(timeline.at(1)));  // never signalled: the long submission
@@ -320,7 +357,8 @@ TEST_CASE("context: GPU held as stalled, then re-armed when it caught up (P2.16)
 // leaks nothing.
 TEST_CASE("context: a stalled GPU leaves the pipelines in place, destruction touches nothing",
           "[vk_compute][context]") {
-  auto ctx = require_value(VkContext::create({.settle_floor = std::chrono::milliseconds(50)}));
+  const Rig rig = make_rig({.settle_floor = std::chrono::milliseconds(50)});
+  VkContext* const ctx = rig.context.get();
   auto timeline = require_value(TimelineSemaphore::create(*ctx));
   {
     auto cache = require_value(kirari::gpu::vk::PipelineCache::create(*ctx));
