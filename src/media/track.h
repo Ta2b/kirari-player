@@ -110,7 +110,8 @@ void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 // The planar format, read by both ingestions, in which a CUDA chain receives the images of a track that NVDEC
 // does not take: 4:4:4, whose surfaces no ingestion reads (frame_data.h), and H.264 over 8 bits before the
 // RTX 50 series. Nothing for the others: NVDEC's interleaved chroma, a 4:2:2 that only CUDA reads whole, or a
-// container that does not say.
+// container that does not say. Judged from the track alone, not from what the card decodes: an AV1 track that
+// an RTX 20 leaves to the CPU gets nothing either.
 std::optional<PixelFormat> software_planar_format(const TrackInfo& track);
 
 // Why the video track's images would be refused (no decoder for them, pixel format nothing converts, RGB,
