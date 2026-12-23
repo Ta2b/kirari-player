@@ -52,14 +52,15 @@ bool swap_kept(const InstallPlace& place);
 // The kept swap undone: the old files back in place, the new ones removed (or, running, set aside). True when
 // something came back.
 std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place);
-// The new version proved itself: the old files kept aside go.
+// The new version proved itself: the old files kept aside go; those that do not go now join kirari-files.txt,
+// for remove_set_aside.
 void settle_swap(const InstallPlace& place);
 // What a settled or undone swap could not remove (a running file under Windows): the files of the package
 // (kirari-files.txt) with a set-aside suffix. Only those: the folder may be large, or a disk's root.
 void remove_set_aside(const std::filesystem::path& folder);
 
-// Tests only: the swap's and the rollback's renames of a path that contains text fail, as for a file another
-// process holds under Windows. Empty: none.
+// Tests only: the swap's and the rollback's renames of a path that contains text, and its removal when a swap
+// is settled, fail, as for a file another process holds under Windows. Empty: none.
 void fail_renames_for_tests(std::string_view text);
 
 // What Windows lists in its installed apps, for a copy installed by the setup: the values that follow the

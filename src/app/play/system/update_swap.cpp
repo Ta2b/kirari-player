@@ -115,17 +115,20 @@ std::string& failing_renames() {
   return text;
 }
 
+bool held_for_tests(const fs::path& path) {
+  return !failing_renames().empty() &&
+         core::to_utf8(path.generic_u8string()).find(failing_renames()) != std::string::npos;
+}
+
 std::error_code move_file(const fs::path& from, const fs::path& to) {
-  if (!failing_renames().empty() &&
-      core::to_utf8(from.generic_u8string()).find(failing_renames()) != std::string::npos)
-    return std::make_error_code(std::errc::permission_denied);
+  if (held_for_tests(from)) return std::make_error_code(std::errc::permission_denied);
   return core::rename_retrying(from, to);
 }
 
 // --- Rollback of a folder ---
 
-// New files a rollback could not remove (running under Windows) join the package's list: the next launch
-// and the uninstaller remove them (remove_set_aside, kirari.iss).
+// Files set aside that a rollback or a settled swap could not remove (running or held under Windows) join the
+// package's list: the next launch and the uninstaller remove them (remove_set_aside, kirari.iss).
 void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftovers) {
   if (leftovers.empty()) return;
   const std::set<std::string> listed = file_list(folder);
@@ -187,8 +190,14 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::
 }
 
 void settle_folder(const fs::path& folder) {
-  for (const Entry& entry : read_journal(folder))
-    if (entry.replaced) remove_quietly(with_suffix(folder / entry.relative, kReplacedSuffix));
+  std::vector<fs::path> leftovers;
+  for (const Entry& entry : read_journal(folder)) {
+    if (!entry.replaced) continue;
+    const fs::path old = with_suffix(folder / entry.relative, kReplacedSuffix);
+    if (!held_for_tests(old)) remove_quietly(old);
+    if (present(old)) leftovers.push_back(entry.relative);
+  }
+  list_leftovers(folder, leftovers);
   std::error_code ignored;
   fs::remove(journal_of(folder), ignored);
 }
