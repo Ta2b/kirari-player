@@ -141,6 +141,11 @@ std::string open_url(const std::filesystem::path& path) {
   return "file:" + core::to_utf8(ec ? path : absolute);
 }
 
+// `name` among those FFmpeg gives the container ("matroska,webm").
+bool is_container(const AVFormatContext& format, std::string_view name) {
+  return std::string_view(format.iformat->name).find(name) != std::string_view::npos;
+}
+
 // --- Track description ---
 
 std::optional<TrackKind> kind_of(AVMediaType type) {
@@ -458,7 +463,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   }
   if (raw->nb_chapters > kMaxChapters && state->chapters.size() == kMaxChapters)
     state->log->info("{}: {} chapters, {} kept", shown, raw->nb_chapters, kMaxChapters);
-  if (std::string_view(raw->iformat->name).find("matroska") != std::string_view::npos) {
+  if (is_container(*raw, "matroska")) {
     if (const std::optional<int> video = played_video(state->tracks)) {
       load_cues(*raw, start_track(*raw, state->tracks, *video), *video, state->start_us);
       if (state->start_us > 0 && lengths_from_zero(*raw, raw->streams[*video])) {
@@ -690,9 +695,13 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
   return {};
 }
 
-// The start of the file, with the sound that begins before the image.
+// The start of the file, with the sound that begins before the image. MPEG-TS, M2TS and MPEG-PS have no
+// index: FFmpeg would land on the first packet of the aimed track, past the images or the sound written
+// before it. Their first byte is the start of every track.
 std::expected<void, Refusal> Demuxer::State::seek_start(int reference) {
-  const int first = start_track(*format, tracks, reference);
+  if (is_container(*format, "mpeg")) return seek_stream(-1, 0, AVSEEK_FLAG_BYTE, "seek to the first byte");
+  const bool indexed = is_container(*format, "matroska") || is_container(*format, "mp4");
+  const int first = indexed ? start_track(*format, tracks, reference) : reference;
   return seek_stream(first, from_us(kBeforeStartUs, format->streams[first]->time_base, start_us),
                      AVSEEK_FLAG_BACKWARD, "seek to the start");
 }
@@ -783,7 +792,7 @@ std::expected<std::optional<std::int64_t>, Refusal> Demuxer::State::seek_after(s
 // The keyframe at or before the target according to the container's index, when that index is in pts (MKV:
 // the Cues, loaded by the first seek); kNoPts otherwise (MP4 stores its own in dts, others have none).
 std::int64_t Demuxer::State::indexed_before(std::int64_t target_us, int reference) const {
-  if (std::string_view(format->iformat->name).find("matroska") == std::string_view::npos) return kNoPts;
+  if (!is_container(*format, "matroska")) return kNoPts;
   AVStream* stream = format->streams[reference];
   const int at = av_index_search_timestamp(stream, from_us(target_us, stream->time_base, start_us),
                                            AVSEEK_FLAG_BACKWARD);
