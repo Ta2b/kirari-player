@@ -716,9 +716,9 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
 // last closing that failed twice since, or an installation cut in the middle: the previous version is back,
 // and starts in this one's place. Also after waiting for another process of the player that was installing:
 // this one started from the old files. It starts again as it was launched (relaunched): on its own video for
-// a launch by the user, on the one to reopen for a restart. An installation that still runs after the wait,
-// or a rollback that could not finish, is said, and the launch stops. The exit code when this launch stops
-// here.
+// a launch by the user, on the one to reopen for a restart, or on the video another launch handed over
+// meanwhile. An installation that still runs after the wait, or a rollback that could not finish, is said,
+// and the launch stops. The exit code when this launch stops here.
 std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
                                const kirari::app::play::PlayerPlace& place, int argc, char** argv,
                                kirari::app::play::RelaunchedFor relaunched,
@@ -728,6 +728,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   const play::TrialStep step = play::begin_update_trial(play::paths::update_state(place.app_data),
                                                         play::launch_install_place(place.executable));
   if (step == play::TrialStep::Go) return std::nullopt;
+  if (step == play::TrialStep::Relaunch) play::keep_files_for_relaunch();
   instance.reset();
   if (step == play::TrialStep::Busy) {
     const std::string text =
@@ -742,6 +743,12 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
     return 1;
   }
+  const std::filesystem::path target = play::relaunch_target_file(place.app_data);
+  const std::int64_t now_s = kirari::core::unix_now_s();
+  if (relaunched != play::RelaunchedFor::None)
+    play::reopen_left_video(target, play::take_left_files(), now_s);
+  else if (play::start_again_on_left_video(target, now_s))
+    relaunched = play::RelaunchedFor::Settings;
   return relaunch(place.executable, argc, argv, relaunched, log_file);
 }
 

@@ -43,7 +43,8 @@ enum class TrialStep : std::uint8_t {
 };
 
 // At the start of the user's launch (the player instance), before anything is loaded from the player's
-// folder. Waits, up to kInstallLockWait, while another process of the player installs.
+// folder. Waits, up to kInstallLockWait, while another process of the player installs; the files of other
+// launches are then kept for the player that starts again (keep_files_for_relaunch).
 TrialStep begin_update_trial(const std::filesystem::path& state_file, const InstallPlace& place);
 TrialStep begin_update_trial(const std::filesystem::path& state_file, const InstallPlace& place,
                              std::string_view installed);

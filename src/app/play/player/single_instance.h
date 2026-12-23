@@ -67,9 +67,10 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
 // read. A following launch waits for it to go, at most kTakeOverWait, then takes the channel or starts alone.
 // Nothing if this process holds no channel.
 void mark_instance_closing();
-// The player leaves to start again (ask_relaunch, relaunch_target.h): the files of other launches are kept
-// from here on, past mark_instance_closing too, for the relaunched player. A launch that took the channel
-// instead would play beside it.
+// The player leaves to start again (ask_relaunch, relaunch_target.h), or will once the installation it waits
+// for is over (begin_update_trial, update_trial.h): the files of other launches are kept from here on, past
+// mark_instance_closing too, for the relaunched player. A launch that took the channel instead would play
+// beside it.
 void keep_files_for_relaunch();
 // The files received that no loop will open any more, the oldest first: the drops left in SDL's queue, from
 // the window or another launch, then the kept ones, without the videos that follow another one opened with

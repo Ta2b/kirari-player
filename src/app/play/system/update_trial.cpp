@@ -5,6 +5,7 @@
 #include <string>
 #include <tuple>
 
+#include "app/play/player/single_instance.h"
 #include "app/play/system/update_outcome.h"
 #include "app/play/system/update_record.h"
 #include "app/play/system/update_selftest.h"
@@ -146,6 +147,7 @@ TrialStep begin_update_trial(const std::filesystem::path& state_file, const Inst
   auto locked = lock_install(state_file.parent_path(), false);
   if (!locked && locked.error().code == RefusalCode::CacheBusy) {
     log_channel("app")->info("update: waiting for the installation in progress");  // i18n-ok: log
+    keep_files_for_relaunch();
     locked = lock_install(state_file.parent_path(), true);
     if (!locked && locked.error().code == RefusalCode::CacheBusy) return TrialStep::Busy;
     return TrialStep::Relaunch;

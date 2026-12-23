@@ -165,6 +165,9 @@ void mark_instance_closing() {
 }
 
 void keep_files_for_relaunch() {
+  // Before SDL_Init, its clock starts at the first reading: here, so that a file that comes much later does
+  // not pass for one of the launch's gesture (opened_together.h).
+  static_cast<void>(SDL_GetTicksNS());
   const std::shared_ptr<ClosingState> state = closing_state();
   if (state == nullptr) return;
   const std::scoped_lock lock(state->mutex);
@@ -269,7 +272,7 @@ namespace {
 // otherwise it opens its own window. A player still starting (SDL not ready before the end of the wait on the
 // other side) answers at once and hands the files over afterwards. A player leaving its loop answers
 // "closing": nobody would read the queue any more (SDL_Quit empties it). One that leaves to start again keeps
-// the files for the player that comes back.
+// the files for the player that comes back, those it acknowledged before SDL started too.
 template <class Reply>
 void hand_over(std::string_view message, ClosingState& closing, const std::stop_token& stop, Reply reply) {
   const std::vector<std::string> files = instance_message_files(message);
@@ -282,12 +285,12 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
   const auto kept = [&] {
     const std::scoped_lock lock(closing.mutex);
     if (!closing.relaunching) return false;
-    received();
     const std::scoped_lock keeping(g_kept_mutex);
     for (const std::string& file : files) g_kept.push_back({.path = file, .at_ns = SDL_GetTicksNS()});
     return true;
   };
   if (kept()) {
+    received();
     reply(kAck);
     return;
   }
@@ -317,8 +320,12 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
   }
   received();
   reply(kAck);
-  while (!stop.stop_requested() && SDL_WasInit(SDL_INIT_EVENTS) == 0) std::this_thread::sleep_for(kSlice);
-  if (!stop.stop_requested()) push_forwarded_files(files, token);
+  while (SDL_WasInit(SDL_INIT_EVENTS) == 0) {
+    const bool ended = stop.stop_requested();  // before kept: a player that starts again says so, then stops
+    if (kept() || ended) return;
+    std::this_thread::sleep_for(kSlice);
+  }
+  push_forwarded_files(files, token);
 }
 
 }  // namespace
