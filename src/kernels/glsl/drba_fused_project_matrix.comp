@@ -1,7 +1,6 @@
 #version 450
 // Fused DistilDRBA, the final ConvTranspose of block 2 (4 × 4, stride 2, pad 1) reduced to the 20 channels of
-// Y that the finish reads (the flow and the mask), with 16 × 16 × 16 cooperative matrices: the counterpart of
-// drba_tail_projection::project in the CUDA backend (gpu/nvidia/nets/drba/tail.cuh). As in
+// Y that the finish reads (the flow and the mask), with 16 × 16 × 16 cooperative matrices. As in
 // rife_fused_finish_matrix.comp, each phase (py, px) of Y has only four useful taps: point (2m + py, 2n + px)
 // of Y sums the points of F (m + py − ty, n + px − tx), ty and tx in {0, 1}, with weight (2ty + 1 − py, 2tx +
 // 1 − px); a phase is a matrix product with K = 4 × CIN. F, the output of block 2's body, is read in Nhwc16;

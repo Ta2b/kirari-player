@@ -70,12 +70,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
     // Like fused RIFE (nets/rife/backend.cpp): FP16 and float sums, strict gate. Except block 2 on a card
-    // with matrices when "Speed over precision" is checked, summed in float16 like the tail of the native
-    // CUDA DistilDRBA (nets/drba/tail.cuh): its Convs in c96_wino_f16, 26-27 µs instead of 32-33, the window
-    // 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench]) for 0.02 dB less against the float
-    // interpreter (62.22 → 62.20 dB at tau 0.5); its loss and gain are announced with the engine's
-    // (merge_notices). Unchecked, the setting asks for precision: block 2 stays under the strict gate.
-    // Without matrices, nothing to gain (3.26 ms with the strict gate, 3.24 with the tail allowed).
+    // with matrices when "Speed over precision" is checked, summed in float16: its Convs in c96_wino_f16,
+    // 26-27 µs instead of 32-33, the window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench])
+    // for 0.02 dB less against the float interpreter (62.22 → 62.20 dB at tau 0.5); its loss and gain are
+    // announced with the engine's (merge_notices). Unchecked, the setting asks for precision: block 2 stays
+    // under the strict gate. Without matrices, nothing to gain (3.26 ms with the strict gate, 3.24 with the
+    // tail allowed).
     const bool tail16 = drba_tail_float16(profile_.target.matrix_units, options_);
     request->strict = !(tail16 && i == kernels::kDrbaFusedBlocks && !fixed);
     // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp,
@@ -88,7 +88,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
       request->head_fixed = fixed;
     }
     // The last block only computes the flow and the mask, which the end reads: 20 channels out of 52. With
-    // matrices, its ConvTranspose is the projection, by phases like CUDA (nets/drba/tail.cuh): on the 120 ×
+    // matrices, its ConvTranspose is the projection, by phases (drba_fused_project_matrix.comp): on the 120 ×
     // 68 grid of 1080p, the 3 × 3 Conv with 80 outputs that replaced it only launched 64 groups.
     if (dropped) {
       request->tail_dropped = true;

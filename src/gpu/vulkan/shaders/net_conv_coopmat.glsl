@@ -384,9 +384,8 @@ void main() {
       } else if (more) {
         stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
       }
-      // The products of one tap on the window of buf. Unrolled (AHEAD), like DistilDRBA's "resident" kernels
-      // in CUDA (gpu/nvidia/nets/drba/coarse.cu, TapUnroll), the compiler moves the reads of B of one tap
-      // ahead of the products of the previous one, as far as its registers allow.
+      // The products of one tap on the window of buf. Unrolled (AHEAD), the compiler moves the reads of B of
+      // one tap ahead of the products of the previous one, as far as its registers allow.
 #define KIRARI_HALO_TAP(tap)                                                                                    \
   {                                                                                                             \
     uint ky = (tap) / KW;                                                                                       \
