@@ -175,8 +175,8 @@ class PlaceboScreen final : public Screen {
   // Anime4K (render/anime4k.h) applied on MAIN before sharpening and the grade, for the chain that opens;
   // nothing: removed. Its shaders are read here: a refusal (VendorCallFailed) leaves the frame without it.
   std::expected<void, Refusal> set_anime4k(const std::optional<render::Anime4kChoice>& choice);
-  // The applied Anime4K hooks, for the export that renders the ring itself (empty without Anime4K).
-  std::span<const pl_hook* const> anime4k_hooks() const;
+  // The applied Anime4K hook, for the export that renders the ring itself (nullptr without Anime4K).
+  const pl_hook* anime4k_hook() const;
   // The output is in PQ: that of the last presentation, or the one just asked for since.
   bool hdr_output() const;
   // SDR output even on an HDR screen (system HDR absent or too dark, system_hdr): the swapchain changes

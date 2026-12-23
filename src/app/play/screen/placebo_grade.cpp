@@ -108,9 +108,8 @@ std::expected<void, Refusal> PlaceboScreen::set_anime4k(const std::optional<rend
   return {};
 }
 
-std::span<const pl_hook* const> PlaceboScreen::anime4k_hooks() const {
-  if (!impl_->anime4k) return {};
-  return impl_->anime4k->hooks();
+const pl_hook* PlaceboScreen::anime4k_hook() const {
+  return impl_->anime4k ? impl_->anime4k->hook() : nullptr;
 }
 
 // --- Choosing the grade ---

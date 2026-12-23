@@ -202,7 +202,7 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
   // upscaling, and the menu says so.
   if (anime4k && image != nullptr) {
     if (sdr_source) {
-      add(anime4k->hooks());
+      add(std::array{anime4k->hook()});
     } else if (!anime4k_hdr_noted) {
       anime4k_hdr_noted = true;
       channel->warn("Anime4K: HDR source, upscaled by the display (Anime4K only applies to SDR)");
