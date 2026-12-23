@@ -108,16 +108,14 @@ void DisplayFollow::take() {
     state_.known_period_us = std::llround(1e6 / reading->hz);
   }
   // The screen first: its contract and its OLED care before the peak that follows them.
-  if (reading->display_read) follow_display_facts(reading->display, reading->display_serial);
+  if (reading->display_read) {
+    follow_display_facts(reading->display, reading->display_serial);
+    if (p_.options.sdr) follow_display(chain_, chain_.auto_peak);
+  }
   if (reading->peak_read) {
     contract_watch_.set_system_peak(reading->peak);
-    const std::optional<double> nits = reading->peak ? std::optional(reading->peak->nits) : std::nullopt;
-    // --sdr: the peak is only read again on a screen change, for the grade, without turning HDR back on.
-    if (p_.options.sdr) {
-      follow_display(chain_, nits);
-    } else {
-      follow_peak(nits);
-    }
+    // --sdr: the peak, read again on a screen change, only serves the contract; HDR is not turned back on.
+    if (!p_.options.sdr) follow_peak(reading->peak ? std::optional(reading->peak->nits) : std::nullopt);
   }
   if (reading->vrr_read) follow_vrr(reading->vrr_armed);
 }
@@ -133,7 +131,7 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
                name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "graded SDR");
     apply(Input{ApplySettings{.settings = switched}}, chain_, host_now_us());
   } else {
-    follow_display(chain_, peak_now);
+    follow_display(chain_, auto_peak_nits(peak_now));
   }
   // The menu's Output section follows the system's HDR and the screen's peak; unticking "peak: auto" does not
   // freeze the opening's peak.
@@ -216,8 +214,7 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   vrr_fullscreen_ = fullscreen;
   session_.set_composited(!fullscreen);
   // The EDID, the registry and NVAPI are read on the probe's thread: under Windows, at each full-screen
-  // toggle, they would otherwise hold up the presenting thread. On a screen change, its peak with it, in SDR
-  // too.
+  // toggle, they would otherwise hold up the presenting thread. On a screen change, its peak with it.
   display_moved_ = display_moved_ || display_changed;
   const bool vrr = p_.display.has_value();
   const std::uint64_t serial =
@@ -247,9 +244,9 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
     }
     return;
   }
-  // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
-  // same sample. An EDID that did not read at the opening (dock, screen waking slowly) is taken as soon as it
-  // reads, without waiting for the window to move.
+  // The new screen: its contract; its peak, its OLED care and its true black follow (follow_display). An EDID
+  // that did not read at the opening (dock, screen waking slowly) is taken as soon as it reads, without
+  // waiting for the window to move.
   const bool replaced = moved || !p_.display;
   if (replaced) {
     contract_watch_.set_display(p_.display = display);

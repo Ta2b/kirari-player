@@ -107,7 +107,8 @@ TEST_CASE("Periodic readings: a screen whose EDID did not read is asked again", 
   CHECK_FALSE(periodic_reads(false, false, false).display);  // not at each refresh rate reading
   CHECK_FALSE(periodic_reads(true, false, true).display);    // known: only a move reads it again
   CHECK(periodic_reads(true, false, true).peak);
-  CHECK_FALSE(periodic_reads(true, true, true).peak);
+  CHECK_FALSE(periodic_reads(true, true, true).peak);  // --sdr: nothing follows it
+  CHECK_FALSE(periodic_reads(true, true, false).peak);
   CHECK_FALSE(periodic_reads(false, false, true).peak);
 }
 

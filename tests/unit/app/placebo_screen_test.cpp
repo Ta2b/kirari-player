@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -14,9 +15,16 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
+#include "app/play/player/pipeline.h"
+#include "app/play/screen/display_edid.h"
+#include "app/play/session/session.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/ui.h"
 #include "captured_log.h"
+#include "chain/run/live_settings.h"
+#include "clip_writer.h"
 #include "core/types.h"
+#include "doubles.h"
 
 namespace kirari::app::play {
 namespace {
@@ -76,6 +84,96 @@ TEST_CASE("screen: the output asked for is known before the next presentation", 
     CHECK((screen->output_description() == sdr) == !hdr);
     REQUIRE(screen->show(ShowRequest{}));
     CHECK(screen->hdr_output() == hdr);
+  }
+}
+
+namespace {
+
+// A chain on a real screen, without an engine.
+struct OpenChain {
+  static std::unique_ptr<Pipeline> read(const std::filesystem::path& file) {
+    auto opened =
+        Pipeline::open(PipelineConfig{.file = file, .decoder = {.attempts = {media::HwApi::Software}}},
+                       [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    return std::move(*opened);
+  }
+
+  std::optional<DisplayFacts> display;
+  std::unique_ptr<PlaceboScreen> screen = open(HdrMode::Off);
+  FontSearch fonts;
+  std::unique_ptr<PlayerUi> ui = PlayerUi::create(screen->window(), "ui", fonts).value();
+  std::unique_ptr<Pipeline> pipeline =
+      read(media::test::write_clip({.name = "follow-display.mkv", .frames = 25}).value());
+  test::FakeStages stages;
+  test::FakeScreen shown;
+  test::FakeClock clock;
+  Session session{SessionConfig{}, stages, shown, clock};
+  LiveSettings live;
+  PlaySettings settings{.grade = true};
+  media::TrackInfo video;
+  Chain chain{.session = session,
+              .screen = *screen,
+              .ui = *ui,
+              .pipeline = *pipeline,
+              .live = live,
+              .running = settings,
+              .auto_peak = 1000,
+              .video = video,
+              .display = display};
+
+  explicit OpenChain(std::optional<DisplayFacts> seen) : display(std::move(seen)) {
+    apply_oled_care(chain, settings);
+    refresh_black(chain);
+  }
+  // The bar leaves an OLED screen while paused.
+  bool oled_care() {
+    ui->controls().activity(0);
+    return ui->controls().oled_rest(3'600'000'000, true);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("Chain: OLED care and true black follow the screen, read late or lost", "[app][screen][gpu]") {
+  const Video video;
+  if (!video.ready) SKIP("no display server: " << SDL_GetError());
+  const DisplayFacts oled{.connector = "card1-DP-1", .oled = true};
+  SECTION("the same screen") {
+    OpenChain at(oled);
+    CHECK(at.oled_care());
+    CHECK(at.chain.black);
+    follow_display(at.chain, 1000);
+    CHECK_FALSE(at.chain.black_dirty);
+    follow_display(at.chain, 800);  // its peak, set in the system
+    CHECK(at.chain.black_dirty);
+    CHECK(at.chain.auto_peak == 800);
+  }
+  SECTION("an EDID that reads during playback") {
+    OpenChain at(std::nullopt);
+    CHECK_FALSE(at.oled_care());
+    CHECK_FALSE(at.chain.black);
+    follow_display(at.chain, 1000);  // still nothing
+    CHECK_FALSE(at.chain.black_dirty);
+    at.display = oled;
+    follow_display(at.chain, 1000);
+    CHECK(at.oled_care());
+    REQUIRE(at.chain.black_dirty);
+    refresh_black(at.chain);
+    CHECK(at.chain.black);
+  }
+  SECTION("a screen that no longer reads, then comes back") {
+    OpenChain at(oled);
+    at.display.reset();
+    follow_display(at.chain, 1000);
+    CHECK_FALSE(at.oled_care());
+    REQUIRE(at.chain.black_dirty);
+    refresh_black(at.chain);
+    CHECK_FALSE(at.chain.black);
+    at.display = oled;
+    follow_display(at.chain, 1000);
+    CHECK(at.oled_care());
+    CHECK(at.chain.black_dirty);
   }
 }
 

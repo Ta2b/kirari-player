@@ -285,17 +285,18 @@ void grade_tick(Chain& to, std::int64_t now_us) {
 
 // --- Followed screen and OLED true black ---
 
-void follow_display(Chain& to, std::optional<double> peak_nits) {
-  const int peak = auto_peak_nits(peak_nits);
-  std::string connector = to.display ? to.display->connector : std::string();
-  // The first screen seen is the opening's: it does not count as a change.
-  const bool moved = !to.display_seen.empty() && connector != to.display_seen;
-  to.display_seen = connector;
-  if (!moved && peak == to.auto_peak) return;
-  log_channel("app")->info("tracked screen: {}, peak {} nits", connector.empty() ? "?" : connector, peak);
-  to.auto_peak = peak;
+std::optional<std::string> connector_of(const std::optional<DisplayFacts>& display) {
+  return display ? std::optional(display->connector) : std::nullopt;
+}
+
+void follow_display(Chain& to, int peak_nits) {
+  std::optional<std::string> connector = connector_of(to.display);
+  if (connector == to.display_seen && peak_nits == to.auto_peak) return;
+  log_channel("app")->info("tracked screen: {}, peak {} nits", connector.value_or("?"), peak_nits);
+  to.display_seen = std::move(connector);
+  to.auto_peak = peak_nits;
   apply_oled_care(to, to.running);
-  to.black_dirty = moved || to.black_dirty;
+  to.black_dirty = true;  // its thresholds are measured on the graded ramp, which follows the peak
   set_grade(to, to.running);
 }
 
