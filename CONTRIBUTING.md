@@ -2,7 +2,7 @@
 
 Issues, GPU benchmarks, and pull requests in **English** or **French** are welcome.
 
-- **Hardware testers & benchmarks:** you don't need to write C++ to make a huge impact. Testing on **AMD Radeon**, **Intel Arc / iGPU**, **Windows**, or **NVIDIA RTX 20/30/50** and sharing logs or `--debug --vk-autotune` results (Vulkan only: on an RTX card, choose it first in **Settings > Video > General > Engine**) via the [GPU Benchmark template](.github/ISSUE_TEMPLATE/benchmark.yml) directly improves Auto calibration and Vulkan presets for everyone.
+- **Hardware testers & benchmarks:** you don't need to write C++ to make a huge impact. Testing on **AMD Radeon**, **Intel Arc / iGPU**, **Windows**, or **NVIDIA RTX 20/30/50** and sharing logs or `--debug --vk-autotune` results (Vulkan only: on an RTX card, choose it first in **Settings > Video > General > Backend**) via the [GPU Benchmark template](.github/ISSUE_TEMPLATE/benchmark.yml) directly improves Auto calibration and Vulkan presets for everyone.
 - **Security vulnerabilities:** never open a public issue — see [`SECURITY.md`](SECURITY.md).
 - **Code & architecture guide:** read [`CLAUDE.md`](CLAUDE.md) first (build, tests, layout, coding rules), then [`docs/README.md`](docs/README.md). Code comments and documents are written in English (older French comments are being translated); UI strings (`i18n::tr("…")`) are in English with French translations in `src/app/play/i18n/`.
 
