@@ -21,6 +21,11 @@ static const char* output_fact(bool hdr_output, bool graded) {
   return graded ? "SDR (graded picture)" : "SDR (no anime grade)";
 }
 
+void note_card_facts(const GpuFacts& gpu, const GpuDevice& device) {
+  note_report_fact("GPU", gpu_line(gpu));
+  if (!device.driver_version.empty()) note_report_fact("Driver", device.driver_version);
+}
+
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts) {
   std::string rate = facts.frame_rate > 0.0 ? std::format("{:.3f} fps", facts.frame_rate) : "unknown cadence";
   std::vector<std::pair<std::string, std::string>> out;

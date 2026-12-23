@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
@@ -175,6 +176,7 @@ TEST_CASE("The window closed during a job without a timeout takes no more videos
 // The lock of the derived models, held by another player, froze the window for as long as it was held.
 TEST_CASE("Cutting a model leaves the window's thread, and a closed window stops the opening",
           "[app][pumped]") {
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");  // no screen needed
   REQUIRE(SDL_Init(SDL_INIT_VIDEO));
   std::thread::id worker;
   const auto cut = derive_pumped([&worker]() -> std::expected<std::filesystem::path, Refusal> {
@@ -196,6 +198,7 @@ TEST_CASE("Cutting a model leaves the window's thread, and a closed window stops
   CHECK(closed.error().code == RefusalCode::Cancelled);
   CHECK(closed.error().key == kWindowClosedKey);
   SDL_Quit();
+  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
 
 TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {

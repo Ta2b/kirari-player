@@ -353,6 +353,12 @@ WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
           .doubled = c.engine != nullptr};
 }
 
+WarpPlay cuda_side(const WarpPlay& reference, const RingSlotDesc* slot) {
+  WarpPlay play = reference;
+  play.slot = slot;
+  return play;
+}
+
 IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
                           const ColorInfo& color, std::optional<PixelFormat> planar) {
   // TemporalIngest::ingest_plain: the reduction of the live settings, the default chroma filter, the
@@ -583,7 +589,7 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
         return run_pumped_borrowing<VerdictShots>(
             "verdict-cuda",
             [&c, network = judged.networks[i], play, slot]() -> std::expected<VerdictShots, Refusal> {
-              return cuda_pass(c, network, {.warp = play.warp, .pan_lock = play.pan_lock, .slot = slot});
+              return cuda_pass(c, network, cuda_side(play, slot));
             });
       },
       // Five sweeps of each shot, four 4K shots for SPAN to 4K: seconds of work, off the window's thread.

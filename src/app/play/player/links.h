@@ -74,6 +74,9 @@ class Stages {
   virtual bool flush(std::uint32_t epoch) = 0;
   // cmd::Seek to the source thread, always after flush (protocol of media/source.h).
   virtual bool seek(const cmd::Seek& seek) = 0;
+  // In place of the seek, after flush: the source goes on past the place where the timestamps of the file
+  // start over (media::ReadOn).
+  virtual bool read_on() = 0;
   // Master clock playback: Play from media_us (position of the epoch's first frame), or Pause.
   virtual bool play(std::uint32_t epoch, std::int64_t media_us) = 0;
   virtual bool pause() = 0;

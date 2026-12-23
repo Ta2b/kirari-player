@@ -75,7 +75,7 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 
 // "Report a problem" (General > Application): the version, the card and the end of kirari.log, already
 // cleaned at writing (core/log_redact.h), copied to the clipboard; then the new issue page opens on the
-// .github/ISSUE_TEMPLATE/bug.yml template.
+// .github/ISSUE_TEMPLATE/bug.yml template. Beside it, the folder of that log.
 void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last);
 
 }  // namespace kirari::app::play

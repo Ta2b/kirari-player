@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_audio.h>
@@ -165,6 +166,8 @@ class SdlSink final : public AudioSink {
   void list_devices() {
     if (kOpensAtQueueChannels && on_default_) listed_ = playback_devices();
   }
+  // The device the queue is on, to the log, when it differs from the last one told.
+  void tell_output(bool on_default);
   // The name of the physical device under the queue now; empty: none.
   std::string device_name() const;
   bool left_its_device() const {
@@ -187,6 +190,7 @@ class SdlSink final : public AudioSink {
   std::function<void(const DeviceReading&)> demand_;
   std::atomic<SDL_AudioDeviceID> device_{0};  // the stream's logical device, read by on_event; 0: none open
   std::string opened_on_;                     // the name of its physical device at the opening
+  std::string told_;                          // tell_output's last line
   std::vector<AudioDevice> listed_;           // each device's own channels, read while it was closed
   std::atomic<float> gain_{1.0F};             // gain target, read by the postmix callback
   std::atomic<Flow> flow_{Flow::Paused};      // what the device does, written by both threads
@@ -364,7 +368,24 @@ std::expected<void, Refusal> SdlSink::attach(SDL_AudioStream* stream, SDL_AudioD
   flow_.store(Flow::Paused);
   cut_.store(false);
   fade_in_.store(true);  // the sound fades in
+  tell_output(device_id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
   return {};
+}
+
+void SdlSink::tell_output(bool on_default) {
+  SDL_AudioSpec device{};
+  int buffer_frames = 0;
+  if (!SDL_GetAudioDeviceFormat(device_.load(), &device, &buffer_frames)) return;
+  const char* driver = SDL_GetCurrentAudioDriver();
+  std::string line = describe_output({.driver = driver != nullptr ? driver : "",
+                                      .sample_rate = device.freq,
+                                      .channels = device.channels,
+                                      .buffer_frames = buffer_frames,
+                                      .on_default = on_default,
+                                      .chosen = !request_.device.empty()});
+  if (line == told_) return;
+  told_ = std::move(line);
+  make_logger()->info("audio output: {}", told_);
 }
 
 bool SdlSink::take_device_back() {
@@ -477,15 +498,25 @@ bool SdlSink::moved() {
 std::expected<void, Refusal> SdlSink::reopen_in_place() {
   std::unexpected refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   const SDL_AudioDeviceID logical = device_.load();
-  if (logical == 0 || request_.channels != 0) return refused;
+  if (stream_ == nullptr || request_.channels != 0) return refused;
+  if (logical == 0) {  // released: the device of the resume, whose own channels can be read
+    const SDL_AudioDeviceID next = output_device();
+    if (next == 0 || !other_channels(next)) return refused;
+    list_devices();
+    return reopen(next);
+  }
   // SDL opens the physical device of a logical one: a chosen device is not looked up again by its name.
   const SDL_AudioDeviceID device_id = on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical;
   const bool was_paused = paused_;
   if (kOpensAtQueueChannels && on_default_) {
     opened_on_ = device_name();
-    if (!listed_with_other_channels(listed_, opened_on_, format_.channels)) return refused;
+    if (!listed_with_other_channels(listed_, opened_on_, format_.channels)) {
+      tell_output(on_default_);
+      return refused;
+    }
     close_device();  // reopen() reads them again
   } else if (!other_channels(device_id)) {
+    tell_output(on_default_);
     return refused;
   }
   auto reopened = reopen(device_id);
@@ -535,14 +566,7 @@ std::int64_t SdlSink::latency_frames() const {
 }
 
 void SdlSink::set_paused(bool paused) {
-  if (stream_ != nullptr && !paused && device_.load() == 0) {
-    // Released during a pause, it may have other channels at the resume: followed as during playback.
-    const bool reformatted = other_channels(output_device());
-    if (take_device_back() && reformatted) {
-      const std::scoped_lock lock(removed_mutex_);
-      call_locked(reformatted_);
-    }
-  }
+  if (stream_ != nullptr && !paused && device_.load() == 0) take_device_back();
   paused_ = paused;
   if (device_.load() == 0) return;
   if (!paused) {

@@ -38,12 +38,14 @@
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/player_notices.h"
 #include "app/play/player/player_probe.h"
 #include "app/play/player/player_run.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -150,9 +152,13 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
 }
 
 // The same at launch, in the language it asks for; a file that does not read is set aside for the defaults.
+// The crash of the last session is said here too, in that language.
 PlaySettings load_at_launch(const std::filesystem::path& path, std::vector<std::string>& notes) {
   auto saved = load_with_notes(path, notes);
   i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
+  if (previous_session_crashed())
+    notes.emplace_back(
+        i18n::tr("The player stopped abruptly last time. To report it: Settings > General > Application."));
   if (saved) return std::move(*saved);
   log_channel("app")->warn("{}; default settings", saved.error().detail);
   notes.push_back(set_aside(path, saved.error()));
@@ -450,6 +456,21 @@ std::optional<std::int64_t> asked_start(const PlayOptions& options) {
   return options.start_us > 0 ? std::optional(options.start_us) : std::nullopt;
 }
 
+// The screen just opened. Which card, among which, and its driver: in the log from the launch on, and in the
+// report. A crash before the first video, or a player opened again only to report one, has no other line
+// about them.
+void note_screen(const PlaceboScreen& screen) {
+  set_relaunch_card(screen.device_facts().name);
+  allow_screensaver();
+  const GpuFacts gpu = gpu_facts(screen);
+  const std::string& driver = screen.device().driver_version;
+  std::string cards;
+  for (const std::string& name : screen.device_names()) cards += (cards.empty() ? "" : ", ") + name;
+  log_channel("app")->info("card: {} · driver {} · cards: {}", gpu_line(gpu),
+                           driver.empty() ? "unknown" : driver, cards.empty() ? "none" : cards);
+  note_card_facts(gpu, screen.device());
+}
+
 // The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
@@ -692,7 +713,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it
   UpdateThreads update_threads;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
-  std::vector<std::string> startup_notes;  // files set aside, said on the home screen
+  std::vector<std::string> startup_notes;  // files set aside or a crash, said on the home screen
   std::optional<PlaySettings> saved = load_at_launch(settings_path, startup_notes);
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
@@ -700,8 +721,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = open_screen(screen_options(options, *saved, paths, title), options, reopened_after);
   if (!screen) return std::unexpected(std::move(screen.error()));
-  set_relaunch_card((*screen)->device_facts().name);
-  allow_screensaver();
+  note_screen(**screen);
   std::optional<CloseWatch> stuck_ui;  // the screen has its own guard
   auto ui = open_ui(**screen, *saved, given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));
@@ -709,6 +729,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
   const CloseWatchOnExit ui_end = guarded_end(stuck_ui, "a task of the menu does not stop");
+  const LoopWatch loop_watch;       // before the guards of the closing, which have their own limits
   const RefuseFiles leaving_early;  // from the wizard or the update screen
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
@@ -757,7 +778,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   std::optional<core::EngineId> library_wanted;  // the preferred engine when it was opened
   bool cuda_set_aside = false;  // the library is Vulkan by the verdict (Player::cuda_set_aside)
   // Shot pre-analysis (chain_shots.h) and its cache: only the video being played is analysed.
-  ShotWork shots = shot_work(paths::shot_cache(paths), options);
+  ShotWork shots = shot_work(paths::shot_cache(paths), options, gpu_facts(**screen));
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
   // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;

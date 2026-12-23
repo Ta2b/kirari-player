@@ -107,7 +107,7 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
   const AVIOInterruptCB interrupt{
       .callback = [](void* stop) { return static_cast<std::stop_token*>(stop)->stop_requested() ? 1 : 0; },
       .opaque = m.reading_stop_.get()};
-  auto file = av::FileInput::open(source_url, interrupt);
+  auto file = av::FileInput::open(source_url, source, interrupt);
   if (!file) return refuse_av(RefusalCode::MediaUnreadable, source_text, file.error());
   m.source_ = std::move(*file);
   AVFormatContext* input = avformat_alloc_context();

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -48,6 +49,13 @@ namespace {
 
 namespace fs = std::filesystem;
 
+// The last session that stopped abruptly, from the launch that finds its mark to the one that drops its log.
+struct Crash {
+  std::int64_t log_time = 0;  // when its log was last written: the rotation renames it, without touching it
+  std::string dump;           // its minidump's name; empty: none
+  std::string step;           // its last step
+};
+
 struct State {
   std::mutex mutex;
   std::vector<std::pair<std::string, std::string>> facts;
@@ -58,6 +66,7 @@ struct State {
   std::optional<fs::file_time_type> previous_opened;  // when it wrote its mark; nothing: unknown
   bool owns_mark = false;           // session.open carries this process's PID: only it removes it
   std::string previous_step;        // session.step left by a session that stopped abruptly
+  std::optional<Crash> last_crash;  // the previous session's or an older one's; nothing: no log left of any
   std::string previous_relaunched;  // the reason for the intended relaunch that started this session; empty:
                                     // none
 };
@@ -137,6 +146,13 @@ void note_engine_facts(std::string_view engine, std::string_view passed_over) {
     note_report_fact("Refused engines", passed_over);
   else
     forget_report_fact("Refused engines");
+}
+
+void note_chosen_engine(std::string_view engine) {
+  constexpr std::string_view kNotOpened = " (chosen, not opened yet)";  // i18n-ok: report, read in English
+  for (const auto& [name, value] : report_facts())
+    if (name == "Engine" && !value.ends_with(kNotOpened)) return;
+  note_report_fact("Engine", std::format("{}{}", engine, kNotOpened));
 }
 
 void note_build_failure(std::string_view code, std::string_view detail) {
@@ -240,6 +256,25 @@ std::string os_description() {
   if (uname(&uts) != 0) return name.empty() ? "unknown" : name;
   const std::string kernel = std::string(uts.sysname) + " " + uts.release;
   return name.empty() ? kernel : name + " · " + kernel;
+#endif
+}
+
+std::string desktop_description(const char* desktop, const char* session) {
+  std::string out;
+  for (const char* part : {desktop, session}) {
+    if (part == nullptr || *part == '\0') continue;
+    if (!out.empty()) out += ", ";
+    out += part;
+  }
+  return out;
+}
+
+std::string desktop_description() {
+#ifdef __linux__
+  return desktop_description(std::getenv("XDG_CURRENT_DESKTOP"),  // env: system
+                             std::getenv("XDG_SESSION_TYPE"));    // env: system
+#else
+  return {};
 #endif
 }
 
@@ -453,6 +488,43 @@ std::optional<std::uint64_t> process_start(std::uint64_t pid) {
 #endif
 }
 
+fs::path rotated(const fs::path& log, int sessions_ago) {
+  fs::path file = log;
+  file += std::format(".{}", sessions_ago);
+  return file;
+}
+
+std::int64_t written_at(const fs::path& file) {
+  std::error_code error;
+  const fs::file_time_type time = fs::last_write_time(file, error);
+  return error ? 0 : static_cast<std::int64_t>(time.time_since_epoch().count());
+}
+
+// Nothing: its log is gone.
+std::optional<int> sessions_since(const Crash& crash, const fs::path& log) {
+  for (int ago = 1; ago <= kKeptSessionLogs; ++ago)
+    if (crash.log_time != 0 && written_at(rotated(log, ago)) == crash.log_time) return ago;
+  return std::nullopt;
+}
+
+constexpr std::string_view kCrashFile = "session.crashed";
+
+void write_crash(const fs::path& dir, const Crash& crash) {
+  std::ofstream(dir / kCrashFile, std::ios::binary) << crash.log_time << '\n'
+                                                    << crash.dump << '\n'
+                                                    << crash.step << '\n';
+}
+
+std::optional<Crash> read_crash(const fs::path& dir) {
+  std::ifstream in(dir / kCrashFile, std::ios::binary);
+  Crash crash;
+  std::string time;
+  if (!std::getline(in, time) || !std::getline(in, crash.dump) || !std::getline(in, crash.step))
+    return std::nullopt;
+  const auto [end, error] = std::from_chars(time.data(), time.data() + time.size(), crash.log_time);
+  return error == std::errc() && end == time.data() + time.size() ? std::optional(crash) : std::nullopt;
+}
+
 }  // namespace
 
 // A session's diagnosis: a crash leaves a minidump next to the log under Windows, and the "Report a problem"
@@ -465,7 +537,8 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes", log_file);
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
-  const std::string system = os_description();
+  std::string system = os_description();
+  if (const std::string desktop = desktop_description(); !desktop.empty()) system += " · " + desktop;
   const std::string build = build_id_description();
   note_report_fact("System", system);
   if (!build.empty()) note_report_fact("Build", build);
@@ -535,6 +608,22 @@ bool begin_session(const fs::path& dir) {
   s.previous_failed = fs::remove(dir / "session.failed", error) && !existed;
   s.owns_mark = true;
   s.previous_crashed = existed;
+  if (existed) {
+    s.last_crash = Crash{.step = s.previous_step};
+    if (!s.log_file.empty()) {
+      s.last_crash->log_time = written_at(rotated(s.log_file, 1));
+      // The minidump is only named if that session wrote it: an old unrelated .dmp would make one ask for a
+      // file for nothing. A session killed from outside leaves none.
+      s.last_crash->dump = latest_dump_name(s.log_file.parent_path() / "crashes", s.previous_opened);
+    }
+    write_crash(dir, *s.last_crash);
+  } else {
+    s.last_crash = read_crash(dir);
+    if (s.last_crash && !sessions_since(*s.last_crash, s.log_file)) {
+      s.last_crash.reset();
+      fs::remove(dir / kCrashFile, error);
+    }
+  }
   return existed;
 }
 
@@ -566,10 +655,36 @@ std::string previous_session_relaunched() {
 
 namespace {
 
-std::optional<fs::file_time_type> previous_session_opened() {
+std::optional<Crash> last_crash() {
   State& s = state();
   const std::scoped_lock lock(s.mutex);
-  return s.previous_opened;
+  return s.last_crash;
+}
+
+// The session the report attaches, besides the current one.
+struct Attached {
+  int sessions_ago = 0;  // 0: none
+  std::string title;     // ReportParts::previous_title
+  std::optional<Crash> crash;
+};
+
+// The previous one if it went wrong, otherwise the last one that stopped abruptly; a restart the user or an
+// update asked for only comes after it.
+Attached attached_session(const fs::path& log) {
+  const std::optional<Crash> crash = last_crash();
+  if (previous_session_crashed()) return {.sessions_ago = 1, .crash = crash};
+  const std::string relaunched = previous_session_relaunched();
+  const Attached restarted{.sessions_ago = relaunched.empty() ? 0 : 1, .title = "restarted: " + relaunched};
+  if (previous_session_failed())
+    return relaunched.empty() ? Attached{.sessions_ago = 1, .title = "stopped on an error"} : restarted;
+  const bool asked = relaunched == relaunched_name(RelaunchedFor::Settings) ||
+                     relaunched == relaunched_name(RelaunchedFor::EngineUpdated);
+  if (!relaunched.empty() && !asked) return restarted;
+  if (const auto ago = crash ? sessions_since(*crash, log) : std::nullopt)
+    return {.sessions_ago = *ago,
+            .title = std::format("stopped abruptly, {} sessions ago", *ago),
+            .crash = crash};
+  return restarted;
 }
 
 }  // namespace
@@ -627,9 +742,12 @@ std::string current_report(std::string_view home) {
   const fs::path log = report_log_file();
   ReportParts parts;
   parts.facts = report_facts();
-  if (const std::string step = previous_session_step(); !step.empty())
-    parts.facts.emplace_back("Previous session's last step", step);
   parts.home = std::string(home);
+  const Attached attached = attached_session(log);
+  if (attached.crash && !attached.crash->step.empty())
+    parts.facts.emplace_back(
+        previous_session_crashed() ? "Previous session's last step" : "Last step before the crash",
+        attached.crash->step);
   if (!log.empty()) {
     // The lines still in the asynchronous queue (an error logged just before the click) go into the file
     // first; bounded, the window waits a quarter of a second at most.
@@ -643,18 +761,13 @@ std::string current_report(std::string_view home) {
       return read_ends(pieces, kOpening, kEnd);
     };
     parts.current_log = session_log("");
-    const std::string relaunched = previous_session_relaunched();
-    if (previous_session_crashed() || previous_session_failed() || !relaunched.empty()) {
-      parts.previous_log = session_log(".1");
-      if (!previous_session_crashed())
-        parts.previous_title = relaunched.empty() ? "stopped on an error" : "restarted: " + relaunched;
+    if (attached.sessions_ago > 0) {
+      parts.previous_log = session_log(std::format(".{}", attached.sessions_ago));
+      parts.previous_title = attached.title;
     }
-    // The minidump is only named if the previous session crashed and wrote it: an old unrelated .dmp would
-    // make one ask for a file for nothing. A session killed from outside leaves none.
-    if (previous_session_crashed())
-      parts.dump_name = latest_dump_name(log.parent_path() / "crashes", previous_session_opened());
+    if (attached.crash) parts.dump_name = attached.crash->dump;
 #ifdef __linux__
-    parts.system_core = previous_session_crashed();
+    parts.system_core = attached.crash.has_value();
 #endif
   }
   if (parts.current_log.empty()) parts.current_log = "(log not found)\n";
@@ -707,15 +820,17 @@ std::string issue_page_url(std::string_view version, std::string_view gpu,
   // "vulkan on Radeon 860M · Mesa 25.3" (announce_backend). Under CUDA the end is CUDA's version: the card's
   // own fact carries the driver.
   const std::string_view backend = fact("Backend");
-  std::string_view driver = fact("NVIDIA driver");
+  std::string_view driver = fact("Driver");
   constexpr std::string_view kDriverMark = " · ";
   if (const std::size_t mark = backend.rfind(kDriverMark); driver.empty() && mark != std::string_view::npos)
     driver = backend.substr(mark + kDriverMark.size());
+  // Before any video, the engine chosen for them.
+  const std::string_view chosen = backend.empty() ? fact("Engine") : std::string_view();
   field("version", version);
   field("gpu", gpu);
   field("driver", driver);
-  if (backend.starts_with("cuda")) field("engine", "CUDA");
-  if (backend.starts_with("vulkan")) field("engine", "Vulkan");
+  if (backend.starts_with("cuda") || chosen.starts_with("CUDA")) field("engine", "CUDA");
+  if (backend.starts_with("vulkan") || chosen.starts_with("Vulkan")) field("engine", "Vulkan");
   field("os", system_choice(fact("System")));
   return url;
 }

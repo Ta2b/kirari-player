@@ -74,29 +74,32 @@ void prune(const fs::path& dir, int keep) {
     fs::remove(dumps[i].second, error);
 }
 
-// The folder and the log, fixed at installation: the handler allocates nothing.
+// The folder (empty: no minidump) and the log, fixed at installation: the handler allocates nothing.
 std::array<wchar_t, 1024> g_dir{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::array<wchar_t, 1100> g_log{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
-// A line appended to kirari.log: the session stops, the log must say so. The file is opened here, without
+// Text appended to kirari.log: the session stops, the log must say so. The file is opened here, without
 // waiting for the log's queue, which no longer empties.
-void note_crash(unsigned long code, const char* dump_name) {
+void append_to_log(std::string_view text) {
   if (g_log[0] == L'\0') return;
   const HANDLE out = CreateFileW(g_log.data(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (out == INVALID_HANDLE_VALUE) return;
-  std::array<char, 200> line{};
-  const int length = std::snprintf(line.data(), line.size(), "[critical] crash: code 0x%08lX, minidump %s\n",
-                                   code, dump_name);
   DWORD written = 0;
-  if (length > 0) WriteFile(out, line.data(), static_cast<DWORD>(length), &written, nullptr);
-  if (const std::size_t stage = stage_length(); stage > 0) {
-    constexpr std::string_view kStage = "[critical] last step: ";  // i18n-ok: log
-    WriteFile(out, kStage.data(), static_cast<DWORD>(kStage.size()), &written, nullptr);
-    WriteFile(out, g_stage.data(), static_cast<DWORD>(stage), &written, nullptr);
-    WriteFile(out, "\n", 1, &written, nullptr);
-  }
+  WriteFile(out, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
   CloseHandle(out);
+}
+
+void note_crash(unsigned long code) {
+  std::array<char, 300> text{};
+  const auto stage = static_cast<int>(stage_length());
+  const int length =
+      stage > 0
+          ? std::snprintf(text.data(), text.size(),
+                          "[critical] crash: code 0x%08lX\n[critical] last step: %.*s\n",  // i18n-ok: log
+                          code, stage, g_stage.data())
+          : std::snprintf(text.data(), text.size(), "[critical] crash: code 0x%08lX\n", code);
+  if (length > 0) append_to_log({text.data(), std::min(static_cast<std::size_t>(length), text.size() - 1)});
 }
 
 bool dump(const wchar_t* file, EXCEPTION_POINTERS* info, DWORD thread) {
@@ -115,12 +118,13 @@ bool dump(const wchar_t* file, EXCEPTION_POINTERS* info, DWORD thread) {
   const BOOL written = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), out, type,
                                          info != nullptr ? &exception : nullptr, nullptr, nullptr);
   CloseHandle(out);
+  if (written == FALSE) DeleteFileW(file);  // empty: the report would name it
   return written != FALSE;
 }
 
-void dump_to_dir(EXCEPTION_POINTERS* info, DWORD thread) {
-  if (g_dir[0] == L'\0') return;
-  const unsigned long code = info != nullptr ? info->ExceptionRecord->ExceptionCode : 0;
+// The minidump in g_dir; name receives its file name.
+bool dump_to_dir(EXCEPTION_POINTERS* info, DWORD thread, std::array<char, 64>& name) {
+  if (g_dir[0] == L'\0') return false;
   SYSTEMTIME now{};
   GetLocalTime(&now);
   std::array<wchar_t, 1100> file{};
@@ -129,14 +133,26 @@ void dump_to_dir(EXCEPTION_POINTERS* info, DWORD thread) {
       static_cast<unsigned>(now.wYear), static_cast<unsigned>(now.wMonth), static_cast<unsigned>(now.wDay),
       static_cast<unsigned>(now.wHour), static_cast<unsigned>(now.wMinute),
       static_cast<unsigned>(now.wSecond), static_cast<unsigned long>(GetCurrentProcessId()));
-  if (length <= 0 || !dump(file.data(), info, thread)) return;
-  std::array<char, 64> name{};
+  if (length <= 0 || !dump(file.data(), info, thread)) return false;
   std::snprintf(name.data(), name.size(), "kirari-%04u%02u%02u-%02u%02u%02u-%lu.dmp",
                 static_cast<unsigned>(now.wYear), static_cast<unsigned>(now.wMonth),
                 static_cast<unsigned>(now.wDay), static_cast<unsigned>(now.wHour),
                 static_cast<unsigned>(now.wMinute), static_cast<unsigned>(now.wSecond),
                 static_cast<unsigned long>(GetCurrentProcessId()));
-  note_crash(code, name.data());
+  return true;
+}
+
+// The code and the step first: the minidump may fail (folder refused, disk full), or never come back from a
+// damaged process.
+void leave_traces(EXCEPTION_POINTERS* info, DWORD thread) {
+  note_crash(info != nullptr ? info->ExceptionRecord->ExceptionCode : 0);
+  std::array<char, 64> name{};
+  std::array<char, 100> line{};
+  const int length =
+      dump_to_dir(info, thread, name)
+          ? std::snprintf(line.data(), line.size(), "[critical] minidump %s\n", name.data())
+          : std::snprintf(line.data(), line.size(), "[critical] no minidump\n");  // i18n-ok: log
+  if (length > 0) append_to_log({line.data(), static_cast<std::size_t>(length)});
 }
 
 // A single dump per crash: an invalid parameter followed by its abort does not write two.
@@ -159,7 +175,7 @@ constexpr DWORD kDumpWaitMs = 60'000;
 
 DWORD WINAPI dump_writer(void* /*unused*/) {
   if (WaitForSingleObject(g_dump_asked, INFINITE) != WAIT_OBJECT_0) return 0;
-  dump_to_dir(g_request.info, g_request.thread);
+  leave_traces(g_request.info, g_request.thread);
   SetEvent(g_dump_written);
   return 0;
 }
@@ -167,7 +183,7 @@ DWORD WINAPI dump_writer(void* /*unused*/) {
 void start_dump_writer() {
   g_dump_asked = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   g_dump_written = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  // Short stack: the thread only calls dump_to_dir; 256 KiB leave dbghelp some margin.
+  // Short stack: the thread only calls leave_traces; 256 KiB leave dbghelp some margin.
   const HANDLE writer = g_dump_asked != nullptr && g_dump_written != nullptr
                             ? CreateThread(nullptr, SIZE_T{256} * 1024, dump_writer, nullptr,
                                            STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr)
@@ -188,7 +204,7 @@ void dump_once(EXCEPTION_POINTERS* info) {
     return;
   }
   if (g_dump_asked == nullptr) {
-    dump_to_dir(info, GetCurrentThreadId());
+    leave_traces(info, GetCurrentThreadId());
     return;
   }
   g_request = DumpRequest{.info = info, .thread = GetCurrentThreadId()};
@@ -362,11 +378,11 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir, const fs::path& l
   if (error || wide.size() >= g_dir.size()) {
     log_channel("app")->warn("minidumps off: {}",  // i18n-ok: log
                              error ? error.message() : std::string("folder path too long"));
-    return;
+  } else {
+    prune(dir, kKeptCrashDumps);
+    std::ranges::copy(wide, g_dir.begin());
+    g_dir[wide.size()] = L'\0';
   }
-  prune(dir, kKeptCrashDumps);
-  std::ranges::copy(wide, g_dir.begin());
-  g_dir[wide.size()] = L'\0';
   const std::wstring log = log_path.wstring();
   if (log.size() < g_log.size()) {
     std::ranges::copy(log, g_log.begin());

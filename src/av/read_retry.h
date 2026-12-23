@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 
 extern "C" {
 #include <libavutil/error.h>
@@ -78,10 +79,14 @@ class ReadRetry {
     return true;
   }
 
+  // Time that a retry itself took from the budget: opening a file on a share that does not answer can block
+  // for as long as a whole budget.
+  void spend(std::int64_t ms) { io_waited_ms_ += ms; }
+
  private:
   int io_budget_ms_;
   int io_errors_ = 0;
-  int io_waited_ms_ = 0;
+  std::int64_t io_waited_ms_ = 0;
   int data_errors_ = 0;
 };
 

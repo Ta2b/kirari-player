@@ -37,6 +37,8 @@ struct ReadFault {
   int error = 0;
   // Cumulated wait beyond which an I/O error ends playback; 0: the player's value.
   int io_budget_ms = 0;
+  // Every read of the handle then open fails, whatever `count` above 0; the file opened again answers.
+  bool handle = false;
 };
 
 struct OpenOptions {

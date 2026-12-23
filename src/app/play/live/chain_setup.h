@@ -42,6 +42,10 @@ namespace kirari::app::play {
 
 // --- Playback facts, for the report ---
 
+// What the "Report a problem" report says about the card: its line and its driver. Before any video too: a
+// player opened again after a crash stays on the home screen to send it.
+void note_card_facts(const GpuFacts& gpu, const GpuDevice& device);
+
 // What the "Report a problem" report says about the current playback: the video (name, codec, size, frame
 // rate, source transfer), the screen, the HDR10 or SDR output, the played chain. The facts are replaced at
 // each new video, and placed at the top of the report: the end of the log loses them after a long session.

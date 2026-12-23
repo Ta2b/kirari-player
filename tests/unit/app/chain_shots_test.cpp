@@ -15,7 +15,9 @@
 
 #include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
+#include "app/play/player/options.h"
 #include "app/play/player/pumped_task.h"
+#include "chain/plan/gpu_facts.h"
 #include "chain/run/live_settings.h"
 #include "clip_writer.h"
 #include "upscale_rig.h"
@@ -289,6 +291,18 @@ TEST_CASE("Pre-analysis: the cache of a video in fields has its own variant", "[
 
 // Playback was at 1 s when the export started: the analysis it had begun goes on to the whole video, without
 // the playhead that held it back.
+TEST_CASE("Pre-analysis: NVDEC is only asked of an NVIDIA card under its own driver", "[app][shots]") {
+  const auto asks = [](const GpuFacts& gpu, bool wanted = true) {
+    return !shot_work({}, {.probe_nvdec = wanted}, gpu).probe.cuvid_resize.empty();
+  };
+  CHECK(asks({.vendor = GpuVendor::Nvidia}));
+  CHECK_FALSE(asks({.vendor = GpuVendor::Nvidia}, false));
+  CHECK_FALSE(asks({.vendor = GpuVendor::Nvidia, .mesa_nvk = true}));
+  CHECK_FALSE(asks({.vendor = GpuVendor::Amd}));
+  CHECK_FALSE(asks({.vendor = GpuVendor::Intel}));
+  CHECK_FALSE(asks({}));
+}
+
 TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
   constexpr std::int64_t kDurationUs = 4'000'000;
   const auto clip = media::test::write_clip({.name = "export-shots.mkv",

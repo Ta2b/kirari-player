@@ -1,6 +1,7 @@
 #include "media/demuxer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -803,6 +804,59 @@ TEST_CASE("Demuxer: an I/O failure under the demuxer loses no packet", "[media][
     CHECK(read.size() == whole.size());
     CHECK((read == whole));
   }
+}
+
+// A network share that dropped its connection, a disk plugged back in: the file answers, its handle never.
+TEST_CASE("Demuxer: a file whose handle died is opened again", "[media][demuxer]") {
+  test::ClipSpec spec = test::seek_clip();
+  spec.name = "dead-handle.mkv";
+  spec.frames = 250;
+  SECTION("Matroska") {}
+  SECTION("MP4") {
+    spec.name = "dead-handle.mp4";
+    spec.container = "mp4";
+    spec.audio.clear();
+    spec.subtitles.clear();
+    spec.frames = 2500;
+  }
+  const auto entries = [](Demuxer demuxer) {
+    std::vector<std::pair<int, std::int64_t>> read;
+    for (const Packet& packet : read_all(demuxer)) read.emplace_back(packet.track, packet.pts_us);
+    return read;
+  };
+  const auto whole = entries(open_clip(spec));
+  REQUIRE(whole.size() >= 500);
+  Demuxer cut = open_clip(spec);
+  cut.fail_reads(
+      {.after_packets = 100, .count = 1, .error = AVERROR(EIO), .io_budget_ms = 1000, .handle = true});
+  const auto read = entries(std::move(cut));
+  CHECK(read.size() == whole.size());
+  CHECK((read == whole));
+}
+
+TEST_CASE("Demuxer: another file at the same place is not read on", "[media][demuxer]") {
+  test::ClipSpec spec = test::seek_clip();
+  spec.name = "dead-handle-replaced.ts";
+  spec.container = "mpegts";
+  spec.subtitles.clear();
+  spec.frames = 250;
+  const std::filesystem::path clip = test::require_clip(spec);
+  Demuxer demuxer = open_clip(spec);
+  REQUIRE(demuxer.seek(5'000'000, 0, SeekTarget::PreviousKeyframe).has_value());
+  const std::size_t half = read_all(demuxer).size();
+  REQUIRE(demuxer.seek(0, 0, SeekTarget::PreviousKeyframe).has_value());
+  const auto written = std::filesystem::last_write_time(clip);
+  std::filesystem::last_write_time(clip, written + std::chrono::hours(1));
+  demuxer.fail_reads(
+      {.after_packets = 0, .count = 1, .error = AVERROR(EIO), .io_budget_ms = 200, .handle = true});
+  auto packet = demuxer.read();
+  while (packet.has_value() && packet->has_value()) packet = demuxer.read();
+  REQUIRE_FALSE(packet.has_value());
+  CHECK(packet.error().code == RefusalCode::IoFailed);
+  // The one that was read is back: a seek finds it.
+  std::filesystem::last_write_time(clip, written);
+  REQUIRE(demuxer.seek(5'000'000, 0, SeekTarget::PreviousKeyframe).has_value());
+  CHECK(read_all(demuxer).size() == half);
 }
 
 TEST_CASE("Demuxer: an I/O failure that exceeds the budget ends playback", "[media][demuxer]") {

@@ -426,7 +426,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   const AVIOInterruptCB interrupt{
       .callback = [](void* opaque) { return static_cast<State*>(opaque)->interrupted.load() ? 1 : 0; },
       .opaque = state.get()};
-  auto input = av::FileInput::open(where, interrupt);
+  auto input = av::FileInput::open(where, path, interrupt);
   if (!input) return failed(input.error());
   state->input = std::move(*input);
   AVFormatContext* raw = avformat_alloc_context();
@@ -580,7 +580,11 @@ int Demuxer::State::read_frame(AVPacket* packet) {
       --fault.count;
       return fault.error;
     }
-    input->fail_reads(std::exchange(fault.count, 0), fault.error);
+    const int count = std::exchange(fault.count, 0);
+    if (fault.handle)
+      input->fail_handle(fault.error);
+    else
+      input->fail_reads(count, fault.error);
   }
   const int err = av_read_frame(format.get(), packet);
   if (err >= 0) ++packets_read;

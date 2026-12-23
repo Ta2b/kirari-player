@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/session/frame_stats.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -13,6 +14,7 @@ namespace kirari::app::play {
 
 AfterGap after_gap(Session& session, const ChainEngines& c, PlayerUi& ui, SleepWatch& watch,
                    const WindowEvents& window, bool& announced) {
+  loop_turned();
   const std::optional<std::int64_t> gap_us = watch.turn(sleep_unaware_now_us(), suspend_aware_now_us());
   if (!gap_us) return {};
   std::optional<std::expected<void, Refusal>> health;

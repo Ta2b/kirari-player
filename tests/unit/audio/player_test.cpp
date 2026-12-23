@@ -130,6 +130,24 @@ TEST_CASE("AudioPlayer: a long pause releases the device", "[audio][player]") {
     rig.player->handle(Command{cmd::Pause{}});
     CHECK(rig.player->release_idle() == 10'000'000);
   }
+  SECTION("a long one, then the resume on an output with other channels") {
+    rig.fake->play(0, t0 + 10'100'000);
+    CHECK_FALSE(rig.player->release_idle());
+    rig.fake->set_next_channels(6);
+    rig.player->handle(Command{cmd::Play{}});
+    CHECK(rig.player->output().format().channels == 6);
+    CHECK_FALSE(rig.fake->paused());
+    CHECK(rig.fake->taken_back() == 1);
+    CHECK(rig.fake->in_place_reopens() == 1);
+    // A new queue: from the first frame the device had not consumed.
+    rig.player->handle(rig.fake->play(kLatency, t0 + 60'000'000));
+    CHECK(rig.clock().rate == 1.0);
+    CHECK(rig.clock().media_us == paused.media_us + frames_to_us(kLatency, 48'000));
+    CHECK(rig.refusals.empty());
+    // The next pause has its own delay.
+    rig.player->handle(Command{cmd::Pause{}});
+    CHECK(rig.player->release_idle() == 10'000'000);
+  }
   SECTION("a seek during the long pause") {
     rig.fake->play(0, t0 + 10'100'000);
     CHECK_FALSE(rig.player->release_idle());

@@ -41,6 +41,18 @@ int queue_channels(int device_channels);
 bool listed_with_other_channels(const std::vector<AudioDevice>& devices, std::string_view name,
                                 int queue_channels);
 
+// The device a queue plays on, for the log: what a late or crackling sound may come from. Not its name, which
+// may carry its owner's, in a log that is sent with a report.
+struct OutputFacts {
+  std::string_view driver;  // SDL's: "pipewire", "pulseaudio", "alsa", "wasapi"
+  int sample_rate = 0;      // as SDL opened the device; 0: unknown, like the two below
+  int channels = 0;
+  int buffer_frames = 0;
+  bool on_default = true;  // the system's default output
+  bool chosen = false;     // a device was chosen in the settings: on the default one, it is missing
+};
+std::string describe_output(const OutputFacts& facts);
+
 // The device with this name; the system's if name is empty or no longer exists.
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name);
 

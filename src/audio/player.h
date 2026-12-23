@@ -132,6 +132,8 @@ class AudioPlayer {
   // The sound restarts on the reopened output: what was not heard comes back to the head, at the same media
   // time.
   void adopt_output(std::vector<PcmBlock>&& back);
+  // The queue takes the channels of its device; refused, nothing has moved.
+  std::expected<void, Refusal> follow_channels();
   // The delay belongs to the device: on the system output for lack of the chosen one, the system output's,
   // the other kept for the return of the chosen device.
   void follow_device_delay();

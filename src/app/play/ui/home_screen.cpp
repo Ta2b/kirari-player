@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <iterator>
@@ -33,9 +34,11 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_stats.h"
+#include "app/play/player/crash_dump.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/opened_together.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/screen/display_edid.h"
@@ -211,6 +214,26 @@ RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
   return session;
 }
 
+// For the report, which can be asked for here before any video.
+void note_home_facts(const HomeState& st, const PlaySettings& running) {
+  note_preset_facts(running);
+  if (const auto engine = st.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)])
+    note_chosen_engine(engine_label(*engine));
+}
+
+void show_home_settings(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
+  h.ui.set_settings(running, home_choices(h, st, running), true);
+  note_home_facts(st, running);
+}
+
+constexpr std::string_view kHomeStage = "home screen";  // i18n-ok: log
+
+void enter_home(const HomeScreen& h) {
+  log_channel("app")->info("home: Open a video, or a file dropped on the window");
+  note_crash_stage(kHomeStage);
+  SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
+}
+
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
 bool home_busy(const HomeScreen& h, const HomeView& view) {
   const bool scripted = !h.options.keys.empty() || h.options.snapshot.has_value();
@@ -237,6 +260,7 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
 // "Calibrate now" in the settings: the measure on this window, then play.toml written with what it kept,
 // even when the window closed (false then).
 bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
+  note_crash_stage("calibrating from the home screen");
   writer.flush();  // the screen that opens writes play.toml: the home screen's last write first
   CalibrationOutcome calibrated =
       calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved, h.options.sdr);
@@ -361,13 +385,12 @@ void follow_output(const HomeScreen& h, HomeDisplay& display, HdrMode mode) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
                                                                       const std::string& problem) {
-  log_channel("app")->info("home: Open a video, or a file dropped on the window");
-  SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
+  enter_home(h);
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
   PlaySettings started = running;
   HomeDisplay display(h.screen.window(), h.options.sdr);
-  const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
+  const auto refresh = [&] { show_home_settings(h, st, running); };
   refresh();
   h.ui.controls().restore_volume(running.volume);  // the keys start from it, and changed() writes it back
   h.ui.controls().clear_messages();
@@ -381,6 +404,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   LatestWriter writer;
   const auto save = [&] {
     st.saved = settings_to_save(running, from_file, started, h.options);
+    note_home_facts(st, running);
     writer.post("play.toml", save_job(h.settings_path, st.saved));
     dirty = false;
     saved_at = host_now_us();
@@ -407,6 +431,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   const auto over = [&](bool (*screen)(const HomeScreen&, HomeState&, LatestWriter&)) {
     save();
     quit = !screen(h, st, writer);
+    note_crash_stage(kHomeStage);
     from_file = st.saved;
     started = running = home_settings(h, st.saved);
     refresh();
