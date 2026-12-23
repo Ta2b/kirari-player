@@ -167,21 +167,20 @@ void follow_drop_check(Player& p, Chain& chain) {
   p.ui.controls().notify(refused_drop_text(answer->video, *answer->refused), host_now_us());
 }
 
-void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
-                       ModalRepaint& modal) {
+void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyMap& keys,
+                       std::vector<Input>& actions, ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
-  SDL_Event event;
-  while (SDL_PollEvent(&event)) {
+  wake.drain([&](const SDL_Event& event) {
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
       if (drop->kind == DropKind::Video)
         p.drop_check.start(std::move(drop->path), chain.file);
       else
         take_drop(chain, *drop, host_now_us());
-      continue;
+      return;
     }
-    if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
+    if (p.ui.handle(event, host_now_us(), actions)) return;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
-  }
+  });
   follow_drop_check(p, chain);
   follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
@@ -723,10 +722,7 @@ struct LoopRunner {
     run_scripted_keys(p, chain, actions);
     if (p.snapshot.pause_due(session.view())) session.command(cmd::Pause{});
     const bool snapshot_now = p.snapshot.maybe(p.screen, p.began_us);
-    // Reset to false before emptying the queue: a message arriving during this round brings its wake-up
-    // forward, instead of finding pending true and letting the next wait run its course (up to 4 ms).
-    wake.pending.store(false, std::memory_order_release);
-    poll_chain_inputs(p, chain, keys, actions, modal);
+    poll_chain_inputs(p, chain, wake, keys, actions, modal);
     poll_display_and_cadence(follow);
     follow.take();  // the screen reading finished on its thread, if there is one
     grade_tick(chain, host_now_us());
