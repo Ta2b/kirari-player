@@ -337,16 +337,19 @@ hardware_build() {  # name parity-cases-of-backend_cuda
     for t in nodes span; do echo "add_test(p$t true)"; echo "set_tests_properties(p$t PROPERTIES LABELS \"nvidia;parity\")"; done
   } > "$dir/CTestTestfile.cmake"
   printf '#!/bin/sh\nseq 1 %s\n' "$2" > "$dir/tests/unit/backend_cuda/kirari_backend_cuda_tests"
-  printf '#!/bin/sh\nseq 1 8\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
+  printf '#!/bin/sh\nseq 1 %s\n' "$span_floor" > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
   chmod +x "$dir"/tests/unit/*/kirari_*
   echo "$dir"
 }
 if command -v ctest >/dev/null; then
   parity_floor="$(sed -n 's|^backend_cuda/kirari_backend_cuda_tests ||p' "$here/check-hardware-tests.sh")"
+  span_floor="$(sed -n 's|^backend_span_fp16_kernels/kirari_span_native_kernel_tests ||p' "$here/check-hardware-tests.sh")"
   expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
     "$here/check-hardware-tests.sh" --cases "$(hardware_build hw "$parity_floor")"
   expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
     "$here/check-hardware-tests.sh" --cases "$(hardware_build hl $((parity_floor - 1)))"
+  expect 1 "check-hardware-tests: a parity floor far under the count refused" "raise it to $((parity_floor * 5 / 4))" \
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hg $((parity_floor * 5 / 4)))"
 fi
 
 # check-parity-tags: a CUDA case that compares a kernel with its reference carries [parity].
