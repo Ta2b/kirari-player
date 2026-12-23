@@ -6,11 +6,16 @@
 #include <chrono>
 #include <expected>
 #include <filesystem>
+#include <format>
+#include <fstream>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -19,6 +24,8 @@
 #include "app/play/session/discord_presence.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/session/series_lookup.h"
+#include "app/play/session/tsv_store.h"
+#include "app/play/system/json_scan.h"
 
 using namespace kirari::app::play;
 
@@ -35,6 +42,46 @@ SeriesCandidate for_adults(SeriesCandidate one) {
   one.adult = true;
   return one;
 }
+
+SeriesCandidate of_episodes(int episodes, SeriesCandidate one) {
+  one.series.episodes = episodes;
+  return one;
+}
+
+// AniList's answer that holds these series.
+std::string answer_of(const std::vector<SeriesCandidate>& series) {
+  std::string media;
+  for (const SeriesCandidate& one : series) {
+    std::string synonyms;
+    for (const std::string& name : one.synonyms)
+      synonyms += (synonyms.empty() ? "" : ",") + json_quoted(name);
+    media += std::format(
+        R"({}{{"id":{},"idMal":{},"title":{{"userPreferred":{},"romaji":{},"english":{}}},"synonyms":[{}],)"
+        R"("isAdult":false,"seasonYear":{},"episodes":{}}})",
+        media.empty() ? "" : ",", one.series.id, one.series.id, json_quoted(one.titles.front()),
+        json_quoted(one.titles.front()), json_quoted(one.titles.back()), synonyms, one.series.year,
+        one.series.episodes);
+  }
+  return std::format(R"({{"data":{{"Page":{{"media":[{}]}}}}}})", media);
+}
+
+// AniList with what it answers to each search; nothing to the others.
+struct FakeAniList {
+  std::map<std::string, std::vector<SeriesCandidate>> answers;
+  std::vector<std::string> asked;
+  std::mutex mutex;
+
+  WebQueries queries() {
+    return {.open = [this](auto, std::optional<std::string_view> body, auto,
+                           auto) -> std::expected<std::string, kirari::Refusal> {
+              const std::scoped_lock lock(mutex);
+              asked.push_back(json_text(body.value_or(""), "s").value_or(""));
+              const auto found = answers.find(asked.back());
+              return answer_of(found == answers.end() ? std::vector<SeriesCandidate>() : found->second);
+            },
+            .with_token = {}};
+  }
+};
 
 // The MyAnimeList number of the series this file means; 0 for none.
 int chosen(std::string_view file, const std::vector<SeriesCandidate>& candidates) {
@@ -245,4 +292,23 @@ TEST_CASE("Series of a file: its title alone when AniList has no such season", "
   REQUIRE(unsure);
   CHECK(unsure->series.mal_id == 21);
   CHECK_FALSE(unsure->episode);
+}
+
+TEST_CASE("Series of a file: one kept without its name's title says nothing of the other files",
+          "[app][series_match]") {
+  const kirari::test::ScratchDir dir("series-old-line");
+  std::filesystem::create_directories(dir / "Downloads");
+  const auto folder = tsv::path_field(dir / "Downloads");
+  REQUIRE(folder);
+  std::ofstream(dir / "series.tsv") << "1\t154587\t52991\t28\tSousou no Frieren\t" << *folder << "\n";
+  FakeAniList anilist;
+  anilist.answers["Dandadan"] = {of_episodes(12, candidate(57334, 2024, {"Dandadan"}))};
+  const auto series_of = [&](const char* name) {
+    SeriesLookup lookup(dir / "Downloads" / name, dir / "series.tsv", anilist.queries());
+    const auto found = lookup.wait_for({}, std::chrono::seconds(20));
+    return found ? found->series.mal_id.value_or(0) : 0;
+  };
+  CHECK(series_of("[SubsPlease] Dandadan - 05 (1080p).mkv") == 57334);
+  CHECK(series_of("Friends.S01E01.1080p.mkv") == 0);
+  CHECK(anilist.asked == std::vector<std::string>{"Dandadan", "Friends"});
 }

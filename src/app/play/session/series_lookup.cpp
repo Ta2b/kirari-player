@@ -16,7 +16,9 @@ namespace {
 std::optional<FoundSeries> confirmed_series(const std::filesystem::path& folders,
                                             const std::filesystem::path& file, const EpisodeName& name) {
   const std::optional<FolderSeries> kept = folder_series(folders, file.parent_path(), name);
-  if (!kept || !kept->track) return std::nullopt;
+  // A line kept without the title of a name holds for its whole folder, whatever the series of this file: the
+  // lists take it, but nothing is shown to others nor skipped after it.
+  if (!kept || !kept->track || kept->name_title.empty()) return std::nullopt;
   const int episode = name.episode - kept->offset.value_or(0);
   return FoundSeries{.series = {.title = kept->title,
                                 .mal_id = kept->mal_id,
