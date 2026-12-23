@@ -248,20 +248,31 @@ class AuditE16Scripts(unittest.TestCase):
             stub.write_text('#!/bin/bash\necho "$@" >> "%s"\nfor a in "$@"; do case $a in --snapshot=*) o=${a#--snapshot=};; esac; done\n'
                             "printf 'P6\\n2 2\\n65535\\n' > \"$o\"\n" % (t / "appels.txt"))
             stub.chmod(0o755)
-            (t / "cal.mkv").write_bytes(b"")
-            (t / "shots.tsv").write_text("cal01\tcal\t3\tcalibration\ncal02\tcal\t9\tcalibration\n")
-            env = dict(os.environ, L=str(stub), CAL=str(t / "cal.mkv"), STILLS=tmp, SHOTS=str(t / "shots.tsv"))
-            self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out")], env)
-            calls = (t / "appels.txt").read_text()
-            # cal01 lasts 6 s (3 → 9): the capture 4 s after its start is in the shot, not at 6 s (the next
-            # shot).
-            self.assertIn("--start=3 ", calls)
-            self.assertIn("--snapshot-at=4 ", calls)
-            self.assertNotIn("--snapshot-at=6 ", calls)
-            (t / "appels.txt").unlink()
-            env["SNAP_AT"] = "10"  # asked beyond the shot: brought back to its duration minus 1 s
-            self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out2")], env)
-            self.assertIn("--snapshot-at=5 ", (t / "appels.txt").read_text())
+            # The clip and the list as they are: eighteen shots of 6 s, one chapter each.
+            clip = TOOLS.parent / "data/calibration/calibration.mkv"
+            chapters = [(6.0 * k, 6.0 * k + 6.0) for k in range(18)]
+            if shutil.which("ffprobe"):
+                probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "chapter=start_time,end_time",
+                                        "-of", "csv=p=0", str(clip)], capture_output=True, text=True, check=True)
+                self.assertEqual(chapters, [tuple(map(float, line.split(",")[:2]))
+                                            for line in probe.stdout.splitlines()])
+            env = dict(os.environ, L=str(stub), CAL=str(clip), STILLS=tmp)
+
+            def captures():  # the instant of each capture with the options A
+                calls = [line for line in (t / "appels.txt").read_text().splitlines() if "--x" not in line]
+                (t / "appels.txt").unlink()
+                option = lambda line, name: float(line.split(f"--{name}=")[1].split()[0])  # noqa: E731
+                return [option(line, "start") + option(line, "snapshot-at") for line in calls]
+
+            for snap_at in ("4", "10"):  # 10: beyond the shot, brought back to its duration minus 1 s
+                env["SNAP_AT"] = snap_at
+                self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out")], env)
+                taken = captures()
+                self.assertEqual(len(taken), 18)
+                if snap_at == "10" and not shutil.which("ffprobe"):
+                    taken.pop()  # the last shot ends with the file, whose duration ffprobe gives
+                for (start, end), instant in zip(chapters, taken):
+                    self.assertTrue(start < instant < end, f"SNAP_AT={snap_at}: {instant} s, shot {start} to {end} s")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg absent")
     def test_excerpt_cut_at_the_shot_not_at_the_keyframe(self):  # C46-02
