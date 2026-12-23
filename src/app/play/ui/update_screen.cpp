@@ -335,6 +335,31 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, UpdateNews& new
 
 }  // namespace
 
+bool prepare_asked_update(const UpdateScreen& s) {
+  if (!s.paths.updates) return true;
+  const std::filesystem::path state_file = paths::update_state(s.paths.data);
+  const UpdateState state = load_update_state(state_file);
+  const InstallPlace place = launch_install_place(s.paths.executable);
+  if (!asked_unprepared(state, place)) return true;
+  const std::string& version = state.fetched_version;
+  OfferWindow window(s);
+  const Outcome got = run_work(
+      window,
+      [state_file, place](const std::stop_token& stop) -> std::expected<std::string, Refusal> {
+        if (auto prepared = prepare_asked(state_file, place, stop); !prepared)
+          return std::unexpected(std::move(prepared.error()));
+        return std::string();
+      },
+      [&version] { return installing(version); });
+  // Refused: said at the next video, as a failure of the closing is, and not tried again there.
+  if (got.end == End::Done && !got.result) install_held_back(state_file, true, got.result.error());
+  if (got.end == End::Cancelled) {
+    log_channel("app")->info("update {}: cancelled", version);  // i18n-ok: log
+    std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
+  }
+  return got.end != End::Closed;
+}
+
 LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
   if (!s.paths.updates) return LaunchUpdate::Go;
   const std::filesystem::path state_file = paths::update_state(s.paths.data);

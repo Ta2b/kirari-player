@@ -126,6 +126,8 @@ bool card_back(std::string_view asked, std::string_view lost, std::string_view o
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks = {});
+// The user closed the window before the relaunch asked for: the player stops as from any other closing.
+void withdraw_relaunch(const PlayerPaths& paths);
 
 // The relaunch of a guard that sees the window's thread frozen in the driver (present_watch.h): a TDR or a
 // wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The

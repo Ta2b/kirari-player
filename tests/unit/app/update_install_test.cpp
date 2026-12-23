@@ -1,8 +1,11 @@
 #include "app/play/system/update_install.h"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
+#include <stop_token>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
@@ -20,6 +23,7 @@
 #include "app/play/system/update_swap.h"
 #include "core/sha256.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -506,6 +510,69 @@ TEST_CASE("updates: a preparation that failed waits its delay (F39-01)", "[updat
   // "Restart to install" still prepares it at closing: the user asked for it.
   const auto installed =
       install_at_close(state, place, kStarts, unpacking("kirari", {{std::string(kPlayer), "new player"}}));
+  REQUIRE(installed);
+  CHECK(*installed);
+}
+
+TEST_CASE("updates: a restart to install prepares the download before the window goes", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-prepare-asked");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const std::string archive = "the archive";
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, archive);
+  const fs::path state = dir / "data" / "update.toml";
+  const UpdateState fetched{.latest_version = "99.0.0",
+                            .fetched_version = "99.0.0",
+                            .fetched_path = kirari::core::to_utf8(file),
+                            .fetched_section = "linux-x64",
+                            .fetched_sha256 = kirari::core::sha256_hex(archive)};
+  REQUIRE(save_update_state(state, fetched));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  // Without "Restart to install", nothing is asked: no screen, and nothing prepared.
+  CHECK_FALSE(asked_unprepared(load_update_state(state), place));
+  REQUIRE(prepare_asked(state, place, {}, kNoUnpack));
+  CHECK(load_update_state(state).ready_version.empty());
+
+  REQUIRE(kirari::app::play::change_update_state(state, [](UpdateState& s) { s.install_asked = true; }));
+  CHECK(asked_unprepared(load_update_state(state), place));
+  // The updates thread is unpacking it: its work is waited for, not done a second time.
+  std::promise<void> unpacking_now;
+  std::promise<void> go_on;
+  const Unpack slow = [&, unpack = unpacking("kirari", {{std::string(kPlayer), "new player"}})](
+                          const fs::path& from, const fs::path& into, const std::stop_token& stop) {
+    unpacking_now.set_value();
+    go_on.get_future().wait();
+    return unpack(from, into, stop);
+  };
+  auto round = std::async(std::launch::async, [&] { return prepare_downloaded(state, place, {}, slow); });
+  unpacking_now.get_future().wait();
+  auto asked = std::async(std::launch::async, [&] { return prepare_asked(state, place, {}, kNoUnpack); });
+  CHECK(asked.wait_for(std::chrono::milliseconds(200)) == std::future_status::timeout);
+  // "Cancel" meanwhile does not wait for it.
+  std::stop_source cancelled;
+  cancelled.request_stop();
+  const auto stopped = prepare_asked(state, place, cancelled.get_token(), kNoUnpack);
+  REQUIRE_FALSE(stopped);
+  CHECK(stopped.error().code == kirari::RefusalCode::Cancelled);
+  go_on.set_value();
+  REQUIRE(round.get());
+  REQUIRE(asked.get());
+  CHECK(load_update_state(state).ready_version == "99.0.0");
+  CHECK_FALSE(asked_unprepared(load_update_state(state), place));
+
+  // Nobody prepared it, and an earlier attempt waits its delay: the user asked, it is prepared now.
+  write(file, archive);
+  REQUIRE(kirari::app::play::change_update_state(state, [&](UpdateState& s) {
+    s = fetched;
+    s.install_asked = true;
+    s.attempt_version = "99.0.0";
+    s.retry_after_unix = kirari::core::unix_now_s() + 3600;
+  }));
+  REQUIRE(prepare_asked(state, place, {}, unpacking("kirari", {{std::string(kPlayer), "new player"}})));
+  CHECK(load_update_state(state).ready_version == "99.0.0");
+  // The closing only swaps.
+  const auto installed = install_at_close(state, place, kStarts, kNoUnpack);
   REQUIRE(installed);
   CHECK(*installed);
 }

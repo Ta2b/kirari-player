@@ -241,6 +241,20 @@ void open_held_drop(Player& player, Reopen& outcome) {
     outcome.next_file = std::move(answer->video);
 }
 
+// The update "Restart to install" asked for is prepared before the window goes. False: the window closed.
+bool prepares_update(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                     const std::filesystem::path& settings_path) {
+  return prepare_asked_update({.screen = screen, .ui = ui, .paths = paths, .settings_path = settings_path});
+}
+
+// The home screen left without a video: closed, or for a restart ("Restart to install", among others).
+std::expected<void, Refusal> leave_home(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                                        const std::filesystem::path& settings_path) {
+  const bool restarts = paths.relaunch != nullptr && *paths.relaunch;
+  if (restarts && !prepares_update(screen, ui, paths, settings_path)) withdraw_relaunch(paths);
+  return {};
+}
+
 // After a chain closed for the export or for a restart: true when the player stops there. A setting applied
 // at launch (card, engines) writes play.toml, then restarts on this video, at this instant.
 bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
@@ -262,9 +276,10 @@ bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;
   save_before_next(player, outcome, outcome.settings, file_options);
+  player.quit = true;
+  if (!prepares_update(player.screen, player.ui, paths, player.settings_path)) return true;
   ask_relaunch(paths, file, outcome.position_us, outcome.paused, RelaunchReason::Settings,
                player.relaunch_tracks());
-  player.quit = true;
   return true;
 }
 
@@ -732,7 +747,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       auto picked = run_home(home, state, problem);
       if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false, session)) return {};
       if (!picked) return std::unexpected(std::move(picked.error()));
-      if (!*picked) return {};
+      if (!*picked) return leave_home(**screen, **ui, paths, settings_path);
       file = std::move(**picked);
       relaunch_tracks.reset();
       from_home = true;  // whatever the launch opened: the end of this one comes back here

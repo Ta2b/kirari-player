@@ -390,6 +390,13 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
   return true;
 }
 
+void withdraw_relaunch(const PlayerPaths& paths) {
+  if (paths.relaunch == nullptr) return;
+  *paths.relaunch = false;
+  relaunch_asked().store(false, std::memory_order_release);
+  static_cast<void>(take_left_files());
+}
+
 namespace {
 
 struct StallRelaunch {

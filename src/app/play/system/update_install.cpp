@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <system_error>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -707,7 +708,7 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
   // closing (prepare_late) and the launch screen no longer skip it. A new failure sets it aside again.
   if (when.manual && state.refused_version == version)
     std::ignore = change_update_state(state_file, [](UpdateState& s) { s.refused_version.clear(); });
-  // During a video, the unpacking waits: the closing of the restart does it.
+  // During a video, the unpacking waits: the end of the video, or the restart, does it (prepare_asked).
   if (playing_now(when)) return ready_message(version);
   auto prepared = prepare_fetched(state_file, place, **file, sha256, version, unpack, stop);
   if (!prepared) note_failure(state_file, version, prepared.error());
@@ -790,7 +791,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
 
 namespace {
 
-// The video left no time to prepare the download: it is checked again and prepared now, the window closed.
+// The video left no time to prepare the download: it is checked again and prepared now.
 std::expected<void, Refusal> prepare_late(const fs::path& state_file, const InstallPlace& place,
                                           const UpdateState& state, const Unpack& unpack,
                                           const std::stop_token& stop = {}) {
@@ -867,6 +868,32 @@ std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, cons
   if (read->attempt_version == read->fetched_version && core::unix_now_s() < read->retry_after_unix)
     return {};
   // Another process of the player installing or cleaning: the next round.
+  const auto locked = lock_install(state_file.parent_path(), false);
+  if (!locked) return {};
+  return prepare_late(state_file, place, *read, unpack, stop);
+}
+
+bool asked_unprepared(const UpdateState& state, const InstallPlace& place) {
+  return state.install_asked && state.ready_version.empty() && !state.fetched_version.empty() &&
+         state.refused_version != state.fetched_version && installs_at_close(state, place);
+}
+
+std::expected<void, Refusal> prepare_asked(const fs::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop) {
+  return prepare_asked(state_file, place, stop, Unpack(system_unpack));
+}
+
+std::expected<void, Refusal> prepare_asked(const fs::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop, const Unpack& unpack) {
+  std::unique_lock busy(install_mutex(), std::try_to_lock);
+  while (!busy.owns_lock()) {
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::ignore = busy.try_lock();
+  }
+  const auto read = read_update_state(state_file);
+  if (!read) return std::unexpected(read.error());
+  if (!asked_unprepared(*read, place)) return {};
   const auto locked = lock_install(state_file.parent_path(), false);
   if (!locked) return {};
   return prepare_late(state_file, place, *read, unpack, stop);

@@ -135,7 +135,7 @@ std::optional<Refusal> lacking_install_space(const core::UpdatePackage& package,
 // How download_update may go about it.
 struct DownloadWhen {
   // A video plays, read again before each step: the download is bounded in rate and the unpacking waits for
-  // the closing of the restart. Empty: no video.
+  // the end of the video or the restart. Empty: no video.
   std::function<bool()> playing;
   // Asked by the user ("Install now"): without the wait after a failure, and a version refused here is tried
   // again.
@@ -209,8 +209,18 @@ std::expected<void, Refusal> prepare_downloaded(const std::filesystem::path& sta
                                                 const InstallPlace& place, const std::stop_token& stop,
                                                 const Unpack& unpack);
 
-// At the closing of a restart the user asked for (update_thread.h): the prepared update (or, if a video left
-// no time to prepare it, the downloaded file, prepared now) is put in place and tried (self_test);
+// A restart asked to install (UpdateState::install_asked) a download that a video left unprepared.
+bool asked_unprepared(const UpdateState& state, const InstallPlace& place);
+// It is prepared before the window goes (prepare_asked_update, update_screen.h): what the updates thread is
+// preparing is waited for, not done twice, and no delay holds it, the user asked. Another process
+// installing: left to the closing, which waits for it.
+std::expected<void, Refusal> prepare_asked(const std::filesystem::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop);
+std::expected<void, Refusal> prepare_asked(const std::filesystem::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop, const Unpack& unpack);
+
+// At the closing of a restart the user asked for (update_thread.h): the prepared update (or the downloaded
+// file, prepared now, if nothing could prepare it before) is put in place and tried (self_test);
 // update.toml forgets it, the copy keeps the trial (update_trial.h). A swap or a trial that fails puts the
 // old files back. Nothing goes over a version of this copy still in trial or a swap still kept. True when an
 // update was installed. held: the install lock, taken by the caller; without it, it is taken here.
