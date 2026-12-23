@@ -495,10 +495,11 @@ void set_stuck_relaunch(void (*relaunch)()) {
 
 void exit_chain_stuck(bool tell) {
   exit_stuck(
-      "closing the chain blocked for 60 s (silent GPU, or file on a disk or share "
-      "that no longer answers)",
-      tell ? i18n::tr("Closing the video blocked for a minute (graphics driver, or a file on a disk or share "
-                      "that no longer answers). Kirari will close: start it again.")
+      "closing the chain blocked for 60 s (silent GPU, file on a disk or share that no longer answers, or "
+      "subtitles too heavy to draw)",
+      tell ? i18n::tr(
+                 "Closing the video blocked for a minute (graphics driver, a file on a disk or share that "
+                 "no longer answers, or subtitles too heavy to draw). Kirari will close: start it again.")
            : std::string());
 }
 
