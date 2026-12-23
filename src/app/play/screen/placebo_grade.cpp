@@ -263,8 +263,8 @@ bool PlaceboScreen::Impl::kwin_metadata() const {
 void PlaceboScreen::Impl::match_kwin() {
   // Offscreen (bench runs): the same grade and the same announced space as the swapchain would have.
   if (!grade || (swapchain == nullptr && !offscreen)) return;
-  if (sdr_forced) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
-                     // HDR10
+  if (!hdr_wanted) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
+                      // HDR10
     if (kwin_applied) ++grade_serial;
     kwin_applied.reset();
     grade->set_kwin_match(std::nullopt);

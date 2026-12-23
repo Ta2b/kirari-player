@@ -104,7 +104,9 @@ occlusion boundaries, with no gain over the grade before the warp (main playback
 
 ## HDR or SDR output
 
-It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`), read again every 2 s during playback:
+It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`) from the opening of the window (`opening_hdr`),
+on the home screen and during playback: read again at each change the system announces, and every 2 s on Windows, 10 s
+elsewhere (`kPeakPollUs`), for a system that says nothing:
 
 | Situation | Output |
 |---|---|

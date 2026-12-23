@@ -41,6 +41,7 @@
 #include "app/play/screen/window_size.h"
 #include "app/play/session/osd_text.h"
 #include "app/play/session/present_watch.h"
+#include "chain/plan/hdr_output.h"
 #include "core/clock.h"
 #include "core/file_sync.h"
 #include "core/log.h"
@@ -688,8 +689,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     return refuse(RefusalCode::LibraryUnavailable, std::format("SDL_CreateWindow: {}", SDL_GetError()));
   }
   impl->offscreen = options.offscreen;
-  impl->hdr_wanted = options.hdr;
-  impl->hdr_allowed = options.hdr;
+  impl->hdr_allowed = !options.sdr;
   impl->kde_sdr_nits = options.kde_sdr_nits;
   impl->kde_sdr_auto = options.kde_sdr_auto;
   impl->offscreen_size = {options.offscreen_width, options.offscreen_height};
@@ -781,7 +781,8 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
                                                        impl->channel, std::move(wayland));
   if (impl->feedback) impl->feedback->record_stamps(options.screen_stamps);  // <stats>.screen.tsv
   log_surface_color_spaces(*impl->channel, impl->vk, impl->surface);
-  if (options.hdr) pl_swapchain_colorspace_hint(impl->swapchain, &pl_color_space_hdr10);
+  impl->request_output(
+      opening_hdr(options.hdr_mode, options.sdr, [&] { return content_peak_nits(impl->window); }));
   impl->open_shader_cache(options.shader_cache);
   impl->renderer = pl_renderer_create(impl->log, gpu);
 

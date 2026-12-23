@@ -18,6 +18,7 @@
 #include "app/play/screen/final_scaler.h"
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/present_level.h"
+#include "chain/plan/chain_settings.h"
 #include "core/frame.h"
 #include "core/gpu_device.h"
 #include "core/ring.h"
@@ -65,7 +66,10 @@ struct ScreenOptions {
   bool offscreen = false;
   int offscreen_width = 1920;
   int offscreen_height = 1080;
-  bool hdr = true;  // HDR10 (PQ, BT.2020) if the screen offers it, SDR otherwise
+  // The first output (opening_hdr): HDR10 (PQ, BT.2020) if the setting and the system want it and the screen
+  // offers it. sdr: --sdr, which refuses HDR10 for the whole session.
+  HdrMode hdr_mode = HdrMode::Auto;
+  bool sdr = false;
   // --hdr-metadata: KDE's SDR brightness (nits). The HDR10 output then announces its true maximum, and the
   // grade itself does the compression KWin would do without metadata (render::Grade::set_kwin_match).
   std::optional<double> kde_sdr_nits;

@@ -97,16 +97,19 @@ bool PlaceboScreen::hdr_output() const {
 
 void PlaceboScreen::set_sdr_output(bool sdr) {
   Impl& s = *impl_;
-  if (sdr == s.sdr_forced) return;
-  s.sdr_forced = sdr;
-  s.hdr_wanted = s.hdr_allowed && !sdr;
-  s.channel->info("output requested: {}", sdr || !s.hdr_allowed ? "SDR" : "HDR10");  // i18n-ok: log
-  if (s.swapchain == nullptr) return;
+  const bool hdr = s.hdr_allowed && !sdr;
+  if (hdr != s.hdr_wanted) s.request_output(hdr);
+}
+
+void PlaceboScreen::Impl::request_output(bool hdr) {
+  hdr_wanted = hdr;
+  channel->info("output requested: {}", hdr ? "HDR10" : "SDR");  // i18n-ok: log
+  if (swapchain == nullptr) return;
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
-  s.hinted_max_nits = 0.0;
-  s.hinted_max_fall = 0.0;
-  s.announce(s.hdr_wanted ? pl_color_space_hdr10 : pl_color_space_srgb);
-  s.composed_key.reset();
+  hinted_max_nits = 0.0;
+  hinted_max_fall = 0.0;
+  announce(hdr ? pl_color_space_hdr10 : pl_color_space_srgb);
+  composed_key.reset();
 }
 
 void PlaceboScreen::Impl::announce(const pl_color_space& space) {

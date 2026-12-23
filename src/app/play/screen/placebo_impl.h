@@ -268,11 +268,10 @@ struct PlaceboScreen::Impl {
   // The offscreen rendering of the bench runs (ScreenOptions::offscreen): two frames queued, the screen's
   // frame rate simulated.
   bool offscreen = false;
-  bool hdr_wanted = true;   // ScreenOptions::hdr: the offscreen output in HDR10
-  bool hdr_allowed = true;  // ScreenOptions::hdr (false with --sdr): HDR10 can be requested from the
-                            // swapchain
-  bool sdr_forced =
-      false;  // SDR output (HDR absent from the system, or --sdr): swapchain in SDR even on an HDR screen
+  bool hdr_allowed = true;  // not --sdr (ScreenOptions::sdr): HDR10 can be requested
+  bool hdr_wanted = true;   // the output asked for (request_output)
+  // Asks the swapchain for this output, which it takes at the next presentation.
+  void request_output(bool hdr);
   // The swapchain's color space and metadata. libplacebo holds the swapchain's lock from start_frame to
   // submit, and the hint takes it again: asked for in between, it leaves after submit.
   void announce(const pl_color_space& space);

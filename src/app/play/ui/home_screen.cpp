@@ -345,6 +345,13 @@ void step_back(const HomeScreen& h) {
   }
 }
 
+// The menu and the window, in the output the display takes now.
+void follow_output(const HomeScreen& h, HomeDisplay& display, HdrMode mode) {
+  const HomeDisplay::Output output = display.follow(mode, host_now_us());
+  h.ui.set_display_output(output.hdr, output.auto_peak);
+  h.screen.set_sdr_output(!output.hdr);  // nothing when it does not change
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -453,8 +460,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     if (settings_save_due(writer, h.ui, dirty, saved_at, host_now_us())) save();
     st.snapshot.maybe(h.screen, opened);
     view.dialog_open = pick->open();
-    const HomeDisplay::Output output = display.follow(running.hdr_mode, host_now_us());
-    h.ui.set_display_output(output.hdr, output.auto_peak);
+    follow_output(h, display, running.hdr_mode);
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
     if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();
