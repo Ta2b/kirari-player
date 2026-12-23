@@ -59,9 +59,9 @@ std::string answer_of(const std::vector<SeriesCandidate>& series) {
       synonyms += (synonyms.empty() ? "" : ",") + json_quoted(name);
     media += std::format(
         R"({}{{"id":{},"idMal":{},"title":{{"userPreferred":{},"romaji":{},"english":{}}},"synonyms":[{}],)"
-        R"("isAdult":false,"seasonYear":{},"episodes":{}}})",
+        R"("isAdult":{},"seasonYear":{},"episodes":{}}})",
         media.empty() ? "" : ",", one.series.id, one.series.id, json_quoted(one.titles.front()),
-        json_quoted(one.titles.front()), json_quoted(one.titles.back()), synonyms, one.series.year,
+        json_quoted(one.titles.front()), json_quoted(one.titles.back()), synonyms, one.adult, one.series.year,
         one.series.episodes);
   }
   return std::format(R"({{"data":{{"Page":{{"media":[{}]}}}}}})", media);
@@ -412,6 +412,40 @@ TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[
   CHECK(chosen("Suzume (2022) [1080p]", {of_episodes(1, candidate(50594, 2022, {"Suzume"}))}) == 50594);
   CHECK(chosen("Fruits Basket (2019) [Interview]",
                {of_episodes(25, candidate(38680, 2019, {"Fruits Basket (2019)"}))}) == 0);
+}
+
+TEST_CASE("Series of a file: the card proposes the next season before the first", "[app][series_match]") {
+  FakeAniList anilist;
+  const SeriesCandidate gig = of_episodes(
+      26, candidate(801, 2004,
+                    {"Koukaku Kidoutai S.A.C. 2nd GIG", "Ghost in the Shell: Stand Alone Complex 2nd GIG"}));
+  anilist.answers["Ghost in the Shell Stand Alone Complex Season 2"] = {gig};
+  anilist.answers["Ghost in the Shell Stand Alone Complex"] = {
+      of_episodes(26, candidate(467, 2002,
+                                {"Koukaku Kidoutai: STAND ALONE COMPLEX",
+                                 "Ghost in the Shell: Stand Alone Complex"})),
+      gig};
+  // A single series there, long enough to hold every season.
+  anilist.answers["Bleach Season 2"] = {
+      of_episodes(1, candidate(2889, 2007, {"BLEACH: The DiamondDust Rebellion"}, {"Bleach Movie 2"})),
+      of_episodes(13, candidate(53998, 2023, {"BLEACH: Sennen Kessen-hen - Ketsubetsu-tan"}))};
+  anilist.answers["Bleach"] = {of_episodes(366, candidate(269, 2004, {"BLEACH"}))};
+  // Neither a film nor a series for adults, even when AniList puts them first.
+  anilist.answers["Full Metal Panic Season 2"] = {
+      of_episodes(1, candidate(36343, 2018, {"Full Metal Panic!: One Night Stand"})),
+      for_adults(of_episodes(4, candidate(4, 2018, {"Furifure 2"})))};
+  anilist.answers["Full Metal Panic"] = {of_episodes(24, candidate(71, 2002, {"Full Metal Panic!"}))};
+  for (const auto& [stem, mal] :
+       {std::pair{"Ghost in the Shell Stand Alone Complex S02E05", 801}, std::pair{"Bleach S02E05", 269},
+        std::pair{"Full Metal Panic S02E05", 71}}) {
+    INFO(stem);
+    const auto name = episode_name(stem);
+    REQUIRE(name);
+    const auto candidates = series_candidates(*name, anilist.queries(), {});
+    REQUIRE(candidates);
+    REQUIRE_FALSE(candidates->empty());
+    CHECK(candidates->front().series.mal_id == mal);
+  }
 }
 
 TEST_CASE("Series of a file: the version of its year is asked for", "[app][series_match]") {

@@ -286,14 +286,6 @@ std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted
   return std::abs(years);
 }
 
-// The number of episodes agrees with the name: a film, or a special, is neither a season nor a fifth episode,
-// and a name without a number is not an episode of a series.
-bool episodes_agree(const AniListSeries& series, const EpisodeName& name, const Wanted& wanted) {
-  if (series.episodes == 0) return true;  // not known
-  if (name.film) return series.episodes == 1;
-  return series.episodes > 1 || (name.episode == 1 && wanted.season <= 1);
-}
-
 // All the titles of the series whose title is the name, whole; empty when there is none. A season said of a
 // longer title is then the one of another series: "Tokyo Ghoul:re 2" for "Tokyo Ghoul", but not "Re:ZERO
 // -Starting Life in Another World- Season 2" for "Re:Zero", whose title is that one too.
@@ -326,7 +318,7 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
   const AniListSeries& series = candidate.from->series;
   const std::vector<TitleRead>& titles = candidate.titles;
   const std::optional<int> years = years_apart(series, wanted);
-  if (!years || wanted.key.empty() || !episodes_agree(series, name, wanted)) return std::nullopt;
+  if (!years || wanted.key.empty() || !episodes_agree(series, name, wanted.season)) return std::nullopt;
   const bool later = wanted.season > 1;
   const SeasonFit season = season_fit(titles, wanted, own);
   const bool found = later && season != SeasonFit::Missing;
@@ -358,6 +350,12 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
 }
 
 }  // namespace
+
+bool episodes_agree(const AniListSeries& series, const EpisodeName& name, int season) {
+  if (series.episodes == 0) return true;  // not known
+  if (name.film) return series.episodes == 1;
+  return series.episodes > 1 || (name.episode == 1 && season <= 1);
+}
 
 std::optional<SeriesMatch> match_series(const EpisodeName& name,
                                         std::span<const SeriesCandidate> candidates) {

@@ -24,6 +24,10 @@ struct SeriesMatch {
   bool operator==(const SeriesMatch&) const = default;
 };
 
+// Whether the number of episodes of a series agrees with a name of this season: a film, or a special, is
+// neither a season nor a fifth episode, and a name without a number is not an episode of a series.
+bool episodes_agree(const AniListSeries& series, const EpisodeName& name, int season);
+
 // Nothing when no candidate is the file's series. One for adults is never taken: the user has not confirmed
 // it.
 std::optional<SeriesMatch> match_series(const EpisodeName& name, std::span<const SeriesCandidate> candidates);

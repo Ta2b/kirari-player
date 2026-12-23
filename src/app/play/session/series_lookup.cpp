@@ -74,9 +74,16 @@ std::expected<std::vector<SeriesCandidate>, Refusal> series_candidates(const Epi
     if (match && match->sure) break;
   }
   // The closest first: the card of the lists proposes it.
-  if (match) {
+  constexpr int kTwoCours = 26;
+  if (match && (match->season_found || match->series.episodes == 0 || match->series.episodes > kTwoCours)) {
     const auto closest = std::ranges::find(all, match->series.id, [](const auto& c) { return c.series.id; });
     std::rotate(all.begin(), closest, closest + 1);
+  } else if (match) {
+    // Too short to hold the season of the name, which no title says: it is the first one. AniList puts the
+    // next before it, among films and specials.
+    std::ranges::stable_partition(all, [&](const SeriesCandidate& one) {
+      return !one.adult && episodes_agree(one.series, name, name.season);
+    });
   }
   return all;
 }
