@@ -209,6 +209,18 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
 
 // --- Picture headers ---
 
+// A field shown again makes a film image of the picture, whatever its header says of the fields: MPEG-2 only
+// repeats one of a whole image, and H.264 gives the order of the fields of its repeated ones, which FFmpeg's
+// parser reads as two fields. (The parser counts the fields beyond the first; the decoder, those beyond the
+// second.)
+void PulldownFlags::add(bool two_fields, int extra_fields) {
+  ++pictures;
+  if (extra_fields == 2)
+    ++repeating;
+  else if (two_fields)
+    ++interlaced;
+}
+
 // One picture in five at least: a passage of 24 images out of 60 pictures read is enough to call the film
 // one.
 bool PulldownFlags::soft_telecine() const {
@@ -238,12 +250,8 @@ PulldownFlags measure_pulldown(Demuxer& demuxer, const TrackInfo& track) {
     int size = 0;
     av_parser_parse2(parser.get(), ctx.get(), &parsed, &size, data.data, data.size, data.pts, data.dts,
                      data.pos);
-    ++seen.pictures;
-    // The parser counts the fields beyond the first; the decoder, those beyond the second.
-    if (parser->field_order == AV_FIELD_PROGRESSIVE)
-      seen.repeating += parser->repeat_pict == 2 ? 1 : 0;
-    else if (parser->field_order != AV_FIELD_UNKNOWN)
-      ++seen.interlaced;
+    seen.add(parser->field_order != AV_FIELD_PROGRESSIVE && parser->field_order != AV_FIELD_UNKNOWN,
+             parser->repeat_pict);
   }
   std::ignore = demuxer.seek_file(0, track.index);  // reading starts again from the beginning
   make_logger()->info("track {}: {} picture headers read, {} repeat a field, {} interlaced", track.index,

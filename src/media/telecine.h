@@ -77,6 +77,9 @@ struct PulldownFlags {
   int pictures = 0;
   int repeating = 0;   // whole images that show a field again: one in two of a soft telecine
   int interlaced = 0;  // pictures of two fields
+  // A picture header, as FFmpeg's parser reads it: two fields rather than a whole image, and how many fields
+  // it shows beyond the first.
+  void add(bool two_fields, int extra_fields);
   bool soft_telecine() const;
   bool has_interlaced() const;
 };
