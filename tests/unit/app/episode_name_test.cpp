@@ -242,6 +242,10 @@ TEST_CASE("Episode place: the number, the season and the title of real names", "
 // tell one episode from another.
 TEST_CASE("The title shown for a real name reads as the same episode", "[app][episodes]") {
   for (const Read& read : kRead) {
+#ifdef _WIN32
+    // No file has such a name there: the path takes what follows the colon for a stream of the file "Re".
+    if (read.stem.contains(':')) continue;
+#endif
     const std::filesystem::path file = core::path_from_utf8(std::string("/anime/") + std::string(kFolder) +
                                                             "/" + std::string(read.stem) + ".mkv");
     const std::string title = recent_title(file);
