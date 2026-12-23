@@ -1,11 +1,11 @@
-// GMFlow's transformer under CUDA (net.h): the self and cross attention layers, their
-// projections and MLP, on the attention and MLP networks (attention_net.cu, mlp_net.cu). Reference: GMFlow
-// (arXiv 2111.13680).
-#include <algorithm>
+// GMFlow's transformer under CUDA (net.h): the plan checked, then its version, that of
+// resident_transformer.cu or the attention and MLP networks chained here (attention_net.cu, mlp_net.cu), on
+// an RTX 20 and in f32 sums. Reference: GMFlow (arXiv 2111.13680).
 #include <cstdint>
 #include <limits>
 #include <utility>
 
+#include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "onnx/gmflow_attention_native.h"
 #include "onnx/gmflow_mlp.h"
@@ -50,12 +50,39 @@ bool check_plans(const onnx::GmflowAttention& attention, const onnx::GmflowMlp& 
   return true;
 }
 
-}  // namespace
+// The attention and the MLP, a launch after the other on all the tokens.
+class LayerTransformer final : public GmflowTransformerNet {
+ public:
+  LayerTransformer(std::unique_ptr<GmflowAttentionNet> attention, std::unique_ptr<GmflowMlpNet> mlp,
+                   long tokens, std::size_t token_bytes)
+      : GmflowTransformerNet(token_bytes),
+        attention_(std::move(attention)),
+        mlp_(std::move(mlp)),
+        tokens_(tokens) {}
 
-GmflowTransformerNet::GmflowTransformerNet(std::unique_ptr<GmflowAttentionNet> attention,
-                                           std::unique_ptr<GmflowMlpNet> mlp, long tokens,
-                                           std::size_t token_bytes)
-    : attention_(std::move(attention)), mlp_(std::move(mlp)), tokens_(tokens), token_bytes_(token_bytes) {}
+ private:
+  cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* self,
+                            void* message) const override {
+    const void* current = in;
+    for (int block = 0; block < onnx::kGmflowBlocks; ++block) {
+      if (const auto e = attention_->run_layer(stream, 2 * block, current, current, self); e != cudaSuccess)
+        return e;
+      if (const auto e = attention_->run_layer(stream, 2 * block + 1, self, current, message);
+          e != cudaSuccess)
+        return e;
+      // out may carry the block's input: the two attention layers have finished reading it on this stream.
+      if (const auto e = mlp_->run(stream, block, self, message, out, tokens_); e != cudaSuccess) return e;
+      current = out;
+    }
+    return cudaSuccess;
+  }
+
+  std::unique_ptr<GmflowAttentionNet> attention_;
+  std::unique_ptr<GmflowMlpNet> mlp_;
+  long tokens_;
+};
+
+}  // namespace
 
 std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::GmflowAttention& attention,
                                                                    const onnx::GmflowMlp& mlp, int scale,
@@ -63,24 +90,29 @@ std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::G
                                                                    bool fast) {
   const std::uint64_t batch = scale == 0 ? 2 : 4;
   const auto area = static_cast<std::uint64_t>(height) * static_cast<std::uint64_t>(width);
-  // A window's length is an int, the MLP's tokens are longs and its launches round them.
-  const auto max_tokens = std::min<std::uint64_t>(
-      std::numeric_limits<long>::max() - 128, std::numeric_limits<std::size_t>::max() / (3 * kBytesPerToken));
-  if (scale < 0 || scale > 1 || height < 1 || width < 1 || area > std::numeric_limits<int>::max() ||
-      area > max_tokens / batch) {
+  // The tokens of a launch are ints, and its launches round them.
+  if (scale < 0 || scale > 1 || height < 1 || width < 1 ||
+      area > (std::numeric_limits<int>::max() - 128) / batch) {
     error = "GMFlow transformer: invalid scale or token grid";
     return nullptr;
   }
   if (!check_plans(attention, mlp, error)) return nullptr;
+  if (fast && resident::supported()) {
+    bands::Card card;
+    if (!resident::read_card(card, error)) return nullptr;
+    return make_resident_transformer(attention, mlp, scale, height, width, card, error);
+  }
+  // The layers' f16 sums, less precise than the resident kernels', are kept away from the eighth, whose flow
+  // the quarter only corrects.
+  const bool halves = fast && scale == 1;
   auto attn =
-      GmflowAttentionNet::create(attention, scale, static_cast<int>(batch), height, width, error, fast);
+      GmflowAttentionNet::create(attention, scale, static_cast<int>(batch), height, width, error, halves);
   if (!attn) return nullptr;
   const auto tokens = static_cast<long>(batch * area);
-  auto mlp_net = GmflowMlpNet::create(mlp, tokens, error, fast);
+  auto mlp_net = GmflowMlpNet::create(mlp, tokens, error, halves);
   if (!mlp_net) return nullptr;
-  const auto bytes = static_cast<std::size_t>(tokens) * kBytesPerToken;
-  return std::unique_ptr<GmflowTransformerNet>(
-      new GmflowTransformerNet(std::move(attn), std::move(mlp_net), tokens, bytes));
+  return std::make_unique<LayerTransformer>(std::move(attn), std::move(mlp_net), tokens,
+                                            static_cast<std::size_t>(tokens) * kBytesPerToken);
 }
 
 cudaError_t GmflowTransformerNet::run(cudaStream_t stream, const void* in, void* out, void* scratch) const {
@@ -88,20 +120,7 @@ cudaError_t GmflowTransformerNet::run(cudaStream_t stream, const void* in, void*
       overlaps(scratch, scratch_bytes(), in, token_bytes_) ||
       overlaps(scratch, scratch_bytes(), out, token_bytes_))
     return cudaErrorInvalidValue;
-
-  void* const self = scratch;
-  void* const message = static_cast<std::byte*>(scratch) + token_bytes_;
-  const void* current = in;
-  for (int block = 0; block < onnx::kGmflowBlocks; ++block) {
-    if (const auto e = attention_->run_layer(stream, 2 * block, current, current, self); e != cudaSuccess)
-      return e;
-    if (const auto e = attention_->run_layer(stream, 2 * block + 1, self, current, message); e != cudaSuccess)
-      return e;
-    // out may carry the block's input: the two attention layers have finished reading it on this stream.
-    if (const auto e = mlp_->run(stream, block, self, message, out, tokens_); e != cudaSuccess) return e;
-    current = out;
-  }
-  return cudaSuccess;
+  return launch_blocks(stream, in, out, scratch, static_cast<std::byte*>(scratch) + token_bytes_);
 }
 
 }  // namespace kirari::gpu::cuda

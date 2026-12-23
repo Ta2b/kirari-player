@@ -100,7 +100,7 @@ class Net final : public GmflowPairFlowNet {
     std::string error;
     backbone_ = GmflowBackboneNet::create(*backbone, g_.h(), g_.w(), error);
     if (!backbone_) return build_error(error);
-    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error);
+    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error, fast_);
     if (!eighth_) return build_error(error);
     quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), error, fast_);
     if (!quarter_) return build_error(error);
@@ -190,7 +190,7 @@ class Net final : public GmflowPairFlowNet {
         e != cudaSuccess)
       return e;
     if (const auto e = quarter_->run(stream, input, result, at(layout_.scratch)); e != cudaSuccess) return e;
-    if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow, fast_); e != cudaSuccess)
+    if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow); e != cudaSuccess)
       return e;
     const auto qk = projections(2);
     if (const auto e =

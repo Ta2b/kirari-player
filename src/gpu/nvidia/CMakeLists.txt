@@ -3,7 +3,7 @@
 # fused networks) and its own copy of spdlog; its symbols stay hidden, except the three entry points.
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
-  nets/gmflow/mlp_net.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
+  nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/fused_kernels.cu nets/rife/v1_kernels.cu
   kernels/conv/bench.cu kernels/conv/net.cu kernels/conv/units.cu nets/rife/finish.cu nets/rife/glue.cu nets/rife/net.cu kernels/conv/pick.cu
   kernels/conv/weights.cu nets/artcnn/net.cu io/slice_kernels.cu io/stats_kernels.cu

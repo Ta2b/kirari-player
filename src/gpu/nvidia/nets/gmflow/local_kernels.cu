@@ -1,6 +1,9 @@
 // GMFlow's local matching at a quarter of the image (kernels.h): the correlation of each token with its
-// neighbours, the softmax and the flow correction, plus the replay of the ONNX matcher's FP16 boundaries
-// (local_reference_match). Reference: GMFlow (arXiv 2111.13680).
+// neighbours, the softmax and the flow correction. Reference: GMFlow (arXiv 2111.13680).
+//
+// The softmax weighs displacements, in FP32. The ONNX graph weighs the positions themselves and subtracts the
+// token's afterwards: in FP16, the rounding of the weights then grows with the position, and most of the
+// error of the flow came from there.
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <limits>
@@ -94,96 +97,13 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   }
 }
 
-// Replay of the boundaries of the ONNX local matcher: each FP16 product precedes the FP32 reduction, then the
-// softmax is stored in FP16. The next product is in absolute coordinates, so a rounded weight no longer
-// simplifies into a displacement. Fast GMFlow's matcher (pair_flow_net.cpp).
-constexpr int kMatchWidth = 9;
-constexpr int kMatchTaps = kMatchWidth * kMatchWidth;
-// sqrt(128) is first rounded to Half, then the kernel divides in FP32.
-constexpr float kScoreScale = 1.F / 11.3125F;
-
-__device__ __forceinline__ float round_to_half(float x) {
-  return __half2float(__float2half_rn(x));
-}
-
-__device__ __forceinline__ float product_half_dot(uint2 q, uint2 k) {
-  const auto* qh = reinterpret_cast<const __half2*>(&q);
-  const auto* kh = reinterpret_cast<const __half2*>(&k);
-  const auto a = __half22float2(__hmul2(qh[0], kh[0]));
-  const auto b = __half22float2(__hmul2(qh[1], kh[1]));
-  return ptx::warp_sum_down(a.x + a.y + b.x + b.y);
-}
-
-__global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
-  __shared__ float logits[kPixels][kMatchTaps];
-  const int lane = static_cast<int>(threadIdx.x) % kWarp;
-  const int warp = static_cast<int>(threadIdx.x) / kWarp;
-  const int point = static_cast<int>(blockIdx.x) * kPixels + warp;
-  const int plane = p.width * p.height;
-  if (point >= plane) return;
-  const int x = point % p.width, y = point / p.width;
-  const auto base = static_cast<std::int64_t>(blockIdx.y) * plane;
-  const auto* keys = reinterpret_cast<const uint2*>(p.keys + base * kD);
-  const auto q = reinterpret_cast<const uint2*>(p.query)[(base + point) * kWarp + lane];
-  float peak = -INFINITY;
-#pragma unroll 1
-  for (int row = 0; row < kMatchWidth; ++row) {
-    const int ny = y + row - kMatchWidth / 2;
-#pragma unroll
-    for (int col = 0; col < kMatchWidth; ++col) {
-      const int nx = x + col - kMatchWidth / 2;
-      const bool valid = nx >= 0 && nx < p.width && ny >= 0 && ny < p.height;
-      float value = -INFINITY;
-      if (valid) {
-        const auto k = keys[(static_cast<std::int64_t>(ny) * p.width + nx) * kWarp + lane];
-        value = round_to_half(__fmul_rn(round_to_half(product_half_dot(q, k)), kScoreScale));
-      }
-      if (lane == 0) {
-        logits[warp][row * kMatchWidth + col] = value;
-        peak = fmaxf(peak, value);
-      }
-    }
-  }
-  __syncwarp();
-  peak = __shfl_sync(0xffffffffU, peak, 0);
-  float ex[(kMatchTaps + kWarp - 1) / kWarp];
-  float denominator = 0.F;
-#pragma unroll
-  for (int i = 0; i < (kMatchTaps + kWarp - 1) / kWarp; ++i) {
-    const int tap = lane + i * kWarp;
-    const float v = tap < kMatchTaps ? round_to_half(expf(round_to_half(logits[warp][tap] - peak))) : 0.F;
-    ex[i] = v;
-    denominator += v;
-  }
-  denominator = __shfl_sync(0xffffffffU, ptx::warp_sum_down(denominator), 0);
-  const float inverse = __fdiv_rn(1.F, round_to_half(denominator));
-  float sx = 0.F, sy = 0.F;
-#pragma unroll
-  for (int i = 0; i < (kMatchTaps + kWarp - 1) / kWarp; ++i) {
-    const int tap = lane + i * kWarp;
-    const float weight = round_to_half(__fmul_rn(ex[i], inverse));
-    const int nx = x + tap % kMatchWidth - kMatchWidth / 2;
-    const int ny = y + tap / kMatchWidth - kMatchWidth / 2;
-    sx += weight * static_cast<float>(nx);
-    sy += weight * static_cast<float>(ny);
-  }
-  sx = ptx::warp_sum_down(sx);
-  sy = ptx::warp_sum_down(sy);
-  if (lane == 0) {
-    const auto initial = p.flow[base + point];
-    p.out[base + point] =
-        make_float2(round_to_half(round_to_half(initial.x) + round_to_half(sx - static_cast<float>(x))),
-                    round_to_half(round_to_half(initial.y) + round_to_half(sy - static_cast<float>(y))));
-  }
-}
-
 bool aligned(const void* p, std::size_t bytes) {
   return p != nullptr && reinterpret_cast<std::uintptr_t>(p) % bytes == 0;
 }
 
 template <bool kPropagation>
 cudaError_t launch(cudaStream_t stream, const void* query, const void* keys, const void* flow, int height,
-                   int width, void* out, bool reference_match = false) {
+                   int width, void* out) {
   const auto area = static_cast<std::int64_t>(height) * width;
   if (height < 1 || width < 1 || area > std::numeric_limits<int>::max() - kPixels || !aligned(query, 16) ||
       !aligned(keys, 16) || !aligned(flow, alignof(float2)) || !aligned(out, alignof(float2)) ||
@@ -194,21 +114,15 @@ cudaError_t launch(cudaStream_t stream, const void* query, const void* keys, con
   const Params p{q, k, static_cast<const float2*>(flow), static_cast<float2*>(out), height, width};
   const auto blocks = static_cast<unsigned>((area + kPixels - 1) / kPixels);
   const dim3 grid(blocks, 2);
-  if constexpr (kPropagation) {
-    local_kernel<true><<<grid, kThreads, 0, stream>>>(p);
-  } else if (reference_match) {
-    local_reference_match<<<grid, kThreads, 0, stream>>>(p);
-  } else {
-    local_kernel<false><<<grid, kThreads, 0, stream>>>(p);
-  }
+  local_kernel<kPropagation><<<grid, kThreads, 0, stream>>>(p);
   return cudaGetLastError();
 }
 
 }  // namespace
 
 cudaError_t launch_gmflow_local_match(cudaStream_t stream, const void* tokens, const void* initial,
-                                      int height, int width, void* out, bool reference_match) {
-  return launch<false>(stream, tokens, tokens, initial, height, width, out, reference_match);
+                                      int height, int width, void* out) {
+  return launch<false>(stream, tokens, tokens, initial, height, width, out);
 }
 
 cudaError_t launch_gmflow_local_propagate(cudaStream_t stream, const void* query, const void* keys,

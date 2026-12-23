@@ -148,6 +148,43 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
   CHECK(refused(verdict_image(32, 48)));
 }
 
+// GMFSS on a film of 1920 × 800: its reference, FP16, moves a line by a tenth of a pixel, and a right output
+// was refused.
+TEST_CASE("Verdict: a network that estimates its motion has another floor for its rows and columns",
+          "[app][kernel_verdict]") {
+  constexpr int kW = 960;
+  constexpr int kH = 540;
+  const kernels::RgbImage behind = verdict_image(kW, kH);
+  // A dark line one pixel wide, from the top to the bottom, `moved` pixels to the right.
+  const auto drawn = [&](float moved) {
+    kernels::RgbImage image = behind;
+    for (kernels::PlaneF& plane : image.planes)
+      for (int y = 0; y < kH; ++y) {
+        plane.at(300, y) = std::lerp(0.0F, plane.at(300, y), moved);
+        plane.at(301, y) = std::lerp(plane.at(301, y), 0.0F, moved);
+      }
+    return image;
+  };
+  const kernels::RgbImage still = drawn(0.0F);
+  const auto failure = [&](const kernels::RgbImage& b, double floor) {
+    return verdict_failure(measure_verdict(still, b), floor);
+  };
+  const kernels::RgbImage near = drawn(0.12F);
+  INFO(verdict_measure_text(measure_verdict(still, near)));
+  CHECK(failure(near, kKernelVerdictLineMinDb).contains("row or column"));
+  CHECK(failure(near, kKernelVerdictFlowLineMinDb).empty());
+  // Half a pixel away, a wrong row and a seam are refused all the same.
+  CHECK_FALSE(failure(drawn(0.5F), kKernelVerdictFlowLineMinDb).empty());
+  kernels::RgbImage row = still;
+  kernels::RgbImage seam = still;
+  for (kernels::PlaneF& plane : row.planes)
+    for (int x = 0; x < kW; ++x) plane.at(x, 200) += 0.4F;
+  for (kernels::PlaneF& plane : seam.planes)
+    for (int y = 0; y < kH; ++y) plane.at(127, y) += 0.3F;
+  CHECK(measure_verdict(still, row).line_db < kKernelVerdictFlowLineMinDb);
+  CHECK(measure_verdict(still, seam).line_db < kKernelVerdictFlowLineMinDb);
+}
+
 // F63-01: a noise of 5 levels RMS (34 dB) and a 6-bit or 8-bit banding (47 dB) passed the 30 dB floor; FP16
 // rounding and a noise of 1.3 levels still pass.
 TEST_CASE("Verdict: a 5-level noise and a banded gradient are refused, FP16 is not",

@@ -25,7 +25,7 @@ std::optional<ShotsMeasure> measure_shots(const VerdictShots& reference, const V
     const kernels::RgbImage& want = reference[shot.reference].image;
     const VerdictMeasure m =
         shot.clamped ? measure_verdict(clamped(want), shot.image) : measure_verdict(want, shot.image);
-    std::string failure = verdict_failure(m);
+    std::string failure = verdict_failure(m, shot.line_min_db);
     // The failing shot wins; among passing ones, the lowest score.
     const bool worse =
         !worst || (!failure.empty() && worst->failure.empty()) ||

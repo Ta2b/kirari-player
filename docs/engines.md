@@ -97,9 +97,13 @@ criterion: PSNR, worst
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
 (blur or added noise), and the distinct levels of the sky gradient (banding). The PSNR floor is the cross
 parity's, 40 dB; the other thresholds in `kernel_verdict.h` are deduced; the real margin of each network is to
-measure on the card. A refusal moves the whole chain to Vulkan, with a notice on screen and in the log; with a
-preset, the chain is derived again for Vulkan's tier before it loads there. Without a Vulkan module to take over,
-the refused network's stage goes (SPAN, TemporalFix or interpolation) until "Retry". A network the native side
+measure on the card. GMFSS has its own floor for the rows and columns, 16 dB instead of 25: its Vulkan reference is
+the less precise of the two (its FP16 graph rounds positions, below), and a thin line a tenth of a pixel away is
+enough to go under 25. Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image has 24.9 dB
+under Vulkan and 43.0 under CUDA, which the former floor refused. A refusal moves the whole chain to Vulkan, with a
+notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there.
+Without a Vulkan module to take over, the refused network's stage goes (SPAN, TemporalFix or interpolation) until
+"Retry". A network the native side
 could not run is refused without being kept, unless it lost the CUDA context on a kernel fault (kept as a
 crash); the networks after it are then left without a verdict. A device lost while the CUDA chain loads is kept
 like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
@@ -171,25 +175,46 @@ On an RTX 20, without the shared memory for it, the convolutions of `kernels/con
 outputs (64, 32, then 16) that divides the layer's (`nets/gmfss/plan.cuh`), and GridNet's end by bands. On every card
 the splats are written directly into GridNet's input, by indexed slots.
 
-**GMFlow** sums in f16 at the quarter (below), its MLP takes two slices of the hidden layer per pass, and its attention
-keeps at least two blocks per SM.
+**GMFlow's transformer**, 833 of the pair's 1,042 GMAC at 1080p, has kernels of its own from the RTX 30 on, one block
+of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
+
+- the attention goes by regions rather than by masked windows (`windows.h`): the mask hid 44 % of the products of the
+  shifted layers at the eighth, 12 % at the quarter. A warp keeps 32 queries and their sums in its registers, the keys
+  and the values come through shared memory; the softmax of a tile goes between the products of the next one
+  (`attention_order.h`), and the merge, the norm and the residual follow in the same kernel (`window_attention.cuh`).
+  q, k and v are computed for as many regions as the L2 holds, read, then replaced (`project.cuh`);
+- the MLP keeps 128 tokens in shared memory and brings them the weights by stages of 8 KB, the GELU of a slice between
+  the products of the next one (`dense.cuh`, `stages.h`);
+- the work of a launch is cut so that the SMs finish together (`shares.h`): a pass begun by one is finished by a later
+  one, which adds up what the others left. The warps of a block take turns without stopping (`kernels/turns.cuh`).
+
+`gmflow_windows_test.cpp` replays these orders on the host. An RTX 20, and every card in f32 sums, keep the layers of
+`attention_net.cu` and `mlp_net.cu`.
+
+Its local matcher weighs the displacements to the neighbours, in f32. The graph weighs their positions, then subtracts
+the token's: in FP16, a position beyond 128 is known to an eighth of a cell, half a pixel of the image that GMFlow
+reads. Vulkan, which runs the graph, still does.
 
 L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
-of the former kernels for every card, then with the resident ones, 95 % interval of 0.1 point at most (0.8 on the
-fusion at 1440p):
+of the former kernels for every card, then with the resident convolutions, then with GMFlow's transformer, 95 % interval
+of 0.1 point at most (0.8 on the fusion at 1440p):
 
-| Source | Pair (GMFlow, FeatureNet, MetricNet) | Splats and fusion, per created frame |
-|---|---|---|
-| 1280 × 720 | 43.97 → 37.04 → 33.95 ms | 45.21 → 27.27 → 16.52 ms |
-| 1920 × 800 | 85.87 → 71.32 → 65.53 ms | 78.76 → 44.99 → 26.76 ms |
-| 1920 × 1080 | 120.15 → 99.68 → 92.46 ms | 108.06 → 57.15 → 33.47 ms |
-| 2560 × 1440 | 221.49 → 208.48 ms (the last two) | 108.29 → 58.49 ms (the last two) |
+| Source | Pair (GMFlow, FeatureNet, MetricNet) | Pair that follows the one before | Splats and fusion, per created frame |
+|---|---|---|---|
+| 1280 × 720 | 43.97 → 37.04 → 33.95 → 26.67 ms | 23.38 ms | 45.21 → 27.27 → 16.52 ms |
+| 1920 × 800 | 85.87 → 71.32 → 65.53 → 49.52 ms | 43.21 ms | 78.76 → 44.99 → 26.76 ms |
+| 1920 × 1080 | 120.15 → 99.68 → 92.46 → 65.59 ms | 57.18 ms | 108.06 → 57.15 → 33.47 ms |
+| 2560 × 1440 | 221.49 → 208.48 → 136.81 ms (the last three) | 121.72 ms | 108.29 → 58.49 ms (the last two) |
 
-At 1,620 MHz, where the L4's memory gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 →
-64.43 ms, splats and fusion 40.90 → 21.87 ms; layer by layer, without the bands, the resident kernels take 29.9 ms.
+A pair that follows takes back the features of the image they share: the usual case in playback. At 1,620 MHz, where
+the L4's memory gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 64.43 → 42.38 ms, 35.93
+for one that follows, splats and fusion 40.90 → 21.87 ms; layer by layer, without the bands, the resident kernels of the
+fusion take 29.9 ms. A GeForce sums f32 at half the rate of that data-centre card; at that rate, 900 MHz, 1080p: pair
+122.78 → 108.74 → 71.52 ms, 61.53 for one that follows, splats and fusion 86.38 → 35.49 ms.
 
 Compute Sanitizer finds no error in them (L4). racecheck warns, as for SPAN's, about the steps of the Winograd that
-write over what the same warp has just read.
+write over what the same warp has just read. It does not follow an order made by atomics: GMFlow's transformer passes it
+with a `bar.sync` added at the end of `Turns::wait()`, then of `Turns::done()`.
 
 ### Paths reserved for the reference card
 
@@ -239,9 +264,10 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
 | TemporalFix (`nets/tfix`) | f16 | against TensorRT FP16 on a real picture (RTX 4070 Ti): 64.7 dB on the encoder, 56.2 dB on the window | time not measured: the f32 form has never run on a card | unchanged, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | unchanged, f16 |
-| Fast GMFlow, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
+| GMFlow's transformer from the RTX 30 on (`nets/gmflow/resident_transformer.cu`) | f16, the MLP's second layer over 64 hidden channels at most, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 67.7 to 73.1 dB, against 70.0 to 73.3 with f32 sums | above | the former layers in f32 sums: +47 % on the pair at 1080p (L4) |
+| GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same layers in f32 sums |
 
-Fast GMFlow and TemporalFix's sums are said in the log.
+GMFlow's and TemporalFix's f16 sums are said in the log.
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
 measurement card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6,

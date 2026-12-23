@@ -34,6 +34,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
+#include "gpu/nvidia/nets/gmflow/gelu.cuh"
 
 // --- MLP kernels ---
 
@@ -156,35 +157,14 @@ __device__ __forceinline__ float half_round(float v) {
   return __half2float(__float2half_rn(v));
 }
 
-// Abramowitz–Stegun approximation 7.1.25 between the two Half boundaries of the reference engine.
-__device__ __forceinline__ float erf_fast(float z) {
-  const float t = ptx::inverse_fast(fmaf(fabsf(z), 0.470470011F, 1.F));
-  const float exp = ptx::exp2_fast((z * z) * (-1.4426950216F));
-  const float polynomial = fmaf(t, fmaf(t, -0.7478556037F, 0.09587980062F), -0.3480240107F);
-  return copysignf(fmaf(t * polynomial, exp, 1.F), z);
-}
-
 // The graph's exact GELU: x · (erf(x / √2) + 1) · 0.5.
 __device__ __forceinline__ float gelu(float v) {
   return 0.5F * v * (1.F + erff(v * kInvSqrt2));
 }
 
-// The GELU of the f16 sums, two values at a time, through erf_fast. The products and the sum stay in FP16;
-// the polynomial keeps its f32 operations, and the bounds of half2_bits still apply at the write.
-__device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
-  const __half2 x = *reinterpret_cast<const __half2*>(&bits);
-  const auto splat = [](float v) { return __floats2half2_rn(v, v); };
-  const float2 z = __half22float2(__hmul2_rn(x, splat(0.70703125F)));
-  const __half2 e = __floats2half2_rn(erf_fast(z.x), erf_fast(z.y));
-  const __half2 a = __hadd2_rn(splat(1.F), e);
-  const __half2 scaled = __hmul2_rn(x, splat(.5F));
-  const __half2 product = __hmul2_rn(scaled, a);
-  const __half2 clamped = __hmax2(__hmin2(product, splat(65504.F)), splat(-65504.F));
-  return *reinterpret_cast<const std::uint32_t*>(&clamped);
-}
-
-// GELU of H, rounded to FP16, stored in the A fragments of H · W2: k step j takes tiles 2j (k channels 2t, 2t
-// + 1: a0 row g, a1 row g + 8) and 2j + 1 (k channels 2t + 8, 2t + 9: a2, a3).
+// GELU of H (nets/gmflow/gelu.cuh for the f16 sums), rounded to FP16, stored in the A fragments of H · W2.
+// The k step j takes the tiles 2j (k channels 2t and 2t + 1: a0 row g, a1 row g + 8) and 2j + 1 (k channels
+// 2t + 8 and 2t + 9: a2, a3).
 template <Acc A>
 __device__ __forceinline__ void gelu_stage(const cn::Frag<A> (&h)[2 * kNP1], int j, std::uint32_t (&a)[4]) {
 #pragma unroll

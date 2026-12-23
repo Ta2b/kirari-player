@@ -331,7 +331,7 @@ class CudaBackend final : public Backend, public KernelOps {
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
   ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
-  bool gmflow_fast_ = true;              // fast GMFlow unless kStrictPrecision (docs/engines.md)
+  bool gmflow_fast_ = true;              // GMFlow's f16 sums unless kStrictPrecision (docs/engines.md)
   bool sharp1_winograd_ = true;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // the queue of the current lane, one of streams_

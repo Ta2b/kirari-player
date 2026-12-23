@@ -106,7 +106,7 @@ class GmfssPairEngine final : public Engine {
 
   std::span<const std::string> input_names() const override;
   std::span<const std::string> output_names() const override;
-  // Fast GMFlow runs (GmflowPairFlowNet::fast).
+  // GMFlow's transformer sums in f16 (GmflowPairFlowNet::fast).
   bool fast_gmflow() const { return gmflow_->fast(); }
   bool next_gmfss_pair(bool follows) override {
     reuse_next_ = follows && right_features_.front().handle != 0;
