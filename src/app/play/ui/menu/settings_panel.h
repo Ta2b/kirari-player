@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/player/disk_question.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
@@ -91,7 +92,7 @@ struct SettingsChoices {
   std::string display_text;                     // the screen according to its EDID (display_edid.h: describe)
   std::filesystem::path source_file;            // the file being played: the export is offered next to it
   std::filesystem::path subtitle_file;          // the chosen external subtitles: "Align to audio"
-  std::shared_ptr<ListTracker> lists;           // anime list tracking, during playback; null otherwise
+  std::shared_ptr<ListTracker> lists;           // anime list tracking; null: never turned on
   std::string black_status;                     // current true black thresholds
   // Video > General (auto_config.h): the machine as the Auto preset sees it.
   int machine_tier =
@@ -157,6 +158,12 @@ struct SettingsPage {
 // All the tabs, in screen order (the categories follow from the change of `category`).
 std::span<const SettingsPage> settings_pages();
 
+// What the disk says of a folder typed in the menu.
+enum class FolderState : std::uint8_t { Usable, File, Missing, ReadOnly };
+// It exists, or its parent does (where creation will put it), and accepts writing, otherwise the write would
+// fail later. folder: a full path.
+FolderState folder_state(const std::string& folder);
+
 // A folder field of the menu (folder_field: the engines folder, the screenshots folder): the text being
 // entered, taken from the setting at each opening of the menu (carried by SettingsPanel, not by a static
 // buffer).
@@ -165,6 +172,9 @@ struct FolderField {
   std::string committed;          // the value of the setting the field last took or validated
   std::string problem;            // why the input was not taken; empty: nothing to say
   bool read = false;
+  std::string asked;        // the input waiting for the disk's answer; empty: none
+  bool drawn_only = false;  // a menu that fades out: the panel takes the answer (folder_answer)
+  DiskQuestion<std::string, FolderState> disk{&folder_state};
 };
 
 // What is behind the menu. A video: it moves, resizes and fades out while a live setting is held, to let it
@@ -213,6 +223,10 @@ class SettingsPanel {
   // card: written with it, the card would only change at the next launch.
   static void confirm(const PlaySettings& running, const PlaySettings& draft, const SettingsChoices& choices,
                       Result& result);
+  // The settings with the folder typed before the menu closed, once its disk has answered: a sleeping share
+  // takes longer than the menu's fade. Nothing while the menu is open: draw takes the answer. Called at each
+  // round, before draw.
+  std::optional<PlaySettings> folder_answer(const PlaySettings& running);
   // Draws the panel in the current ImGui frame (if it is open).
   Result draw(const PlaySettings& running, const SettingsChoices& choices, float scale,
               std::vector<Input>& actions, PanelBackdrop backdrop);

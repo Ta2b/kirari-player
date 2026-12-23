@@ -33,6 +33,9 @@ inline constexpr std::string_view kTrialTimedOutKey = "bench.timed-out";
 // The key of play_variant's refusal when the run's player stopped without a reading (a crash, no device):
 // its reason is in the log, not in the user's words.
 inline constexpr std::string_view kTrialSilentKey = "bench.no-reading";
+// The key of the calibration's refusal when only interpolation was to be measured, on a display that shows no
+// frame in between.
+inline constexpr std::string_view kMotionUnseenKey = "bench.motion-unseen";
 
 struct BenchPlan {
   std::filesystem::path executable;  // kirari itself

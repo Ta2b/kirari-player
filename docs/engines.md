@@ -101,12 +101,12 @@ measure on the card. GMFSS has its own floor for the rows and columns, 16 dB ins
 the less precise of the two (its FP16 graph rounds positions, below), and a thin line a tenth of a pixel away is
 enough to go under 25. Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image has 24.9 dB
 under Vulkan and 43.0 under CUDA, which the former floor refused. A refusal moves the whole chain to Vulkan, with a
-notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there.
-Without a Vulkan module to take over, the refused network's stage goes (SPAN, TemporalFix or interpolation) until
-"Retry". A network the native side
-could not run is refused without being kept, unless it lost the CUDA context on a kernel fault (kept as a
-crash); the networks after it are then left without a verdict. A device lost while the CUDA chain loads is kept
-like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
+notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there. A
+CUDA backend that does not open moves it the same way. Without a Vulkan module to take over, the refused network's stage
+goes (SPAN, TemporalFix or interpolation) until "Retry". A network the native side could not run is refused without being
+kept, unless it lost the CUDA context on a kernel fault (kept as a crash); the networks after it are then left without a
+verdict. A device lost while the CUDA chain loads is kept like one in playback. A device lost in playback with a CUDA
+chain (`src/app/play/engines/cuda_loss.h`):
 an error that names a kernel fault (illegal address, assert) on a screen that still answers is kept as our crash
 for 30 days; a TDR or an error of the environment (timeout, 999, ECC) is kept as a first loss, and a second one
 with the same chain within 30 minutes keeps it for 3 days; a loss on waking from sleep is not held. A kept crash
@@ -427,7 +427,7 @@ float input to the fused engine, to measure on the card first.
   register spill; they do not rank two choices.
 
 Never tried on a real Intel card. Measured on an RTX 4070 Ti at 1080p, Vulkan is still behind the native CUDA
-path (SPAN b8f64 15.8 ms against 8.3 ms; RIFE 4.25 10.9 ms per pair against 3.8 ms).
+path (SPAN b8f64 15.4 ms against 8.3 ms, in playback, driver 620.85.02; RIFE 4.25 10.9 ms per pair against 3.8 ms).
 
 ## Scheduling
 
@@ -448,9 +448,11 @@ still to be measured.
 Always on, on both backends (`src/chain/run/upscale_reuse.h`): a frame whose input is identical to the anchor's,
 the last frame really upscaled, takes over SPAN's output of the anchor instead of a new pass. The rule: no 16 × 16
 block of the input deviates from the anchor's at all (`SpanReuse::kThreshold`, zero: under 1/256 of an 8-bit level,
-the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor.
-Each reused frame skips a SPAN pass (about 8.3 ms for 1080p → 4K under CUDA, 15.4 ms under Vulkan, RTX 4070 Ti)
-without changing the picture; the playback total is not measured. The Upscaling panel says so.
+the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor. The
+grade before the warp is done in place on that output: another grade setting ends the run, the light of the scene does
+not (`same_settings`, `src/chain/run/source_grade.h`).
+Each reused frame skips a SPAN pass (its times on an RTX 4070 Ti are above, under Vulkan and CUDA) without
+changing the picture; the playback total is not measured. The Upscaling panel says so.
 
 Decision (audit 6, H04): the former threshold, `kHeldThreshold` (0.70 level, the held drawings of interpolation),
 gave up a precision never measured: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85

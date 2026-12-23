@@ -49,7 +49,7 @@ inline std::filesystem::path settings_dir(const PlayerPaths& p) {
 inline std::filesystem::path play_settings(const std::filesystem::path& dir) {
   return dir / "play.toml";
 }
-// play.toml as it was when the assistant started: "Go back to the settings from before the assistant".
+// play.toml as it was when the assistant started: "Restore the settings from before the wizard".
 inline std::filesystem::path play_before_wizard(const std::filesystem::path& dir) {
   return dir / "play.avant-assistant.toml";
 }

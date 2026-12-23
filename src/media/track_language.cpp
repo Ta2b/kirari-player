@@ -17,13 +17,13 @@ struct Name {
 };
 
 // clang-format off
-constexpr std::array<Name, 86> kNames{{
+constexpr std::array<Name, 87> kNames{{
     {"fre", "fre"}, {"fra", "fre"}, {"fr", "fre"}, {"french", "fre"}, {"français", "fre"},
     {"francais", "fre"}, {"truefrench", "fre"}, {"vf", "fre"}, {"vff", "fre"}, {"vfq", "fre"},
     {"vfi", "fre"}, {"vostfr", "fre"}, {"québécois", "fre"}, {"quebecois", "fre"},
     {"eng", "eng"}, {"english", "eng"}, {"anglais", "eng"}, {"englisch", "eng"}, {"inglés", "eng"},
     {"ingles", "eng"}, {"vosta", "eng"},
-    {"jpn", "jpn"}, {"jap", "jpn"}, {"japanese", "jpn"}, {"japonais", "jpn"}, {"japanisch", "jpn"},
+    {"jpn", "jpn"}, {"jp", "jpn"}, {"jap", "jpn"}, {"japanese", "jpn"}, {"japonais", "jpn"}, {"japanisch", "jpn"},
     {"japonés", "jpn"}, {"japones", "jpn"}, {"日本語", "jpn"},
     {"ger", "ger"}, {"deu", "ger"}, {"german", "ger"}, {"deutsch", "ger"}, {"allemand", "ger"},
     {"alemán", "ger"}, {"aleman", "ger"},

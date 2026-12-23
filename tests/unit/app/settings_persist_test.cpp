@@ -14,6 +14,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
@@ -88,6 +89,37 @@ TEST_CASE("play.toml: a refused write is carried over by the next one (A22-02)",
   REQUIRE(reread);
   CHECK(reread->sharpness == 40);
   CHECK(reread->volume == 0.5F);
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("play.toml: a value it does not accept does not hold back the others", "[app][settings]") {
+  // One name per case: this process remembers what it wrote of a file.
+  const bool over_a_file = GENERATE(true, false);
+  const std::filesystem::path path =
+      kirari::test::scratch_root() / std::format("kirari-play-refused-value-{}.toml", over_a_file);
+  std::filesystem::remove(path);
+  PlaySettings wanted;
+  wanted.auto_cap = 120;
+  wanted.audio_device_delays_ms = {{"Speakers", 40}, {"Headset", 150}};
+  if (over_a_file) REQUIRE(save_settings(path, wanted));
+  wanted.auto_cap = kAutoCapMax + 1;
+  wanted.volume = 0.42F;
+  wanted.language = "fr";
+  wanted.audio_device_delays_ms.erase("Headset");
+  const auto refused = save_settings(path, wanted);
+  REQUIRE_FALSE(refused);  // still said, by its key
+  CHECK(refused.error().key == "interpolation.fps_limit");
+  PlaySettings written = wanted;
+  written.auto_cap = over_a_file ? 120 : 0;  // the file's value, otherwise the default
+  auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(*reread == written);
+  // The value corrected afterwards goes in like any other.
+  wanted.auto_cap = 60;
+  REQUIRE(save_settings(path, wanted));
+  reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(*reread == wanted);
   std::filesystem::remove(path);
 }
 

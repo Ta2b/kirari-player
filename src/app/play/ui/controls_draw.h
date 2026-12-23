@@ -45,8 +45,9 @@ struct UiLook {
   bool skip_visible = false;
   float skip_offer = 0.0F;
   float skip_countdown = -1.0F;
-  TrackMenu tracks;                 // audio and subtitle track menus
-  bool keep_visible = false;        // the settings menu is open: the bar stays
+  std::optional<std::int64_t> skips_in_us;  // the same countdown, for the next episode card
+  TrackMenu tracks;                         // audio and subtitle track menus
+  bool keep_visible = false;                // the settings menu is open: the bar stays
   BarPreviews* previews = nullptr;  // thumbnails on hover; null: setting off or video without thumbnails
   std::optional<PreviewTile> next_image;  // the image of the next episode card (next_preview.h)
 };
@@ -71,6 +72,9 @@ struct PrepareView {
   bool* open_settings = nullptr;
 };
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us);
+
+// The short message or the notice alone, on a screen without the bar. slot: the footer of the open menu.
+void draw_message(Controls& controls, float scale, std::int64_t now_us, const std::optional<ToastSlot>& slot);
 
 // Draws the bar, the title and the short message if they are visible; returns true if something is. Sizes are
 // in output pixels, multiplied by look.scale.

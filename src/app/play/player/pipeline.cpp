@@ -6,9 +6,14 @@
 #include <chrono>
 #include <format>
 #include <optional>
+#include <string_view>
 #include <thread>
 #include <tuple>
 #include <utility>
+
+extern "C" {
+#include <libavcodec/codec_par.h>
+}
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/subtitle_fonts.h"
@@ -80,6 +85,18 @@ void note_image_subtitles(const media::Demuxer& demuxer, MainMail& mail) {
               false);
 }
 
+// The audio track the languages wanted has no decoder and another one plays: said, or the wrong language
+// would pass for a fault of the settings.
+void note_replaced_audio(const media::TrackInfo& wanted, MainMail& mail) {
+  mail.report(
+      "audio",
+      Refusal{.code = RefusalCode::AudioCodecUnavailable,
+              .detail = std::format("track {} ({}) left out of the choice", wanted.index, wanted.codec),
+              .recoverable = true,
+              .key = std::string(kAudioReplacedKey)},
+      false);
+}
+
 // A subtitle track the player can read. An image track (PGS) that nothing reads does not prevent the file
 // next to it.
 bool readable_subtitles(const media::Demuxer& demuxer) {
@@ -147,7 +164,10 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
   if (config.resized) demuxer->set_resized(*choice.video, *config.resized);
-  media::settle_fields(*demuxer, *choice.video);
+  if (config.probed && config.probed->index == *choice.video && !config.resized)
+    media::settle_fields_as(*demuxer, *config.probed);
+  else
+    media::settle_fields(*demuxer, *choice.video);
   return SourceRead{.demuxer = std::move(*demuxer), .externals = std::move(externals), .choice = choice};
 }
 
@@ -185,7 +205,12 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
 
   // All readable audio and subtitle tracks are routed: the playback bar switches between them during playback
   // (the bridges only keep the chosen track).
-  if (config.audio && choice.audio) p->open_audio(config, *demuxer, *choice.audio, routes);
+  if (config.audio && choice.audio) {
+    p->open_audio(config, *demuxer, *choice.audio, routes);
+    const std::optional<int> wanted = choose(config, *demuxer, externals, true).audio;
+    if (p->audio_ && wanted && wanted != choice.audio && !media::audio_readable(*demuxer->track(*wanted)))
+      note_replaced_audio(*demuxer->track(*wanted), p->mail_);
+  }
 
   for (const media::TrackInfo& track : demuxer->tracks()) {
     if (track.kind == media::TrackKind::Audio || track.kind == media::TrackKind::Subtitle)
@@ -205,7 +230,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   }
   auto media = media::open_source(std::move(*demuxer), *choice.video, config.decoder);
   if (!media) return std::unexpected(std::move(media.error()));
-  p->decoder_api_ = std::string(media::name(media->decoder.api()));
+  p->decoder_api_ = media->decoder.api();
 
   auto video = make_video(
       VideoStageInit{.track = &p->video_track_,
@@ -226,12 +251,18 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
                                                          .lead = p->lead_.get(),
                                                          .subs_lead = p->subs_lead_.get()});
 
+  // Before the source runs: the first block pushed places the clock, and a delay that comes after it would
+  // make the picture jump.
+  if (config.audio_delay_us != 0)
+    p->stages_->audio(cmd::SetAudioDelay{.delay_us = config.audio_delay_us, .opening = true});
+
   auto source = media::SourceThread::start(std::move(*media),
                                            media::SourceLinks{.frames = &p->video_->frames(),
                                                               .listener = &p->mail_,
                                                               .packets = std::move(routes),
                                                               .measure_all = config.measure_all,
-                                                              .from_seek = config.from_seek},
+                                                              .from_seek = config.from_seek,
+                                                              .mid_file = config.start_byte.has_value()},
                                            p->source_inbox_);
   if (!source) return std::unexpected(std::move(source.error()));
   p->source_ = std::move(*source);
@@ -241,17 +272,21 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
 // The chosen tracks: by language, among the container's and the external files, or those from before a
 // reopening if they still exist.
 media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                    const std::vector<ExternalSubtitle>& externals, bool images) {
+                                    const std::vector<ExternalSubtitle>& externals, bool every_codec) {
   std::vector<media::TrackInfo> candidates(demuxer.tracks().begin(), demuxer.tracks().end());
-  if (images) {
-    for (media::TrackInfo& track : candidates)
-      if (media::subtitle_image(track.codec)) track.codec.clear();  // an unknown codec counts as readable
+  if (every_codec) {
+    for (media::TrackInfo& track : candidates) {  // what is unknown counts as readable
+      if (media::subtitle_image(track.codec)) track.codec.clear();
+      if (track.kind == media::TrackKind::Audio) track.parameters.reset();
+    }
   }
   for (std::size_t k = 0; k < externals.size(); ++k) {
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
                           .kind = media::TrackKind::Subtitle,
-                          .codec = extension == ".srt" ? "subrip" : "ass",
+                          .codec = extension == ".srt"   ? "subrip"
+                                   : extension == ".vtt" ? "webvtt"
+                                                         : "ass",
                           .language = externals[k].language,
                           .title = core::to_utf8(externals[k].path.filename()),
                           .forced = externals[k].forced});
@@ -576,6 +611,9 @@ SessionConfig Pipeline::session_config() const {
   // The video's matrix for VSFilter colours: the one the stream announces, otherwise the one mpv guesses from
   // the size. The range comes from the stream too: in full range, VSFilter does not convert.
   const bool hd = !kernels::sd_size(video_track_.width, video_track_.height);
+  const auto shape = [](const auto& ratio) {
+    return ratio.num > 0 && ratio.den > 0 ? static_cast<double>(ratio.num) / ratio.den : 0.0;
+  };
   return SessionConfig{
       .duration_us = duration_us_,
       .played_duration_us = played_duration_us_,
@@ -584,9 +622,8 @@ SessionConfig Pipeline::session_config() const {
       .subtitles = subtitle_track_.has_value(),
       .video_width = video_track_.width,
       .video_height = video_track_.height,
-      .video_sar = video_track_.sample_aspect.num > 0
-                       ? static_cast<double>(video_track_.sample_aspect.num) / video_track_.sample_aspect.den
-                       : 1.0,
+      .video_sar = shape(video_track_.sample_aspect),
+      .stream_sar = video_track_.parameters ? shape(video_track_.parameters->av().sample_aspect_ratio) : 0.0,
       .video_matrix =
           subs::VideoMatrix{
               .matrix = video_track_.color_matrix.value_or(hd ? ColorMatrix::Bt709 : ColorMatrix::Bt601),
@@ -596,8 +633,11 @@ SessionConfig Pipeline::session_config() const {
 
 std::vector<std::string> Pipeline::describe() const {
   std::vector<std::string> lines;
+  // The names of the hardware decoders are the same in every language.
+  const std::string_view decoder =
+      decoder_api_ == media::HwApi::Software ? i18n::tr("software") : media::name(decoder_api_);
   lines.push_back(std::format("{} {}x{} ({})", track_text(i18n::tr("video"), video_track_),
-                              video_track_.width, video_track_.height, decoder_api_));
+                              video_track_.width, video_track_.height, decoder));
   if (video_track_.decoded_crop())
     lines.front() +=
         i18n::tr_format("; decoder crop {}x{}", video_track_.decoded_width(), video_track_.decoded_height());

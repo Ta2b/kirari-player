@@ -3,9 +3,13 @@
 #include "app/play/ui/menu/panel_controls.h"
 
 #include <array>
+#include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <imgui.h>
+
+#include "app/play/ui/ui_fonts.h"
 
 namespace kirari::app::play {
 namespace {
@@ -102,6 +106,41 @@ TEST_CASE("A button choice away from its default is reset by right-click", "[app
   CHECK(changed);
   draw();
   CHECK_FALSE(open);
+}
+
+// The rail would slide under the pointer that drags its handle: "Max (144 fps)" is longer than "143 fps", and
+// the value turns bold when it leaves its default.
+TEST_CASE("A slider whose longest text is known keeps its rail when the value changes", "[app][panel]") {
+  const Frame frame;
+  std::vector<FontFile> fallbacks;
+  panel::State state;
+  ImGuiIO& io = ImGui::GetIO();
+  io.Fonts->Clear();  // the interface font takes the place of ImGui's
+  load_fonts(*io.Fonts, fallbacks, state.bold);
+  unsigned char* pixels = nullptr;
+  int side = 0;
+  io.Fonts->GetTexDataAsRGBA32(&pixels, &side, &side);
+  io.UserData = &state;
+  const auto rail = [](const std::string& value, bool modified) {
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize(ImVec2(400.0F, 200.0F));
+    ImGui::Begin("menu");
+    int at = 1;
+    {
+      const panel::BoldIf bold(modified);
+      panel::slider_int("##limit", &at, 0, 2, value, ImGuiSliderFlags_AlwaysClamp, "Max (144 fps)");
+    }
+    const float width = ImGui::GetItemRectSize().x;
+    ImGui::End();
+    ImGui::Render();
+    return width;
+  };
+  rail("Max (144 fps)", false);  // the first frame lays the window out
+  const float at_most = rail("Max (144 fps)", false);
+  CHECK(at_most > 0.0F);
+  CHECK(rail("143 fps", true) == at_most);
+  CHECK(rail("30 fps", true) == at_most);
+  CHECK(rail("Max (144 fps)", true) == at_most);
 }
 
 }  // namespace kirari::app::play

@@ -120,6 +120,7 @@ std::optional<int> matching_track(std::span<const media::TrackInfo> tracks, medi
   for (const media::TrackInfo& track : tracks) {
     if (track.kind != kind || !same_language(media::track_language(track), wanted.language)) continue;
     if (kind == media::TrackKind::Subtitle && !media::subtitle_readable(track.codec)) continue;
+    if (kind == media::TrackKind::Audio && !media::audio_readable(track)) continue;
     const bool same_title = track.title == wanted.title;
     // Two empty titles say nothing: the flag goes before them.
     const std::tuple rank{same_title && !track.title.empty(), track.forced == wanted.forced, same_title,

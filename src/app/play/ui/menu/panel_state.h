@@ -17,6 +17,7 @@ struct State {
   int cell_box = 0;         // the box's rank in its cell (several stack up)
   int cell_boxes = 1;       // the number of boxes of the cell in the previous frame
   bool boxes_open = false;  // between begin_boxes and end_boxes: the boxes of a row align
+  int columns = 2;          // of the boxes and the grids: one in a page too narrow for two
   bool dim = false;         // a slider that applies live is held: the panel fades out
   bool exporting = false;   // the Export tab draws the chain: nothing reloads, tips say nothing of it
   const char* group_title = nullptr;  // the title of the open box, placed in its border when it closes

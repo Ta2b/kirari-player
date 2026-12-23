@@ -2,8 +2,10 @@
 // interpolates at the vsync otherwise; a card that does not keeps half a period, one inference less per pair.
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -60,7 +62,81 @@ Shown show(std::int64_t period, int phase, std::int64_t need_us) {
   return out;
 }
 
+// How far the motion on screen is from the one due, over the vsyncs, in µs (RMS), at a phase in twentieths of
+// a period: movements of `moving` pairs, each ended by three held ones or by a cut; 0: a pan without end.
+double motion_error(std::int64_t period, int phase, std::uint32_t moving, bool cut) {
+  FreeGrid grid;
+  grid.push(stamp(1, 0), {});
+  const FreeInputs inputs{.min_gap_us = period,
+                          .step_us = period,
+                          .need_us = 2'000,
+                          .vsync_period_us = period,
+                          .vsync_origin_us = phase * period / 20};
+  struct Frame {
+    std::int64_t pts;
+    double at;  // in the motion, which a held pair and a cut do not advance
+  };
+  std::vector<Frame> frames{{.pts = 0, .at = 0.0}};
+  std::vector<double> motion{0.0};  // at each source
+  bool left_shown = true;
+  constexpr std::uint32_t kPairs = 24 * 10;
+  const std::uint32_t round = moving + (cut ? 1 : 3);
+  for (std::uint32_t k = 1; k <= kPairs; ++k) {
+    const std::int64_t d = k * kSourcePeriod;
+    const CadenceStep step = grid.push(stamp(k + 1, d), inputs);
+    const double left = motion.back();
+    if (moving == 0 || (k - 1) % round < moving) {
+      motion.push_back(left + static_cast<double>(kSourcePeriod));
+      for (const OutputInstant& at : step.instants()) {
+        const double t = static_cast<double>(at.t.num) / static_cast<double>(at.t.den);
+        frames.push_back({.pts = *at.pts_us, .at = left + t * static_cast<double>(kSourcePeriod)});
+        left_shown = at.is_source();
+      }
+      continue;
+    }
+    motion.push_back(left);
+    const auto right = left_shown || cut ? grid.resync() : grid.resync_repeated();
+    if (const auto before = grid.left_before(*right); cut && !left_shown && before)
+      frames.push_back({.pts = *before, .at = left});
+    frames.push_back({.pts = *right, .at = left});
+    left_shown = true;
+  }
+  double squares = 0.0;
+  int vsyncs = 0;
+  std::size_t shown = 0;
+  for (std::int64_t v = inputs.vsync_origin_us + 24 * period; v < (kPairs - 1) * kSourcePeriod; v += period) {
+    while (shown + 1 < frames.size() && frames[shown + 1].pts <= v) ++shown;
+    const auto k = static_cast<std::size_t>(v / kSourcePeriod);
+    const double t = static_cast<double>(v % kSourcePeriod) / static_cast<double>(kSourcePeriod);
+    const double error = frames[shown].at - std::lerp(motion[k], motion[k + 1], t);
+    squares += error * error;
+    ++vsyncs;
+  }
+  return std::sqrt(squares / vsyncs);
+}
+
+// The mean over the phases, in RMS too.
+double motion_error(std::int64_t period, std::uint32_t moving, bool cut) {
+  double squares = 0.0;
+  for (int phase = 0; phase < 20; ++phase) {
+    const double error = motion_error(period, phase, moving, cut);
+    squares += error * error / 20.0;
+  }
+  return std::sqrt(squares);
+}
+
 }  // namespace
+
+TEST_CASE("free grid vsync: a movement keeps its pace up to its last drawing", "[free][vsync]") {
+  for (const std::int64_t period : {16'667, 8'333, 6'944, 6'061}) {
+    INFO("period " << period << " us");
+    CHECK(motion_error(period, 0, false) < 700.0);  // a pan
+    // The last drawing waits for the vsync after its instant. A source later, it was 2.3 to 2.6 ms at 60 Hz.
+    const double bound = period > 16'000 ? 1'100.0 : 700.0;
+    CHECK(motion_error(period, 6, false) < bound);
+    CHECK(motion_error(period, 6, true) < bound);
+  }
+}
 
 TEST_CASE("free grid vsync: a card that keeps up shows a source within 3 ms of its instant",
           "[free][vsync]") {

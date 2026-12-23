@@ -65,13 +65,21 @@ ms; neither the look nor the load was measured on a card:
 | 144 Hz | 0.82 → 0.66 ms | 3.5–10.4 → 3.9–9.9 ms (6.9) | 120 → 123 |
 | 165 Hz | 0.67 → 0.66 ms | 3.0–9.1 → 3.1–9.1 ms (6.1) | 141 → 141 |
 
+A moving pair may thus end short of its last drawing and leave it to the next pair. If that one is held, its frame, the
+same drawing, is shown at the next refresh instead of the one nearest to it; if it is cut, the drawing left out goes
+first, at that refresh (`FreeGrid::resync_repeated`, `left_before`; with VRR too, after the minimum spacing). Simulated
+with six moving pairs, then three held ones or a cut, in RMS error: 0.88 and 1.01 ms at 60 Hz (2.27 and 2.61 before),
+0.57 and 0.65 at 120 Hz (0.92 and 1.05), 0.55 and 0.62 at 144 Hz (0.69 and 0.78), 0.54 and 0.61 at 165 Hz (0.55 and
+0.62).
+
 The calibration plays the chain on the card, with the stabilization the user chose but without the FPS limit (it
 measures the card: its profile holds under any limit), and Auto follows what it holds
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
 is measured in one or two runs, usually one to two minutes. It always goes to its end, never cut for time: a card
 hard to measure takes up to about six minutes (22 runs at worst). A card that holds the highest step is tried once
-more there with the Quality models, also when only SPAN or only interpolation is wanted. Nothing is measured without the
+more there with the Quality models, also when only SPAN or only interpolation is wanted. On a display that shows no
+frame in between (24 Hz), it measures SPAN alone and says that the display is why. Nothing is measured without the
 user's go-ahead, and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers
 three ways (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now"
 measures whenever the user likes. On a display already measured, the assistant offers to keep the profile Auto follows

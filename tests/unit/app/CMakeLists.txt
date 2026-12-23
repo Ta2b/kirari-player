@@ -27,6 +27,7 @@ kirari_add_unit_tests(app
     close_watch_test.cpp
     compose_key_test.cpp
     config_home_test.cpp
+    console_test.cpp
     controls_test.cpp
     crash_dump_test.cpp
     cuda_arch_test.cpp
@@ -37,6 +38,7 @@ kirari_add_unit_tests(app
     display_edid_test.cpp
     display_probe_test.cpp
     doubles.cpp
+    disk_question_test.cpp
     drop_check_test.cpp
     e2e_chain_test.cpp
     e2e_play_test.cpp
@@ -49,6 +51,7 @@ kirari_add_unit_tests(app
     engine_switch_test.cpp
     engine_tools_test.cpp
     episode_name_test.cpp
+    episode_search_test.cpp
     episodes_test.cpp
     export_checks_test.cpp
     export_events_test.cpp
@@ -110,6 +113,7 @@ kirari_add_unit_tests(app
     present_watch_test.cpp
     private_file_test.cpp
     problem_report_test.cpp
+    published_files_test.cpp
     pumped_task_test.cpp
     recent_list_test.cpp
     relaunch_test.cpp
@@ -121,6 +125,7 @@ kirari_add_unit_tests(app
     ring_watcher_test.cpp
     sample_demand_test.cpp
     screenshot_files_test.cpp
+    screenshot_saver_test.cpp
     series_card_test.cpp
     session_clock_test.cpp
     session_period_test.cpp
@@ -157,6 +162,7 @@ kirari_add_unit_tests(app
     stage_rig.cpp
     subtitle_lead_test.cpp
     subtitle_queue_test.cpp
+    subtitle_sync_test.cpp
     system_language_test.cpp
     tally_test.cpp
     temporal_fix_test.cpp
@@ -207,7 +213,8 @@ else()
   target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_VULKAN="")
 endif()
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_APP_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/app"
-                                                    KIRARI_CHAIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/chain")
+                                                    KIRARI_CHAIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/chain"
+                                                    KIRARI_PUBLISHED_FILES="${CMAKE_CURRENT_SOURCE_DIR}/published")
 target_sources(kirari_app_tests PRIVATE theme_finder_test.cpp)  # on clips, like the pipeline
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips")
 

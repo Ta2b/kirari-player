@@ -1,6 +1,7 @@
 // The key bindings of user.toml; the contract is in user_keys.h.
 #include "app/play/session/user_keys.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,6 +59,13 @@ void note_ignored_keys(Controls& controls) {
 
 const core::KeyMap& configured_keys() {
   return key_slot();
+}
+
+std::optional<std::string> key_name(core::Action action) {
+  const std::optional<core::Chord>& chord = configured_keys().chord(action);
+  if (!chord) return std::nullopt;
+  std::string key = core::format_chord(*chord);
+  return key == "Space" ? std::string(i18n::tr("Space")) : key;
 }
 
 }  // namespace kirari::app::play

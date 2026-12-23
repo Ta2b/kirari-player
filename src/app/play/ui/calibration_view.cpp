@@ -63,7 +63,7 @@ std::string changed_choices(const MachineCalibration& measured, const WantedMeas
     parts.emplace_back(wanted.kernel_check ? i18n::tr("kernel check turned on")
                                            : i18n::tr("kernel check turned off"));
   if (measured.engine != "cuda" && measured.fast_precision != wanted.fast_precision)
-    parts.emplace_back(wanted.fast_precision ? i18n::tr("precision back to Balanced")
+    parts.emplace_back(wanted.fast_precision ? i18n::tr("precision back to Balance")
                                              : i18n::tr("precision set to Quality"));
   std::string out;
   for (const std::string& part : parts) out += (out.empty() ? "" : ", ") + part;
@@ -135,6 +135,14 @@ std::string profile_line(const MachineCalibration& calibration) {
                          kept_words(calibration));
 }
 
+double shown_loss_percent(const CandidateTrial& trial) {
+  return trial.lost_per_image >= 0.0 ? 100.0 * trial.lost_per_image : trial.lost_percent;
+}
+
+double shown_low_fps(const CandidateTrial& trial) {
+  return std::min(trial.low_fps, trial.target_fps);
+}
+
 std::string calibration_report(const MachineCalibration& calibration, std::string_view failure) {
   const auto branch = driver_major(calibration.driver);
   const std::string driver =
@@ -157,7 +165,8 @@ std::string calibration_report(const MachineCalibration& calibration, std::strin
     const std::string verdict =
         !read ? i18n::tr("did not play") : (trial.holds ? i18n::tr("holds") : i18n::tr("does not hold"));
     out += read ? std::format("| {} | {:.1f} | {:.1f} | {:.1f} % | {:.0f} | {} |\n", chain_words(trial.chain),
-                              trial.fps, trial.low_fps, trial.lost_percent, trial.target_fps, verdict)
+                              trial.fps, shown_low_fps(trial), shown_loss_percent(trial), trial.target_fps,
+                              verdict)
                 : std::format("| {} | | | | | {} |\n", chain_words(trial.chain), verdict);
   }
   return out;
@@ -168,11 +177,23 @@ std::string failure_words(const Refusal& refusal) {
     return i18n::tr("a test player stopped without measuring (details in the log)");
   if (refusal.key == kTrialTimedOutKey)
     return i18n::tr("a test player took too long to start: the card may still be preparing its engines");
+  if (refusal.key == kMotionUnseenKey)
+    return i18n::tr("this display shows no frame in between, there is nothing to measure");
   return visible_error(refusal);
 }
 
+bool profile_saved(const CalibrationView& view) {
+  return !view.failed && !view.not_saved;
+}
+
 bool apply_offered(const CalibrationView& view) {
-  return view.custom && !view.failed && !view.measured_on_battery;
+  return view.custom && profile_saved(view);
+}
+
+std::string result_headline(const MachineCalibration& calibration) {
+  if (calibration.on_battery) return i18n::tr("Measured on battery: the profile is not saved");
+  if (calibration.unsaved) return i18n::tr("Measured, but the profile could not be saved");
+  return i18n::tr("Calibration profile saved for this display");
 }
 
 std::string result_note(const MachineCalibration& calibration) {
@@ -180,6 +201,10 @@ std::string result_note(const MachineCalibration& calibration) {
     return i18n::tr(
         "The PC ran on battery during the measure, which slows the card down: this profile is not saved and "
         "Auto keeps what it played. Measure again on mains power.");
+  if (calibration.unsaved)
+    return i18n::tr(
+        "The profile of this display could not be written (disk full, or a folder that cannot be written?): "
+        "Auto keeps what it played. Measure again once this is fixed.");
   if (!calibration.chosen.span && !calibration.chosen.rife)
     return i18n::tr(
         "Nothing held on this PC: Kirari plays the videos as they are, without upscaling or "
@@ -256,7 +281,7 @@ void draw_done(CalibrationView& view, float tall) {
     ImGui::Spacing();
     note(view.note);
   }
-  if (!view.failed)
+  if (profile_saved(view))
     note(
         i18n::tr("Everything stays editable in the settings: Video > General > Calibration brings this "
                  "profile back."));

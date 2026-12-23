@@ -1,11 +1,11 @@
 // The neighbouring episode: natural name order, video extensions only, list ends.
 #include "app/play/session/episodes.h"
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <initializer_list>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -23,11 +23,11 @@ namespace {
 struct Shelf {
   std::filesystem::path dir;
 
-  Shelf(const char* name, std::initializer_list<const char*> videos)
+  Shelf(const char* name, const std::vector<std::string>& videos)
       : dir(kirari::test::scratch_root() / "kirari-episodes" / name) {
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
-    for (const char* video : videos) std::ofstream(dir / (std::string(video) + ".mkv")) << "x";
+    for (const std::string& video : videos) std::ofstream(dir / (video + ".mkv")) << "x";
   }
   ~Shelf() {
     std::error_code error;
@@ -36,9 +36,9 @@ struct Shelf {
   Shelf(const Shelf&) = delete;
   Shelf& operator=(const Shelf&) = delete;
 
-  std::vector<std::string> played(const char* first, int direction = 1) const {
+  std::vector<std::string> played(const std::string& first, int direction = 1) const {
     std::vector<std::string> names{first};
-    for (auto next = sibling_episode(dir / (names.back() + ".mkv"), direction); next && names.size() < 20;
+    for (auto next = sibling_episode(dir / (names.back() + ".mkv"), direction); next && names.size() < 40;
          next = sibling_episode(*next, direction))
       names.push_back(next->stem().string());
     return names;
@@ -250,6 +250,76 @@ TEST_CASE("Neighbouring episode: a file of two episodes, then the third", "[app]
   CHECK(mixed.played("[B] Show - 03", -1) == Names{"[B] Show - 03", "[B] Show - 02", "[B] Show - 01"});
 }
 
+// One way to join the season and the episode, and the name it gives.
+struct Joined {
+  const char* what;
+  std::string (*name)(int season, int episode);
+};
+
+TEST_CASE("Neighbouring episode: season and number joined by a dash", "[app][episodes]") {
+  static constexpr std::array kNames = {
+      Joined{"Show 1-05", [](int s, int e) { return std::format("Show {}-{:02}", s, e); }},
+      Joined{"Show 1-5", [](int s, int e) { return std::format("Show {}-{}", s, e); }},
+      Joined{"Show 01-05", [](int s, int e) { return std::format("Show {:02}-{:02}", s, e); }},
+      Joined{"Show - 1-05 - Name", [](int s, int e) { return std::format("Show - {}-{:02} - Name", s, e); }},
+      Joined{"Show - 01-05 - Name",
+             [](int s, int e) { return std::format("Show - {:02}-{:02} - Name", s, e); }},
+      Joined{"Show Season 1-05", [](int s, int e) { return std::format("Show Season {}-{:02}", s, e); }},
+      Joined{"Show [1-05]", [](int s, int e) { return std::format("[Group] Show [{}-{:02}][1080p]", s, e); }},
+      Joined{"1-05", [](int s, int e) { return std::format("{}-{:02}", s, e); }},
+      Joined{"01-05", [](int s, int e) { return std::format("{:02}-{:02}", s, e); }},
+  };
+  for (const Joined& joined : kNames) {
+    INFO(joined.what);
+    Names all;
+    for (int season = 1; season <= 2; ++season)
+      for (int episode = 1; episode <= 12; ++episode) all.push_back(joined.name(season, episode));
+    const Shelf shelf("season-dash", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  const Shelf recap("season-dash-recap", {"Show 1-12", "Show 1-12.5", "Show 2-01"});
+  CHECK(recap.played("Show 1-12") == Names{"Show 1-12", "Show 1-12.5", "Show 2-01"});
+  // The specials of season 0 stay apart, and the other groups' files take their place.
+  const Shelf mixed("season-dash-mixed", {"Show 0-01", "Show 0-02", "[A] Show 1-09", "[B] Show S01E10",
+                                          "[A] Show 1-10", "[A] Show 1-11", "[B] Show S02E01"});
+  CHECK(mixed.played("[A] Show 1-09") ==
+        Names{"[A] Show 1-09", "[A] Show 1-10", "[A] Show 1-11", "[B] Show S02E01"});
+  CHECK(mixed.played("Show 0-01") == Names{"Show 0-01", "Show 0-02"});
+}
+
+TEST_CASE("Neighbouring episode: a number out of the total of the season", "[app][episodes]") {
+  Names all;
+  for (int episode = 1; episode <= 24; ++episode) all.push_back(std::format("Show {:02}-24", episode));
+  const Shelf shelf("total", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  // Another group writes the number alone: the same episodes, played once.
+  const Shelf mixed("total-mixed", {"[A] Show - 01-03", "[A] Show - 02-03", "[A] Show - 03-03",
+                                    "[B] Show - 02", "[B] Show - 04"});
+  CHECK(mixed.played("[A] Show - 01-03") ==
+        Names{"[A] Show - 01-03", "[A] Show - 02-03", "[A] Show - 03-03", "[B] Show - 04"});
+  // The season written beside the number stays.
+  const Shelf seasons("total-seasons",
+                      {"Show S1 01-02", "Show S1 02-02", "Show S2 01-03", "Show S2 02-03", "Show S2 03-03"});
+  CHECK(seasons.played("Show S1 01-02") ==
+        Names{"Show S1 01-02", "Show S1 02-02", "Show S2 01-03", "Show S2 02-03", "Show S2 03-03"});
+}
+
+TEST_CASE("Neighbouring episode: files of two episodes named by their numbers alone", "[app][episodes]") {
+  const Shelf padded("ranges", {"Show 01-02", "Show 03-04", "Show 05", "Show 06-07", "Show 08-09"});
+  CHECK(padded.played("Show 01-02") ==
+        Names{"Show 01-02", "Show 03-04", "Show 05", "Show 06-07", "Show 08-09"});
+  const Shelf bare("ranges-bare",
+                   {"Show 1-2", "Show 3-4", "Show 5-6", "Show 7-8", "Show 9-10", "Show 11-12"});
+  CHECK(bare.played("Show 1-2") ==
+        Names{"Show 1-2", "Show 3-4", "Show 5-6", "Show 7-8", "Show 9-10", "Show 11-12"});
+  const Shelf batches("batches", {"[A] Show 01-12 batch", "[B] Show 01-12 batch", "[A] Show 13-24 batch",
+                                  "[A] Show 25", "[B] Show 13"});
+  CHECK(batches.played("[A] Show 01-12 batch") ==
+        Names{"[A] Show 01-12 batch", "[A] Show 13-24 batch", "[A] Show 25"});
+}
+
 TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][episodes]") {
   const Shelf first("first", {"02 - Beta", "03 - The 7 Blades", "04 - Delta"});
   CHECK(first.played("02 - Beta") == Names{"02 - Beta", "03 - The 7 Blades", "04 - Delta"});
@@ -258,10 +328,63 @@ TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][ep
         Names{"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
 }
 
+TEST_CASE("Neighbouring episode: files of two episodes in a season named by its rank", "[app][episodes]") {
+  for (const char* const season : {"Final Season", "2nd Season"}) {
+    INFO(season);
+    Names all;
+    for (const char* const number : {"01", "02", "03-04", "05"})
+      all.push_back(std::format("Show {} {}", season, number));
+    const Shelf shelf("named-season", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+}
+
+TEST_CASE("Neighbouring episode: an episode whose number is also a codec's, after a number in the title",
+          "[app][episodes]") {
+  const Names all{"Conan 2 263", "Conan 2 264", "Conan 2 265", "Conan 2 266"};
+  const Shelf shelf("codec-number", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  // The same number after each episode is the picture's.
+  const Names heights{"Show 104 720", "Show 105 720", "Show 106 720"};
+  const Shelf picture("picture-height", heights);
+  CHECK(picture.played(heights.front()) == heights);
+  CHECK(picture.played(heights.back(), -1) == Names(heights.rbegin(), heights.rend()));
+  // The season of the file whose number only the folder tells.
+  const Names seasons{"Conan 2 S2 263", "Conan 2 S2 264", "Conan 2 S3 01"};
+  const Shelf seasonal("codec-number-season", seasons);
+  CHECK(seasonal.played(seasons.front()) == seasons);
+}
+
+TEST_CASE("Neighbouring episode: a part out of the total in an episode's title", "[app][episodes]") {
+  const Names all{"Cowboy Bebop - 11 - Toys in the Attic", "Cowboy Bebop - 12 - Jupiter Jazz Part 1 of 2",
+                  "Cowboy Bebop - 13 - Jupiter Jazz Part 2 of 2", "Cowboy Bebop - 14 - Bohemian Rhapsody",
+                  "Cowboy Bebop - 15 - My Funny Valentine"};
+  const Shelf shelf("part-of-total", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+}
+
+TEST_CASE("Neighbouring episode: a version of ten digits is the latest", "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-long-version";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* name : {"Show - 01.mkv", "Show - 02v2.mkv", "Show - 02v3000000000.mkv"})
+    std::ofstream(dir / name) << "x";
+  CHECK(sibling_episode(dir / "Show - 01.mkv", 1) == dir / "Show - 02v3000000000.mkv");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Natural order: full-width digits read as numbers (A13-04)", "[app][episodes]") {
   CHECK(natural_compare("第２話", "第１０話") < 0);
   CHECK(natural_compare("第１０話", "第２話") > 0);
   CHECK(natural_compare("第０２話", "第2話") == 0);
+  // Before what is not a digit too: an order without a cycle.
+  CHECK(natural_compare("Show - (3)", "Show - 1") < 0);
+  CHECK(natural_compare("Show - 1", "Show - ２") < 0);
+  CHECK(natural_compare("Show - (3)", "Show - ２") < 0);
+  CHECK(natural_compare("Show - ２", "Show - (3)") > 0);
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-a1304";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);

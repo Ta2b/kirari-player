@@ -97,8 +97,8 @@ class Stages {
   // the host clock leads in its place, from media_us, until the next Flush. false: nothing changed (no audio,
   // or the host already leads).
   virtual bool audio_lost(std::uint32_t /*epoch*/, std::int64_t /*media_us*/) { return false; }
-  // No sound can come before a frame leaves: the source has been stopped on a frame it cannot deliver, and
-  // audio has played every packet read before it.
+  // No sound can come before a frame leaves: there is no audio output, or the source has been stopped on a
+  // frame it cannot deliver, and audio has played every packet read before it.
   virtual bool sound_exhausted() const { return false; }
   // cmd::Quit to all threads.
   virtual void quit() = 0;
@@ -157,8 +157,9 @@ struct ShowRequest {
   std::span<const std::string> osd;                // OSD lines, top left
   const ImDrawData* ui = nullptr;                  // interface (playback bar, menus), on top of everything
   std::uint64_t ui_serial = 0;  // UiFrame::serial: the interface kept as long as it does not change; 0: drawn
-  int ui_bottom = 0;  // pixels taken at the bottom by the interface: the bottom subtitles move above
-  int ui_top = 0;     // pixels taken at the top by the interface: the OSD moves below
+  int ui_bottom = 0;           // pixels taken at the bottom by the interface: the bottom subtitles move above
+  int ui_top = 0;              // pixels taken at the top by the interface: the OSD moves below
+  double sample_aspect = 1.0;  // the frame's pixel shape (SAR, width / height), stretched by this ratio
   // Other presentations of the same frame will follow (fixed frame rate, VRR floor, interface or OSD that
   // change between two frames): the screen keeps the composed image and copies it again as long as it has not
   // changed (app/play/session/compose_key.h); false, it composes directly into the target.

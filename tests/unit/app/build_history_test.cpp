@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/text_file.h"
 
 namespace kirari::app::play {
 
@@ -42,6 +43,20 @@ TEST_CASE("build history: written next to the engines", "[build_progress]") {
   record_build(dir, rife, 142.0);
   CHECK(recorded_build_seconds(read_build_history(dir), rife) == Catch::Approx(142.0));
   std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("build history: a file that cannot be read is not written over", "[build_progress]") {
+  const kirari::test::ScratchDir dir("build-history-held");
+  const BuildKey rife{.model = "rife.rifefused", .width = 1920, .height = 1088, .backend = "cuda"};
+  const BuildKey span{.model = "span.onnx", .width = 1280, .height = 720, .backend = "vulkan"};
+  record_build(dir.path(), rife, 142.0);
+  // Past the size the player reads: refused, as while an antivirus holds the file.
+  const auto file = dir / "build-times.tsv";
+  const auto size = std::filesystem::file_size(file);
+  std::filesystem::resize_file(file, kirari::core::kMaxTextFileBytes + 1);
+  record_build(dir.path(), span, 30.0);
+  std::filesystem::resize_file(file, size);
+  CHECK(recorded_build_seconds(read_build_history(dir.path()), rife) == Catch::Approx(142.0));
 }
 
 TEST_CASE("remaining time shown: in steps of 5 s, then by the minute", "[build_progress]") {

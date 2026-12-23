@@ -564,6 +564,10 @@ TEST_CASE("Backend: an artifact that cannot be written still loads", "[vk_backen
   CHECK_FALSE(std::filesystem::exists(artifact->path));
   CHECK(journal.text().contains("engine not kept on disk"));
   CHECK(backend->load(*artifact).has_value());
+  // Taken by that load: the next opening of the chain builds it again, as the log says.
+  CHECK(journal.text().contains("built again at the next opening"));
+  const Artifact again = require_value(backend->build(model, shapes(12, 16), progress));
+  CHECK_FALSE(again.reused);
 }
 
 // A GPU memory filled for a moment, by a game for instance, during the first opening of a network: the checks

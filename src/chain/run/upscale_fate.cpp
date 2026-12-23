@@ -23,6 +23,7 @@ RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t outp
   // DistilDRBA also leaves an instant already past, before judging its held side; a dropped pass is not
   // amortized over any other instant.
   if (left_late(frame, output)) return Fate::Late;
+  if (plan_.at(output).left) return Fate::Write;
   if (setup_.skip_held && engines_.drba() && !copy_pair_) return drba_fate(output);
   if (!copy_pair_) return Fate::Write;
   // Without an instant from 1/2 on, the last one, the nearest to it, writes b: a next pair that holds b would
@@ -53,6 +54,7 @@ void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
 // instant is neither computed nor written (left_late).
 std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::uint32_t output) {
   ++late_dropped_;
+  if (plan_.at(output).left) return {};  // not one of the pair's frames
   if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1, plan_.at(output).t >= 1.0F);
   // DistilDRBA, side b held: the output in charge of writing b was judged Write, then became late while
   // waiting for a slot. b is not on screen: the next output (the source) writes it. The copy of a pose

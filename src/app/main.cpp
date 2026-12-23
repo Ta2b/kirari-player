@@ -72,6 +72,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "core/thread.h"
 #include "core/thread_role.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/ffmpeg_log.h"
 
 #ifdef _WIN32
@@ -341,6 +342,10 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   }
   session_end.leave_queue();  // its thread pushes into SDL's queue too
   SDL_Quit();
+  // Last: the installation can outlast the freshness of the video to reopen.
+  if (played && restarting)
+    kirari::app::play::redate_relaunch_target(kirari::app::play::relaunch_target_file(paths),
+                                              kirari::core::unix_now_s());
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
@@ -508,7 +513,9 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
     std::fprintf(stdout, "%-48s %s  %.1f / %.0f fps, 1 %% low %.1f, %.1f %% lost%s\n",
                  play::describe(t.chain).c_str(), t.holds ? "holds        " : "does not hold", t.fps,
                  t.target_fps, t.low_fps, t.lost_percent, t.chain == done->chosen ? "  ← recommended" : "");
-  return 0;
+  if (!done->unsaved) return 0;
+  std::fputs("kirari calibrate: the profile could not be written (see the log)\n", stderr);
+  return 1;
 }
 
 // --register, --unregister: the registration with the system, then exit. The Windows uninstaller runs

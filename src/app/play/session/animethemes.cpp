@@ -6,6 +6,7 @@
 #include <charconv>
 #include <format>
 #include <limits>
+#include <optional>
 #include <system_error>
 #include <unordered_set>
 
@@ -26,6 +27,9 @@ constexpr std::string_view kAudioHost = "https://a.animethemes.moe/";
 constexpr std::string_view kGraphql = "https://graphql.animethemes.moe/";
 // A series often has dozens of themes and videos: the answer exceeds AniSkip's 64 KB.
 constexpr std::size_t kAnswerBytes = std::size_t{1} << 20;
+// A theme's episodes ("1-12, 14"), copied for each of its links: an answer that is one long list and
+// thousands of links would take gigabytes.
+constexpr std::size_t kEpisodesBytes = 512;
 
 int number_at(std::string_view text, std::size_t& i) {
   while (i < text.size() && text[i] == ' ') ++i;
@@ -54,7 +58,7 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
   std::vector<ThemeAudio> out;
   std::unordered_set<std::string> seen;
   std::optional<bool> opening;
-  std::string episodes;
+  std::optional<std::string> episodes{""};  // nothing: beyond kEpisodesBytes, its links are set aside
   constexpr std::array<std::string_view, 3> kKeys{"\"type\"", "\"episodes\"", "\"link\""};
   std::array<std::size_t, kKeys.size()> places{};
   for (std::size_t k = 0; k < kKeys.size(); ++k) places[k] = answer.find(kKeys[k]);
@@ -75,8 +79,9 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
       // Another kind (an insert song, "IN") is neither: its links are not kept under the previous theme's.
       opening = type == "OP" || type == "ED" ? std::optional<bool>(*type == "OP") : std::nullopt;
     } else if (key == "\"episodes\"") {
-      episodes = std::string(json_string(rest, "episodes").value_or(""));
-    } else if (const auto raw = json_string(rest, "link"); raw && opening) {
+      const std::string_view list = json_string(rest, "episodes").value_or("");
+      episodes = list.size() <= kEpisodesBytes ? std::optional<std::string>(list) : std::nullopt;
+    } else if (const auto raw = json_string(rest, "link"); raw && opening && episodes) {
       // JSON escapes the "/": "https:\/\/a.animethemes.moe\/…".
       std::string link(*raw);
       for (std::size_t at = link.find("\\/"); at != std::string::npos; at = link.find("\\/", at))
@@ -84,8 +89,8 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
       // Printable ASCII only: the address goes on curl's command line (curl_command_url).
       if (!link.starts_with(kAudioHost) || !curl_command_url(link)) continue;
       // A set beside the list: a search of the list for each link was quadratic too.
-      if (seen.insert(std::format("{}\n{}\n{}", *opening ? 'O' : 'E', episodes, link)).second)
-        out.push_back(ThemeAudio{*opening, episodes, std::move(link)});
+      if (seen.insert(std::format("{}\n{}\n{}", *opening ? 'O' : 'E', *episodes, link)).second)
+        out.push_back(ThemeAudio{*opening, *episodes, std::move(link)});
     }
   }
   return out;

@@ -97,6 +97,8 @@ class AudioPlayer {
   void handle(const DeviceReturned& returned);
   void handle(const DeviceReformatted& reformatted);
 
+  // No output: what arrives leaves without being played, and the clock says nothing until one is there again.
+  bool output_lost() const { return output_retry_us_.has_value(); }
   // Everything received has been played: only another packet brings sound. False without an output or a
   // decoder, and after a packet that gave no sound: the track is not silent there, it cannot be heard.
   bool dry() const;
@@ -116,6 +118,9 @@ class AudioPlayer {
   // The sound restarts on the reopened output: what was not heard comes back to the head, at the same media
   // time.
   void adopt_output(std::vector<PcmBlock>&& back);
+  // The delay belongs to the device: on the system output for lack of the chosen one, the system output's,
+  // the other kept for the return of the chosen device.
+  void follow_device_delay();
   double with_dead_zone(double ratio);
   void decode_next();
   void note_lost_packet(const Refusal& refusal);

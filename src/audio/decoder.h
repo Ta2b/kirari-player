@@ -18,7 +18,7 @@ namespace kirari::audio {
 
 class AudioDecoder {
  public:
-  // Refuses a codec without a decoder (AudioCodecUnavailable) or an output out of bounds.
+  // Refuses a codec without a decoder (AudioCodecUnavailable), a stream or an output out of bounds.
   static std::expected<AudioDecoder, Refusal> open(const AudioCodecInfo& codec, PcmFormat output);
 
   AudioDecoder(AudioDecoder&&) noexcept;

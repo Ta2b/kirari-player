@@ -537,12 +537,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   announce_half_storage(model, *data);
   artifact.reduced = data->notice;
   // A network built in memory serves even when its file is not written (disk full, read-only cache folder,
-  // kernels not checked): load() takes it from the store, and the next launch builds it again.
+  // kernels not checked): load() takes it from the store, and the next opening builds it again.
   std::vector<std::byte> bytes = net::serialize(*data);
   if (auto ok = write_artifact(artifact.path, *data, bytes); !ok) {
     log(BackendLogLevel::Warn,
-        std::format("{}: engine not kept on disk ({}), it serves for this playback and will be built again "
-                    "at the next launch",
+        std::format("{}: engine not kept on disk ({}), it serves for this playback and is built again at "
+                    "the next opening",
                     model.id, ok.error().detail));
     net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), bytes.size());
     if (progress.report) progress.report(1.0F, "done");

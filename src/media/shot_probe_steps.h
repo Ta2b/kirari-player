@@ -15,12 +15,17 @@ namespace kirari::media {
 // known target ahead of the analysis makes it start from the end of the known zone, without redecoding the
 // zone. Likewise when the analysis is further, at the end of another known zone: the gap between the two,
 // which playback will cross, would never be analyzed. A target inside the running pass (from `pass_start` to
-// `frontier`) is already measured, its shot only not closed yet: restarting there would cut that shot.
+// `frontier`) is already measured, its shot only not closed yet: restarting there would cut that shot. A pass
+// starts at the keyframe before pass_start, its frontier behind until it gets there: playback, which waits
+// there or goes on, must not send it back to that keyframe over and over.
 inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline, std::int64_t to,
                                                     std::int64_t pass_start, std::int64_t frontier,
                                                     std::int64_t file_end_us, std::int64_t skip_known_us) {
   constexpr std::int64_t kEndSlackUs = 500'000;
-  if (to >= pass_start && to <= frontier) return std::nullopt;
+  // Beyond this, another jump, which the images on the way do not serve.
+  constexpr std::int64_t kOnTheWayUs = 30'000'000;
+  if (to >= pass_start && to <= (frontier < pass_start ? pass_start + kOnTheWayUs : frontier))
+    return std::nullopt;
   const std::int64_t known = timeline.analyzed_until(to);
   if (file_end_us > 0 && known >= file_end_us - kEndSlackUs) return std::nullopt;
   if (known - to < skip_known_us) return to;
@@ -53,6 +58,12 @@ class ProbePace {
     }
     const auto due =
         anchor_wall_ + static_cast<std::int64_t>(static_cast<double>(media_us - anchor_media_) / factor_);
+    // Late on the pace, by a wait at the full lead above all: at most this is caught up at full speed.
+    constexpr std::int64_t kOwedUs = 1'000'000;
+    if (wall_us - due > kOwedUs) {
+      anchor_media_ = media_us;
+      anchor_wall_ = wall_us - kOwedUs;
+    }
     return std::max<std::int64_t>(due - wall_us, 0);
   }
 

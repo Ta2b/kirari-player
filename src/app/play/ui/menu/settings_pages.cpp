@@ -16,6 +16,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
+#include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/chain_labels.h"
@@ -24,6 +25,7 @@
 #include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_engines.h"
 #include "chain/plan/auto_config.h"
+#include "core/keys.h"
 #include "render/grade_params.h"
 
 namespace kirari::app::play {
@@ -205,10 +207,10 @@ bool before_wizard(PlaySettings& draft, const SettingsChoices& choices) {
   if (missing) return false;
   if (seen.path != copy || seen.written != written) seen = {copy, written, current_settings_file(copy)};
   if (!seen.current) return false;
-  panel::note_row(i18n::tr("Restore the settings from before the assistant"));
-  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
-  panel::tip(i18n::tr("Restore the settings from before the assistant"),
-             i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
+  panel::note_row(i18n::tr("Restore the settings from before the wizard"));
+  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the wizard"));
+  panel::tip(i18n::tr("Restore the settings from before the wizard"),
+             i18n::tr("Puts back every setting as it was when the wizard last started, and undoes what "
                       "it chose. The calibration it measured stays for the Auto preset."),
              panel::Apply::Reload);
   if (!chosen) return false;
@@ -265,11 +267,15 @@ void statistics_page(PlaySettings& d) {
                         "time. It uses one processor core while the mouse is over "
                         "the bar, nothing otherwise. Not for HDR videos. Recommended: off.")});
   section(i18n::tr("On-screen statistics"));
-  panel::check(
-      i18n::tr("Show FPS"), d.stats.fps, panel::defaults().stats.fps,
-      {.body = i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: "
-                        "off.")});
-  panel::check(i18n::tr("All statistics (Tab)"), d.stats.all, panel::defaults().stats.all, {});
+  const std::optional<std::string> key = key_name(core::Action::ToggleOsd);
+  const std::string rate =
+      key ? i18n::tr_format("The frame rate on screen, top left. {} shows every statistic. Recommended: off.",
+                            *key)
+          : std::string(i18n::tr("The frame rate on screen, top left. Recommended: off."));
+  panel::check(i18n::tr("Show FPS"), d.stats.fps, panel::defaults().stats.fps, {.body = rate});
+  const std::string all =
+      key ? i18n::tr_format("All statistics ({})", *key) : std::string(i18n::tr("All statistics"));
+  panel::check(all.c_str(), d.stats.all, panel::defaults().stats.all, {});
   // "All statistics" ticked, the detail is of no use: greyed, two checkboxes per row.
   ImGui::BeginDisabled(d.stats.all);
   if (panel::begin_grid("##stats")) {

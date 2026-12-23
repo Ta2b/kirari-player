@@ -77,8 +77,9 @@ constexpr std::array kMessages{
     Entry{"The search for a finer picture is left to the next optimization: the engines were just built.",
           "La recherche d'une image plus fine est remise à la prochaine optimisation : les moteurs viennent "
           "d'être construits."},
-    Entry{"Upscaling, interpolation and HDR for anime: adjust the settings here before playback.",
-          "Upscale, interpolation et HDR pour les animes : réglez les paramètres ici avant la lecture."},
+    Entry{
+        "Upscaling, interpolation and HDR for anime: adjust the settings here before playback.",
+        "Agrandissement, interpolation et HDR pour les animes : réglez les paramètres ici avant la lecture."},
     Entry{"Kirari stopped responding inside the graphics driver and will close. Start it again: it will "
           "present "
           "frames without presentation feedback on this driver.",
@@ -111,6 +112,7 @@ constexpr std::array kMessages{
     Entry{"Source {}x{}: playback crops to {}x{}; export unavailable",
           "Source {}x{} : lecture recadrée à {}x{} ; export indisponible"},
     Entry{"{}x{} → {}x{} (decoder crop)", "{}x{} → {}x{} (recadrage de décodage)"},
+    Entry{"software", "logiciel"},
     Entry{"; decoder crop {}x{}", " ; recadrage de décodage {}x{}"},
     Entry{"Interpolation off: GMFSS is too heavy for this graphics card; try DistilDRBA",
           "Interpolation coupée : GMFSS est trop lourd pour cette carte graphique ; essayez DistilDRBA"},

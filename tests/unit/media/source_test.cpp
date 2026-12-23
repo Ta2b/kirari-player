@@ -361,6 +361,66 @@ TEST_CASE("SourceThread: a keyframe gives its place in the file, a source resume
   CHECK((*packet)->av->pos == resized->file_pos);
 }
 
+TEST_CASE("SourceThread: a part of the file with an earlier origin keeps its sound", "[media][source]") {
+  // The second part's timestamps start two seconds before the file's origin, which the first one sets.
+  const auto part = [](std::string name, int delay) {
+    return ClipSpec{.name = std::move(name),
+                    .container = "mpegts",
+                    .m2ts = true,
+                    .codec = VideoCodec::Mpeg2,
+                    .frames = 20,
+                    .video_delay = delay,
+                    .audio_start_ms = delay * 40,
+                    .audio = {{.encoder = "truehd"}}};
+  };
+  const ClipSpec first = part("source-origin-1.m2ts", 50);
+  const auto joined = join_clips("source-origins.m2ts", first, part("source-origin-2.m2ts", 0));
+  REQUIRE(joined.has_value());
+  SourceMedia media = open_media(*joined);
+  REQUIRE(media.demuxer.seek_byte(static_cast<std::int64_t>(std::filesystem::file_size(require_clip(first))))
+              .has_value());
+
+  SourceInbox inbox{kSourceInboxBounds};
+  TestSink sink(64);
+  TestListener listener;
+  auto audio = PacketQueue::create({}, [] {});
+  REQUIRE(audio.has_value());
+  auto thread = SourceThread::start(std::move(media),
+                                    {.frames = &sink,
+                                     .listener = &listener,
+                                     .packets = {{.track = 1, .sink = audio->get()}},
+                                     .mid_file = true},
+                                    inbox);
+  REQUIRE(thread.has_value());
+  REQUIRE(listener.wait_end(0));
+  const auto sound = (*audio)->try_pop();
+  REQUIRE(sound.has_value());
+  CHECK(sound->pts_us < -1'900'000);
+  CHECK_FALSE(sound->discard_before_us.has_value());
+}
+
+TEST_CASE("SourceThread: a keyframe that repeats a field keeps its place in the file", "[media][source]") {
+  std::vector<kirari::media::test::CodedPicture> pictures;
+  for (int i = 0; i < 24; ++i)
+    pictures.push_back(
+        {.top = i, .bottom = i, .progressive = true, .top_first = i % 4 < 2, .repeat_first = i % 2 == 0});
+  // Decoded as the container announces it: the pictures were not looked at (settle_fields).
+  Running source(require_clip({.name = "source-soft-telecine.vob",
+                               .container = "vob",
+                               .codec = VideoCodec::Mpeg2,
+                               .width = 320,
+                               .height = 96,
+                               .frame_rate = {30'000, 1'001},
+                               .gop = 12,
+                               .pictures = pictures}),
+                 4);
+  std::vector<DecodedFrame> frames;
+  for (int i = 0; i < 24; ++i) frames.push_back(source.pop());
+  CHECK(frames[0].file_pos >= 0);
+  CHECK(frames[1].file_pos == -1);
+  CHECK(frames[12].file_pos > frames[0].file_pos);
+}
+
 TEST_CASE("SourceThread: fast seek to the nearest keyframe, without rejection", "[media][source]") {
   Running source(seek_clip(), 2);
   source.pop();

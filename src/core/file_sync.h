@@ -44,8 +44,8 @@ std::error_code sync_file_retrying(const std::filesystem::path& file,
 // written in turn. A reader sees the whole old file or the whole new one; a power cut does not leave an empty
 // file. The directory is created if needed; the temporary file is removed on failure. On Windows, a rename
 // refused because another process holds the file open is retried for about 1.5 s. A symbolic link stays a
-// link: the file it names is replaced (real_destination). After the first write of a file in the process,
-// temporary files of the same name left for more than an hour by a hard stop are removed.
+// link: the file it names is replaced (real_destination). After the first write in a folder by the process,
+// the temporary files a hard stop left there for more than an hour are removed, whatever file they were for.
 std::expected<void, Refusal> write_atomic(const std::filesystem::path& path,
                                           std::span<const std::byte> bytes);
 // Fewer than needed free bytes under dir (or its first existing parent): the InsufficientSpace refusal that

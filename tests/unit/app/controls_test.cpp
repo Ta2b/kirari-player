@@ -243,6 +243,18 @@ TEST_CASE("Volume: bounds, regular steps, mute", "[app][controls]") {
   CHECK_FALSE(controls.muted());
 }
 
+TEST_CASE("Volume: the saved volume applied when a video opens keeps mute", "[app][controls]") {
+  Controls controls;
+  controls.toggle_mute();
+  controls.restore_volume(0.85F);  // the next episode, or the first one after a mute on the home screen
+  CHECK(controls.muted());
+  CHECK(controls.volume_command().gain == 0.0F);
+  CHECK_THAT(controls.toggle_mute().gain, WithinAbs(0.85, 1e-5));
+  controls.restore_volume(3.0F);
+  CHECK(controls.volume() == kMaxVolume);
+  CHECK_FALSE(controls.muted());
+}
+
 TEST_CASE("Click on the frame: a single one asks for a pause, a double one for full screen (P3.77)",
           "[app][controls]") {
   CHECK(Controls::click(1) == Controls::VideoClick::TogglePause);
@@ -299,6 +311,19 @@ TEST_CASE("A notice almost read resumes for what it had left, not from its start
   REQUIRE(controls.toast(resumes + 1));
   CHECK(*controls.toast(resumes + 1) == "Quality lost");
   CHECK_FALSE(controls.toast(resumes + kNoticeResumeUs + 1));  // before: shown kNoticeUs again
+}
+
+TEST_CASE("The messages of an ended video are forgotten, the deferred ones stay", "[app][controls]") {
+  Controls c;
+  constexpr std::int64_t kNow = 1'000'000;
+  c.defer(i18n::Translated::data("shortcut ignored"));
+  c.warn(i18n::Translated::data("engine changed"), kNow);
+  c.notify(i18n::Translated::data("Volume 90 %"), kNow);
+  c.clear_messages();
+  CHECK_FALSE(c.toast(kNow));
+  CHECK_FALSE(c.toast(kNow + kToastUs));
+  c.show_deferred(kNow);
+  CHECK(c.toast(kNow) == "shortcut ignored");
 }
 
 TEST_CASE("The interface is recomposed only when it changes", "[app][controls]") {

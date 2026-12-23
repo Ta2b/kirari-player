@@ -4,6 +4,7 @@
 #pragma once
 
 #include <compare>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -25,6 +26,20 @@ struct EpisodeName {
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
 
+// Two numbers joined by a bare "-". The name alone often leaves three readings, which the other names of the
+// folder tell apart (episodes.cpp): "1-05" and "01-05" are a season and its episode, "01-02" and "01-12" the
+// episodes of one file, "05-24" an episode out of a total.
+enum class PairMeaning : std::uint8_t { Range, SeasonEpisode, OfTotal };
+struct NumberPair {
+  int first = 0;
+  int second = 0;
+  int part = 0;                            // of the second one ("1-12.5": 500)
+  std::optional<int> season;               // written beside them: "S2 05-24"
+  PairMeaning alone = PairMeaning::Range;  // the likeliest when no other name of the folder tells
+  bool spelled = false;                    // surely a season and its episode: "1-05", "Season 01-05"
+  auto operator<=>(const NumberPair&) const = default;
+};
+
 // The place of an episode in its series, to order a folder whatever the release group: the title in lower
 // case, the season (an unwritten one is the first, 0 holds the specials, "SP01" included), the number and its
 // decimals in thousandths ("12.5": 500), the last number of a file of several episodes ("01-02"). Nothing for
@@ -35,10 +50,18 @@ struct EpisodePlace {
   int season = 1;
   int episode = 0;
   int part = 0;
-  int last = 0;  // episode for a single one
+  int last = 0;                    // episode for a single one
+  std::optional<NumberPair> pair;  // joined numbers, read here by what the name alone says
   auto operator<=>(const EpisodePlace&) const = default;
 };
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder = {});
+// The place of a name whose episode is the number a height or a codec could give: "Conan 2 264" is episode 2
+// of "Conan" by itself, but the 264th of "Conan 2" beside its 263rd, which only the folder tells
+// (episodes.cpp). Nothing without such a number.
+std::optional<EpisodePlace> place_by_picture_number(std::string_view stem, std::string_view folder = {});
+// The place of joined numbers read again with this meaning; nothing if the season written beside them denies
+// it.
+std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning);
 
 // Two files of the same series: a title and a season read in both names, equal regardless of case. A mixed
 // folder (episodes of different series, a film) has no neighbour for the themes.

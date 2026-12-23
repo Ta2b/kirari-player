@@ -46,9 +46,10 @@ struct PipelineConfig {
   std::filesystem::path file;
   media::DecoderOptions decoder;
   media::LanguagePriorities languages{.audio = {"jpn", "ja"}, .subtitles = {"fre", "fr", "eng", "en"}};
-  bool audio = true;         // false: audio track ignored, host clock
-  std::string audio_device;  // chosen output device (audio/devices.h); empty: the system's
-  bool audio_night = false;  // night mode (audio/shaper.h)
+  bool audio = true;                // false: audio track ignored, host clock
+  std::string audio_device;         // chosen output device (audio/devices.h); empty: the system's
+  bool audio_night = false;         // night mode (audio/shaper.h)
+  std::int64_t audio_delay_us = 0;  // from the first packet; a positive one is a silence before the sound
   // The remembered delay of the system output, taken back if the chosen device disappears
   // (audio::PlayerConfig).
   std::optional<std::int64_t> audio_fallback_delay_us;
@@ -63,6 +64,9 @@ struct PipelineConfig {
   // The source changed size on the way (VideoStage::resized of an earlier opening): the video track takes
   // this frame's, the container only knows the first one.
   std::optional<DecodedFrame> resized;
+  // The video track as the probe measured it (media::settle_fields), up to four seconds decoded: not measured
+  // again at each reopening of the chain. Without it, or once the source has changed size, it is.
+  std::optional<media::TrackInfo> probed;
   // The choices made by hand on earlier videos: by language, under the tracks of a reopening.
   ManualTracks manual;
   // libass renders on 4 threads: animated subtitles (karaoke) keep up at ×4 without delay.
@@ -139,10 +143,10 @@ class Pipeline {
   void show_subtitles(std::optional<int> index);
   // The attached fonts to subs, and the announcement of those the ceiling sets aside.
   void send_fonts(AttachedFonts fonts);
-  // The steps of open(): choosing tracks, audio, subtitles. images: as if the image subtitles (PGS, VobSub)
-  // could be read.
+  // The steps of open(): choosing tracks, audio, subtitles. every_codec: as if the image subtitles (PGS,
+  // VobSub) and the audio tracks without a decoder could be read.
   static media::TrackChoice choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                   const std::vector<ExternalSubtitle>& externals, bool images = false);
+                                   const std::vector<ExternalSubtitle>& externals, bool every_codec = false);
   // The choice would have taken an image subtitle track.
   bool wants_image_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer) const;
   void open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,
@@ -180,7 +184,7 @@ class Pipeline {
   std::vector<ChapterMark> chapters_;
   bool chapters_flattened_ = false;
   std::vector<PlayPart> parts_;  // ordered edition played in its order
-  std::string decoder_api_;
+  media::HwApi decoder_api_ = media::HwApi::Software;
   TrackMenu menu_;
   std::vector<std::pair<int, audio::AudioCodecInfo>> audio_codecs_;  // decodable audio tracks
   std::vector<ExternalSubtitle> external_;  // next to the video, in the menu after the container's tracks

@@ -39,6 +39,14 @@ TEST_CASE("CUDA loss: a CUDA context lost on waking from sleep is not our crash 
   CHECK(classify_loss(lost, {.cuda_chain = true}) == LossVerdict::KernelCrash);
 }
 
+TEST_CASE("CUDA loss: the minute that follows a waking belongs to the sleep", "[app][cuda_loss]") {
+  constexpr std::int64_t kWokeUs = 7'200'000'000;
+  CHECK(loss_near_sleep(kWokeUs, kWokeUs + 2'000'000));
+  CHECK(loss_near_sleep(kWokeUs, kWokeUs + kLossAfterSleepUs - 1));
+  CHECK_FALSE(loss_near_sleep(kWokeUs, kWokeUs + kLossAfterSleepUs));
+  CHECK_FALSE(loss_near_sleep(0, 2'000'000));  // no waking, right after the machine started
+}
+
 TEST_CASE("CUDA loss: a TDR is remembered, and moves the chain on its second time (E52-02, E57-01)",
           "[app][cuda_loss]") {
   // The adapter reset: the screen is lost too, whatever the error says.

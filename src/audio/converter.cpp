@@ -136,9 +136,11 @@ void PcmConverter::reset() {
 }
 
 std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
-  if (frame.ch_layout.nb_channels < 1 || frame.sample_rate < 1) {
+  if (frame.ch_layout.nb_channels < 1 || !source_rate_accepted(frame.sample_rate)) {
+    swr_.reset();  // drained: the next frame configures it again
+    input_.clear();
     return refuse(RefusalCode::AudioDecodeFailed,
-                  std::format("audio frame without a format: {} channels at {} Hz",
+                  std::format("audio frame that cannot be converted: {} channels at {} Hz",
                               frame.ch_layout.nb_channels, frame.sample_rate));
   }
   AVChannelLayout in_layout = input_layout(frame);

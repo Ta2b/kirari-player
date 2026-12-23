@@ -50,6 +50,22 @@ std::int64_t duration_to_us(std::int64_t duration, AVRational time_base) {
   return std::max<std::int64_t>(0, av_rescale_q(duration, time_base, kMicroseconds));
 }
 
+std::optional<LumaPlane> luma_plane_of(const AVFrame& frame) {
+  const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame.format));
+  constexpr int kBlocked = AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_RGB;
+  if (desc == nullptr || frame.data[0] == nullptr || (desc->flags & kBlocked) != 0 ||
+      (desc->flags & AV_PIX_FMT_FLAG_PLANAR) == 0)
+    return std::nullopt;
+  const int bits = desc->comp[0].depth;
+  if (bits < 8 || bits > 16) return std::nullopt;
+  return LumaPlane{.data = frame.data[0],
+                   .stride = frame.linesize[0],
+                   .width = frame.width,
+                   .height = frame.height,
+                   .sample_bytes = bits > 8 ? 2 : 1,
+                   .bits = bits};
+}
+
 bool chroma_beyond_420(const AVCodecParameters& av) {
   if (const AVPixFmtDescriptor* format = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(av.format)))
     return format->nb_components >= 3 && (format->log2_chroma_w != 1 || format->log2_chroma_h != 1);

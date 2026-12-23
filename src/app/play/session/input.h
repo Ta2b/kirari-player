@@ -37,8 +37,8 @@ struct StepChapter {
   int direction = 1;
 };
 struct CycleSubtitles {};
-// A file dropped on the window: a video (video_extensions(), the only table of extensions), subtitles (.ass,
-// .ssa, .srt) or something else.
+// A file dropped on the window: a video (video_extensions(), the only table of extensions), subtitles
+// (subs::external_script) or something else.
 enum class DropKind : std::uint8_t { Video, Subtitles, Other };
 struct Dropped {
   std::filesystem::path path;

@@ -64,13 +64,17 @@ double BuildProgress::elapsed_seconds(std::int64_t now_us) const {
   return static_cast<double>(std::max<std::int64_t>(now_us - started_us_, 0)) * 1e-6;
 }
 
-float BuildProgress::fraction(std::int64_t now_us) const {
+float BuildProgress::fraction(std::int64_t now_us) {
   if (finished_) return 1.0F;
-  if (stepped_) return marker_;
+  shown_ = std::max({shown_, marker_, stepped_ ? 0.0F : time_fraction(now_us)});
+  return shown_;
+}
+
+float BuildProgress::time_fraction(std::int64_t now_us) const {
   const double p = elapsed_seconds(now_us) / expected_s_;
   // Linear up to 90 % of the expected duration, then slower and slower, without reaching 99 %.
   const double shaped = p < 0.9 ? p : 0.9 + 0.09 * (1.0 - std::exp(-(p - 0.9) * 4.0));
-  return std::max(marker_, static_cast<float>(std::min(shaped, 0.99)));
+  return static_cast<float>(std::min(shaped, 0.99));
 }
 
 double BuildProgress::remaining_seconds(std::int64_t now_us) const {

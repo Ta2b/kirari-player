@@ -11,9 +11,11 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/player/links.h"
 #include "app/play/player/wiring.h"
+#include "app/play/session/pixel_shape.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/controls.h"
 #include "doubles.h"
@@ -72,6 +74,63 @@ TEST_CASE("Subtitles: the window changes size, the frame on screen requests its 
   CHECK(rig.stages.requests.back().target.height == 1440);
   rig.tick();  // a single request per change
   CHECK(rig.stages.requests.size() == before + 1);
+}
+
+TEST_CASE("Pixel shape: a video that goes from 4:3 to 16:9 at the same size is shown at its new shape",
+          "[app][session]") {
+  FrenchUi french;
+  constexpr double kFull = 8.0 / 9.0, kWide = 32.0 / 27.0;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 720, .video_height = 480, .video_sar = kFull});
+  const auto show = [&](std::uint32_t slot, std::int64_t pts_us, double shape) {
+    RingFrame frame = ring_frame(slot, pts_us);
+    frame.sample_aspect = shape;
+    rig.session.handle(std::move(frame));
+    rig.session.handle(subs::SubtitleFrame{.pts_us = pts_us, .epoch = 0});
+    rig.clock.value = {.media_us = pts_us, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+    rig.tick();
+    return rig.screen.shown.back().sample_aspect;
+  };
+  CHECK(show(0, 0, 10.0 / 11.0) == kFull);  // the same shape, written otherwise
+  CHECK(rig.stages.requests.back().target.sample_aspect == kFull);
+  CHECK(show(1, 41'708, kWide) == kWide);
+  CHECK(rig.stages.requests.back().target.sample_aspect == kWide);
+  CHECK(show(2, 83'417, 0.0) == kWide);  // nothing said, nothing changes
+}
+
+TEST_CASE("Pixel shape: the container's correction holds, an unknown one comes from the frames",
+          "[app][session]") {
+  PixelShape corrected(1.0);
+  corrected.follow(32.0 / 27.0);
+  CHECK(corrected.shown() == 1.0);
+  PixelShape corrected_stream(1.0, 32.0 / 27.0);
+  corrected_stream.follow(32.0 / 27.0);
+  CHECK(corrected_stream.shown() == 1.0);
+  PixelShape unknown(0.0);
+  CHECK(unknown.shown() == 1.0);
+  unknown.follow(32.0 / 27.0);
+  CHECK(unknown.shown() == 32.0 / 27.0);
+}
+
+// A recording that goes from 4:3 to 16:9, resumed in its second part: no frame has the shape of the track.
+TEST_CASE("Pixel shape: opened after the change, the frames are followed", "[app][session]") {
+  constexpr double kFull = 16.0 / 15.0, kWide = 64.0 / 45.0;
+  PixelShape resumed(kFull, kFull);
+  CHECK(resumed.shown() == kFull);
+  resumed.follow(kWide);
+  CHECK(resumed.shown() == kWide);
+  resumed.follow(12.0 / 11.0);  // back in the first part, its shape written otherwise
+  CHECK(resumed.shown() == kFull);
+  FrenchUi french;
+  Rig rig(SessionConfig{
+      .subtitles = true, .video_width = 720, .video_height = 576, .video_sar = kFull, .stream_sar = kFull});
+  RingFrame frame = ring_frame(0, 0);
+  frame.sample_aspect = kWide;
+  rig.session.handle(std::move(frame));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 0, .epoch = 0});
+  rig.clock.value = {.media_us = 0, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+  rig.tick();
+  CHECK(rig.screen.shown.back().sample_aspect == kWide);
+  CHECK(rig.stages.requests.back().target.sample_aspect == kWide);
 }
 
 TEST_CASE("Subtitles: the bar appears, libass raises the dialogue; it leaves, they go back down (A24-19)",
@@ -291,6 +350,78 @@ TEST_CASE("Subtitles: paused, a late line waits for the frame of the jump", "[ap
   rig.rounds(3);
   CHECK(rig.screen.shown.back().subtitles_drawn);
   CHECK(rig.screen.shown.back().subtitles_pts == 5'000'000);
+}
+
+// An animated line gives every frame an answer of its own, and the ring can deliver the frame after the
+// jump's first one before that one is written.
+TEST_CASE("Subtitles: paused, a jump over an animated line keeps the lines of both its frames",
+          "[app][session]") {
+  FrenchUi french;
+  SubsRig rig;
+  rig.worker->handle(subs::SelectTrack{
+      .id = 1, .source = subs::AssStream{.header = std::string(subs::text_track_header())}});
+  rig.worker->handle(
+      subs::TrackPacket{.track = 1,
+                        .packet = {.start_us = 1'000'000,
+                                   .duration_us = 8'000'000,
+                                   .data = R"(0,0,Default,,0,0,0,,{\move(100,300,540,300)}Move)"}});
+  const bool forward = GENERATE(false, true);
+  const bool ahead =
+      GENERATE(false, true);  // the next frame and its answer come before the first one's write
+  CAPTURE(forward, ahead);
+  const std::int64_t from_us = forward ? 2'000'000 : 6'000'000;
+  rig.session.command(cmd::Pause{});
+  rig.session.handle(ring_frame(0, from_us));
+  rig.rounds(3);
+  REQUIRE(rig.screen.shown.back().subtitles_pts == from_us);
+  REQUIRE(rig.screen.shown.back().subtitles_drawn);
+
+  rig.session.command(cmd::Seek{.target_us = 5'000'000, .exact = true});
+  rig.worker->handle(Flush{1});
+  rig.screen.unwritten = {1};
+  rig.session.handle(ring_frame(1, 5'000'000, 1));
+  if (ahead) rig.session.handle(ring_frame(2, 5'041'000, 1));
+  rig.rounds(2);
+  // The frame from before the jump is still on screen, with its own line.
+  CHECK(rig.screen.shown.back().frame->pts_us == from_us);
+  CHECK(rig.screen.shown.back().subtitles_pts == from_us);
+
+  rig.screen.write(1);
+  rig.rounds(1);
+  if (!ahead) rig.session.handle(ring_frame(2, 5'041'000, 1));
+  for (int i = 0; i < 20; ++i) {
+    rig.screen.now_us += 16'667;
+    rig.rounds(1);
+  }
+  CHECK(rig.screen.shown.back().frame->pts_us == 5'000'000);
+  CHECK(rig.screen.shown.back().subtitles_pts == 5'000'000);
+  CHECK(rig.screen.shown.back().subtitles_drawn);
+}
+
+TEST_CASE("Subtitles: a delay changed before the jump's first frame is that of its lines", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  const std::int64_t to_us = GENERATE(1'000'000, 9'000'000);
+  CAPTURE(to_us);
+  rig.session.command(cmd::Pause{});
+  rig.session.handle(ring_frame(0, 5'000'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 5'000'000});
+  rig.tick();
+  rig.session.command(cmd::Seek{.target_us = to_us, .exact = true});
+  rig.screen.unwritten = {1};
+  rig.session.handle(ring_frame(1, to_us, 1));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = to_us, .epoch = 1});
+  rig.session.set_subtitle_delay(-500'000);
+  REQUIRE(rig.stages.requests.back().epoch == 1);
+  CHECK(rig.stages.requests.back().pts_us == to_us);
+  CHECK(rig.stages.requests.back().delay_us == -500'000);
+  rig.screen.write(1);
+  rig.tick();
+  CHECK(rig.screen.shown.back().frame->pts_us == 5'000'000);  // the first frame waits for its lines
+  rig.session.handle(subs::SubtitleFrame{.pts_us = to_us, .epoch = 1});
+  rig.tick();
+  CHECK(rig.screen.shown.back().frame->pts_us == to_us);
+  CHECK(rig.screen.shown.back().subtitles_pts == to_us);
 }
 
 // Lines are read a second or two ahead of the picture throughout playback: only the frames requested before

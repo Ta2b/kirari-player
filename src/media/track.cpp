@@ -59,7 +59,7 @@ void follow_resize(TrackInfo& track, const DecodedFrame& seen) {
   // does not.
   const bool from_stream = track.parameters && track.parameters->av().sample_aspect_ratio.num > 0;
   if (seen.sar_num > 0 || from_stream) track.sample_aspect = {seen.sar_num, seen.sar_den};
-  track.resized_color = seen.color;
+  track.frame_color = seen.color;
   track.color_matrix = seen.color.matrix;
   track.full_range = seen.color.range == ColorRange::Full;
 }

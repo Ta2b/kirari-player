@@ -10,6 +10,8 @@
 // Before, the same strength gave a different edge in fullscreen and in a smaller window. An HDR source takes
 // a variant built by the player (render/sharpen.h): without the LINEAR pass, which would linearize it too,
 // and with the second pass on PREOUTPUT, where it is in the output's encoded values (`sharpen_linear` 0).
+// An SDR source graded before it reaches the screen takes that variant with the curve of its grade
+// (render/grade_curve.h) at the CURVE mark: detail is measured on the codes it had before the grade.
 
 //!PARAM sharpness
 //!DESC Sharpening strength (0 = none, 1 = strongest)
@@ -41,6 +43,16 @@ vec4 hook() {
 //!BIND HOOKED
 //!DESC Kirari sharpening (adaptive unsharp mask)
 
+//@CURVE@
+#ifdef KIRARI_GRADE_CURVE
+// The source's gamma 2.2 codes from the graded PQ codes, and back.
+vec3 encoded(vec3 v) {
+  return kirari_source(v);
+}
+vec3 decoded(vec3 v) {
+  return kirari_graded(v);
+}
+#else
 // Linear to gamma 2.2 and back, sign kept (a filter with negative lobes goes outside 0 to 1); nothing in the
 // HDR variant, already encoded.
 vec3 encoded(vec3 v) {
@@ -49,6 +61,7 @@ vec3 encoded(vec3 v) {
 vec3 decoded(vec3 v) {
   return sharpen_linear > 0.5 ? sign(v) * pow(abs(v), vec3(2.2)) : v;
 }
+#endif
 
 vec4 hook() {
   vec4 c = HOOKED_texOff(vec2(0.0, 0.0));

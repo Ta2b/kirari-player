@@ -26,6 +26,7 @@
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
@@ -555,6 +556,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     }
     cursor_hidden_ = hide_cursor;
   }
+  take_folder_answer(actions);
   // ImGui places some elements (tabs, a window opening) one frame after receiving them: after an input, two
   // more frames, even when paused with no other event.
   if (panel_.busy() && now_us - last_busy_frame_us_ >= kBusyFrameUs) {
@@ -567,6 +569,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
                                .automatic = running_.auto_skip,
                                .delay_s = running_.auto_skip_delay_s,
                                .next_card = next_card_due(view, look_.next_episode),
+                               .card_closed = controls_.next_dismissed(look_.next_episode),
                                .menu_open = panel_.is_open()};
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
@@ -591,6 +594,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   look_.skip_visible = skip_.visible();
   look_.skip_offer = skip_.offer();
   look_.skip_countdown = skip_.countdown();
+  look_.skips_in_us = skip_.skips_in_us();
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   look_.next_image = next_preview_.tile();
   ControlsView shown = view;
@@ -623,10 +627,14 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
                  .input_at_us = std::exchange(input_at_us_, 0)};
 }
 
+void PlayerUi::take_folder_answer(std::vector<Input>& actions) {
+  if (auto settings = panel_.folder_answer(running_))
+    actions.emplace_back(ApplySettings{.settings = std::move(*settings)});
+}
+
 void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& view,
                                      std::vector<Input>& actions) {
   refresh_choices(now_us);
-  choices_.lists = lists_;
   choices_.themes_note = themes_note(view.chapters, view.duration_us);
   choices_.subtitle_file = look_.tracks.subtitle_file;
   const SettingsPanel::Result result =
@@ -655,6 +663,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
   begin_frame(now_us);
   clicks_.clear();
   draw_preparation(view, look_, now_us);
+  if (actions != nullptr) take_folder_answer(*actions);
   if (actions != nullptr && panel_.wants_draw()) {
     refresh_choices(now_us);
     choices_.preparing = true;
@@ -732,6 +741,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   begin_frame(now_us);
   clicks_.clear();
   draw_home(view, look_.scale, panel_.span(), logo_->texture());
+  take_folder_answer(actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
     const SettingsPanel::Result result =
@@ -740,6 +750,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  draw_message(controls_, look_.scale, now_us, panel_.toast_slot());
   spread_hover_ink(now_us);
   ImGui::Render();
   follow_text_input();
@@ -773,6 +784,10 @@ void PlayerUi::set_screen(const MenuScreen& screen) {
   input_pending_ = true;
 }
 
+std::optional<CalibratedChain> PlayerUi::followed_profile(const PlaySettings& settings) const {
+  return auto_follows(choices_, settings);
+}
+
 void PlayerUi::set_display_output(bool hdr_output, int auto_peak) {
   if (choices_.hdr_output == hdr_output && choices_.auto_peak == auto_peak) return;
   choices_.hdr_output = hdr_output;
@@ -790,6 +805,8 @@ void PlayerUi::preparing(const PlaySettings& settings) {
 }
 
 void PlayerUi::set_running(const PlaySettings& running) {
+  // On the home screen too, where nothing follows a video.
+  if (lists_) lists_->keep_to(running.anilist_list, running.mal_list);
   const bool rescale = restyle(running, running_);
   // The end card only announces an episode that continuous playback will start (player_after.cpp).
   if (running.autoplay_next != running_.autoplay_next)
@@ -800,6 +817,7 @@ void PlayerUi::set_running(const PlaySettings& running) {
 }
 
 void PlayerUi::refresh_choices(std::int64_t now_us) {
+  choices_.lists = lists_;
   if (!refresh_host_ || (!refresh_pending_ && now_us - refreshed_us_ < kChoicesRefreshUs)) return;
   if (refresh_pending_ && choices_.refresh_motion_models) choices_.refresh_motion_models(choices_, running_);
   refresh_host_choices(choices_);

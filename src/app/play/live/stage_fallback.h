@@ -73,15 +73,17 @@ struct StageNote {
 
 class StageMemory {
  public:
+  // A full video memory passes (a game open for a while): it only holds for its video, the next one tries
+  // again, whose engine loads in a few seconds.
+  static bool passing(const Refusal& refusal) { return refusal.code == RefusalCode::GpuMemoryExhausted; }
   struct Entry {
     ChainStage stage = ChainStage::Upscale;
     std::string signature;
     Refusal refusal;
     bool cancelled = false;      // "Cancel and watch": for this video only
     std::filesystem::path file;  // the video of the cancellation or of the passing refusal
-    // A cancellation, or a passing full video memory (a game open for a while), only holds for its video: the
-    // next one tries the stage again, whose engine loads in a few seconds.
-    bool for_file_only() const { return cancelled || refusal.code == RefusalCode::GpuMemoryExhausted; }
+    // Only holds for its video, like a passing refusal.
+    bool for_file_only() const { return cancelled || passing(refusal); }
   };
 
   // The refusal remembered for this stage and this signature; a cancellation only holds for its video.
@@ -99,8 +101,9 @@ class StageMemory {
     ChainStage stage = ChainStage::Upscale;
     std::string key;
     Refusal refusal;
+    std::filesystem::path file;  // the video of the passing refusal
   };
-  const Inner* find_inner(std::string_view key) const;
+  const Inner* find_inner(std::string_view key, const std::filesystem::path& file) const;
   void remember_inner(Inner inner);
   // "Retry": everything is forgotten, the chain reopens as it is requested.
   void forget() {
@@ -120,19 +123,21 @@ std::string inner_key(std::string_view what, std::string_view library, const std
                       int width, int height);
 
 // The internal fallbacks of a preparation, remembered in the session memory when there is one (the player):
-// refused says whether the key is already refused (the build is skipped), failed remembers a new refusal.
+// refused says whether the key is already refused (the build is skipped), failed remembers a new refusal, for
+// file only if it is a passing one.
 // notes receives one note per fallback, for the panel and "Retry"; fresh becomes true on a new refusal (the
 // on-screen notice is not repeated at the following reopenings).
 class InnerFallbacks {
  public:
-  InnerFallbacks(StageMemory* memory, std::vector<StageNote>& notes, bool& fresh)
-      : memory_(memory), notes_(notes), fresh_(fresh) {}
+  InnerFallbacks(StageMemory* memory, std::filesystem::path file, std::vector<StageNote>& notes, bool& fresh)
+      : memory_(memory), file_(std::move(file)), notes_(notes), fresh_(fresh) {}
   const Refusal* refused(ChainStage stage, const std::string& key, StagePart part = StagePart::Engine);
   void failed(ChainStage stage, std::string key, const Refusal& refusal, StagePart part = StagePart::Engine);
 
  private:
   void note(ChainStage stage, const Refusal& refusal, StagePart part, bool fresh);
   StageMemory* memory_;
+  std::filesystem::path file_;
   std::vector<StageNote>& notes_;
   bool& fresh_;
 };

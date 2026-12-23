@@ -146,6 +146,8 @@ class Controls {
   float volume() const { return volume_; }
   bool muted() const { return muted_; }
   cmd::SetVolume set_volume(float volume);  // bounds, and leaves mute
+  // The saved volume, applied when a video or the home screen opens: no gesture of the user, mute stays.
+  void restore_volume(float volume);
   cmd::SetVolume step_volume(float delta);
   cmd::SetVolume toggle_mute();
   cmd::SetVolume volume_command() const { return {.gain = muted_ ? 0.0F : volume_}; }
@@ -181,6 +183,9 @@ class Controls {
   // Message from before playback (installation, fallback): set aside, shown at the first frame, like notices.
   void defer(const i18n::Translated& text);
   void show_deferred(std::int64_t now_us);
+  // Forgets the message on screen and the waiting notices, not the deferred ones: they spoke of a video that
+  // has ended.
+  void clear_messages();
   std::optional<std::string_view> toast(std::int64_t now_us) const;
   float toast_opacity(std::int64_t now_us) const;
   // The height the message took from the bottom of the last frame (0: none there): the subtitles stay above.

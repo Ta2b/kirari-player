@@ -44,6 +44,9 @@ struct SubtitlePacket {
   std::string data;
 };
 
+// The extension of an external file SubtitleTrack::load() reads: .ass, .ssa, .srt or .vtt, whatever its case.
+bool external_script(const std::filesystem::path& path);
+
 class SubtitleTrack {
  public:
   // A container's ASS track, from its CodecPrivate. Refused if the header is empty, too big or without a
@@ -59,7 +62,7 @@ class SubtitleTrack {
   // Complete SRT file, in memory.
   static std::expected<SubtitleTrack, Refusal> from_srt(const AssLibrary& library, std::string_view file,
                                                         TextLook look = TextLook::Outline);
-  // External .ass, .ssa or .srt file, of at most kMaxScriptBytes.
+  // External file of an extension that external_script() knows, of at most kMaxScriptBytes.
   static std::expected<SubtitleTrack, Refusal> load(const AssLibrary& library,
                                                     const std::filesystem::path& path,
                                                     TextLook look = TextLook::Outline);
@@ -100,6 +103,9 @@ class SubtitleTrack {
   SubtitleTrack(std::unique_ptr<ass_track, Free> track, TrackKind kind, bool embeds_fonts);
   static std::expected<SubtitleTrack, Refusal> create(const AssLibrary& library, TrackKind kind,
                                                       std::string_view header);
+  // Complete SRT or WebVTT file.
+  static std::expected<SubtitleTrack, Refusal> from_cues(const AssLibrary& library, std::string_view file,
+                                                         TextLook look, TextMarkup markup);
 
   std::unique_ptr<ass_track, Free> track_;
   TrackKind kind_;

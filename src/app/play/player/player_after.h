@@ -2,11 +2,11 @@
 // Internal to player_run.cpp.
 #pragma once
 
-#include <chrono>
 #include <optional>
 #include <string>
 
 #include "app/play/live/chain.h"
+#include "app/play/player/disk_question.h"  // kFolderIoLimit
 #include "app/play/player/player_engines.h"
 #include "app/play/session/episodes.h"
 #include "app/play/session/session.h"
@@ -16,20 +16,19 @@ namespace kirari::app::play {
 
 class Pipeline;
 
-// The I/O of the video's folder (file size, growing file, next episode): beyond this, left to their fate,
-// playback goes on as if they had found nothing.
-inline constexpr std::chrono::milliseconds kFolderIoLimit{5000};
-
 // The source changed size (source_resize.h; too often: a refusal, stored in `failure`), the file is still
 // growing, or the video is finished and the folder's next episode is requested: marks chain.reopen (and
 // chain.next_file). Nothing when the chain is already reopening or playback failed.
 void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipeline& pipeline,
                     const GrowingFile& opened_file, std::optional<Refusal>& failure);
 
-// The folder's neighbouring episodes, given to the bar: the ⏮ and ⏭ buttons, the end announcement (the next
-// one, only if continuous playback will start it), and the episode to compare this one with to find its
-// opening and ending (Player::theme_neighbour).
-void announce_episodes(Player& p, const Chain& chain);
+// The folder's neighbouring episodes, once it answers, given to the bar: the ⏮ and ⏭ buttons, the end
+// announcement (the next one, only if continuous playback will start it), and the episode to compare this one
+// with to find its opening and ending (Player::theme_neighbour). Then the step a key asked for. Once per
+// round of the loop, never waits.
+void follow_episodes(Player& p, Chain& chain);
+// A video opens: the bar forgets the previous one's neighbours. Those of a video whose chain reopens stay.
+void clear_episodes(const Player& p);
 
 // The video's series on AniList (Player::series), requested as soon as a setting wants it (online credits,
 // Discord, anime lists) and requested again at each new video.

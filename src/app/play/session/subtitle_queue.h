@@ -11,11 +11,15 @@
 // Throwing away the oldest one would make the subtitles flicker: with 3 kept answers and 4 slots in the ring
 // (the frame on screen plus 3 ahead), the 3 answers ahead would chase out the one of the displayed frame,
 // which would lose its subtitles until the next frame.
+//
+// Between a jump and its first frame, the screen keeps the frame from before the jump: its answer is set
+// aside (hold), and the others, those of the new position, have nothing to do with its instant.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 
 #include "subs/subtitle_frame.h"
 
@@ -31,16 +35,24 @@ class SubtitleQueue {
   // Subtitles of the frame with the given pts: the last answer with pts <= pts, or nullptr. Forgets older
   // answers, which will no longer be used.
   const subs::SubtitleFrame* for_pts(std::int64_t pts);
-  void clear() { frames_.clear(); }
+  // A jump: only the answer of the frame on screen (at pts) is kept, in held(), until release().
+  void hold(std::int64_t pts);
+  const subs::SubtitleFrame* held() const { return held_ ? &*held_ : nullptr; }
+  void release() { held_.reset(); }
+  void clear() {
+    frames_.clear();
+    held_.reset();
+  }
   // Forgets the answers after pts (requested with settings that changed since); kNoPts: all of them.
   void drop_after(std::int64_t pts);
-  std::size_t size() const { return frames_.size(); }
+  std::size_t size() const { return frames_.size(); }  // without held()
 
  private:
   void forget_before(std::int64_t pts);
 
-  std::size_t capacity_;
+  std::size_t capacity_;                    // held() included
   std::deque<subs::SubtitleFrame> frames_;  // increasing pts
+  std::optional<subs::SubtitleFrame> held_;
 };
 
 }  // namespace kirari::app::play

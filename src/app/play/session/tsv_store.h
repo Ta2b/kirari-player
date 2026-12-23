@@ -3,7 +3,8 @@
 // are written once: a fix to one holds for all (a purge fix had only reached one path). Each keeps its format
 // and its writing. Compatibility, as for play.toml: a later version only appends fields at the end of a line,
 // and an earlier one reads the line with the fields it knows, so going back does not drop it (an account
-// disconnected, a resume point lost).
+// disconnected, a resume point lost). Rewriting the file, it gives the lines it does not change these fields
+// back (later_fields): coming back to the later version finds them again.
 #pragma once
 
 #include <cstddef>
@@ -25,6 +26,10 @@ std::vector<std::string_view> lines(std::string_view text);
 
 // The fields of a line; a line without a tab has one.
 std::vector<std::string_view> fields(std::string_view line);
+
+// What a line holds after its first `known` fields, with the tab before it: the fields of a later version, to
+// write back as they are. Empty when there are none.
+std::string later_fields(std::string_view line, std::size_t known);
 
 // Do two kept paths designate the same file? Under Windows and macOS, regardless of case. Under Windows, the
 // case of all of Unicode, like NTFS ("Épisode" and "épisode").

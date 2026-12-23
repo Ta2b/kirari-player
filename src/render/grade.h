@@ -15,6 +15,7 @@
 
 #include "core/types.h"
 #include "render/cube_lut.h"
+#include "render/grade_curve.h"
 #include "render/grade_params.h"
 #include "render/output_tune.h"
 
@@ -48,6 +49,9 @@ class Grade {
   // What the last pass returns (top of its curve, surface white), in displayed nits; nothing when it is
   // skipped.
   std::optional<OutputTune> output() const;
+  // The curve of the HDR10 grade set, for a frame that already carries it (grade_curve.h); nothing for an SDR
+  // output, whose grade is close to the identity.
+  const std::optional<GradeCurve>& curve() const;
 
   // The look: up to kLookSlots 3D LUTs chained in the shader of anime-hdr-look.hook, each read as is and
   // blended at its strength (the player's single table, look_table.h, is 129 points per side).

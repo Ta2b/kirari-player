@@ -37,6 +37,7 @@ constexpr std::array kPlayer{
     Entry{"Screenshot skipped: no free name left for this instant",
           "Capture laissée : plus aucun nom libre pour cet instant"},
     Entry{"Starts in {}", "Commence dans {}"},
+    Entry{"Skips the credits in {}", "Passe le générique dans {}"},
     Entry{"Play now", "Lire maintenant"},
     Entry{"Watch credits", "Voir le générique"},
     Entry{"Update my lists with this series?", "Mettre à jour mes listes avec cette série ?"},

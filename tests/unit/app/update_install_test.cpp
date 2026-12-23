@@ -231,6 +231,54 @@ TEST_CASE("updates: a cut download goes on where it stopped, in its version's fo
   CHECK(read(dir / "downloads" / "99.0.0" / "big.zip") == content);
 }
 
+TEST_CASE("updates: a download the server does not resume starts again from zero, once", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-no-range");
+  const std::string content = "0123456789abcdef";
+  const fs::path part = dir / "downloads" / "99.0.0" / "k.zip.part";
+  // A proxy that ignores Range: curl refuses the partial file it is given (code 33) and leaves it.
+  int calls = 0;
+  const auto whole_only = [&](std::string_view, const fs::path& file, std::int64_t, int, bool,
+                              const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++calls;
+    if (fs::exists(file)) return std::unexpected(curl_failure(33, 200));
+    std::ofstream(file, std::ios::binary) << content;
+    return {};
+  };
+  write(part, content.substr(0, 6));
+  const auto fetched =
+      fetch_package(package_of("k.zip", content), "99.0.0", dir / "downloads", whole_only, true, {});
+  REQUIRE(fetched);
+  CHECK(read(*fetched) == content);
+  CHECK(calls == 2);
+
+  // Refused again: said, not tried forever.
+  calls = 0;
+  const auto never = [&](std::string_view, const fs::path&, std::int64_t, int, bool,
+                         const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++calls;
+    return std::unexpected(curl_failure(33, 200));
+  };
+  fs::remove(*fetched);
+  write(part, content.substr(0, 6));
+  const auto refused =
+      fetch_package(package_of("k.zip", content), "99.0.0", dir / "downloads", never, true, {});
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().detail.find("33") != std::string::npos);
+  CHECK(calls == 2);
+
+  // Any other failure keeps what is there for the next attempt.
+  calls = 0;
+  const auto cut = [&](std::string_view, const fs::path&, std::int64_t, int, bool,
+                       const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++calls;
+    return std::unexpected(curl_failure(28, 0));
+  };
+  write(part, content.substr(0, 6));
+  CHECK_FALSE(fetch_package(package_of("k.zip", content), "99.0.0", dir / "downloads", cut, true, {}));
+  CHECK(calls == 1);
+  CHECK(read(part) == content.substr(0, 6));
+}
+
 TEST_CASE("updates: the AppImage is replaced when the player closes, the old one kept", "[update-install]") {
   const kirari::test::ScratchDir dir("update-appimage");
   const fs::path image = dir / "Apps" / "kirari.AppImage";

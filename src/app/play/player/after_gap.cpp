@@ -57,4 +57,17 @@ AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_u
   return out;
 }
 
+bool pause_for_sleep(Session& session) {
+  const bool playing = !session.paused();
+  session.command(cmd::Pause{});
+  return playing;
+}
+
+void after_announced_sleep(Session& session, bool& announced, bool was_playing) {
+  // The flag left raised would make a freeze of the loop, ten minutes later, read as a sleep.
+  if (!std::exchange(announced, false) || !was_playing) return;
+  log_channel("app")->info("the announced sleep did not happen: playback goes on");
+  session.command(cmd::Play{});
+}
+
 }  // namespace kirari::app::play

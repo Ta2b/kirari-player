@@ -111,6 +111,8 @@ class PlaceboSourceGrader final : public SourceGrader {
     return state.output;
   }
 
+  std::uint64_t revision() const override { return share_->revision(); }
+
  private:
   // The input waited for on the host before submitting the grade. Submitted at once, it waited for CUDA
   // (TemporalFix then SPAN: 15.9 ms median) in libplacebo's only VkQueue, the screen's: each composition

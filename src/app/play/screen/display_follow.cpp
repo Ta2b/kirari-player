@@ -183,6 +183,19 @@ DisplayMove DisplayFollow::moved_to(int height, int width) const {
   return move;
 }
 
+bool DisplayFollow::chain_moves() const {
+  SDL_Window* window = p_.screen.window();
+  const DisplayMove move = moved_to(display_height(window), display_width(window));
+  if (display_moves_chain(chain_.running.preset, move)) return true;
+  if (!p_.kept.fit) return false;
+  Machine now = p_.kept.fit->machine;
+  now.display_height = move.now_height;
+  now.display_width = move.now_width;
+  now.display_hz = move.now_hz;
+  now.calibrated = p_.ui.followed_profile(chain_.running);
+  return calibration_moves_chain(chain_.running, *p_.kept.fit, now);
+}
+
 void DisplayFollow::show_in_menu() {
   SDL_Window* window = p_.screen.window();
   p_.ui.set_screen({.hz = state_.known_hz,
@@ -193,13 +206,15 @@ void DisplayFollow::show_in_menu() {
 
 void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   // KDE only arms VRR in full screen: it is read again when the window changes state.
-  const PlaceboScreen& out = p_.screen;
-  const bool fullscreen = fullscreen_of(out.window());
+  const bool fullscreen = fullscreen_of(p_.screen.window());
   if (fullscreen == vrr_fullscreen_ && !display_changed) return;
-  if (display_changed) log_->info("screen: change detected ({} Hz), reading VRR again", state_.known_hz);
-  if (display_changed && !p_.options.bench_out && !p_.options.file.empty() &&
-      display_moves_chain(chain_.running.preset,
-                          moved_to(display_height(out.window()), display_width(out.window())))) {
+  if (display_changed) {
+    log_->info("screen: change detected ({} Hz), reading VRR again", state_.known_hz);
+    // Its size, its refresh rate and its calibration now, which chain_moves reads; what its EDID says comes
+    // with the sample asked below.
+    show_in_menu();
+  }
+  if (display_changed && !p_.options.bench_out && !p_.options.file.empty() && chain_moves()) {
     chain_.reopen = chain_.running;  // the chain, not the player; tracks and subtitles kept
     chain_.rederive = true;          // rebuilt for the new screen, not copied
   }
@@ -213,8 +228,6 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
       chain_.reopen = chain_.running;
     }
   }
-  // Its size and refresh rate now; what its EDID says comes with the sample asked below.
-  if (display_changed) show_in_menu();
   vrr_fullscreen_ = fullscreen;
   session_.set_composited(!fullscreen);
   // The EDID, the registry and NVAPI are read on the probe's thread: under Windows, at each full-screen

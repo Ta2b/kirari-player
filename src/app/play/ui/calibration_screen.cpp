@@ -87,14 +87,12 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
   const MachineCalibration& done = **result;
   view.report = calibration_report(done);
   view.failed = false;
-  view.measured_on_battery = done.on_battery;
-  // On battery nothing is written (calibrate_machine): the title does not say otherwise.
-  view.headline = done.on_battery ? i18n::tr("Measured on battery: the profile is not saved")
-                                  : i18n::tr("Calibration profile saved for this display");
+  view.not_saved = done.on_battery || done.unsaved;
+  view.headline = result_headline(done);
   view.verdicts = stage_verdicts(done, run.wish(), run.steady(), hdr);
-  // The same sentence as the assistant's result: battery, nothing held, or what was lowered for speed.
+  // The same sentence as the assistant's result: not saved, nothing held, or what was lowered for speed.
   view.note = result_note(done);
-  view.offer_without_steady = run.steady() && stage_dropped(done.chosen, run.wish());
+  view.offer_without_steady = run.steady() && stage_dropped(done, run.wish());
   log_channel("app")->info("calibration: {}", calibration_notice(done));
 }
 
@@ -151,7 +149,7 @@ class CalibrationScreen {
       return CalibrationOutcome{.settings = unchanged()};
     }
     if (std::exchange(view_.close, false)) {
-      // "Continue" after a failure or a measure on battery: nothing to apply, the user's own settings stay.
+      // "Continue" without a profile saved: nothing to apply, the user's own settings stay.
       if (view_.custom && !apply_offered(view_)) return CalibrationOutcome{.settings = unchanged()};
       return CalibrationOutcome{.settings = calibrated()};
     }

@@ -40,6 +40,24 @@ inline State& state() {
   return *static_cast<State*>(ImGui::GetIO().UserData);
 }
 
+// The bold font during the object's life, if modified and if the atlas has it.
+class BoldIf {
+ public:
+  explicit BoldIf(bool modified) {
+    const auto* s = static_cast<const State*>(ImGui::GetIO().UserData);
+    pushed_ = modified && s != nullptr && s->bold != nullptr;
+    if (pushed_) ImGui::PushFont(s->bold, 0.0F);
+  }
+  ~BoldIf() {
+    if (pushed_) ImGui::PopFont();
+  }
+  BoldIf(const BoldIf&) = delete;
+  BoldIf& operator=(const BoldIf&) = delete;
+
+ private:
+  bool pushed_ = false;
+};
+
 // A wrapped text, with French typography: every sentence that is written goes through here, or through note()
 // and tip(), never through ImGui::TextWrapped directly.
 inline void wrapped(const std::string& text) {
@@ -264,15 +282,15 @@ inline void section(const char* title) {
   ImGui::Separator();
 }
 
-// Two settings side by side in a box, like Dolphin's grids: each cell() opens the next cell, from left to
-// right then to the next row. A label on the left (left) goes into its cell. Two equal columns separated by a
-// fixed gap; the fields fill their cell, as in Dolphin, and two neighbouring settings are only separated by
-// this gap.
+// Two settings side by side in a box, like Dolphin's grids (one in a narrow page, State::columns): each
+// cell() opens the next cell, from left to right then to the next row. A label on the left (left) goes into
+// its cell. Two equal columns separated by a fixed gap; the fields fill their cell, as in Dolphin, and two
+// neighbouring settings are only separated by this gap.
 inline bool begin_grid(const char* id = "##grille") {
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,
                       ImVec2(ImGui::GetFontSize() * 1.25F, ImGui::GetStyle().CellPadding.y));
   const bool open = ImGui::BeginTable(
-      id, 2,
+      id, state().columns,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
   return open;
@@ -284,13 +302,14 @@ inline void end_grid() {
   ImGui::EndTable();
 }
 
-// Boxes side by side, two per row: next_box() before each section, end_boxes() at the end.
+// Boxes side by side, two per row or one in a narrow page (State::columns): next_box() before each section,
+// end_boxes() at the end.
 inline bool begin_boxes() {
   end_group();
   const float gap = ImGui::GetStyle().ItemSpacing.x;
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(gap * 0.5F, 0.0F));
   const bool open = ImGui::BeginTable(
-      "##encadres", 2,
+      "##encadres", state().columns,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
   state().boxes_open = open;
@@ -334,13 +353,18 @@ class GreyIfDisabled {
 
 // A slider in the manner of Dolphin: a thin rail over the whole width, a handle, and the value written at the
 // end, outside the rail. `value` is the text of the current value ("144 fps"); its room is reserved for at
-// least three characters, so that the rail does not move with the value. `draw` draws the ImGui slider
-// (without text) at the set width.
+// least three characters, and for `longest`, the widest text the slider can show, so that the rail does not
+// move with the value, under the pointer that drags its handle. `draw` draws the ImGui slider (without text)
+// at the set width.
 template <class Draw>
-bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
+bool dolphin_slider(const char* id, const std::string& value, const std::string& longest, Draw draw) {
   const ImGuiStyle& style = ImGui::GetStyle();
   const float unit = ImGui::GetFontSize() / 16.0F;
-  const float text = std::max(ImGui::CalcTextSize(value.c_str()).x, ImGui::GetFontSize() * 2.5F);
+  float text = std::max(ImGui::CalcTextSize(value.c_str()).x, ImGui::GetFontSize() * 2.5F);
+  if (!longest.empty()) {
+    const BoldIf bold(true);  // wider, and any value but the default is written in it
+    text = std::max(text, ImGui::CalcTextSize(longest.c_str()).x);
+  }
   const float width =
       std::max(ImGui::GetFontSize() * 4.0F, ImGui::GetContentRegionAvail().x - text - style.ItemSpacing.x);
   const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -378,12 +402,13 @@ bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
 // Flags: AlwaysClamp by default; without it, Ctrl + click can enter a value outside the rail (the audio
 // delay).
 inline bool slider_int(const char* id, int* v, int lo, int hi, const std::string& value,
-                       ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp) {
-  return dolphin_slider(id, value, [&] { return ImGui::SliderInt(id, v, lo, hi, "%d", flags); });
+                       ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp,
+                       const std::string& longest = {}) {
+  return dolphin_slider(id, value, longest, [&] { return ImGui::SliderInt(id, v, lo, hi, "%d", flags); });
 }
 inline bool slider_float(const char* id, float* v, float lo, float hi, const std::string& value) {
   return dolphin_slider(
-      id, value, [&] { return ImGui::SliderFloat(id, v, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+      id, value, {}, [&] { return ImGui::SliderFloat(id, v, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
 }
 
 // After a slider that applies live: held, it fades out the panel, to see the image change underneath.

@@ -11,6 +11,10 @@
 
 namespace kirari::app::play {
 
+// Two notices the next opening says in one message, first ahead: " · " between them, and once what both say
+// (a preparation started again gives its reasons again).
+i18n::Translated joined_notices(const i18n::Translated& first, const i18n::Translated& next);
+
 // The opening's notice when a fused engine was refused; empty otherwise.
 i18n::Translated fused_refusal_notice(const OpenedChain& opened);
 

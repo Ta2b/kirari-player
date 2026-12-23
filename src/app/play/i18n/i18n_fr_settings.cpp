@@ -69,7 +69,8 @@ constexpr std::array kSettingsPages{
           "Vert : recommandé, avec de la marge. Orange : tient de justesse, ou rate de peu. Rouge : la "
           "machine ne suit pas."},
     Entry{" ; playback resumes at the same spot", " ; la lecture reprend au même endroit"},
-    Entry{"All statistics (Tab)", "Toutes les statistiques (Tab)"},
+    Entry{"All statistics", "Toutes les statistiques"},
+    Entry{"All statistics ({})", "Toutes les statistiques ({})"},
     Entry{"Application", "Application"},
     Entry{"Audio language", "Langue audio"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
@@ -390,6 +391,8 @@ constexpr std::array kSettingsPages{
           "play.toml vient d'une version plus ancienne : les réglages sont revenus à leur défaut, l'ancien "
           "fichier est gardé sous {}"},
     Entry{"Settings cannot be saved: {}", "Les réglages ne peuvent pas être enregistrés : {}"},
+    Entry{"This setting cannot be saved, its value is out of range: {}",
+          "Ce réglage ne peut pas être enregistré, sa valeur est hors bornes : {}"},
     Entry{"Not calibrated on this display yet: Auto plays the settings estimated for this card.",
           "Pas encore calibré sur cet écran : Auto joue les réglages estimés pour cette carte."},
     Entry{"Up to date", "À jour"},

@@ -7,6 +7,7 @@
 #include "subs/ass_library.h"
 #include "subs/srt.h"
 #include "subs/subtitle_track.h"
+#include "support.h"
 
 using kirari::subs::srt_text_to_ass;
 using kirari::subs::webvtt_text_to_ass;
@@ -74,4 +75,60 @@ TEST_CASE("SubtitleTrack: the packets of a WebVTT track are read as cues", "[tra
   REQUIRE(srt);
   REQUIRE(srt->add_packet(cue));
   CHECK(std::string(srt->get()->events[0].Text) == cue.data);
+}
+
+TEST_CASE("SubtitleTrack::load: an external .vtt file", "[track][webvtt]") {
+  auto library = kirari::subs::AssLibrary::create();
+  REQUIRE(library);
+  const kirari::subs::test::TempFile file("track.vtt",
+                                          "\xEF\xBB\xBFWEBVTT - Episode 01\r\n"
+                                          "Kind: captions\r\n"
+                                          "\r\n"
+                                          "STYLE\r\n"
+                                          "::cue { color: papayawhip; }\r\n"
+                                          "\r\n"
+                                          "00:01.500 --> 00:03.250 position:10% align:start\r\n"
+                                          "<v Frieren>Hello &amp; welcome</v>\r\n"
+                                          "second line\r\n"
+                                          "\r\n"
+                                          "NOTE a remark of the author\r\n"
+                                          "\r\n"
+                                          "farewell\r\n"
+                                          "01:02:03.004 --> 01:02:04.000\r\n"
+                                          "Bye\r\n");
+  auto track = kirari::subs::SubtitleTrack::load(*library, file.path());
+  REQUIRE(track);
+  CHECK(track->kind() == kirari::subs::TrackKind::Text);
+  REQUIRE(track->event_count() == 2);
+  const auto spans = track->event_spans();
+  CHECK(spans[0].start_us == 1'500'000);
+  CHECK(spans[0].end_us == 3'250'000);
+  CHECK(spans[1].start_us == ((1 * 60 + 2) * 60 + 3) * 1'000'000LL + 4'000);
+  CHECK(std::string(track->get()->events[0].Text) == "Hello & welcome\\Nsecond line");
+  CHECK(std::string(track->get()->events[1].Text) == "Bye");  // neither the remark nor the cue's name
+}
+
+TEST_CASE("SubtitleTrack::load: a .vtt with a faulty cue, without its header or without a cue",
+          "[track][webvtt]") {
+  auto library = kirari::subs::AssLibrary::create();
+  REQUIRE(library);
+  const kirari::subs::test::TempFile faulty("faulty.vtt",
+                                            "WEBVTT\n\n00:01.000 --> 00:62.000\nA\n\n"
+                                            "00:05.000 --> 00:04.000\nB\n\n"
+                                            "00:06.000 --> 00:07.000\nC\n");
+  auto kept = kirari::subs::SubtitleTrack::load(*library, faulty.path());
+  REQUIRE(kept);
+  REQUIRE(kept->event_count() == 1);
+  CHECK(std::string(kept->get()->events[0].Text) == "C");
+
+  const kirari::subs::test::TempFile headless("headless.vtt", "00:01.000 --> 00:02.000\nA\n");
+  auto refused = kirari::subs::SubtitleTrack::load(*library, headless.path());
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == kirari::RefusalCode::SubtitleFormat);
+  CHECK(refused.error().detail.find("WEBVTT") != std::string::npos);
+
+  const kirari::subs::test::TempFile broken("broken.vtt", "WEBVTT\n\n00:01.000 --> soon\nA\n");
+  refused = kirari::subs::SubtitleTrack::load(*library, broken.path());
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().detail.find("line 3") != std::string::npos);
 }

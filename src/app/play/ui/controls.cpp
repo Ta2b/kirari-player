@@ -131,8 +131,12 @@ bool Controls::cursor_hidden(std::int64_t now_us, bool paused) const {
 
 // --- Volume ---
 
-cmd::SetVolume Controls::set_volume(float volume) {
+void Controls::restore_volume(float volume) {
   volume_ = std::isnan(volume) ? volume_ : std::clamp(volume, 0.0F, kMaxVolume);
+}
+
+cmd::SetVolume Controls::set_volume(float volume) {
+  restore_volume(volume);
   muted_ = false;
   return volume_command();
 }
@@ -234,6 +238,11 @@ void Controls::show_deferred(std::int64_t now_us) {
   std::vector<std::string> waiting = std::move(deferred_);
   deferred_.clear();
   for (const std::string& text : waiting) warn(i18n::Translated::data(text), now_us);
+}
+
+void Controls::clear_messages() {
+  toast_.clear();
+  notices_.clear();
 }
 
 std::optional<std::string_view> Controls::toast(std::int64_t now_us) const {

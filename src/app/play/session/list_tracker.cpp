@@ -80,8 +80,8 @@ void ListTracker::follow(const ListWatch& watch) {
       new_file && was_wanted && wanted &&
       (watch.name->season != watch_.name->season || !core::iequal(watch.name->title, watch_.name->title));
   watch_ = watch;
-  // Tracking turned off: what waits is not sent. A file that is not an episode leaves the queue alone.
-  if (!watch.anilist && !watch.mal) queue_.clear();
+  // A file that is not an episode leaves the queue alone.
+  queue_.keep_to(watch.anilist, watch.mal);
   if (!wanted) {
     question_.reset();
     folder_known_ = false;
@@ -101,6 +101,25 @@ void ListTracker::follow(const ListWatch& watch) {
     changed_.notify_all();
   }
   queue_watched(watch);
+}
+
+void ListTracker::end_video() {
+  const std::scoped_lock lock(mutex_);
+  for (ListSent& one : sent_)
+    if (folder_ && one.title.empty() && one.outcome != ListOutcome::SignedOut) one.title = folder_->title;
+  watch_ = {.anilist = watch_.anilist, .mal = watch_.mal};
+  folder_due_ = false;
+  folder_known_ = false;
+  reask_ = false;
+  folder_.reset();
+  question_.reset();
+  queued_file_.clear();
+  forget_folder_troubles();
+}
+
+void ListTracker::keep_to(bool anilist, bool mal) {
+  const std::scoped_lock lock(mutex_);
+  queue_.keep_to(anilist, mal);
 }
 
 void ListTracker::queue_watched(const ListWatch& watch) {
@@ -174,10 +193,16 @@ std::vector<ListSent> ListTracker::troubles() const {
   return troubles_;
 }
 
-void ListTracker::say(const ListSent& sent) {
-  sent_.push_back(sent);
-  std::erase_if(troubles_, [&](const ListSent& one) { return one.service == sent.service; });
-  if (list_trouble(sent)) troubles_.push_back(sent);
+void ListTracker::say(ListSent sent, const FolderSeries& series) {
+  // The menu speaks of the current folder; a refused token is every folder's.
+  const bool current = folder_ && folder_->anilist_id == series.anilist_id;
+  const auto kept = [current](const ListSent& one) {
+    return current || one.outcome == ListOutcome::SignedOut;
+  };
+  std::erase_if(troubles_, [&](const ListSent& one) { return one.service == sent.service && kept(one); });
+  if (list_trouble(sent) && kept(sent)) troubles_.push_back(sent);
+  if (!kept(sent)) sent.title = series.title;
+  sent_.push_back(std::move(sent));
 }
 
 void ListTracker::forget_folder_troubles() {
@@ -333,7 +358,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
   }
   if (episode.offset() && episode.offset() != series.offset) keep_offset(*queued, *episode.offset());
   lock.lock();
-  for (const ListSent& one : done) say(one);
+  for (const ListSent& one : done) say(one, series);
   if (anilist_left || mal_left) {
     queue_.retry_later(*queued, anilist_left, mal_left);
     ++failures_;

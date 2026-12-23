@@ -2,18 +2,28 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <expected>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include <SDL3/SDL.h>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "app/play/i18n/i18n.h"
+#include "app/play/player/latest_writer.h"
+#include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
+#include "app/play/ui/controls_draw.h"
+#include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
 
@@ -111,6 +121,20 @@ class PlayedEpisode {
     play();
   }
 
+  // The last seconds, the next episode card settled, with this message; the bar held on screen by a pause.
+  // Returns the card.
+  const ImGuiWindow& play_to_card(const std::string& message, bool bar_shown) {
+    view_.position_us = view_.duration_us - 10'000'000;
+    view_.paused = bar_shown;
+    for (int i = 0; i < 60; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
+    if (!message.empty()) ui_->controls().notify(i18n::ui_tr_format("{}", message), now_);
+    play();
+    const ImGuiWindow* card = ImGui::FindWindowByName("##next-episode");
+    REQUIRE(card != nullptr);
+    REQUIRE(card->WasActive);
+    return *card;
+  }
+
   std::vector<Input> actions;
 
  private:
@@ -154,6 +178,161 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
   turn_wheel(**ui, -1.0F, host_now_us(), actions);
   compose();
   CHECK(std::ranges::none_of(actions, changes_volume));
+}
+
+// Whether this frame draws over the windows, where the short messages and the notices go.
+bool drawn_over(const ImDrawData* data) {
+  const ImDrawList* over = ImGui::GetForegroundDrawList();
+  return data != nullptr && std::ranges::find(data->CmdLists, over) != data->CmdLists.end() &&
+         over->VtxBuffer.Size > 0;
+}
+
+TEST_CASE("The home screen shows the notice of settings that cannot be saved", "[app][ui]") {
+  for (const bool menu : {false, true}) {
+    INFO("menu open: " << menu);
+    const HiddenWindow hidden(1920, 1080);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+    REQUIRE(ui);
+    if (menu) (*ui)->open_settings();
+    std::vector<Input> actions;
+    HomeView view;
+    std::int64_t now = 100'000'000;
+    const auto compose = [&] {
+      const ImDrawData* data = nullptr;
+      for (int i = 0; i < 3; ++i) data = (*ui)->home(now += kUiFrameUs, view, actions);
+      return drawn_over(data);
+    };
+    CHECK_FALSE(compose());
+    (*ui)->controls().warn(i18n::ui_tr("Settings cannot be saved: {}"), now);
+    CHECK(compose());
+    now += kNoticeMaxUs;
+    CHECK_FALSE(compose());
+  }
+}
+
+TEST_CASE("A setting play.toml refuses is named, and its write is not tried again", "[app][ui][settings]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  LatestWriter writer;
+  const auto fail = [&writer](Refusal refusal) {
+    writer.post("play.toml",
+                [refusal]() -> std::expected<void, Refusal> { return std::unexpected(refusal); });
+    REQUIRE(writer.flush());
+  };
+  bool dirty = false;
+  std::int64_t saved_at = 0;
+  std::int64_t now = 100'000'000;
+  fail({.code = RefusalCode::FieldOutOfRange, .detail = "481", .key = "interpolation.fps_limit"});
+  CHECK_FALSE(settings_save_due(writer, **ui, dirty, saved_at, now));
+  CHECK_FALSE(dirty);  // the same value would be refused again, the others are written
+  const auto notice = (*ui)->controls().toast(now);
+  REQUIRE(notice);
+  CHECK(notice->contains("interpolation.fps_limit"));
+  // A full disk after it: said too, and tried again.
+  now += kNoticeMaxUs;
+  fail({.code = RefusalCode::InsufficientSpace, .detail = "disk full"});
+  CHECK_FALSE(settings_save_due(writer, **ui, dirty, saved_at, now));
+  CHECK(dirty);
+  CHECK((*ui)->controls().toast(now) != std::nullopt);
+  CHECK(settings_save_due(writer, **ui, dirty, saved_at, now + kSettingsRetryUs));
+}
+
+TEST_CASE("The next episode card leaves two lines of subtitles in view, the bar shown or not", "[app][ui]") {
+  for (const WindowCase& size :
+       {WindowCase{1280, 720, 100}, WindowCase{1920, 1080, 100}, WindowCase{800, 450, 100},
+        WindowCase{1280, 720, 200}, WindowCase{640, 360, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    const auto height = static_cast<float>(size.height);
+    // A text track (subs/srt.cpp): two lines of 22 above a margin of 25, on 360, raised above the bar.
+    const float lines = height * (2.0F * 22.0F + 25.0F) / 360.0F;
+    const float bar = controls_height(static_cast<float>(size.scale) / 100.0F);
+    float still = 0.0F;
+    for (const bool bar_shown : {false, true}) {
+      PlayedEpisode episode(size.width, size.height, size.scale, 2);
+      const ImGuiWindow& card = episode.play_to_card("", bar_shown);
+      CHECK(card.Pos.y >= 0.0F);
+      CHECK(card.Pos.y + card.Size.y <= height - bar - lines);
+      if (bar_shown) CHECK(card.Pos.y == still);  // its buttons do not move under the pointer
+      still = card.Pos.y;
+    }
+  }
+}
+
+TEST_CASE("A short message does not cover the next episode card", "[app][ui]") {
+  for (const WindowCase& size : {WindowCase{1280, 720, 100}, WindowCase{800, 450, 100},
+                                 WindowCase{1280, 720, 200}, WindowCase{640, 360, 100}}) {
+    for (const bool bar_shown : {false, true}) {
+      INFO(size.width << " x " << size.height << " at " << size.scale << " %, bar " << bar_shown);
+      PlayedEpisode episode(size.width, size.height, size.scale, 2);
+      const ImRect card = episode.play_to_card("Subtitle delay: -100 ms", bar_shown).Rect();
+      const ImDrawList& over = *ImGui::GetForegroundDrawList();
+      REQUIRE(over.VtxBuffer.Size > 0);
+      CHECK(
+          std::ranges::none_of(over.VtxBuffer, [&](const ImDrawVert& at) { return card.Contains(at.pos); }));
+      // The message is wider than the gap between its corners: neither rectangle may hold the other's.
+      float top = static_cast<float>(size.height);
+      for (const ImDrawVert& at : over.VtxBuffer) top = std::min(top, at.pos.y);
+      CHECK(top >= card.Max.y);
+    }
+  }
+}
+
+TEST_CASE("The next episode's image goes when the window is too short for it", "[app][next_card]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  ImTextureData picture;
+  picture.Create(ImTextureFormat_RGBA32, 4, 4);
+  const NextCardView card{.title = "Episode 2",
+                          .image = PreviewTile{.texture = &picture, .width = 320.0F, .height = 180.0F},
+                          .clock = "Starts in 0:12"};
+  const auto drawn = [&](float bottom) {
+    ImRect rect;
+    static_cast<void>((*ui)->dialog(host_now_us(), [&](float) {
+      static_cast<void>(draw_next_card(card, {.right = 1262.0F, .bottom = bottom, .top = 50.0F}, actions));
+      rect = ImGui::FindWindowByName("##next-episode")->Rect();
+    }));
+    return rect;
+  };
+  const ImRect whole = drawn(600.0F);
+  const ImRect without = drawn(260.0F);
+  CHECK(whole.GetHeight() > without.GetHeight() + 100.0F);  // with its image, then without
+  CHECK(without.Min.y >= 50.0F);
+  CHECK(without.Max.y == 260.0F);
+}
+
+// A title of about 130 characters, whose end names the episode.
+constexpr std::string_view kLongTitle =
+    "A Very Long Series Title That Goes On and On Until It No Longer Fits in a Small Window, Whatever the "
+    "Interface Does With It - S02E11";
+
+TEST_CASE("While an engine is prepared, the title stops before the Settings button", "[app][ui]") {
+  for (const WindowCase& size : {WindowCase{640, 360, 100}, WindowCase{1280, 720, 100},
+                                 WindowCase{1280, 720, 200}, WindowCase{480, 270, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    const HiddenWindow hidden(size.width, size.height);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), std::string(kLongTitle), fonts);
+    REQUIRE(ui);
+    PlaySettings settings;
+    settings.ui_scale = size.scale;
+    (*ui)->set_running(settings);
+    bool open_settings = false;
+    const PrepareView view{.open_settings = &open_settings};
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->preparation(host_now_us(), view, nullptr));
+    const ImGuiWindow* button = ImGui::FindWindowByName("##settings_button");
+    REQUIRE(button != nullptr);
+    float right = 0.0F;
+    for (const ImDrawVert& at : ImGui::GetBackgroundDrawList()->VtxBuffer)
+      if (at.pos.y < button->Rect().Max.y) right = std::max(right, at.pos.x);
+    CHECK(right > 0.0F);
+    CHECK(right < button->Pos.x);
+  }
 }
 
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {
@@ -217,10 +396,10 @@ class HomeFrames {
   std::int64_t now_ = 100'000'000;
 };
 
-constexpr std::array kWindows{WindowCase{1280, 720, 100},  WindowCase{1280, 720, 125},
-                              WindowCase{1280, 720, 150},  WindowCase{1920, 1080, 150},
-                              WindowCase{2304, 1296, 200}, WindowCase{960, 540, 100},
-                              WindowCase{640, 360, 100},   WindowCase{480, 270, 100}};
+constexpr std::array kWindows{
+    WindowCase{1280, 720, 100},  WindowCase{1280, 720, 125},  WindowCase{1280, 720, 150},
+    WindowCase{1920, 1080, 150}, WindowCase{2304, 1296, 200}, WindowCase{960, 540, 100},
+    WindowCase{640, 360, 100},   WindowCase{480, 270, 100},   WindowCase{1920, 1080, 100}};
 
 TEST_CASE("The home screen's card stays in the window and scrolls when it is taller", "[app][ui]") {
   for (const WindowCase& at : kWindows) {
@@ -246,6 +425,75 @@ TEST_CASE("The menu that opens with the home screen leaves its card in view", "[
     if (home.ui().settings_open()) CHECK(menu != nullptr);
     if (menu != nullptr) CHECK_FALSE(card.Rect().Overlaps(menu->Rect()));
   }
+}
+
+// The windows drawn in the last frame inside the one whose name holds `parent`: a page of the menu holds its
+// boxes.
+std::vector<const ImGuiWindow*> drawn_inside(std::string_view parent) {
+  std::vector<const ImGuiWindow*> out;
+  for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    if (window->WasActive && window->ParentWindow != nullptr &&
+        std::string_view(window->ParentWindow->Name).contains(parent))
+      out.push_back(window);
+  return out;
+}
+
+// The window of the menu whose name holds `name`.
+ImGuiWindow& menu_window(std::string_view name) {
+  ImGuiWindow* found = nullptr;
+  for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    if (window->WasActive && std::string_view(window->Name).contains(name)) found = window;
+  INFO(name);
+  REQUIRE(found != nullptr);
+  return *found;
+}
+
+void press_in_menu(HomeFrames& home, ImGuiID item) {
+  ImGui::ActivateItemByID(item);
+  static_cast<void>(home.card());
+}
+
+// The page fits its width, from top to bottom: a box never scrolls, so what leaves it is cut, and a box out
+// of view is not laid out.
+void check_page_whole(HomeFrames& home) {
+  ImGuiWindow& page = menu_window("/##page_");
+  for (float y = 0.0F;; y += page.InnerRect.GetHeight()) {
+    ImGui::SetScrollY(&page, y);
+    static_cast<void>(home.card());
+    CHECK_FALSE(page.ScrollbarX);
+    CHECK(page.ScrollMax.x <= ImGui::GetStyle().ItemSpacing.x);  // the gap after a line's last item
+    for (const ImGuiWindow* box : drawn_inside("/##page_")) {
+      INFO(box->Name);
+      if (!box->SkipItems) CHECK(box->ContentSize.x <= box->WorkRect.GetWidth() + 1.0F);
+    }
+    if (y >= page.ScrollMax.y) return;
+  }
+}
+
+TEST_CASE("The menu that opens with the home screen shows its pages whole", "[app][ui]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& at : kWindows) {
+    HomeFrames home(at.width, at.height, at.scale);
+    home.ui().open_beside_home();
+    static_cast<void>(home.card());
+    if (!home.ui().settings_open()) continue;
+    const ImGuiID categories = menu_window("/##categories_").ID;
+    const ImGuiID tabs = ImHashStr("##onglets", 0, ImGui::FindWindowByName("###settings")->ID);
+    int category = -1;
+    const char* shown = "";
+    for (const SettingsPage& page : settings_pages()) {
+      if (std::string_view(page.category) != std::exchange(shown, page.category)) {
+        ++category;
+        press_in_menu(home, ImHashStr("##categorie", 0, ImHashData(&category, sizeof(category), categories)));
+      }
+      press_in_menu(home, ImHashStr(i18n::tr(page.name), 0, tabs));
+      INFO(at.width << " x " << at.height << " at " << at.scale << " %, " << page.category << " > "
+                    << page.name << (language == i18n::Language::French ? ", French" : ""));
+      check_page_whole(home);
+    }
+  }
+  i18n::set_language(i18n::Language::English);
 }
 
 TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volume", "[app][ui]") {

@@ -43,6 +43,7 @@
 #include "app/play/player/chain_end.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
+#include "app/play/player/disk_question.h"
 #include "app/play/player/gpu_profile_out.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/player/latest_writer.h"
@@ -163,28 +164,25 @@ void follow_drop_check(Player& p, Chain& chain) {
     take_drop(chain, Dropped{.path = answer->video, .kind = DropKind::Video}, host_now_us());
     return;
   }
-  p.ui.controls().notify(
-      i18n::ui_tr_format("\"{}\" could not be opened: {}", core::to_utf8(answer->video.filename()),
-                         visible_error(*answer->refused)),
-      host_now_us());
+  p.ui.controls().notify(refused_drop_text(answer->video, *answer->refused), host_now_us());
 }
 
-void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
-                       ModalRepaint& modal) {
+void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyMap& keys,
+                       std::vector<Input>& actions, ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
-  SDL_Event event;
-  while (SDL_PollEvent(&event)) {
+  wake.drain([&](const SDL_Event& event) {
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
       if (drop->kind == DropKind::Video)
         p.drop_check.start(std::move(drop->path), chain.file);
       else
         take_drop(chain, *drop, host_now_us());
-      continue;
+      return;
     }
-    if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
+    if (p.ui.handle(event, host_now_us(), actions)) return;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
-  }
+  });
   follow_drop_check(p, chain);
+  follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
   // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
   if (const std::int64_t now = host_now_us();
@@ -208,9 +206,6 @@ constexpr std::int32_t kPausedWaitMs = 33;
 constexpr std::int64_t kDisplayPollUs = 500'000;
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
-// Within that bound, how long a reopening waits for a file that no longer answers (source_return.h): the last
-// refusal still has the time to come back.
-constexpr std::chrono::seconds kSourceReturnLimit{18};
 // Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 
@@ -394,17 +389,18 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     return nullptr;
   }
   if (!read) return std::unexpected(std::move(read.error()));
-  // The session's frame rate is that of the opened track, after the telecine measurement, and not the
-  // probe's, which assumes a telecine for any interlaced 29.97. The ring, the warp order, Auto's steps and
-  // ChainStats depend on it: the chain reopens once on the measured frame rate.
+  // The session's frame rate is that of the opened track, measured again where the source has changed size.
+  // The preset, the ring, the warp order, Auto's steps and ChainStats depend on it: a chain prepared for
+  // another one reopens once.
   if (const media::TrackInfo* track = read->choice.video ? read->demuxer.track(*read->choice.video) : nullptr;
       track != nullptr) {
     if (const media::Rational measured = track->frame_rate;
         measured.num > 0 && measured.den > 0 && measured != p.video.frame_rate) {
-      log->info("source cadence: {}/{} measured, {}/{} assumed by the probe: the chain reopens", measured.num,
+      log->info("source cadence: {}/{} measured, the chain was prepared for {}/{}: it reopens", measured.num,
                 measured.den, p.video.frame_rate.num, p.video.frame_rate.den);
       p.video.frame_rate = measured;
-      reopen = Reopen{.settings = settings, .position_us = start_us, .paused = start_paused};
+      reopen =
+          Reopen{.settings = settings, .position_us = start_us, .paused = start_paused, .rederive = true};
       return nullptr;
     }
   }
@@ -446,8 +442,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     return std::unexpected(std::move(pipeline.error()));
   }
   p.ordered_edition = !(*pipeline)->session_config().parts.empty();
-  if ((*pipeline)->chapters_flattened() && p.notice.empty())
-    p.notice = i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)");
+  if ((*pipeline)->chapters_flattened())
+    p.add_notice(i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)"));
   return std::move(*pipeline);
 }
 
@@ -455,10 +451,9 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
                                   const Pipeline& pipeline, const ChainColor& color, ChainStats& chain_stats,
                                   std::int64_t start_us) {
   const auto log = log_channel("app");
-  PlaceboScreen& out = p.screen;
+  const PlaceboScreen& out = p.screen;
   SessionConfig config = pipeline.session_config();
   config.start_us = start_us;
-  out.set_sample_aspect(config.video_sar);
   config.stop_after_us = options.stop_after_us;
   // A benchmark run measures its steady state: the cold start of the child (engines, verdict, first
   // inferences) stays out of its reading (machine_calibration.h: kBenchWarmupUs).
@@ -493,24 +488,25 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
   save_reopened(p);
   announce_start(p, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
-  if (const i18n::Translated dropped = stage_notice(c.stage_notes); !dropped.empty())
-    p.notice = p.notice.empty() ? dropped : dropped + i18n::Translated::data(" · ") + p.notice;
+  p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
   if (!p.notice.empty()) {
     p.ui.controls().warn(p.notice, host_now_us());
     p.notice = {};
   }
 }
 
-GrowingFile probe_opened_file(const Player& p) {
-  // The file size off the window's thread, bounded (a silent network share).
-  const std::uintmax_t file_bytes =
-      p.options.file.empty()
-          ? 0
-          : run_pumped_for<GrowingFile>("file-size", kFolderIoLimit, true,
-                                        [file = p.options.file] { return GrowingFile::of(file); })
-                .value_or(GrowingFile{})
-                .size;
-  return GrowingFile{p.options.bench_out ? 0 : file_bytes};
+struct OpenedFile {
+  GrowingFile growing;
+  std::optional<VideoIdentity> identity;  // what its position is kept under
+};
+
+// Asked off the window's thread, bounded (a silent network share): the first frame does not wait for it.
+std::optional<PumpedTask<OpenedFile>> probe_opened_file(const Player& p) {
+  if (p.options.file.empty() || p.options.bench_out) return std::nullopt;
+  auto task = PumpedTask<OpenedFile>::start("file-size", true, [file = p.options.file] {
+    return OpenedFile{.growing = GrowingFile::of(file), .identity = video_identity(file)};
+  });
+  return task ? std::optional(std::move(*task)) : std::nullopt;
 }
 
 void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const Session& session,
@@ -561,19 +557,24 @@ struct LoopRunner {
   const core::KeyMap& keys;
   std::vector<Input>& actions;
   double source_fps;
+  OpenedFile opened_file;
+  std::optional<PumpedTask<OpenedFile>> opened_look = probe_opened_file(p);
 
-  MotionGuard motion_guard;
+  MotionGuard motion_guard{p.motion};
   CadenceWatch cadence{{p.options.swap_mode, p.options.vrr_margin_pct}};
   FreeLog free_log;
   SleepWatch sleep_watch;
   SleepNotice sleep_notice{&LoopWake::push, &wake};  // the sleep announced before
   bool sleep_announced = false;
+  bool played_before_sleep = false;  // the announcement paused a playback
   bool lost_paused = false;          // the sleep paused before the GPU loss
   bool lost_on_gap = false;          // the GPU loss was seen by after_gap: never held against CUDA
   const WindowEvents window_events;  // the title bar held under Windows is not a sleep
   ScreenSaverHold screen_saver;      // turned off only while a video advances
   InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
   std::int64_t kept_us = kNoPts;
+  std::optional<PlayingMarks> playing_marks;  // what follow_tracks last passed on
+  DiskQuestion<std::filesystem::path, std::optional<VideoIdentity>> identity_look{&video_identity};
   std::int64_t remembered_at = host_now_us();
   std::int64_t saved_at = remembered_at;
   std::int64_t display_polled_at = remembered_at;
@@ -582,16 +583,55 @@ struct LoopRunner {
     return settings_to_save(with_kept_choices(chain, chain.running), p.from_file, p.started, p.options);
   }
 
-  void remember() {
+  // What the disk said of the file when it opened. over: playback ends, its answer is waited for.
+  void follow_opened_file(bool over = false) {
+    if (!opened_look) return;
+    std::optional<std::expected<OpenedFile, Refusal>> found;
+    if (over)
+      found = opened_look->wait(kFolderIoLimit, true, true);
+    else
+      found = opened_look->poll(kFolderIoLimit);
+    if (!found) return;
+    opened_look.reset();
+    if (*found) opened_file = std::move(**found);
+  }
+
+  // leaving: the position is the last one, kept again if it did not move, under the size the file has now.
+  void remember(bool leaving = false) {
     if (p.resume_path.empty()) return;
     const ControlsView view = session.view();
     const bool over = session.played_out();  // the last frame may be kept already, as a point to resume at
-    if (view.position_us == kNoPts || (view.position_us == kept_us && !over)) return;
+    if (view.position_us == kNoPts || (view.position_us == kept_us && !over && !leaving)) return;
+    // A download still changes its size, and a video deleted meanwhile is not kept. A disk that does not
+    // answer leaves what it last said.
+    constexpr std::chrono::milliseconds kLookEvery{kResumeEveryUs / 1000};
+    if (const auto* seen = identity_look.follow(p.options.file, kLookEvery)) opened_file.identity = *seen;
+    if (leaving && !identity_look.silent())
+      opened_file.identity = ask_once_more([file = p.options.file] { return video_identity(file); },
+                                           std::move(opened_file.identity));
+    if (!opened_file.identity) return;
     kept_us = view.position_us;
-    writer.post("resume", [store = p.resume_path, file = p.options.file, at = view.position_us,
+    writer.post("resume", [store = p.resume_path, video = *opened_file.identity, at = view.position_us,
                            duration = resume_duration(view.position_us, view.duration_us, over)] {
-      return remember_position(store, file, at, duration);
+      return remember_position(store, video, at, duration);
     });
+  }
+
+  // The tracks now playing go to Player, and with the pause to the guard of a frozen presentation, whose
+  // relaunch reads nothing from this thread. Every round compares, only a change copies.
+  void follow_tracks() {
+    const TrackMenu& menu = pipeline.tracks();
+    if (!take_marks(playing_marks, {.audio = menu.audio_selected,
+                                    .subtitle = menu.subtitle_selected,
+                                    .dropped_subtitles = p.dropped_subtitles.size(),
+                                    .subtitle_delay_ms = chain.running.subtitle_delay_ms,
+                                    .muted = p.ui.controls().muted(),
+                                    .paused = session.paused()}))
+      return;
+    p.audio_track = menu.audio_selected;
+    p.subtitle_track = menu.subtitle_selected;
+    p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
+    update_stall_relaunch(p.relaunch_tracks(), session.paused());
   }
 
   void apply_auto() { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }
@@ -604,7 +644,7 @@ struct LoopRunner {
   bool handle_sleep_and_gap(std::optional<Refusal>& failure) {
     if (sleep_notice.take()) {
       // Pause before sleep: the sound stops, the GPU finishes what it has in flight, then the sleep follows.
-      session.command(cmd::Pause{});
+      played_before_sleep = pause_for_sleep(session);
       p.screen.flush();
       sleep_notice.ready();
       sleep_announced = true;
@@ -620,9 +660,7 @@ struct LoopRunner {
       }
       chain.reopen = chain.running;
     }
-    // Sleep announced then cancelled (lid reopened): without this, the raised flag would make a freeze of the
-    // loop, ten minutes later, read as a sleep.
-    if (sleep_notice.take_resumed()) sleep_announced = false;
+    if (sleep_notice.take_resumed()) after_announced_sleep(session, sleep_announced, played_before_sleep);
     return true;
   }
 
@@ -662,6 +700,7 @@ struct LoopRunner {
       chain.dirty = false;
       saved_at = host_now_us();
     }
+    follow_opened_file();
     if (host_now_us() - remembered_at >= kResumeEveryUs) {
       remember();
       remembered_at = host_now_us();
@@ -671,7 +710,8 @@ struct LoopRunner {
   void finish_writes() {
     if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
-    remember();
+    follow_opened_file(true);
+    remember(true);
     stats_sink.reset();
     finish_settings_writes(writer, p.settings_path, saved_settings());  // bounded wait
   }
@@ -682,10 +722,7 @@ struct LoopRunner {
     run_scripted_keys(p, chain, actions);
     if (p.snapshot.pause_due(session.view())) session.command(cmd::Pause{});
     const bool snapshot_now = p.snapshot.maybe(p.screen, p.began_us);
-    // Reset to false before emptying the queue: a message arriving during this round brings its wake-up
-    // forward, instead of finding pending true and letting the next wait run its course (up to 4 ms).
-    wake.pending.store(false, std::memory_order_release);
-    poll_chain_inputs(p, chain, keys, actions, modal);
+    poll_chain_inputs(p, chain, wake, keys, actions, modal);
     poll_display_and_cadence(follow);
     follow.take();  // the screen reading finished on its thread, if there is one
     grade_tick(chain, host_now_us());
@@ -719,6 +756,7 @@ struct LoopRunner {
   }
 
   void run(std::optional<Refusal>& failure) {
+    std::optional<CloseWatch> stuck;  // over the end of follow, whose thread a display call can hold
     apply_auto();
     apply_floor();
     DisplayFollow follow(p, chain, session, screen_state, source_fps,
@@ -733,10 +771,15 @@ struct LoopRunner {
                                   : "not armed");
     // Under Windows, the window dragged or resized: the video advances anyway (modal_repaint.h).
     ModalRepaint modal(ModalTurn{sleep_watch, pipeline, session, chain.live, p.screen, stats_sink});
+    follow_tracks();
     while (!session.finished() && !chain.reopen) {
       if (!tick_once(follow, modal, failure)) break;
+      follow_tracks();
     }
+    follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
+    stuck.emplace(kTeardownLimit,
+                  [tell = !session.quit_asked() && !scripted_run(p.options)] { exit_chain_stuck(tell); });
   }
 };
 
@@ -772,8 +815,10 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .opened = c.opened,
                .auto_peak = color.auto_peak,
                .kept = p.kept,
+               .motion = &p.motion,
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
+               .episodes = &p.episodes,
                .file = p.options.file,
                .display = p.display,
                .header_text =
@@ -809,11 +854,8 @@ std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session
   session.begin(host_now_us());
   p.start_byte.reset();  // reading has started there: another reopening is on an instant again
   announce_chain_notices(p, c, start_us, session.view().duration_us);
-  // Sound: the bar's volume and the settings' delay hold from the first frame.
+  // Sound: the bar's volume holds from the first frame, as the delay does (PipelineConfig::audio_delay_us).
   session.command(Command{p.ui.controls().volume_command()});
-  if (settings.audio_delay_ms != 0)
-    session.command(
-        cmd::SetAudioDelay{.delay_us = std::int64_t{settings.audio_delay_ms} * 1000, .opening = true});
   p.ui.controls().show_deferred(host_now_us());
   return actions;
 }
@@ -912,8 +954,7 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
                 .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
   p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
-  p.audio_track = pipeline.tracks().audio_selected;
-  p.subtitle_track = pipeline.tracks().subtitle_selected;
+  p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), chain.running, reopen.settings));
   return reopen;
 }
 
@@ -1027,6 +1068,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // --- Writes, main loop and end ---
   std::shared_ptr<std::ofstream> stats = open_stats_file(options.stats);
   std::vector<Input> actions = start_chain_session(p, c, session, settings, start_us);
+  for (const Dropped& drop : std::exchange(p.waiting_drops, {})) take_drop(chain, drop, host_now_us());
   // play.toml, the position and Auto's memory are written on their thread, without waiting for the disk.
   LatestWriter writer;
   if (p.shots != nullptr) p.shots->writer = &writer;  // the shot cache too
@@ -1035,8 +1077,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const std::unique_ptr<ShotWork, void (*)(ShotWork*)> shots_writer(
       p.shots, [](ShotWork* shot_work) { shot_work->writer = nullptr; });
   DisplayState screen_state = make_display_state(p);
-  const GrowingFile opened_file = probe_opened_file(p);
-  announce_episodes(p, chain);
+  clear_episodes(p);
   std::optional<Refusal> failure;
   LoopRunner loop{.p = p,
                   .c = c,
@@ -1056,25 +1097,21 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
-  std::optional<Reopen> reopen = resolve_chain_reopen(p, c, chain, session, **pipeline, opened_file, failure);
+  std::optional<Reopen> reopen =
+      resolve_chain_reopen(p, c, chain, session, **pipeline, loop.opened_file.growing, failure);
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
   p.stop_at(session.kept_target_us(), session.paused() || loop.lost_paused);  // relaunch paused
-  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                      // before the relaunch, too
   // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
   // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
   // loss around a sleep is not held against CUDA.
-  const bool near_sleep =
-      loop.lost_on_gap || (p.woke_us != 0 && suspend_aware_now_us() - p.woke_us < kLossAfterSleepUs);
+  const bool near_sleep = loop.lost_on_gap || loss_near_sleep(p.woke_us, suspend_aware_now_us());
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
   if (failure) classify_chain_loss(p, c, *failure, near_sleep);
-  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss) {
-    p.audio_track = (*pipeline)->tracks().audio_selected;  // the relaunch reopens the same tracks
-    p.subtitle_track = (*pipeline)->tracks().subtitle_selected;
+  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
-  }
   const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);
   guard_teardown(teardown, p, after);
   session.end();

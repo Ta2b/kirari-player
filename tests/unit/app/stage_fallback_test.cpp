@@ -297,7 +297,7 @@ TEST_CASE("B08-02: a refused internal fallback is kept for the session, in the p
     // The first opening: the fused model is built, fails, the refusal is remembered and new.
     std::vector<StageNote> notes;
     bool fresh = false;
-    InnerFallbacks inner(&memory, notes, fresh);
+    InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
     CHECK(inner.refused(ChainStage::Motion, key) == nullptr);
     inner.failed(ChainStage::Motion, key, why);
     CHECK(fresh);
@@ -309,7 +309,7 @@ TEST_CASE("B08-02: a refused internal fallback is kept for the session, in the p
     // The next reopening: the build is skipped, the panel still says so, the on-screen notice does not.
     std::vector<StageNote> notes;
     bool fresh = false;
-    InnerFallbacks inner(&memory, notes, fresh);
+    InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
     const Refusal* before = inner.refused(ChainStage::Motion, key);
     REQUIRE(before != nullptr);
     CHECK(before->code == RefusalCode::BuilderFailed);
@@ -325,7 +325,7 @@ TEST_CASE("B08-02: a refused internal fallback is kept for the session, in the p
   CHECK(memory.empty());
   std::vector<StageNote> notes;
   bool fresh = false;
-  InnerFallbacks inner(&memory, notes, fresh);
+  InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
   CHECK(inner.refused(ChainStage::Motion, key) == nullptr);
 }
 
@@ -336,7 +336,7 @@ TEST_CASE("a TemporalFix refused at preparation is said on screen, under its own
   {
     std::vector<StageNote> notes;
     bool fresh = false;
-    InnerFallbacks inner(&memory, notes, fresh);
+    InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
     inner.failed(ChainStage::Upscale, key, why, StagePart::TemporalFix);
     const std::string said = stage_notice(notes).str();
     CHECK(said.find("Temporal stabilization") != std::string::npos);
@@ -347,7 +347,7 @@ TEST_CASE("a TemporalFix refused at preparation is said on screen, under its own
     // The next reopening takes the remembered refusal: in the panel only.
     std::vector<StageNote> notes;
     bool fresh = false;
-    InnerFallbacks inner(&memory, notes, fresh);
+    InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
     REQUIRE(inner.refused(ChainStage::Upscale, key, StagePart::TemporalFix) != nullptr);
     CHECK(stage_notice(notes).empty());
     CHECK(stage_panel_note(notes).find("Temporal stabilization") != std::string::npos);
@@ -355,7 +355,7 @@ TEST_CASE("a TemporalFix refused at preparation is said on screen, under its own
   // GMFSS replaced by RIFE says so, apart from a fallback of RIFE's own engine.
   std::vector<StageNote> notes;
   bool fresh = false;
-  InnerFallbacks inner(&memory, notes, fresh);
+  InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
   inner.failed(ChainStage::Motion, "gmfss", Refusal{RefusalCode::BuilderFailed, "graph"}, StagePart::Gmfss);
   inner.failed(ChainStage::Motion, "rife-fused", Refusal{RefusalCode::BuilderFailed, "fused"});
   CHECK(notes.size() == 2);
@@ -368,7 +368,7 @@ TEST_CASE("B08-02: \"Cancel and watch\" is not kept as a fallback", "[stage_fall
   StageMemory memory;
   std::vector<StageNote> notes;
   bool fresh = false;
-  InnerFallbacks inner(&memory, notes, fresh);
+  InnerFallbacks inner(&memory, "ep01.mkv", notes, fresh);
   inner.failed(
       ChainStage::Upscale, "k",
       Refusal{.code = RefusalCode::Cancelled, .detail = "cancelled", .key = std::string(kWatchNowKey)});
@@ -587,6 +587,24 @@ TEST_CASE("C31-09: a full video memory only removes the stage for its video", "[
   next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
   CHECK_FALSE(next->settings.upscale);
+}
+
+TEST_CASE("A full video memory only keeps an internal fallback for its video", "[stage_fallback]") {
+  StageMemory memory;
+  std::vector<StageNote> notes;
+  bool fresh = false;
+  const std::string key = inner_key("gmfss", kLibrary, {}, kWidth, kHeight);
+  InnerFallbacks first(&memory, "ep01.mkv", notes, fresh);
+  first.failed(ChainStage::Motion, key, Refusal{RefusalCode::GpuMemoryExhausted, "a game holds the memory"},
+               StagePart::Gmfss);
+  // The same video reopened keeps RIFE: no build that fails again at each setting.
+  CHECK(first.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr);
+  InnerFallbacks next(&memory, "ep02.mkv", notes, fresh);
+  CHECK(next.refused(ChainStage::Motion, key, StagePart::Gmfss) == nullptr);
+  // A real refusal of the same engine holds for every video.
+  next.failed(ChainStage::Motion, key, Refusal{RefusalCode::OperatorUnknown, "graph not taken"},
+              StagePart::Gmfss);
+  CHECK(first.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr);
 }
 
 TEST_CASE("C31-05: a display refusal without a key removes a stage, not a cancellation or a file",

@@ -215,6 +215,16 @@ TEST_CASE("AnimeThemes: a 1 MiB answer is read in one pass (E56-01)", "[app][ani
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }
 
+TEST_CASE("AnimeThemes: an oversized episode list is set aside with its links", "[app][aniskip]") {
+  // Copied for each link that follows it, a list of 100 KB and a few thousand links took gigabytes.
+  std::string answer = R"({"type":"OP","episodes":")" + std::string(4'000, '1') + "\",";
+  for (int i = 0; i < 50; ++i) answer += std::format(R"("link":"https://a.animethemes.moe/X-{}.ogg",)", i);
+  answer += R"("episodes":"1-12","link":"https://a.animethemes.moe/X-OP2.ogg"})";
+  const std::vector<ThemeAudio> themes = animethemes_audio(answer);
+  REQUIRE(themes.size() == 1);
+  CHECK(themes[0] == ThemeAudio{true, "1-12", "https://a.animethemes.moe/X-OP2.ogg"});
+}
+
 TEST_CASE("AnimeThemes: a link that is not printable ASCII is set aside", "[app][aniskip]") {
   // U+FF02, which Windows' best-fit mapping turns into '"' on curl's command line.
   const std::string answer =

@@ -39,7 +39,7 @@ PORTS = {
 }
 # Asked by version, in a distribution of OSV: a question by commit finds nothing for them, not even in a version
 # known to be vulnerable (dav1d 1.3.0 and CVE-2024-1580). Debian's testing suite takes the fixes with upstream's
-# releases: its versions compare with upstream's.
+# releases: its versions compare with upstream's, but for the package revision (version_query).
 BY_VERSION = {"dav1d": "Debian:14"}
 # What linux-from-source.sh builds and the package ships.
 LINUX = {"ffmpeg", "libass", "libplacebo", "sdl3", "libunibreak"}
@@ -71,6 +71,12 @@ def vulns(query):
             return found
 
 
+def version_query(port, version):
+    # A fix is filed under the package that brings it ("1.4.0-1"), which sorts after the bare "1.4.0": asked
+    # without a revision, the very release that fixes an advisory would be reported as affected.
+    return {"package": {"name": port, "ecosystem": BY_VERSION[port]}, "version": f"{version}-1"}
+
+
 def ubuntu_version(package):
     if not shutil.which("dpkg-query"):
         return None
@@ -96,8 +102,7 @@ def shipped():
             continue
         version = re.sub(r"#\d+$", "", str(version))
         if port in BY_VERSION:
-            query = {"package": {"name": port, "ecosystem": BY_VERSION[port]}, "version": version}
-            out.append((f"{port} (Windows)", version, BY_VERSION[port], query))
+            out.append((f"{port} (Windows)", version, BY_VERSION[port], version_query(port, version)))
             continue
         url, tag_of = PORTS[port]
         commit = tag_commit(url, tag_of(version))

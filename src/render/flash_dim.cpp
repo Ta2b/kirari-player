@@ -1,5 +1,6 @@
 // Dimming of dangerous flashes at display time (flash_dim.h): the image read, linearized, multiplied by its
-// cell's interpolated gain, then returned to its transfer.
+// cell's interpolated gain (for a graded frame, the one its grade makes of it), then returned to its
+// transfer.
 #include "render/flash_dim.h"
 
 #include <algorithm>
@@ -31,20 +32,47 @@ float kirari_dim_at(vec2 uv) {
 }
 )";
 
-std::uint64_t hash_of(int w, int h, std::span<const float> gains) {
+// The gain of a graded point (kirari_source and kirari_graded, grade_curve.h): what the grade gives the
+// dimmed source over what it gave the source, on the luminance, the same on R, G and B. `light`: linear, 1 at
+// 203 nits.
+constexpr const char* kGradedGain = R"(
+float kirari_graded_gain(vec3 light, float gain) {
+  float nits = 203.0 * dot(light, vec3(0.2627, 0.6780, 0.0593));
+  if (nits < 1e-4) return gain;
+  float q = pow(min(nits / 10000.0, 1.0), 0.1593017578125);
+  float code = pow((0.8359375 + 18.8515625 * q) / (1.0 + 18.6875 * q), 78.84375);
+  code = kirari_graded(kirari_source(vec3(code)) * pow(gain, 1.0 / 2.2)).x;
+  float p = pow(code, 1.0 / 78.84375);
+  return 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 6.27739463) / nits;
+}
+)";
+
+const std::string& graded_header() {
+  static const std::string text =
+      kGain + grade_curve_glsl([](std::size_t point) { return std::format("kirari_point[{}]", point); }) +
+      kGradedGain;
+  return text;
+}
+
+std::uint64_t hash_of(int w, int h, std::span<const float> gains, const std::optional<GradeCurve>& curve) {
   constexpr std::uint64_t kBasis = 14695981039346656037U;
   constexpr std::uint64_t kPrime = 1099511628211U;
   std::uint64_t hash = kBasis ^ ((static_cast<std::uint64_t>(w) << 8U) | static_cast<std::uint64_t>(h));
-  for (const float gain : gains) {
-    hash ^= std::uint64_t{std::bit_cast<std::uint32_t>(gain)};
-    hash *= kPrime;
-  }
+  const auto mix = [&hash](std::span<const float> values) {
+    for (const float value : values) {
+      hash ^= std::uint64_t{std::bit_cast<std::uint32_t>(value)};
+      hash *= kPrime;
+    }
+  };
+  mix(gains);
+  if (curve) mix(curve->codes);
   return hash;
 }
 
 }  // namespace
 
-const pl_hook* FlashDimHook::hook_for(int w, int h, std::span<const float> gains) {
+const pl_hook* FlashDimHook::hook_for(int w, int h, std::span<const float> gains,
+                                      const std::optional<GradeCurve>& graded) {
   if (w <= 0 || h <= 0 || w * h > kFlashDimMaxCells ||
       gains.size() != static_cast<std::size_t>(w) * static_cast<std::size_t>(h))
     return nullptr;
@@ -53,13 +81,14 @@ const pl_hook* FlashDimHook::hook_for(int w, int h, std::span<const float> gains
   h_ = h;
   gains_.fill(1.0F);
   for (std::size_t i = 0; i < gains.size(); ++i) gains_.at(i) = std::clamp(gains[i], 0.0F, 1.0F);
+  curve_ = graded;
   hook_.stages = PL_HOOK_RGB;
   hook_.input = PL_HOOK_SIG_TEX;
   hook_.priv = this;
   hook_.hook = &FlashDimHook::run;
   // The signature follows the gains: an image kept by libplacebo (frame mixing) does not reuse a render with
   // other gains.
-  hook_.signature = hash_of(w, h, gains);
+  hook_.signature = hash_of(w, h, gains, curve_);
   return &hook_;
 }
 
@@ -112,9 +141,13 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
   dim.dim_a = kFlashDimMaxCells;
   const pl_var dim_w = pl_var_int("kirari_dim_w");
   const pl_var dim_h = pl_var_int("kirari_dim_h");
-  const std::array<pl_shader_var, 3> vars{pl_shader_var{.var = dim, .data = gains_.data(), .dynamic = true},
-                                          pl_shader_var{.var = dim_w, .data = &w_, .dynamic = true},
-                                          pl_shader_var{.var = dim_h, .data = &h_, .dynamic = true}};
+  pl_var points = pl_var_float("kirari_point");
+  points.dim_a = static_cast<int>(GradeCurve::kPoints);
+  const std::array<pl_shader_var, 4> vars{
+      pl_shader_var{.var = dim, .data = gains_.data(), .dynamic = true},
+      pl_shader_var{.var = dim_w, .data = &w_, .dynamic = true},
+      pl_shader_var{.var = dim_h, .data = &h_, .dynamic = true},
+      pl_shader_var{.var = points, .data = curve_ ? curve_->codes.data() : nullptr, .dynamic = true}};
   // The point in the image frame (params.rect, in texture points).
   const pl_rect2df& r = params.rect;
   const float rw = std::max(r.x1 - r.x0, 1.0F);
@@ -122,16 +155,17 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
   const std::string gain_body = std::format(
       "vec2 kirari_uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5) - vec2({:.6f}, {:.6f})) / vec2({:.6f}, "
       "{:.6f});\n"
-      "color.rgb *= kirari_dim_at(clamp(kirari_uv, vec2(0.0), vec2(1.0)));\n",
-      r.x0, r.y0, rw, rh);
+      "float kirari_gain = kirari_dim_at(clamp(kirari_uv, vec2(0.0), vec2(1.0)));\n"
+      "color.rgb *= {};\n",
+      r.x0, r.y0, rw, rh, curve_ ? "kirari_graded_gain(color.rgb, kirari_gain)" : "kirari_gain");
   pl_custom_shader gain{};
-  gain.header = kGain;
+  gain.header = curve_ ? graded_header().c_str() : kGain;
   gain.body = gain_body.c_str();
   gain.description = "flashes: dimming";
   gain.input = PL_SHADER_SIG_COLOR;
   gain.output = PL_SHADER_SIG_COLOR;
   gain.variables = vars.data();
-  gain.num_variables = static_cast<int>(vars.size());
+  gain.num_variables = static_cast<int>(curve_ ? vars.size() : vars.size() - 1);  // the points last
   if (!pl_shader_custom(sh, &gain)) {
     pl_dispatch_abort(params.dispatch, &sh);
     ++failed_;

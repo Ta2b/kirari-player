@@ -44,6 +44,8 @@
 #include "render/film_grain.h"
 #include "render/flash_dim.h"
 #include "render/grade.h"
+#include "render/grade_curve.h"
+#include "render/graded_scale.h"
 #include "render/sharpen.h"
 #include "subs/subtitle_frame.h"
 
@@ -173,8 +175,13 @@ struct PlaceboScreen::Impl {
   // profiled: the render counts in the GPU profiles and the stats; not an offscreen render (snapshot,
   // screenshot), which would add a sample to them.
   std::expected<void, Refusal> compose(const pl_frame* image, const pl_frame& target, bool profiled = true);
-  // The video frame's hooks, in their order (Anime4K, sharpening, grade); their number.
-  std::size_t video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image, bool graded_now);
+  // The video frame's hooks, in their order (Anime4K, enlargement, sharpening, grade), for a target; their
+  // number.
+  std::size_t video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image,
+                          const pl_frame& target, bool graded_now);
+  // The curve of the HDR10 grade the shown frame received before the warp; nothing for a frame without it, in
+  // SDR (that grade is close to the identity), or just after a switch to SDR.
+  std::optional<render::GradeCurve> carried_curve(const pl_frame& image) const;
   // A rendered pass (libplacebo callback): its GPU time, counted for display, grade or Anime4K.
   void note_pass(const pl_dispatch_info& pass) const;
   // The times of the last composition of a video frame, kept for the end-of-session profile.
@@ -319,7 +326,7 @@ struct PlaceboScreen::Impl {
   void match_kwin();             // HDR10 metadata and "kwin" pass, depending on the grade and the target
   // Announced MaxFALL: the screen contract's full screen, otherwise the surface white rendered by the last
   // pass, in content units, bounded to the announced maximum.
-  double announced_fall(double max_nits, double reference);
+  double announced_fall(double max_nits);
   FinalScaler final_scaler = FinalScaler::Default;  // set by set_finish
   bool deband = false;
   bool frame_debanded = false;         // the shown frame was debanded before SPAN (RingFrame::debanded)
@@ -336,8 +343,11 @@ struct PlaceboScreen::Impl {
   std::unique_ptr<render::FlashDimHook> flash_dim = std::make_unique<render::FlashDimHook>();
   bool flash_dim_noted = false;
   bool flash_dim_failed_noted = false;
-  std::optional<media::FlashDim> flash_gains() const;    // those of the shown frame, or nothing
-  const pl_hook* flash_dim_hook(const pl_frame* image);  // that of the shown frame, or nullptr
+  std::optional<media::FlashDim> flash_gains() const;  // those of the shown frame, or nothing
+  // That of the shown frame, or nullptr.
+  const pl_hook* flash_dim_hook(const pl_frame* image, const std::optional<render::GradeCurve>& carried);
+  // The enlargement of a frame graded before the warp (render/graded_scale.h).
+  render::GradedScaleHook graded_scale;
   // The grade the screen applies, published at each presentation for the grade before the warp
   // (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();

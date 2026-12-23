@@ -125,6 +125,8 @@ class SdlSink final : public AudioSink {
 
  private:
   std::int64_t consumed_locked() const;
+  // The chosen device, if it is there: SDL no longer lists one that has just been removed.
+  std::optional<SDL_AudioDeviceID> chosen_device() const;
   std::expected<void, Refusal> open_stream(SDL_AudioDeviceID device_id);
   // Replaces the stream with a new one on device_id; the old one stays in place if the new one does not open.
   std::expected<void, Refusal> reopen(SDL_AudioDeviceID device_id);
@@ -219,6 +221,13 @@ void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
 
 // --- Opening and reopening ---
 
+std::optional<SDL_AudioDeviceID> SdlSink::chosen_device() const {
+  if (request_.device.empty()) return std::nullopt;
+  const auto found = resolve_device(playback_devices(), request_.device);
+  if (!found || found->name != request_.device) return std::nullopt;
+  return found->id;
+}
+
 // Log: the dormant queue says why, once; the player announces it and retries.
 std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
   request_ = request;
@@ -231,11 +240,7 @@ std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
   if (!subsystem_.ready()) {
     unavailable = refuse_sdl("SDL_InitSubSystem(SDL_INIT_AUDIO)").error();
   } else {
-    if (!request.device.empty()) {
-      if (const auto found = resolve_device(playback_devices(), request.device);
-          found && found->name == request.device)
-        device_id = found->id;
-    }
+    device_id = chosen_device().value_or(device_id);
     if (!SDL_GetAudioDeviceFormat(device_id, &preferred, nullptr)) {
       unavailable = refuse_sdl("SDL_GetAudioDeviceFormat").error();
       preferred = {};
@@ -329,16 +334,8 @@ std::expected<void, Refusal> SdlSink::reopen(SDL_AudioDeviceID device_id) {
 }
 
 std::expected<void, Refusal> SdlSink::reopen_default() {
-  SDL_AudioDeviceID device_id = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
-  if (stream_ == nullptr) {  // dormant queue: the chosen device if it is there, otherwise the default
-    if (!subsystem_.retry()) return refuse_sdl("SDL_InitSubSystem(SDL_INIT_AUDIO)");
-    if (!request_.device.empty()) {
-      if (const auto found = resolve_device(playback_devices(), request_.device);
-          found && found->name == request_.device)
-        device_id = found->id;
-    }
-  }
-  return reopen(device_id);
+  if (stream_ == nullptr && !subsystem_.retry()) return refuse_sdl("SDL_InitSubSystem(SDL_INIT_AUDIO)");
+  return reopen(chosen_device().value_or(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK));
 }
 
 // The sound is on the default output because the chosen device had disappeared; it comes back.
@@ -346,11 +343,9 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
   if (request_.device.empty() || !on_default_ || stream_ == nullptr) {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no chosen device to reopen"});
   }
-  const auto found = resolve_device(playback_devices(), request_.device);
-  if (!found || found->name != request_.device) {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "chosen device missing"});
-  }
-  return reopen(found->id);
+  const std::optional<SDL_AudioDeviceID> chosen = chosen_device();
+  if (!chosen) return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "chosen device missing"});
+  return reopen(*chosen);
 }
 
 std::expected<void, Refusal> SdlSink::reopen_in_place() {

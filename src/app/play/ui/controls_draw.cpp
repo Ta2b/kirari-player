@@ -242,23 +242,21 @@ void draw_title(const Pen& pen, std::string_view title, float width) {
   pen.list->PopClipRect();
 }
 
-// Where the preparation text stops: at the right edge, or before the "Cancel and watch" button that holds the
-// end of the same line (its width, plus a gap).
-float preparing_text_limit(float x0, float x1, bool button, float scale) {
-  if (!button) return x1;
-  const float taken = ImGui::CalcTextSize(i18n::tr("Cancel and watch")).x +
-                      ImGui::GetStyle().FramePadding.x * 2.0F + kBarPad * scale;
+// Where a text of the preparation screen stops: at the right edge, or before the button that holds the end of
+// the same line (its width, plus a gap).
+float preparing_text_limit(float x0, float x1, const char* button, float scale) {
+  if (button == nullptr) return x1;
+  const float taken =
+      ImGui::CalcTextSize(button).x + ImGui::GetStyle().FramePadding.x * 2.0F + kBarPad * scale;
   return std::max(x0, x1 - taken);
 }
 
 // The play/pause button's tooltip with the key actually bound in [keys]; the other tooltips name fixed keys
 // (f, m, a, j, p, Page Up/Page Down).
 std::string pause_tooltip(bool paused) {
-  const std::optional<core::Chord>& chord = configured_keys().chord(core::Action::TogglePause);
-  if (!chord) return std::string(paused ? i18n::tr("Play") : i18n::tr("Pause"));
-  const std::string key = core::format_chord(*chord);
-  const std::string shown = key == "Space" ? std::string(i18n::tr("Space")) : key;
-  return paused ? i18n::tr_format("Play ({})", shown) : i18n::tr_format("Pause ({})", shown);
+  const std::optional<std::string> key = key_name(core::Action::TogglePause);
+  if (!key) return std::string(paused ? i18n::tr("Play") : i18n::tr("Pause"));
+  return paused ? i18n::tr_format("Play ({})", *key) : i18n::tr_format("Pause ({})", *key);
 }
 
 // The progress bar held: the mouse moved, or stopped on a target whose seek is still due.
@@ -361,6 +359,11 @@ ImU32 chapter_color(ChapterKind kind, float alpha) {
   return white(0.0F);
 }
 
+// The next episode card stays above two lines of subtitles, themselves above the bar when it is there: a
+// share of the height, a little over what two lines of a text track and their margin take (subs/srt.cpp, 69
+// of 360). It does not follow the bar: its buttons would move under the pointer.
+constexpr float kSubtitleRoom = 0.2F;
+
 // Above the bar: the next episode card at the end (even with the bar hidden, next_card.h), otherwise "Skip
 // opening" during a theme; nothing with the menu open. True if the mouse hovers over one.
 struct Pills {
@@ -380,12 +383,18 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
                    !controls.oled_rest(now_us, view.paused);
   card_motion.follow(due, now_us);
   if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
-    NextCardView card{.title = look.next_episode, .image = look.next_image};
-    if (!look.next_title.empty()) card.starts_in_us = remaining_us(view.position_us, view.duration_us);
+    const NextCardView card{.title = look.next_episode,
+                            .image = look.next_image,
+                            .clock = next_card_clock(view, !look.next_title.empty(), look.skips_in_us)};
     const float right = screen.x - kBarPad * s + (1.0F - card_shown) * 24.0F * s;
-    const NextCardResult result = draw_next_card(
-        card, {.right = right, .bottom = top - 8.0F * s, .scale = s, .alpha = card_shown, .inputs = due},
-        actions);
+    const NextCardResult result = draw_next_card(card,
+                                                 {.right = right,
+                                                  .bottom = top - screen.y * kSubtitleRoom,
+                                                  .top = title_height(s),
+                                                  .scale = s,
+                                                  .alpha = card_shown,
+                                                  .inputs = due},
+                                                 actions);
     if (result.dismissed) controls.dismiss_next(look.next_episode);
     return {.hovered = result.hovered, .shown = true};
   }
@@ -793,6 +802,12 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 
+void draw_message(Controls& controls, float scale, std::int64_t now_us,
+                  const std::optional<ToastSlot>& slot) {
+  const ImVec2 window = ImGui::GetIO().DisplaySize;
+  draw_toast(controls, window.x, window.y, 0.0F, scale, now_us, slot);
+}
+
 // --- Engine preparation ---
 
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us) {
@@ -804,12 +819,14 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   const float panel = controls_height(s);
   list->AddRectFilledMultiColor({0.0F, height - panel * 2.0F}, {width, height}, black(0.0F), black(0.0F),
                                 black(0.6F), black(0.6F));
-  draw_title(Pen{list, s, 1.0F}, look.title, width);
-
-  // The bar in place of the progress bar.
   const float pad = kBarPad * s;
   const float x0 = pad;
   const float x1 = width - pad;
+  // "Settings" at the top right, beside the title.
+  const char* settings = view.open_settings != nullptr ? i18n::tr("Settings (p)") : nullptr;
+  draw_title(Pen{list, s, 1.0F}, look.title, preparing_text_limit(x0, x1, settings, s) + pad);
+
+  // The bar in place of the progress bar.
   const float bar_y = height - pad - kBarRow * s - kBarZone * s * 0.5F;
   const float thick = 3.5F * s;
   list->AddRectFilled({x0, bar_y - thick * 0.5F}, {x1, bar_y + thick * 0.5F}, white(0.22F), thick * 0.5F);
@@ -832,7 +849,8 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   // The text stops before "Cancel and watch" and at the window's edge, instead of going under the button or
   // leaving at 1,280 px.
-  list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, view.watch_now != nullptr, s), height});
+  const char* watch = view.watch_now != nullptr ? i18n::tr("Cancel and watch") : nullptr;
+  list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, watch, s), height});
   list->AddText({x0, cy - size.y * 0.5F}, white(0.95F), text.c_str());
   list->PopClipRect();
   const float line = ImGui::GetTextLineHeightWithSpacing();
@@ -855,8 +873,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   }
   // "Cancel and watch" on the right of the text line: the video starts without this engine.
   if (view.watch_now != nullptr) {
-    const char* label = i18n::tr("Cancel and watch");
-    const ImVec2 button = ImGui::CalcTextSize(label);
+    const ImVec2 button = ImGui::CalcTextSize(watch);
     const ImVec2 frame{button.x + (ImGui::GetStyle().FramePadding.x * 2.0F),
                        button.y + (ImGui::GetStyle().FramePadding.y * 2.0F)};
     ImGui::SetNextWindowPos({x1 - frame.x, cy - (frame.y * 0.5F)});
@@ -865,11 +882,11 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-    if (ImGui::Begin("##watch_now", nullptr, kFlags) && ImGui::Button(label)) *view.watch_now = true;
+    if (ImGui::Begin("##watch_now", nullptr, kFlags) && ImGui::Button(watch)) *view.watch_now = true;
     ImGui::End();
     ImGui::PopStyleVar();
   }
-  // "Settings" at the top right: change engine, model or resolution without waiting for the end.
+  // "Settings": change engine, model or resolution without waiting for the end.
   if (view.open_settings != nullptr) {
     ImGui::SetNextWindowPos({x1, pad}, ImGuiCond_Always, {1.0F, 0.0F});
     ImGui::SetNextWindowBgAlpha(0.0F);
@@ -877,7 +894,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-    if (ImGui::Begin("##settings_button", nullptr, kFlags) && ImGui::Button(i18n::tr("Settings (p)")))
+    if (ImGui::Begin("##settings_button", nullptr, kFlags) && ImGui::Button(settings))
       *view.open_settings = true;
     ImGui::End();
     ImGui::PopStyleVar();

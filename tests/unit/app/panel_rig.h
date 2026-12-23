@@ -69,6 +69,41 @@ class PanelRig {
     press(line);
   }
 
+  // Types text in the field of this identifier, then Enter: the menu is left in the frame that takes it.
+  void type(const char* field, const char* text) {
+    ImGui::GetCurrentContext()->NavInputSource = ImGuiInputSource_Keyboard;  // a field only opens to a key
+    press(field);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddInputCharactersUTF8(text);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Enter, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Enter, false);
+  }
+
+  // Drags the handle of the slider named label with the mouse, a pixel at a time, from the right end of its
+  // rail to the left end or until seen, called after each step, returns false.
+  template <class Seen>
+  void drag_left(const char* label, Seen seen) {
+    // The keyboard activation notes the control's rectangle, which ImGui keeps for its navigation highlight.
+    press(("##" + std::string(label)).c_str());
+    ImGuiWindow* window = ImGui::GetCurrentContext()->NavWindow;
+    const ImRect rail = ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]);
+    ImGui::ClearActiveID();
+    ImGuiIO& io = ImGui::GetIO();
+    const float y = rail.GetCenter().y;
+    io.AddMousePosEvent(rail.Max.x - 1.0F, y);
+    frame();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frame();
+    for (float x = rail.Max.x - 1.0F; x >= rail.Min.x && seen(); x -= 1.0F) {
+      io.AddMousePosEvent(x, y);
+      frame();
+    }
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    settle();
+  }
+
   // The text of one frame of the menu.
   std::string text() {
     logged().clear();
@@ -82,6 +117,9 @@ class PanelRig {
   std::vector<Input> actions;
   std::optional<PlaySettings> reopen;   // the last "Apply (reloads the video)"
   std::optional<PlaySettings> restart;  // the last "Apply (restarts the player)"
+
+  // One round of the player: its menu, open or not.
+  void round() { frame(); }
 
  private:
   static std::string& logged() {
@@ -102,6 +140,7 @@ class PanelRig {
   }
 
   void frame(ImGuiID pressed = 0, bool log = false) {
+    if (auto answered = panel.folder_answer(running)) running = std::move(*answered);
     ImGui::NewFrame();
     if (pressed != 0) ImGui::ActivateItemByID(pressed);
     if (log) ImGui::LogToClipboard();

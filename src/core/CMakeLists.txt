@@ -9,7 +9,7 @@ kirari_add_module(core_log
   DEPS kirari::core_types kirari::dep::spdlog)
 
 # core_os: the threads' place relative to playback (thread_role.h), MMCSS on Windows; libraries opened at run
-# time (dynamic_library.h); child processes (process.h: curl, tar, xdg-open), one launcher per system, and
+# time (dynamic_library.h); child processes (process.h: curl, tar, xdg-mime), one launcher per system, and
 # the paths given to them (ansi_path.h).
 if(WIN32)
   set(kirari_core_process process_win.cpp)

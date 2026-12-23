@@ -55,12 +55,53 @@ bool writable_folder(const std::filesystem::path& path) {
 
 }  // namespace
 
+void take_folder(std::string& value, FolderField& folder) {
+  if (folder.asked.empty()) return;
+  const FolderState* found = folder.disk.follow(folder.asked);
+  if (found == nullptr) {
+    if (folder.disk.silent())
+      folder.problem = i18n::tr("The folder does not answer");
+    else if (folder.disk.slow())
+      folder.problem.clear();
+    return;
+  }
+  folder.problem.clear();
+  switch (*found) {
+    case FolderState::Usable:
+      value = folder.asked;
+      folder.committed = folder.asked;
+      break;
+    case FolderState::File:
+      folder.problem = i18n::tr("This is a file, not a folder.");
+      break;
+    case FolderState::Missing:
+      folder.problem = i18n::tr("This folder does not exist.");
+      break;
+    case FolderState::ReadOnly:
+      folder.problem = i18n::tr("This folder cannot be written to.");
+      break;
+  }
+  folder.asked.clear();
+}
+
+FolderState folder_state(const std::string& folder) {
+  std::error_code error;
+  const std::filesystem::path path = core::path_from_utf8(folder);
+  if (std::filesystem::exists(path, error) && !std::filesystem::is_directory(path, error))
+    return FolderState::File;
+  if (!std::filesystem::is_directory(path, error) &&
+      !(path.has_parent_path() && std::filesystem::is_directory(path.parent_path(), error)))
+    return FolderState::Missing;
+  return writable_folder(path) ? FolderState::Usable : FolderState::ReadOnly;
+}
+
 void folder_field(const char* id, std::string& value, FolderField& folder) {
   // The field takes the setting back when it changed elsewhere (Undo, Redo, Reset all).
   if (!folder.read || folder.committed != value) {
     std::snprintf(folder.text.data(), folder.text.size(), "%s", value.c_str());
     folder.committed = value;
     folder.problem.clear();
+    folder.asked.clear();
     folder.read = true;
   }
   const ImGuiStyle& style = ImGui::GetStyle();
@@ -74,40 +115,34 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
     const std::string typed = clean_folder_text(folder.text.data());
     std::snprintf(folder.text.data(), folder.text.size(), "%s",
                   typed.c_str());  // the field shows what counts
-    std::error_code error;
-    const std::filesystem::path path = core::path_from_utf8(typed);
-    // A relative path would depend on the launch folder; the folder must exist (or its parent, which creation
-    // will make) and accept writing, otherwise the write would fail later.
+    folder.asked.clear();
+    // A relative path would depend on the launch folder.
     if (typed.empty()) {
       value.clear();
       folder.committed.clear();
       folder.problem.clear();
-    } else if (!path.is_absolute()) {
+    } else if (!core::path_from_utf8(typed).is_absolute()) {
       folder.problem = i18n::tr("Give a full path (starting at the root of a drive).");
-    } else if (std::filesystem::exists(path, error) && !std::filesystem::is_directory(path, error)) {
-      folder.problem = i18n::tr("This is a file, not a folder.");
-    } else if (!std::filesystem::is_directory(path, error) &&
-               !(path.has_parent_path() && std::filesystem::is_directory(path.parent_path(), error))) {
-      folder.problem = i18n::tr("This folder does not exist.");
-    } else if (!writable_folder(path)) {
-      folder.problem = i18n::tr("This folder cannot be written to.");
     } else {
-      value = typed;
-      folder.committed = typed;
-      folder.problem.clear();
+      folder.asked = typed;
+      folder.disk.forget();  // the same folder, typed again once its rights are fixed
     }
   }
+  if (!folder.drawn_only) take_folder(value, folder);
   ImGui::SameLine();
   if (ImGui::Button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
     value.clear();
     folder.committed.clear();
     folder.problem.clear();
+    folder.asked.clear();
     folder.text[0] = '\0';
   }
   if (!folder.problem.empty()) {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
     panel::wrapped(folder.problem.c_str());
     ImGui::PopStyleColor();
+  } else if (!folder.asked.empty() && folder.disk.slow()) {
+    note(i18n::tr("Waiting for the folder…"));
   }
 }
 

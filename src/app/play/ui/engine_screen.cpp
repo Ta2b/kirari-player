@@ -339,7 +339,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   engines = wizard_settings(std::move(engines));
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
-  const std::optional<MachineCalibration> calibration = wizard_calibration(view);
+  std::optional<MachineCalibration> calibration = wizard_calibration(view);
   chosen_play = settings_after_calibration(wizard_play_settings(wizard, std::move(chosen_play)), calibration);
   if (calibration && calibration->on_battery) {
     // Auto would not follow it, and it would replace this display's profile measured on mains power.
@@ -350,8 +350,12 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
     if (auto saved = save_calibration(
             calibration_file(play_path.parent_path(), calibration->display_height, calibration->display_hz),
             *calibration);
-        !saved)
+        !saved) {
       log->warn("calibration.toml: {}", saved.error().detail);
+      // Said on the next screen: the assistant closes here.
+      calibration->unsaved = true;
+      s.ui.controls().defer(i18n::Translated::data(result_note(*calibration)));
+    }
   }
   if (!calibration && wizard.by_hand) {
     // The engine the by-hand chain will play under: its level, not the table's CUDA rank, frozen in Custom.
@@ -388,13 +392,20 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.during_playback = during_playback;
   const bool from_start = s.options.first_run || s.restart_wizard;
-  view.facts.hdr_display = s.screen.hdr_output();  // "HDR colours" is only offered to a screen in HDR
   view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
     return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
   });
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
+  // Read again at each step: HDR may be turned on in the system, or the window moved, while the assistant is
+  // open.
+  const auto read_display = [&](FirstRunView& shown) {
+    const auto saved = load_settings(play_path);
+    follow_display(shown, saved ? saved->hdr_mode : HdrMode::Auto, s.options.sdr,
+                   content_peak_nits(s.screen.window()));
+  };
+  read_display(view);
   host_notes(view, s.screen.window());
   view.retranslate = retranslation(gpu, here, engines, display_height(s.screen.window()),
                                    display_refresh_hz(s.screen.window()), play_path);
@@ -409,6 +420,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
       before_first_write();
       save_wizard_progress(s.engines_path, play_path, shown, engines);
     }
+    read_display(shown);
     // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
     level_notes(shown, tier, display_height(s.screen.window()), play_path);
@@ -512,7 +524,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
       return std::unexpected(std::move(library.error()));
     log->warn("engines: {}; {} stays in service", library.error().detail,
               core::to_utf8(p.library->path().filename()));
-    p.notice = i18n::ui_tr("Engine unchanged: no other one opens (see log)");
+    p.add_notice(i18n::ui_tr("Engine unchanged: no other one opens (see log)"));
     return true;
   }
   p.library = std::move(*library);
@@ -528,14 +540,13 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     const bool rtx_elsewhere =
         use->id == core::EngineId::Cuda && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
         std::ranges::any_of(cards, [](const std::string& card) { return card.contains("RTX"); });
-    p.notice = rtx_elsewhere ? i18n::ui_tr_format(
-                                   "{} does not open on this GPU: choose the NVIDIA card in "
-                                   "Settings > Video > General ({} stays active)",
-                                   engine_label(use->id), name)
-                             : i18n::ui_tr_format("{} does not open on this GPU: {} stays active",
-                                                  engine_label(use->id), name);
+    p.add_notice(rtx_elsewhere ? i18n::ui_tr_format("{} does not open on this GPU: choose the NVIDIA card in "
+                                                    "Settings > Video > General ({} stays active)",
+                                                    engine_label(use->id), name)
+                               : i18n::ui_tr_format("{} does not open on this GPU: {} stays active",
+                                                    engine_label(use->id), name));
   } else {
-    p.notice = i18n::ui_tr_format("Engine: {}", name);
+    p.add_notice(i18n::ui_tr_format("Engine: {}", name));
   }
   return true;
 }

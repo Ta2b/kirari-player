@@ -109,7 +109,8 @@ bool SettingsPanel::lists_busy() const {
 
 bool SettingsPanel::busy() const {
   // alpha_: the panel comes back after a slider is released, in a few frames, even while paused.
-  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || alpha_ < 0.99F);
+  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
+                   export_->waiting() || alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {
@@ -119,6 +120,13 @@ void SettingsPanel::close() {
 }
 
 SettingsPanel::~SettingsPanel() = default;
+
+std::optional<PlaySettings> SettingsPanel::folder_answer(const PlaySettings& running) {
+  if (open_ || screenshots_folder_.asked.empty()) return std::nullopt;
+  PlaySettings answered = running;
+  take_folder(answered.screenshot_dir, screenshots_folder_);
+  return answered != running ? std::optional(std::move(answered)) : std::nullopt;
+}
 
 // The category column, like Dolphin's: one row per category, the chosen one on an accent background. It
 // brings back the tab last seen in the category.
@@ -518,10 +526,15 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
                                       std::vector<Input>& actions, Result& result, bool& delay_held,
                                       bool& sub_delay_held, float footer, float scale, std::int64_t now) {
   category_page_[static_cast<std::size_t>(category_of(page_))] = page_;
-  // A page that is too narrow keeps its layout and gains a horizontal scrollbar, as in Dolphin, rather than
-  // squeezing its columns.
-  const float page_min = 680.0F * scale;
-  if (ImGui::GetContentRegionAvail().x < page_min) ImGui::SetNextWindowContentSize(ImVec2(page_min, 0.0F));
+  // A page too narrow for two columns stacks its boxes in one, as wide as a column of the narrowest page of
+  // two, rather than squeezing them. Narrower still, it gains a horizontal scrollbar, as in Dolphin. Only
+  // then: with the flag, ImGui keeps the page as wide as it was before its vertical scrollbar appeared.
+  const float two_columns = 680.0F * scale;
+  const float one_column = two_columns * 0.5F;
+  const float room = ImGui::GetContentRegionAvail().x;
+  const bool scrolls_across = room < one_column;
+  panel::state().columns = room < two_columns ? 1 : 2;
+  if (scrolls_across) ImGui::SetNextWindowContentSize(ImVec2(one_column, 0.0F));
   if (const int before_page = std::exchange(shown_page_, page_); before_page != page_) {
     // The page arrives from the side one is going to: from below for a category lower in the column, from the
     // right for a tab further right.
@@ -534,7 +547,8 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
   }
   const float page_in = page_motion_.amount(now);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_in);
-  ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+  ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None,
+                    scrolls_across ? ImGuiWindowFlags_HorizontalScrollbar : ImGuiWindowFlags_None);
   const ImGuiWindow* page_window = ImGui::GetCurrentWindow();
   panel::begin_page();
   ImGui::PushID(page_);
@@ -604,6 +618,9 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     bool sub_delay_held = false;
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
+    // Whatever the page: the one of the folder may have been left before the answer.
+    screenshots_folder_.drawn_only = closing;
+    if (!closing) take_folder(draft_.screenshot_dir, screenshots_folder_);
     const PlaySettings& before = before_;
     const SettingsChoices& shown = choices;
     // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever

@@ -83,5 +83,73 @@ TEST_CASE("Frame queue: the choice by deadline (pick_by) follows the predicate, 
   CHECK(queue.size() == 1);
 }
 
+// Sources one period apart, source k at k × kPeriodUs: k as is, or an interpolated frame at t = num/10 of
+// (k, k + 1).
+constexpr std::int64_t kPeriodUs = 40'000;
+
+RingFrame source_at(std::uint32_t k) {
+  RingFrame frame = test::ring_frame(k, k * kPeriodUs);
+  frame.source_us = frame.pts_us;
+  frame.left = frame.right = SourceId{k};
+  return frame;
+}
+
+RingFrame between(std::uint32_t k, std::int64_t num) {
+  RingFrame frame = test::ring_frame(k, k * kPeriodUs + num * kPeriodUs / 10);
+  frame.left = SourceId{k};
+  frame.right = SourceId{k + 1};
+  frame.t_num = num;
+  frame.t_den = 10;
+  return frame;
+}
+
+TEST_CASE("Frame queue: the next frame from an interpolated one is its right source, never the one after",
+          "[app][frames]") {
+  // 60 Hz without VRR: source 8 is recomputed at t = 0.1 of (8, 9), only 9 falls on a vsync.
+  const RingFrame shown = between(7, 8);
+  FrameQueue queue;
+  queue.push(between(8, 1));
+  queue.push(between(8, 5));
+  queue.push(source_at(9));
+  CHECK(queue.source_after(0, shown, kPeriodUs, kWritten) == nullptr);
+
+  FrameQueue shown_as_is;
+  shown_as_is.push(source_at(8));
+  shown_as_is.push(between(8, 5));
+  const RingFrame* next = shown_as_is.source_after(0, shown, kPeriodUs, kWritten);
+  REQUIRE(next != nullptr);
+  CHECK(next->right == SourceId{8});
+}
+
+TEST_CASE("Frame queue: the next frame from a source is the one after it, written and near enough",
+          "[app][frames]") {
+  FrameQueue queue;
+  queue.push(between(8, 4));
+  queue.push(source_at(9));
+  queue.push(source_at(10));
+  const RingFrame* next = queue.source_after(0, source_at(8), kPeriodUs, kWritten);
+  REQUIRE(next != nullptr);
+  CHECK(next->right == SourceId{9});
+  CHECK(queue.source_after(0, source_at(7), kPeriodUs, kWritten) == nullptr);  // 8 is not there
+  const auto not_nine = [](const RingFrame& frame) { return frame.right != SourceId{9}; };
+  CHECK(queue.source_after(0, source_at(8), kPeriodUs, not_nine) == nullptr);
+}
+
+TEST_CASE("Frame queue: a held drawing blended into one motion steps from source to source",
+          "[app][frames]") {
+  // Smooth over (1, 2, 3 = 1, 4): every frame goes from 1 to 4, and those at a source have t = 0.
+  const auto toward_4 = [](RingFrame frame) {
+    frame.left = SourceId{1};
+    frame.right = SourceId{4};
+    frame.source_us = kNoPts;
+    return frame;
+  };
+  FrameQueue queue;
+  queue.push(toward_4(source_at(2)));
+  const RingFrame* next = queue.source_after(0, toward_4(between(1, 5)), kPeriodUs, kWritten);
+  REQUIRE(next != nullptr);
+  CHECK(next->pts_us == 2 * kPeriodUs);
+}
+
 }  // namespace
 }  // namespace kirari::app::play

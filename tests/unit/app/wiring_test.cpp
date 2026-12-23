@@ -3,9 +3,14 @@
 #include "app/play/player/wiring.h"
 
 #include <memory>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
+#include "../audio/fake_sink.h"
+#include "audio/audio_thread.h"
+#include "audio/output.h"
 #include "doubles.h"
 
 namespace kirari::app::play {
@@ -79,6 +84,20 @@ TEST_CASE("Leading clock: audio, then the host when the display leads", "[app][c
   CHECK(lead.snapshot().media_us == 20);
   lead.lead_with_host(false);
   CHECK(lead.snapshot().media_us == 10);
+}
+
+TEST_CASE("Orders to the threads: no sound to wait for while there is no audio output", "[app][clock]") {
+  auto sink = std::make_unique<audio::test::FakeSink>(audio::PcmFormat{});
+  sink->set_dormant(true);
+  const audio::test::FakeSink* fake = sink.get();
+  auto audio = audio::AudioThread::start(std::make_unique<audio::AudioOutput>(std::move(sink)), {});
+  REQUIRE(audio);
+  MainInbox inbox(kMainInboxBounds);
+  const MainMail mail(inbox, audio->get());
+  const ThreadStages stages(StageLinks{.mail = &mail, .audio = audio->get()});
+  CHECK(stages.sound_exhausted());
+  fake->bring_back();  // an output: its sound is worth waiting for
+  CHECK(kirari::test::eventually([&] { return !stages.sound_exhausted(); }));
 }
 
 }  // namespace

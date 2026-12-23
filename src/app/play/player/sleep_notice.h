@@ -4,7 +4,9 @@
 //
 // - Linux: logind, through its system bus (sd-bus from libsystemd, loaded at run time). A "delay" lock
 //   (Inhibit) holds the sleep while playback pauses; the PrepareForSleep(true) signal announces it, the lock
-//   is released as soon as the pause is done, and taken again on waking (PrepareForSleep(false)).
+//   is released as soon as the pause is done, and taken again on waking (PrepareForSleep(false)). Every call
+//   to the bus is made by the listening thread: a bus that no longer answers would hold the window for the
+//   length of sd-bus's own timeouts.
 // - Windows: PowerRegisterSuspendResumeNotification (powrprof.dll), PBT_APMSUSPEND. The callback comes from a
 //   system thread, which waits for the pause for a bounded time. Laptops in modern standby (Modern Standby,
 //   S0) do not receive PBT_APMSUSPEND: the display turning off (GUID_CONSOLE_DISPLAY_STATE, lid closed
@@ -38,12 +40,16 @@ class SleepGate {
   void resumed();
   // Main thread: a wake reported by the system, once.
   bool take_resumed();
+  // Main thread: playback ends. A wait in progress returns, and the loop is never woken again: a system
+  // thread left behind may still call this gate once the loop's context is gone.
+  void close();
 
  private:
   void (*wake_)(void*);
   void* context_;
   std::mutex mutex_;
   std::condition_variable changed_;
+  bool closed_ = false;     // wake_ no longer has anyone to wake
   bool resumed_ = false;    // a wake for the loop to take
   bool announced_ = false;  // for the loop to take
   bool ready_ = false;      // the loop has finished
@@ -57,12 +63,12 @@ class SleepNotice {
   SleepNotice(const SleepNotice&) = delete;
   SleepNotice& operator=(const SleepNotice&) = delete;
 
-  bool take() { return gate_.take(); }
-  void ready() { gate_.ready(); }
-  bool take_resumed() { return gate_.take_resumed(); }
+  bool take() { return gate_->take(); }
+  void ready() { gate_->ready(); }
+  bool take_resumed() { return gate_->take_resumed(); }
 
  private:
-  SleepGate gate_;
+  std::shared_ptr<SleepGate> gate_;  // also held by the listening thread, which can outlive this object
   struct Listener;
   std::unique_ptr<Listener> listener_;  // last: stopped before the gate
 };

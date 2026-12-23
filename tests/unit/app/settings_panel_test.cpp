@@ -3,21 +3,34 @@
 #include "app/play/ui/menu/settings_panel.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <filesystem>
+#include <format>
+#include <fstream>
 #include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 #include <variant>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/i18n/i18n.h"
+#include "app/play/session/user_keys.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/model_choice.h"
+#include "chain/plan/temporal_fix.h"
+#include "core/utf8_path.h"
+#include "french_ui.h"
 #include "panel_rig.h"
 
 namespace kirari::app::play {
@@ -111,6 +124,63 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
     CHECK(menu.running.rife_model.empty());
     CHECK_FALSE(menu.text().contains("To apply:"));
   }
+}
+
+TEST_CASE("Menu: every value the FPS limit rail gives can be saved", "[app][settings][panel]") {
+  for (const double hz : {144.0, 480.0, 500.0, 540.0}) {
+    INFO("display at " << hz << " Hz");
+    SettingsChoices choices = episode();
+    choices.display_hz = hz;
+    const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+    PanelRig menu(settings, playing(choices, settings));
+    menu.press("Interpolation", "##onglets");
+    int lowest = 0;
+    int refused = 0;
+    menu.drag_left("FPS limit", [&] {
+      if (menu.running.auto_cap > 0) lowest = menu.running.auto_cap;
+      if (!validate(menu.running)) ++refused;
+      return true;
+    });
+    CHECK(lowest == kAutoCapMin);  // the whole rail was travelled
+    CHECK(refused == 0);
+  }
+}
+
+TEST_CASE("Menu: the FPS limit just under the display is one step away from its maximum",
+          "[app][settings][panel]") {
+  for (const double hz : {144.0, 480.0}) {
+    INFO("display at " << hz << " Hz");
+    SettingsChoices choices = episode();
+    choices.display_hz = hz;
+    const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+    REQUIRE(settings.auto_cap == 0);
+    PanelRig menu(settings, playing(choices, settings));
+    menu.press("Interpolation", "##onglets");
+    // Three pixels past the first value: the frame after it is the one where a rail that grows would jump.
+    int below = 0;
+    menu.drag_left("FPS limit", [&] { return menu.running.auto_cap == 0 || ++below < 3; });
+    CHECK(menu.running.auto_cap >= std::lround(hz * 0.96));
+  }
+}
+
+TEST_CASE("Menu: the Export tab proposes a name and starts once the disk has answered",
+          "[app][settings][panel][export]") {
+  const kirari::test::ScratchDir dir("export-tab");
+  std::ofstream(dir / "episode.mkv") << 'x';
+  SettingsChoices choices = episode();
+  choices.source_file = dir / "episode.mkv";
+  const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+  PanelRig menu(settings, playing(choices, settings));
+  menu.category(4);
+  std::filesystem::path output;
+  for (int i = 0; i < 500 && output.empty(); ++i) {
+    menu.press("Start export");
+    for (const Input& input : menu.actions)
+      if (const auto* start = std::get_if<StartExport>(&input)) output = start->job.output;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(output.parent_path() == dir.path());
+  CHECK(core::to_utf8(output.filename()).starts_with("episode [kirari "));
 }
 
 TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain it rebuilds",
@@ -243,6 +313,92 @@ TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][
     CHECK(menu.reopen->sharpness == PlaySettings{}.sharpness);
     CHECK(menu.text().contains("Undo: Reset all settings"));
   }
+}
+
+TEST_CASE("Menu: the strengths of the stabilization agree with it in French", "[app][settings][panel]") {
+  const FrenchUi french;
+  PlaySettings settings;
+  for (const auto& [level, name] :
+       {std::pair{TemporalFix::Off, "Désactivée"}, std::pair{TemporalFix::Light, "Légère"},
+        std::pair{TemporalFix::Normal, "Normale"}, std::pair{TemporalFix::Strong, "Forte"}}) {
+    settings.temporal_fix = level;
+    PanelRig menu(settings, playing(episode(), settings));
+    menu.category(1);
+    menu.press(i18n::tr("Upscaling"), "##onglets");
+    CHECK(menu.text().contains(std::format("Stabilisation temporelle {{ {} }}", name)));
+  }
+}
+
+TEST_CASE("Menu: the statistics name the key [keys] binds to them", "[app][settings][panel]") {
+  struct DefaultKeys {
+    ~DefaultKeys() { apply_user_keys(""); }
+  };
+  const DefaultKeys back{};
+  const auto page = [](std::string_view user_toml) {
+    apply_user_keys(user_toml);
+    PanelRig menu({}, episode());
+    menu.category(0);
+    menu.press("On screen", "##onglets");
+    return menu.text();
+  };
+  CHECK(page("").contains("All statistics (Tab)"));
+  CHECK(page("[keys]\ntoggle_osd = \"F1\"\n").contains("All statistics (F1)"));
+  const std::string unbound = page("[keys]\ntoggle_osd = \"\"\n");
+  CHECK(unbound.contains("All statistics"));
+  CHECK_FALSE(unbound.contains("All statistics ("));
+}
+
+// The disk answers after the frame that asked it: the menu is gone by then, or shows another page.
+TEST_CASE("Menu: a folder typed just before leaving its page is taken all the same",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir dir("typed-folder");
+  const std::string folder = core::to_utf8(dir.path());
+  PlaySettings settings;
+  settings.subtitle_delay_ms = 250;
+  PanelRig menu(settings, SettingsChoices{});
+  menu.category(0);
+  menu.type("##captures", folder.c_str());
+  REQUIRE(menu.running.screenshot_dir.empty());
+  SECTION("closed") {
+    menu.panel.close();
+  }
+  SECTION("closed, then opened again on another page") {
+    menu.open();
+    menu.category(2);
+  }
+  SECTION("on another page") {
+    menu.category(2);
+  }
+  CHECK(kirari::test::eventually([&] {
+    menu.round();
+    return menu.running.screenshot_dir == folder;
+  }));
+  CHECK(menu.running.subtitle_delay_ms == 250);
+  // Opened again, the field shows the folder in service.
+  menu.open();
+  menu.category(0);
+  CHECK(menu.running.screenshot_dir == folder);
+}
+
+TEST_CASE("Menu: a folder refused after the menu closed says why when it opens again",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir dir("typed-refused");
+  std::ofstream(dir / "file.txt") << 'x';
+  PanelRig menu(PlaySettings{}, SettingsChoices{});
+  menu.category(0);
+  menu.type("##captures", core::to_utf8(dir / "file.txt").c_str());
+  menu.panel.close();
+  // Read past the closing, without the menu.
+  CHECK_FALSE(kirari::test::eventually(
+      [&] {
+        menu.round();
+        return !menu.running.screenshot_dir.empty();
+      },
+      std::chrono::milliseconds(500)));
+  menu.open();
+  menu.category(0);
+  CHECK(menu.text().contains("This is a file, not a folder."));
+  CHECK(menu.running.screenshot_dir.empty());
 }
 
 }  // namespace kirari::app::play

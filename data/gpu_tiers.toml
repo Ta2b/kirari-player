@@ -20,10 +20,10 @@
 # Reference for the thresholds, in matrix FP16 throughput against the RTX 4070 Ti: Ultra from 1.2 times,
 # Quality from 0.7, Normal from 0.4, Fast from 0.2. They are ESTIMATES from the TensorRT era (SPAN Balanced
 # b8f64 at 1080p: 14.25 ms on the 4070 Ti), not re-derived on the shipped engines. The one comparable figure
-# on the shipped engines is a single measurement of each, the network alone, same card and conditions
-# (docs/engines.md): SPAN b8f64 at 1080p, 8.3 ms in native CUDA and 15.8 ms under Vulkan; the whole playback
-# chain is not measured. The thresholds stay until a playback measurement under CUDA and Vulkan places them
-# again (tools/bench/bench.sh); each machine's calibration records what it really holds.
+# on the shipped engines is the time of that same SPAN on that card, in native CUDA and under Vulkan
+# (docs/engines.md); the whole playback chain is not measured. The thresholds stay until a playback measurement
+# under CUDA and Vulkan places them again (tools/bench/bench.sh); each machine's calibration records what it
+# really holds.
 #
 # The first rule whose vendor matches and ALL of whose `contains` strings are found in the name (lower case,
 # without "(tm)" or "(r)") wins. Hence the order: laptops first (their name contains the desktop card's), then

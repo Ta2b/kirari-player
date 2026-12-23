@@ -36,7 +36,7 @@ void output_section(PlaySettings& d, const SettingsChoices& choices) {
   note(choices.hdr_output ? i18n::tr("Now: HDR10.") : i18n::tr("Now: SDR."));
 #if defined(_WIN32)
   panel::check(
-      i18n::tr("Turn on the system's HDR during playback"), d.system_hdr, panel::defaults().system_hdr,
+      i18n::tr("System HDR during playback"), d.system_hdr, panel::defaults().system_hdr,
       {.body = i18n::tr("Turns on HDR for the display of the window when a video starts, and puts it back as "
                         "it was when the video ends, when the window moves to another display, and at the "
                         "next start after a crash. Only that display changes. Recommended: on if the desktop "
@@ -187,9 +187,10 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     const std::string peak_id = panel::left(i18n::tr("Display peak"));
     {
       const panel::BoldIf bold(d.true_hdr_peak != 0);
+      const std::string automatic = i18n::tr_format("Auto ({} nits)", choices.auto_peak);
       if (panel::slider_int(peak_id.c_str(), &peak, kAutoNotch, limits::kTrueHdrPeak.hi,
-                            d.true_hdr_peak == 0 ? i18n::tr_format("Auto ({} nits)", choices.auto_peak)
-                                                 : i18n::tr_format("{} nits", d.true_hdr_peak)))
+                            d.true_hdr_peak == 0 ? automatic : i18n::tr_format("{} nits", d.true_hdr_peak),
+                            ImGuiSliderFlags_AlwaysClamp, automatic))
         d.true_hdr_peak = peak < limits::kTrueHdrPeak.lo ? 0 : peak;
     }
     panel::live_preview();

@@ -17,6 +17,10 @@ inline constexpr int kMinChannels = 1;
 inline constexpr int kMaxChannels = 8;
 inline constexpr int kMinSampleRate = 8'000;
 inline constexpr int kMaxSampleRate = 384'000;
+// What a file may announce, wider than any recording: a rate of a few hertz, converted to the device's, turns
+// a packet of a few kilobytes into gigabytes.
+inline constexpr int kMinSourceRate = 1'000;
+inline constexpr int kMaxSourceRate = 768'000;
 inline constexpr float kMinVolume = 0.0F;
 inline constexpr float kMaxVolume = 2.0F;
 inline constexpr std::int64_t kMaxDelayUs = 10'000'000;  // audio delay, in both directions
@@ -38,6 +42,11 @@ struct PcmFormat {
 
 // The format as is if it is within bounds, a FieldOutOfRange refusal otherwise.
 std::expected<PcmFormat, Refusal> checked(PcmFormat format);
+
+// Whether a file's rate can be converted (limits::kMinSourceRate).
+constexpr bool source_rate_accepted(int sample_rate) {
+  return sample_rate >= limits::kMinSourceRate && sample_rate <= limits::kMaxSourceRate;
+}
 
 // Conversions between frames and microseconds, rounded to nearest.
 std::int64_t frames_to_us(std::int64_t frames, int sample_rate);

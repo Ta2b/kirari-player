@@ -52,6 +52,11 @@ source:
   measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by
   2027-01-31 on an ABBA of display losses in HDR10, with and without it
   (`tools/bench/bench.sh --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1"`).
+  The flash limiter and sharpening stay on the screen, after that grade. In HDR10 they read the source's light back
+  through its curve on grays (`src/render/grade_curve.h`) and act as on the path below: sharpened in PQ codes, a
+  40 / 235 edge at 50 % rose to 1,010 nits on a 361-nit flat instead of 410 (lavapipe, shipped LUTs).
+  So does the display's enlargement (`src/render/graded_scale.h`): libplacebo enlarges an HDR image in its PQ codes,
+  and the same edge without sharpening, ×1.5, rose to 570 nits on a 360-nit flat instead of 388; it now gives 387.
 - **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
   Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
   (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or
@@ -113,7 +118,7 @@ KWin (Windows: none); there is no measurement yet. Measurement plan: HDR10 captu
 Windows 11, on a 1,000-nit display; deleted at its date unless a capture shows the grade's compression losing to
 KWin's.
 
-On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default,
+On Windows, "System HDR during playback" (`video.system_hdr`, off by default,
 `src/app/play/screen/windows_hdr.h`) turns on HDR for the window's display only at the start of a video, on a separate
 thread, then restores it as it was: at the end of the video, when the display changes, when the option or the HDR output
 is turned off, and at the next launch after a crash (`windows-hdr.txt`). The output switches to HDR10 at the next

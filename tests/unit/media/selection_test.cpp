@@ -7,6 +7,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
+
 #include "clip_writer.h"
 #include "media/demuxer.h"
 
@@ -45,6 +49,34 @@ TEST_CASE("selection: audio follows the language before the default flag", "[med
   CHECK(choose_tracks(tracks, LanguagePriorities{.audio = {"de"}}).audio == 1);  // default
   const std::vector<TrackInfo> plain{track(5, TrackKind::Audio, ""), track(6, TrackKind::Audio, "")};
   CHECK(choose_tracks(plain, {}).audio == 5);  // file order
+}
+
+TEST_CASE("selection: an audio track no decoder reads leaves its place to the next one",
+          "[media][selection]") {
+  const auto coded = [](int index, const char* language, AVCodecID codec, bool is_default = false) {
+    TrackInfo info = track(index, TrackKind::Audio, language, is_default);
+    AVCodecParameters* raw = avcodec_parameters_alloc();
+    REQUIRE(raw != nullptr);
+    raw->codec_type = AVMEDIA_TYPE_AUDIO;
+    raw->codec_id = codec;
+    auto copy = kirari::media::CodecParameters::copy_of(*raw);
+    avcodec_parameters_free(&raw);
+    REQUIRE(copy);
+    info.parameters = *copy;
+    return info;
+  };
+  const TrackInfo unread = coded(1, "jpn", AV_CODEC_ID_COOK, true);
+  const std::vector<TrackInfo> tracks{unread, coded(2, "eng", AV_CODEC_ID_AAC),
+                                      track(3, TrackKind::Subtitle, "eng")};
+  CHECK(choose_tracks(tracks, LanguagePriorities{.audio = {"jpn"}}).audio == 2);
+  CHECK(choose_tracks(tracks, {}).audio == 2);  // the default flag does not make it playable
+  CHECK(choose_tracks(tracks, LanguagePriorities{.presets = {{.audio = "", .subtitles = "eng"}}}).audio == 2);
+  // Another track of the wanted language comes first.
+  std::vector<TrackInfo> twice = tracks;
+  twice.push_back(coded(4, "jpn", AV_CODEC_ID_FLAC));
+  CHECK(choose_tracks(twice, LanguagePriorities{.audio = {"jpn", "eng"}}).audio == 4);
+  // Nothing else to hear: the track is named, its opening tells what is missing.
+  CHECK(choose_tracks(std::vector<TrackInfo>{unread}, {}).audio == 1);
 }
 
 TEST_CASE("selection: full subtitles before forced signs", "[media][selection]") {

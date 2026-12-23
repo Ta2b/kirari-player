@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -52,6 +53,21 @@ struct Rig : test::StageRig {
   void feed(std::uint32_t first, std::uint32_t last, std::uint32_t epoch = 0) {
     for (std::uint32_t id = first; id <= last; ++id)
       REQUIRE(push(test::host_frame(id, kWidth, kHeight, static_cast<std::int64_t>(id) * kPeriodUs, epoch)));
+  }
+};
+
+// A clock the test moves while the gpu thread reads it.
+struct MovingClock final : MasterClock {
+  mutable std::mutex mutex;
+  ClockSnapshot value;
+  ClockSnapshot snapshot() const override {
+    const std::scoped_lock lock(mutex);
+    return value;
+  }
+  void jump(std::int64_t media_us) {
+    const std::scoped_lock lock(mutex);
+    value.media_us = media_us;
+    value.host_us = host_now_us();
   }
 };
 

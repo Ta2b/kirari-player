@@ -88,8 +88,12 @@ std::optional<FlashDim> dim_in(const Range& dims, std::int64_t pts_us) {
 
 class FlashDimmer {
  public:
-  // delay_us: kDimDelayUs for the pre-analysis, 0 for the analysis at ingestion.
-  explicit FlashDimmer(std::int64_t delay_us = kDimDelayUs) : delay_us_(delay_us) {}
+  // delay_us: kDimDelayUs for the pre-analysis, 0 for the analysis at ingestion. edge_us: how far playback
+  // can show an image from the instant it has here (shot_probe.cpp: cut_slack_of). Inside a run of dimmed
+  // images, dim_in finds a gain whatever this difference; the first and the last ones return theirs that far
+  // outside too.
+  explicit FlashDimmer(std::int64_t delay_us = kDimDelayUs, std::int64_t edge_us = 0)
+      : delay_us_(delay_us), edge_us_(edge_us) {}
 
   // The source image at pts_us, and the dangerous sequence the limiter has just marked, if any, with whether
   // the saturated red rule marked it (FlashGuard::danger_red). A repeated or slightly late pts is skipped, a
@@ -132,8 +136,13 @@ class FlashDimmer {
   // strengths: that of each kept image, in the order of frames_.
   void render(std::size_t index, const std::vector<double>& strengths);
   void settle(std::int64_t newest_us, bool all);
+  // The gain of the next image, 1 without dimming.
+  void give(std::int64_t pts_us, float gain);
+  void close_run();
 
   std::int64_t delay_us_;
+  std::int64_t edge_us_;
+  std::optional<FlashDim> run_end_;    // the last image of the run of gains being returned
   std::int64_t last_pts_ = INT64_MIN;  // the last image pushed, with or without cells
   FlashGuard turns_;                   // the transitions of the images pushed (with lookahead only)
   std::deque<Frame> frames_;

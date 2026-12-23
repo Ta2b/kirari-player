@@ -2,9 +2,11 @@
 // code. Only media's .cpp files include it.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -45,6 +47,18 @@ constexpr std::uint64_t time_distance(std::int64_t a, std::int64_t b) {
   const auto x = static_cast<std::uint64_t>(a), y = static_cast<std::uint64_t>(b);
   return a < b ? y - x : x - y;
 }
+
+// The luma of an image in host memory, for the meters that read its fields.
+struct LumaPlane {
+  const std::uint8_t* data = nullptr;
+  std::ptrdiff_t stride = 0;
+  int width = 0;
+  int height = 0;
+  int sample_bytes = 1;  // 1 or 2, little-endian
+  int bits = 8;
+};
+// Nothing for a format without a separate luma plane of 8 to 16 bits (hardware, RGB, packed).
+std::optional<LumaPlane> luma_plane_of(const AVFrame& frame);
 
 // A track whose chroma is not 4:2:0 (HEVC RExt 4:4:4, VP9 profiles 1 and 3, AV1 High and Professional, and on
 // RTX 50 4:2:2 HEVC): NVDEC decodes it as yuv444p, p210 or nv16, which CUDA ingestion does not take in CUDA

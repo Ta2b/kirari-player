@@ -148,15 +148,31 @@ std::string temp_prefix(const std::filesystem::path& path) {
   return std::format(".{:016x}.", xxh64(std::as_bytes(std::span(name))));
 }
 
-// The files whose orphans were already looked for in this process: an orphan only comes from a hard stop of
+// A name temp_suffix ends: ".<anything>.<instant>-<thread>.tmp", both in lower-case hexadecimal and never
+// under 8 digits (nanoseconds since the start of the machine, a 64-bit hash). In a folder the player shares
+// (screenshots), the temporary files of other programs do not look like that.
+bool temp_name(std::string_view name) {
+  constexpr std::string_view kEnd = ".tmp";
+  if (!name.starts_with('.') || !name.ends_with(kEnd)) return false;
+  name.remove_suffix(kEnd.size());
+  const std::string_view suffix = name.substr(name.rfind('.') + 1);
+  const std::size_t dash = suffix.find('-');
+  if (dash == std::string_view::npos || suffix.size() + 1 >= name.size()) return false;
+  const auto number = [](std::string_view digits) {
+    return digits.size() >= 8 && digits.find_first_not_of("0123456789abcdef") == std::string_view::npos;
+  };
+  return number(suffix.substr(0, dash)) && number(suffix.substr(dash + 1));
+}
+
+// The folders whose orphans were already looked for in this process: an orphan only comes from a hard stop of
 // an earlier one, and the scan of a large folder (screenshots, plans) costs on each write.
-bool first_sweep(const std::filesystem::path& path) {
+bool first_sweep(const std::filesystem::path& folder) {
   static std::mutex mutex;
   static std::unordered_set<std::string> swept;
   constexpr std::size_t kMaxRemembered = 4096;
   const std::scoped_lock lock(mutex);
   if (swept.size() >= kMaxRemembered) swept.clear();
-  return swept.insert(to_utf8(path)).second;
+  return swept.insert(to_utf8(folder)).second;
 }
 
 }  // namespace
@@ -174,20 +190,17 @@ std::filesystem::path real_destination(const std::filesystem::path& path) {
 
 namespace {
 
-// The abandoned temporary files next to the file, from its earlier writes, once per process.
-void remove_orphan_temps(const std::filesystem::path& path) {
-  if (!first_sweep(path)) return;
-  const std::filesystem::path folder =
-      path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
-  const std::string prefix = temp_prefix(path);
+// The abandoned temporary files of a folder, whatever file they were for (a screenshot's name is written only
+// once), once per process.
+void remove_orphan_temps(const std::filesystem::path& folder) {
+  if (!first_sweep(folder)) return;
   std::error_code error;
   std::filesystem::directory_iterator it(folder, error);
   if (error) return;
   const auto now = std::filesystem::file_time_type::clock::now();
   for (const std::filesystem::directory_iterator end; it != end; it.increment(error)) {
     if (error) return;
-    const std::string name = to_utf8(it->path().filename());
-    if (!name.starts_with(prefix) || !name.ends_with(".tmp")) continue;
+    if (!temp_name(to_utf8(it->path().filename()))) continue;
     std::error_code stale;
     const auto written = it->last_write_time(stale);
     if (!stale && now - written > kOrphanAge) std::filesystem::remove(it->path(), stale);
@@ -245,8 +258,10 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
     return std::unexpected(
         Refusal{RefusalCode::FileUnwritable, std::format("{}: {}", to_utf8(path), renamed.message())});
   }
-  sync_directory(path.has_parent_path() ? path.parent_path() : std::filesystem::path("."));
-  remove_orphan_temps(path);
+  const std::filesystem::path folder =
+      path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
+  sync_directory(folder);
+  remove_orphan_temps(folder);
   return {};
 }
 

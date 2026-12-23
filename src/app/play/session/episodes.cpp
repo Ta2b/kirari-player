@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <span>
 #include <string>
 #include <system_error>
@@ -124,6 +125,7 @@ std::string without_trailing_groups(std::string key) {
 // The name without its version ("01v2" gives "01") and the version (1 without a mark): two versions of the
 // same episode are not played one after the other.
 std::pair<std::string, int> without_version(std::string_view stem) {
+  constexpr int kMaxVersion = 9999;  // whatever its number of digits
   std::string key;
   int version = 1;
   for (std::size_t i = 0; i < stem.size(); ++i) {
@@ -131,7 +133,8 @@ std::pair<std::string, int> without_version(std::string_view stem) {
     if (after_digit && folded(stem[i]) == 'v' && i + 1 < stem.size() && digit(stem[i + 1])) {
       std::size_t end = i + 1;
       int value = 0;
-      while (end < stem.size() && digit(stem[end])) value = (value * 10) + (stem[end++] - '0');
+      while (end < stem.size() && digit(stem[end]))
+        value = std::min((value * 10) + (stem[end++] - '0'), kMaxVersion);
       if (end == stem.size() || std::isalnum(static_cast<unsigned char>(stem[end])) == 0) {
         version = value;
         i = end - 1;
@@ -184,15 +187,22 @@ int natural_compare(std::string_view a, std::string_view b) {
   std::size_t i = 0;
   std::size_t j = 0;
   std::size_t length = 0;
+  // A full-width digit stands where the ASCII one does before another character too: at the place of its
+  // first byte, "1" < "２" < "(3)" < "1" would go round.
+  const auto key = [](int digit, char c) { return digit >= 0 ? static_cast<char>('0' + digit) : folded(c); };
   while (i < a.size() && j < b.size()) {
-    if (digit_at(a, i, length) >= 0 && digit_at(b, j, length) >= 0) {
+    const int digit_a = digit_at(a, i, length);
+    const int digit_b = digit_at(b, j, length);
+    if (digit_a >= 0 && digit_b >= 0) {
       const std::string na = number_at(a, i);
       const std::string nb = number_at(b, j);
       if (na.size() != nb.size()) return na.size() < nb.size() ? -1 : 1;
       if (const int order = na.compare(nb); order != 0) return order < 0 ? -1 : 1;
       continue;
     }
-    if (folded(a[i]) != folded(b[j])) return folded(a[i]) < folded(b[j]) ? -1 : 1;
+    const char key_a = key(digit_a, a[i]);
+    const char key_b = key(digit_b, b[j]);
+    if (key_a != key_b) return key_a < key_b ? -1 : 1;
     ++i;
     ++j;
   }
@@ -212,6 +222,7 @@ struct Video {
   // The episode read in the name (episode_name.h): a folder that mixes release groups ("[A] Show - 01",
   // "[B] Show - 02", "Show S01E03") follows the episodes, not the groups' names.
   std::optional<EpisodePlace> place;
+  std::optional<EpisodePlace> by_picture;  // the same, by a number like a height or a codec ("Conan 2 264")
   std::string group;  // "[A]": the release group, preferred among the copies of the next episode
 };
 
@@ -277,6 +288,55 @@ void share_years(std::vector<Video>& videos) {
   }
 }
 
+// "Conan 2 264" beside "Conan 2 263": the number that could be the codec is the episode, since the folder
+// holds the series that the name then gives. Beside "Show 106 720", "Show 105 720" stays episode 105.
+void share_picture_numbers(std::vector<Video>& videos) {
+  std::set<std::pair<std::string, int>> series;
+  for (const Video& video : videos)
+    if (video.place) series.emplace(video.place->series, video.place->season);
+  for (Video& video : videos)
+    if (video.by_picture && series.contains({video.by_picture->series, video.by_picture->season}))
+      video.place = video.by_picture;
+}
+
+// What the joined numbers of one series mean, from all of them. The files of several episodes never share
+// one: "01-02" then "01-03" are a season and its episodes, unless all end on the same number, the total.
+PairMeaning meaning_of(const std::set<NumberPair>& pairs) {
+  if (std::ranges::any_of(pairs, &NumberPair::spelled)) return PairMeaning::SeasonEpisode;
+  int covered = -1;
+  const bool apart = std::ranges::all_of(pairs, [&](const NumberPair& pair) {
+    const bool after = pair.first > covered && pair.second > pair.first;
+    covered = pair.second;
+    return after;
+  });
+  if (apart) return PairMeaning::Range;
+  const bool same_end = std::ranges::all_of(
+      pairs, [&](const NumberPair& pair) { return pair.second == pairs.begin()->second && pair.part == 0; });
+  return same_end ? PairMeaning::OfTotal : PairMeaning::SeasonEpisode;
+}
+
+// The joined numbers ("1-05") read again in the light of the folder, series by series, a season written
+// beside them apart. A name alone in its series keeps its own reading.
+void share_pairs(std::vector<Video>& videos) {
+  struct Series {
+    std::set<NumberPair> pairs;
+    std::vector<std::optional<EpisodePlace>*> places;
+  };
+  std::map<std::pair<std::string, std::optional<int>>, Series> all;
+  for (Video& video : videos) {
+    if (!video.place || !video.place->pair) continue;
+    Series& series = all[{video.place->series, video.place->pair->season}];
+    series.pairs.insert(*video.place->pair);
+    series.places.push_back(&video.place);
+  }
+  for (const auto& [name, series] : all) {
+    if (series.pairs.size() < 2) continue;
+    const PairMeaning meaning = meaning_of(series.pairs);
+    for (std::optional<EpisodePlace>* place : series.places)
+      if (*place) *place = read_as(**place, meaning);
+  }
+}
+
 // The videos of one shelf of the folder, in the folder's order; nothing past the scan cap or if the folder
 // does not read.
 std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, Shelf shelf) {
@@ -298,13 +358,17 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
     std::optional<EpisodePlace> place = episode_place(stem, folder);
     if (shelf_of(stem, place) != shelf) continue;
     auto [key, version] = without_version(stem);
+    const bool episodes = shelf != Shelf::Extras;
     videos.push_back({.path = it->path(),
                       .key = std::move(key),
                       .version = version,
-                      .place = shelf == Shelf::Extras ? std::nullopt : std::move(place),
+                      .place = episodes ? std::move(place) : std::nullopt,
+                      .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
                       .group = group_of(stem)});
   }
   if (error) return std::nullopt;
+  share_picture_numbers(videos);
+  share_pairs(videos);
   share_years(videos);
   std::ranges::sort(videos, before);
   return videos;
@@ -348,14 +412,18 @@ std::optional<std::filesystem::path> neighbour(std::span<const Video> videos, st
   return std::nullopt;
 }
 
-}  // namespace
+// The shelf a video stands on, and its place there.
+struct Place {
+  std::vector<Video> videos;
+  std::size_t here = 0;
+};
 
-std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
+std::optional<Place> place_of(const std::filesystem::path& current) {
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
   const std::string stem = core::to_utf8(current.stem());
   const Shelf shelf = shelf_of(stem, episode_place(stem, core::to_utf8(dir.filename())));
-  const std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
+  std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
   if (!videos) return std::nullopt;
   auto here =
       std::ranges::find_if(*videos, [&](const Video& v) { return v.path.filename() == current.filename(); });
@@ -368,7 +436,22 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
     });
   }
   if (here == videos->end()) return std::nullopt;
-  return neighbour(*videos, static_cast<std::size_t>(here - videos->begin()), direction);
+  const auto index = static_cast<std::size_t>(here - videos->begin());
+  return Place{.videos = std::move(*videos), .here = index};
+}
+
+}  // namespace
+
+std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
+  const std::optional<Place> place = place_of(current);
+  return place ? neighbour(place->videos, place->here, direction) : std::nullopt;
+}
+
+EpisodesBeside episodes_beside(const std::filesystem::path& current) {
+  const std::optional<Place> place = place_of(current);
+  if (!place) return {};
+  return {.previous = neighbour(place->videos, place->here, -1),
+          .next = neighbour(place->videos, place->here, 1)};
 }
 
 // --- File being downloaded ---

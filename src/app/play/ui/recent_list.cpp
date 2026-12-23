@@ -10,6 +10,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/episode_name.h"
+#include "app/play/ui/controls.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 
@@ -37,12 +38,6 @@ bool strip_tag(std::string_view& text) {
     }
   }
   return false;
-}
-
-std::string clock(std::int64_t us) {
-  const std::int64_t s = us / 1'000'000;
-  return s >= 3600 ? std::format("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
-                   : std::format("{}:{:02}", s / 60, s % 60);
 }
 
 // The name without the tags around it, its separators changed into spaces; empty when it only has tags.
@@ -85,11 +80,13 @@ std::string episode_text(const EpisodePlace& place) {
   return text;
 }
 
-// Does title read as the episode at this place? The year aside: "(2019)" at the end of a name is a tag.
+// Does title read as the episode at this place? The year aside, as "(2019)" at the end of a name is a tag,
+// and the way its numbers were joined, as the title can write "2-05" as "S2 - 05".
 bool reads_as(std::string_view title, std::string_view folder, const EpisodePlace& place) {
   std::optional<EpisodePlace> read = episode_place(title, folder);
   if (!read) return false;
   read->year = place.year;
+  read->pair = place.pair;
   return *read == place;
 }
 
@@ -128,7 +125,7 @@ std::vector<RecentRow> recent_rows(const std::vector<RecentVideo>& videos) {
       row.remaining =
           i18n::tr_format("{} min left", std::max<std::int64_t>((left + 59'999'999) / 60'000'000, 1));
     } else {
-      row.remaining = i18n::tr_format("Stopped at {}", clock(video.position_us));
+      row.remaining = i18n::tr_format("Stopped at {}", format_clock(video.position_us, video.position_us));
     }
     rows.push_back(std::move(row));
   }

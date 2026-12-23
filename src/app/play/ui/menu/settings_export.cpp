@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 
 #include <imgui.h>
 
@@ -66,43 +67,86 @@ void copy_path(std::array<char, 4096>& to, const std::string& text) {
   copy_text(to, text);
 }
 
-// What prevents exporting to this file, or nothing.
-std::string path_problem(const std::filesystem::path& output, const std::filesystem::path& source,
-                         exporter::Codec codec) {
-  std::error_code error;
+// What the name alone says against this output, or nothing.
+std::string name_problem(const std::filesystem::path& output, exporter::Codec codec) {
   if (output.empty()) return i18n::tr("Choose the output file.");
   const std::optional<exporter::Container> container = exporter::container_of(output);
   if (!container) return i18n::tr("The output is an MKV, MP4 or MOV: its name ends in .mkv, .mp4 or .mov.");
   if (!exporter::carries(*container, codec)) return i18n::tr("FFV1 does not fit in a MOV: use .mkv or .mp4.");
-  if (!std::filesystem::is_directory(output.parent_path(), error))
-    return i18n::tr("This folder does not exist.");
-  if (std::filesystem::equivalent(output, source, error))
-    return i18n::tr("This file is the video being played.");
-  // The export would stop at 4 GiB, after tens of minutes: refused before it starts.
-  if (on_fat32(output.parent_path()))
-    return i18n::tr(
-        "This drive is FAT32: a file there stops at 4 GiB, too small for an export. Choose a "
-        "folder on an NTFS, exFAT or ext4 drive.");
   return {};
 }
 
-// The verdict on the output path, recomputed at most once per second or when it changes.
-const ExportDraft::PathCheck& checked_path(ExportDraft& draft, const std::filesystem::path& output,
-                                           const std::filesystem::path& source, exporter::Codec codec) {
-  ExportDraft::PathCheck& seen = draft.check;
-  const auto now = std::chrono::steady_clock::now();
-  if (!seen.valid || seen.output != output || seen.source != source || seen.codec != codec ||
-      now - seen.at >= std::chrono::seconds(1)) {
-    std::error_code error;
-    seen.output = output;
-    seen.source = source;
-    seen.codec = codec;
-    seen.problem = path_problem(output, source, codec);
-    seen.exists = seen.problem.empty() && std::filesystem::exists(output, error);
-    seen.at = now;
-    seen.valid = true;
+std::string disk_problem(OutputState state) {
+  switch (state) {
+    case OutputState::New:
+    case OutputState::Exists:
+      break;
+    case OutputState::NoFolder:
+      return i18n::tr("This folder does not exist.");
+    case OutputState::Source:
+      return i18n::tr("This file is the video being played.");
+    case OutputState::Fat32:
+      return i18n::tr(
+          "This drive is FAT32: a file there stops at 4 GiB, too small for an export. Choose a "
+          "folder on an NTFS, exFAT or ext4 drive.");
   }
-  return seen;
+  return {};
+}
+
+// The last verdict on the output file, under its field.
+void output_note(const ExportDraft& draft, bool checked) {
+  if (!draft.problem.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    panel::wrapped(draft.problem.c_str());
+    ImGui::PopStyleColor();
+  } else if (draft.exists) {
+    note(i18n::tr("This file exists: it is replaced only when the export succeeds."));
+  } else if (!checked && (draft.naming.slow() || draft.disk.slow())) {
+    note(i18n::tr("Waiting for the folder…"));
+  }
+}
+
+// A disk that takes long: the last verdict no longer holds, and a silent one is said.
+template <class Asked>
+void say_waiting(ExportDraft& draft, const Asked& disk) {
+  if (!disk.slow() && !disk.silent()) return;
+  draft.problem = disk.silent() ? i18n::tr("The folder does not answer") : "";
+  draft.exists = false;
+}
+
+// The verdict on the output file, its name first, then what the disk says of it, asked again once per second.
+// False as long as the disk has not answered: nothing starts before.
+bool check_output(ExportDraft& draft, const std::filesystem::path& output,
+                  const std::filesystem::path& source, exporter::Codec codec) {
+  if (std::string problem = name_problem(output, codec); !problem.empty()) {
+    draft.problem = std::move(problem);
+    draft.exists = false;
+    return true;
+  }
+  const OutputState* state = draft.disk.follow({.output = output, .source = source}, std::chrono::seconds(1));
+  if (state != nullptr) {
+    draft.problem = disk_problem(*state);
+    draft.exists = *state == OutputState::Exists;
+    return true;
+  }
+  say_waiting(draft, draft.disk);
+  return false;
+}
+
+// The proposed name follows the size and the frame rate until the user writes one. False as long as the
+// video's folder has not said which names are taken.
+bool propose_name(ExportDraft& draft, const NameQuestion& asked) {
+  const std::string named =
+      std::format("{}x{} {}/{}", asked.size.width, asked.size.height, asked.rate.num, asked.rate.den);
+  if (draft.path_edited || named == draft.named_for) return true;
+  const std::filesystem::path* name = draft.naming.follow(asked);
+  if (name == nullptr) {
+    say_waiting(draft, draft.naming);
+    return false;
+  }
+  copy_path(draft.path, core::to_utf8(*name));
+  draft.named_for = named;
+  return true;
 }
 
 // --- Chain and encoding ---
@@ -259,6 +303,19 @@ void encoding_section(ExportJob& job, double source_fps) {
 
 }  // namespace
 
+std::filesystem::path proposed_name(const NameQuestion& asked) {
+  return default_export_path(asked.source, asked.size, asked.rate);
+}
+
+OutputState output_state(const OutputQuestion& asked) {
+  std::error_code error;
+  if (!std::filesystem::is_directory(asked.output.parent_path(), error)) return OutputState::NoFolder;
+  if (std::filesystem::equivalent(asked.output, asked.source, error)) return OutputState::Source;
+  // The export would stop at 4 GiB, after tens of minutes: refused before it starts.
+  if (on_fat32(asked.output.parent_path())) return OutputState::Fat32;
+  return std::filesystem::exists(asked.output, error) ? OutputState::Exists : OutputState::New;
+}
+
 // --- The tab ---
 
 void export_experimental_note() {
@@ -313,6 +370,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     draft.chain_set = false;
     draft.path_edited = false;
     draft.named_for.clear();
+    draft.naming.forget();
   }
   follow_playback(draft, running);
   const ExportSize source{.width = choices.source_width, .height = choices.source_height};
@@ -355,11 +413,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   section(i18n::tr("File"));
   const media::Rational rate = export_rate(choices.source_rate, export_factor(job.chain, choices.source_fps));
   rate_warning(rate);
-  const std::string named = std::format("{}x{} {}/{}", size.width, size.height, rate.num, rate.den);
-  if (!draft.path_edited && named != draft.named_for && !choices.source_file.empty()) {
-    copy_path(draft.path, core::to_utf8(default_export_path(choices.source_file, size, rate)));
-    draft.named_for = named;
-  }
+  const bool named = propose_name(draft, {.source = choices.source_file, .size = size, .rate = rate});
   // A field over the whole width, its button on the right: the box's title says what it is.
   const ImGuiStyle& style = ImGui::GetStyle();
   ImGui::SetNextItemWidth(-(ImGui::CalcTextSize(i18n::tr("Suggested name")).x + 2.0F * style.FramePadding.x +
@@ -369,21 +423,15 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   if (ImGui::Button(i18n::tr("Suggested name"))) {
     draft.path_edited = false;
     draft.named_for.clear();
+    draft.naming.forget();  // a file may have taken the name since
   }
   // A name alone, or a relative path, is read from the source's folder.
   std::filesystem::path output = core::path_from_utf8(draft.path.data());
   if (!output.empty() && output.is_relative()) output = choices.source_file.parent_path() / output;
-  const ExportDraft::PathCheck& seen = checked_path(draft, output, choices.source_file, job.codec);
-  const std::string& problem = seen.problem;
+  const bool checked = named && check_output(draft, output, choices.source_file, job.codec);
   const exporter::Container container =
       exporter::container_of(output).value_or(exporter::Container::Matroska);
-  if (!problem.empty()) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(problem.c_str());
-    ImGui::PopStyleColor();
-  } else if (seen.exists) {
-    note(i18n::tr("This file exists: it is replaced only when the export succeeds."));
-  }
+  output_note(draft, checked);
   if (container == exporter::Container::Matroska) {
     note(
         i18n::tr("Audio, subtitles, fonts and chapters are copied as is. Playback stops during the export; "
@@ -401,8 +449,8 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   ExportJob start = job;
   start.output = output;
   draft.ready = ExportDraft::Ready{.job = std::move(start),
-                                   .replace = seen.exists,
-                                   .blocked = !problem.empty() || size_problem.has_value()};
+                                   .replace = draft.exists,
+                                   .blocked = !checked || !draft.problem.empty() || size_problem.has_value()};
 
   panel::advanced_header();
   if (ImGui::Button(i18n::tr("Use the playback settings"))) draft.taken = job.chain = running;

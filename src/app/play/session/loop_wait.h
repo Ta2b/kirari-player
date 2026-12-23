@@ -9,6 +9,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include <SDL3/SDL_events.h>
+
 namespace kirari::app::play {
 
 // Waking the display loop by a message from the other threads: an SDL event of its own, pushed once per wait
@@ -17,6 +19,17 @@ struct LoopWake {
   std::atomic<bool> pending{false};
   std::uint32_t event = 0;  // 0: SDL has no more events to give, the wait runs to its end
   static void push(void* context);
+
+  // Main thread: empties SDL's queue, each event given to handle, then lets the next push wake the loop. In
+  // that order: a push as the emptying begins has its own event taken with the others, and would leave
+  // pending true for every push until the next round, whose wait would run to its end. What came before the
+  // return is read by the round that follows.
+  template <class Handle>
+  void drain(Handle handle) {
+    SDL_Event taken;
+    while (SDL_PollEvent(&taken)) handle(taken);
+    pending.exchange(false, std::memory_order_acq_rel);  // sees what the last push had written
+  }
 };
 
 // The wakeup SDL event, registered once.

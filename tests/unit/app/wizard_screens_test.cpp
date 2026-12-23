@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/wizard.h"
 #include "chain/plan/auto_config.h"
@@ -139,6 +140,30 @@ TEST_CASE("the assistant's last screen says where to run it again, in the menu",
   const std::string result = result_text(at_bench(std::nullopt, PlaySettings{}));
   CHECK(result.contains("Run the wizard again, in General > Application"));
   CHECK_FALSE(result.contains("kirari --"));  // no command line: most people open Kirari with a double click
+}
+
+TEST_CASE("the calibration screen promises the profile back only when it is saved", "[app][calibration]") {
+  const auto shown = [](bool failed, bool not_saved) {
+    CalibrationView view{.stage = CalibrationStage::Done, .failed = failed, .not_saved = not_saved};
+    return text_of([&view] { draw_calibration(view, 1.0F); });
+  };
+  CHECK(shown(false, false).contains("brings this profile back"));
+  CHECK_FALSE(shown(false, true).contains("brings this profile back"));
+  CHECK_FALSE(shown(true, false).contains("brings this profile back"));
+}
+
+TEST_CASE("a finished measure leaves the two other ways on the fitting screen", "[app][wizard]") {
+  FirstRunView view = at_bench(std::nullopt, PlaySettings{});
+  const std::string bench = text_of([&view] { draw_measured(view, view.wizard); });
+  CHECK(bench.contains("Measure again"));
+  CHECK(bench.contains("Use the estimated settings"));
+  CHECK(bench.contains("I'll set it myself"));
+  CHECK_FALSE(bench.contains("Calibrate this PC"));  // "Measure again" already is
+  // Run again on a display already measured: Auto keeps the profile of before, not the estimate.
+  FirstRunView followed = at_bench(kMeasured, PlaySettings{});
+  const std::string kept = text_of([&followed] { draw_measured(followed, followed.wizard); });
+  CHECK(kept.contains("Keep the previous profile"));
+  CHECK_FALSE(kept.contains("Use the estimated settings"));
 }
 
 }  // namespace kirari::app::play

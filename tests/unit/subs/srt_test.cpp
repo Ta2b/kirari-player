@@ -1,5 +1,8 @@
 #include "subs/srt.h"
 
+#include <chrono>
+#include <string>
+
 #include <catch2/catch_test_macros.hpp>
 
 using kirari::RefusalCode;
@@ -87,6 +90,33 @@ TEST_CASE("parse_srt: a cue with a malformed timestamp is discarded, not the fil
   CHECK(arrow->front().text == "A --> B");
 }
 
+TEST_CASE("parse_srt: a cue shifted before the start of the video", "[srt]") {
+  // At the head: the cue already over goes, the one still on screen is kept from the start.
+  std::vector<std::string> skipped;
+  const auto head = parse_srt(
+      "1\n-00:00:03,000 --> -00:00:01,500\nA\n\n2\n-00:00:01,000 --> 00:00:02,000\nB\n\n"
+      "3\n00:00:03,000 --> 00:00:04,000\nC\n",
+      &skipped);
+  REQUIRE(head);
+  REQUIRE(head->size() == 2);
+  CHECK(head->at(0).text == "B");
+  CHECK(head->at(0).start_us == 0);
+  CHECK(head->at(0).end_us == 2'000'000);
+  CHECK(head->at(1).text == "C");
+  REQUIRE(skipped.size() == 1);
+  CHECK(skipped.front().find("line 2") != std::string::npos);
+  // Further on: neither its number nor its timestamp goes into the text before it.
+  const auto middle =
+      parse_srt("1\n00:00:01,000 --> 00:00:02,000\nA\n\n2\n-00:00:01,000 --> -00:00:00,500\nB\n");
+  REQUIRE(middle);
+  REQUIRE(middle->size() == 1);
+  CHECK(middle->front().text == "A");
+  // A dialogue dash is not a sign.
+  const auto dash = parse_srt("00:00:01,000 --> 00:00:02,000\n- A --> B\n");
+  REQUIRE(dash);
+  CHECK(dash->front().text == "- A --> B");
+}
+
 TEST_CASE("parse_srt: refuses an out-of-range or malformed timestamp, with the line", "[srt]") {
   const auto minutes = parse_srt("1\n00:61:00,000 --> 00:62:00,000\nA\n");
   REQUIRE_FALSE(minutes);
@@ -166,6 +196,29 @@ TEST_CASE("srt_text_to_ass: colors and fonts, restored at closing", "[srt]") {
         "{\\c&HFF0000&}b{\\c&H00FF00&}v{\\c&HFF0000&}b{\\c}");
   // Unreadable color: the tag is recognized, without effect.
   CHECK(srt_text_to_ass("<font color=\"royal-blue\">x</font>") == "x");
+}
+
+// Each closing walked the tags still open: a cue of 1 MB took seconds, a file of 12 MB froze the closing.
+TEST_CASE("srt_text_to_ass: font tags closed under many open ones stay linear", "[srt]") {
+  constexpr int kOpen = 60'000;
+  constexpr int kClosed = 20'000;
+  std::string cue = "<font color=\"red\">";
+  std::string expected = "{\\c&H0000FF&}";
+  for (int i = 0; i < kOpen; ++i) cue += "<font>";
+  for (int i = 0; i < kClosed; ++i) {
+    cue += "<font size=\"20\">x</font>";
+    expected += "{\\fs20}x{\\fs}";
+  }
+  // The color comes back from the outermost tag, whatever the depth.
+  cue += "<font color=\"lime\">y</font>z";
+  expected += "{\\c&H00FF00&}y{\\c&H0000FF&}z";
+  for (int i = 0; i < kOpen; ++i) cue += "</font>";
+  cue += "end</font>";
+  expected += "end{\\c}";
+  const auto start = std::chrono::steady_clock::now();
+  const std::string out = srt_text_to_ass(cue);
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+  CHECK((out == expected));  // in parentheses: a failure does not print the megabyte
 }
 
 TEST_CASE("text_track_header: a Default style and an event format", "[srt]") {

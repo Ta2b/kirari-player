@@ -47,7 +47,10 @@ class Analysis {
  public:
   // cut_slack_us: how far playback can show an image from the instant it has here.
   Analysis(ShotTimeline& timeline, bool starts_at_cut, std::int64_t cut_slack_us)
-      : timeline_(timeline), cutter_(starts_at_cut), cut_slack_us_(cut_slack_us) {}
+      : timeline_(timeline),
+        cutter_(starts_at_cut),
+        dimmer_(kDimDelayUs, cut_slack_us),
+        cut_slack_us_(cut_slack_us) {}
   // A stopped analysis returns the gains it holds back, as at a jump: otherwise its last seconds would stay
   // marked as waiting.
   ~Analysis() {
@@ -75,9 +78,18 @@ class Analysis {
       dimmer_.cut(shot->end_us);
     }
   }
-  // The current shot is closed at end_us.
+  // The end of the video: the current shot is closed at end_us.
   void finish(std::int64_t end_us) {
     for (const Shot& shot : cutter_.finish(end_us)) add(shot, shot.end_us < end_us);
+    dimmer_.finish();
+    deliver();
+  }
+  // The analysis goes elsewhere: the current shot is closed at end_us, or at the cut seen just before, which
+  // the shot already known after it then opens on.
+  void stop(std::int64_t end_us) {
+    const ShotCutter::Stopped stopped = cutter_.stop(end_us);
+    for (const Shot& shot : stopped.shots) add(shot, stopped.cut_us || shot.end_us < end_us);
+    if (stopped.cut_us) timeline_.open_on_cut(*stopped.cut_us - cut_slack_us_, end_us);
     dimmer_.finish();
     deliver();
   }
@@ -129,11 +141,11 @@ struct Opened {
   std::int64_t cut_slack_us = 0;  // see cut_slack_of
 };
 
-// An inverse telecine spaces its images evenly from the first one read (Deinterlacer::resync): playback,
-// which starts at each seek, gives the same image another instant than the analysis. Half an image, the most
-// a cut can leave on each side.
+// The film taken out of a telecine, hard or soft, is spaced evenly from the first image read
+// (Deinterlacer::place): playback, which starts at each seek, gives the same image another instant than the
+// analysis. Half an image, the most a cut can leave on each side.
 std::int64_t cut_slack_of(const TrackInfo& track) {
-  if (!track.inverse_telecine || track.frame_rate.num <= 0) return 0;
+  if (!track.telecined() || track.frame_rate.num <= 0) return 0;
   return av_rescale(500'000, track.frame_rate.den, track.frame_rate.num);
 }
 
@@ -436,7 +448,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   std::int64_t skipped_to = -1;
   std::int64_t pass_start = start_us;  // where the running pass started: measured from there to the frontier
   const auto restart = [&](std::int64_t at_us) -> bool {
-    analysis.finish(last_pts + last_duration);
+    analysis.stop(last_pts + last_duration);
     Demuxer& demuxer = open->opened.demuxer;
     // The end of a shot can exceed the container's duration by one image, which the demuxer refuses.
     const std::int64_t duration = demuxer.duration_us();

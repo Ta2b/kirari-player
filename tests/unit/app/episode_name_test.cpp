@@ -108,6 +108,19 @@ constexpr std::array kRead = {
     Read{"[Group][Show][S2][05][1080p]", "show", 5, 2},
     Read{"[Lilith-Raws] Mob Psycho 100 S03 - 05 [Baha][WEB-DL][1080p][AVC AAC][CHT][MP4]", "mob psycho 100",
          5, 3},
+    // --- A number in brackets after the one of the episode: codec, bit depth, total ---
+    Read{"[Group] Show 05 [264][AAC]", "show", 5},
+    Read{"[Group] Show 05 [10][1080p]", "show", 5},
+    Read{"[Group] Show 05 [12]", "show", 5},
+    Read{"[Group] Show 12 [265][FLAC]", "show", 12},
+    Read{"[Group] Show 1-05 [10][1080p]", "show", 5},
+    Read{"05 [10][1080p]", "my show", 5},
+    Read{"[Group] 07 Ghost [05][1080p]", "07 ghost", 5},
+    Read{"[Group] 07 Ghost [10][1080p]", "07 ghost", 10},
+    Read{"[Group] Show 02 [05][1080p]", "show 02", 5},
+    Read{"[Group] One Piece [264][1080p]", "one piece", 264},
+    Read{"[Group] Eyeshield 21 [145][480p]", "eyeshield 21", 145},
+    Read{"[VCB-Studio] Mob Psycho 100 [10][Ma10p_1080p]", "mob psycho 100", 10},
     // --- The number first, a number in the title of the episode ---
     Read{"02 - Beta", "my show", 2},
     Read{"03 - The 7 Blades", "my show", 3},
@@ -123,6 +136,48 @@ constexpr std::array kRead = {
     Read{"Persona 5 - The Animation 10 [1080p]", "persona 5 - the animation", 10},
     Read{"01 - Dragon Ball - 05", "01 - dragon ball", 5},
     Read{"Show - 105 - The Number 23", "show", 105},
+    // --- Two numbers joined by "-": what the name alone says (episodes_test.cpp for what the folder says)
+    // ---
+    Read{"Show 1-05", "show", 5},
+    Read{"Show 1-01", "show", 1},
+    Read{"Show 1-12", "show", 12},
+    Read{"Show 2-02 [1080p]", "show", 2, 2},
+    Read{"Show 1-05v2 [1080p]", "show", 5},
+    Read{"Show 1-12.5 [1080p]", "show", 12, 1, 500},
+    Read{"Show - 1-05 - The 7 Blades", "show", 5},
+    Read{"Show - 1-05 - 7 Blades", "show", 5},
+    Read{"Show 1-05 - Room 10", "show", 5},
+    Read{"Show Season 1-05", "show", 5},
+    Read{"Show Season 02-05", "show", 5, 2},
+    Read{"Show Saison 2-05 VOSTFR", "show", 5, 2},
+    Read{"[Group] Show [2-05][1080p]", "show", 5, 2},
+    Read{"[Group][Show][2-05][1080p]", "show", 5, 2},
+    Read{"2-05", "my show", 5, 2},
+    Read{"2-05 - The 7 Blades", "my show", 5, 2},
+    Read{"02-01", "my show", 1, 2},
+    Read{"Show 0-02", "show", 2, 0},
+    // A season named before the word "Season": the two numbers are the episodes of the file.
+    Read{"Show Final Season 03-04", "show final season", 3, 1, 0, 4},
+    Read{"Show 2nd Season 03-04 [1080p]", "show 2nd season", 3, 1, 0, 4},
+    Read{"Show Second Season 12-13", "show second season", 12, 1, 0, 13},
+    Read{"Show 2e Saison 03-04 VOSTFR", "show 2e saison", 3, 1, 0, 4},
+    Read{"Show Dernière Saison 03-04", "show dernière saison", 3, 1, 0, 4},
+    Read{"Show S2 Season 03-04", "show s2 season", 3, 1, 0, 4},
+    Read{"Show Season 01-02", "show", 2},
+    Read{"Mob Psycho 100 Season 03-04", "mob psycho 100", 4, 3},
+    Read{"Show 24-24", "show", 24},
+    Read{"Show 01-02", "show", 1, 1, 0, 2},
+    Read{"Show 9-10", "show", 9, 1, 0, 10},
+    Read{"Show S2 01-02 [1080p]", "show", 1, 2, 0, 2},
+    Read{"[Group] Show 01-12 batch [1080p]", "show", 1, 1, 0, 12},
+    Read{"[Group] Show - 01-12 [Batch][1080p]", "show", 1, 1, 0, 12},
+    Read{"Show S01E01-E02", "show", 1, 1, 0, 2},
+    Read{"Show 05 4-3 VOSTFR", "show", 5},
+    Read{"Show 05 AAC 5-1", "show", 5},
+    Read{"Show 05 1080p DTS-HD MA 7-1 x264", "show", 5},
+    Read{"Show 05 FLAC 2-0 [1080p]", "show", 5},
+    Read{"Show 2-05 E-AC3 5-1", "show", 5, 2},
+    Read{"Show 5-1", "show", 1, 5},
     // --- What looks like a number and is not one ---
     Read{"3x3 Eyes - 05", "3x3 eyes", 5},
     Read{"2.43 Seiin Koukou Danshi Volley-bu - 05", "2.43 seiin koukou danshi volley-bu", 5},
@@ -130,6 +185,42 @@ constexpr std::array kRead = {
     Read{"Dororo 2019 - 05 [1080p]", "dororo 2019", 5},
     Read{"Show 05 [1080]", "show", 5},
     Read{"Show 05 (1)", "show", 5},
+    Read{"Show 05 1080 x264", "show", 5},
+    Read{"Show 105 720 VOSTFR", "show", 105},
+    Read{"Detective Conan 1080 VOSTFR", "detective conan", 1080},
+    Read{"Show 05 60 fps", "show", 5},
+    Read{"Show 05 23.976 FPS VOSTFR", "show", 5},
+    Read{"Show 1 of 12", "show", 1},
+    Read{"Show 01 of 12 VOSTFR 1080p", "show", 1},
+    Read{"Show 1 of 12 - The Last 7", "show", 1},
+    Read{"The Best of 7 - 05", "the best of 7", 5},
+    // --- "1 of 12" beside another number: the one the name writes as the episode ---
+    Read{"Cowboy Bebop - 12 - Jupiter Jazz Part 1 of 2", "cowboy bebop", 12},
+    Read{"Cowboy Bebop 12 - Jupiter Jazz Part 1 of 2", "cowboy bebop", 12},
+    Read{"[Group] Show - 05 - The Trial 2 of 3 [1080p]", "show", 5},
+    Read{"Show 05 - The Trial Part 2 of 3", "show", 5},
+    Read{"Show #05 The Trial 1 of 2", "show", 5},
+    Read{"13 - The Last Battle Part 1 of 2", "my show", 13},
+    Read{"Show Part 1 of 2 - 05 VOSTFR", "show part 1 of 2", 5},
+    Read{"Show Part 1 of 2 [05][1080p]", "show part 1 of 2", 5},
+    Read{"[Group] Show 05 [1 of 2]", "show", 5},
+    Read{"Show - Episode 3 of 12", "show", 3},
+    Read{"Show Ep. 3 of 12", "show", 3},
+    Read{"Show S01 Episode 03 of 12", "show", 3},
+    Read{"Show S2 1 of 12", "show", 1, 2},
+    Read{"Show OVA 1 of 2 [1080p]", "show ova", 1},
+    Read{"Show - The Trial 1 of 12", "show - the trial", 1},
+    Read{"Show 01 of 05 - The Last Battle", "show", 1},
+    Read{"Show 1 of 12 - 7 Blades", "show", 1},
+    Read{"Show 1 of 12 [10][1080p]", "show", 1},
+    Read{"Mob Psycho 100 1 of 12", "mob psycho 100", 1},
+    // --- "Épisode", composed or not ---
+    Read{"Naruto Épisode 05 VOSTFR", "naruto", 5},
+    Read{"Naruto épisode 5", "naruto", 5},
+    Read{"Naruto \xC3\x89PISODE 05", "naruto", 5},
+    Read{"Naruto E\xCC\x81pisode 05", "naruto", 5},
+    Read{"Naruto - \x65\xCC\x81pisode05", "naruto", 5},
+    Read{"Épisode 05", "my show", 5},
 };
 
 TEST_CASE("Episode place: the number, the season and the title of real names", "[app][episodes]") {
@@ -183,9 +274,13 @@ TEST_CASE("Episode place: a film or a bonus without a number has none", "[app][e
 TEST_CASE("Episode name: online, only an episode that a single number names", "[app][episodes]") {
   CHECK(episode_name("[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p]") == EpisodeName{"Mob Psycho 100", 0, 1});
   CHECK(episode_name("[Judas] Show (Season 2) - 05 [1080p]") == EpisodeName{"Show", 2, 5});
+  CHECK(episode_name("Show 2-05 [1080p]") == EpisodeName{"Show", 2, 5});
+  CHECK(episode_name("Show Season 12-05") == EpisodeName{"Show", 12, 5});
   for (const std::string_view stem :
        {"Fate Strange Fake - 00", "Show.S02E00.1080p", "Show.S01E01E02.1080p", "Show - 01-02",
-        "[VCB-Studio] Mob Psycho 100 [SP01][Ma10p_1080p]", "Kaiju.No.8.S01E01E02.1080p"}) {
+        "[VCB-Studio] Mob Psycho 100 [SP01][Ma10p_1080p]", "Kaiju.No.8.S01E01E02.1080p",
+        // "13" and "88" are the title's: a folder is ordered all the same, nothing is asked online.
+        "Golgo 13-05", "Area 88-05 [1080p]", "Show 01-12 batch"}) {
     INFO(stem);
     CHECK_FALSE(episode_name(stem));
   }

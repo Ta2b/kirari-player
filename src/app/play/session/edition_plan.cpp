@@ -51,13 +51,34 @@ EditionPlan::Step EditionPlan::shown(std::int64_t pts_us, std::int64_t period_us
   // Matroska rounds timestamps to the millisecond: the part's last frame can fall up to 1 ms short of where
   // the nominal period puts it, and is still its last.
   if (part.end_us == PlayPart::kToEnd || pts_us + period_us + kTimestampRoundingUs < part.end_us) return {};
+  return next();
+}
+
+EditionPlan::Step EditionPlan::next() {
   if (index_ + 1 >= parts_.size()) return End{};
+  const std::int64_t end_us = parts_[index_].end_us;
   ++index_;
   // The next part extends this one in the file: playback continues without a seek.
-  if (parts_[index_].start_us == part.end_us) return {};
+  if (parts_[index_].start_us == end_us) return {};
   entered_ = false;
   jumped_ = true;
   return Jump{parts_[index_].start_us};
+}
+
+std::size_t EditionPlan::last_extending() const {
+  std::size_t last = index_;
+  while (last + 1 < parts_.size() && parts_[last + 1].start_us == parts_[last].end_us) ++last;
+  return last;
+}
+
+std::int64_t EditionPlan::end_us() const {
+  return active() && entered_ ? parts_[last_extending()].end_us : PlayPart::kToEnd;
+}
+
+EditionPlan::Step EditionPlan::over() {
+  if (!active()) return End{};
+  index_ = last_extending();
+  return next();
 }
 
 }  // namespace kirari::app::play

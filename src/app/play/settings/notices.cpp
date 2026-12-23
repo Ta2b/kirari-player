@@ -9,11 +9,12 @@
 
 namespace kirari::app::play {
 
-toml::table read_notices(const std::filesystem::path& file) {
-  const auto text = core::read_text_file_if_present(file);
-  if (!text || !*text) return {};
+std::expected<toml::table, Refusal> read_notices(const std::filesystem::path& file) {
+  auto text = core::read_text_file_if_present(file);
+  if (!text) return std::unexpected(std::move(text.error()));
+  if (!*text) return toml::table{};
   toml::parse_result parsed = toml::parse(**text);
-  if (!parsed) return {};
+  if (!parsed) return toml::table{};
   return std::move(parsed.table());
 }
 

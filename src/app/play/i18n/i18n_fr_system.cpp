@@ -9,8 +9,8 @@ namespace {
 
 constexpr std::array kSystemPages{
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
-    Entry{"Install automatically", "Installer automatiquement"},
-    Entry{"Ask before installing", "Demander avant d'installer"},
+    Entry{"Install automatically", "Installer d'office"},
+    Entry{"Ask before installing", "Demander d'abord"},
     Entry{"Skip this version", "Ignorer cette version"},
     Entry{"Remind me later", "Me le rappeler plus tard"},
     Entry{
@@ -18,32 +18,32 @@ constexpr std::array kSystemPages{
         "has the new version.",
         "Cette version de Kirari reste. Paramètres > Général > Application permet de réessayer, ou la page "
         "de téléchargement propose la nouvelle version."},
-    Entry{
-        "At launch, Kirari checks for a new version, downloads and installs it with its progress on screen, "
-        "then restarts on it. If it does not start properly, the previous version comes back.",
-        "Au démarrage, Kirari cherche une nouvelle version, la télécharge et l'installe en affichant sa "
-        "progression, puis redémarre dessus. Si elle ne démarre pas correctement, la version précédente "
-        "revient."},
+    Entry{"Kirari checks for a new version in the background. At the next launch, it downloads and installs "
+          "it with its progress on screen, then restarts on it. If it does not start properly, the previous "
+          "version comes back.",
+          "Kirari cherche une nouvelle version en arrière-plan. Au lancement suivant, il la télécharge et "
+          "l'installe en affichant sa progression, puis redémarre dessus. Si elle ne démarre pas "
+          "correctement, la version précédente revient."},
     Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
           "announced. Recommended: At every launch.",
           "À quelle fréquence Kirari cherche une nouvelle version, au démarrage. Une version trouvée pendant "
-          "la session est seulement annoncée. Recommandé : À chaque démarrage."},
+          "la session est seulement annoncée. Recommandé : À chaque lancement."},
     Entry{"Install now", "Installer maintenant"},
     Entry{"Kirari {} is downloaded: Restart to install puts it in place",
           "Kirari {} est téléchargé : Redémarrer pour installer le met en place"},
     Entry{"Kirari {} is ready: Settings > General > Application > Restart to install",
           "Kirari {} est prêt : Paramètres > Général > Application > Redémarrer pour installer"},
-    Entry{"When a new version is out", "Quand une nouvelle version sort"},
+    Entry{"New version", "Nouvelle version"},
     Entry{"Kirari checks for a new version and verifies its signature before installing it. Nothing is "
           "downloaded or installed without it being shown. Recommended: Ask before installing.",
           "Kirari cherche une nouvelle version et vérifie sa signature avant de l'installer. Rien n'est "
-          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander avant d'installer."},
+          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander d'abord."},
     Entry{"Available: {} (skipped)", "Disponible : {} (version ignorée)"},
-    Entry{"At launch, Kirari checks for a new version and offers it on a screen: Install now, Skip this "
-          "version or Remind me later.",
-          "Au démarrage, Kirari cherche une nouvelle version et la propose sur un écran : Installer "
-          "maintenant, Ignorer cette version ou Me le rappeler plus tard."},
+    Entry{"Kirari checks for a new version in the background, then offers it on a screen at the next "
+          "launch: Install now, Skip this version or Remind me later.",
+          "Kirari cherche une nouvelle version en arrière-plan, puis la propose sur un écran au lancement "
+          "suivant : Installer maintenant, Ignorer cette version ou Me le rappeler plus tard."},
     Entry{"Kirari {} is downloaded. Click Restart to install.",
           "Kirari {} est téléchargé. Cliquez sur Redémarrer pour installer."},
     Entry{
@@ -70,7 +70,7 @@ constexpr std::array kSystemPages{
     Entry{"Checking and preparing the new version", "Vérification et préparation de la nouvelle version"},
     Entry{"Kirari {} could not be installed", "Kirari {} n'a pas pu être installé"},
     Entry{"Kirari {} is ready", "Kirari {} est prêt"},
-    Entry{"Check for updates", "Vérifier les mises à jour"},
+    Entry{"Check for updates", "Vérification"},
     Entry{"The update is downloading", "La mise à jour se télécharge"},
     Entry{"cannot read", "lecture impossible"},
     Entry{"cannot replace", "remplacement impossible"},
@@ -231,6 +231,7 @@ constexpr std::array kSystemPages{
           "Ce disque est en FAT32 : un fichier s'y arrête à 4 Gio, trop peu pour un export. Choisissez un "
           "dossier sur un disque NTFS, exFAT ou ext4."},
     Entry{"This is a file, not a folder.", "C'est un fichier, pas un dossier."},
+    Entry{"Waiting for the folder…", "En attente du dossier…"},
     Entry{"This folder cannot be written to.", "Ce dossier n'accepte pas l'écriture."},
     Entry{"Give a full path (starting at the root of a drive).",
           "Donnez un chemin complet (depuis la racine d'un disque)."},

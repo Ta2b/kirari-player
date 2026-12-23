@@ -7,6 +7,7 @@
 #include <format>
 #include <sstream>
 
+#include "app/play/session/tsv_store.h"
 #include "core/charconv.h"
 #include "core/log.h"
 #include "core/text_file.h"
@@ -102,7 +103,13 @@ std::vector<BuildRecord> read_build_history(const std::filesystem::path& engines
 }
 
 void record_build(const std::filesystem::path& engines_dir, const BuildKey& key, double seconds) {
-  std::vector<BuildRecord> records = read_build_history(engines_dir);
+  // Unreadable: refused, otherwise the rewrite would lose all the other durations.
+  const auto text = tsv::read_text(engines_dir / kFileName, tsv::ReadFor::Rewrite);
+  if (!text) {
+    log_channel("app")->warn("{} not written: {}", kFileName, text.error().detail);
+    return;
+  }
+  std::vector<BuildRecord> records = parse_build_history(*text);
   records.push_back({.key = key, .seconds = seconds});
   if (auto written = core::write_text_atomically(engines_dir / kFileName, format_build_history(records));
       !written)

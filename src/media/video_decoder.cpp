@@ -28,6 +28,7 @@ extern "C" {
 #include "media/frame_data.h"
 #include "media/hw_device.h"
 #include "media/log.h"
+#include "media/pulldown.h"
 
 namespace kirari::media {
 
@@ -48,6 +49,12 @@ std::int64_t end_of(std::int64_t pts, std::int64_t duration) {
 int software_threads(int requested) {
   if (requested > 0) return requested;
   return std::clamp(av_cpu_count(), 1, kAutoDecoderThreads);
+}
+
+FieldMode field_mode_of(const TrackInfo& track) {
+  if (track.soft_telecine) return FieldMode::FilmPassages;
+  if (track.inverse_telecine) return FieldMode::InverseTelecine;
+  return track.field_match ? FieldMode::MatchFields : FieldMode::Deinterlace;
 }
 
 }  // namespace
@@ -113,6 +120,7 @@ struct VideoDecoder::State {
   bool gop_valid = false;
   std::int64_t delivered_us = kNoPts;  // pts of the last image handed downstream
   bool catching_up = false;
+  PulldownClock pulldown;     // the instants of a soft telecine
   Deinterlacer deinterlacer;  // interlaced software images, through bwdif
   bool deinterlace_flushed = false;
   std::optional<std::int64_t> skip_before;  // VideoDecoder::skip_before
@@ -192,6 +200,11 @@ struct VideoDecoder::State {
       fall_back("interlaced frame, deinterlaced in software");
       return reopen_software();
     }
+    // FFmpeg crops a hardware image on the right and at the bottom only: the rest would stay in the picture.
+    if (frame.crop_left != 0 || frame.crop_top != 0) {
+      fall_back("picture cropped on the left or at the top, cropped in software");
+      return reopen_software();
+    }
     if ((download && !hw.shared) || device_frame_readable(frame)) return false;
     const AVPixelFormat pool =
         reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data)->sw_format;
@@ -233,7 +246,7 @@ struct VideoDecoder::State {
   static constexpr std::int64_t kNonRefMarginUs = 1'000'000;
   bool skips_nonref(const Packet& packet) const {
     return skip_before && packet.pts_us != kNoPts && packet.pts_us < *skip_before - kNonRefMarginUs &&
-           !opened.interlaced && !opened.inverse_telecine && !deinterlacer.active();
+           !opened.interlaced && !opened.telecined() && !deinterlacer.active();
   }
 
   // avcodec_send_packet, the packet kept for a reopening as long as no image has come out.
@@ -356,6 +369,7 @@ struct VideoDecoder::State {
   // Timestamp and end-of-copy event of a ready image. A timestamp gap is filled by the previous image plus
   // its duration. Without a previous image (start, or after a flush), it stays unknown: kNoPts, never an
   // invented 0.
+  void complete_color(AVFrame& frame) const;
   bool skipped(FramePtr& frame);
   void release_covering(const AVFrame& next);
   bool already_shown(const AVFrame& frame);
@@ -427,6 +441,8 @@ struct VideoDecoder::State {
     ctx->thread_count = hw.device ? 1 : software_threads(threads);
     if (hw.device) ctx->hw_device_ctx = av_buffer_ref(hw.device.get());
     if (direct) ctx->hwaccel_flags |= AV_HWACCEL_FLAG_UNSAFE_OUTPUT;
+    // The stream's cropping to the pixel: by default FFmpeg rounds the left side to its memory alignment.
+    ctx->flags |= AV_CODEC_FLAG_UNALIGNED;
     // AV1 only: the H.274 grain of H.264 and HEVC has no resynthesis on screen, it would disappear.
     if (grain_split && ctx->codec_id == AV_CODEC_ID_AV1)
       ctx->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
@@ -538,11 +554,8 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   state->full_host_formats = options.full_host_formats;
   state->host_422 = options.host_422;
   state->grain_split = options.grain_split;
-  if (track.inverse_telecine) {
-    state->deinterlacer = Deinterlacer(FieldMode::InverseTelecine, options.centred_telecine);
-  } else if (track.field_match) {
-    state->deinterlacer = Deinterlacer(FieldMode::MatchFields);
-  }
+  state->pulldown = PulldownClock(track);
+  state->deinterlacer = Deinterlacer(field_mode_of(track), options.centred_telecine);
   if (track.frame_rate.num > 0 && track.frame_rate.den > 0) {
     state->nominal_duration_us = av_rescale(1'000'000, track.frame_rate.den, track.frame_rate.num);
   }
@@ -753,9 +766,22 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::next_im
     s.sent.shrink_to_fit();
   }
 
+  s.complete_color(*frame);
+  s.pulldown.time(*frame);
   if (s.skipped(frame)) return std::nullopt;
   s.release_covering(*frame);
   return s.timed(std::move(frame));
+}
+
+// The container's colour, for what the stream leaves out: FFmpeg's HEVC decoder clears it from its context
+// when the SPS has none, while the screen follows it.
+void VideoDecoder::State::complete_color(AVFrame& frame) const {
+  if (!opened.parameters) return;
+  const AVCodecParameters& tagged = opened.parameters->av();
+  if (frame.colorspace == AVCOL_SPC_UNSPECIFIED) frame.colorspace = tagged.color_space;
+  if (frame.color_primaries == AVCOL_PRI_UNSPECIFIED) frame.color_primaries = tagged.color_primaries;
+  if (frame.color_trc == AVCOL_TRC_UNSPECIFIED) frame.color_trc = tagged.color_trc;
+  if (frame.color_range == AVCOL_RANGE_UNSPECIFIED) frame.color_range = tagged.color_range;
 }
 
 // --- Timestamp and output of an image ---
@@ -779,6 +805,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::timed(F
 bool VideoDecoder::State::skipped(FramePtr& frame) {
   if (already_shown(*frame)) return true;
   if (!skip_before || deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0) return false;
+  if (held) return false;  // interlaced, about to make the deinterlacer active
   const std::int64_t pts =
       frame->best_effort_timestamp == AV_NOPTS_VALUE ? next_pts_us : frame->best_effort_timestamp;
   if (pts == kNoPts || pts >= *skip_before) return false;
@@ -829,7 +856,8 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
     if (!s.deinterlacer.active())
-      s.log->info("interlaced frames: {}", s.opened.inverse_telecine
+      s.log->info("interlaced frames: {}", s.opened.soft_telecine ? "telecine or true video, by their fields"
+                                           : s.opened.inverse_telecine
                                                ? "inverse telecine (fieldmatch, decimate)"
                                            : s.opened.field_match ? "same-instant fields (fieldmatch, bwdif)"
                                                                   : "bwdif deinterlacing");
@@ -878,6 +906,7 @@ void VideoDecoder::flush() {
   s.ended = false;
   s.drained = false;
   s.next_pts_us = kNoPts;
+  s.pulldown.jump();
   s.deinterlacer.reset();
   s.deinterlace_flushed = false;
   s.reset_gop(false);

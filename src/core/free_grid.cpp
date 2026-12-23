@@ -46,6 +46,7 @@ CadenceStep FreeGrid::origin(const SourceStamp& source, GridEvent event, const F
   left_ = source;
   started_ = true;
   alone_ = source.pts_us ? std::optional(shown_alone(*source.pts_us, INT64_MIN, inputs)) : std::nullopt;
+  first_.reset();
   last_emitted_ = alone_;
   next_due_.reset();
   CadenceStep step(event, {}, source.id);
@@ -111,6 +112,8 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   // The same first instant without the carried deadline: what the pair would have had if the step had not
   // pushed it back.
   const std::int64_t unheld = on_vsync(std::max({last_emitted_.value_or(INT64_MIN) + spacing, ready, g + 1}));
+  first_ = unheld;
+  spacing_ = spacing;
   CadenceStep out(GridEvent::Pair, pair->left, source.id);
   std::size_t emitted = 0;
   std::size_t interpolated = 0;
@@ -165,11 +168,21 @@ std::optional<std::int64_t> FreeGrid::resync() {
   return alone_;
 }
 
+std::optional<std::int64_t> FreeGrid::resync_repeated() {
+  if (alone_ && first_) alone_ = std::min(*alone_, *first_);
+  return resync();
+}
+
+std::optional<std::int64_t> FreeGrid::left_before(std::int64_t right_us) const {
+  return first_ && *first_ + spacing_ <= right_us ? first_ : std::nullopt;
+}
+
 void FreeGrid::reset() {
   left_.reset();
   next_due_.reset();
   last_emitted_.reset();
   alone_.reset();
+  first_.reset();
   periods_ = 1;
   keeps_up_ = false;
 }

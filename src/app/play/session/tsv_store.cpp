@@ -57,6 +57,15 @@ std::vector<std::string_view> fields(std::string_view line) {
   return out;
 }
 
+std::string later_fields(std::string_view line, std::size_t known) {
+  std::size_t at = 0;
+  for (std::size_t i = 0; i < known; ++i) {
+    at = line.find('\t', i == 0 ? 0 : at + 1);
+    if (at == std::string_view::npos) return {};
+  }
+  return std::string(line.substr(at));
+}
+
 std::string one_line(std::string_view text) {
   std::string out(text);
   std::ranges::replace_if(out, [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');

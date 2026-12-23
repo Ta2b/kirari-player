@@ -12,6 +12,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/source_return.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/recent_list.h"
 #include "app/play/ui/ui.h"
@@ -20,6 +21,8 @@
 #include "core/utf8_path.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
+#include "media/signalled_color.h"
+#include "media/telecine.h"
 
 namespace kirari::app::play {
 
@@ -58,12 +61,15 @@ std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path&
   }
   // A format or a colour the chain would refuse is said here, before building the chain.
   if (std::optional<Refusal> unreadable = media::unreadable_video(video)) {
+    if (unreadable->code == RefusalCode::DecoderUnavailable) unreadable->key = kVideoCodecKey;
     unreadable->detail = std::format("{}: {}", core::to_utf8(file.filename()), unreadable->detail);
     return std::unexpected(std::move(*unreadable));
   }
   if (video.dolby_vision_profile > 0)
     log_channel("app")->info("Dolby Vision profile {}: read through its base layer, without RPU",
                              video.dolby_vision_profile);
+  media::settle_color(*demuxer, *choice.video);   // the chain and the screen are built for this colour
+  media::settle_fields(*demuxer, *choice.video);  // and the chain for this rate
   return video;
 }
 
@@ -72,17 +78,23 @@ std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path
                                           [file] { return probe_once(file); });
 }
 
-std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file) {
-  auto started = GivenProbe::start("probe", true, [file] { return probe_once(file); });
+std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file, RelaunchedFor relaunched) {
+  const std::chrono::seconds patience =
+      relaunched == RelaunchedFor::None ? std::chrono::seconds{0} : kSourceReturnLimit;
+  std::stop_source given_up;
+  auto started =
+      PumpedTask<media::TrackInfo>::start("probe", true, [file, patience, stop = given_up.get_token()] {
+        return read_until_back(patience, stop, [&file] { return probe_once(file); });
+      });
   if (!started) {
     log_channel("app")->warn("{}; probed at opening", started.error().detail);
     return std::nullopt;
   }
-  return std::move(*started);
+  return GivenProbe(std::move(*started), std::move(given_up));
 }
 
 std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe) {
-  return probe.wait(kProbeLimit, true, true);
+  return probe.task.wait(kProbeLimit, true, true);
 }
 
 // The probe of the given file, waited for with the window open. False: the window was closed during the wait.

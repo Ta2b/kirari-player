@@ -182,7 +182,11 @@ float interface_scale(SDL_Window* window, int percent) {
 #else
   constexpr bool kTrustSystem = false;
 #endif
-  return ui_scale(percent, SDL_GetWindowDisplayScale(window), display_height(window), kTrustSystem);
+  // Asked at each step of a window being resized: under Windows, the height queries the display
+  // configuration, which takes milliseconds (display_probe.h).
+  const float system = SDL_GetWindowDisplayScale(window);
+  const int height = scale_reads_height(percent, system, kTrustSystem) ? display_height(window) : 0;
+  return ui_scale(percent, system, height, kTrustSystem);
 }
 
 // --- HDR peak ---

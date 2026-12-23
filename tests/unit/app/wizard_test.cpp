@@ -136,6 +136,22 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK_FALSE(bench_wanted(wizard));
 }
 
+TEST_CASE("HDR colours are offered on an HDR display before anything was shown on it", "[wizard]") {
+  FirstRunView view;
+  follow_display(view, HdrMode::Auto, false, 800.0);
+  CHECK(view.facts.hdr_display);
+  CHECK(view.wizard.hdr_display);
+  // HDR turned off in the system between two screens of the assistant.
+  follow_display(view, HdrMode::Auto, false, std::nullopt);
+  CHECK_FALSE(view.facts.hdr_display);
+  CHECK_FALSE(view.wizard.hdr_display);
+  // An output the settings or --sdr keep in SDR.
+  follow_display(view, HdrMode::Off, false, 800.0);
+  CHECK_FALSE(view.wizard.hdr_display);
+  follow_display(view, HdrMode::Auto, true, 800.0);
+  CHECK_FALSE(view.wizard.hdr_display);
+}
+
 TEST_CASE("the picture screen skipped: the Auto stages in place stay, turned off included", "[wizard]") {
   PlaySettings saved;
   saved.auto_smoother = false;  // turned off by the user, who runs the assistant again for something else
@@ -179,6 +195,11 @@ TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or 
   CHECK(stages[2].kept);
   // An unticked stage has no line; HDR has one when the grade played during the trials.
   CHECK(stage_verdicts(calibration, {.span = true, .rife = false}, false, true).size() == 2);
+  // A 24 Hz display: the display removes the smoothness, not the card.
+  CHECK(stages[1].detail.contains("La carte"));
+  calibration.display_hz = 24.0;
+  calibration.motion_unseen = true;
+  CHECK(stage_verdicts(calibration, calibration_wish(wizard), false, false).at(1).detail.contains("24 Hz"));
 }
 
 TEST_CASE("the wizard resumed midway finds its choices again (P3.3)", "[wizard]") {
@@ -241,8 +262,10 @@ TEST_CASE("the calibration: a stage removed with stability on is offered a measu
   CHECK(base.temporal_fix == TemporalFix::Normal);
   // The stability the user chose stays: the calibration never turns it off on its own.
   CHECK(settings_after_calibration(base, calibration).temporal_fix == TemporalFix::Normal);
-  CHECK(stage_dropped(calibration.chosen, calibration_wish(wizard)));
-  CHECK_FALSE(stage_dropped(calibration.chosen, {.span = true, .rife = false}));
+  CHECK(stage_dropped(calibration, calibration_wish(wizard)));
+  CHECK_FALSE(stage_dropped(calibration, {.span = true, .rife = false}));
+  calibration.motion_unseen = true;  // nothing the stabilization costs would bring it back
+  CHECK_FALSE(stage_dropped(calibration, calibration_wish(wizard)));
 }
 
 TEST_CASE("back to the calibrated profile: Auto with the choices it was measured with", "[wizard]") {
@@ -402,6 +425,21 @@ TEST_CASE("Copy the results: the trials and their frame rates as a table, nothin
   CHECK(std::ranges::count(report, '\n') == 8);  // three lines, a blank, the header, its rule, two trials
   kirari::app::play::FrenchUi french;
   CHECK(calibration_report(calibration).contains("| Réglages essayés |"));
+}
+
+TEST_CASE("Copy the results: the losses and the frame rates on the verdict's scale",
+          "[wizard][calibration]") {
+  // At 144 Hz, three presentations per target frame: 4 frames lost of 432 presentations, 144 target frames.
+  const MachineCalibration calibration{.chosen = {.span = true, .rife = false, .height = 720},
+                                       .tried = {{.chain = {.span = true, .rife = true, .height = 720},
+                                                  .holds = false,
+                                                  .lost_percent = 0.9,
+                                                  .fps = 48.0,
+                                                  .low_fps = 144.0,
+                                                  .target_fps = 48.0,
+                                                  .lost_per_image = 0.027}}};
+  const std::string report = calibration_report(calibration);
+  CHECK(report.contains("| Sharper from 720p, smoother motion | 48.0 | 48.0 | 2.7 % | 48 | does not hold |"));
 }
 
 TEST_CASE("Copy the results after a failure: why, and the trials played before it", "[wizard][calibration]") {
@@ -590,7 +628,14 @@ TEST_CASE(
   CHECK(result_note(done).contains("Calibration done"));
   done.on_battery = true;
   CHECK(result_note(done).contains("battery"));
+  CHECK(result_headline(done).contains("battery"));
   done.on_battery = false;
+  CHECK(result_headline(done).contains("saved for this display"));
+  // The disk refused the file: neither the title nor the sentence says it is saved.
+  done.unsaved = true;
+  CHECK(result_headline(done).contains("could not be saved"));
+  CHECK(result_note(done).contains("could not be written"));
+  done.unsaved = false;
   done.chosen = {.span = false, .rife = false};
   CHECK(result_note(done).contains("Nothing held"));
   CalibrationView view{.custom = true};
@@ -599,7 +644,7 @@ TEST_CASE(
   view.failed = true;
   CHECK_FALSE(apply_offered(view));
   view.failed = false;
-  view.measured_on_battery = true;
+  view.not_saved = true;
   CHECK_FALSE(apply_offered(view));
   CHECK_FALSE(apply_offered(CalibrationView{}));  // Auto: "Continue"
 }

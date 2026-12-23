@@ -92,8 +92,10 @@ void StageMemory::remember(Entry entry) {
   entries_.push_back(std::move(entry));
 }
 
-const StageMemory::Inner* StageMemory::find_inner(std::string_view key) const {
-  const auto found = std::ranges::find(inner_, key, &Inner::key);
+const StageMemory::Inner* StageMemory::find_inner(std::string_view key,
+                                                  const std::filesystem::path& file) const {
+  const auto found = std::ranges::find_if(
+      inner_, [&](const Inner& i) { return i.key == key && (!passing(i.refusal) || i.file == file); });
   return found == inner_.end() ? nullptr : &*found;
 }
 
@@ -119,7 +121,7 @@ void InnerFallbacks::note(ChainStage stage, const Refusal& refusal, StagePart pa
 
 const Refusal* InnerFallbacks::refused(ChainStage stage, const std::string& key, StagePart part) {
   if (memory_ == nullptr) return nullptr;
-  const StageMemory::Inner* found = memory_->find_inner(key);
+  const StageMemory::Inner* found = memory_->find_inner(key, file_);
   if (found == nullptr) return nullptr;
   log_channel("app")->info("fallback kept for the session ({}): {}", found->refusal.detail, key);
   note(stage, found->refusal, part, false);
@@ -132,7 +134,7 @@ void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& re
   fresh_ = true;
   note(stage, refusal, part, true);
   if (memory_ != nullptr)
-    memory_->remember_inner({.stage = stage, .key = std::move(key), .refusal = refusal});
+    memory_->remember_inner({.stage = stage, .key = std::move(key), .refusal = refusal, .file = file_});
 }
 
 // --- Retiring a stage during playback ---

@@ -194,8 +194,7 @@ std::vector<std::string> wizard_summary(const Wizard& wizard) {
     if (wizard.update_mode == UpdateMode::Never) mode = i18n::tr("never");
     out.push_back(i18n::tr_format("Updates: {} (General > Application)", mode));
     if (make_default_requested(wizard))
-      out.push_back(
-          i18n::tr("Default video player: asked at the end of the assistant (General > Application)"));
+      out.push_back(i18n::tr("Default video player: asked at the end of the wizard (General > Application)"));
   }
   return out;
 }

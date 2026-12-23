@@ -20,6 +20,13 @@ int natural_compare(std::string_view a, std::string_view b);
 // is not followed by them, nor one of them by an episode.
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction);
 
+// Both neighbours of `current`, for one reading of its folder.
+struct EpisodesBeside {
+  std::optional<std::filesystem::path> previous;
+  std::optional<std::filesystem::path> next;
+};
+EpisodesBeside episodes_beside(const std::filesystem::path& current);
+
 // A file still being downloaded. Its read end is not the end of the video: if it has grown since opening, or
 // grows during a short wait (written in the last 10 seconds), playback reopens it at the same place, duration
 // read again, instead of moving on to the next episode.

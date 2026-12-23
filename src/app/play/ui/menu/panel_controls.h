@@ -29,24 +29,6 @@ struct Tip {
   std::string_view unavailable;
 };
 
-// The bold font during the object's life, if modified and if the atlas has it.
-class BoldIf {
- public:
-  explicit BoldIf(bool modified) {
-    const auto* s = static_cast<const State*>(ImGui::GetIO().UserData);
-    pushed_ = modified && s != nullptr && s->bold != nullptr;
-    if (pushed_) ImGui::PushFont(s->bold, 0.0F);
-  }
-  ~BoldIf() {
-    if (pushed_) ImGui::PopFont();
-  }
-  BoldIf(const BoldIf&) = delete;
-  BoldIf& operator=(const BoldIf&) = delete;
-
- private:
-  bool pushed_ = false;
-};
-
 // The right click on the last element, when its value is no longer the default: "Reset to default". Returns
 // true if the value was reset. popup names the menu when the last element has no identifier (a group, like
 // segmented's buttons): without it, ImGui refuses it.

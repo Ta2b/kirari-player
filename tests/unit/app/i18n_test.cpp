@@ -191,6 +191,25 @@ TEST_CASE("i18n: every entry of the table is still used", "[i18n]") {
   CHECK(unused.empty());
 }
 
+// "Recommended: At every launch.": the reader looks for this choice in the list, under the name it has there.
+TEST_CASE("i18n: a recommended choice has in French the name its list gives it", "[i18n]") {
+  const FrenchUi french;
+  const std::regex recommended(R"re(Recommended: ([A-Z][^.;,(]*[^.;,( ]))re");
+  int checked = 0;
+  for (const i18n::Entry& entry : i18n::french_entries()) {
+    const std::string english(entry.english);
+    std::smatch found;
+    if (!std::regex_search(english, found, recommended)) continue;
+    const std::string choice = found[1].str();
+    const std::string_view shown = i18n::tr_view(choice);
+    if (shown == choice) continue;  // a value, or a name that stays the same
+    ++checked;
+    INFO(english);
+    CHECK(entry.french.contains(shown));
+  }
+  CHECK(checked > 0);
+}
+
 TEST_CASE("i18n: comments are left out of the scan, literals are kept whole", "[i18n]") {
   CHECK(without_comments("a(\"x\"); // \"y\"\nb") == "a(\"x\"); \nb");
   CHECK(without_comments("u(\"https://e.org\"); /* \"z\"\n */ v") == "u(\"https://e.org\"); \n v");
@@ -343,7 +362,8 @@ TEST_CASE("i18n: no printf-style ImGui text receives a non-literal string", "[i1
 
 }  // namespace kirari::app::play
 
-TEST_CASE("Dolby Vision 5 and audio only: stated plainly at open (P3.26, P3.28)", "[i18n]") {
+TEST_CASE("Dolby Vision 5, audio only and an unopened codec: stated plainly at open (P3.26, P3.28)",
+          "[i18n]") {
   const kirari::app::play::FrenchUi french;
   kirari::Refusal dolby{kirari::RefusalCode::FormatUnsupported, "x"};
   dolby.key = std::string(kirari::app::play::kDolbyVision5Key);
@@ -351,6 +371,9 @@ TEST_CASE("Dolby Vision 5 and audio only: stated plainly at open (P3.26, P3.28)"
   kirari::Refusal audio{kirari::RefusalCode::TrackUnavailable, "x"};
   audio.key = std::string(kirari::app::play::kAudioOnlyKey);
   CHECK(kirari::app::play::visible_error(audio).contains("que du son"));
+  kirari::Refusal codec{kirari::RefusalCode::DecoderUnavailable, "x"};
+  codec.key = std::string(kirari::app::play::kVideoCodecKey);
+  CHECK(kirari::app::play::visible_error(codec).contains("format vidéo"));
 }
 
 TEST_CASE("The refusal families each have a translated sentence (A20-09, A24-09)", "[i18n]") {

@@ -155,13 +155,15 @@ void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target
 }
 
 // Anime4K on MAIN first (upscaling, render/anime4k.h), sharpening on SCALED next, then the grade's passes on
-// OUTPUT. An SDR source reaches sharpening in linear light, an HDR source encoded.
+// OUTPUT. An SDR source reaches sharpening in linear light, an HDR source encoded. A frame graded before the
+// warp has its grade already: the flash limiter, the enlargement and sharpening read its source back through
+// the grade's curve (render/grade_curve.h), so that they give what they give before the screen's grade.
 std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image,
-                                             bool graded_now) {
+                                             const pl_frame& target, bool graded_now) {
   std::size_t count = 0;
   const auto add = [&](std::span<const pl_hook* const> some) {
     for (const pl_hook* hook : some) {
-      if (count < hooks.size()) hooks[count++] = hook;
+      if (hook != nullptr && count < hooks.size()) hooks[count++] = hook;
     }
   };
   // AV1 grain first, on the clean frame as it comes out of the chain, before Anime4K, sharpening and the
@@ -174,9 +176,10 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
                       frame_grain->height);
     }
   }
+  const std::optional<render::GradeCurve> carried = image != nullptr ? carried_curve(*image) : std::nullopt;
   // Dangerous flashes next, the whole frame, in linear light (render/flash_dim.h): before the grade, which
   // stretches the highlights, dimming the source lowers the shown highlight at least as much.
-  if (const pl_hook* dim = flash_dim_hook(image); dim != nullptr) add(std::array{dim});
+  add(std::array{flash_dim_hook(image, carried)});
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);
   // Anime4K on an SDR source only: its networks learned on gamma SDR, and an HDR source would reach them
   // PQ-encoded (halos, wrong contrast, Clamp_Highlights off target). It then goes through the display's
@@ -189,8 +192,14 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
       channel->warn("Anime4K: HDR source, upscaled by the display (Anime4K only applies to SDR)");
     }
   }
-  if (const pl_hook* sharp = sharpen ? sharpen->hook_for(sdr_source) : nullptr; sharp != nullptr)
-    add(std::array{sharp});
+  if (carried && render::enlarged(image->crop, target.crop)) add(std::array{graded_scale.hook_for(*carried)});
+  // On another output than the grade's (an SDR snapshot of the HDR10 output), the graded variant would not
+  // receive the codes of its curve.
+  const bool as_graded = carried.has_value() && graded(target.color);
+  const pl_hook* sharp = !sharpen    ? nullptr
+                         : as_graded ? sharpen->hook_for_graded(*carried)
+                                     : sharpen->hook_for(sdr_source);
+  add(std::array{sharp});
   if (graded_now && grade) {
     add(grade->hooks());
     // A look table that failed while rendering hands over to the stack: said once, as at a settings change.
@@ -204,11 +213,17 @@ std::optional<media::FlashDim> PlaceboScreen::Impl::flash_gains() const {
   return flash_dims(shown_us);
 }
 
-const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image) {
+std::optional<render::GradeCurve> PlaceboScreen::Impl::carried_curve(const pl_frame& image) const {
+  if (!frame_graded || !grade || image.color.transfer != PL_COLOR_TRC_PQ) return std::nullopt;
+  return grade->curve();
+}
+
+const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image,
+                                                   const std::optional<render::GradeCurve>& carried) {
   const pl_hook* dim = nullptr;
   if (image != nullptr && flash_dim) {
     if (const std::optional<media::FlashDim> gains = flash_gains())
-      dim = flash_dim->hook_for(gains->w, gains->h, gains->gains);
+      dim = flash_dim->hook_for(gains->w, gains->h, gains->gains, carried);
   }
   // Once in the log: the sequence itself is reported by the chain (chain_hdr.cpp), and a black frame in the
   // middle of the flashes has nothing to dim.
@@ -270,7 +285,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   if (deband && !frame_debanded && !frame_graded)
     params.deband_params = graded_now ? &kQuietDeband : &pl_deband_default_params;
   std::array<const pl_hook*, 16> hooks{};
-  if (const std::size_t count = video_hooks(hooks, image, graded_now); count > 0) {
+  if (const std::size_t count = video_hooks(hooks, image, target, graded_now); count > 0) {
     params.hooks = hooks.data();
     params.num_hooks = static_cast<int>(count);
   }
@@ -618,6 +633,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.hdr_output = target.color.transfer == PL_COLOR_TRC_PQ;
   s.target_color = target.color;
   const RingFrame* frame = request.frame;
+  s.sample_aspect = request.sample_aspect;
   // The marks of the frame about to be shown first: the grade before the warp is published from its grain.
   s.take_frame_marks(frame);
   s.ready_grade(frame);

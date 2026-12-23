@@ -64,6 +64,7 @@ TEST_CASE("Home: a dropped file is sorted by its extension, without reading the 
   CHECK(drop_kind("episode.mp4") == DropKind::Video);
   CHECK(drop_kind("episode.fr.ASS") == DropKind::Subtitles);
   CHECK(drop_kind("episode.srt") == DropKind::Subtitles);
+  CHECK(drop_kind("episode.fr.vtt") == DropKind::Subtitles);
   CHECK(drop_kind("poster.png") == DropKind::Other);
   CHECK(drop_kind("folder") == DropKind::Other);
   // An event other than a dropped file: nothing, and the window is not touched.

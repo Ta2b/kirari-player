@@ -311,8 +311,15 @@ std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& p
 // user once the file reads again. No effect on a file that was read.
 void note_session_start(const std::filesystem::path& path, const PlaySettings& started);
 // Writes alongside then replaces (FileUnwritable if impossible): never a half-written file. An existing file
-// that cannot be read is not overwritten (FileUnreadable); an invalid TOML is kept as a copy first.
+// that cannot be read is not overwritten (FileUnreadable); an invalid TOML is kept as a copy first. A value
+// validate() refuses keeps the file's, everything else is written, and the refusal is returned
+// (refused_value).
 std::expected<void, Refusal> save_settings(const std::filesystem::path& path, const PlaySettings& settings);
+// The refusal of a value (its key names it) and not of the file: the other settings are written, and writing
+// this one again would refuse it again.
+inline bool refused_value(const Refusal& refusal) {
+  return refusal.code == RefusalCode::FieldOutOfRange && !refusal.key.empty();
+}
 // The number of a snapshot, taken when the write is decided (when a deferred write is posted): a write that
 // arrives after a more recent one of the same file is skipped.
 std::uint64_t settings_ticket();
@@ -337,6 +344,8 @@ struct Change {
   std::string reason;  // for Reopen and Restart: what will be rebuilt or reloaded, shown before applying
 };
 struct OpenedChain;  // chain_shape.h
+// A language setting changed: the reopened video chooses its audio and subtitle tracks again.
+bool languages_changed(const PlaySettings& running, const PlaySettings& wanted);
 // rife_loaded: a RIFE engine is loaded (going from 0 to ×N is then live). opened: the open chain; a factor,
 // Auto, Fast or cap that requires a deeper ring or another warp order reopens it. nullptr: no open chain,
 // nothing to compare.

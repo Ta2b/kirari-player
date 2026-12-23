@@ -64,6 +64,7 @@
 #include "core/log.h"
 #include "core/overloaded.h"
 #include "core/utf8_path.h"
+#include "subs/subtitle_track.h"
 
 namespace kirari::app::play {
 
@@ -75,21 +76,6 @@ using core::Overloaded;
 
 constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
-}
-
-// The filters of the "Open a video" dialog: SDL reads them until the answer, hence the static. The extensions
-// are those of video_extensions().
-const std::array<SDL_DialogFileFilter, 2> kVideoFiltersEn{{
-    {.name = "Videos", .pattern = video_dialog_pattern()},
-    {.name = "All files", .pattern = "*"},
-}};
-const std::array<SDL_DialogFileFilter, 2> kVideoFiltersFr{{
-    {.name = "Vidéos", .pattern = video_dialog_pattern()},  // i18n-ok: the dialog's filter follows the
-                                                            // language
-    {.name = "Tous les fichiers", .pattern = "*"},          // i18n-ok
-}};
-const std::array<SDL_DialogFileFilter, 2>& video_filters() {
-  return i18n::language() == i18n::Language::French ? kVideoFiltersFr : kVideoFiltersEn;
 }
 
 // The dialog's answer, returned by SDL on another thread depending on the system. Shared with the callback:
@@ -119,8 +105,10 @@ class FilePick {
     }
     const char* videos = SDL_GetUserFolder(SDL_FOLDER_VIDEOS);
     pick->start_in_ = videos != nullptr ? videos : "";
+    pick->filters_ = {{{.name = i18n::tr("Videos"), .pattern = video_dialog_pattern()},
+                       {.name = i18n::tr("All files"), .pattern = "*"}}};
     SDL_ShowOpenFileDialog(&FilePick::answered, new std::shared_ptr<FilePick>(pick), window,
-                           video_filters().data(), static_cast<int>(video_filters().size()),
+                           pick->filters_.data(), static_cast<int>(pick->filters_.size()),
                            pick->start_in_.empty() ? nullptr : pick->start_in_.c_str(), false);
   }
 
@@ -143,6 +131,7 @@ class FilePick {
   bool failed_ = false;
   std::optional<std::filesystem::path> chosen_;
   std::string start_in_;
+  std::array<SDL_DialogFileFilter, 2> filters_{};  // SDL reads them until the answer
 };
 
 // --- Settings and menu without a video ---
@@ -211,6 +200,13 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
 // The settings playback will take: play.toml, then the command-line options.
 PlaySettings home_settings(const HomeScreen& h, const PlaySettings& base) {
   return settings_for(base, h.options);
+}
+
+// What a restart asked here keeps of the session, with the mute the bar holds.
+RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
+  RelaunchTracks session = st.session;
+  session.muted = h.ui.controls().muted();
+  return session;
 }
 
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
@@ -321,7 +317,7 @@ DropKind drop_kind(const std::filesystem::path& path) {
   std::ranges::transform(extension, extension.begin(),
                          [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
   if (std::ranges::find(video_extensions(), extension) != video_extensions().end()) return DropKind::Video;
-  if (extension == ".ass" || extension == ".ssa" || extension == ".srt") return DropKind::Subtitles;
+  if (subs::external_script(path)) return DropKind::Subtitles;
   return DropKind::Other;
 }
 
@@ -363,6 +359,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   HomeDisplay display(h.screen.window(), h.options.sdr);
   const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
   refresh();
+  h.ui.controls().restore_volume(running.volume);  // the keys start from it, and changed() writes it back
+  h.ui.controls().clear_messages();
   h.ui.open_beside_home();
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
@@ -436,7 +434,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               changed(restart.settings);  // written when leaving the home screen, then the
                                                           // restart
                               quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings,
-                                                  st.session);
+                                                  session_kept(h, st));
                             },
                             [&](const UseEngine& use) {
                               keep_engine(h, st, use.id);

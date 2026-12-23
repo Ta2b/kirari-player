@@ -57,27 +57,17 @@ constexpr std::int64_t kQuietBuildUs = 250'000;
 // During a build, the still overlay is redrawn 10 times per second: the GPU is busy measuring tactics.
 constexpr std::int32_t kBuildFrameMs = 100;
 
-// A file dropped during a preparation. True if it is one: a video goes to drops, which asks the disk about it
-// (the build in progress goes on meanwhile); subtitles or anything else are set aside in the log, the chain
-// is not open yet.
-bool keep_drop(const SDL_Event& event, DropCheck& drops, const std::filesystem::path& current) {
-  const std::optional<Dropped> drop = dropped(event);
-  if (!drop) return false;
-  if (drop->kind == DropKind::Video) {
-    drops.start(drop->path, current);
-  } else {
-    log_channel("app")->info("file dropped during a build, set aside: {}",
-                             core::to_utf8(drop->path.filename()));
-  }
-  return true;
-}
-
 // The dropped video, once the disk has said that it takes the place of the current one: playback moves to it.
-bool moves_to_drop(DropCheck& drops, std::optional<std::filesystem::path>& dropped_video) {
-  auto answer = drops.take();
-  if (!answer || answer->refused) return false;
+// One the disk refuses is said when this video opens, whose build goes on.
+bool moves_to_drop(Player& p) {
+  auto answer = p.drop_check.take();
+  if (!answer) return false;
+  if (answer->refused) {
+    p.add_notice(refused_drop_text(answer->video, *answer->refused));
+    return false;
+  }
   log_channel("app")->info("video dropped during a build: {}", core::to_utf8(answer->video.filename()));
-  dropped_video = std::move(answer->video);
+  p.dropped_video = std::move(answer->video);
   return true;
 }
 
@@ -127,24 +117,24 @@ std::string planned_build(const EngineLabel& engine) {
 }
 
 // The events of one waiting round: a dropped file, the interface, a shortcut.
-void take_build_events(PlayerUi& ui, DropCheck& drops, const std::filesystem::path& current,
-                       std::vector<Input>& actions) {
+void take_build_events(Player& p, std::vector<Input>& actions) {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    if (keep_drop(event, drops, current)) continue;
-    if (ui.handle(event, host_now_us(), actions)) continue;
+    if (auto drop = dropped(event)) {
+      keep_drop(std::move(*drop), p.drop_check, p.options.file, p.waiting_drops);
+      continue;
+    }
+    if (p.ui.handle(event, host_now_us(), actions)) continue;
     if (auto input = input_of(event, configured_keys())) actions.push_back(*input);
   }
 }
 
 // Main's waiting rounds during an engine build: the window stays alive and the overlay shows the preparation.
-// Nothing if the user closes the window or quits (q); Tab shows the details (details, taken up afterwards by
-// the playback's statistics).
-std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
-    EngineBuild& build, PlaceboScreen& screen, PlayerUi& ui, const EngineLabel& engine, bool& details,
-    SnapshotPlan& snapshot, std::optional<std::filesystem::path>& dropped_video, DropCheck& drops,
-    const std::filesystem::path& current, LoadingChange& loading, std::optional<double>& built_s,
-    const std::vector<PreparedStep>& done) {
+// Nothing if the user closes the window or quits (q); Tab shows the details (Player::details, taken up
+// afterwards by the playback's statistics). built_s: a measured build's duration.
+std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(Player& p, EngineBuild& build,
+                                                                 const EngineLabel& engine,
+                                                                 std::optional<double>& built_s) {
   const std::int64_t started = host_now_us();
   BuildProgress progress(engine.expected_s, started);
   const AwakeWhile awake;  // a build lasts minutes without a key press
@@ -160,18 +150,18 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
                                      .detail = i18n::tr("engine build cancelled"),
                                      .key = std::string(kWatchNowKey)});
     }
-    take_build_events(ui, drops, current, actions);
-    if (moves_to_drop(drops, dropped_video)) return std::unexpected(dropped_video_refusal());
-    take_loading_inputs(ui, actions, loading);
-    if (loading.stops()) return std::unexpected(settings_changed_refusal());
+    take_build_events(p, actions);
+    if (moves_to_drop(p)) return std::unexpected(dropped_video_refusal());
+    take_loading_inputs(p.ui, actions, p.loading);
+    if (p.loading.stops()) return std::unexpected(settings_changed_refusal());
     for (const Input& input : actions) {
       if (const auto* command = std::get_if<Command>(&input)) {
         if (std::holds_alternative<cmd::Quit>(*command)) return std::nullopt;
-        if (std::holds_alternative<cmd::ToggleOsd>(*command)) details = !details;
+        if (std::holds_alternative<cmd::ToggleOsd>(*command)) p.details = !p.details;
       } else if (std::holds_alternative<ToggleFullscreen>(input)) {
-        screen.set_fullscreen(!screen.fullscreen());
+        p.screen.set_fullscreen(!p.screen.fullscreen());
       } else if (std::holds_alternative<LeaveFullscreen>(input)) {
-        screen.set_fullscreen(false);
+        p.screen.set_fullscreen(false);
       }
     }
     actions.clear();
@@ -186,24 +176,24 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     progress.marker(status.fraction, status.stage);
     const std::int64_t now = host_now_us();
     if (now - started >= kQuietBuildUs) {
-      snapshot.maybe(screen, started);
+      p.snapshot.maybe(p.screen, started);
       const auto seconds = [](double s) { return format_clock(static_cast<std::int64_t>(s * 1e6), 0); };
       const PrepareView view{
-          .label = preparation_label(engine, progress, now, done.size() + 1),
+          .label = preparation_label(engine, progress, now, p.prepared.size() + 1),
           .fraction = progress.overdue(now) ? std::nullopt : std::optional(progress.fraction(now)),
-          .steps = prepared_line(done),
+          .steps = prepared_line(p.prepared),
           .details = {build_stage_text(status.stage),
                       i18n::tr_format("elapsed {} · expected ~{}", seconds(progress.elapsed_seconds(now)),
                                       seconds(progress.expected_seconds())),
                       i18n::tr_format("{} · input {}x{} · {}", engine.model, engine.width, engine.height,
                                       engine.backend)},
-          .show_details = details,
+          .show_details = p.details,
           .watch_now = &watch_now,
           .open_settings = &open_settings};
       // A surface lost during the build (system HDR toggled, screen unplugged) is not an engine refusal:
       // remembered under the stage's signature, it would turn it off for the session. The log says so and the
       // build goes on; only a lost device stops everything.
-      if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(now, view, &actions)}); !shown) {
+      if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view, &actions)}); !shown) {
         if (shown.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(shown.error()));
         if (!show_failed)
           log_channel("app")->warn("preparing {}: frame not presented ({})", engine.name,
@@ -213,7 +203,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     }
     // One frame every 100 ms, earlier if an event arrives (the engine's result pushes one) or while the menu
     // moves: it opened and scrolled at 10 frames per second.
-    const bool moving = ui.animating(host_now_us(), false);
+    const bool moving = p.ui.animating(host_now_us(), false);
     (void)SDL_WaitEventTimeout(nullptr,
                                moving ? static_cast<std::int32_t>(kUiFrameUs / 1000) : kBuildFrameMs);
   }
@@ -309,8 +299,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   if (!build) return std::unexpected(std::move(build.error()));
   note_crash_stage(std::format("building engine {} ({})", label.name, label.backend));
   std::optional<double> built_s;
-  auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
-                              p.drop_check, p.options.file, p.loading, built_s, p.prepared);
+  auto artifact = wait_engine(p, **build, label, built_s);
   if (artifact && *artifact && built_s) {
     record_build(p.paths.engines, key, *built_s);
     p.prepared.push_back(PreparedStep{.name = label.name, .seconds = *built_s});
@@ -329,7 +318,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
           "float, no notice on screen",
           label.name, precision.layers, precision.loss_db);
     else
-      p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
+      p.add_notice(reduced);
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
   backend.use_lane(lane);
@@ -498,12 +487,14 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                         .languages = {.presets = settings.language_presets},
                         .audio_device = settings.audio_device,
                         .audio_night = settings.audio_night,
+                        .audio_delay_us = std::int64_t{settings.audio_delay_ms} * 1000,
                         .audio_fallback_delay_us = audio_fallback_delay_us(settings),
                         .from_seek = !p.start_byte && start_us > 0,
                         .start_byte = p.start_byte,
                         .audio_track = p.audio_track,
                         .subtitle_track = p.subtitle_track,
                         .resized = p.resized,
+                        .probed = p.video,
                         .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
   config.subs.text_look = settings.subtitle_box ? subs::TextLook::Box : subs::TextLook::Outline;
   return config;

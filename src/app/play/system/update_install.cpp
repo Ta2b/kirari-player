@@ -365,6 +365,11 @@ std::expected<fs::path, Refusal> fetch_package(const core::UpdatePackage& packag
       return std::unexpected(std::move(*lacking));
     set_progress(Progress{.version = std::string(version), .part = part, .total = package.size});
     auto got = fetch(package.url, part, package.size, kPackageSeconds, background, stop);
+    if (!got && got.error().code == RefusalCode::SeekFailed) {
+      // Behind a proxy that ignores Range, the same partial file would be refused at each attempt.
+      remove_quietly(part);
+      got = fetch(package.url, part, package.size, kPackageSeconds, background, stop);
+    }
     set_progress(std::nullopt);
     if (!got) return std::unexpected(got.error());
   }

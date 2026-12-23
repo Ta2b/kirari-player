@@ -66,7 +66,7 @@ std::string change_key(ProfileState state, const CalibrationHost& host,
 // The last change announced ([calibration] noticed in notices.toml); empty when the file is missing or does
 // not read, which announces.
 std::string load_noticed(const std::filesystem::path& file);
-// Written over the file's other keys, which stay.
+// Written over the file's other keys, which stay; refused when the file is there but cannot be read.
 std::expected<void, Refusal> save_noticed(const std::filesystem::path& file, std::string_view key);
 
 // --- Older versions ---

@@ -4,21 +4,21 @@
 # asan-fuzz. The count goes up when tests are added, never the reverse: check-skips.sh refuses a floor that has
 # fallen below 90 % of it, under which the tests of a whole module could go without a word. Raise it to the number
 # that message gives.
-#   lavapipe 3240 cases. asan-ubsan, tsan, arch-player and linux-release run the same whole player under
+#   lavapipe 3502 cases. asan-ubsan, tsan, arch-player and linux-release run the same whole player under
 #     lavapipe, with no ctest filter (linux-release only leaves out the CUDA tests, not built there).
-#   windows 2850, without the 49 cases compiled only outside Windows.
-#   tsan-pr 294, asan-fuzz 24.
-#   core-* and arch 332; core-tsan only the 7 of its filter.
-lavapipe 3078
-asan-ubsan 3078
-tsan 3078
-tsan-pr 279
+#   windows about 3111, without the cases compiled only outside Windows (2,938 of 3,325 in run 51208664417).
+#   tsan-pr 313, asan-fuzz 24.
+#   core-* and arch 337; core-tsan only the 7 of its filter.
+lavapipe 3326
+asan-ubsan 3326
+tsan 3326
+tsan-pr 297
 asan-fuzz 22
-windows 2700
-core-gcc-13 315
-core-clang-20 315
-core-asan-ubsan 315
+windows 2955
+core-gcc-13 320
+core-clang-20 320
+core-asan-ubsan 320
 core-tsan 6
-arch 315
-arch-player 3078
-linux-release 3078
+arch 320
+arch-player 3326
+linux-release 3326

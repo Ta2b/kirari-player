@@ -77,7 +77,8 @@ std::expected<ScreenTiming, Refusal> FakeScreen::show(const ShowRequest& request
             .osd = {request.osd.begin(), request.osd.end()},
             .ui = request.ui != nullptr,
             .tint = request.tint,
-            .redraws = request.redraws_expected});
+            .redraws = request.redraws_expected,
+            .sample_aspect = request.sample_aspect});
   return ScreenTiming{.acquire_us = acquire_us,
                       .render_us = 1000,
                       .present_us = now_us,

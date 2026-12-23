@@ -345,7 +345,7 @@ TEST_CASE("Demuxer: the exact seek without an index passes a dense audio track",
                                .codec = test::VideoCodec::Mpeg4,
                                .frames = 1500,
                                .gop = 25,
-                               .audio = {{.truehd = true}}});
+                               .audio = {{.encoder = "truehd"}}});
   REQUIRE(std::ranges::contains(demuxer.tracks(), "truehd", &TrackInfo::codec));
   constexpr std::int64_t kGopUs = 25 * test::kFrameUs;
   for (int n = 7; n < 1500; n += 61) {
@@ -396,6 +396,98 @@ TEST_CASE("Demuxer: before the first video frame, the seek renders the first key
       CHECK(video->keyframe);
       CHECK(video->pts_us == 5 * test::kFrameUs);
     }
+  }
+}
+
+TEST_CASE("Demuxer: the sound before the first video frame is read", "[media][demuxer]") {
+  const std::string container = GENERATE(as<std::string>{}, "matroska", "mp4");
+  CAPTURE(container);
+  Demuxer demuxer = open_clip({.name = "sound-first." + container,
+                               .container = container,
+                               .codec = test::VideoCodec::Mpeg4,
+                               .frames = 50,
+                               .video_delay = 50,
+                               .audio = {{.language = "jpn"}}});
+  const auto first_sound = [&] {
+    while (true) {
+      auto packet = demuxer.read();
+      REQUIRE(packet.has_value());
+      REQUIRE(packet->has_value());
+      if ((*packet)->track == 1) return (*packet)->pts_us;
+    }
+  };
+  CHECK(first_sound() < 50'000);
+  // The measurements made before playback go back to the start of the file.
+  REQUIRE(demuxer.seek_file(0, 0).has_value());
+  CHECK(first_sound() < 50'000);
+  // And so does a seek to an instant without an image.
+  REQUIRE(demuxer.seek(0, 0, SeekTarget::PreviousKeyframe).has_value());
+  CHECK(first_sound() < 50'000);
+}
+
+TEST_CASE("Demuxer: a seek to the start of each container gives its first image and its first sound",
+          "[media][demuxer]") {
+  struct Container {
+    const char* name;
+    const char* muxer;
+    test::VideoCodec codec;
+    const char* sound;
+    bool m2ts = false;
+  };
+  const Container container =
+      GENERATE(Container{"start.mkv", "matroska", test::VideoCodec::Mpeg4, "mp2"},
+               Container{"start.mp4", "mp4", test::VideoCodec::Mpeg4, "mp2"},
+               Container{"start.ts", "mpegts", test::VideoCodec::Mpeg4, "mp2"},
+               Container{"start.m2ts", "mpegts", test::VideoCodec::Mpeg2, "truehd", true},
+               Container{"start.vob", "vob", test::VideoCodec::Mpeg2, "mp2"});
+  // The image is shown at 1 s and, with B-frames, decoded from 0.92 s: at 0.98 s the sound begins before it
+  // and is written after it.
+  const std::int64_t sound_ms = GENERATE(0, 980, 1000, 1500);
+  CAPTURE(container.name, sound_ms);
+  Demuxer demuxer = open_clip({.name = std::to_string(sound_ms) + container.name,
+                               .container = container.muxer,
+                               .m2ts = container.m2ts,
+                               .codec = container.codec,
+                               .frames = 50,
+                               .gop = 12,
+                               .b_frames = 2,
+                               .video_delay = 25,
+                               .audio_start_ms = sound_ms,
+                               .audio = {{.encoder = container.sound}}});
+  // A program stream numbers its tracks as it meets them.
+  const int video = demuxer.tracks()[0].kind == TrackKind::Video ? 0 : 1;
+  struct Start {
+    std::int64_t image_us = kirari::kNoPts;
+    std::int64_t sound_us = kirari::kNoPts;
+  };
+  // The first keyframe and the first sound from where the file is.
+  const auto start = [&] {
+    Start found;
+    while (found.image_us == kirari::kNoPts || found.sound_us == kirari::kNoPts) {
+      auto packet = demuxer.read();
+      REQUIRE(packet.has_value());
+      REQUIRE(packet->has_value());
+      const Packet& read = **packet;
+      if (read.track != video && found.sound_us == kirari::kNoPts) found.sound_us = read.pts_us;
+      if (read.track == video && read.keyframe && found.image_us == kirari::kNoPts)
+        found.image_us = read.pts_us;
+    }
+    return found;
+  };
+  const Start opened = start();
+  read_all(demuxer);
+  REQUIRE(demuxer.seek_file(0, video));
+  const Start file = start();
+  CHECK(file.image_us == opened.image_us);
+  CHECK(file.sound_us == opened.sound_us);
+  for (const SeekTarget where : {SeekTarget::PreviousKeyframe, SeekTarget::NearestKeyframe}) {
+    REQUIRE(demuxer.seek(0, video, where));
+    const Start sought = start();
+    CHECK(sought.image_us == opened.image_us);
+    CHECK(sought.sound_us == opened.sound_us);
+    // Later in the first group of images, its keyframe.
+    REQUIRE(demuxer.seek(opened.image_us + 5 * test::kFrameUs, video, where));
+    CHECK(start().image_us == opened.image_us);
   }
 }
 

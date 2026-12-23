@@ -126,10 +126,6 @@ void PlaceboScreen::set_source_color(const ColorInfo& color) {
   impl_->source = space;
 }
 
-void PlaceboScreen::set_sample_aspect(double sar) {
-  impl_->sample_aspect = std::isfinite(sar) && sar > 0.0 ? sar : 1.0;
-}
-
 void PlaceboScreen::set_finish(FinalScaler scaler, bool deband, int sharpness) {
   impl_->final_scaler = scaler;
   impl_->deband = deband;
@@ -296,7 +292,7 @@ void PlaceboScreen::Impl::match_kwin() {
   // MaxFALL: the screen contract's when it knows it (the limiter's full screen), otherwise the real average
   // of an all-white frame: the surface white the last pass renders, in content units (at the fixed lift, not
   // the shot's: the announcement does not move at each cut). Without the last pass (`on` false), nothing.
-  const double max_fall = on ? announced_fall(max_nits, reference) : 0.0;
+  const double max_fall = on ? announced_fall(max_nits) : 0.0;
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
   hinted_max_fall = max_fall;
@@ -307,12 +303,12 @@ void PlaceboScreen::Impl::match_kwin() {
       max_nits, max_fall, peak, reference);
 }
 
-double PlaceboScreen::Impl::announced_fall(double max_nits, double reference) {
+double PlaceboScreen::Impl::announced_fall(double max_nits) {
   const double contract_fall = contract ? render::contract_metadata(*contract).max_fall : 0.0;
   if (contract_fall > 0.0) return std::min(max_nits, contract_fall);
   if (!grade) return 0.0;  // without a grade, the rendered white is not known: MaxFALL not announced
   const std::optional<render::OutputTune> tune = grade->output();
-  return std::min(max_nits, tune ? tune->white * render::kContentReferenceNits / reference : max_nits);
+  return std::min(max_nits, tune ? tune->white * render::kContentReferenceNits / tune->reference : max_nits);
 }
 
 // --- Grade of each presentation ---
@@ -326,10 +322,11 @@ void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
 
 // The grade before the warp follows the screen, always where it applies: on a graded output, HDR10 or SDR,
 // without Anime4K (it enlarges the SDR source before the grade, and an already graded frame would reach it).
-// Sharpening does not set it aside: it stays on screen, on the frame enlarged by the display, after the grade
-// (render/sharpen.h). In SDR too: grading each source once rather than each presentation gains 13 % in
-// playback under Vulkan there (RTX 4070 Ti, Windows, rc.51, five ABBA pairs, 97.9 → 111.0 fps), and the first
-// source of a shot, graded with the previous shot, cannot be told apart (docs/anime-hdr.md).
+// Sharpening and the flash limiter do not set it aside: they stay on screen, on the graded frame, through the
+// curve of its grade (render/grade_curve.h). In SDR too: grading each source once rather than each
+// presentation gains 13 % in playback under Vulkan there (RTX 4070 Ti, Windows, rc.51, five ABBA pairs, 97.9
+// → 111.0 fps), and the first source of a shot, graded with the previous shot, cannot be told apart
+// (docs/anime-hdr.md).
 void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   SourceGradeState state;
   if (!grade || !graded(target)) {

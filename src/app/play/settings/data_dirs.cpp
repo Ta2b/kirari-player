@@ -171,9 +171,9 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
     fs::create_directories(to, error);
     fs::rename(source, target, error);
     if (error) {
-      // Only another volume justifies the copy, which can weigh several GB of TensorRT engines: a rename
-      // refused for another reason (file open under Windows, permissions) is reported and retried at the next
-      // launch, instead of freezing startup on a copy.
+      // Only another volume justifies copying a kept entry (models, downloads, LUTs): a rename refused for
+      // another reason (file open under Windows, permissions) is reported and retried at the next launch,
+      // instead of freezing startup on a copy.
       if (!cross_volume(error)) {
         constexpr std::string_view kBlocked = "{}: not moved to {} ({})";  // i18n-ok: log
         say(std::format(kBlocked, core::to_utf8(source), core::to_utf8(to), error.message()));
@@ -188,8 +188,8 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
         continue;
       }
       // Another volume: full copy alongside, then a rename on the target's volume; the source only goes
-      // afterwards. A refused copy is removed, the old folder still serves. Announced before (several GB are
-      // copied before the window), its duration reported after.
+      // afterwards. A refused copy is removed, the old folder still serves. Announced before (it runs
+      // before the window), its duration reported after.
       constexpr std::string_view kCopying = "{}: rename refused ({}), copy to {}";  // i18n-ok: log
       say(std::format(kCopying, core::to_utf8(source), error.message(), core::to_utf8(to)));
       const auto copy_from = std::chrono::steady_clock::now();

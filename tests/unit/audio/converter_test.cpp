@@ -130,6 +130,21 @@ TEST_CASE("PcmConverter: without a timestamp, the block follows the previous one
   CHECK(timed->frames() == 480);
 }
 
+TEST_CASE("PcmConverter: a frame whose rate leaves the bounds mid-stream is refused", "[audio][converter]") {
+  PcmConverter converter({.sample_rate = 48'000, .channels = 2});
+  const auto good = sine_frame(AV_SAMPLE_FMT_FLT, 48'000, 2, 480, 1'000.0, 0.5, 0);
+  REQUIRE(converter.convert(*good, 0));
+  for (const int rate : {1, limits::kMaxSourceRate + 1}) {
+    INFO(rate << " Hz");
+    const auto refused = converter.convert(*sine_frame(AV_SAMPLE_FMT_FLT, rate, 2, 16, 0.1, 0.5, 0), 10'000);
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().code == kirari::RefusalCode::AudioDecodeFailed);
+  }
+  const auto after = converter.convert(*good, 20'000);  // the stream goes on
+  REQUIRE(after);
+  CHECK(after->frames() == 480);
+}
+
 TEST_CASE("PcmConverter: a NaN or an infinity from the decoder comes out as silence", "[audio][converter]") {
   PcmConverter converter({.sample_rate = 48'000, .channels = 2});
   const auto frame = sine_frame(AV_SAMPLE_FMT_FLT, 48'000, 2, 480, 1'000.0, 0.5, 0);

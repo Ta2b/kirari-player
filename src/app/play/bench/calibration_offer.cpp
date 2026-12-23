@@ -86,13 +86,15 @@ std::string change_key(ProfileState state, const CalibrationHost& host,
 }
 
 std::string load_noticed(const std::filesystem::path& file) {
-  return read_notices(file)["calibration"]["noticed"].value_or(std::string());
+  const auto notices = read_notices(file);
+  return notices ? (*notices)["calibration"]["noticed"].value_or(std::string()) : std::string();
 }
 
 std::expected<void, Refusal> save_noticed(const std::filesystem::path& file, std::string_view key) {
-  toml::table root = read_notices(file);
-  notice_section(root, "calibration").insert_or_assign("noticed", std::string(key));
-  return write_notices(file, root);
+  auto root = read_notices(file);
+  if (!root) return std::unexpected(std::move(root.error()));
+  notice_section(*root, "calibration").insert_or_assign("noticed", std::string(key));
+  return write_notices(file, *root);
 }
 
 // --- Older versions ---

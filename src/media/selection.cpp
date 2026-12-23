@@ -12,6 +12,11 @@
 #include <string_view>
 #include <tuple>
 
+extern "C" {
+#include <libavcodec/codec_par.h>
+}
+
+#include "av/input_whitelist.h"
 #include "core/text.h"
 #include "media/language.h"
 #include "media/track_language.h"
@@ -110,7 +115,21 @@ bool subtitle_image(std::string_view codec) {
          codec == "xsub" || codec == "dvb_teletext";
 }
 
+bool audio_readable(const TrackInfo& track) {
+  return !track.parameters || av::decoder_allowed(track.parameters->av().codec_id);
+}
+
 namespace {
+
+// Sound in another language is worth more than silence: the audio tracks no decoder reads leave the choice. A
+// file that has no other keeps them, and its opening then says which sound is missing.
+std::vector<TrackInfo> tracks_to_choose(std::span<const TrackInfo> tracks) {
+  std::vector<TrackInfo> kept(tracks.begin(), tracks.end());
+  const auto heard = [](const TrackInfo& t) { return t.kind == TrackKind::Audio && audio_readable(t); };
+  if (std::ranges::any_of(tracks, heard))
+    std::erase_if(kept, [&](const TrackInfo& t) { return t.kind == TrackKind::Audio && !heard(t); });
+  return kept;
+}
 
 // The best readable subtitle track in the wanted languages (complete dialogue first), otherwise nothing.
 std::optional<int> subtitle_in(std::span<const TrackInfo> tracks, const std::vector<std::string>& wanted) {
@@ -148,7 +167,8 @@ std::optional<int> played_video(std::span<const TrackInfo> tracks) {
   });
 }
 
-TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities_in) {
+TrackChoice choose_tracks(std::span<const TrackInfo> all, const LanguagePriorities& priorities_in) {
+  const std::vector<TrackInfo> tracks = tracks_to_choose(all);
   LanguagePriorities priorities = priorities_in;
   TrackChoice choice;
   choice.video = played_video(tracks);

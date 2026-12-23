@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <future>
+#include <stop_token>
 #include <string>
 #include <thread>
 
@@ -234,15 +235,38 @@ TEST_CASE("Lists: without a connected account, no question; the card's answer is
 
 TEST_CASE("Lists: a revoked refresh token asks to reconnect", "[app][list_login]") {
   // OAuth 2 answers 400 invalid_grant to a dead refresh token (RFC 6749, 5.2).
-  CHECK(refused_token(400, R"({"error":"invalid_grant","message":"Invalid refresh token"})",
-                      TokenUse::Renewal));
-  CHECK(refused_token(401, "", TokenUse::Renewal));
-  CHECK_FALSE(refused_token(500, "", TokenUse::Renewal));
-  CHECK_FALSE(refused_token(200, R"({"access_token":"a"})", TokenUse::Renewal));
+  CHECK(
+      refused_token(400, R"({"error":"invalid_grant","message":"Invalid refresh token"})", TokenUse::Grant));
+  CHECK(refused_token(401, "", TokenUse::Grant));
+  CHECK_FALSE(refused_token(500, "", TokenUse::Grant));
+  CHECK_FALSE(refused_token(200, R"({"access_token":"a"})", TokenUse::Grant));
   // A question to the list: 401 or "invalid token" only, a 400 is another error.
   CHECK(refused_token(401, "", TokenUse::Api));
   CHECK(refused_token(400, R"({"errors":[{"message":"Invalid token"}]})", TokenUse::Api));
   CHECK_FALSE(refused_token(400, R"({"error":"bad_request"})", TokenUse::Api));
+}
+
+TEST_CASE("Lists: a return code refused by MyAnimeList asks to connect again", "[app][list_login]") {
+  // The code of the authorization page expired while the browser stayed open.
+  int status = 400;
+  std::string body = R"({"error":"invalid_grant","message":"The authorization code has expired."})";
+  const WebQueries web{
+      .open = {},
+      .with_token = [&](const PrivateQuery&, const std::filesystem::path&, int,
+                        const std::stop_token&) -> std::expected<PrivateAnswer, kirari::Refusal> {
+        return PrivateAnswer{.status = status, .body = body};
+      }};
+  const std::filesystem::path dir;
+  const std::stop_token stop;
+  const auto refused = connect_mal("abc", new_mal_login(), {web, dir, stop});
+  REQUIRE_FALSE(refused);
+  CHECK(signed_out(refused.error()));
+  // A service in trouble is not a refusal.
+  status = 503;
+  body.clear();
+  const auto silent = connect_mal("abc", new_mal_login(), {web, dir, stop});
+  REQUIRE_FALSE(silent);
+  CHECK_FALSE(signed_out(silent.error()));
 }
 
 TEST_CASE("Lists: the return carries this connection's state", "[app][list_login]") {

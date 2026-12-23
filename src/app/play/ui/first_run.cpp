@@ -19,6 +19,7 @@
 #include "app/play/ui/menu/panel_style.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/auto_config.h"
+#include "chain/plan/hdr_output.h"
 #include "core/engines.h"
 #include "core/text.h"
 
@@ -170,6 +171,11 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
     view.engines.push_back(std::move(row));
   }
   return view;
+}
+
+void follow_display(FirstRunView& view, HdrMode mode, bool forced_sdr, std::optional<double> peak_nits) {
+  view.facts.hdr_display = hdr_wanted(mode, forced_sdr, peak_nits);
+  view.wizard.hdr_display = view.facts.hdr_display;
 }
 
 core::Settings settings_after(const FirstRunView& view, core::Settings settings) {

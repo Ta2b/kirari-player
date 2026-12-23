@@ -210,7 +210,7 @@ void update_choices(PlaySettings& d) {
       {UpdateMode::Never, "Never"},
   }};
   const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
-  if (panel::combo(i18n::tr("When a new version is out"),
+  if (panel::combo(i18n::tr("New version"),
                    i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"),
                    d.update_mode != panel::defaults().update_mode)) {
     for (const ModeChoice& choice : kModes)
@@ -220,16 +220,16 @@ void update_choices(PlaySettings& d) {
   panel::reset_on_right_click(d.update_mode, panel::defaults().update_mode);
   const std::array<panel::ChoiceLine, 3> mode_lines{{
       {.name = i18n::tr("Ask before installing"),
-       .text = i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now, "
-                        "Skip this version or Remind me later.")},
+       .text = i18n::tr("Kirari checks for a new version in the background, then offers it on a screen at "
+                        "the next launch: Install now, Skip this version or Remind me later.")},
       {.name = i18n::tr("Install automatically"),
        .text =
-           i18n::tr("At launch, Kirari checks for a new version, downloads and installs it with its "
-                    "progress on screen, then restarts on it. If it does not start properly, the previous "
-                    "version comes back.")},
+           i18n::tr("Kirari checks for a new version in the background. At the next launch, it downloads "
+                    "and installs it with its progress on screen, then restarts on it. If it does not start "
+                    "properly, the previous version comes back.")},
       {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
   }};
-  panel::tip(i18n::tr("When a new version is out"),
+  panel::tip(i18n::tr("New version"),
              i18n::tr("Kirari checks for a new version and verifies its signature before installing it. "
                       "Nothing is downloaded or installed without it being shown. Recommended: Ask before "
                       "installing."),

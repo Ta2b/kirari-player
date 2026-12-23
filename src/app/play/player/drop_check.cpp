@@ -1,19 +1,31 @@
 // The question a dropped video puts to the disk (drop_check.h).
 #include "app/play/player/drop_check.h"
 
+#include <chrono>
 #include <utility>
 
 #include "app/play/player/player_probe.h"
-#include "app/play/session/resume.h"
+#include "app/play/ui/visible_error.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
 
+namespace {
+
+// Well under the bound of the whole question (kProbeLimit), which would refuse the dropped video.
+constexpr std::chrono::milliseconds kCurrentFileLimit{2000};
+
+}  // namespace
+
 std::expected<bool, Refusal> replaces_video(const std::filesystem::path& video,
-                                            const std::filesystem::path& current) {
+                                            const std::filesystem::path& current, const SameFile& same) {
   if (auto readable = check_video_path(video); !readable) return std::unexpected(std::move(readable.error()));
-  return !same_video_file(video, current);
+  // The dropped video's disk has just answered. The current one's may be the share that went silent, for
+  // which the user drops another video: without an answer, that one plays.
+  const auto found = run_pumped_for<bool>("current-video", kCurrentFileLimit, false,
+                                          [video, current, same] { return same(video, current); });
+  return !found.value_or(false);
 }
 
 void DropCheck::start(std::filesystem::path video, std::filesystem::path current) {
@@ -53,6 +65,22 @@ std::optional<DropCheck::Answer> DropCheck::take() {
 std::optional<std::filesystem::path> DropCheck::give_up() {
   task_.reset();
   return std::exchange(video_, std::nullopt);
+}
+
+i18n::Translated refused_drop_text(const std::filesystem::path& video, const Refusal& why) {
+  return i18n::ui_tr_format("\"{}\" could not be opened: {}", core::to_utf8(video.filename()),
+                            visible_error(why));
+}
+
+void keep_drop(Dropped drop, DropCheck& check, const std::filesystem::path& current,
+               std::vector<Dropped>& waiting) {
+  if (drop.kind == DropKind::Video) {
+    check.start(std::move(drop.path), current);
+    return;
+  }
+  log_channel("app")->info("file dropped during a preparation, taken when the video opens: {}",
+                           core::to_utf8(drop.path.filename()));
+  waiting.push_back(std::move(drop));
 }
 
 }  // namespace kirari::app::play

@@ -69,7 +69,7 @@ std::string play_usage(bool debug) {
       "  --bench-level=N        plays the chain of level 0 to 4 (or auto); --bench-out=FILE writes the\n"
       "                         measurements there\n"
       "  --display-hz=HZ        with --hidden: simulates a screen at this refresh rate\n"
-      "  --first-run            first-launch assistant (preferences and calibration), even if already\n"
+      "  --first-run            first-launch wizard (preferences and calibration), even if already\n"
       "                         seen\n"
       "  --hidden               hidden window (silent benchmark runs)\n"
       "  --log-debug            kirari.log keeps the debug lines too (when support asks for them)\n"

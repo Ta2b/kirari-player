@@ -64,9 +64,13 @@ struct TrackInfo {
   constexpr int decoded_width() const { return chain_dimension(width); }
   constexpr int decoded_height() const { return chain_dimension(height); }
   constexpr bool decoded_crop() const { return decoded_width() != width || decoded_height() != height; }
-  Rational frame_rate;  // average rate, {0, 1} if unknown; the one after IVTC if inverse_telecine
+  Rational frame_rate;  // average rate, {0, 1} if unknown; the film's if telecined
   // Interlaced at 29.97 fps, 3:2 telecine that comes out at 23.976 (Deinterlacer, InverseTelecine).
   bool inverse_telecine = false;
+  // Announced at 29.97 fps, film at 23.976 whose pictures say they repeat a field (media/pulldown.h). Its
+  // interlaced passages, if any, are telecine or video (Deinterlacer, FilmPassages).
+  bool soft_telecine = false;
+  constexpr bool telecined() const { return inverse_telecine || soft_telecine; }
   // The container tags the track interlaced, and the measurement (FieldAlignmentMeter) saw that both fields
   // of each image are from the same instant: fieldmatch stitches them back before bwdif
   // (FieldMode::MatchFields).
@@ -76,8 +80,9 @@ struct TrackInfo {
   // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;
   bool full_range = false;
-  // The colour of the frames after a change of size (follow_resize): it replaces what the container tags.
-  std::optional<ColorInfo> resized_color;
+  // The colour of the decoded frames where it is not the one the container tags, which it replaces: after a
+  // change of size (follow_resize), or given beside the images (media/signalled_color.h).
+  std::optional<ColorInfo> frame_color;
   int dolby_vision_profile = 0;  // the container's Dolby Vision configuration; 0: none
 
   int sample_rate = 0;  // audio
@@ -99,9 +104,9 @@ std::optional<ColorInfo> track_color(const TrackInfo& track);
 // container's, which one frame does not give.
 void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 
-// Why the video track's images would be refused (pixel format nothing converts, gray, planar RGB, matrix or
-// transfer outside the vocabulary), stated at probing rather than at the first image, once the chain is
-// built. Nothing if they can be read, or if the container does not say.
+// Why the video track's images would be refused (no decoder for them, pixel format nothing converts, gray,
+// planar RGB, matrix or transfer outside the vocabulary), stated at probing rather than at the first image,
+// once the chain is built. Nothing if they can be read, or if the container does not say.
 std::optional<Refusal> unreadable_video(const TrackInfo& track);
 
 struct Chapter {

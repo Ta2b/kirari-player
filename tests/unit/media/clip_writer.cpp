@@ -5,7 +5,9 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <numbers>
 #include <random>
+#include <span>
 #include <string_view>
 #include <system_error>
 
@@ -164,6 +166,52 @@ int pad_packet(AVPacket& packet) {
   return err;
 }
 
+// The start of the header `code` in an MPEG-2 packet, past its start code: an extension when `extension` is
+// its number. nullptr: none.
+std::uint8_t* find_extension(AVPacket& packet, int extension) {
+  for (int i = 0; i + 8 < packet.size; ++i) {
+    std::uint8_t* at = packet.data + i;
+    if (at[0] == 0 && at[1] == 0 && at[2] == 1 && at[3] == 0xB5 && (at[4] >> 4) == extension) return at + 4;
+  }
+  return nullptr;
+}
+
+void set_bit(std::uint8_t& byte, int bit, bool on) {
+  byte = static_cast<std::uint8_t>(on ? byte | (1U << bit) : byte & ~(1U << bit));
+}
+
+// The flags of a DVD, which the encoder does not write: the sequence is not progressive, the picture says its
+// field order, whether it repeats a field, and whether it is progressive. frame_pred_frame_dct stays set, so
+// that the syntax of the slices does not change; the height must be a multiple of 32.
+bool flag_picture(AVPacket& packet, const CodedPicture& picture) {
+  constexpr int kSequenceExtension = 1;
+  constexpr int kPictureCodingExtension = 8;
+  if (std::uint8_t* sequence = find_extension(packet, kSequenceExtension); sequence != nullptr)
+    set_bit(sequence[1], 3, false);
+  std::uint8_t* coding = find_extension(packet, kPictureCodingExtension);
+  if (coding == nullptr) return false;
+  set_bit(coding[3], 7, picture.top_first);
+  set_bit(coding[3], 1, picture.repeat_first);
+  set_bit(coding[4], 7, picture.progressive);
+  return true;
+}
+
+// The first field of each picture, counted in fields, and where the last one ends.
+std::vector<std::int64_t> field_starts(const std::vector<CodedPicture>& pictures) {
+  std::vector<std::int64_t> starts{0};
+  for (const CodedPicture& picture : pictures)
+    starts.push_back(starts.back() + (picture.repeat_first ? 3 : 2));
+  return starts;
+}
+
+// A bright square, over a texture that does not move.
+int square_value(const CodedPicture& picture, int plane, int x, int y) {
+  if (plane != 0) return 128;
+  const int instant = y % 2 == 0 ? picture.top : picture.bottom;
+  const int left = (instant % kSquareSlots) * kSquareSlot;
+  return x >= left && x < left + 3 * kSquareSlot ? 220 : 40 + (x * 5 + y * 3) % 40;
+}
+
 // The instant the line y of image n was filmed at.
 int filmed_at(Fields fields, int y, int n) {
   constexpr std::array<std::array<int, 2>, 5> kPulldown{{{0, 0}, {1, 1}, {1, 2}, {2, 3}, {3, 3}}};
@@ -202,9 +250,11 @@ void fill_frame(AVFrame& frame, const ClipSpec& spec, int n) {
     for (int y = 0; y < h; ++y) {
       std::uint8_t* row = frame.data[plane] + static_cast<std::ptrdiff_t>(y) * frame.linesize[plane];
       for (int x = 0; x < w; ++x) {
-        const int value = spec.shot_frames > 0 ? shot_value(spec, plane, x, y, n)
-                          : is_flat(spec)      ? (plane == 0 ? flat_luma(n) : 128)
-                                               : pattern(plane, x, y, n, bits);
+        const int value = !spec.pictures.empty()
+                              ? square_value(spec.pictures.at(static_cast<std::size_t>(n)), plane, x, y)
+                          : spec.shot_frames > 0 ? shot_value(spec, plane, x, y, n)
+                          : is_flat(spec)        ? (plane == 0 ? flat_luma(n) : 128)
+                                                 : pattern(plane, x, y, n, bits);
         if (bits > 8) {
           row[2 * x] = static_cast<std::uint8_t>(value & 0xFF);
           row[2 * x + 1] = static_cast<std::uint8_t>(value >> 8);
@@ -309,23 +359,29 @@ class Writer {
     st->disposition = audio.is_default ? AV_DISPOSITION_DEFAULT : 0;
     set_tags(*st, audio.language, audio.title);
     audio_.push_back(st);
-    return audio.truehd ? open_truehd(*st) : std::expected<void, std::string>{};
+    return audio.encoder.empty() ? std::expected<void, std::string>{}
+                                 : open_audio_encoder(*st, audio.encoder);
   }
 
-  std::expected<void, std::string> open_truehd(AVStream& st) {
-    const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_TRUEHD);
-    if (codec == nullptr) return fail("encoder truehd missing from this build");
+  std::expected<void, std::string> open_audio_encoder(AVStream& st, const std::string& name) {
+    const AVCodec* codec = avcodec_find_encoder_by_name(name.c_str());
+    if (codec == nullptr) return fail(std::format("encoder {} missing from this build", name));
     AVCodecContext*& enc = audio_encoders_.back();
     enc = avcodec_alloc_context3(codec);
     if (enc == nullptr) return fail("audio encoder context");
     enc->sample_rate = kSampleRate;
-    enc->sample_fmt = AV_SAMPLE_FMT_S16P;
+    const void* formats = nullptr;
+    int count = 0;
+    avcodec_get_supported_config(nullptr, codec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, &formats, &count);
+    const std::span known(static_cast<const AVSampleFormat*>(formats), static_cast<std::size_t>(count));
+    enc->sample_fmt =
+        std::ranges::find(known, AV_SAMPLE_FMT_S16) != known.end() ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_S16P;
     enc->time_base = {1, kSampleRate};
     enc->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
     av_channel_layout_default(&enc->ch_layout, 2);
-    if (const int err = avcodec_open2(enc, codec, nullptr); err < 0) return fail("encoder truehd", err);
+    if (const int err = avcodec_open2(enc, codec, nullptr); err < 0) return fail("encoder " + name, err);
     if (const int err = avcodec_parameters_from_context(st.codecpar, enc); err < 0)
-      return fail("truehd track", err);
+      return fail(name + " track", err);
     return {};
   }
 
@@ -371,7 +427,11 @@ class Writer {
       const int err = avcodec_receive_packet(out_.encoder, out_.packet);
       if (err == AVERROR(EAGAIN) || err == AVERROR_EOF) return {};
       if (err < 0) return fail("video packet", err);
-      av_packet_rescale_ts(out_.packet, out_.encoder->time_base, video_->time_base);
+      if (!spec_.pictures.empty()) {
+        if (!stamp_picture()) return fail("picture header");
+      } else {
+        av_packet_rescale_ts(out_.packet, out_.encoder->time_base, video_->time_base);
+      }
       out_.packet->stream_index = video_->index;
       if (spec_.codec == VideoCodec::Mpeg2) {
         if (const int grown = pad_packet(*out_.packet); grown < 0) return fail("video padding", grown);
@@ -381,6 +441,19 @@ class Writer {
     }
   }
 
+  // The packet of one of spec_.pictures, that the encoder numbered: its header, then its place in fields.
+  bool stamp_picture() {
+    const auto at = static_cast<std::size_t>(out_.packet->pts);
+    if (!flag_picture(*out_.packet, spec_.pictures.at(at))) return false;
+    const std::int64_t before = std::min<std::int64_t>(out_.packet->dts, 0);  // the delay of the B-frames
+    const std::int64_t start = starts_.at(at);
+    out_.packet->dts = before * 2 + starts_.at(static_cast<std::size_t>(out_.packet->dts - before));
+    out_.packet->pts = start;
+    out_.packet->duration = starts_.at(at + 1) - start;
+    av_packet_rescale_ts(out_.packet, {1'001, 60'000}, video_->time_base);
+    return true;
+  }
+
   std::expected<void, std::string> encode_video() {
     out_.frame = av_frame_alloc();
     if (out_.packet == nullptr) out_.packet = av_packet_alloc();
@@ -388,7 +461,9 @@ class Writer {
     out_.frame->width = spec_.width;
     out_.frame->height = spec_.height;
     if (const int err = av_frame_get_buffer(out_.frame, 0); err < 0) return fail("frame", err);
-    for (int n = 0; n < spec_.frames; ++n) {
+    starts_ = field_starts(spec_.pictures);
+    const int count = spec_.pictures.empty() ? spec_.frames : static_cast<int>(spec_.pictures.size());
+    for (int n = 0; n < count; ++n) {
       av_frame_make_writable(out_.frame);
       fill_frame(*out_.frame, spec_, n);
       if (spec_.fields != Fields::Progressive)
@@ -405,26 +480,41 @@ class Writer {
     return drain_encoder();
   }
 
-  std::expected<void, std::string> write_truehd(AVStream& st, AVCodecContext& enc) {
-    AVFrame* silence = out_.frame;
-    av_frame_unref(silence);
-    silence->format = enc.sample_fmt;
-    silence->nb_samples = enc.frame_size;
-    silence->sample_rate = enc.sample_rate;
-    if (av_channel_layout_copy(&silence->ch_layout, &enc.ch_layout) < 0 ||
-        av_frame_get_buffer(silence, 0) < 0)
+  // The samples of one frame of a 440 Hz tone at half scale, from sample `at` of the track.
+  static void fill_tone(AVFrame& tone, std::int64_t at) {
+    const int channels = tone.ch_layout.nb_channels;
+    const bool planar = av_sample_fmt_is_planar(static_cast<AVSampleFormat>(tone.format)) != 0;
+    for (int c = 0; c < channels; ++c) {
+      auto* samples = reinterpret_cast<std::int16_t*>(tone.data[planar ? c : 0]) + (planar ? 0 : c);
+      for (int i = 0; i < tone.nb_samples; ++i) {
+        const double turns = 440.0 * static_cast<double>(at + i) / kSampleRate;
+        samples[i * (planar ? 1 : channels)] =
+            static_cast<std::int16_t>(16'384.0 * std::sin(2.0 * std::numbers::pi * turns));
+      }
+    }
+  }
+
+  std::expected<void, std::string> write_tone(AVStream& st, AVCodecContext& enc) {
+    AVFrame* tone = out_.frame;
+    av_frame_unref(tone);
+    tone->format = enc.sample_fmt;
+    tone->nb_samples = enc.frame_size;
+    tone->sample_rate = enc.sample_rate;
+    if (av_channel_layout_copy(&tone->ch_layout, &enc.ch_layout) < 0 || av_frame_get_buffer(tone, 0) < 0)
       return fail("audio frame");
     const std::int64_t samples = av_rescale_q(spec_.frames, av_inv_q(spec_.frame_rate), {1, kSampleRate});
     for (std::int64_t at = 0; at <= samples; at += enc.frame_size) {
       const bool flush = at + enc.frame_size > samples;
-      if (av_frame_make_writable(silence) < 0) return fail("audio frame");
-      av_samples_set_silence(silence->data, 0, silence->nb_samples, enc.ch_layout.nb_channels,
-                             enc.sample_fmt);
-      silence->pts = at;
-      if (const int err = avcodec_send_frame(&enc, flush ? nullptr : silence); err < 0)
+      if (av_frame_make_writable(tone) < 0) return fail("audio frame");
+      fill_tone(*tone, at);
+      tone->pts = at;
+      if (const int err = avcodec_send_frame(&enc, flush ? nullptr : tone); err < 0)
         return fail("audio encoding", err);
       while (avcodec_receive_packet(&enc, out_.packet) >= 0) {
         av_packet_rescale_ts(out_.packet, enc.time_base, st.time_base);
+        const std::int64_t start = av_rescale_q(spec_.audio_start_ms, {1, 1000}, st.time_base);
+        out_.packet->pts += start;
+        out_.packet->dts += start;
         out_.packet->stream_index = st.index;
         if (const int err = av_interleaved_write_frame(out_.ctx, out_.packet); err < 0)
           return fail("audio", err);
@@ -442,7 +532,7 @@ class Writer {
     for (std::size_t track = 0; track < audio_.size(); ++track) {
       AVStream* st = audio_[track];
       if (AVCodecContext* enc = audio_encoders_[track]; enc != nullptr) {
-        if (auto ok = write_truehd(*st, *enc); !ok) return ok;
+        if (auto ok = write_tone(*st, *enc); !ok) return ok;
         continue;
       }
       for (int k = 0; k < packets; ++k) {
@@ -485,6 +575,7 @@ class Writer {
   const ClipSpec& spec_;
   Output out_;
   AVStream* video_ = nullptr;
+  std::vector<std::int64_t> starts_;  // of spec_.pictures
   std::vector<AVStream*> audio_;
   std::vector<AVCodecContext*> audio_encoders_;  // one per audio track, nullptr: PCM
   std::vector<AVStream*> subtitles_;

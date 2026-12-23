@@ -62,6 +62,13 @@ class FreeGrid {
   // source, shown alone. Returns the pts to show it at: its own, or on a fixed-rate display that of its vsync
   // (nothing before the first source, or without a pts).
   std::optional<std::int64_t> resync();
+  // The same when the right source repeats the left one, which nothing showed: the instants of a moving pair
+  // stop before its source and count on the next pair to go on. It is shown at the first instant left to this
+  // one, instead of a whole source later.
+  std::optional<std::int64_t> resync_repeated();
+  // Where the left source, which nothing showed either, still fits before the right one shown at right_us:
+  // the same first instant. Nothing when they are too close.
+  std::optional<std::int64_t> left_before(std::int64_t right_us) const;
 
   // A source skipped before computation, seek or plan change: the next source becomes the origin again.
   void reset();
@@ -108,6 +115,8 @@ class FreeGrid {
   std::optional<std::int64_t> next_due_;      // where the next instant would fall, at the current step
   std::optional<std::int64_t> last_emitted_;  // last emitted pts
   std::optional<std::int64_t> alone_;         // where left_ is shown without the instants of its pair
+  std::optional<std::int64_t> first_;         // the first instant its pair could have, whatever the step
+  std::int64_t spacing_ = 0;                  // the minimum spacing of its pair
   std::uint32_t epoch_ = 0;
   bool started_ = false;
   bool starved_ = false;

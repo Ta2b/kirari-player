@@ -37,6 +37,15 @@ TEST_CASE("A library's engine is read from its name", "[app][engine_switch]") {
   CHECK_FALSE(engine_of_library("base/libvulkan.so.1").has_value());
 }
 
+TEST_CASE("CUDA that does not open leaves the chain to Vulkan like a refused verdict",
+          "[app][engine_switch]") {
+  const std::filesystem::path cuda = "base/kirari_backend_cuda.so";
+  const std::filesystem::path vulkan = "base/kirari_backend_vulkan.so";
+  CHECK(leaves_cuda(cuda, vulkan));
+  CHECK_FALSE(leaves_cuda(vulkan, cuda));
+  CHECK_FALSE(leaves_cuda(cuda, "data/backends/kirari_backend_cuda.so"));  // another copy: the same tier
+}
+
 TEST_CASE("The tab offers the present engines, Vulkan first, without duplicates", "[app][engine_switch]") {
   const std::array<std::filesystem::path, 4> candidates{
       "data/backends/tensorrt/10/kirari_backend_cuda.so", "base/kirari_backend_cuda.so",

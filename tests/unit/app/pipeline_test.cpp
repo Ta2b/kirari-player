@@ -17,12 +17,14 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/player_probe.h"
 #include "app/play/player/source_return.h"
 #include "app/play/player/wiring.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
 #include "doubles.h"
+#include "french_ui.h"
 
 namespace kirari::app::play {
 namespace {
@@ -78,15 +80,19 @@ struct Playing {
   RealtimeScreen screen;
   std::optional<Session> session;
 
-  explicit Playing(const std::filesystem::path& file = clip()) {
+  explicit Playing(const std::filesystem::path& file = clip(), std::int64_t audio_delay_us = 0) {
     SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
     auto opened =
-        Pipeline::open(PipelineConfig{.file = file, .decoder = {.attempts = {media::HwApi::Software}}},
+        Pipeline::open(PipelineConfig{.file = file,
+                                      .decoder = {.attempts = {media::HwApi::Software}},
+                                      .audio_delay_us = audio_delay_us},
                        [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
     REQUIRE(opened);
     pipeline = std::move(*opened);
     session.emplace(pipeline->session_config(), pipeline->stages(), screen, pipeline->clock());
+    // The player still has work to do between the two (window, chain): the sound is already read by then.
+    if (audio_delay_us != 0) std::this_thread::sleep_for(300ms);
     session->begin(host_now_us());
   }
   ~Playing() {
@@ -152,6 +158,26 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
   CHECK(stats.frame_interval.median() < 50'000);
+}
+
+// A delay that reached the sound after its first block would move the clock under the first frames.
+TEST_CASE("A positive audio delay lets the picture start at its pace", "[app][pipeline]") {
+  Playing playing(clip(), 600'000);
+  REQUIRE(playing.run([] { return false; }));
+  const auto frames = shown_frames(playing.screen);
+  REQUIRE(frames.size() > 1);
+  CHECK(frames.front().pts_us == 0);
+  CHECK(playing.session->stats().dropped <= 5);
+  // 50 frames at 25 fps: nothing is caught up.
+  const std::vector<std::int64_t>& at_us = playing.screen.shown_at_us;
+  std::int64_t first_us = 0;
+  std::int64_t last_us = 0;
+  for (std::size_t i = 0; i < at_us.size(); ++i) {
+    const auto& frame = playing.screen.record.shown[i].frame;
+    if (frame && frame->pts_us == frames.front().pts_us && first_us == 0) first_us = at_us[i];
+    if (frame && frame->pts_us == frames.back().pts_us && last_us == 0) last_us = at_us[i];
+  }
+  CHECK(last_us - first_us > frames.back().pts_us - 200'000);
 }
 
 // With the source stopped on a frame nobody takes, the packets after a hole are never read: the frame would
@@ -223,6 +249,13 @@ TEST_CASE("External subtitles: competing with the container, by their language (
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
   std::filesystem::remove(srt);
+}
+
+TEST_CASE("The statistics name software decoding in the interface's language", "[app][pipeline]") {
+  Playing playing;
+  CHECK(playing.pipeline->describe().front().contains("(software)"));
+  const FrenchUi french;
+  CHECK(playing.pipeline->describe().front().contains("(logiciel)"));
 }
 
 // An external index kept from another opening (a file dropped from elsewhere, the previous episode) no longer
@@ -322,6 +355,84 @@ TEST_CASE("Image subtitles alone are told on screen, unless nobody asked for sub
     session.end();
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+// The two sound tracks of a file whose Japanese one, the default, has no decoder in the player.
+TEST_CASE("An audio track without a decoder leaves its place to the next one, and says so",
+          "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-unread-audio.mkv",
+      .frames = 25,
+      .audio = {{.language = "jpn", .is_default = true, .encoder = "adpcm_ms"}, {.language = "eng"}}});
+  REQUIRE(path);
+  PipelineConfig config{.file = *path, .decoder = {.attempts = {media::HwApi::Software}}};
+  bool told = true;
+  SECTION("by the default flag") {}
+  SECTION("by the languages") {
+    config.languages.presets = {{.audio = "jpn", .subtitles = ""}};
+  }
+  SECTION("chosen by hand on the previous episode") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    config.manual.audio = TrackLike{.language = "jpn"};
+  }
+  SECTION("the readable track is the one wanted: nothing to say") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    told = false;
+  }
+  SECTION("the chain reopens on the same file: already said") {
+    config.audio_track = 2;
+    told = false;
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    CHECK((*opened)->tracks().audio_selected == 2);
+    RealtimeScreen screen;
+    Session session((*opened)->session_config(), (*opened)->stages(), screen, (*opened)->clock());
+    while (auto message = try_take((*opened)->inbox())) session.handle(std::move(*message));
+    const std::optional<Refusal> notice = session.take_notice();
+    CHECK(notice.has_value() == told);
+    if (notice) CHECK(notice->key == kAudioReplacedKey);
+    session.end();
+  }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+TEST_CASE("The probe knows a video filmed at 29.97i, and its openings do not measure it again",
+          "[app][pipeline]") {
+  const auto file = media::test::write_clip({.name = "app-pipeline-native-30i.mkv",
+                                             .width = 96,
+                                             .height = 64,
+                                             .frames = 100,
+                                             .frame_rate = {30'000, 1'001},
+                                             .gop = 3,
+                                             .shot_frames = 41,
+                                             .shot_lumas = {40, 110, 180, 75, 145},
+                                             .fields = media::test::Fields::Native});
+  REQUIRE(file);
+  constexpr media::Rational kFilmed{30'000, 1'001};
+  constexpr media::Rational kFilm{24'000, 1'001};
+  // The preset, the ring and the engines are chosen from this track: the assumed telecine prepared them
+  // twice.
+  auto probed = probe_once(*file);
+  REQUIRE(probed);
+  CHECK(probed->frame_rate == kFilmed);
+  CHECK_FALSE(probed->inverse_telecine);
+
+  const auto opened_rate = [&](std::optional<media::TrackInfo> known) {
+    const auto read = Pipeline::read_source({.file = *file, .probed = std::move(known)});
+    REQUIRE(read);
+    return read->demuxer.track(*read->choice.video)->frame_rate;
+  };
+  CHECK(opened_rate(*probed) == kFilmed);
+  CHECK(opened_rate(std::nullopt) == kFilmed);
+  // Another answer shows where the opening takes it from.
+  probed->inverse_telecine = true;
+  probed->frame_rate = kFilm;
+  CHECK(opened_rate(*probed) == kFilm);
 }
 
 // An unfinished download: the header announces 20 s, the file holds the first ones.

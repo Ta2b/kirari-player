@@ -32,4 +32,10 @@ AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_u
                         const std::optional<std::expected<void, Refusal>>& health, bool& announced,
                         std::int64_t now_us);
 
+// Before a sleep the system announces (sleep_notice.h): playback pauses. True if it was playing.
+bool pause_for_sleep(Session& session);
+// The system wakes, or gives up the announced sleep (another program refused it, lid reopened): announced is
+// still true when no gap came, and a playback the announcement alone paused goes on.
+void after_announced_sleep(Session& session, bool& announced, bool was_playing);
+
 }  // namespace kirari::app::play

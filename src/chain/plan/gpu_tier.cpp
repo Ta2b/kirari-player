@@ -127,8 +127,8 @@ TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu) {
 Tier estimate_for_engine(const TierTable& table, const GpuFacts& gpu, bool on_cuda) {
   const TierEstimate estimated = estimate_tier(table, gpu);
   // Under Vulkan (kernel verdict refused, driver too old for the CUDA module, NVK) the same SPAN b8f64 at
-  // 1080p takes 15.4 ms instead of 8.3 on the RTX 4070 Ti (gpu_tiers.toml), 1.86 times slower: about the gap
-  // between two tiers (0.4, 0.7, 1.2 times the reference).
+  // 1080p is 1.86 times slower on the RTX 4070 Ti (docs/engines.md): about the gap between two tiers (0.4,
+  // 0.7, 1.2 times the reference).
   if (!estimated.cuda_ranked || on_cuda || estimated.tier == Tier::Economy) return estimated.tier;
   return static_cast<Tier>(static_cast<int>(estimated.tier) - 1);
 }

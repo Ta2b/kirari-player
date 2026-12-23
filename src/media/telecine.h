@@ -6,6 +6,9 @@
 // In a 2:3, the images (T1 B1) (T2 B2) (T2 B3) (T3 D…) repeat exactly one field from one image to the next
 // (twice per five-image cycle) while the other field moves: an identical field and its same-parity neighbor
 // different. A real 30i does not have this event: its two fields move together or stay together.
+//
+// A soft telecine (pulldown.h) codes the same film whole, and its headers say it: they are read first,
+// without decoding.
 #pragma once
 
 #include <cstddef>
@@ -26,22 +29,34 @@ class TelecineMeter {
     Telecine,  // fields repeated while the other one moves
     Native,    // no repeated field: real 30i
   };
+  // An image against the previous one.
+  enum class Change : std::uint8_t {
+    Unknown,   // the first one, or an unreadable format
+    Still,     // nothing moved
+    Moved,     // both fields moved
+    Repeated,  // one field is repeated and the other moved
+  };
+  struct Count {
+    int compared = 0;  // images compared with their previous one
+    int moving = 0;    // where at least one field moved
+    int repeats = 0;   // Change::Repeated
+    void add(Change change);
+    Verdict verdict() const;
+  };
 
   // The luma plane of an interlaced image: `sample_bytes` bytes (1 or 2, little-endian) per sample, `bits`
   // useful bits (8, 10, 12, 16).
-  void push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height, int sample_bytes,
-            int bits);
-  Verdict verdict() const;
-  int compared() const { return compared_; }
-  int moving() const { return moving_; }
-  int repeats() const { return repeats_; }
+  Change push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height, int sample_bytes,
+              int bits);
+  Verdict verdict() const { return count_.verdict(); }
+  int compared() const { return count_.compared; }
+  int moving() const { return count_.moving; }
+  int repeats() const { return count_.repeats; }
 
  private:
   std::vector<std::uint16_t> top_;  // samples of the even lines of the previous image
   std::vector<std::uint16_t> bottom_;
-  int compared_ = 0;  // images compared with their previous one
-  int moving_ = 0;    // where at least one field moved
-  int repeats_ = 0;   // where one field is repeated and the other moved
+  Count count_;
 };
 
 // Measures `demuxer`'s video track: a few seconds decoded in software around the first quarter of the file.
@@ -57,9 +72,26 @@ struct InterlaceMeasure {
 };
 InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track);
 
-// Before opening the decoder of `video_track`: measures the fields of an interlaced track, and corrects what
+// What the picture headers say, a few seconds around the first quarter of the file.
+struct PulldownFlags {
+  int pictures = 0;
+  int repeating = 0;   // whole images that show a field again: one in two of a soft telecine
+  int interlaced = 0;  // pictures of two fields
+  // A picture header, as FFmpeg's parser reads it: two fields rather than a whole image, and how many fields
+  // it shows beyond the first.
+  void add(bool two_fields, int extra_fields);
+  bool soft_telecine() const;
+  bool has_interlaced() const;
+};
+// Reads them without decoding, and puts the demuxer back at the start. Nothing on a track that is not at
+// 29.97 fps, or whose codec has no such flag.
+PulldownFlags measure_pulldown(Demuxer& demuxer, const TrackInfo& track);
+
+// Before opening the decoder of `video_track`: measures the fields of a track at 29.97 fps, and corrects what
 // its container made us assume. Playback and the shot pre-analysis both go through it: they must take the
-// same images out of the fields. Nothing on a progressive track.
+// same images out of the fields.
 void settle_fields(Demuxer& demuxer, int video_track);
+// The same without measuring: known is this track as settle_fields left it at an earlier opening of the file.
+void settle_fields_as(Demuxer& demuxer, const TrackInfo& known);
 
 }  // namespace kirari::media

@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/types.h"
 
@@ -25,12 +26,17 @@ struct ListAccount {
   std::string refresh;         // MyAnimeList: renews the token without going through the browser again
   std::int64_t expires_s = 0;  // Unix seconds; 0: unknown
   std::string user;            // the account's name, for "Connected as …"
+  // The fields a later version added to its line (tsv_store.h), written back as they are.
+  std::string later;
   bool operator==(const ListAccount&) const = default;
 };
 
 struct ListAccounts {
   std::optional<ListAccount> anilist;
   std::optional<ListAccount> mal;
+  // The lines of services only a later version knows, written back as they are: going back to this one does
+  // not disconnect them.
+  std::vector<std::string> unknown;
   std::optional<ListAccount>& of(ListService service) {
     return service == ListService::AniList ? anilist : mal;
   }
