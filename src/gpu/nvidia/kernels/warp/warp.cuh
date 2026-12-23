@@ -1,22 +1,17 @@
-// The CUDA warp: what moves images along a flow, written once for all its clients (docs/engines.md). Two
-// families of taps, in the sections below: the library's (warp::, fused RIFE, TemporalFix, GMFSS, the generic
-// entry point) and those of the final warp's windowed planes (Planes).
+// The CUDA warp: what moves images along a flow, written once for its clients (docs/engines.md): RIFE,
+// DistilDRBA, TemporalFix, GMFSS, and the final warp, whose own reads are in motion.cuh and image.cuh.
 //
-// Three building blocks, all device functions:
-// - the tap (Tap): position x + flow in FP32, clamped to a window, then a bilinear or Catmull-Rom read of an
-//     FP16 plane;
-// - the flow at any scale: a flow tensor smaller than the image (output of a RIFE block in DepthToSpace, NVOF
-//     flow on a grid of 4, camera map), enlarged bilinearly at half pixel at the read points only; or an
-//     affine motion (camera) evaluated at the point;
-// - per-block gathering: the region of a coarse tensor that a block of threads reads, copied once into shared
-//     memory by 16-byte reads, then read there by each thread. This removes the largest share of the cost of
-//     RIFE's old glue: each thread there read back the flows of all the previous blocks by scattered 2-byte
-//     reads.
+// - The tap (Tap): position x + flow in FP32, clamped to a window, then a bilinear or Catmull-Rom read of an
+//   FP16 plane.
+// - The flow at any scale: a tensor smaller than the image (output of a RIFE block), enlarged bilinearly at
+//   half pixel at the read points only.
+// - Gathering per block of threads: the region of a coarse tensor that the block reads, copied once into
+//   shared memory by 16-byte reads, then read there by each thread.
 //
 // The reduction by a factor D (half-pixel Resize 1/D of RIFE's graph) is evaluated at the sampled points: the
 // mean of the 2 × 2 full-resolution pixels D x + D/2 − 1 + {0, 1}, never an image reduced first.
 //
-// Method taken from the public description of libaji (block-level gathering, warp at the sampling points,
+// Method taken from the public description of libaji (gathering per block, warp at the sampling points,
 // specialization by shape); no line of its code (it has no licence).
 #pragma once
 
@@ -24,8 +19,6 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
-
-// --- Library taps ---
 
 namespace kirari::gpu::cuda::warp {
 
@@ -83,53 +76,9 @@ __device__ __forceinline__ void catmull_rom_weights(float t, float (&w)[4]) {
   w[3] = 0.5F * t3 - 0.5F * t2;
 }
 
-// The 4 × 4 points of a Catmull-Rom read at tap t, clamped to the window (repeated borders): columns, row
-// starts (already multiplied by stride) and weights, computed once for all the planes of the point.
-struct Footprint {
-  std::size_t cols[4];
-  std::size_t rows[4];
-  float wx[4];
-  float wy[4];
-};
-
-__device__ __forceinline__ Footprint footprint(const Tap& t, int stride, const Bounds& b) {
-  Footprint f;
-  catmull_rom_weights(t.wx, f.wx);
-  catmull_rom_weights(t.wy, f.wy);
-#pragma unroll
-  for (int i = 0; i < 4; ++i) {
-    f.cols[i] = static_cast<std::size_t>(min(max(t.x0 - 1 + i, b.left), b.right - 1));
-    f.rows[i] = static_cast<std::size_t>(min(max(t.y0 - 1 + i, b.top), b.bottom - 1)) *
-                static_cast<std::size_t>(stride);
-  }
-  return f;
-}
-
-// Catmull-Rom (kernels/spec/warp.h: RifeWarp) over the 4 × 4 points, output clamped to the four central
-// points (local anti-ringing).
-__device__ __forceinline__ float catmull_rom(const __half* plane, const Footprint& f) {
-  float sum = 0.0F;
-  float lo = 3.0e38F;
-  float hi = -3.0e38F;
-#pragma unroll
-  for (int j = 0; j < 4; ++j) {
-    float acc = 0.0F;
-#pragma unroll
-    for (int i = 0; i < 4; ++i) {
-      const float v = __half2float(plane[f.rows[j] + f.cols[i]]);
-      acc += v * f.wx[i];
-      if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
-        lo = fminf(lo, v);
-        hi = fmaxf(hi, v);
-      }
-    }
-    sum += acc * f.wy[j];
-  }
-  return fminf(fmaxf(sum, lo), hi);
-}
-
-// The same read without a kept footprint: the points clamped along the loop, which keeps fewer registers
-// alive in the kernels that read one point per plane (the end of RIFE, GMFSS's pull).
+// Catmull-Rom (kernels/spec/warp.h: RifeWarp) over the 4 × 4 points around tap t, clamped to the window
+// (repeated borders), output clamped to the four central points (local anti-ringing). The points are clamped
+// along the loop, which keeps fewer registers alive (the end of RIFE, GMFSS's pull).
 __device__ __forceinline__ float catmull_rom(const __half* plane, const Tap& t, int stride, const Bounds& b) {
   float wx[4];
   float wy[4];
@@ -241,63 +190,3 @@ __device__ __forceinline__ void stage_region(__half* dst, int stride, const __ha
 }
 
 }  // namespace kirari::gpu::cuda::warp
-// --- Windowed planes of the final warp ---
-//
-// The planar FP16 tensors of the pixel kernels (bilinear_at of ref/warp.cpp), read in coordinates relative to
-// a window's corner and clamped to it, through the library's taps: Exact (bilinear) for the motion,
-// CatmullRom for the final warp's images.
-
-namespace kirari::gpu::cuda {
-
-// The window fw × fh at corner (ox, oy) of the plane_w × plane_h planes of a 1 × C × plane_h × plane_w
-// tensor.
-struct Planes {
-  const __half* data = nullptr;
-  int plane_w = 0;
-  int plane_h = 0;
-  int ox = 0;
-  int oy = 0;
-  int fw = 0;
-  int fh = 0;
-
-  __device__ warp::Bounds bounds() const { return {0, 0, fw, fh}; }
-  __device__ warp::Tap tap(float x, float y) const { return warp::tap_at(0, 0, x, y, bounds()); }
-  // The window's corner in plane c.
-  __device__ const __half* corner(int c) const {
-    return data +
-           (static_cast<std::size_t>(c) * static_cast<std::size_t>(plane_h) + static_cast<std::size_t>(oy)) *
-               static_cast<std::size_t>(plane_w) +
-           static_cast<std::size_t>(ox);
-  }
-};
-
-struct Exact {
-  __device__ static float sample(const Planes& t, int c, float x, float y) {
-    return warp::bilinear(t.corner(c), t.tap(x, y), t.plane_w);
-  }
-
-  // Channels first to first + N − 1 at the same point: the tap computed once.
-  template <int N>
-  __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
-    const warp::Tap tap = t.tap(x, y);
-#pragma unroll
-    for (int k = 0; k < N; ++k) out[k] = warp::bilinear(t.corner(first + k), tap, t.plane_w);
-  }
-};
-
-// For the images only (the final warp); always read exactly.
-struct CatmullRom {
-  __device__ static warp::Footprint footprint(const Planes& t, float x, float y) {
-    return warp::footprint(t.tap(x, y), t.plane_w, t.bounds());
-  }
-
-  // The planes share the points and the weights. Reading them one by one limits the registers.
-  template <int N>
-  __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
-    const warp::Footprint f = footprint(t, x, y);
-#pragma unroll 1
-    for (int k = 0; k < N; ++k) out[k] = warp::catmull_rom(t.corner(first + k), f);
-  }
-};
-
-}  // namespace kirari::gpu::cuda

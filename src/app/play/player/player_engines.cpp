@@ -37,7 +37,6 @@
 #include "core/log.h"
 #include "core/sha256.h"
 #include "core/utf8_path.h"
-#include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
 #include "onnx/drba_split.h"
@@ -510,10 +509,6 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
   return config;
 }
 
-std::uint32_t warp_trials(const PlaySettings& settings, bool exact_pose_time) {
-  return settings.motion_engine == MotionEngine::Rife && !exact_pose_time ? gpu::kPoseField : 0U;
-}
-
 // What the chain's backend receives from the player, trial options included (--profile-dispatches…).
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings) {
   const ExperimentalSettings& trials = settings.experimental;
@@ -521,8 +516,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings) {
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .trials = warp_trials(settings, p.options.exact_pose_time) |
-                    (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
+          .trials = (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |

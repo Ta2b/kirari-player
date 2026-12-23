@@ -1,5 +1,5 @@
-// The bits of BackendInit::trials (backend.h, rife_trials.h): one bit each, never the same.
-// kPoseField once shared a bit with another trial: the default warp turned on a second one.
+// The bits of BackendInit::trials (backend.h): one bit each, never the same. Two trials once shared one: a
+// default turned the other on.
 #include <array>
 #include <bit>
 #include <cstddef>
@@ -8,12 +8,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "gpu/backend.h"
-#include "gpu/rife_trials.h"
 
 TEST_CASE("Backend trial bits: one bit each, all different", "[gpu][trials]") {
   using namespace kirari::gpu;
-  constexpr std::array<std::uint32_t, 8> kBits{
-      kStrictPrecision,  kDisableSharp1Winograd, kPoseField,       kTrialVkNoMatrix, kTrialVkAutotune,
+  constexpr std::array<std::uint32_t, 7> kBits{
+      kStrictPrecision,  kDisableSharp1Winograd, kTrialVkNoMatrix, kTrialVkAutotune,
       kReferenceKernels, kTrialVkWeightsColumns, kTrialVkCoopmatM8};
   std::uint32_t seen = 0;
   for (const std::uint32_t bit : kBits) {
@@ -27,7 +26,7 @@ TEST_CASE("Backend trial bits: one bit each, all different", "[gpu][trials]") {
   constexpr std::uint32_t kRetired = (1U << 0U) | (1U << 2U) | (1U << 3U) | (1U << 5U) | (1U << 6U) |
                                      (1U << 7U) | (1U << 8U) | (1U << 9U) | (1U << 10U) | (1U << 11U) |
                                      (1U << 12U) | (1U << 14U) | (1U << 15U) | (1U << 16U) | (1U << 17U) |
-                                     (1U << 18U) | (1U << 19U) | (1U << 20U) | (1U << 25U) | (1U << 26U) |
-                                     (1U << 28U) | (1U << 29U) | (1U << 30U);
+                                     (1U << 18U) | (1U << 19U) | (1U << 20U) | (1U << 21U) | (1U << 25U) |
+                                     (1U << 26U) | (1U << 28U) | (1U << 29U) | (1U << 30U);
   CHECK((seen & kRetired) == 0);
 }

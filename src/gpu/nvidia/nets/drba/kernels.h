@@ -63,10 +63,10 @@ struct DrbaFinishParams {
   const void* y = nullptr;  // output of block 2: 52 channels at (height / 2t) × (width / 2t)
   const void* pair01 = nullptr;
   const void* pair12 = nullptr;
-  void* out = nullptr;         // 3 planes; nullptr: motion variant (flow and mask)
-  void* flow = nullptr;        // motion variant: 4 planes, the full-resolution flow of the final warp
-  void* mask = nullptr;        // 1 plane: the mask after sigmoid, weight of the centre frame
-  int y_pitch = 0;             // HWC8 if not null, NCHW otherwise
+  void* out = nullptr;   // 3 planes; nullptr: motion variant (flow and mask)
+  void* flow = nullptr;  // motion variant: the flow of the final warp, 4 values per point (warp/motion.cuh)
+  void* mask = nullptr;  // 1 plane: the mask after sigmoid, weight of the centre frame
+  int y_pitch = 0;       // HWC8 if not null, NCHW otherwise
   bool shared_resize = false;  // the shared tile of the final warp, measured at 1080p on Ada
 };
 

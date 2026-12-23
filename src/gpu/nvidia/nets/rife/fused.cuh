@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/warp/motion.cuh"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
 
@@ -195,11 +196,8 @@ __device__ __forceinline__ void at(const FusedFinishParams& p, int x, int y, std
   for (int k = 0; k < 4; ++k) fl[k] = rounded(acc[k] + z[k]);
   const float sig = rounded(1.0F / (1.0F + __expf(-z[4])));
   if (p.image == nullptr) {  // motion variant: the final flow and the mask
-    auto* flow = static_cast<__half*>(p.flow);
-    auto* out_mask = static_cast<__half*>(p.mask);
-#pragma unroll
-    for (int k = 0; k < 4; ++k) flow[static_cast<std::size_t>(k) * plane + i] = __float2half_rn(fl[k]);
-    out_mask[i] = __float2half_rn(sig);
+    warp::store_flow(p.flow, i, fl[0], fl[1], fl[2], fl[3]);
+    static_cast<__half*>(p.mask)[i] = __float2half_rn(sig);
     return;
   }
   const auto* input = static_cast<const __half*>(p.input);

@@ -116,4 +116,23 @@ inline void upload(const gpu::Tensor& tensor, const std::vector<float>& values) 
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
 }
 
+// The flow of a motion under CUDA (gpu/kernel_ops.h, Motion::flow): the four values of a point side by side.
+// From its four planes, and back.
+template <typename T>
+std::vector<T> flow_by_point(const std::vector<T>& planes) {
+  const std::size_t points = planes.size() / 4;
+  std::vector<T> out(planes.size());
+  for (std::size_t i = 0; i < points; ++i)
+    for (std::size_t c = 0; c < 4; ++c) out[4 * i + c] = planes[c * points + i];
+  return out;
+}
+template <typename T>
+std::vector<T> flow_in_planes(const std::vector<T>& by_point) {
+  const std::size_t points = by_point.size() / 4;
+  std::vector<T> out(by_point.size());
+  for (std::size_t i = 0; i < points; ++i)
+    for (std::size_t c = 0; c < 4; ++c) out[c * points + i] = by_point[4 * i + c];
+  return out;
+}
+
 }  // namespace kirari::test

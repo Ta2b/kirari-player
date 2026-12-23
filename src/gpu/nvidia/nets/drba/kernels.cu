@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/warp/motion.cuh"
 #include "gpu/nvidia/nets/drba/kernels.h"
 #include "gpu/nvidia/nets/drba/sampling.cuh"
 
@@ -311,9 +312,7 @@ __global__ void __launch_bounds__(256) finish_kernel(DrbaFinishParams p) {
   const float sigmoid = rounded(1.0F / (1.0F + expf(-r[4])));
   if (p.flow != nullptr) {
     // Motion variant: flow and mask, the warp and the blend happen after SPAN (kernels/spec/warp.h).
-    auto* flow_out = static_cast<__half*>(p.flow);
-#pragma unroll
-    for (int k = 0; k < 4; ++k) flow_out[k * plane + o] = __float2half_rn(flow[k]);
+    warp::store_flow(p.flow, o, flow[0], flow[1], flow[2], flow[3]);
     static_cast<__half*>(p.mask)[o] = __float2half_rn(sigmoid);
     return;
   }
@@ -378,7 +377,6 @@ __global__ void __launch_bounds__(128) finish_motion_pairs(DrbaFinishParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int first = static_cast<int>(blockIdx.y) * kFinishHeight + 2 * static_cast<int>(threadIdx.y);
   if (x >= p.width || first >= p.height) return;
-  const std::size_t plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
   float values[2][5];
   // The boundary of the half-pixel Resize lies on an even row for S = 4. The two rows from the same thread
   // use the same four inputs.
@@ -388,9 +386,8 @@ __global__ void __launch_bounds__(128) finish_motion_pairs(DrbaFinishParams p) {
     const int y = first + j;
     const std::size_t o = static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + x;
     const auto* r = values[j];
-    auto* flow = static_cast<__half*>(p.flow);
-#pragma unroll
-    for (int k = 0; k < 4; ++k) flow[k * plane + o] = __float2half_rn(r[k] * static_cast<float>(S));
+    constexpr auto kScale = static_cast<float>(S);
+    warp::store_flow(p.flow, o, r[0] * kScale, r[1] * kScale, r[2] * kScale, r[3] * kScale);
     static_cast<__half*>(p.mask)[o] = __float2half_rn(1.0F / (1.0F + expf(-r[4])));
   }
 }

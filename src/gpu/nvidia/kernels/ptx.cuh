@@ -94,6 +94,32 @@ __device__ __forceinline__ void mma_f32(float (&d)[4], const std::uint32_t (&a)[
 #endif
 }
 
+// --- Approximate functions ---
+//
+// One instruction each, right to about 22 bits, subnormals taken as zero: where the exact function adds a
+// slow path the inputs never need.
+
+__device__ __forceinline__ float log2_fast(float x) {
+  float r;
+  asm("lg2.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
+  return r;
+}
+__device__ __forceinline__ float exp2_fast(float x) {
+  float r;
+  asm("ex2.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
+  return r;
+}
+__device__ __forceinline__ float inverse_fast(float x) {
+  float r;
+  asm("rcp.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
+  return r;
+}
+__device__ __forceinline__ float sqrt_fast(float x) {
+  float r;
+  asm("sqrt.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
+  return r;
+}
+
 // --- Halves in pairs ---
 
 // Two halves stored in a word, as float.

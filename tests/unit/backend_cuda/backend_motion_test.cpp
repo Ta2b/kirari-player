@@ -20,7 +20,6 @@
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
-#include "gpu/rife_trials.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/color.h"
@@ -40,22 +39,23 @@ namespace {
 using namespace kirari;
 using namespace kirari::test;
 
-// Motion in pw × ph planes, image in the area window; images 1.5 times larger (motion estimated at 720p, warp
-// at 1080p). tolerance: the accepted difference from the reference, for warp_blend and warp_blend_poses.
+// Motion in pw × ph planes, image in the area window; images of its size, or larger (motion estimated at
+// 720p, warp at 1080p). tolerance: the accepted difference from the reference.
 struct WarpCase {
   int pw = 0;
   int ph = 0;
   int w = 0;
   int h = 0;
   kernels::Window area;
-  double tolerance = 0.0;
+  double tolerance = 2e-3;
   double max_nmse = 1e-5;  // the node's parity (node_parity.h)
-  // Non-zero: the warp with poses (pose instant from the flow, interpolated between the motion's points) is
-  // judged at this NMSE threshold rather than at the largest difference, which concentrates on the drawing's
-  // motion edges.
-  double poses_max_nmse = 0.0;
-  std::uint32_t trials = 0;  // BackendInit::trials
 };
+
+// The warp that keeps the poses reads its instant between the points of the motion, where the reference
+// computes it at the pixel: larger images are judged at this NMSE rather than at the largest difference,
+// which concentrates on the edges of the drawing's motion. 3.8e-3 at worst on this drawing, 65.5 dB on the
+// clips.
+constexpr double kPosesMaxNmse = 1e-2;
 
 void check_warp(const WarpCase& wc) {
   const int pw = wc.pw;
@@ -101,7 +101,7 @@ void check_warp(const WarpCase& wc) {
       }
     }
   }
-  Loaded loaded(wc.trials);
+  Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   auto alloc = [&](std::int64_t c, std::int64_t hh, std::int64_t ww) {
     auto t = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, c, hh, ww}});
@@ -115,7 +115,7 @@ void check_warp(const WarpCase& wc) {
   auto tmask = alloc(1, ph, pw);
   upload(ta->tensor(), va);
   upload(tb->tensor(), vb);
-  upload(tflow->tensor(), flow);
+  upload(tflow->tensor(), flow_by_point(flow));
   upload(tmask->tensor(), mask);
   const gpu::Motion gm{.flow = tflow->tensor(), .mask = tmask->tensor(), .area = area};
   // The images read bilinearly, then by Catmull-Rom (Motion::warp), against the same reference.
@@ -159,7 +159,7 @@ void check_warp(const WarpCase& wc) {
     }
   }
   auto tbefore = alloc(4, ph, pw);
-  upload(tbefore->tensor(), before_flow);
+  upload(tbefore->tensor(), flow_by_point(before_flow));
   const gpu::Motion gbefore{.flow = tbefore->tensor(), .mask = tmask->tensor(), .area = area};
   for (const bool held : {false, true}) {
     for (const float t : {0.25F, 0.5F, 0.75F}) {
@@ -180,10 +180,10 @@ void check_warp(const WarpCase& wc) {
           }
         }
       }
-      const bool field = wc.poses_max_nmse > 0.0;
-      if (!field) CHECK(worst < wc.tolerance);
-      check_node(std::string("warp.poses") + (field ? ".flow" : "") + (held ? ".held" : ""), got, wanted,
-                 field ? wc.poses_max_nmse : wc.max_nmse);
+      const bool at_points = w == area.width && h == area.height;
+      if (at_points) CHECK(worst < wc.tolerance);
+      check_node(std::string("warp.poses") + (at_points ? "" : ".larger") + (held ? ".held" : ""), got,
+                 wanted, at_points ? wc.max_nmse : kPosesMaxNmse);
     }
   }
   const auto max = loaded.backend->kernels()->flow_max_now(gm);
@@ -209,43 +209,18 @@ void check_warp(const WarpCase& wc) {
 TEST_CASE("CUDA backend: warp and blend by the motion, against the reference",
           "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  // Widths of 80 and 120 bytes, off the 32-byte pitch of texture objects: the exact read, up to the output's
-  // FP16 rounding.
-  check_warp({.pw = 40,
-              .ph = 32,
-              .w = 60,
-              .h = 36,
-              .area = {.x = 0, .y = 4, .width = 40, .height = 24},
-              .tolerance = 2e-3});
-}
-
-TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)",
-          "[backend_cuda][cuda][parity]") {
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  // Widths of 128 and 192 bytes: the read stays exact, up to the output's FP16 rounding.
-  check_warp({.pw = 64,
-              .ph = 48,
-              .w = 96,
-              .h = 48,
-              .area = {.x = 0, .y = 8, .width = 64, .height = 32},
-              .tolerance = 2e-3});
-}
-
-// The pose instant from the flow (kPoseField, the player's default): computed at the motion's points
-// then interpolated; the warp without poses does not change, the warp with poses stays close to the exact
-// reference.
-TEST_CASE("CUDA backend: warp with the poses instant in the flow, close to the reference",
-          "[backend_cuda][cuda][pose_field][parity]") {
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  check_warp({.pw = 40,
-              .ph = 32,
-              .w = 80,
-              .h = 48,
-              .area = {.x = 0, .y = 4, .width = 40, .height = 24},
-              .tolerance = 2e-3,
-              .poses_max_nmse = 1e-2,  // measured 3.8e-3 at worst on this drawing (65.5 dB at worst on the
-                                       // clips)
-              .trials = gpu::kPoseField});
+  // The images at the size of the motion, then larger. The last width is not a multiple of 4: its rows do not
+  // all start on 8 bytes, and Catmull-Rom reads point by point (kernels/warp/image.cuh).
+  const kernels::Window small{.x = 0, .y = 4, .width = 40, .height = 24};
+  const kernels::Window wide{.x = 2, .y = 8, .width = 60, .height = 32};
+  for (const WarpCase& wc : {WarpCase{.pw = 40, .ph = 32, .w = 40, .h = 24, .area = small},
+                             WarpCase{.pw = 40, .ph = 32, .w = 60, .h = 36, .area = small},
+                             WarpCase{.pw = 40, .ph = 32, .w = 80, .h = 48, .area = small},
+                             WarpCase{.pw = 64, .ph = 48, .w = 60, .h = 32, .area = wide},
+                             WarpCase{.pw = 64, .ph = 48, .w = 90, .h = 48, .area = wide}}) {
+    CAPTURE(wc.w, wc.h);
+    check_warp(wc);
+  }
 }
 
 TEST_CASE("CUDA backend: RIFE input, 11 planes filled, then crop of the window",
