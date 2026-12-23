@@ -648,3 +648,26 @@ TEST_CASE(
   CHECK_FALSE(apply_offered(view));
   CHECK_FALSE(apply_offered(CalibrationView{}));  // Auto: "Continue"
 }
+
+TEST_CASE("the online box left as found keeps the choice of each service", "[wizard]") {
+  PlaySettings saved;
+  saved.online_themes = true;
+  saved.animethemes = false;  // refused in the menu
+  Wizard wizard = begin_wizard(WizardFacts{}, 0);
+  resume_choices(wizard, saved);
+  CHECK(wizard.online_themes);
+  // Each step writes play.toml and the next one starts from it.
+  PlaySettings written = wizard_progress_settings(wizard, saved);
+  written = wizard_play_settings(wizard, written);
+  CHECK(written.online_themes);
+  CHECK_FALSE(written.animethemes);
+  // The box changed: it speaks for both.
+  wizard.online_themes = false;
+  written = wizard_play_settings(wizard, saved);
+  CHECK_FALSE(written.online_themes);
+  CHECK_FALSE(written.animethemes);
+  wizard.online_themes = true;
+  written = wizard_play_settings(wizard, PlaySettings{});
+  CHECK(written.online_themes);
+  CHECK(written.animethemes);
+}
