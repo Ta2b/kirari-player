@@ -147,11 +147,11 @@ constexpr std::array kImageTabs{
         "désactivé. RIFE avec Garder les poses seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
-        "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
-        "One frame of delay.",
+        "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; on "
+        "calm scenes, up to ×5. One frame of delay.",
         "Garde le rythme de l'animation : les personnages dessinés une image sur deux tiennent leur pose "
         "pendant que le décor bouge. Solide sur les motifs fins répétés (barreaux, grilles). Plus léger que "
-        "RIFE jusqu'à ×5, plus lourd au-delà. Une image de retard."},
+        "RIFE quand l'image bouge ; sur les scènes calmes, jusqu'à ×5. Une image de retard."},
     Entry{"The lightest RIFE, with fine lines.", "Le RIFE le plus léger, aux traits fins."},
     Entry{"The most precise RIFE, slightly heavier than RIFE 4.22 lite.",
           "Le RIFE le plus précis, un peu plus lourd que RIFE 4.22 lite."},
@@ -197,8 +197,10 @@ constexpr std::array kImageTabs{
     Entry{"speed {:+.0f} % on the reference card", "vitesse {:+.0f} % sur la carte de référence"},
     Entry{"{} engine: float32 network computed in FP16 for speed (loss and gain not measured)",
           "Moteur {} : réseau float32 calculé en FP16 pour gagner en vitesse (perte et gain non mesurés)"},
-    Entry{"Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter.",
-          "Au-delà de ×5, DistilDRBA calcule plus que RIFE : RIFE 4.22 lite est plus léger."},
+    Entry{"On calm scenes, RIFE is lighter above ×5; when the picture moves, DistilDRBA is lighter at any "
+          "multiplier.",
+          "Sur les scènes calmes, RIFE est plus léger au-delà de ×5 ; quand l'image bouge, DistilDRBA est "
+          "plus léger à tous les multiplicateurs."},
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
     Entry{"Precision", "Précision"},

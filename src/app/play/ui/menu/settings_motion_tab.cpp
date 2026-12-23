@@ -66,8 +66,8 @@ std::string motion_description(const InterpChoice& choice) {
     case InterpLevel::DistilDrba:
       return i18n::tr(
           "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
-          "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
-          "One frame of delay.");
+          "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; "
+          "on calm scenes, up to ×5. One frame of delay.");
     case InterpLevel::Rife422Lite:
       // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
       return i18n::tr("The lightest RIFE, with fine lines.");
@@ -467,7 +467,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 namespace {
 
-// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output; RIFE's single pass on calm pairs.
+// What the card will struggle to hold: DistilDRBA beyond ×5 on calm pairs, which RIFE plays in one pass, and
+// 4K output; what that single pass costs.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
   // In Auto, rife_factor is only a switch: the notes judge the factor the display really takes.
   if (d.rife_auto && !exporting)
@@ -476,7 +477,9 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
   const bool four_k = d.upscale && (d.work_height == 0 || d.work_height >= choices.source_height) &&
                       choices.source_height >= 1080;
   if (d.motion_engine == MotionEngine::DistilDrba && now.num > 5 * now.den) {
-    note(i18n::tr("Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter."));
+    note(
+        i18n::tr("On calm scenes, RIFE is lighter above ×5; when the picture moves, DistilDRBA is lighter at "
+                 "any multiplier."));
   }
   // The limits of live playback do not apply at export.
   if (!exporting && four_k && now.num >= 3 * now.den) {
