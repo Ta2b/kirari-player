@@ -26,6 +26,14 @@ KIRARI_UPDATE_PUBKEY="$backup" UPDATE_KEY="$(cat "$work/backup.pem")" "$here/upd
 if KIRARI_UPDATE_PUBKEY="$backup" UPDATE_KEY="$(cat "$work/active.pem")" "$here/update-key.sh" "$work/x.pem" >/dev/null 2>&1; then
   fail "update-key.sh accepts a key that is not the requested one"
 fi
+# A key damaged by its pasting: refused with what was received.
+refused_key() {  # received-text
+  if out=$(KIRARI_UPDATE_PUBKEY="$active" UPDATE_KEY="$1" "$here/update-key.sh" "$work/x.pem" 2>&1); then
+    fail "update-key.sh accepts a damaged key"
+  fi
+  grep -q "AJP_UPDATE_KEY unreadable" <<<"$out" || fail "no reason for a damaged key: '$out'"
+}
+refused_key "$(sed 's/^-----BEGIN PRIVATE KEY-----/-----BEGIN PRIVATE KEY----/' "$work/active.pem")"
 
 # The backup manifest: signed by the backup key, it revokes the active one.
 mkdir -p "$work/rel"
