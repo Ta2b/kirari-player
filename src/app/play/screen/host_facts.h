@@ -81,6 +81,8 @@ std::optional<bool> kwin_hdr(const std::optional<KwinOutput>& kwin, bool sdl_hdr
 // An unplugged laptop (SDL_GetPowerInfo): the card is throttled there, the benchmark notes it. Auto is not
 // capped there: its ceiling stays the screen's maximum.
 bool on_battery();
+// A machine without a battery: a desktop.
+bool no_battery();
 // What SDL (and, under Windows, the display configuration) says about the HDR of the window's screen, for the
 // log: enough to understand why an HDR screen is seen as SDR.
 std::string describe_hdr(SDL_Window* window);

@@ -406,4 +406,8 @@ bool on_battery() {
   return SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_ON_BATTERY;
 }
 
+bool no_battery() {
+  return SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_NO_BATTERY;
+}
+
 }  // namespace kirari::app::play
