@@ -22,6 +22,7 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 }
 
+#include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "kernels/ref/transfer.h"
@@ -247,6 +248,44 @@ TEST_CASE("shots: a target inside the running pass does not restart it (F29-01)"
   // Before the pass or beyond its frontier: from the target.
   CHECK(restart_for_seek(timeline, 5'000'000, 10'000'000, 20'000'000, 600'000'000, kSkip) == 5'000'000);
   CHECK(restart_for_seek(timeline, 30'000'000, 10'000'000, 20'000'000, 600'000'000, kSkip) == 30'000'000);
+}
+
+// A pass starts from the keyframe before its target: until it reaches it, its frontier is behind. Playback,
+// which goes on or waits there, does not restart it.
+TEST_CASE("shots: a pass on its way to its target is not restarted", "[media][shots]") {
+  constexpr std::int64_t kSkip = 5'000'000;
+  const ShotTimeline timeline;
+  CHECK_FALSE(restart_for_seek(timeline, 19'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip));  // paused
+  CHECK_FALSE(restart_for_seek(timeline, 27'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip));  // playing
+  // Another jump: before the target, or far beyond it, where the pass would not help soon.
+  CHECK(restart_for_seek(timeline, 18'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip) == 18'000'000);
+  CHECK(restart_for_seek(timeline, 300'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip) == 300'000'000);
+}
+
+// The player asks for the frame of a pause again and again while no shot covers it (chain_shots.cpp).
+TEST_CASE("shots: an analysis far behind its target gets there although it is asked again",
+          "[media][shots]") {
+  constexpr std::int64_t kPausedUs = 19'000'000;
+  const std::filesystem::path clip = test::require_clip(test::ClipSpec{
+      .name = "shots-one-keyframe.mkv",
+      .width = 160,
+      .height = 90,
+      .frames = 20 * 24,
+      .frame_rate = {24, 1},
+      .gop = 20 * 24,
+      .shot_frames = 20 * 24,
+      .shot_lumas = {110},
+  });
+  const auto timeline = std::make_shared<ShotTimeline>();
+  const auto probe = ShotProbe::start(clip, timeline, kPausedUs, ShotProbeOptions{.pace = 0.0});
+  CHECK(kirari::test::eventually(
+      [&] {
+        probe->seek(kPausedUs);
+        return probe->finished();
+      },
+      std::chrono::seconds(20)));
+  CHECK_FALSE(probe->failure());
+  CHECK(timeline->at(kPausedUs));
 }
 
 // At full speed up to the free lead, then at the requested pace; likewise behind playback.
