@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace kirari::app::play {
 
@@ -16,6 +17,13 @@ bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits) 
   if (forced_sdr || mode == HdrMode::Off) return false;
   if (mode == HdrMode::On) return peak_nits && std::isfinite(*peak_nits) && *peak_nits > 0.0;
   return system_hdr(peak_nits);
+}
+
+std::string sdr_cause(HdrMode mode, bool forced_sdr) {
+  if (forced_sdr) return "--sdr";
+  if (mode == HdrMode::Off) return "setting off";
+  if (mode == HdrMode::On) return "setting on, system HDR missing or off";
+  return std::format("setting auto, system HDR missing, off or below {} nits", kMinHdrPeakNits);
 }
 
 int auto_peak_nits(std::optional<double> detected) {

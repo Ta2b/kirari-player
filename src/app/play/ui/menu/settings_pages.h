@@ -1,4 +1,4 @@
-// The content of the General > Application, General > Statistics and Video > General tabs of the settings
+// The content of the General > Application, General > On screen and Video > General tabs of the settings
 // menu (settings_panel.cpp places them). The chain's tabs are in settings_chain_tabs.h, the HDR ones in
 // settings_color_tabs.h, audio in settings_sound.h, languages in settings_languages.h, export in
 // settings_export.h.

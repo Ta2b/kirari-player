@@ -1,4 +1,4 @@
-// The bench variables of the CUDA kernels (bench_env.h).
+// The bench variables set in this process (bench_env.h).
 #include "app/play/player/bench_env.h"
 
 #include <array>
@@ -23,6 +23,18 @@ std::span<const BenchVariable> cuda_bench_variables() {
   return variables;
 }
 
+std::span<const BenchVariable> other_bench_variables() {
+  static const std::array variables{
+      BenchVariable{"KIRARI_AB_VK_F16P_FLUSH", std::getenv("KIRARI_AB_VK_F16P_FLUSH")},          // env: bench
+      BenchVariable{"KIRARI_AB_VK_ATOMIC_FLOAT", std::getenv("KIRARI_AB_VK_ATOMIC_FLOAT")},      // env: bench
+      BenchVariable{"KIRARI_AB_VK_F16_DOT2", std::getenv("KIRARI_AB_VK_F16_DOT2")},              // env: bench
+      BenchVariable{"KIRARI_AB_VK_PIPELINE_STATS", std::getenv("KIRARI_AB_VK_PIPELINE_STATS")},  // env: bench
+      BenchVariable{"KIRARI_AB_GRADE_QUEUE_WAIT", std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT")},    // env: bench
+      BenchVariable{"KIRARI_AB_SWAP_DEPTH", std::getenv("KIRARI_AB_SWAP_DEPTH")},                // env: bench
+  };
+  return variables;
+}
+
 std::string bench_text(std::span<const BenchVariable> variables) {
   std::string text;
   for (const BenchVariable& variable : variables) {
@@ -37,6 +49,13 @@ std::string bench_text(std::span<const BenchVariable> variables) {
 
 std::string cuda_bench_text() {
   return bench_text(cuda_bench_variables());
+}
+
+std::string all_bench_text() {
+  std::string text = cuda_bench_text();
+  const std::string others = bench_text(other_bench_variables());
+  if (!text.empty() && !others.empty()) text += ',';
+  return text + others;
 }
 
 }  // namespace kirari::app::play

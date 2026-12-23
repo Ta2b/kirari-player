@@ -96,7 +96,8 @@ std::vector<Tensors> windows(std::uint32_t buffers, std::uint32_t frames) {
 
 }  // namespace
 
-TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate", "[vk_backend][recordings]") {
+TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate",
+          "[vk_backend][recordings][no_device]") {
   for (const std::uint64_t hz : {120U, 144U, 165U, 180U, 200U, 240U}) {
     INFO(hz << " Hz");
     CHECK(recorded_again(warps(hz), VulkanKernelOps::kMaxRecordings) == 0);
@@ -105,7 +106,7 @@ TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate", "[
   }
 }
 
-TEST_CASE("Recordings: the windows of TemporalFix find theirs again", "[vk_backend][recordings]") {
+TEST_CASE("Recordings: the windows of TemporalFix find theirs again", "[vk_backend][recordings][no_device]") {
   // Nine buffers: under RIFE, three working frames; under DistilDRBA, four. Thirteen when held drawings are
   // smoothed, which reads further ahead.
   for (const auto& [buffers, frames] : {std::array{9U, 3U}, std::array{9U, 4U}, std::array{13U, 3U}}) {

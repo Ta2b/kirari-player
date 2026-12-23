@@ -478,17 +478,17 @@ input moves to a stride of 24 (the head recomputes time and zeros); otherwise th
 ## Trials
 
 Every trial has one line in the registry `src/app/play/player/trial_options.h` with its decision date;
-`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. An
-**Essai** is off unless set; a **Secours** keeps the fast path on by default and `=0` gives the former path back,
+`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. A
+**Candidate** is off unless set; a **Fallback** keeps the fast path on by default and `=0` gives the former path back,
 to compare or fall back.
 
-- **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
+- **SPAN** (Fallback, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
   `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`, bit
-  `kDisableSharp1Winograd`; Essai, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT`): they change the vertical and
+  `kDisableSharp1Winograd`; Candidate, off by default: `KIRARI_AB_SPAN_DIRECT_GATE_CAT`): they change the vertical and
   direct kernels, so nothing on a card that keeps the resident Winograd. The vertical kernels and all these
   switches are deleted once the resident Winograd is measured faster on the RTX 4070 Ti
   (`tools/bench/pr_bench.sh`, SPAN Balanced then Performance), without another trial of their own.
-- **CUDA reductions** (Essai, until 2027-01-31): `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and
+- **CUDA reductions** (Candidate, until 2027-01-31): `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and
   `frame_stats` in two fixed-order passes (`io/ordered_sum.cuh`), for bit-reproducible playback, decided on an
   ABBA of its cost and two playbacks of the same clip bit-identical with it. GMFSS is the exception: its splats
   sum by FP32 atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the
@@ -500,15 +500,15 @@ to compare or fall back.
     by columns in each 16 × 16 tile (`matrix_weights_columns`), bit-identical, to be judged by 2027-01-31 on an
     ABBA on a Radeon 860M (`tools/bench/bench.sh --b="--debug --vk-weights-columns"`, SPAN); deleted at its date
     without that card;
-  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Essai): the packed fp16 direct kernel flushes its sums to float every N
+  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Candidate): the packed fp16 direct kernel flushes its sums to float every N
     channels instead of 8, to be judged by 2027-01-31 on an ABBA and the strict gate on an RX 6500 XT; deleted at
     its date without that card;
-  - `KIRARI_AB_VK_ATOMIC_FLOAT=1` (Essai): the GMFSS splat adds with the native atomic float addition
+  - `KIRARI_AB_VK_ATOMIC_FLOAT=1` (Candidate): the GMFSS splat adds with the native atomic float addition
     (`VK_EXT_shader_atomic_float`, enabled where the driver offers it) instead of a compare-exchange loop
     (about 500 M atomics per interpolated frame at 1080p). The order of the additions is free in both. To be
     judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
     `gmfss_splat` with and without it;
-  - `KIRARI_AB_VK_F16_DOT2` (Secours): see "Paired float16 products";
+  - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

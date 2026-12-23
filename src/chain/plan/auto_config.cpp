@@ -19,19 +19,19 @@ namespace {
 
 // --- Preset names ---
 
+// In the order of Preset.
 struct PresetName {
-  Preset preset;
   std::string_view key;
   std::string_view label;
 };
 constexpr std::array<PresetName, kPresetCount> kPresets{{
-    {Preset::Auto, "auto", "Auto"},
-    {Preset::Economy, "economy", "Economy"},
-    {Preset::Fast, "fast", "Fast"},
-    {Preset::Normal, "normal", "Normal"},
-    {Preset::Quality, "quality", "Quality"},
-    {Preset::Ultra, "ultra", "Ultra"},
-    {Preset::Custom, "custom", "Custom"},
+    {"auto", "Auto"},
+    {"economy", "Economy"},
+    {"fast", "Fast"},
+    {"normal", "Normal"},
+    {"quality", "Quality"},
+    {"ultra", "Ultra"},
+    {"custom", "Custom"},
 }};
 
 // --- Tier tables ---
@@ -186,9 +186,10 @@ constexpr std::array<double, kTierCount> kLevelSpeed{0.0, 0.2, 0.4, 0.7, 1.2};
 // by the level's smallest throughput, fits the frame with kRateMargin. A card ranked by its CUDA throughput
 // that plays under Vulkan already has its tier lowered for Vulkan (estimate_for_engine): its level is divided
 // into the CUDA time, the Vulkan penalty counted once. Deduced, not measured at 50 or 60 fps: nsys on the RTX
-// 4070 Ti, `kirari --preset=quality` on a 1080p59.94 clip, CUDA then `--engine=vulkan`, the SPAN time per
-// frame against 16.7 ms, settles it. Without matrix units (ArtCNN in Auto) nothing is measured:
-// height_for_rate.
+// 4070 Ti settles it, SPAN's time per frame against 16.7 ms on a 1080p59.94 clip. `kirari --data-dir=FOLDER`
+// plays the chain FOLDER asks for: `[video] preset = "quality"` in its play.toml, then "cuda" and "vulkan" in
+// turn as `upscale` of `[engines.preferred]` in its settings.toml. Without matrix units (ArtCNN in Auto)
+// nothing is measured: height_for_rate.
 int span_alone_height(int height, double fps, Tier level, const Machine& machine,
                       std::span<const int> heights) {
   const double speed = kLevelSpeed[static_cast<std::size_t>(level)];
@@ -318,12 +319,6 @@ std::string_view key(Preset preset) {
 }
 std::string_view label_key(Preset preset) {
   return kPresets[static_cast<std::size_t>(preset)].label;
-}
-std::optional<Preset> preset_from_key(std::string_view text) {
-  for (const PresetName& entry : kPresets) {
-    if (entry.key == text) return entry.preset;
-  }
-  return std::nullopt;
 }
 
 // --- Applied preset ---

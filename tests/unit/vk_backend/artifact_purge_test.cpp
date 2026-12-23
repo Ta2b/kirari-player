@@ -70,6 +70,6 @@ TEST_CASE("Vulkan cache: purge of stale artifacts", "[vk_backend][backend][no_de
 
 // Written in the artifacts, compared at each load: another value would build every network again.
 TEST_CASE("Vulkan cache: the fingerprint of a shader does not change with the version",
-          "[vk_backend][backend]") {
+          "[vk_backend][backend][no_device]") {
   CHECK(net::spirv_hash(std::array{0x07230203U, 0x00010500U}) == 0x657F0735FED09E80ULL);
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Single bench of native FP16 SPAN (docs/engines.md): for each model, TensorRT FP16 (trtexec, CUDA graph)
-# against our native FP16 kernels (kirari_span_fp8_run, CUDA graph), in ABAB, the native ones in f32, and the
-# band sweep: the player's default (128 lines, or 64 if the L2 cannot hold them) in ABAB, then without bands and
-# at other heights ($BANDS). Forced shared weights, with and without (--shared-weights and --no-shared-weights;
-# the default takes them at 48 channels), go in the same rounds as the default, in reverse order every other
-# round; the vertical Winograd the player keeps (--winograd-unrolled) too. The table of times ends up in $OUT/resume.md.
+# Single bench of native FP16 SPAN (docs/engines.md): for each model, the modes of our native kernels
+# (kirari_span_fp8_run, CUDA graph) against the player's default. In the same rounds as the default (bands of 128
+# lines, or 64 if the L2 cannot hold them), in reverse order every other round: shared weights forced on and off
+# (--shared-weights and --no-shared-weights; the default takes them at 48 channels) and the vertical Winograd the
+# player keeps (--winograd-unrolled). Then, once each: f32 sums, no bands and other band heights ($BANDS). The
+# table of times ends up in $OUT/resume.md.
 #
 # The PC only does the times: correctness is judged on the processor, in the cloud. With EXPORT=FOLDER, the
 # bench writes for each model, in FOLDER/<model>/, the model, the input and one output of each mode (f16 at
@@ -29,8 +29,6 @@ H=1080; W=1920; ROUNDS="${ROUNDS:-3}"; BANDS="${BANDS:-0 64 192 270}"
 RUN="$BUILD/src/gpu/nvidia/kirari_span_fp8_run"
 [ -x "$RUN" ] || RUN="$(find "$BUILD" -name kirari_span_fp8_run -type f -perm -u+x | head -1)"
 [ -x "$RUN" ] || { echo "kirari_span_fp8_run not found under $BUILD" >&2; exit 2; }
-TRTEXEC="${TRTEXEC:-$(command -v trtexec || echo "$HOME/kirari-sdk/tensorrt/bin/trtexec")}"
-export LD_LIBRARY_PATH="${TRTEXEC%/bin/trtexec}/lib:${LD_LIBRARY_PATH:-}"
 OUT="${OUT:-$HOME/kirari-reports/span-native-$(date +%Y%m%d-%H%M)}"
 mkdir -p "$OUT"
 IN="$OUT/input.f32"
@@ -52,51 +50,38 @@ else:
 open(path, "wb").write(data)
 PY
 
-trt_ms() { # engine -> GPU median in ms
-  "$TRTEXEC" --loadEngine="$1" --useCudaGraph --noDataTransfers --warmUp=500 --iterations=300 2>&1 |
-    sed -n 's/.*GPU Compute Time: min = [0-9.]* ms.*median = \([0-9.]*\) ms.*/\1/p'
-}
 native_ms() { # model [options] -> median in ms
   "$RUN" "$1" "$H" "$W" "$IN" "$OUT/output.f32" --fp16 --bench 300 "${@:2}" |
     sed -n 's/.*median \([0-9.]*\) ms.*/\1/p'
 }
 
 {
-  printf '| Model | TensorRT FP16 (ms) | Native f16 (ms) | Native/TRT | Shared weights (ms) | Without (ms) | Winograd (ms) |'
+  printf '| Model | Native f16 (ms) | Shared weights (ms) | Without (ms) | Winograd (ms) |'
   for b in $BANDS; do printf ' Bands %s (ms) |' "$b"; done
-  printf ' Native f32 (ms) |\n|---|---:|---:|---:|---:|---:|---:|'
+  printf ' Native f32 (ms) |\n|---|---:|---:|---:|---:|'
   for b in $BANDS; do printf -- '---:|'; done
   printf -- '---:|\n'
 } >"$OUT/resume.md"
 for model in "${MODELS[@]}"; do
   name="$(basename "$model" .onnx)"
-  engine="$OUT/$name.engine"
-  input="$(python3 -I -c 'import onnx,sys; print(onnx.load(sys.argv[1]).graph.input[0].name)' "$model" 2>/dev/null ||
-    echo input)"
-  shape="$input:1x3x${H}x${W}"
-  "$TRTEXEC" --onnx="$model" --minShapes="$shape" --optShapes="$shape" --maxShapes="$shape" \
-    --builderOptimizationLevel=5 --saveEngine="$engine" >"$OUT/$name.build.log" 2>&1 ||
-    "$TRTEXEC" --onnx="$model" --builderOptimizationLevel=5 --saveEngine="$engine" >"$OUT/$name.build.log" 2>&1 ||
-    { echo "TensorRT build of $name failed ($OUT/$name.build.log)" >&2; exit 1; }
-  t=(); n=(); s=(); o=(); g=(); for r in $(seq 1 "$ROUNDS"); do  # ABAB: a clock drift does not weigh on a
-                                                                 # single side
+  n=(); s=(); o=(); g=(); for r in $(seq 1 "$ROUNDS"); do  # reversed rounds: a clock drift does not weigh on
+                                                           # a single side
     if ((r % 2)); then
-      t+=("$(trt_ms "$engine")"); n+=("$(native_ms "$model")")
+      n+=("$(native_ms "$model")")
       s+=("$(native_ms "$model" --shared-weights)"); o+=("$(native_ms "$model" --no-shared-weights)")
       g+=("$(native_ms "$model" --winograd-unrolled)")
     else
       g+=("$(native_ms "$model" --winograd-unrolled)")
       o+=("$(native_ms "$model" --no-shared-weights)"); s+=("$(native_ms "$model" --shared-weights)")
-      n+=("$(native_ms "$model")"); t+=("$(trt_ms "$engine")")
+      n+=("$(native_ms "$model")")
     fi
-    echo "$name round $r: TensorRT ${t[-1]} ms, native ${n[-1]} ms, shared weights ${s[-1]} ms, without ${o[-1]} ms, Winograd ${g[-1]} ms"
+    echo "$name round $r: native ${n[-1]} ms, shared weights ${s[-1]} ms, without ${o[-1]} ms, Winograd ${g[-1]} ms"
   done
   n32="$(native_ms "$model" --acc32)"
   sweep=""; for b in $BANDS; do sweep+=" $(native_ms "$model" --band "$b") |"; done
   med() { printf '%s\n' "$@" | sort -g | sed -n "$((($# + 1) / 2))p"; }
-  mt="$(med "${t[@]}")"; mn="$(med "${n[@]}")"; ms="$(med "${s[@]}")"; mo="$(med "${o[@]}")"; mg="$(med "${g[@]}")"
-  printf '| %s | %s | %s | %s | %s | %s | %s |%s %s |\n' "$name" "$mt" "$mn" \
-    "$(awk -v a="$mn" -v b="$mt" 'BEGIN{printf "%.2f", a/b}')" "$ms" "$mo" "$mg" "$sweep" "$n32" >>"$OUT/resume.md"
+  mn="$(med "${n[@]}")"; ms="$(med "${s[@]}")"; mo="$(med "${o[@]}")"; mg="$(med "${g[@]}")"
+  printf '| %s | %s | %s | %s | %s |%s %s |\n' "$name" "$mn" "$ms" "$mo" "$mg" "$sweep" "$n32" >>"$OUT/resume.md"
 done
 
 # The correctness data, after all the times: one output per mode, as half floats (the kernels only write half

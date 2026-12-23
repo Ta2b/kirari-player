@@ -110,9 +110,9 @@ void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 // container that does not say.
 std::optional<PixelFormat> software_planar_format(const TrackInfo& track);
 
-// Why the video track's images would be refused (no decoder for them, pixel format nothing converts, gray,
-// planar RGB, matrix or transfer outside the vocabulary), stated at probing rather than at the first image,
-// once the chain is built. Nothing if they can be read, or if the container does not say.
+// Why the video track's images would be refused (no decoder for them, pixel format nothing converts, RGB,
+// matrix or transfer outside the vocabulary), stated at probing rather than at the first image, once the
+// chain is built. Nothing if they can be read, or if the container does not say.
 std::optional<Refusal> unreadable_video(const TrackInfo& track);
 
 struct Chapter {

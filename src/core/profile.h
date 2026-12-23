@@ -44,7 +44,6 @@ struct Range {
 
 namespace limits {
 inline constexpr Range<std::int64_t> kRatioTerm{1, 100000};
-inline constexpr Range<double> kInterpFactor{1.0, 8.0};  // lower bound excluded
 }  // namespace limits
 
 }  // namespace kirari::core

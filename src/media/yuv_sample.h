@@ -1,5 +1,6 @@
-// Reading the points of an image decoded in host memory (Nv12, Yuv420p, P010, Yuv420p10): the still images of
-// SPAN FP8 (stills.cpp) and the measurements of the shot pre-analysis (shot_measure.cpp). Internal header.
+// Reading the points of an image decoded in host memory (Nv12, Yuv420p, P010, Yuv420p10): the seek bar
+// thumbnails (keyframe_preview.cpp) and the measurements of the shot pre-analysis (shot_measure.cpp).
+// Internal header.
 #pragma once
 
 #include <cstddef>

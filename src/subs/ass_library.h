@@ -1,5 +1,5 @@
-// libass library: messages to the log, fonts from attachments. It must outlive the tracks and renderers
-// created with it.
+// libass library: messages to the log (the repeated ones counted), fonts from attachments. It must outlive
+// the tracks and renderers created with it.
 #pragma once
 
 #include <cstddef>
@@ -12,10 +12,6 @@
 
 struct ass_library;
 
-namespace spdlog {
-class logger;
-}
-
 namespace kirari::subs {
 
 // Maximum size of an attached font.
@@ -24,6 +20,11 @@ inline constexpr std::size_t kMaxFontBytes = std::size_t{64} << 20;
 class AssLibrary {
  public:
   static std::expected<AssLibrary, Refusal> create();
+  AssLibrary(AssLibrary&& other) noexcept;
+  AssLibrary(const AssLibrary&) = delete;
+  AssLibrary& operator=(const AssLibrary&) = delete;
+  AssLibrary& operator=(AssLibrary&&) = delete;
+  ~AssLibrary();
 
   // Font from a Matroska attachment. libass copies it; renderers find it by its family name from their next
   // image on. Refused: empty name, empty data or beyond kMaxFontBytes.
@@ -35,9 +36,10 @@ class AssLibrary {
   struct Free {
     void operator()(ass_library* library) const;
   };
-  AssLibrary(std::shared_ptr<spdlog::logger> log, std::unique_ptr<ass_library, Free> library);
+  class Messages;
+  AssLibrary(std::unique_ptr<Messages> messages, std::unique_ptr<ass_library, Free> library);
 
-  std::shared_ptr<spdlog::logger> log_;  // receives libass's messages: outlives library_
+  std::unique_ptr<Messages> messages_;  // receives libass's: outlives library_
   std::unique_ptr<ass_library, Free> library_;
 };
 

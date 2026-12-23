@@ -33,18 +33,18 @@ std::expected<render::CubeLut, Refusal> load_look(const std::string& key,
   const std::string extension = core::ascii_lower(core::to_utf8(name.extension()));
   if (key.empty() || key.find('/') != std::string::npos || key.find('\\') != std::string::npos ||
       key.find(':') != std::string::npos || name.filename() != name || extension != ".cube")
-    return std::unexpected(Refusal{RefusalCode::FileUnreadable, "look: invalid file name"});
+    return std::unexpected(Refusal{RefusalCode::FileUnreadable, "invalid file name"});
   std::filesystem::path path = luts_dir / name;
   std::ifstream file(path, std::ios::binary);
   if (!file) {  // not in the user's folder: the shipped one
     path = shipped_luts_dir() / name;
     file.open(path, std::ios::binary);
   }
-  if (!file) return std::unexpected(Refusal{RefusalCode::FileUnreadable, "look: " + key + " not found"});
+  if (!file) return std::unexpected(Refusal{RefusalCode::FileUnreadable, key + " not found"});
   // The size first: a huge file is not read whole only to be refused afterwards.
   std::error_code sized;
   if (const auto bytes = std::filesystem::file_size(path, sized); sized || bytes > render::kLutMaxBytes)
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "look: " + key + " too large"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, key + " too large"});
   const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   auto lut = render::parse_cube(text);
   if (!lut) {

@@ -3,6 +3,7 @@
 #
 #   kirari-linux-x64.tar.gz   the player, the Vulkan backend, the native CUDA module (cudart linked
 #                             statically, the driver's libcuda; no NVIDIA file) and their libraries
+#   symbols/*.debug           our binaries' line tables, kept apart from the archive like the Windows PDBs
 #
 #   KIRARI_DEPS_PREFIX=<prefix> [KIRARI_WITH_CUDA=ON] [KIRARI_RELEASE_TAG=v0.2.0] [KIRARI_BUILD_TESTS=OFF] \
 #     tools/release/package-linux.sh [output-folder]
@@ -34,7 +35,8 @@ SUFFIX=""
 case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
 # A shipped build refuses to lose a feature to a missing optional dependency (fontconfig, libva, Wayland,
 # ImGui's FreeType), which configuration otherwise only reports.
-cmake --preset linux-release -S "$ROOT" -DKIRARI_REQUIRE_OPTIONAL_DEPS=ON \
+# -g1: the line tables a stack needs, without a changed instruction; split_symbols takes them out of the package.
+cmake --preset linux-release -S "$ROOT" -DKIRARI_REQUIRE_OPTIONAL_DEPS=ON -DCMAKE_CXX_FLAGS=-g1 \
   -DKIRARI_WITH_CUDA="${KIRARI_WITH_CUDA:-OFF}" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
   ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
 cmake --build --preset linux-release
@@ -140,6 +142,19 @@ copy_licences() {  # stage
   return "$bad"
 }
 
+# The line tables of our binaries go to $OUT/symbols, one <binary>.debug each with its build-id: the stack a user
+# sends ("kirari(+0x1a2b3c)") is read with `addr2line -Cfe kirari.debug 0x1a2b3c`. Before patchelf, which moves
+# the sections of a file.
+split_symbols() {  # binaries…
+  local binary
+  rm -rf "$OUT/symbols"
+  mkdir -p "$OUT/symbols"
+  for binary in "$@"; do
+    objcopy --only-keep-debug "$binary" "$OUT/symbols/$(basename "$binary").debug"
+    strip --strip-debug "$binary"
+  done
+}
+
 # --force-rpath everywhere: without it patchelf sets a DT_RUNPATH, which LD_LIBRARY_PATH overrides. The
 # package then loaded another program's libass or libplacebo (without our patches) as soon as an environment
 # exported one. A DT_RPATH comes before LD_LIBRARY_PATH and also applies to indirect dependencies.
@@ -168,6 +183,7 @@ if [ "${KIRARI_WITH_CUDA:-OFF}" = ON ]; then
   MODULES+=("$STAGE/kirari_backend_cuda.so")
   CUDA_CHECK=()
 fi
+split_symbols "$STAGE/kirari" "${MODULES[@]}"
 copy_deps "$STAGE/lib" "$STAGE/kirari" "${MODULES[@]}"
 patchelf --force-rpath --set-rpath '$ORIGIN/lib' "$STAGE/kirari" "${MODULES[@]}"
 origin "$STAGE/lib"

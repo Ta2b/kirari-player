@@ -11,6 +11,7 @@
 #include "app/play/player/player_machine.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/screen/system_peak.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/default_player.h"
 #include "app/play/ui/engine_screen.h"
@@ -44,6 +45,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   // the panel gives the same chain.
   choices.explored_work_height = explored ? measured->work_height : 0;
   choices.explored_rife_model = explored ? measured->rife_model : std::string();
+  choices.kde_session = kde_session();
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();
   choices.tensor_cores = machine.tensor_cores;

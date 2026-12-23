@@ -313,7 +313,7 @@ TEST_CASE("buffers: each destruction enters the context's log", "[vk_compute][me
   CHECK(gone == std::vector<std::uint64_t>{handle});
 }
 
-TEST_CASE("memory: what is taken on the card, from the driver's budget", "[vk_compute][memory]") {
+TEST_CASE("memory: what is taken on the card, from the driver's budget", "[vk_compute][memory][no_device]") {
   VkPhysicalDeviceMemoryProperties memory{.memoryHeapCount = 3};
   memory.memoryHeaps[0] = {.size = 32'000 * kMiB};  // system memory: not the card's
   memory.memoryHeaps[1] = {.size = 256 * kMiB, .flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};

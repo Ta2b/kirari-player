@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -65,8 +66,10 @@ std::string sanitize_report_paths(std::string_view text, std::string_view home);
 // A part that does not open is skipped.
 std::string read_ends(std::span<const std::filesystem::path> parts, std::size_t opening, std::size_t end);
 
-// The name of the most recent .dmp in dir; empty if there is none.
-std::string latest_dump_name(const std::filesystem::path& dir);
+// The name of the most recent .dmp in dir, written at `since` or after when it is given; empty if there is
+// none.
+std::string latest_dump_name(const std::filesystem::path& dir,
+                             std::optional<std::filesystem::file_time_type> since = std::nullopt);
 
 struct ReportParts {
   std::vector<std::pair<std::string, std::string>> facts;
@@ -116,5 +119,14 @@ std::filesystem::path report_log_file();
 
 // The full report for this launch: reads the logs and the minidumps folder.
 std::string current_report(std::string_view home);
+
+// --- The page that receives the report ---
+
+// The new issue page with the fields the facts answer: version, card, video driver, backend, system. A field
+// nothing answers stays out of the address. The repository is the one that carries the form, whose field
+// names and options these are (.github/ISSUE_TEMPLATE/bug.yml): the releases repository does not have this
+// form.
+std::string issue_page_url(std::string_view version, std::string_view gpu,
+                           std::span<const std::pair<std::string, std::string>> facts);
 
 }  // namespace kirari::app::play

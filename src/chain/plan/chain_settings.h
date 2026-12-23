@@ -76,7 +76,6 @@ constexpr std::optional<InterpLevel> interp_level(MotionEngine engine, std::stri
 // each other (0.1 dB), the frame created after SPAN 0.5 to 1.3 % less sharp and less "SPAN" (2 to 3 dB more
 // distance from SPAN of the true frame); gain: one SPAN pass per source instead of one per shown frame.
 enum class SpanOrder : std::uint8_t { Auto, Before, After };
-inline constexpr int kSpanOrderCount = 3;
 inline constexpr int kWarpAfterSpanAbove = 1080;
 
 inline constexpr int kWarpAfterSpanFactor = 3;
@@ -118,8 +117,8 @@ inline constexpr core::Range<int> kTrueHdrPeak{350, 4000};  // or 0: automatic
 
 struct ChainSettings {
   ExperimentalSettings experimental;
-  // Auto-configuration: Auto by default, including at the first double-click on a video (the wizard does not
-  // open) and after "Reset all". A play.toml from before the [auto] section reads as Custom: its settings do
+  // Auto-configuration: Auto by default, including when the first launch's wizard is skipped and after "Reset
+  // all". A play.toml from before the [auto] section reads as Custom: its settings do
   // not move. Outside Custom, the chain is rebuilt for each video.
   Preset preset = Preset::Auto;
   // The stages Auto plays and measures (the assistant's tastes, Video > General): an unticked one stays off,

@@ -105,6 +105,8 @@ AVCodecID codec_id(VideoCodec codec) {
       return AV_CODEC_ID_MPEG4;
     case VideoCodec::Mpeg2:
       return AV_CODEC_ID_MPEG2VIDEO;
+    case VideoCodec::Flv1:
+      return AV_CODEC_ID_FLV1;
     case VideoCodec::Ffv1:
       break;
   }
@@ -374,8 +376,10 @@ class Writer {
     int count = 0;
     avcodec_get_supported_config(nullptr, codec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, &formats, &count);
     const std::span known(static_cast<const AVSampleFormat*>(formats), static_cast<std::size_t>(count));
-    enc->sample_fmt =
-        std::ranges::find(known, AV_SAMPLE_FMT_S16) != known.end() ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_S16P;
+    const auto takes = [known](AVSampleFormat format) { return std::ranges::contains(known, format); };
+    enc->sample_fmt = takes(AV_SAMPLE_FMT_S16)    ? AV_SAMPLE_FMT_S16
+                      : takes(AV_SAMPLE_FMT_S16P) ? AV_SAMPLE_FMT_S16P
+                                                  : AV_SAMPLE_FMT_FLTP;
     enc->time_base = {1, kSampleRate};
     enc->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
     av_channel_layout_default(&enc->ch_layout, 2);
@@ -485,11 +489,16 @@ class Writer {
     const int channels = tone.ch_layout.nb_channels;
     const bool planar = av_sample_fmt_is_planar(static_cast<AVSampleFormat>(tone.format)) != 0;
     for (int c = 0; c < channels; ++c) {
-      auto* samples = reinterpret_cast<std::int16_t*>(tone.data[planar ? c : 0]) + (planar ? 0 : c);
+      std::uint8_t* const plane = tone.data[planar ? c : 0];
       for (int i = 0; i < tone.nb_samples; ++i) {
         const double turns = 440.0 * static_cast<double>(at + i) / kSampleRate;
-        samples[i * (planar ? 1 : channels)] =
-            static_cast<std::int16_t>(16'384.0 * std::sin(2.0 * std::numbers::pi * turns));
+        const double value = 0.5 * std::sin(2.0 * std::numbers::pi * turns);
+        if (tone.format == AV_SAMPLE_FMT_FLTP) {
+          reinterpret_cast<float*>(plane)[i] = static_cast<float>(value);
+          continue;
+        }
+        reinterpret_cast<std::int16_t*>(plane)[planar ? i : i * channels + c] =
+            static_cast<std::int16_t>(32'768.0 * value);
       }
     }
   }

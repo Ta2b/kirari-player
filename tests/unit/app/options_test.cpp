@@ -18,6 +18,7 @@
 #include "app/play/session/frame_stats.h"
 #include "app/play/ui/chain_labels.h"
 #include "chain/plan/factor.h"
+#include "core/log_redact.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -70,8 +71,25 @@ TEST_CASE("Trials decided by their measurement: removed, still read", "[app][opt
 TEST_CASE("The fallback --rife-image has a date", "[app][options][trials]") {
   const auto line = std::ranges::find(kTrialOptions, std::string_view("--rife-image"), &TrialOption::name);
   REQUIRE(line != std::ranges::end(kTrialOptions));
-  CHECK(line->kind == Trial::Secours);
+  CHECK(line->kind == Trial::Fallback);
   CHECK_FALSE(line->until.empty());
+}
+
+TEST_CASE("The options of a launch are written without a file or a folder", "[app][options]") {
+  const auto text = [](std::vector<std::string_view> args) { return launch_options_text(args); };
+  CHECK(text({"/home/marie/ep.mkv"}).empty());
+  CHECK(text({"--debug", "/home/marie/ep.mkv", "--sdr", "--rife", "0", "--work-height=480", "b.mkv"}) ==
+        "--debug --sdr --rife=0 --work-height=480");
+  // Paths keep their name only, absolute or not, whichever way the value is given.
+  set_log_home("/home/marie");
+  CHECK(text({"--stats=/home/marie/Mes vidéos, 2026/s.csv", "--model", "marie/span.onnx",
+              "--snapshot=C:\\Users\\marie\\p.ppm"}) == "--stats=s.csv --model=span.onnx --snapshot=p.ppm");
+  CHECK(text({"--data-dir=/home/marie/"}) == "--data-dir=~");
+  CHECK(text({"--data-dir", "/home/paul"}) == "--data-dir=~");
+  CHECK(text({"--keys=2:Right,4:export=/home/marie/out.mkv"}) == "--keys=2:Right,4:export=out.mkv");
+  set_log_home("");
+  // Said elsewhere in the log, or files after "--".
+  CHECK(text({"--relaunched=settings", "--precise-wait", "--", "--sdr"}).empty());
 }
 
 TEST_CASE("kirari play: file and options", "[app][options]") {

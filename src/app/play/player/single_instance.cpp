@@ -246,8 +246,9 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
 bool shares_instance(std::span<const std::string_view> args) {
   // The options of everyday use, a shortcut or a .desktop entry ("kirari --fullscreen"): the launch stays the
   // user's player, with its crash watch, its updates and its HDR restore. A relaunch shares too. So do the
-  // diagnostic options support asks for (docs/support.md: "kirari --log-debug"): the session they reproduce
-  // must be written to kirari.log, with its crash mark. A removed option does nothing, here either.
+  // diagnostic options support asks for (docs/support.md: "kirari --log-debug") and the measurement asked of
+  // testers (README: "--debug --vk-autotune --stats=…"): the session they reproduce must be written to
+  // kirari.log, with its crash mark. A removed option does nothing, here either.
   constexpr std::array kShared{std::string_view("--fullscreen"),
                                std::string_view("--window"),
                                std::string_view("--mute"),
@@ -258,7 +259,9 @@ bool shares_instance(std::span<const std::string_view> args) {
                                std::string_view("--debug"),
                                std::string_view("--sdr"),
                                std::string_view("--software-gpu"),
-                               std::string_view("--no-kernel-check")};
+                               std::string_view("--no-kernel-check"),
+                               std::string_view("--vk-autotune"),
+                               std::string_view("--stats")};
   for (const std::string_view arg : args) {
     if (arg == "--") break;  // files only after it
     if (!arg.starts_with("--")) continue;

@@ -236,6 +236,11 @@ bool within(float value, float lo, float hi) {
   return std::isfinite(value) && lo <= value && value <= hi;
 }
 
+Refusal unsupported_format(AVPixelFormat format) {
+  return Refusal{RefusalCode::FormatUnsupported,
+                 "pixel format " + name_or_number(av_get_pix_fmt_name(format), static_cast<int>(format))};
+}
+
 }  // namespace
 
 // --- Color of an image ---
@@ -265,8 +270,7 @@ std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format) {
     case AV_PIX_FMT_RGBA:
       return PixelFormat::Rgba8Unorm;
     default:
-      return refuse(RefusalCode::FormatUnsupported,
-                    "pixel format " + name_or_number(av_get_pix_fmt_name(format), static_cast<int>(format)));
+      return std::unexpected(unsupported_format(format));
   }
 }
 
@@ -430,13 +434,14 @@ std::optional<Refusal> unreadable_video(const TrackInfo& track) {
                    std::format("no decoder for \"{}\"", avcodec_get_name(par.codec_id))};
   const auto format = static_cast<AVPixelFormat>(par.format);
   if (format == AV_PIX_FMT_NONE) return std::nullopt;  // the container does not say: the first image will
+  // The chain reads YUV only: RGBA has its place in the vocabulary (map_pixel_format), not in the ingestion.
+  if (is_rgb(format)) return unsupported_format(format);
   auto mapped = map_pixel_format(format);
   if (!mapped) {
     // YUV or gray the chain does not read is converted (to_chain_yuv); the rest is refused.
     const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
     const bool convertible =
-        desc != nullptr &&
-        (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL)) == 0;
+        desc != nullptr && (desc->flags & (AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL)) == 0;
     if (!convertible) return mapped.error();
   }
   const FramePtr frame = track_frame(par);

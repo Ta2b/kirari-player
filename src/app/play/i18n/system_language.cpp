@@ -226,14 +226,6 @@ std::string_view version_name(LanguageVersion version) {
   return "original";
 }
 
-std::optional<LanguageVersion> version_from_name(std::string_view name) {
-  for (std::size_t i = 0; i < kLanguageVersionCount; ++i) {
-    const auto version = static_cast<LanguageVersion>(i);
-    if (version_name(version) == name) return version;
-  }
-  return std::nullopt;
-}
-
 std::vector<media::LanguagePreset> language_presets_for(std::string_view own_in, LanguageVersion version) {
   const std::string own = own_in.empty() ? std::string("eng") : std::string(own_in);
   std::vector<media::LanguagePreset> out;
@@ -251,19 +243,6 @@ std::vector<media::LanguagePreset> language_presets_for(std::string_view own_in,
   if (own != "jpn") add_with("jpn", "eng");
   if (version != LanguageVersion::Dubbed) add(own);
   return out;
-}
-
-std::optional<std::string> legacy_default_language(const std::vector<media::LanguagePreset>& presets) {
-  // The expected lists are named: compared as temporaries, GCC 16 at -O3 sees a dangling pointer there
-  // (-Wdangling-pointer, false positive on their initializer_list).
-  using Presets = std::vector<media::LanguagePreset>;
-  const Presets japanese{{"jpn", ""}, {"", ""}};
-  if (presets == japanese) return "jpn";  // the default of a system in Japanese
-  if (presets.size() != 2) return std::nullopt;
-  std::string own = presets[1].audio;
-  const Presets expected{{"jpn", own}, {own, ""}};
-  if (own.empty() || presets != expected) return std::nullopt;
-  return own;
 }
 
 std::vector<media::LanguagePreset> default_language_presets() {

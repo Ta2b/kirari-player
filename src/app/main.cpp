@@ -45,6 +45,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/bench/auto_bench_run.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/bench_env.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/launch_data.h"
 #include "app/play/player/options.h"
@@ -623,6 +624,21 @@ bool scripted_launch(const kirari::app::play::PlayOptions& options, std::span<co
   return options.data_dir || options.bench_out || !kirari::app::play::shares_instance(args);
 }
 
+// The report's marks and facts, with what sets this launch apart from a double click: its options and the
+// bench variables of its environment. A shortcut that keeps --sdr or a variable left from a trial explains a
+// picture the settings do not.
+void start_report(const std::filesystem::path& settings_dir, const std::filesystem::path& log_file,
+                  const kirari::app::play::PlayOptions& options, std::span<const std::string_view> args) {
+  namespace play = kirari::app::play;
+  play::start_diagnostics(settings_dir, log_file, options.relaunched, scripted_launch(options, args));
+  std::string launch = play::launch_options_text(args);
+  if (const std::string bench = play::all_bench_text(); !bench.empty())
+    launch += (launch.empty() ? "" : " ") + bench;
+  if (launch.empty()) return;
+  kirari::log_channel("app")->info("launch options: {}", launch);
+  play::note_report_fact("Launch options", launch);
+}
+
 // A single player: a double click on a video opens it in the window already there. Nothing to claim for a
 // launch that is not the user's player (--data-dir, bench, a scripted run).
 kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptions& options,
@@ -688,7 +704,7 @@ Account settle_account() {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end) {
-  // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
+  // The four CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
   // hardware queues by default: unrelated streams line up there. 32 gives one to each, under Linux as under
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
   // Read at the first CUDA call: set here, before any library; a user value takes precedence.
@@ -772,7 +788,7 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
   const std::filesystem::path log_file =
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path(),
                    instance != nullptr, options->log_debug);
-  start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
+  start_report(settings_dir, log_file, *options, args);
   report_role_refusals();
   if (normal_launch) {
     if (const auto stopped = update_step(instance, data, place.executable, argc, argv, log_file))

@@ -39,7 +39,6 @@ inline constexpr bool kAnime4kInAuto = false;
 std::string_view key(Preset preset);  // "auto", "economy", "fast", "normal", "quality", "ultra", "custom"
 // The English menu label, translation key (ui/chain_labels.h: label).
 std::string_view label_key(Preset preset);
-std::optional<Preset> preset_from_key(std::string_view text);
 
 // The models of a level, in FP16: SPAN Balanced Sharp (b8f64) and RIFE 4.25 at the Quality and Ultra levels
 // (Tier::Quality and Tier::Ultra), the default SPAN (Performance Sharp, b5f48; returned empty) and RIFE 4.22

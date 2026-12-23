@@ -67,6 +67,8 @@ struct Demuxer::State {
   int reposition(int reference, std::int64_t ts, int flags);
   std::expected<void, Refusal> seek_stream(int reference, std::int64_t ts, int flags, std::string_view what);
   std::expected<void, Refusal> seek_start(int reference);
+  std::expected<std::optional<Packet>, Refusal> land(std::int64_t aim_us, std::int64_t until_us,
+                                                     int reference);
   std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference, SeekTarget where);
   std::expected<std::optional<std::int64_t>, Refusal> seek_after(std::int64_t target_us, int reference);
   std::int64_t indexed_before(std::int64_t target_us, int reference) const;
@@ -697,13 +699,32 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
 
 // The start of the file, with the sound that begins before the image. MPEG-TS, M2TS and MPEG-PS have no
 // index: FFmpeg would land on the first packet of the aimed track, past the images or the sound written
-// before it. Their first byte is the start of every track.
+// before it; in an FLV it refuses an aim before the first keyframe. Their first byte is the start of every
+// track.
 std::expected<void, Refusal> Demuxer::State::seek_start(int reference) {
-  if (is_container(*format, "mpeg")) return seek_stream(-1, 0, AVSEEK_FLAG_BYTE, "seek to the first byte");
+  if (is_container(*format, "mpeg") || is_container(*format, "flv"))
+    return seek_stream(-1, 0, AVSEEK_FLAG_BYTE, "seek to the first byte");
   const bool indexed = is_container(*format, "matroska") || is_container(*format, "mp4");
   const int first = indexed ? start_track(*format, tracks, reference) : reference;
   return seek_stream(first, from_us(kBeforeStartUs, format->streams[first]->time_base, start_us),
                      AVSEEK_FLAG_BACKWARD, "seek to the start");
+}
+
+// Moves the file to aim_us, then gives the first keyframe read there up to until_us (peek_keyframe). When the
+// sound begins before the image, FFmpeg's generic search refuses an aim before the first keyframe (FLV): the
+// start of the file is that aim's place.
+std::expected<std::optional<Packet>, Refusal> Demuxer::State::land(std::int64_t aim_us, std::int64_t until_us,
+                                                                   int reference) {
+  const AVStream& stream = *format->streams[reference];
+  const bool before_images =
+      stream.start_time != AV_NOPTS_VALUE && aim_us < to_us(stream.start_time, stream.time_base, start_us);
+  auto moved = aim_us <= kBeforeStartUs
+                   ? seek_start(reference)
+                   : seek_stream(reference, from_us(aim_us, stream.time_base, start_us), AVSEEK_FLAG_BACKWARD,
+                                 std::format("seek to {} µs", aim_us));
+  if (!moved && before_images && input->lost() >= 0) moved = seek_start(reference);
+  if (!moved) return std::unexpected(moved.error());
+  return peek_keyframe(reference, until_us);
 }
 
 // av_seek_frame can return a keyframe displayed after the target: index in dts (MP4 with B-frames), open GOP,
@@ -714,17 +735,7 @@ std::expected<void, Refusal> Demuxer::State::seek_start(int reference) {
 // Returns the pts of the keyframe where reading resumes, kNoPts if unknown.
 std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference,
                                                                  SeekTarget where) {
-  const AVRational time_base = format->streams[reference]->time_base;
   const bool reorders = format->streams[reference]->codecpar->video_delay > 0;
-  const auto land = [&](std::int64_t aim_us,
-                        std::int64_t until_us) -> std::expected<std::optional<Packet>, Refusal> {
-    auto moved = aim_us <= kBeforeStartUs
-                     ? seek_start(reference)
-                     : seek_stream(reference, from_us(aim_us, time_base, start_us), AVSEEK_FLAG_BACKWARD,
-                                   std::format("seek to {} µs", aim_us));
-    if (!moved) return std::unexpected(moved.error());
-    return peek_keyframe(reference, until_us);
-  };
   // Without a pts, an exact seek does not count on a keyframe whose image could come out after the target.
   const auto shown_by_target = [&](const Packet& key) {
     if (key.pts_us != kNoPts) return key.pts_us <= target_us;
@@ -736,13 +747,13 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
   std::int64_t landed_us = target_us;  // aim of the last successful seek
   std::int64_t step_us = kFirstRewindStepUs;
   for (int rewind = 0; rewind <= kMaxRewinds; ++rewind) {
-    auto key = land(aim_us, until_us);
+    auto key = land(aim_us, until_us, reference);
     if (!key && rewind > 0) {
       // A container can refuse to aim before its first keyframe (avidec, generic search): the one already
       // found is the first, we start again from it.
       log->debug("seek to {} µs: step back refused ({}), back to {} µs", target_us, key.error().detail,
                  landed_us);
-      key = land(landed_us, kAnywhere);
+      key = land(landed_us, kAnywhere, reference);
       if (!key) return std::unexpected(key.error());
       return *key ? (*key)->pts_us : kNoPts;
     }

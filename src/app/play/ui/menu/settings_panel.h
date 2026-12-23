@@ -87,6 +87,7 @@ struct SettingsChoices {
   bool hdr_output = true;                       // the screen receives PQ (otherwise neither native HDR nor
                                                 // grade)
   int auto_peak = 0;                            // the screen's automatic peak, in nits
+  bool kde_session = false;                     // KDE brightens a PQ picture (system_peak.h)
   std::vector<core::EngineId> switchable;       // installed SPAN and RIFE engines (engine_switch.h)
   std::optional<core::EngineId> engine_in_use;  // the loaded library's
   std::string engine_note;                      // the preferred engine refused this GPU: why

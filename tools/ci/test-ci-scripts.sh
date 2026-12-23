@@ -149,7 +149,7 @@ expect 0 "check-pr-measurement: a structured parity passes" "" measured "$dir"
 dir="$(pr_repo mt "Move the kernel" "Witness: $(printf 'a%.0s' {1..64}) on two clips")"
 expect 0 "check-pr-measurement: a structured witness passes" "" measured "$dir"
 # The trial registry: a past date fails, a future date passes, a forgotten menu box fails, a document that does
-# not name its entry fails, an Essai on by default fails, an unregistered trial setting, gate or bit fails, a
+# not name its entry fails, a Candidate on by default fails, an unregistered trial setting, gate or bit fails, a
 # path reserved to the reference card without its dated line fails, an unmeasured line without a recipe fails.
 trials_repo() {  # name date ExperimentalSettings-field
   local dir="$work/$1"
@@ -157,7 +157,7 @@ trials_repo() {  # name date ExperimentalSettings-field
     "$dir/src/render" "$dir/src/gpu" "$dir/docs"
   cp "$here/check-trial-options.py" "$dir/tools/ci/"
   printf -- '--trial, experimental.trial_box, interpolation.trial_setting, kTrialBit\n' > "$dir/docs/a.md"
-  printf '{"--trial", Trial::Essai, "%s", "docs/a.md"},\n{"experimental.trial_box", Trial::Essai, "%s", "docs/a.md"},\n' \
+  printf '{"--trial", Trial::Candidate, "%s", "docs/a.md"},\n{"experimental.trial_box", Trial::Candidate, "%s", "docs/a.md"},\n' \
     "$2" "$2" > "$dir/src/app/play/player/trial_options.h"
   printf '{"kTrialBit", "--trial", "docs/a.md"},\n' >> "$dir/src/app/play/player/trial_options.h"
   printf 'struct ExperimentalSettings {\n  bool %s = true;\n};\n' "$3" > "$dir/src/chain/plan/chain_settings.h"
@@ -178,24 +178,30 @@ bench="$(trials_repo tb 2026-12-31 trial_box)"
 printf 'const char* v = std::getenv("KIRARI_AB_NEW");  // env: bench\n' > "$work/tb/src/bench.cpp"
 expect 1 "check-trial-options: bench variable outside the registry refused" "bench variable missing" \
   python3 -I "$bench" --today=2026-12-02
+printf '{"KIRARI_AB_NEW", Trial::Candidate, "2026-12-31", "docs/a.md"},\n' >> "$work/tb/src/app/play/player/trial_options.h"
+printf 'KIRARI_AB_NEW\n' >> "$work/tb/docs/a.md"
+expect 0 "check-trial-options: registered bench variable accepted" "" python3 -I "$bench" --today=2026-12-02
+mv "$work/tb/src/bench.cpp" "$work/tb/src/app/play/player/bench_env.cpp"
+expect 1 "check-trial-options: bench variable only the report reads refused" "KIRARI_AB_NEW: in the registry but" \
+  python3 -I "$bench" --today=2026-12-02
 unnamed="$(trials_repo tn 2026-12-31 trial_box)"
 printf 'kTrialBit\n' > "$work/tn/docs/a.md"
 expect 1 "check-trial-options: entry its document does not name refused" "not named in docs/a.md" \
   python3 -I "$unnamed" --today=2026-12-02
 active="$(trials_repo ta 2026-12-31 trial_box)"
-printf '{"KIRARI_AB_ON", Trial::Essai, "2026-12-31", "docs/a.md"},\n' >> "$work/ta/src/app/play/player/trial_options.h"
+printf '{"KIRARI_AB_ON", Trial::Candidate, "2026-12-31", "docs/a.md"},\n' >> "$work/ta/src/app/play/player/trial_options.h"
 printf 'KIRARI_AB_ON\n' >> "$work/ta/docs/a.md"
 printf 'const char* on = std::getenv("KIRARI_AB_ON");  // env: bench\nconst bool fast = on == nullptr || std::string_view(on) != "0";\n' \
   > "$work/ta/src/bench.cpp"
-expect 1 "check-trial-options: Essai on by default refused" "a Secours, not an Essai" \
+expect 1 "check-trial-options: Candidate on by default refused" "a Fallback, not a Candidate" \
   python3 -I "$active" --today=2026-12-02
-sed -i 's/{"KIRARI_AB_ON", Trial::Essai/{"KIRARI_AB_ON", Trial::Secours/' "$work/ta/src/app/play/player/trial_options.h"
-expect 0 "check-trial-options: Secours on by default accepted" "" python3 -I "$active" --today=2026-12-02
+sed -i 's/{"KIRARI_AB_ON", Trial::Candidate/{"KIRARI_AB_ON", Trial::Fallback/' "$work/ta/src/app/play/player/trial_options.h"
+expect 0 "check-trial-options: Fallback on by default accepted" "" python3 -I "$active" --today=2026-12-02
 setting="$(trials_repo ts 2026-12-31 trial_box)"
 printf 'struct C {\n  // Trial, off by default.\n  bool trial_setting = false;\n};\n' >> "$work/ts/src/chain/plan/chain_settings.h"
 expect 1 "check-trial-options: setting called a trial outside the registry refused" "interpolation.trial_setting" \
   python3 -I "$setting" --today=2026-12-02
-printf '{"interpolation.trial_setting", Trial::Essai, "2026-12-31", "docs/a.md"},\n' \
+printf '{"interpolation.trial_setting", Trial::Candidate, "2026-12-31", "docs/a.md"},\n' \
   >> "$work/ts/src/app/play/player/trial_options.h"
 expect 0 "check-trial-options: registered trial setting accepted" "" python3 -I "$setting" --today=2026-12-02
 gate="$(trials_repo tg 2026-12-31 trial_box)"
@@ -225,7 +231,7 @@ expect 1 "check-trial-options: reserved path without a marker refused" "without 
 printf '// reserved path: fast_path\nconst bool fast = tuned_card(properties);\n' > "$work/tv/src/gpu/nvidia/x.cu"
 expect 1 "check-trial-options: reserved path outside the registry refused" "reserved path fast_path is not in" \
   python3 -I "$reserved" --today=2026-12-02
-printf 'inline constexpr TrialOption kTrialReservedPaths[]{\n    {"fast_path", Trial::Secours, "2026-12-31", "docs/a.md"},\n};\n' \
+printf 'inline constexpr TrialOption kTrialReservedPaths[]{\n    {"fast_path", Trial::Fallback, "2026-12-31", "docs/a.md"},\n};\n' \
   >> "$work/tv/src/app/play/player/trial_options.h"
 printf 'fast_path\n' >> "$work/tv/docs/a.md"
 expect 0 "check-trial-options: reserved path in the registry accepted" "" python3 -I "$reserved" --today=2026-12-02

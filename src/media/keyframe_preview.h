@@ -1,8 +1,7 @@
 // The seek bar thumbnails: the keyframe closest to an instant, read by a demuxer and a software decoder
 // separate from playback, reduced to a few hundred pixels in 8-bit RGBA. Like YouTube or mpv (thumbfast): a
 // keyframe and not the exact image, to decode only one image per thumbnail; the offset goes from 0 to the
-// interval between keyframes (often 2 to 10 s in an encoded episode). Decoding a keyframe is also what the
-// calibration's still images use (stills.cpp).
+// interval between keyframes (often 2 to 10 s in an encoded episode).
 #pragma once
 
 #include <cstdint>

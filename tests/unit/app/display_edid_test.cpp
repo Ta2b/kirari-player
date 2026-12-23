@@ -506,6 +506,7 @@ class SessionVariable {
 
 // The file of a Plasma session where HDR was off stays when the same screen then runs HDR under Hyprland.
 TEST_CASE("KWin's file left by another session does not turn HDR off", "[app][edid]") {
+  using kirari::app::play::kde_session;
   using kirari::app::play::kwin_config_stamp;
   using kirari::app::play::kwin_hdr;
   using kirari::app::play::read_kwin_output;
@@ -521,6 +522,7 @@ TEST_CASE("KWin's file left by another session does not turn HDR off", "[app][ed
     CHECK_FALSE(left);
     CHECK_FALSE(kwin_hdr(left, true));
     CHECK_FALSE(kwin_config_stamp());
+    CHECK_FALSE(kde_session());
   }
   for (const char* desktop : {"KDE", "plasma-mobile:KDE"}) {
     INFO(desktop);
@@ -528,6 +530,7 @@ TEST_CASE("KWin's file left by another session does not turn HDR off", "[app][ed
     const auto current = read_kwin_output("card1-DP-1", "MSI 15066");
     CHECK(kwin_hdr(current, true) == std::optional(false));
     CHECK(kwin_config_stamp());
+    CHECK(kde_session());
   }
 }
 #endif

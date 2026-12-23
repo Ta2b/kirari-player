@@ -245,7 +245,8 @@ bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
     panel::wrapped(
-        i18n::tr("Every setting goes back to its default. Undo brings them back until the panel closes."));
+        i18n::tr("Every setting except the interface language goes back to its default; your anime list "
+                 "accounts stay connected. Undo brings the settings back until the panel closes."));
     ImGui::PopStyleColor();
     if (ImGui::Button(i18n::tr("Yes, reset everything"))) {
       draft = reset_settings(draft, choices);
