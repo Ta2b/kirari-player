@@ -5,7 +5,8 @@
 // A text file (relaunch.txt, in the launch's settings folder), one key per line: "file" (or "home=1": the
 // home screen), "start_us", "paused", "reason"
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
-// epoch), "fullscreen" (1 or 0: the relaunched window opens so), then the tracks:
+// epoch), "fullscreen" (1 or 0: the relaunched window opens so), "gpu" (the card that was playing), then the
+// tracks:
 // "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
 // window; and what holds for the session: "muted", "subtitle_delay_ms", "manual_audio" and "manual_subtitle"
 // (the language, the title, "forced" and the stream index separated by tabs, or "none").
@@ -68,6 +69,7 @@ struct RelaunchTarget {
   std::int64_t written_s = 0;  // when the relaunch was requested
   // The window was in full screen (key F, Alt+Enter, button) or not; absent: a file that does not say.
   std::optional<bool> fullscreen;
+  std::string gpu;  // the card that was playing, which a relaunch after its loss waits for; empty: unknown
   RelaunchTracks tracks;
 };
 
@@ -103,6 +105,13 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
 // The same target dated now_s: the relaunch comes only after the work of the closing, where an update is
 // installed for longer than kRelaunchFreshS on a slow disk. Nothing without a target.
 void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
+
+// The card the screen opened on, for the relaunches asked from here on.
+void set_relaunch_card(std::string name);
+// After a loss, is the card that answered (open) the one to wait for? The one asked for in the settings, or,
+// without a choice there, the one that was lost: with a second card in the machine, the driver being reset
+// leaves the other one alone to answer. Both empty: any card.
+bool card_back(std::string_view asked, std::string_view lost, std::string_view open);
 
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
 // is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.

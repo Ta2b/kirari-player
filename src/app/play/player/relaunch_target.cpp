@@ -51,6 +51,20 @@ std::atomic<void (*)()>& stuck_relaunch() {
   return relaunch;
 }
 
+struct RelaunchCard {
+  std::mutex mutex;  // asked from the guard of a frozen presentation too
+  std::string name;
+};
+RelaunchCard& relaunch_card() {
+  static RelaunchCard card;
+  return card;
+}
+std::string relaunch_card_name() {
+  RelaunchCard& card = relaunch_card();
+  const std::scoped_lock lock(card.mutex);
+  return card.name;
+}
+
 // A stream index read back: beyond it, the line is someone else's.
 constexpr std::int64_t kMaxStream = 1 << 16;
 
@@ -237,11 +251,12 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
       tracks += std::format("subtitle_file={}\n", name);
   }
   tracks += session_lines(target.tracks);
-  const std::string fullscreen =
+  std::string window =
       target.fullscreen ? std::format("fullscreen={}\n", *target.fullscreen ? 1 : 0) : std::string();
+  if (!target.gpu.empty()) window += std::format("gpu={}\n", tsv::one_line(target.gpu));
   return core::write_text_atomically(
       store, std::format("{}{}paused={}\nreason={}\nwritten_s={}\n{}{}", what, start, target.paused ? 1 : 0,
-                         reason_name(target.reason), target.written_s, fullscreen, tracks));
+                         reason_name(target.reason), target.written_s, window, tracks));
 }
 
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
@@ -274,6 +289,8 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
         target.reason = reason_of(value);
       } else if (key == "fullscreen") {
         target.fullscreen = value == "1";
+      } else if (key == "gpu") {
+        target.gpu = value;
       } else if (read_track_key(key, value, target.tracks)) {
       } else if (key == "written_s" && parse_int(value, number)) {
         target.written_s = number;
@@ -300,6 +317,17 @@ void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now
     log_channel("app")->warn("restart: {}; its date stays", written.error().detail);
 }
 
+void set_relaunch_card(std::string name) {
+  RelaunchCard& card = relaunch_card();
+  const std::scoped_lock lock(card.mutex);
+  card.name = std::move(name);
+}
+
+bool card_back(std::string_view asked, std::string_view lost, std::string_view open) {
+  if (!asked.empty()) return open == asked;
+  return lost.empty() || open == lost;
+}
+
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks) {
@@ -316,6 +344,7 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                                                             .reason = reason,
                                                             .written_s = core::unix_now_s(),
                                                             .fullscreen = window_fullscreen(),
+                                                            .gpu = relaunch_card_name(),
                                                             .tracks = tracks});
         !written)
       log_channel("app")->warn("restart: {}; the launch is replayed as is, the position is lost",

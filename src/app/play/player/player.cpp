@@ -447,23 +447,21 @@ bool settle_engines(std::expected<core::Settings, Refusal>& engines, const std::
 
 // A relaunch after a lost GPU starts as soon as the teardown ends, while the driver may still be coming back
 // (Windows resets it in 2 to 10 s after a TDR, Linux reloads the module after some Xid): the screen opens
-// again, every kCardRetryStep up to kCardReturnLimit, as long as no card answers or the one play.toml asks
-// for is not back, instead of stopping on "no suitable device" or settling on another card for the whole
-// session.
+// again, every kCardRetryStep up to kCardReturnLimit, as long as no card answers or the one to wait for
+// (card_back) is not back, instead of stopping on "no suitable device" or settling on another card for the
+// whole session.
 constexpr auto kCardReturnLimit = std::chrono::seconds(10);
 constexpr auto kCardRetryStep = std::chrono::seconds(1);
 
-std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open_screen(const ScreenOptions& screen,
-                                                                   bool after_loss) {
+std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open_screen(
+    const ScreenOptions& screen, const PlayOptions& options, const std::optional<RelaunchTarget>& reopened) {
   auto opened = PlaceboScreen::open(screen);
-  if (!after_loss) return opened;
+  if (!relaunched_after_loss(options, reopened)) return opened;
+  const std::string lost_card = reopened ? reopened->gpu : std::string();
   const auto until = std::chrono::steady_clock::now() + kCardReturnLimit;
-  const auto card_back = [&screen](const PlaceboScreen& open) {
-    return screen.device_name.empty() || open.device_facts().name == screen.device_name;
-  };
   while (std::chrono::steady_clock::now() < until) {
     // An instance or swapchain refused while the driver resets is LibraryUnavailable: tried again too.
-    if (opened ? card_back(**opened)
+    if (opened ? card_back(screen.device_name, lost_card, (*opened)->device_facts().name)
                : opened.error().code != RefusalCode::DeviceMismatch &&
                      opened.error().code != RefusalCode::LibraryUnavailable)
       break;
@@ -605,9 +603,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
   const std::string title = window_title(given ? options.file : std::filesystem::path());
-  auto screen = open_screen(screen_options(options, *saved, paths, title),
-                            relaunched_after_loss(options, reopened_after));
+  auto screen = open_screen(screen_options(options, *saved, paths, title), options, reopened_after);
   if (!screen) return std::unexpected(std::move(screen.error()));
+  set_relaunch_card((*screen)->device_facts().name);
   allow_screensaver();
   auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));

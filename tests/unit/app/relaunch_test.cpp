@@ -512,6 +512,25 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   CHECK(shortcut.fullscreen);
 }
 
+TEST_CASE("Relaunch: after a loss, the card that was playing is the one waited for", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-card");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch};
+  set_relaunch_card("NVIDIA GeForce RTX 4070 Laptop GPU");
+  REQUIRE(ask_relaunch(paths, dir / "e01.mkv", 0, false, RelaunchReason::GpuLost));
+  set_relaunch_card({});
+  const auto read = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(read);
+  CHECK(read->gpu == "NVIDIA GeForce RTX 4070 Laptop GPU");
+  // Nothing chosen in the settings: the integrated card alone does not end the wait, the lost one does.
+  CHECK_FALSE(card_back({}, read->gpu, "Intel(R) Iris(R) Xe Graphics"));
+  CHECK(card_back({}, read->gpu, read->gpu));
+  // The card chosen in the settings decides; without any name, the first that answers does.
+  CHECK(card_back("Intel(R) Iris(R) Xe Graphics", read->gpu, "Intel(R) Iris(R) Xe Graphics"));
+  CHECK_FALSE(card_back("Intel(R) Iris(R) Xe Graphics", {}, read->gpu));
+  CHECK(card_back({}, {}, "Intel(R) Iris(R) Xe Graphics"));
+}
+
 TEST_CASE("Relaunch: a player with its own settings folder reopens its video from there", "[app][relaunch]") {
   const std::filesystem::path dir = fresh_dir("kirari-relaunch-data-dir");
   std::filesystem::create_directories(dir / "own");
