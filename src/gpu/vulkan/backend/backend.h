@@ -63,6 +63,11 @@ struct BackendOptions {
 // when the Precision list is not on "Quality · FP32" (not strict_precision); never under drba_tail_strict.
 bool drba_tail_float16(bool matrix_units, const BackendOptions& options);
 
+// The size past which the driver's pipeline cache file starts over at the next opening: the driver never
+// takes anything out of it, not the pipelines of a model or of a version of the player that no longer serve,
+// and the whole file is read again at each opening of the chain. Twice the ceiling of libplacebo's cache.
+inline constexpr std::uintmax_t kPipelineCacheCap = std::uintmax_t{128} << 20U;
+
 // A loaded network: its engine and the names of its inputs and outputs.
 class VulkanEngine final : public Engine {
  public:
@@ -180,6 +185,9 @@ class VulkanBackend final : public Backend {
   BackendLog log_;
   std::filesystem::path cache_dir_;
   std::filesystem::path pipeline_cache_file_;  // empty: without a cache folder
+  // The driver's bytes of the pipeline cache file; empty without a file it can take, or past
+  // kPipelineCacheCap.
+  std::vector<std::byte> saved_pipelines();
   // Writes the pipeline cache if it has grown since it was read or last written (after a build, a load, and
   // at closing).
   void save_pipelines();

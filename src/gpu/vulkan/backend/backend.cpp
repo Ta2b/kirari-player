@@ -258,6 +258,33 @@ VulkanBackend::~VulkanBackend() {
   save_pipelines();
 }
 
+std::vector<std::byte> VulkanBackend::saved_pipelines() {
+  if (pipeline_cache_file_.empty()) return {};
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(pipeline_cache_file_, error);
+  if (error) return {};
+  if (size > kPipelineCacheCap) {
+    log(BackendLogLevel::Info,
+        std::format("pipeline cache of {} MB, past its bound: it starts over", size / 1'000'000));
+    std::filesystem::remove(pipeline_cache_file_, error);
+    return {};
+  }
+  const auto bytes = net::read_file(pipeline_cache_file_);
+  if (!bytes) return {};
+  // A damaged file (truncated, another device, wrong sum) no longer reaches the driver: empty cache, file
+  // deleted. Some drivers refused to start on those bytes.
+  const DeviceCaps& caps = context_->caps();
+  const std::span<const std::byte> driver =
+      open_pipeline_cache(*bytes, caps.vendor_id, caps.device_id, caps.pipeline_cache_uuid);
+  if (driver.empty()) {
+    log(BackendLogLevel::Warn, "pipeline cache unreadable: cleared");
+    std::filesystem::remove(pipeline_cache_file_, error);
+    return {};
+  }
+  pipelines_saved_ = bytes->size();
+  return {driver.begin(), driver.end()};
+}
+
 void VulkanBackend::save_pipelines() {
   if (!pipelines_ || pipeline_cache_file_.empty()) return;
   const std::scoped_lock lock(pipelines_saved_mutex_);
@@ -303,25 +330,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
     pipeline_cache_file_ =
         cache_dir_ / "vulkan" / std::format("pipelines-{:04x}-{:04x}.bin", caps.vendor_id, caps.device_id);
   }
-  // A damaged file (truncated, another device, wrong sum) no longer reaches the driver: empty cache, file
-  // deleted. Some drivers refused to start on those bytes.
-  std::vector<std::byte> saved;
-  if (!pipeline_cache_file_.empty()) {
-    if (auto bytes = net::read_file(pipeline_cache_file_)) {
-      const DeviceCaps& caps = context_->caps();
-      const std::span<const std::byte> driver =
-          open_pipeline_cache(*bytes, caps.vendor_id, caps.device_id, caps.pipeline_cache_uuid);
-      if (driver.empty()) {
-        log(BackendLogLevel::Warn, "pipeline cache unreadable: cleared");
-        std::error_code removed;
-        std::filesystem::remove(pipeline_cache_file_, removed);
-      } else {
-        saved.assign(driver.begin(), driver.end());
-        pipelines_saved_ = bytes->size();
-      }
-    }
-  }
-  auto pipelines = PipelineCache::create(*context_, saved);
+  auto pipelines = PipelineCache::create(*context_, saved_pipelines());
   if (!pipelines) return std::unexpected(pipelines.error());
   pipelines_ = std::move(*pipelines);
   auto queue = BackendQueue::create(*context_);
