@@ -210,9 +210,11 @@ TEST_CASE("selection: S&S and Forced titles are not the dialogue track (F27-03)"
   CHECK(kirari::media::is_full_dialogue(inside));
 }
 
-TEST_CASE("selection: karaoke and commentaries by their French and plural titles", "[media][selection]") {
+TEST_CASE("selection: lyrics, karaoke and commentaries by their French and plural titles",
+          "[media][selection]") {
   const LanguagePriorities fr{.audio = {"jpn"}, .subtitles = {"fr"}};
-  for (const char* title : {"Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
+  for (const char* title :
+       {"Lyric", "Lyrics", "Paroles", "Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
     INFO(title);
     TrackInfo partial = track(2, TrackKind::Subtitle, "fre", true);
     partial.title = title;
