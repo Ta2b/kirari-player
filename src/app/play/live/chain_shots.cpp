@@ -80,6 +80,8 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
 // Analysing the video from from_us. Its thread first reads the cache: the whole timeline, without analysis,
 // or the part already done, which the analysis completes.
 void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
+  // An analysis left to itself while it read the cache still writes there what it reads.
+  if (!job.cache->read.load(std::memory_order_acquire)) job.cache = std::make_shared<ShotJob::Cache>();
   media::ShotProbeOptions options = work.probe;
   // An analysis stuck on a silent share does not freeze the window on closing.
   options.abandon = [](std::jthread thread, std::function<bool()> finished) {
