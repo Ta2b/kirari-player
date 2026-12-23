@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -55,8 +56,8 @@ constexpr std::size_t kFlashFrames = 3;
 // stronger of its two cuts remains; on a tie, the second, which follows the end of the effect.
 constexpr std::int64_t kMinShotUs = 160'000;
 
-// The edges of a shot kept to judge a fade: a sixth of the shot, at most two seconds at 24 fps.
-constexpr std::size_t kEdgeKept = 48;
+// The edges of a shot that judge a fade: a sixth of the shot, at most two seconds at 24 fps.
+constexpr std::size_t kEdgeImages = 48;
 // A shot whose average luminance changes by more than 0.08 between its start and its end (over at least one
 // second at 24 frames per second) is followed image by image.
 constexpr float kFadeDelta = 0.08F;
@@ -262,9 +263,7 @@ void ShotCutter::keep(const ShotFrame& frame) {
   if (totals_.count > 0 && frame.rhythm) rhythm_.add(*frame.rhythm);
   const Level level{.pts_us = frame.pts_us, .stats = stats_of(frame)};
   totals_.add(level.stats);
-  if (head_.size() < kEdgeKept) head_.push_back(level);
-  tail_.push_back(level);
-  if (tail_.size() > kEdgeKept) tail_.pop_front();
+  levels_.push_back(level);
 }
 
 // --- Cut threshold ---
@@ -435,36 +434,23 @@ void ShotCutter::discard_shot() {
   rhythm_ = {};  // a short shot merged into a neighbor does not leave its pairs to the next shot
   cut_inside_ = false;
   impacts_.clear();
-  head_.clear();
-  tail_.clear();
+  levels_.clear();
 }
 
 // --- Closing a shot ---
 
 // The part of the shot where the light really changes. Interpolated over its whole duration, a long shot
-// ending in a fade to black would drift toward black from its start. The fade starts after the last image of
-// the shot's end (tail_) still at the start's level, and ends at the first image of the shot's start (head_)
-// already at the end's level. Not seen in these kept images (a fade longer than them): the whole shot.
+// ending in a fade to black would drift toward black from its start. The fade starts after the last image
+// still at the start's level, and ends at the first image after it already at the end's level.
 void ShotCutter::ramp_of(Shot& shot, float begin, float end) const {
-  const float near = 0.5F * kFadeDelta;
-  std::int64_t from = shot.start_us;
-  std::int64_t to = shot.end_us;
-  for (std::size_t i = tail_.size(); i-- > 0;) {
-    if (std::abs(tail_.at(i).stats.mean - begin) <= near) {
-      if (i + 1 < tail_.size()) from = std::max(from, tail_.at(i).pts_us);
-      break;
-    }
-  }
-  for (std::size_t i = 0; i < head_.size(); ++i) {
-    if (std::abs(head_.at(i).stats.mean - end) <= near) {
-      if (i > 0) to = std::min(to, head_.at(i).pts_us);
-      break;
-    }
-  }
-  if (from >= to) return;  // a round trip within the shot: the whole shot
-  if (from == shot.start_us && to == shot.end_us) return;
-  shot.ramp_from_us = from;
-  shot.ramp_to_us = to;
+  const auto near = [](float level) {
+    return [level](const Level& l) { return std::abs(l.stats.mean - level) <= 0.5F * kFadeDelta; };
+  };
+  const auto from = std::ranges::find_if(levels_ | std::views::reverse, near(begin));
+  if (from == levels_.rend()) return;  // the start only averages to its level: the whole shot
+  const auto to = std::find_if(from.base(), levels_.end(), near(end));
+  shot.ramp_from_us = from->pts_us;
+  shot.ramp_to_us = to != levels_.end() ? to->pts_us : shot.end_us;
 }
 
 std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
@@ -481,11 +467,11 @@ std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
   shot.apl_mean_nits = shot.first.apl_nits;
   shot.last = shot.first;
   if (totals_.count >= 2 * kFadeFrames) {
-    const std::size_t edge = std::clamp(totals_.count / 6, std::size_t{4}, kEdgeKept);
+    const std::size_t edge = std::clamp(levels_.size() / 6, std::size_t{4}, kEdgeImages);
     Totals first, last;
     for (std::size_t i = 0; i < edge; ++i) {
-      first.add(head_.at(i).stats);
-      last.add(tail_.at(tail_.size() - edge + i).stats);
+      first.add(levels_.at(i).stats);
+      last.add(levels_.at(levels_.size() - edge + i).stats);
     }
     const ShotStats begin = first.stats();
     const ShotStats end = last.stats();

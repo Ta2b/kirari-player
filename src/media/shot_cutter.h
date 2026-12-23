@@ -71,7 +71,7 @@ struct Shot {
   ShotStats last;
   bool fade = false;
   // A fade: the part of the shot where the light changes. Before ramp_from_us, first; after ramp_to_us, last;
-  // linear in between. 0 and 0: the whole shot (a fade that covers it, or whose start or end was not seen).
+  // linear in between. 0 and 0: the whole shot.
   std::int64_t ramp_from_us = 0;
   std::int64_t ramp_to_us = 0;
   // True if the shot starts at a real cut; false for the first shot analyzed after a start mid-video (the
@@ -140,15 +140,15 @@ class ShotCutter {
   }
 
  private:
-  // The sums of a shot (or of one of its edges): the current shot does not keep its images, a two-hour stream
-  // without a cut would hold 88 MB of them.
+  // The sums of a shot, or of one of its edges.
   struct Totals {
     std::size_t count = 0;
     double mean = 0.0, lit = 0.0, apl = 0.0;
     void add(const ShotStats& image);
     ShotStats stats() const;
   };
-  // What an edge of the shot keeps of an image.
+  // What the current shot keeps of each image, to place a fade: 24 bytes, 4 MB for a two-hour stream without
+  // a cut at 24 images per second.
   struct Level {
     std::int64_t pts_us = 0;
     ShotStats stats;
@@ -172,12 +172,11 @@ class ShotCutter {
 
   bool starts_at_cut_ = true;
   bool first_shot_ = true;
-  // The current shot: its sums, its start, and its first and last images (the edges of a fade).
+  // The current shot: its sums, its start and its images.
   Totals totals_;
   RhythmTotals rhythm_;  // the pairs of the current shot, its first image excluded (it straddles the cut)
   std::int64_t start_us_ = 0;
-  std::vector<Level> head_;
-  std::deque<Level> tail_;
+  std::vector<Level> levels_;
   std::optional<ShotFrame> anchor_;  // the last image of the shot that is not a flash
   // The images that jumped far from the anchor and wait to be judged: cut or flash.
   std::vector<ShotFrame> jumped_;
