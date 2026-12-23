@@ -234,7 +234,7 @@ std::atomic<bool> g_single_lane{false};  // NOLINT(cppcoreguidelines-avoid-non-c
 
 }  // namespace
 
-bool take_single_lane_notice(bool one_lane_chain, std::size_t backend_lanes) {
+bool take_single_lane_notice(bool one_lane_chain, int backend_lanes) {
   return !one_lane_chain && backend_lanes == 1 && g_single_lane.exchange(false);
 }
 

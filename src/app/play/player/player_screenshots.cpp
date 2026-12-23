@@ -34,16 +34,9 @@ void follow_screenshots(Player& p, Chain& chain) {
   if (capture && !*capture) {
     failed(capture->error());
   } else if (capture) {
-    // Two screenshots of the same instant (with and without subtitles) do not share a name while the first
-    // is still being written.
-    const std::filesystem::path file = screenshot_path(
-        screenshot_folder(chain.running.screenshot_dir), p.options.file, chain.session.view().position_us,
-        [&](const std::filesystem::path& path) { return p.screenshots.reserved(path); });
-    if (file.empty()) {
-      log_channel("app")->warn("screenshot: skipped, no free name left for this instant");
-      chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: no free name left for this instant"),
-                                 host_now_us());
-    } else if (!p.screenshots.save(std::move(**capture), file)) {
+    if (!p.screenshots.save(std::move(**capture),
+                            screenshot_path(screenshot_folder(chain.running.screenshot_dir), p.options.file,
+                                            chain.session.view().position_us))) {
       log_channel("app")->warn("screenshot: skipped, the previous ones are still being saved");
       chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: the previous ones are still being saved"),
                                  host_now_us());
@@ -56,6 +49,7 @@ void follow_screenshots(Player& p, Chain& chain) {
           i18n::ui_tr_format("Screenshot saved in {}", core::to_utf8(done->parent_path().filename())),
           host_now_us());
     } else if (done.error().key == kNoFreeNameKey) {
+      log_channel("app")->warn("screenshot: skipped, {}", done.error().detail);
       chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: no free name left for this instant"),
                                  host_now_us());
     } else {
