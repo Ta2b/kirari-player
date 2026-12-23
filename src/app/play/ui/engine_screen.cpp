@@ -388,13 +388,20 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.during_playback = during_playback;
   const bool from_start = s.options.first_run || s.restart_wizard;
-  view.facts.hdr_display = s.screen.hdr_output();  // "HDR colours" is only offered to a screen in HDR
   view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
     return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
   });
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
+  // Read again at each step: HDR may be turned on in the system, or the window moved, while the assistant is
+  // open.
+  const auto read_display = [&](FirstRunView& shown) {
+    const auto saved = load_settings(play_path);
+    follow_display(shown, saved ? saved->hdr_mode : HdrMode::Auto, s.options.sdr,
+                   content_peak_nits(s.screen.window()));
+  };
+  read_display(view);
   host_notes(view, s.screen.window());
   view.retranslate = retranslation(gpu, here, engines, display_height(s.screen.window()),
                                    display_refresh_hz(s.screen.window()), play_path);
@@ -409,6 +416,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
       before_first_write();
       save_wizard_progress(s.engines_path, play_path, shown, engines);
     }
+    read_display(shown);
     // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
     level_notes(shown, tier, display_height(s.screen.window()), play_path);

@@ -106,6 +106,11 @@ struct FirstRunView {
 // according to current's choice afterwards (Vulkan always).
 FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& current = {});
 
+// "HDR colours" and the texts that name the grade follow the window's display, from its peak in nits as
+// playback decides it (hdr_wanted). Not from what the last frame was shown in: a first launch without a file
+// has shown none yet.
+void follow_display(FirstRunView& view, HdrMode mode, bool forced_sdr, std::optional<double> peak_nits);
+
 // settings with the chosen engines, those present, the preferred ones that follow, and first_run_done.
 core::Settings settings_after(const FirstRunView& view, core::Settings settings);
 

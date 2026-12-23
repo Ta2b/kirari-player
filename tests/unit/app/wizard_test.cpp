@@ -136,6 +136,22 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK_FALSE(bench_wanted(wizard));
 }
 
+TEST_CASE("HDR colours are offered on an HDR display before anything was shown on it", "[wizard]") {
+  FirstRunView view;
+  follow_display(view, HdrMode::Auto, false, 800.0);
+  CHECK(view.facts.hdr_display);
+  CHECK(view.wizard.hdr_display);
+  // HDR turned off in the system between two screens of the assistant.
+  follow_display(view, HdrMode::Auto, false, std::nullopt);
+  CHECK_FALSE(view.facts.hdr_display);
+  CHECK_FALSE(view.wizard.hdr_display);
+  // An output the settings or --sdr keep in SDR.
+  follow_display(view, HdrMode::Off, false, 800.0);
+  CHECK_FALSE(view.wizard.hdr_display);
+  follow_display(view, HdrMode::Auto, true, 800.0);
+  CHECK_FALSE(view.wizard.hdr_display);
+}
+
 TEST_CASE("the picture screen skipped: the Auto stages in place stay, turned off included", "[wizard]") {
   PlaySettings saved;
   saved.auto_smoother = false;  // turned off by the user, who runs the assistant again for something else
