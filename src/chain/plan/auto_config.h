@@ -112,6 +112,10 @@ ChainSettings without_source_fit(const ChainSettings& settings, const PresetFit&
 // then, and otherwise plays an estimate it bounds.
 bool covers(const CalibratedChain& calibration, const ChainSettings& wanted);
 
+// The display shows frames in between for a source of this frame rate: Auto interpolates from a refresh rate
+// twice the source's. display_hz ≤ 0: unknown, nothing speaks against it.
+bool display_shows_motion(double display_hz, double fps);
+
 // Auto plays the source as it is on this machine, whatever its tastes (auto_sharper, auto_smoother): the
 // Economy level, until a calibration holds SPAN or RIFE. The tastes then only say what a calibration
 // measures.

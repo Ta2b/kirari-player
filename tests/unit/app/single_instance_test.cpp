@@ -352,3 +352,17 @@ TEST_CASE("F19-01: --log-debug and the other diagnostic options stay the user's 
   const std::array<std::string_view, 3> scripted{"--log-debug", "--seconds=3", "a.mkv"};
   CHECK_FALSE(shares_instance(scripted));
 }
+
+TEST_CASE("A removed option, without effect, leaves the launch the user's player", "[app][instance]") {
+  const std::array<std::string_view, 2> shortcut{"--precise-wait", "a.mkv"};
+  const std::array<std::string_view, 2> with_value{"--rife-calm-model=calm.onnx", "a.mkv"};
+  const std::array<std::string_view, 3> value_apart{"--anime-highlights", "120", "a.mkv"};
+  CHECK(shares_instance(shortcut));
+  CHECK(shares_instance(with_value));
+  CHECK(shares_instance(value_apart));
+  // Next to a scripted option, the run stays scripted; a name that only starts like one is not removed.
+  const std::array<std::string_view, 2> scripted{"--precise-wait", "--seconds=3"};
+  const std::array<std::string_view, 1> close{"--rife-calm-models=calm.onnx"};
+  CHECK_FALSE(shares_instance(scripted));
+  CHECK_FALSE(shares_instance(close));
+}

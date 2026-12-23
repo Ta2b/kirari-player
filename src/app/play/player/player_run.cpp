@@ -167,21 +167,20 @@ void follow_drop_check(Player& p, Chain& chain) {
   p.ui.controls().notify(refused_drop_text(answer->video, *answer->refused), host_now_us());
 }
 
-void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
-                       ModalRepaint& modal) {
+void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyMap& keys,
+                       std::vector<Input>& actions, ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
-  SDL_Event event;
-  while (SDL_PollEvent(&event)) {
+  wake.drain([&](const SDL_Event& event) {
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
       if (drop->kind == DropKind::Video)
         p.drop_check.start(std::move(drop->path), chain.file);
       else
         take_drop(chain, *drop, host_now_us());
-      continue;
+      return;
     }
-    if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
+    if (p.ui.handle(event, host_now_us(), actions)) return;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
-  }
+  });
   follow_drop_check(p, chain);
   follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
@@ -574,8 +573,7 @@ struct LoopRunner {
   ScreenSaverHold screen_saver;      // turned off only while a video advances
   InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
   std::int64_t kept_us = kNoPts;
-  // What follow_tracks compares beside the tracks themselves: the dropped subtitles, the mute.
-  std::optional<std::pair<std::size_t, bool>> track_marks;
+  std::optional<PlayingMarks> playing_marks;  // what follow_tracks last passed on
   DiskQuestion<std::filesystem::path, std::optional<VideoIdentity>> identity_look{&video_identity};
   std::int64_t remembered_at = host_now_us();
   std::int64_t saved_at = remembered_at;
@@ -598,15 +596,19 @@ struct LoopRunner {
     if (*found) opened_file = std::move(**found);
   }
 
-  void remember() {
+  // leaving: the position is the last one, kept again if it did not move, under the size the file has now.
+  void remember(bool leaving = false) {
     if (p.resume_path.empty()) return;
     const ControlsView view = session.view();
     const bool over = session.played_out();  // the last frame may be kept already, as a point to resume at
-    if (view.position_us == kNoPts || (view.position_us == kept_us && !over)) return;
+    if (view.position_us == kNoPts || (view.position_us == kept_us && !over && !leaving)) return;
     // A download still changes its size, and a video deleted meanwhile is not kept. A disk that does not
     // answer leaves what it last said.
     constexpr std::chrono::milliseconds kLookEvery{kResumeEveryUs / 1000};
     if (const auto* seen = identity_look.follow(p.options.file, kLookEvery)) opened_file.identity = *seen;
+    if (leaving && !identity_look.silent())
+      opened_file.identity = ask_once_more([file = p.options.file] { return video_identity(file); },
+                                           std::move(opened_file.identity));
     if (!opened_file.identity) return;
     kept_us = view.position_us;
     writer.post("resume", [store = p.resume_path, video = *opened_file.identity, at = view.position_us,
@@ -615,19 +617,21 @@ struct LoopRunner {
     });
   }
 
-  // The tracks now playing go to Player and to the guard of a frozen presentation, whose relaunch reads
-  // nothing from this thread. Every round compares, only a change copies.
+  // The tracks now playing go to Player, and with the pause to the guard of a frozen presentation, whose
+  // relaunch reads nothing from this thread. Every round compares, only a change copies.
   void follow_tracks() {
     const TrackMenu& menu = pipeline.tracks();
-    const std::pair marks{p.dropped_subtitles.size(), p.ui.controls().muted()};
-    if (p.audio_track == menu.audio_selected && p.subtitle_track == std::optional(menu.subtitle_selected) &&
-        p.subtitle_delay_ms == chain.running.subtitle_delay_ms && track_marks == marks)
+    if (!take_marks(playing_marks, {.audio = menu.audio_selected,
+                                    .subtitle = menu.subtitle_selected,
+                                    .dropped_subtitles = p.dropped_subtitles.size(),
+                                    .subtitle_delay_ms = chain.running.subtitle_delay_ms,
+                                    .muted = p.ui.controls().muted(),
+                                    .paused = session.paused()}))
       return;
     p.audio_track = menu.audio_selected;
     p.subtitle_track = menu.subtitle_selected;
     p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
-    track_marks = marks;
-    update_stall_relaunch(p.relaunch_tracks());
+    update_stall_relaunch(p.relaunch_tracks(), session.paused());
   }
 
   void apply_auto() { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }
@@ -707,7 +711,7 @@ struct LoopRunner {
     if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
     follow_opened_file(true);
-    remember();
+    remember(true);
     stats_sink.reset();
     finish_settings_writes(writer, p.settings_path, saved_settings());  // bounded wait
   }
@@ -718,10 +722,7 @@ struct LoopRunner {
     run_scripted_keys(p, chain, actions);
     if (p.snapshot.pause_due(session.view())) session.command(cmd::Pause{});
     const bool snapshot_now = p.snapshot.maybe(p.screen, p.began_us);
-    // Reset to false before emptying the queue: a message arriving during this round brings its wake-up
-    // forward, instead of finding pending true and letting the next wait run its course (up to 4 ms).
-    wake.pending.store(false, std::memory_order_release);
-    poll_chain_inputs(p, chain, keys, actions, modal);
+    poll_chain_inputs(p, chain, wake, keys, actions, modal);
     poll_display_and_cadence(follow);
     follow.take();  // the screen reading finished on its thread, if there is one
     grade_tick(chain, host_now_us());
@@ -755,6 +756,7 @@ struct LoopRunner {
   }
 
   void run(std::optional<Refusal>& failure) {
+    std::optional<CloseWatch> stuck;  // over the end of follow, whose thread a display call can hold
     apply_auto();
     apply_floor();
     DisplayFollow follow(p, chain, session, screen_state, source_fps,
@@ -776,6 +778,8 @@ struct LoopRunner {
     }
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
+    stuck.emplace(kTeardownLimit,
+                  [tell = !session.quit_asked() && !scripted_run(p.options)] { exit_chain_stuck(tell); });
   }
 };
 

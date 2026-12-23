@@ -31,7 +31,9 @@ std::string_view list_service_name(ListService service) {
   return service == ListService::AniList ? "AniList" : "MyAnimeList";
 }
 
-i18n::Translated list_sentence(const ListSent& sent, std::string_view services) {
+namespace {
+
+i18n::Translated sentence_of(const ListSent& sent, std::string_view services) {
   switch (sent.outcome) {
     case ListOutcome::Completed:
       return i18n::ui_tr_format("{}: series completed", services);
@@ -55,6 +57,14 @@ i18n::Translated list_sentence(const ListSent& sent, std::string_view services) 
       break;
   }
   return i18n::ui_tr_format("{}: episode {} marked as watched", services, sent.episode);
+}
+
+}  // namespace
+
+i18n::Translated list_sentence(const ListSent& sent, std::string_view services) {
+  const bool named = !sent.title.empty() && sent.outcome != ListOutcome::UnknownSeries;
+  if (!named) return sentence_of(sent, services);
+  return i18n::Translated::data(sent.title + " · ") + sentence_of(sent, services);
 }
 
 i18n::Translated list_sentence(const ListSent& sent) {

@@ -1,6 +1,7 @@
 // Aligning an external subtitle on the audio (subtitle_sync.h).
 #include "app/play/session/subtitle_sync.h"
 
+#include <utility>
 #include <vector>
 
 #include "app/play/session/audio_read.h"
@@ -51,49 +52,43 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
 
 void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path subtitles) {
   cancel();
-  {
-    const std::scoped_lock lock(mutex_);
-    done_.reset();
-    running_ = true;
-  }
+  // Its own state: an alignment left to its fate writes nothing into this one.
+  shared_ = std::make_shared<Shared>();
+  shared_->running = true;
+  exited_ = ExitFlag();
   worker_ = background_thread(
-      "subtitle-sync",
-      [this, video = std::move(video), subtitles = std::move(subtitles)](const std::stop_token& stop) {
-        auto result = sync_to_audio(video, subtitles, stop);
+      "subtitle-sync", [shared = shared_, work = work_, exited = exited_, video = std::move(video),
+                        subtitles = std::move(subtitles)](const std::stop_token& stop) {
+        const ExitFlag::Mark mark = exited.mark();
+        auto result = work(video, subtitles, stop);
         if (result)
           log_channel("app")->info("subtitles synced to the audio: {:+.2f} s (sharp at {:.2f})",
                                    static_cast<double>(result->offset_us) / 1e6, result->strength);
         else
           log_channel("app")->warn("subtitle sync ({}): {}", core::to_utf8(subtitles.filename()),
                                    result.error().detail);
-        const std::scoped_lock lock(mutex_);
+        const std::scoped_lock lock(shared->mutex);
         if (stop.stop_requested()) return;
-        done_ = std::move(result);
-        running_ = false;
+        shared->done = std::move(result);
+        shared->running = false;
       });
-  if (!worker_.joinable()) {
-    const std::scoped_lock lock(mutex_);
-    running_ = false;
-  }
+  if (!worker_.joinable()) shared_->running = false;
 }
 
 void SubtitleSyncJob::cancel() {
-  if (worker_.joinable()) {
-    worker_.request_stop();
-    worker_.join();
-  }
-  const std::scoped_lock lock(mutex_);
-  running_ = false;
+  stop_or_abandon("subtitle sync", std::move(worker_), exited_.finished(), shared_);
+  const std::scoped_lock lock(shared_->mutex);
+  shared_->running = false;
 }
 
 bool SubtitleSyncJob::running() const {
-  const std::scoped_lock lock(mutex_);
-  return running_;
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->running;
 }
 
 std::optional<std::expected<audio::OffsetFound, Refusal>> SubtitleSyncJob::finished() {
-  const std::scoped_lock lock(mutex_);
-  return std::exchange(done_, std::nullopt);
+  const std::scoped_lock lock(shared_->mutex);
+  return std::exchange(shared_->done, std::nullopt);
 }
 
 }  // namespace kirari::app::play

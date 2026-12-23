@@ -81,9 +81,7 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
     xdg_cache = core::path_from_utf8(xdg);
 #endif
   const DataPlaces places = locate_launch_data(data, place.home, xdg_cache, normal_launch);
-  // Updating is now only a notification: the prepared archives and the copy of the old installation from the
-  // versions that applied themselves are removed, like the TensorRT packages of earlier versions; the engine
-  // cache is bounded.
+  // A benchmark or a player with its own settings folder tidies nothing of the user's.
   if (!normal_launch) return places;
   const auto said = [](const std::string& line) { log_channel("app")->info("data: {}", line); };
   // Before the window, on this thread, because GNOME attaches a window to its entry when it appears and never

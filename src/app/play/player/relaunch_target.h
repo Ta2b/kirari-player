@@ -2,16 +2,18 @@
 // which do not name the current video. The player that relaunches writes the video, the instant and the pause
 // here, and why; the next one reads them once, then deletes the file.
 //
-// A text file (relaunch.txt, in the data folder), one key per line: "file" (or "home=1": the home screen),
-// "start_us", "paused", "reason"
+// A text file (relaunch.txt, in the launch's settings folder), one key per line: "file" (or "home=1": the
+// home screen), "start_us", "paused", "reason"
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
-// epoch), "fullscreen" (the window was in full screen: the relaunched one opens so), then the tracks:
+// epoch), "fullscreen" (1 or 0: the relaunched window opens so), "gpu" (the card that was playing), then the
+// tracks:
 // "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
 // window; and what holds for the session: "muted", "subtitle_delay_ms", "manual_audio" and "manual_subtitle"
 // (the language, the title, "forced" and the stream index separated by tabs, or "none").
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -65,7 +67,9 @@ struct RelaunchTarget {
   bool paused = false;
   RelaunchReason reason = RelaunchReason::EngineUpdated;
   std::int64_t written_s = 0;  // when the relaunch was requested
-  bool fullscreen = false;     // the window was in full screen (key F, Alt+Enter, button)
+  // The window was in full screen (key F, Alt+Enter, button) or not; absent: a file that does not say.
+  std::optional<bool> fullscreen;
+  std::string gpu;  // the card that was playing, which a relaunch after its loss waits for; empty: unknown
   RelaunchTracks tracks;
 };
 
@@ -82,7 +86,11 @@ RelaunchReason loss_reason(const Refusal& lost);
 // The reason as the relaunched player's --relaunched= says it.
 RelaunchedFor relaunched_for(RelaunchReason reason);
 
-std::filesystem::path relaunch_target_file(const std::filesystem::path& data);
+struct PlayerPaths;
+std::filesystem::path relaunch_target_file(const std::filesystem::path& dir);
+// This launch's: in the settings folder it was given (--data-dir, which the relaunch replays), otherwise in
+// the player's data folder.
+std::filesystem::path relaunch_target_file(const PlayerPaths& paths);
 
 // A relaunch after a loss: the card (GpuLost), our kernels or the device lost twice with the same CUDA chain,
 // a TDR too (CudaCrash), or the window's surface (SurfaceLost). Such a relaunch waits for the card to come
@@ -98,9 +106,15 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
 // installed for longer than kRelaunchFreshS on a slow disk. Nothing without a target.
 void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
 
+// The card the screen opened on, for the relaunches asked from here on.
+void set_relaunch_card(std::string name);
+// After a loss, is the card that answered (open) the one to wait for? The one asked for in the settings, or,
+// without a choice there, the one that was lost: with a second card in the machine, the driver being reset
+// leaves the other one alone to answer. Both empty: any card.
+bool card_back(std::string_view asked, std::string_view lost, std::string_view open);
+
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
 // is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.
-struct PlayerPaths;
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks = {});
@@ -109,16 +123,32 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
 // wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The
 // player names the video it plays (set_stall_relaunch, when a loss may relaunch: not a scripted run, not a
 // second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at its last remembered instant
-// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks that changed since, nothing when
-// no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when nothing is set.
+// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks and the pause that changed since,
+// nothing when no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when
+// nothing is set.
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                        const RelaunchTracks& tracks);
-void update_stall_relaunch(const RelaunchTracks& tracks);
+                        const RelaunchTracks& tracks, bool paused);
+void update_stall_relaunch(const RelaunchTracks& tracks, bool paused);
 void clear_stall_relaunch();
 bool ask_stall_relaunch();
 
+// What update_stall_relaunch is told of, as the loop that presents compares it at every round: no path nor
+// string, so that only a change copies some.
+struct PlayingMarks {
+  std::optional<int> audio;
+  std::optional<int> subtitle;  // nothing: off
+  std::size_t dropped_subtitles = 0;
+  int subtitle_delay_ms = 0;
+  bool muted = false;
+  bool paused = false;
+  bool operator==(const PlayingMarks&) const = default;
+};
+// kept becomes now; true if that changed something, and the first time.
+bool take_marks(std::optional<PlayingMarks>& kept, const PlayingMarks& now);
+
 // The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
-// and options.fullscreen is set if the window was in full screen. Nothing for a run or a benchmark.
+// and the window's full screen replaces the --fullscreen of the launch, which the relaunch replays. Nothing
+// for a benchmark, which plays its own video.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,

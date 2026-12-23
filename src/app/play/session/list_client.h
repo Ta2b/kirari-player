@@ -36,20 +36,21 @@ struct Asker {
   const std::stop_token& stop;
 };
 
-// What a token is used for: a question to the list, or the renewal of the MyAnimeList token.
-enum class TokenUse : std::uint8_t { Api, Renewal };
-// Whether an answer refuses the token (exposed for the tests): 401 or "invalid token" for a question; for a
-// renewal, also 400 or "invalid_grant", the refresh token being dead.
+// What is sent: a token with a question to the list, or what MyAnimeList exchanges for a token, the return
+// code of its page or the refresh token.
+enum class TokenUse : std::uint8_t { Api, Grant };
+// Whether an answer refuses it (exposed for the tests): 401 or "invalid token" for a question; for an
+// exchange, also 400 or "invalid_grant" (RFC 6749, 5.2), the code or the refresh token being dead.
 bool refused_token(int status, std::string_view body, TokenUse use);
 
 // The AniList account of the pasted token, checked by asking for its name.
 std::expected<ListAccount, Refusal> connect_anilist(std::string_view pasted,
                                                     const std::filesystem::path& private_dir,
                                                     const std::stop_token& stop);
-// The MyAnimeList account of the return code from the authorization page.
+// The MyAnimeList account of the return code from the authorization page. A code refused (it lives a few
+// minutes, once) is signed_out: the connection is to be done again.
 std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const MalLogin& login,
-                                                const std::filesystem::path& private_dir,
-                                                const std::stop_token& stop);
+                                                const Asker& asker);
 // The MyAnimeList token renewed if it ends in less than a day; the same one otherwise.
 std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::int64_t now_s,
                                               const Asker& asker);

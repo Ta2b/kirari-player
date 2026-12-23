@@ -123,6 +123,7 @@ kirari_add_unit_tests(app
     ring_watcher_test.cpp
     sample_demand_test.cpp
     screenshot_files_test.cpp
+    screenshot_saver_test.cpp
     series_card_test.cpp
     session_clock_test.cpp
     session_period_test.cpp
@@ -159,6 +160,7 @@ kirari_add_unit_tests(app
     stage_rig.cpp
     subtitle_lead_test.cpp
     subtitle_queue_test.cpp
+    subtitle_sync_test.cpp
     system_language_test.cpp
     tally_test.cpp
     temporal_fix_test.cpp

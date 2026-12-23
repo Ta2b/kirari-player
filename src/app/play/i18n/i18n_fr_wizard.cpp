@@ -49,6 +49,10 @@ constexpr std::array kWizardTexts{
     Entry{"The card does not keep up with it alongside the rest.", "La carte ne le tient pas avec le reste."},
     Entry{"The card does not keep up with it on top of the rest.",
           "La carte ne le tient pas en plus du reste."},
+    Entry{"This display, at {:.0f} Hz, shows no frame in between: nothing to measure.",
+          "Cet écran, à {:.0f} Hz, ne montre aucune image intermédiaire : rien à mesurer."},
+    Entry{"this display shows no frame in between, there is nothing to measure",
+          "cet écran ne montre aucune image intermédiaire, il n'y a rien à mesurer"},
     Entry{"{:.1f} frames per second for {:.0f}", "{:.1f} images par seconde pour {:.0f}"},
     Entry{"{}p working size · {}", "taille de travail {}p · {}"},
     Entry{"A Skip button while the opening or the ending plays. Recommended: on.",
@@ -195,6 +199,14 @@ constexpr std::array kWizardTexts{
           "interpolation."},
     Entry{"Measured on battery: the profile is not saved",
           "Mesuré sur batterie : le profil n'est pas enregistré"},
+    Entry{"Measured, but the profile could not be saved",
+          "Mesuré, mais le profil n'a pas pu être enregistré"},
+    Entry{
+        "The profile of this display could not be written (disk full, or a folder that cannot be written?): "
+        "Auto keeps what it played. Measure again once this is fixed.",
+        "Le profil de cet écran n'a pas pu être écrit (disque plein, ou dossier protégé en écriture ?) : "
+        "Auto "
+        "garde ce qu'il jouait. Mesurez à nouveau une fois le problème réglé."},
     Entry{
         "The PC ran on battery during the measure, which slows the card down: this profile is not saved and "
         "Auto keeps what it played. Measure again on mains power.",

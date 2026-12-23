@@ -35,6 +35,7 @@
 #include "app/play/live/chain_stats.h"
 #include "app/play/live/chain_verdict.h"
 #include "app/play/player/chain_end.h"
+#include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
@@ -52,6 +53,7 @@
 #include "app/play/screen/look_catalog.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/input.h"
+#include "app/play/session/list_tracker.h"
 #include "app/play/session/resume.h"
 #include "app/play/session/scripted_input.h"
 #include "app/play/session/session.h"
@@ -446,23 +448,21 @@ bool settle_engines(std::expected<core::Settings, Refusal>& engines, const std::
 
 // A relaunch after a lost GPU starts as soon as the teardown ends, while the driver may still be coming back
 // (Windows resets it in 2 to 10 s after a TDR, Linux reloads the module after some Xid): the screen opens
-// again, every kCardRetryStep up to kCardReturnLimit, as long as no card answers or the one play.toml asks
-// for is not back, instead of stopping on "no suitable device" or settling on another card for the whole
-// session.
+// again, every kCardRetryStep up to kCardReturnLimit, as long as no card answers or the one to wait for
+// (card_back) is not back, instead of stopping on "no suitable device" or settling on another card for the
+// whole session.
 constexpr auto kCardReturnLimit = std::chrono::seconds(10);
 constexpr auto kCardRetryStep = std::chrono::seconds(1);
 
-std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open_screen(const ScreenOptions& screen,
-                                                                   bool after_loss) {
+std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open_screen(
+    const ScreenOptions& screen, const PlayOptions& options, const std::optional<RelaunchTarget>& reopened) {
   auto opened = PlaceboScreen::open(screen);
-  if (!after_loss) return opened;
+  if (!relaunched_after_loss(options, reopened)) return opened;
+  const std::string lost_card = reopened ? reopened->gpu : std::string();
   const auto until = std::chrono::steady_clock::now() + kCardReturnLimit;
-  const auto card_back = [&screen](const PlaceboScreen& open) {
-    return screen.device_name.empty() || open.device_facts().name == screen.device_name;
-  };
   while (std::chrono::steady_clock::now() < until) {
     // An instance or swapchain refused while the driver resets is LibraryUnavailable: tried again too.
-    if (opened ? card_back(**opened)
+    if (opened ? card_back(screen.device_name, lost_card, (*opened)->device_facts().name)
                : opened.error().code != RefusalCode::DeviceMismatch &&
                      opened.error().code != RefusalCode::LibraryUnavailable)
       break;
@@ -525,13 +525,33 @@ class RefuseFiles {
   ~RefuseFiles() { mark_instance_closing(); }
 };
 
+// What passes from one video to the next and joins a thread at its end, under a closing guard.
+struct AcrossVideos {
+  std::optional<CloseWatch> stuck;     // over the end of what follows
+  std::shared_ptr<ListTracker> lists;  // Player::lists
+  WindowsHdr windows_hdr;              // its thread joined, then the screen restored
+  CloseWatchOnExit guard{stuck, kCloseWaitLimit, [] {
+                           exit_stuck(std::format(
+                               "closing the player blocked for {} s (the system does not answer about the "
+                               "screen)",
+                               kCloseWaitLimit.count()));
+                         }};
+};
+
+void log_screen(const std::optional<DisplayFacts>& display) {
+  if (display)
+    log_channel("app")->info("screen {}: {}", display->connector, describe_for_log(*display));
+  else
+    log_channel("app")->info("screen: EDID unreadable, OLED unknown");
+}
+
 // A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
 // loss may relaunch (armed).
 class StallRelaunchArmed {
  public:
   StallRelaunchArmed(bool armed, const PlayerPaths& paths, const std::filesystem::path& file,
-                     const RelaunchTracks& tracks) {
-    if (armed) set_stall_relaunch(paths, file, tracks);
+                     const RelaunchTracks& tracks, bool paused) {
+    if (armed) set_stall_relaunch(paths, file, tracks, paused);
   }
   StallRelaunchArmed(const StallRelaunchArmed&) = delete;
   StallRelaunchArmed& operator=(const StallRelaunchArmed&) = delete;
@@ -604,9 +624,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
   const std::string title = window_title(given ? options.file : std::filesystem::path());
-  auto screen = open_screen(screen_options(options, *saved, paths, title),
-                            relaunched_after_loss(options, reopened_after));
+  auto screen = open_screen(screen_options(options, *saved, paths, title), options, reopened_after);
   if (!screen) return std::unexpected(std::move(screen.error()));
+  set_relaunch_card((*screen)->device_facts().name);
   allow_screensaver();
   auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));
@@ -683,12 +703,12 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  WindowsHdr windows_hdr;     // destroyed before the window: its thread joined, then the screen restored
+  AcrossVideos across;        // destroyed before the window
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
       // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
-      windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
+      across.windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       state.session = session;
       auto picked = run_home(home, state, problem);
@@ -813,7 +833,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window()),
-                  .windows_hdr = windows_hdr};
+                  .lists = across.lists,
+                  .windows_hdr = across.windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
     player.kept = std::move(kept);
     player.display_of = SDL_GetDisplayForWindow((*screen)->window());
@@ -827,18 +848,15 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     take_relaunch_tracks(player, relaunch_tracks);
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks());
+    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks(),
+                                            forced_paused);
     announce_once(player, announced, update_news, saved->update_mode, *saved, hosted, here, scripted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.
     i18n::Translated aside = i18n::Translated::data(std::exchange(set_aside_notes, {}));
     announce_first(player.notice, aside);
-    if (player.display) {
-      log->info("screen {}: {}", player.display->connector, describe_for_log(*player.display));
-    } else {
-      log->info("screen: EDID unreadable, OLED unknown");
-    }
+    log_screen(player.display);
     std::int64_t start_us = forced_start.value_or(file_options.start_us);
     bool start_paused = std::exchange(forced_paused, false);
     const bool forced = forced_start.has_value();
@@ -919,6 +937,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       log->error("{}", failed);
     }
     // What playback changed carries over to the next video or the home screen.
+    if (across.lists) across.lists->end_video();
     library = std::move(player.library);
     cuda_set_aside = player.cuda_set_aside;
     session.subtitle_delay_ms = player.subtitle_delay_ms;

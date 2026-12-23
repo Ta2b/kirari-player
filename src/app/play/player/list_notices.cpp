@@ -21,7 +21,8 @@ std::vector<Said> grouped(std::span<const ListSent> news) {
   for (const ListSent& one : news) {
     if (list_trouble(one)) continue;
     const std::string name(list_service_name(one.service));
-    if (!said.empty() && said.back().sent.outcome == one.outcome && said.back().sent.episode == one.episode)
+    if (!said.empty() && said.back().sent.outcome == one.outcome && said.back().sent.episode == one.episode &&
+        said.back().sent.title == one.title)
       said.back().services += ", " + name;
     else
       said.push_back({.sent = one, .services = name});

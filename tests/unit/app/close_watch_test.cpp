@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <optional>
 #include <thread>
 
 #include <catch2/catch_test_macros.hpp>
@@ -30,6 +31,24 @@ TEST_CASE("Close guard: a GPU that does not answer triggers the exit, only once 
     for (int k = 0; k < 400 && stuck == 0; ++k) std::this_thread::sleep_for(5ms);
     CHECK(stuck == 1);
     std::this_thread::sleep_for(60ms);
+  }
+  CHECK(stuck == 1);
+}
+
+TEST_CASE("Close guard: armed only as the scope is left, over what it was declared after", "[app][close]") {
+  std::atomic<int> stuck{0};
+  struct Held {  // joins a thread that a system call holds
+    std::atomic<int>& stuck;
+    ~Held() {
+      for (int k = 0; k < 400 && stuck == 0; ++k) std::this_thread::sleep_for(5ms);
+    }
+  };
+  {
+    std::optional<CloseWatch> guard;
+    const Held held{stuck};
+    const CloseWatchOnExit arm(guard, 20ms, [&] { ++stuck; });
+    std::this_thread::sleep_for(60ms);
+    CHECK(stuck == 0);  // as long as the scope lives, nothing is watched
   }
   CHECK(stuck == 1);
 }

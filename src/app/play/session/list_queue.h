@@ -40,8 +40,9 @@ class ListQueue {
   // answer, so a service that did answer is not asked, nor its message said, again. A higher episode that
   // came meanwhile stays wanted by both.
   void retry_later(const QueuedSend& failed, bool anilist, bool mal);
+  // The lists still turned on: what waits is no longer wanted by the others, and leaves when none is left.
+  void keep_to(bool anilist, bool mal);
   bool empty() const { return entries_.empty(); }
-  void clear() { entries_.clear(); }
 
  private:
   std::vector<QueuedSend> entries_;

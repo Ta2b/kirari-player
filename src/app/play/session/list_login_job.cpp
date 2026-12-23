@@ -172,7 +172,8 @@ std::string ListLoginJob::start_mal() {
         if (!code)
           return finish(ListService::MyAnimeList, refuse(RefusalCode::FieldOutOfRange,
                                                          "MyAnimeList: no authorization code in the reply"));
-        finish(ListService::MyAnimeList, connect_mal(*code, login, settings_dir_, stop));
+        const WebQueries web = system_queries();
+        finish(ListService::MyAnimeList, connect_mal(*code, login, {web, settings_dir_, stop}));
       },
       wait);
   return mal_login_url(login);

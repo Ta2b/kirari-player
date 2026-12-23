@@ -10,50 +10,66 @@
 
 namespace kirari::app::play {
 
+ScreenshotSaver::ScreenshotSaver()
+    : ScreenshotSaver([](const std::filesystem::path& file, const ScreenCapture& capture) {
+        return media::write_png(file, capture.width, capture.height, capture.rgba);
+      }) {}
+
+ScreenshotSaver::ScreenshotSaver(Write write, std::chrono::milliseconds last_writes)
+    : last_writes_(last_writes) {
+  shared_->write = std::move(write);
+}
+
 ScreenshotSaver::~ScreenshotSaver() {
-  thread_ = {};  // stopping lets the thread empty the queue before finishing
+  // Stopping lets the thread empty the queue before finishing.
+  stop_or_abandon("screenshots", std::move(thread_), exited_.finished(), shared_, last_writes_);
 }
 
 bool ScreenshotSaver::save(ScreenCapture capture, std::filesystem::path file) {
   {
-    const std::scoped_lock lock(mutex_);
-    if (queue_.size() + (writing_ ? 1U : 0U) >= kPending) return false;
-    queue_.push_back(Job{.capture = std::move(capture), .file = std::move(file)});
+    const std::scoped_lock lock(shared_->mutex);
+    if (shared_->queue.size() + (shared_->writing ? 1U : 0U) >= kPending) return false;
+    shared_->queue.push_back(Job{.capture = std::move(capture), .file = std::move(file)});
   }
   if (!thread_.joinable())
-    thread_ = background_thread("captures", [this](const std::stop_token& stop) { run(stop); });
-  wake_.notify_one();
+    thread_ =
+        background_thread("captures", [shared = shared_, exited = exited_](const std::stop_token& stop) {
+          const ExitFlag::Mark mark = exited.mark();
+          run(*shared, stop);
+        });
+  shared_->wake.notify_one();
   return true;
 }
 
-void ScreenshotSaver::run(const std::stop_token& stop) {
+void ScreenshotSaver::run(Shared& shared, const std::stop_token& stop) {
   set_thread_role(ThreadRole::Awaited);
-  std::unique_lock lock(mutex_);
+  std::unique_lock lock(shared.mutex);
   while (true) {
-    wake_.wait(lock, stop, [&] { return !queue_.empty(); });
-    if (queue_.empty()) return;  // stop requested, nothing pending
-    const Job job = std::move(queue_.front());
-    queue_.pop_front();
-    writing_ = job.file;
+    shared.wake.wait(lock, stop, [&] { return !shared.queue.empty(); });
+    if (shared.queue.empty()) return;  // stop requested, nothing pending
+    const Job job = std::move(shared.queue.front());
+    shared.queue.pop_front();
+    shared.writing = job.file;
     lock.unlock();
-    auto written = media::write_png(job.file, job.capture.width, job.capture.height, job.capture.rgba);
+    auto written = shared.write(job.file, job.capture);
     lock.lock();
-    writing_.reset();
+    shared.writing.reset();
     if (written)
-      done_.emplace_back(job.file);
+      shared.done.emplace_back(job.file);
     else
-      done_.emplace_back(std::unexpected(written.error()));
+      shared.done.emplace_back(std::unexpected(written.error()));
   }
 }
 
 bool ScreenshotSaver::reserved(const std::filesystem::path& file) {
-  const std::scoped_lock lock(mutex_);
-  return writing_ == file || std::ranges::any_of(queue_, [&](const Job& job) { return job.file == file; });
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->writing == file ||
+         std::ranges::any_of(shared_->queue, [&](const Job& job) { return job.file == file; });
 }
 
 std::vector<std::expected<std::filesystem::path, Refusal>> ScreenshotSaver::finished() {
-  const std::scoped_lock lock(mutex_);
-  return std::exchange(done_, {});
+  const std::scoped_lock lock(shared_->mutex);
+  return std::exchange(shared_->done, {});
 }
 
 }  // namespace kirari::app::play

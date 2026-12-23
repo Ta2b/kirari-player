@@ -433,6 +433,10 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   return out;
 }
 
+bool display_shows_motion(double display_hz, double fps) {
+  return display_hz <= 0.0 || fps <= 0.0 || wanted_factor(display_hz, fps) >= 2;
+}
+
 bool auto_plays_source(const Machine& machine) {
   const bool held = machine.calibrated && (machine.calibrated->span || machine.calibrated->rife);
   return machine.tier == Tier::Economy && !kEconomyUpscales && !held;

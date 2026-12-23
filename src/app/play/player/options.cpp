@@ -254,16 +254,21 @@ constexpr std::string_view kRetiredFlags[]{
 constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on
 
+}  // namespace
+
+std::string_view retired_option(std::string_view arg) {
+  const std::string_view name = arg.substr(0, arg.find('='));
+  if (std::ranges::contains(kRetiredValued, name)) return name;
+  return std::ranges::contains(kRetiredFlags, arg) ? arg : std::string_view();
+}
+
+namespace {
+
 // A flag of kFlags or a removed option; i skips the separate value of a removed option with a value.
 bool set_flag(std::span<const std::string_view> args, std::size_t& i, PlayOptions& options) {
   const std::string_view arg = args[i];
-  if (std::ranges::find(kRetiredFlags, arg) != std::ranges::end(kRetiredFlags)) {
-    options.retired_flags.emplace_back(arg);
-    return true;
-  }
-  for (const std::string_view retired : kRetiredValued) {
-    if (!arg.starts_with(retired) || (arg.size() != retired.size() && arg[retired.size()] != '=')) continue;
-    if (arg.size() == retired.size() && i + 1 < args.size()) ++i;
+  if (const std::string_view retired = retired_option(arg); !retired.empty()) {
+    if (std::ranges::contains(kRetiredValued, arg) && i + 1 < args.size()) ++i;
     options.retired_flags.emplace_back(retired);
     return true;
   }

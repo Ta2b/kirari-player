@@ -217,9 +217,10 @@ struct Player {
   EpisodeSearch episodes;       // the folder's neighbours, asked once per video, and again by a step to them
   bool episodes_shown = false;  // the bar has them
   DiscordPresence discord;      // the episode shown on Discord, if the setting wants it
-  // The tracking of AniList and MyAnimeList lists (list_tracker.h), created when the first setting is turned
-  // on and shared with the interface (its card and the menu).
-  std::shared_ptr<ListTracker> lists;
+  // The tracking of AniList and MyAnimeList lists (list_tracker.h): play()'s, created when the first setting
+  // is turned on and shared with the interface (its card and the menu). The episodes it could not send yet
+  // wait from one video to the next.
+  std::shared_ptr<ListTracker>& lists;
   // When the online services were last followed (poll_chain_inputs): at most every kServicesPeriodUs, not at
   // every round of the loop.
   std::int64_t services_at_us = 0;

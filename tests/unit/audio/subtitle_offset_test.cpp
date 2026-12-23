@@ -94,8 +94,8 @@ TEST_CASE("subtitle sync: layered lines count as their union", "[subtitle_offset
   CHECK(merged->strength == plain->strength);
 }
 
-// Closing the menu stops the alignment (SubtitleSyncJob::cancel waits for the thread): the computation sees
-// the request.
+// Closing the menu stops the alignment (SubtitleSyncJob::cancel waits a moment for the thread): the
+// computation sees the request.
 TEST_CASE("subtitle sync: a stop request returns nothing", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   const std::vector<float> voice = detect_speech(episode(cues, 0, 180'000'000));

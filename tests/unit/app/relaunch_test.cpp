@@ -287,7 +287,7 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   clear_stall_relaunch();
   CHECK_FALSE(ask_stall_relaunch());
   CHECK_FALSE(relaunch);
-  set_stall_relaunch(paths, dir / "e01.mkv", RelaunchTracks{.audio = 1});
+  set_stall_relaunch(paths, dir / "e01.mkv", RelaunchTracks{.audio = 1}, false);
   CHECK(ask_stall_relaunch());
   CHECK(relaunch);
   CHECK(reason == RelaunchedFor::GpuLost);
@@ -297,9 +297,11 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(target->reason == RelaunchReason::GpuLost);
   CHECK_FALSE(target->start_us);  // the remembered resume point applies
   CHECK(target->tracks.audio == 1);
-  // Another audio track, subtitles dropped and shifted since the opening: the relaunch gives those back.
+  CHECK_FALSE(target->paused);
+  // Another audio track, subtitles dropped and shifted, a pause since the opening: the relaunch gives those
+  // back.
   update_stall_relaunch(
-      RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250});
+      RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250}, true);
   CHECK(ask_stall_relaunch());
   const auto changed = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   REQUIRE(changed);
@@ -307,13 +309,36 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(changed->tracks.audio == 2);
   CHECK(changed->tracks.dropped_subtitles == std::vector<std::filesystem::path>{dir / "e01.ass"});
   CHECK(changed->tracks.subtitle_delay_ms == -250);
+  CHECK(changed->paused);
   clear_stall_relaunch();
   relaunch = false;
   CHECK_FALSE(ask_stall_relaunch());
   // Nothing armed stays unarmed.
-  update_stall_relaunch(RelaunchTracks{.audio = 2});
+  update_stall_relaunch(RelaunchTracks{.audio = 2}, true);
   CHECK_FALSE(ask_stall_relaunch());
   CHECK_FALSE(relaunch);
+}
+
+TEST_CASE("Frozen presentation: the state to give back is copied when it changes, subtitles off too",
+          "[app][relaunch]") {
+  std::optional<PlayingMarks> kept;
+  PlayingMarks now{.audio = 1};  // no subtitle shown
+  CHECK(take_marks(kept, now));
+  CHECK_FALSE(take_marks(kept, now));
+  now.subtitle = 3;
+  CHECK(take_marks(kept, now));
+  now.subtitle.reset();
+  CHECK(take_marks(kept, now));
+  CHECK_FALSE(take_marks(kept, now));
+  now.paused = true;
+  CHECK(take_marks(kept, now));
+  now.muted = true;
+  CHECK(take_marks(kept, now));
+  now.dropped_subtitles = 1;
+  CHECK(take_marks(kept, now));
+  now.subtitle_delay_ms = -250;
+  CHECK(take_marks(kept, now));
+  CHECK_FALSE(take_marks(kept, now));
 }
 
 // D52-01: our CUDA kernels crashing on a healthy screen is not a lost card; the relaunch keeps its reason and
@@ -461,7 +486,7 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   relaunched.relaunched = RelaunchedFor::Settings;
   const auto taken = take_relaunch(relaunched, paths, core::unix_now_s());
   REQUIRE(taken);
-  CHECK(taken->fullscreen);
+  CHECK(taken->fullscreen == true);
   CHECK(relaunched.fullscreen);
   // A windowed player relaunches windowed; a relaunch.txt of an older player (no key) as well.
   REQUIRE(write_relaunch_target(relaunch_target_file(dir),
@@ -470,6 +495,63 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   windowed.relaunched = RelaunchedFor::Settings;
   REQUIRE(take_relaunch(windowed, paths, core::unix_now_s()));
   CHECK_FALSE(windowed.fullscreen);
+  // Launched with --fullscreen, which the relaunch replays, then put back in a window: the window wins.
+  REQUIRE(write_relaunch_target(
+      relaunch_target_file(dir),
+      RelaunchTarget{.file = "/v/b.mkv", .written_s = core::unix_now_s(), .fullscreen = false}));
+  PlayOptions shortcut;
+  shortcut.relaunched = RelaunchedFor::Settings;
+  shortcut.fullscreen = true;
+  REQUIRE(take_relaunch(shortcut, paths, core::unix_now_s()));
+  CHECK_FALSE(shortcut.fullscreen);
+  // An older player's file does not say which: the argument stays.
+  std::ofstream(relaunch_target_file(dir))
+      << "file=/v/b.mkv\npaused=0\nreason=settings\nwritten_s=" << core::unix_now_s() << "\n";
+  shortcut.fullscreen = true;
+  REQUIRE(take_relaunch(shortcut, paths, core::unix_now_s()));
+  CHECK(shortcut.fullscreen);
+}
+
+TEST_CASE("Relaunch: after a loss, the card that was playing is the one waited for", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-card");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch};
+  set_relaunch_card("NVIDIA GeForce RTX 4070 Laptop GPU");
+  REQUIRE(ask_relaunch(paths, dir / "e01.mkv", 0, false, RelaunchReason::GpuLost));
+  set_relaunch_card({});
+  const auto read = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(read);
+  CHECK(read->gpu == "NVIDIA GeForce RTX 4070 Laptop GPU");
+  // Nothing chosen in the settings: the integrated card alone does not end the wait, the lost one does.
+  CHECK_FALSE(card_back({}, read->gpu, "Intel(R) Iris(R) Xe Graphics"));
+  CHECK(card_back({}, read->gpu, read->gpu));
+  // The card chosen in the settings decides; without any name, the first that answers does.
+  CHECK(card_back("Intel(R) Iris(R) Xe Graphics", read->gpu, "Intel(R) Iris(R) Xe Graphics"));
+  CHECK_FALSE(card_back("Intel(R) Iris(R) Xe Graphics", {}, read->gpu));
+  CHECK(card_back({}, {}, "Intel(R) Iris(R) Xe Graphics"));
+}
+
+TEST_CASE("Relaunch: a player with its own settings folder reopens its video from there", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-data-dir");
+  std::filesystem::create_directories(dir / "own");
+  std::filesystem::create_directories(dir / "user");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir / "user", .settings = dir / "own", .relaunch = &relaunch};
+  REQUIRE(ask_relaunch(paths, dir / "e02.mkv", 5'000'000, true, RelaunchReason::Settings));
+  // The user's own player would find it there.
+  CHECK_FALSE(std::filesystem::exists(relaunch_target_file(dir / "user")));
+  PlayOptions options;
+  options.data_dir = dir / "own";
+  options.relaunched = RelaunchedFor::Settings;
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(options.file == dir / "e02.mkv");
+  CHECK(taken->start_us == 5'000'000);
+  CHECK(taken->paused);
+  // A benchmark plays its own video whatever the file says.
+  REQUIRE(ask_relaunch(paths, dir / "e02.mkv", 5'000'000, true, RelaunchReason::Settings));
+  options.bench_out = dir / "measures.toml";
+  CHECK_FALSE(take_relaunch(options, paths, core::unix_now_s()));
 }
 
 // In an AppImage, the executable is under a temporary mount that close_on_exec_all makes disappear: the

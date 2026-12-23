@@ -5,7 +5,9 @@
 // another anime in the same folder is not sent to it, the question comes back. The episodes waiting are
 // queued per series (list_queue.h); a failed send (no network) is retried like the series search
 // (series_retry_delay); a refused token is not retried, the account needs reconnecting in the menu; an entry
-// the service refuses for good (list_client.h) is dropped with a message.
+// the service refuses for good (list_client.h) is dropped with a message. The tracker lives as long as the
+// player: an outage over the end of a video holds its episode back, the next videos or the home screen see it
+// go. Closing the player loses what still waits.
 #pragma once
 
 #include <chrono>
@@ -44,6 +46,11 @@ class ListTracker {
 
   // The player's round: quick, the files and the network are read by the thread.
   void follow(const ListWatch& watch);
+  // The video is over, before the home screen or the next one: its folder has no question nor series any
+  // more, and the same file opened again counts again. What waits is still sent.
+  void end_video();
+  // The settings changed: what waits is not sent to a list turned off.
+  void keep_to(bool anilist, bool mal);
   // The card's question, as long as the folder has no answer.
   std::optional<SeriesQuestion> question() const;
   // The card's answer: the chosen series, or nothing for "not this folder" (kept too, by the thread).
@@ -53,7 +60,8 @@ class ListTracker {
   void forget_folder();
   // An account has just been connected or disconnected (menu): the folder is read again with it.
   void accounts_changed();
-  // What happened to the lists since the last call.
+  // What happened to the lists since the last call; with the title of the series when it is not the current
+  // folder's.
   std::vector<ListSent> take_sent();
   // The troubles that still hold, for the menu: a refused token until its account changes, and those of the
   // current folder.
@@ -70,8 +78,8 @@ class ListTracker {
   bool follows(const ListWatch& watch) const;
   // Under the lock: an episode watched far enough goes to the queue, once.
   void queue_watched(const ListWatch& watch);
-  // Under the lock: said on the video, and kept for the menu while it holds.
-  void say(const ListSent& sent);
+  // Under the lock: said on the video, and kept for the menu while it holds. series: the one it is about.
+  void say(ListSent sent, const FolderSeries& series);
   void forget_folder_troubles();
 
   std::filesystem::path accounts_file_;

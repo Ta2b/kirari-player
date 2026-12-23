@@ -195,6 +195,11 @@ TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or 
   CHECK(stages[2].kept);
   // An unticked stage has no line; HDR has one when the grade played during the trials.
   CHECK(stage_verdicts(calibration, {.span = true, .rife = false}, false, true).size() == 2);
+  // A 24 Hz display: the display removes the smoothness, not the card.
+  CHECK(stages[1].detail.contains("La carte"));
+  calibration.display_hz = 24.0;
+  calibration.motion_unseen = true;
+  CHECK(stage_verdicts(calibration, calibration_wish(wizard), false, false).at(1).detail.contains("24 Hz"));
 }
 
 TEST_CASE("the wizard resumed midway finds its choices again (P3.3)", "[wizard]") {
@@ -257,8 +262,10 @@ TEST_CASE("the calibration: a stage removed with stability on is offered a measu
   CHECK(base.temporal_fix == TemporalFix::Normal);
   // The stability the user chose stays: the calibration never turns it off on its own.
   CHECK(settings_after_calibration(base, calibration).temporal_fix == TemporalFix::Normal);
-  CHECK(stage_dropped(calibration.chosen, calibration_wish(wizard)));
-  CHECK_FALSE(stage_dropped(calibration.chosen, {.span = true, .rife = false}));
+  CHECK(stage_dropped(calibration, calibration_wish(wizard)));
+  CHECK_FALSE(stage_dropped(calibration, {.span = true, .rife = false}));
+  calibration.motion_unseen = true;  // nothing the stabilization costs would bring it back
+  CHECK_FALSE(stage_dropped(calibration, calibration_wish(wizard)));
 }
 
 TEST_CASE("back to the calibrated profile: Auto with the choices it was measured with", "[wizard]") {
@@ -621,7 +628,14 @@ TEST_CASE(
   CHECK(result_note(done).contains("Calibration done"));
   done.on_battery = true;
   CHECK(result_note(done).contains("battery"));
+  CHECK(result_headline(done).contains("battery"));
   done.on_battery = false;
+  CHECK(result_headline(done).contains("saved for this display"));
+  // The disk refused the file: neither the title nor the sentence says it is saved.
+  done.unsaved = true;
+  CHECK(result_headline(done).contains("could not be saved"));
+  CHECK(result_note(done).contains("could not be written"));
+  done.unsaved = false;
   done.chosen = {.span = false, .rife = false};
   CHECK(result_note(done).contains("Nothing held"));
   CalibrationView view{.custom = true};
@@ -630,7 +644,7 @@ TEST_CASE(
   view.failed = true;
   CHECK_FALSE(apply_offered(view));
   view.failed = false;
-  view.measured_on_battery = true;
+  view.not_saved = true;
   CHECK_FALSE(apply_offered(view));
   CHECK_FALSE(apply_offered(CalibrationView{}));  // Auto: "Continue"
 }

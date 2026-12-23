@@ -17,6 +17,18 @@ namespace kirari::app::play {
 // The I/O of a folder (file size, growing file, next episode, a folder of the menu): beyond this, left to its
 // fate, the player goes on as if it had found nothing.
 inline constexpr std::chrono::milliseconds kFolderIoLimit{5000};
+// The last question of a playback that ends, for an answer already known: closing waits no longer for it.
+inline constexpr std::chrono::milliseconds kLastLookLimit{500};
+
+// The answer as it is now, or last, the one already known, when the disk does not give it within limit. look
+// runs on a thread that can outlive the call: it captures nothing by reference.
+template <class Answer, class Look>
+Answer ask_once_more(Look look, Answer last, std::chrono::milliseconds limit = kLastLookLimit) {
+  auto now = run_pumped_for<Answer>("last-disk-question", limit, false, [look = std::move(look)]() mutable {
+    return std::expected<Answer, Refusal>(look());
+  });
+  return now ? std::move(*now) : std::move(last);
+}
 
 template <class Question, class Answer>
 class DiskQuestion {

@@ -36,6 +36,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 
+#include "app/play/player/options.h"
 #include "app/play/system/unix_socket.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -245,7 +246,7 @@ bool shares_instance(std::span<const std::string_view> args) {
   // The options of everyday use, a shortcut or a .desktop entry ("kirari --fullscreen"): the launch stays the
   // user's player, with its crash watch, its updates and its HDR restore. A relaunch shares too. So do the
   // diagnostic options support asks for (docs/support.md: "kirari --log-debug"): the session they reproduce
-  // must be written to kirari.log, with its crash mark.
+  // must be written to kirari.log, with its crash mark. A removed option does nothing, here either.
   constexpr std::array kShared{std::string_view("--fullscreen"),
                                std::string_view("--window"),
                                std::string_view("--mute"),
@@ -260,6 +261,7 @@ bool shares_instance(std::span<const std::string_view> args) {
   for (const std::string_view arg : args) {
     if (arg == "--") break;  // files only after it
     if (!arg.starts_with("--")) continue;
+    if (!retired_option(arg).empty()) continue;
     if (!std::ranges::contains(kShared, arg.substr(0, arg.find('=')))) return false;
   }
   return true;

@@ -143,9 +143,8 @@ TEST_CASE("the assistant's last screen says where to run it again, in the menu",
 }
 
 TEST_CASE("the calibration screen promises the profile back only when it is saved", "[app][calibration]") {
-  const auto shown = [](bool failed, bool on_battery) {
-    CalibrationView view{
-        .stage = CalibrationStage::Done, .failed = failed, .measured_on_battery = on_battery};
+  const auto shown = [](bool failed, bool not_saved) {
+    CalibrationView view{.stage = CalibrationStage::Done, .failed = failed, .not_saved = not_saved};
     return text_of([&view] { draw_calibration(view, 1.0F); });
   };
   CHECK(shown(false, false).contains("brings this profile back"));
