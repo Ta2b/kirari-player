@@ -170,6 +170,17 @@ bool way_to_choose(const FirstRunView& view) {
   return result && !*result;
 }
 
+void leave_bench(FirstRunView& view) {
+  if (!view.bench || view.bench->finished()) return;
+  view.bench->cancel();
+  view.bench_stopping = true;
+}
+
+void back_on_bench(FirstRunView& view, bool stale) {
+  const auto done = view.bench ? view.bench->result() : std::nullopt;
+  if (done && (!*done || stale)) view.bench.reset();
+}
+
 bool bench_blocks_next(const FirstRunView& view) {
   if (current(view.wizard) != WizardStep::Bench) return false;
   // One of the three ways is a choice the user makes, after a failed measure too.

@@ -38,6 +38,7 @@
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/show_errors.h"
 #include "app/play/ui/wizard.h"
+#include "app/play/ui/wizard_screens.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
@@ -270,7 +271,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   const Wizard& wizard = shown.wizard;
   const bool asked = std::exchange(shown.bench_asked, false);
   if (current(wizard) != WizardStep::Bench) {
-    if (shown.bench) shown.bench->cancel();
+    leave_bench(shown);
     return;
   }
   // On battery the card is throttled and the measure would not be followed: the button waits for mains power
@@ -297,10 +298,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   shown.profile_followed = profile_followed(measured, host, base);
   shown.profile_kept = profile_kept(measured, host, base);
   if (!asked) {
-    // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
-    // other tastes, a stop or a failure need a new one.
-    const auto done = shown.bench ? shown.bench->result() : std::nullopt;
-    if (!done || !*done || stale()) shown.bench.reset();
+    back_on_bench(shown, shown.bench && stale());
     return;
   }
   if (!bench_wanted(wizard) || shown.bench_on_battery) {
