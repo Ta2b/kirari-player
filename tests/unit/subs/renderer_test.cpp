@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <format>
 #include <limits>
 #include <memory>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -265,6 +267,30 @@ TEST_CASE("Rendering: an oversized drawing is not rendered, a drawing that overf
 
   Bench beyond(kirari::subs::test::shape_script(-3000, -3000, 6000));  // 36 Mpx
   CHECK(beyond.render(0.5).rects.empty());
+}
+
+// The other bound of the libass patch: each drawing is under the first one, their sum is not. A script of 18
+// KB took more than 11 GB; this one takes 760 MB without the bound, so that a libass that lacks it only fails
+// the test.
+TEST_CASE("Rendering: the drawings of one frame are bounded together", "[render]") {
+  INFO(
+      "needs a libass built with the current ports/libass/multithreaded-rendering.patch: run "
+      "tools/deps/linux-from-source.sh again");
+  constexpr std::size_t kDrawings = 40;  // 19 MB each, for the 512 MiB libass may hold
+  std::string script = kirari::subs::test::shape_script(-1000, -1000, 3000);
+  for (std::size_t i = 1; i < kDrawings; ++i) {  // each one distinct: nothing comes from the caches
+    script += std::format(
+        "Dialogue: 0,0:00:00.00,0:00:0{1}.00,Default,,0,0,0,,"
+        "{{\\an7\\pos(-1000,-1000)\\bord0\\shad0\\p1}}m 0 0 l {0} 0 {0} {0} 0 {0}{{\\p0}}\n",
+        3000 + i, i + 1 < kDrawings ? 1 : 3);
+  }
+  Bench bench(script);
+  const std::size_t shown = bench.render(0.5).rects.size();
+  CHECK(shown > kDrawings / 2);
+  CHECK(shown < kDrawings);
+  // The last drawing, left out, stays alone after the others: it is drawn, not remembered as empty.
+  bench.render(1.5);
+  CHECK(bench.render(1.6).rects.size() == 1);
 }
 
 TEST_CASE("Rendering: refuses an out-of-range target", "[render]") {
