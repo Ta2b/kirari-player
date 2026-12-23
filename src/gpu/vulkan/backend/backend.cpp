@@ -124,12 +124,23 @@ std::expected<void, Refusal> write_artifact(const std::filesystem::path& path, c
   return net::write_file(path, bytes);
 }
 
-// The names of the GPU profile (sched/stage_clock.h). An engine that upscales (output taller than the input)
-// is its source's SPAN; the others interpolate.
-std::string_view engine_role(std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
+// The names of the GPU profile (sched/stage_clock.h). TemporalFix has its own: counted with the upscaler, the
+// median of "role upscale" would no longer be a SPAN.
+constexpr std::string_view kUpscaleRole = "role upscale";
+constexpr std::string_view kTemporalFixRole = "role TemporalFix";
+constexpr std::string_view kInterpolationRole = "role interpolation";
+
+// The role of a network from the lane it is loaded on: a chain that plays on a single lane no longer tells
+// them apart afterwards. TemporalFix shares the upscaler's, and keeps the size of its images.
+std::string_view engine_role(Lane loaded_on, const lower::Graph& graph) {
+  if (loaded_on != Lane::Upscale) return kInterpolationRole;
+  const auto height = [&](std::span<const lower::TensorId> ids) {
+    const lower::Dims& dims = graph.tensors[ids[0]].dims;
+    return dims.size() > 2 ? dims[2] : 0;
+  };
   const bool upscales =
-      !inputs.empty() && !outputs.empty() && outputs[0].shape.dims[2] > inputs[0].shape.dims[2];
-  return upscales ? "role upscale" : "role interpolation";
+      !graph.inputs.empty() && !graph.outputs.empty() && height(graph.outputs) > height(graph.inputs);
+  return upscales ? kUpscaleRole : kTemporalFixRole;
 }
 
 std::string engine_stage(std::span<const Tensor> inputs) {
@@ -159,17 +170,17 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   }
   if (rife != nullptr) {
-    const StageClock::Scope role(clock, "role interpolation");
+    const StageClock::Scope role(clock, kInterpolationRole);
     const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
     return rife->enqueue(*queue, inputs, outputs);
   }
   if (tfix != nullptr) {
-    const StageClock::Scope role(clock, "role upscale");
+    const StageClock::Scope role(clock, kTemporalFixRole);
     const StageClock::Scope timed(
         clock, tfix->window() ? "fused TemporalFix, window" : "fused TemporalFix, encoder");
     return tfix->enqueue(*queue, inputs, outputs);
   }
-  const StageClock::Scope role(clock, "role interpolation");
+  const StageClock::Scope role(clock, kInterpolationRole);
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
   return drba->enqueue(*queue, inputs, outputs);
 }
@@ -812,11 +823,12 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (options_.profile_dispatches && log_) {
     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
   }
+  const std::string_view role = engine_role(lane_, data->graph);
   auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
                                        std::move(*program), std::move(engine_options));
   if (!engine) return std::unexpected(engine.error());
   save_pipelines();
-  return std::make_unique<VulkanEngine>(std::move(*engine));
+  return std::make_unique<VulkanEngine>(std::move(*engine), role);
 }
 
 // --- Tensors, submission and barriers ---
@@ -874,7 +886,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   auto recording = net.recording(views.first(inputs.size()), views.subspan(inputs.size(), outputs.size()));
   if (!recording) return std::unexpected(recording.error());
   if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
-  const StageClock::Scope role(clock, engine_role(inputs, outputs));
+  const StageClock::Scope role(clock, vulkan->role());
   const StageClock::Scope timed(clock, engine_stage(inputs));
   return queue_->submit(**recording);
 }

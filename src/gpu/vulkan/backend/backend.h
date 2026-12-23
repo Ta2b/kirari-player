@@ -71,17 +71,22 @@ inline constexpr std::uintmax_t kPipelineCacheCap = std::uintmax_t{128} << 20U;
 // A loaded network: its engine and the names of its inputs and outputs.
 class VulkanEngine final : public Engine {
  public:
-  explicit VulkanEngine(std::unique_ptr<net::NetEngine> net)
-      : net_(std::move(net)), views_(net_->graph().inputs.size() + net_->graph().outputs.size()) {}
+  // role: its line in the GPU profile (sched/stage_clock.h), a literal.
+  VulkanEngine(std::unique_ptr<net::NetEngine> net, std::string_view role)
+      : net_(std::move(net)),
+        role_(role),
+        views_(net_->graph().inputs.size() + net_->graph().outputs.size()) {}
   std::span<const std::string> input_names() const override { return net_->input_names(); }
   std::span<const std::string> output_names() const override { return net_->output_names(); }
   net::NetEngine& net() { return *net_; }
+  std::string_view role() const { return role_; }
   // The views of the inputs then of the outputs of an enqueue, at the graph's size (several for fused
   // DistilDRBA): allocated once at load time, not at each frame.
   std::span<BufferView> io_views() { return views_; }
 
  private:
   std::unique_ptr<net::NetEngine> net_;
+  std::string_view role_;
   std::vector<BufferView> views_;
 };
 
@@ -114,6 +119,7 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> wait(const Fence& fence) override;
   // Lanes on several queues when the device has them (sched/queue.h).
   void use_lane(Lane lane) override {
+    lane_ = lane;
     if (queue_) queue_->use_lane(lane);
   }
   // The destructions wait for the queue too, but with a limit past which they keep their resource; the slots
@@ -212,6 +218,7 @@ class VulkanBackend final : public Backend {
   std::unique_ptr<PipelineCache> pipelines_;
   DeviceProfile profile_;
   std::optional<BackendQueue> queue_;
+  Lane lane_ = Lane::Upscale;  // the one of use_lane, also when a single queue plays them all
   std::unique_ptr<VulkanKernelOps> kernels_;
 };
 
