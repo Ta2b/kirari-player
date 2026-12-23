@@ -531,7 +531,8 @@ float input to the fused engine, to measure on the card first.
   register spill; they do not rank two choices.
 
 Never tried on a real Intel card. Measured on an RTX 4070 Ti at 1080p, Vulkan is still behind the native CUDA
-path (SPAN b8f64 15.4 ms against 8.3 ms, in playback, driver 620.85.02; RIFE 4.25 10.9 ms per pair against 3.8 ms).
+path (SPAN b8f64 15.4 ms against 8.3 ms before the resident Winograd, in playback, driver 620.85.02; RIFE 4.25
+10.9 ms per pair against 3.8 ms).
 
 ## Scheduling
 

@@ -79,15 +79,14 @@ constexpr std::array kMenuTexts{
         "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
         "identical to "
         "the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse skips a SPAN pass "
-        "(8.3 "
-        "ms at 1080p on an RTX 4070 Ti) without changing the picture. A frame is never reused in part, tile "
+        "without changing the picture. A frame is never reused in part, tile "
         "by "
         "tile.",
         "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) seulement tant que son "
         "entrée est "
         "identique à la dernière agrandie (aucun bloc de 16 × 16 ne diffère de 1/256 de niveau) : chaque "
         "reprise "
-        "évite une passe de SPAN (8,3 ms en 1080p sur une RTX 4070 Ti) sans changer l'image. Une image n'est "
+        "évite une passe de SPAN sans changer l'image. Une image n'est "
         "jamais reprise en partie, tuile par tuile."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{

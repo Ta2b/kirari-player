@@ -252,7 +252,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     note(i18n::tr(
         "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
         "identical to the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse "
-        "skips a SPAN pass (8.3 ms at 1080p on an RTX 4070 Ti) without changing the picture. A frame is "
+        "skips a SPAN pass without changing the picture. A frame is "
         "never reused in part, tile by tile."));
   panel::next_box();
   section(i18n::tr("Finishing"));
