@@ -197,6 +197,10 @@ RelaunchTracks tracks_for_settings(RelaunchTracks tracks, const PlaySettings& ru
   return tracks_after_wizard(std::move(tracks));
 }
 
+RelaunchTracks session_tracks(const RelaunchTracks& tracks) {
+  return {.subtitle_delay_ms = tracks.subtitle_delay_ms, .manual = tracks.manual, .muted = tracks.muted};
+}
+
 RelaunchReason loss_reason(const Refusal& lost) {
   if (lost.key == kCudaCrashKey) return RelaunchReason::CudaCrash;
   if (lost.key == kSurfaceLostKey) return RelaunchReason::SurfaceLost;
@@ -360,9 +364,7 @@ void reopen_left_video(const std::filesystem::path& store, std::span<const std::
   target.start_us.reset();
   target.paused = false;
   target.written_s = now_s;
-  target.tracks = {.subtitle_delay_ms = target.tracks.subtitle_delay_ms,
-                   .manual = target.tracks.manual,
-                   .muted = target.tracks.muted};
+  target.tracks = session_tracks(target.tracks);
   static_cast<void>(write_left_video(store, target));
 }
 
@@ -410,6 +412,17 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
   relaunch_asked().store(true, std::memory_order_release);
   keep_files_for_relaunch();
   return true;
+}
+
+bool ask_stuck_relaunch(const PlayerPaths& paths, const std::optional<RelaunchTarget>& wanted,
+                        const RelaunchTracks& session) {
+  if (wanted)
+    return ask_relaunch(paths, wanted->file, wanted->start_us, wanted->paused, wanted->reason,
+                        wanted->tracks);
+  if (relaunch_asked().load(std::memory_order_acquire)) return true;
+  const std::filesystem::path video = last_video(take_left_files());
+  // Settings: the reason that says nothing on screen.
+  return !video.empty() && ask_relaunch(paths, video, std::nullopt, false, RelaunchReason::Settings, session);
 }
 
 void withdraw_relaunch(const PlayerPaths& paths) {

@@ -228,6 +228,18 @@ constexpr std::chrono::seconds kSourceOpenLimit{20};
 // Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 
+// The end of the chain stuck past kTeardownLimit exits the process. tell: the user did not ask to quit (a
+// reopening, a failure, the end of the video) and the run is not scripted; it then relaunches on the video
+// wanted in place of this one, or received meanwhile, and otherwise says so.
+void guard_chain_end(std::optional<CloseWatch>& guard, const Player& p, bool tell,
+                     std::optional<RelaunchTarget> wanted) {
+  guard.emplace(kTeardownLimit, [tell, &paths = p.paths, wanted = std::move(wanted),
+                                 session = session_tracks(p.relaunch_tracks())] {
+    if (tell) static_cast<void>(ask_stuck_relaunch(paths, wanted, session));
+    exit_chain_stuck(tell);
+  });
+}
+
 // The wait when nothing was presented. An interface animation (menu, bar, hover): one interface frame per
 // kUiFrameUs, not at the video's pace nor the pause's 33 ms.
 std::int64_t idle_wait(const PlayerUi& ui, Session& session) {
@@ -815,8 +827,11 @@ struct LoopRunner {
     }
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
-    stuck.emplace(kTeardownLimit,
-                  [tell = !session.quit_asked() && !scripted_run(p.options)] { exit_chain_stuck(tell); });
+    guard_chain_end(stuck, p, !session.quit_asked() && !scripted_run(p.options),
+                    relaunch_from_stuck(Reopen{.next_file = chain.next_file,
+                                               .next_start_us = chain.next_start_us,
+                                               .next_paused = chain.next_paused},
+                                        p.relaunch_tracks()));
   }
 };
 
@@ -1043,21 +1058,14 @@ void mask_before_teardown(Player& p, AfterChain after) {
 }
 
 // The teardown begins. A player leaving for good (closing, relaunch) stops taking the files of other
-// launches: nobody would read them (single_instance.h). A teardown stuck past kTeardownLimit exits the
-// process, saying so when the user did not ask to quit (a reopening, a failure, the end of the video) and the
-// run is not scripted; it relaunches instead on the video asked for in place of this one.
+// launches: nobody would read them (single_instance.h).
 void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after,
                     const std::optional<Reopen>& reopen) {
   if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
     mark_instance_closing();
   const bool asked = after == AfterChain::Leaves && p.quit;
-  guard.emplace(kTeardownLimit, [tell = !asked && !scripted_run(p.options), &paths = p.paths,
-                                 wanted = relaunch_from_stuck(reopen, p.relaunch_tracks())] {
-    if (tell && wanted)
-      (void)ask_relaunch(paths, wanted->file, wanted->start_us, wanted->paused, wanted->reason,
-                         wanted->tracks);
-    exit_chain_stuck(tell);
-  });
+  guard_chain_end(guard, p, !asked && !scripted_run(p.options),
+                  relaunch_from_stuck(reopen, p.relaunch_tracks()));
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for

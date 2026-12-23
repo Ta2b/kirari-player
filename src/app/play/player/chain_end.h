@@ -43,18 +43,16 @@ constexpr bool chain_reopens(bool asked, bool quit) {
 
 // What a teardown that never ends relaunches the player on: the video asked for in place of this one, or the
 // home screen, which would be lost with the process. Nothing when this video reopens: its file may be what
-// holds the teardown. What holds for the session goes along, the tracks of this video do not.
+// holds the teardown; only a video received meanwhile then relaunches (ask_stuck_relaunch).
 inline std::optional<RelaunchTarget> relaunch_from_stuck(const std::optional<Reopen>& reopen,
                                                          const RelaunchTracks& tracks) {
   if (!reopen || !reopen->next_file) return std::nullopt;
   // Settings: the reason that says nothing on screen, neither the card nor the display being known at fault.
-  return RelaunchTarget{
-      .file = *reopen->next_file,
-      .start_us = reopen->next_start_us,
-      .paused = reopen->next_paused,
-      .reason = RelaunchReason::Settings,
-      .tracks = {
-          .subtitle_delay_ms = tracks.subtitle_delay_ms, .manual = tracks.manual, .muted = tracks.muted}};
+  return RelaunchTarget{.file = *reopen->next_file,
+                        .start_us = reopen->next_start_us,
+                        .paused = reopen->next_paused,
+                        .reason = RelaunchReason::Settings,
+                        .tracks = session_tracks(tracks)};
 }
 
 // Where the chain that reopens starts: at asked (a change of size), otherwise on the source on screen.

@@ -674,6 +674,52 @@ TEST_CASE("Relaunch: the video opened while the player leaves is the one that co
   SDL_Quit();
 }
 
+// "Loading" stays: the same video reopens and its share no longer answers. Another launch hands a video over,
+// answered "ok", and nothing reads the queue any more.
+TEST_CASE("Relaunch: a closing that never ends opens the video received meanwhile", "[app][relaunch]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-stuck");
+  bool relaunch = false;
+  RelaunchedFor reason = RelaunchedFor::EngineUpdated;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch, .relaunch_reason = &reason};
+  const auto store = relaunch_target_file(dir);
+  const RelaunchTracks session{.subtitle_delay_ms = 250, .muted = true};
+  withdraw_relaunch(paths);  // another test's
+  // Nothing received, or not a video: the player says that it closes.
+  CHECK_FALSE(ask_stuck_relaunch(paths, std::nullopt, session));
+  REQUIRE(push_forwarded_files({"/home/notes.txt"}));
+  CHECK_FALSE(ask_stuck_relaunch(paths, std::nullopt, session));
+  CHECK_FALSE(relaunch);
+  CHECK_FALSE(std::filesystem::exists(store));
+  REQUIRE(push_forwarded_files({"/home/b.mkv"}));
+  CHECK(ask_stuck_relaunch(paths, std::nullopt, session));
+  CHECK(relaunch);
+  CHECK(reason == RelaunchedFor::Settings);
+  // One more, before the process goes: the relaunch itself takes it (main.cpp).
+  REQUIRE(push_forwarded_files({"/films/c.mkv"}));
+  CHECK(ask_stuck_relaunch(paths, std::nullopt, session));
+  auto taken = take_relaunch_target(store, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(taken->file == "/home/b.mkv");
+  CHECK_FALSE(taken->start_us);
+  CHECK_FALSE(taken->paused);
+  CHECK(taken->tracks.subtitle_delay_ms == 250);
+  CHECK(taken->tracks.muted);
+  CHECK(take_left_files() == std::vector<std::string>{"/films/c.mkv"});
+  withdraw_relaunch(paths);
+  // The video asked for in place of the one that closes comes first; the relaunch takes the other.
+  REQUIRE(push_forwarded_files({"/home/b.mkv"}));
+  CHECK(ask_stuck_relaunch(paths, RelaunchTarget{.file = "/home/next.mkv", .start_us = 5}, session));
+  taken = take_relaunch_target(store, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(taken->file == "/home/next.mkv");
+  CHECK(taken->start_us == 5);
+  CHECK(take_left_files() == std::vector<std::string>{"/home/b.mkv"});
+  withdraw_relaunch(paths);
+  SDL_Quit();
+}
+
 TEST_CASE("Relaunch: a video acknowledged once the loop has ended starts the player again",
           "[app][relaunch][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));

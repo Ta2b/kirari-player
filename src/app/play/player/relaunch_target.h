@@ -59,6 +59,8 @@ RelaunchTracks tracks_after_wizard(RelaunchTracks tracks);
 // hand before it no longer count either: the last gesture wins.
 RelaunchTracks tracks_for_settings(RelaunchTracks tracks, const PlaySettings& running,
                                    const PlaySettings& wanted);
+// What of them goes to another video: what holds for the session, not the tracks of the one they are from.
+RelaunchTracks session_tracks(const RelaunchTracks& tracks);
 
 struct RelaunchTarget {
   std::filesystem::path file;
@@ -130,6 +132,12 @@ bool card_back(std::string_view asked, std::string_view lost, std::string_view o
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks = {});
+// The end of a closing that nothing bounds and that the user did not ask for: a relaunch on the video wanted
+// in place of the one that closes, otherwise on the one received meanwhile (another launch, a drop), which
+// was acknowledged and that no loop will read. A relaunch already asked for takes the latter itself. False:
+// nothing to relaunch on. session: session_tracks of the video that closes.
+bool ask_stuck_relaunch(const PlayerPaths& paths, const std::optional<RelaunchTarget>& wanted,
+                        const RelaunchTracks& session);
 // The user closed the window before the relaunch asked for: the player stops as from any other closing.
 void withdraw_relaunch(const PlayerPaths& paths);
 
