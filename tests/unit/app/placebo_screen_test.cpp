@@ -12,6 +12,7 @@
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_video.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
@@ -44,10 +45,10 @@ struct Video {
   }
 };
 
-std::unique_ptr<PlaceboScreen> open(HdrMode mode, bool metadata = false) {
+std::unique_ptr<PlaceboScreen> open(HdrMode mode, bool metadata = false, bool offscreen = true) {
   auto opened = PlaceboScreen::open(ScreenOptions{.width = 64,
                                                   .height = 64,
-                                                  .offscreen = true,
+                                                  .offscreen = offscreen,
                                                   .offscreen_width = 64,
                                                   .offscreen_height = 64,
                                                   .hdr_mode = mode,
@@ -236,6 +237,26 @@ TEST_CASE("screen: the look's LUTs are read once, for an HDR output only", "[app
   apply_looks(*screen, s, luts);
   CHECK(screen->has_looks());
   CHECK(log.lines.size() == read);
+}
+
+// The refused image stays acquired: the swapchain's new size waits until it has gone.
+TEST_CASE("screen: an image refused before a resize does not stop the player", "[app][screen][gpu]") {
+  const Video video;
+  if (!video.ready) SKIP("no display server: " << SDL_GetError());
+  const std::unique_ptr<PlaceboScreen> screen = open(HdrMode::Off, false, false);
+  const auto shown = screen->show(ShowRequest{});
+  REQUIRE(shown);
+  if (!shown->presented) SKIP("no image presented in this window");
+  const RingFrame unknown{.slot = 99, .generation = 7};
+  for (const int side : {96, 200}) {
+    CAPTURE(side);
+    CHECK_FALSE(screen->show(ShowRequest{.frame = &unknown}));
+    REQUIRE(SDL_SetWindowSize(screen->window(), side, side));
+    REQUIRE(SDL_SyncWindow(screen->window()));
+    const auto resized = screen->show(ShowRequest{});
+    REQUIRE(resized);
+    CHECK(resized->presented);
+  }
 }
 
 }  // namespace kirari::app::play

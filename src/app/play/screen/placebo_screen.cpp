@@ -562,17 +562,19 @@ void PlaceboScreen::Impl::swap_buffers() const {
   pl_swapchain_swap_buffers(swapchain);
 }
 
+void PlaceboScreen::Impl::send_pending() {
+  if (!frame_pending) return;
+  channel->warn(
+      "presentation: the image acquired on the previous loop had not been submitted, it goes first, in "
+      "black");
+  // Nothing was rendered into it (show exited on an error): without a clear, it would show an old image.
+  if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
+    pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
+  if (auto sent = submit(nullptr); !sent) channel->warn("presentation: {}", sent.error().detail);
+  swap_buffers();
+}
+
 bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
-  if (frame_pending) {
-    channel->warn(
-        "presentation: the image acquired on the previous loop had not been submitted, it goes first, in "
-        "black");
-    // Nothing was rendered into it (show exited on an error): without a clear, it would show an old image.
-    if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
-      pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
-    if (auto sent = submit(nullptr); !sent) channel->warn("presentation: {}", sent.error().detail);
-    swap_buffers();
-  }
   {
     const PresentWatch::Scope watched(present_watch.get(), "acquiring a swapchain image");
     frame_pending = pl_swapchain_start_frame(swapchain, frame);
@@ -608,6 +610,7 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     }
     return false;
   };
+  s.send_pending();  // before a resize, which would destroy its swapchain
   s.resize_us = 0;
   const std::int64_t now = host_now_us();
   // Suboptimal (present_level.h, suboptimal_settled): rebuilt at the same size only when the state lasts.

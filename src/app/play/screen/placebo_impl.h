@@ -325,9 +325,10 @@ struct PlaceboScreen::Impl {
   };
   void note_slow_present(OutputSize out, const PresentSteps& steps);
   // The swapchain image acquired by start_frame and not yet submitted. An exit from show on an error
-  // (texture, overlays, render) leaves it acquired; on the next round it is submitted before acquiring
-  // another one, otherwise the swapchain would end up without a free image; cleared to black first, its
-  // content being that of an old presentation, or undefined.
+  // (texture, overlays, render) leaves it acquired; on the next round send_pending submits it before
+  // anything else is asked of the swapchain, which would end up without a free image; cleared to black
+  // first, its content being that of an old presentation, or undefined.
+  void send_pending();
   bool start_frame(pl_swapchain_frame* frame);
   bool frame_pending = false;
   pl_tex pending_fbo = nullptr;  // the acquired image, as long as frame_pending
