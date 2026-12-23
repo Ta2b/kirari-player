@@ -114,7 +114,8 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
           .audio = false,
           .subtitles = false,
           .measure_all = true,  // export_cut_short
-          .resized = p.resized};
+          .resized = p.resized,
+          .probed = p.video};
 }
 
 // vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).
