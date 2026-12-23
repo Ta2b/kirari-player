@@ -36,8 +36,8 @@ double mean_of(const std::vector<float>& values) {
 
 }  // namespace
 
-void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
-                       std::int64_t danger_until, bool danger_red) {
+void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells,
+                       const std::optional<FlashDanger>& danger) {
   // The pts steps follow every image, those without analysis too, as the limiter's do (FlashGuard::missed):
   // a run of lost analyses is not a jump at the return, and an image without cells is not a change of grid.
   const PtsStep step = pts_step(last_pts_, pts_us);
@@ -51,19 +51,19 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
     out_ = std::move(returned);
   }
   last_pts_ = pts_us;
-  if (delay_us_ > 0) turns_.push(pts_us, cells);
   if (cells.empty()) return;
-  if (danger_from && danger_until > *danger_from) {
+  if (danger) {
     // Merged with the last sequence it touches or nearly (kDimJoinUs): the limiter extends it at each
     // dangerous image.
-    if (!spans_.empty() && *danger_from <= spans_.back().until_us + kDimJoinUs) {
-      spans_.back().from_us = std::min(spans_.back().from_us, *danger_from);
-      spans_.back().until_us = std::max(spans_.back().until_us, danger_until);
-      spans_.back().red = spans_.back().red || danger_red;
+    if (!spans_.empty() && danger->from_us <= spans_.back().until_us + kDimJoinUs) {
+      FlashDanger& last = spans_.back();
+      last.from_us = std::min(last.from_us, danger->from_us);
+      last.until_us = std::max(last.until_us, danger->until_us);
+      last.last_turn_us = danger->last_turn_us;
+      last.red = last.red || danger->red;
     } else {
-      spans_.push_back({.from_us = *danger_from, .until_us = danger_until, .red = danger_red});
+      spans_.push_back(*danger);
     }
-    spans_.back().last_turn_us = turns_.last_turn();
   }
   frames_.push_back({.pts_us = pts_us,
                      .w = cells.w,
@@ -93,7 +93,6 @@ std::optional<std::int64_t> FlashDimmer::pending_from() const {
 
 void FlashDimmer::reset() {
   last_pts_ = INT64_MIN;
-  turns_.reset();
   frames_.clear();
   spans_.clear();
   cuts_.clear();
@@ -104,7 +103,7 @@ void FlashDimmer::reset() {
 
 // --- Sequence edges ---
 
-FlashDimmer::Reach FlashDimmer::reach_of(const Span& span) const {
+FlashDimmer::Reach FlashDimmer::reach_of(const FlashDanger& span) const {
   // The cut shortly before the sequence, and the one after: the image changes by itself there, the gain too,
   // without a ramp.
   const auto before = std::ranges::find_if(cuts_ | std::views::reverse, [&](std::int64_t c) {
@@ -139,15 +138,16 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
     if (frame.done) continue;
     if (!all && newest_us - frame.pts_us < delay_us_) break;
     if (reaches.empty())
-      for (const Span& span : spans_) reaches.push_back(reach_of(span));
+      for (const FlashDanger& span : spans_) reaches.push_back(reach_of(span));
     render(frame, reaches);
     frame.done = true;
   }
   // Kept: those waiting, and the past that the window of an image to return needs.
   const std::int64_t keep_from = newest_us - delay_us_ - kDimWindowUs;
   while (!frames_.empty() && frames_.front().done && frames_.front().pts_us < keep_from) frames_.pop_front();
-  std::erase_if(spans_,
-                [&](const Span& span) { return span.until_us + kDimSceneUs + kDimReleaseUs < keep_from; });
+  std::erase_if(spans_, [&](const FlashDanger& span) {
+    return span.until_us + kDimSceneUs + kDimReleaseUs < keep_from;
+  });
   std::erase_if(cuts_, [&](std::int64_t c) { return c + kDimSceneUs + kDimCutLeadUs < keep_from; });
 }
 

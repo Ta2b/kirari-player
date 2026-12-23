@@ -46,7 +46,7 @@ class LiveScenes {
 
  private:
   // The dimming of the image at pts_us, from the last cells measured.
-  void dim(std::int64_t pts_us, bool flashing);
+  void dim(std::int64_t pts_us);
 
   struct Entry {
     std::int64_t pts_us = 0;

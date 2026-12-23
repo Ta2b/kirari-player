@@ -174,7 +174,7 @@ TEST_CASE("flashes: a long sequence keeps its start when a short one takes over 
     const std::int64_t pts = i * std::int64_t{20'833};
     if (on != was_on && !first_turn) first_turn = pts;
     was_on = on;
-    if (guard.push(pts, on ? 203.0 : 0.0)) from = guard.danger_from();
+    if (guard.push(pts, on ? 203.0 : 0.0)) from = guard.danger()->from_us;
   }
   REQUIRE(first_turn);
   REQUIRE(from);
@@ -204,7 +204,7 @@ TEST_CASE("flashes: a later rule does not move the start into the previous seque
       in_first = false;
       first_end = pts;
     }
-    if (!in_first && limited) second_from = guard.danger_from();
+    if (!in_first && limited) second_from = guard.danger()->from_us;
   }
   REQUIRE_FALSE(in_first);
   REQUIRE(second_from);
@@ -232,9 +232,11 @@ TEST_CASE("flashes: the first variation counts, rising or falling", "[flash_guar
     REQUIRE(at);
     CHECK(*at <= 900'000);  // 875 ms, within one image
     // The start of the sequence: its first transition, which the pre-analysis marks in the timeline.
-    REQUIRE(guard.danger_from());
-    CHECK(*guard.danger_from() <= 140'000);
-    CHECK(guard.limited_until() == *at + kirari::media::kFlashHoldUs);
+    REQUIRE(guard.danger());
+    CHECK(guard.danger()->from_us <= 140'000);
+    CHECK(guard.danger()->until_us == *at + kirari::media::kFlashHoldUs);
+    CHECK(guard.danger()->last_turn_us == *at);
+    CHECK_FALSE(guard.danger()->red);
   }
   FlashGuard slow;
   CHECK_FALSE(first_limit(slow, 16, 0.0F, 203.0F, 3.0));
@@ -307,7 +309,8 @@ TEST_CASE("flashes: a repeated pts does not forget the flashes", "[flash_guard]"
   bool limited = false;
   for (int i = 0; i < 48; ++i) {
     const std::int64_t pts = i * std::int64_t{41'667};
-    if (i % 5 == 4) CHECK(guard.missed(pts - 41'667) == (pts - 41'667 < guard.limited_until()));
+    const bool held = guard.limited();
+    if (i % 5 == 4) CHECK(guard.missed(pts - 41'667) == held);
     limited = guard.push(pts, (i * 41'667 / 125'000) % 2 == 1 ? 200.0 : 0.0) || limited;
   }
   CHECK(limited);

@@ -500,9 +500,9 @@ TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transit
     const bool storm = i >= 48 && i < 72;
     ShotFrame frame = flat(i, 0.3F);
     frame.screen_nits = storm && (i / 2) % 2 == 1 ? 180.0F : 30.0F;
-    if (guard.push(frame.pts_us, zone_nits_of(frame)))
-      if (const auto from = guard.danger_from())
-        timeline.add_flash({.from_us = *from, .until_us = guard.limited_until()});
+    guard.push(frame.pts_us, zone_nits_of(frame));
+    if (const auto danger = guard.danger())
+      timeline.add_flash({.from_us = danger->from_us, .until_us = danger->until_us});
   }
   REQUIRE(timeline.flashes().size() == 1);
   CHECK(timeline.flashes().front().from_us <= 51 * kFrame);  // the first transition, not the seventh

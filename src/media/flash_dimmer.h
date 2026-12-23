@@ -94,11 +94,9 @@ class FlashDimmer {
   explicit FlashDimmer(std::int64_t delay_us = kDimDelayUs, std::int64_t dropped_us = 0)
       : delay_us_(delay_us), dropped_us_(dropped_us) {}
 
-  // The source image at pts_us, and the dangerous sequence the limiter has just marked, if any, with whether
-  // the saturated red rule marked it (FlashGuard::danger_red). A repeated or slightly late pts is skipped, a
-  // jump returns what is waiting and starts over (pts_step, flash_guard.h).
-  void push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
-            std::int64_t danger_until, bool danger_red);
+  // The source image at pts_us, and the dangerous sequence the limiter finds it in, if any. A repeated or
+  // slightly late pts is skipped, a jump returns what is waiting and starts over (pts_step, flash_guard.h).
+  void push(std::int64_t pts_us, const FlashCells& cells, const std::optional<FlashDanger>& danger);
   // A cut at pts_us (the first image of the next shot): a sequence's edges align on it.
   void cut(std::int64_t pts_us);
   // The images returned since last time, with at least one gain under 1.
@@ -120,13 +118,6 @@ class FlashDimmer {
     std::optional<double> red;
     bool done = false;
   };
-  struct Span {
-    std::int64_t from_us = 0;
-    std::int64_t until_us = 0;
-    std::int64_t last_turn_us = 0;  // its last transition, dangerous or not
-    bool red = false;  // marked by the red rule: red is capped in it; a luminance strobe leaves red alone
-  };
-
   // Where a sequence dims, its edges aligned on the cuts, or in a ramp without a cut there.
   struct Reach {
     std::int64_t from_us = 0;
@@ -138,7 +129,7 @@ class FlashDimmer {
     double at(std::int64_t pts_us) const;
   };
 
-  Reach reach_of(const Span& span) const;
+  Reach reach_of(const FlashDanger& span) const;
   // The gain the sequence asks for at this image, seen from its own images kept around it.
   void render(const Frame& frame, const std::vector<Reach>& reaches);
   void settle(std::int64_t newest_us, bool all);
@@ -152,9 +143,8 @@ class FlashDimmer {
   std::int64_t dropped_us_;
   std::optional<FlashDim> last_dim_;   // the last image given, if dimmed (dropped_us_ only)
   std::int64_t last_pts_ = INT64_MIN;  // the last image pushed, with or without cells
-  FlashGuard turns_;                   // the transitions of the images pushed (with lookahead only)
   std::deque<Frame> frames_;
-  std::vector<Span> spans_;
+  std::vector<FlashDanger> spans_;  // red is only capped in those the red rule marked
   std::vector<std::int64_t> cuts_;
   std::vector<FlashDim> out_;
   // The current sequence: its gain and its lows (cd/m², red), which only go down until its end, so that the

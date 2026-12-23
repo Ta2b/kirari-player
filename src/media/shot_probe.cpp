@@ -67,10 +67,10 @@ class Analysis {
     frame.rhythm = rhythm_.push(std::move(luma_), kernels::frame_stats::kGridW, kernels::frame_stats::kGridH);
     // Without the cells of the analysis grid, the zones (media/shot_cutter.h): coarser, but dimmed too.
     const FlashCells cells = frame.flash.empty() ? zone_cells_of(frame) : frame.flash;
-    const bool flashing = flashes_.push(frame.pts_us, cells);
-    const std::optional<std::int64_t> from = flashing ? flashes_.danger_from() : std::nullopt;
-    if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
-    dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until(), flashes_.danger_red());
+    flashes_.push(frame.pts_us, cells);
+    const std::optional<FlashDanger> danger = flashes_.danger();
+    if (danger) timeline_.add_flash({.from_us = danger->from_us, .until_us = danger->until_us});
+    dimmer_.push(frame.pts_us, cells, danger);
     deliver();
     if (auto shot = cutter_.push(frame)) {
       timeline_.add(*shot);

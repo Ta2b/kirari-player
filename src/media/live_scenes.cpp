@@ -27,7 +27,7 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
   }
   cells_ = zone_cells_of(frame);
   const bool flashing = flashes_.push(pts_us, cells_);
-  dim(pts_us, flashing);
+  dim(pts_us);
   previous_ = frame;
   // Scene average: each image enters it with weight 1 / (images seen), never under 1 / kLiveWindow: beyond
   // five seconds of scene, the average slides and still follows a fade or a drift of the light, instead of
@@ -66,16 +66,15 @@ void LiveScenes::missed(std::int64_t pts_us) {
   // The lost image keeps the scene and the light of the one before it: inside a sequence, it is dimmed like
   // its neighbors instead of being shown at full light.
   const bool flashing = flashes_.missed(pts_us);
-  dim(pts_us, flashing);
+  dim(pts_us);
   LiveScene scene = kept_.back().scene;
   scene.flashing = flashing;
   kept_.push_back({.pts_us = pts_us, .scene = scene});
   while (kept_.size() > kLiveKept) kept_.pop_front();
 }
 
-void LiveScenes::dim(std::int64_t pts_us, bool flashing) {
-  dimmer_.push(pts_us, cells_, flashing ? flashes_.danger_from() : std::nullopt, flashes_.limited_until(),
-               flashes_.danger_red());
+void LiveScenes::dim(std::int64_t pts_us) {
+  dimmer_.push(pts_us, cells_, flashes_.danger());
   for (FlashDim& gains : dimmer_.take()) dims_.push_back(std::move(gains));
   while (dims_.size() > kLiveKept) dims_.pop_front();
 }
