@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -267,7 +268,8 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   CHECK(current_report("").find("segfault") == std::string::npos);
   CHECK(current_report("").find("kirari-1.dmp") == std::string::npos);  // clean session: no minidump named
 
-  CHECK(begin_session(dir));  // the mark stayed: crash
+  write(dir / "crashes" / "kirari-1.dmp", "x");  // this session's own
+  CHECK(begin_session(dir));                     // the mark stayed: crash
   const std::string report = current_report("");
   CHECK(report.find("kirari-1.dmp") != std::string::npos);
   CHECK(report.find("segfault in nvinfer") != std::string::npos);
@@ -388,8 +390,15 @@ TEST_CASE("the report names the minidump only after a crashed session", "[proble
   end_session();
   CHECK_FALSE(begin_session(dir));  // the previous session closed cleanly
   CHECK(current_report("").find("Minidump") == std::string::npos);
-  CHECK(begin_session(dir));  // the mark stayed: crash
+  write(dir / "crashes" / "kirari-20240101-000000-1.dmp", "x");  // this session's own
+  CHECK(begin_session(dir));                                     // the mark stayed: crash
   CHECK(current_report("").find("kirari-20240101-000000-1.dmp") != std::string::npos);
+  // The session before that one wrote it: the one that has just stopped abruptly (closed by the task manager)
+  // left none.
+  fs::last_write_time(dir / "crashes" / "kirari-20240101-000000-1.dmp",
+                      fs::last_write_time(dir / "session.open") - std::chrono::hours(24));
+  CHECK(begin_session(dir));
+  CHECK(current_report("").find("Minidump") == std::string::npos);
   end_session();
 }
 

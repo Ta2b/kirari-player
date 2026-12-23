@@ -53,7 +53,8 @@ struct State {
   fs::path session_dir;
   fs::path log_file;
   bool previous_crashed = false;
-  bool previous_failed = false;     // it closed by itself, on an error (session.failed)
+  bool previous_failed = false;                       // it closed by itself, on an error (session.failed)
+  std::optional<fs::file_time_type> previous_opened;  // when it wrote its mark; nothing: unknown
   bool owns_mark = false;           // session.open carries this process's PID: only it removes it
   std::string previous_step;        // session.step left by a session that stopped abruptly
   std::string previous_relaunched;  // the reason for the intended relaunch that started this session; empty:
@@ -325,13 +326,14 @@ std::string read_ends(std::span<const fs::path> parts, std::size_t opening, std:
   return text;
 }
 
-std::string latest_dump_name(const fs::path& dir) {
+std::string latest_dump_name(const fs::path& dir, std::optional<fs::file_time_type> since) {
   std::error_code error;
   std::string best;
   fs::file_time_type best_time{};
   for (fs::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
     if (it->path().extension() != ".dmp") continue;
     const auto time = it->last_write_time(error);
+    if (since && time < *since) continue;
     if (best.empty() || time > best_time) {
       best = core::to_utf8(it->path().filename());
       best_time = time;
@@ -495,6 +497,9 @@ bool begin_session(const fs::path& dir) {
   std::error_code error;
   const fs::path mark = dir / "session.open";
   const bool existed = fs::exists(mark, error);
+  s.previous_opened.reset();
+  if (existed)
+    if (const auto opened = fs::last_write_time(mark, error); !error) s.previous_opened = opened;
   // The PID of the player that set it (a mark without a PID, from an old format: unknown). Another player
   // still alive on this folder (a launch that does not go through the single instance) has not crashed: its
   // mark stays its own, this launch does not touch it and will not remove it on exit.
@@ -557,6 +562,16 @@ std::string previous_session_relaunched() {
   const std::scoped_lock lock(s.mutex);
   return s.previous_relaunched;
 }
+
+namespace {
+
+std::optional<fs::file_time_type> previous_session_opened() {
+  State& s = state();
+  const std::scoped_lock lock(s.mutex);
+  return s.previous_opened;
+}
+
+}  // namespace
 
 bool previous_session_crashed() {
   State& s = state();
@@ -633,9 +648,10 @@ std::string current_report(std::string_view home) {
       if (!previous_session_crashed())
         parts.previous_title = relaunched.empty() ? "stopped on an error" : "restarted: " + relaunched;
     }
-    // The minidump is only named if the previous session crashed: an old unrelated .dmp would make one ask
-    // for a file for nothing.
-    if (previous_session_crashed()) parts.dump_name = latest_dump_name(log.parent_path() / "crashes");
+    // The minidump is only named if the previous session crashed and wrote it: an old unrelated .dmp would
+    // make one ask for a file for nothing. A session killed from outside leaves none.
+    if (previous_session_crashed())
+      parts.dump_name = latest_dump_name(log.parent_path() / "crashes", previous_session_opened());
 #ifdef __linux__
     parts.system_core = previous_session_crashed();
 #endif

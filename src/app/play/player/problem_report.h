@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -65,8 +66,10 @@ std::string sanitize_report_paths(std::string_view text, std::string_view home);
 // A part that does not open is skipped.
 std::string read_ends(std::span<const std::filesystem::path> parts, std::size_t opening, std::size_t end);
 
-// The name of the most recent .dmp in dir; empty if there is none.
-std::string latest_dump_name(const std::filesystem::path& dir);
+// The name of the most recent .dmp in dir, written at `since` or after when it is given; empty if there is
+// none.
+std::string latest_dump_name(const std::filesystem::path& dir,
+                             std::optional<std::filesystem::file_time_type> since = std::nullopt);
 
 struct ReportParts {
   std::vector<std::pair<std::string, std::string>> facts;
