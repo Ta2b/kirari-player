@@ -10,6 +10,7 @@
 #include "app/play/engines/nvidia_generations.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
+#include "chain/plan/gpu_facts.h"
 #include "french_ui.h"
 
 using namespace kirari;
@@ -153,8 +154,39 @@ TEST_CASE("cards of the same chip, or a smaller one, do not rank above", "[gpu_t
     CHECK(intel(name).tier == Tier::Fast);
     CHECK(intel(name).integrated);
   }
-  // AD103, as in the RTX 4090 Laptop.
-  CHECK(of("NVIDIA RTX 5000 Ada Generation Laptop GPU", GpuVendor::Nvidia, 16, true).tier == Tier::Quality);
+  // The professional laptops go with the GeForce laptop of as many cores.
+  const auto laptop = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 12, true).tier; };
+  struct Pair {
+    const char* professional;
+    const char* geforce;
+  };
+  for (const Pair& pair : {
+           Pair{"NVIDIA RTX 5000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4090 Laptop GPU"},
+           Pair{"NVIDIA RTX 4000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4080 Laptop GPU"},
+           Pair{"NVIDIA RTX 3000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4070 Laptop GPU"},
+           Pair{"NVIDIA RTX 2000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4060 Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU", "NVIDIA GeForce RTX 5090 Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 4000 Blackwell Generation Laptop GPU", "NVIDIA GeForce RTX 5080 Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 3000 Blackwell Generation Laptop GPU",
+                "NVIDIA GeForce RTX 5070 Ti Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU", "NVIDIA GeForce RTX 5060 Laptop GPU"},
+           Pair{"NVIDIA RTX A5500 Laptop GPU", "NVIDIA GeForce RTX 3080 Ti Laptop GPU"},
+           Pair{"NVIDIA RTX A5000 Laptop GPU", "NVIDIA GeForce RTX 3080 Laptop GPU"},
+           Pair{"NVIDIA RTX A4500 Laptop GPU", "NVIDIA GeForce RTX 3070 Ti Laptop GPU"},
+       }) {
+    INFO(pair.professional << " / " << pair.geforce);
+    CHECK(laptop(pair.professional) == laptop(pair.geforce));
+  }
+  // 5120 cores: between the RTX 4070 Laptop's 4608 and the RTX 4080 Laptop's 7424.
+  CHECK(laptop("NVIDIA RTX 3500 Ada Generation Laptop GPU") == Tier::Normal);
+  // 48 units of RDNA 4, as in the RX 9070 GRE.
+  const Tier rx9070gre = amd("AMD Radeon RX 9070 GRE", true).tier;
+  for (const char* name :
+       {"AMD Radeon AI PRO R9600D", "AMD Radeon AI PRO R9600", "AMD Radeon AI PRO R9600D (RADV GFX1201)"}) {
+    INFO(name);
+    CHECK(amd(name, true).tier == rx9070gre);
+    CHECK(amd_matrix_cores(name));
+  }
   // TU117, as in the GTX 1650, without Tensor cores.
   const auto turing = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 4).tier; };
   CHECK(turing("NVIDIA GeForce GTX 1650") == Tier::Economy);

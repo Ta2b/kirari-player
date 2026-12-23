@@ -35,6 +35,9 @@ version = 2
 
 rules = [
   # ---- NVIDIA, laptops: fewer watts than the desktop card of the same name -----------------------------------
+  # The professional laptops take the tier of the GeForce laptop of as many cores (NVIDIA's two comparison pages,
+  # nvidia.com/geforce/laptops/compare and nvidia.com/products/workstations/professional-laptops/compare; for the
+  # RTX A, notebookcheck.net).
   # "… Laptop GPU" since the RTX 30 series; RTX 20 laptops say "with Max-Q Design" or nothing. The RTX PRO
   # 6000 "Max-Q Workstation Edition" is a desktop card: before the Max-Q rules.
   { vendor = "nvidia", contains = ["rtx pro 6000"], tier = 4 },
@@ -44,15 +47,26 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 5080", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4080", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx pro 5000", "laptop"], tier = 3 },
+  # 7680 cores, as the RTX 5080 Laptop.
+  { vendor = "nvidia", contains = ["rtx pro 4000", "laptop"], tier = 3 },
   # AD103 with 9728 cores, the RTX 4090 Laptop's chip.
   { vendor = "nvidia", contains = ["rtx 5000 ada", "laptop"], tier = 3 },
+  # 7424 cores, as the RTX 4080 Laptop.
+  { vendor = "nvidia", contains = ["rtx 4000 ada", "laptop"], tier = 3 },
   # Normal
   { vendor = "nvidia", contains = ["rtx 5070 ti", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 3080 ti", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 5070", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 4070", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 3080", "laptop"], tier = 2 },
-  { vendor = "nvidia", contains = ["rtx pro 4000", "laptop"], tier = 2 },
+  # 5888 cores, as the RTX 5070 Ti Laptop.
+  { vendor = "nvidia", contains = ["rtx pro 3000", "laptop"], tier = 2 },
+  # 5120 and 4608 cores, the RTX 4070 Laptop's 4608 or a little more.
+  { vendor = "nvidia", contains = ["rtx 3500 ada", "laptop"], tier = 2 },
+  { vendor = "nvidia", contains = ["rtx 3000 ada", "laptop"], tier = 2 },
+  # GA103 with 7424 cores, as the RTX 3080 Ti Laptop, and GA104 with 6144, as the RTX 3080 Laptop.
+  { vendor = "nvidia", contains = ["rtx a5500", "laptop"], tier = 2 },
+  { vendor = "nvidia", contains = ["rtx a5000", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 2080", "max-q"], tier = 2 },
   # Fast: 3070 Ti, 3070, 5060, 4060, 3060, 4050, 2070, 2060, 3050, RTX A… and PRO… Laptop. The A500 and A1000
   # laptops stay here: Fast fits in 4 GB.
@@ -153,9 +167,11 @@ rules = [
   { vendor = "amd", contains = ["rx 7900"], tier = 3 },
   { vendor = "amd", contains = ["navi31"], tier = 3 },
   # RDNA 4 under RADV without a product name (an old amdgpu.ids): GFX1201 is Navi 48 (RX 9070, AI PRO R9700),
-  # GFX1200 Navi 44 (RX 9060). The R9700 before the "r9" rule of the R9 290/390.
+  # GFX1200 Navi 44 (RX 9060). The AI PRO cards before the "r9" rule of the R9 290/390: the R9600 and R9600D have
+  # 48 units (amd.com), as the RX 9070 GRE.
   { vendor = "amd", contains = ["gfx1201"], tier = 3 },
   { vendor = "amd", contains = ["r9700"], tier = 3 },
+  { vendor = "amd", contains = ["r9600"], tier = 3 },
   # Strix Halo: RADV names the chip (gfx1151), Windows the product (8060S, 8050S, 8040S): the same tier on both.
   { vendor = "amd", contains = ["8060s"], tier = 2, integrated = true },
   { vendor = "amd", contains = ["8050s"], tier = 2, integrated = true },
