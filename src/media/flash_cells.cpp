@@ -28,16 +28,15 @@ float channel_light(float code, kernels::FrameTransfer transfer) {
   return fs::kSdrWhiteNits * kernels::ref::srgb_eotf(c);
 }
 
-// The saturated red of a point. SDR: on the encoded channels, like IRIS. PQ and HLG: the codes do not weigh
-// the channels like an SDR code (the dark channels of a red come out relatively higher, and the ratio fell
-// under 0.8 for a visible red), so the point is brought to the sRGB code it would have in SDR: BT.709
-// primaries, relative to SDR white, out-of-gamut and above-white values clipped.
-float red_of(float r, float g, float b, kernels::FrameTransfer transfer) {
-  if (transfer == kernels::FrameTransfer::Sdr) return red_saturation(r, g, b);
+// The saturated red of a point, from its codes and their light. SDR: on the encoded channels, like IRIS. PQ
+// and HLG: the codes do not weigh the channels like an SDR code (the dark channels of a red come out
+// relatively higher, and the ratio fell under 0.8 for a visible red), so the point is brought to the sRGB
+// code it would have in SDR: BT.709 primaries, relative to SDR white, out-of-gamut and above-white values
+// clipped.
+float red_of(const kernels::Rgb& code, const kernels::Rgb& light, kernels::FrameTransfer transfer) {
+  if (transfer == kernels::FrameTransfer::Sdr) return red_saturation(code.r, code.g, code.b);
   constexpr float scale = 1.0F / kernels::frame_stats::kSdrWhiteNits;
-  const kernels::Rgb wide{.r = channel_light(r, transfer) * scale,
-                          .g = channel_light(g, transfer) * scale,
-                          .b = channel_light(b, transfer) * scale};
+  const kernels::Rgb wide{.r = light.r * scale, .g = light.g * scale, .b = light.b * scale};
   const kernels::Rgb narrow = kernels::ref::convert_primaries(wide, kernels::kBt2020ToBt709);
   return red_saturation(kernels::ref::srgb_inverse_eotf(narrow.r), kernels::ref::srgb_inverse_eotf(narrow.g),
                         kernels::ref::srgb_inverse_eotf(narrow.b));
@@ -67,9 +66,12 @@ FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, st
       const int cx = gx * kFlashCellsW / fs::kGridW;
       const std::size_t p = (static_cast<std::size_t>(gy) * fs::kGridW) + static_cast<std::size_t>(gx);
       const std::size_t c = (static_cast<std::size_t>(cy) * kFlashCellsW) + static_cast<std::size_t>(cx);
-      cells.nits[c] += (kr * channel_light(r[p], transfer)) + (kg * channel_light(g[p], transfer)) +
-                       (kb * channel_light(b[p], transfer));
-      cells.red[c] += red_of(r[p], g[p], b[p], transfer);
+      const kernels::Rgb code{.r = r[p], .g = g[p], .b = b[p]};
+      const kernels::Rgb light{.r = channel_light(code.r, transfer),
+                               .g = channel_light(code.g, transfer),
+                               .b = channel_light(code.b, transfer)};
+      cells.nits[c] += (kr * light.r) + (kg * light.g) + (kb * light.b);
+      cells.red[c] += red_of(code, light, transfer);
       ++count[c];
     }
   }
