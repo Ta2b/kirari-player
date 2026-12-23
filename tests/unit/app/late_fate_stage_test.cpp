@@ -373,12 +373,12 @@ TEST_CASE("gpu stage: Fast, the source after a cut lands on a vsync and the next
           "[app][stage][free]") {
   // Source 3 between two vsyncs, nearer the one before it: the screen shows it there. A whole period: the
   // grid rounds it to the microsecond, which adds up over the seconds this clock is behind.
-  constexpr std::int64_t kPeriodUs = 16'683;
+  constexpr std::int64_t kVsyncPeriodUs = 16'683;
   Rig rig;
   const test::FakeClock clock = far_ahead();
   rig.backend.score(SourceId{2}, SourceId{3}, 0.5, 1000);
   const std::int64_t vblank_us = 3 * kFilmUs - 5'000;
-  rig.start(on_vsyncs(rig, clock, vblank_us, Drawing::Rife, 8, kPeriodUs), &clock);
+  rig.start(on_vsyncs(rig, clock, vblank_us, Drawing::Rife, 8, kVsyncPeriodUs), &clock);
   feed_film(rig, 1, 4);
   REQUIRE(drained(rig));
   rig.stage.reset();
@@ -388,7 +388,7 @@ TEST_CASE("gpu stage: Fast, the source after a cut lands on a vsync and the next
   REQUIRE(cut + 1 != frames.end());
   CHECK(cut->left == SourceId{3});
   CHECK(std::abs(cut->pts_us - vblank_us) <= 1);
-  CHECK(std::abs((cut + 1)->pts_us - cut->pts_us - kPeriodUs) <= 1);
+  CHECK(std::abs((cut + 1)->pts_us - cut->pts_us - kVsyncPeriodUs) <= 1);
   // The gap planned before it follows the same grid: no missed frame is counted.
   CHECK((cut + 1)->planned_gap_us == (cut + 1)->pts_us - cut->pts_us);
 }
@@ -396,13 +396,13 @@ TEST_CASE("gpu stage: Fast, the source after a cut lands on a vsync and the next
 TEST_CASE("gpu stage: Fast, the source after a cut keeps the flash gain of its own image",
           "[app][stage][free]") {
   // Source 3 opens a shot, 5 ms after a vsync or 5 ms before one: it is shown there, off its own pts.
-  constexpr std::int64_t kPeriodUs = 16'683;
+  constexpr std::int64_t kVsyncPeriodUs = 16'683;
   const std::int64_t shift_us = GENERATE(-5'000, 5'000);
   INFO("vsync " << shift_us << " us from the source");
   Rig rig;
   const test::FakeClock clock = far_ahead();
   rig.backend.score(SourceId{2}, SourceId{3}, 0.5, 1000);
-  rig.start(on_vsyncs(rig, clock, 3 * kFilmUs + shift_us, Drawing::Rife, 8, kPeriodUs), &clock);
+  rig.start(on_vsyncs(rig, clock, 3 * kFilmUs + shift_us, Drawing::Rife, 8, kVsyncPeriodUs), &clock);
   feed_film(rig, 1, 4);
   REQUIRE(drained(rig));
   rig.stage.reset();
