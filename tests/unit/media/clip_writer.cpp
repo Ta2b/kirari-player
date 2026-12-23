@@ -234,8 +234,10 @@ int shot_value(const ClipSpec& spec, int plane, int x, int y, int n) {
   n = filmed_at(spec.fields, y, n);
   const auto at = static_cast<std::size_t>(n / spec.shot_frames) % spec.shot_lumas.size();
   const int shot = static_cast<int>(at);
-  if (plane == 0 && spec.fields != Fields::Progressive)
+  if (plane == 0 && spec.fields != Fields::Progressive) {
+    n -= n % spec.shot_frames % spec.drawing_instants;
     return std::clamp(spec.shot_lumas[at] + ((x + 5 * n) * 11 + y * 3) % 40 - 20, 16, 235);
+  }
   if (plane == 0) {
     const int ramp = (x + y) * 24 / std::max(1, spec.width + spec.height) - 12;
     return std::clamp(spec.shot_lumas[at] + ramp, 16, 235);

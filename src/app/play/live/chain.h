@@ -106,6 +106,7 @@ struct Chain {
   EpisodeSearch* episodes = nullptr;  // Player::episodes, which a step to a neighbouring episode asks
   bool rederive = false;              // another screen or source size, the preset rebuilds the chain
   std::filesystem::path file;         // the current video
+  const media::TrackInfo& video;      // and its track, as the probe left it (Player::video)
   const std::optional<DisplayFacts>& display;
   // OLED true black: the current thresholds, and the requested readjustment (at most 5 times per second).
   std::optional<render::BlackThresholds> black;

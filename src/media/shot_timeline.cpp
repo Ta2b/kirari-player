@@ -117,7 +117,8 @@ void ShotTimeline::open_on_cut(std::int64_t cut_us, std::int64_t end_us) {
   const std::scoped_lock lock(mutex_);
   const auto shot = std::ranges::lower_bound(shots_, cut_us, {}, &Shot::start_us);
   if (shot == shots_.end() || shot->start_us >= end_us) return;
-  // Known already: two passes over the film of a telecine set an image up to half an image apart.
+  // Known already: the same image, which two passes can date a few milliseconds apart (PulldownClock, until
+  // two images tell).
   constexpr std::int64_t kSameImageUs = 21'000;
   if (shot->cut_before && shot->start_us - cut_us <= kSameImageUs) return;
   shot->cut_inside = shot->cut_inside || shot->cut_before;  // another cut, one to three images later

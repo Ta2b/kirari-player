@@ -2,6 +2,7 @@
 // decisions know of each source (its date, its identifier, its epoch).
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -40,7 +41,22 @@ struct SourceAt {
   std::int64_t pts_us = 0;
   SourceId id;
   std::uint32_t epoch = 0;
+  std::int64_t file_us = kNoPts;  // DecodedFrame::file_us
 };
+constexpr SourceAt source_at(const DecodedFrame& frame) {
+  return {.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch, .file_us = frame.file_us};
+}
+// The instant that dates it among the shots (core/frame.h).
+constexpr std::int64_t shot_us(const SourceAt& source) {
+  return source.file_us != kNoPts ? source.file_us : source.pts_us;
+}
+// The instant of the file shown at pts_us between a and b; kNoPts if they have none.
+constexpr std::int64_t file_between(const SourceAt& a, const SourceAt& b, std::int64_t pts_us) {
+  if (a.file_us == kNoPts || b.file_us == kNoPts || b.pts_us <= a.pts_us) return kNoPts;
+  const double t = static_cast<double>(pts_us - a.pts_us) / static_cast<double>(b.pts_us - a.pts_us);
+  return a.file_us +
+         static_cast<std::int64_t>(std::clamp(t, 0.0, 1.0) * static_cast<double>(b.file_us - a.file_us));
+}
 
 // Two working frames, in turn: the current one has just been ingested, the other is the previous one (valid
 // if previous is set).
@@ -50,7 +66,7 @@ class SourceFrames {
   void arrive(const DecodedFrame& frame) {
     current_ ^= 1U;
     renumber();
-    head = SourceAt{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+    head = source_at(frame);
   }
   // The current buffer holds another frame.
   void renumber() { serials_[current_] = ++last_serial_; }

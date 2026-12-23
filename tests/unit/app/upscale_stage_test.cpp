@@ -23,6 +23,7 @@
 #include "chain/run/live_settings.h"
 #include "core/clock.h"
 #include "doubles.h"
+#include "media/shot_cutter.h"
 #include "stage_rig.h"
 #include "upscale_rig.h"
 
@@ -143,6 +144,49 @@ TEST_CASE("gpu stage: RIFE ×2, one intermediate frame per pair; cut and held dr
   CHECK(counts.held == 1);
   CHECK(counts.late == 0);
   CHECK(rig.reported().empty());
+}
+
+// Source 4 opens a shot. Playback shows the film evenly, 15 ms before the instants the file gives its
+// pictures, which date the shots: on its own instants, the cut would fall between 4 and 5.
+TEST_CASE("gpu stage: a telecined source finds its cuts at the file's instants", "[app][stage]") {
+  constexpr std::int64_t kFileLeadUs = 15'000;
+  const auto drba = GENERATE(false, true);
+  CAPTURE(drba);
+  Rig rig;
+  // RIFE's measurement alone sees no cut there; with the shots', either would do.
+  rig.backend.score(SourceId{3}, SourceId{4}, 0.10, 1000);
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.10, 1000);
+  media::Shot first;
+  first.end_us = 4 * kPeriodUs + kFileLeadUs;
+  first.cut_before = false;
+  media::Shot second;
+  second.start_us = first.end_us;
+  second.end_us = 1'000'000;
+  rig.live->cuts().set_shots(std::vector<media::Shot>{first, second});
+  UpscaleSetup s = rig.setup(true);
+  if (drba) {
+    s.rife = nullptr;
+    s.distil_drba = &rig.drba;
+  }
+  rig.start(std::move(s));
+  const auto telecined = [](std::uint32_t id) {
+    DecodedFrame frame = test::host_frame(id, kWidth, kHeight, id * kPeriodUs, 0);
+    frame.file_us = frame.pts_us + kFileLeadUs;
+    return frame;
+  };
+  for (std::uint32_t id = 1; id <= 6; ++id) REQUIRE(rig.push(telecined(id)));
+  rig.stage->post(StreamEnd{.epoch = 0});
+  REQUIRE(rig.collect(10));
+  rig.stage.reset();
+
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  CHECK(shape_of(frames) ==
+        std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "4-5", "5", "5-6", "6"});
+  CHECK(rig.live->counts().cuts == 1);
+  for (const RingFrame& f : frames) {
+    CAPTURE(f.pts_us, f.left.value, f.right.value);
+    CHECK(shot_us(f) == f.pts_us + kFileLeadUs);
+  }
 }
 
 TEST_CASE("gpu stage: during playback, the source of a held drawing is neither written nor presented",

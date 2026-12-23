@@ -70,8 +70,9 @@ IRIS's 0.1, and looked blinding.
   identity and the gain stays as is: 9 to 10 nits left either way at the default contrast, 15.4 at the most with
   "Contrast" at 200 %.
 - An interpolated frame takes the lower of the gains of the two sources around it.
-- On a telecined source, a seek shows a frame up to half a frame away from its instant in the pre-analysis: the first
-  and the last gain of a sequence hold that far outside it.
+- The film of a telecined source is evened out for display from wherever playback started: its shots and its gains are
+  dated by the file's own timestamps, the same for playback and for the pre-analysis. Of a drawing's duplicates, the two
+  do not always drop the same one: the gain of a frame also holds over those the pre-analysis dropped after it.
 - A source is looked up by its own timestamp, not by the vsync Fast mode shows it at on a fixed-rate display: one vsync
   before a cut, the first frame of the sequence would take the gain of the scene before it.
 

@@ -71,8 +71,6 @@ struct DecoderOptions {
   // size ("256x144", its resize option) in host memory: the shot pre-analysis only needs a few points. Empty,
   // or cuvid decoder missing or refused (no NVIDIA GPU): the ordinary software decoder, the logged fallback.
   std::string cuvid_resize;
-  // The shot pre-analysis's inverse telecine (Deinterlacer): its instants are compared with playback's.
-  bool centred_telecine = false;
   // AV1 grain is not applied at decoding but exported (DecodedFrame::grain), so that the chain works on the
   // clean image; the screen resynthesizes it at the Grain setting (docs/av1-grain.md). The player always sets
   // it; the export sets it when libplacebo renders (no sink), which resynthesizes it too. No effect outside

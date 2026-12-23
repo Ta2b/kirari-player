@@ -122,6 +122,7 @@ struct ClipSpec {
   // Not Progressive: a moving pattern instead of the gradient, top field first, and shot_frames counts the
   // instants filmed.
   Fields fields = Fields::Progressive;
+  int drawing_instants = 1;  // how many instants filmed in a row show the same drawing, within a shot
   // Mpeg2 only: the clip picture by picture instead of `frames`, at 30000/1001, each picture stamped where
   // the fields before it end. A bright square tells the instant of each line (square_slot).
   std::vector<CodedPicture> pictures;

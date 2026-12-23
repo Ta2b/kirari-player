@@ -210,7 +210,7 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
 
 std::optional<media::FlashDim> PlaceboScreen::Impl::flash_gains() const {
   if (!flash_dims || shown_us == kNoPts) return std::nullopt;
-  return flash_dims(shown_us);
+  return flash_dims(shown_us, shown_shot_us);
 }
 
 std::optional<render::GradeCurve> PlaceboScreen::Impl::carried_curve(const pl_frame& image) const {

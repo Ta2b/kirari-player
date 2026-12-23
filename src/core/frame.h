@@ -162,7 +162,10 @@ struct DecodedFrame {
   ColorInfo color;
   std::int64_t pts_us = kNoPts;  // presentation timestamp, microseconds; kNoPts if unknown
   std::int64_t duration_us = 0;  // nominal duration, microseconds
-  std::uint32_t epoch = 0;       // incremented at each Flush; a frame from a past epoch is dropped
+  // The film taken out of a telecine: the timestamp the file gives the picture, which pts_us evens out from
+  // wherever decoding started. kNoPts: pts_us is the file's. See shot_us.
+  std::int64_t file_us = kNoPts;
+  std::uint32_t epoch = 0;  // incremented at each Flush; a frame from a past epoch is dropped
   std::shared_ptr<const FrameData> data;
   // The pixel shape (SAR) the stream gives this frame; 0/1 if it gives none.
   int sar_num = 0;
@@ -175,6 +178,12 @@ struct DecodedFrame {
   // The AV1 grain the decoder did not apply (DecoderOptions::grain_split): nothing otherwise.
   std::shared_ptr<const Av1Grain> grain;
 };
+
+// The instant that dates the frame among the shots of the pre-analysis, a second decoding of the file: both
+// give the same picture the same one, wherever each started.
+constexpr std::int64_t shot_us(const DecodedFrame& frame) {
+  return frame.file_us != kNoPts ? frame.file_us : frame.pts_us;
+}
 
 // What media calls to deliver a frame; gpu implements it through its inbox. false: the bound is reached, the
 // producer waits for a Credit.

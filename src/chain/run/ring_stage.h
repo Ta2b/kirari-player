@@ -70,6 +70,7 @@ class RingStage : public VideoStage, public FrameSink {
     bool repeated = false;              // RingFrame::repeated: copy of a frame already computed
     // RingFrame::source_us of a source shown as is that is not the frame (the one before it).
     std::int64_t source_us = kNoPts;
+    std::int64_t file_us = kNoPts;  // RingFrame::file_us of an output that is not the frame
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.

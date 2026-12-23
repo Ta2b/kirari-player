@@ -189,6 +189,26 @@ TEST_CASE("Ring: what waits in the mailbox is taken before producing, the next o
   CHECK(bench.reported().empty());
 }
 
+TEST_CASE("Ring: a frame carries its instant in the file and that of the one behind it", "[app][ring]") {
+  Bench bench;
+  ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1);
+  stage.wait_for_next(true);
+  const auto telecined = [](std::uint32_t id) {
+    DecodedFrame f = frame(id);
+    f.file_us = f.pts_us + (id % 2 == 0 ? 12'000 : -9'000);
+    return f;
+  };
+  for (std::uint32_t id = 1; id <= 3; ++id) REQUIRE(stage.frames().try_push(telecined(id)));
+  REQUIRE(stage.post(StreamEnd{.epoch = 0}));
+  REQUIRE(wait_for([&] { return bench.ring.size() == 3; }));
+  const std::vector<RingFrame> frames = bench.ring.all();
+  for (std::uint32_t id = 1; id <= 3; ++id) {
+    CAPTURE(id);
+    CHECK(shot_us(frames[id - 1]) == telecined(id).file_us);
+    CHECK(frames[id - 1].next_file_us == (id < 3 ? telecined(id + 1).file_us : kNoPts));
+  }
+}
+
 TEST_CASE("Ring: a stage waiting for the next one produces the last frame at the end of the stream",
           "[app][ring]") {
   Bench bench;

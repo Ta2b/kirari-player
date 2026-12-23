@@ -116,7 +116,8 @@ namespace {
 // The screen's flash limiter reads the chain at each shown frame (flash_dim_at); the link goes before it.
 using FlashDimsLink = std::unique_ptr<PlaceboScreen, void (*)(PlaceboScreen*)>;
 FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
-  screen.set_flash_dims([&chain](std::int64_t pts_us) { return flash_dim_at(chain, pts_us); });
+  screen.set_flash_dims(
+      [&chain](std::int64_t pts_us, std::int64_t at_us) { return flash_dim_at(chain, pts_us, at_us); });
   return {&screen, [](PlaceboScreen* linked) { linked->set_flash_dims({}); }};
 }
 
@@ -826,6 +827,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                                               : std::function<void()>(),
                .episodes = &p.episodes,
                .file = p.options.file,
+               .video = p.video,
                .display = p.display,
                .header_text =
                    [&c](const PlaySettings& s) {

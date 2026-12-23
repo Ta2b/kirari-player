@@ -119,8 +119,8 @@ class DrbaStage {
   // the arrival of the frame after.
   bool bridge_ = false;
   std::optional<std::uint64_t> bridge_ticket_;
-  std::int64_t bridge_left_pts_us_ = kNoPts;
-  std::int64_t bridge_right_pts_us_ = kNoPts;
+  std::int64_t bridge_left_us_ = kNoPts;  // the instants of the two among the shots (shot_us)
+  std::int64_t bridge_right_us_ = kNoPts;
 
   std::unique_ptr<gpu::TensorBuffer> pair01_;  // the two inputs of the graph: 1 × 7 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> pair12_;

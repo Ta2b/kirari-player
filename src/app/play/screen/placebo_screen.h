@@ -164,9 +164,9 @@ class PlaceboScreen final : public Screen {
   void set_finish(FinalScaler scaler, bool deband, int sharpness);
   // Resynthesized AV1 grain (render/film_grain.h), from 0 to 100 %; set when the chain opens.
   void set_grain(int percent);
-  // The flash limiter (media/flash_dimmer.h): for the shown frame's pts, its cells' gains, applied before
-  // Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
-  using FlashDims = std::function<std::optional<media::FlashDim>(std::int64_t pts_us)>;
+  // The flash limiter (media/flash_dimmer.h): for the shown frame's instants (content_us, shot_us), its
+  // cells' gains, applied before Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
+  using FlashDims = std::function<std::optional<media::FlashDim>(std::int64_t pts_us, std::int64_t at_us)>;
   void set_flash_dims(FlashDims dims);
   // Anime4K (render/anime4k.h) applied on MAIN before sharpening and the grade, for the chain that opens;
   // nothing: removed. Its shaders are read here: a refusal (VendorCallFailed) leaves the frame without it.

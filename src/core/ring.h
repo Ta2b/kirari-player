@@ -85,6 +85,11 @@ struct RingFrame {
   // A source shown as is: its own pts, which pts_us leaves for a vsync in Fast mode at a fixed rate, or for
   // an earlier instant of its pair (a pose copied). kNoPts: an interpolated frame. See content_us.
   std::int64_t source_us = kNoPts;
+  // The film taken out of a telecine: the instant of the file the frame shows (DecodedFrame::file_us), in
+  // proportion between two sources, and that of the source that follows, if the stage already has it. kNoPts:
+  // content_us is the file's. See shot_us.
+  std::int64_t file_us = kNoPts;
+  std::int64_t next_file_us = kNoPts;
   // The pair the frame comes from: left == right for a source shown as is.
   SourceId left;
   SourceId right;
@@ -124,6 +129,11 @@ struct RingFrame {
 // position, seeks). pts_us is when it is due on screen, for what paces it.
 constexpr std::int64_t content_us(const RingFrame& frame) {
   return frame.source_us != kNoPts ? frame.source_us : frame.pts_us;
+}
+
+// The same among the shots of the pre-analysis and their gains (core/frame.h).
+constexpr std::int64_t shot_us(const RingFrame& frame) {
+  return frame.file_us != kNoPts ? frame.file_us : content_us(frame);
 }
 
 // The SlotFree that returns the slot of a received frame, presented or dropped (step 2 of the protocol).

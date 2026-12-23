@@ -253,7 +253,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_before(std::int6
                 .right = before.id,
                 .debanded = frames_.debanded,
                 .graded = span_.before_graded(),
-                .source_us = before.pts_us};
+                .source_us = before.pts_us,
+                .file_us = before.file_us};
 }
 
 std::expected<void, Refusal> UpscaleStage::interpolate(std::uint32_t output, const Target& out) {
@@ -286,7 +287,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
               .left = frames_.previous->id,
               .right = smooth_.right_at().id,
               .t = instant.in_pair,
-              .debanded = frames_.debanded};
+              .debanded = frames_.debanded,
+              .file_us = file_between(*frames_.previous, frames_.head, instant.pts_us)};
   shown_.reset();
   lane_.use(gpu::Lane::Interpolate);
   middle_at_ =

@@ -134,11 +134,16 @@ void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
 RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
                                 std::uint64_t ready, std::int64_t submitted_us) const {
   const std::int64_t source_us = produced.source_us != kNoPts ? produced.source_us : frame.pts_us;
+  // Before the frame, the output comes from its pair: the source that follows is the frame.
+  const bool own = produced.left == frame.id && produced.right == frame.id;
+  const DecodedFrame* follows = own ? next() : &frame;
   const double shape = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0;
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
                    .source_us = produced.left == produced.right ? source_us : kNoPts,
+                   .file_us = own ? frame.file_us : produced.file_us,
+                   .next_file_us = follows != nullptr ? follows->file_us : kNoPts,
                    .left = produced.left,
                    .right = produced.right,
                    .t_num = produced.t.num,

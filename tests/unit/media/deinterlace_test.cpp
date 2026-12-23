@@ -146,6 +146,11 @@ std::vector<FramePtr> run(Deinterlacer& deinterlacer, std::vector<FramePtr> fram
   return out;
 }
 
+// When an image of the film is shown.
+std::int64_t shown_us(const AVFrame& f) {
+  return f.best_effort_timestamp;
+}
+
 }  // namespace
 
 TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order", "[media][deinterlace]") {
@@ -165,8 +170,12 @@ TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order", "[me
     CHECK(comb(*out[i]) < 20.0);
     CHECK(top > previous);
     previous = top;
-    if (i > 0) CHECK(out[i]->pts - out[i - 1]->pts == Catch::Approx(41'708).margin(2));
+    if (i > 0) CHECK(shown_us(*out[i]) - shown_us(*out[i - 1]) == Catch::Approx(41'708).margin(2));
     CHECK(out[i]->duration == 41'708);
+    // pts stays the instant the file gives one of the pictures that show this image.
+    const auto source = std::ranges::find(input, out[i]->pts, [](const FramePtr& f) { return f->pts; });
+    REQUIRE(source != input.end());
+    CHECK((square_index(**source, 100) == top || square_index(**source, 101) == top));
   }
 }
 
@@ -182,17 +191,17 @@ TEST_CASE("telecine: a timestamp gap survives decimate", "[media][deinterlace]")
   Deinterlacer deinterlacer(FieldMode::InverseTelecine);
   const std::vector<FramePtr> out = run(deinterlacer, std::move(input));
   REQUIRE(out.size() >= 38);
-  CHECK(out.front()->pts == 0);
+  CHECK(shown_us(*out.front()) == 0);
   std::int64_t widest = 0;
   for (std::size_t i = 1; i < out.size(); ++i) {
     CAPTURE(i);
-    CHECK(out[i]->pts > out[i - 1]->pts);
-    widest = std::max(widest, out[i]->pts - out[i - 1]->pts);
+    CHECK(shown_us(*out[i]) > shown_us(*out[i - 1]));
+    widest = std::max(widest, shown_us(*out[i]) - shown_us(*out[i - 1]));
   }
   CHECK(widest > kGapUs);
   CHECK(widest < kGapUs + 2 * 41'708);
   // The end stays on the source's clock, within one image.
-  CHECK(std::abs(out.back()->pts - last_in) <= 41'708);
+  CHECK(std::abs(shown_us(*out.back()) - last_in) <= 41'708);
 }
 
 TEST_CASE("bwdif renders the kept frame when the size changes", "[media][deinterlace]") {

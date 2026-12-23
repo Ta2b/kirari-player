@@ -356,26 +356,28 @@ TEST_CASE("attenuation: saturated red is measured in light, in PQ and HLG too", 
   CHECK(red_of(0.5F, 0.5F, 0.5F, FrameTransfer::Hlg) == 0.0F);
 }
 
-// The film of a telecine: playback, started by a seek, shows an image up to half its duration away from its
-// instant in the analysis.
-TEST_CASE("attenuation: the ends of a sequence stay dimmed when playback shifts its images",
-          "[flash_dimmer]") {
-  constexpr std::int64_t kHalfUs = kFrameUs / 2;
-  constexpr int kFrames = 260;
-  const auto strobe = [](int i) { return i >= 72 && i < 144; };
+// A telecine at 29.97 fps whose analysis drops one image in five, always the last of a drawing held three
+// images: playback, which drops others, shows it.
+TEST_CASE("attenuation: a duplicate the analysis drops keeps the gain of its drawing", "[flash_dimmer]") {
+  constexpr std::int64_t kVideoUs = 33'367;
+  constexpr int kImages = 330;
+  const auto strobe = [](int i) { return i >= 90 && i < 180; };
+  const auto dropped = [](int i) { return i % 15 == 2 || i % 15 == 8 || i % 15 == 14; };
+  REQUIRE(dropped(179));  // the last image of the sequence
   FlashGuard guard;
-  FlashDimmer dimmer(kirari::media::kDimDelayUs, kHalfUs);
+  FlashDimmer dimmer(kirari::media::kDimDelayUs, kVideoUs);
   std::vector<FlashDim> dims;
   const auto keep = [&] { std::ranges::copy(dimmer.take(), std::back_inserter(dims)); };
-  for (int i = 0; i < kFrames; ++i) {
-    const std::int64_t pts = i * kFrameUs;
+  for (int i = 0; i < kImages; ++i) {
+    if (dropped(i)) continue;
+    const std::int64_t pts = i * kVideoUs;
     const FlashCells cells =
         kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH,
-                                  strobe(i) ? ((i / 2) % 2 == 0 ? 300.0F : 0.0F) : 100.0F);
+                                  strobe(i) ? ((i / 3) % 2 == 0 ? 300.0F : 0.0F) : 100.0F);
     const bool danger = guard.push(pts, cells);
     dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
                 guard.danger_red());
-    if (i == 72 || i == 144) dimmer.cut(pts);  // the sequence is a shot: its gain stops clean at both ends
+    if (i == 90 || i == 180) dimmer.cut(pts);  // the sequence is a shot: its gain stops clean at both ends
     keep();
   }
   dimmer.finish();
@@ -385,16 +387,18 @@ TEST_CASE("attenuation: the ends of a sequence stay dimmed when playback shifts 
     const auto dim = kirari::media::dim_in(dims, pts_us);
     return dim ? dim->gains.at(0) : 1.0F;
   };
-  for (const std::int64_t shift :
-       {-kHalfUs + 1, std::int64_t{-1}, std::int64_t{0}, std::int64_t{1}, kHalfUs - 1}) {
-    CAPTURE(shift);
-    CHECK(gain(72 * kFrameUs + shift) < 0.6F);
-    CHECK(gain(143 * kFrameUs + shift) < 0.999F);
-    // The images on the other side of the two cuts keep their light.
-    CHECK(gain(71 * kFrameUs + shift) == 1.0F);
-    CHECK(gain(144 * kFrameUs + shift) == 1.0F);
+  // Matroska rounds the instants to the millisecond: playback reads the same ones as the analysis, a
+  // duplicate comes up to one early or late.
+  for (const std::int64_t shift : {std::int64_t{-1'000}, std::int64_t{0}, std::int64_t{1'000}}) {
+    for (int i = 0; i < kImages; ++i) {
+      if (shift != 0 && !dropped(i)) continue;
+      CAPTURE(i, shift);
+      const float shown = gain(i * kVideoUs + shift);
+      const bool white = strobe(i) && (i / 3) % 2 == 0;
+      CHECK((shown < 1.0F) == strobe(i));
+      if (white) CHECK(shown < 0.6F);
+    }
   }
-  CHECK(gain(143 * kFrameUs) < 0.6F);
 }
 
 TEST_CASE("attenuation: gains not yet returned by the pre-analysis fall back on the ingestion",

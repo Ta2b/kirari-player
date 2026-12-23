@@ -391,10 +391,12 @@ struct VideoDecoder::State {
       if (!recorded) return std::unexpected(recorded.error());
       ready = std::move(*recorded);
     }
+    const std::int64_t file_us = opened.telecined() ? frame->pts : AV_NOPTS_VALUE;
     bool fallback_used = false;
     auto decoded = to_decoded_frame(std::move(frame), pts, duration, std::move(ready), full_host_formats,
                                     host_422, last_color ? &*last_color : nullptr, &fallback_used);
     if (!decoded) return std::unexpected(std::move(decoded.error()));
+    decoded->file_us = file_us;
     if (fallback_used) {
       if (!color_fallback_logged)
         log->warn("frame colour tag outside the vocabulary: the previous colour stays");
@@ -555,7 +557,7 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   state->host_422 = options.host_422;
   state->grain_split = options.grain_split;
   state->pulldown = PulldownClock(track);
-  state->deinterlacer = Deinterlacer(field_mode_of(track), options.centred_telecine);
+  state->deinterlacer = Deinterlacer(field_mode_of(track));
   if (track.frame_rate.num > 0 && track.frame_rate.den > 0) {
     state->nominal_duration_us = av_rescale(1'000'000, track.frame_rate.den, track.frame_rate.num);
   }

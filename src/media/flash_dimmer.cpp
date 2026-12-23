@@ -79,7 +79,7 @@ std::vector<FlashDim> FlashDimmer::take() {
 
 void FlashDimmer::finish() {
   if (!frames_.empty()) settle(frames_.back().pts_us, true);
-  close_run();
+  last_dim_.reset();
 }
 
 void FlashDimmer::cut(std::int64_t pts_us) {
@@ -98,7 +98,7 @@ void FlashDimmer::reset() {
   spans_.clear();
   cuts_.clear();
   out_.clear();
-  run_end_.reset();
+  last_dim_.reset();
   scene_.reset();
 }
 
@@ -174,7 +174,7 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
   const double s = strengths[index];
   if (s <= 0.0) {
     scene_.reset();
-    close_run();
+    hold_until(frame.pts_us);
     return;
   }
   Scene& scene = scene_ ? *scene_ : scene_.emplace(Scene{.last_us = frame.pts_us - kDimFallUs});
@@ -241,20 +241,21 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
 }
 
 void FlashDimmer::give(std::int64_t pts_us, float gain) {
-  if (gain >= 0.999F) return close_run();
+  hold_until(pts_us);
+  if (gain >= 0.999F) return;
   FlashDim dim{.pts_us = pts_us, .w = 1, .h = 1, .gains = {gain}};
-  if (edge_us_ > 0) {
-    if (!run_end_) out_.push_back(FlashDim{.pts_us = pts_us - edge_us_, .w = 1, .h = 1, .gains = {gain}});
-    run_end_ = dim;
-  }
+  if (dropped_us_ > 0) last_dim_ = dim;
   out_.push_back(std::move(dim));
 }
 
-void FlashDimmer::close_run() {
-  if (!run_end_) return;
-  run_end_->pts_us += edge_us_;
-  out_.push_back(std::move(*run_end_));
-  run_end_.reset();
+void FlashDimmer::hold_until(std::int64_t next_us) {
+  if (!last_dim_) return;
+  const std::int64_t until_us = next_us - dropped_us_ / 2;  // past the last duplicate, before the next image
+  if (until_us > last_dim_->pts_us + dropped_us_) {
+    last_dim_->pts_us = until_us;
+    out_.push_back(std::move(*last_dim_));
+  }
+  last_dim_.reset();
 }
 
 }  // namespace kirari::media

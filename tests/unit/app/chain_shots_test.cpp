@@ -152,6 +152,39 @@ TEST_CASE("Shots: the coming frame is found by what the last two show, not by th
   CHECK(coming.after({.pts_us = 516'683, .t_num = 2, .t_den = 3}) == 533'366);
 }
 
+// The film taken out of a telecine: its pictures come unevenly out of the file, whose instants date the
+// shots.
+TEST_CASE("Shots: the coming frame of a telecine is dated by the file", "[app][shots]") {
+  constexpr std::int64_t kFilmUs = 41'708;
+  ComingFrame coming;
+  coming.note({.pts_us = 10 * kFilmUs, .source_us = 10 * kFilmUs, .file_us = 420'000});
+  RingFrame newest{.pts_us = 11 * kFilmUs, .source_us = 11 * kFilmUs, .file_us = 453'000};
+  coming.note(newest);
+  CHECK(coming.shot_after(newest) == 453'000 + kFilmUs);  // the next source has not arrived
+  newest.next_file_us = 503'000;
+  CHECK(coming.shot_after(newest) == 503'000);
+  CHECK(coming.after(newest) == 12 * kFilmUs);
+  // Any other source: the instant it is shown at.
+  const RingFrame plain{.pts_us = 11 * kFilmUs, .source_us = 11 * kFilmUs};
+  CHECK(coming.shot_after(plain) == coming.after(plain));
+}
+
+// The cached shots of the other videos stay valid; those of a telecine, once dated by an evened film, do not.
+TEST_CASE("Pre-analysis: the cache of a telecine has its own variant", "[app][shots]") {
+  const auto variant = [](bool nvdec, const media::TrackInfo& video) {
+    ShotWork work;
+    if (nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;
+    open_whole_shots(work, "nonexistent.mkv", video);
+    return work.current.variant;
+  };
+  constexpr std::uint32_t kSoftware = (100U << 1U) + (1U << 31U);
+  CHECK(variant(false, {}) == kSoftware);
+  CHECK(variant(true, {}) == kSoftware + 1U);
+  CHECK(variant(false, {.interlaced = true}) == kSoftware);
+  CHECK(variant(false, {.inverse_telecine = true, .interlaced = true}) == kSoftware + (1U << 29U));
+  CHECK(variant(false, {.soft_telecine = true}) == kSoftware + (1U << 29U));
+}
+
 // Playback was at 1 s when the export started: the analysis it had begun goes on to the whole video, without
 // the playhead that held it back.
 TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
@@ -170,7 +203,7 @@ TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
   work.probe.lead_us = 100'000;
   open_shots(work, *clip, settings, 1'000'000);
   REQUIRE(work.current.probe != nullptr);
-  open_whole_shots(work, *clip);
+  open_whole_shots(work, *clip, {});
   REQUIRE(settles(work));
   const auto shots = known_shots(work, *clip);
   REQUIRE(shots);
@@ -193,7 +226,7 @@ TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
 // playback does.
 TEST_CASE("Pre-analysis: a refused analysis does not hold the export", "[app][shots]") {
   ShotWork work;
-  open_whole_shots(work, "nonexistent.mkv");
+  open_whole_shots(work, "nonexistent.mkv", {});
   CHECK(settles(work));
   CHECK(known_shots(work, "nonexistent.mkv") == nullptr);
 }

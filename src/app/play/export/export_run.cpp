@@ -545,7 +545,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
   ShotWork* const analysis =
       export_reads_shots(job, source_color, allowed, p.options.shot_plan) ? p.shots : nullptr;
-  if (analysis != nullptr) open_whole_shots(*analysis, p.options.file);
+  if (analysis != nullptr) open_whole_shots(*analysis, p.options.file, video);
   const RingRelease ring_release(p.screen);             // after the export's backend
   auto prepared = prepare_chain(p, settings, nullptr);  // the export replays the requested chain, or nothing
   if (!prepared) return stopped(prepared.error());
