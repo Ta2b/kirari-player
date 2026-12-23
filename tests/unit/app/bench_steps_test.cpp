@@ -234,6 +234,31 @@ TEST_CASE("the calibration's note on a first engine build goes with the trial th
   for (const std::string& note : notes) CHECK(note.empty());
 }
 
+TEST_CASE("a calibration whose profile cannot be written says so in its result", "[bench_steps]") {
+  const FakePlayer fake(4);
+  const fs::path player = fake.dir / "variant";  // a calibration's run names no level
+  std::ofstream(player) << "#!/bin/sh\nexec '" << fake.exe.string() << "' \"$@\" --bench-level=2\n";
+  fs::permissions(player, fs::perms::owner_all);
+  std::ofstream(fake.dir / "a.mkv") << "clip";
+  const fs::path data = fake.dir / "data";
+  fs::create_directories(data);
+  const BenchPlan plan{
+      .executable = player, .video = fake.dir / "a.mkv", .work_dir = fake.dir / "w", .data = data};
+  const auto measure = [&] {
+    return calibrate_machine(plan, PlaySettings{}, 1080, Tier::Normal, std::stop_token{});
+  };
+  const auto saved = measure();
+  REQUIRE(saved);
+  CHECK_FALSE(saved->unsaved);
+  // A folder in place of the file: refused by the system whoever runs the test.
+  const fs::path file = calibration_file(data, 1080, plan.display_hz);
+  fs::remove(file);
+  fs::create_directories(file / "kept");
+  const auto refused = measure();
+  REQUIRE(refused);
+  CHECK((refused->unsaved || refused->on_battery));  // on battery, nothing is written
+}
+
 #endif
 
 TEST_CASE("Bench: the child reports its events in JSON, the parent reads them back field by field (P2.11)",

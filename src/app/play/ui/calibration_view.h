@@ -30,14 +30,14 @@ struct CalibrationView {
   bool failed = false;
   std::string headline;
   std::vector<StageVerdict> verdicts;
-  std::string note;  // under the verdicts: nothing held, measured on battery, a failure
+  std::string note;  // under the verdicts: nothing held, a profile not saved, a failure
   bool offer_without_steady =
-      false;            // a stage removed with stabilization on: "Measure without stabilization"
-  std::string report;   // the trials as calibration_report writes them, those played before a failure too
-  bool copied = false;  // "Copy the results" was pressed: the screen says where they went
-  bool custom = false;  // the user's own settings: "Apply the calibrated profile" or "Keep my settings"
-  bool measured_on_battery = false;  // the measure ran on battery: its profile is not saved nor followed
-  bool on_battery = false;           // on battery now: no new measure starts
+      false;                // a stage removed with stabilization on: "Measure without stabilization"
+  std::string report;       // the trials as calibration_report writes them, those played before a failure too
+  bool copied = false;      // "Copy the results" was pressed: the screen says where they went
+  bool custom = false;      // the user's own settings: "Apply the calibrated profile" or "Keep my settings"
+  bool not_saved = false;   // no profile was written: measured on battery, or the disk refused it
+  bool on_battery = false;  // on battery now: no new measure starts
   // The answers, set by the buttons.
   bool stop = false;            // "Stop"
   bool stopping = false;        // "Stop" was pressed: the trial in progress ends, the screen keeps drawing
@@ -47,13 +47,15 @@ struct CalibrationView {
 };
 
 // "Apply the calibrated profile" is offered to the user's own settings only after a measure that saved a
-// profile Auto follows: after a failure or a measure on battery, there is none to apply, and "Continue" keeps
-// their settings.
+// profile Auto follows: after a failure, a measure on battery or a file that could not be written, there is
+// none to apply, and "Continue" keeps their settings.
 bool apply_offered(const CalibrationView& view);
 
+// The title of a finished measure on the calibration screen: whether its profile was saved.
+std::string result_headline(const MachineCalibration& calibration);
 // The sentence under a finished measure's verdicts, on the calibration screen and on the assistant's result:
-// measured on battery (nothing saved), nothing held, otherwise what was kept and lowered for speed
-// (calibration_notice).
+// measured on battery or not written (nothing saved), nothing held, otherwise what was kept and lowered for
+// speed (calibration_notice).
 std::string result_note(const MachineCalibration& calibration);
 
 // Draws the screen in the current ImGui frame, centred in the window.

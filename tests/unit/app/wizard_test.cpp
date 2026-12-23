@@ -590,7 +590,14 @@ TEST_CASE(
   CHECK(result_note(done).contains("Calibration done"));
   done.on_battery = true;
   CHECK(result_note(done).contains("battery"));
+  CHECK(result_headline(done).contains("battery"));
   done.on_battery = false;
+  CHECK(result_headline(done).contains("saved for this display"));
+  // The disk refused the file: neither the title nor the sentence says it is saved.
+  done.unsaved = true;
+  CHECK(result_headline(done).contains("could not be saved"));
+  CHECK(result_note(done).contains("could not be written"));
+  done.unsaved = false;
   done.chosen = {.span = false, .rife = false};
   CHECK(result_note(done).contains("Nothing held"));
   CalibrationView view{.custom = true};
@@ -599,7 +606,7 @@ TEST_CASE(
   view.failed = true;
   CHECK_FALSE(apply_offered(view));
   view.failed = false;
-  view.measured_on_battery = true;
+  view.not_saved = true;
   CHECK_FALSE(apply_offered(view));
   CHECK_FALSE(apply_offered(CalibrationView{}));  // Auto: "Continue"
 }

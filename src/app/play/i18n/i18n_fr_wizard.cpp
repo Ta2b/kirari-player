@@ -195,6 +195,14 @@ constexpr std::array kWizardTexts{
           "interpolation."},
     Entry{"Measured on battery: the profile is not saved",
           "Mesuré sur batterie : le profil n'est pas enregistré"},
+    Entry{"Measured, but the profile could not be saved",
+          "Mesuré, mais le profil n'a pas pu être enregistré"},
+    Entry{
+        "The profile of this display could not be written (disk full, or a folder that cannot be written?): "
+        "Auto keeps what it played. Measure again once this is fixed.",
+        "Le profil de cet écran n'a pas pu être écrit (disque plein, ou dossier protégé en écriture ?) : "
+        "Auto "
+        "garde ce qu'il jouait. Mesurez à nouveau une fois le problème réglé."},
     Entry{
         "The PC ran on battery during the measure, which slows the card down: this profile is not saved and "
         "Auto keeps what it played. Measure again on mains power.",

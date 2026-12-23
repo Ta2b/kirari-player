@@ -339,7 +339,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   engines = wizard_settings(std::move(engines));
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
-  const std::optional<MachineCalibration> calibration = wizard_calibration(view);
+  std::optional<MachineCalibration> calibration = wizard_calibration(view);
   chosen_play = settings_after_calibration(wizard_play_settings(wizard, std::move(chosen_play)), calibration);
   if (calibration && calibration->on_battery) {
     // Auto would not follow it, and it would replace this display's profile measured on mains power.
@@ -350,8 +350,12 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
     if (auto saved = save_calibration(
             calibration_file(play_path.parent_path(), calibration->display_height, calibration->display_hz),
             *calibration);
-        !saved)
+        !saved) {
       log->warn("calibration.toml: {}", saved.error().detail);
+      // Said on the next screen: the assistant closes here.
+      calibration->unsaved = true;
+      s.ui.controls().defer(i18n::Translated::data(result_note(*calibration)));
+    }
   }
   if (!calibration && wizard.by_hand) {
     // The engine the by-hand chain will play under: its level, not the table's CUDA rank, frozen in Custom.

@@ -187,6 +187,7 @@ struct MachineCalibration {
   std::string requested_engine;
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto
+  bool unsaved = false;     // its file could not be written (never in the file): Auto does not see it
   double display_hz = 0.0;  // the screen's refresh rate during the measurement; 0: unknown
   // TemporalFix played during the retained runs, and at full working size (about four times the cost of
   // half size): its cost is in the bounds. Unknown in older files.
@@ -320,9 +321,9 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
 // runs), tier the card's estimated level (its models: calibration_models, with plan.matrices). The bench
 // sequence is written to plan.video if it is missing; the result to plan.data's calibration file for this
 // display, unless plan.data is empty, the search was stopped or the card ran on battery (a profile Auto does
-// not follow would replace this display's valid one). Refusals: Cancelled on a stop request (the
-// writing of the sequence included), DecodeFailed if the first run returns nothing. wish: the stages to keep
-// (all by default).
+// not follow would replace this display's valid one). A file that cannot be written leaves the result, marked
+// unsaved. Refusals: Cancelled on a stop request (the writing of the sequence included), DecodeFailed if the
+// first run returns nothing. wish: the stages to keep (all by default).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,

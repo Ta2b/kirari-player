@@ -983,8 +983,10 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     log->warn("machine calibration: measured on battery, this display's profile is left as it was");
   } else if (!plan.data.empty() && plan.write_profile) {
     if (auto saved = save_calibration(calibration_file(plan.data, out.display_height, out.display_hz), out);
-        !saved)
+        !saved) {
       log->warn("calibration.toml: {}", saved.error().detail);
+      out.unsaved = true;
+    }
   }
   return out;
 }
