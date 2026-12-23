@@ -205,7 +205,7 @@ class Engine {
   // Moving tiles (kernels/spec/span_tiles.h): the engine's tile grid at its size; tile_w zero for an engine
   // that can only compute the whole frame.
   virtual kernels::SpanTileGrid span_tile_grid() const { return {}; }
-  // The next call (enqueue only, never enqueue_ring) computes only the non-zero tiles of core
+  // The next call (enqueue, or enqueue_ring with an output) computes only the non-zero tiles of core
   // (span_tile_grid().count() bytes) and writes outputs[0] only there. Before that, if previous is not null
   // and is not outputs[0], outputs[0] receives previous shifted by (shift_x, shift_y) input pixels (multiples
   // of the grid steps); previous null: outputs[0] already holds the previous output, without a shift. False:
@@ -254,7 +254,8 @@ class Backend {
   virtual void drain() {}
   // enqueue, then the frame of outputs[0] into the slot of target, with the write_ring protocol (wait on
   // wait_value, signal signal_value). A backend that can write the slot from the engine itself (the native
-  // SPAN of the CUDA backend) does so without a separate write; outputs[0] is written too.
+  // SPAN of the CUDA backend) does so without a separate write. outputs[0] is written too; empty, only the
+  // slot is, by the engines that can: the others refuse (FormatUnsupported, InputMismatch).
   virtual std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs, const RingTarget& target) {
     if (outputs.empty() || target.slot == nullptr)

@@ -308,9 +308,9 @@ class KernelOps {
   // writes in flight and returns the block; to call before freeing it.
   virtual bool map_fences(std::span<std::byte> /*block*/) { return false; }
   virtual void unmap_fences(std::span<std::byte> /*block*/) {}
-  // The verdict of the native kernels (app/play/verdict): the bytes of a dense tensor sent from the host, or
-  // read back to it, at its exact size (dense_tensor_bytes); the call waits for the end of the copy and of
-  // everything the current lane had in flight. Outside playback: nothing is measured here.
+  // The verdict of the native kernels (app/play/engines/verdict_probes.h): the bytes of a dense tensor sent
+  // from the host, or read back to it, at its exact size (dense_tensor_bytes); the call waits for the end of
+  // the copy and of everything the current lane had in flight. Outside playback: nothing is measured here.
   virtual std::expected<void, Refusal> write_tensor(const Tensor& /*tensor*/,
                                                     std::span<const std::byte> /*bytes*/) {
     return refuse(RefusalCode::FormatUnsupported, "write_tensor: missing from this backend");
