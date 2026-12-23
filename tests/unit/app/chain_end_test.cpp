@@ -32,6 +32,13 @@ TEST_CASE("A reopening and a failure are not a departure", "[app][chain_end]") {
   CHECK(after_chain(false, true, true, true) == AfterChain::Leaves);
 }
 
+// The next episode is ready in the round where q is pressed.
+TEST_CASE("A quit wins over the reopening asked in the same round", "[app][chain_end]") {
+  CHECK(chain_reopens(true, false));
+  CHECK_FALSE(chain_reopens(true, true));
+  CHECK_FALSE(chain_reopens(false, false));
+}
+
 // Decoded again from a keyframe, a telecined source comes back a few milliseconds later or earlier: its
 // former start belongs to the source before it one time in six, its middle almost never.
 TEST_CASE("A chain that reopens aims inside the source on screen", "[app][chain_end]") {
