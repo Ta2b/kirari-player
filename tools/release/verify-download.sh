@@ -4,6 +4,7 @@
 # openssl and sha256sum (or shasum).
 #
 #   tools/release/verify-download.sh manifest.toml manifest.toml.sig kirari-linux-x64.tar.gz
+#   tools/release/verify-download.sh --manifest-only manifest.toml manifest.toml.sig   (no archive checked)
 #
 # KIRARI_UPDATE_PUBKEY: the public key in hexadecimal (64 characters); by default the releases'
 # (docs/verifying-releases.md). KIRARI_UPDATE_PUBKEY_BACKUP: the backup key, trusted too as the player trusts
@@ -12,8 +13,10 @@
 # everything matches, 1 otherwise.
 set -euo pipefail
 
-[ $# -eq 3 ] || { sed -n '2,13p' "$0"; exit 2; }
-manifest=$1 sig=$2 archive=$3
+[ $# -eq 3 ] || { sed -n '2,14p' "$0"; exit 2; }
+alone=0
+if [ "$1" = --manifest-only ]; then alone=1; shift; fi
+manifest=$1 sig=$2 archive=${3:-}
 pub=${KIRARI_UPDATE_PUBKEY:-c09703350d91e8a6ebdb815bf27ec8b662e301c954aed52568da164258d45088}
 backup=${KIRARI_UPDATE_PUBKEY_BACKUP:-5300ff802baa8ad547045edf4a02bf469e5837cc7ae7eee1b39980c876880e2a}
 for key in "$pub" "$backup"; do
@@ -45,6 +48,8 @@ expires=$(sed -n 's/^expires = "\([0-9-]*\)".*/\1/p' "$manifest")
 if [ -n "$expires" ] && [[ "$(date -u +%F)" > "$expires" ]]; then
   echo "warning: this manifest expired on $expires; the player would refuse it (only the latest release has its manifest signed again)" >&2
 fi
+
+if [ "$alone" = 1 ]; then echo "manifest: signature verified, no archive checked"; exit 0; fi
 
 name=$(basename "$archive")
 # The manifest section whose address ends with the archive's name.
