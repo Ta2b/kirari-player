@@ -41,6 +41,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "app/play/bench/auto_bench_run.h"
@@ -558,6 +559,12 @@ int run_registration(kirari::app::play::Registration registration,
   return 0;
 }
 
+// What claim_player took back of the player's first name, said once the log is open.
+std::vector<std::string>& adopted_data() {
+  static std::vector<std::string> lines;
+  return lines;
+}
+
 // The session's log; returns its file (empty: stderr only). trial_dir: --data-dir, where settings and log
 // then go (the benchmark's runs). owner: this launch holds the player instance; another one (a scripted run
 // on the user's folder) writes its own kirari-scripted.log, so the log of the player already open is neither
@@ -574,7 +581,7 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
       kirari::redacting_sink(std::make_shared<spdlog::sinks::stderr_color_sink_mt>())};
   // Log and minidumps in the local folder (not in Windows' roaming profile); those of an earlier version move
   // there, which is said once the log is open.
-  std::vector<std::string> moved;
+  std::vector<std::string> moved = std::exchange(adopted_data(), {});
   std::filesystem::path diagnostics = trial_dir.empty() ? data : trial_dir;
   if (trial_dir.empty() && !data.empty()) {
     diagnostics = kirari::app::play::local_data(data);
@@ -663,12 +670,14 @@ void start_report(const std::filesystem::path& settings_dir, const std::filesyst
 }
 
 // A single player: a double click on a video opens it in the window already there. Nothing to claim for a
-// launch that is not the user's player (--data-dir, bench, a scripted run).
+// launch that is not the user's player (--data-dir, bench, a scripted run). The data of the player's first
+// name are taken back before: the channel and the log would fill the folder.
 kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptions& options,
                                               std::span<const std::string_view> args,
                                               const std::filesystem::path& data) {
   if (options.data_dir || options.bench_out || data.empty() || !kirari::app::play::shares_instance(args))
     return {};
+  adopted_data() = kirari::app::play::adopt_ajp_data(data);
   std::vector<std::string> files;
   std::error_code absolute;
   const std::filesystem::path file = std::filesystem::absolute(options.file, absolute);

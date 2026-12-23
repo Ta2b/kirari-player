@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kirari::app::play {
 
@@ -16,6 +17,12 @@ inline constexpr std::string_view kDataName = "kirari";
 // The settings folder: <data>/kirari/ (SDL_GetPrefPath("", "kirari")), a single level. Empty if SDL does not
 // give one.
 std::filesystem::path prefs_dir();
+
+// Up to 0.10.3 the player was called ajp and kept its data two levels down (<base>/ajp/ajp): that folder
+// takes the place of data's, <base>/kirari, while that one is empty, resume points and shortcuts included;
+// under Windows, the local folder's too. Before anything writes there, the log included. Returns the lines to
+// log.
+std::vector<std::string> adopt_ajp_data(const std::filesystem::path& data);
 
 // The heavy data folder: built engines, packages, models, downloads, caches. Under Windows,
 // %LOCALAPPDATA%\kirari (FOLDERID_LocalAppData), so that several GB do not follow a roaming profile; the

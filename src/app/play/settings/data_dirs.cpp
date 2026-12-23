@@ -115,6 +115,41 @@ std::filesystem::path prefs_dir() {
   return data;
 }
 
+// --- The data of the player's first name ---
+
+namespace {
+
+void adopt_ajp_dir(std::filesystem::path folder, std::vector<std::string>& said) {
+  namespace fs = std::filesystem;
+  constexpr std::string_view kFirstName = "ajp";
+  if (!folder.empty() && !folder.has_filename()) folder = folder.parent_path();  // SDL's trailing separator
+  if (folder.empty()) return;
+  const fs::path old_parent = folder.parent_path() / kFirstName;
+  const fs::path old = old_parent / kFirstName;
+  std::error_code error;
+  if (!fs::is_directory(old, error) || !fs::is_empty(folder, error) || error) return;
+  fs::remove(folder, error);  // Windows does not rename over a folder, even empty
+  if (!error) fs::rename(old, folder, error);
+  if (error) {
+    std::error_code made;
+    fs::create_directories(folder, made);                           // the player expects it
+    constexpr std::string_view kKept = "{}: not moved to {} ({})";  // i18n-ok: log
+    said.push_back(std::format(kKept, core::to_utf8(old), core::to_utf8(folder), error.message()));
+    return;
+  }
+  said.push_back(std::format("{} moved to {}", core::to_utf8(old), core::to_utf8(folder)));  // i18n-ok: log
+  if (fs::is_empty(old_parent, error) && !error) fs::remove(old_parent, error);
+}
+
+}  // namespace
+
+std::vector<std::string> adopt_ajp_data(const std::filesystem::path& data) {
+  std::vector<std::string> said;
+  adopt_ajp_dir(data, said);
+  if (const std::filesystem::path local = local_data(data); local != data) adopt_ajp_dir(local, said);
+  return said;
+}
+
 // --- Moves to the local folder and the cache ---
 
 namespace {
