@@ -21,8 +21,9 @@ can be taken by hand.
   there too, and the line `instance: …` says why it started alone.
 - After a session that stopped abruptly, the report and the log give its last step (opening a file, building an
   engine, playing, exporting), kept in `session.step` next to the session mark.
-- `crashes/`: the last five minidumps (Windows). A minidump may contain process memory: do not attach it to a public
-  issue; the maintainer will ask for it privately.
+- `crashes/`: the last five minidumps (Windows). When one could not be written, `kirari.log` still has the code of the
+  crash and its step. A minidump may contain process memory: do not attach it to a public issue; the maintainer will ask
+  for it privately.
 - Linux: a stack (module + offset) is written to `kirari.log`; it can be resolved with the build-id given at the top
   of the report. The symbols of a release, like the PDBs of Windows, are an artifact of its workflow run, kept 90
   days.
