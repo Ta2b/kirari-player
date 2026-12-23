@@ -13,9 +13,10 @@ stopped on an error or restarted by itself. When the player no longer opens, the
 - `kirari.log`: the current session; `kirari.log.1` to `kirari.log.3`: the three previous ones (rotated at every
   launch). Past 32 MB in one session, the log moves to `kirari.1.log` (then `kirari.2.log`); the report reads
   all the parts as one log.
-- `kirari-scripted.log`: a launch with a test option (`--seconds`, `--bench`, `--rife`…), which is not the user's
+- `kirari-scripted.log`: a launch with a test option (`--seconds`, `--bench-out`, `--rife`…), which is not the user's
   player: no crash mark, and the report button of a later launch does not read it. The options support asks for
-  (`--log-debug`, `--vk-autotune`, `--stats`…) write to `kirari.log`.
+  (`--log-debug`, `--vk-autotune`, `--stats`…) write to `kirari.log`. Two players open at once: the second one wrote
+  there too, and the line `instance: …` says why it started alone.
 - After a session that stopped abruptly, the report and the log give its last step (opening a file, building an
   engine, playing, exporting), kept in `session.step` next to the session mark.
 - `crashes/`: the last five minidumps (Windows). A minidump may contain process memory: do not attach it to a public
