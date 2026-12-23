@@ -102,6 +102,30 @@ TEST_CASE("A chapter's color on the bar comes from its title", "[app][chapters]"
     CHECK(kind(title) == ChapterKind::Other);
 }
 
+TEST_CASE("A scene after the credits is not an ending", "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title :
+       {"Post-credits scene", "Post-Credits", "After the credits", "After the end credits",
+        "Mid-credits scene", "Credits scene", "Post-ED", "Post-OP", "Scène post-générique",
+        "Après le générique", "APRÈS LE GÉNÉRIQUE", "Apres le generique"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Other);
+  }
+  // The same words in the title of the song.
+  CHECK(kind("ED - After the Rain") == ChapterKind::Ending);
+  CHECK(kind("OP: Midnight, After Dark") == ChapterKind::Opening);
+  CHECK(kind("End credits") == ChapterKind::Ending);
+  // The ending leads to the scene, which plays.
+  constexpr std::int64_t kDuration = 100'000'000;
+  const std::vector<ChapterMark> chapters{
+      {.start_us = 0, .title = "Part A"},
+      {.start_us = 40'000'000, .title = "ED"},
+      {.start_us = 60'000'000, .title = "Post-credits scene"},
+  };
+  CHECK(credits_skip_target(chapters, 45'000'000, kDuration) == 60'000'000);
+  CHECK_FALSE(credits_skip_target(chapters, 65'000'000, kDuration));
+}
+
 TEST_CASE("The found opening and ending become chapters", "[app][chapters]") {
   const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
                              .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};

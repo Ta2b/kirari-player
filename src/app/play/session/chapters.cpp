@@ -76,6 +76,19 @@ bool has_mark(std::string_view title, const std::vector<std::string_view>& words
   });
 }
 
+// "Post-credits scene", "Mid-credits", "Après le générique": what comes after a theme, or in the middle of
+// it, is a part of the episode. The word stands before the theme's: "ED - After the Rain" is an ending.
+// "Après" is written "apr" and "générique" ends with "rique" once their accents are left out of the split.
+bool after_theme(const std::vector<std::string_view>& words) {
+  constexpr std::string_view kAfter[] = {"post", "after", "mid", "apr", "apres"};
+  constexpr std::string_view kThemes[] = {"op",     "opening", "ed",        "ending", "outro",
+                                          "credit", "credits", "generique", "rique"};
+  const auto after =
+      std::ranges::find_if(words, [&](std::string_view word) { return std::ranges::contains(kAfter, word); });
+  return std::any_of(after, words.end(),
+                     [&](std::string_view word) { return std::ranges::contains(kThemes, word); });
+}
+
 // The kind read in one title; `intro` says whether "Intro" counts as an opening.
 ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
   const std::string title = lowered_title(chapter);
@@ -89,12 +102,15 @@ ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
   // スタッフ (credits roll) are.
   constexpr std::string_view kBeforeJa[] = {"アバン", "予告"};
   const auto contains = [&](std::string_view part) { return title.contains(part); };
-  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains)) return ChapterKind::Other;
+  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains) || after_theme(words))
+    return ChapterKind::Other;
   constexpr std::string_view kOpening[] = {"opening"};
   constexpr std::string_view kIntro[] = {"intro"};
   if (has_word(words, kOpening) || (intro && has_word(words, kIntro)) || has_mark(title, words, "op") ||
       title.contains("オープニング"))
     return ChapterKind::Opening;
+  constexpr std::string_view kScene[] = {"scene"};
+  if (has_word(words, kScene)) return ChapterKind::Other;  // "Credits scene"
   constexpr std::string_view kEnding[] = {"ending", "outro", "credits", "credit", "generique"};
   constexpr std::string_view kEndingJa[] = {"エンディング", "スタッフ"};
   if (has_word(words, kEnding) || has_mark(title, words, "ed") || std::ranges::any_of(kEndingJa, contains))
