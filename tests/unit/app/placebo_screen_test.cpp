@@ -3,6 +3,7 @@
 #include "app/play/screen/placebo_screen.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -22,6 +23,7 @@
 #include "app/play/ui/ui.h"
 #include "captured_log.h"
 #include "chain/run/live_settings.h"
+#include "chain/run/source_grade.h"
 #include "clip_writer.h"
 #include "core/types.h"
 #include "doubles.h"
@@ -41,13 +43,14 @@ struct Video {
   }
 };
 
-std::unique_ptr<PlaceboScreen> open(HdrMode mode) {
+std::unique_ptr<PlaceboScreen> open(HdrMode mode, bool metadata = false) {
   auto opened = PlaceboScreen::open(ScreenOptions{.width = 64,
                                                   .height = 64,
                                                   .offscreen = true,
                                                   .offscreen_width = 64,
                                                   .offscreen_height = 64,
                                                   .hdr_mode = mode,
+                                                  .kde_sdr_auto = metadata,
                                                   .allow_software = true});
   if (opened) return std::move(*opened);
   if (opened.error().code != RefusalCode::DeviceMismatch &&
@@ -175,6 +178,36 @@ TEST_CASE("Chain: OLED care and true black follow the screen, read late or lost"
     CHECK(at.oled_care());
     CHECK(at.chain.black_dirty);
   }
+}
+
+// What the output announces leaves with the image compressed for it: in a pause, no other one follows. The
+// grade before the warp is published on the output of each image, metadata included.
+TEST_CASE("screen: the first image of an HDR10 output has its metadata", "[app][screen][gpu]") {
+  const Video video;
+  if (!video.ready) SKIP("no display server: " << SDL_GetError());
+  const std::unique_ptr<PlaceboScreen> screen = open(HdrMode::Off, true);
+  const std::shared_ptr<SourceGrader> grader = screen->source_grader(false, 0);
+  PlaySettings s;
+  s.grade = true;
+  // An image, then another of the same picture: true if the second goes out on the same output.
+  const auto settled_at_once = [&] {
+    REQUIRE(screen->show(ShowRequest{}));
+    const std::uint64_t first = grader->revision();
+    REQUIRE(screen->show(ShowRequest{}));
+    return grader->revision() == first;
+  };
+  screen->set_grade(grade_of(s, 1000));
+  CHECK(settled_at_once());
+  s.hdr_native = true;
+  screen->set_grade(grade_of(s, 1000));
+  screen->set_sdr_output(false);
+  CHECK(settled_at_once());
+  screen->set_grade(grade_of(s, 600));  // the peak changed in the system
+  CHECK(settled_at_once());
+  s.hdr_native = false;
+  screen->set_grade(grade_of(s, 600));
+  screen->set_sdr_output(true);
+  CHECK(settled_at_once());
 }
 
 TEST_CASE("screen: the look's LUTs are read once, for an HDR output only", "[app][screen][gpu][look]") {

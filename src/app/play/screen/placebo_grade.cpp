@@ -275,8 +275,13 @@ double PlaceboScreen::Impl::announced_fall(double max_nits) {
 
 // --- Grade of each presentation ---
 
-void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
+void PlaceboScreen::Impl::announce_grade(const RingFrame* frame) {
   take_next_grade(frame);
+  select_grade(target_color);
+  match_kwin();
+}
+
+void PlaceboScreen::Impl::ready_grade() {
   select_grade(target_color);
   match_kwin();
   publish_source_grade(target_color);

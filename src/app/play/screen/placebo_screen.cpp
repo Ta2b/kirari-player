@@ -106,6 +106,7 @@ void PlaceboScreen::Impl::request_output(bool hdr) {
   // Known at once for what describes the output before the next presentation (statistics, log, menu), which
   // notes the space it really gets.
   hdr_output = hdr && (offscreen || hdr10_offered);
+  target_color = hdr_output ? pl_color_space_hdr10 : pl_color_space_srgb;
   channel->info("output requested: {}", hdr ? "HDR10" : "SDR");  // i18n-ok: log
   if (swapchain == nullptr) return;
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
@@ -651,6 +652,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   OutputSize out = size();
   std::int64_t acquired = start;  // end of acquiring the swapchain image
   pl_frame target{};
+  s.announce_grade(request.frame);
   if (s.offscreen) {
     auto drawn = s.offscreen_target();
     if (!drawn) return std::unexpected(std::move(drawn.error()));
@@ -667,7 +669,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.sample_aspect = request.sample_aspect;
   // The marks of the frame about to be shown first: the grade before the warp is published from its grain.
   s.take_frame_marks(frame);
-  s.ready_grade(frame);
+  s.ready_grade();
 
   pl_frame image{};
   if (frame != nullptr) {
