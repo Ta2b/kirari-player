@@ -128,15 +128,15 @@ void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const Rin
   Impl& s = *impl_;
   if (!s.grade_next) s.grade_next_since_us = host_now_us();  // a series of changes keeps its start
   s.grade_next = choice;
-  s.grade_next_pts = after.pts_us;
+  s.grade_next_us = content_us(after);
   s.grade_next_epoch = after.epoch;
 }
 
 void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
   if (!grade_next) return;
   constexpr std::int64_t kWaitUs = 250'000;
-  const bool due = frame == nullptr || frame->epoch != grade_next_epoch || frame->pts_us == kNoPts ||
-                   frame->pts_us > grade_next_pts || host_now_us() - grade_next_since_us > kWaitUs;
+  const bool due = frame == nullptr || shows_past(*frame, grade_next_us, grade_next_epoch) ||
+                   host_now_us() - grade_next_since_us > kWaitUs;
   if (!due) return;
   grade_choice = *grade_next;
   grade_next.reset();

@@ -155,8 +155,8 @@ class PlaceboScreen final : public Screen {
   // Grade (render/grade.h) applied on OUTPUT: the PQ one on an HDR10 output, the SDR one on an SDR BT.709
   // output (sRGB, gamma 2.2 or 2.4); nothing: without a grade.
   void set_grade(const render::GradeChoice& choice);
-  // The same, from the first frame presented after after (pts and epoch of the last frame received from the
-  // GPU): the grade changes with the shot of the frame the GPU has just processed, and the frames already
+  // The same, from the first frame presented that shows the video past after (the last frame received from
+  // the GPU): the grade changes with the shot of the frame the GPU has just processed, and the frames already
   // ready ahead of it, still from the previous scene, keep the old grade. Fallback after 250 ms (pause,
   // seek).
   void set_grade_after(const render::GradeChoice& choice, const RingFrame& after);

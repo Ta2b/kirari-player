@@ -299,15 +299,23 @@ void ComingFrame::note(const RingFrame& newest) {
   if (newest_us != kNoPts && at_us > newest_us)
     step_us = std::clamp<std::int64_t>(at_us - newest_us, 4'000, 50'000);
   newest_us = at_us;
+  if (newest.source_us == kNoPts) return;
+  if (source_us != kNoPts && at_us > source_us)
+    source_step_us = std::clamp<std::int64_t>(at_us - source_us, 4'000, 50'000);
+  source_us = at_us;
+}
+
+std::int64_t ComingFrame::step_after(const RingFrame& newest) const {
+  return newest.source_us != kNoPts ? source_step_us : step_us;
 }
 
 std::int64_t ComingFrame::after(const RingFrame& newest) const {
-  return content_us(newest) + step_us;
+  return content_us(newest) + step_after(newest);
 }
 
 std::int64_t ComingFrame::shot_after(const RingFrame& newest) const {
   if (newest.next_file_us != kNoPts) return newest.next_file_us;
-  return shot_us(newest) + step_us;
+  return shot_us(newest) + step_after(newest);
 }
 
 std::optional<ShotScene> next_live(Chain& to) {
