@@ -5,14 +5,15 @@
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/nets/tfix/tfix_window_chain.h"
+#include "gpu/nvidia/sched/trial.h"
 #include "gpu/nvidia/tensor_access.h"
-#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "onnx/onnx_cache.h"
 #include "onnx/onnx_frames.h"
 
@@ -89,7 +90,7 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
   if (arena->bytes() < bytes) {
     if (auto ok = arena->reserve(bytes); !ok) return ok;
   }
-  arena->used(this, bytes);
+  arena->used(bytes);
   if (auto ok =
           cuda_check(native_->encode(stream, tensor_address(image), tensor_address(traits), arena->data()),
                      "native TemporalFix: encoder");
@@ -142,59 +143,32 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   return engine;
 }
 
-// A window of zeros three times through the whole chain, on a separate stream: the fourteen inputs read the
-// same two buffers.
+// Windows of zeros through the whole chain: the fourteen inputs read the same two buffers.
 std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<SharedActivations>& shared) {
-  const int h = height_;
-  const int w = width_;
-  const bool half = half_;
-  TfixWindowEngine* const engine = this;
-  const auto plane = static_cast<std::size_t>(work(h, half)) * static_cast<std::size_t>(work(w, half)) * 2U;
-  const std::size_t image_bytes = kernels::kTfixImage * plane;
-  const std::size_t packed_bytes = static_cast<std::size_t>(kernels::tfix_packed_planes(h, w, half)) * plane;
-  FusedScratch scratch;
-  const auto failed = [](cudaError_t error, const char* step) {
-    return std::unexpected(
-        trial_cuda_refusal(error, std::format("fused TemporalFix: trial at load ({})", step)));
-  };
-  const std::array<std::size_t, 3> sizes{image_bytes, packed_bytes, image_bytes};
-  for (std::size_t i = 0; i < sizes.size(); ++i) {
-    if (cudaError_t e = cudaMalloc(&scratch.buffers[i], sizes[i]); e != cudaSuccess)
-      return failed(e, "cudaMalloc");
-    if (cudaError_t e = cudaMemset(scratch.buffers[i], 0, sizes[i]); e != cudaSuccess)
-      return failed(e, "cudaMemset");
-  }
-  if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
-    return failed(e, "cudaStreamCreate");
-  if (auto ok = drain_trial_device("fused TemporalFix: end of the lanes before the trial"); !ok)
-    return std::unexpected(std::move(ok.error()));
-  const Shape image = engine->image_shape();
-  const Shape packed = engine->packed_shape();
-  std::vector<Tensor> inputs;
-  inputs.reserve(2 * static_cast<std::size_t>(kernels::kTfixFrames));
-  for (int r = 0; r < kernels::kTfixFrames; ++r)
-    inputs.push_back({.type = TensorType::F16,
-                      .shape = image,
-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[0]),
-                      .offset = 0});
-  for (int r = 0; r < kernels::kTfixFrames; ++r)
-    inputs.push_back({.type = TensorType::F16,
-                      .shape = packed,
-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
-                      .offset = 0});
-  const Tensor out{.type = TensorType::F16,
-                   .shape = image,
-                   .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[2]),
-                   .offset = 0};
-  for (int pass = 0; pass < 3; ++pass) {
-    auto queued = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1));
-    auto checked = fused_trial::finish_outcome(
-        std::move(queued), drain_trial(scratch.stream, "fused TemporalFix: end of the trial at load"));
-    if (!checked) return std::unexpected(std::move(checked.error()));
-  }
-  engine->graphs_.clear();
-  static_cast<void>(engine->graphs_.take_notice());
-  return {};
+  const Shape image = image_shape();
+  const Shape packed = packed_shape();
+  const auto plane =
+      static_cast<std::size_t>(work(height_, half_)) * static_cast<std::size_t>(work(width_, half_)) * 2U;
+  const std::size_t image_bytes = static_cast<std::size_t>(image.dims[1]) * plane;
+  const std::array bytes{image_bytes, static_cast<std::size_t>(packed.dims[1]) * plane, image_bytes};
+  return trial_on_zeros(
+      "fused TemporalFix", bytes,
+      [&](cudaStream_t stream, std::span<void* const> buffers) {
+        const auto tensor = [&](const Shape& shape, std::size_t i) {
+          return Tensor{.type = TensorType::F16,
+                        .shape = shape,
+                        .handle = reinterpret_cast<std::uintptr_t>(buffers[i]),
+                        .offset = 0};
+        };
+        std::vector<Tensor> inputs(kernels::kTfixFrames, tensor(image, 0));
+        inputs.insert(inputs.end(), kernels::kTfixFrames, tensor(packed, 1));
+        const Tensor out = tensor(image, 2);
+        return enqueue(stream, shared, inputs, std::span(&out, 1));
+      },
+      [this] {
+        graphs_.clear();
+        static_cast<void>(graphs_.take_notice());
+      });
 }
 
 std::string TfixWindowEngine::layout_note() const {
@@ -265,7 +239,7 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
       !ok)
     return ok;
   // The native kernels' activations, below the window's buffers.
-  arena->used(this, native_->workspace_bytes());
+  arena->used(native_->workspace_bytes());
   const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
                              static_cast<std::uintptr_t>(arena->generation()),
                              scratch_offset_,
@@ -273,10 +247,7 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
                              0,
                              0,
                              0};
-  auto queued = graphs_.launch(stream, key, [&] { return run(stream, arena); });
-  arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
-               static_cast<std::int64_t>(scratch_offset_ + layout_.bytes()));
-  return queued;
+  return graphs_.launch(stream, key, [&] { return run(stream, arena); });
 }
 
 }  // namespace kirari::gpu::cuda

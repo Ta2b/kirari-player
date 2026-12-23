@@ -34,7 +34,7 @@ std::array<Channel, kChannels> channels() {
   const float n = 1.F / static_cast<float>(S::kSide * S::kSide);
   for (int i = 0; i < 2; ++i) {
     for (int k = 0; k < 3; ++k) c[8 * i + k] = {3 * i + k, n};
-    for (int k = 0; k < 4; ++k) c[8 * i + 4 + k] = {6 + 4 * i + k, kEncodingScale * n};
+    for (int k = 0; k < 4; ++k) c[8 * i + 4 + k] = {6 + 4 * i + k, n};
   }
   if (S::kFirst) {
     c[29] = {14, 1.F};

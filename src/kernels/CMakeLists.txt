@@ -4,8 +4,8 @@
 # analysis of ref/frame_stats.h (the shot pre-analysis, shot_probe.cpp, and the measurements drawn from the
 # kernel's counts), and, from ref/resample.h, compute_weights and Weights (the chroma tables of CUDA
 # ingestion, gpu/nvidia/io/ingest_chroma.cpp, of export and of Vulkan ingestion). frame_stats calls
-# ref/transfer.cpp. Changing these functions changes the player; the rest of ref/ (color, detect, rife,
-# rife_fused, warp) is only read by the tests, but fixes the contract the ports must follow. Leaf of the
+# ref/transfer.cpp. Changing these functions changes the player; the rest of ref/ (color, detect, rife, the
+# fused networks, warp) is only read by the tests, but fixes the contract the ports must follow. Leaf of the
 # graph: depends on nothing.
 kirari_add_module(kernels
   SOURCES
@@ -13,8 +13,10 @@ kirari_add_module(kernels
     ref/color.cpp
     ref/deband.cpp
     ref/detect.cpp
+    ref/drba_fused.cpp
     ref/frame_stats.cpp
     ref/gmfss.cpp
+    ref/graph_ops.cpp
     ref/half.cpp
     ref/resample.cpp
     ref/rife.cpp

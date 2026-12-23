@@ -16,7 +16,6 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
-#include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/artcnn/net.h"

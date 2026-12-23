@@ -12,7 +12,7 @@
 #include <memory>
 #include <string>
 
-#include "gpu/nvidia/nets/rife/net.h"
+#include "gpu/nvidia/kernels/conv/layer.h"
 #include "onnx/gmfss_grid.h"
 #include "onnx/gmfss_pair_grid.h"
 

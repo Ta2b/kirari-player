@@ -60,7 +60,10 @@ TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the p
                                             {1, 1}, {1, 2}, {1, 2}, {2, 3}, {2, 3}, {3, 4}, {3, 4}, {4, 5}});
       // At the first instants of (2,3) and (3,4), only the whole model also reads pair12's time.
       CHECK(rig.backend.count("rife_time") == (fused ? 2 : 4));
-      CHECK((motion ? rig.drba_motion : rig.drba).times_only() == 2);
+      // Trios (1,1,2), (1,2,3) twice, (2,3,4) twice, (3,4,5): the same again, or one frame further.
+      const auto& engine = motion ? rig.drba_motion : rig.drba;
+      CHECK(engine.times_only() == 2);
+      CHECK(engine.follows() == 3);
     }
   }
 }
@@ -81,6 +84,29 @@ TEST_CASE("gpu stage: DistilDRBA renders b without a pass when (b, after) is a h
         std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "3-4", "4", "5"});
   // 3-4 at ½ is centred on 4, whose next pair (4, 5) is held: frame 4 as is.
   CHECK(rig.backend.count("engine drba") == 2);
+  CHECK(rig.drba.follows() == 1);  // (2,3,4) after (1,2,3)
+}
+
+TEST_CASE("gpu stage: DistilDRBA ×2, only the new frame announced as to encode, except across a cut",
+          "[app][stage]") {
+  Rig rig;
+  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut
+  UpscaleSetup s = rig.setup(true);
+  s.rife = nullptr;
+  s.distil_drba = &rig.drba;
+  rig.start(std::move(s));
+  rig.feed(1, 5);
+  REQUIRE(rig.collect(6));
+  rig.feed(6, 7);
+  REQUIRE(rig.collect(10));
+  rig.stage.reset();
+
+  CHECK(shape_of(rig.sink.frames()) ==
+        std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "4-5", "5", "5-6", "6"});
+  // (1,2,3), (2,3,3) without 4, then (4,5,6) and (5,6,7).
+  CHECK(rig.backend.count("engine drba") == 4);
+  CHECK(rig.drba.times_only() == 0);
+  CHECK(rig.drba.follows() == 2);
 }
 
 // A refused read-back of (b, after) erased the ticket before failing, and the next produce found nothing left

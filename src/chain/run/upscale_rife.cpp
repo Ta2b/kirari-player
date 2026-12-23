@@ -3,7 +3,6 @@
 #include <utility>
 
 #include "chain/run/stage_blame.h"
-#include "core/log.h"
 #include "core/trace.h"
 #include "kernels/spec/rife.h"
 
@@ -44,7 +43,7 @@ std::expected<void, Refusal> RifePasses::write_pair(float t) {
     mesh_[pair_] = ok.has_value();
   }
   // Smoothed B is not the current source: its encoding will not serve as A for the next pair.
-  images_[pair_] = {ok ? frames_.serial_before() : 0U, ok && !smooth_.leading() ? frames_.serial_now() : 0U};
+  images_[pair_] = {ok ? frames_.before().serial : 0U, ok && !smooth_.leading() ? frames_.now().serial : 0U};
   in_pair_ = ok.has_value();
   in_t_ = t;
   return ok;
@@ -64,30 +63,13 @@ std::expected<void, Refusal> RifePasses::write_instant(float t) {
 
 // --- Passes ---
 
-void RifePasses::announce(gpu::Engine& engine) {
-  // A frame number never comes back: equal numbers are the same pixels, in the same input buffer for the lone
-  // instant. Another engine in between has its own encoding: nothing is announced.
-  const Images& images = images_[pair_];
-  if (images[0] == 0 || images[1] == 0 || encoded_.engine != &engine) {
-    ++cold_;
-  } else if (encoded_.buffer == pair_ && encoded_.images == images) {
-    engine.next_times_only();
-    ++kept_;
-  } else if (encoded_.images[1] == images[0]) {
-    engine.next_pair_follows();
-    ++followed_;
-  } else {
-    ++after_gap_;  // the previous pair had no pass (held drawing, skipped instant)
-  }
-}
-
 std::expected<void, Refusal> RifePasses::run(gpu::Engine& engine, float t, std::span<gpu::Tensor> results) {
   if (auto ok = write_instant(t); !ok) return ok;
   ++runs_;
-  announce(engine);
+  encoded_.announce(engine, images_[pair_], pair_);
   const std::array inputs{input()};
   auto queued = blame_stage(setup_.backend->enqueue(engine, inputs, results), kMotionRefusalKey);
-  encoded_ = queued ? Encoded{.engine = &engine, .buffer = pair_, .images = images_[pair_]} : Encoded{};
+  if (!queued) encoded_.forget();
   return queued;
 }
 
@@ -95,15 +77,6 @@ std::expected<void, Refusal> RifePasses::image(float t, const gpu::Tensor& into)
   std::array results{out_->tensor()};
   if (auto ok = run(*setup_.rife, t, results); !ok) return ok;
   return setup_.backend->kernels()->rife_crop(out_->tensor(), into);
-}
-
-void RifePasses::log() const {
-  if (kept_ + followed_ + after_gap_ + cold_ == 0) return;
-  log_channel("gpu")->info(
-      "RIFE: encoding reused on {} passes, B alone on {}, A and B on {} after a pair without a pass and "
-      "{} "
-      "cold",
-      kept_, followed_, after_gap_, cold_);
 }
 
 }  // namespace kirari::app::play

@@ -55,9 +55,7 @@ struct Params {
   int ksplit = 1;            // shares of K (blockIdx.z = pack · ksplit + share)
   float* partial = nullptr;  // ksplit > 1: [ksplit][oh · ow][channels of the z grid], f32
   float in_slope = 1.F;      // PReLU of the input, applied to the loaded tile (1: none); the image too
-  // Pixels from the end of a row to the start of the next, by pixels only (kernels/conv/residual.h): of the
-  // input, of an output without residual.
-  int in_gap = 0, out_gap = 0;
+  int in_gap = 0;            // kNhwc: the pixels of the input from the end of a row to the start of the next
 };
 
 // A batch of images (TemporalFix: the six supports): blockIdx.z = image · (z grid per image) + remainder,
@@ -130,6 +128,7 @@ struct Frag<Acc::kF16> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f16(r, a, b0, b1);
   }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[2], std::uint32_t b) { mma_f16(r, a, b); }
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
 };
@@ -146,6 +145,7 @@ struct Frag<Acc::kMixed> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f16(part, a, b0, b1);
   }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[2], std::uint32_t b) { mma_f16(part, a, b); }
   __device__ __forceinline__ void promote() {
     const float2 lo = unpack_half2(part[0]), hi = unpack_half2(part[1]);
     r[0] += lo.x, r[1] += lo.y, r[2] += hi.x, r[3] += hi.y;
@@ -160,6 +160,7 @@ struct Frag<Acc::kF32> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f32(r, a, b0, b1);
   }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[2], std::uint32_t b) { mma_f32(r, a, b); }
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
@@ -354,7 +355,7 @@ __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0,
     if constexpr (O == Out::kPhase) {
       pixel = static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x + px;
     } else {
-      pixel = static_cast<long>(y) * (p.ow + p.out_gap) + x;
+      pixel = static_cast<long>(y) * p.ow + x;
       v = finish8(v, p, pixel, n);
     }
     *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + n) = v;

@@ -33,6 +33,9 @@ constexpr std::int64_t pts_gap_us(std::int64_t a_us, std::int64_t b_us) {
 // A source on the device.
 struct WorkFrame {
   std::unique_ptr<gpu::TensorBuffer> rgb;  // at the working size
+  // Number of the source it holds, new at each ingestion (SourceFrames::renew): equal numbers are the same
+  // pixels. 0: none yet.
+  std::uint64_t serial = 0;
 };
 
 // A source as the decisions know it.
@@ -49,11 +52,13 @@ class SourceFrames {
   // The other buffer becomes the current one, for a new frame at the head.
   void arrive(const DecodedFrame& frame) {
     current_ ^= 1U;
-    renumber();
     head = SourceAt{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
   }
-  // The current buffer holds another frame.
-  void renumber() { serials_[current_] = ++last_serial_; }
+  // The tensor of frame, one of these or a frame ahead, for the ingestion of another source: a new number.
+  const gpu::Tensor& renew(WorkFrame& frame) {
+    frame.serial = ++last_serial_;
+    return frame.rgb->tensor();
+  }
   // The head becomes the frame before the next pair.
   void close_pair() { previous = head; }
   bool follows(const DecodedFrame& frame) const { return previous && previous->epoch == frame.epoch; }
@@ -64,9 +69,6 @@ class SourceFrames {
   WorkFrame& before() { return frames_[current_ ^ 1U]; }
   const WorkFrame& before() const { return frames_[current_ ^ 1U]; }
   std::array<WorkFrame, 2>& both() { return frames_; }
-  // Number of the frame each buffer holds, new at each ingestion: equal numbers are the same pixels.
-  std::uint64_t serial_now() const { return serials_[current_]; }
-  std::uint64_t serial_before() const { return serials_[current_ ^ 1U]; }
 
   SourceAt head;                     // the current frame
   bool debanded = false;             // it was debanded
@@ -75,7 +77,6 @@ class SourceFrames {
  private:
   std::array<WorkFrame, 2> frames_;
   std::uint32_t current_ = 0;
-  std::array<std::uint64_t, 2> serials_{};
   std::uint64_t last_serial_ = 0;
 };
 

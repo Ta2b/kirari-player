@@ -12,8 +12,8 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/gmfss/network.cuh"
-#include "gpu/nvidia/nets/rife/plan.h"
 #include "onnx/gmfss_grid.h"
 
 namespace kirari::gpu::cuda::gmfss_plan {

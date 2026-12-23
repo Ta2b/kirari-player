@@ -57,7 +57,7 @@ std::expected<void, Refusal> LookAhead::measure_next(const DecodedFrame& frame, 
   // Already ingested ahead earlier in this pair (Smooth): nothing to redo.
   if (holds(*after, spec.reduce)) return {};
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  auto debanded = ingest_.ingest(*after, spec, next_.rgb->tensor());
+  auto debanded = ingest_.ingest(*after, spec, frames_.renew(next_));
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   debanded_ = *debanded;
   id_ = after->id;

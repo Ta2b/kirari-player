@@ -16,8 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
-#include "gpu/nvidia/nets/rife/net.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 
 namespace kirari::gpu::cuda {

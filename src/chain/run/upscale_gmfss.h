@@ -84,9 +84,8 @@ class GmfssStage {
 
  private:
   std::expected<void, Refusal> run_pair();  // of the current pair, in the other set
-  // The "pair" graph of (a, b), on its lane, in set; left: the number of a (SourceFrames).
-  std::expected<void, Refusal> enqueue_pair(const WorkFrame& a, const WorkFrame& b, std::uint32_t set,
-                                            std::uint64_t left);
+  // The "pair" graph of (a, b), on its lane, in set.
+  std::expected<void, Refusal> enqueue_pair(const WorkFrame& a, const WorkFrame& b, std::uint32_t set);
   bool next_expired() const;  // the deadline of the next pair has passed
   std::expected<void, Refusal> fuse(float t, const gpu::Tensor& padded);  // the fusion, without cropping
 
