@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/fnv1a.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
@@ -421,7 +422,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
       request.nhwc_output ? "|nhwc_out" : "");
-  return fnv1a(std::as_bytes(std::span(text)));
+  return core::fnv1a(std::as_bytes(std::span(text)));
 }
 
 // --- Files ---

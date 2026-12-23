@@ -85,7 +85,6 @@ struct ArtifactData {
   bool short_of_memory = false;
 };
 
-std::uint64_t fnv1a(std::span<const std::byte> bytes, std::uint64_t hash = 0xCBF29CE484222325ULL);
 std::uint64_t spirv_hash(std::span<const std::uint32_t> words);
 
 std::vector<std::byte> serialize(const ArtifactData& data);

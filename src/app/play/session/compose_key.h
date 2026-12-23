@@ -9,6 +9,7 @@
 #include <span>
 
 #include "app/play/screen/final_scaler.h"
+#include "core/fnv1a.h"
 #include "core/ring.h"
 #include "media/flash_dimmer.h"
 #include "subs/subtitle_frame.h"
@@ -45,13 +46,8 @@ struct ComposeKey {
 
 // FNV-1a over the place and the colour of each rectangle.
 inline std::uint64_t rects_hash(std::span<const subs::SubtitleRect> rects) {
-  std::uint64_t h = 0xcbf29ce484222325ULL;
-  const auto mix = [&h](std::int64_t v) {
-    for (int i = 0; i < 8; ++i) {
-      h ^= static_cast<std::uint64_t>(v >> (i * 8)) & 0xFFU;
-      h *= 0x100000001b3ULL;
-    }
-  };
+  std::uint64_t h = core::kFnv1aBasis;
+  const auto mix = [&h](std::int64_t v) { h = core::fnv1a(std::as_bytes(std::span(&v, 1)), h); };
   for (const subs::SubtitleRect& r : rects) {
     mix(r.src.x);
     mix(r.src.y);

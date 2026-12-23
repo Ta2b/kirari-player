@@ -16,6 +16,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/fnv1a.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
@@ -53,7 +54,7 @@ class Signature {
     std::array<std::byte, 8> b{};
     for (std::size_t k = 0; k < 8; ++k)
       b[k] = static_cast<std::byte>((static_cast<std::uint64_t>(v) >> (8 * k)) & 0xFFU);
-    hash_ = fnv1a(b, hash_);
+    hash_ = core::fnv1a(b, hash_);
     return *this;
   }
   Signature& add(float v) { return add(static_cast<std::int64_t>(std::bit_cast<std::uint32_t>(v))); }
@@ -70,7 +71,7 @@ class Signature {
   std::uint64_t value() const { return hash_; }
 
  private:
-  std::uint64_t hash_ = 0xCBF29CE484222325ULL;
+  std::uint64_t hash_ = core::kFnv1aBasis;
 };
 
 double deviation(const std::vector<double>& values) {

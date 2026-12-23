@@ -11,12 +11,14 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <system_error>
 #include <type_traits>
 #include <utility>
 
 #include "core/dir_entries.h"
 #include "core/file_sync.h"
+#include "core/fnv1a.h"
 #include "core/utf8_path.h"
 
 namespace kirari::media {
@@ -43,15 +45,6 @@ constexpr std::size_t kShotBytes =
 // The leftovers of an interrupted write: the old "<key>.shots.part" and core::write_atomic's temporaries.
 // Removed past this delay, which no ongoing write reaches.
 constexpr auto kOrphanAge = std::chrono::hours(1);
-
-std::uint64_t fnv(std::uint64_t hash, const void* data, std::size_t size) {
-  const auto* bytes = static_cast<const unsigned char*>(data);
-  for (std::size_t i = 0; i < size; ++i) {
-    hash ^= bytes[i];
-    hash *= 1099511628211ULL;
-  }
-  return hash;
-}
 
 // --- Fields of a shot ---
 
@@ -242,10 +235,9 @@ std::string shot_cache_key(const std::filesystem::path& video) {
   std::string head(std::min<std::uintmax_t>(size, kHeadBytes), '\0');
   in.read(head.data(), static_cast<std::streamsize>(head.size()));
   if (in.gcount() != static_cast<std::streamsize>(head.size())) return {};
-  std::uint64_t hash = 14695981039346656037ULL;
-  hash = fnv(hash, &size, sizeof size);
-  hash = fnv(hash, &modified, sizeof modified);
-  hash = fnv(hash, head.data(), head.size());
+  std::uint64_t hash = core::fnv1a(std::as_bytes(std::span(&size, 1)));
+  hash = core::fnv1a(std::as_bytes(std::span(&modified, 1)), hash);
+  hash = core::fnv1a(std::as_bytes(std::span(head)), hash);
   return std::format("{:016x}", hash);
 }
 

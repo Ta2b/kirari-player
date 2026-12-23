@@ -616,6 +616,18 @@ TEST_CASE("shots: a hurried analysis reaches the end without a playhead", "[medi
   CHECK(shared->first_gap_us() == shared->end_us());
 }
 
+// The key names the file on disk: another value would analyse every known video again.
+TEST_CASE("shots: the key of a video does not change with the version", "[media][shots]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-key-test";
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path video = dir / "video.mkv";
+  std::ofstream(video, std::ios::binary) << "video";
+  using Clock = std::filesystem::file_time_type;
+  std::filesystem::last_write_time(video, Clock(Clock::duration(132'000'000'000'000'000)));
+  CHECK(shot_cache_key(video) == "119cc88a9b97fc0f");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("shots: the cache renders the kept shots, and nothing for another video", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-test";
   std::filesystem::remove_all(dir);

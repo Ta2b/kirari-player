@@ -1,6 +1,7 @@
 // The purge of stale artifacts from the Vulkan cache (net/build.h, purge_stale_artifacts): those of another
 // format, of another driver version of this card or of another lowering go; those of another card, of a trial
 // that changes the key, and everything that is not an artifact stay.
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -65,4 +66,10 @@ TEST_CASE("Vulkan cache: purge of stale artifacts", "[vk_backend][backend]") {
     CHECK_FALSE(std::filesystem::exists(at(gone)));
   // The current format is always read back in full after the purge.
   CHECK(net::read_stamp(artifact(profile.key, net::kLoweringVersion))->device_key == profile.key);
+}
+
+// Written in the artifacts, compared at each load: another value would build every network again.
+TEST_CASE("Vulkan cache: the fingerprint of a shader does not change with the version",
+          "[vk_backend][backend]") {
+  CHECK(net::spirv_hash(std::array{0x07230203U, 0x00010500U}) == 0x657F0735FED09E80ULL);
 }

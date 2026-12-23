@@ -38,6 +38,7 @@
 
 #include "app/play/player/options.h"
 #include "app/play/system/unix_socket.h"
+#include "core/fnv1a.h"
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
@@ -268,12 +269,8 @@ bool shares_instance(std::span<const std::string_view> args) {
 }
 
 std::string instance_key(const std::filesystem::path& settings_dir) {
-  std::uint64_t hash = 14695981039346656037ULL;
-  for (const char c : core::to_utf8(settings_dir)) {
-    hash ^= static_cast<unsigned char>(c);
-    hash *= 1099511628211ULL;
-  }
-  return std::format("kirari-{:016x}", hash);
+  const std::string dir = core::to_utf8(settings_dir);
+  return std::format("kirari-{:016x}", core::fnv1a(std::as_bytes(std::span(dir))));
 }
 
 std::string instance_message(const std::vector<std::string>& files, std::string_view activation_token) {
