@@ -32,6 +32,7 @@ using span_bands::Tensor;
 using span_bands::Wave;
 
 constexpr std::int64_t kAlign = 256;
+static_assert(span_bands::kCell == sn::resident::kCellH);
 
 // conv_cat's weights, its first source replaced by the image: conv_1's weights and bias go through its own.
 struct Joined {
@@ -178,20 +179,20 @@ class ResidentBody final : public SpanFp8Body {
 
   // Once prepare() has counted the SMs.
   void configure_band(int band) {
-    if (band == SpanFp8Weights::kBandAuto) {
-      int device = 0, l2 = 0;
-      if (cudaGetDevice(&device) != cudaSuccess ||
-          cudaDeviceGetAttribute(&l2, cudaDevAttrL2CacheSize, device) != cudaSuccess)
-        static_cast<void>(cudaGetLastError());
-      band = span_bands::ring_band({.cache = l2,
-                                    .sms = sms_,
-                                    .row = bytes(1),
-                                    .height = fh_,
-                                    .columns = (fw_ + sn::resident::kWidth - 1) / sn::resident::kWidth,
-                                    .blocks = used_});
-    }
+    int device = 0, l2 = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&l2, cudaDevAttrL2CacheSize, device) != cudaSuccess)
+      static_cast<void>(cudaGetLastError());
+    const span_bands::Stage stage{.cache = l2,
+                                  .sms = sms_,
+                                  .row = bytes(1),
+                                  .height = fh_,
+                                  .columns = (fw_ + sn::resident::kWidth - 1) / sn::resident::kWidth,
+                                  .blocks = used_};
+    if (band == SpanFp8Weights::kBandAuto) band = span_bands::ring_band(stage);
     // At least a row for the last wave (span_bands::wave).
     band_ = band <= 0 || band >= fh_ ? (fh_ + 3) / 4 * 4 : (std::max(band, used_ + 2) + 3) / 4 * 4;
+    cached_ = span_bands::in_cache(stage, band_);
   }
 
   // One block takes the shared memory of a whole SM.
@@ -221,9 +222,9 @@ class ResidentBody final : public SpanFp8Body {
   void wave(cudaStream_t stream, const char* image, const Wave& front) const {
     linear<0>(stream, first_, image, {}, Tensor::X, front.rows(0));
     for (int b = 0; b < used_; ++b) {
-      block<false>(stream, b, 0, front.rows(3 * b + 1));
-      block<false>(stream, b, 1, front.rows(3 * b + 2));
-      block<true>(stream, b, 2, front.rows(3 * b + 3));
+      block<false>(stream, b, 0, front);
+      block<false>(stream, b, 1, front);
+      block<true>(stream, b, 2, front);
     }
     linear<3>(stream, cat_, image, {Tensor::S, Tensor::X, Tensor::T1}, Tensor::S, front.rows(3 * used_));
   }
@@ -252,7 +253,8 @@ class ResidentBody final : public SpanFp8Body {
 
   // The convolution i of block b; Gate: the third one, with the end of the block.
   template <bool Gate>
-  void block(cudaStream_t stream, int b, int i, Rows rows) const {
+  void block(cudaStream_t stream, int b, int i, const Wave& front) const {
+    const Rows rows = front.rows(span_bands::conv_layer(b, i));
     if (rows.from >= rows.to) return;
     const span_bands::Link link = span_bands::link(b, i);
     const int top = rows.from - (rows.from + 3 * b + i + 1) % sn::resident::kCellH, above = top - 1;
@@ -275,9 +277,17 @@ class ResidentBody final : public SpanFp8Body {
     p.y0 = rows.from;
     p.y1 = rows.to;
     p.top = top;
+    if (cached_) p.dead = dead(span_bands::dropped(front, b, i, used_));
     const unsigned blocks = winograd::blocks_for(winograd::tiles_for(fw_, p.y1 - p.top), sms_);
     sn::resident::kConvolution<C, Gate>
         <<<blocks, sn::resident::kThreads, sn::resident::Shape<C>::kShared, stream>>>(p);
+  }
+
+  Dead dead(const span_bands::Dropped& of) const {
+    const int count = of.rows.to - of.rows.from, rows = rows_of(of.tensor);
+    if (count <= 0) return {};
+    return dead_rows(tensor(of.tensor), std::int64_t{fw_} * C * 2, rows,
+                     (of.rows.from + span_bands::ring_shift(of.tensor, of.block)) % rows, count);
   }
 
   static bool failed(std::string& error) {
@@ -290,7 +300,8 @@ class ResidentBody final : public SpanFp8Body {
   int fh_, fw_;
   int used_ = kBlocks;
   int sms_ = 0;
-  int band_ = 0;  // rows of a wave, whole cells
+  int band_ = 0;         // rows of a wave, whole cells
+  bool cached_ = false;  // the L2 holds the tensors: what was read is thrown away
   bool bound_ = false;
   Conv first_, cat_, pixel_;
   std::array<std::array<Conv, 3>, kBlocks> conv_;
