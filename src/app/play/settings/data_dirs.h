@@ -77,10 +77,18 @@ int purge_bench_leftovers(const std::filesystem::path& data,
                           const std::function<void(const std::string&)>& said = {});
 
 // The TensorRT packages downloaded by earlier versions (<data>/backends/tensorrt, often more than a GB): the
-// CUDA module ships with the player. The backends folder goes if it is left empty. Returns 1 if the package
-// is removed.
+// CUDA module ships with the player. Their unfinished downloads go too (<data>/downloads, "<sha256>.part" and
+// "<sha256>.morceau"). A folder left empty is removed. Returns 1 if the package is removed.
 int purge_tensorrt_packages(const std::filesystem::path& data,
                             const std::function<void(const std::string&)>& said = {});
+// The folder the user had chosen for these packages (engines.install_dir), in the play.toml of an earlier
+// version or its copy set aside in settings_dir; empty without one.
+std::filesystem::path chosen_packages_dir(const std::filesystem::path& settings_dir);
+// purge_tensorrt_packages in that folder, which the user may share with other files: only the versions that
+// hold the player's TensorRT module go, and the same downloads. Returns the number of versions removed. The
+// disk may answer late: off the path of the first frame.
+int purge_chosen_packages(const std::filesystem::path& chosen,
+                          const std::function<void(const std::string&)>& said = {});
 
 // The TensorRT engine cache of earlier versions in engines ("aji-v3-*.engine", timing caches, working
 // folders), removed; the rest (Vulkan) stays.

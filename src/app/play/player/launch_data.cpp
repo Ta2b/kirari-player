@@ -103,17 +103,20 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   if (const auto took = std::chrono::steady_clock::now() - tidy_from; took > std::chrono::milliseconds(100))
     said(std::format("startup tidy-up in {} ms",
                      std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+  // Read here: play() sets a play.toml of an earlier version aside meanwhile.
+  const std::filesystem::path chosen = chosen_packages_dir(data);
   // A registered player whose folder has moved follows its new place, and the types it is the default of keep
   // the system's names; off the path of the first frame: registry or .desktop entry, update-desktop-database,
   // mimeapps.list, on a background thread.
   const auto registered = std::make_shared<std::atomic<bool>>(false);
   auto registration = start_thread(
       "registration", ThreadReport([registered](const Refusal&) { registered->store(true); }),
-      [place, registered](const std::stop_token&, const ThreadReport&) {
+      [place, registered, chosen, said](const std::stop_token&, const ThreadReport&) {
         if (refresh_registration(place))
           log_channel("app")->info("data: registration redone at the player's new place");
         if (settle_default_names(place))
           log_channel("app")->info("data: mimeapps.list names the player under the canonical types");
+        purge_chosen_packages(chosen, said);
         registered->store(true);
       });
   if (registration) abandon_thread(std::move(*registration), [registered] { return registered->load(); });

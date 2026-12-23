@@ -11,8 +11,9 @@ that arrives after the first launch is offered CUDA once, on the first video (`e
 
 An NVIDIA RTX card takes CUDA, any other card Vulkan. Vulkan is also the fallback: when the CUDA module does not
 load, and when the verdict refuses its kernels. A native kernel that fails on a card is a bug to fix, not a
-reason to keep another engine. An old `settings.toml` that says `tensorrt` reads as CUDA;
-`<data>/backends/tensorrt` is purged at launch.
+reason to keep another engine. An old `settings.toml` that says `tensorrt` reads as CUDA; the TensorRT packages of
+earlier versions are purged at launch, in `<data>/backends/tensorrt` and in the folder chosen for them, with their
+unfinished downloads.
 
 ## CUDA: our own kernels only
 
