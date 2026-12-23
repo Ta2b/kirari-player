@@ -19,7 +19,6 @@
 #include <string_view>
 #include <vector>
 
-#include "core/cadence.h"
 #include "core/types.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/tune/profile.h"
@@ -48,8 +47,10 @@ class NetEngine {
  public:
   // The sets that rotate in playback. SPAN: two RGB inputs × two alternating outputs, plus the final output
   // and the middle image, up to 7; twice that for read-ahead and export. RIFE on pairs with strong motion:
-  // two inputs × one motion per output of the pair, plus those of the middle.
-  static constexpr std::size_t kMaxRecordings = (2 * core::kMaxInstantsPerPair) + 4;
+  // two inputs × one motion per output of the pair, plus those of the middle, 24. The window of TemporalFix,
+  // whose buffers and output rotate at their own pace: 9 × 4 under DistilDRBA, 13 × 3 with smoothed held
+  // drawings.
+  static constexpr std::size_t kMaxRecordings = 40;
   // Runs kept for the profile's report; beyond that, the following ones are no longer read.
   static constexpr std::size_t kMaxProfileRuns = 1024;
 

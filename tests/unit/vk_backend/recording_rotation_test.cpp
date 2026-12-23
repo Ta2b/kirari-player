@@ -16,6 +16,7 @@
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/destroyed_log.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -85,6 +86,14 @@ std::vector<Tensors> motions(std::uint64_t hz) {
   return passes;
 }
 
+// The windows of TemporalFix (upscale_temporal.cpp), whose buffers and output rotate at their own pace.
+std::vector<Tensors> windows(std::uint32_t buffers, std::uint32_t frames) {
+  std::vector<Tensors> passes;
+  for (std::uint32_t source = 0; source < kSources; ++source)
+    passes.push_back({6, source % buffers, source % frames, 0});
+  return passes;
+}
+
 }  // namespace
 
 TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate", "[vk_backend][recordings]") {
@@ -93,6 +102,16 @@ TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate", "[
     CHECK(recorded_again(warps(hz), VulkanKernelOps::kMaxRecordings) == 0);
     CHECK(recorded_again(motions(hz), net::NetEngine::kMaxRecordings) == 0);
     CHECK(recorded_again(motions(hz), RifeFusedEngine::kMaxGlues) == 0);
+  }
+}
+
+TEST_CASE("Recordings: the windows of TemporalFix find theirs again", "[vk_backend][recordings]") {
+  // Nine buffers: under RIFE, three working frames; under DistilDRBA, four. Thirteen when held drawings are
+  // smoothed, which reads further ahead.
+  for (const auto& [buffers, frames] : {std::array{9U, 3U}, std::array{9U, 4U}, std::array{13U, 3U}}) {
+    INFO(buffers << " buffers, " << frames << " working frames");
+    CHECK(recorded_again(windows(buffers, frames), TfixFusedEngine::kMaxSteps) == 0);
+    CHECK(recorded_again(windows(buffers, frames), net::NetEngine::kMaxRecordings) == 0);
   }
 }
 
