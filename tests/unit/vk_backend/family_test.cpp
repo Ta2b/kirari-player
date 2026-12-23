@@ -59,6 +59,13 @@ TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
   CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 890M") == GpuFamily::AmdBeforeRdna3);
   CHECK(detect_family(pci::kAmd, 0x1114, false, "AMD Radeon 860M") == GpuFamily::AmdRdna3);   // Krackan
   CHECK(detect_family(pci::kAmd, 0x1586, false, "AMD Radeon 8060S") == GpuFamily::AmdRdna3);  // Strix Halo
+  // Hawk Point, by its identifier, and the name RADV gives it and Phoenix.
+  CHECK(detect_family(pci::kAmd, 0x1900, false, "AMD Radeon 780M Graphics") == GpuFamily::AmdRdna3);
+  CHECK(detect_family(pci::kAmd, 0x1901, false, "AMD Radeon 740M Graphics") == GpuFamily::AmdRdna3);
+  CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 780M Graphics (RADV PHOENIX)") ==
+        GpuFamily::AmdRdna3);
+  CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 740M Graphics (RADV PHOENIX2)") ==
+        GpuFamily::AmdRdna3);
   CHECK(detect_family(pci::kNvidia, 0x2782, true) == GpuFamily::Software);
   CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro under MoltenVK
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
@@ -73,10 +80,21 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
   const GpuFamily apu = family_from_tiles(unlisted, "AMD Radeon 890M", true, false);
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
-  // Without a tile, or a chip RADV names, or an already known family: nothing changes.
+  // Without a tile, or a chip of before RDNA 3 that RADV names, or an already known family: nothing changes.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==
         GpuFamily::AmdBeforeRdna3);
+  // The other chips before RDNA 3 as RADV names them: it advertises tiles there without a matrix unit.
+  for (const char* const chip : {"RAPHAEL_MENDOCINO", "REMBRANDT", "VANGOGH", "GFX1013", "NAVI10", "VEGA20",
+                                 "RAVEN2", "RENOIR", "POLARIS10", "MI200", "GFX940", "HAWAII"}) {
+    INFO(chip);
+    const std::string named = std::format("AMD Radeon (RADV {})", chip);
+    CHECK(detect_family(pci::kAmd, 0x1999, false, named) == GpuFamily::AmdBeforeRdna3);
+    CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, named, true, false) == GpuFamily::AmdBeforeRdna3);
+  }
+  // A name RADV did not have yet when this list was written: a newer chip, judged on its tiles.
+  CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon (RADV MEDUSA)", true, false) ==
+        GpuFamily::Unknown);
   CHECK(family_from_tiles(GpuFamily::AmdRdna3, "AMD Radeon RX 7900 XTX", true, false) == GpuFamily::AmdRdna3);
   CHECK(family_from_tiles(GpuFamily::NvidiaBlackwell, "NVIDIA GeForce RTX 5090", true, true) ==
         GpuFamily::NvidiaBlackwell);
