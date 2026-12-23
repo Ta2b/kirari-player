@@ -11,6 +11,8 @@ void draw_watching(Wizard& wizard);
 void draw_picture(Wizard& wizard);
 void draw_comfort(Wizard& wizard);
 void draw_bench(FirstRunView& view, Wizard& wizard);
+// The fitting screen once its measure succeeded.
+void draw_measured(FirstRunView& view, Wizard& wizard);
 void draw_result(FirstRunView& view, Wizard& wizard);
 
 // The calibration is running: "Next" waits for it to end or for "Stop".

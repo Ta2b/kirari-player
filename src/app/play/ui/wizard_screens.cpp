@@ -224,6 +224,13 @@ void draw_no_measure(const FirstRunView& view, Wizard& wizard, float tall) {
   }
 }
 
+void draw_by_hand(Wizard& wizard, float tall) {
+  if (ImGui::Button(i18n::tr("I'll set it myself"), {0.0F, tall})) set_by_hand(wizard);
+  note(i18n::tr(
+      "Kirari starts from the estimate for this card, as Custom settings it never changes by itself. "
+      "Settings (p) > Video sets each stage."));
+}
+
 // The three ways, each one click: the measure stays on this screen, the two others move on. The measure is
 // the primary way, unless Auto already follows a profile measured for these choices: measuring again is then
 // the user's idea, not a recommendation.
@@ -246,10 +253,7 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
   if (view.focus_way && (keep || view.bench_on_battery)) ImGui::SetKeyboardFocusHere();
   draw_no_measure(view, wizard, tall);
   ImGui::Spacing();
-  if (ImGui::Button(i18n::tr("I'll set it myself"), {0.0F, tall})) set_by_hand(wizard);
-  note(i18n::tr(
-      "Kirari starts from the estimate for this card, as Custom settings it never changes by itself. "
-      "Settings (p) > Video sets each stage."));
+  draw_by_hand(wizard, tall);
 }
 
 }  // namespace
@@ -302,10 +306,25 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
                  "the estimate or set it yourself."));
     return;
   }
+  draw_measured(view, wizard);
+}
+
+void draw_measured(FirstRunView& view, Wizard& wizard) {
   note(i18n::tr("Done. The next screen shows what was kept."));
   ImGui::BeginDisabled(view.bench_on_battery);
   if (ImGui::Button(i18n::tr("Measure again"))) view.bench_asked = true;
   ImGui::EndDisabled();
+  // Seen again with "Back", its result may not please: the ways that leave this measure out stay in reach.
+  const float tall = ImGui::GetFrameHeight() * 1.4F;
+  ImGui::Spacing();
+  if (view.profile_followed) {
+    if (ImGui::Button(i18n::tr("Keep the previous profile"), {0.0F, tall})) take_estimate(wizard);
+    note(i18n::tr("Auto keeps following the profile this display already had, not this measure."));
+  } else {
+    draw_no_measure(view, wizard, tall);
+  }
+  ImGui::Spacing();
+  draw_by_hand(wizard, tall);
 }
 
 // --- The result ---

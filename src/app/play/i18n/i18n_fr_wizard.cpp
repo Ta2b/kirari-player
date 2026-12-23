@@ -358,6 +358,9 @@ constexpr std::array kWizardTexts{
     Entry{
         "Your video starts when the assistant ends: Use the estimated settings gets there at once.",
         "Votre vidéo démarre à la fin de l'assistant : Utiliser les réglages estimés y mène tout de suite."},
+    Entry{"Keep the previous profile", "Garder le profil précédent"},
+    Entry{"Auto keeps following the profile this display already had, not this measure.",
+          "Auto continue de suivre le profil que cet écran avait déjà, pas cette mesure."},
     Entry{"Keep the calibrated profile", "Garder le profil calibré"},
     Entry{"Kirari starts from the estimate for this card, as Custom settings it never changes by itself. "
           "Settings (p) > Video sets each stage.",
