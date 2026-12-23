@@ -80,10 +80,8 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
                                .planes = static_cast<int>(planes),
                                .mesh = mesh};
   if (auto ok = order({a.handle, b.handle}, {input.handle}); !ok) return ok;
-  // The instant's plane is rewritten entirely: nothing left to set again for this input.
-  const std::uintptr_t key = input.handle + input.offset;
-  std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
   // The image's window in this input, which fused RIFE's final warp does not leave.
+  const std::uintptr_t key = input.handle + input.offset;
   std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
   if (rife_windows_.size() >= kRifeWindows) rife_windows_.erase(rife_windows_.begin());
   rife_windows_.push_back(
@@ -96,21 +94,8 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
   return launched;
 }
 
-void CudaBackend::note_rife_reader(const Tensor& input, bool compact) {
-  const std::uintptr_t key = input.handle + input.offset;
-  const auto found = std::ranges::find(compact_rife_inputs_, key);
-  if (compact && found == compact_rife_inputs_.end()) {
-    if (compact_rife_inputs_.size() >= 8) compact_rife_inputs_.erase(compact_rife_inputs_.begin());
-    compact_rife_inputs_.push_back(key);
-  } else if (!compact && found != compact_rife_inputs_.end()) {
-    compact_rife_inputs_.erase(found);
-  }
-}
-
 void CudaBackend::forget_rife_input(std::uintptr_t key) {
-  std::erase(compact_rife_inputs_, key);
   std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
-  std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
 }
 
 std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t) {
@@ -123,43 +108,20 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
   }
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order({input.handle}, {input.handle}); !ok) return ok;
-  // Only the instant's plane changes: the images and the mesh stay those of rife_input. A 16-bit memset of
-  // the plane, without a kernel, with the same rounding as __float2half_rn.
+  // Only the instant changes: the images and the mesh stay those of rife_input. Of its plane, the engines
+  // read the first value (nets/rife/interpolation.h): one half, set without a kernel, with the same rounding
+  // as __float2half_rn. The others keep the instant before.
   const std::size_t plane =
       static_cast<std::size_t>(width_of(input)) * static_cast<std::size_t>(height_of(input));
-  const CUdeviceptr time_plane =
+  const CUdeviceptr time =
       input.handle + input.offset + std::size_t{kernels::kRifeChannelTime} * plane * sizeof(std::uint16_t);
-  // Fused RIFE only reads element 0 of the plane: one half instead of a whole plane.
-  const bool compact =
-      std::ranges::find(compact_rife_inputs_, input.handle + input.offset) != compact_rife_inputs_.end();
-  const std::uint16_t half = kernels::ref::float_to_half(t);
   GpuTiming& timing = stage("RIFE input");
   timing.begin(stream_);
-  const CUresult set = cuMemsetD16Async(time_plane, half, compact ? 1 : plane, stream_);
+  const CUresult set = cuMemsetD16Async(time, kernels::ref::float_to_half(t), 1, stream_);
   timing.end(stream_);
   if (set != CUDA_SUCCESS)
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("cuMemsetD16Async: error {}", static_cast<int>(set)));
-  // Compact, the rest of the plane keeps the previous instant (stale_times_).
-  const std::uintptr_t key = input.handle + input.offset;
-  std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
-  if (compact) {
-    if (stale_times_.size() >= kStaleTimes) {
-      // The oldest is not forgotten with its plane half written: set again at once, on this lane, for a whole
-      // engine that would still read this input.
-      const StaleTime oldest = stale_times_.front();
-      stale_times_.erase(stale_times_.begin());
-      const std::array writes{oldest.handle};
-      if (auto ok = order(std::span<const std::uintptr_t>{}, writes); !ok) return ok;
-      if (const CUresult reset =
-              cuMemsetD16Async(static_cast<CUdeviceptr>(oldest.plane), oldest.half, oldest.count, stream_);
-          reset != CUDA_SUCCESS)
-        return refuse(RefusalCode::VendorCallFailed,
-                      std::format("cuMemsetD16Async: error {}", static_cast<int>(reset)));
-    }
-    stale_times_.push_back(
-        {.key = key, .handle = input.handle, .plane = time_plane, .count = plane, .half = half});
-  }
   return {};
 }
 

@@ -37,11 +37,13 @@ class Engine final : public gpu::Engine {
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
   void next_times_only() override { ++times_only; }
-  bool next_gmfss_pair(bool follows) override {
-    pairs.push_back(follows);
-    return follows;
+  void next_pair_follows() override { ++follows; }
+  bool next_gmfss_pair(bool after_previous) override {
+    pairs.push_back(after_previous);
+    return after_previous;
   }
   int times_only = 0;
+  int follows = 0;
   std::vector<bool> pairs;  // the follows of each GMFSS pair
 
  private:
@@ -232,7 +234,7 @@ TEST_CASE("Verdict passes: RIFE's image output warps nothing", "[app][kernel_ver
   CHECK(backend.warps.empty());
 }
 
-TEST_CASE("Verdict passes: DistilDRBA takes the call that only changes the instant and playback's warp",
+TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playback's warp",
           "[app][kernel_verdict]") {
   RecordingBackend backend;
   Engine engine({"pair01", "pair12"}, {"flow", "mask"});
@@ -245,6 +247,7 @@ TEST_CASE("Verdict passes: DistilDRBA takes the call that only changes the insta
                                         .play = {.pan_lock = true, .slot = &slot}});
   REQUIRE(shots);
   CHECK(engine.times_only == 1);
+  CHECK(engine.follows == 1);
   // The two instants first (the cross parity's rows), then the instant alone, twice the size, the ring.
   REQUIRE(shots->size() == 5);
   CHECK((*shots)[0].what == "t 0.25");

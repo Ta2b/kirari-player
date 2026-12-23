@@ -1,6 +1,6 @@
-// The kernels of the native convolutions that a network's plan or the tuning at load time can choose
-// (kernels/conv/plan.h): one conv_kernel instance per shape that a network asks for (slice, tile, rows per
-// warp), in FP32 sums. At stride 1, two rows per warp; at stride 2 and from the frame, one. The native GMFSS
+// The kernels of the native convolutions that a network's plan can choose (kernels/conv/plan.h): one
+// conv_kernel instance per shape that a network asks for (slice, tile, rows per warp), in FP32 sums. At
+// stride 1, two rows per warp; at stride 2 and from the frame, one. The native GMFSS
 // (nets/gmfss/conv_plan.cu) takes the same ones, the PixelShuffle of its GridNet's tail (kShuffle: slice of
 // 64, its 64 inputs) and the inputs in groups of eight channels (pick_blocked8).
 #include <cstddef>

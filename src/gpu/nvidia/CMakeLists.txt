@@ -1,11 +1,11 @@
 # kirari_backend_cuda.so: the CUDA backend (gpu/backend.h), loaded at run time. Native kernels only, without
 # TensorRT: the module loads on any machine that has the NVIDIA driver. It carries onnx (manifests of the
 # fused networks) and its own copy of spdlog; its symbols stay hidden, except the entry points (entry.cpp).
-add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
+add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/end.cu nets/drba/frames.cpp nets/drba/glue.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
-  nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
-  kernels/conv/bench.cu kernels/conv/down.cu kernels/conv/net.cu kernels/conv/residual.cu kernels/conv/units.cu nets/rife/frames.cu nets/rife/glue.cu nets/rife/image.cu nets/rife/net.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
+  nets/gmfss/ifnet_block.cu nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
+  kernels/conv/down.cu kernels/conv/net.cu kernels/conv/residual.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
   kernels/conv/weights.cu nets/artcnn/net.cu io/slice_kernels.cu io/stats_kernels.cu
   nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu nets/tfix/tfix_window_chain.cu kernels/warp/pan.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -48,11 +48,11 @@ add_library(kirari_backend_span_ref STATIC nets/span/ref.cu)
 kirari_span_kernel_target(kirari_backend_span_ref "75-real;86-real;89-real;120")
 
 add_library(kirari_backend_cuda MODULE
-  entry.cpp backend.cpp sched/graphs.cpp sched/gpu_timing.cpp sched/activations.cpp sched/lanes.cpp
+  entry.cpp backend.cpp sched/graphs.cpp sched/gpu_timing.cpp sched/activations.cpp sched/lanes.cpp sched/trial.cpp
   io/host_upload.cpp io/ring_slot.cpp io/ingest_chroma.cpp io/export.cpp io/kernel_ops.cpp io/stats.cpp io/weight_upload.cpp
   nets/drba/engine.cpp nets/drba/backend.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp
   nets/gmfss/engine.cpp nets/gmfss/pair_engine.cpp nets/gmfss/backend.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp
-  nets/rife/engine.cpp nets/rife/backend.cpp nets/span/engine.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp nets/image_key.cpp
+  nets/rife/engine.cpp nets/rife/interpolation.cpp nets/rife/trunk.cpp nets/rife/backend.cpp nets/span/engine.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp nets/image_key.cpp
   nets/tfix/backend.cpp nets/tfix/tfix_fused_engine.cpp verdict/span_fp8_check.cpp kernels/warp/warp_ops.cpp)
 target_include_directories(kirari_backend_cuda PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda PRIVATE

@@ -18,7 +18,7 @@
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/conv.cuh"
-#include "gpu/nvidia/nets/rife/plan.h"
+#include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_glue_conv.h"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"
@@ -30,6 +30,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace cn = conv_native;
+using cn::align256;
 using tfix_plan::Kind;
 using tfix_plan::rows_of;
 using tfix_plan::stride_of;
@@ -40,9 +41,6 @@ static_assert(cn::kWarps == conv_tile::kWarps && cn::kTW == conv_tile::kTW);
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
-}
-constexpr std::int64_t align256(std::int64_t bytes) {
-  return (bytes + 255) / 256 * 256;
 }
 
 using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p);

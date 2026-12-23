@@ -31,11 +31,12 @@ inline constexpr int kPhases = 4, kProducts = 16;  // of the four phases, for si
 // the mask of four.
 inline constexpr int kFeatures = 4, kFlows = 2, kKinds = kFeatures + kFlows + 1;
 
-template <int Cin, Acc A>
+// Parts: of the inputs, one per warp.
+template <int Cin, Acc A, int Parts>
 struct Shape {
-  static constexpr int kParts = Cin == 96 ? 1 : 2;  // of the inputs, one per warp
-  static constexpr int kMine = Cin / 16 / kParts;   // sixteens of inputs of a warp
-  static constexpr int kSlices = kParts;            // of the outputs: the features, then the rest
+  static constexpr int kParts = Parts;
+  static constexpr int kMine = Cin / 16 / kParts;  // sixteens of inputs of a warp
+  static constexpr int kSlices = kParts;           // of the outputs: the features, then the rest
   // Shared memory: rows of pixels by eighths of channels, what the warps make, the counts, the biases.
   static constexpr int kPieces = Cin / 8, kPiece = kSpan * 16, kRow = kPieces * kPiece, kBuffers = 4;
   static constexpr int kSum = A == Acc::kF16 ? 4 : 8;  // two of them
@@ -56,9 +57,9 @@ inline void cut(Params& p, int height, int width) {
 
 // --- Block ---
 
-template <int Cin, Acc A>
+template <int Cin, Acc A, int Parts>
 struct Worker {
-  using S = Shape<Cin, A>;
+  using S = Shape<Cin, A, Parts>;
   const Params& p;
   const std::uint32_t base;
   const int thread;
@@ -300,10 +301,10 @@ struct Worker {
 };
 
 // A: the sums of the tensor cores.
-template <int Cin, Acc A>
+template <int Cin, Acc A, int Parts>
 __global__ void __launch_bounds__(kThreads, 1) head(const Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
-  using W = Worker<Cin, A>;
+  using W = Worker<Cin, A, Parts>;
   const W worker(p, raw);
   if (threadIdx.x < 4)
     ptx::sts128(worker.base + W::S::kCounts + threadIdx.x * 16, make_uint4(0U, 0U, 0U, 0U));
@@ -314,9 +315,9 @@ __global__ void __launch_bounds__(kThreads, 1) head(const Params p) {
 // --- Weights ---
 
 // As pack() of head.cuh.
-template <int Cin, class Weight, class Bias>
+template <int Cin, int Parts, class Weight, class Bias>
 std::vector<std::uint32_t> pack(const Weight& weight, const Bias& bias) {
-  using S = Shape<Cin, Acc::kF16>;  // the sums do not matter here
+  using S = Shape<Cin, Acc::kF16, Parts>;  // the sums do not matter here
   const auto half = [](float v) -> std::uint32_t { return __half_as_ushort(__float2half_rn(v)); };
   // The output of the column g of a kind, −1 when there is none: 4z + 2 (row & 1) + (column & 1).
   const auto output = [](int kind, int g) {
@@ -331,7 +332,7 @@ std::vector<std::uint32_t> pack(const Weight& weight, const Bias& bias) {
   std::vector<Tap> taps;
   for (int i = 0; i < 9 * kPhases; ++i) {
     const int phase = i % kPhases, r = i / kPhases / 3, c = i / kPhases % 3;
-    if (Worker<Cin, Acc::kF16>::reads(phase, r, c))
+    if (Worker<Cin, Acc::kF16, Parts>::reads(phase, r, c))
       taps.push_back({3 + phase / 2 - 2 * r, 3 + phase % 2 - 2 * c});
   }
   constexpr int kLoads = S::kMine * kProducts / 2;

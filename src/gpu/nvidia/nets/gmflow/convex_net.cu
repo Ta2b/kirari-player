@@ -6,11 +6,11 @@
 #include <limits>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/gmflow/backbone.cuh"
 #include "gpu/nvidia/nets/gmflow/convex_math.h"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
-#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {

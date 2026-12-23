@@ -1,23 +1,25 @@
-// The IFNet of GMFSS Fortuna Union under CUDA (net.h, GmfssIfnetNative): the native RIFE convolutions
-// (nets/rife/net.h, create_ifnet) between an input kernel (frames and flow resized at each block's scale,
-// ONNX GridSample) and an output kernel (PixelShuffle of the transpose, flow accumulated). Reference: the
-// IFNet of RIFE (arXiv 2011.06294) as GMFSS Fortuna Union exports it (tools/gmfss/export_gmfss.py).
+// The IFNet of GMFSS Fortuna Union under CUDA (net.h, GmfssIfnetNative): the convolutions of its four blocks
+// (nets/gmfss/ifnet_block.h) between an input kernel (frames and flow resized at each block's scale, ONNX
+// GridSample) and an output kernel (PixelShuffle of the transpose, flow accumulated). Reference: the IFNet of
+// RIFE (arXiv 2011.06294) as GMFSS Fortuna Union exports it (tools/gmfss/export_gmfss.py).
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <utility>
+#include <memory>
+#include <string>
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
+#include "gpu/nvidia/nets/gmfss/ifnet_block.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
-#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr int kPitchIn = 16;
-constexpr int kPitchOut = 24;
+constexpr int kPitchIn = GmfssIfnetBlock::kPitchIn;
+constexpr int kPitchOut = GmfssIfnetBlock::kPitchOut;
 constexpr int kThreads = 128;
+constexpr int kBlocks = 4;  // block k works at 1 / (8 >> k) of the images
 
 struct Images {
   const __half* a;
@@ -164,18 +166,26 @@ __global__ void ifnet_output(Images im, Blocks blocks, __half* out) {
 
 class Ifnet final : public GmfssIfnetNative {
  public:
-  Ifnet(std::unique_ptr<RifeNativeNet> net, int h, int w) : net_(std::move(net)), h_(h), w_(w) {}
+  Ifnet(int h, int w) : h_(h), w_(w) {}
 
-  cudaError_t allocate() {
-    cudaError_t result = workspace_.allocate(static_cast<std::size_t>(net_->workspace_bytes()));
-    if (result != cudaSuccess) return result;
-    const auto plane = static_cast<std::size_t>(h_) * w_;
-    result = input_.allocate(plane * kPitchIn * sizeof(__half));
-    for (std::size_t k = 0; k < out_.size() && result == cudaSuccess; ++k) {
-      const int d = 2 * RifeNativeNet::kIfnetScales[k];
-      result = out_[k].allocate((plane / (d * d)) * kPitchOut * sizeof(__half));
+  bool create(const std::array<RifeNativePiece, kBlocks>& pieces, cudaStream_t stream, std::string& error) {
+    std::size_t work = 0;
+    for (std::size_t k = 0; k < nets_.size(); ++k) {
+      const int d = 8 >> k;
+      nets_[k] = GmfssIfnetBlock::create(pieces[k], h_ / d, w_ / d, stream, error);
+      if (!nets_[k]) {
+        error = "IFNet block " + std::to_string(k) + ": " + error;
+        return false;
+      }
+      work = std::max(work, nets_[k]->work_bytes());
     }
-    return result;
+    // The uploads on stream finished before another lane launches the network.
+    cudaError_t result = cudaStreamSynchronize(stream);
+    if (result == cudaSuccess) result = allocate(work);
+    if (result == cudaSuccess) return true;
+    static_cast<void>(cudaGetLastError());
+    error = cudaGetErrorString(result);
+    return false;
   }
 
   cudaError_t run(cudaStream_t stream, const void* a, const void* b, const void* time,
@@ -197,21 +207,32 @@ class Ifnet final : public GmfssIfnetNative {
  private:
   static int blocks_for(int elements) { return (elements + kThreads - 1) / kThreads; }
 
+  cudaError_t allocate(std::size_t work) {
+    const auto plane = static_cast<std::size_t>(h_) * static_cast<std::size_t>(w_);
+    cudaError_t result = work_.allocate(work);
+    if (result == cudaSuccess) result = input_.allocate(plane * kPitchIn * sizeof(__half));
+    for (std::size_t k = 0; k < out_.size() && result == cudaSuccess; ++k) {
+      const std::size_t d = 16 >> k;
+      result = out_[k].allocate(plane / (d * d) * kPitchOut * sizeof(__half));
+    }
+    return result;
+  }
+
   template <int K>
   cudaError_t block(cudaStream_t stream, const Images& im, const Blocks& blocks) const {
-    constexpr int d = RifeNativeNet::kIfnetScales[K];
+    constexpr int d = 8 >> K;
     auto* x = input_.as<__half>();
     ifnet_input<K><<<blocks_for((w_ / d) * (h_ / d)), kThreads, 0, stream>>>(im, blocks, x);
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess) return result;
-    return net_->block(stream, K, x, out_[K].as<void>(), workspace_.as<void>());
+    return nets_[K]->run(stream, x, work_.as<void>(), out_[K].as<void>());
   }
 
-  std::unique_ptr<RifeNativeNet> net_;
   int h_;
   int w_;
-  DeviceBuffer workspace_, input_;
-  std::array<DeviceBuffer, 4> out_;
+  std::array<std::unique_ptr<GmfssIfnetBlock>, kBlocks> nets_;
+  DeviceBuffer work_, input_;
+  std::array<DeviceBuffer, kBlocks> out_;
 };
 
 }  // namespace
@@ -219,13 +240,13 @@ class Ifnet final : public GmfssIfnetNative {
 std::unique_ptr<GmfssIfnetNative> GmfssIfnetNative::create(const std::array<RifeNativePiece, 4>& pieces,
                                                            int height, int width, cudaStream_t stream,
                                                            std::string& error) {
-  auto net = RifeNativeNet::create_ifnet(pieces, height, width, stream, error);
-  if (!net) return nullptr;
-  auto ifnet = std::make_unique<Ifnet>(std::move(net), height, width);
-  if (const cudaError_t result = ifnet->allocate(); result != cudaSuccess) {
-    error = cudaGetErrorString(result);
+  // Three halvings in the blocks, from the coarsest scale.
+  if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0) {
+    error = "expected IFNet size: multiples of 32";
     return nullptr;
   }
+  auto ifnet = std::make_unique<Ifnet>(height, width);
+  if (!ifnet->create(pieces, stream, error)) return nullptr;
   return ifnet;
 }
 

@@ -7,28 +7,14 @@
 #include <limits>
 #include <utility>
 
+#include "kernels/ref/graph_ops.h"
+
 namespace kirari::kernels::ref {
 namespace {
 
-using Plane = std::vector<double>;
-
-std::size_t at(int y, int x, int width) {
-  return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
-}
-
-// Bilinear sample of an h × w plane at (fy, fx), coordinates brought into the plane (repeated edges).
-double sample(const double* plane, int height, int width, double fy, double fx) {
-  fy = std::clamp(fy, 0.0, static_cast<double>(height - 1));
-  fx = std::clamp(fx, 0.0, static_cast<double>(width - 1));
-  const int y0 = static_cast<int>(std::floor(fy));
-  const int x0 = static_cast<int>(std::floor(fx));
-  const int y1 = std::min(y0 + 1, height - 1);
-  const int x1 = std::min(x0 + 1, width - 1);
-  const double wy = fy - y0;
-  const double wx = fx - x0;
-  return (plane[at(y0, x0, width)] * (1.0 - wx) + plane[at(y0, x1, width)] * wx) * (1.0 - wy) +
-         (plane[at(y1, x0, width)] * (1.0 - wx) + plane[at(y1, x1, width)] * wx) * wy;
-}
+using graph::at;
+using graph::Plane;
+using graph::resize;
 
 // Catmull-Rom sample (spec/rife_fused.h: RifeWarp): position brought into the plane, points repeated at the
 // edge, output clamped to the minimum and maximum of the four central points (local anti-ringing).
@@ -58,40 +44,16 @@ double sample_cubic(const double* plane, int height, int width, double fy, doubl
   return std::clamp(sum, lo, hi);
 }
 
-// Linear Resize, half-pixel coordinates, of an h × w plane into oh × ow (ONNX Resize, linear mode).
-Plane resize(const double* plane, int height, int width, int out_height, int out_width) {
-  Plane out(static_cast<std::size_t>(out_height) * static_cast<std::size_t>(out_width));
-  const double sy = static_cast<double>(height) / out_height;
-  const double sx = static_cast<double>(width) / out_width;
-  for (int y = 0; y < out_height; ++y) {
-    for (int x = 0; x < out_width; ++x)
-      out[at(y, x, out_width)] = sample(plane, height, width, (y + 0.5) * sy - 0.5, (x + 0.5) * sx - 0.5);
-  }
-  return out;
-}
-
 // Channels first .. first + count - 1 of Z_k = DepthToSpace(Y_k) (CRD, block 2), brought to full resolution
 // by the block's output Resize (factor d_k; none for d_k = 1).
 std::vector<Plane> upscaled_z(const RifeFusedState& s, int k, int first, int count) {
   const int d = s.plan.reduce[static_cast<std::size_t>(k)];
   const int yh = s.height / (2 * d);
   const int yw = s.width / (2 * d);
-  const int zh = 2 * yh;
-  const int zw = 2 * yw;
-  const Plane& y = s.y[static_cast<std::size_t>(k)];
   std::vector<Plane> planes;
   for (int c = first; c < first + count; ++c) {
-    Plane z(static_cast<std::size_t>(zh) * static_cast<std::size_t>(zw));
-    for (int zy = 0; zy < zh; ++zy) {
-      for (int zx = 0; zx < zw; ++zx) {
-        const int channel = 4 * c + 2 * (zy % 2) + (zx % 2);
-        z[at(zy, zx, zw)] = y[(static_cast<std::size_t>(channel) * static_cast<std::size_t>(yh) +
-                               static_cast<std::size_t>(zy / 2)) *
-                                  static_cast<std::size_t>(yw) +
-                              static_cast<std::size_t>(zx / 2)];
-      }
-    }
-    planes.push_back(d == 1 ? std::move(z) : resize(z.data(), zh, zw, s.height, s.width));
+    Plane z = graph::depth_to_space(s.y[static_cast<std::size_t>(k)], yh, yw, c);
+    planes.push_back(d == 1 ? std::move(z) : resize(z.data(), 2 * yh, 2 * yw, s.height, s.width));
   }
   return planes;
 }
@@ -110,19 +72,16 @@ std::vector<Plane> accumulated_flow(const RifeFusedState& s, int blocks) {
   return flow;
 }
 
-// GridSample (aligned corners, repeated edges) of an h × w plane by the flow (pixels). The graph's normalized
-// grid, base + flow × step brought back by (g + 1) / 2 × (n - 1), is exactly x + flow: it is computed this
-// way, without reading planes 7 to 10 of the input, which the FP16 of the v1 input rounds.
+// The warp of the end of the network, by one or the other sample (RifeWarp). It does not read planes 7 to 10
+// of the input, the graph's grid, which the FP16 of the v1 input rounds.
 Plane warp(const RifeFusedState& s, const double* plane, const Plane& flow_x, const Plane& flow_y,
            RifeWarp kind = RifeWarp::Bilinear) {
-  const std::size_t area = static_cast<std::size_t>(s.height) * static_cast<std::size_t>(s.width);
-  Plane out(area);
+  if (kind == RifeWarp::Bilinear) return graph::warp(plane, s.height, s.width, flow_x, flow_y);
+  Plane out(static_cast<std::size_t>(s.height) * static_cast<std::size_t>(s.width));
   for (int y = 0; y < s.height; ++y) {
     for (int x = 0; x < s.width; ++x) {
       const std::size_t i = at(y, x, s.width);
-      out[i] = kind == RifeWarp::CatmullRom
-                   ? sample_cubic(plane, s.height, s.width, y + flow_y[i], x + flow_x[i])
-                   : sample(plane, s.height, s.width, y + flow_y[i], x + flow_x[i]);
+      out[i] = sample_cubic(plane, s.height, s.width, y + flow_y[i], x + flow_x[i]);
     }
   }
   return out;

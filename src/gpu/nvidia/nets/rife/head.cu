@@ -1,4 +1,4 @@
-// The heads of RIFE's blocks (head.h): the kernel of each number of inputs, the blocks of a launch, the
+// The heads of the blocks (head.h): the kernel of each number of inputs, the blocks of a launch, the
 // weights packed. Measured on an L4 (docs/engines.md, "Second convolutions and heads").
 #include <algorithm>
 #include <array>
@@ -24,7 +24,7 @@ constexpr int kOutputs = 52;
 
 struct Make {
   int inputs = 0, threads = 0;
-  bool last = false, adds = false;
+  std::vector<Head::Gives> gives;
   int (*shared)(bool turing) = nullptr;
   void (*cut)(head::Params&, int height, int width) = nullptr;
   // How many blocks for these SMs, and their slices.
@@ -47,7 +47,7 @@ template <int Cin, bool Last>
 Make fine() {
   return {.inputs = Cin,
           .threads = head::kThreads,
-          .last = Last,
+          .gives = {Last ? Head::Gives::kMotion : Head::Gives::kTables},
           .shared = head::Shape<Cin>::shared,
           .cut = head::cut,
           .spread =
@@ -66,33 +66,36 @@ Make fine() {
               }};
 }
 // The products as they are, in f32: the noise of the coarse blocks grows through the network.
-template <int Cin>
+// Flow: without the features, the first slice of the outputs.
+template <int Cin, int Parts, bool Flow = false>
 Make coarse() {
-  using S = head::direct::Shape<Cin, head::Acc::kF32>;
+  using S = head::direct::Shape<Cin, head::Acc::kF32, Parts>;
+  using Gives = Head::Gives;
+  static_assert(!Flow || S::kSlices == 2);
   return {.inputs = Cin,
           .threads = head::direct::kThreads,
-          .adds = true,
+          .gives = Flow ? std::vector{Gives::kFlow} : std::vector{Gives::kTables, Gives::kAdded},
           .shared = [](bool) { return S::kShared; },
           .cut = head::direct::cut,
           .spread =
               [](head::Params& p, int sms) {
-                const int blocks = std::min(std::max(sms, S::kSlices), S::kSlices * p.units);
-                p.end[0] = blocks / S::kSlices;
+                constexpr int kSlices = Flow ? 1 : S::kSlices;
+                const int blocks = std::min(std::max(sms, kSlices), kSlices * p.units);
+                p.end[0] = Flow ? 0 : blocks / kSlices;
                 return blocks;
               },
-          .kernel = head::direct::head<Cin, head::Acc::kF32>,
+          .kernel = head::direct::head<Cin, head::Acc::kF32, Parts>,
           .packed =
               [](const RifeNativeConv& layer) {
-                return head::direct::pack<Cin>(weight_of(layer), bias_of(layer));
+                return head::direct::pack<Cin, Parts>(weight_of(layer), bias_of(layer));
               }};
 }
 
 const Make* make_for(int inputs, Head::Gives gives) {
-  static const std::array<Make, 5> kMakes{fine<32, true>(), fine<64, false>(), coarse<96>(), coarse<128>(),
-                                          coarse<192>()};
+  static const std::array<Make, 6> kMakes{fine<32, true>(), fine<64, false>(), coarse<96, 1>(),
+                                          coarse<128, 2>(), coarse<192, 2>(),  coarse<96, 2, true>()};
   const auto found = std::ranges::find_if(kMakes, [&](const Make& m) {
-    return m.inputs == inputs && m.last == (gives == Head::Gives::kMotion) &&
-           (m.adds || gives != Head::Gives::kAdded);
+    return m.inputs == inputs && std::ranges::find(m.gives, gives) != m.gives.end();
   });
   return found == kMakes.end() ? nullptr : &*found;
 }
@@ -101,7 +104,7 @@ const Make* make_for(int inputs, Head::Gives gives) {
 
 class Loaded final : public Head {
  public:
-  Loaded(const Make& make, Gives gives, int height, int width) : make_(make) {
+  Loaded(const Make& make, Gives gives, int height, int width) : make_(make), last_(gives == Gives::kMotion) {
     make.cut(params_, height, width);
     params_.add = gives == Gives::kAdded;
   }
@@ -123,7 +126,7 @@ class Loaded final : public Head {
     head::Params p = params_;
     p.in = reinterpret_cast<const char*>(in.output());
     p.row = (p.width + in.gap()) * make_.inputs * static_cast<int>(sizeof(__half));
-    if (make_.last) {
+    if (last_) {
       p.flow = motion.flow;
       p.mask = motion.mask;
       std::ranges::transform(tables.flow, p.before, [](const FlowTable& t) {
@@ -148,6 +151,7 @@ class Loaded final : public Head {
 
  private:
   Make make_;
+  bool last_;
   head::Params params_;
   int blocks_ = 1, shared_ = 0;
   DeviceBuffer weights_;

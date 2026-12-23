@@ -19,11 +19,8 @@ reason to keep another engine. An old `settings.toml` that says `tensorrt` reads
 The module links neither TensorRT nor any NVIDIA library except cudart, statically: every network runs on our
 kernels (`src/gpu/nvidia/nets/<network>`), with no engine build at first launch. Convolutions share
 `kernels/conv` (`conv_native`). A kernel and its shape are chosen for every card and every size, by a rule drawn
-from measurements: RIFE and GMFSS compile the kernels of their layers (below), with no bench at load. The generic
-path of DistilDRBA, taken at the sizes other than 1920 × 1088, tunes the layers without a kernel of their own at load
-time instead, with a bench that requires the same bits as the reference shape: it only tries the shapes that sum in the
-reference order (slice of 16 channels), varying the tile of outputs; a shape that differs is rejected before being
-timed. A model without native kernels is refused at load time.
+from measurements, with no bench at load except SPAN's (below). An engine that interpolates runs once on zeros when it
+is loaded: a card that refuses one of its kernels says so there. A model without native kernels is refused at load time.
 
 - **SPAN**: native FP16, built for `75-real;86-real;89-real;120`. From the RTX 30 on, the resident Winograd
   (below); on an RTX 20, and for the f32 sums of the Quality notch, direct kernels. About 8.3 ms for 1080p → 4K on
@@ -255,12 +252,37 @@ DistilDRBA, which has the second convolutions alone, gains 4 to 5 % on an instan
 At the f32 rate of a GeForce (the same L4, every f32 product issued twice), the instant at 1080p goes from 3.52 to
 3.00 ms for 4.25 (−15 %) and from 3.61 to 3.13 ms for 4.22 lite (−13 %).
 
-### DistilDRBA's own kernels
+### DistilDRBA
 
-DistilDRBA has kernels of its own at 1920 × 1088 (coarse blocks, glue fused into the first layers, encoder by
-batches, tail by bands: `DrbaFusedEngine`, `nets/drba`), for every card; the other sizes take the generic path.
-Generic → dedicated on the same L4: pair 3.74 → 1.98 ms (−47 %), instant 3.18 → 1.55 ms (−51 %); at the f32 rate
-of a GeForce, 4.18 → 2.61 ms (−37 %) and 3.59 → 2.16 ms (−40 %).
+`DrbaFusedEngine` (`nets/drba`) shares with RIFE's engine the encoder, the residual chains, the second convolutions, the
+heads and their tables. What is its own:
+
+- the assembly (`nets/drba/glue.cuh`): the 58 inputs of the first block, the 109 of the next two and their first
+  convolution. 57 of the 109 are fixed: the three reduced images and their encodings. Their share of the sums is computed
+  once per trio and kept; an instant only adds that of the images warped by the flow so far, of the mask, the features
+  and the flow. The sums go to f32 after each row of taps: 61 to 65 dB against the double-precision definition, where
+  f16 everywhere gives 59 to 61;
+- the end (`nets/drba/end.cu`): the last block's flow and mask, enlarged to the image;
+- three images per call, of which playback brings one: at ×2 every trio starts one image after the one before. The engine
+  keeps the encodings of the others (`nets/rife/ring.h`), when the player says that a call follows
+  (`Engine::next_pair_follows`) or only changes the instant (`next_times_only`).
+
+L4 (58 SMs) and T4 (40 SMs) at 900 MHz, driver 580.82.07, five ABBA rounds (three at 1920 × 800 and 2560 × 1440),
+former engine → this one, 95 % interval of 0.3 points at most. *Next trio*: the one that starts an image further, which
+is every trio at ×2; *instant*: one more image of the same trio:
+
+| Card, size | Trio | Next trio | Instant |
+|---|---|---|---|
+| L4, 1280 × 720 | 1.60 → 0.88 ms (−45 %) | 1.60 → 0.77 ms (−52 %) | 1.30 → 0.61 ms (−53 %) |
+| L4, 1920 × 800 | 2.18 → 1.21 ms (−45 %) | 2.18 → 1.02 ms (−53 %) | 1.75 → 0.77 ms (−56 %) |
+| L4, 1920 × 1080 | 1.65 → 1.46 ms (−11 %) | 1.65 → 1.23 ms (−25 %) | 1.23 → 0.95 ms (−23 %) |
+| L4, 2560 × 1440 | 5.07 → 2.27 ms (−55 %) | 5.07 → 1.92 ms (−62 %) | 4.00 → 1.51 ms (−62 %) |
+| T4, 1280 × 720 | 2.92 → 1.57 ms (−46 %) | 2.92 → 1.41 ms (−52 %) | 2.44 → 1.17 ms (−52 %) |
+| T4, 1920 × 1080 | 2.89 → 2.54 ms (−12 %) | 2.89 → 2.25 ms (−22 %) | 2.18 → 1.84 ms (−15 %) |
+
+The former engine had kernels of its own at 1920 × 1088 alone, hence the smaller gain there. At the f32 rate of a GeForce
+(the same L4, every f32 product issued twice), the instant goes from 1.31 to 1.00 ms at 1080p (−23 %) and from 1.35 to
+0.64 ms at 720p (−52 %).
 
 ### GMFSS's networks
 

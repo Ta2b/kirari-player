@@ -107,64 +107,24 @@ TEST_CASE("Shared activations: with no memory at all, refusal and empty area", "
   CHECK(zone.bytes() == 0);
 }
 
-TEST_CASE("Shared activations: the kept encoding holds as long as no engine writes above it (C03-01)",
+TEST_CASE("Shared activations: a region above those of the engines, those placed after it higher",
           "[backend_cuda][no_gpu]") {
   SharedActivations zone;
-  int rife = 0, span = 0, drba = 0;  // addresses that name the engines
-  zone.used(&span, 40 * kMiB);       // SPAN on the same zone: its activations
+  int first = 0, second = 0;  // addresses that name the engines
+  zone.used(40 * kMiB);
+  zone.used(10 * kMiB);
   CHECK(zone.activation_peak() == 40 * kMiB);
-  // Fused RIFE places its buffers above the highest whole engine, and keeps them.
-  const std::int64_t from = zone.activation_peak();
-  zone.wrote(&rife, from + 8 * kMiB);
-  zone.keep(&rife, from);
-  CHECK(zone.kept_by(&rife));
-  CHECK_FALSE(zone.kept_by(&drba));
-  // SPAN runs again between two RIFE calls (a single lane): it only writes below the kept buffers.
-  zone.used(&span, 40 * kMiB);
-  CHECK(zone.kept_by(&rife));
-  // RIFE itself rewrites its buffers: still its own.
-  zone.wrote(&rife, from + 8 * kMiB);
-  CHECK(zone.kept_by(&rife));
-  // A larger whole engine writes over them: the encoding is lost, RIFE redoes it.
-  zone.used(&span, 50 * kMiB);
-  CHECK_FALSE(zone.kept_by(&rife));
-  CHECK(zone.activation_peak() == 50 * kMiB);
-  // Fused DistilDRBA writing above the limit does the same.
-  zone.keep(&rife, 50 * kMiB);
-  zone.wrote(&drba, 50 * kMiB + 1);
-  CHECK_FALSE(zone.kept_by(&rife));
-  CHECK_FALSE(zone.kept_by(nullptr));
-}
-
-TEST_CASE("Shared activations: two fused engines, two regions, two kept encodings",
-          "[backend_cuda][no_gpu]") {
-  SharedActivations zone;
-  int full = 0, half = 0, span = 0;
-  zone.used(&span, 40 * kMiB);
-  // Full RIFE then half-size RIFE (per-pair scale): the second region above the first.
-  const std::int64_t a = zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3);
-  const std::int64_t b = zone.region_offset(&half, 5 * kMiB, 25 * kMiB);
+  const std::int64_t a = zone.region_offset(&first, 10 * kMiB, 100 * kMiB + 3);
+  const std::int64_t b = zone.region_offset(&second, 5 * kMiB, 25 * kMiB);
   CHECK(a == 40 * kMiB);
   CHECK(b == 140 * kMiB + 256);  // the end of the first, aligned on 256 bytes
-  CHECK(zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3) == a);  // stable from one call to the next
-  zone.wrote(&full, a, a + 100 * kMiB + 3);
-  zone.keep(&full, a, a + 100 * kMiB + 3);
-  zone.wrote(&half, b, b + 25 * kMiB);
-  zone.keep(&half, b, b + 25 * kMiB);
-  CHECK(zone.kept_by(&full));  // the half-size one did not write over the full one's encoding
-  CHECK(zone.kept_by(&half));
-  zone.used(&span, 40 * kMiB);  // SPAN below both regions
-  CHECK(zone.kept_by(&full));
-  CHECK(zone.kept_by(&half));
-  // Higher activations: both regions move up, and the write erases what it covers.
-  zone.used(&span, 60 * kMiB);
-  CHECK_FALSE(zone.kept_by(&full));
-  CHECK(zone.kept_by(&half));
-  CHECK(zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3) == 60 * kMiB);
-  // With the full one gone, the half-size one moves down to its place.
-  zone.drop_region(&full);
-  CHECK(zone.region_offset(&half, 5 * kMiB, 25 * kMiB) == 60 * kMiB);
-  CHECK_FALSE(zone.kept_by(&full));
+  CHECK(zone.region_offset(&first, 10 * kMiB, 100 * kMiB + 3) == a);  // stable from one call to the next
+  // Higher activations: both regions move up.
+  zone.used(60 * kMiB);
+  CHECK(zone.region_offset(&first, 10 * kMiB, 100 * kMiB + 3) == 60 * kMiB);
+  // With the first one gone, the second one moves down to its place.
+  zone.drop_region(&first);
+  CHECK(zone.region_offset(&second, 5 * kMiB, 25 * kMiB) == 60 * kMiB);
 }
 
 TEST_CASE("Shared activations: an engine refused on an area leaves no region there (E05-03)",
@@ -172,19 +132,19 @@ TEST_CASE("Shared activations: an engine refused on an area leaves no region the
   FakePool pool{.ceiling = 4 << 20};
   SharedActivations zone;
   pool.attach(zone);
-  int rife = 0, drba = 0, retry = 0;
-  const std::int64_t a = zone.region_offset(&rife, 0, kMiB);
-  REQUIRE(zone.reserve_region(&rife, false, a + kMiB));
-  // DistilDRBA loads above RIFE, the area refuses to grow: the failed engine's region goes with it.
-  const std::int64_t b = zone.region_offset(&drba, 0, 60 * kMiB);
+  int placed = 0, failed = 0, retry = 0;
+  const std::int64_t a = zone.region_offset(&placed, 0, kMiB);
+  REQUIRE(zone.reserve_region(&placed, false, a + kMiB));
+  // An engine loads above another, the area refuses to grow: the failed engine's region goes with it.
+  const std::int64_t b = zone.region_offset(&failed, 0, 60 * kMiB);
   CHECK(b == kMiB);
-  const auto refused = zone.reserve_region(&drba, false, b + 60 * kMiB);
+  const auto refused = zone.reserve_region(&failed, false, b + 60 * kMiB);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::GpuMemoryExhausted);
   // "Retry": the next engine takes the same place, not one 60 MiB higher.
   CHECK(zone.region_offset(&retry, 0, kMiB) == kMiB);
   // An engine that already held the area keeps its region through a refused growth: its destructor drops it.
-  REQUIRE_FALSE(zone.reserve_region(&rife, true, 8 * kMiB));
+  REQUIRE_FALSE(zone.reserve_region(&placed, true, 8 * kMiB));
   CHECK(zone.region_offset(&retry, 0, kMiB) == kMiB);
 }
 

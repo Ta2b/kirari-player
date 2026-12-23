@@ -1,5 +1,5 @@
 // The created image (image.h), a thread per pixel. The warped values, the mask and the image are rounded to
-// FP16 where the graph rounds them.
+// FP16 where the graphs round them.
 #include <cstddef>
 #include <cuda_fp16.h>
 
@@ -24,6 +24,9 @@ __global__ void __launch_bounds__(kThreads) image(const ImageParams p) {
   const float4 flow = warp::flow_point(static_cast<const uint2*>(p.motion.flow), static_cast<unsigned>(i));
   const warp::Tap taps[2] = {warp::tap_at(x, y, flow.x, flow.y, window),
                              warp::tap_at(x, y, flow.z, flow.w, window)};
+  const bool third = p.time != nullptr && __half2float(__ldg(static_cast<const __half*>(p.time))) >= .5F;
+  const auto* const first = static_cast<const __half*>(p.images[0]);
+  const auto* const second = static_cast<const __half*>(third ? p.images[2] : p.images[1]);
   const float mask = __half2float(__ldg(static_cast<const __half*>(p.motion.mask) + i));
   const float weights[2] = {mask, rounded(1.F - mask)};
 #pragma unroll
@@ -31,8 +34,7 @@ __global__ void __launch_bounds__(kThreads) image(const ImageParams p) {
     float sum = 0.F;
 #pragma unroll
     for (int n = 0; n < 2; ++n) {
-      const __half* source =
-          static_cast<const __half*>(p.images) + static_cast<std::size_t>(3 * n + c) * plane;
+      const __half* const source = (n == 0 ? first : second) + static_cast<std::size_t>(c) * plane;
       const float v = Warp == kernels::RifeWarp::CatmullRom
                           ? warp::catmull_rom(source, taps[n], p.width, window)
                           : warp::bilinear(source, taps[n], p.width);
