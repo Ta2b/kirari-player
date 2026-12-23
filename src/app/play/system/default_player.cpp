@@ -360,27 +360,25 @@ std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
 
 bool refresh_registration(const PlayerPlace& place) {
 #if defined(_WIN32)
-  // Registered if the ProgId has its command; to redo if it names another executable.
-  const std::vector<RegistryValue> values = registry_values(core::to_utf8(place.executable));
-  const auto command = std::ranges::find_if(values, [](const RegistryValue& value) {
-    return value.key.ends_with("Kirari.Video\\shell\\open\\command");
-  });
-  if (command == values.end()) return false;
+  // Registered if the ProgId has its command. One that names another present kirari.exe (a published version
+  // and a development folder) is not taken over: two installations that alternate would rewrite it, and
+  // Explorer would reload its icons and associations (SHCNE_ASSOCCHANGED), at each launch. Only a command
+  // whose executable has disappeared follows this one, like the Linux entry.
   const std::string current = registered_command();
-  if (current.empty()) return false;
-  // The same executable: written again only if this version's Capabilities differ (an extension, the icon),
-  // like the Linux entry compared whole. Not on the translated description: this runs at launch, before the
-  // interface's language is set, and would rewrite a French registration in English at each launch.
-  if (current == command->data)
-    return !std::ranges::all_of(values, [](const RegistryValue& value) {
-      return !value.key.starts_with(kCapabilities) || value.name == "ApplicationDescription" ||
-             registry_holds(value);
-    }) && write_registry(values).has_value();
-  // A command that still names another present kirari.exe (a published version and a development folder) is
-  // not taken over: two installations that alternate would rewrite it, and Explorer would reload its icons
-  // and associations (SHCNE_ASSOCCHANGED), at each launch. Only a command whose executable has disappeared
-  // follows this one, like the Linux entry.
-  if (names_other_live_executable(current)) return false;
+  if (current.empty() || names_other_live_executable(current, place.executable)) return false;
+  // This very file keeps the path it was registered under: launched under another one (a terminal, another
+  // letter case), it would otherwise be registered again at each launch.
+  const bool here = opens_executable(current, place.executable);
+  const std::vector<RegistryValue> values =
+      registry_values(here ? command_executable(current) : core::to_utf8(place.executable));
+  // Written again only if this version's Capabilities differ (an extension, the icon), like the Linux entry
+  // compared whole. Not on the translated description: this runs at launch, before the interface's language
+  // is set, and would rewrite a French registration in English at each launch.
+  if (here && std::ranges::all_of(values, [](const RegistryValue& value) {
+        return !value.key.starts_with(kCapabilities) || value.name == "ApplicationDescription" ||
+               registry_holds(value);
+      }))
+    return false;
   return write_registry(values).has_value();
 #elif defined(__APPLE__)
   static_cast<void>(place);
@@ -429,9 +427,7 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
 #if defined(_WIN32)
   // Another copy registered and still there (a portable one beside the installed one): its "Open with" and
   // default app stay; the uninstaller of this copy does not take them away.
-  const std::string registered = registered_command();
-  const std::string mine = std::format("\"{}\" \"%1\"", core::to_utf8(place.executable));
-  if (!registered.empty() && registered != mine && names_other_live_executable(registered))
+  if (names_other_live_executable(registered_command(), place.executable))
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   if (auto erased = erase_registry(core::to_utf8(place.executable)); !erased)
     return std::unexpected(std::move(erased.error()));

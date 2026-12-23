@@ -1,19 +1,17 @@
 // The player's registry keys (interface in player_registry.h).
 #include "app/play/system/player_registry.h"
 
+#include <cstddef>
 #include <format>
+#include <system_error>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/system/default_player.h"
+#include "core/utf8_path.h"
 
 #ifdef _WIN32
 #include <array>
-#include <cstddef>
-#include <filesystem>
-#include <system_error>
-
-#include "core/utf8_path.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -82,6 +80,29 @@ std::vector<RegistryValue> registry_shared_values() {
     values.push_back({std::format("{}{}\\OpenWithProgids", kClasses, extension), std::string(kProgId), ""});
   values.push_back({std::string(kRegisteredApplications), std::string(kRegisteredName), ""});
   return values;
+}
+
+// --- Which copy a command opens ---
+
+std::string command_executable(std::string_view command) {
+  if (!command.starts_with('"')) return std::string(command.substr(0, command.find(' ')));
+  command.remove_prefix(1);
+  return std::string(command.substr(0, command.find('"')));
+}
+
+bool opens_executable(std::string_view command, const std::filesystem::path& executable) {
+  const std::string named = command_executable(command);
+  if (named.empty()) return false;
+  std::error_code error;
+  return named == core::to_utf8(executable) ||
+         std::filesystem::equivalent(core::path_from_utf8(named), executable, error);
+}
+
+bool names_other_live_executable(std::string_view command, const std::filesystem::path& executable) {
+  const std::string named = command_executable(command);
+  std::error_code error;
+  return !named.empty() && !opens_executable(command, executable) &&
+         std::filesystem::is_regular_file(core::path_from_utf8(named), error);
 }
 
 // --- The user's registry ---
@@ -158,20 +179,6 @@ std::expected<void, Refusal> erase_registry(std::string_view executable) {
 std::string registered_command() {
   return read_registry_text(std::format("{}{}\\shell\\open\\command", kClasses, kProgId))
       .value_or(std::string());
-}
-
-bool names_other_live_executable(const std::string& command) {
-  if (command.empty()) return false;
-  std::string executable;
-  if (command.front() == '"') {
-    const std::size_t end = command.find('"', 1);
-    executable = command.substr(1, end == std::string::npos ? std::string::npos : end - 1);
-  } else {
-    executable = command.substr(0, command.find(' '));
-  }
-  if (executable.empty()) return false;
-  std::error_code error;
-  return std::filesystem::is_regular_file(core::path_from_utf8(executable), error);
 }
 
 #endif

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <expected>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -35,6 +36,13 @@ std::vector<RegistryValue> registry_values(std::string_view executable);
 std::vector<std::string> registry_trees(std::string_view executable);
 std::vector<RegistryValue> registry_shared_values();
 
+// The executable a registry command opens ("C:\\x\\kirari.exe" "%1", or without quotes); empty without one.
+std::string command_executable(std::string_view command);
+// Does the command open this very file, even written another way (letter case, short name)?
+bool opens_executable(std::string_view command, const std::filesystem::path& executable);
+// Does the command open another copy of the player than this one, and is that copy still there?
+bool names_other_live_executable(std::string_view command, const std::filesystem::path& executable);
+
 #ifdef _WIN32
 std::expected<void, Refusal> write_registry(std::span<const RegistryValue> values);
 std::expected<void, Refusal> erase_registry(std::string_view executable);
@@ -45,8 +53,6 @@ std::optional<std::string> read_registry_text(std::string_view key, std::string_
 bool registry_holds(const RegistryValue& value);
 // The command the ProgId opens videos with, as registered (any copy's); empty if there is none.
 std::string registered_command();
-// Does the executable a registry command names ("C:\\x\\kirari.exe" "%1", or without quotes) exist?
-bool names_other_live_executable(const std::string& command);
 #endif
 
 }  // namespace kirari::app::play

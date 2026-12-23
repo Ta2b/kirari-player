@@ -298,6 +298,34 @@ TEST_CASE("Default player: the user's registry keys under Windows", "[app][defau
   }
 }
 
+TEST_CASE("Default player: this file under another spelling is not another copy", "[app][default_player]") {
+  namespace fs = std::filesystem;
+  const kirari::test::ScratchDir dir("default-player-copies");
+  const fs::path executable = dir.path() / "Kirari Player" / "kirari.exe";
+  const fs::path other = dir.path() / "dev" / "kirari.exe";
+  for (const fs::path& file : {executable, other}) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file) << "player";
+  }
+  const auto command = [](const fs::path& file) { return "\"" + kirari::core::to_utf8(file) + "\" \"%1\""; };
+  CHECK(command_executable(command(executable)) == kirari::core::to_utf8(executable));
+  CHECK(command_executable(R"(C:\kirari.exe %1)") == R"(C:\kirari.exe)");
+  CHECK(command_executable("").empty());
+
+  CHECK(opens_executable(command(executable), executable));
+  CHECK_FALSE(names_other_live_executable(command(executable), executable));
+  // The same file by another path, as Windows opens it whatever the letter case.
+  const fs::path spelled = dir.path() / "dev" / ".." / "Kirari Player" / "kirari.exe";
+  CHECK(opens_executable(command(spelled), executable));
+  CHECK_FALSE(names_other_live_executable(command(spelled), executable));
+
+  CHECK_FALSE(opens_executable(command(other), executable));
+  CHECK(names_other_live_executable(command(other), executable));
+  fs::remove(other);
+  CHECK_FALSE(names_other_live_executable(command(other), executable));  // gone: this copy takes its place
+  CHECK_FALSE(names_other_live_executable("", executable));
+}
+
 TEST_CASE("Default player: removal covers everything registration writes", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   constexpr std::string_view exe = R"(D:\kirari-windows-x64\kirari.exe)";
