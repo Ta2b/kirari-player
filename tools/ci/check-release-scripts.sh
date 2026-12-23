@@ -29,6 +29,11 @@ expect 0 "Windows package: leaves out old engine modules" "" grep -Fq \
   'Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"' "$R/package-windows.ps1"
 expect 0 "inventory of production models and backends" "" python3 "$R/test-production-package.py"
 
+# The .desktop of the AppImage offers the player for the types the player declares itself (default_player.cpp).
+player_types="$(sed -n '/kMimeTypes{/,/};/p' "$R/../../src/app/play/system/default_player.cpp" | grep -o '"video/[^"]*"' | tr -d '"')"
+expect 0 "AppImage: the video types of the player" "" diff \
+  <(printf '%s\n' "$player_types") <(sed -n 's/^MimeType=//p' "$R/appimage.sh" | tr ';' '\n' | sed '/^$/d')
+
 # The downloaded archives are those of the build.
 mkdir rel && echo archive > rel/kirari-linux-x64.tar.gz
 sum="$(sha256sum rel/kirari-linux-x64.tar.gz | cut -d' ' -f1)"
