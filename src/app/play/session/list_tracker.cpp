@@ -9,6 +9,7 @@
 #include "app/play/session/list_send.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
+#include "app/play/session/series_match.h"
 #include "app/play/system/background_thread.h"
 #include "core/log.h"
 #include "core/text.h"
@@ -53,7 +54,7 @@ ListTracker::~ListTracker() {
 bool ListTracker::follows(const ListWatch& watch) const {
   if (!folder_known_ || !folder_ || !folder_->track || !watch.name || !tracks_file(*folder_, *watch.name))
     return false;
-  if (watch.name->film && folder_->episodes > 1) return false;  // "Show (2019) [Interview]"
+  if (watch.name->film && !can_be_film(folder_->episodes)) return false;  // "Show (2019) [Interview]"
   return counts_in_list(
       episode_place(core::to_utf8(watch.file.stem()), naming_folder(watch.file.parent_path())));
 }

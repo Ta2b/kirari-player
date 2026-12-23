@@ -24,6 +24,13 @@ struct SeriesMatch {
   bool operator==(const SeriesMatch&) const = default;
 };
 
+// Whether a series of this many episodes (0: unknown) can be a film: AniList counts the shorts of an
+// anthology, 3 for "Memories", 9 for "The Animatrix". A longer one is a series, and a name without an episode
+// is then the one of its extras: "Fruits Basket (2019) [Interview]".
+constexpr bool can_be_film(int episodes) {
+  return episodes < 10;
+}
+
 // Whether the number of episodes of a series agrees with a name of this season: a film, or a special, is
 // neither a season nor a fifth episode, and a name without a number is not an episode of a series.
 bool episodes_agree(const AniListSeries& series, const EpisodeName& name, int season);

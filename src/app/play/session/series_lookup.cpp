@@ -20,7 +20,7 @@ std::optional<FoundSeries> confirmed_series(const std::filesystem::path& folders
   // A line kept without the title of a name holds for its whole folder, whatever the series of this file: the
   // lists take it, but nothing is shown to others nor skipped after it.
   if (!kept || !kept->track || kept->name_title.empty()) return std::nullopt;
-  if (name.film && kept->episodes > 1) return std::nullopt;  // an extra of the series, or another film
+  if (name.film && !can_be_film(kept->episodes)) return std::nullopt;  // an extra of the series
   const int episode = name.episode - kept->offset.value_or(0);
   return FoundSeries{.series = {.title = kept->title,
                                 .mal_id = kept->mal_id,

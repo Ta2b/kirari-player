@@ -20,9 +20,10 @@ namespace kirari::app::play {
 struct AniListSeries {
   std::string title;
   std::optional<int> mal_id;
-  int id = 0;        // on AniList: the tracking key (list_sync.h)
-  int year = 0;      // the airing year; 0: unknown
-  int episodes = 0;  // 0: unknown (ongoing series)
+  int id = 0;          // on AniList: the tracking key (list_sync.h)
+  int year = 0;        // the airing year; 0: unknown
+  int episodes = 0;    // 0: unknown (ongoing series)
+  std::string format;  // "TV", "MOVIE", "OVA"…; empty: unknown
   bool operator==(const AniListSeries&) const = default;
 };
 

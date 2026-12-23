@@ -13,7 +13,7 @@ namespace {
 
 constexpr std::string_view kFields =
     "id idMal title{userPreferred romaji english native} synonyms isAdult seasonYear startDate{year} "
-    "episodes";
+    "episodes format";
 constexpr int kAskSeconds = 10;
 
 int whole(std::string_view object, std::string_view key) {
@@ -36,6 +36,7 @@ std::optional<AniListSeries> anilist_series(std::string_view answer) {
   // Specials and old films have no season.
   if (series.year == 0) series.year = whole(answer, "year");
   if (const int mal = whole(answer, "idMal"); mal > 0) series.mal_id = mal;
+  series.format = json_text(answer, "format").value_or("");
   return series;
 }
 

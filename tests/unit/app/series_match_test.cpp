@@ -50,6 +50,11 @@ SeriesCandidate of_episodes(int episodes, SeriesCandidate one) {
   return one;
 }
 
+SeriesCandidate of_format(std::string format, int episodes, SeriesCandidate one) {
+  one.series.format = std::move(format);
+  return of_episodes(episodes, std::move(one));
+}
+
 // AniList's answer that holds these series.
 std::string answer_of(const std::vector<SeriesCandidate>& series) {
   std::string media;
@@ -59,10 +64,10 @@ std::string answer_of(const std::vector<SeriesCandidate>& series) {
       synonyms += (synonyms.empty() ? "" : ",") + json_quoted(name);
     media += std::format(
         R"({}{{"id":{},"idMal":{},"title":{{"userPreferred":{},"romaji":{},"english":{}}},"synonyms":[{}],)"
-        R"("isAdult":{},"seasonYear":{},"episodes":{}}})",
+        R"("isAdult":{},"seasonYear":{},"episodes":{},"format":{}}})",
         media.empty() ? "" : ",", one.series.id, one.series.id, json_quoted(one.titles.front()),
         json_quoted(one.titles.front()), json_quoted(one.titles.back()), synonyms, one.adult, one.series.year,
-        one.series.episodes);
+        one.series.episodes, one.series.format.empty() ? "null" : json_quoted(one.series.format));
   }
   return std::format(R"({{"data":{{"Page":{{"media":[{}]}}}}}})", media);
 }
@@ -414,6 +419,53 @@ TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[
                {of_episodes(25, candidate(38680, 2019, {"Fruits Basket (2019)"}))}) == 0);
 }
 
+TEST_CASE("Series of a file: a film AniList cuts into its shorts", "[app][series_match]") {
+  const auto film = [](std::string_view file, const SeriesCandidate& one) { return chosen(file, {one}); };
+  CHECK(film("Memories (1995) [1080p]", of_format("MOVIE", 3, candidate(1462, 1995, {"MEMORIES"}))) == 1462);
+  CHECK(film("Modest Heroes 2018 1080p",
+             of_format("MOVIE", 3,
+                       candidate(37623, 2018,
+                                 {"Chiisana Eiyuu: Kani to Tamago to Toumei Ningen",
+                                  "Modest Heroes: Ponoc Short Films Theatre, Volume 1"}))) == 37623);
+  CHECK(film("Five Centimeters Per Second 2007 1080p",
+             of_format("MOVIE", 3,
+                       candidate(1689, 2007, {"Byousoku 5 Centimeter", "5 Centimeters per Second"},
+                                 {"Five Centimeters Per Second"}))) == 1689);
+  CHECK(film("The.Animatrix.2003.1080p.BluRay",
+             of_format("OVA", 9, candidate(1303, 2003, {"Animatrix", "The Animatrix"}))) == 1303);
+  CHECK(film("Halo.Legends.2010.1080p.BluRay",
+             of_format("ONA", 9, candidate(6867, 2009, {"Halo Legends"}))) == 6867);
+  // The extras of a series are neither the series nor one of its short ones.
+  CHECK(film("Black Rock Shooter (2012) [Interview]",
+             of_format("TV", 8, candidate(11285, 2012, {"Black★Rock Shooter (TV)"}))) == 0);
+  CHECK(film("Attack on Titan (2013) [Interview]",
+             of_format("OVA", 3,
+                       candidate(18397, 2013, {"Shingeki no Kyojin OVA", "Attack on Titan OVA"},
+                                 {"Attack on Titan: Ilse's Journal"}))) == 0);
+}
+
+TEST_CASE("Series of a file: a film of several shorts, once confirmed", "[app][series_match]") {
+  const kirari::test::ScratchDir dir("series-film");
+  const auto confirmed = [&](std::string_view stem, const FolderSeries& series) {
+    REQUIRE(remember_folder_series(dir / "series.tsv", dir / "Films", series));
+    FakeAniList nothing;
+    SeriesLookup lookup(dir / "Films" / (std::string(stem) + ".mkv"), dir / "series.tsv", nothing.queries());
+    const auto found = lookup.wait_for({}, std::chrono::seconds(20));
+    return found ? found->series.title : std::string();
+  };
+  CHECK(confirmed("Memories (1995) [1080p]", {.anilist_id = 1462,
+                                              .episodes = 3,
+                                              .title = "MEMORIES",
+                                              .name_title = "Memories",
+                                              .name_year = 1995}) == "MEMORIES");
+  CHECK(confirmed("Fruits Basket (2019) [Interview]", {.anilist_id = 105334,
+                                                       .episodes = 25,
+                                                       .title = "Fruits Basket",
+                                                       .name_title = "Fruits Basket",
+                                                       .name_year = 2019})
+            .empty());
+}
+
 TEST_CASE("Series of a file: the card proposes the next season before the first", "[app][series_match]") {
   FakeAniList anilist;
   const SeriesCandidate gig = of_episodes(
@@ -477,11 +529,12 @@ TEST_CASE("Series of a file: the version of its year is asked for", "[app][serie
 TEST_CASE("AniList search: the year of a series out of the seasons", "[app][series_match]") {
   const std::vector<SeriesCandidate> found = anilist_candidates(
       R"({"data":{"Page":{"media":[{"id":10823,"idMal":10823,"title":{"userPreferred":"Music Calendar"},)"
-      R"("synonyms":[],"isAdult":false,"seasonYear":null,"episodes":1,"startDate":{"year":1994}},)"
+      R"("synonyms":[],"isAdult":false,"seasonYear":null,"episodes":1,"format":"SPECIAL","startDate":{"year":1994}},)"
       R"({"id":2,"idMal":2,"title":{"userPreferred":"Winter"},"synonyms":[],"isAdult":false,)"
       R"("seasonYear":2022,"episodes":11,"startDate":{"year":2021}}]}}})");
   REQUIRE(found.size() == 2);
   CHECK(found[0].series.year == 1994);
+  CHECK(found[0].series.format == "SPECIAL");
   CHECK(found[1].series.year == 2022);
 }
 

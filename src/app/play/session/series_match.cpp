@@ -313,6 +313,15 @@ SeasonFit season_fit(std::span<const TitleRead> titles, const Wanted& wanted,
   return fit;
 }
 
+// Without the season or the year of the name, only the very title tells the series: "Digimon Tamers" is one
+// of several named "Digimon". So it does for a film in episodes that AniList does not call one ("The
+// Animatrix"): "Attack on Titan OVA" is not "Attack on Titan (2013) [Interview]".
+bool needs_very_title(const AniListSeries& series, const EpisodeName& name, const Wanted& wanted,
+                      SeasonFit season) {
+  return season == SeasonFit::Missing || (wanted.year > 0 && series.year == 0) ||
+         (name.film && series.episodes > 1 && series.format != "MOVIE");
+}
+
 std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, const Wanted& wanted,
                        const std::vector<std::string>& own) {
   const AniListSeries& series = candidate.from->series;
@@ -327,13 +336,11 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
   const bool other = !found && !first && std::ranges::any_of(titles, [](const TitleRead& t) {
     return t.season.number > 1 && t.season.sure;
   });
+  const bool exact_only = needs_very_title(series, name, wanted, season);
   std::optional<Fit> best;
   for (std::size_t i = 0; i < titles.size(); ++i) {
     const std::optional<Likeness> like = likeness(titles[i], wanted.key);
-    // Without the season or the year of the name, only the very title tells the series: "Digimon Tamers" is
-    // one of several named "Digimon".
-    const bool unknown = season == SeasonFit::Missing || (wanted.year > 0 && series.year == 0);
-    if (!like || (unknown && !exact(*like))) continue;
+    if (!like || (exact_only && !exact(*like))) continue;
     const bool synonym = i >= candidate.from->titles.size();
     const bool whole = *like <= Likeness::AroundSeason;
     // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
@@ -353,7 +360,8 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
 
 bool episodes_agree(const AniListSeries& series, const EpisodeName& name, int season) {
   if (series.episodes == 0) return true;  // not known
-  if (name.film) return series.episodes == 1;
+  if (name.film)
+    return can_be_film(series.episodes) && !(series.episodes > 1 && series.format.starts_with("TV"));
   return series.episodes > 1 || (name.episode == 1 && season <= 1);
 }
 

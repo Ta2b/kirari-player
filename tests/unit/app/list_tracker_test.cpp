@@ -305,6 +305,17 @@ TEST_CASE("Lists: the extras of a dated series are not its first episode", "[app
   }
 }
 
+TEST_CASE("Lists: a film AniList cuts into its shorts goes to the list", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed(
+      {.anilist_id = 1462, .episodes = 3, .title = "MEMORIES", .name_title = "Memories", .name_year = 1995});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("Media(id:1462)", R"({"data":{"Media":{"episodes":3,"mediaListEntry":null}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  scene.watch(tracker, "Memories (1995) [1080p]");
+  CHECK(scene.services.asked("mediaId:1462,progress:1") == 1);
+}
+
 TEST_CASE("Lists: two versions of one series in a folder each have their question", "[app][list_tracker]") {
   Scene scene;
   scene.services.answer(
