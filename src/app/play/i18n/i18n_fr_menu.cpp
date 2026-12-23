@@ -271,9 +271,11 @@ constexpr std::array kMenuTexts{
           "niveau de cette machine. Changer un réglage à la main passe en Personnalisé. Recommandé : Auto."},
     Entry{"On screen", "À l'écran"},
     Entry{"Show FPS", "Afficher les FPS"},
-    Entry{"The frame rate on screen, top left. Tab shows every statistic. Recommended: off.",
-          "La cadence à l'écran, en haut à gauche. Tab montre toutes les statistiques. Recommandé : "
+    Entry{"The frame rate on screen, top left. {} shows every statistic. Recommended: off.",
+          "La cadence à l'écran, en haut à gauche. {} montre toutes les statistiques. Recommandé : "
           "désactivé."},
+    Entry{"The frame rate on screen, top left. Recommended: off.",
+          "La cadence à l'écran, en haut à gauche. Recommandé : désactivé."},
     Entry{
         "Size of the menus and the playback bar. Automatic follows the scale of the desktop, and enlarges a "
         "large screen left at 100 % (1440p and up) on Linux. Recommended: Automatic.",

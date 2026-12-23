@@ -20,6 +20,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/user_keys.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
@@ -325,6 +326,25 @@ TEST_CASE("Menu: the strengths of the stabilization agree with it in French", "[
     menu.press(i18n::tr("Upscaling"), "##onglets");
     CHECK(menu.text().contains(std::format("Stabilisation temporelle {{ {} }}", name)));
   }
+}
+
+TEST_CASE("Menu: the statistics name the key [keys] binds to them", "[app][settings][panel]") {
+  struct DefaultKeys {
+    ~DefaultKeys() { apply_user_keys(""); }
+  };
+  const DefaultKeys back{};
+  const auto page = [](std::string_view user_toml) {
+    apply_user_keys(user_toml);
+    PanelRig menu({}, episode());
+    menu.category(0);
+    menu.press("On screen", "##onglets");
+    return menu.text();
+  };
+  CHECK(page("").contains("All statistics (Tab)"));
+  CHECK(page("[keys]\ntoggle_osd = \"F1\"\n").contains("All statistics (F1)"));
+  const std::string unbound = page("[keys]\ntoggle_osd = \"\"\n");
+  CHECK(unbound.contains("All statistics"));
+  CHECK_FALSE(unbound.contains("All statistics ("));
 }
 
 }  // namespace kirari::app::play

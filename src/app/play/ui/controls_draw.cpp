@@ -254,11 +254,9 @@ float preparing_text_limit(float x0, float x1, const char* button, float scale) 
 // The play/pause button's tooltip with the key actually bound in [keys]; the other tooltips name fixed keys
 // (f, m, a, j, p, Page Up/Page Down).
 std::string pause_tooltip(bool paused) {
-  const std::optional<core::Chord>& chord = configured_keys().chord(core::Action::TogglePause);
-  if (!chord) return std::string(paused ? i18n::tr("Play") : i18n::tr("Pause"));
-  const std::string key = core::format_chord(*chord);
-  const std::string shown = key == "Space" ? std::string(i18n::tr("Space")) : key;
-  return paused ? i18n::tr_format("Play ({})", shown) : i18n::tr_format("Pause ({})", shown);
+  const std::optional<std::string> key = key_name(core::Action::TogglePause);
+  if (!key) return std::string(paused ? i18n::tr("Play") : i18n::tr("Pause"));
+  return paused ? i18n::tr_format("Play ({})", *key) : i18n::tr_format("Pause ({})", *key);
 }
 
 // The progress bar held: the mouse moved, or stopped on a target whose seek is still due.

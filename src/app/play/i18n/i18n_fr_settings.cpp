@@ -69,7 +69,8 @@ constexpr std::array kSettingsPages{
           "Vert : recommandé, avec de la marge. Orange : tient de justesse, ou rate de peu. Rouge : la "
           "machine ne suit pas."},
     Entry{" ; playback resumes at the same spot", " ; la lecture reprend au même endroit"},
-    Entry{"All statistics (Tab)", "Toutes les statistiques (Tab)"},
+    Entry{"All statistics", "Toutes les statistiques"},
+    Entry{"All statistics ({})", "Toutes les statistiques ({})"},
     Entry{"Application", "Application"},
     Entry{"Audio language", "Langue audio"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
