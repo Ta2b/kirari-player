@@ -683,6 +683,37 @@ TEST_CASE("A click made before the video opened does not pause it", "[app][ui]")
   CHECK(pauses(played()));
 }
 
+TEST_CASE("A video played again from the home screen skips its opening again", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  PlaySettings settings;
+  settings.auto_skip = true;
+  settings.auto_skip_delay_s = 0;
+  (*ui)->set_running(settings);
+  const std::vector<ChapterMark> chapters{{.start_us = 0, .title = "Opening"},
+                                          {.start_us = 90'000'000, .title = "Part A"}};
+  const ControlsView view{.position_us = 1'000'000, .duration_us = 1'420'000'000, .chapters = chapters};
+  std::int64_t now = 100'000'000;
+  const auto skips = [&] {
+    std::vector<Input> actions;
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, view, actions));
+    return std::ranges::count_if(
+        actions, [](const Input& input) { return std::holds_alternative<SkipCredits>(input); });
+  };
+  (*ui)->set_file("film.mkv");
+  CHECK(skips() == 1);
+  // Reopened by a setting: the user is already past it, or came back to see it.
+  (*ui)->set_file("film.mkv");
+  CHECK(skips() == 0);
+  std::vector<Input> actions;
+  HomeView home;
+  static_cast<void>((*ui)->home(now += kUiFrameUs, home, actions));
+  (*ui)->set_file("film.mkv");
+  CHECK(skips() == 1);
+}
+
 // --- The assistant and the calibration ---
 
 constexpr std::array kAssistantWindows{WindowCase{1280, 720, 100}, WindowCase{1280, 720, 150},

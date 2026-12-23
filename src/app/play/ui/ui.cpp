@@ -735,6 +735,7 @@ void PlayerUi::off_playback() {
 const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions) {
   off_playback();
   screen_ = true;
+  file_.clear();  // the playback is over: the same video chosen here starts anew
   panel_.set_playing(false);
   choices_.preparing = false;
   pending_pause_us_ = 0;

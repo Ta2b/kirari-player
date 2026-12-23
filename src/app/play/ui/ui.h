@@ -135,7 +135,8 @@ class PlayerUi {
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
   // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h). The same video
-  // reopened (a setting that reloads it) keeps its skipped themes, "Watch credits" and the series card.
+  // reopened (a setting that reloads it) keeps its skipped themes, "Watch credits" and the series card;
+  // chosen again on the home screen, it is played anew (home).
   void set_file(std::filesystem::path file) {
     if (file == file_) return;
     file_ = file;
@@ -242,7 +243,7 @@ class PlayerUi {
   // A screen of its own is shown (home, assistant, calibration, preparation, dialog): the wheel scrolls what
   // is under the pointer, never the volume.
   bool screen_ = false;
-  std::filesystem::path file_;  // the video set_file last gave
+  std::filesystem::path file_;  // the video set_file last gave; empty once back on the home screen
   std::int64_t last_frame_us_ = 0;
   const ImDrawData* draw_ = nullptr;  // last frame recomposed, if anything is visible in it
   std::uint64_t serial_ = 0;          // counts frame() recompositions (UiFrame::serial)
