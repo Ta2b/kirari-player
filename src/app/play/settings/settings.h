@@ -108,7 +108,7 @@ struct PlaySettings : ChainSettings {
   // export), and debanding of flat areas and gradients (the export too); live.
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
-  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [picture]
+  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [upscaling]
   // sharpness in play.toml.
   int sharpness = 0;
   // The sources' AV1 grain (docs/av1-grain.md), from 0 to 100 %. It is always removed at decoding, the chain

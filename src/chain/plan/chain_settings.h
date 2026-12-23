@@ -88,7 +88,7 @@ constexpr bool warp_after_span(SpanOrder order, int output_height, int max_facto
 
 // HDR output (Video > General): Auto follows the system (HDR10 as soon as the display receives enough of it,
 // chain/plan/hdr_output.h: system_hdr), On takes it as soon as the system is in HDR, even under the
-// brightness threshold, Off keeps graded SDR, like --sdr. Section [hdr] output of play.toml.
+// brightness threshold, Off keeps graded SDR, like --sdr. hdr_output in [video] of play.toml.
 enum class HdrMode : std::uint8_t { Auto, On, Off };
 
 // The chain preset (auto_config.h): Auto takes the machine's tier, Custom leaves the settings made by hand.

@@ -91,8 +91,8 @@ void apply_own_changes(toml::table& disk, const toml::table& before, const toml:
   for (const auto& [key, value] : now) {
     const toml::node* was = before.get(key.str());
     const toml::table* now_table = value.as_table();
-    // A table missing from before (audio.device_delays, written only once a device has a delay) is merged
-    // key by key too: another launch's devices on disk stay.
+    // A table (audio.device_delays, "{}" as long as no device has a delay) is merged key by key, one missing
+    // from before as if it were empty: another launch's devices on disk stay.
     if (now_table != nullptr && (was == nullptr || was->is_table())) {
       toml::table* on_disk = disk.get_as<toml::table>(key.str());
       if (on_disk == nullptr) {

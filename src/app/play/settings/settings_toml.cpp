@@ -2,25 +2,18 @@
 // formatting (format_settings) is in settings_schema.cpp. The values read go through validate()
 // (settings.cpp).
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <set>
-#include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <thread>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
