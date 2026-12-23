@@ -214,6 +214,25 @@ TEST_CASE("Export: name proposed next to the source, numbered if taken", "[app][
         "Épisode 01 [kirari 3840x2160 47.952fps] (2).mkv");
 }
 
+TEST_CASE("Export: the proposed path stays within what Windows opens", "[app][export]") {
+  const std::filesystem::path dir = core::path_from_utf8("/v/" + std::string(180, 'd'));
+  const std::filesystem::path source =
+      dir / core::path_from_utf8("Épisode 01 " + std::string(60, 'n') + ".mkv");
+  const ExportSize size{.width = 3840, .height = 2160};
+  constexpr std::size_t kWindows = 259;
+  const std::filesystem::path path = default_export_path(source, size, {.num = 48, .den = 1}, kWindows);
+  // " (2)" to " (999)" may still be added.
+  CHECK(path.native().size() + std::string_view(" (999)").size() <= kWindows);
+  CHECK(path.parent_path() == dir);
+  const std::string name = core::to_utf8(path.filename());
+  CHECK(name.starts_with("Épisode 01 n"));
+  CHECK(name.ends_with("n [kirari 3840x2160 48fps].mkv"));
+  // A path that fits keeps its whole name, and so does any path without that limit.
+  CHECK(core::to_utf8(default_export_path("/v/ep.mkv", size, {}, kWindows).filename()) ==
+        "ep [kirari 3840x2160].mkv");
+  CHECK(core::to_utf8(default_export_path(source, size, {}, 4096).filename()).contains(std::string(60, 'n')));
+}
+
 TEST_CASE("Export: \"export\" from --keys starts the export of the current chain without a click",
           "[app][export]") {
   kirari::app::play::FrenchUi french;

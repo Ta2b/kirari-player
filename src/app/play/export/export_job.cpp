@@ -186,13 +186,21 @@ std::string export_rate_text(media::Rational rate) {
 }
 
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
-                                          media::Rational rate) {
+                                          media::Rational rate, std::optional<std::size_t> max_path) {
   const std::string fps = export_rate_text(rate);
-  // The full name fits under NAME_MAX (255 bytes) with the suffix, "(999)" and the extension.
-  const std::string stem = utf8_prefix(core::to_utf8(source.stem()), kNameStemBytes);
-  const std::string base = std::format("{} [kirari {}x{}{}]", stem, size.width, size.height,
-                                       fps.empty() ? std::string() : std::format(" {}fps", fps));
+  const std::string suffix = std::format(" [kirari {}x{}{}]", size.width, size.height,
+                                         fps.empty() ? std::string() : std::format(" {}fps", fps));
   const std::filesystem::path dir = source.parent_path();
+  // The full name fits under NAME_MAX (255 bytes) with the suffix, "(999)" and the extension.
+  std::string stem = utf8_prefix(core::to_utf8(source.stem()), kNameStemBytes);
+  // Byte by byte, as a screenshot's: the system counts in its own characters.
+  while (stem.size() > 1 && (dir / core::path_from_utf8(stem + suffix + " (999).mkv")).native().size() >
+                                max_path.value_or(kFilePathMax)) {
+    std::string shorter = utf8_prefix(stem, stem.size() - 1);
+    if (shorter.empty()) break;
+    stem = std::move(shorter);
+  }
+  const std::string base = stem + suffix;
   std::filesystem::path path = dir / core::path_from_utf8(base + ".mkv");
   std::error_code error;
   for (int n = 2; std::filesystem::exists(path, error) && n < 1000; ++n)

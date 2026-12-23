@@ -19,9 +19,9 @@ namespace kirari::app::play {
 // extension, stays under NAME_MAX (255 bytes).
 inline constexpr std::size_t kNameStemBytes = 160;
 
-// The longest path a screenshot may have, in the system's own characters: a Windows without long paths opens
-// 259 at most. Elsewhere only the length of each name counts.
-inline constexpr std::size_t kScreenshotPathMax =
+// The longest path of a file the player names (screenshot, export), in the system's own characters: a
+// Windows without long paths opens 259 at most. Elsewhere only the length of each name counts.
+inline constexpr std::size_t kFilePathMax =
 #ifdef _WIN32
     259;
 #else
@@ -42,7 +42,7 @@ std::string screenshot_clock(std::int64_t position_us);
 // The path of video's screenshot at position_us under folder. The disk is not asked. Beyond max_path, the
 // series is shortened first, the video's name next: its end says the episode.
 std::filesystem::path screenshot_path(const std::filesystem::path& folder, const std::filesystem::path& video,
-                                      std::int64_t position_us, std::size_t max_path = kScreenshotPathMax);
+                                      std::int64_t position_us, std::size_t max_path = kFilePathMax);
 
 // wanted, or "… (2).png" when a file is already there; an empty path if "(999)" is taken too. It asks the
 // disk, once per name tried: a folder on a sleeping disk answers in seconds. taken: replaced by the tests.

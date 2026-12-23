@@ -3,6 +3,7 @@
 // size, output rate, file name) live here, tested without a GPU; export_run.h carries it out.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -124,9 +125,10 @@ std::optional<Refusal> destination_problem(
     const std::function<bool(const std::filesystem::path&)>& fat = on_fat32);
 
 // "Episode 01 [kirari 3840x2160 47.952fps].mkv" next to the source; "(2)", "(3)"… if the name is taken; an
-// empty path if "(999)" is too. The source's name is bounded to 160 bytes.
+// empty path if "(999)" is too. The source's name is bounded to 160 bytes, less when the whole path would
+// pass max_path (by default the longest the system opens, kFilePathMax).
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
-                                          media::Rational rate);
+                                          media::Rational rate, std::optional<std::size_t> max_path = {});
 
 // The codec and the quality in the interface's language ("HEVC 10-bit", "Very high quality"); exporter::label
 // keeps the logs' wording.
