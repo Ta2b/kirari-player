@@ -21,6 +21,8 @@
 #include "media/language.h"
 #include "media/selection.h"
 #include "media/track.h"
+#include "media/track_language.h"
+#include "subs/subtitle_track.h"
 
 namespace kirari::app::play {
 namespace {
@@ -36,19 +38,13 @@ std::pair<std::string, std::string> language_of(std::string_view tags) {
     if (!tag.empty()) {
       const std::string name = language_name(tag);
       if (!name.empty() && name != tag) return {tag, name};
-      for (const Language& known : menu_languages()) {  // "English", "French" spelled out
-        if (core::ascii_lower(std::string(known.name)) == tag)
-          return {std::string(known.code), language_name(known.code)};
-      }
+      // "English" spelled out, and the marks of the releases ("vostfr", "chs").
+      if (const std::string_view named = media::language_from_title(tag); !named.empty())
+        return {std::string(named), language_name(named)};
     }
     at = end + 1;
   }
   return {};
-}
-
-bool is_subtitle(const std::filesystem::path& path) {
-  const std::string extension = core::ascii_lower(core::to_utf8(path.extension()));
-  return extension == ".ass" || extension == ".ssa" || extension == ".srt";
 }
 
 bool digit(char c) {
@@ -193,15 +189,17 @@ void scan_folder(const std::filesystem::path& dir, bool subs, const std::string&
         for (std::filesystem::directory_iterator sub(path, inner), stop;
              !inner && sub != stop && ++inside <= kMaxScannedEntries; sub.increment(inner)) {
           std::error_code file_error;
-          if (sub->is_regular_file(file_error) && is_subtitle(sub->path()))
-            add(folder->exact ? exact : close, sub->path(),
-                core::ascii_lower(core::to_utf8(sub->path().stem())));
+          if (!sub->is_regular_file(file_error) || !subs::external_script(sub->path())) continue;
+          // A word of the video's title ("It Came…") is not a language.
+          const std::string name = core::ascii_lower(core::to_utf8(sub->path().stem()));
+          const auto tags = tags_after(name, stem);
+          add(folder->exact ? exact : close, sub->path(), tags ? tags->rest : name);
         }
       }
       continue;
     }
     // The name first, a stat per entry only for what starts like the video.
-    if (!is_subtitle(path)) continue;
+    if (!subs::external_script(path)) continue;
     const auto tags = tags_after(core::ascii_lower(core::to_utf8(path.stem())), stem);
     if (tags && it->is_regular_file(entry)) add(tags->exact ? exact : close, path, tags->rest);
   }

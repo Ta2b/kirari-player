@@ -87,6 +87,33 @@ TEST_CASE("parse_srt: a cue with a malformed timestamp is discarded, not the fil
   CHECK(arrow->front().text == "A --> B");
 }
 
+TEST_CASE("parse_srt: a cue shifted before the start of the video", "[srt]") {
+  // At the head: the cue already over goes, the one still on screen is kept from the start.
+  std::vector<std::string> skipped;
+  const auto head = parse_srt(
+      "1\n-00:00:03,000 --> -00:00:01,500\nA\n\n2\n-00:00:01,000 --> 00:00:02,000\nB\n\n"
+      "3\n00:00:03,000 --> 00:00:04,000\nC\n",
+      &skipped);
+  REQUIRE(head);
+  REQUIRE(head->size() == 2);
+  CHECK(head->at(0).text == "B");
+  CHECK(head->at(0).start_us == 0);
+  CHECK(head->at(0).end_us == 2'000'000);
+  CHECK(head->at(1).text == "C");
+  REQUIRE(skipped.size() == 1);
+  CHECK(skipped.front().find("line 2") != std::string::npos);
+  // Further on: neither its number nor its timestamp goes into the text before it.
+  const auto middle =
+      parse_srt("1\n00:00:01,000 --> 00:00:02,000\nA\n\n2\n-00:00:01,000 --> -00:00:00,500\nB\n");
+  REQUIRE(middle);
+  REQUIRE(middle->size() == 1);
+  CHECK(middle->front().text == "A");
+  // A dialogue dash is not a sign.
+  const auto dash = parse_srt("00:00:01,000 --> 00:00:02,000\n- A --> B\n");
+  REQUIRE(dash);
+  CHECK(dash->front().text == "- A --> B");
+}
+
 TEST_CASE("parse_srt: refuses an out-of-range or malformed timestamp, with the line", "[srt]") {
   const auto minutes = parse_srt("1\n00:61:00,000 --> 00:62:00,000\nA\n");
   REQUIRE_FALSE(minutes);

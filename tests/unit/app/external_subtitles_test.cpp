@@ -31,16 +31,18 @@ TEST_CASE("External subtitles: the video's name, followed by nothing or a dot", 
   touch(dir / "Episode 01.srt");
   touch(dir / "Episode 01.fr.srt");
   touch(dir / "Episode 01.ASS");
+  touch(dir / "Episode 01.ja.vtt");
   touch(dir / "Episode 010.srt");  // another episode
   touch(dir / "Other.srt");
   touch(dir / "Episode 01.txt");
 
   const auto found = find_external_subtitles(dir / "Episode 01.mkv");
-  REQUIRE(found.size() == 3);
+  REQUIRE(found.size() == 4);
   CHECK(found[0].path.filename() == "Episode 01.ASS");
   CHECK(found[1].path.filename() == "Episode 01.fr.srt");
   CHECK(found[1].label.find("French") != std::string::npos);
-  CHECK(found[2].path.filename() == "Episode 01.srt");
+  CHECK(found[2].path.filename() == "Episode 01.ja.vtt");
+  CHECK(found[3].path.filename() == "Episode 01.srt");
 
   CHECK(find_external_subtitles(dir / "Absent.mkv").empty());
   CHECK(find_external_subtitles(dir / "nodir" / "x.mkv").empty());
@@ -184,5 +186,41 @@ TEST_CASE("External subtitles: a loose name only without an exact one (F32-01)",
   const auto found = find_external_subtitles(dir / "[G] Show - 01 [1080p].mkv");
   REQUIRE(found.size() == 1);
   CHECK(found[0].path.filename() == "[G] Show - 01 [1080p].ass");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("External subtitles: the language is not read in the title of the video", "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-title";
+  std::filesystem::remove_all(dir);
+  const std::filesystem::path subs = dir / "Subs" / "It Came From Tokyo";
+  std::filesystem::create_directories(subs);
+  touch(dir / "It Came From Tokyo.mkv");
+  touch(subs / "It Came From Tokyo.eng.ass");
+  touch(subs / "It Came From Tokyo.fre.ass");
+  touch(subs / "3_German.srt");
+  const std::vector<std::string> wanted{"fre"};
+  const auto found = find_external_subtitles(dir / "It Came From Tokyo.mkv", wanted);
+  REQUIRE(found.size() == 3);
+  CHECK(found[0].path.filename() == "It Came From Tokyo.fre.ass");
+  CHECK(found[0].language == "fre");
+  CHECK(found[1].language == "ger");
+  CHECK(found[2].language == "eng");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("External subtitles: the marks of the releases name a language", "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-marks";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  touch(dir / "Show - 01.mkv");
+  for (const char* mark : {"chs", "cht", "jp", "vf", "vostfr"})
+    touch(dir / (std::string("Show - 01.") + mark + ".ass"));
+  const auto found = find_external_subtitles(dir / "Show - 01.mkv");
+  REQUIRE(found.size() == 5);  // in the order of the names
+  CHECK(found[0].language == "chi");
+  CHECK(found[1].language == "chi");
+  CHECK(found[2].language == "jpn");
+  CHECK(found[3].language == "fre");
+  CHECK(found[4].language == "fre");
   std::filesystem::remove_all(dir);
 }

@@ -187,8 +187,9 @@ bool ThreadStages::audio_lost(std::uint32_t epoch, std::int64_t media_us) {
 }
 
 bool ThreadStages::sound_exhausted() const {
-  return links_.audio != nullptr && links_.mail->source_held_back_us(host_now_us()) >= kSourceStuckUs &&
-         links_.audio->dry();
+  if (links_.audio == nullptr) return false;
+  return links_.audio->output_lost() ||
+         (links_.mail->source_held_back_us(host_now_us()) >= kSourceStuckUs && links_.audio->dry());
 }
 
 bool ThreadStages::request_subtitles(const subs::RenderRequest& request) {

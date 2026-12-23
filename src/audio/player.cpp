@@ -80,12 +80,9 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
   // host clock, and the output is reopened in due time.
   if (!output_->ready()) {
     lose_output(Refusal{RefusalCode::AudioDeviceUnavailable, "no audio output opened at startup"});
-  } else if (output_->on_fallback() && config_.fallback_delay_us) {
-    // The chosen device was already missing: the system output's delay, the chosen one kept for its return.
-    chosen_delay_us_ = output_->delay_us();
-    if (auto set = output_->set_delay(*config_.fallback_delay_us); !set) report(set.error());
-    log_->info("chosen audio device missing: system output, its delay {} ms",
-               *config_.fallback_delay_us / 1000);
+  } else {
+    if (output_->on_fallback()) log_->info("chosen audio device missing: sound on the system output");
+    follow_device_delay();
   }
 }
 
@@ -202,6 +199,22 @@ void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
   if (!paused_) output_->resume();
 }
 
+void AudioPlayer::follow_device_delay() {
+  std::int64_t delay_us = output_->delay_us();
+  if (output_->on_fallback()) {
+    if (!config_.fallback_delay_us || chosen_delay_us_) return;
+    chosen_delay_us_ = delay_us;
+    delay_us = *config_.fallback_delay_us;
+  } else if (chosen_delay_us_) {
+    delay_us = *chosen_delay_us_;
+    chosen_delay_us_.reset();
+  }
+  if (delay_us == output_->delay_us()) return;
+  log_->info("audio delay of the {}: {} ms", chosen_delay_us_ ? "system output" : "chosen device",
+             delay_us / 1000);
+  set_delay(delay_us);
+}
+
 // The audio not yet heard comes back to the head and restarts on the default output, at the same media time:
 // nothing is lost or skipped. Reported to the statistics, since the sound changes device.
 void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
@@ -212,13 +225,7 @@ void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
   }
   adopt_output(std::move(*back));
   log_->warn("audio output removed: sound moves to the system default output");
-  if (config_.fallback_delay_us && !chosen_delay_us_) {
-    chosen_delay_us_ = output_->delay_us();
-    if (*config_.fallback_delay_us != output_->delay_us()) {
-      log_->info("audio delay of the system output: {} ms", *config_.fallback_delay_us / 1000);
-      set_delay(*config_.fallback_delay_us);
-    }
-  }
+  follow_device_delay();
   // Not `recoverable`, which tells it on screen: the sound goes on.
   report(Refusal{RefusalCode::AudioDeviceUnavailable, "audio output removed, sound on the default output"});
   pump();
@@ -236,11 +243,7 @@ void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
   if (!back) return;  // the sound is not on the fallback output, or the device is not there: nothing moves
   adopt_output(std::move(*back));
   log_->info("chosen audio device is back: sound returns to it");
-  if (chosen_delay_us_ && *chosen_delay_us_ != output_->delay_us()) {
-    log_->info("audio delay of the chosen device: {} ms", *chosen_delay_us_ / 1000);
-    set_delay(*chosen_delay_us_);
-  }
-  chosen_delay_us_.reset();
+  follow_device_delay();
   pump();
 }
 
@@ -332,7 +335,9 @@ bool AudioPlayer::output_back() {
   last_follow_us_.reset();
   restart_pll();
   if (!paused_) output_->resume();
-  log_->info("audio output found again: sound resumes on the default output");
+  log_->info("audio output found again: sound resumes{}",
+             output_->on_fallback() ? " on the system output, the chosen device missing" : "");
+  follow_device_delay();
   return true;
 }
 

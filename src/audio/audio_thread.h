@@ -60,6 +60,8 @@ class AudioThread {
 
   // Every packet pushed has been played, and the next one would be heard (AudioPlayer::dry). Any thread.
   bool dry() const { return in_flight_.load() == 0 && dry_.load(); }
+  // No sound is heard for want of an output (AudioPlayer::output_lost). Any thread.
+  bool output_lost() const { return output_lost_.load(); }
 
   // Audio clock, master except when the host leads (alignment on the screen, host_must_lead in wiring.h).
   std::shared_ptr<const MasterClock> clock() const { return clock_; }
@@ -72,8 +74,9 @@ class AudioThread {
   std::size_t max_packets_;
   std::function<void(Credit)> credit_;
   std::atomic<std::size_t> in_flight_{0};
-  std::atomic<bool> dry_{false};  // of the player, between two messages
-  AudioInbox inbox_;              // lives longer than the output, whose callback writes into it
+  std::atomic<bool> dry_{false};          // of the player, between two messages
+  std::atomic<bool> output_lost_{false};  // likewise
+  AudioInbox inbox_;                      // lives longer than the output, whose callback writes into it
   std::unique_ptr<AudioPlayer> player_;
   std::shared_ptr<const MasterClock> clock_;
   ThreadReport report_;  // log and options.refused

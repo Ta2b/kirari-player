@@ -43,7 +43,7 @@ void SubtitleQueue::push(subs::SubtitleFrame&& frame, std::int64_t shown_pts) {
   if (at != frames_.end() && same_answer(*at, frame)) at = frames_.erase(at);
   frames_.insert(at, std::move(frame));
   if (shown_pts != kNoPts) forget_before(shown_pts);
-  while (frames_.size() > capacity_) frames_.pop_back();
+  while (frames_.size() + (held_ ? 1 : 0) > capacity_) frames_.pop_back();
 }
 
 const subs::SubtitleFrame* SubtitleQueue::for_pts(std::int64_t pts) {
@@ -51,6 +51,12 @@ const subs::SubtitleFrame* SubtitleQueue::for_pts(std::int64_t pts) {
   forget_before(pts);
   if (frames_.empty() || frames_.front().pts_us > pts) return nullptr;
   return &frames_.front();
+}
+
+void SubtitleQueue::hold(std::int64_t pts) {
+  held_.reset();
+  if (for_pts(pts) != nullptr) held_ = std::move(frames_.front());
+  frames_.clear();
 }
 
 void SubtitleQueue::drop_after(std::int64_t pts) {

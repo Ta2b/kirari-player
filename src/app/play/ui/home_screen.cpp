@@ -64,6 +64,7 @@
 #include "core/log.h"
 #include "core/overloaded.h"
 #include "core/utf8_path.h"
+#include "subs/subtitle_track.h"
 
 namespace kirari::app::play {
 
@@ -328,7 +329,7 @@ DropKind drop_kind(const std::filesystem::path& path) {
   std::ranges::transform(extension, extension.begin(),
                          [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
   if (std::ranges::find(video_extensions(), extension) != video_extensions().end()) return DropKind::Video;
-  if (extension == ".ass" || extension == ".ssa" || extension == ".srt") return DropKind::Subtitles;
+  if (subs::external_script(path)) return DropKind::Subtitles;
   return DropKind::Other;
 }
 

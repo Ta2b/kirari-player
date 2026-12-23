@@ -72,6 +72,11 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
 
 // --- Creating tracks ---
 
+bool external_script(const std::filesystem::path& path) {
+  const std::string extension = lowercase_extension(path);
+  return extension == ".ass" || extension == ".ssa" || extension == ".srt" || extension == ".vtt";
+}
+
 void SubtitleTrack::Free::operator()(ass_track* track) const {
   ass_free_track(track);
 }
@@ -128,14 +133,20 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& 
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& library,
                                                               std::string_view file, TextLook look) {
+  return from_cues(library, file, look, TextMarkup::Srt);
+}
+
+std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary& library,
+                                                               std::string_view file, TextLook look,
+                                                               TextMarkup markup) {
   if (file.size() > kMaxScriptBytes) {
-    return refuse(RefusalCode::SubtitleUnreadable, std::format("SRT file of {} bytes", file.size()));
+    return refuse(RefusalCode::SubtitleUnreadable, std::format("text subtitles of {} bytes", file.size()));
   }
   std::vector<std::string> skipped;
-  auto cues = parse_srt(file, &skipped);
+  auto cues = markup == TextMarkup::WebVtt ? parse_webvtt(file, &skipped) : parse_srt(file, &skipped);
   if (!cues) return std::unexpected(std::move(cues.error()));
   for (const std::string& what : skipped) make_logger()->warn("{}: cue ignored", what);
-  auto track = text(library, look);
+  auto track = text(library, look, markup);
   if (!track) return track;
   for (SrtCue& cue : *cues) {
     const SubtitlePacket packet{
@@ -150,14 +161,16 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& 
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& library,
                                                           const std::filesystem::path& path, TextLook look) {
-  const std::string extension = lowercase_extension(path);
-  if (extension != ".ass" && extension != ".ssa" && extension != ".srt") {
+  if (!external_script(path)) {
     return refuse(RefusalCode::SubtitleFormat,
                   std::format("{}: unknown extension", core::to_utf8(path.filename())));
   }
   auto script = read_script(path);
   if (!script) return std::unexpected(std::move(script.error()));
-  return extension == ".srt" ? from_srt(library, *script, look) : from_ass(library, *script);
+  const std::string extension = lowercase_extension(path);
+  if (extension == ".srt") return from_cues(library, *script, look, TextMarkup::Srt);
+  if (extension == ".vtt") return from_cues(library, *script, look, TextMarkup::WebVtt);
+  return from_ass(library, *script);
 }
 
 // --- Packets ---

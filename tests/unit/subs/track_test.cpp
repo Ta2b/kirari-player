@@ -105,8 +105,8 @@ TEST_CASE("SubtitleTrack::load: external .ass and .srt files", "[track]") {
 TEST_CASE("SubtitleTrack::load: refuses an unknown extension, a missing file or an invalid SRT", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  const kirari::subs::test::TempFile vtt("track.vtt", "WEBVTT\n");
-  CHECK(SubtitleTrack::load(*library, vtt.path()).error().code == RefusalCode::SubtitleFormat);
+  const kirari::subs::test::TempFile unknown("track.txt", "WEBVTT\n");
+  CHECK(SubtitleTrack::load(*library, unknown.path()).error().code == RefusalCode::SubtitleFormat);
   CHECK(SubtitleTrack::load(*library, "/path/missing.ass").error().code == RefusalCode::SubtitleUnreadable);
   const kirari::subs::test::TempFile broken("broken.srt", "1\n00:00:02,000 --> 00:00:01,000\nA\n");
   CHECK(SubtitleTrack::load(*library, broken.path()).error().code == RefusalCode::SubtitleFormat);

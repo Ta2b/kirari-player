@@ -125,6 +125,7 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
   }
   // Where the track is silent (gap, late start, end before the video), the frame waits for a sound the source
   // only reads once the frame has left: the host clock leads at once and without a message, nothing failed.
+  // Without an audio output too: audio has said so itself.
   const bool silent = stages_.sound_exhausted();
   if (!silent && host_now - *clock_stalled_since_us_ < audio_stall_grace_us_) return;
   clock_stalled_since_us_.reset();
@@ -146,17 +147,29 @@ void Session::check_end(std::int64_t host_now) {
     }
   }
   if (plan_.active() && current_ && current_->epoch == epoch_ && current_->pts_us != kNoPts) {
-    const EditionPlan::Step step = plan_.shown(current_->pts_us, pacing_period_us());
-    if (const auto* jump = std::get_if<EditionPlan::Jump>(&step)) {
-      plan_jump_ = true;
-      seek_to(jump->to_us, true);
-      plan_jump_ = false;
-    } else if (std::holds_alternative<EditionPlan::End>(step)) {
-      finished_ = true;
-    }
+    follow_plan(plan_.shown(content_us(*current_), source_period()));
+    // The part's last frame never came: its end falls when the clock passes it.
+    const ClockSnapshot now = clock_.snapshot();
+    if (now.valid && now.epoch == epoch_ && now.rate > 0.0 && !paused_ &&
+        now.media_at(host_now) >= plan_.end_us())
+      follow_plan(plan_.over());
   }
   if (stream_ended_ && !paused_ && queue_.empty() && stages_.idle() &&
       host_now - last_fresh_host_us_ > kEndGraceUs && media_over(host_now)) {
+    if (failure_) {
+      finished_ = true;
+    } else {
+      follow_plan(plan_.over());  // the end of the file is not that of an ordered edition
+    }
+  }
+}
+
+void Session::follow_plan(const EditionPlan::Step& step) {
+  if (const auto* jump = std::get_if<EditionPlan::Jump>(&step)) {
+    plan_jump_ = true;
+    seek_to(jump->to_us, true);
+    plan_jump_ = false;
+  } else if (std::holds_alternative<EditionPlan::End>(step)) {
     finished_ = true;
   }
 }
@@ -175,11 +188,11 @@ bool Session::media_over(std::int64_t host_now) const {
   std::int64_t end_us = current_->pts_us + source_period();
   if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
-  } else if (read_whole() && read_.stops_short_of(config_.duration_us)) {
-    end_us = std::max(end_us, read_.all_us);
-  } else if (!plan_.active()) {
-    // An ordered edition (EditionPlan) has its own end; the file's duration does not hold there.
-    end_us = std::max(end_us, config_.duration_us);
+  } else {
+    // In an ordered edition, a part ends before the file does.
+    const std::int64_t file_end_us =
+        read_.stops_short_of(config_.duration_us) ? read_.all_us : config_.duration_us;
+    end_us = std::max(end_us, std::min(file_end_us, plan_.end_us()));
   }
   return now.media_at(host_now) >= end_us;
 }
