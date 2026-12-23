@@ -35,7 +35,7 @@ struct ExportJob {
   exporter::Quality quality = exporter::Quality::VeryHigh;
   bool constant_rate = true;              // WriterConfig::constant_rate
   ExportRange range = ExportRange::Auto;  // the grade is turned off by chain.grade, apart from playback
-  std::filesystem::path output;           // .mkv
+  std::filesystem::path output;           // .mkv, .mp4 or .mov
   // The playback's audio delay compensates this output device's latency (kept per device): it goes into
   // the file only when the tab asks for it.
   bool audio_delay = false;
