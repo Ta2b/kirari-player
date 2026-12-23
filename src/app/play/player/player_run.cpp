@@ -103,6 +103,7 @@
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "core/vrr_floor.h"
+#include "core/wall_clock.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
 
@@ -1144,7 +1145,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const bool near_sleep = loop.lost_on_gap || loss_near_sleep(p.woke_us, suspend_aware_now_us());
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
   if (failure) classify_chain_loss(p, c, *failure, near_sleep);
-  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
+  if (failure && failure->code == RefusalCode::DeviceLost &&
+      p.loss_right.allows(loss_reason(*failure), core::unix_now_s()))
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
   const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);

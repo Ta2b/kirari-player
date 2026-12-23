@@ -97,10 +97,35 @@ TEST_CASE("Relaunch: the video and the instant read back once, not a file from a
 // GPU loss, one restart, without looping within the minute.
 TEST_CASE("Relaunch: a GPU loss right after a relaunch does not loop", "[app][relaunch]") {
   const std::int64_t now = core::unix_now_s();
-  CHECK(relaunch_allowed(false, now));                             // the session's first loss
-  CHECK_FALSE(relaunch_allowed(true, now));                        // launched just now by a loss: stop
-  CHECK_FALSE(relaunch_allowed(true, now - kRelaunchAgainS + 5));  // still within the minute
-  CHECK(relaunch_allowed(true, now - kRelaunchAgainS - 1));        // late enough: allowed
+  const auto allows = [&](bool after_loss, std::int64_t launched_s) {
+    return LossRight{.after_loss = after_loss, .launched_s = launched_s}.allows(RelaunchReason::GpuLost, now);
+  };
+  CHECK(allows(false, now));                             // the session's first loss
+  CHECK_FALSE(allows(true, now));                        // launched just now by a loss: stop
+  CHECK_FALSE(allows(true, now - kRelaunchAgainS + 5));  // still within the minute
+  CHECK(allows(true, now - kRelaunchAgainS - 1));        // late enough: allowed
+}
+
+TEST_CASE("Relaunch: a video opened within the minute of a loss relaunches after it", "[app][relaunch]") {
+  PlayOptions options;
+  options.relaunched = RelaunchedFor::GpuLost;
+  constexpr std::int64_t kLaunched = 1'800'000'000;
+  const LossRight right = loss_right(options, std::nullopt, kLaunched);  // as play() keeps it for the session
+  CHECK_FALSE(right.allows(RelaunchReason::GpuLost, kLaunched + 10));
+  CHECK_FALSE(right.allows(RelaunchReason::SurfaceLost, kLaunched + 10));
+  CHECK(right.allows(RelaunchReason::GpuLost, kLaunched + 61));
+  // The second loss with the same CUDA chain moves it to Vulkan: the relaunch is what changes the engine.
+  CHECK(right.allows(RelaunchReason::CudaCrash, kLaunched + 10));
+  // Lost again by a crash after that relaunch: no loop.
+  options.relaunched = RelaunchedFor::CudaCrash;
+  CHECK_FALSE(loss_right(options, std::nullopt, kLaunched).allows(RelaunchReason::CudaCrash, kLaunched + 10));
+  options.relaunched = RelaunchedFor::Settings;
+  const RelaunchTarget crashed{.reason = RelaunchReason::CudaCrash};
+  CHECK_FALSE(loss_right(options, crashed, kLaunched).allows(RelaunchReason::CudaCrash, kLaunched + 10));
+  // A relaunch for a setting is not one after a loss; a scripted run never relaunches.
+  CHECK(loss_right(options, std::nullopt, kLaunched).allows(RelaunchReason::GpuLost, kLaunched + 10));
+  options.hidden = true;
+  CHECK_FALSE(loss_right(options, std::nullopt, kLaunched).allows(RelaunchReason::CudaCrash, kLaunched + 90));
 }
 
 }  // namespace

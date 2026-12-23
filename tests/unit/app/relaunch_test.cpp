@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include <SDL3/SDL_events.h>
@@ -326,6 +327,15 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   const auto next = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   REQUIRE(next);
   CHECK_FALSE(next->start_us);
+  // Within the minute of a first loss, the guard exits; the same video relaunches once the minute is over.
+  relaunch = false;
+  set_stall_relaunch(paths, dir / "e02.mkv", RelaunchTracks{}, false, core::unix_now_s() + 60);
+  CHECK_FALSE(ask_stall_relaunch());
+  CHECK_FALSE(relaunch);
+  set_stall_relaunch(paths, dir / "e02.mkv", RelaunchTracks{}, false, core::unix_now_s());
+  CHECK(ask_stall_relaunch());
+  CHECK(relaunch);
+  std::ignore = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   clear_stall_relaunch();
   relaunch = false;
   CHECK_FALSE(ask_stall_relaunch());
