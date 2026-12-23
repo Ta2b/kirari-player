@@ -31,14 +31,14 @@ constexpr std::size_t temporal_extra_frames(bool on) {
 
 struct TemporalFixLevel {
   std::string_view key;    // play.toml
-  std::string_view label;  // menu, translated by i18n::tr
+  std::string_view label;  // menu, translated by i18n::tr; what follows "##" only makes the key its own
   std::string_view model;  // ONNX file from pifroggi/vs_temporalfix; empty: off
 };
 
 inline constexpr std::array<TemporalFixLevel, kTemporalFixCount> kTemporalFixLevels{{
-    {"off", "Off", ""},
+    {"off", "Off##stabilization", ""},
     {"light", "Light", "temporalfix_s1_v1.1_op18_fp16.onnx"},
-    {"normal", "Normal", "temporalfix_s2_v1_op18_fp16.onnx"},
+    {"normal", "Normal##stabilization", "temporalfix_s2_v1_op18_fp16.onnx"},
     {"strong", "Strong", "temporalfix_s3_v1_op18_fp16.onnx"},
 }};
 

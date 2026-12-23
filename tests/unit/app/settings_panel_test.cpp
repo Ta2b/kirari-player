@@ -6,9 +6,12 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <variant>
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,13 +19,16 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/model_choice.h"
+#include "chain/plan/temporal_fix.h"
 #include "core/utf8_path.h"
+#include "french_ui.h"
 #include "panel_rig.h"
 
 namespace kirari::app::play {
@@ -304,6 +310,20 @@ TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][
     REQUIRE(menu.reopen);
     CHECK(menu.reopen->sharpness == PlaySettings{}.sharpness);
     CHECK(menu.text().contains("Undo: Reset all settings"));
+  }
+}
+
+TEST_CASE("Menu: the strengths of the stabilization agree with it in French", "[app][settings][panel]") {
+  const FrenchUi french;
+  PlaySettings settings;
+  for (const auto& [level, name] :
+       {std::pair{TemporalFix::Off, "Désactivée"}, std::pair{TemporalFix::Light, "Légère"},
+        std::pair{TemporalFix::Normal, "Normale"}, std::pair{TemporalFix::Strong, "Forte"}}) {
+    settings.temporal_fix = level;
+    PanelRig menu(settings, playing(episode(), settings));
+    menu.category(1);
+    menu.press(i18n::tr("Upscaling"), "##onglets");
+    CHECK(menu.text().contains(std::format("Stabilisation temporelle {{ {} }}", name)));
   }
 }
 
