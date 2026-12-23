@@ -106,6 +106,7 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
               }
             } else if constexpr (std::is_same_v<M, Flush>) {
               epoch_ = m.epoch;
+              gap_ = false;  // the frames that a Same output announced will not come
             } else if constexpr (std::is_same_v<M, Command>) {
               quit = quit || std::holds_alternative<cmd::Quit>(m);
             }
@@ -218,6 +219,7 @@ void RingStage::emit(const ThreadReport& report) {
     const DecodedFrame& frame = pending_.front();
     if (front_outputs_ == 0 && waits_ahead()) return;  // waits for the following ones
     if (front_outputs_ == 0 && pending_.size() > 1 && pending_[1].epoch == frame.epoch &&
+      gap_ = false;  // a real miss, like a Late output
         passed(frame, pending_[1])) {
       pending_.pop_front();
       --in_flight_;

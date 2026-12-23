@@ -73,6 +73,7 @@ class ProbeStage final : public RingStage {
   void wait_for_ahead(std::size_t frames) { waits_.store(frames); }
   void same_output(int output) { same_.store(output); }
   void late_output(int output) { late_.store(output); }
+  void pass_frame(std::uint32_t id) { passed_.store(id); }
   int skipped() const { return skipped_.load(); }
   void lose_device(bool on) { lost_.store(on); }
   int health_checks() const { return health_checks_.load(); }
@@ -94,6 +95,9 @@ class ProbeStage final : public RingStage {
     return same_.load() == static_cast<int>(output) ? Fate::Same : Fate::Write;
   }
   void skip(const DecodedFrame& /*frame*/, std::uint32_t /*output*/) override { ++skipped_; }
+  bool passed(const DecodedFrame& frame, const DecodedFrame& /*next*/) override {
+    return frame.id.value == passed_.load();
+  }
   std::expected<void, Refusal> health() override {
     ++health_checks_;
     if (lost_.load()) return std::unexpected(Refusal{RefusalCode::DeviceLost, "context lost (probe)"});
@@ -127,6 +131,7 @@ class ProbeStage final : public RingStage {
   std::atomic<int> same_{-1};
   std::atomic<int> late_{-1};
   std::atomic<int> skipped_{0};
+  std::atomic<std::uint32_t> passed_{0};
   std::atomic<std::size_t> waits_{0};
   std::atomic<bool> lost_{false};
   std::atomic<int> health_checks_{0};
@@ -255,11 +260,6 @@ TEST_CASE("Ring: a stage that reads four frames ahead waits for them, then drain
   CHECK(bench.reported().empty());
 }
 
-TEST_CASE("Ring: a frame from another epoch behind the head stops waiting for the next ones", "[app][ring]") {
-  Bench bench;
-  ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/3);
-  stage.wait_for_ahead(4);
-  REQUIRE(stage.frames().try_push(frame(1)));
 TEST_CASE("Ring: the end of the stream leaves the stage busy until the frames it held come out",
           "[app][ring]") {
   // The thread is kept away from its mailbox: the export asks before the end is read there.
@@ -307,6 +307,11 @@ TEST_CASE("Ring: the end of a past epoch says nothing of the current one", "[app
   CHECK(bench.ring.size() == 2);
 }
 
+TEST_CASE("Ring: a frame from another epoch behind the head stops waiting for the next ones", "[app][ring]") {
+  Bench bench;
+  ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/3);
+  stage.wait_for_ahead(4);
+  REQUIRE(stage.frames().try_push(frame(1)));
   REQUIRE(stage.frames().try_push(frame(2)));
   REQUIRE(stage.frames().try_push(frame(3, /*epoch=*/1)));
   // 1 and 2 end their epoch: produced without waiting; 3 waits for its own.
@@ -362,6 +367,30 @@ TEST_CASE("Ring: a Late output after a Same: the next comes after a real miss", 
   REQUIRE(kept.size() == 2);
   CHECK_FALSE(kept[0].uninterpolated);
   CHECK_FALSE(kept[1].uninterpolated);
+}
+
+TEST_CASE("Ring: after a Same output, a jump or a skipped frame is not a wanted gap", "[app][ring]") {
+  for (const bool jump : {true, false}) {
+    CAPTURE(jump);
+    Bench bench;
+    ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1);
+    stage.same_output(0);
+    REQUIRE(stage.frames().try_push(frame(1)));
+    REQUIRE(wait_for([&] { return stage.skipped() == 1; }));
+    stage.wait_for_next(true);
+    stage.same_output(-1);
+    const std::uint32_t epoch = jump ? 1 : 0;
+    if (jump) {
+      REQUIRE(stage.post(Flush{.epoch = epoch}));
+    } else {
+      stage.pass_frame(2);
+    }
+    REQUIRE(stage.frames().try_push(frame(2, epoch)));
+    REQUIRE(stage.frames().try_push(frame(3, epoch)));
+    REQUIRE(stage.post(StreamEnd{.epoch = epoch}));
+    REQUIRE(wait_for([&] { return bench.ring.size() == (jump ? 2U : 1U); }));
+    CHECK_FALSE(bench.ring.all().front().uninterpolated);
+  }
 }
 
 TEST_CASE("Ring: a frame waiting for a slot makes the device be checked, a lost context seen in 0.3 s (11.5)",
