@@ -100,6 +100,7 @@ TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[a
   CHECK(play.warp == kernels::RifeWarp::Bilinear);
   CHECK_FALSE(play.pan_lock);
   c.rife_motion = std::make_unique<NamedEngine>();
+  c.engine = std::make_unique<NamedEngine>();
   play = played_warp(c, settings);
   CHECK(play.warp == kernels::RifeWarp::CatmullRom);
   CHECK(play.pan_lock);
@@ -111,6 +112,12 @@ TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[a
   CHECK(cubic.networks[0].network.key.network == "rife-motion-cubic");
   CHECK(verdict_key_text(cubic.networks[0].network.key) !=
         verdict_key_text(bilinear.networks[0].network.key));
+  // Without SPAN, playback warps no frame at twice the size: judged under another key, which SPAN redoes.
+  CHECK(play.doubled);
+  c.engine.reset();
+  play = played_warp(c, settings);
+  CHECK_FALSE(play.doubled);
+  CHECK(plan_verdict(base_key(), c, play).networks[0].network.key.network == "rife-motion-cubic-x1");
   // GMFSS's fusion model enters its key, beside its pair graph.
   const std::string before = verdict_key_text(plan_verdict(base_key(), c).networks.back().network.key);
   std::ofstream(c.native_networks[1].fusion, std::ios::app) << " replaced";

@@ -101,17 +101,20 @@ std::expected<VerdictShots, Refusal> span_playback_pass(gpu::Backend& backend, g
 // The warp as playback reads it (chain/run/upscale_warp.h, blend): the filter of a and b
 // (Catmull-Rom with cubic_warp) and the global motion (pan_lock, always on for the motion variants).
 // slot: a ring slot of the frames' size, on the CUDA side only, where the backend writes intermediate frames
-// into the ring (warp_blend_ring); its shot is compared with the reference's tensor shot, clamped.
+// into the ring (warp_blend_ring); its shot is compared with the reference's tensor shot, clamped. doubled:
+// the motion warps SPAN's frames, twice the flow's size; without SPAN, that shot would only cost its 8K
+// frames.
 struct WarpPlay {
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
   bool pan_lock = false;
+  bool doubled = true;
   const RingSlotDesc* slot = nullptr;
 };
 
 // RIFE (fused, image or motion) at geometry, on frames of width × height: motion, the flow and mask warped
 // and blended at the instant; otherwise the padded image cropped. planes: the input's planes. Motion adds
 // playback's other warps, after the four instants: the law from the middle (RIFE at ½, the warp at ⅓), the
-// poses from the previous pair's middle, the frames at twice the flow's size (warp after SPAN), and the ring
+// poses from the previous pair's middle, the frames at twice the flow's size (play.doubled), and the ring
 // write when play.slot is given.
 struct RifeProbe {
   kernels::RifeGeometry geometry;
@@ -127,7 +130,7 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
 
 // DistilDRBA (pair01, pair12) at geometry, over four frames, an instant on each side of the middle; then the
 // call that only changes the instant (rife_time, next_times_only) and, for motion, the frames at twice the
-// flow's size and the ring write when play.slot is given.
+// flow's size (play.doubled) and the ring write when play.slot is given.
 struct DrbaProbe {
   kernels::RifeGeometry geometry;
   int width = 0;

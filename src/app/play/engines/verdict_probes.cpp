@@ -546,7 +546,6 @@ std::expected<void, Refusal> rife_middle(gpu::Backend& backend, gpu::Engine& eng
 std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const RifeProbe& probe,
                                                const MotionOutputs& middle, const MotionOutputs& previous,
                                                const gpu::Tensor& a, const gpu::Tensor& b,
-                                               const gpu::Tensor& a2, const gpu::Tensor& b2,
                                                VerdictShots& shots) {
   const kernels::RifeGeometry& g = probe.geometry;
   const gpu::Motion from_middle = played_motion(middle, g, probe.width, probe.height, probe.play, false);
@@ -571,11 +570,17 @@ std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const Rife
   shots.push_back({.what = std::format("poses t {:.2f}", kFromMiddle),
                    .reference = shots.size(),
                    .image = std::move(*posed)});
-  auto doubled = warp_shot(backend, from_middle, a2, b2, kFromMiddle);
-  if (!doubled) return std::unexpected(std::move(doubled.error()));
-  shots.push_back({.what = std::format("frames x2 t {:.2f}", kFromMiddle),
-                   .reference = shots.size(),
-                   .image = std::move(*doubled)});
+  if (probe.play.doubled) {
+    // Only frames 1 and 2 at twice the size are read: a 4K frame is not drawn for nothing.
+    auto frames = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);
+    if (!frames) return std::unexpected(std::move(frames.error()));
+    auto doubled =
+        warp_shot(backend, from_middle, (*frames)[0]->tensor(), (*frames)[1]->tensor(), kFromMiddle);
+    if (!doubled) return std::unexpected(std::move(doubled.error()));
+    shots.push_back({.what = std::format("frames x2 t {:.2f}", kFromMiddle),
+                     .reference = shots.size(),
+                     .image = std::move(*doubled)});
+  }
   auto ring = ring_warp_shot(backend, probe.play, from_middle, a, b, kFromMiddle, law_index);
   if (!ring) return std::unexpected(std::move(ring.error()));
   if (*ring) shots.push_back(std::move(**ring));
@@ -653,12 +658,8 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
     }
   }
   if (probe.motion) {
-    // Only frames 1 and 2 at twice the size are read: a 4K frame is not drawn for nothing.
-    auto doubled = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);
-    if (!doubled) return std::unexpected(std::move(doubled.error()));
     if (auto ok = rife_played_warps(backend, probe, middles[1], middles[0], (*frames)[1]->tensor(),
-                                    (*frames)[2]->tensor(), (*doubled)[0]->tensor(), (*doubled)[1]->tensor(),
-                                    shots);
+                                    (*frames)[2]->tensor(), shots);
         !ok)
       return std::unexpected(std::move(ok.error()));
   }
@@ -698,12 +699,15 @@ std::expected<void, Refusal> drba_played_warps(gpu::Backend& backend, const Drba
                                                const gpu::Tensor& b, VerdictShots& shots) {
   const float t = kInstants[1];
   const gpu::Motion motion = played_motion(out, probe.geometry, probe.width, probe.height, probe.play, true);
-  auto doubled = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);  // frames 1 and 2
-  if (!doubled) return std::unexpected(std::move(doubled.error()));
-  auto image = warp_shot(backend, motion, (*doubled)[1]->tensor(), (*doubled)[0]->tensor(), 1.0F - t);
-  if (!image) return std::unexpected(std::move(image.error()));
-  shots.push_back(
-      {.what = std::format("frames x2 t {:.2f}", t), .reference = shots.size(), .image = std::move(*image)});
+  if (probe.play.doubled) {
+    auto doubled = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);  // frames 1 and 2
+    if (!doubled) return std::unexpected(std::move(doubled.error()));
+    auto image = warp_shot(backend, motion, (*doubled)[1]->tensor(), (*doubled)[0]->tensor(), 1.0F - t);
+    if (!image) return std::unexpected(std::move(image.error()));
+    shots.push_back({.what = std::format("frames x2 t {:.2f}", t),
+                     .reference = shots.size(),
+                     .image = std::move(*image)});
+  }
   auto ring = ring_warp_shot(backend, probe.play, motion, b, a, 1.0F - t, 1);
   if (!ring) return std::unexpected(std::move(ring.error()));
   if (*ring) shots.push_back(std::move(**ring));
