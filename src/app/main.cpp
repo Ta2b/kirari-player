@@ -15,6 +15,7 @@ extern "C" {
 #include <atomic>
 #include <charconv>
 #include <chrono>
+#include <csignal>
 #include <tuple>
 #ifdef _WIN32
 #include <io.h>
@@ -924,6 +925,11 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
 // An exception that leaves the player, or a std::terminate, leaves its cause in kirari.log and flushes the
 // log's asynchronous queue before stopping.
 int main(int argc, char** argv) {
+#ifndef _WIN32
+  // The log also goes to stderr: once its reader is gone, the next line would kill the player. Child
+  // processes take the default back (core/process_posix.cpp).
+  std::signal(SIGPIPE, SIG_IGN);
+#endif
   kirari::install_terminate_flush();
   kirari::install_system_thread_names();  // Nsight, gdb and the dumps name each thread
   bool threw = true;                      // set back to false by run_player when it returns
