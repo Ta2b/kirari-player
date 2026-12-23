@@ -1,6 +1,6 @@
 # kirari_backend_cuda.so: the CUDA backend (gpu/backend.h), loaded at run time. Native kernels only, without
 # TensorRT: the module loads on any machine that has the NVIDIA driver. It carries onnx (manifests of the
-# fused networks) and its own copy of spdlog; its symbols stay hidden, except the three entry points.
+# fused networks) and its own copy of spdlog; its symbols stay hidden, except the entry points (entry.cpp).
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
@@ -49,7 +49,7 @@ kirari_span_kernel_target(kirari_backend_span_ref "75-real;86-real;89-real;120")
 
 add_library(kirari_backend_cuda MODULE
   entry.cpp backend.cpp sched/graphs.cpp sched/gpu_timing.cpp sched/activations.cpp sched/lanes.cpp
-  io/host_upload.cpp io/ring_slot.cpp io/ingest_chroma.cpp io/export.cpp io/kernel_ops.cpp io/stats.cpp
+  io/host_upload.cpp io/ring_slot.cpp io/ingest_chroma.cpp io/export.cpp io/kernel_ops.cpp io/stats.cpp io/weight_upload.cpp
   nets/drba/engine.cpp nets/drba/backend.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp
   nets/gmfss/engine.cpp nets/gmfss/pair_engine.cpp nets/gmfss/backend.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp
   nets/rife/engine.cpp nets/rife/backend.cpp nets/span/engine.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp nets/image_key.cpp

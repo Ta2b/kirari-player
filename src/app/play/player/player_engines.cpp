@@ -229,13 +229,13 @@ Refusal settings_changed_refusal() {
 namespace {
 
 // CUDA opened with a single compute lane, for lack of free video memory: said on screen once, at the start of
-// the next playback. Process state, atomic: set by a preparation.
+// the next playback that wants several. Process state, atomic: set by a preparation.
 std::atomic<bool> g_single_lane{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 }  // namespace
 
-bool take_single_lane_notice() {
-  return g_single_lane.exchange(false);
+bool take_single_lane_notice(bool one_lane_chain, std::size_t backend_lanes) {
+  return !one_lane_chain && backend_lanes == 1 && g_single_lane.exchange(false);
 }
 
 gpu::BackendLog backend_log() {
@@ -246,11 +246,8 @@ gpu::BackendLog backend_log() {
         break;
       case gpu::BackendLogLevel::Info:
         channel->info("{}", message);
-        // The start of lanes.cpp's sentence (create_lanes): in the report and on screen.
-        if (message.starts_with("a single compute lane")) {
-          note_report_fact("CUDA lanes", message);
-          g_single_lane = true;
-        }
+        // The start of lanes.cpp's sentence (create_lanes): take_single_lane_notice.
+        if (message.starts_with("a single compute lane")) g_single_lane = true;
         break;
       case gpu::BackendLogLevel::Warn:
         channel->warn("{}", message);

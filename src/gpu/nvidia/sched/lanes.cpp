@@ -63,7 +63,7 @@ std::expected<void, Refusal> CudaBackend::create_lanes() {
   }
   lanes_ = lane_count(properties_.totalGlobalMem, free);
   if (lanes_ == 1 && properties_.totalGlobalMem >= kLaneMemory) {
-    // The player recognizes the start of this sentence (player_engines.cpp): it puts it in the report and
+    // The player recognizes the start of this sentence (player_engines.cpp): a chain that plays several lanes
     // says it on screen.
     log(BackendLogLevel::Info,
         std::format("a single compute lane: {} MiB free on {} at opening, {} expected for four", free >> 20U,

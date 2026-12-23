@@ -436,8 +436,10 @@ path (SPAN b8f64 15.4 ms against 8.3 ms, in playback, driver 620.85.02; RIFE 4.2
 
 ## Scheduling
 
-The whole chain runs on a single CUDA stream, except GMFSS alone, which keeps its three lanes (measurement,
-upscaling, interpolation, in that priority order); `--one-lane` brings it back to one stream for profiling.
+The whole chain runs on a single CUDA stream, except GMFSS alone, which keeps its four lanes (`gpu/lanes.h`:
+measurement, upscaling, then interpolation and, at the same rank, the pair, so that the next pair runs during the
+fusions of the current one); `--one-lane` brings it back to one stream for profiling. A card with less than 4.4 GiB
+free at opening has one lane, and GMFSS alone then says so on screen.
 
 Under Vulkan, the backend adopts libplacebo's device and takes the second queue of its graphics family,
 otherwise of its compute family (`placebo_open.cpp`). On NVIDIA, the second queue of the compute family costs

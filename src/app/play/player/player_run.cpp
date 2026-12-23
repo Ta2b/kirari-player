@@ -53,6 +53,7 @@
 #include "app/play/player/player_after.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_screenshots.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -246,15 +247,17 @@ std::optional<ChainStage> retreat(Player& p, const ChainEngines& c, const Refusa
 
 // The start-of-playback announcements: resuming where it had stopped, and CUDA opened with a single compute
 // lane for lack of free video memory.
-void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) {
+void announce_start(Player& p, const ChainEngines& c, std::int64_t start_us, std::int64_t duration_us) {
   if (p.resumed) {
     p.ui.controls().notify(i18n::ui_tr_format("Resumed at {}", format_clock(start_us, duration_us)),
                            host_now_us());
     p.resumed = false;
   }
-  if (take_single_lane_notice())
+  if (take_single_lane_notice(c.one_lane, c.backend ? c.backend->capabilities().lanes : 0)) {
+    note_report_fact("CUDA lanes", "one: not enough free video memory at opening (kirari.log)");
     p.ui.controls().notify(i18n::ui_tr("CUDA: one compute lane, not enough free video memory"),
                            host_now_us());
+  }
 }
 
 // The screen before the first frame: the user's LUT folder (created at the first launch: they only have to
@@ -486,7 +489,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
 void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start_us,
                             std::int64_t duration_us) {
   save_reopened(p);
-  announce_start(p, start_us, duration_us);
+  announce_start(p, c, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
   p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
   if (!p.notice.empty()) {
