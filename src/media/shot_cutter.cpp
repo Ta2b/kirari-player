@@ -134,6 +134,30 @@ ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, fl
                    .lit = share_beyond(histogram, kLitLuma, false)};
 }
 
+namespace {
+
+// ShotFrame::screen_nits, from an analysis that averages the light outside the bars and, in SDR, by the
+// measure's 2.4 gamma. IRIS's sRGB curve gives a gray 2.5 times more light at code 0.1, 1.45 times more at
+// 0.2: without it, a night flash passed under the threshold on a first viewing (Re:Zero S4E18, 3:38). The
+// ratio of the two curves is read on the histogram, its bins shifted to the measured mean (exact on a flat
+// image).
+float screen_nits_of(const kernels::FrameStats& stats, kernels::FrameTransfer transfer) {
+  const float seen = stats.apl_nits * (stats.right - stats.left) * (stats.bottom - stats.top);
+  if (transfer != kernels::FrameTransfer::Sdr) return seen;
+  const auto luma_at = [](std::size_t bin) { return (static_cast<float>(bin) + 0.5F) / kShotBins; };
+  float mean = 0.0F;
+  for (std::size_t i = 0; i < stats.luma_hist.size(); ++i) mean += stats.luma_hist.at(i) * luma_at(i);
+  float iris = 0.0F, measured = 0.0F;
+  for (std::size_t i = 0; i < stats.luma_hist.size(); ++i) {
+    const float luma = std::clamp(luma_at(i) + stats.mean - mean, 0.0F, 1.0F);
+    iris += stats.luma_hist.at(i) * kernels::ref::srgb_eotf(luma);
+    measured += stats.luma_hist.at(i) * std::pow(luma, 2.4F);
+  }
+  return measured > 0.0F ? seen * iris / measured : seen;
+}
+
+}  // namespace
+
 ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
                         kernels::FrameTransfer transfer) {
   ShotFrame out;
@@ -144,6 +168,7 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
   out.mean = stats.mean;
   out.blue = stats.blue;
   out.chroma = stats.chroma;
+  out.screen_nits = screen_nits_of(stats, transfer);
   out.light = ShotLight{.maxrgb_nits = stats.maxrgb_nits,
                         .apl_nits = stats.apl_nits,
                         .maxrgb_mean_nits = stats.maxrgb_mean_nits,
@@ -160,8 +185,7 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
 
 namespace {
 
-// The relative light of an encoded luma: only the shape counts, zone_nits_of brings the average back to the
-// measured APL. SDR: the curve of the measure (BT.1886, kernels/spec/frame_stats.h), which sets the scale.
+// The relative light of an encoded luma: only the shape counts, zone_nits_of brings it to screen_nits.
 float zone_light(float luma, kernels::FrameTransfer transfer) {
   switch (transfer) {
     case kernels::FrameTransfer::Pq:
@@ -171,7 +195,7 @@ float zone_light(float luma, kernels::FrameTransfer transfer) {
     case kernels::FrameTransfer::Sdr:
       break;
   }
-  return std::pow(luma, 2.4F);
+  return kernels::ref::srgb_eotf(luma);
 }
 
 }  // namespace
@@ -184,17 +208,7 @@ auto zone_nits_of(const ShotFrame& frame) -> decltype(frame.grid) {
     sum += light.at(i);
   }
   const float mean = sum / static_cast<float>(light.size());
-  const float apl = frame.light.apl_nits;
-  if (frame.transfer == kernels::FrameTransfer::Sdr) {
-    // The shape by IRIS's sRGB curve: the 2.4 gamma gives a gray 2.5 times less light at code 0.1, 1.45 times
-    // less at 0.2, and a night flash passed under the threshold on a first viewing (Re:Zero S4E18, 3:38).
-    for (std::size_t i = 0; i < light.size(); ++i) {
-      const float srgb = kernels::ref::srgb_eotf(std::max(frame.grid.at(i), 0.0F));
-      light.at(i) = mean > 0.0F ? apl * srgb / mean : srgb * kernels::frame_stats::kSdrWhiteNits;
-    }
-    return light;
-  }
-  for (float& zone : light) zone = mean > 0.0F ? apl * zone / mean : apl;
+  for (float& zone : light) zone = mean > 0.0F ? frame.screen_nits * zone / mean : frame.screen_nits;
   return light;
 }
 

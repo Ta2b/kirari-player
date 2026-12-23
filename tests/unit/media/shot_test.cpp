@@ -477,7 +477,7 @@ TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transit
   for (int i = 0; i < 120; ++i) {
     const bool storm = i >= 48 && i < 72;
     ShotFrame frame = flat(i, 0.3F);
-    frame.light.apl_nits = storm && (i / 2) % 2 == 1 ? 180.0F : 30.0F;
+    frame.screen_nits = storm && (i / 2) % 2 == 1 ? 180.0F : 30.0F;
     if (guard.push(frame.pts_us, zone_nits_of(frame)))
       if (const auto from = guard.danger_from())
         timeline.add_flash({.from_us = *from, .until_us = guard.limited_until()});
@@ -489,12 +489,12 @@ TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transit
   CHECK_FALSE(timeline.flashing(110 * kFrame));  // one second after the last transition, the ceiling goes
 }
 
-TEST_CASE("shots: the zones of a frame in cd/m² keep its mean luminance", "[media][shots]") {
-  // PQ and HLG: the zones' shape, brought back to the measured mean luminance.
+TEST_CASE("shots: the zones of a frame in cd/m² keep the light of the image", "[media][shots]") {
+  // The zones' shape by the source's transfer, brought to the light of the whole image.
   for (const auto transfer : {kirari::kernels::FrameTransfer::Pq, kirari::kernels::FrameTransfer::Hlg}) {
     ShotFrame frame = flat(0, 0.5F);
     frame.transfer = transfer;
-    frame.light.apl_nits = 40.0F;
+    frame.screen_nits = 40.0F;
     for (std::size_t i = 0; i < frame.grid.size(); ++i) frame.grid.at(i) = i < 4 ? 0.8F : 0.2F;
     const auto zones = zone_nits_of(frame);
     float sum = 0.0F;
@@ -502,13 +502,14 @@ TEST_CASE("shots: the zones of a frame in cd/m² keep its mean luminance", "[med
     CHECK(sum / static_cast<float>(zones.size()) == Approx(40.0F));
     CHECK(zones.at(0) > 10.0F * zones.at(15));  // the bright quarter carries almost all the light
   }
-  // SDR: the shape by IRIS's sRGB curve; the measured light over the 2.4-gamma light of the zone codes only
-  // sets the scale (texture and saturated colors that a mean code underestimates).
+  // SDR: the shape by IRIS's sRGB curve; the light of the image only sets the scale (texture and saturated
+  // colors that a mean code underestimates).
   ShotFrame frame = flat(0, 0.1F);
-  frame.light.apl_nits = 203.0F * std::pow(0.1F, 2.4F);
+  frame.grid.at(0) = 0.3F;
+  frame.screen_nits = 5.0F;
   const auto zones = zone_nits_of(frame);
-  CHECK(zones.at(0) == Approx(203.0F * std::pow((0.1F + 0.055F) / 1.055F, 2.4F)));
-  frame.light.apl_nits *= 2.0F;
+  CHECK(zones.at(0) / zones.at(1) == Approx(std::pow(0.355F / 0.155F, 2.4F)));
+  frame.screen_nits *= 2.0F;
   CHECK(zone_nits_of(frame).at(0) == Approx(2.0F * zones.at(0)));
 }
 

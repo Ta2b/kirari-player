@@ -316,8 +316,7 @@ TEST_CASE("attenuation: the cells are measured in light, not in code", "[flash_d
   }
   const std::vector<float>& g = r;
   const std::vector<float>& b = r;
-  const FlashCells cells =
-      kirari::media::flash_cells_of(r, g, b, kirari::kernels::FrameTransfer::Sdr, 100.0F);
+  const FlashCells cells = kirari::media::flash_cells_of(r, g, b, kirari::kernels::FrameTransfer::Sdr);
   REQUIRE(cells.w == kirari::media::kFlashCellsW);
   REQUIRE(cells.has_red());
   // The light of the half-white cell is half of white, much more than that of the average code 0.5 under
@@ -377,7 +376,7 @@ TEST_CASE("attenuation: saturated red is measured in light, in PQ and HLG too", 
   // 75 % of the signal): the same red as an SDR (1, 0, 0), IRIS's 320.
   const auto red_of = [&](float r, float g, float b, FrameTransfer transfer) {
     const std::vector<float> rp(kPoints, r), gp(kPoints, g), bp(kPoints, b);
-    const FlashCells cells = kirari::media::flash_cells_of(rp, gp, bp, transfer, 100.0F);
+    const FlashCells cells = kirari::media::flash_cells_of(rp, gp, bp, transfer);
     REQUIRE(cells.has_red());
     return cells.red.at(0);
   };

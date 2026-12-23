@@ -110,8 +110,7 @@ std::expected<ShotFrame, Refusal> measure_frame(const DecodedFrame& frame, std::
   auto counts = kernels::ref::frame_counts(rgb, transfer);
   if (!counts) return refuse(RefusalCode::FormatUnsupported, counts.error().detail);
   ShotFrame shot = shot_frame_of(frame.pts_us, kernels::ref::frame_stats_of(*counts), transfer);
-  shot.flash = flash_cells_of(rgb.planes[0].data, rgb.planes[1].data, rgb.planes[2].data, transfer,
-                              shot.light.apl_nits);
+  shot.flash = flash_cells_of(rgb.planes[0].data, rgb.planes[1].data, rgb.planes[2].data, transfer);
   return shot;
 }
 

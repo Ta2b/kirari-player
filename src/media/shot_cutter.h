@@ -44,6 +44,9 @@ struct ShotFrame {
   float blue = 0.0F;    // average of max(0, B - max(R, G))
   float chroma = 0.0F;  // average of max(R, G, B) - min(R, G, B)
   ShotLight light;
+  // The average light of the whole image, black bars included, for the flash limiter (zone_nits_of): a scene
+  // whose edges are near the bars' threshold sees them come and go, not its light. SDR: IRIS's sRGB curve.
+  float screen_nits = 0.0F;
   // The source's transfer: the grid is the luma of its encoded signal (zone_nits_of).
   kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;
   // The pair (previous image of the analysis, this one) for the shot's rhythm (media/shot_rhythm.h); nothing
@@ -124,10 +127,9 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
 
 // The sixteen zones of an image in cd/m², for the flash limiter (media/flash_guard.h): the average luma of
 // each zone turned into light by the source's transfer (ST 2084 in PQ, inverse OETF and OOTF in HLG, without
-// which an HDR source would see the differences between zones crushed), brought back to the image's measured
-// average luminance. SDR: IRIS's sRGB curve, as the pre-analysis cells (media/flash_cells.h); the measured
-// light over the 2.4-gamma light of the zone codes (the measure's curve) only sets the scale, which corrects
-// what a mean code underestimates (texture, saturated colors) without the 2.4 gamma's crushed dark grays.
+// which an HDR source would see the differences between zones crushed; IRIS's sRGB curve in SDR), brought to
+// the light of the whole image (screen_nits), which corrects what a mean code underestimates (texture,
+// saturated colors).
 std::array<float, kShotGrid * kShotGrid> zone_nits_of(const ShotFrame& frame);
 // The same zones as flash limiter cells, 4 × 4 without red.
 FlashCells zone_cells_of(const ShotFrame& frame);

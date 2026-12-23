@@ -112,7 +112,7 @@ TEST_CASE("live scenes: the zones of a flat SDR frame have the light of the pre-
     const auto zones = kirari::media::zone_nits_of(frame);
     const std::vector<float> plane(kPoints, code);
     const kirari::media::FlashCells cells =
-        kirari::media::flash_cells_of(plane, plane, plane, FrameTransfer::Sdr, frame.light.apl_nits);
+        kirari::media::flash_cells_of(plane, plane, plane, FrameTransfer::Sdr);
     REQUIRE_FALSE(cells.empty());
     CHECK(zones.at(5) == Catch::Approx(cells.nits.at(20)).epsilon(0.02).margin(0.01));
   }

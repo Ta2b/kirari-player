@@ -165,7 +165,7 @@ TEST_CASE("shots: the zones of a PQ source keep their real spread (C42-04)", "[m
   frame.grid.at(0) = frame.grid.at(1) = frame.grid.at(4) = frame.grid.at(5) = 0.58F;  // a bright quarter
   const float bright = kirari::kernels::ref::pq_eotf(0.58F);
   const float dark = kirari::kernels::ref::pq_eotf(0.38F);
-  frame.light.apl_nits = (bright + (3.0F * dark)) / 4.0F;
+  frame.screen_nits = (bright + (3.0F * dark)) / 4.0F;
   const auto zones = zone_nits_of(frame);
   CHECK(zones.at(0) == Approx(bright).epsilon(0.01));
   CHECK(zones.at(15) == Approx(dark).epsilon(0.01));
