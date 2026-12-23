@@ -46,8 +46,8 @@ class AudioSink {
   virtual DeviceReading reading() const = 0;
   // Device buffer, in input frames: what is consumed but not yet heard.
   virtual std::int64_t latency_frames() const = 0;
-  // Resumed after release(), the queue takes the device back; without it, on_removed says so, and a device
-  // that now has other channels goes through on_reformatted.
+  // Resumed after release(), the queue takes the device back; without it, on_removed says so. Its channels
+  // may have changed: reopen_in_place() first.
   virtual void set_paused(bool paused) = 0;
   // Paused: gives the device back to the system, which an open one keeps awake even in silence. The queue
   // keeps its content, and still accepts and drops some.
@@ -86,8 +86,9 @@ class AudioSink {
   virtual std::expected<void, Refusal> reopen_chosen() {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no chosen device to reopen"});
   }
-  // Reopens the queue on the device it plays on, when that device no longer has the queue's channels. Same
-  // contract as reopen_default(). Refused: the channels are the same or imposed, and nothing has moved.
+  // Reopens the queue on the device it plays on, or takes back after release(), when that device no longer
+  // has the queue's channels. Same contract as reopen_default(). Refused: the channels are the same or
+  // imposed, and nothing has moved.
   virtual std::expected<void, Refusal> reopen_in_place() {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   }

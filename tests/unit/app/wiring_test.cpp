@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/eventually.h"
 #include "../audio/fake_sink.h"
@@ -173,6 +174,24 @@ TEST_CASE("Orders to the threads: leading, the host clock waits for the device a
     CHECK(rig.lead->snapshot().rate == 1.0);
     CHECK_FALSE(rig.stages->audio_lost(0, 1'000'000));
   }
+}
+
+TEST_CASE("Orders to the threads: leading, the host clock waits for a device that has other channels",
+          "[app][clock]") {
+  auto sink = std::make_unique<audio::test::FakeSink>(audio::PcmFormat{});
+  sink->follow_host_time();
+  sink->set_opening_us(200'000);
+  sink->set_next_channels(6);  // the default output of the resume
+  if (GENERATE(false, true)) sink->know_late();
+  LeadRig rig(std::move(sink));
+  REQUIRE(kirari::test::eventually([&] { return rig.fake->released(); }));
+  REQUIRE(rig.stages->play(0, 1'000'000));
+  CHECK(rig.lead->snapshot().rate == 0.0);
+  REQUIRE(kirari::test::eventually([&] { return rig.lead->snapshot().rate > 0.0; }));
+  // Nothing is left to open as the clock starts: it would take from the sound what the clock went on.
+  CHECK(rig.fake->in_place_reopens() == 1);
+  CHECK(rig.fake->taken_back() == 1);
+  CHECK(rig.lead->snapshot().media_us == 1'000'000);
 }
 
 }  // namespace

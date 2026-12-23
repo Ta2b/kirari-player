@@ -40,8 +40,8 @@ class FakeSink final : public AudioSink {
   void set_paused(bool paused) override {
     paused_ = paused;
     if (paused || !released_) return;
-    if (opening_us_ > 0) std::this_thread::sleep_for(std::chrono::microseconds(opening_us_));
-    released_ = false;
+    take_back();
+    moved_ = moved_ || known_late_;
     if (missing_) {
       paused_ = true;  // nothing plays
       remove();
@@ -96,8 +96,12 @@ class FakeSink final : public AudioSink {
   void on_returned(std::function<void()> callback) override { returned_ = std::move(callback); }
   std::expected<void, Refusal> reopen_in_place() override {
     moved_ = false;
-    if (next_channels_ == 0 || next_channels_ == format_.channels)
+    if (next_channels_ == 0 || next_channels_ == format_.channels || (released_ && known_late_))
       return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "same channels"});
+    if (released_)
+      take_back();
+    else
+      open_device();
     ++in_place_reopens_;
     format_.channels = next_channels_;
     consumed_ = pushed_;
@@ -110,12 +114,15 @@ class FakeSink final : public AudioSink {
   // The device is with the system, no longer with the queue.
   bool released() const { return released_; }
   int releases() const { return releases_; }
-  // A released device takes this long to open again (the thread that resumes waits).
+  int taken_back() const { return taken_back_; }
+  // Taking a released device back, or reopening the queue in place, takes this long (the thread waits).
   void set_opening_us(std::int64_t opening_us) { opening_us_ = opening_us; }
   // The released device is no longer there when it is taken back.
   void set_missing(bool missing) { missing_ = missing; }
   // The default output changed under the queue, without SDL saying a format changed.
   void move() { moved_ = true; }
+  // The default output changed during a release, which is only known once the device opens.
+  void know_late() { known_late_ = true; }
   // No output opened: the queue is dormant until a successful reopening.
   void set_dormant(bool dormant) { dormant_ = dormant; }
   // Opened on the system output because the chosen device is missing.
@@ -163,6 +170,15 @@ class FakeSink final : public AudioSink {
   int clears() const { return clears_; }
 
  private:
+  void open_device() const {
+    if (opening_us_ > 0) std::this_thread::sleep_for(std::chrono::microseconds(opening_us_));
+  }
+  void take_back() {
+    open_device();
+    ++taken_back_;
+    released_ = false;
+  }
+
   PcmFormat format_;
   std::int64_t latency_;
   bool keep_data_;
@@ -182,7 +198,9 @@ class FakeSink final : public AudioSink {
   std::atomic<int> in_place_reopens_{0};  // read by the test while the audio thread reopens
   std::atomic<bool> released_{false};     // read by the test while the audio thread waits
   int releases_ = 0;
+  std::atomic<int> taken_back_{0};
   bool missing_ = false;
+  bool known_late_ = false;
   std::int64_t opening_us_ = 0;
   bool real_time_ = false;
   bool moved_ = false;

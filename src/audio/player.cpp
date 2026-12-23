@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <format>
 #include <iterator>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -277,15 +278,21 @@ void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
 // SDL converts the queue to the device's new format, but its mix to fewer channels lowers everything by about
 // 10 dB: the queue is opened again with the device's channels, without a message, since no device was lost.
 void AudioPlayer::handle(const DeviceReformatted& /*reformatted*/) {
-  if (output_retry_us_) return;  // no output: its reopening takes the device's channels
-  auto back = output_->reopen_in_place();
-  if (!back) {
-    log_->info("audio device format changed, queue kept: {}", back.error().detail);
+  // No output, or given back: opening it takes the device's channels.
+  if (output_retry_us_ || released_.load()) return;
+  if (const auto followed = follow_channels(); !followed) {
+    log_->info("audio device format changed, queue kept: {}", followed.error().detail);
     return;
   }
+  pump();
+}
+
+std::expected<void, Refusal> AudioPlayer::follow_channels() {
+  auto back = output_->reopen_in_place();
+  if (!back) return std::unexpected(std::move(back.error()));
   adopt_output(std::move(*back));
   log_->info("audio device format changed: queue reopened in {} channels", output_->format().channels);
-  pump();
+  return {};
 }
 
 void AudioPlayer::handle(const SyncTo& sync) {
@@ -656,7 +663,14 @@ void AudioPlayer::resume() {
   const bool was_paused = std::exchange(paused_, false);
   if (was_paused) {
     held_since_us_.reset();
-    output_->resume();
+    // The default output may have changed while the device was given back. Its channels are followed here: a
+    // leading clock starts at events_.resumed, and opening the device once more would then cost the sound.
+    const bool given_back = released_.load() && !output_retry_us_;
+    if (!given_back || !follow_channels()) {
+      output_->resume();
+      // PulseAudio under SDL: the change is sometimes only known once the device opens.
+      if (given_back && output_->moved()) std::ignore = follow_channels();
+    }
     released_.store(false);
   }
   if (events_.resumed) events_.resumed();

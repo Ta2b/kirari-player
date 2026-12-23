@@ -477,7 +477,13 @@ bool SdlSink::moved() {
 std::expected<void, Refusal> SdlSink::reopen_in_place() {
   std::unexpected refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   const SDL_AudioDeviceID logical = device_.load();
-  if (logical == 0 || request_.channels != 0) return refused;
+  if (stream_ == nullptr || request_.channels != 0) return refused;
+  if (logical == 0) {  // released: the device of the resume, whose own channels can be read
+    const SDL_AudioDeviceID next = output_device();
+    if (next == 0 || !other_channels(next)) return refused;
+    list_devices();
+    return reopen(next);
+  }
   // SDL opens the physical device of a logical one: a chosen device is not looked up again by its name.
   const SDL_AudioDeviceID device_id = on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical;
   const bool was_paused = paused_;
@@ -535,14 +541,7 @@ std::int64_t SdlSink::latency_frames() const {
 }
 
 void SdlSink::set_paused(bool paused) {
-  if (stream_ != nullptr && !paused && device_.load() == 0) {
-    // Released during a pause, it may have other channels at the resume: followed as during playback.
-    const bool reformatted = other_channels(output_device());
-    if (take_device_back() && reformatted) {
-      const std::scoped_lock lock(removed_mutex_);
-      call_locked(reformatted_);
-    }
-  }
+  if (stream_ != nullptr && !paused && device_.load() == 0) take_device_back();
   paused_ = paused;
   if (device_.load() == 0) return;
   if (!paused) {
