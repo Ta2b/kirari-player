@@ -254,9 +254,9 @@ constexpr std::array kMenuTexts{
           "mouvements. Très lourd, pensé pour les cartes graphiques puissantes : sur une carte de milieu de "
           "gamme, il peut ne pas tenir le temps réel (un message le dit), là où DistilDRBA tient."},
     Entry{"How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
-          "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24).",
+          "skips no frame: a moving pair costs one pass per created frame. Recommended: ×3 (72 fps from 24).",
           "Combien d'images l'export fabrique pour chaque image de la source : ×2 double la cadence. "
-          "L'export ne saute aucune image, chaque image créée coûte donc une passe entière. Recommandé "
+          "L'export ne saute aucune image : une paire qui bouge coûte une passe par image créée. Recommandé "
           ": ×3 (72 i/s depuis 24)."},
     Entry{"Trials", "Essais"},
     Entry{"Quality preset", "Préréglage de qualité"},

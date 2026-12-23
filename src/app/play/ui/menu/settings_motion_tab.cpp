@@ -458,7 +458,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
   panel::tip(
       i18n::tr("Multiplier"),
       i18n::tr("How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
-               "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24)."));
+               "skips no frame: a moving pair costs one pass per created frame. Recommended: ×3 (72 fps from "
+               "24)."));
 }
 
 }  // namespace
@@ -557,7 +558,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     auto_limit_note(d, choices);
   if (on && !exporting) vrr_notes(choices);
   if (exporting && on) {
-    note(i18n::tr("Export skips no frames: each created frame costs a pass."));
+    note(i18n::tr("Export skips no frame: a moving pair costs one pass per created frame."));
   } else if (now.num > 4 * now.den && !d.rife_auto && d.motion_engine == MotionEngine::Rife) {
     note(
         i18n::tr("Above ×4 a pair that moves fast needs a RIFE pass per created frame; a fast GPU is needed "
