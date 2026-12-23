@@ -59,14 +59,15 @@ std::expected<std::vector<SeriesCandidate>, Refusal> series_candidates(const Epi
   const std::vector<std::string> searches = searches_of(name);
   for (const std::string& search : searches) {
     if (search != searches.front())
-      log_channel("app")->info("AniList: \"{}\" not found, asking for \"{}\"", searches.front(), search);
+      log_channel("app")->info("AniList: \"{}\" not found surely, asking for \"{}\"", searches.front(),
+                               search);
     auto found = ask_candidates(search, web, stop);
     if (!found) return found;
     for (SeriesCandidate& one : *found)
       if (!std::ranges::contains(all, one.series.id, [](const auto& c) { return c.series.id; }))
         all.push_back(std::move(one));
     match = match_series(name, all);
-    if (match) break;
+    if (match && match->sure) break;
   }
   // The closest first: the card of the lists proposes it.
   if (match) {

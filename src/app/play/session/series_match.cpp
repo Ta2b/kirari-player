@@ -141,7 +141,7 @@ std::optional<int> ordinal(std::string_view word) {
 
 // "Hunter x Hunter OVA 2", "Kaiju No. 8": the digit counts something else than the seasons.
 bool counts_otherwise(std::string_view word) {
-  constexpr std::array<std::string_view, 6> kCounted{"part", "cour", "ova", "movie", "special", "no"};
+  constexpr std::array<std::string_view, 7> kCounted{"part", "cour", "ova", "movie", "special", "no", "vol"};
   return std::ranges::contains(kCounted, word);
 }
 
@@ -242,9 +242,33 @@ std::vector<Wanted> readings(const EpisodeName& name) {
   return out;
 }
 
+// A candidate and its titles read, the synonyms last.
+struct Candidate {
+  const SeriesCandidate* from = nullptr;
+  std::vector<TitleRead> titles;
+};
+
+std::vector<Candidate> read_candidates(std::span<const SeriesCandidate> candidates) {
+  std::vector<Candidate> out;
+  for (const SeriesCandidate& one : candidates) {
+    if (one.adult) continue;
+    Candidate read{.from = &one, .titles = {}};
+    for (const std::vector<std::string>* list : {&one.titles, &one.synonyms})
+      for (const std::string& title : *list) read.titles.push_back(read_title(title));
+    out.push_back(std::move(read));
+  }
+  return out;
+}
+
+enum class SeasonFit : std::uint8_t {
+  Found,    // said right after the name, or the name says none
+  Likely,   // said of a longer title: "Code Geass: Hangyaku no Lelouch 2nd Season" for "Code Geass"
+  Missing,  // the right title, of an unknown season
+};
+
 // How well a candidate answers a reading: the smaller, the better.
 struct Fit {
-  bool season_missing = false;
+  SeasonFit season = SeasonFit::Found;
   int years = 0;
   Likeness likeness = Likeness::Head;
   bool later_part = false;
@@ -274,20 +298,45 @@ bool episodes_agree(const AniListSeries& series, const EpisodeName& name, const 
   return series.episodes > 1 || (name.episode == 1 && wanted.season <= 1);
 }
 
-std::optional<Fit> fit(const SeriesCandidate& candidate, const EpisodeName& name, const Wanted& wanted) {
-  const std::optional<int> years = years_apart(candidate.series, wanted);
-  if (candidate.adult || !years || wanted.key.empty()) return std::nullopt;
-  if (!episodes_agree(candidate.series, name, wanted)) return std::nullopt;
-  std::vector<TitleRead> titles;
-  for (const std::vector<std::string>* list : {&candidate.titles, &candidate.synonyms})
-    for (const std::string& title : *list) titles.push_back(read_title(title));
+// All the titles of the series whose title is the name, whole; empty when there is none. A season said of a
+// longer title is then the one of another series: "Tokyo Ghoul:re 2" for "Tokyo Ghoul", but not "Re:ZERO
+// -Starting Life in Another World- Season 2" for "Re:Zero", whose title is that one too.
+std::vector<std::string> titles_of(std::span<const Candidate> candidates, const std::string& key) {
+  std::vector<std::string> out;
+  for (const Candidate& one : candidates) {
+    const bool named = std::ranges::any_of(
+        one.titles, [&](const TitleRead& title) { return title.whole == key || key_of(title.words) == key; });
+    if (!named) continue;
+    for (const TitleRead& title : one.titles) out.push_back(key_of(title.words));
+  }
+  return out;
+}
+
+SeasonFit season_fit(std::span<const TitleRead> titles, const Wanted& wanted,
+                     const std::vector<std::string>& own) {
+  if (wanted.season <= 1) return SeasonFit::Found;
+  SeasonFit fit = SeasonFit::Missing;
+  for (const TitleRead& title : titles) {
+    if (title.season.number != wanted.season) continue;
+    const std::string of = key_of(std::span(title.words).first(title.season.at));
+    if (of == wanted.key || std::ranges::contains(own, of)) return SeasonFit::Found;
+    if (own.empty()) fit = SeasonFit::Likely;
+  }
+  return fit;
+}
+
+std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, const Wanted& wanted,
+                       const std::vector<std::string>& own) {
+  const AniListSeries& series = candidate.from->series;
+  const std::vector<TitleRead>& titles = candidate.titles;
+  const std::optional<int> years = years_apart(series, wanted);
+  if (!years || wanted.key.empty() || !episodes_agree(series, name, wanted)) return std::nullopt;
   const bool later = wanted.season > 1;
-  const auto says = [&](int season) {
-    return std::ranges::any_of(titles, [&](const TitleRead& t) { return t.season.number == season; });
-  };
-  const bool found = later && says(wanted.season);
+  const SeasonFit season = season_fit(titles, wanted, own);
+  const bool found = later && season != SeasonFit::Missing;
   // Its titles say another season, and none the first one.
-  const bool other = !found && !says(1) && std::ranges::any_of(titles, [](const TitleRead& t) {
+  const bool first = std::ranges::contains(titles, 1, [](const TitleRead& t) { return t.season.number; });
+  const bool other = !found && !first && std::ranges::any_of(titles, [](const TitleRead& t) {
     return t.season.number > 1 && t.season.sure;
   });
   std::optional<Fit> best;
@@ -295,13 +344,13 @@ std::optional<Fit> fit(const SeriesCandidate& candidate, const EpisodeName& name
     const std::optional<Likeness> like = likeness(titles[i], wanted.key);
     // Without the season of the name, only the very title tells the series: "Digimon Tamers" is one of
     // several named "Digimon".
-    if (!like || (later && !found && !exact(*like))) continue;
-    const bool synonym = i >= candidate.titles.size();
+    if (!like || (season == SeasonFit::Missing && !exact(*like))) continue;
+    const bool synonym = i >= candidate.from->titles.size();
     const bool whole = *like <= Likeness::AroundSeason;
     // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
     const bool named = !later && whole && (!synonym || titles[i].season.number > 0);
     if (!found && !named && (other || (!whole && titles[i].season.number > 1))) continue;
-    const Fit one{.season_missing = later && !found,
+    const Fit one{.season = season,
                   .years = *years,
                   .likeness = *like,
                   .later_part = later_part(titles[i].words),
@@ -315,16 +364,22 @@ std::optional<Fit> fit(const SeriesCandidate& candidate, const EpisodeName& name
 
 std::optional<SeriesMatch> match_series(const EpisodeName& name,
                                         std::span<const SeriesCandidate> candidates) {
+  const std::vector<Candidate> read = read_candidates(candidates);
   for (const Wanted& wanted : readings(name)) {
+    const std::vector<std::string> own = titles_of(read, wanted.key);
     const SeriesCandidate* chosen = nullptr;
     std::optional<Fit> best;
-    for (const SeriesCandidate& candidate : candidates) {
-      const std::optional<Fit> one = fit(candidate, name, wanted);
-      if (!one || (wanted.season_guessed && one->season_missing) || (best && *best <= *one)) continue;
+    for (const Candidate& candidate : read) {
+      const std::optional<Fit> one = fit(candidate, name, wanted, own);
+      if (!one || (wanted.season_guessed && one->season != SeasonFit::Found) || (best && *best <= *one))
+        continue;
       best = one;
-      chosen = &candidate;
+      chosen = candidate.from;
     }
-    if (chosen && best) return SeriesMatch{.series = chosen->series, .season_found = !best->season_missing};
+    if (!chosen || !best) continue;
+    return SeriesMatch{.series = chosen->series,
+                       .season_found = best->season != SeasonFit::Missing,
+                       .sure = best->season != SeasonFit::Likely};
   }
   return std::nullopt;
 }

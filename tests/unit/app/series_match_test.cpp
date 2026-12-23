@@ -330,6 +330,58 @@ TEST_CASE("Series of a file: one kept without its name's title says nothing of t
   CHECK(anilist.asked == std::vector<std::string>{"Dandadan", "Friends"});
 }
 
+TEST_CASE("Series of a file: the season of a spin-off is not the one of the series", "[app][series_match]") {
+  FakeAniList anilist;
+  const SeriesCandidate re2 = of_episodes(12, candidate(37799, 2018, {"Tokyo Ghoul:re 2"}));
+  anilist.answers["Tokyo Ghoul Season 2"] = {re2};
+  anilist.answers["Tokyo Ghoul"] = {of_episodes(12, candidate(22319, 2014, {"Tokyo Ghoul"})), re2};
+  const SeriesCandidate knights =
+      of_episodes(12, candidate(58511, 2024,
+                                {"Nanatsu no Taizai: Mokushiroku no Yonkishi 2nd Season",
+                                 "The Seven Deadly Sins: Four Knights of the Apocalypse Season 2"}));
+  anilist.answers["The Seven Deadly Sins Season 2"] = {knights};
+  anilist.answers["The Seven Deadly Sins"] = {
+      of_episodes(24, candidate(23755, 2014, {"Nanatsu no Taizai", "The Seven Deadly Sins"}))};
+  // The name of no series by itself: short for all of them.
+  const SeriesCandidate r2 = of_episodes(25, candidate(2904, 2008, {"Code Geass: Hangyaku no Lelouch R2"},
+                                                       {"Code Geass: Hangyaku no Lelouch 2nd Season"}));
+  anilist.answers["Code Geass Season 2"] = {r2};
+  anilist.answers["Code Geass"] = {
+      of_episodes(25, candidate(1575, 2006, {"Code Geass: Hangyaku no Lelouch"}))};
+  // Another title of the series that "Re:Zero" names, before the season.
+  const SeriesCandidate zero2 =
+      of_episodes(13, candidate(39587, 2020,
+                                {"Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season",
+                                 "Re:ZERO -Starting Life in Another World- Season 2"}));
+  const SeriesCandidate breaks =
+      of_episodes(13, candidate(42364, 2020, {"Re:Zero kara Hajimeru Kyuukei Jikan (Break Time) 2nd Season"},
+                                {"Re:ZERO ~Starting Break Time From Zero~ Season 2"}));
+  anilist.answers["Re Zero Season 2"] = {breaks, zero2};
+  anilist.answers["Re Zero"] = {of_episodes(
+      25, candidate(31240, 2016,
+                    {"Re:Zero kara Hajimeru Isekai Seikatsu", "Re:ZERO -Starting Life in Another World-"},
+                    {"Re Zero"}))};
+  // "ZEXAL II" is the second season of ZEXAL.
+  anilist.answers["Yu-Gi-Oh! Season 2"] = {
+      of_episodes(73, candidate(15489, 2012, {"Yu-Gi-Oh! ZEXAL II"}, {"Yugioh"}))};
+  anilist.answers["Yu-Gi-Oh!"] = {of_episodes(224, candidate(481, 2000, {"Yu-Gi-Oh!"}, {"Yugioh"}))};
+  struct Season {
+    std::string_view stem;
+    int mal = 0;
+    std::optional<int> episode;
+  };
+  for (const Season& one :
+       {Season{"Tokyo.Ghoul.S02E05.1080p", 22319, std::nullopt},
+        Season{"The.Seven.Deadly.Sins.S02E05.1080p", 23755, std::nullopt},
+        Season{"Code.Geass.S02E05.1080p", 2904, 5}, Season{"Re.Zero.S02E05.1080p", 39587, 5},
+        Season{"Yu-Gi-Oh!.S02E05", 481, std::nullopt}}) {
+    INFO(one.stem);
+    const auto found = found_for(anilist, one.stem);
+    CHECK((found ? found->series.mal_id : std::nullopt) == one.mal);
+    CHECK((found ? found->episode : std::nullopt) == one.episode);
+  }
+}
+
 TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[app][series_match]") {
   FakeAniList anilist;
   const SeriesCandidate stone =

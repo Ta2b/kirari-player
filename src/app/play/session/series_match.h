@@ -18,6 +18,8 @@ struct SeriesMatch {
   // False when the name says a season that no candidate says: this is the right title, not surely the right
   // season ("One Piece - S21E1085", a single series on AniList).
   bool season_found = true;
+  // False when another question to AniList could find better: the season is said of a longer title only.
+  bool sure = true;
   bool operator==(const SeriesMatch&) const = default;
 };
 
