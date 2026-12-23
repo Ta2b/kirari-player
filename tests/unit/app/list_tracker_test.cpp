@@ -6,6 +6,7 @@
 #include <chrono>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -85,8 +86,8 @@ class FakeServices {
   bool cut_ = false;
 };
 
-bool eventually(const std::function<bool()>& what) {
-  for (int i = 0; i < 500; ++i) {
+bool eventually(const std::function<bool()>& what, int patience_ms = 5000) {
+  for (int waited = 0; waited < patience_ms; waited += 10) {
     if (what()) return true;
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
@@ -274,6 +275,34 @@ TEST_CASE("Lists: a second cour numbered on starts at its first episode", "[app]
   scene.watch(tracker, "[SubsPlease] Spy x Family - 15 (1080p)");
   CHECK(scene.services.asked("progress:3,status:CURRENT") == 1);
   CHECK(scene.services.asked("relations") == asked);
+}
+
+TEST_CASE("Lists: the extras of a dated series are not its first episode", "[app][list_tracker]") {
+  // The last two are not extras the player knows by their tag.
+  for (const std::string extra :
+       {"Spy x Family (2022) [NCOP][1080p]", "Spy x Family (2022) [Menu01]", "Spy x Family (2022) NCOP1a",
+        "Spy x Family (2022) [OVA]", "Spy x Family (2022) [Interview]", "Spy x Family (2022) [Making of]"}) {
+    INFO(extra);
+    Scene scene;
+    scene.confirmed(
+        {.anilist_id = 142838, .episodes = 13, .title = "Spy x Family Part 2", .name_title = "Spy x Family"});
+    scene.services.answer("SaveMediaListEntry", "{}");
+    scene.services.answer("Media(id:142838){nextAiring", std::string(kSpyParts));
+    scene.services.answer("Media(id:140960){nextAiring", std::string(kNoPart));
+    scene.services.answer("Media(id:142838)", R"({"data":{"Media":{"episodes":13,"mediaListEntry":null}}})");
+    const std::string episode = "Spy x Family (2022) - 13";
+    for (const std::string& name : {episode, extra}) std::ofstream(scene.at(name, 0).file) << "x";
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    // Its number does not count among those of the folder.
+    scene.watch(tracker, episode);
+    CHECK(scene.services.asked("progress:1,status:CURRENT") == 1);
+    CHECK(scene.services.asked("SaveMediaListEntry") == 1);
+    // Watched, it moves nothing.
+    tracker.follow(scene.at(extra, 0.01));
+    tracker.follow(scene.at(extra, 0.95));
+    CHECK_FALSE(eventually([&] { return scene.services.asked("SaveMediaListEntry") > 1; }, 300));
+    CHECK_FALSE(tracker.question());
+  }
 }
 
 TEST_CASE("Lists: two versions of one series in a folder each have their question", "[app][list_tracker]") {

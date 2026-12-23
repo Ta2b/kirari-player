@@ -1,5 +1,5 @@
-// The neighbouring episode in the folder; the contract is in episodes.h. This file adds the reading of names:
-// episode number, extras (NCOP, PV, menu) and version ("01v2").
+// The neighbouring episode in the folder; the contract is in episodes.h. The names are read by episode_name.h
+// and extra_name.h; this file adds their version ("01v2").
 #include "app/play/session/episodes.h"
 
 #include <algorithm>
@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "app/play/session/episode_name.h"
+#include "app/play/session/extra_name.h"
 #include "app/play/session/folder_scan.h"
 #include "app/play/system/default_player.h"
 #include "core/text.h"
@@ -27,7 +28,7 @@
 
 namespace kirari::app::play {
 
-// --- Words of the name: number, extra, version ---
+// --- Version of the name ---
 
 namespace {
 
@@ -37,95 +38,6 @@ bool digit(char c) {
 
 char folded(char c) {
   return core::ascii_lower(c);
-}
-
-// The words of a name (letters and digits), in uppercase; a "-" between two spaces is one too.
-std::vector<std::string> words_of(std::string_view name) {
-  std::vector<std::string> words;
-  std::string word;
-  for (std::size_t i = 0; i < name.size(); ++i) {
-    if (std::isalnum(static_cast<unsigned char>(name[i])) != 0) {
-      word.push_back(core::ascii_upper(name[i]));
-      continue;
-    }
-    if (!word.empty()) words.push_back(std::exchange(word, {}));
-    const bool alone = i > 0 && i + 1 < name.size() && (name[i - 1] == ' ' || name[i - 1] == '_') &&
-                       (name[i + 1] == ' ' || name[i + 1] == '_');
-    if (name[i] == '-' && alone) words.emplace_back("-");
-  }
-  if (!word.empty()) words.push_back(word);
-  return words;
-}
-
-bool pure_number(const std::string& word) {
-  return !word.empty() && std::ranges::all_of(word, digit);
-}
-
-// An episode number: a number alone that is neither a year ("(2008)"), nor the rank of a volume or a disc
-// ("Vol 1 Menu", "BD 2 Menu").
-bool episode_number(const std::vector<std::string>& words, std::size_t i) {
-  const std::string& word = words[i];
-  if (!pure_number(word)) return false;
-  if (word.size() == 4 && (word.starts_with("19") || word.starts_with("20"))) return false;
-  if (i == 0) return true;
-  const std::string& before = words[i - 1];
-  return before != "VOL" && before != "VOLUME" && before != "DISC" && before != "DISK" && before != "BD" &&
-         before != "DVD";
-}
-
-// One of these words, alone or stuck to its number ("CM01", "PV2", "Menu01": words_of keeps letters and
-// digits together).
-bool tagged(std::string_view word, std::span<const std::string_view> tags) {
-  return std::ranges::any_of(tags, [&](std::string_view tag) {
-    return word.starts_with(tag) && std::ranges::all_of(word.substr(tag.size()), digit);
-  });
-}
-
-bool extra_word(std::string_view word) {
-  static constexpr std::array<std::string_view, 6> kExtras{"PV",      "CM",     "MENU",
-                                                           "TRAILER", "TEASER", "PREVIEW"};
-  return tagged(word, kExtras);
-}
-
-// "Clean Opening", "Textless ED2".
-bool textless_theme(std::span<const std::string> words) {
-  static constexpr std::array<std::string_view, 4> kThemes{"OPENING", "ENDING", "OP", "ED"};
-  return words.size() > 1 && (words[0] == "CLEAN" || words[0] == "TEXTLESS") && tagged(words[1], kThemes);
-}
-
-// "OP01", "ED2", or "- Extra 1": the number apart counts right after "-" only ("Fate Extra 05").
-bool numbered_extra(std::span<const std::string> words, std::size_t i) {
-  static constexpr std::array<std::string_view, 3> kNumbered{"OP", "ED", "EXTRA"};
-  if (!tagged(words[i], kNumbered)) return false;
-  if (!std::ranges::contains(kNumbered, words[i])) return true;
-  return (i == 0 || words[i - 1] == "-") && i + 1 < words.size() && pure_number(words[i + 1]);
-}
-
-// The extra's word alone in a bracket ("[Menu]", "[PV01]"): not a word of the title, wherever the number is.
-bool bracketed_extra(std::string_view stem) {
-  for (std::size_t open = stem.find('['); open != std::string_view::npos; open = stem.find('[', open + 1)) {
-    const std::vector<std::string> words = words_of(stem.substr(open + 1, stem.find(']', open) - open - 1));
-    if (words.size() == 1 && extra_word(words[0])) return true;
-  }
-  return false;
-}
-
-// An extra and not an episode: textless theme (NCOP, NCED), trailer, commercial, menu. NCOP, NCED and
-// CREDITLESS say so everywhere. The other words are also title words ("Soma - 05 - The Menu"): they only
-// count if no episode number precedes them.
-bool extra(std::string_view stem) {
-  if (bracketed_extra(stem)) return true;
-  const std::vector<std::string> words = words_of(stem);
-  bool numbered = false;
-  for (std::size_t i = 0; i < words.size(); ++i) {
-    const std::string& w = words[i];
-    if (w.starts_with("NCOP") || w.starts_with("NCED") || w == "CREDITLESS") return true;
-    if (!numbered &&
-        (extra_word(w) || textless_theme(std::span(words).subspan(i)) || numbered_extra(words, i)))
-      return true;
-    numbered = numbered || episode_number(words, i);
-  }
-  return false;
 }
 
 // The trailing groups of a release name ("[1080p][A1B2C3D4]", "(BD 1080p)") after the episode number: they

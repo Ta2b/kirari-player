@@ -410,7 +410,7 @@ TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[
   CHECK(chosen("Castle.S01E05", {of_episodes(1, candidate(52195, 0, {"Castle"}))}) == 0);
   // And a name without a number is not one of the episodes of a series.
   CHECK(chosen("Suzume (2022) [1080p]", {of_episodes(1, candidate(50594, 2022, {"Suzume"}))}) == 50594);
-  CHECK(chosen("Fruits Basket (2019) [1080p]",
+  CHECK(chosen("Fruits Basket (2019) [Interview]",
                {of_episodes(25, candidate(38680, 2019, {"Fruits Basket (2019)"}))}) == 0);
 }
 

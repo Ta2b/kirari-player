@@ -53,6 +53,7 @@ ListTracker::~ListTracker() {
 bool ListTracker::follows(const ListWatch& watch) const {
   if (!folder_known_ || !folder_ || !folder_->track || !watch.name || !tracks_file(*folder_, *watch.name))
     return false;
+  if (watch.name->film && folder_->episodes > 1) return false;  // "Show (2019) [Interview]"
   return counts_in_list(
       episode_place(core::to_utf8(watch.file.stem()), naming_folder(watch.file.parent_path())));
 }

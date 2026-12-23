@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/session/extra_name.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 
@@ -612,20 +613,41 @@ std::optional<EpisodeName> film_until(const std::vector<std::string>& words, std
       .title = std::move(title), .season = season.value_or(0), .episode = 1, .film = true, .year = year};
 }
 
-// A film: no episode number, but a year after at least one title word; the title stops there. In parentheses,
-// it can be the year of a series: only the words of a release may follow, not "- Menu" nor "NCOP1".
+// The name from this word and this group on, without the release group at its end ("x264-CM8").
+std::string rest_of(const NameParts& parts, std::size_t word, std::size_t group) {
+  std::string rest;
+  while (word < parts.words.size() || group < parts.groups.size()) {
+    if (group < parts.groups.size() && parts.groups[group].before <= word) {
+      rest += std::format(" [{}]", parts.groups[group++].text);
+      continue;
+    }
+    const std::string& one = parts.words[word++];
+    const std::size_t dash =
+        word == parts.words.size() && one.size() > 1 ? one.rfind('-') : std::string::npos;
+    rest += std::format(" {}", std::string_view(one).substr(0, dash));
+  }
+  return rest;
+}
+
+// A film: no episode number, but a year after at least one title word; the title stops there. It can be the
+// year of a series: no extra may follow. In parentheses, only the words of a release may, not "Special Talk".
 std::optional<EpisodeName> film_name(const NameParts& parts) {
   const std::vector<std::string>& words = parts.words;
-  for (const Group& group : parts.groups) {
-    const int written = year_group(group.text);
-    if (written == 0 || group.before == 0) continue;
-    if (group.before == words.size() ||
-        (release_word(words[group.before]) && !digit(words[group.before].back())))
-      return film_until(words, group.before, written);
+  for (std::size_t g = 0; g < parts.groups.size(); ++g) {
+    const std::size_t next = parts.groups[g].before;
+    const int written = year_group(parts.groups[g].text);
+    if (written == 0 || next == 0) continue;
+    if (next < words.size() && (!release_word(words[next]) || digit(words[next].back()))) continue;
+    if (extra_after_year(rest_of(parts, next, g + 1))) return std::nullopt;
+    return film_until(words, next, written);
   }
   for (std::size_t i = 1; i < words.size(); ++i) {
     const std::optional<Number> number = number_in(words[i]);
-    if (number && words[i].size() == 4 && year(number->value)) return film_until(words, i, number->value);
+    if (!number || words[i].size() != 4 || !year(number->value)) continue;
+    const auto after = std::ranges::find_if(parts.groups, [&](const Group& one) { return one.before > i; });
+    if (extra_after_year(rest_of(parts, i + 1, static_cast<std::size_t>(after - parts.groups.begin()))))
+      return std::nullopt;
+    return film_until(words, i, number->value);
   }
   return std::nullopt;
 }
@@ -830,7 +852,8 @@ bool same_series(const EpisodeName& a, const EpisodeName& b) {
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {
   const std::optional<EpisodeName> first = file_episode_name(a);
   const std::optional<EpisodeName> second = file_episode_name(b);
-  return first && second && !first->title.empty() && same_series(*first, *second);
+  return first && second && first->film == second->film && !first->title.empty() &&
+         same_series(*first, *second);
 }
 
 std::optional<std::filesystem::path> theme_neighbour(const std::filesystem::path& file,

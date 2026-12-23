@@ -324,13 +324,24 @@ TEST_CASE("Episode name: a film's year in parentheses", "[app][episodes]") {
                   Film{"[Group] Suzume no Tojimari (2022) [BD 1080p]", "Suzume no Tojimari", 2022},
                   Film{"Your Name (2016) 1080p BluRay x264", "Your Name", 2016},
                   Film{"Blade Runner 2049 (2017) [1080p]", "Blade Runner 2049", 2017},
-                  Film{"Your.Name.2016.1080p.BluRay", "Your Name", 2016}}) {
+                  Film{"Your.Name.2016.1080p.BluRay", "Your Name", 2016},
+                  Film{"Suzume (2022) [1080p] [BluRay] [5.1] [YTS.MX]", "Suzume", 2022},
+                  Film{"The Menu (2022) [1080p]", "The Menu", 2022},
+                  Film{"The.Lorax.2012.DVDRip.XviD.AC3.Hive-CM8", "The Lorax", 2012},
+                  Film{"Akira 1988 1080p BluRay x265", "Akira", 1988}}) {
     INFO(film.stem);
     CHECK(episode_name(film.stem, kFolder) ==
           EpisodeName{.title = std::string(film.title), .episode = 1, .film = true, .year = film.year});
   }
   // The year of a series before what is not an episode of it.
-  for (const std::string_view stem : {"Soma (2015) - Menu", "Show (2019) NCOP1 [1080p]", "(2016) [1080p]"}) {
+  for (const std::string_view stem :
+       {"Soma (2015) - Menu", "Show (2019) NCOP1 [1080p]", "(2016) [1080p]", "Show (2019) NCOP1a [1080p]",
+        "[VCB-Studio] Show (2019) [NCOP][Ma10p_1080p]", "[VCB-Studio] Show (2019) [NCED_EP03][Ma10p_1080p]",
+        "[VCB-Studio] Show (2019) [Menu01][Ma10p_1080p]", "[VCB-Studio] Show (2019) [PV01][Ma10p_1080p]",
+        "[VCB-Studio] Show (2019) [OVA][Ma10p_1080p]", "[Group] Show (2019) [OAD]", "Show (2019) [SP][1080p]",
+        "Show (2019) [CM Collection][1080p]", "Show (2019) [Trailer 2]", "Show (2019) [Extras] [1080p]",
+        "[Group] Show (2019) [Creditless OP][1080p]", "[Group] Show (2019) [Clean Opening]",
+        "Show 2019 NCOP 1080p"}) {
     INFO(stem);
     CHECK_FALSE(episode_name(stem, kFolder));
   }
