@@ -154,8 +154,9 @@ struct ChainEngines {
   // This opening's shape (ring, warp order) and its measurements: what a setting changed live must find
   // again, otherwise the chain reopens (chain_shape.h).
   OpenedChain opened;
-  WorkSize work;       // the engines' input for the playback's video
-  std::string reduce;  // "1920x1080 → Area 1280x720", or "1920x1080"
+  WorkSize work;            // the engines' input for the playback's video
+  std::string source_size;  // "1920x1080", with the decoder's crop
+  bool reduced = false;     // work is smaller: span_label names the filter, which changes live
   // RIFE looked up even without interpolation: the menu can turn it on.
   std::optional<ModelChoice> rife_choice;
   std::optional<std::filesystem::path> rife_model;
@@ -209,7 +210,7 @@ struct ChainEngines {
   std::string motion_label(const PlaySettings& settings) const;
   // "SPAN ×2 · model · vulkan · 1920x1080 → 3840x2160", "Anime4K ×2 · M · mode A · …", or "without upscaling
   // · …".
-  std::string span_label() const;
+  std::string span_label(const PlaySettings& settings) const;
 
   // The gpu stage for source frames of width × height written into slots. clock nullptr: no pair skipped for
   // lateness (export).

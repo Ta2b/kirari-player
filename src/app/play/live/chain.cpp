@@ -284,10 +284,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (wanted.rife_auto != r.rife_auto) {
     if (wanted.rife_auto) controls.notify(i18n::ui_tr("Interpolation: Auto"), now_us);
   }
-  if (to.header_text && (factor_of(wanted) != factor_of(r) || wanted.downscale != r.downscale ||
-                         wanted.hdr_native != r.hdr_native)) {
-    to.session.set_header({to.header_text(wanted)});
-  }
+  if (to.header_text) to.session.set_header({to.header_text(wanted)});
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
     log_channel("app")->info("live downscale: {}", label(wanted.downscale));

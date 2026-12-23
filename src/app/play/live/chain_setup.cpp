@@ -82,14 +82,16 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
   return {};
 }
 
-std::string ChainEngines::span_label() const {
+std::string ChainEngines::span_label(const PlaySettings& settings) const {
+  std::string sizes = source_size;
+  if (reduced) sizes += std::format(" → {} {}x{}", label(settings.downscale), work.width, work.height);
   if (anime4k)
     return std::format("Anime4K ×2 · {} · mode {} · libplacebo · {} → {}x{}", render::name(anime4k->size),
-                       render::name(anime4k->mode), reduce, work.width * 2, work.height * 2);
-  if (!model) return i18n::tr_format("no upscaling · {}", reduce);
+                       render::name(anime4k->mode), sizes, work.width * 2, work.height * 2);
+  if (!model) return i18n::tr_format("no upscaling · {}", sizes);
   return std::format("SPAN ×{} · {} {} · {} · {} → {}x{}", factor, core::to_utf8(model->path.stem()),
                      span_variant ? std::string(variant_text(span_variant->kind)) : std::string("FP16"),
-                     backend_name, reduce, work.width * factor, work.height * factor);
+                     backend_name, sizes, work.width * factor, work.height * factor);
 }
 
 UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr<LiveSettings> live,
@@ -671,11 +673,10 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   }
   c.factor = c.model ? kSpanFactor : 1;
   c.order_factor = order_factor(settings, display_refresh_hz(p.screen.window()), fps_of(p.video.frame_rate));
-  const bool reduced = c.work != decoded;
-  c.reduce = video.decoded_crop() ? i18n::tr_format("{}x{} → {}x{} (decoder crop)", video.width, video.height,
-                                                    decoded.width, decoded.height)
-                                  : std::format("{}x{}", video.width, video.height);
-  if (reduced) c.reduce += std::format(" → {} {}x{}", label(settings.downscale), c.work.width, c.work.height);
+  c.reduced = c.work != decoded;
+  c.source_size = video.decoded_crop() ? i18n::tr_format("{}x{} → {}x{} (decoder crop)", video.width,
+                                                         video.height, decoded.width, decoded.height)
+                                       : std::format("{}x{}", video.width, video.height);
   const GpuFacts gpu = gpu_facts(p.screen);
   log->info("GPU: {}", gpu_line(gpu));
   note_gpu_facts(gpu, settings, p.screen.device());

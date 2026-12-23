@@ -114,8 +114,8 @@ struct Chain {
   bool black_dirty = true;
   std::string display_seen;  // the screen connector the chain follows (follow_display)
   std::int64_t black_at_us = 0;
-  // The OSD's "chain" header for these settings, recomputed when the factor, the reduction or the HDR engine
-  // change on the fly; empty: the header stays the opening's.
+  // The OSD's "chain" header for these settings, recomputed at each live change; empty: the header stays the
+  // opening's.
   std::function<std::string(const PlaySettings&)> header_text;
   bool source_hdr = false;  // the video is PQ or HLG: the grade does not retouch it like SDR
   gpu::KernelOps* kernels = nullptr;

@@ -348,7 +348,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   p.screen.set_source_color(source);
   const std::string label_text = std::format("{}{}{}", c.motion_label(settings),
                                              // HDR, if it really runs on an HDR10 output.
-                                             settings.hdr_native ? "HDR · " : "", c.span_label());
+                                             settings.hdr_native ? "HDR · " : "", c.span_label(settings));
   announce_playback(p, source, settings.hdr_native, label_text);
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(c.interpolates() ? factor_of(played) : Factor{});
@@ -832,7 +832,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .header_text =
                    [&c](const PlaySettings& s) {
                      return std::format("{}{}{}", c.motion_label(s), s.hdr_native ? "HDR · " : "",
-                                        c.span_label());
+                                        c.span_label(s));
                    },
                .source_hdr = color.source_hdr,
                .kernels = c.backend->kernels(),

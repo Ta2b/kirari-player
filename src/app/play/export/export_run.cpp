@@ -657,7 +657,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const ProgressText progress{
       .size = size,
       .rate = rate,
-      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label()),
+      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label(settings)),
       .output = out_path,
       .duration_us = source.duration_us,
       .started_us = host_now_us()};
