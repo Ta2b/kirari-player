@@ -358,8 +358,13 @@ void Grade::Impl::write_params() {
 
 // The table reads the same //!PARAM as the exact hook: both return the same stack.
 void Grade::Impl::put_table() {
-  const bool wanted = params.look_table > 0.5;
-  if (wanted && !table && !table_refused) {
+  const std::array<const CubeLut*, kLookSlots> luts = looks();
+  // Without a LUT to apply (an SDR output cuts the stack), the exact hook skips its pass: no table to hold.
+  if (params.look_table <= 0.5 || !LookChain{.luts = luts, .mixes = params.look_mixes}.active()) {
+    hooks[1] = look.hook;
+    return;
+  }
+  if (!table && !table_refused) {
     auto made = LookTable::create(gpu, target == Target::Yuv ? PL_HOOK_PRE_OUTPUT : PL_HOOK_OUTPUT);
     if (made) {
       table = std::move(*made);
@@ -369,7 +374,6 @@ void Grade::Impl::put_table() {
     }
   }
   if (table && table_stale) {
-    const std::array<const CubeLut*, kLookSlots> luts = looks();
     const LookTextures textures = look_textures(luts);
     if (table->set_looks(look_glsl(luts, textures), textures.distinct)) {
       table_stale = false;
@@ -394,7 +398,7 @@ void Grade::Impl::put_table() {
     in.on = value("look_on", 0.0F) > 0.5F;
     table->set_inputs(in);
   }
-  hooks[1] = wanted && table && !table->failed() ? table->hook() : look.hook;
+  hooks[1] = table && !table->failed() ? table->hook() : look.hook;
 }
 
 void Grade::Impl::put_output() {
@@ -461,6 +465,11 @@ const std::optional<GradeCurve>& Grade::curve() const {
 
 const GradeParams& Grade::params() const {
   return impl_->params;
+}
+
+bool Grade::look_active() const {
+  const std::array<const CubeLut*, kLookSlots> luts = impl_->looks();
+  return LookChain{.luts = luts, .mixes = impl_->params.look_mixes}.active();
 }
 
 bool Grade::look_table_active() const {

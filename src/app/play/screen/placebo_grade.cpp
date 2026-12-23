@@ -142,6 +142,11 @@ void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
   grade_next.reset();
 }
 
+bool PlaceboScreen::has_looks() const {
+  return impl_->grade &&
+         std::ranges::any_of(impl_->grade->shared_looks(), [](const auto& lut) { return lut != nullptr; });
+}
+
 std::expected<void, Refusal> PlaceboScreen::set_looks(
     const std::array<const render::CubeLut*, render::kLookSlots>& luts) {
   if (!impl_->grade) return refuse(RefusalCode::HdrUnavailable, "look: no grade on this output");
@@ -170,9 +175,9 @@ void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
 // LUT, and why. The end profile only says it through the pass's name, and the stack is expensive (measured at
 // 165 Hz: 3.2 ms per frame in 4K out of the grade's 3.7).
 void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
-  if (std::ranges::none_of(params.look_mixes, [](double mix) { return mix > 0.0; })) return;
+  if (!grade || !grade->look_active()) return;
   const bool wanted = params.look_table > 0.5;
-  const bool active = grade && grade->look_table_active();  // called under "if (grade && params)"
+  const bool active = grade->look_table_active();
   const int path = active ? 0 : wanted ? 1 : 2;
   if (std::exchange(look_path_noted, path) == path) return;
   if (active) {

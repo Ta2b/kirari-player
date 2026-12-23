@@ -137,6 +137,7 @@ LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_
 }
 
 void apply_looks(PlaceboScreen& screen, const PlaySettings& s, const std::filesystem::path& luts_dir) {
+  if (!s.hdr_native || screen.has_looks()) return;
   const LoadedLooks looks = load_looks(s, luts_dir);
   std::array<const render::CubeLut*, render::kLookSlots> luts{};
   for (std::size_t i = 0; i < render::kLookSlots; ++i) luts.at(i) = looks.luts.at(i).get();

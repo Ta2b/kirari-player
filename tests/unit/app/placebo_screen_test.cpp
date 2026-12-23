@@ -2,6 +2,8 @@
 // the next presentation. Skipped without a display server or a Vulkan device.
 #include "app/play/screen/placebo_screen.h"
 
+#include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <utility>
@@ -10,6 +12,10 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "app/play/live/chain.h"
+#include "app/play/settings/settings.h"
+#include "captured_log.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -71,6 +77,31 @@ TEST_CASE("screen: the output asked for is known before the next presentation", 
     REQUIRE(screen->show(ShowRequest{}));
     CHECK(screen->hdr_output() == hdr);
   }
+}
+
+TEST_CASE("screen: the look's LUTs are read once, for an HDR output only", "[app][screen][gpu][look]") {
+  const Video video;
+  if (!video.ready) SKIP("no display server: " << SDL_GetError());
+  const std::unique_ptr<PlaceboScreen> screen = open(HdrMode::Auto);
+  REQUIRE(screen->has_grade());
+  const std::filesystem::path luts = std::filesystem::path(KIRARI_APP_SOURCE_DIR) / "../../data/luts";
+  const kirari::test::ScratchDir empty("look-once");
+  const test::CapturedLog log;
+  PlaySettings s;
+  s.hdr_native = false;
+  apply_looks(*screen, s, luts);
+  CHECK_FALSE(screen->has_looks());
+  CHECK(log.line("look: ").empty());
+  // HDR, without the files: nothing to keep, the next opening reads them again.
+  s.hdr_native = true;
+  apply_looks(*screen, s, empty.path());
+  CHECK_FALSE(screen->has_looks());
+  apply_looks(*screen, s, luts);
+  CHECK(screen->has_looks());
+  const std::size_t read = log.lines.size();
+  apply_looks(*screen, s, luts);
+  CHECK(screen->has_looks());
+  CHECK(log.lines.size() == read);
 }
 
 }  // namespace kirari::app::play

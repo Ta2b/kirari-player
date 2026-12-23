@@ -163,6 +163,7 @@ class PlaceboScreen final : public Screen {
   // The look's LUTs (render/grade.h: set_looks); nullptr: none. Refusal if libplacebo does not read the
   // texture.
   std::expected<void, Refusal> set_looks(const std::array<const render::CubeLut*, render::kLookSlots>& luts);
+  bool has_looks() const;
   // Final composition: filter that stretches to the window, debanding, sharpening (0 to 100 %,
   // render/sharpen.h). The export applies its own debanding and sharpening (placebo_export.h).
   void set_finish(FinalScaler scaler, bool deband, int sharpness);

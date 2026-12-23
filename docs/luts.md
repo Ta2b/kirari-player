@@ -8,8 +8,9 @@ per file). The player always reads it through a 129-point table built on the GPU
 set by `live/chain_hdr.cpp`): between two points, the table interpolates the whole stack instead of walking it, a few
 PQ codes off at worst (12.7 out of 1,023 at 65 points, 7.5 at 129; hidden measurement `measure: deviation of the
 composed table from the exact stack` in `tests/unit/render`), for four times less GPU. The exact stack, LUT by LUT
-in the shader, only comes back if the GPU refuses the table. A look slider only changes intensities, and the table is
-rebuilt on the GPU without reading anything again. `--bake-looks` writes a 65-point table, for another player.
+in the shader, only comes back if the GPU refuses the table. The files are read at the first HDR output and kept until
+the player closes; an SDR output reads neither them nor the table. A look slider only changes intensities, and the table
+is rebuilt on the GPU without reading anything again. `--bake-looks` writes a 65-point table, for another player.
 
 A correction surrounds the stack ([`anime-hdr.md`](anime-hdr.md), "Levels on screen"): below RGB 48, a softened toe
 replaces the bottom of the base LUT, which turned everything below RGB 16 black. The last pass brings the white the
@@ -32,7 +33,7 @@ in `[colors]` of `play.toml`, from −100 to 100) set the intensity of the contr
 LUT, 100 doubles its intensity. An intensity above 1 becomes whole LUTs, then a partial one (`look_mixes`, `render/grade_params.h`).
 
 A file with the same name in the `luts` folder of the user's data (Linux: `~/.local/share/kirari/luts`) takes
-precedence over the player's.
+precedence over the player's, from the next launch.
 
 ## Reading the files
 - 3D LUTs, `LUT_3D_SIZE` from 17 to 65, `DOMAIN_MIN`/`DOMAIN_MAX` and `LUT_3D_INPUT_RANGE` read; a 1D LUT or an

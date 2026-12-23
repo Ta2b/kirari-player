@@ -135,6 +135,27 @@ TEST_CASE("table look: rebuilt when the intensity changes, without reading the h
   CHECK(sum / static_cast<double>(kPixels * 3) * 1023.0 / 65535.0 < 0.5);
 }
 
+TEST_CASE("table look: none for an SDR output, which cuts the stack", "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile pile(0, 0, true);
+  REQUIRE(gpu.grade->set_looks(pile.luts));
+  GradeParams hdr = player_params(1000.0);
+  hdr.look_mixes = pile.mixes;
+  hdr.look_table = 1.0;
+  GradeParams sdr = hdr;
+  sdr_tonemap(sdr);
+  gpu.grade->set_params(sdr);
+  CHECK_FALSE(gpu.grade->look_active());
+  CHECK_FALSE(gpu.grade->look_table_active());  // 34 MB of video memory for nothing
+  // HDR turned on during the video: the table comes with the stack.
+  (void)graded_image(gpu, colour_set(0), hdr);
+  CHECK(gpu.grade->look_active());
+  CHECK(gpu.grade->look_table_active());
+  CHECK(gpu.grade->look_table_builds() == 1);
+}
+
 TEST_CASE("table look: off, the exact hook to the bit", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
