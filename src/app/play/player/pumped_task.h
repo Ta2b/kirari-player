@@ -184,12 +184,13 @@ class PumpedTask {
     constexpr auto kSlice = std::chrono::milliseconds(16);
     bool closed = false;
     while (true) {
-      const auto now = std::chrono::steady_clock::now();
-      if (limit && now - from_ >= *limit) break;
+      // Before the limit: a task that ended in time may be waited for only after it.
       if (auto done = take()) {
         thread_.join();  // the body returned its result: immediate join
         return std::move(*done);
       }
+      const auto now = std::chrono::steady_clock::now();
+      if (limit && now - from_ >= *limit) break;
       if (pump) pump_window_events();
       if (closable && window_close_requested()) {
         closed = true;

@@ -89,6 +89,13 @@ TEST_CASE("C18-01: a probe started early is awaited later, its timeout counted f
   REQUIRE(got);
   CHECK(*got == 9);
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));
+  // Awaited past its timeout, it had ended before: its result, not a refusal.
+  auto late = PumpedTask<int>::start("probe", true, [] { return 7; });
+  REQUIRE(late);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto kept = late->wait(std::chrono::milliseconds(200), false, false);
+  REQUIRE(kept);
+  CHECK(*kept == 7);
   // Never awaited: left to its fate like a probe, its result destroyed on its own thread.
   {
     auto dropped = PumpedTask<std::vector<int>>::start("probe", true, [] {
