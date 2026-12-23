@@ -712,7 +712,6 @@ struct LoopRunner {
   }
 
   void finish_writes() {
-    if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
     follow_opened_file(true);
     remember(true);
@@ -1117,6 +1116,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
   std::optional<Reopen> reopen =
       resolve_chain_reopen(p, c, chain, session, **pipeline, loop.opened_file.growing, failure);
+  if (!reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
