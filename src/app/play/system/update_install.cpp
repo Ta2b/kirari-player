@@ -764,18 +764,23 @@ void clean_downloads(const fs::path& app_data, const UpdateState& state) {
 
 }  // namespace
 
-void clean_install_leftovers(const InstallPlace& place, const fs::path& app_data, const UpdateState& state) {
+void clean_install_leftovers(const InstallPlace& place, const fs::path& state_file) {
   const std::unique_lock busy(install_mutex(), std::try_to_lock);
   if (!busy.owns_lock()) return;
   // Another process of the player installing: its files are not leftovers.
-  const auto locked = lock_install(app_data, false);
+  const auto locked = lock_install(state_file.parent_path(), false);
   if (!locked) return;
+  const auto state = read_update_state(state_file);
+  if (!state) {
+    log_channel("app")->info("update: {}; no clean-up", state.error().detail);  // i18n-ok: log
+    return;
+  }
   if (folder_kind(place.kind)) {
-    clean_unpacked(place.target, state);
+    clean_unpacked(place.target, *state);
     clean_set_aside(place);
   }
-  if (place.kind == InstallKind::AppImage) clean_copied_appimages(place.target, state);
-  clean_downloads(app_data, state);
+  if (place.kind == InstallKind::AppImage) clean_copied_appimages(place.target, *state);
+  clean_downloads(state_file.parent_path(), *state);
 }
 
 // --- Installation ---

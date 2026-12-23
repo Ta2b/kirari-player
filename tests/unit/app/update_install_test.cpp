@@ -835,7 +835,9 @@ TEST_CASE("updates: a skipped version leaves nothing on the disk", "[update-inst
                     .ready_version = "99.0.0",
                     .ready_path = kirari::core::to_utf8(prepared)};
   skip_version(state, "99.0.0");
-  clean_install_leftovers({.kind = InstallKind::LinuxArchive, .target = folder}, dir / "data", state);
+  REQUIRE(save_update_state(dir / "data" / "update.toml", state));
+  clean_install_leftovers({.kind = InstallKind::LinuxArchive, .target = folder},
+                          dir / "data" / "update.toml");
   CHECK_FALSE(fs::exists(prepared));
   CHECK_FALSE(fs::exists(file.parent_path()));
 }
@@ -905,7 +907,9 @@ TEST_CASE("updates: the leftovers of the last installation go at launch", "[upda
   write(downloads / "98.0.0" / "kirari-linux-x64.tar.gz", "older");
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
   // A newer version is still announced: its .part stays, to be resumed.
-  clean_install_leftovers(place, dir / "data", {.latest_version = "99.0.0"});
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0"}));
+  clean_install_leftovers(place, state);
   CHECK_FALSE(fs::exists(folder / (std::string(kPlayer) + ".kirari-bad")));
   CHECK_FALSE(fs::exists(folder / "lib" / "liba.so.kirari-old"));
   CHECK_FALSE(fs::exists(folder / ".kirari-update"));
@@ -917,14 +921,29 @@ TEST_CASE("updates: the leftovers of the last installation go at launch", "[upda
   write(folder / ".kirari-update" / "99.0.0" / "kirari" / std::string(kPlayer), "ready");
   write(folder / "lib" / "liba.so.kirari-old", "old");
   write(folder / ".kirari-update-journal", "R lib/liba.so\n");
-  clean_install_leftovers(
-      place, dir / "data",
-      {.latest_version = "99.0.0",
-       .ready_version = "99.0.0",
-       .ready_path = kirari::core::to_utf8(folder / ".kirari-update" / "99.0.0" / "kirari")});
+  REQUIRE(save_update_state(
+      state, {.latest_version = "99.0.0",
+              .ready_version = "99.0.0",
+              .ready_path = kirari::core::to_utf8(folder / ".kirari-update" / "99.0.0" / "kirari")}));
+  clean_install_leftovers(place, state);
   CHECK(fs::exists(folder / ".kirari-update" / "99.0.0" / "kirari" / std::string(kPlayer)));
   CHECK(fs::exists(folder / "lib" / "liba.so.kirari-old"));
   CHECK_FALSE(fs::exists(downloads / "99.0.0"));
+}
+
+TEST_CASE("updates: an update.toml that does not read loses nothing prepared", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-leftovers-unread");
+  const fs::path folder = dir / "player";
+  const fs::path prepared = folder / ".kirari-update" / "99.0.0" / "kirari";
+  write_package(prepared, {{std::string(kPlayer), "new player"}});
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, "the archive");
+  // Present, not readable, as a file an antivirus holds.
+  fs::create_directories(dir / "data" / "update.toml");
+  clean_install_leftovers({.kind = InstallKind::LinuxArchive, .target = folder},
+                          dir / "data" / "update.toml");
+  CHECK(fs::exists(prepared / std::string(kPlayer)));
+  CHECK(fs::exists(file));
 }
 
 TEST_CASE("updates: without a newer version, or elsewhere, nothing is downloaded", "[update-install]") {
