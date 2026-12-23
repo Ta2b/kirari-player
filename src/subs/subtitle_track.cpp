@@ -160,7 +160,10 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& libr
   auto script = read_script(path, tags);
   if (!script) return std::unexpected(std::move(script.error()));
   const std::string extension = lowercase_extension(path);
-  if (extension == ".srt") return from_cues(library, *script, look, TextMarkup::Srt);
+  if (extension == ".srt") {  // or a WebVTT under that name
+    return from_cues(library, *script, look,
+                     script->starts_with("WEBVTT") ? TextMarkup::WebVtt : TextMarkup::Srt);
+  }
   if (extension == ".vtt") return from_cues(library, *script, look, TextMarkup::WebVtt);
   return from_ass(library, *script);
 }

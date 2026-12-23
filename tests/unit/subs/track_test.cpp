@@ -156,6 +156,16 @@ TEST_CASE("SubtitleTrack::load: the suffixes after the video's name say the enco
   CHECK(first_line(*track) == "Très bien");
 }
 
+TEST_CASE("SubtitleTrack::load: a WebVTT file named .srt", "[track][webvtt]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  auto track = kirari::subs::test::srt_track(
+      *library, "WEBVTT\n\n00:01.000 --> 00:02.000\n<v Anna>Hi\n\n00:03.000 --> 00:04.000\nBye\n");
+  REQUIRE(track);
+  CHECK(track->event_count() == 2);
+  CHECK(first_line(*track) == "Hi");
+}
+
 TEST_CASE("AssLibrary::add_font: refuses an empty font or one without a name", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);

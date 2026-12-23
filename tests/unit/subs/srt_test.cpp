@@ -136,6 +136,30 @@ TEST_CASE("parse_srt: refuses an out-of-range or malformed timestamp, with the l
   CHECK_FALSE(parse_srt("1\n"));
 }
 
+// What comes before the first timestamp is no cue, and a number may carry a mark, as FFmpeg reads it.
+TEST_CASE("parse_srt: numbers written 1. and lines before the first cue", "[srt]") {
+  const auto dotted =
+      parse_srt("1.\n00:00:01,000 --> 00:00:02,000\nOne\n\n2.\n00:00:03,000 --> 00:00:04,000\nIn\n1945.\n");
+  REQUIRE(dotted);
+  REQUIRE(dotted->size() == 2);
+  CHECK(dotted->at(0).text == "One");
+  CHECK(dotted->at(1).text == "In\n1945.");
+  const auto credit = parse_srt("Subtitles by Group\n\n1\n00:00:01,000 --> 00:00:02,000\nOne\n");
+  REQUIRE(credit);
+  REQUIRE(credit->size() == 1);
+  CHECK(credit->front().text == "One");
+  // Where the numbers are plain, a year with its full stop stays a line of the text before it.
+  const auto plain =
+      parse_srt("1\n00:00:01,000 --> 00:00:02,000\nIt was\n1945.\n00:00:03,000 --> 00:00:04,000\nTwo\n");
+  REQUIRE(plain);
+  REQUIRE(plain->size() == 2);
+  CHECK(plain->at(0).text == "It was\n1945.");
+  // No timestamp at all: not SRT, said at the first line.
+  const auto text = parse_srt("\nChapter 1\n\nIt was a dark night.\n");
+  REQUIRE_FALSE(text);
+  CHECK(text.error().detail.find("line 2") != std::string::npos);
+}
+
 // "<" without ">" before the end made the search for ">" go to the end for each one (quadratic: minutes for 1
 // MB). A tag of more than 256 bytes stays text.
 TEST_CASE("srt_text_to_ass: a run of \"<\" without a tag stays linear", "[srt]") {
