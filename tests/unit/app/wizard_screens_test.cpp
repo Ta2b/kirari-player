@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/wizard.h"
 #include "chain/plan/auto_config.h"
@@ -139,6 +140,17 @@ TEST_CASE("the assistant's last screen says where to run it again, in the menu",
   const std::string result = result_text(at_bench(std::nullopt, PlaySettings{}));
   CHECK(result.contains("Run the wizard again, in General > Application"));
   CHECK_FALSE(result.contains("kirari --"));  // no command line: most people open Kirari with a double click
+}
+
+TEST_CASE("the calibration screen promises the profile back only when it is saved", "[app][calibration]") {
+  const auto shown = [](bool failed, bool on_battery) {
+    CalibrationView view{
+        .stage = CalibrationStage::Done, .failed = failed, .measured_on_battery = on_battery};
+    return text_of([&view] { draw_calibration(view, 1.0F); });
+  };
+  CHECK(shown(false, false).contains("brings this profile back"));
+  CHECK_FALSE(shown(false, true).contains("brings this profile back"));
+  CHECK_FALSE(shown(true, false).contains("brings this profile back"));
 }
 
 }  // namespace kirari::app::play

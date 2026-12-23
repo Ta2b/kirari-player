@@ -180,8 +180,12 @@ std::string failure_words(const Refusal& refusal) {
   return visible_error(refusal);
 }
 
+bool profile_saved(const CalibrationView& view) {
+  return !view.failed && !view.measured_on_battery;
+}
+
 bool apply_offered(const CalibrationView& view) {
-  return view.custom && !view.failed && !view.measured_on_battery;
+  return view.custom && profile_saved(view);
 }
 
 std::string result_note(const MachineCalibration& calibration) {
@@ -265,7 +269,7 @@ void draw_done(CalibrationView& view, float tall) {
     ImGui::Spacing();
     note(view.note);
   }
-  if (!view.failed)
+  if (profile_saved(view))
     note(
         i18n::tr("Everything stays editable in the settings: Video > General > Calibration brings this "
                  "profile back."));

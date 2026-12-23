@@ -46,6 +46,8 @@ struct CalibrationView {
   bool without_steady = false;  // "Measure without stabilization"
 };
 
+// The measure on screen left a profile Auto follows: neither a failure nor a measure on battery does.
+bool profile_saved(const CalibrationView& view);
 // "Apply the calibrated profile" is offered to the user's own settings only after a measure that saved a
 // profile Auto follows: after a failure or a measure on battery, there is none to apply, and "Continue" keeps
 // their settings.
