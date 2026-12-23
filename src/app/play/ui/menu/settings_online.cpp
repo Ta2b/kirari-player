@@ -138,20 +138,22 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::next_box();
   lists_box(d, lists, tracker, settings_dir);
   panel::next_box();
-  // The themes requested online when the chapters and the episode comparison are not enough.
+  // The themes requested online when the chapters do not mark them, before the episode comparison
+  // (ThemeFinder::ask_online_first).
   section(i18n::tr("Openings and endings"));
-  panel::check(
-      i18n::tr("Ask AniSkip"), d.online_themes, panel::defaults().online_themes,
-      {.body = i18n::tr(
-           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
-           "of skip times. The series title read from the file name goes to AniList, then its "
-           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
-           "leaves the computer. Recommended: off, it uses the Internet.")});
+  panel::check(i18n::tr("Ask AniSkip"), d.online_themes, panel::defaults().online_themes,
+               {.body = i18n::tr(
+                    "When the chapters do not mark them, the player asks AniSkip, a shared database of skip "
+                    "times, before it compares episodes. The series title read from the file name goes to "
+                    "AniList, then its "
+                    "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
+                    "leaves the computer. Recommended: off, it uses the Internet.")});
   panel::check(
       i18n::tr("Ask AnimeThemes"), d.animethemes, panel::defaults().animethemes,
       {.body = i18n::tr(
-           "When the rest finds nothing, the player downloads the opening and ending music of the "
-           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
+           "When the chapters and AniSkip do not give them, the player downloads the opening and ending "
+           "music of the series from AnimeThemes (a few MB each) and finds it in the sound of the "
+           "episode, before it compares episodes. Only the "
            "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
            "Recommended: off, it uses the Internet.")});
   panel::next_box();

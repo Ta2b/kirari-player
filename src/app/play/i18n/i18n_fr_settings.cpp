@@ -141,22 +141,27 @@ constexpr std::array kSettingsPages{
     Entry{"Openings and endings", "Génériques"},
     Entry{"Discord", "Discord"},
     Entry{"Ask AniSkip", "Demander à AniSkip"},
-    Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
-          "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
+    Entry{"When the chapters do not mark them, the player asks AniSkip, a shared database of skip times, "
+          "before it compares episodes. The series title read from the file name goes to AniList, then its "
+          "MyAnimeList number, the "
           "episode number and the video length go to AniSkip; nothing else leaves the computer. Recommended: "
           "off, it uses the Internet.",
-          "Quand les chapitres et la comparaison ne trouvent rien, le lecteur demande à AniSkip, une base "
-          "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
+          "Quand les chapitres ne les marquent pas, le lecteur demande à AniSkip, une base partagée de "
+          "génériques à passer, avant de comparer les épisodes. Le titre de la série, lu dans le nom du "
+          "fichier, part vers "
           "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
           "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Ask AnimeThemes", "Demander à AnimeThemes"},
     Entry{
-        "When the rest finds nothing, the player downloads the opening and ending music of the series from "
-        "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
+        "When the chapters and AniSkip do not give them, the player downloads the opening and ending music "
+        "of "
+        "the series from AnimeThemes (a few MB each) and finds it in the sound of the episode, before it "
+        "compares episodes. Only the series title (to "
         "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Recommended: off, it uses "
         "the Internet.",
-        "Quand le reste ne trouve rien, le lecteur télécharge la musique de l'opening et de l'ending de la "
-        "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
+        "Quand les chapitres et AniSkip ne les donnent pas, le lecteur télécharge la musique de l'opening et "
+        "de l'ending de la série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de "
+        "l'épisode, avant de comparer les épisodes. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Show what I watch", "Montrer ce que je regarde"},
