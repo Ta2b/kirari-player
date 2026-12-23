@@ -306,6 +306,35 @@ TEST_CASE("The next episode's image goes when the window is too short for it", "
   CHECK(without.Max.y == 260.0F);
 }
 
+// A title of about 130 characters, whose end names the episode.
+constexpr std::string_view kLongTitle =
+    "A Very Long Series Title That Goes On and On Until It No Longer Fits in a Small Window, Whatever the "
+    "Interface Does With It - S02E11";
+
+TEST_CASE("While an engine is prepared, the title stops before the Settings button", "[app][ui]") {
+  for (const WindowCase& size : {WindowCase{640, 360, 100}, WindowCase{1280, 720, 100},
+                                 WindowCase{1280, 720, 200}, WindowCase{480, 270, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    const HiddenWindow hidden(size.width, size.height);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), std::string(kLongTitle), fonts);
+    REQUIRE(ui);
+    PlaySettings settings;
+    settings.ui_scale = size.scale;
+    (*ui)->set_running(settings);
+    bool open_settings = false;
+    const PrepareView view{.open_settings = &open_settings};
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->preparation(host_now_us(), view, nullptr));
+    const ImGuiWindow* button = ImGui::FindWindowByName("##settings_button");
+    REQUIRE(button != nullptr);
+    float right = 0.0F;
+    for (const ImDrawVert& at : ImGui::GetBackgroundDrawList()->VtxBuffer)
+      if (at.pos.y < button->Rect().Max.y) right = std::max(right, at.pos.x);
+    CHECK(right > 0.0F);
+    CHECK(right < button->Pos.x);
+  }
+}
+
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {
   for (const WindowCase& size :
        {WindowCase{640, 360, 100}, WindowCase{480, 270, 100}, WindowCase{960, 540, 200},

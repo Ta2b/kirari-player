@@ -242,12 +242,12 @@ void draw_title(const Pen& pen, std::string_view title, float width) {
   pen.list->PopClipRect();
 }
 
-// Where the preparation text stops: at the right edge, or before the "Cancel and watch" button that holds the
-// end of the same line (its width, plus a gap).
-float preparing_text_limit(float x0, float x1, bool button, float scale) {
-  if (!button) return x1;
-  const float taken = ImGui::CalcTextSize(i18n::tr("Cancel and watch")).x +
-                      ImGui::GetStyle().FramePadding.x * 2.0F + kBarPad * scale;
+// Where a text of the preparation screen stops: at the right edge, or before the button that holds the end of
+// the same line (its width, plus a gap).
+float preparing_text_limit(float x0, float x1, const char* button, float scale) {
+  if (button == nullptr) return x1;
+  const float taken =
+      ImGui::CalcTextSize(button).x + ImGui::GetStyle().FramePadding.x * 2.0F + kBarPad * scale;
   return std::max(x0, x1 - taken);
 }
 
@@ -821,12 +821,14 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   const float panel = controls_height(s);
   list->AddRectFilledMultiColor({0.0F, height - panel * 2.0F}, {width, height}, black(0.0F), black(0.0F),
                                 black(0.6F), black(0.6F));
-  draw_title(Pen{list, s, 1.0F}, look.title, width);
-
-  // The bar in place of the progress bar.
   const float pad = kBarPad * s;
   const float x0 = pad;
   const float x1 = width - pad;
+  // "Settings" at the top right, beside the title.
+  const char* settings = view.open_settings != nullptr ? i18n::tr("Settings (p)") : nullptr;
+  draw_title(Pen{list, s, 1.0F}, look.title, preparing_text_limit(x0, x1, settings, s) + pad);
+
+  // The bar in place of the progress bar.
   const float bar_y = height - pad - kBarRow * s - kBarZone * s * 0.5F;
   const float thick = 3.5F * s;
   list->AddRectFilled({x0, bar_y - thick * 0.5F}, {x1, bar_y + thick * 0.5F}, white(0.22F), thick * 0.5F);
@@ -849,7 +851,8 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   // The text stops before "Cancel and watch" and at the window's edge, instead of going under the button or
   // leaving at 1,280 px.
-  list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, view.watch_now != nullptr, s), height});
+  const char* watch = view.watch_now != nullptr ? i18n::tr("Cancel and watch") : nullptr;
+  list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, watch, s), height});
   list->AddText({x0, cy - size.y * 0.5F}, white(0.95F), text.c_str());
   list->PopClipRect();
   const float line = ImGui::GetTextLineHeightWithSpacing();
@@ -872,8 +875,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   }
   // "Cancel and watch" on the right of the text line: the video starts without this engine.
   if (view.watch_now != nullptr) {
-    const char* label = i18n::tr("Cancel and watch");
-    const ImVec2 button = ImGui::CalcTextSize(label);
+    const ImVec2 button = ImGui::CalcTextSize(watch);
     const ImVec2 frame{button.x + (ImGui::GetStyle().FramePadding.x * 2.0F),
                        button.y + (ImGui::GetStyle().FramePadding.y * 2.0F)};
     ImGui::SetNextWindowPos({x1 - frame.x, cy - (frame.y * 0.5F)});
@@ -882,11 +884,11 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-    if (ImGui::Begin("##watch_now", nullptr, kFlags) && ImGui::Button(label)) *view.watch_now = true;
+    if (ImGui::Begin("##watch_now", nullptr, kFlags) && ImGui::Button(watch)) *view.watch_now = true;
     ImGui::End();
     ImGui::PopStyleVar();
   }
-  // "Settings" at the top right: change engine, model or resolution without waiting for the end.
+  // "Settings": change engine, model or resolution without waiting for the end.
   if (view.open_settings != nullptr) {
     ImGui::SetNextWindowPos({x1, pad}, ImGuiCond_Always, {1.0F, 0.0F});
     ImGui::SetNextWindowBgAlpha(0.0F);
@@ -894,7 +896,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-    if (ImGui::Begin("##settings_button", nullptr, kFlags) && ImGui::Button(i18n::tr("Settings (p)")))
+    if (ImGui::Begin("##settings_button", nullptr, kFlags) && ImGui::Button(settings))
       *view.open_settings = true;
     ImGui::End();
     ImGui::PopStyleVar();
