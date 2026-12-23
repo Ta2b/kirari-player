@@ -380,3 +380,26 @@ TEST_CASE("The level summary only names what Auto plays with the choices made", 
 
 }  // namespace
 }  // namespace kirari::app::play
+
+TEST_CASE("with several cards the RTX renders, unless a discrete one is stronger", "[gpu_tier]") {
+  const GpuFacts uhd{.name = "Intel(R) UHD Graphics 770", .vendor = GpuVendor::Intel, .integrated = true};
+  const GpuFacts rtx3050{.name = "NVIDIA GeForce RTX 3050", .vendor = GpuVendor::Nvidia};
+  const GpuFacts rtx4070{.name = "NVIDIA GeForce RTX 4070", .vendor = GpuVendor::Nvidia};
+  const GpuFacts rx9070{.name = "AMD Radeon RX 9070 XT", .vendor = GpuVendor::Amd};
+  const GpuFacts rx6600{.name = "AMD Radeon RX 6600", .vendor = GpuVendor::Amd};
+  const GpuFacts gtx{.name = "NVIDIA GeForce GTX 1660", .vendor = GpuVendor::Nvidia};
+  const auto chosen = [](std::vector<GpuFacts> cards) { return preferred_card(cards); };
+  // A laptop, whichever comes first: the system often gives the iGPU.
+  CHECK(chosen({uhd, rtx4070}) == rtx4070.name);
+  CHECK(chosen({rtx4070, uhd}) == rtx4070.name);
+  // An old RTX kept for encoding does not take over a card of a higher tier.
+  CHECK(chosen({rx9070, rtx3050}) == rx9070.name);
+  CHECK(chosen({rtx3050, rx9070}) == rx9070.name);
+  CHECK(chosen({rx6600, rtx3050}) == rtx3050.name);  // the same tier: CUDA decides
+  CHECK(chosen({rx6600, rtx4070}) == rtx4070.name);
+  CHECK(chosen({rtx3050, rtx4070}) == rtx4070.name);
+  // Left to libplacebo: a single card, or no RTX.
+  CHECK(chosen({rtx4070}).empty());
+  CHECK(chosen({uhd, rx9070}).empty());
+  CHECK(chosen({gtx, rx6600}).empty());
+}

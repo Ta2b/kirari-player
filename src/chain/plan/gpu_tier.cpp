@@ -139,4 +139,21 @@ Tier estimate_for_engine(const TierTable& table, const GpuFacts& gpu, bool on_cu
   return static_cast<Tier>(static_cast<int>(estimated.tier) - 1);
 }
 
+std::string preferred_card(std::span<const GpuFacts> cards) {
+  if (cards.size() < 2) return {};
+  const auto strongest = [&](auto accepted) {
+    const GpuFacts* best = nullptr;
+    for (const GpuFacts& card : cards)
+      if (!card.integrated && accepted(card) &&
+          (best == nullptr || estimate_tier(card).tier > estimate_tier(*best).tier))
+        best = &card;
+    return best;
+  };
+  const GpuFacts* rtx = strongest(
+      [](const GpuFacts& card) { return card.vendor == GpuVendor::Nvidia && card.name.contains("RTX"); });
+  if (rtx == nullptr) return {};
+  const GpuFacts* named = strongest([](const GpuFacts& card) { return estimate_tier(card).matched; });
+  return named != nullptr && estimate_tier(*named).tier > estimate_tier(*rtx).tier ? named->name : rtx->name;
+}
+
 }  // namespace kirari::app::play
