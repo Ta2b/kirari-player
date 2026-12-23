@@ -65,16 +65,18 @@ bool native_readable(const std::filesystem::path& path, bool acc32) {
 }
 
 // Native ArtCNN: the backend recognizes the ONNX by this copy (onnx/artcnn_native.h) and refuses it itself if
-// it is not ArtCNN; nothing to pack, the name already carries the source's SHA-256.
+// it is not ArtCNN; nothing to pack, the name already carries the source's SHA-256 (sha256), which the copy
+// must still have: a folder copied halfway leaves a file no opening could read.
 std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& span,
-                                                   const std::filesystem::path& path) {
-  std::error_code error;
-  if (!std::filesystem::is_regular_file(path, error)) {
+                                                   const std::filesystem::path& path,
+                                                   std::string_view sha256) {
+  if (const auto copied = core::sha256_file_known(path); !copied || *copied != sha256) {
     std::ifstream in(span, std::ios::binary);
     const std::vector<char> raw{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (!in.good() && !in.eof())
       return std::unexpected(
           Refusal{RefusalCode::FileUnreadable, std::format("{} unreadable", core::to_utf8(span))});
+    std::error_code error;
     std::filesystem::create_directories(path.parent_path(), error);
     const auto* first = reinterpret_cast<const std::byte*>(raw.data());
     if (auto written = core::write_atomic(path, std::span<const std::byte>(first, raw.size())); !written)
@@ -121,7 +123,8 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);
   if (artcnn)
-    return artcnn_variant(span, std::filesystem::path(path).replace_extension(onnx::kArtcnnNativeExtension));
+    return artcnn_variant(span, std::filesystem::path(path).replace_extension(onnx::kArtcnnNativeExtension),
+                          *sha);
   if (!native_readable(path, acc32)) {
     // The model's weights as they are, packed for the kernels: nothing to calibrate, a fraction of a second.
     auto package = gpu::span_fp8::package_from_onnx_file(span);
