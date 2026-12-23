@@ -611,8 +611,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::int64_t launched_s = core::unix_now_s();
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
   set_bench_child(options.bench_out.has_value());  // a benchmark run talks to its parent (bench_events.h)
-  simulate_refresh_hz(options.display_hz);         // --display-hz, hidden runs only (validate_play_options)
-  FontSearch fonts = FontSearch::start();          // while the settings are read and the screen opens
+  simulate_display(options.display_hz, options.display_peak);  // hidden runs only (validate_play_options)
+  FontSearch fonts = FontSearch::start();  // while the settings are read and the screen opens
   // A scripted run reads the given file before opening the window: an unreadable file opens none, and the
   // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
   // open.

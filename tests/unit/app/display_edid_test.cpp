@@ -881,6 +881,18 @@ TEST_CASE("Display's card: the DRM connector names its card, the mismatch is rep
   CHECK_FALSE(screen_card_warns({.name = "RTX", .renders = true}, 2160, 240.0));
 }
 
+TEST_CASE("a hidden run sees the display it simulates, not its window's", "[app][edid]") {
+  using kirari::app::play::content_peak_nits;
+  using kirari::app::play::display_refresh_hz;
+  const kirari::app::play::DisplaySdl own{.hz = 60.0};
+  kirari::app::play::simulate_display(144.0, 800.0);
+  CHECK(display_refresh_hz(nullptr, own) == 144.0);
+  CHECK(content_peak_nits(nullptr, own) == 800.0);
+  kirari::app::play::simulate_display(0.0, 0.0);
+  CHECK(display_refresh_hz(nullptr, own) == 60.0);
+  CHECK_FALSE(content_peak_nits(nullptr, own));
+}
+
 #if defined(__linux__)
 TEST_CASE("DRM connector read does not request a probe (D22-01)", "[app][edid]") {
   drm_mode_get_connector connector{};

@@ -108,6 +108,14 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK(options->upscale);
   CHECK_FALSE(options->fullscreen);
   CHECK_FALSE(options->sdr);
+  // The screen a hidden run simulates: never a visible window's.
+  const auto simulated = parse({"épisode.mkv", "--hidden", "--display-hz=144", "--display-peak=800"});
+  REQUIRE(simulated);
+  CHECK(simulated->display_hz == 144.0);
+  CHECK(simulated->display_peak == 800.0);
+  CHECK_FALSE(parse({"épisode.mkv", "--display-peak=800"}));
+  CHECK_FALSE(parse({"épisode.mkv", "--hidden", "--display-peak=0"}));
+  CHECK_FALSE(parse({"épisode.mkv", "--hidden", "--display-peak=nan"}));
   const auto sdr = parse({"épisode.mkv", "--sdr"});
   REQUIRE(sdr);
   CHECK(sdr->sdr);

@@ -43,9 +43,13 @@ void window_args(const BenchPlan& plan, std::vector<std::string>& args) {
     args.emplace_back("--hidden");
     args.push_back(std::format("--window={}x{}", plan.display_width > 0 ? plan.display_width : 1920,
                                plan.display_height > 0 ? plan.display_height : 1080));
-    if (!plan.display_hdr) args.emplace_back("--sdr");
-    // The calibrated screen's refresh rate: the hidden window lands on the main screen, whose rate can differ
-    // (a 60 Hz main screen, the player on a 144 Hz one), and Auto's multiplier follows the rate.
+    // The calibrated screen's HDR and refresh rate: the hidden window lands on the main screen, which can be
+    // another one (SDR at 60 Hz, the player on an HDR screen at 144 Hz). The grade only plays in HDR, and
+    // Auto's multiplier follows the rate.
+    if (!plan.display_hdr)
+      args.emplace_back("--sdr");
+    else if (plan.display_peak > 0.0)
+      args.push_back(std::format("--display-peak={}", plan.display_peak));
     if (plan.display_hz > 0.0) args.push_back(std::format("--display-hz={:.3f}", plan.display_hz));
     return;
   }

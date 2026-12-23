@@ -68,8 +68,9 @@ struct PlayOptions {
   // --display-hz: the refresh rate a hidden run simulates (the calibrated screen's, which need not be the one
   // the hidden window lands on); 0: the window's screen.
   double display_hz = 0.0;
-  bool log_debug = false;                         // --log-debug: kirari.log keeps the debug lines too
-  std::int64_t start_us = 0;                      // --start=S: starting position
+  double display_peak = 0.0;  // --display-peak: the same for its HDR peak, in nits; 0: the window's screen
+  bool log_debug = false;     // --log-debug: kirari.log keeps the debug lines too
+  std::int64_t start_us = 0;  // --start=S: starting position
   std::int64_t stop_after_us = 0;                 // --seconds=S: quits after S s of playback; 0 never
   std::int64_t fullscreen_after_us = 0;           // --fullscreen-after=S: switches after S s; 0 never
   std::optional<std::filesystem::path> stats;     // --stats: one line per presented frame

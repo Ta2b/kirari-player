@@ -113,10 +113,15 @@ std::atomic<double>& simulated_hz() {
   static std::atomic<double> hz{0.0};
   return hz;
 }
+std::atomic<double>& simulated_peak() {
+  static std::atomic<double> nits{0.0};
+  return nits;
+}
 }  // namespace
 
-void simulate_refresh_hz(double hz) {
+void simulate_display(double hz, double peak_nits) {
   simulated_hz().store(hz, std::memory_order_relaxed);
+  simulated_peak().store(peak_nits, std::memory_order_relaxed);
 }
 
 double display_refresh_hz([[maybe_unused]] SDL_Window* window, const DisplaySdl& sdl) {
@@ -290,6 +295,8 @@ std::optional<double> content_peak_nits(SDL_Window* window, const DisplaySdl& sd
 }
 
 std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sdl) {
+  if (const double simulated = simulated_peak().load(std::memory_order_relaxed); simulated > 0.0)
+    return ContentPeak{.nits = simulated, .source = ContentPeak::Source::Compositor};
   const SDL_PropertiesID props = SDL_GetWindowProperties(window);
   const float headroom = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F);
   PeakFacts facts{

@@ -43,9 +43,10 @@ struct DisplaySdl {
 };
 DisplaySdl display_sdl(SDL_Window* window);
 double display_refresh_hz(SDL_Window* window, const DisplaySdl& sdl);
-// A hidden benchmark run (--display-hz) simulates the calibrated screen's refresh rate, whatever screen its
-// hidden window lands on: display_refresh_hz then returns it. 0: the window's screen. Set once at launch.
-void simulate_refresh_hz(double hz);
+// A hidden benchmark run simulates the calibrated screen, whatever screen its hidden window lands on:
+// display_refresh_hz then returns this refresh rate (--display-hz), and content_peak this HDR peak in nits
+// (--display-peak). 0: the window's screen. Set once at launch.
+void simulate_display(double hz, double peak_nits);
 std::optional<double> content_peak_nits(SDL_Window* window, const DisplaySdl& sdl);
 // The same peak with its source and, under Windows, DXGI's full field. Off the presenting thread
 // (display_probe.h): DXGI, the registry and the EDID are read there.

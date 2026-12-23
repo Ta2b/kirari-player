@@ -66,10 +66,11 @@ struct BenchPlan {
   std::chrono::seconds explore_allowance{4 * 60};
   BenchProgress* shown = nullptr;  // the progress shown to the user (steps, bar)
   // The user's screen, which the silent runs render off screen (--hidden): its size in pixels (0: 1920 ×
-  // 1080) and whether it receives HDR (otherwise --sdr).
+  // 1080), whether it receives HDR (otherwise --sdr) and its peak in nits (0: unknown, the main screen's).
   int display_width = 0;
   int display_height = 0;
   bool display_hdr = true;
+  double display_peak = 0.0;
   double display_hz = 0.0;  // its refresh rate, kept with the calibration; 0: unknown
   // Matrix units on the card (gpu_facts.h: matrix_units): without them, the calibration upscales with ArtCNN
   // C4F16, like Auto (calibration_models).

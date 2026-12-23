@@ -252,6 +252,23 @@ TEST_CASE("the command line of a trial: sound off, throwaway folder, level", "[a
   CHECK(parsed->bench_out == std::filesystem::path("/tmp/w/o.toml"));
 }
 
+TEST_CASE("a hidden trial plays in the calibrated screen's HDR", "[auto_bench]") {
+  BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .display_peak = 800.0};
+  const auto on_hdr = bench_child_args(plan, Tier::Fast, "/d", "/o");
+  CHECK(std::ranges::contains(on_hdr, "--display-peak=800"));
+  CHECK_FALSE(std::ranges::contains(on_hdr, "--sdr"));
+  plan.display_hdr = false;
+  const auto on_sdr = bench_child_args(plan, Tier::Fast, "/d", "/o");
+  CHECK(std::ranges::contains(on_sdr, "--sdr"));
+  CHECK(
+      std::ranges::none_of(on_sdr, [](const std::string& arg) { return arg.starts_with("--display-peak"); }));
+  // Its peak unknown, the hidden window's screen decides.
+  plan = {.executable = "/x/kirari", .video = "/v/a.mkv"};
+  const auto unknown = bench_child_args(plan, Tier::Fast, "/d", "/o");
+  CHECK_FALSE(std::ranges::contains(unknown, "--sdr"));
+  CHECK(std::ranges::none_of(unknown, [](const std::string& arg) { return arg.starts_with("--display-"); }));
+}
+
 TEST_CASE("kirari bench: options and refusals", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const std::vector<std::string_view> good{"a.mkv", "--seconds=20", "--report=r.txt", "--windowed"};
