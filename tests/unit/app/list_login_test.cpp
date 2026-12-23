@@ -226,7 +226,7 @@ TEST_CASE("Lists: without a connected account, no question; the card's answer is
     tracker.answer(
         folder, AniListSeries{.title = "Sousou no Frieren", .mal_id = 52991, .id = 154587, .episodes = 28});
   }
-  const auto kept = folder_series(dir / "series.tsv", folder);
+  const auto kept = folder_series(dir / "series.tsv", folder, {.title = "Sousou no Frieren", .episode = 1});
   REQUIRE(kept);
   CHECK(*kept ==
         FolderSeries{.anilist_id = 154587, .mal_id = 52991, .episodes = 28, .title = "Sousou no Frieren"});

@@ -172,11 +172,11 @@ constexpr std::array kSettingsPages{
     Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
     Entry{
         "When you have watched 85% of an episode, its number goes to your AniList list (never backwards: an "
-        "episode watched again changes nothing). The series of a folder is asked once, on a small card at "
+        "episode watched again changes nothing). Each series of a folder is asked once, on a small card at "
         "the top left. Recommended: off, it uses the Internet.",
         "Quand 85 % d'un épisode est vu, son numéro part dans votre liste AniList (jamais en arrière : un "
-        "épisode revu ne change rien). La série d'un dossier est demandée une fois, sur une petite carte en "
-        "haut à gauche. Recommandé : désactivé, il passe par Internet."},
+        "épisode revu ne change rien). Chaque série d'un dossier est demandée une fois, sur une petite carte "
+        "en haut à gauche. Recommandé : désactivé, il passe par Internet."},
     Entry{"Connect AniList first.", "Connectez d'abord AniList."},
     Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},
     Entry{
@@ -209,8 +209,8 @@ constexpr std::array kSettingsPages{
     Entry{"This folder: {}.", "Ce dossier : {}."},
     Entry{"This folder is not tracked.", "Ce dossier n'est pas suivi."},
     Entry{"Change", "Changer"},
-    Entry{"Forgets the series of this folder: the card asks again.",
-          "Oublie la série de ce dossier : la carte la redemande."},
+    Entry{"Forgets the answer given for this video: the card asks again.",
+          "Oublie la réponse donnée pour cette vidéo : la carte redemande la série."},
     Entry{"the service refused the key; connect again", "le service a refusé la clé ; reconnectez-vous"},
     Entry{"this is not the code AniList shows", "ce n'est pas le code que montre AniList"},
     Entry{"this address has no answer from MyAnimeList",

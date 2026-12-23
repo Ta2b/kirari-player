@@ -8,7 +8,9 @@
 #include <string_view>
 #include <vector>
 
+#include "app/play/session/list_sync.h"
 #include "app/play/session/tsv_store.h"
+#include "core/text.h"
 #include "core/text_file.h"
 
 namespace kirari::app::play {
@@ -42,6 +44,17 @@ std::optional<Entry> parse_line(std::string_view line) {
   return e;
 }
 
+// The answer holds for every file of its folder: "Not this folder", or a line without the title of a name.
+bool whole_folder(const FolderSeries& series) {
+  return !series.track || series.name_title.empty();
+}
+
+// This answer takes the place of the kept one, for the same folder.
+bool replaces(const FolderSeries& answer, const FolderSeries& kept) {
+  if (whole_folder(answer) || whole_folder(kept)) return true;
+  return answer.name_season == kept.name_season && core::iequal(answer.name_title, kept.name_title);
+}
+
 std::mutex& writers() {
   static std::mutex mutex;
   return mutex;
@@ -50,14 +63,14 @@ std::mutex& writers() {
 }  // namespace
 
 std::optional<FolderSeries> folder_series(const std::filesystem::path& store,
-                                          const std::filesystem::path& folder) {
+                                          const std::filesystem::path& folder, const EpisodeName& name) {
   const auto key = tsv::path_field(folder);
   if (!key) return std::nullopt;
   const std::scoped_lock lock(writers());
   const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line);
   if (!entries) return std::nullopt;
   for (const Entry& e : *entries)
-    if (tsv::same_path(e.path, *key)) return e.series;
+    if (tsv::same_path(e.path, *key) && (!e.series.track || tracks_file(e.series, name))) return e.series;
   return std::nullopt;
 }
 
@@ -71,7 +84,8 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);
-  std::erase_if(entries, [&](const Entry& e) { return tsv::same_path(e.path, *key); });
+  std::erase_if(entries,
+                [&](const Entry& e) { return tsv::same_path(e.path, *key) && replaces(series, e.series); });
   entries.push_back({.series = series, .path = *key});
   tsv::keep_last(entries, kFolderEntries);
   std::string text;

@@ -108,9 +108,9 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::check(
       i18n::tr("Update my AniList list"), d.anilist_list, panel::defaults().anilist_list,
       {.body = i18n::tr("When you have watched 85% of an episode, its number goes to your AniList list "
-                        "(never backwards: an episode watched again changes nothing). The series of "
-                        "a folder is asked once, on a small card at the top left. Recommended: off, "
-                        "it uses the Internet."),
+                        "(never backwards: an episode watched again changes nothing). Each series "
+                        "of a folder is asked once, on a small card at the top left. Recommended: "
+                        "off, it uses the Internet."),
        .unavailable = accounts.anilist ? std::string_view() : i18n::tr("Connect AniList first.")});
   ImGui::Spacing();
   account_line(ListService::MyAnimeList, lists, state, accounts.mal);
@@ -126,7 +126,7 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
                      : i18n::tr("This folder is not tracked."));
   ImGui::SameLine();
   if (ImGui::SmallButton(i18n::tr("Change"))) tracker->forget_folder();
-  panel::tip(i18n::tr("Change"), i18n::tr("Forgets the series of this folder: the card asks again."));
+  panel::tip(i18n::tr("Change"), i18n::tr("Forgets the answer given for this video: the card asks again."));
 }
 
 }  // namespace

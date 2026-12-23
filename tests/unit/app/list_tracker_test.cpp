@@ -365,6 +365,46 @@ TEST_CASE("Lists: turned off between two videos, what waited is not sent", "[app
   CHECK(scene.services.asked("Media(id:1)") == asked);
 }
 
+TEST_CASE("Lists: two series of one folder are each asked once", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("First Show",
+                        R"({"data":{"Page":{"media":[{"id":5,"idMal":6,"title":{)"
+                        R"("userPreferred":"First Show"},"seasonYear":2024,"episodes":12}]}}})");
+  scene.services.answer("Second Show",
+                        R"({"data":{"Page":{"media":[{"id":7,"idMal":8,"title":{)"
+                        R"("userPreferred":"Second Show"},"seasonYear":2024,"episodes":12}]}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  const auto confirm = [&](const std::string& name) {
+    tracker.follow(scene.at(name, 0.01));
+    REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+    const SeriesQuestion question = *tracker.question();
+    tracker.answer(question.folder, question.candidates.front());
+  };
+  confirm("First Show - 01");
+  confirm("Second Show - 01");
+  // The next episodes find their own series, without the card.
+  for (const std::string name : {"First Show - 02", "Second Show - 02", "First Show - 03"}) {
+    CAPTURE(name);
+    tracker.follow(scene.at(name, 0.01));
+    REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+    CHECK_FALSE(tracker.question());
+    CHECK(tracker.folder_series().value_or(FolderSeries{}).name_title == name.substr(0, name.find(" -")));
+  }
+  // "Change" is about the current series: the other one stays.
+  tracker.forget_folder();
+  REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+  tracker.follow(scene.at("Second Show - 03", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+  CHECK_FALSE(tracker.question());
+  // "Not this folder" is about all of them.
+  tracker.forget_folder();
+  REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+  tracker.answer(scene.folder, std::nullopt);
+  tracker.follow(scene.at("First Show - 04", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+  CHECK(tracker.folder_series().value_or(FolderSeries{}).track == false);
+}
+
 TEST_CASE("Lists: a question left without an answer goes with its video", "[app][list_tracker]") {
   Scene scene;
   scene.services.answer("Page", R"({"data":{"Page":{"media":[{"id":5,"idMal":6,"title":{"userPreferred":)"

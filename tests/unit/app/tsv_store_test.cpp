@@ -130,7 +130,7 @@ TEST_CASE("Tab-separated files: a memory with Windows line endings reads back", 
   const std::filesystem::path folders = dir.path / "folders.tsv";
   std::ofstream(folders, std::ios::binary)
       << "1\t154587\t52991\t28\tSousou no Frieren\t" << *tsv::path_field(dir.path) << "\r\n";
-  const auto series = folder_series(folders, dir.path);
+  const auto series = folder_series(folders, dir.path, {.title = "Sousou no Frieren", .episode = 2});
   REQUIRE(series);
   CHECK(series->anilist_id == 154587);
   CHECK(series->title == "Sousou no Frieren");
@@ -156,7 +156,7 @@ TEST_CASE("Tab-separated files: a line with a field of a later version reads bac
   const std::filesystem::path folders = dir.path / "folders.tsv";
   std::ofstream(folders, std::ios::binary)
       << "1\t154587\t52991\t28\tSousou no Frieren\t" << *tsv::path_field(dir.path) << "\tlater\n";
-  const auto series = folder_series(folders, dir.path);
+  const auto series = folder_series(folders, dir.path, {.title = "Sousou no Frieren", .episode = 2});
   REQUIRE(series);
   CHECK(series->anilist_id == 154587);
 }

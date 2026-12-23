@@ -63,7 +63,7 @@ void ListTracker::follow(const ListWatch& watch) {
   const bool new_folder = wanted && (!was_wanted || watch.file.parent_path() != watch_.file.parent_path() ||
                                      watch.anilist != watch_.anilist || watch.mal != watch_.mal);
   const bool new_file = watch.file != watch_.file;
-  // Another anime in the same folder (Downloads): its series is read again, the kept one may not be its own.
+  // Another anime in the same folder (Downloads) has its own series.
   const bool new_title =
       new_file && was_wanted && wanted &&
       (watch.name->season != watch_.name->season || !core::iequal(watch.name->title, watch_.name->title));
@@ -79,7 +79,7 @@ void ListTracker::follow(const ListWatch& watch) {
   if (new_folder || new_title) {
     folder_due_ = true;
     folder_known_ = false;
-    if (new_folder) reask_ = false;
+    reask_ = false;
     folder_.reset();
     question_.reset();
     forget_folder_troubles();
@@ -238,9 +238,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   std::optional<std::vector<SeriesCandidate>> candidates;
   std::optional<Refusal> failed;
   if (has_account(read_list_accounts(accounts_file_), watch) && watch.name) {
-    if (!reask) kept = play::folder_series(folders_file_, folder);
-    // The series kept for another anime of the folder is not this file's: the question comes back for it.
-    if (kept && kept->track && !tracks_file(*kept, *watch.name)) kept.reset();
+    if (!reask) kept = play::folder_series(folders_file_, folder, *watch.name);
     if (!kept) {
       auto asked = series_candidates(*watch.name, web_, stop);
       if (asked)
@@ -280,6 +278,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
 }
 
 void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
+  if (!queued.watch.name) return;
   const fs::path folder = queued.watch.file.parent_path();
   FolderSeries series = queued.series;
   series.offset = offset;
@@ -288,7 +287,7 @@ void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
     if (folder_ == queued.series) folder_ = series;
   }
   // Only over the answer it was deduced for: "Change" may have replaced it meanwhile.
-  if (play::folder_series(folders_file_, folder) != queued.series) return;
+  if (play::folder_series(folders_file_, folder, *queued.watch.name) != queued.series) return;
   if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
     log_channel("app")->warn("lists: folder numbering not kept: {}", kept.error().detail);
 }

@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <utility>
 
-#include "app/play/session/list_sync.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/session/series_match.h"
 #include "app/play/system/background_thread.h"
@@ -13,11 +12,11 @@
 namespace kirari::app::play {
 namespace {
 
-// The series the user confirmed for the folder, when it is this file's.
+// The series the user confirmed for this file.
 std::optional<FoundSeries> confirmed_series(const std::filesystem::path& folders,
                                             const std::filesystem::path& file, const EpisodeName& name) {
-  const std::optional<FolderSeries> kept = folder_series(folders, file.parent_path());
-  if (!kept || !kept->track || !tracks_file(*kept, name)) return std::nullopt;
+  const std::optional<FolderSeries> kept = folder_series(folders, file.parent_path(), name);
+  if (!kept || !kept->track) return std::nullopt;
   const int episode = name.episode - kept->offset.value_or(0);
   return FoundSeries{.series = {.title = kept->title,
                                 .mal_id = kept->mal_id,
