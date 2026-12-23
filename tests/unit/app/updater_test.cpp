@@ -835,6 +835,28 @@ TEST_CASE("Updater: only printable ASCII goes on curl's command line", "[app][up
   CHECK_FALSE(curl_command_text("a\nb"));
 }
 
+TEST_CASE("updates: a frozen download gives up instead of holding the launch for an hour", "[updater]") {
+  for (const bool background : {false, true}) {
+    CAPTURE(background);
+    const std::vector<std::string> args = curl_package_args(background);
+    const auto value = [&](std::string_view option) {
+      const auto at = std::ranges::find(args, option);
+      return at == args.end() || at + 1 == args.end() ? std::string() : *(at + 1);
+    };
+    CHECK(value("--connect-timeout") == "15");
+    CHECK(value("--speed-limit") == "1024");
+    CHECK(value("--speed-time") == "30");
+    CHECK(value("--continue-at") == "-");  // the next attempt goes on where it stopped
+    CHECK(value("--limit-rate") == (background ? "2M" : ""));
+    // curl's own retry would first remove what the failed attempt wrote.
+    CHECK_FALSE(std::ranges::contains(args, "--retry"));
+  }
+  CHECK(curl_transient(28, 0));  // no connection, or a frozen one
+  CHECK(curl_transient(22, 503));
+  CHECK_FALSE(curl_transient(22, 404));
+  CHECK_FALSE(curl_transient(6, 0));
+}
+
 TEST_CASE("updates: a network failure is told as such, not as an unreadable file", "[updater]") {
   const std::string offline = update_error(curl_failure(6, 0));
   CHECK(offline.contains("Internet"));

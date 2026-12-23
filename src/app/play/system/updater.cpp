@@ -102,21 +102,14 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   // --retry-max-time stops the retries once max_seconds have passed, an attempt already started can still
   // last max_seconds. At most 2 × max_seconds in all, under the process's timeout: curl is no longer killed
   // in the middle of its own retries.
-  for (std::string arg : {std::string("--retry"), std::string("2"), std::string("--retry-max-time"),
-                          std::to_string(max_seconds)})
-    args.push_back(std::move(arg));
   if (kind == FetchKind::Small) {
-    args.emplace_back("--limit-rate");
-    args.emplace_back("1M");
+    args.insert(args.end(),
+                {"--retry", "2", "--retry-max-time", std::to_string(max_seconds), "--limit-rate", "1M"});
   } else {
     // A release file of 200 MB would take minutes at 1 MB/s. GitHub sends its length, which --max-filesize
     // refuses before the transfer when it is larger than the manifest's.
-    args.emplace_back("--continue-at");
-    args.emplace_back("-");
-    if (kind == FetchKind::PackageBackground) {
-      args.emplace_back("--limit-rate");
-      args.emplace_back("2M");
-    }
+    for (std::string& arg : curl_package_args(kind == FetchKind::PackageBackground))
+      args.push_back(std::move(arg));
   }
   // The file is written by its name alone, in curl's working folder: under Windows, a user folder outside the
   // ANSI code page is not read back by curl, an ASCII name always is. A name that is not ASCII keeps the full
@@ -133,12 +126,23 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
                          .timeout = std::chrono::seconds((2 * max_seconds) + 10),
                          .working_dir = relative ? file.parent_path() : fs::path()};
   int status = 0;
-  auto exit = core::run_process(
-      spec,
-      [&](std::string_view line) {
-        if (const auto read = curl_status_line(line)) status = *read;
-      },
-      stop);
+  const auto run = [&] {
+    status = 0;
+    return core::run_process(
+        spec,
+        [&](std::string_view line) {
+          if (const auto read = curl_status_line(line)) status = *read;
+        },
+        stop);
+  };
+  auto exit = run();
+  // A release file is tried again here: curl's own --retry removes what the failed attempt wrote, 200 MB at
+  // worst, where a new curl resumes it.
+  if (kind != FetchKind::Small)
+    for (int again = 0; again < 2 && exit && exit->kind == core::ExitKind::Exited &&
+                        curl_transient(static_cast<int>(exit->code), status);
+         ++again)
+      exit = run();
   if (!exit) return std::unexpected(exit.error());
   if (exit->kind == core::ExitKind::Cancelled)
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
@@ -162,6 +166,11 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
 }  // namespace
 
 // --- Addresses, keys and curl errors ---
+
+bool curl_transient(int code, int http_status) {
+  if (code == 28) return true;
+  return code == 22 && (http_status == 408 || http_status == 429 || http_status >= 500);
+}
 
 std::string_view release_repo() {
   return KIRARI_RELEASE_REPO;
@@ -200,6 +209,13 @@ bool curl_command_text(std::string_view text) {
 
 bool curl_command_url(std::string_view url) {
   return !url.empty() && curl_command_text(url) && url.find_first_of(" \"\\") == std::string_view::npos;
+}
+
+std::vector<std::string> curl_package_args(bool background) {
+  std::vector<std::string> args{"--continue-at", "-",    "--connect-timeout", "15",
+                                "--speed-limit", "1024", "--speed-time",      "30"};
+  if (background) args.insert(args.end(), {"--limit-rate", "2M"});
+  return args;
 }
 
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {

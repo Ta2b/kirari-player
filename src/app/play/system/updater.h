@@ -156,11 +156,18 @@ std::optional<int> curl_status_line(std::string_view line);
 // The readable refusal of a curl failure (exit code, HTTP status, 0 without an answer): "no Internet
 // connection"…; a file missing from the server (HTTP 404) is refused as TrackUnavailable.
 Refusal curl_failure(int code, int http_status);
+// A failure worth trying again at once, as curl's --retry reads it: a timeout, or a server that answers it is
+// busy or broken.
+bool curl_transient(int code, int http_status);
 
 // The curl arguments common to fetch_https and query_https (web_query.h): -q first (no .curlrc changes what
 // curl does), https only, redirects included, size and duration bounded, then the system's proxy and
 // revocation (curl_system_args).
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds);
+// The ones a release file adds: resumed where it stopped, given up without a connection in 15 s or under 1
+// KB/s for 30 s (a frozen server or network would hold it for the whole of max_seconds, an hour), and bounded
+// to 2 MB/s in the background.
+std::vector<std::string> curl_package_args(bool background);
 
 // Text curl may receive on its command line. Under Windows, the system's curl.exe reads its command line back
 // in the system's ANSI code page, whose best-fit mapping turns U+FF02 into '"' or U+00A5 into '\\': only
