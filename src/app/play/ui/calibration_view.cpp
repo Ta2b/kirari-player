@@ -135,6 +135,14 @@ std::string profile_line(const MachineCalibration& calibration) {
                          kept_words(calibration));
 }
 
+double shown_loss_percent(const CandidateTrial& trial) {
+  return trial.lost_per_image >= 0.0 ? 100.0 * trial.lost_per_image : trial.lost_percent;
+}
+
+double shown_low_fps(const CandidateTrial& trial) {
+  return std::min(trial.low_fps, trial.target_fps);
+}
+
 std::string calibration_report(const MachineCalibration& calibration, std::string_view failure) {
   const auto branch = driver_major(calibration.driver);
   const std::string driver =
@@ -157,7 +165,8 @@ std::string calibration_report(const MachineCalibration& calibration, std::strin
     const std::string verdict =
         !read ? i18n::tr("did not play") : (trial.holds ? i18n::tr("holds") : i18n::tr("does not hold"));
     out += read ? std::format("| {} | {:.1f} | {:.1f} | {:.1f} % | {:.0f} | {} |\n", chain_words(trial.chain),
-                              trial.fps, trial.low_fps, trial.lost_percent, trial.target_fps, verdict)
+                              trial.fps, shown_low_fps(trial), shown_loss_percent(trial), trial.target_fps,
+                              verdict)
                 : std::format("| {} | | | | | {} |\n", chain_words(trial.chain), verdict);
   }
   return out;

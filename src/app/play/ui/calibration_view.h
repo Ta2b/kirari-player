@@ -72,6 +72,12 @@ std::string profile_reason(ProfileState state, const std::optional<MachineCalibr
 // The profile in one line, for Video > General: its date, card, display and chain.
 std::string profile_line(const MachineCalibration& calibration);
 
+// A trial's figures as the report and the menu's table show them, on the scale of the verdict: the losses in
+// % of the target's frames when the file has them (of the presentations otherwise), and like the average no
+// frame rate above the target, which the presentations of a 144 Hz display exceed.
+double shown_loss_percent(const CandidateTrial& trial);
+double shown_low_fps(const CandidateTrial& trial);
+
 // The results to share (a message, a forum post, a bug report): the version, the card, its driver branch,
 // the engine and the display, what was kept, then each trial with its frame rates and verdict, as a Markdown
 // table. Nothing that names the user or their files.

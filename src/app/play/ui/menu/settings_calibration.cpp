@@ -186,9 +186,10 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
       cell(stage(trial.chain.rife));
       cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
                     : std::string("-"));
-      cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{trial.low_fps}) : std::string("-"));
+      cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{shown_low_fps(trial)}) : std::string("-"));
       if (ImGui::IsItemHovered() && rendered)
-        ImGui::SetTooltip("%s", french_spaces(i18n::tr_format("{:.1f} % lost", trial.lost_percent)).c_str());
+        ImGui::SetTooltip("%s",
+                          french_spaces(i18n::tr_format("{:.1f} % lost", shown_loss_percent(trial))).c_str());
       ImGui::TableNextColumn();
       if (ImGui::SmallButton(i18n::tr("Apply"))) {
         d = candidate_settings(trial.chain, std::move(d), models_of(trial.chain));

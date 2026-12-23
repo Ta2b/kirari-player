@@ -420,6 +420,21 @@ TEST_CASE("Copy the results: the trials and their frame rates as a table, nothin
   CHECK(calibration_report(calibration).contains("| Réglages essayés |"));
 }
 
+TEST_CASE("Copy the results: the losses and the frame rates on the verdict's scale",
+          "[wizard][calibration]") {
+  // At 144 Hz, three presentations per target frame: 4 frames lost of 432 presentations, 144 target frames.
+  const MachineCalibration calibration{.chosen = {.span = true, .rife = false, .height = 720},
+                                       .tried = {{.chain = {.span = true, .rife = true, .height = 720},
+                                                  .holds = false,
+                                                  .lost_percent = 0.9,
+                                                  .fps = 48.0,
+                                                  .low_fps = 144.0,
+                                                  .target_fps = 48.0,
+                                                  .lost_per_image = 0.027}}};
+  const std::string report = calibration_report(calibration);
+  CHECK(report.contains("| Sharper from 720p, smoother motion | 48.0 | 48.0 | 2.7 % | 48 | does not hold |"));
+}
+
 TEST_CASE("Copy the results after a failure: why, and the trials played before it", "[wizard][calibration]") {
   MachineCalibration attempt{.tried = {{.chain = {.span = true, .rife = true, .height = 1080},
                                         .holds = false,
