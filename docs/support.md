@@ -21,6 +21,8 @@ can be taken by hand.
   there too, and the line `instance: …` says why it started alone.
 - After a session that stopped abruptly, the report and the log give its last step (opening a file, building an
   engine, playing, exporting), kept in `session.step` next to the session mark.
+- A window that has not answered for 8 s writes a line with its step to `kirari.log` (`the window has not answered…`)
+  and, under Windows, a minidump `kirari-frozen-*.dmp`, one per session.
 - `crashes/`: the last five minidumps (Windows). When one could not be written, `kirari.log` still has the code of the
   crash and its step. A minidump may contain process memory: do not attach it to a public issue; the maintainer will ask
   for it privately.

@@ -38,6 +38,7 @@
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_machine.h"
@@ -712,6 +713,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
                         .frames = options.snapshot_frames,
+  const LoopWatch loop_watch;       // before the guards of the closing, which have their own limits
                         .pause_at_us = options.pause_at_us};
   std::size_t next_key = 0;
 

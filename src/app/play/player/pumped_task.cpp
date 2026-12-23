@@ -13,6 +13,7 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/player/close_watch.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "core/log.h"
@@ -20,6 +21,7 @@
 namespace kirari::app::play {
 
 void pump_window_events() {
+  loop_turned();
   SDL_PumpEvents();
 }
 

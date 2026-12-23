@@ -26,6 +26,7 @@
 #include <libplacebo/vulkan.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_present.h"
@@ -672,8 +673,8 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
 }
 
 std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& request) {
+  loop_turned();
   Impl& s = *impl_;
-  const pl_gpu gpu = s.vk->gpu;
   const std::int64_t start = host_now_us();
   OutputSize out = size();
   std::int64_t acquired = start;  // end of acquiring the swapchain image
@@ -698,7 +699,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
 
   pl_frame image{};
   if (frame != nullptr) {
-    auto tex = s.ring.acquire(gpu, *frame);
+    auto tex = s.ring.acquire(s.vk->gpu, *frame);
     if (!tex) return std::unexpected(std::move(tex.error()));
     image.num_planes = 1;
     image.planes[0].texture = *tex;
@@ -756,7 +757,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.take_capture(shown, target, out, overlays->subtitles);
   s.follow_render_faults(start);
   if (s.offscreen) {
-    pl_gpu_flush(gpu);
+    pl_gpu_flush(s.vk->gpu);
     const std::int64_t submitted = host_now_us();
     const std::int64_t presented = s.offscreen_present();
     return ScreenTiming{.acquire_us = acquired - start,
