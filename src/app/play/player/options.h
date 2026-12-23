@@ -197,9 +197,9 @@ struct PlayOptions {
   bool first_run = false;
   // --mute: volume at 0 for this playback (the benchmark runs), without touching play.toml.
   bool mute = false;
-  // --data-dir=FOLDER: play.toml, user.toml, bench.toml, resume.tsv and kirari.log live there instead of the
-  // data folder; the built engines and the models stay shared. The benchmark runs use it so as to change
-  // nothing for the user.
+  // --data-dir=FOLDER: play.toml, user.toml, bench.toml, resume.tsv, relaunch.txt and kirari.log live there
+  // instead of the data folder; the built engines and the models stay shared. The benchmark runs use it so as
+  // to change nothing for the user.
   std::optional<std::filesystem::path> data_dir;
   // --bench-level: plays the chain of level 0 (Economy) to 4 (Ultra), or "auto" (-1): the machine's estimated
   // level. With --bench-out, the playback's measurements are written there at the end (auto_bench.h:
@@ -207,8 +207,8 @@ struct PlayOptions {
   std::optional<int> bench_level;
   std::optional<std::filesystem::path> bench_out;
   Registration registration = Registration::None;
-  // --relaunched=gpu-lost|engine-updated|settings: set by the player that relaunches itself (main.cpp), never
-  // by the user. Only a relaunched process reads relaunch.txt (a double-click on another video does not open
+  // --relaunched=, a reason of relaunched_name: set by the player that relaunches itself (main.cpp), never by
+  // the user. Only a relaunched process reads relaunch.txt (a double-click on another video does not open
   // the old one), and the guard against a loop of GPU losses does not depend on the disk.
   RelaunchedFor relaunched = RelaunchedFor::None;
   // Options given on the command line ("--rife", "--truehdr-peak"…): they replace play.toml's settings for
