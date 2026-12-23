@@ -5,6 +5,7 @@
 // (theme_search.h). Only the series identifier goes over the network.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -38,8 +39,11 @@ struct ThemeAudio {
 std::vector<ThemeAudio> animethemes_audio(std::string_view answer);
 // "1-12", "2, 4-6", "13-", empty: is the episode in it?
 bool covers_episode(std::string_view episodes, int episode);
-// The opening (opening true) or the ending to download for this episode: the first one that covers it.
-const ThemeAudio* theme_for(const std::vector<ThemeAudio>& themes, bool opening, int episode);
+// The openings (opening true) or the endings to look for in this episode, in the order of the answer: those
+// that cover it, each audio once. Several can: an ending of the series and the one of a single episode. A few
+// at most, each is a download of a few MB.
+inline constexpr std::size_t kThemesTried = 3;
+std::vector<ThemeAudio> themes_for(const std::vector<ThemeAudio>& themes, bool opening, int episode);
 
 // --- Network ---
 

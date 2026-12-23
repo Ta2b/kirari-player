@@ -171,14 +171,25 @@ TEST_CASE("AnimeThemes: opening and ending audio, episodes covered", "[app][anis
   const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
   REQUIRE(themes.size() == 3);
   CHECK(themes[0] == ThemeAudio{true, "1-12", "https://a.animethemes.moe/KomiSanWaKomyushouDesu-OP1.ogg"});
-  REQUIRE(theme_for(themes, false, 1) != nullptr);
-  CHECK(theme_for(themes, false, 1)->link.ends_with("ED1.ogg"));
-  CHECK(theme_for(themes, false, 5)->link.ends_with("ED2.ogg"));
-  CHECK(theme_for(themes, false, 12) == nullptr);
+  REQUIRE(themes_for(themes, false, 1).size() == 1);
+  CHECK(themes_for(themes, false, 1)[0].link.ends_with("ED1.ogg"));
+  REQUIRE(themes_for(themes, false, 5).size() == 1);
+  CHECK(themes_for(themes, false, 5)[0].link.ends_with("ED2.ogg"));
+  CHECK(themes_for(themes, false, 12).empty());
   CHECK(covers_episode("", 4));
   CHECK(covers_episode("1, 3-5", 4));
   CHECK_FALSE(covers_episode("1, 3-5", 2));
   CHECK_FALSE(covers_episode("abc", 2));
+}
+
+// Frieren 1: the ending of the series, then the one of this episode alone.
+TEST_CASE("AnimeThemes: every theme that covers the episode is a candidate", "[app][aniskip]") {
+  const std::vector<ThemeAudio> themes{
+      {false, "1-14, 16", "ED1"}, {true, "1-16", "OP1"}, {false, "", "ED1"}, {false, "1", "ED2"},
+      {false, "2-", "ED3"},       {false, "1-2", "ED4"}, {false, "1", "ED5"}};
+  CHECK(themes_for(themes, false, 1) ==
+        std::vector<ThemeAudio>{{false, "1-14, 16", "ED1"}, {false, "1", "ED2"}, {false, "1-2", "ED4"}});
+  CHECK(themes_for(themes, true, 1) == std::vector<ThemeAudio>{{true, "1-16", "OP1"}});
 }
 
 TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
@@ -189,7 +200,7 @@ TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
   const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
   REQUIRE(themes.size() == 1);
   CHECK(themes[0].link.ends_with("ED1.ogg"));
-  CHECK(theme_for(themes, false, 13) == nullptr);
+  CHECK(themes_for(themes, false, 13).empty());
 }
 
 TEST_CASE("AnimeThemes: a value that reads \"type\" does not end the theme (F56-01)", "[app][aniskip]") {

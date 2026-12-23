@@ -117,10 +117,15 @@ bool covers_episode(std::string_view episodes, int episode) {
   return false;
 }
 
-const ThemeAudio* theme_for(const std::vector<ThemeAudio>& themes, bool opening, int episode) {
-  for (const ThemeAudio& theme : themes)
-    if (theme.opening == opening && covers_episode(theme.episodes, episode)) return &theme;
-  return nullptr;
+std::vector<ThemeAudio> themes_for(const std::vector<ThemeAudio>& themes, bool opening, int episode) {
+  std::vector<ThemeAudio> out;
+  for (const ThemeAudio& theme : themes) {
+    if (theme.opening != opening || !covers_episode(theme.episodes, episode)) continue;
+    if (std::ranges::contains(out, theme.link, &ThemeAudio::link)) continue;
+    out.push_back(theme);
+    if (out.size() == kThemesTried) break;
+  }
+  return out;
 }
 
 // --- Network ---
@@ -161,21 +166,20 @@ std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, c
   const std::vector<ThemeAudio> themes = animethemes_audio(*answer);
   EpisodeThemes found;
   for (const bool opening : {true, false}) {
-    const ThemeAudio* theme = theme_for(themes, opening, episode);
-    if (theme == nullptr) continue;
-    bool outage = false;
-    auto print = theme_fingerprint(*theme, work, stop, outage);
-    if (!print) {
-      log_channel("app")->info("AnimeThemes: {} ({})", print.error().detail, theme->link);
-      // Without an answer, the whole question waits for the network: not taken as answered.
-      if (outage) return std::unexpected(print.error());
-      continue;
+    std::optional<ThemeRange>& range = opening ? found.opening : found.ending;
+    for (const ThemeAudio& theme : themes_for(themes, opening, episode)) {
+      if (range || stop.stop_requested()) break;
+      bool outage = false;
+      auto print = theme_fingerprint(theme, work, stop, outage);
+      if (!print) {
+        log_channel("app")->info("AnimeThemes: {} ({})", print.error().detail, theme.link);
+        // Without an answer, the whole question waits for the network: not taken as answered.
+        if (outage) return std::unexpected(print.error());
+        continue;
+      }
+      const EpisodeThemes matched = find_theme(mine, *print, opening, stop);
+      range = opening ? matched.opening : matched.ending;
     }
-    const EpisodeThemes matched = find_theme(mine, *print, opening, stop);
-    if (opening)
-      found.opening = matched.opening;
-    else
-      found.ending = matched.ending;
   }
   return found;
 }
