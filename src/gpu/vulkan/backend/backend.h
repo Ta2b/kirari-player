@@ -116,6 +116,11 @@ class VulkanBackend final : public Backend {
   void use_lane(Lane lane) override {
     if (queue_) queue_->use_lane(lane);
   }
+  // The destructions wait for the queue too, but with a limit past which they keep their resource; the slots
+  // of the ring belong to the screen, which gives them back right after.
+  void drain() override {
+    if (context_) context_->drain();
+  }
 
   VkContext& context() { return *context_; }
   MemoryAllocator& memory() { return *memory_; }

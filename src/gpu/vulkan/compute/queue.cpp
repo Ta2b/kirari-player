@@ -109,11 +109,8 @@ void VkContext::drain_retired() const {
   for (auto it = retired.rbegin(); it != retired.rend(); ++it) (*it)();
 }
 
-bool VkContext::settle(std::span<const TimelinePoint> points) {
-  // The batch goes out first, even under a stuck GPU: it does not keep a destroyed recording, and work still
-  // pending would read the resource after its end of life.
-  if (auto flushed = flush(); !flushed) log().error("end of life: {}", flushed.error().detail);
-  const bool was_stalled = stalled();
+VkResult VkContext::wait_points(std::span<const TimelinePoint> points,
+                                std::chrono::nanoseconds timeout) const {
   std::vector<VkSemaphore> semaphores;
   std::vector<std::uint64_t> values;
   for (const TimelinePoint& target : points) {
@@ -121,37 +118,69 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
     semaphores.push_back(target.semaphore);
     values.push_back(target.value);
   }
-  if (semaphores.empty()) return true;
+  if (semaphores.empty()) return VK_SUCCESS;
   const VkSemaphoreWaitInfo wait{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
                                  .semaphoreCount = static_cast<std::uint32_t>(semaphores.size()),
                                  .pSemaphores = semaphores.data(),
                                  .pValues = values.data()};
-  // A GPU already taken as stuck is no longer waited for: a simple check, which rearms it if these points are
-  // reached. A lost device is not rearmed.
+  return device_fn_.vkWaitSemaphores(device_, &wait, static_cast<std::uint64_t>(timeout.count()));
+}
+
+void VkContext::take_as_stuck() {
+  stalled_on_ = last_submitted_;
+  stalled_.store(true, std::memory_order_release);
+}
+
+bool VkContext::settle(std::span<const TimelinePoint> points) {
+  // The batch goes out first, even under a stuck GPU: it does not keep a destroyed recording, and work still
+  // pending would read the resource after its end of life.
+  if (auto flushed = flush(); !flushed) log().error("end of life: {}", flushed.error().detail);
+  const std::uint64_t value = points.empty() ? 0 : std::ranges::max(points, {}, &TimelinePoint::value).value;
+  if (value == 0) return true;  // nothing was ever submitted
+  const bool was_stalled = stalled();
+  // A GPU already taken as stuck is no longer waited for: a simple check. A lost device is not rearmed.
   const std::chrono::nanoseconds timeout = was_stalled ? std::chrono::nanoseconds::zero() : settle_timeout();
   if (was_stalled && lost()) return false;
   const auto since = std::chrono::steady_clock::now();
-  const VkResult result =
-      device_fn_.vkWaitSemaphores(device_, &wait, static_cast<std::uint64_t>(timeout.count()));
+  const VkResult result = wait_points(points, timeout);
   if (result == VK_SUCCESS) {
-    if (was_stalled) {
+    if (!was_stalled) {
+      note_wait(since);
+    } else if (wait_points(stalled_on_, std::chrono::nanoseconds::zero()) == VK_SUCCESS) {
       stalled_.store(false, std::memory_order_release);
-      log().info("end of life: the GPU caught up with value {}, the waits resume", values.back());
+      log().info("end of life: the GPU caught up with value {}, the waits resume", value);
       // Everything submitted is done: what the stall had kept can go, also on an adopted device, whose
       // context never waits for the whole device.
       if (reaches_all_lanes(points)) drain_retired();
-    } else {
-      note_wait(since);
     }
     return true;
   }
   if (result == VK_ERROR_DEVICE_LOST) mark_lost();
+  take_as_stuck();
   if (was_stalled) return false;
-  stalled_.store(true, std::memory_order_release);
-  log().error("end of life: the GPU did not reach value {} in {} ms ({}); its resources stay in place",
-              values.back(), std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count(),
+  log().error("end of life: the GPU did not reach value {} in {} ms ({}); its resources stay in place", value,
+              std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count(),
               result == VK_TIMEOUT ? "timeout" : "device lost");
   return false;
+}
+
+void VkContext::drain() {
+  if (auto flushed = flush(); !flushed) log().error("end of the work: {}", flushed.error().detail);
+  const auto since = std::chrono::steady_clock::now();
+  bool told = false;
+  VkResult result = VK_TIMEOUT;
+  while ((result = wait_points(last_submitted_, kSettleFloor)) == VK_TIMEOUT) {
+    if (!told)
+      log().warn("end of the work: the GPU is still busy after {} ms, waiting", kSettleFloor.count());
+    told = true;
+  }
+  if (result != VK_SUCCESS) {
+    if (auto seen = observe(result, "vkWaitSemaphores"); !seen)
+      log().error("end of the work: {}", seen.error().detail);
+    return;
+  }
+  note_wait(since);
+  if (stalled()) settle();
 }
 
 // --- Queuing and grouping ---
@@ -510,10 +539,11 @@ Done VkContext::run_once(const std::function<void(VkCommandBuffer)>& record) {
   if (auto ok = wait_on_host({.semaphore = once_done_, .value = value}); !ok) {
     // The copy may still be in flight: like a settle waited in vain, the GPU is taken as stuck, so that the
     // caller's staging buffer and the pool outlive it.
-    if (!lost() && !stalled()) {
-      stalled_.store(true, std::memory_order_release);
-      log().error("host copy: the GPU did not reach value {} ({}); its resources stay in place", value,
-                  ok.error().detail);
+    if (!lost()) {
+      if (!stalled())
+        log().error("host copy: the GPU did not reach value {} ({}); its resources stay in place", value,
+                    ok.error().detail);
+      take_as_stuck();
     }
     return ok;
   }

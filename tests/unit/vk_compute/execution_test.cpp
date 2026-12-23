@@ -1,7 +1,9 @@
 // Execution: replayed recording, timeline semaphores, barriers, Recorder refusals and pipeline cache.
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -278,6 +280,56 @@ TEST_CASE("execution: wait and signal of external timeline semaphores", "[vk_com
   require_refusal(late, RefusalCode::VulkanCallFailed);
   CHECK(late.error().detail.find("vkWaitSemaphores") != std::string::npos);
   CHECK(late.error().detail.find("VK_TIMEOUT") != std::string::npos);
+}
+
+// A resource destroyed late only looks at stalled(): as long as one of the submissions waited for in vain
+// still runs, the end of another one must not lift it, or the buffers of the first go under the GPU's reads.
+TEST_CASE("execution: a finished resource does not rearm a GPU still at work", "[vk_compute][execution]") {
+  Rig rig = make_rig({.settle_floor = std::chrono::milliseconds(50)});
+  const kernels::RgbImage image = synthetic_rgb(16, 16, 2, 0.0F, 1.0F);
+  TensorBuffer src = upload_rgb(rig, image, Precision::F32);
+  TensorBuffer middle = tensor_target(rig, 16, 16, 3, Precision::F32);
+  TensorBuffer dst = tensor_target(rig, 16, 16, 3, Precision::F32);
+  TimelineSemaphore gate = require_value(TimelineSemaphore::create(*rig.context, 0));
+  const std::unique_ptr<Recording> early = round_trip(rig, src.view, middle.view, dst.view);
+  const std::unique_ptr<Recording> late = round_trip(rig, src.view, middle.view, dst.view);
+  require_ok(rig.context->submit(*early));
+  require_ok(rig.context->wait_on_host(early->last_run()));
+  const std::array waits{gate.at(1)};
+  require_ok(rig.context->submit(*late, waits));
+
+  CHECK_FALSE(rig.context->settle(late->last_run()));
+  REQUIRE(rig.context->stalled());
+  CHECK(rig.context->settle(early->last_run()));  // finished: this one can go
+  CHECK(rig.context->stalled());                  // but the other still runs
+
+  require_ok(gate.signal(1));
+  require_ok(rig.context->wait_on_host(late->last_run()));
+  CHECK(rig.context->settle(early->last_run()));  // nothing runs any more: rearmed, whoever asks
+  CHECK_FALSE(rig.context->stalled());
+}
+
+TEST_CASE("execution: the drain outlasts the end-of-life timeout", "[vk_compute][execution]") {
+  Rig rig = make_rig({.settle_floor = std::chrono::milliseconds(20)});
+  const kernels::RgbImage image = synthetic_rgb(16, 16, 2, 0.0F, 1.0F);
+  TensorBuffer src = upload_rgb(rig, image, Precision::F32);
+  TensorBuffer middle = tensor_target(rig, 16, 16, 3, Precision::F32);
+  TensorBuffer dst = tensor_target(rig, 16, 16, 3, Precision::F32);
+  TimelineSemaphore gate = require_value(TimelineSemaphore::create(*rig.context, 0));
+  const std::unique_ptr<Recording> slow = round_trip(rig, src.view, middle.view, dst.view);
+  const std::array waits{gate.at(1)};
+  require_ok(rig.context->submit(*slow, waits));
+  CHECK_FALSE(rig.context->settle(slow->last_run()));  // taken as stuck
+  bool signalled = false;
+  std::jthread gpu([&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    signalled = gate.signal(1).has_value();
+  });
+  rig.context->drain();
+  CHECK(slow->idle());
+  CHECK_FALSE(rig.context->stalled());
+  gpu.join();
+  CHECK(signalled);
 }
 
 TEST_CASE("execution: a refused vkQueueSubmit does not freeze what follows (A45-05)",

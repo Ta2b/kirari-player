@@ -14,16 +14,19 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../lower/onnx_builder.h"
 #include "backend_rig.h"
+#include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
+#include "gpu/vulkan/compute/sync.h"
 #include "lower/interpreter.h"
 #include "net_rig.h"
 
@@ -740,4 +743,30 @@ TEST_CASE("Backend: reference of the kernel verdict and host copies of the tenso
   kirari::lower::Value got_value{.type = want[0].type, .dims = want[0].dims};
   for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
   require_close(got_value, want[0], half ? kFp16 : kFp32, "reference SPAN");
+}
+
+// The end of a chain gives back the ring of the screen right after the drain: whatever its last submission
+// writes must be written by then, however slow the GPU.
+TEST_CASE("Backend: the drain waits for the end of the queued work", "[vk_backend][backend]") {
+  TempDir dir("drain");
+  auto backend = make_backend(dir.path());
+  vk::VkContext& context = backend->context();
+  auto gate = require_value(vk::TimelineSemaphore::create(context, 0));
+  const kernels::RgbImage image = synthetic_rgb(32, 16, 3);
+  auto in = rgb_tensor(*backend, 32, 16, TensorType::F32);
+  auto out = rgb_tensor(*backend, 32, 16, TensorType::F32);
+  write_tensor(*backend, in->tensor(), rgb_bytes(image, TensorType::F32));
+  require_ok(backend->wait(Fence{.handle = reinterpret_cast<std::uintptr_t>(gate.handle()), .value = 1}));
+  require_ok(backend->kernels()->resample(in->tensor(), kernels::Filter::Area, out->tensor()));
+  const Fence done = require_value(backend->signal());
+  bool signalled = false;
+  std::jthread gpu([&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    signalled = gate.signal(1).has_value();
+  });
+  backend->drain();
+  require_ok(context.wait_on_host({.semaphore = vk::detail::to_semaphore(done.handle), .value = done.value},
+                                  std::chrono::nanoseconds::zero()));
+  gpu.join();
+  CHECK(signalled);
 }
