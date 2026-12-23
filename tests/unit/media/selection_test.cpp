@@ -39,6 +39,16 @@ TEST_CASE("selection: the default video, never a cover", "[media][selection]") {
   const std::vector<TrackInfo> no_default{cover, track(3, TrackKind::Video, ""),
                                           track(4, TrackKind::Video, "")};
   CHECK(choose_tracks(no_default, {}).video == 3);
+
+  // A broadcast's mobile picture written before the main one; the default flag still goes first.
+  std::vector<TrackInfo> broadcast{track(0, TrackKind::Video, ""), track(1, TrackKind::Video, "")};
+  broadcast[0].width = 320;
+  broadcast[0].height = 180;
+  broadcast[1].width = 1440;
+  broadcast[1].height = 1080;
+  CHECK(choose_tracks(broadcast, {}).video == 1);
+  broadcast[0].is_default = true;
+  CHECK(choose_tracks(broadcast, {}).video == 0);
 }
 
 TEST_CASE("selection: audio follows the language before the default flag", "[media][selection]") {
@@ -210,9 +220,11 @@ TEST_CASE("selection: S&S and Forced titles are not the dialogue track (F27-03)"
   CHECK(kirari::media::is_full_dialogue(inside));
 }
 
-TEST_CASE("selection: karaoke and commentaries by their French and plural titles", "[media][selection]") {
+TEST_CASE("selection: lyrics, karaoke and commentaries by their French and plural titles",
+          "[media][selection]") {
   const LanguagePriorities fr{.audio = {"jpn"}, .subtitles = {"fr"}};
-  for (const char* title : {"Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
+  for (const char* title :
+       {"Lyric", "Lyrics", "Paroles", "Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
     INFO(title);
     TrackInfo partial = track(2, TrackKind::Subtitle, "fre", true);
     partial.title = title;

@@ -212,6 +212,10 @@ void scan_folder(const std::filesystem::path& dir, bool subs, const std::string&
 
 }  // namespace
 
+std::string choice_title(const ExternalSubtitle& subtitle) {
+  return subtitle.tags ? *subtitle.tags : core::to_utf8(subtitle.path.filename());
+}
+
 std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::path& video,
                                                       std::span<const std::string> wanted) {
   std::vector<ExternalSubtitle> found;
@@ -239,9 +243,9 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
   // dialogue before a forced, signs or SDH track, which the name order would put first (".en.forced" before
   // ".en.srt"): the first file is the one played when the container has no readable track.
   std::ranges::sort(found, {}, [&](const ExternalSubtitle& s) {
-    const std::string name = core::to_utf8(s.path.filename());
-    const bool dialogue = !s.forced && media::is_full_dialogue(media::TrackInfo{.title = name});
-    return std::tuple(-media::language_score(wanted, s.language), !dialogue, name);
+    const bool dialogue = !s.forced && media::is_full_dialogue(media::TrackInfo{.title = choice_title(s)});
+    return std::tuple(-media::language_score(wanted, s.language), !dialogue,
+                      core::to_utf8(s.path.filename()));
   });
   if (found.size() > kMaxExternalSubtitles) found.resize(kMaxExternalSubtitles);
   return found;

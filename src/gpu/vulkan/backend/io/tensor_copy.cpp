@@ -1,5 +1,6 @@
 // Host copies of a dense tensor (KernelOps::write_tensor, read_tensor), for the native kernel verdict
-// (app/play/verdict): outside playback, each copy waits for the end of everything the lanes have received.
+// (app/play/engines/verdict_probes.h): outside playback, each copy waits for the end of everything the lanes
+// have received.
 #include <cstring>
 #include <format>
 #include <span>

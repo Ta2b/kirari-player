@@ -662,6 +662,15 @@ std::string unplayed_words(const CandidateTrial& trial) {
   return trial.unplayed;  // SPAN, or the model played in place of the one asked for
 }
 
+std::string unplayed_parts(const MachineCalibration& calibration) {
+  std::string parts;
+  for (const CandidateTrial& trial : calibration.tried) {
+    const std::string part = unplayed_words(trial);
+    if (!part.empty() && !parts.contains(part)) parts += (parts.empty() ? "" : ", ") + part;
+  }
+  return parts;
+}
+
 namespace {
 
 // Rerun both ways: a run that does not hold (the first of a size builds its engine cold and loses a few

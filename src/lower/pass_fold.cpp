@@ -19,9 +19,6 @@ namespace {
 
 // Beyond this, folding would cost more memory than computing at run time.
 constexpr std::size_t kMaxFoldedElements = std::size_t{1} << 22;
-// Work of a costly fold (output × largest input): beyond this, the node stays at run time rather than
-// freezing the loading of a hostile model on a single core.
-constexpr std::uint64_t kMaxFoldedWork = std::uint64_t{1} << 32;
 
 // Bytes of a node's outputs once folded.
 std::uint64_t folded_bytes(const Graph& graph, const Node& node) {
@@ -33,7 +30,8 @@ std::uint64_t folded_bytes(const Graph& graph, const Node& node) {
   return bytes;
 }
 
-bool too_costly(const Graph& graph, const Node& node) {
+// Work of the operations whose folding costs more than their output: output × largest input. Zero for others.
+std::uint64_t folded_work(const Graph& graph, const Node& node) {
   switch (node.op) {
     case OpKind::Conv:
     case OpKind::ConvTranspose:
@@ -42,7 +40,7 @@ bool too_costly(const Graph& graph, const Node& node) {
     case OpKind::MatMul:  // output × k, bounded above by output × the largest input
       break;
     default:
-      return false;
+      return 0;
   }
   std::uint64_t out = 0;
   for (const TensorId id : node.outputs) out += element_count(graph.tensors[id].dims);
@@ -50,7 +48,7 @@ bool too_costly(const Graph& graph, const Node& node) {
   for (const TensorId id : node.inputs) {
     if (id != kNoTensor) in = std::max<std::uint64_t>(in, element_count(graph.tensors[id].dims));
   }
-  return out * in > kMaxFoldedWork;
+  return out * in;
 }
 
 bool constant(const Graph& graph, TensorId id) {
@@ -269,7 +267,7 @@ int remove_marked(Graph& graph, const std::vector<bool>& gone) {
 
 }  // namespace
 
-std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget) {
+std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget, std::uint64_t work) {
   int folded = 0;
   RepeatedNodes repeated(graph);
   std::vector<Node> kept;
@@ -286,13 +284,14 @@ std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget) {
       const Tensor& t = graph.tensors[id];
       return t.known && element_count(t.dims) <= kMaxFoldedElements;
     });
-    if (!(shape_of_known || inputs_constant) || !small || too_costly(graph, node) ||
+    if (!(shape_of_known || inputs_constant) || !small || folded_work(graph, node) > work ||
         folded_bytes(graph, node) > budget) {
       if (node.op == OpKind::ConstantOfShape && inputs_constant) fill_as_expand(graph, node);
       kept.push_back(std::move(node));
       continue;
     }
     budget -= folded_bytes(graph, node);
+    work -= folded_work(graph, node);
     // Shape only reads the shape: a value without data is enough.
     Value probe;
     std::vector<const Value*> args;

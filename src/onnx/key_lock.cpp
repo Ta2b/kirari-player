@@ -91,6 +91,13 @@ bool still_named(std::intptr_t handle, const std::filesystem::path& path) {
 }
 #endif
 
+// Some locks are only waited for a few seconds.
+std::string wait_text(std::chrono::milliseconds wait) {
+  if (wait < std::chrono::minutes(1))
+    return std::format("{} s", std::chrono::ceil<std::chrono::seconds>(wait).count());
+  return std::format("{} min", std::chrono::duration_cast<std::chrono::minutes>(wait).count());
+}
+
 }  // namespace
 
 std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lock_file,
@@ -122,12 +129,10 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
       return std::unexpected(Refusal{RefusalCode::CacheBusy, "lock held: " + core::to_utf8(lock_file)});
     }
     if (std::chrono::steady_clock::now() >= deadline) {
-      return std::unexpected(
-          Refusal{RefusalCode::CacheBusy,
-                  std::format("lock held for more than {} min by another process: {}; close the other "
-                              "kirari players, then reopen the video",
-                              std::chrono::duration_cast<std::chrono::minutes>(max_wait).count(),
-                              core::to_utf8(lock_file))});
+      return std::unexpected(Refusal{RefusalCode::CacheBusy,
+                                     std::format("lock held for more than {} by another process: {}; close "
+                                                 "the other kirari players, then reopen the video",
+                                                 wait_text(max_wait), core::to_utf8(lock_file))});
     }
     std::this_thread::sleep_for(kPollInterval);
   }

@@ -13,8 +13,7 @@
 
 namespace kirari::gpu::vk {
 
-// UUID of a device (VkPhysicalDeviceIDProperties::deviceUUID), the same type as gpu::DeviceUuid: the backend
-// compares it with pl_gpu.uuid to return its DeviceMatch.
+// UUID of a device (VkPhysicalDeviceIDProperties::deviceUUID), the same type as gpu::DeviceUuid.
 using DeviceUuid = std::array<std::uint8_t, VK_UUID_SIZE>;
 
 // Minimum version of the instance and the device: timeline semaphores and 16-bit storage are core in 1.2, as

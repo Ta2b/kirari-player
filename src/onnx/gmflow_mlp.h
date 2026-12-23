@@ -18,12 +18,12 @@
 namespace kirari::onnx {
 
 // The six layers and their twelve uses (eighth then quarter). Refused: ModelUnreadable (unreadable ONNX),
-// FieldMissing (a node, a shape, an attribute or a constant the kernel does not do, with its name).
+// ModelMismatch (a node, a shape, an attribute or a constant the kernel does not do, with its name).
 std::expected<GmflowMlp, Refusal> gmflow_mlp(std::span<const std::byte> pair);
 
 // Does the MLP hold for the kernel? 128 channels, a hidden layer in slices of 64 (4096 at most), finite
 // weights representable in FP16, LayerNorms with positive ε, each use on a layer that exists, once per
-// (scale, layer). FieldMissing refusal.
+// (scale, layer). ModelMismatch refusal.
 std::expected<void, Refusal> gmflow_mlp_check(const GmflowMlp& mlp);
 
 }  // namespace kirari::onnx

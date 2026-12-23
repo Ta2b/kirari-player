@@ -159,16 +159,16 @@ std::expected<void, Refusal> check_split(const OnnxSummary& summary, const Frame
                   std::format("ONNX: middle frame {} outside the {} frames", split.center, split.frames));
   const auto it = std::ranges::find(summary.inputs, split.input, &OnnxInput::name);
   if (it == summary.inputs.end())
-    return refuse(RefusalCode::FieldMissing, std::format("ONNX: no input \"{}\"", split.input));
+    return refuse(RefusalCode::ModelMismatch, std::format("ONNX: no input \"{}\"", split.input));
   found = &*it;
   if (found->dims.size() != 4 || found->dims[1] <= 0 || found->dims[1] % split.frames != 0) {
     return refuse(
-        RefusalCode::FormatUnsupported,
+        RefusalCode::ModelMismatch,
         std::format("ONNX: input \"{}\" is not an N × {}·C × H × W stack", split.input, split.frames));
   }
   for (int k = 0; k < split.frames; ++k) {
     if (std::ranges::contains(summary.inputs, frame_input_name(split.input, k), &OnnxInput::name))
-      return refuse(RefusalCode::FormatUnsupported,
+      return refuse(RefusalCode::ModelMismatch,
                     std::format("ONNX: an input is already called \"{}\"", frame_input_name(split.input, k)));
   }
   return {};
@@ -200,7 +200,7 @@ std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const
   if (auto ok = copy_graph(*graph, split, new_graph, output_found, renamed); !ok)
     return std::unexpected(std::move(ok.error()));
   if (split.half && (!output_found || !renamed))
-    return refuse(RefusalCode::FieldMissing, std::format("ONNX: no output \"{}\"", split.output));
+    return refuse(RefusalCode::ModelMismatch, std::format("ONNX: no output \"{}\"", split.output));
   if (split.half) tail_nodes(new_graph, split);
   for (int k = 0; k < split.frames; ++k)
     new_graph.message(kGraphInput, value_info(frame_input_name(split.input, k), elem_type, dims));

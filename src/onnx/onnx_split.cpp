@@ -169,7 +169,7 @@ std::expected<std::unique_ptr<const Parts>, Refusal> read_parts(std::span<const 
   const lower::onnx::Graph& parsed = parts->decoded.graph;
   for (const lower::onnx::Node& node : parsed.nodes)
     if (std::ranges::any_of(node.attributes, carries_graph))
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
+      return std::unexpected(Refusal{RefusalCode::ModelMismatch, "ONNX: nested graphs unhandled"});
   auto graph = onnx_graph_field(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
 
@@ -227,14 +227,14 @@ std::expected<Kept, Refusal> useful(const Parts& parts, const SplitPiece& piece)
       kept.initializers[init->second] = true;
     } else {
       return std::unexpected(Refusal{
-          RefusalCode::FieldMissing,
+          RefusalCode::ModelMismatch,
           std::format("ONNX: \"{}\" is neither an input of the piece, nor a constant, nor produced", name)});
     }
   }
   for (const SplitTensor& tensor : piece.outputs) {
     if (stops.contains(tensor.name) || !parts.producer.contains(tensor.name))
       return std::unexpected(
-          Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node produces \"{}\"", tensor.name)});
+          Refusal{RefusalCode::ModelMismatch, std::format("ONNX: no node produces \"{}\"", tensor.name)});
   }
   return kept;
 }

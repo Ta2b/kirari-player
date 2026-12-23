@@ -348,12 +348,11 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   p.screen.set_source_color(source);
   const std::string label_text = std::format("{}{}{}", c.motion_label(settings),
                                              // HDR, if it really runs on an HDR10 output.
-                                             settings.hdr_native ? "HDR · " : "", c.span_label());
+                                             settings.hdr_native ? "HDR · " : "", c.span_label(settings));
   announce_playback(p, source, settings.hdr_native, label_text);
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(c.interpolates() ? factor_of(played) : Factor{});
-  live->set_reduction(reduction_of(settings.downscale));
-  set_live_motion(*live, settings);
+  set_live_picture(*live, settings);
   live->set_pair_marks(settings.stats.pairs);
   live->set_film_grain(settings.grain > 0);
   return {.auto_peak = auto_peak,
@@ -492,6 +491,7 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
   announce_start(p, c, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
   p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
+  if (p.stages != nullptr) p.stages->note_said();
   if (!p.notice.empty()) {
     p.ui.controls().warn(p.notice, host_now_us());
     p.notice = {};
@@ -620,9 +620,10 @@ struct LoopRunner {
     });
   }
 
-  // The tracks now playing go to Player, and with the pause to the guard of a frozen presentation, whose
-  // relaunch reads nothing from this thread. Every round compares, only a change copies.
+  // The tracks now playing go to Player, and with the position and the pause to the guard of a frozen
+  // presentation, whose relaunch reads nothing from this thread. Every round compares, only a change copies.
   void follow_tracks() {
+    follow_stall_position(session.kept_target_us());
     const TrackMenu& menu = pipeline.tracks();
     if (!take_marks(playing_marks, {.audio = menu.audio_selected,
                                     .subtitle = menu.subtitle_selected,
@@ -711,7 +712,6 @@ struct LoopRunner {
   }
 
   void finish_writes() {
-    if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
     follow_opened_file(true);
     remember(true);
@@ -821,6 +821,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .opened = c.opened,
                .auto_peak = color.auto_peak,
                .kept = p.kept,
+               .library = library_name(p),
                .motion = &p.motion,
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
@@ -832,7 +833,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .header_text =
                    [&c](const PlaySettings& s) {
                      return std::format("{}{}{}", c.motion_label(s), s.hdr_native ? "HDR · " : "",
-                                        c.span_label());
+                                        c.span_label(s));
                    },
                .source_hdr = color.source_hdr,
                .kernels = c.backend->kernels(),
@@ -1014,6 +1015,13 @@ bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const Cha
   return c.moved_to_vulkan && settings.preset != Preset::Custom && !p.options.bench_out;
 }
 
+// Nobody reads the next launch's files any more once the player leaves, and its last writes wait for the
+// disk. A failure can still reopen the chain.
+void refuse_files_if_leaving(const Session& session, const Chain& chain,
+                             const std::optional<Refusal>& failure) {
+  if (session.quit_asked() && !chain.reopen && !failure && !session.failure()) mark_instance_closing();
+}
+
 }  // namespace
 
 // --- run_chain ---
@@ -1102,11 +1110,13 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   note_crash_stage(std::format("playing {}", file_name));
   loop.run(failure);
   note_crash_stage(std::format("closing the chain of {}", file_name));
+  refuse_files_if_leaving(session, chain, failure);
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
   std::optional<Reopen> reopen =
       resolve_chain_reopen(p, c, chain, session, **pipeline, loop.opened_file.growing, failure);
+  if (!reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).

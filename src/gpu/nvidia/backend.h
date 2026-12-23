@@ -58,7 +58,6 @@ class CudaBackend final : public Backend, public KernelOps {
 
   // Backend
   BackendCaps capabilities() const override;
-  DeviceMatch match(const DeviceUuid& render_device) const override;
   std::expected<Artifact, Refusal> build(const ModelSpec& model, const ShapeSet& shapes,
                                          Progress& progress) override;
   std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact& artifact) override;
@@ -325,7 +324,6 @@ class CudaBackend final : public Backend, public KernelOps {
 
   int device_ = 0;
   cudaDeviceProp properties_{};
-  DeviceUuid uuid_{};
   int runtime_version_ = 0;
   int driver_version_ = 0;
   std::filesystem::path cache_dir_;

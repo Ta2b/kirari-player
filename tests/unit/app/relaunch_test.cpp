@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -300,13 +301,16 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   REQUIRE(target);
   CHECK(target->file == dir / "e01.mkv");
   CHECK(target->reason == RelaunchReason::GpuLost);
-  CHECK_FALSE(target->start_us);  // the remembered resume point applies
+  CHECK_FALSE(target->start_us);  // no frame shown yet: the remembered resume point applies
   CHECK(target->tracks.audio == 1);
   CHECK_FALSE(target->paused);
   // Another audio track, subtitles dropped and shifted, a pause since the opening: the relaunch gives those
   // back.
   update_stall_relaunch(
       RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250}, true);
+  // The last instant shown: near the end, nothing is remembered to resume at.
+  follow_stall_position(1'350'000'000);
+  follow_stall_position(std::numeric_limits<std::int64_t>::min());  // a chain that reopens, no frame yet
   CHECK(ask_stall_relaunch());
   const auto changed = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   REQUIRE(changed);
@@ -315,6 +319,13 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(changed->tracks.dropped_subtitles == std::vector<std::filesystem::path>{dir / "e01.ass"});
   CHECK(changed->tracks.subtitle_delay_ms == -250);
   CHECK(changed->paused);
+  CHECK(changed->start_us == 1'350'000'000);
+  // Another video starts without the instant of the previous one.
+  set_stall_relaunch(paths, dir / "e02.mkv", RelaunchTracks{}, false);
+  CHECK(ask_stall_relaunch());
+  const auto next = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(next);
+  CHECK_FALSE(next->start_us);
   clear_stall_relaunch();
   relaunch = false;
   CHECK_FALSE(ask_stall_relaunch());

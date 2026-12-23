@@ -61,10 +61,11 @@ bool is_full_dialogue(const TrackInfo& track) {
   std::string word;
   const auto special = [&] {
     static constexpr std::string_view kWords[] = {
-        "sign", "signs", "song", "songs", "commentary", "commentaries", "sdh", "cc", "hearing",
+        "sign", "signs", "song", "songs", "lyric", "lyrics", "commentary", "commentaries", "sdh", "cc",
+        "hearing",
         // The French words. "karaok": "Karaoké", the é ending the ASCII word.
-        "panneau", "panneaux", "chanson", "chansons", "karaoke", "karaok", "commentaire", "commentaires",
-        "malentendants", "sourds",
+        "panneau", "panneaux", "chanson", "chansons", "paroles", "karaoke", "karaok", "commentaire",
+        "commentaires", "malentendants", "sourds",
         // A forced track named without its flag. "forc": "Forcé", "Forcés".
         "forced", "forc"};
     return std::ranges::find(kWords, word) != std::end(kWords);
@@ -163,7 +164,8 @@ std::optional<int> audio_in(std::span<const TrackInfo> tracks, const std::string
 std::optional<int> played_video(std::span<const TrackInfo> tracks) {
   return best_track(tracks, TrackKind::Video, [](const TrackInfo& t) -> std::optional<Rank> {
     if (t.attached_picture) return std::nullopt;
-    return Rank{0, true, t.is_default, false, -t.index};
+    // The larger one: a broadcast can carry its mobile picture before the main one.
+    return Rank{t.is_default ? 1 : 0, true, t.width * t.height, false, -t.index};
   });
 }
 

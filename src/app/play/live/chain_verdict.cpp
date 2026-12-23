@@ -349,7 +349,8 @@ void note_verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) {
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
   return {.warp = settings.cubic_warp && c.rife_motion ? kernels::RifeWarp::CatmullRom
                                                        : kernels::RifeWarp::Bilinear,
-          .pan_lock = c.rife_motion || c.drba_motion};
+          .pan_lock = c.rife_motion || c.drba_motion,
+          .doubled = c.engine != nullptr};
 }
 
 IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
@@ -377,6 +378,8 @@ VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, co
     key.network = network_name(n);
     // The warp's filter is judged with the motion: switching cubic_warp replays the verdict.
     if (n.motion && play.warp == kernels::RifeWarp::CatmullRom) key.network += "-cubic";
+    // Judged without the frames of SPAN: turning SPAN on judges them.
+    if (n.motion && !play.doubled) key.network += "-x1";
     // RIFE's image output read through Catmull-Rom is another split; GMFSS's fusion is another model.
     if (n.role == NativeRole::RifeImage && n.output == onnx::RifeFusedOutput::ImageCubic)
       key.network += "-cubic";

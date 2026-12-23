@@ -200,10 +200,15 @@ TEST_CASE("Derived model: one that no longer has its bytes is made again", "[app
                                    std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
   CHECK(derived_model(source, "trial", dir, derive) == *made);
   CHECK(calls == 3);
-  // Written by an earlier version, without its fingerprint: made again once.
+  // Written by an earlier version, without its fingerprint: made again once. The file that already has these
+  // bytes is not written again: a full disk would refuse it, and the stage with it.
   for (const auto& entry : std::filesystem::directory_iterator(dir))
     if (entry.path() != *made) std::filesystem::remove(entry.path());
+  const auto old = std::filesystem::file_time_type::clock::now() - std::chrono::hours(2);
+  std::filesystem::last_write_time(*made, old);
+  const auto kept = std::filesystem::last_write_time(*made);
   CHECK(derived_model(source, "trial", dir, derive) == *made);
+  CHECK(std::filesystem::last_write_time(*made) == kept);
   CHECK(derived_model(source, "trial", dir, derive) == *made);
   CHECK(calls == 4);
   // Nothing of a replaced source stays, its fingerprint included.

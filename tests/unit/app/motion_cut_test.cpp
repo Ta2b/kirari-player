@@ -160,6 +160,26 @@ TEST_CASE("motion cut: a reopening keeps the cut unless the chain it judged chan
   CHECK(interpolation_choice(idle) == alone);
 }
 
+TEST_CASE("motion cut: the message names GMFSS only when GMFSS ran", "[app][motion_cut]") {
+  OpenedChain opened;
+  opened.rife_loaded = true;  // GMFSS chosen but refused: RIFE plays
+  CHECK_FALSE(cut_notice(opened).str().contains("GMFSS"));
+  opened.gmfss = true;
+  CHECK(cut_notice(opened).str().contains("GMFSS"));
+}
+
+TEST_CASE("motion cut: it holds until asked again or until the choice changes", "[app][motion_cut]") {
+  PlaySettings s;
+  s.rife_factor = 2;
+  MotionMemory memory;
+  CHECK_FALSE(cut_holds(memory, s));
+  memory.cut = interpolation_choice(s);
+  CHECK(cut_holds(memory, s));  // Ctrl+I then turns it back on instead of off
+  PlaySettings off = s;
+  off.rife_factor = 0;
+  CHECK_FALSE(cut_holds(memory, off));
+}
+
 // The option is kept in play.toml; without the key, ticked (the default).
 TEST_CASE("play.toml: \"Turn off interpolation if the card cannot keep up\", absent from the file",
           "[app][settings][motion_cut]") {

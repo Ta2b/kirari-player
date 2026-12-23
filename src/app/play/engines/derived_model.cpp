@@ -150,10 +150,15 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
   auto derived = transform(*model);
   if (!derived) return std::unexpected(std::move(derived.error()));
 
-  if (auto written = core::write_atomic(target, *derived); !written) return std::unexpected(written.error());
+  const std::string digest =
+      core::sha256_hex({reinterpret_cast<const char*>(derived->data()), derived->size()});
+  // The file of an earlier version, without its digest: already these bytes, it serves even if the disk is
+  // full or the folder read-only.
+  if (const auto present = core::sha256_file_known(target); !present || *present != digest)
+    if (auto written = core::write_atomic(target, *derived); !written)
+      return std::unexpected(written.error());
   // Not written, the model serves all the same: it is only derived again at the next opening.
-  const std::string_view bytes(reinterpret_cast<const char*>(derived->data()), derived->size());
-  std::ignore = core::write_text_atomically(digest_file(target), core::sha256_hex(bytes) + '\n');
+  std::ignore = core::write_text_atomically(digest_file(target), digest + '\n');
   // The earlier derivatives of the same model and the same suffix (another source, another version) no longer
   // serve.
   std::error_code error;

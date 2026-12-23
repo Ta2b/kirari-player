@@ -158,13 +158,13 @@ int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels) {
   return count;
 }
 
-int outputs_as_nhwc_external(Graph& graph, std::int64_t min_channels) {
+int outputs_as_nhwc_external(Graph& graph) {
   const std::vector<std::size_t> producer = producers(graph);
   int count = 0;
   for (const TensorId id : graph.outputs) {
     Tensor& t = graph.tensors[id];
     if (!t.known || t.dims.size() != 4 || t.type == DataType::I64 || t.dims[1] < kNhwcMinChannels ||
-        t.dims[1] < min_channels || producer[id] == kNoNode || is_graph_input(graph, id))
+        producer[id] == kNoNode || is_graph_input(graph, id))
       continue;
     const Node& node = graph.nodes[producer[id]];
     const bool concat = node.op == OpKind::Concat && std::ranges::all_of(node.inputs, [&](TensorId in) {

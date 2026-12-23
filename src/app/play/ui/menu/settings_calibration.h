@@ -33,6 +33,12 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
 CalibrationModels trial_models(const ChainCandidate& chain, const MachineCalibration& profile,
                                const SettingsChoices& choices);
 
+// A row of the trials: Good, the machine keeps up with margin (the recommended one always does); Fair, it
+// barely keeps up or barely misses; Poor, it does not keep up; Incomplete, a stage of the chain did not run
+// (CandidateTrial::unplayed), which its frame rate says nothing of.
+enum class TrialRating : std::uint8_t { Good, Fair, Poor, Incomplete };
+TrialRating trial_rating(const CandidateTrial& trial, bool recommended);
+
 // Advanced: the profile's trials, coloured by their margin; a row's Apply plays its chain in Custom and
 // returns true.
 bool calibration_trials(PlaySettings& d, const SettingsChoices& choices);

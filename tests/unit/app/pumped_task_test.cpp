@@ -3,16 +3,19 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <future>
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/machine_lag.h"
 #include "../../support/scratch_dir.h"
+#include "app/play/player/player_engines.h"
 #include "app/play/player/single_instance.h"
 
 using namespace kirari;
@@ -89,6 +92,13 @@ TEST_CASE("C18-01: a probe started early is awaited later, its timeout counted f
   REQUIRE(got);
   CHECK(*got == 9);
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));
+  // Awaited past its timeout, it had ended before: its result, not a refusal.
+  auto late = PumpedTask<int>::start("probe", true, [] { return 7; });
+  REQUIRE(late);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto kept = late->wait(std::chrono::milliseconds(200), false, false);
+  REQUIRE(kept);
+  CHECK(*kept == 7);
   // Never awaited: left to its fate like a probe, its result destroyed on its own thread.
   {
     auto dropped = PumpedTask<std::vector<int>>::start("probe", true, [] {
@@ -132,6 +142,32 @@ TEST_CASE("The window closed during a job without a timeout takes no more videos
   CHECK_FALSE(opened.get().forwarded);
   SDL_Quit();
   std::filesystem::remove_all(dir);
+}
+
+// The lock of the derived models, held by another player, froze the window for as long as it was held.
+TEST_CASE("Cutting a model leaves the window's thread, and a closed window stops the opening",
+          "[app][pumped]") {
+  REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  std::thread::id worker;
+  const auto cut = derive_pumped([&worker]() -> std::expected<std::filesystem::path, Refusal> {
+    worker = std::this_thread::get_id();
+    return "x.rifefused";
+  });
+  REQUIRE(cut);
+  CHECK(*cut == "x.rifefused");
+  CHECK(worker != std::this_thread::get_id());
+
+  SDL_Event quit{};
+  quit.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&quit));
+  const auto closed = derive_pumped([]() -> std::expected<std::filesystem::path, Refusal> {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));  // the lock released later
+    return "x.rifefused";
+  });
+  REQUIRE_FALSE(closed);
+  CHECK(closed.error().code == RefusalCode::Cancelled);
+  CHECK(closed.error().key == kWindowClosedKey);
+  SDL_Quit();
 }
 
 TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {

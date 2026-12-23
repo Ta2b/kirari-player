@@ -275,10 +275,10 @@ TEST_CASE("A DistilDRBA with grids computed in FP32 is recognized (A03-18)", "[o
   // The grid must indeed be in FP32: a Cast to FP16, or another node, is not the same graph.
   Edit half = fp32;
   half.grid_to = 10;
-  CHECK(test::refusal(analyze_drba(fake_drba(half))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(half))) == RefusalCode::ModelMismatch);
   Edit other;
   other.grid_op = "Identity";
-  CHECK(test::refusal(analyze_drba(fake_drba(other))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(other))) == RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("DistilDRBA \"motion\" outputs the flow and mask of the final warp", "[onnx][onnx][drba_fused]") {
@@ -299,19 +299,19 @@ TEST_CASE("DistilDRBA \"motion\" outputs the flow and mask of the final warp", "
 TEST_CASE("A graph that departs from DistilDRBA is not split", "[onnx][onnx][drba_fused]") {
   Edit grid;
   grid.align_corners = 0;
-  CHECK(test::refusal(analyze_drba(fake_drba(grid))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(grid))) == RefusalCode::ModelMismatch);
   Edit extra;
   extra.extra_resize = true;
-  CHECK(test::refusal(analyze_drba(fake_drba(extra))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(extra))) == RefusalCode::ModelMismatch);
   Edit renamed;
   renamed.rename_node = "/GridSample_5";
-  CHECK(test::refusal(analyze_drba(fake_drba(renamed))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(renamed))) == RefusalCode::ModelMismatch);
   // A wrong scale on block 1's flow, an input Resize of another reduction, a badly doubled time.
   for (const char* wrong : {"/Mul_7", "/Resize_14", "/Mul_59", "/Slice_16", "/Clip"}) {
     INFO(wrong);
     Edit edit;
     edit.scale_node = wrong;
-    CHECK(test::refusal(analyze_drba(fake_drba(edit))) == RefusalCode::FieldMissing);
+    CHECK(test::refusal(analyze_drba(fake_drba(edit))) == RefusalCode::ModelMismatch);
   }
   Edit pair;
   pair.pair_name_wrong = true;
@@ -445,7 +445,7 @@ TEST_CASE("The derivation writes four pieces and their manifest once, then reads
   }
   const auto refused = derive_drba_fused(strange_file, folder, 128, 192);
   REQUIRE_FALSE(refused);
-  REQUIRE(test::refusal(refused) == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(refused) == RefusalCode::ModelMismatch);
   CHECK_FALSE(derive_drba_fused(dir / "absent.onnx", folder, 128, 192));
   std::error_code ignored;
   fs::remove_all(dir, ignored);
@@ -549,7 +549,7 @@ TEST_CASE("C04-05: the three DistilDRBA encoders must share their weights", "[on
   CHECK(analyze_drba(fake_drba(twin)).has_value());
   Edit distinct;
   distinct.encoder_weights = "w_alt";
-  CHECK(test::refusal(analyze_drba(fake_drba(distinct))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(distinct))) == RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("C04-04: motion mode requires the DistilDRBA wiring", "[onnx][drba_fused]") {

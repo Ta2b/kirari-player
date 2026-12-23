@@ -44,30 +44,29 @@ void read_battery(CalibrationNote& calibration) {
 
 // --- Table rows ---
 
-namespace {
-
-// A row's colour: green, the machine keeps up with margin (the recommended one always is); orange, it barely
-// keeps up or barely misses; red, it does not keep up.
-enum class Rating : std::uint8_t { Good, Fair, Poor };
-
-Rating rate(const CandidateTrial& trial, bool recommended) {
-  if (trial.lost_percent < 0.0 || trial.target_fps <= 0.0) return Rating::Poor;
+TrialRating trial_rating(const CandidateTrial& trial, bool recommended) {
+  if (trial.lost_percent < 0.0 || trial.target_fps <= 0.0) return TrialRating::Poor;
+  if (!trial.unplayed.empty()) return TrialRating::Incomplete;
   const double fps = trial.fps / trial.target_fps;
   const double low = trial.low_fps / trial.target_fps;
   if (trial.holds) {
-    if (recommended || (fps >= 0.98 && low >= 0.85 && trial.lost_percent <= 0.5)) return Rating::Good;
-    return Rating::Fair;
+    if (recommended || (fps >= 0.98 && low >= 0.85 && trial.lost_percent <= 0.5)) return TrialRating::Good;
+    return TrialRating::Fair;
   }
-  return trial.lost_percent <= 10.0 && fps >= 0.85 ? Rating::Fair : Rating::Poor;
+  return trial.lost_percent <= 10.0 && fps >= 0.85 ? TrialRating::Fair : TrialRating::Poor;
 }
 
-ImVec4 color_of(Rating rating) {
+namespace {
+
+ImVec4 color_of(TrialRating rating) {
   switch (rating) {
-    case Rating::Good:
+    case TrialRating::Good:
       return panel::kGood;
-    case Rating::Fair:
+    case TrialRating::Fair:
       return ImVec4{1.0F, 0.62F, 0.25F, 1.0F};
-    case Rating::Poor:
+    case TrialRating::Incomplete:
+      return panel::kNote;
+    case TrialRating::Poor:
       break;
   }
   return ImVec4{1.0F, 0.38F, 0.38F, 1.0F};
@@ -169,7 +168,8 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
     for (const CandidateTrial& trial : r.tried) {
       ImGui::PushID(row++);
       const bool recommended = trial.chain == r.chosen;
-      const ImVec4 color = color_of(rate(trial, recommended));
+      const TrialRating rating = trial_rating(trial, recommended);
+      const ImVec4 color = color_of(rating);
       ImGui::TableNextRow();
       ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0,
                              ImGui::GetColorU32(ImVec4{color.x, color.y, color.z, 0.14F}));
@@ -177,7 +177,8 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
         ImGui::TableNextColumn();
         ImGui::TextColored(color, "%s", text.c_str());
       };
-      const bool rendered = trial.lost_percent >= 0.0;
+      const bool incomplete = rating == TrialRating::Incomplete;
+      const bool rendered = trial.lost_percent >= 0.0 && !incomplete;
       cell(downscale_text(trial.chain));
       const auto stage = [&](bool on) {
         return !on ? i18n::tr("off") : trial.chain.finer ? i18n::tr("on, finer") : i18n::tr("on");
@@ -185,7 +186,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
       cell(stage(trial.chain.span));
       cell(stage(trial.chain.rife));
       cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
-                    : std::string("-"));
+                    : std::string(incomplete ? i18n::tr("Incomplete") : "-"));
       cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{shown_low_fps(trial)}) : std::string("-"));
       if (ImGui::IsItemHovered() && rendered)
         ImGui::SetTooltip("%s",
@@ -203,6 +204,8 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
   note(
       i18n::tr("Green: recommended, with margin. Orange: holds just barely, or misses a little. Red: this "
                "machine cannot keep up."));
+  if (const std::string left_out = unplayed_parts(r); !left_out.empty())
+    note(i18n::tr_format("Incomplete: could not run in full on this PC ({}).", left_out));
   panel::tip(
       i18n::tr("Interpolation runs in Auto mode. The working resolution goes up to the 1080p of the "
                "test sequence; SPAN doubles it."));

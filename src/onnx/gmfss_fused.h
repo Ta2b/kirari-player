@@ -50,7 +50,7 @@ bool is_gmfss_fused_manifest(const std::filesystem::path& path);
 // The IFNet's image in the fusion, whatever its export: the second of the three images of the Concat that the
 // GridNet's first convolution reads (residual_model_head0, after its PReLU): [image0, IFNet, image1],
 // tools/gmfss/gmfss_graph.py Fusion.grid. "rife" for ifnet_rife.py, "/ifnet/Add_16_output_0" for
-// export_gmfss.py. Refused: those of read_onnx_graph, FieldMissing (no union GridNet, or not this Concat).
+// export_gmfss.py. Refused: those of read_onnx_graph, ModelMismatch (no union GridNet, or not this Concat).
 std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte> fusion);
 
 // The IFNet of a height × width fusion: half0 and half1 (1 × 3 × h × w), time (1 × 1 × 1 × 1) toward the

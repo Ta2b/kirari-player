@@ -346,7 +346,41 @@ TEST_CASE("Single instance: a launch after the player left its loop is not ackno
   std::filesystem::remove_all(dir);
 }
 
+// The holder's destruction joins its listening thread: a launch that connects meanwhile is cut without an
+// answer.
+TEST_CASE("Single instance: a launch during the listener's destruction claims the channel",
+          "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-destroyed";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  for (int attempt = 0; attempt < 6; ++attempt) {
+    auto closing = claim_instance(dir, key, {});
+    REQUIRE(closing.listener != nullptr);
+    mark_instance_closing();
+    auto leaving = std::async(std::launch::async, [&closing] { closing.listener.reset(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(10 * attempt));
+    auto next = claim_instance(dir, key, {"/x/b.mkv"});
+    leaving.get();
+    CHECK_FALSE(next.forwarded);
+    CHECK(next.listener != nullptr);
+    CHECK(next.alone.empty());
+  }
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
 #ifndef _WIN32
+// The claim comes before the log file: the caller writes the reason there.
+TEST_CASE("Single instance: a launch that cannot take the channel says why", "[app][instance]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / std::string(120, 'k');
+  const auto claim = claim_instance(dir, instance_key(dir), {});
+  CHECK_FALSE(claim.forwarded);
+  CHECK(claim.listener == nullptr);
+  CHECK(claim.alone.contains("socket path too long"));
+}
+
 // A message cut (size limit, sender gone mid-way) loses the paths after the cut: it is not acknowledged, the
 // sender opens its own window (E19-04).
 TEST_CASE("Single instance: a cut message is not acknowledged (E19-04)", "[app][instance]") {

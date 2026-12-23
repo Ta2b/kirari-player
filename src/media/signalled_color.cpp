@@ -54,4 +54,12 @@ void settle_color(Demuxer& demuxer, int video_track) {
   demuxer.set_frame_color(video_track, *seen);
 }
 
+std::optional<HdrMetadata> image_hdr_metadata(Demuxer& demuxer, int video_track) {
+  const TrackInfo* track = demuxer.track(video_track);
+  if (track == nullptr) return std::nullopt;
+  const std::optional<ColorInfo> seen = first_color(demuxer, *track);
+  std::ignore = demuxer.seek_file(0, video_track);
+  return seen ? seen->hdr : std::nullopt;
+}
+
 }  // namespace kirari::media

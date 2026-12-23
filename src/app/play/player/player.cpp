@@ -547,6 +547,17 @@ class ReleaseUi {
   PlaceboScreen& screen_;
 };
 
+// The interface, from its first screen on with the saved size and accent, and what [keys] left out.
+std::expected<std::unique_ptr<PlayerUi>, Refusal> open_ui(const PlaceboScreen& screen,
+                                                          const PlaySettings& saved, std::string title,
+                                                          FontSearch& fonts) {
+  auto ui = PlayerUi::create(screen.window(), std::move(title), fonts);
+  if (!ui) return ui;
+  (*ui)->set_running(saved);
+  note_ignored_keys((*ui)->controls());
+  return ui;
+}
+
 // The player leaves: its teardown takes up to seconds, and a video another launch hands over meanwhile would
 // be acknowledged without ever opening.
 class RefuseFiles {
@@ -561,6 +572,15 @@ class RefuseFiles {
 
 // What passes from one video to the next and joins a thread at its end, under a closing guard.
 struct AcrossVideos {
+  explicit AcrossVideos(PlayerUi& shown) : ui(shown) {}
+  AcrossVideos(const AcrossVideos&) = delete;
+  AcrossVideos& operator=(const AcrossVideos&) = delete;
+  AcrossVideos(AcrossVideos&&) = delete;
+  AcrossVideos& operator=(AcrossVideos&&) = delete;
+  // The interface outlives the guard: with its own hold on the lists, their thread was joined without one.
+  ~AcrossVideos() { ui.set_lists(nullptr); }
+
+  PlayerUi& ui;
   std::optional<CloseWatch> stuck;     // over the end of what follows
   std::shared_ptr<ListTracker> lists;  // Player::lists
   WindowsHdr windows_hdr;              // its thread joined, then the screen restored
@@ -662,9 +682,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (!screen) return std::unexpected(std::move(screen.error()));
   set_relaunch_card((*screen)->device_facts().name);
   allow_screensaver();
-  auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
+  auto ui = open_ui(**screen, *saved, given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));
-  note_ignored_keys((*ui)->controls());
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
@@ -737,7 +756,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  AcrossVideos across;        // destroyed before the window
+  AcrossVideos across(**ui);  // destroyed before the window
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {

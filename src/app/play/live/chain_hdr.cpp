@@ -306,14 +306,13 @@ void refresh_black(Chain& to) {
   const PlaySettings& s = to.running;
   // True black applies to both outputs of the grade: in HDR10, and in SDR where its thresholds are measured
   // on the frame the last pass brings back to SDR (render::sdr_tonemap keeps them).
-  const bool wanted = black_wanted(s, to.display) && s.grade;
+  const bool wanted = black_wanted(s, to.display) && s.grade && !to.source_hdr;
   const std::optional<render::BlackThresholds> before = std::exchange(to.black, std::nullopt);
   if (!wanted) {
     set_grade(to, s);
-    to.ui.set_black_status(
-        black_wanted(s, to.display)
-            ? i18n::tr("True black: no effect here (grading off, or HDR output without a path).")
-            : i18n::tr("True black: off."));
+    to.ui.set_black_status(black_wanted(s, to.display)
+                               ? i18n::tr("True black: no effect here (grading off, or HDR source).")
+                               : i18n::tr("True black: off."));
     return;
   }
   // Readjusts the thresholds on the 32-step SDR ramp measured at the output, grade included.

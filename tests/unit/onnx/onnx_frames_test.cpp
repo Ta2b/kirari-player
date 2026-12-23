@@ -141,19 +141,19 @@ TEST_CASE(
   CHECK(test::refusal(with_frame_inputs(model(), FrameSplit{.half = true, .center = 7})) ==
         RefusalCode::FieldOutOfRange);
   CHECK(test::refusal(with_frame_inputs(model(), FrameSplit{.half = true, .output = "y"})) ==
-        RefusalCode::FieldMissing);
+        RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("A missing or indivisible input is refused", "[onnx][onnx]") {
-  CHECK(test::refusal(with_frame_inputs(model(), "x", 7)) == RefusalCode::FieldMissing);
-  CHECK(test::refusal(with_frame_inputs(model(), "input", 5)) == RefusalCode::FormatUnsupported);
+  CHECK(test::refusal(with_frame_inputs(model(), "x", 7)) == RefusalCode::ModelMismatch);
+  CHECK(test::refusal(with_frame_inputs(model(), "input", 5)) == RefusalCode::ModelMismatch);
   CHECK(test::refusal(with_frame_inputs(model(), "input", 1)) == RefusalCode::FieldOutOfRange);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK_FALSE(with_frame_inputs(broken, "input", 7));
   // Split once, it no longer has an "input" input: a second split is refused.
   const auto split = with_frame_inputs(model(), "input", 7);
   REQUIRE(split);
-  CHECK(test::refusal(with_frame_inputs(*split, "input", 7)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(with_frame_inputs(*split, "input", 7)) == RefusalCode::ModelMismatch);
 }
 
 }  // namespace

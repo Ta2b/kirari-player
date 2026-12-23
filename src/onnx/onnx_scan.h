@@ -1,6 +1,5 @@
-// Minimal reading of an ONNX: the external weight locations at the protobuf format level, and the graph
-// summary (its inputs, read by lower's decoder), where the splits and the derived files read their names,
-// types and dimensions.
+// Minimal reading of an ONNX: the graph summary (its inputs, read by lower's decoder), where the splits and
+// the derived files read their names, types and dimensions, and the fingerprints of its weights.
 #pragma once
 
 #include <cstddef>
@@ -18,10 +17,7 @@ namespace kirari::onnx {
 
 // ONNX's TensorProto.DataType, for the types that concern us.
 enum class OnnxType : std::int32_t {
-  Undefined = 0,
   Float = 1,
-  Uint8 = 2,
-  Int8 = 3,
   Float16 = 10,
 };
 
@@ -35,16 +31,12 @@ struct OnnxSummary {
   std::vector<OnnxInput> inputs;  // graph inputs, initializers excluded
 };
 
-// Locations of all the external weights (nested graphs, sparse tensors and functions included), deduplicated.
-// Malformed metadata is refused.
-std::expected<std::vector<std::string>, Refusal> onnx_external_locations(std::span<const std::byte> model);
-
-// The graph inputs. Refused: ModelUnreadable, FormatUnsupported (what lower's decoder refuses, external
-// weights aside) and the refusals of onnx_external_locations.
+// The graph inputs. Refused: ModelUnreadable, ModelMismatch (what lower's decoder refuses, external weights
+// aside: whoever decodes the weights refuses them).
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
 
 // A refusal of lower's decoder in this module's codes: unreadable bytes are ModelUnreadable; external
-// weights, sparse initializers or a type outside the subset are FormatUnsupported.
+// weights, sparse initializers or a type outside the subset are ModelMismatch.
 Refusal decoder_refusal(Refusal refusal);
 
 // The fingerprint (SHA-256 of the type, the dimensions and the bytes) of each initializer of this name in the
@@ -52,10 +44,8 @@ Refusal decoder_refusal(Refusal refusal);
 std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initializer_digests(
     std::span<const std::byte> model, const std::set<std::string, std::less<>>& names);
 
-// A weight location stays under the model's folder: relative, without "..", without "\" or ":".
-bool is_safe_location(const std::string& location);
 // A piece name read in a manifest: a bare file name that no system reads differently (neither folder, nor ":"
-// of a drive or of an NTFS stream, nor a Windows reserved name).
+// of a drive or of an NTFS stream, nor a character or a name that Windows refuses).
 bool is_piece_file_name(std::string_view name);
 
 }  // namespace kirari::onnx

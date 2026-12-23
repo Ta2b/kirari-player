@@ -15,6 +15,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player.h"
 #include "app/play/player/player_machine.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/session/input.h"
@@ -46,6 +47,7 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                    .video = paths::bench_clip(paths),
                    .work_dir = calibration_work_dir(data_dir),
                    .data = data_dir,
+                   .diagnostics = report_log_file().parent_path(),
                    .display_width = display_width(screen.window()),
                    .display_height = display_height(screen.window()),
                    .display_hdr = display_hdr,

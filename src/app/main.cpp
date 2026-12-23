@@ -15,6 +15,7 @@ extern "C" {
 #include <atomic>
 #include <charconv>
 #include <chrono>
+#include <csignal>
 #include <tuple>
 #ifdef _WIN32
 #include <io.h>
@@ -384,6 +385,7 @@ int run_compare_command(const std::vector<std::string_view>& args) {
                              .video = options->file,
                              .work_dir = work,
                              .data = compare_data,
+                             .diagnostics = play::local_data(compare_data),
                              .seconds = options->seconds,
                              .fullscreen = options->fullscreen};
   const play::Variant a{.name = "A", .args = options->a, .settings = options->a_settings};
@@ -420,6 +422,7 @@ int run_bench_command(const std::vector<std::string_view>& args) {
                              .video = options->file,
                              .work_dir = work,
                              .data = data,
+                             .diagnostics = play::local_data(data),
                              .seconds = options->seconds,
                              .fullscreen = options->fullscreen,
                              .silent = options->silent};
@@ -495,6 +498,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
                              .video = kirari::app::play::local_data(data) / std::string(play::kBenchClipName),
                              .work_dir = play::calibration_work_dir(data),
                              .data = data,
+                             .diagnostics = play::local_data(data),
                              .silent = silent,
                              .display_width = display_height * 16 / 9,
                              .display_height = display_height,
@@ -556,9 +560,11 @@ int run_registration(kirari::app::play::Registration registration,
 // The session's log; returns its file (empty: stderr only). trial_dir: --data-dir, where settings and log
 // then go (the benchmark's runs). owner: this launch holds the player instance; another one (a scripted run
 // on the user's folder) writes its own kirari-scripted.log, so the log of the player already open is neither
-// rotated away nor mixed. debug: --log-debug, the debug lines too (info otherwise).
+// rotated away nor mixed. alone: why it holds none (InstanceClaim). debug: --log-debug, the debug lines too
+// (info otherwise).
 std::filesystem::path open_journal(const std::filesystem::path& home, const std::filesystem::path& data,
-                                   const std::filesystem::path& trial_dir, bool owner, bool debug) {
+                                   const std::filesystem::path& trial_dir, bool owner,
+                                   const std::string& alone, bool debug) {
   // The log also goes to <data>/kirari.log, started anew at each launch: opened from the Finder or Explorer,
   // the player has no terminal, and it is the file to attach to a report. Without a file (read-only folder,
   // path outside the code page), stderr only. Each line goes in cleaned: the home folder becomes "~".
@@ -603,6 +609,7 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
                                      kirari::core::to_utf8(log_file.filename()));
   }
   for (const std::string& line : moved) kirari::log_channel("app")->info("data: {}", line);
+  if (!alone.empty()) kirari::log_channel("app")->warn("instance: {}", alone);
   return log_file;
 }
 
@@ -811,7 +818,7 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
   }
   const std::filesystem::path log_file =
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path(),
-                   instance != nullptr, options->log_debug);
+                   instance != nullptr, claim.alone, options->log_debug);
   start_report(settings_dir, log_file, *options, args);
   report_role_refusals();
   if (normal_launch) {
@@ -918,6 +925,11 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
 // An exception that leaves the player, or a std::terminate, leaves its cause in kirari.log and flushes the
 // log's asynchronous queue before stopping.
 int main(int argc, char** argv) {
+#ifndef _WIN32
+  // The log also goes to stderr: once its reader is gone, the next line would kill the player. Child
+  // processes take the default back (core/process_posix.cpp).
+  std::signal(SIGPIPE, SIG_IGN);
+#endif
   kirari::install_terminate_flush();
   kirari::install_system_thread_names();  // Nsight, gdb and the dumps name each thread
   bool threw = true;                      // set back to false by run_player when it returns

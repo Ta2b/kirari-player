@@ -243,6 +243,19 @@ TEST_CASE("ConvTranspose: output_shape sets the pads, surplus at the start", "[l
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
+// A few hundred bytes of model asked for 2^46 steps, on the thread that loads it.
+TEST_CASE("AveragePool: a kernel of millions of pads only walks its input", "[lower][ops][conv]") {
+  constexpr std::int64_t kSide = std::int64_t{1} << 23;
+  ModelBuilder m;
+  m.input("x", {1, 1, 2, 2})
+      .node("AveragePool", {"x"}, {"y"},
+            {attr_ints("kernel_shape", {kSide, kSide}), attr_ints("pads", {kSide - 1, kSide - 1, 0, 0})})
+      .output("y");
+  const Value got = execute1(build(m), {{.name = "x", .value = floats({1, 1, 2, 2}, {1, 2, 3, 6})}});
+  REQUIRE(got.dims == Dims{1, 1, 2, 2});
+  CHECK(got.f == std::vector<float>{1.0F, 1.5F, 2.0F, 3.0F});
+}
+
 TEST_CASE("AveragePool: pads counted or not", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 5, 6}, 18);
   // An average is a depthwise Conv with weights 1/9, away from the edges.

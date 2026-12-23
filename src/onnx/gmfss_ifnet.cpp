@@ -9,6 +9,7 @@
 
 #include "onnx/gmflow_onnx_view.h"
 #include "onnx/gmfss_fused.h"
+#include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
 
 namespace kirari::onnx {
@@ -29,7 +30,7 @@ constexpr int kTailChannels = 24;  // ×2 PixelShuffle: four flow channels and t
 constexpr std::size_t kLayers = 11;
 
 std::unexpected<Refusal> unsupported(std::string detail) {
-  return refuse(RefusalCode::FormatUnsupported, "native IFNet: " + std::move(detail));
+  return refuse(RefusalCode::ModelMismatch, "native IFNet: " + std::move(detail));
 }
 
 bool inputs_match(const ir::Graph& graph, int height, int width) {
@@ -215,7 +216,7 @@ std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std:
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native IFNet: dimensions multiple of 32 expected");
   auto model = ir::read_onnx(ifnet);
-  if (!model) return std::unexpected(std::move(model.error()));
+  if (!model) return std::unexpected(decoder_refusal(std::move(model.error())));
   if (!inputs_match(model->graph, height, width)) return unsupported("inputs/output of the derived IFNet");
   const OnnxView view(*model);
   GmfssIfnetBlocks blocks;

@@ -35,7 +35,7 @@ std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std:
   for (const OnnxOutput& output : outputs) {
     if (!produces(output.name))
       return std::unexpected(
-          Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node produces \"{}\"", output.name)});
+          Refusal{RefusalCode::ModelMismatch, std::format("ONNX: no node produces \"{}\"", output.name)});
   }
   auto graph = onnx_graph_field(model);
   if (!graph) return std::unexpected(std::move(graph.error()));

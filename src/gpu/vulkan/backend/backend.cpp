@@ -467,20 +467,14 @@ BackendCaps VulkanBackend::capabilities() const {
   return {.name = "vulkan",
           .device_name = caps.device_name,
           .driver_version = caps.driver_info,
-          .fp16 = profile_.target.f16_storage,
           // The glue kernels read and write FP16 tensors.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,
           // GMFSS's two graphs go through the generic network path, the splitting through CAS.
           .gmfss = profile_.target.f16_storage,
-          .matrix_units = profile_.target.matrix_units,
           .lanes = queue_ ? queue_->lanes() : 1,
           // warp_blend_ring and warp_blend_poses_ring: the warp writes the slot, like write_ring.
           .ring_targets = true};
-}
-
-DeviceMatch VulkanBackend::match(const DeviceUuid& render_device) const {
-  return render_device == context_->uuid() ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
 // --- Build and quality gate ---

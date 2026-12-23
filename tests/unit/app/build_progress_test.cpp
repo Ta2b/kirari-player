@@ -3,9 +3,12 @@
 #include "app/play/ui/build_progress.h"
 
 #include <cstdint>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include "app/play/player/player_engines.h"
 
 namespace kirari::app::play {
 namespace {
@@ -97,6 +100,17 @@ TEST_CASE("Without a measured build, the default duration is lengthened beyond 7
   // The duration given by the caller (GMFSS): as is at 720p, longer beyond.
   CHECK_THAT(expected_build_seconds(720 * 1280, 170.0), WithinAbs(170.0, 1e-9));
   CHECK(expected_build_seconds(1152 * 1920, 170.0) > 170.0);
+}
+
+TEST_CASE("A first preparation announces no duration, a measured one does", "[app][build]") {
+  const BuildProgress progress(170.0, 0);
+  EngineLabel engine{.name = "GMFSS", .expected_s = 170.0};
+  const std::string first = preparation_text(engine, progress, 20 * kS).str();
+  CHECK(first.contains("0:20 elapsed"));
+  CHECK_FALSE(first.contains("left"));
+  engine.expected_known = true;
+  // 150 s left, shown rounded up to the minute beyond two.
+  CHECK(preparation_text(engine, progress, 20 * kS).str().contains("3:00 left"));
 }
 
 TEST_CASE("D38-01: a build ten times longer than planned does not promise its end in seconds",

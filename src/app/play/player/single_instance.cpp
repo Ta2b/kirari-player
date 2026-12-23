@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <expected>
 #include <format>
 #include <iterator>
 #include <mutex>
@@ -73,7 +74,8 @@ bool message_complete(std::string_view message) {
   return message_ended(message) || message.size() >= kMaxMessage;
 }
 
-enum class Answer : std::uint8_t { Acked, Closing, Silent };
+// Cut: the connection ended without a byte of answer.
+enum class Answer : std::uint8_t { Acked, Closing, Cut, Silent };
 
 Answer answer_of(std::string_view reply) {
   if (reply == kAck) return Answer::Acked;
@@ -81,19 +83,39 @@ Answer answer_of(std::string_view reply) {
   return Answer::Silent;
 }
 
-// The open player answered "closing": this launch waits, then claims again. False once kTakeOverWait has
-// passed (logged): the launch starts alone.
-bool wait_for_closing(bool& told, std::chrono::steady_clock::time_point until) {
-  const auto log = log_channel("app");
-  if (std::chrono::steady_clock::now() >= until) {
-    log->warn("instance: the open player is still closing, this launch starts alone");
-    return false;
+// What a launch does after an answer other than "ok".
+struct ClaimWait {
+  std::chrono::steady_clock::time_point until = std::chrono::steady_clock::now() + kTakeOverWait;
+  bool told = false;  // the open player answered "closing"
+  bool cut = false;   // a claim was already cut
+};
+
+// Waits, then says that this launch claims again; or the reason it starts alone (InstanceClaim::alone).
+std::expected<void, std::string> wait_to_claim_again(ClaimWait& wait, Answer answer) {
+  if (!wait.told && answer == Answer::Cut && !std::exchange(wait.cut, true)) {
+    // The listener was being destroyed: the channel is free right after. Once only, a player that refuses a
+    // message (too long) cuts too.
+    std::this_thread::sleep_for(kClosingRetry);
+    return {};
   }
-  if (!told) log->info("instance: the open player is closing, waiting for it to let the channel go");
-  told = true;
+  // No answer after "closing": the old player is letting the channel go.
+  if (!wait.told && answer != Answer::Closing)
+    return std::unexpected("the open player does not answer, this launch starts alone");
+  if (std::chrono::steady_clock::now() >= wait.until)
+    return std::unexpected("the open player is still closing, this launch starts alone");
+  if (!wait.told)
+    log_channel("app")->info("instance: the open player is closing, waiting for it to let the channel go");
+  wait.told = true;
   std::this_thread::sleep_for(kClosingRetry);
-  return true;
+  return {};
 }
+
+InstanceClaim starts_alone(std::string reason) {
+  return {.forwarded = false, .listener = nullptr, .alone = std::move(reason)};
+}
+
+constexpr std::string_view kStillHeld = "channel still held after the restart, this launch starts alone";
+constexpr std::string_view kNoThread = "no thread to listen, no single instance";
 
 // Whether the listener still takes files. mark_instance_closing() sets it under the same lock as the
 // handover: a file is either in SDL's queue before the player leaves its loop, or answered "closing".
@@ -516,28 +538,38 @@ Answer send_files(const std::wstring& name, const std::string& message) {
     if (WaitNamedPipeW(name.c_str(), static_cast<DWORD>(std::min<std::int64_t>(left.count(), 1000))) == 0)
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
-  if (pipe == INVALID_HANDLE_VALUE) return Answer::Silent;
+  // Gone since this launch failed to take it: its player has just let it go.
+  if (pipe == INVALID_HANDLE_VALUE)
+    return GetLastError() == ERROR_FILE_NOT_FOUND ? Answer::Cut : Answer::Silent;
   AllowSetForegroundWindow(ASFW_ANY);  // the first player's window can come to the front
   DWORD written = 0;
-  bool acked = WriteFile(pipe, message.data(), static_cast<DWORD>(message.size()), &written, nullptr) != 0 &&
-               written == message.size();
+  const bool sent =
+      WriteFile(pipe, message.data(), static_cast<DWORD>(message.size()), &written, nullptr) != 0 &&
+      written == message.size();
   // The acknowledgement, without a blocking read: a frozen first player does not hold this one up.
   std::string reply;
+  bool ended = !sent;
   const auto until = std::chrono::steady_clock::now() + kAckWait;
-  while (acked && !reply.ends_with('\n') && std::chrono::steady_clock::now() < until) {
+  while (!ended && !reply.ends_with('\n') && std::chrono::steady_clock::now() < until) {
     DWORD available = 0;
-    if (PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) == 0) break;
+    if (PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) == 0) {
+      ended = true;
+      break;
+    }
     if (available == 0) {
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
       continue;
     }
     std::array<char, 16> chunk{};
     DWORD read = 0;
-    if (ReadFile(pipe, chunk.data(), static_cast<DWORD>(chunk.size()), &read, nullptr) == 0) break;
+    if (ReadFile(pipe, chunk.data(), static_cast<DWORD>(chunk.size()), &read, nullptr) == 0) {
+      ended = true;
+      break;
+    }
     reply.append(chunk.data(), read);
   }
   CloseHandle(pipe);
-  return acked ? answer_of(reply) : Answer::Silent;
+  return ended && reply.empty() ? Answer::Cut : answer_of(reply);
 }
 
 // The pipe taken by this launch (a claim with its listener), given up (an empty claim), or held by another
@@ -552,23 +584,19 @@ std::optional<InstanceClaim> take_pipe(const std::wstring& name, bool take_over,
                          4096, 4096, 0, nullptr);
     if (pipe != INVALID_HANDLE_VALUE) {
       auto listener = std::make_shared<InstanceListener>(pipe, name);
-      if (!listener->start()) return InstanceClaim{};
-      return InstanceClaim{.forwarded = false, .listener = std::move(listener)};
+      if (!listener->start()) return starts_alone(std::string(kNoThread));
+      return InstanceClaim{.forwarded = false, .listener = std::move(listener), .alone = {}};
     }
     // A pipe already held: ERROR_ACCESS_DENIED (FILE_FLAG_FIRST_PIPE_INSTANCE), or ERROR_PIPE_BUSY when its
     // only instance is taken (nMaxInstances = 1).
     if (const DWORD error = GetLastError(); error != ERROR_ACCESS_DENIED && error != ERROR_PIPE_BUSY)
-      return InstanceClaim{};
+      return starts_alone(std::format("pipe impossible (error {}), no single instance", error));
     if (!take_over) return std::nullopt;
     // The frozen player that has just relaunched this one still holds the pipe; it exits shortly.
     if (std::chrono::steady_clock::now() >= old_gone &&
         send_files(name, instance_message({})) == Answer::Acked)
-      return InstanceClaim{.forwarded = true, .listener = nullptr};
-    if (std::chrono::steady_clock::now() >= until) {
-      const auto log = log_channel("app");
-      log->warn("instance: channel still held after the restart, this launch starts alone");
-      return InstanceClaim{};
-    }
+      return InstanceClaim{.forwarded = true, .listener = nullptr, .alone = {}};
+    if (std::chrono::steady_clock::now() >= until) return starts_alone(std::string(kStillHeld));
     std::this_thread::sleep_for(kSlice);
   }
 }
@@ -579,17 +607,13 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
                              const std::vector<std::string>& files, bool take_over) {
   try {
     const std::wstring name = pipe_name(key);
-    const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
-    for (bool told = false;;) {
-      if (std::optional<InstanceClaim> taken = take_pipe(name, take_over, until)) return std::move(*taken);
+    for (ClaimWait wait;;) {
+      if (std::optional<InstanceClaim> taken = take_pipe(name, take_over, wait.until))
+        return std::move(*taken);
       const Answer answer = send_files(name, instance_message(files));
-      if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr};
-      // Silent after "closing": the old player is letting the pipe go (its destructor cancels the wait).
-      if (answer == Answer::Silent && !told) {
-        log_channel("app")->warn("instance: the open player does not answer, this launch starts alone");
-        return {};
-      }
-      if (!wait_for_closing(told, until)) return {};
+      if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr, .alone = {}};
+      if (auto again = wait_to_claim_again(wait, answer); !again)
+        return starts_alone(std::move(again.error()));
     }
   } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }
@@ -674,8 +698,9 @@ std::string launcher_activation_token() {
 
 // The answer of the player holding the socket.
 Answer send_files(int fd, const std::string& message) {
-  if (!write_all(fd, message)) return Answer::Silent;
+  if (!write_all(fd, message)) return Answer::Cut;
   std::string reply;
+  bool ended = false;
   std::array<char, 16> chunk{};
   const auto until = std::chrono::steady_clock::now() + kAckWait;
   while (!reply.ends_with('\n') && std::chrono::steady_clock::now() < until) {
@@ -683,17 +708,20 @@ Answer send_files(int fd, const std::string& message) {
                                until - std::chrono::steady_clock::now())))
       break;
     const ssize_t got = ::recv(fd, chunk.data(), chunk.size(), 0);
-    if (got <= 0) break;
+    if (got <= 0) {
+      ended = true;
+      break;
+    }
     reply.append(chunk.data(), static_cast<std::size_t>(got));
   }
-  return answer_of(reply);
+  return ended && reply.empty() ? Answer::Cut : answer_of(reply);
 }
 
-// One claim under the lock: the channel taken, the files handed over, or nothing (the launch starts alone);
-// closing: the open player answered that it is leaving, or no longer answers after saying so (waiting): the
-// caller claims again.
-InstanceClaim claim_once(const std::filesystem::path& channel_dir, const sockaddr_un& address,
-                         const std::vector<std::string>& files, bool take_over, bool waiting, bool& closing) {
+// One claim under the lock: the channel taken, the files handed over, or the launch starts alone. Another
+// answer than "ok" from the open player: the caller claims again, or not (wait_to_claim_again).
+std::expected<InstanceClaim, Answer> claim_once(const std::filesystem::path& channel_dir,
+                                                const sockaddr_un& address,
+                                                const std::vector<std::string>& files, bool take_over) {
   const std::filesystem::path path = channel_dir / "instance.sock";
   // Two simultaneous launches: without a lock, the second can find the first's socket bound but not yet
   // listening (ECONNREFUSED), take it for an orphan and remove it. The lock holds from connection to
@@ -707,48 +735,40 @@ InstanceClaim claim_once(const std::filesystem::path& channel_dir, const sockadd
   const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
   for (int attempt = 0; attempt < 2; ++attempt) {
     Fd client = unix_socket();
-    if (!client) return {};
+    if (!client) return starts_alone("no socket, no single instance");
     if (::connect(client.get(), as_sockaddr(address), sizeof(sockaddr_un)) == 0) {
       if (take_over) {
         if (std::chrono::steady_clock::now() >= old_gone &&
             send_files(client.get(), instance_message({}, launcher_activation_token())) == Answer::Acked)
-          return {.forwarded = true, .listener = nullptr};
-        if (std::chrono::steady_clock::now() >= until) {
-          const auto log = log_channel("app");
-          log->warn("instance: channel still held after the restart, this launch starts alone");
-          return {};
-        }
+          return InstanceClaim{.forwarded = true, .listener = nullptr, .alone = {}};
+        if (std::chrono::steady_clock::now() >= until) return starts_alone(std::string(kStillHeld));
         std::this_thread::sleep_for(kSlice);
         attempt = -1;  // the old player has not exited yet: one more round
         continue;
       }
       const Answer answer = send_files(client.get(), instance_message(files, launcher_activation_token()));
-      if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr};
-      closing = answer == Answer::Closing || (waiting && answer == Answer::Silent);
-      if (!closing)
-        log_channel("app")->warn("instance: the open player does not answer, this launch starts alone");
-      return {};
+      if (answer != Answer::Acked) return std::unexpected(answer);
+      return InstanceClaim{.forwarded = true, .listener = nullptr, .alone = {}};
     }
     if (errno == ECONNREFUSED) ::unlink(path.c_str());  // nobody behind it: the socket is an orphan
     Fd server = unix_socket();
-    if (!server) return {};
+    if (!server) return starts_alone("no socket, no single instance");
     if (::bind(server.get(), as_sockaddr(address), sizeof(sockaddr_un)) == 0 &&
         ::listen(server.get(), 4) == 0) {
       ::chmod(path.c_str(), 0600);
       auto listener = std::make_shared<InstanceListener>(std::move(server), path);
-      if (!listener->start()) return {};
-      return {.forwarded = false, .listener = std::move(listener)};
+      if (!listener->start()) return starts_alone(std::string(kNoThread));
+      return InstanceClaim{.forwarded = false, .listener = std::move(listener), .alone = {}};
     }
     // File system without sockets (exFAT, mounted NTFS), quota, permissions: without a trace, two windows
     // would open without anything in the log explaining why.
     const int failure = errno;
-    if (failure != EADDRINUSE) {
-      log_channel("app")->warn("instance: socket {} impossible ({}), no single instance",
-                               core::to_utf8(path.filename()), std::generic_category().message(failure));
-      return {};
-    }
+    if (failure != EADDRINUSE)
+      return starts_alone(std::format("socket {} impossible ({}), no single instance",
+                                      core::to_utf8(path.filename()),
+                                      std::generic_category().message(failure)));
   }
-  return {};
+  return starts_alone("another launch holds the channel without listening, this launch starts alone");
 }
 
 }  // namespace
@@ -758,19 +778,15 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
   try {
     const std::filesystem::path path = channel_dir / "instance.sock";
     const auto address = socket_address(path);
-    if (!address) {
-      // The player works without a single instance, but the log says why.
-      log_channel("app")->warn("instance: socket path too long ({} bytes), single instance off: {}",
-                               core::to_utf8(path).size(), core::to_utf8(path));
-      return {};
-    }
+    if (!address)
+      return starts_alone(
+          std::format("socket path too long ({} bytes), single instance off", core::to_utf8(path).size()));
     // A player closing still holds the socket: claimed again, the lock let go in between, until it leaves.
-    const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
-    for (bool told = false;;) {
-      bool closing = false;
-      InstanceClaim claim = claim_once(channel_dir, *address, files, take_over, told, closing);
-      if (!closing) return claim;
-      if (!wait_for_closing(told, until)) return {};
+    for (ClaimWait wait;;) {
+      auto claim = claim_once(channel_dir, *address, files, take_over);
+      if (claim) return std::move(*claim);
+      if (auto again = wait_to_claim_again(wait, claim.error()); !again)
+        return starts_alone(std::move(again.error()));
     }
   } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }

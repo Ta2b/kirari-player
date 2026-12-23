@@ -65,9 +65,6 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
   std::vector<gpu::Lane> ran;  // the lane of each engine call
 
   gpu::BackendCaps capabilities() const override { return {.name = "host", .ring_targets = ring_targets}; }
-  gpu::DeviceMatch match(const DeviceUuid& /*render_device*/) const override {
-    return gpu::DeviceMatch::Same;
-  }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& /*model*/,
                                               const gpu::ShapeSet& /*shapes*/,
                                               gpu::Progress& /*progress*/) override {
@@ -217,6 +214,14 @@ TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_
   REQUIRE(reference_shots);
   CHECK(reference_shots->size() + 1 == shots->size());
   CHECK(reference.count("warp_blend_ring") == 0);
+  // Without SPAN, nothing at twice the size: for a 4K source those frames are 8K.
+  RecordingBackend alone;
+  Engine alone_engine({"input"}, {"flow", "mask"});
+  plain.play.doubled = false;
+  const auto alone_shots = rife_verdict_pass(alone, alone_engine, plain);
+  REQUIRE(alone_shots);
+  CHECK(alone_shots->size() + 1 == reference_shots->size());
+  CHECK(std::ranges::all_of(alone.warps, [](const Warped& w) { return w.width == kWidth; }));
 }
 
 TEST_CASE("Verdict passes: RIFE's image output warps nothing", "[app][kernel_verdict]") {
@@ -259,6 +264,16 @@ TEST_CASE("Verdict passes: DistilDRBA takes the call that only changes the insta
   }
   CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
   CHECK(backend.count("warp_blend_ring") == 1);
+  // Without SPAN, nothing at twice the size.
+  RecordingBackend alone;
+  Engine alone_engine({"pair01", "pair12"}, {"flow", "mask"});
+  REQUIRE(drba_verdict_pass(alone, alone_engine,
+                            {.geometry = kernels::rife_geometry(kWidth, kHeight),
+                             .width = kWidth,
+                             .height = kHeight,
+                             .motion = true,
+                             .play = {.pan_lock = true, .doubled = false}}));
+  CHECK(std::ranges::all_of(alone.warps, [](const Warped& w) { return w.width == kWidth; }));
 }
 
 // An engine called on another lane than its own moves to that lane's activation area, and the area it leaves

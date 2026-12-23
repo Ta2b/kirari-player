@@ -320,6 +320,8 @@ inline constexpr std::string_view kUnplayedSteady = "stabilization";
 inline constexpr std::string_view kUnplayedMotion = "interpolation";
 // The same part named on screen; empty: the trial played its whole chain.
 std::string unplayed_words(const CandidateTrial& trial);
+// The parts the profile's trials did not play, each named once; empty: they all played their whole chain.
+std::string unplayed_parts(const MachineCalibration& calibration);
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or
 // when it exceeded its delay. The long delay of a first build is given once per chain: a child that hung
 // through it is not waited for as long again. Refusals: Cancelled on a stop request, the first run's if it

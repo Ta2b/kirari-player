@@ -53,6 +53,7 @@ extern "C" {
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "export/export_writer.h"
+#include "media/signalled_color.h"
 #include "media/track.h"
 
 namespace kirari::app::play {
@@ -159,6 +160,25 @@ std::expected<std::filesystem::path, Refusal> checked_output(const ExportJob& jo
 std::expected<Pipeline::SourceRead, Refusal> read_source(const PipelineConfig& config) {
   return run_pumped_for<Pipeline::SourceRead>("export-source", kProbeLimit, true,
                                               [config] { return Pipeline::read_source(config); });
+}
+
+// The source's colour. An HDR10 whose container gives no metadata (a transport stream) takes those of its
+// first image: the exported file keeps them.
+ColorInfo color_of_source(const std::filesystem::path& file, const media::TrackInfo& video) {
+  ColorInfo color = media::track_color(video).value_or(ColorInfo{});
+  if (color.transfer != Transfer::Pq || color.hdr) return color;
+  auto found = run_pumped_for<std::optional<HdrMetadata>>(
+      "export-metadata", kProbeLimit, true,
+      [file, index = video.index]() -> std::expected<std::optional<HdrMetadata>, Refusal> {
+        auto demuxer = media::Demuxer::open(file);
+        if (!demuxer) return std::unexpected(std::move(demuxer.error()));
+        return media::image_hdr_metadata(*demuxer, index);
+      });
+  if (found)
+    color.hdr = *found;
+  else
+    log_channel("app")->warn("export: HDR10 metadata not read: {}", found.error().detail);
+  return color;
 }
 
 // vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).
@@ -471,10 +491,7 @@ std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor f
                                           bool shot_plan) {
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(factor);
-  live->set_reduction(reduction_of(settings.downscale));
-  // The Debanding box as in playback (chain.cpp): before SPAN where the engine does it, otherwise at render.
-  live->set_deband_source(settings.deband);
-  set_live_motion(*live, settings);
+  set_live_picture(*live, settings);
   if (shots) give_shots(*live, std::move(shots), shot_plan);
   return live;
 }
@@ -539,7 +556,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
                            .key = std::string(kTemporalFixSizeKey)});
   // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
   // resizing, even when the grade is off (an HDR source, for instance).
-  const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
+  const ColorInfo source_color = color_of_source(p.options.file, video);
   // The interpolation takes its cuts from the shots, the grade its series, as in playback: their analysis
   // goes on while the engines open.
   const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
@@ -657,7 +674,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const ProgressText progress{
       .size = size,
       .rate = rate,
-      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label()),
+      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label(settings)),
       .output = out_path,
       .duration_us = source.duration_us,
       .started_us = host_now_us()};

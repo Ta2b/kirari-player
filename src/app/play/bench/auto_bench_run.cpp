@@ -241,7 +241,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   // Its folder goes; a run that failed leaves its trace first (keep_trial_traces).
   if (!trial.reading && !trial.cancelled) {
     const std::filesystem::path crashes =
-        plan.data.empty() ? std::filesystem::path{} : local_data(plan.data) / "crashes";
+        plan.diagnostics.empty() ? std::filesystem::path{} : plan.diagnostics / "crashes";
     if (const std::string kept = keep_trial_traces(dir / "settings", crashes, index); !kept.empty())
       log->warn("trial {}: end of the child's log:\n{}", what, kept);
   }
@@ -284,9 +284,36 @@ ChainCandidate level_chain(const BenchReading& reading) {
   return played_chain(reading, {.span = full, .rife = full, .height = reading.work_height});
 }
 
-// The RIFE model to try above the one this level played; nothing where no interpolation played.
-std::optional<std::string> finer_rife_model(const BenchReading& base) {
-  return level_chain(base).rife ? next_rife_model(base.rife_model) : std::nullopt;
+// A level whose interpolation this display showed nothing of: the run does not tell what the level costs on a
+// faster display, which reads the same bench.toml.
+bool still_level(const std::optional<BenchReading>& reading) {
+  return reading && reading->run.level != Tier::Economy && !level_chain(*reading).rife;
+}
+
+// The next level to run after this reading; nothing: the climb stops.
+std::optional<Tier> level_to_run(const BenchOutcome& outcome, const std::optional<BenchReading>& last) {
+  const std::optional<Tier> level = next_level(outcome.runs, outcome.estimated);
+  if (level && *level > outcome.estimated && still_level(last)) return std::nullopt;
+  return level;
+}
+
+// Keeps the best level the runs held. Returned: its reading, which the exploration starts from; none on a
+// display that shows no interpolated frame, where nothing above the estimate is kept.
+std::optional<BenchReading> settle_level(BenchOutcome& outcome,
+                                         const std::vector<std::optional<BenchReading>>& readings) {
+  outcome.result.level = best_level(outcome.runs);
+  if (std::ranges::any_of(readings, still_level)) {
+    outcome.result.level = std::min(outcome.result.level, outcome.estimated);
+    outcome.notes.push_back(
+        i18n::tr("This display shows no interpolated frame: nothing above the card's estimate is kept."));
+    return std::nullopt;
+  }
+  std::optional<BenchReading> base;
+  for (std::size_t i = 0; i < readings.size(); ++i) {
+    if (readings[i] && outcome.runs[i].level == outcome.result.level && holds(outcome.runs[i]))
+      base = readings[i];
+  }
+  return base;
 }
 
 bool explore_held(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
@@ -450,20 +477,15 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
                                          : BenchRun{.level = current});  // empty: does not hold
     readings.push_back(trial.reading);
     if (holds(outcome.runs.back())) any_held = true;
-    level = next_level(outcome.runs, outcome.estimated);
+    level = level_to_run(outcome, readings.back());
     if (!level) break;
   }
-  outcome.result.level = best_level(outcome.runs);
+  const std::optional<BenchReading> base = settle_level(outcome, readings);
 
   // The exploration, once the level is known: the work height above the level's as long as the machine holds,
   // then the RIFE model above the light one. The multiplier stays in Auto mode, which sets it live. A run
   // that returns nothing or does not hold stops the track. A new height builds its engine
   // (explore_allowance); if the level's engines have just been built, it waits for the next one.
-  std::optional<BenchReading> base;
-  for (std::size_t i = 0; i < readings.size(); ++i) {
-    if (readings[i] && outcome.runs[i].level == outcome.result.level && holds(outcome.runs[i]))
-      base = readings[i];
-  }
   if (base && outcome.result.level != Tier::Economy && base->work_height > 0) {
     if (first_elapsed > std::chrono::seconds(plan.seconds) + std::chrono::seconds(90)) {
       outcome.notes.push_back(i18n::tr(
@@ -490,7 +512,7 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
         outcome.result.work_height = height;
       }
       if (!cancelled) {
-        if (const auto better = finer_rife_model(*base)) {
+        if (const auto better = next_rife_model(base->rife_model)) {
           std::vector<std::string> extra{std::format("--rife-model={}", *better)};
           if (outcome.result.work_height > 0)
             extra.push_back(std::format("--work-height={}", outcome.result.work_height));

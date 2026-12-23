@@ -18,7 +18,7 @@ constexpr float kFp16Max = 65504.0F;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native GMFlow: attention plan: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native GMFlow: attention plan: " + std::move(detail)});
 }
 
 // Weights at their size, which the kernels store in FP16 without making them infinite, and a finite

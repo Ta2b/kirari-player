@@ -513,7 +513,7 @@ TEST_CASE("The refusal families each have a translated sentence (A20-09, A24-09)
   const kirari::app::play::FrenchUi french;
   using kirari::RefusalCode;
   for (const RefusalCode code :
-       {RefusalCode::HashMismatch, RefusalCode::ModelUnavailable, RefusalCode::SeekFailed,
+       {RefusalCode::HashMismatch, RefusalCode::ModelMismatch, RefusalCode::SeekFailed,
         RefusalCode::LibassFailed, RefusalCode::CacheBusy, RefusalCode::BuilderTimeout,
         RefusalCode::LibraryUnavailable, RefusalCode::VendorCallFailed, RefusalCode::FieldOutOfRange,
         RefusalCode::EncodeFailed}) {

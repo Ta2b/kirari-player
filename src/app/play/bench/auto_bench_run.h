@@ -43,6 +43,9 @@ struct BenchPlan {
   std::filesystem::path work_dir;    // where to put the runs' throwaway folders
   std::filesystem::path data;  // the user's data: their settings.toml (chosen engines) goes to the runs,
                                // without which each run would reopen the wizard; empty: "already seen" only
+  // The folder of the player's log: the minidumps of a run that crashed go to its crashes/. Empty: they go
+  // with the run's folder.
+  std::filesystem::path diagnostics;
   // The calibration profile written into data at the end of the measure (calibrate_machine); false: the
   // caller writes it, as the assistant does once its result is kept ("Cancel" changes nothing).
   bool write_profile = true;

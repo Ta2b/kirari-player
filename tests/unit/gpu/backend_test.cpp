@@ -85,18 +85,12 @@ class HostBuffer final : public TensorBuffer {
 
 class StubBackend final : public Backend {
  public:
-  explicit StubBackend(const BackendInit& init) : init_(init) {}
-
   BackendCaps capabilities() const override { return {.name = "fake"}; }
-  DeviceMatch match(const DeviceUuid& render) const override {
-    if (init_.render == nullptr) return DeviceMatch::Unknown;
-    return render == init_.render->uuid ? DeviceMatch::Same : DeviceMatch::Different;
-  }
   std::expected<Artifact, Refusal> build(const ModelSpec&, const ShapeSet&, Progress&) override {
     return refuse(RefusalCode::BuilderFailed);
   }
   std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact&) override {
-    return refuse(RefusalCode::ModelUnavailable);
+    return refuse(RefusalCode::ModelMismatch);
   }
   std::expected<std::unique_ptr<TensorBuffer>, Refusal> alloc_tensor(TensorType type,
                                                                      const Shape& shape) override {
@@ -118,7 +112,6 @@ class StubBackend final : public Backend {
   int alive() const { return alive_; }
 
  private:
-  BackendInit init_;
   NoKernels kernels_;
   int alive_ = 0;
   std::uint64_t fence_ = 0;
@@ -146,12 +139,7 @@ TEST_CASE("Backend: BackendInit and IngestSpec assume nothing", "[backend]") {
 }
 
 TEST_CASE("Backend: a complete backend is written against the interface", "[backend]") {
-  kirari::GpuDevice render{.api = kirari::GpuApi::Vulkan, .pci_vendor = kirari::pci::kNvidia};
-  render.uuid[0] = 0x42;
-  StubBackend backend(BackendInit{.render = &render, .cache_dir = "cache"});
-
-  CHECK(backend.match(render.uuid) == DeviceMatch::Same);
-  CHECK(backend.match(DeviceUuid{}) == DeviceMatch::Different);
+  StubBackend backend;
 
   auto bad = backend.alloc_tensor(TensorType::F16, Shape{{1, 3, 0, 64}});
   REQUIRE_FALSE(bad);
@@ -173,7 +161,7 @@ TEST_CASE("Backend: a complete backend is written against the interface", "[back
 }
 
 TEST_CASE("Backend: the queue returns its errors as named refusals", "[backend]") {
-  StubBackend backend(BackendInit{});
+  StubBackend backend;
   NoEngine engine;
   auto enqueued = backend.enqueue(engine, {}, {});
   REQUIRE_FALSE(enqueued);
@@ -236,7 +224,6 @@ TEST_CASE("GuardedBackend: an exception from the backend becomes a refusal", "[b
   class Thrower final : public Backend {
    public:
     BackendCaps capabilities() const override { throw std::runtime_error("caps"); }
-    DeviceMatch match(const DeviceUuid&) const override { throw std::runtime_error("match"); }
     std::expected<Artifact, Refusal> build(const ModelSpec&, const ShapeSet&, Progress&) override {
       throw std::runtime_error("build");
     }
@@ -258,14 +245,11 @@ TEST_CASE("GuardedBackend: an exception from the backend becomes a refusal", "[b
   const auto lines = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(16);
   kirari::install_log_sinks({lines}, spdlog::level::info);
   CHECK(guarded.capabilities().name.empty());
-  CHECK(guarded.match(DeviceUuid{}) == DeviceMatch::Unknown);
   const std::vector<std::string> logged = lines->last_formatted();
   const auto has = [&](std::string_view text) {
     return std::ranges::any_of(logged, [&](const std::string& line) { return line.contains(text); });
   };
   CHECK(has("capabilities: caps"));
-  CHECK(has("match: match"));
-  CHECK(guarded.match(DeviceUuid{}) == DeviceMatch::Unknown);
   CHECK(guarded.kernels() == nullptr);
   guarded.use_lane(Lane{});
   guarded.drain();  // called by ~ChainEngines, it lets nothing through

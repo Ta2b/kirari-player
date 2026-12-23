@@ -78,6 +78,30 @@ TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work si
   CHECK(label.find("motion estimated at") == std::string::npos);
 }
 
+TEST_CASE("the chain's header names the reduction filter that plays, not the opening's", "[app][chain]") {
+  ChainEngines chain;
+  chain.source_size = "3840x2160";
+  chain.work = {.width = 1920, .height = 1080};
+  chain.reduced = true;
+  PlaySettings settings;
+  for (const Downscale filter : {Downscale::Area, Downscale::Spline36}) {
+    settings.downscale = filter;
+    CHECK(chain.span_label(settings).contains(std::format("3840x2160 → {} 1920x1080", label(filter))));
+  }
+  chain.reduced = false;
+  CHECK_FALSE(chain.span_label(settings).contains(label(settings.downscale)));
+}
+
+TEST_CASE("the first frame reads the Debanding box and the reduction filter", "[app][chain]") {
+  LiveSettings live;
+  PlaySettings settings;
+  settings.deband = true;
+  settings.downscale = Downscale::Spline36;
+  set_live_picture(live, settings);
+  CHECK(live.deband_source());
+  CHECK(live.reduction() == reduction_of(Downscale::Spline36));
+}
+
 TEST_CASE("the option --vk-autotune under CUDA is announced as without effect", "[app][chain]") {
   CHECK(idle_autotune_notice(true, "cuda").str().contains("measures nothing under CUDA"));
   CHECK(idle_autotune_notice(true, "vulkan").empty());

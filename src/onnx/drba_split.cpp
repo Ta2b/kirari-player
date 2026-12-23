@@ -27,7 +27,7 @@ using split::block_name;
 using split::Index;
 
 std::unexpected<Refusal> unknown(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::FieldMissing,
+  return std::unexpected(Refusal{RefusalCode::ModelMismatch,
                                  "DistilDRBA: structure not recognized for the split: " + std::move(detail)});
 }
 
@@ -334,7 +334,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_subgraphs)
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "DistilDRBA: nested graphs not split"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "DistilDRBA: nested graphs not split"});
   const Index index(*graph);
   DrbaSplit split;
   split.elem_type = summary->inputs[0].elem_type;

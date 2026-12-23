@@ -42,6 +42,9 @@ struct InstanceClaim {
   // The channel held by this launch, which pushes the received files into SDL's queue; null if it could not
   // be taken (the player starts anyway, without a single instance).
   std::shared_ptr<InstanceListener> listener;
+  // Why the channel could not be taken: the claim comes before the log file is open, the caller writes it
+  // there. Empty for a launch that has the channel or handed its files over.
+  std::string alone;
 };
 
 // Takes the channel or passes files to the player holding it. channel_dir holds the Unix socket (ignored

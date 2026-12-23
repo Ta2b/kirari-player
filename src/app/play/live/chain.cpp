@@ -14,6 +14,7 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/gpu_telemetry.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/look_catalog.h"
 #include "app/play/session/chapters.h"
 #include "app/play/session/present_stats.h"
@@ -67,6 +68,12 @@ PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
 
 PlaySettings with_kept_choices(const Chain& to, PlaySettings settings) {
   return with_kept_choices(to.kept, std::move(settings));
+}
+
+void set_live_picture(LiveSettings& live, const PlaySettings& settings) {
+  live.set_reduction(reduction_of(settings.downscale));
+  live.set_deband_source(settings.deband);
+  set_live_motion(live, settings);
 }
 
 namespace {
@@ -191,10 +198,9 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
 }
 
-// The requested interpolation is refused for the session and this file (StageMemory): turning it back on
-// would reopen the chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's
-// "Retry" forgets it. A source outside the anime frame rates (source_fit.h): reopening would leave it without
-// interpolation too.
+// The requested interpolation is refused for this chain (motion_refused): turning it back on would reopen the
+// chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's "Retry" forgets it. A
+// source outside the anime frame rates (source_fit.h): reopening would leave it without interpolation too.
 bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (!to.opened.rife_loaded && motion_off_for_rate(wanted, to.opened.source_fps)) {
     to.ui.controls().notify(
@@ -203,7 +209,10 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
     return true;
   }
   if (wanted.rife_factor < 2 || to.opened.rife_loaded || to.stages == nullptr ||
-      !to.stages->holds(ChainStage::Motion, to.file))
+      !motion_refused(
+          fit_upscaling(wanted, to.source_hdr), *to.stages, to.video.width, to.video.height, to.library,
+          to.file,
+          {.display_hz = display_refresh_hz(to.screen.window()), .source_fps = to.opened.source_fps}))
     return false;
   to.ui.controls().notify(i18n::ui_tr("Interpolation unavailable: playing without it"), now_us);
   return true;
@@ -284,10 +293,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (wanted.rife_auto != r.rife_auto) {
     if (wanted.rife_auto) controls.notify(i18n::ui_tr("Interpolation: Auto"), now_us);
   }
-  if (to.header_text && (factor_of(wanted) != factor_of(r) || wanted.downscale != r.downscale ||
-                         wanted.hdr_native != r.hdr_native)) {
-    to.session.set_header({to.header_text(wanted)});
-  }
+  if (to.header_text) to.session.set_header({to.header_text(wanted)});
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
     log_channel("app")->info("live downscale: {}", label(wanted.downscale));
@@ -361,6 +367,28 @@ bool must_reopen(const Chain& to, const ApplySettings& apply) {
 // Another engine, a calibration or "Retry": an interpolation cut for lack of a card is tried again.
 void try_motion_again(Chain& to) {
   if (to.motion != nullptr) *to.motion = {};
+}
+
+// The settings of a cut interpolation still say on: Ctrl+I asks for it again, and the guard's next round
+// brings it back (MotionGuard::held).
+bool motion_asked_again(Chain& to, std::int64_t now_us) {
+  if (to.motion == nullptr || !cut_holds(*to.motion, to.running)) return false;
+  try_motion_again(to);
+  to.ui.controls().notify(to.running.rife_auto
+                              ? i18n::ui_tr("Interpolation: Auto")
+                              : i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(to.running))),
+                          now_us);
+  return true;
+}
+
+// Ctrl+I.
+void toggle_motion(Chain& to, std::int64_t now_us) {
+  if (motion_asked_again(to, now_us)) return;
+  PlaySettings wanted = to.running;
+  keep_for_file(to, false, true);
+  std::tie(wanted.rife_factor, wanted.rife_factor_den) =
+      toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
+  if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
 }
 
 // Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
@@ -550,11 +578,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               return;
             }
             if (std::holds_alternative<cmd::ToggleInterpolation>(command)) {
-              PlaySettings wanted = to.running;
-              keep_for_file(to, false, true);
-              std::tie(wanted.rife_factor, wanted.rife_factor_den) =
-                  toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
-              if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
+              toggle_motion(to, now_us);
               return;
             }
             if (std::holds_alternative<cmd::ProcessingOff>(command)) {  // SPAN and finishing stay

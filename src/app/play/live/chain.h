@@ -68,6 +68,11 @@ struct KeptChoices {
 std::pair<int, int> toggled_interpolation(int factor, int den,
                                           const std::optional<std::pair<int, int>>& kept);
 
+// What the gpu thread reads of these settings from its first frame, in playback as in the export: the
+// reduction, the Debanding box (before SPAN where the engine does it, otherwise at render) and the
+// interpolation choices.
+void set_live_picture(LiveSettings& live, const PlaySettings& settings);
+
 // --- The open chain ---
 
 // The connector of a screen whose EDID was read.
@@ -97,6 +102,7 @@ struct Chain {
   bool restart = false;  // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
   StageMemory* stages = nullptr;   // the session's refused stages, forgotten by "Retry"
+  std::string library;             // the engines' module (library_name), which the refusals name
   MotionMemory* motion = nullptr;  // the video's cut interpolation (motion_cut.h), forgotten by it too
   // CUDA set aside by the kernel verdict or a kept crash (Player::cuda_set_aside): forgets what was kept, and
   // "Retry" reopens CUDA. Null otherwise.
@@ -119,8 +125,8 @@ struct Chain {
   // did not read.
   std::optional<std::string> display_seen = connector_of(display);
   std::int64_t black_at_us = 0;
-  // The OSD's "chain" header for these settings, recomputed when the factor, the reduction or the HDR engine
-  // change on the fly; empty: the header stays the opening's.
+  // The OSD's "chain" header for these settings, recomputed at each live change; empty: the header stays the
+  // opening's.
   std::function<std::string(const PlaySettings&)> header_text;
   bool source_hdr = false;  // the video is PQ or HLG: the grade does not retouch it like SDR
   gpu::KernelOps* kernels = nullptr;

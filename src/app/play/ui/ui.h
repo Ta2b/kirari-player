@@ -148,7 +148,10 @@ class PlayerUi {
     series_card_.new_file();
   }
   // Anime list tracking (list_tracker.h): its card at the top left and the menu; null: none.
-  void set_lists(std::shared_ptr<ListTracker> lists) { lists_ = std::move(lists); }
+  void set_lists(std::shared_ptr<ListTracker> lists) {
+    choices_.lists = lists;
+    lists_ = std::move(lists);
+  }
   // The next episode in the folder (none: no image card); store: themes.tsv (next_preview.h).
   void set_next_file(std::optional<std::filesystem::path> next, std::filesystem::path store) {
     next_preview_.set(std::move(next), std::move(store));

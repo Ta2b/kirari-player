@@ -265,7 +265,7 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
 TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced", "[vk_backend][backend]") {
   TempDir dir("half-storage");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
-  if (!backend->capabilities().fp16) SKIP("device without float16");
+  if (!backend->profile().target.f16_storage) SKIP("device without float16");
   const std::filesystem::path file =
       std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F32_rgb_fp16.onnx";
   std::ifstream in(file, std::ios::binary);
@@ -406,15 +406,12 @@ TEST_CASE("Backend: unknown operator, cancellation and precision refused at buil
   require_refusal(backend->alloc_tensor(TensorType::F16, Shape{{1, 3, 0, 64}}), RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend: render device, capabilities and match", "[vk_backend][backend]") {
+TEST_CASE("Backend: render device and capabilities", "[vk_backend][backend]") {
   TempDir dir("device");
   auto backend = make_backend(dir.path());
   const BackendCaps caps = backend->capabilities();
   CHECK(caps.name == "vulkan");
   CHECK_FALSE(caps.device_name.empty());
-  CHECK(caps.matrix_units == backend->profile().target.matrix_units);
-  CHECK(backend->match(backend->context().uuid()) == DeviceMatch::Same);
-  CHECK(backend->match(DeviceUuid{}) == DeviceMatch::Different);
 
   const GpuDevice cuda{.api = GpuApi::Cuda, .pci_vendor = pci::kNvidia};
   require_refusal(vk::VulkanBackend::create(BackendInit{.render = &cuda}), RefusalCode::DeviceMismatch);
@@ -450,7 +447,7 @@ TEST_CASE("Backend: adoption of the render device", "[vk_backend][backend]") {
                    .compute = {.family = c.queue_family(), .index = c.queue_index()}};
   auto adopted =
       require_value(vk::VulkanBackend::create(BackendInit{.render = &render, .cache_dir = dir.path()}));
-  CHECK(adopted->match(render.uuid) == DeviceMatch::Same);
+  CHECK(adopted->context().uuid() == render.uuid);
   CHECK(adopted->context().device() == c.device());
   CHECK_FALSE(adopted->context().owns_device());
   // The matrix units only serve if render has enabled them: not here.
