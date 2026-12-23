@@ -99,6 +99,7 @@ kirari_add_unit_tests(app
     odd_geometry_test.cpp
     options_test.cpp
     osd_text_test.cpp
+    output_announcement_test.cpp
     overlay_hold_test.cpp
     pair_marks_test.cpp
     panel_controls_test.cpp
