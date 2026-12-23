@@ -133,6 +133,8 @@ expect 1 "check-pr-measurement: src/gpu without a measurement refused" "without 
   bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"
 n=0
 measured() { bash -c "cd '$1' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"; }
+expect 1 "check-pr-measurement: refused from a subfolder too" "without a measurement cited" \
+  bash -c "cd '$dir/tools' && KIRARI_BASE_REF=main ci/check-pr-measurement.sh"
 # A keyword alone is no measurement: "parity", "bench", "3 users" or "100%" said to admit nothing was run.
 for refused in "Do not measure, 3 users" "Rewrite warp kernel for 3 users, parity not run yet" \
   "Do not run parity yet, 100% unmeasured" "Speed up the kernel: 1.42 → 1.15 ms on the bench" \
@@ -244,7 +246,7 @@ sed -i '1i // Measure: bench.sh with and without it.' "$work/tu/src/app/play/pla
 expect 0 "check-trial-options: unmeasured entry with its recipe accepted" "" python3 -I "$unmeasured" --today=2026-12-02
 
 # check-raw-threads refuses a constructed std::thread, lets a declared member through.
-threads_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-raw-threads.sh' _ "$1"; }
+threads_in() { bash -c 'cd "$(dirname "$1")" && "$1"' _ "$1"; }  # from a subfolder: the whole src/ all the same
 script="$(repo tr check-raw-threads.sh 'auto t = std::thread([] {});')"
 expect 1 "check-raw-threads: constructed std::thread refused" "not with std::thread" threads_in "$script"
 script="$(repo tm check-raw-threads.sh 'std::jthread thread_;  // std::jthread([]{}) en commentaire')"
@@ -272,9 +274,14 @@ expect 0 "check-raw-threads: a member initialised by background_thread passes" "
 script="$(repo ta check-raw-threads.sh 'auto f = std::async(std::launch::async, [] {});')"
 expect 1 "check-raw-threads: std::async refused" "not with std::thread or std::async" threads_in "$script"
 
+# check-no-atoi, from a subfolder too.
+script="$(repo at check-no-atoi.sh 'int n = atoi(text);')"
+expect 1 "check-no-atoi: atoi refused from a subfolder" "a number is read with from_chars" \
+  bash -c 'cd "$(dirname "$1")" && "$1"' _ "$script"
+
 # check-no-getenv's "env:" markers only exempt the variable they name (the script reads the src/ of the
 # current folder).
-getenv_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-no-getenv.sh' _ "$1"; }
+getenv_in() { bash -c 'cd "$(dirname "$1")" && "$1"' _ "$1"; }
 script="$(repo ge check-no-getenv.sh 'const char* h = std::getenv("HOME");  // env: system')"
 expect 1 "check-no-getenv: HOME marked system refused" "does not read the environment" getenv_in "$script"
 script="$(repo gl check-no-getenv.sh 'const char* p = getenv("PATH");  // env: launcher')"

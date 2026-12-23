@@ -10,6 +10,7 @@
 #   LANG);
 # - "env: bench": getenv("KIRARI_AB_…"), the documented A/B trials (trial registry).
 set -euo pipefail
+cd "$(dirname "$0")/../.."
 names='secure_getenv|getenv|_wgetenv|getenv_s|_wgetenv_s|_dupenv_s|_wdupenv_s|SDL_getenv|SDL_getenv_unsafe'
 names+='|SDL_GetEnvironment\w*|GetEnvironmentVariable[AW]?|GetEnvironmentStrings[AW]?|ExpandEnvironmentStrings[AW]?|_NSGetEnviron'
 names+='|environ|_environ|__environ|_wenviron'
