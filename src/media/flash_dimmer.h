@@ -6,7 +6,7 @@
 // Principle: the adaptive temporal filtering of ITU-R BT.1702-3 (Annex 4) and Apple's reduction (Video
 // Flashing Reduction, 2023), written here without taking their constants. Within the sequence:
 // - G, the sequence's gain: the difference between the darkest and the brightest of its images (source
-//     average luminance), seen over the whole pre-analysis lookahead, brought back to kDimStepNits, half of
+//     average luminance), seen over the pre-analysis lookahead, brought back to kDimStepNits, half of
 //     the IRIS threshold; never under kDimSceneFloor. It only goes down until the end of the sequence, in
 //     kDimFallUs at the fastest when the drop comes from an image still far ahead;
 // - a per-image ceiling under G, for a flash too strong for kDimSceneFloor: the lowest light the sequence
@@ -127,13 +127,20 @@ class FlashDimmer {
     bool red = false;  // marked by the red rule: red is capped in it; a luminance strobe leaves red alone
   };
 
-  // The edges of the sequence closest to pts_us, aligned on the cuts.
-  double strength(std::int64_t pts_us) const;
-  // A sequence marked by the red rule reaches pts_us, its edges included.
-  bool red_at(std::int64_t pts_us) const;
-  // The gain the sequence asks for at frames_[index], seen from the images kept around it.
-  // strengths: that of each kept image, in the order of frames_.
-  void render(std::size_t index, const std::vector<double>& strengths);
+  // Where a sequence dims, its edges aligned on the cuts, or in a ramp without a cut there.
+  struct Reach {
+    std::int64_t from_us = 0;
+    std::int64_t until_us = 0;
+    bool cut_from = false;
+    bool cut_until = false;
+    bool red = false;
+    // How much of its gain an image takes: 1 inside, 0 outside.
+    double at(std::int64_t pts_us) const;
+  };
+
+  Reach reach_of(const Span& span) const;
+  // The gain the sequence asks for at this image, seen from its own images kept around it.
+  void render(const Frame& frame, const std::vector<Reach>& reaches);
   void settle(std::int64_t newest_us, bool all);
   // The gain of the next image, 1 without dimming.
   void give(std::int64_t pts_us, float gain);

@@ -104,48 +104,43 @@ void FlashDimmer::reset() {
 
 // --- Sequence edges ---
 
-double FlashDimmer::strength(std::int64_t pts_us) const {
-  double s = 0.0;
-  for (const Span& span : spans_) {
-    // The cut shortly before the sequence, and the one after: the image changes by itself there, the gain
-    // too, without a ramp.
-    const auto before = std::ranges::find_if(cuts_ | std::views::reverse, [&](std::int64_t c) {
-      return c <= span.from_us && span.from_us - c <= kDimCutLeadUs;
-    });
-    // The cut is itself the last transition when the next shot has another light.
-    const std::int64_t calm_us = delay_us_ > 0 ? span.last_turn_us : span.until_us;
-    const auto after = std::ranges::find_if(
-        cuts_, [&](std::int64_t c) { return c >= calm_us && c - span.until_us <= kDimSceneUs; });
-    const bool cut_from = before != (cuts_ | std::views::reverse).end();
-    const bool cut_until = after != cuts_.end();
-    const std::int64_t from = cut_from ? *before : span.from_us;
-    const std::int64_t until = cut_until ? *after : span.until_us;
-    if (pts_us >= from && pts_us < until) return 1.0;
-    if (!cut_from && pts_us < from && from - pts_us < kDimLeadUs)
-      s = std::max(s, 1.0 - (static_cast<double>(from - pts_us) / kDimLeadUs));
-    if (!cut_until && pts_us >= until && pts_us - until < kDimReleaseUs)
-      s = std::max(s, 1.0 - (static_cast<double>(pts_us - until) / kDimReleaseUs));
-  }
-  return s;
+FlashDimmer::Reach FlashDimmer::reach_of(const Span& span) const {
+  // The cut shortly before the sequence, and the one after: the image changes by itself there, the gain too,
+  // without a ramp.
+  const auto before = std::ranges::find_if(cuts_ | std::views::reverse, [&](std::int64_t c) {
+    return c <= span.from_us && span.from_us - c <= kDimCutLeadUs;
+  });
+  // The cut is itself the last transition when the next shot has another light.
+  const std::int64_t calm_us = delay_us_ > 0 ? span.last_turn_us : span.until_us;
+  const auto after = std::ranges::find_if(
+      cuts_, [&](std::int64_t c) { return c >= calm_us && c - span.until_us <= kDimSceneUs; });
+  const bool cut_from = before != (cuts_ | std::views::reverse).end();
+  const bool cut_until = after != cuts_.end();
+  return {.from_us = cut_from ? *before : span.from_us,
+          .until_us = cut_until ? *after : span.until_us,
+          .cut_from = cut_from,
+          .cut_until = cut_until,
+          .red = span.red};
 }
 
-bool FlashDimmer::red_at(std::int64_t pts_us) const {
-  return std::ranges::any_of(spans_, [&](const Span& span) {
-    return span.red && pts_us >= span.from_us - kDimCutLeadUs - kDimLeadUs &&
-           pts_us < span.until_us + kDimSceneUs + kDimReleaseUs;
-  });
+double FlashDimmer::Reach::at(std::int64_t pts_us) const {
+  if (pts_us >= from_us && pts_us < until_us) return 1.0;
+  if (!cut_from && pts_us < from_us && from_us - pts_us < kDimLeadUs)
+    return 1.0 - (static_cast<double>(from_us - pts_us) / kDimLeadUs);
+  if (!cut_until && pts_us >= until_us && pts_us - until_us < kDimReleaseUs)
+    return 1.0 - (static_cast<double>(pts_us - until_us) / kDimReleaseUs);
+  return 0.0;
 }
 
 void FlashDimmer::settle(std::int64_t newest_us, bool all) {
-  // The edges only change with a new image: the strength of each kept one, once for all those returned now.
-  std::vector<double> strengths;
-  for (std::size_t i = 0; i < frames_.size(); ++i) {
-    Frame& frame = frames_[i];
+  // The edges only change with a new image: found once for all those returned now.
+  std::vector<Reach> reaches;
+  for (Frame& frame : frames_) {
     if (frame.done) continue;
     if (!all && newest_us - frame.pts_us < delay_us_) break;
-    if (strengths.empty())
-      for (const Frame& other : frames_) strengths.push_back(strength(other.pts_us));
-    render(i, strengths);
+    if (reaches.empty())
+      for (const Span& span : spans_) reaches.push_back(reach_of(span));
+    render(frame, reaches);
     frame.done = true;
   }
   // Kept: those waiting, and the past that the window of an image to return needs.
@@ -178,6 +173,25 @@ double red_gain(double lo, double hi) {
   return std::max(kDimSceneFloor, std::pow(kDimRedStep / (hi - lo), kRedPower));
 }
 
+// The lowest and the highest light of some images, and red.
+struct Bounds {
+  double low = 1e30, high = 0.0;
+  double red_low = 1e30, red_high = 0.0;
+
+  void take(double nits, std::optional<double> red) {
+    low = std::min(low, nits);
+    high = std::max(high, nits);
+    if (!red) return;
+    red_low = std::min(red_low, *red);
+    red_high = std::max(red_high, *red);
+  }
+  // The gain they ask for, with the lows the sequence already had.
+  double gain(double scene_low, double scene_red_low) const {
+    return std::min(light_gain(std::min(scene_low, low), high),
+                    red_gain(std::min(scene_red_low, red_low), red_high));
+  }
+};
+
 }  // namespace
 
 double FlashDimmer::Scene::gain_of(const Frame& frame) const {
@@ -199,45 +213,45 @@ bool FlashDimmer::Scene::show(const Frame& frame) {
   return lower;
 }
 
-void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths) {
-  const Frame& frame = frames_[index];
-  const double s = strengths[index];
+void FlashDimmer::render(const Frame& frame, const std::vector<Reach>& reaches) {
+  double s = 0.0;
+  bool red = false;
+  for (const Reach& reach : reaches) {
+    s = std::max(s, reach.at(frame.pts_us));
+    red = red || (reach.red && frame.red && reach.at(frame.pts_us) > 0.0);
+  }
   if (s <= 0.0) {
     scene_.reset();
     hold_until(frame.pts_us);
     return;
   }
   Scene& scene = scene_ ? *scene_ : scene_.emplace(Scene{.last_us = frame.pts_us - kDimFallUs});
+  // An image of the same sequence. The lookahead can hold the next one too, whose gain is not this one's.
+  const auto together = [&](const Frame& other) {
+    return std::ranges::any_of(reaches, [&](const Reach& reach) {
+      return reach.at(frame.pts_us) > 0.0 && reach.at(other.pts_us) > 0.0;
+    });
+  };
   // The low and high of the sequence's images: around this one, and over all the kept lookahead. Red only in
   // a sequence the red rule marked: after a luminance strobe, a still red picture would fall to kDimFloor.
-  const bool red = frame.red.has_value() && red_at(frame.pts_us);
-  double low = 1e30, high = 0.0, ahead_low = 1e30, ahead_high = 0.0;
-  double red_low = 1e30, red_high = 0.0, ahead_red_low = 1e30, ahead_red_high = 0.0;
-  for (std::size_t i = 0; i < frames_.size(); ++i) {
-    const Frame& other = frames_[i];
-    if (other.pts_us < frame.pts_us - kDimWindowUs || strengths[i] <= 0.0) continue;
-    const bool near = other.pts_us <= frame.pts_us + kDimWindowUs;
-    const double l = other.nits;
-    ahead_low = std::min(ahead_low, l);
-    ahead_high = std::max(ahead_high, l);
-    if (near) low = std::min(low, l), high = std::max(high, l);
-    if (!red || !other.red) continue;
-    const double r = *other.red;
-    ahead_red_low = std::min(ahead_red_low, r);
-    ahead_red_high = std::max(ahead_red_high, r);
-    if (near) red_low = std::min(red_low, r), red_high = std::max(red_high, r);
+  Bounds around, all;
+  for (const Frame& other : frames_) {
+    if (other.pts_us < frame.pts_us - kDimWindowUs || !together(other)) continue;
+    const std::optional<double> other_red = red ? other.red : std::nullopt;
+    all.take(other.nits, other_red);
+    if (other.pts_us <= frame.pts_us + kDimWindowUs) around.take(other.nits, other_red);
   }
-  scene.low = std::min(scene.low, low);
-  if (red && red_low < 1e29) scene.red_low = std::min(scene.red_low, red_low);
+  scene.low = std::min(scene.low, around.low);
+  scene.red_low = std::min(scene.red_low, around.red_low);
   // The sequence's gain: right away what the nearby images ask for, in kDimFallUs what the lookahead's ask
   // for.
-  const double now = std::min(light_gain(scene.low, high), red_gain(scene.red_low, red_high));
-  const double ahead = std::min(light_gain(std::min(scene.low, ahead_low), ahead_high),
-                                red_gain(std::min(scene.red_low, ahead_red_low), ahead_red_high));
+  const double now = around.gain(scene.low, scene.red_low);
+  const double ahead = all.gain(scene.low, scene.red_low);
   const double fall = (1.0 - kDimSceneFloor) * static_cast<double>(frame.pts_us - scene.last_us) / kDimFallUs;
   scene.gain = std::min({scene.gain, now, std::max(ahead, scene.gain - fall)});
   scene.last_us = frame.pts_us;
   scene.shown_low = std::min(scene.shown_low, scene.gain * scene.low);
+  if (!red) scene.shown_red_low = 1e30;
   if (red && scene.red_low < 1e29) {
     scene.shown_red_low = std::min(scene.shown_red_low, red_under(scene.gain) * scene.red_low);
     // The red cap puts a red image far under the sequence's gain: the one next to it, held above the lows
@@ -246,9 +260,8 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
     bool lower = true;
     for (int round = 0; lower && round < kDimRounds; ++round) {
       lower = false;
-      for (std::size_t i = 0; i < frames_.size(); ++i) {
-        const Frame& other = frames_[i];
-        if (strengths[i] <= 0.0 || std::abs(other.pts_us - frame.pts_us) > kDimWindowUs) continue;
+      for (const Frame& other : frames_) {
+        if (std::abs(other.pts_us - frame.pts_us) > kDimWindowUs || !together(other)) continue;
         lower = scene.show(other) || lower;
       }
     }

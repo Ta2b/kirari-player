@@ -504,16 +504,17 @@ struct Dimmed {
   bool dangerous_red = false;
   float lowest = 1.0F;  // the lowest gain
 };
-Dimmed dimmed_strobe(Lit a, Lit b) {
+
+// The gains of a video of full-screen pictures, as the pre-analysis finds them.
+template <class Picture>
+std::map<std::int64_t, float> gains_of(int frames, Picture picture, const std::vector<int>& cuts = {}) {
   FlashGuard guard;
   FlashDimmer dimmer(kirari::media::kDimDelayUs);
   std::map<std::int64_t, float> gains;
-  const auto picture = [&](int i) { return i >= 24 && i < 96 && (i / 2) % 2 == 0 ? a : b; };
   const auto keep = [&] {
     for (const FlashDim& dim : dimmer.take()) gains[dim.pts_us] = dim.gains.at(0);
   };
-  constexpr int kFrames = 180;
-  for (int i = 0; i < kFrames; ++i) {
+  for (int i = 0; i < frames; ++i) {
     const std::int64_t pts = i * kFrameUs;
     FlashCells cells =
         kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, picture(i).nits);
@@ -521,10 +522,18 @@ Dimmed dimmed_strobe(Lit a, Lit b) {
     const bool danger = guard.push(pts, cells);
     dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
                 guard.danger_red());
+    if (std::ranges::contains(cuts, i)) dimmer.cut(pts);
     keep();
   }
   dimmer.finish();
   keep();
+  return gains;
+}
+
+Dimmed dimmed_strobe(Lit a, Lit b) {
+  constexpr int kFrames = 180;
+  const auto picture = [&](int i) { return i >= 24 && i < 96 && (i / 2) % 2 == 0 ? a : b; };
+  const std::map<std::int64_t, float> gains = gains_of(kFrames, picture);
   REQUIRE_FALSE(gains.empty());
   Dimmed out;
   FlashGuard after, after_red;
@@ -585,4 +594,40 @@ TEST_CASE("attenuation: the red left by a red strobe is under the threshold", "[
   CHECK_FALSE(left.dangerous_red);
   CHECK(left.step <= kirari::media::kDimStepNits + 0.01);
   CHECK(left.red_step <= kirari::media::kDimRedStep + 0.05);
+}
+
+TEST_CASE("attenuation: a sequence does not take the gain of the next one", "[flash_dimmer]") {
+  // Two seconds of soft flashes, 40 and 60 cd/m², then a strong strobe, black and white, too far to be the
+  // same sequence but within the lookahead. The still scene between the two is at 50 cd/m².
+  const int gap = GENERATE(108, 120, 144);  // 4.5, 5 and 6 s
+  // The strong strobe is another shot, or the same one.
+  const bool cut = GENERATE(false, true);
+  CAPTURE(gap, cut);
+  constexpr int kSoftEnd = 72;
+  const int strong = kSoftEnd + gap;
+  const auto soft_only = [&](int i) {
+    if (i < 24 || i >= kSoftEnd) return Lit{50.0F, 0.0F};
+    return Lit{(i / 2) % 2 == 0 ? 60.0F : 40.0F, 0.0F};
+  };
+  const auto both = [&](int i) {
+    if (i < strong || i >= strong + 48) return soft_only(i);
+    return Lit{(i / 2) % 2 == 0 ? 200.0F : 0.0F, 0.0F};
+  };
+  const int frames = strong + 240;
+  const std::vector<int> cuts = cut ? std::vector{strong} : std::vector<int>{};
+  const auto alone = gains_of(frames, soft_only, {});
+  const auto dims = gains_of(frames, both, cuts);
+  REQUIRE_FALSE(alone.empty());
+  CHECK(alone.at(48 * kFrameUs) == Catch::Approx(0.5).margin(0.01));
+  // Up to the cut the strong sequence starts from, or its ramp, the soft one keeps its own gain.
+  FlashGuard after;
+  for (int i = 0; i < frames; ++i) {
+    const std::int64_t pts = i * kFrameUs;
+    CAPTURE(i);
+    const auto found = dims.find(pts);
+    const float gain = found != dims.end() ? found->second : 1.0F;
+    if (i < kSoftEnd + 24) CHECK(gain == (alone.contains(pts) ? alone.at(pts) : 1.0F));
+    if (i >= strong && i < strong + 48) CHECK(gain <= 0.2F);
+    CHECK_FALSE(after.push(pts, double{both(i).nits} * gain));
+  }
 }
