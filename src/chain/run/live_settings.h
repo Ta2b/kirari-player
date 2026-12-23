@@ -303,6 +303,10 @@ class LiveSettings {
   // at its size, instead of the display doing it on each upscaled frame.
   void set_deband_source(bool on) { deband_source_.store(on, std::memory_order_relaxed); }
   bool deband_source() const { return deband_source_.load(std::memory_order_relaxed); }
+  // The display puts the AV1 grain back (Film grain setting above 0): a held drawing is then written again at
+  // each output, for its grain to move.
+  void set_film_grain(bool on) { film_grain_.store(on, std::memory_order_relaxed); }
+  bool film_grain() const { return film_grain_.load(std::memory_order_relaxed); }
   // Latency of the output frames, measured by main (Session), read by gpu.
   FrameLatency& latency() { return latency_; }
   const FrameLatency& latency() const { return latency_; }
@@ -330,6 +334,7 @@ class LiveSettings {
   std::atomic<bool> pair_marks_on_{false};
   PairMarks pair_marks_;
   std::atomic<bool> deband_source_{false};
+  std::atomic<bool> film_grain_{false};
   std::atomic<bool> hidden_{false};
   std::atomic<bool> yield_{false};
   mutable std::mutex mutex_;

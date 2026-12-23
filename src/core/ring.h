@@ -123,6 +123,9 @@ struct RingFrame {
   // resynthesizes it on the shown frame, with a seed of its own at each instant (render/film_grain.h).
   // Nothing without grain.
   std::shared_ptr<const Av1Grain> grain;
+  // That seed (core/film_grain.h, grain_salt): the frame's instant in its pair, or the instant where a source
+  // already on screen is shown again, whose t is 0.
+  std::uint64_t grain_salt = 0;
 };
 
 // The instant of the video the frame shows, for what goes with the picture (flash limiter, subtitles, shots,

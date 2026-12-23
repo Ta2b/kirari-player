@@ -181,6 +181,7 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const bool filter = wanted.final_scaler != r.final_scaler || wanted.deband != r.deband;
   if (wanted.grain != r.grain) {
     to.screen.set_grain(wanted.grain);
+    to.live.set_film_grain(wanted.grain > 0);
     to.ui.controls().notify(i18n::ui_tr_format("Film grain: {} %", wanted.grain), now_us);
   }
   if (!sharpness && !filter) return;

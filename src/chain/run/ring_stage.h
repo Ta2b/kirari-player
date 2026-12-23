@@ -17,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "chain/run/source_frames.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
 #include "core/frame.h"
@@ -68,9 +69,12 @@ class RingStage : public VideoStage, public FrameSink {
     bool debanded = false;              // RingFrame::debanded
     std::uint32_t graded = 0;           // RingFrame::graded
     bool repeated = false;              // RingFrame::repeated: copy of a frame already computed
-    // RingFrame::source_us of a source shown as is that is not the frame (the one before it).
-    std::int64_t source_us = kNoPts;
-    std::int64_t file_us = kNoPts;  // RingFrame::file_us of an output that is not the frame
+    // A source shown again at another instant of its pair, whose t stays 0: that instant, which renews its
+    // AV1 grain (RingFrame::grain_salt); 0 otherwise, t does.
+    core::Ratio again{.num = 0, .den = 1};
+    // The source shown as is when it is not the frame (the one before it): its instants and its AV1 grain.
+    std::optional<SourceAt> shown;
+    std::int64_t file_us = kNoPts;  // RingFrame::file_us of an interpolated frame
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.

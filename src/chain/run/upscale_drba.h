@@ -66,6 +66,8 @@ class DrbaStage {
   std::expected<void, Refusal> interpolate(std::uint32_t output, const WarpSources& from, const Target& out);
   bool copied() const { return copied_; }  // the last one made is the copy of a held side
 
+  // An instant of a held side the stage wrote without interpolate, for the log.
+  void shown_again() { ++held_; }
   void log() const;
 
  private:

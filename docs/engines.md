@@ -459,7 +459,10 @@ the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a
 grade before the warp is done in place on that output: another grade setting ends the run, the light of the scene does
 not (`same_settings`, `src/chain/run/source_grade.h`).
 Each reused frame skips a SPAN pass (its times on an RTX 4070 Ti are above, under Vulkan and CUDA) without
-changing the picture; the playback total is not measured. The Upscaling panel says so.
+changing the picture; the playback total is not measured. The Upscaling panel says so. In playback, a reused frame
+already on screen is not even written. The exception is an AV1 source whose grain the display puts back
+([`av1-grain.md`](av1-grain.md)): the frame is then copied to a slot from the kept output, still without a SPAN pass,
+because grain left on a held drawing would freeze with it.
 
 Decision (audit 6, H04): the former threshold, `kHeldThreshold` (0.70 level, the held drawings of interpolation),
 gave up a precision never measured: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85

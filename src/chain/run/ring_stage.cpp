@@ -133,16 +133,18 @@ void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
 
 RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
                                 std::uint64_t ready, std::int64_t submitted_us) const {
-  const std::int64_t source_us = produced.source_us != kNoPts ? produced.source_us : frame.pts_us;
+  const SourceAt source = produced.shown.value_or(source_at(frame));
   // Before the frame, the output comes from its pair: the source that follows is the frame.
   const bool own = produced.left == frame.id && produced.right == frame.id;
   const DecodedFrame* follows = own ? next() : &frame;
+  const bool as_is = produced.left == produced.right;
+  const core::Ratio renewed = produced.again.num != 0 ? produced.again : produced.t;
   const double shape = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0;
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
-                   .source_us = produced.left == produced.right ? source_us : kNoPts,
-                   .file_us = own ? frame.file_us : produced.file_us,
+                   .source_us = as_is ? source.pts_us : kNoPts,
+                   .file_us = as_is ? source.file_us : produced.file_us,
                    .next_file_us = follows != nullptr ? follows->file_us : kNoPts,
                    .left = produced.left,
                    .right = produced.right,
@@ -157,7 +159,8 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
                    .ready_value = ready,
                    .submitted_us = submitted_us,
                    .sample_aspect = shape,
-                   .grain = frame.grain};
+                   .grain = source.grain,
+                   .grain_salt = grain_salt(renewed.num, renewed.den)};
 }
 
 bool RingStage::waits_ahead() const {

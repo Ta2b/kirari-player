@@ -357,6 +357,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   live->set_reduction(reduction_of(settings.downscale));
   set_live_motion(*live, settings);
   live->set_pair_marks(settings.stats.pairs);
+  live->set_film_grain(settings.grain > 0);
   return {.auto_peak = auto_peak,
           .source_hdr = source_hdr,
           .label_text = label_text,

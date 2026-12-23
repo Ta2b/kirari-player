@@ -1,5 +1,5 @@
 // The two working frames of the current pair in the gpu stage (upscale_stage.h): their tensors, and what the
-// decisions know of each source (its date, its identifier, its epoch).
+// stage knows of each source (its date, its identifier, its epoch, its AV1 grain).
 #pragma once
 
 #include <algorithm>
@@ -36,15 +36,20 @@ struct WorkFrame {
   std::unique_ptr<gpu::TensorBuffer> rgb;  // at the working size
 };
 
-// A source as the decisions know it.
+// A source as the stage knows it.
 struct SourceAt {
   std::int64_t pts_us = 0;
   SourceId id;
   std::uint32_t epoch = 0;
   std::int64_t file_us = kNoPts;  // DecodedFrame::file_us
+  std::shared_ptr<const Av1Grain> grain;
 };
-constexpr SourceAt source_at(const DecodedFrame& frame) {
-  return {.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch, .file_us = frame.file_us};
+inline SourceAt source_at(const DecodedFrame& frame) {
+  return {.pts_us = frame.pts_us,
+          .id = frame.id,
+          .epoch = frame.epoch,
+          .file_us = frame.file_us,
+          .grain = frame.grain};
 }
 // The instant that dates it among the shots (core/frame.h).
 constexpr std::int64_t shot_us(const SourceAt& source) {

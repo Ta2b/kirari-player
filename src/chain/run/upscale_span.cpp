@@ -344,6 +344,7 @@ std::expected<bool, Refusal> SpanStage::settle(const DecodedFrame& frame, const 
   const std::uint32_t before = span_of_[frames_.current() ^ 1U];
   span_of_[frames_.current()] = reused_ ? before : before ^ 1U;
   done_ = false;
+  source_written_ = false;
   body_queued_ = false;
   body_enqueued_us_ = 0;
   return reused_;
@@ -507,18 +508,19 @@ std::expected<void, Refusal> SpanStage::write_source(std::uint32_t slot, const g
   std::expected<void, Refusal> ok;
   if (engines_.warps_spanned()) {
     ok = current().and_then([&] { return writer_.write(spanned(frames_.current()), slot, sync); });
-  } else if (reused_ && output_has_source_) {
-    ok = writer_.write(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
+  } else if (output_has_source_ && (reused_ || source_written_)) {
+    ok = writer_.write(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical, or its own
   } else {
     ok = finish(frames_.now().rgb->tensor(), true, slot, sync);
   }
-  if (ok) output_has_source_ = setup_.engine != nullptr;
+  if (ok) output_has_source_ = source_written_ = setup_.engine != nullptr;
   return ok;
 }
 
 std::expected<void, Refusal> SpanStage::write_before(std::uint32_t slot, const gpu::RingWrite& sync) {
   // Its SPAN was done by its own pair, for the warps of this one.
   if (engines_.warps_spanned()) return writer_.write(spanned(frames_.current() ^ 1U), slot, sync);
+  if (setup_.engine != nullptr && before_ready()) return writer_.write(output_->tensor(), slot, sync);
   drop_plan(reuse_);  // output_ is about to change
   return write_created(frames_.before().rgb->tensor(), slot, sync);
 }

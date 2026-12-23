@@ -2,6 +2,7 @@
 // or late. DistilDRBA's held sides and the copy of a pose after a held drawing decide there which output
 // writes b.
 #include <cstdint>
+#include <utility>
 
 #include "chain/run/upscale_stage.h"
 #include "kernels/spec/distil_drba.h"
@@ -18,7 +19,16 @@ bool UpscaleStage::left_late(const DecodedFrame& frame, std::uint32_t output) co
   return grid_.late(frame, output);
 }
 
+RingStage::Fate UpscaleStage::on_screen(Again source) {
+  // a only if SPAN's output of it is still there: its grain is not worth a pass.
+  if (!grain_moves_ || (source == Again::Before && !(before_shown() && span_.before_ready())))
+    return Fate::Same;
+  again_ = source;
+  return Fate::Write;
+}
+
 RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t output) {
+  again_ = Again::No;
   if (held_same_) return Fate::Same;
   // DistilDRBA also leaves an instant already past, before judging its held side; a dropped pass is not
   // amortized over any other instant.
@@ -29,17 +39,22 @@ RingStage::Fate UpscaleStage::fate(const DecodedFrame& frame, std::uint32_t outp
   // Without an instant from 1/2 on, the last one, the nearest to it, writes b: a next pair that holds b would
   // bring it one source late.
   const OutputPlan::Instant& instant = plan_.at(output);
-  if (poses_copy(true, true, instant.t) == PoseCopy::Before && !plan_.last(output)) return Fate::Same;
-  if (copy_written_) return output == b_output_ ? Fate::Write : Fate::Same;
-  copy_written_ = true;
-  b_output_ = output;  // the first instant after 1/2: b, at its pts; the following ones are already on screen
-  return Fate::Write;
+  if (poses_copy(true, true, instant.t) == PoseCopy::Before && !plan_.last(output))
+    return on_screen(Again::Before);
+  // The first instant after 1/2: b, at its pts; the following ones are already on screen.
+  if (!std::exchange(copy_written_, true)) b_output_ = output;
+  return writes_b(output);
+}
+
+RingStage::Fate UpscaleStage::writes_b(std::uint32_t output) {
+  const Fate again = on_screen(Again::Source);
+  return output == b_output_ ? Fate::Write : again;
 }
 
 void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
   grid_.served(output);
-  // The copy of a pose only announced the frame that writes b.
-  if (engines_.drba() && !copy_pair_ && setup_.live)
+  // The copy of a pose only announced the frame that writes b, unless its grain moves.
+  if ((copy_pair_ ? grain_moves_ : engines_.drba()) && setup_.live)
     setup_.live->auto_unexpect(frame.id.value, 1, plan_.at(output).t >= 1.0F);
   if (held_same_) shown_ = frame.id;  // bit for bit the image on screen
   if (!plan_.last(output)) return;
@@ -75,14 +90,12 @@ std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::
 // already on screen.
 RingStage::Fate UpscaleStage::drba_fate(std::uint32_t output) {
   const OutputPlan::Instant& instant = plan_.at(output);
-  if (instant.t >= 1.0F) return b_shown_ && output != b_output_ ? Fate::Same : Fate::Write;
+  if (instant.t >= 1.0F) return b_shown_ ? writes_b(output) : Fate::Write;
   const auto held = drba_.side_held(instant.t);
   if (!held || !*held) return Fate::Write;  // an error comes out at produce
-  if (!kernels::drba_call(instant.t).on_b) return before_shown() ? Fate::Same : Fate::Write;
-  if (b_shown_) return output == b_output_ ? Fate::Write : Fate::Same;
-  b_shown_ = true;
-  b_output_ = output;
-  return Fate::Write;
+  if (!kernels::drba_call(instant.t).on_b) return before_shown() ? on_screen(Again::Before) : Fate::Write;
+  if (!std::exchange(b_shown_, true)) b_output_ = output;
+  return writes_b(output);
 }
 
 }  // namespace kirari::app::play

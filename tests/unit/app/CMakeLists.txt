@@ -182,6 +182,7 @@ kirari_add_unit_tests(app
     update_swap_test.cpp
     updater_test.cpp
     upscale_engine_test.cpp
+    upscale_grain_test.cpp
     upscale_reuse_test.cpp
     upscale_stage_blame_test.cpp
     upscale_stage_branches_test.cpp

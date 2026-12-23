@@ -83,6 +83,17 @@ inline bool logged(const Rig& rig, std::string_view entry, std::size_t n = 1,
   return true;
 }
 
+// The stage has nothing left to do; its slots are returned as they arrive if release.
+inline bool drained(Rig& rig, bool release = true) {
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (!rig.stage->idle()) {
+    if (std::chrono::steady_clock::now() > until) return false;
+    if (release) rig.release_all();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return true;
+}
+
 // "3": source 3 as is; "2-3": a frame between sources 2 and 3.
 inline std::vector<std::string> shape_of(const std::vector<RingFrame>& frames) {
   std::vector<std::string> out;

@@ -266,17 +266,6 @@ void feed_film(Rig& rig, std::uint32_t first, std::uint32_t last) {
   }
 }
 
-// The stage has nothing left to do; its slots are returned as they arrive if release.
-bool drained(Rig& rig, bool release = true) {
-  const auto until = std::chrono::steady_clock::now() + 5s;
-  while (!rig.stage->idle()) {
-    if (std::chrono::steady_clock::now() > until) return false;
-    if (release) rig.release_all();
-    std::this_thread::sleep_for(1ms);
-  }
-  return true;
-}
-
 test::FakeClock far_ahead() {
   test::FakeClock clock;
   clock.value = ClockSnapshot{

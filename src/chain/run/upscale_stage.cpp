@@ -79,7 +79,7 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
                              {.held = held,
                               .reduce = spec.reduce,
                               .intermediates = plan_.intermediates,
-                              .shown_source = before_shown()});
+                              .shown_source = before_shown() && !grain_moves_});
   if (!reused) return std::unexpected(std::move(reused.error()));
   // Deferred TemporalFix: a reused held drawing is not shown, its pass is avoided.
   if (temporal_.defers()) {
@@ -102,8 +102,9 @@ void UpscaleStage::record_pair_flags(const DecodedFrame& frame, const PairFacts&
   late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
   // Held drawing that takes over the previous frame's upscale, whose frame is on screen: the source is bit
   // for bit the one displayed, neither written nor presented.
-  held_same_ = setup_.skip_held && !runs && plan_.outputs == 1 && span_.reused() && before_shown();
-  const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(plan_.outputs);
+  held_same_ =
+      setup_.skip_held && !grain_moves_ && !runs && plan_.outputs == 1 && span_.reused() && before_shown();
+  const int written = copy_pair_ && !grain_moves_ ? 1 : held_same_ ? 0 : static_cast<int>(plan_.outputs);
   // A single entry per pair: a second one, with the same identifier, would hide the heavy flag.
   if (free_mode && facts.same_epoch) {
     grid_.account(frame, facts, written, lead_us, copy_pair_);
@@ -196,10 +197,16 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
       frame, *grid,
       {.same_epoch = facts.same_epoch, .runs = runs, .held = held, .cut = cut, .left_shown = before_shown()});
   middles_done_ = 0;
+  grain_moves_ = moves_grain(frame);
   if (auto ok = settle_span(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   record_pair_flags(frame, facts, grid->free, runs, *lead_us);
   if (auto ok = finish_pair_setup(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   return plan_.outputs;
+}
+
+bool UpscaleStage::moves_grain(const DecodedFrame& frame) const {
+  return setup_.skip_held && (!setup_.live || setup_.live->film_grain()) &&
+         (frame.grain || (frames_.previous && frames_.previous->grain));
 }
 
 // --- Skipped frames ---
@@ -253,8 +260,23 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_before(std::int6
                 .right = before.id,
                 .debanded = frames_.debanded,
                 .graded = span_.before_graded(),
-                .source_us = before.pts_us,
-                .file_us = before.file_us};
+                .shown = before};
+}
+
+std::expected<RingStage::Output, Refusal> UpscaleStage::produce_again(const DecodedFrame& frame,
+                                                                      const OutputPlan::Instant& instant,
+                                                                      std::uint32_t slot,
+                                                                      const gpu::RingWrite& sync) {
+  const bool source = again_ == Again::Source;
+  auto made =
+      source ? produce_source(frame, instant.pts_us, slot, sync) : produce_before(instant.pts_us, slot, sync);
+  if (!made) return made;
+  made->again = instant.in_pair;
+  made->repeated = true;
+  // b is on screen: the source, late, can be left (left_late).
+  if (source && instant.t < 1.0F) ++middles_done_;
+  if (engines_.drba()) drba_.shown_again();
+  return made;
 }
 
 std::expected<void, Refusal> UpscaleStage::interpolate(std::uint32_t output, const Target& out) {
@@ -278,6 +300,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   grid_.served(output);
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
   if (instant.left) return produce_before(instant.pts_us, slot, sync);
+  if (again_ != Again::No) return produce_again(frame, instant, slot, sync);
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
   // Intermediate frame, between the previous one and this one (rife_runs asks for the previous one).

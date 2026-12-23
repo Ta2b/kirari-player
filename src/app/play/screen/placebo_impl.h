@@ -363,8 +363,7 @@ struct PlaceboScreen::Impl {
     frame_graded_for = frame != nullptr ? frame->graded : 0;
     frame_graded = frame_graded_for != 0;
     frame_grain = frame != nullptr ? frame->grain : nullptr;
-    // An intermediate frame receives new grain, the same for the same instant of the same pair.
-    frame_grain_salt = frame != nullptr ? render::grain_salt(frame->t_num, frame->t_den) : 0;
+    frame_grain_salt = frame != nullptr ? frame->grain_salt : 0;
     shown_us = frame != nullptr ? content_us(*frame) : kNoPts;
     shown_shot_us = frame != nullptr ? shot_us(*frame) : kNoPts;
     shown_source = frame != nullptr && frame->t_num == 0;
