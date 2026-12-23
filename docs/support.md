@@ -20,7 +20,7 @@ can be taken by hand.
   (`--log-debug`, `--vk-autotune`, `--stats`…) write to `kirari.log`. Two players open at once: the second one wrote
   there too, and the line `instance: …` says why it started alone.
 - After a session that stopped abruptly, the report and the log give its last step (opening a file, building an
-  engine, playing, exporting), kept in `session.step` next to the session mark.
+  engine, playing, exporting, the home screen), kept in `session.step` next to the session mark.
 - A window that has not answered for 8 s writes a line with its step to `kirari.log` (`the window has not answered…`)
   and, under Windows, a minidump `kirari-frozen-*.dmp`, one per session.
 - `crashes/`: the last five minidumps (Windows). When one could not be written, `kirari.log` still has the code of the

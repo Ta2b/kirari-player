@@ -21,6 +21,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/crash_dump.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
@@ -385,6 +386,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const auto log = log_channel("app");
   const GpuFacts gpu = gpu_facts(s.screen);
   log->info("wizard: {}", gpu_line(gpu));
+  note_crash_stage("setup assistant");
   // The language from before the assistant: chosen at the Welcome screen, applied live, it comes back if
   // cancelled.
   const i18n::Language language_before = i18n::language();
