@@ -28,8 +28,9 @@ class BuildProgress {
   // makes the bar follow the steps, and no longer the expected time.
   void marker(float fraction, std::string_view stage = {});
   void finish() { finished_ = true; }
-  // The fraction to display at this instant, 0 to 1; 1 only once finished.
-  float fraction(std::int64_t now_us) const;
+  // The fraction to display at this instant, 0 to 1; 1 only once finished. Never less than the last one: the
+  // first builder step may be behind the elapsed time.
+  float fraction(std::int64_t now_us);
   double elapsed_seconds(std::int64_t now_us) const;
   // The estimated remaining time, like Windows's file copy or 7-Zip: at first the expected duration (past
   // preparations), then, as soon as the builder's steps tell the progress, the part not done of a whole
@@ -46,9 +47,12 @@ class BuildProgress {
   double expected_seconds() const { return expected_s_; }
 
  private:
+  float time_fraction(std::int64_t now_us) const;  // the elapsed time against the expected duration
+
   double expected_s_;
   std::int64_t started_us_;
   float marker_ = 0.0F;
+  float shown_ = 0.0F;    // the last fraction displayed
   bool stepped_ = false;  // builder steps have come
   bool finished_ = false;
 };

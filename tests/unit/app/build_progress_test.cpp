@@ -67,6 +67,17 @@ TEST_CASE("The Vulkan builder's steps make the bar and the countdown follow", "[
   CHECK(build_stage_text("something new").empty());
 }
 
+TEST_CASE("The bar does not go back when the builder's steps take over from the time", "[app][build]") {
+  BuildProgress progress(20.0, 0);
+  CHECK_THAT(progress.fraction(8 * kS), WithinAbs(0.40, 1e-4));
+  progress.marker(0.12F, "kernels: 5 / 37");  // slower than planned
+  CHECK_THAT(progress.fraction(9 * kS), WithinAbs(0.40, 1e-4));
+  progress.marker(0.55F, "kernels: 20 / 37");
+  CHECK_THAT(progress.fraction(30 * kS), WithinAbs(0.55, 1e-4));
+  // The countdown follows the steps, not the fraction held on screen.
+  CHECK(progress.remaining_seconds(30 * kS) > 0.0);
+}
+
 TEST_CASE("Without builder steps, only the start and end marks serve as a floor", "[app][build]") {
   BuildProgress progress(100.0, 0);
   progress.marker(0.10F, "import");
