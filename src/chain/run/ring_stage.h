@@ -40,13 +40,13 @@ class RingStage : public VideoStage, public FrameSink {
   FrameSink& frames() override { return *this; }
   bool try_push(DecodedFrame&& frame) override;
   bool post(const SlotFree& free) override { return inbox_.try_push(SlotFree{free}); }
-  bool post(const Flush& flush) override { return inbox_.try_push(Flush{flush}); }
+  bool post(const Flush& flush) override;
   bool post(const Command& command) override { return inbox_.try_push(Command{command}); }
-  bool post(const StreamEnd& end) override { return inbox_.try_push(StreamEnd{end}); }
+  bool post(const StreamEnd& end) override;
   // The RingFrames go into main's inbox before the frame leaves in_flight_.
   bool idle() const override {
     const std::size_t frames = in_flight_.load();
-    return frames == 0 || (frames <= frames_ahead() && !ended_.load());
+    return frames == 0 || (frames <= frames_ahead() && !ended());
   }
   const std::optional<DecodedFrame>& resized() const override { return resized_; }
 
@@ -144,13 +144,17 @@ class RingStage : public VideoStage, public FrameSink {
 
   // True: the head frame still waits for frames behind it (frames_ahead).
   bool waits_ahead() const;
+  // No more frames to come in the current epoch. Known as soon as it is posted and not when the thread reads
+  // it: idle(), asked right after the end, would leave out the frames that were waiting for the next one.
+  bool ended() const { return end_epoch_.load() == std::int64_t{posted_epoch_.load()}; }
 
   VideoStageInit init_;
   std::uint32_t generation_;
   std::size_t max_frames_;
   StageInbox inbox_;
   std::atomic<std::size_t> in_flight_{0};
-  std::atomic<bool> ended_{false};  // StreamEnd received for the current epoch: no more frames to come
+  std::atomic<std::uint32_t> posted_epoch_{0};  // that of the last Flush posted
+  std::atomic<std::int64_t> end_epoch_{-1};     // that of the last StreamEnd posted; −1: none
   // Owned by the gpu thread.
   std::deque<DecodedFrame> pending_;
   std::uint32_t front_outputs_ = 0;      // outputs of the head frame; 0: not decided yet

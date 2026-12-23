@@ -55,6 +55,20 @@ bool RingStage::try_push(DecodedFrame&& frame) {
   return true;
 }
 
+bool RingStage::post(const Flush& flush) {
+  if (!inbox_.try_push(Flush{flush})) return false;
+  posted_epoch_.store(flush.epoch);
+  return true;
+}
+
+bool RingStage::post(const StreamEnd& end) {
+  // Before the message, which only wakes the thread: it then finds the end already there.
+  const std::int64_t before = end_epoch_.exchange(end.epoch);
+  if (inbox_.try_push(StreamEnd{end})) return true;
+  end_epoch_.store(before);
+  return false;
+}
+
 // --- Thread loop ---
 
 void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
@@ -92,10 +106,7 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
               }
             } else if constexpr (std::is_same_v<M, Flush>) {
               epoch_ = m.epoch;
-              ended_ = false;
-            } else if constexpr (std::is_same_v<M, StreamEnd>) {
-              ended_ = m.epoch == epoch_;
-            } else {
+            } else if constexpr (std::is_same_v<M, Command>) {
               quit = quit || std::holds_alternative<cmd::Quit>(m);
             }
           },
@@ -171,7 +182,7 @@ bool RingStage::waits_ahead() const {
     if (pending_[i].epoch != pending_[0].epoch) return false;
   }
   if (pending_.size() > wanted) return false;
-  return !(ended_.load() && in_flight_.load() <= pending_.size());  // end of stream: all are there
+  return !(ended() && in_flight_.load() <= pending_.size());  // end of stream: all are there
 }
 
 void RingStage::slot_found() {

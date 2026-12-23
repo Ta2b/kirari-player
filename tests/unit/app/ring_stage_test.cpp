@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -259,6 +260,53 @@ TEST_CASE("Ring: a frame from another epoch behind the head stops waiting for th
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/3);
   stage.wait_for_ahead(4);
   REQUIRE(stage.frames().try_push(frame(1)));
+TEST_CASE("Ring: the end of the stream leaves the stage busy until the frames it held come out",
+          "[app][ring]") {
+  // The thread is kept away from its mailbox: the export asks before the end is read there.
+  std::promise<void> release;
+  std::atomic<bool> away{false};
+  Bench bench;
+  VideoStageInit init = bench.init();
+  init.credit = [&, wait = release.get_future().share()] {
+    if (away.exchange(true)) return;
+    wait.wait_for(10s);
+  };
+  ProbeStage stage(std::move(init), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/1);
+  stage.wait_for_next(true);
+  REQUIRE(stage.frames().try_push(frame(1)));
+  REQUIRE(stage.frames().try_push(frame(2)));
+  REQUIRE(wait_for([&] { return away.load(); }));
+  CHECK(stage.idle());  // frame 2 waits for the next one
+  REQUIRE(stage.post(StreamEnd{.epoch = 0}));
+  const bool idle = stage.idle();
+  const std::size_t out = bench.ring.size();
+  release.set_value();
+  CHECK_FALSE(idle);
+  CHECK(out == 1);
+  REQUIRE(wait_for([&] { return stage.idle(); }));
+  CHECK(bench.ring.size() == 2);
+}
+
+TEST_CASE("Ring: the end of a past epoch says nothing of the current one", "[app][ring]") {
+  Bench bench;
+  ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/1);
+  stage.wait_for_next(true);
+  REQUIRE(stage.post(Flush{.epoch = 1}));
+  REQUIRE(stage.post(StreamEnd{.epoch = 0}));
+  REQUIRE(stage.frames().try_push(frame(1, 1)));
+  REQUIRE(stage.frames().try_push(frame(2, 1)));
+  REQUIRE(wait_for([&] { return bench.ring.size() == 1; }));
+  REQUIRE(wait_for([&] { return stage.idle(); }));  // frame 2 waits for the next one
+  CHECK(bench.ring.size() == 1);
+  // The end of this one, then a jump: the new epoch waits again.
+  REQUIRE(stage.post(StreamEnd{.epoch = 1}));
+  REQUIRE(wait_for([&] { return bench.ring.size() == 2; }));
+  REQUIRE(stage.post(Flush{.epoch = 2}));
+  REQUIRE(stage.frames().try_push(frame(3, 2)));
+  REQUIRE(wait_for([&] { return stage.idle(); }));
+  CHECK(bench.ring.size() == 2);
+}
+
   REQUIRE(stage.frames().try_push(frame(2)));
   REQUIRE(stage.frames().try_push(frame(3, /*epoch=*/1)));
   // 1 and 2 end their epoch: produced without waiting; 3 waits for its own.
