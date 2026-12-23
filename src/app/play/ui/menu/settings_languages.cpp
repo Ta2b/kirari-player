@@ -133,8 +133,8 @@ void simple_languages(std::string& own, LanguageVersion& version,
   own_changed = panel::reset_on_right_click(own, own_default) || own_changed;
   panel::tip(
       i18n::tr("My language"),
-      i18n::tr("The language of your subtitles, or of the dub. Recommended: the system language, which is "
-               "the default."));
+      i18n::tr("The language of your subtitles, or of the dub. Recommended: the default, which is the system "
+               "language if the list has it, otherwise English."));
   LanguageVersion picked = version;
   constexpr LanguageVersion kDefaultVersion = LanguageVersion::Original;
   if (panel::combo(i18n::tr("I prefer"), version_label(version), version != kDefaultVersion)) {
