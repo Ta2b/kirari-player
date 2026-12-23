@@ -137,12 +137,13 @@ reading, as for a manual switch.
   identity and the top of the highlights clips at the peak. Never under the reference white (203 nits, or KDE's SDR
   white): 40 % of a 400-nit display would be 160 nits, darker than the desktop. The old keys (`surface_level`, as a %
   of the stack, and its Auto) are ignored.
-- Extended colors, always full and without a setting (the HDR grade should use the display's gamut; turning the grade
-  off gives the source's colors). The output used to stay almost entirely in the source's BT.709 (99 % of pixels over
-  25 frames) when the display shows P3. The last pass moves a vivid color read in BT.709 onto P3 primaries (like
-  libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band; luminance kept; continuous at
-  the BT.709 boundary. Over 6 frames (lavapipe, measured): Oklab chroma of vivid pixels +4 to +13 %, 21 to 38 % of
-  pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance unchanged. HDR output only.
+- Extended colors, always full and without a setting (the HDR grade should use the display's gamut; Video > Image >
+  Colors > "Anime grade", off, gives the source's colors). The output used to stay almost entirely in the source's
+  BT.709 (99 % of pixels over 25 frames) when the display shows P3. The last pass moves a vivid color read in BT.709
+  onto P3 primaries (like libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band;
+  luminance kept; continuous at the BT.709 boundary. Over 6 frames (lavapipe, measured): Oklab chroma of vivid pixels
+  +4 to +13 %, 21 to 38 % of pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance
+  unchanged. HDR output only.
 - Pure black at 0 below RGB 4, a softened toe up to RGB 48.
 - No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
   shot, changed at the cut frame. `--no-anime-shots` (fallback) keeps it fixed in SDR as in HDR; no figure was

@@ -51,7 +51,7 @@ constexpr std::array<SettingsPage, 10> kPages{{
     {Page::VideoGeneral, "Video", "General"},       // preset, HDR output, engine and card
     {Page::Upscaling, "Video", "Upscaling"},
     {Page::Interpolation, "Video", "Interpolation"},
-    {Page::Image, "Video", "Image"},  // colours, HDR; LUTs and grade in Advanced
+    {Page::Image, "Video", "Image"},  // brightness, grade and colours; LUTs in Advanced
     {Page::Audio, "Audio", "Audio"},
     {Page::Languages, "Languages", "Languages"},  // preferred languages, subtitles
     {Page::Export, "Export", "Export"},

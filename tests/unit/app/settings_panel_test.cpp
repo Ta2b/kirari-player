@@ -258,6 +258,41 @@ TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's l
   CHECK(menu.running.language == PlaySettings{}.language);
 }
 
+// The wizard's "HDR colours" turns the grade off for good: the menu gives it back, and says why its sliders
+// do nothing meanwhile.
+TEST_CASE("Menu: the anime grade has its box, and greys its settings when it is off",
+          "[app][settings][panel]") {
+  constexpr std::string_view kGreyed = "Greyed out: the anime grade is off";
+  PlaySettings settings;
+  settings.grade = false;
+  settings.grade_values.anime_saturation = 80;
+  settings.look_contrast = 40;
+  SettingsChoices choices = episode();
+  choices.hdr_output = true;
+  PanelRig menu(settings, choices);
+  menu.page(1, "Image");
+  CHECK(menu.text().contains(kGreyed));
+  const auto move_all = [&menu] {
+    menu.press("Defaults##couleurs");
+    menu.press("Defaults##lut");
+    menu.press("Bright lights (experimental)", "##luminosite");
+  };
+  move_all();
+  CHECK(menu.running == settings);
+  menu.press("Anime grade");
+  CHECK(menu.running.grade);
+  CHECK_FALSE(menu.reopen);
+  CHECK_FALSE(menu.text().contains(kGreyed));
+  move_all();
+  CHECK(menu.running.grade_values.anime_saturation == PlaySettings{}.grade_values.anime_saturation);
+  CHECK(menu.running.look_contrast == PlaySettings{}.look_contrast);
+  CHECK(menu.running.grade_values.emitters);
+  // An HDR source is not graded, box ticked or not.
+  menu.choices.source_hdr = true;
+  menu.press("Anime grade");
+  CHECK(menu.running.grade);
+}
+
 // The setting keeps the card's name: a second line of the same name could not mean the second card.
 TEST_CASE("Menu: two graphics cards of the same model are listed once", "[app][settings][panel]") {
   SettingsChoices choices = episode();

@@ -103,6 +103,16 @@ constexpr std::array kImageTabs{
           "Des traits plus nets, un peu plus durs ; affaire de goût."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans l'étalonnage anime."},
+    Entry{"Greyed out: the anime grade is off, the video keeps its own colors.",
+          "Grisé : l'étalonnage anime est désactivé, la vidéo garde ses propres couleurs."},
+    Entry{"Anime grade", "Étalonnage anime"},
+    Entry{"the anime grade is off", "l'étalonnage anime est désactivé"},
+    Entry{
+        "Denser colors, deeper blacks and brighter highlights, on an HDR display as on an SDR one: the "
+        "\"HDR colours\" of the wizard. Off, the video keeps its own colors. Recommended: on.",
+        "Des couleurs plus denses, des noirs plus profonds et des lumières plus vives, sur un écran HDR "
+        "comme sur un écran SDR : les « Couleurs HDR » de l'assistant. Désactivé, la vidéo garde ses propres "
+        "couleurs. Recommandé : activé."},
     Entry{"Auto", "Auto"},
     Entry{"Frame rate", "Images par seconde"},
     Entry{"HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.",
