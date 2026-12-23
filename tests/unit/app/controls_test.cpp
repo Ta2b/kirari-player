@@ -292,6 +292,29 @@ TEST_CASE("Brief message: visible then faded out", "[app][controls]") {
   CHECK_FALSE(controls.toast(kS + kToastUs));
 }
 
+TEST_CASE("A long brief message stays long enough to be read", "[app][controls]") {
+  Controls controls;
+  // A file refused: the reason comes after its name.
+  const std::string refusal =
+      "Cannot open " + std::string(90, 'a') + ".mkv: the file is damaged or incomplete";
+  controls.notify(i18n::Translated::data(refusal), kS);
+  CHECK(controls.toast(kS + kNoticeUs) == refusal);
+  CHECK_FALSE(controls.toast(kS + kNoticeMaxUs));
+  // A notice waits for its end, whether it came before or after.
+  controls.warn(i18n::Translated::data("Quality lost"), kS + 1);
+  CHECK(controls.toast(kS + kNoticeUs) == refusal);
+  CHECK(controls.toast(kS + kNoticeMaxUs) == "Quality lost");
+  Controls before;
+  before.warn(i18n::Translated::data("Quality lost"), kS);
+  before.notify(i18n::Translated::data(refusal), kS + 1);
+  CHECK(before.toast(kS + kNoticeUs) == refusal);
+  CHECK(before.toast(kS + kNoticeMaxUs + 1) == "Quality lost");
+  // A short one keeps its time.
+  controls.notify(i18n::Translated::data("Reuse the middle frame on long pans: on"), 100 * kS);
+  CHECK(controls.toast_opacity(100 * kS + kToastUs - kFadeUs) == 1.0F);
+  CHECK_FALSE(controls.toast(100 * kS + kToastUs));
+}
+
 TEST_CASE("Notices to read: queued, never replaced by the next one (A24-01)", "[app][controls]") {
   Controls controls;
   controls.warn(i18n::Translated::data("DistilDRBA unavailable: using RIFE"), kS);

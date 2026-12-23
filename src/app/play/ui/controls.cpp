@@ -206,10 +206,21 @@ cmd::Seek Controls::release(std::optional<double> fraction, std::int64_t duratio
 
 // --- Messages and notices ---
 
+namespace {
+
+// A few words are read at a glance; a refusal, its reason after a file name, takes a notice's time.
+std::int64_t brief_duration(std::string_view text) {
+  constexpr std::size_t kGlance = 40;
+  if (text.size() <= kGlance) return kToastUs;
+  return std::min(kToastUs + static_cast<std::int64_t>(text.size() - kGlance) * kNoticeCharUs, kNoticeMaxUs);
+}
+
+}  // namespace
+
 bool Controls::brief_shown(std::int64_t now_us) const {
   if (toast_.empty()) return false;
   const std::int64_t age = now_us - toast_at_us_;
-  return age >= 0 && age < kToastUs;
+  return age >= 0 && age < toast_us_;
 }
 
 const Controls::Notice* Controls::notice_at(std::int64_t now_us) const {
@@ -222,9 +233,10 @@ const Controls::Notice* Controls::notice_at(std::int64_t now_us) const {
 void Controls::notify(const i18n::Translated& text, std::int64_t now_us) {
   toast_ = text.str();
   toast_at_us_ = now_us;
+  toast_us_ = brief_duration(toast_);
   // The waiting notices start again after this short message, in their order; one already on screen only
   // for what it had left (at least kNoticeResumeUs), not from its beginning.
-  std::int64_t cursor = now_us + kToastUs;
+  std::int64_t cursor = now_us + toast_us_;
   for (Notice& notice : notices_) {
     const std::int64_t end = notice.at_us + notice.duration_us;
     if (end <= now_us) continue;
@@ -238,7 +250,7 @@ void Controls::warn(const i18n::Translated& text, std::int64_t now_us) {
   std::erase_if(notices_, [&](const Notice& n) { return n.at_us + n.duration_us <= now_us; });
   if (!notices_.empty() && notices_.back().text == text.str()) return;
   if (notices_.size() >= kNoticesKept) notices_.erase(notices_.begin());
-  std::int64_t start = brief_shown(now_us) ? toast_at_us_ + kToastUs : now_us;
+  std::int64_t start = brief_shown(now_us) ? toast_at_us_ + toast_us_ : now_us;
   if (!notices_.empty()) start = std::max(start, notices_.back().at_us + notices_.back().duration_us);
   const std::int64_t duration = std::clamp<std::int64_t>(
       static_cast<std::int64_t>(text.str().size()) * kNoticeCharUs, kNoticeUs, kNoticeMaxUs);
@@ -286,7 +298,7 @@ std::optional<std::string_view> Controls::toast(std::int64_t now_us) const {
 float Controls::toast_opacity(std::int64_t now_us) const {
   if (brief_shown(now_us)) {
     const std::int64_t age = now_us - toast_at_us_;
-    return 1.0F - ramp(age - (kToastUs - kFadeUs));
+    return 1.0F - ramp(age - (toast_us_ - kFadeUs));
   }
   if (const Notice* notice = notice_at(now_us)) {
     const std::int64_t age = now_us - notice->at_us;

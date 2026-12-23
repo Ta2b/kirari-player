@@ -31,7 +31,7 @@ namespace kirari::app::play {
 inline constexpr std::int64_t kHideAfterUs = 2'000'000;    // inactivity before fading out
 inline constexpr std::int64_t kPausedHideUs = 20'000'000;  // OLED: while paused, inactivity before fading out
 inline constexpr std::int64_t kFadeUs = 200'000;           // fade duration
-inline constexpr std::int64_t kToastUs = 1'600'000;        // duration of a short message
+inline constexpr std::int64_t kToastUs = 1'600'000;        // duration of a short message, a few words long
 inline constexpr std::int64_t kNoticeUs = 4'000'000;       // duration of a notice to read (quality lost,
                                                            // fallback)
 inline constexpr std::int64_t kNoticeCharUs = 70'000;      // a long notice lasts longer, 70 ms per character
@@ -175,7 +175,7 @@ class Controls {
     return dragging_ ? std::optional(drag_fraction_) : std::nullopt;
   }
 
-  // Short message (volume, track, setting), at the top of the screen.
+  // Short message (volume, track, setting), at the top of the screen; a long one stays longer, to be read.
   void notify(const i18n::Translated& text, std::int64_t now_us);
   // Notice to read (quality lost, engine fallback): shown longer than a short message, and after those that
   // are waiting instead of replacing them. A short message goes first for the time it is displayed, then the
@@ -257,6 +257,7 @@ class Controls {
   std::int64_t standing_since_us_ = 0;
   std::vector<Notice> notices_;  // in order: each one starts when the previous one ends
   std::int64_t toast_at_us_ = 0;
+  std::int64_t toast_us_ = kToastUs;  // how long toast_ stays, after its length
   std::optional<std::int64_t> framed_at_;
   std::int64_t framed_position_step_ = -1;
   bool framed_paused_ = false;
