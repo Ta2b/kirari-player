@@ -28,7 +28,7 @@ TEST_CASE("A library's engine is read from its name", "[app][engine_switch]") {
   // MIGraphX and OpenVINO, retired: an old library belongs to no engine.
   CHECK_FALSE(engine_of_library("build/libkirari_backend_migraphx.so").has_value());
   CHECK_FALSE(engine_of_library("base/kirari_backend_openvino.dll").has_value());
-  // The retired engines of core::retired_engines: their old libraries belong to no engine.
+  // The retired engines (core::retired_engine): their old libraries belong to no engine.
   for (const auto* retired : {"coreml", "metal", "tensorrt", "zml", "hip", "slang", "triton", "directml",
                               "rtx_video_sdk", "maxine_vfx"}) {
     const std::string path = std::string("base/kirari_backend_") + retired + ".so";
