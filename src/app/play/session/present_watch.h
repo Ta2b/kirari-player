@@ -10,7 +10,9 @@
 // host clock counts the sleep, and a FIFO acquisition caught by the sleep would last the whole sleep). One
 // freeze is only noted: a TDR or a wake-up can hold one call for seconds. A second freeze with the same card
 // and driver within kPresentStallConfirmS confirms it: the next launches present without feedback on this
-// card and this driver, like --no-present; another driver or another card tries it again.
+// card and this driver, like --no-present; another driver or another card tries it again. Without feedback
+// the calls stay guarded, with more patience (stall_limit), and a freeze is noted nowhere: there is nothing
+// left to turn off.
 #pragma once
 
 #include <atomic>
@@ -20,16 +22,22 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
+
+#include "app/play/session/present_level.h"
 
 namespace kirari::app::play {
 
 // Beyond this, a swapchain call is frozen: a frame takes 4 to 42 ms, a rebuilt swapchain or a display mode
 // change less than a second.
 inline constexpr std::chrono::milliseconds kPresentStallLimit{4000};
+// Without presentation feedback, no driver is known to freeze, and an integrated GPU with a single queue
+// holds the display behind the engines' work: only a call that will never return lasts this long.
+inline constexpr std::chrono::milliseconds kOpenStallLimit{30'000};
 
 // Two freezes further apart than this are two accidents, not a driver that freezes.
 inline constexpr std::int64_t kPresentStallConfirmS = 7 * 24 * 3600;
@@ -49,17 +57,28 @@ std::string present_stall_text(const std::filesystem::path& file);
 // The file's confirmed key (confirmed_present_stall); empty if it is missing or cannot be read.
 std::string read_present_stall(const std::filesystem::path& file);
 
+// The limit of the guard at this level; nothing: the calls are not guarded. Without feedback, neither on a
+// software device, whose display waits for whole networks, nor under Wayland, where two freezes may have led:
+// a compositor that does not say a window hidden (no "suspended" state) holds a FIFO call for as long as it
+// stays hidden, which nothing tells from a freeze. Pure.
+constexpr std::optional<std::chrono::milliseconds> stall_limit(PresentLevel level, bool wayland,
+                                                               bool software) {
+  if (level != PresentLevel::Open) return kPresentStallLimit;
+  return wayland || software ? std::nullopt : std::optional(kOpenStallLimit);
+}
+
 class PresentWatch {
  public:
   // The clock of the guarded calls, and what a freeze does (stage, microseconds): injected by the tests.
   using Clock = std::int64_t (*)();
   using OnStall = std::function<void(const char* stage, std::int64_t for_us)>;
 
-  // file: present-stall.txt; key: the device's present_stall_key; tell: a box before exiting (not for a trial
-  // without a visible window).
-  PresentWatch(std::filesystem::path file, std::string key, bool tell);
+  // file: present-stall.txt, empty without presentation feedback; key: the device's present_stall_key; tell:
+  // a box before exiting (not for a trial without a visible window).
+  PresentWatch(std::filesystem::path file, std::string key, bool tell,
+               std::chrono::milliseconds limit = kPresentStallLimit);
   // The guard alone: clock times the calls, on_stall receives a freeze.
-  PresentWatch(Clock clock, OnStall on_stall);
+  PresentWatch(Clock clock, OnStall on_stall, std::chrono::milliseconds limit = kPresentStallLimit);
   ~PresentWatch();
   PresentWatch(const PresentWatch&) = delete;
   PresentWatch& operator=(const PresentWatch&) = delete;
@@ -88,6 +107,7 @@ class PresentWatch {
   std::filesystem::path file_;
   std::string key_;
   bool tell_ = false;
+  std::chrono::microseconds limit_;
   Clock clock_ = nullptr;
   OnStall on_stall_;
   std::atomic<std::int64_t> since_us_{0};  // entry into the guarded call; 0: none
