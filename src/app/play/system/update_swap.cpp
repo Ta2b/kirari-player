@@ -257,6 +257,11 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     error = move_file(from / entry.relative, target);
     if (error) return failed(target);
   }
+  // The renames on disk before the caller records the swap as done: a power cut in the seconds that follow
+  // would otherwise leave that record, and only a part of the files.
+  std::set<fs::path> touched;
+  for (const Entry& entry : entries) touched.insert((into / entry.relative).parent_path());
+  for (const fs::path& folder : touched) core::sync_directory(folder);
   return {};
 }
 
