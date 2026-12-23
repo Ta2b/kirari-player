@@ -119,7 +119,7 @@ std::expected<void, Refusal> RifeFusedEngine::finish_loading(
 }
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
-    const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+    const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces, bool fast,
     const std::shared_ptr<SharedActivations>& shared) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "CUDA RIFE: activation area missing");
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width))
@@ -132,7 +132,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
 
   const std::vector<int> reduce(key.plan.reduce.begin(), key.plan.reduce.begin() + key.plan.blocks);
   std::string error;
-  auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, scratch.stream,
+  auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, fast, scratch.stream,
                                    layer_shapes(key.plan), error);
   if (!net) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + error);
   auto engine = for_key(key);

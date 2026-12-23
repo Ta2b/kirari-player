@@ -315,9 +315,13 @@ bool StageRig::collect(std::size_t n, bool release, std::chrono::milliseconds ti
 }
 
 std::size_t StageRig::release_all() {
+  return release_first(sink.frames().size());
+}
+
+std::size_t StageRig::release_first(std::size_t received) {
   const std::vector<RingFrame> got = sink.frames();
   std::size_t released = 0;
-  for (; released_ < got.size(); ++released_, ++released) stage->post(release_of(got[released_]));
+  for (; released_ < received; ++released_, ++released) stage->post(release_of(got[released_]));
   return released;
 }
 

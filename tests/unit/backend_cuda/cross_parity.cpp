@@ -119,11 +119,10 @@ std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, 
 // --- Judgement ---
 
 void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda,
-           double line_min_db) {
+           const app::play::VerdictFloors& floors) {
   REQUIRE(cuda.width() == reference.width());
   REQUIRE(cuda.height() == reference.height());
-  const double db = app::play::verdict_psnr(reference, cuda);
-  const double tile_db = app::play::verdict_worst_tile_psnr(reference, cuda);
+  const app::play::VerdictMeasure measure = app::play::measure_verdict(reference, cuda);
   double worst = 0.0;
   for (std::size_t c = 0; c < 3; ++c) {
     const auto& want = reference.planes[c].data;
@@ -135,20 +134,16 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
   }
   // Equal outputs give an infinite PSNR: written as a large number, read back without an error.
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
-  INFO("cross parity " << network << ": " << shown(db) << " dB (threshold " << kMinDb << "), worst tile "
-                       << shown(tile_db) << " dB (threshold " << kTileMinDb << "), maximal deviation "
-                       << worst);
+  INFO("cross parity " << network << ": " << shown(measure.psnr_db) << " dB (threshold " << floors.image_db
+                       << "), worst tile " << shown(measure.tile_db) << " dB (threshold " << floors.tile_db
+                       << "), maximal deviation " << worst);
 #ifdef KIRARI_PARITE_REPORT
   std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
-      << "croisee." << network << '\t' << shown(db) << '\t' << kMinDb << '\t' << worst << '\t'
-      << reference.planes[0].area() << '\t' << shown(tile_db) << '\n';
+      << "croisee." << network << '\t' << shown(measure.psnr_db) << '\t' << floors.image_db << '\t' << worst
+      << '\t' << reference.planes[0].area() << '\t' << shown(measure.tile_db) << '\n';
 #endif
-  CHECK(db >= kMinDb);
-  CHECK(tile_db >= kTileMinDb);
-  // The player's other criteria (rows, bias, detail): what would refuse this network on this card.
-  const app::play::VerdictMeasure measure = app::play::measure_verdict(reference, cuda);
   INFO("player's verdict: " << app::play::verdict_measure_text(measure));
-  CHECK(app::play::verdict_failure(measure, line_min_db).empty());
+  CHECK(app::play::verdict_failure(measure, floors).empty());
 }
 
 }  // namespace kirari::test::cross

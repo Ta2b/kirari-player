@@ -462,6 +462,7 @@ TEST_CASE("Rendering: the raise moves bottom dialogue above the bar, not the sig
 
 // Two cuneiform signs no usual font carries, on screen for two seconds: libass says so for each one at each
 // image.
+// Two code points no version of Unicode assigns: Windows carries a font for every real script.
 TEST_CASE("libass: a missing glyph is said once, then counted", "[render][log]") {
   kirari::app::play::test::CapturedLog log;
   {
@@ -474,7 +475,7 @@ TEST_CASE("libass: a missing glyph is said once, then counted", "[render][log]")
         "Style: Default,sans-serif,40,&H00FFFFFF,2\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-        "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,\U00012000 \U00012001\n");
+        "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,\U00050000 \U00050001\n");
     for (int image = 0; image < 48; ++image) std::ignore = bench.render(image / 24.0);
   }
   const auto missing = std::ranges::count_if(

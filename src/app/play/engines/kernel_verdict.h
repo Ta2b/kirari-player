@@ -6,10 +6,10 @@
 //
 // The measurement is not a PSNR alone: a PSNR dilutes what the audits proved visible and still above 30 dB
 // (a uniform shift of 8 levels, a colour cast of 13 levels, a 3 × 3 blur, one wrong full-width row, a seam
-// every 128 columns). Each of these defects has its own criterion below. The global floor is the cross
-// parity's (tests/unit/backend_cuda/cross_parity.h, 40 dB); the others are deduced from the FP16 rounding and
-// from the defects they must catch. The real FP16 against F32 margin of each network is to measure on the
-// card (the verdict logs every criterion, and the cross parity writes them to parite.tsv).
+// every 128 columns). Each of these defects has its own criterion below, deduced from the FP16 rounding and
+// from the defects it must catch. The floors of RIFE and DistilDRBA are measured, between right kernels and
+// kernels broken on purpose (docs/engines.md, "Kernel verdict"); the cross parity
+// (tests/unit/backend_cuda/cross_parity.h) judges with the same floors.
 #pragma once
 
 #include <cstdint>
@@ -28,11 +28,11 @@
 
 namespace kirari::app::play {
 
-// --- Thresholds (deduced, to measure on the card) ---
+// --- Thresholds ---
 
 // Under this PSNR (peak 1.0, over the three planes), the output is no longer the network's: a wrong kernel.
-// The cross parity's floor: 30 dB let a uniform noise of 7.6 levels RMS through (30.5 dB), 34 dB one of 5
-// levels. A refusal too many only sends the chain to Vulkan.
+// 30 dB let a uniform noise of 7.6 levels RMS through (30.5 dB), 34 dB one of 5 levels. A refusal too many
+// only sends the chain to Vulkan.
 inline constexpr double kKernelVerdictMinDb = 40.0;
 // The same judgement tile by tile: a global PSNR dilutes over a 4K image (a wrong 128 × 128 tile keeps 33 dB
 // there). A 64 × 64 tile under 25 dB (squared deviation of 0.056) is no longer an FP16 difference.
@@ -42,11 +42,25 @@ inline constexpr int kKernelVerdictTile = 64;
 // PSNR and 26 dB on its tiles, but 8 dB on its own row; a seam every 128 columns, 10 dB on its columns. FP16
 // rounding spreads evenly: a row stays near the global PSNR.
 inline constexpr double kKernelVerdictLineMinDb = 25.0;
-// The same floor for a network that moves the pixels by a flow it estimates, GMFSS. A dark line one pixel
-// wide, as long as the image, keeps 22 dB on its own row or column once it lands a tenth of a pixel away, and
-// FP16 rounding separates two right computations of the flow by as much: the reference keeps 20.0 dB against
-// float sums at 640 × 360 and 24.7 dB at 1920 × 800 (NVIDIA L4). The defects above stay under 11 dB.
-inline constexpr double kKernelVerdictFlowLineMinDb = 16.0;
+
+// The three floors of a network's images.
+struct VerdictFloors {
+  double image_db = kKernelVerdictMinDb;
+  double tile_db = kKernelVerdictTileMinDb;
+  double line_db = kKernelVerdictLineMinDb;
+};
+// RIFE and DistilDRBA, measured on an NVIDIA L4. From 640 × 360 to 2560 × 1440, right kernels keep at least
+// 55.1 and 65.5 dB over the image, 35.0 dB on a tile, 32.7 on a row or a column. With a fault in one of eight
+// layers (a weight lost for sixteen channels, a channel 10 % too strong, a cell not written), at most 48.9
+// and 52.1 dB are left on the worst image, which the floor above let through.
+inline constexpr VerdictFloors kRifeVerdictFloors{.image_db = 50.0};
+inline constexpr VerdictFloors kDrbaVerdictFloors{.image_db = 58.0};
+// GMFSS. A dark line one pixel wide, as long as the image, keeps 22 dB on its own row or column once it lands
+// a tenth of a pixel away, and FP16 rounding separates two right computations of the flow by as much: the
+// reference keeps 20.0 dB against float sums at 640 × 360 and 24.7 dB at 1920 × 800 (NVIDIA L4). A wrong row
+// and a seam stay under 11 dB.
+inline constexpr VerdictFloors kGmfssVerdictFloors{.line_db = 16.0};
+
 // The mean signed deviation of a whole plane: a level shift or a colour cast moves it, FP16 rounding does
 // not (its errors average out, well under 0.1 level). One 8-bit level.
 inline constexpr double kKernelVerdictPlaneBias = 1.0 / 255.0;
@@ -100,9 +114,8 @@ struct VerdictMeasure {
   bool same_size = false;
 };
 VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output);
-// The first criterion that refuses, in words for the log; empty: the output passes. line_min_db: the floor of
-// its rows and columns.
-std::string verdict_failure(const VerdictMeasure& m, double line_min_db = kKernelVerdictLineMinDb);
+// The first criterion that refuses, in words for the log; empty: the output passes.
+std::string verdict_failure(const VerdictMeasure& m, const VerdictFloors& floors = {});
 // The lowest of the three PSNR, the number the cache and the log keep.
 double verdict_score_db(const VerdictMeasure& m);
 // "41.2 dB, tile 33.0, line 36.4, bias 0.0003/0.0011, detail 1.002", for the log and the report.

@@ -33,13 +33,13 @@ namespace kirari::app::play {
 
 // One image a pass returns. reference: the index of the reference pass's image it must match (the same index
 // for the networks whose two sides run the same pass). clamped: read back from a ring slot (RGBA16 UNORM),
-// to compare with the reference clamped to [0, 1]. line_min_db: the floor of its rows and columns.
+// to compare with the reference clamped to [0, 1]. floors: those of its network.
 struct VerdictShot {
   std::string what;
   std::size_t reference = 0;
   kernels::RgbImage image;
   bool clamped = false;
-  double line_min_db = kKernelVerdictLineMinDb;
+  VerdictFloors floors;
 };
 using VerdictShots = std::vector<VerdictShot>;
 

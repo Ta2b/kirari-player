@@ -39,17 +39,19 @@ class RifeNativeNet {
   static constexpr std::array<int, 4> kIfnetScales{8, 4, 2, 1};
 
   virtual ~RifeNativeNet() = default;
-  // pieces: the encoder then the blocks; reduce: d_k of each block; height × width: the padded size. FP32
-  // sums everywhere (RIFE, GMFSS's IFNet, DistilDRBA outside its dedicated kernels). Each layer takes its
-  // compiled shape (shapes: nets/rife/engine.cpp), or the reference shape if it has none. Nothing, and error
-  // filled, if a layer goes beyond what the kernels do or if the weights do not upload.
+  // pieces: the encoder then the blocks; reduce: d_k of each block; height × width: the padded size. fast:
+  // f16 sums for the residual layers of the finer blocks (kernels/conv/residual.h); FP32 sums everywhere else
+  // (RIFE, GMFSS's IFNet, DistilDRBA outside its dedicated kernels). Each layer takes its compiled shape
+  // (shapes: nets/rife/engine.cpp), or the reference shape if it has none. Nothing, and error filled, if a
+  // layer goes beyond what the kernels do or if the weights do not upload.
   static std::unique_ptr<RifeNativeNet> create(const std::vector<RifeNativePiece>& pieces,
                                                const std::vector<int>& reduce, int height, int width,
-                                               cudaStream_t stream, std::span<const RifeLayerShape> shapes,
-                                               std::string& error);
+                                               bool fast, cudaStream_t stream,
+                                               std::span<const RifeLayerShape> shapes, std::string& error);
   // GMFSS's IFNet uses the same convolutions, without RIFE's encoder or glue, in the reference shapes.
   static std::unique_ptr<RifeNativeNet> create_ifnet(const std::array<RifeNativePiece, 4>& pieces, int height,
-                                                     int width, cudaStream_t stream, std::string& error);
+                                                     int width, bool fast, cudaStream_t stream,
+                                                     std::string& error);
   // DistilDRBA outside its kernels dedicated to 1920×1088 ("Always use native CUDA"): its encoder (three
   // planes of an enc_height × enc_width frame → 16 channels per pixel with pitch 16, through encode) and its
   // three blocks (X_k per pixel with the pad16 pitch of the channels, x_sizes[k] = height and width; Y_k per
@@ -59,7 +61,7 @@ class RifeNativeNet {
   static std::unique_ptr<RifeNativeNet> create_drba(const std::array<RifeNativePiece, 4>& pieces,
                                                     int enc_height, int enc_width,
                                                     const std::array<std::array<int, 2>, 3>& x_sizes,
-                                                    cudaStream_t stream, std::string& error);
+                                                    bool fast, cudaStream_t stream, std::string& error);
   // The work area (activations between the layers): bytes, and its address for the following calls.
   virtual std::int64_t workspace_bytes() const = 0;
   // The encoder on three planes to four channels, in planes or grouped per pixel.

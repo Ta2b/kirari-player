@@ -33,10 +33,10 @@ class DrbaFusedEngine final : public Engine {
  public:
   // At 1920×1088 with a downscale of 4, the dedicated kernels (nets/drba/net.h); at any other size, or when
   // the caller asks for it (common), the common convolution engine (generic), tuned and checked layer by
-  // layer at load time.
+  // layer at load time. fast: f16 sums for the residual layers of the last block (kernels/conv/residual.h).
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_cuda(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-      const std::array<RifeNativePiece, 4>& recipe, bool common = false);
+      const std::array<RifeNativePiece, 4>& recipe, bool fast, bool common = false);
   bool generic() const { return generic_ != nullptr; }
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;
@@ -85,7 +85,7 @@ class DrbaFusedEngine final : public Engine {
   void set_layout();
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_generic(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-      const std::array<RifeNativePiece, 4>& recipe);
+      const std::array<RifeNativePiece, 4>& recipe, bool fast);
   std::expected<void, Refusal> encode_generic(cudaStream_t stream, std::byte* base);
   std::expected<void, Refusal> block_generic(cudaStream_t stream, std::byte* base, int block);
   std::unique_ptr<DrbaBatchEncoder> cuda_encode_;

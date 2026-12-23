@@ -335,7 +335,7 @@ TEST_CASE("Chain verdict: a ring shot is compared with the reference clamped to 
   CHECK_FALSE(measure_shots(want, {}));
 }
 
-TEST_CASE("Chain verdict: each shot has the floor of its own rows and columns", "[app][kernel_verdict]") {
+TEST_CASE("Chain verdict: each shot has the floors of its network", "[app][kernel_verdict]") {
   const kernels::RgbImage image = verdict_image(640, 480);
   kernels::RgbImage line = image;  // 20 dB on its column, 48 dB over the image
   for (kernels::PlaneF& plane : line.planes)
@@ -344,10 +344,14 @@ TEST_CASE("Chain verdict: each shot has the floor of its own rows and columns", 
   const auto strict = measure_shots(reference, {{.what = "t 0.25", .image = line}});
   REQUIRE(strict);
   CHECK(strict->failure.contains("row or column"));
-  const auto moved = measure_shots(
-      reference, {{.what = "t 0.25", .image = line, .line_min_db = kKernelVerdictFlowLineMinDb}});
+  const auto moved =
+      measure_shots(reference, {{.what = "t 0.25", .image = line, .floors = kGmfssVerdictFloors}});
   REQUIRE(moved);
   CHECK(moved->failure.empty());
+  const auto rife =
+      measure_shots(reference, {{.what = "t 0.25", .image = line, .floors = kRifeVerdictFloors}});
+  REQUIRE(rife);
+  CHECK(rife->failure.contains("PSNR"));
 }
 
 // --- SPAN's playback pass on a host backend ---
