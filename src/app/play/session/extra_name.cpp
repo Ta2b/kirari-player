@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/session/episode_name.h"
 #include "core/text.h"
 
 namespace kirari::app::play {
@@ -115,7 +116,9 @@ bool extra(std::string_view stem) {
     if (!numbered &&
         (extra_word(w) || textless_theme(std::span(words).subspan(i)) || numbered_extra(words, i)))
       return true;
-    numbered = numbered || episode_number(words, i);
+    // After an episode's mark, the title starts one word further: "Ep01 Preview" is the preview of episode 1.
+    const bool marked = i > 0 && !pure_number(words[i - 1]) && numbers_episode(words[i - 1]);
+    numbered = numbered || marked || episode_number(words, i);
   }
   return false;
 }

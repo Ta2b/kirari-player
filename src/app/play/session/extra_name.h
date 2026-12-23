@@ -7,7 +7,7 @@
 namespace kirari::app::play {
 
 // An extra and not an episode. NCOP, NCED and CREDITLESS say so everywhere. The other words are also title
-// words ("Soma - 05 - The Menu"): they only count if no episode number precedes them.
+// words ("Soma - 05 - The Menu", "S01E04 - Extra 1"): they only count if no episode number precedes them.
 bool extra(std::string_view stem);
 
 // The same for what follows the year of a series, "[NCOP]" in "Show (2019) [NCOP]", where a bracket can also

@@ -163,6 +163,31 @@ TEST_CASE("Neighbouring episode: a theme or an extra written otherwise is not an
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Neighbouring episode: an extra's word after an episode's mark is in its title",
+          "[app][episodes]") {
+  for (const Names& all : {Names{"Show S01E03", "Show S01E04 - Extra 1", "Show S01E05"},
+                           Names{"Show S02E01", "Show S02E02 - Op 3", "Show S02E03"},
+                           Names{"Show S01E01", "Show S01E02 - Clean Ending", "Show S01E03"},
+                           Names{"Show EP01", "Show EP02 - The Menu", "Show EP03"},
+                           Names{"Show E01", "Show E02 - Preview", "Show E03"},
+                           Names{"Show 1x01", "Show 1x02 - Trailer 1", "Show 1x03"},
+                           Names{"Show - 01v2", "Show - 02v2 - Extra 1", "Show - 03v2"},
+                           Names{"Show - 05A", "Show - 05B - Extra 1", "Show - 06"},
+                           Names{"Show S00E01 - Prologue", "Show S00E02 - Extra 1", "Show S00E03"}}) {
+    INFO(all[1]);
+    const Shelf shelf("extra-word-title", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // Right after the mark, it is the extra of that episode.
+  const Shelf preview("extra-word-preview", {"Show Ep01", "Show Ep01 Preview (Uncut)", "Show Ep02"});
+  CHECK(preview.played("Show Ep01") == Names{"Show Ep01", "Show Ep02"});
+  CHECK(preview.played("Show Ep01 Preview (Uncut)") == Names{"Show Ep01 Preview (Uncut)"});
+  // A season is not an episode.
+  const Shelf shelf("extra-word-season", {"Show S2 - 12", "Show S2 - Extra 1", "Show S2 Menu 2"});
+  CHECK(shelf.played("Show S2 - 12") == Names{"Show S2 - 12"});
+}
+
 TEST_CASE("Neighbouring episode: a folder past the scan cap names no wrong neighbour (D50-10)",
           "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-d5010";

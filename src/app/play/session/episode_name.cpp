@@ -806,6 +806,12 @@ std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view 
                      .year = read->year};
 }
 
+bool numbers_episode(std::string_view word) {
+  if (marked_episode({std::string(word)})) return true;
+  const std::optional<Number> number = number_in(word);
+  return number && !year(number->value);
+}
+
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder) {
   const NameParts parts = parts_of(stem);
   return place_of(parts, find_episode(parts), folder);

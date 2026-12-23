@@ -48,6 +48,9 @@ struct NumberPair {
   auto operator<=>(const NumberPair&) const = default;
 };
 
+// A word that says the number of an episode by itself: "S01E04", "EP02", "2x05", "02v2", "05A".
+bool numbers_episode(std::string_view word);
+
 // The place of an episode in its series, to order a folder whatever the release group: the title in lower
 // case, the season (an unwritten one is the first, 0 holds the specials, "SP01" included), the number and its
 // decimals in thousandths ("12.5": 500), the last number of a file of several episodes ("01-02"). Nothing for
