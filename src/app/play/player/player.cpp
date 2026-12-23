@@ -255,7 +255,9 @@ bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
     player.drop_check.hold(false);
     player.quit = exported.end == ExportEnd::Quit;
     if (player.quit) return true;
-    player.ui.controls().defer(exported.notice);  // said on the video that plays next, whichever it is
+    // Said on the video that plays next, whichever it is. An export runs alone: what it left out, or why it
+    // stopped, waits for the user, unless the user has just cancelled it.
+    player.ui.controls().defer(exported.notice, exported.end != ExportEnd::Cancelled);
     open_held_drop(player, outcome);
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;

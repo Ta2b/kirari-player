@@ -230,14 +230,30 @@ void Controls::warn(const i18n::Translated& text, std::int64_t now_us) {
   notices_.push_back(Notice{.text = text.str(), .at_us = start, .duration_us = duration});
 }
 
-void Controls::defer(const i18n::Translated& text) {
-  if (std::ranges::find(deferred_, text.str()) == deferred_.end()) deferred_.push_back(text.str());
+const std::string* Controls::standing_at(std::int64_t now_us) const {
+  if (standing_.empty() || brief_shown(now_us) || notice_at(now_us) != nullptr) return nullptr;
+  if (oled_care_ && now_us - standing_since_us_ >= kPausedHideUs) return nullptr;
+  return &standing_.front();
+}
+
+void Controls::defer(const i18n::Translated& text, bool until_seen) {
+  if (std::ranges::find(deferred_, text.str(), &Deferred::text) == deferred_.end())
+    deferred_.push_back({.text = text.str(), .until_seen = until_seen});
 }
 
 void Controls::show_deferred(std::int64_t now_us) {
-  std::vector<std::string> waiting = std::move(deferred_);
-  deferred_.clear();
-  for (const std::string& text : waiting) warn(i18n::Translated::data(text), now_us);
+  for (Deferred& waiting : std::exchange(deferred_, {})) {
+    if (!waiting.until_seen) {
+      warn(i18n::Translated::data(waiting.text), now_us);
+      continue;
+    }
+    standing_.push_back(std::move(waiting.text));
+    standing_since_us_ = now_us;
+  }
+}
+
+void Controls::seen(std::int64_t now_us) {
+  for (const std::string& text : std::exchange(standing_, {})) warn(i18n::Translated::data(text), now_us);
 }
 
 void Controls::clear_messages() {
@@ -248,6 +264,7 @@ void Controls::clear_messages() {
 std::optional<std::string_view> Controls::toast(std::int64_t now_us) const {
   if (brief_shown(now_us) && toast_opacity(now_us) > 0.0F) return toast_;
   if (const Notice* notice = notice_at(now_us)) return notice->text;
+  if (const std::string* standing = standing_at(now_us)) return *standing;
   return std::nullopt;
 }
 
@@ -260,7 +277,7 @@ float Controls::toast_opacity(std::int64_t now_us) const {
     const std::int64_t age = now_us - notice->at_us;
     return 1.0F - ramp(age - (notice->duration_us - kFadeUs));
   }
-  return 0.0F;
+  return standing_at(now_us) != nullptr ? 1.0F : 0.0F;
 }
 
 // --- Recomposition ---
@@ -270,7 +287,7 @@ bool Controls::fading_in(std::int64_t now_us) const {
 }
 
 bool Controls::animating(std::int64_t now_us, bool paused) const {
-  return toast_opacity(now_us) > 0.0F || fading(now_us, paused);
+  return (toast_opacity(now_us) > 0.0F && standing_at(now_us) == nullptr) || fading(now_us, paused);
 }
 
 bool Controls::fading(std::int64_t now_us, bool paused) const {

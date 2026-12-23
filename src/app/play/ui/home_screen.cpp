@@ -212,8 +212,7 @@ RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
 bool home_busy(const HomeScreen& h, const HomeView& view) {
   const bool scripted = !h.options.keys.empty() || h.options.snapshot.has_value();
-  return scripted || view.dialog_open || h.ui.controls().toast(host_now_us()).has_value() ||
-         h.ui.animating(host_now_us(), true);
+  return scripted || view.dialog_open || h.ui.animating(host_now_us(), true);
 }
 
 // The assistant from the home screen, for "Run the setup assistant again". It writes play.toml: st.saved

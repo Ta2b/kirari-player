@@ -326,6 +326,42 @@ TEST_CASE("The messages of an ended video are forgotten, the deferred ones stay"
   CHECK(c.toast(kNow) == "shortcut ignored");
 }
 
+// The end of an export left alone for hours: read when the user is back, not eight seconds after it.
+TEST_CASE("A message that waits for the user stays until a gesture", "[app][controls]") {
+  Controls c;
+  constexpr std::int64_t kNow = 1'000'000, kHour = 3'600 * kS;
+  c.warn(i18n::Translated::data("engine changed"), kNow);
+  c.defer(i18n::Translated::data("Export done"), true);
+  c.show_deferred(kNow);
+  CHECK(c.toast(kNow) == "engine changed");  // the others first
+  CHECK(c.toast(kNow + kNoticeUs) == "Export done");
+  CHECK(c.toast(kHour) == "Export done");
+  CHECK(c.toast_opacity(kHour) == 1.0F);
+  CHECK_FALSE(c.animating(kHour, false));  // still: the loop sleeps
+  c.clear_messages();                      // the next episode plays
+  CHECK(c.toast(kHour) == "Export done");
+  c.notify(i18n::Translated::data("Volume 90 %"), kHour);
+  CHECK(c.toast(kHour) == "Volume 90 %");
+
+  const std::int64_t back = kHour + kToastUs;
+  c.seen(back);
+  CHECK(c.toast(back) == "Export done");
+  CHECK_FALSE(c.toast(back + kNoticeUs));
+  c.seen(back + kNoticeUs);  // read once
+  CHECK_FALSE(c.toast(back + kNoticeUs));
+}
+
+TEST_CASE("On OLED, a message that waits leaves the screen and comes back with the user", "[app][controls]") {
+  Controls c;
+  c.set_oled_care(true);
+  c.defer(i18n::Translated::data("Export done"), true);
+  c.show_deferred(kS);
+  CHECK(c.toast(kS + kPausedHideUs - 1) == "Export done");
+  CHECK_FALSE(c.toast(kS + kPausedHideUs));
+  c.seen(100 * kS);
+  CHECK(c.toast(100 * kS) == "Export done");
+}
+
 TEST_CASE("The interface is recomposed only when it changes", "[app][controls]") {
   Controls controls;
   ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS};
