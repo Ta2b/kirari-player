@@ -227,14 +227,18 @@ LIBASS_PATCH="$ROOT/ports/libass/multithreaded-rendering.patch"
 # multithreaded code, which reads ASS scripts from outside, escaped TSan and ASan: the player's
 # instrumentation stops at the library's boundary. They enter the signature: a cached prefix built otherwise
 # is redone.
+# KIRARI_LIBASS_CC: the compiler of libass alone, instead of CC. A program and its libraries share one sanitizer
+# runtime: the fuzz targets, linked by clang-20, stop at start-up on a libass instrumented by gcc ("linked
+# against incompatible ASan runtimes").
 LIBASS_CFLAGS="${KIRARI_LIBASS_CFLAGS:--O2 -g}"
-signature="$(ref_of libass) $(sha256sum "$LIBASS_PATCH" | cut -c1-16) asm libunibreak threads cflags $LIBASS_CFLAGS $(ref_of libunibreak)$(system_libs freetype2 fribidi harfbuzz fontconfig)"
+LIBASS_CC="${KIRARI_LIBASS_CC:-}"
+signature="$(ref_of libass) $(sha256sum "$LIBASS_PATCH" | cut -c1-16) asm libunibreak threads cflags $LIBASS_CFLAGS${LIBASS_CC:+ by $LIBASS_CC} $(ref_of libunibreak)$(system_libs freetype2 fribidi harfbuzz fontconfig)"
 if ! done_marker libass "$signature"; then
   fetch_dep libass
   pristine libass
   git -C "$WORK/libass" apply "$LIBASS_PATCH"
   (cd "$WORK/libass" && ./autogen.sh && ./configure --prefix="$PREFIX" --disable-static \
-    --enable-asm --enable-libunibreak --enable-threads CFLAGS="$LIBASS_CFLAGS" && make -j "$JOBS" && make install)
+    --enable-asm --enable-libunibreak --enable-threads ${LIBASS_CC:+CC="$LIBASS_CC"} CFLAGS="$LIBASS_CFLAGS" && make -j "$JOBS" && make install)
   mark libass "$signature"
 fi
 

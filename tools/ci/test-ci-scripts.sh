@@ -531,5 +531,19 @@ else
   expect 0 "check-complexity: --update lowers the entry" "" python3 "$dir/tools/ci/check-complexity.py" --update
   expect 0 "check-complexity: an entry equal to the measurement passes" "" python3 "$dir/tools/ci/check-complexity.py"
 fi
+# run-fuzz-targets: a target that stops, at start-up or on an input, fails the run and shows its log.
+fuzz_build() {  # name exit-code-of-the-settings-target
+  local dir="$work/$1/tests/fuzz" target
+  mkdir -p "$dir"
+  for target in $(python3 -I "$here/fuzz-targets.py"); do
+    printf '#!/bin/sh\nexit 0\n' > "$dir/kirari_fuzz_$target"
+  done
+  printf '#!/bin/sh\necho "incompatible ASan runtimes"\nexit %s\n' "$2" > "$dir/kirari_fuzz_settings"
+  chmod +x "$dir"/kirari_fuzz_*
+  echo "$work/$1"
+}
+expect 0 "run-fuzz-targets: every target runs" "" "$here/run-fuzz-targets.sh" "$(fuzz_build fa 0)" "$work/fa-work" -runs=1
+expect 1 "run-fuzz-targets: a target that does not start refused" "incompatible ASan runtimes" \
+  "$here/run-fuzz-targets.sh" "$(fuzz_build fb 1)" "$work/fb-work" -runs=1
 
 exit "$fail"

@@ -677,7 +677,8 @@ jobs:
 
   # The whole player with clang-20 in -Werror: the executable, the Vulkan module and the fuzz targets (the
   # latter only were built in the Fuzz campaign nobody runs at each batch: a clang warning in src/app or
-  # src/gpu/vulkan only showed up at the next run). Build only, without running it; complete scope.
+  # src/gpu/vulkan only showed up at the next run). The player is not run, the targets only on a few inputs;
+  # complete scope.
   clang-player:
     name: Player (clang-20, libFuzzer)
     if: inputs.complete && inputs.linux_player
@@ -698,8 +699,9 @@ jobs:
         with:
           persist-credentials: false
       # The player's dependencies under gcc-13: C libraries or libraries with libstdc++'s ABI, which clang
-      # links.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # links. libass is redone for the targets, as in the fuzz campaign (watch.yml): this prefix is read and
+      # not saved, the key is the lavapipe job's.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
           key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'tools/release/versions.env', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
@@ -717,6 +719,8 @@ jobs:
         env:
           CC: gcc-13
           CXX: g++-13
+          KIRARI_LIBASS_CC: clang-20
+          KIRARI_LIBASS_CFLAGS: -fsanitize=address -fno-omit-frame-pointer -g -O1
       - name: Build (like the fuzz campaign)
         env:
           CC: clang-20
@@ -726,6 +730,9 @@ jobs:
             "-DCMAKE_CXX_FLAGS=-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
           targets="$(python3 -I tools/ci/fuzz-targets.py)"
           cmake --build build/clang-player --target kirari kirari_backend_vulkan $(printf 'kirari_fuzz_%s ' $targets)
+      # Built but never run, a target that could not start stayed green here.
+      - name: A few inputs per fuzz target
+        run: tools/ci/run-fuzz-targets.sh build/clang-player "$RUNNER_TEMP/fuzz" -runs=200 -max_total_time=60
       - run: ccache -s
       - name: Save the compilation cache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
