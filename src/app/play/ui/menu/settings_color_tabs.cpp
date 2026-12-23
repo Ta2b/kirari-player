@@ -45,6 +45,19 @@ void output_section(PlaySettings& d, const SettingsChoices& choices) {
 #endif
 }
 
+// Under KDE, the peak is in content nits: KWin displays them × SDR brightness / 203 (system_peak.cpp).
+// Windows and the other desktops display a PQ picture as it is: content = screen, nothing to say.
+const char* display_peak_tip(bool kde_session) {
+  return kde_session
+             ? i18n::tr(
+                   "How bright the brightest lights get, in content nits: KDE shows them brighter (× its SDR "
+                   "brightness / 203). Auto reads it from the display; set it by hand if highlights look "
+                   "clipped or dull. Recommended: auto.")
+             : i18n::tr(
+                   "How bright the brightest lights get. Auto reads it from the display; set it by hand if "
+                   "highlights look clipped or dull. Recommended: auto.");
+}
+
 // A slider in % of the anime grade (100 %: the method as tuned), which fades out the panel while it is held.
 void percent_slider(const char* label, int& value, int reference, const char* body) {
   panel::slider(label, value, reference, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value),
@@ -195,19 +208,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     }
     panel::live_preview();
     panel::reset_on_right_click(d.true_hdr_peak, 0);
-#if defined(__linux__)
-    // Under KDE, the peak is in content nits: KWin displays them × SDR brightness / 203 (system_peak.cpp).
-    // Windows displays an application's PQ as it is: content = screen, nothing to say.
-    const char* peak_text = i18n::tr(
-        "How bright the brightest lights get, in content nits: KDE shows them brighter (× its SDR "
-        "brightness / 203). Auto reads it from the display; set it by hand if highlights look "
-        "clipped or dull. Recommended: auto.");
-#else
-    const char* peak_text = i18n::tr(
-        "How bright the brightest lights get. Auto reads it from the display; set it by hand if "
-        "highlights look clipped or dull. Recommended: auto.");
-#endif
-    panel::tip(i18n::tr("Display peak"), peak_text);
+    panel::tip(i18n::tr("Display peak"), display_peak_tip(choices.kde_session));
     panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
     // Greyed on an HDR source, the reason in the tooltip.
     const std::string_view source_hdr =

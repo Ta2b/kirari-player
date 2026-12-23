@@ -14,6 +14,8 @@ namespace kirari::app::play {
 bool grade_slider(const char* label, double& value, core::Range<double> range);
 // Video > General: the wanted HDR output (Auto, On, Off) and what is running.
 void output_section(PlaySettings& d, const SettingsChoices& choices);
+// What "Display peak" says of its unit, which only KDE changes (SettingsChoices::kde_session).
+const char* display_peak_tip(bool kde_session);
 // Video > Image: colours, HDR brightness, and in Advanced the LUTs and the grade.
 void image_page(PlaySettings& d, const SettingsChoices& choices);
 

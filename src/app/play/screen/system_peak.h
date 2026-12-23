@@ -41,6 +41,9 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
 // "MSI 15066": the PNP vendor and the product id in decimal, as KWin starts "edidIdentifier". Empty without a
 // vendor.
 std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product);
+// Is KDE among the desktops of this session ($XDG_CURRENT_DESKTOP, a list separated by ":")? Only there is a
+// PQ picture brightened by the desktop's SDR brightness.
+bool kde_session();
 // The output of this DRM connector ("card1-DP-1") read from ~/.config/kwinoutputconfig.json; nothing outside
 // Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output.
 std::optional<KwinOutput> read_kwin_output(std::string_view connector, std::string_view edid = {});
