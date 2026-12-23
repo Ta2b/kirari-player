@@ -620,9 +620,10 @@ struct LoopRunner {
     });
   }
 
-  // The tracks now playing go to Player, and with the pause to the guard of a frozen presentation, whose
-  // relaunch reads nothing from this thread. Every round compares, only a change copies.
+  // The tracks now playing go to Player, and with the position and the pause to the guard of a frozen
+  // presentation, whose relaunch reads nothing from this thread. Every round compares, only a change copies.
   void follow_tracks() {
+    follow_stall_position(session.kept_target_us());
     const TrackMenu& menu = pipeline.tracks();
     if (!take_marks(playing_marks, {.audio = menu.audio_selected,
                                     .subtitle = menu.subtitle_selected,

@@ -132,12 +132,14 @@ void withdraw_relaunch(const PlayerPaths& paths);
 // The relaunch of a guard that sees the window's thread frozen in the driver (present_watch.h): a TDR or a
 // wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The
 // player names the video it plays (set_stall_relaunch, when a loss may relaunch: not a scripted run, not a
-// second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at its last remembered instant
-// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks and the pause that changed since,
-// nothing when no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when
-// nothing is set.
+// second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at the last instant followed
+// (its resume point before the first frame), and exit_stuck relaunches. follow_stall_position: that instant,
+// stored at every round without a lock; the smallest value (no frame yet) keeps the previous one.
+// update_stall_relaunch: the tracks and the pause that changed since, nothing when no video is set.
+// clear_stall_relaunch: the video is over. ask_stall_relaunch: false when nothing is set.
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                         const RelaunchTracks& tracks, bool paused);
+void follow_stall_position(std::int64_t position_us);
 void update_stall_relaunch(const RelaunchTracks& tracks, bool paused);
 void clear_stall_relaunch();
 bool ask_stall_relaunch();

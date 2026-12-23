@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <string_view>
@@ -399,12 +400,15 @@ void withdraw_relaunch(const PlayerPaths& paths) {
 
 namespace {
 
+constexpr std::int64_t kNoPosition = std::numeric_limits<std::int64_t>::min();
+
 struct StallRelaunch {
   std::mutex mutex;
   const PlayerPaths* paths = nullptr;  // under mutex; null: nothing to relaunch
   std::filesystem::path file;
   RelaunchTracks tracks;
   bool paused = false;
+  std::atomic<std::int64_t> position_us{kNoPosition};  // stored at every round, without the lock
 };
 StallRelaunch& stall_relaunch() {
   static StallRelaunch relaunch;
@@ -421,6 +425,12 @@ void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& f
   stall.file = file;
   stall.tracks = tracks;
   stall.paused = paused;
+  stall.position_us.store(kNoPosition, std::memory_order_relaxed);
+}
+
+void follow_stall_position(std::int64_t position_us) {
+  if (position_us != kNoPosition)
+    stall_relaunch().position_us.store(std::max<std::int64_t>(position_us, 0), std::memory_order_relaxed);
 }
 
 void update_stall_relaunch(const RelaunchTracks& tracks, bool paused) {
@@ -438,16 +448,17 @@ void clear_stall_relaunch() {
   stall.file.clear();
   stall.tracks = {};
   stall.paused = false;
+  stall.position_us.store(kNoPosition, std::memory_order_relaxed);
 }
 
 bool ask_stall_relaunch() {
   StallRelaunch& stall = stall_relaunch();
   const std::scoped_lock lock(stall.mutex);
   if (stall.paths == nullptr) return false;
-  // No instant: the window's thread is frozen, its position is not read from here; the relaunch resumes at
-  // the instant playback last remembered (a few seconds back at most).
-  return ask_relaunch(*stall.paths, stall.file, std::nullopt, stall.paused, RelaunchReason::GpuLost,
-                      stall.tracks);
+  const std::int64_t position = stall.position_us.load(std::memory_order_relaxed);
+  return ask_relaunch(*stall.paths, stall.file,
+                      position != kNoPosition ? std::optional(position) : std::nullopt, stall.paused,
+                      RelaunchReason::GpuLost, stall.tracks);
 }
 
 bool take_marks(std::optional<PlayingMarks>& kept, const PlayingMarks& now) {
