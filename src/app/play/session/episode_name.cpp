@@ -107,44 +107,6 @@ void join_total(std::vector<std::string>& words) {
   words.resize(of);
 }
 
-// The groups of a name (release group, quality, checksum) apart from its words, "_" and "." read as spaces
-// (joining_dot apart), split at the spaces.
-NameParts parts_of(std::string_view name) {
-  const std::string stem = ascii_forms(name);
-  NameParts parts;
-  std::string word;
-  int depth = 0;
-  std::size_t opened = 0;
-  const auto cut = [&] {
-    if (std::string clean = clean_word(std::exchange(word, {})); !clean.empty())
-      parts.words.push_back(std::move(clean));
-    join_total(parts.words);
-  };
-  for (std::size_t at = 0; at < stem.size(); ++at) {
-    const char c = stem[at];
-    if (c == '[' || c == '(' || c == '{') {
-      cut();
-      if (depth++ == 0) opened = at;
-    } else if (c == ']' || c == ')' || c == '}') {
-      if (depth == 1)
-        parts.groups.push_back({.open = stem[opened],
-                                .text = stem.substr(opened + 1, at - opened - 1),
-                                .before = parts.words.size()});
-      depth = std::max(0, depth - 1);
-    } else if (depth == 0) {
-      const bool ranked = parts.words.empty() && ranks_title(stem, at, word);
-      if (counter_starts(stem, at)) cut();
-      if (c == ' ' || c == '_' || (c == '.' && !joining_dot(stem, at, word)))
-        cut();
-      else
-        word.push_back(c);
-      if (ranked) parts.words.emplace_back("-");
-    }
-  }
-  cut();
-  return parts;
-}
-
 std::string upper(std::string_view word) {
   std::string out(word);
   std::ranges::transform(out, out.begin(), core::ascii_upper);
@@ -293,6 +255,78 @@ std::optional<Number> joined_numbers(std::string_view text) {
                                    .season = std::nullopt,
                                    .alone = meaning_alone(*first, *second),
                                    .spelled = first->digits == 1 && second->digits > 1 && after[0] == '0'}};
+}
+
+// --- Name cut into words and groups ---
+
+// "1080p", "720i": the height of the picture.
+bool picture_height(std::string_view word) {
+  const std::string_view lines = word.substr(0, word.find_first_of("pPiI"));
+  return lines.size() + 1 == word.size() && lines.size() >= 3 && lines.size() <= 4 &&
+         std::ranges::all_of(lines, digit);
+}
+
+// "10b", the depth of the picture or of the sound, and not the second part of the tenth episode: a height
+// comes before it, or another number when it is written in lower case. After "-" or "Episode", it is the
+// episode.
+bool bit_depth(const NameParts& before, std::string_view word) {
+  constexpr auto kDepths = std::to_array<std::string_view>({"10b", "12b", "16b", "24b"});
+  if (!std::ranges::contains(kDepths, core::ascii_lower(word))) return false;
+  const std::string last = before.words.empty() ? std::string() : upper_plain(before.words.back());
+  const bool follows = before.groups.empty() || before.groups.back().before < before.words.size();
+  if (follows && (last == "-" || last == "EP" || last == "EPISODE")) return false;
+  const auto tells = [&](std::string_view text, bool numbers) {
+    return picture_height(text) || (numbers && word.back() == 'b' && number_in(text));
+  };
+  for (const std::string& one : before.words)
+    if (tells(one, true)) return true;
+  for (const Group& group : before.groups) {
+    if (&group == &before.groups.front() && group.before == 0) continue;  // the release group
+    // A title in brackets can hold a number: "[Group][Mob Psycho 100][10b]".
+    for (const std::string_view one : core::split(group.text, ' '))
+      if (tells(one, group.before > 0)) return true;
+  }
+  return false;
+}
+
+// The groups of a name (release group, quality, checksum) apart from its words, "_" and "." read as spaces
+// (joining_dot apart), split at the spaces.
+NameParts parts_of(std::string_view name) {
+  const std::string stem = ascii_forms(name);
+  NameParts parts;
+  std::string word;
+  int depth = 0;
+  std::size_t opened = 0;
+  const auto cut = [&] {
+    if (std::string clean = clean_word(std::exchange(word, {})); !clean.empty() && !bit_depth(parts, clean))
+      parts.words.push_back(std::move(clean));
+    join_total(parts.words);
+  };
+  const auto close = [&](std::size_t at) {
+    std::string text = stem.substr(opened + 1, at - opened - 1);
+    if (!bit_depth(parts, text))
+      parts.groups.push_back({.open = stem[opened], .text = std::move(text), .before = parts.words.size()});
+  };
+  for (std::size_t at = 0; at < stem.size(); ++at) {
+    const char c = stem[at];
+    if (c == '[' || c == '(' || c == '{') {
+      cut();
+      if (depth++ == 0) opened = at;
+    } else if (c == ']' || c == ')' || c == '}') {
+      if (depth == 1) close(at);
+      depth = std::max(0, depth - 1);
+    } else if (depth == 0) {
+      const bool ranked = parts.words.empty() && ranks_title(stem, at, word);
+      if (counter_starts(stem, at)) cut();
+      if (c == ' ' || c == '_' || (c == '.' && !joining_dot(stem, at, word)))
+        cut();
+      else
+        word.push_back(c);
+      if (ranked) parts.words.emplace_back("-");
+    }
+  }
+  cut();
+  return parts;
 }
 
 // --- Episode number ---

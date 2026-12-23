@@ -230,6 +230,19 @@ constexpr std::array kRead = {
     Read{"[Group][Show][05B][1080p]", "show", 5, 1, 2},
     Read{"Show 3D - 05", "show 3d", 5},
     Read{"Show 05 10bit", "show", 5},
+    // --- "10b", the depth of the picture or of the sound, but the second part of the tenth episode ---
+    Read{"Show 05 1080p 10b x265", "show", 5},
+    Read{"Show 05 HEVC 10b FLAC 24b", "show", 5},
+    Read{"Show 12 [10b][1080p]", "show", 12},
+    Read{"Show 12 [1080p][10b]", "show", 12},
+    Read{"[Group][Show][05][10b][1080p]", "show", 5},
+    Read{"Mob Psycho 100 - 10b", "mob psycho 100", 10, 1, 2},
+    Read{"[VCB-Studio] Mob Psycho 100 [10B][Ma10p_1080p]", "mob psycho 100", 10, 1, 2},
+    Read{"[Group] Show [10b][1080p]", "show", 10, 1, 2},
+    Read{"[Group][Mob Psycho 100][10b][1080p]", "mob psycho 100", 10, 1, 2},
+    Read{"Show 10B 1080p", "show", 10, 1, 2},
+    Read{"Show S2 10b", "show", 10, 2, 2},
+    Read{"Show 2 Episode 10b", "show 2", 10, 1, 2},
     // --- "Épisode", composed or not ---
     Read{"Naruto Épisode 05 VOSTFR", "naruto", 5},
     Read{"Naruto épisode 5", "naruto", 5},
@@ -328,7 +341,9 @@ TEST_CASE("Episode name: a film's year in parentheses", "[app][episodes]") {
                   Film{"Suzume (2022) [1080p] [BluRay] [5.1] [YTS.MX]", "Suzume", 2022},
                   Film{"The Menu (2022) [1080p]", "The Menu", 2022},
                   Film{"The.Lorax.2012.DVDRip.XviD.AC3.Hive-CM8", "The Lorax", 2012},
-                  Film{"Akira 1988 1080p BluRay x265", "Akira", 1988}}) {
+                  Film{"Akira 1988 1080p BluRay x265 10b", "Akira", 1988},
+                  Film{"Akira (1988) [10b][1080p]", "Akira", 1988},
+                  Film{"Ghost in the Shell 1995 BluRay 1080p 24b FLAC", "Ghost in the Shell", 1995}}) {
     INFO(film.stem);
     CHECK(episode_name(film.stem, kFolder) ==
           EpisodeName{.title = std::string(film.title), .episode = 1, .film = true, .year = film.year});
