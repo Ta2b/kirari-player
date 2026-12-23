@@ -65,6 +65,11 @@ enum class StageChange : std::uint8_t { Cancelled, Dropped, Fallback };
 // What a fallback leaves aside within its stage: the stage's own engine, TemporalFix (SPAN plays without
 // it) or GMFSS (RIFE plays in its place). Their notes have their own text, said on screen at the refusal.
 enum class StagePart : std::uint8_t { Engine, TemporalFix, Gmfss };
+// The part a refusal of the fused TemporalFix leaves aside: nothing but an engine as long as the graph with
+// the encoder's cache plays in its place (Vulkan), TemporalFix itself without one (native CUDA).
+constexpr StagePart fused_temporal_part(bool graph_follows) {
+  return graph_follows ? StagePart::Engine : StagePart::TemporalFix;
+}
 struct StageNote {
   ChainStage stage = ChainStage::Upscale;
   StageChange change = StageChange::Dropped;
