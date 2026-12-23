@@ -175,9 +175,8 @@ Nothing is measured at load time. A layer takes, in order:
    matched by PCI vendor and device (`records_card`);
 3. the deduced choice of the family (`tune/deduced.h`, deduced, not measured).
 
-Another card of the family, or of a neighbouring one (Ampere and Blackwell next to Ada, RDNA 3 and 4 next to
-RDNA 2), does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. Their ranks only
-guide a short measurement on that card (`TuneMode::ShortList`).
+Another card of the family does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. It
+keeps the deduced choices, until `--vk-autotune` measures it.
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of

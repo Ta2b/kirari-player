@@ -319,7 +319,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     // A lowering trial puts its variant ahead of each rank (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
-    if (auto chosen = from_ranks(graph, node, ranks, candidates, true, tables_.own, signature)) {
+    if (auto chosen = from_ranks(graph, node, ranks, candidates, *tables_.own, signature)) {
       ++from_table_;
       return *chosen;
     }
@@ -328,15 +328,6 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
           std::format("layer {} ({:016x}): no row of the table serves here (variant "
                       "retired, ineligible, mismatching or outside the strict gate), fallback",
                       node, signature));
-  }
-  // The table of another card, of the family or of the neighbouring one: not taken without measurement, a
-  // rank tuned there may be slower here (docs/engines.md). In short list mode, its ranks are measured on this
-  // card, with the direct kernel, reference of the outputs, and the first matrix candidate if the table has
-  // none.
-  if (tables_.neighbour != nullptr && options_.mode == TuneMode::ShortList) {
-    const std::vector<KernelChoice> ranks =
-        with_trials(trial_target(), ranked_choices(*tables_.neighbour, signature, candidates), candidates);
-    if (!ranks.empty()) return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
   }
   return default_choice(graph, node, candidates);
 }
