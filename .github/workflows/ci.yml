@@ -348,6 +348,14 @@ jobs:
           KIRARI_TIDY_BASE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || '' }}
           KIRARI_TIDY_SHARD: ${{ matrix.tidy_shard }}
         run: tools/ci/clang-tidy-src.sh build/linux-prefix
+      # What MSVC refuses in the tests and g++ lets through (C4459), without waiting for the Windows job. The same
+      # choice of files; tried even when clang-tidy found something in src/.
+      - name: Hidden constants in the tests
+        if: ${{ !cancelled() && matrix.tidy }}
+        env:
+          KIRARI_TIDY_BASE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || '' }}
+          KIRARI_TIDY_SHARD: ${{ matrix.tidy_shard }}
+        run: tools/ci/check-shadow.sh build/linux-prefix
 
   # MSVC and vcpkg, without a GPU: the build with /WX (a break in MSVC or in a port shows here and not at
   # shipping time), then the tests of the modules that open no device (windows-ci test preset). Same short
@@ -674,6 +682,11 @@ jobs:
         env:
           KIRARI_TIDY_ONLY: ^src/gpu/nvidia/
         run: tools/ci/clang-tidy-src.sh build/linux-prefix-cuda
+      - name: Hidden constants in the CUDA tests
+        if: ${{ !cancelled() }}
+        env:
+          KIRARI_TIDY_ONLY: ^tests/unit/backend_
+        run: tools/ci/check-shadow.sh build/linux-prefix-cuda
 
   # The whole player with clang-20 in -Werror: the executable, the Vulkan module and the fuzz targets (the
   # latter only were built in the Fuzz campaign nobody runs at each batch: a clang warning in src/app or

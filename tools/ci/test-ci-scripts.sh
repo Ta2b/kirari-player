@@ -531,6 +531,41 @@ assert prune.kind(f"vcpkg-windows-x64-win25-20251215.1.0-{h}") == prune.kind(f"v
 assert prune.kind("sccache-windows-ci-win25-20251215.1.0-" + "b" * 40) == "sccache-windows-ci-win25"
 assert prune.kind("ccache-linux-" + "c" * 40) == "ccache-linux"
 ' "$here/prune-caches.py"
+# check-shadow: a constant of the file hidden by a local of a test, which g++ lets through and MSVC refuses. The
+# choice of the files, shared with clang-tidy-src.sh, is tried on the same repository.
+if ! command -v clang-tidy-20 >/dev/null; then
+  echo "FAIL: check-shadow not tried: clang-tidy-20 missing" >&2
+  fail=1
+else
+  dir="$work/sh"
+  mkdir -p "$dir/tools/ci" "$dir/tests/support" "$dir/tests/unit"
+  cp "$here"/{check-shadow.sh,compiled-sources.sh,tidy-includers.py} "$dir/tools/ci/"
+  cp "$here/../../.clang-tidy" "$dir/"
+  printf '#pragma once\nnamespace { constexpr int kWidth = 3; }\n' > "$dir/tests/support/size.h"
+  printf '#include "size.h"\nint f() { return kWidth; }\n' > "$dir/tests/unit/a_test.cpp"
+  printf 'int g() { return 0; }\n' > "$dir/tests/unit/b_test.cpp"
+  printf '[%s, %s]\n' \
+    "$(printf '{"directory": "%s", "command": "g++-13 -std=c++23 -Itests/support -Wall -Wshadow -Werror -c tests/unit/%s", "file": "tests/unit/%s"}' "$dir" a_test.cpp a_test.cpp)" \
+    "$(printf '{"directory": "%s", "command": "g++-13 -std=c++23 -Wall -Werror -c tests/unit/%s", "file": "tests/unit/%s"}' "$dir" b_test.cpp b_test.cpp)" \
+    > "$dir/compile_commands.json"
+  shadow_git() { git -C "$dir" -c user.name=t -c user.email=t@t "$@"; }
+  shadow_git init -q -b main && shadow_git add -A && shadow_git commit -q -m base
+  shadow_in() { bash -c "cd '$dir' && KIRARI_TIDY_BASE=${1:-} tools/ci/check-shadow.sh ."; }
+  expect 0 "check-shadow: tests that hide nothing pass" "" shadow_in
+  shadow_git checkout -q -b unrelated
+  printf 'int g() { const int kUnused = 1, x = 0; return x; }\n' > "$dir/tests/unit/b_test.cpp"
+  shadow_git commit -q -am "Another test"
+  expect 0 "check-shadow: clang's other warnings are not its business" "" shadow_in
+  printf '#include "size.h"\nint f(int x) { const int kWidth = x; return kWidth; }\n' > "$dir/tests/unit/a_test.cpp"
+  expect 1 "check-shadow: a constant hidden by a local refused" "clang-diagnostic-shadow" shadow_in
+  expect 0 "check-shadow: a test the branch did not change is not analysed" "" shadow_in main
+  shadow_git checkout -q --force main && shadow_git checkout -q -b header
+  printf '#include "size.h"\nint f(int x) { const int kHeight = x; return kHeight * kWidth; }\n' > "$dir/tests/unit/a_test.cpp"
+  shadow_git commit -q -am "A local" && shadow_git branch -q -f main
+  echo 'namespace { constexpr int kHeight = 2; }' >> "$dir/tests/support/size.h"
+  shadow_git commit -q -am "A constant in the header"
+  expect 1 "check-shadow: a changed header sends the tests that include it" "clang-diagnostic-shadow" shadow_in main
+fi
 # check-complexity: a new function beyond the bounds. lizard is installed by rules.yml before this script
 # (tools/ci/requirements/regles.txt): without it the rule is not tried, which is a failure, not a skip.
 if ! python3 -c 'import lizard' 2>/dev/null; then
@@ -553,6 +588,7 @@ else
   expect 0 "check-complexity: --update lowers the entry" "" python3 "$dir/tools/ci/check-complexity.py" --update
   expect 0 "check-complexity: an entry equal to the measurement passes" "" python3 "$dir/tools/ci/check-complexity.py"
 fi
+
 # run-fuzz-targets: a target that stops, at start-up or on an input, fails the run and shows its log.
 fuzz_build() {  # name exit-code-of-the-settings-target
   local dir="$work/$1/tests/fuzz" target
@@ -567,7 +603,6 @@ fuzz_build() {  # name exit-code-of-the-settings-target
 expect 0 "run-fuzz-targets: every target runs" "" "$here/run-fuzz-targets.sh" "$(fuzz_build fa 0)" "$work/fa-work" -runs=1
 expect 1 "run-fuzz-targets: a target that does not start refused" "incompatible ASan runtimes" \
   "$here/run-fuzz-targets.sh" "$(fuzz_build fb 1)" "$work/fb-work" -runs=1
-
 # check-shaders: a shader that does not compile, alone or in its float16 variant. The generator of the constants
 # header is a stand-in: this repository only has the shaders to try.
 shader_repo() {  # name body-of-a.comp
