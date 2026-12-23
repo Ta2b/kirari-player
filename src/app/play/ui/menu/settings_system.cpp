@@ -438,11 +438,11 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
     last = SDL_OpenURL(issue.c_str()) ? i18n::tr("Report copied. Paste it into the page that opened.")
                                       : i18n::tr_format("Report copied. Open {} and paste it there.", issue);
   }
-  if (!last.empty()) panel::wrapped(last.c_str());
   panel::tip(i18n::tr(
       "Copies the version, the system, the graphics card, the preset and the end of the log (and the one "
       "before it after a crash), with only the file names of your videos, then opens the report page. "
       "Paste the report there."));
+  if (!last.empty()) panel::wrapped(last.c_str());
 }
 
 }  // namespace kirari::app::play
