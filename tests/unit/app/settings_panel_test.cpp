@@ -211,6 +211,19 @@ TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain
   }
 }
 
+TEST_CASE("Menu: without upscaling, the working resolution is greyed and reloads nothing",
+          "[app][settings][panel]") {
+  PlaySettings playing;
+  playing.upscale = GENERATE(true, false);
+  SettingsChoices choices = episode();
+  choices.models = {std::string(kDefaultModelFile)};
+  choices.default_model = kDefaultModelFile;
+  PanelRig menu(playing, choices);
+  menu.page(1, "Upscaling");
+  menu.choose("Working resolution", "480p");
+  CHECK(menu.text().contains(kApply) == playing.upscale);
+}
+
 TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommends",
           "[app][settings][panel]") {
   SettingsChoices offered = episode();

@@ -450,8 +450,9 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.auto_cap = wanted.auto_cap;
   s.auto_off = wanted.auto_off;
   if (!wanted.upscale) s.span_precision = wanted.span_precision;  // without SPAN, nothing to reload
-  if (!running.upscale && !wanted.upscale) {                      // likewise for the model and the lines
+  if (!running.upscale && !wanted.upscale) {  // likewise for the model, the lines and the working height
     s.model = wanted.model;
+    s.work_height = wanted.work_height;
     s.restore_lines = wanted.restore_lines;
     s.natural_lines = wanted.natural_lines;
   }
@@ -727,16 +728,14 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
                       const OpenedChain* opened) {
   std::vector<std::string> reopen;
   const PlaySettings base = loaded_base(running, rife_loaded, opened);
-  // Upscaling off on both sides: the model and the lines reload nothing (live_part takes them); the working
-  // height still reduces the image, without SPAN to reload.
+  // Upscaling off on both sides: the model, the lines and the working height reload nothing (live_part takes
+  // them), the chain works on the source as it is (chain_work_size).
   const bool upscaling = running.upscale || wanted.upscale;
   if (running.upscale != wanted.upscale ||
       (upscaling &&
        (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
         running.natural_lines != wanted.natural_lines || running.work_height != wanted.work_height)))
     reopen.emplace_back(upscale_reason(wanted));
-  else if (running.work_height != wanted.work_height)
-    reopen.emplace_back(i18n::tr("the working resolution changes"));
   add_track_reasons(reopen, running, wanted);
   for (std::string& reason : engine_reasons(running, wanted, rife_loaded, opened))
     reopen.push_back(std::move(reason));

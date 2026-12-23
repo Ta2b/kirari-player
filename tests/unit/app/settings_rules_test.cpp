@@ -28,8 +28,7 @@ TEST_CASE("Audio device: the new device's delay waits for the reopening (C23-01)
   CHECK(live_part(applied_running, draft, false, nullptr).audio_delay_ms == 250);
 }
 
-// Without upscaling, neither the model nor line art reloads anything; the working height says so without
-// mentioning SPAN.
+// Without upscaling, nothing of SPAN's settings reloads anything.
 TEST_CASE("Settings: without upscaling, \"SPAN reloads\" is not announced (C22-05)", "[app][settings]") {
   PlaySettings running;
   running.upscale = false;
@@ -37,11 +36,28 @@ TEST_CASE("Settings: without upscaling, \"SPAN reloads\" is not announced (C22-0
   wanted.restore_lines = !running.restore_lines;
   CHECK(change_between(live_part(running, wanted, false, nullptr), wanted, false).cost != ChangeCost::Reopen);
   CHECK(live_part(running, wanted, false, nullptr).restore_lines == wanted.restore_lines);
-  PlaySettings height = running;
-  height.work_height = running.work_height == 540 ? 720 : 540;
-  const Change reopen = change_between(running, height, false);
-  CHECK(reopen.cost == ChangeCost::Reopen);
-  CHECK(reopen.reason.find("SPAN") == std::string::npos);
+}
+
+// chain_work_size keeps the source without SPAN: a reload would give back the same image.
+TEST_CASE("Settings: without upscaling, the working height applies live", "[app][settings]") {
+  PlaySettings running;
+  running.upscale = false;
+  running.work_height = 720;
+  for (const int height : {480, 1080, 0}) {
+    INFO(height);
+    PlaySettings wanted = running;
+    wanted.work_height = height;
+    const PlaySettings live = live_part(running, wanted, false);
+    CHECK(live.work_height == height);
+    CHECK(change_between(live, wanted, false).cost == ChangeCost::None);
+    CHECK(change_between(running, wanted, false).cost == ChangeCost::Live);
+  }
+  // Turned on with another height: SPAN loads at that height, the whole gesture waits.
+  PlaySettings on = running;
+  on.upscale = true;
+  on.work_height = 1080;
+  CHECK(live_part(running, on, false).work_height == 720);
+  CHECK(change_between(running, on, false).cost == ChangeCost::Reopen);
 }
 
 // Explorer's "Copy as path" gives a path in quotes.

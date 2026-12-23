@@ -66,7 +66,7 @@ inline InterpolationChoice interpolation_choice(const PlaySettings& s) {
           .engine = loaded_by(s),
           .upscale = s.upscale,
           .restore_lines = s.upscale && s.restore_lines,
-          .work_height = s.work_height,
+          .work_height = s.upscale ? s.work_height : 0,
           .span_model = s.upscale ? s.model : std::string(),
           .span_precision = s.upscale ? s.span_precision : PrecisionTier::Balanced,
           .stabilized = stabilized,

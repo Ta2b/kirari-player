@@ -155,6 +155,7 @@ TEST_CASE("motion cut: a reopening keeps the cut unless the chain it judged chan
   idle.model = "another.onnx";
   idle.span_precision = PrecisionTier::Quality;
   idle.restore_lines = !idle.restore_lines;
+  idle.work_height = 480;
   idle.temporal_fix_full = !idle.temporal_fix_full;
   CHECK(interpolation_choice(idle) == alone);
 }

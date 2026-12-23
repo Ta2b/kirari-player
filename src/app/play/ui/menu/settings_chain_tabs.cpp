@@ -203,6 +203,8 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const auto height = std::ranges::find(kHeights, d.work_height, &HeightChoice::lines);
   const std::string height_label =
       height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
+  const bool upscaling = upscale_on(d, choices);
+  ImGui::BeginDisabled(!upscaling);
   if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
                    d.work_height != panel::defaults().work_height)) {
     for (const HeightChoice& choice : kHeights) {
@@ -213,14 +215,15 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
-  panel::reset_on_right_click(d.work_height, panel::defaults().work_height);
+  ImGui::EndDisabled();
+  if (upscaling) panel::reset_on_right_click(d.work_height, panel::defaults().work_height);
   panel::tip(
       i18n::tr("Working resolution"),
       std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
                            "more detail but asks much more of the card: lower it first if the video "
                            "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
           " " + advice_line(choices, work_height_advice),
-      panel::Apply::Reload);
+      panel::Apply::Reload, panel::unless(upscaling, i18n::tr("upscaling is off")));
   if (choices.source_height > 0) output_notes(d, choices);
   panel::next_box();
   stability_section(d);
