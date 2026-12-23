@@ -51,8 +51,8 @@ bool oled_panel(const PlaySettings& s, const std::optional<DisplayFacts>& displa
 }  // namespace
 
 // The chain's HDR grade: native route in HDR (SDR converted to PQ by libplacebo, then the guided anime
-// grade), the same rendering brought back to SDR otherwise. Peak: the screen's (1000 nits if it does not
-// say).
+// grade), the same rendering brought back to SDR otherwise. Peak: in HDR, the screen's (1000 nits if it does
+// not say).
 render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::optional<DisplayFacts>& display,
                              const std::optional<render::BlackThresholds>& black, bool source_hdr) {
   const int peak = s.true_hdr_peak > 0 ? s.true_hdr_peak : auto_peak > 0 ? auto_peak : 1000;
@@ -64,11 +64,12 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
   }
   const core::HdrMode route = s.hdr_native ? core::HdrMode::Native : core::HdrMode::Off;
   render::GradeChoice choice;
-  auto decision = render::decide_grade(g, render::GradeContext{.route = route,
-                                                               .source_hdr = source_hdr,
-                                                               .output_pq = true,
-                                                               .enabled = s.grade,
-                                                               .peak_nits = static_cast<double>(peak)});
+  render::GradeContext context{.route = route,
+                               .source_hdr = source_hdr,
+                               .output_pq = true,
+                               .enabled = s.grade,
+                               .peak_nits = static_cast<double>(peak)};
+  auto decision = render::decide_grade(g, context);
   if (!decision) {
     log_channel("app")->warn("grade: {}", decision.error().detail);
     return {};
@@ -91,11 +92,13 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
     choice.pq = params;
   }
   // The "anime HDR" method towards an SDR screen: its PQ rendering without the HDR LUT stack (sdr_tonemap
-  // cuts it: calibrated for PQ codes, it would give wrong colours), brought back to SDR shot by shot.
-  if (choice.pq) {
-    render::GradeParams anime = *choice.pq;
-    render::sdr_tonemap(anime);
-    choice.sdr_anime = anime;
+  // cuts it: calibrated for PQ codes, it would give wrong colours), brought back to SDR shot by shot. Its
+  // peak is fixed, the export's too: the screen's is that of its HDR, and under 292 nits the grade's shoulder
+  // would start under the surfaces' white.
+  context.peak_nits = render::grade_limits::kDefaultPeakNits;
+  if (auto sdr = render::decide_grade(g, context); choice.pq && sdr) {
+    choice.sdr_anime = sdr->params;
+    render::sdr_tonemap(*choice.sdr_anime);
   }
   // In HDR, brightness follows neither the shot nor the scene: the surfaces keep the fixed lift and the
   // highlights the whole headroom, the panel itself limits bright scenes (docs/anime-hdr.md). Amplified by

@@ -113,6 +113,8 @@ elsewhere (`kPeakPollUs`), for a system that says nothing:
 | System HDR on, peak ≥ 350 nits | HDR10, anime grade |
 | HDR off, or peak < 350 nits, or `--sdr` | graded SDR |
 
+The SDR output is graded for a fixed peak of 1,000 nits, like the export, whatever the display's HDR peak.
+
 Video > General > HDR: Auto (the default), On, Off (`hdr_wanted`). A source that is already HDR (PQ, HLG) is never
 graded. `--hdr-metadata[=NITS]` (a tool) sets the SDR brightness KWin's compression is matched to, instead of reading
 it from KDE. `--no-hdr-metadata` (fallback, until 2027-01-31) outputs without metadata and leaves the compression to
