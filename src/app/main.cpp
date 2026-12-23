@@ -337,17 +337,19 @@ void before_play(const kirari::app::play::PlayerPaths& paths, int argc, char** a
 // brings meanwhile is its own to reopen. A clean closing first ends the trial of the version in place. A
 // relaunch after a lost device (reason) is not a clean closing: it neither proves the trial nor installs.
 // The waits for the instance's thread and for SDL are guarded: no window shows the process any more. The
-// installation is not, which a slow disk may make last.
-void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
-                  kirari::app::play::SessionEnd& session_end, const std::filesystem::path& data,
-                  const kirari::app::play::PlayerPaths& paths,
-                  const std::expected<void, kirari::Refusal>& played, bool restarting,
-                  kirari::app::play::RelaunchedFor reason) {
+// installation is not, which a slow disk may make last. Returns why the player starts again, if it does: also
+// on a video another launch handed over while it was closing for good.
+std::optional<kirari::app::play::RelaunchedFor> close_player(
+    std::shared_ptr<kirari::app::play::InstanceListener>& instance,
+    kirari::app::play::SessionEnd& session_end, const kirari::app::play::PlayerPaths& paths,
+    const std::expected<void, kirari::Refusal>& played, bool restarting,
+    kirari::app::play::RelaunchedFor reason) {
   using kirari::app::play::RelaunchedFor;
   const bool lost = restarting && (reason == RelaunchedFor::GpuLost || reason == RelaunchedFor::CudaCrash ||
                                    reason == RelaunchedFor::SurfaceLost);
   const bool clean = played || played.error().code == kirari::RefusalCode::Cancelled;
   const bool comes_back = played && restarting;
+  const bool holds_instance = instance != nullptr;
   const std::filesystem::path target = kirari::app::play::relaunch_target_file(paths);
   std::optional<kirari::app::play::CloseWatch> stuck;
   const auto guard = [&stuck] {
@@ -359,8 +361,8 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   };
   {
     std::optional<kirari::onnx::KeyLock> held;
-    if (instance && !data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
-      if (auto locked = kirari::app::play::lock_install(data, true))
+    if (instance && !paths.data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
+      if (auto locked = kirari::app::play::lock_install(paths.data, true))
         held.emplace(std::move(*locked));
       else
         kirari::app::play::update_held_back(paths, comes_back, locked.error());
@@ -377,10 +379,14 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   if (comes_back)
     kirari::app::play::reopen_left_video(target, kirari::app::play::take_left_files(),
                                          kirari::core::unix_now_s());
+  const bool left = !comes_back && holds_instance && clean &&
+                    kirari::app::play::start_again_on_left_video(target, kirari::core::unix_now_s());
   session_end.leave_queue();  // its thread pushes into SDL's queue too
   SDL_Quit();
   // Last: the installation can outlast the freshness of the video to reopen.
-  if (comes_back) kirari::app::play::redate_relaunch_target(target, kirari::core::unix_now_s());
+  if (comes_back || left) kirari::app::play::redate_relaunch_target(target, kirari::core::unix_now_s());
+  if (left) return RelaunchedFor::Settings;
+  return comes_back ? std::optional(reason) : std::nullopt;
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
@@ -927,8 +933,8 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
 #endif
   before_play(paths, argc, argv, log_file);
   const auto played = play_then_settle(*options, paths);
-  close_player(instance, session_end, data, paths, played, engines_updated, relaunch_reason);
-  if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
+  if (const auto again = close_player(instance, session_end, paths, played, engines_updated, relaunch_reason))
+    return relaunch(place.executable, argc, argv, *again, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.
   if (played.error().code == kirari::RefusalCode::Cancelled) {

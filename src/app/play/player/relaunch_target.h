@@ -112,6 +112,10 @@ void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now
 // would have. What holds for the session stays. Nothing without a video.
 void reopen_left_video(const std::filesystem::path& store, std::span<const std::string> files,
                        std::int64_t now_s);
+// The player leaves for good, its instance let go: a video that another launch handed over once the loop had
+// read its last event was answered "ok", and that launch has ended. True: the target names it, and the player
+// starts again on it.
+bool start_again_on_left_video(const std::filesystem::path& store, std::int64_t now_s);
 
 // The card the screen opened on, for the relaunches asked from here on.
 void set_relaunch_card(std::string name);

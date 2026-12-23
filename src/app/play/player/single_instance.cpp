@@ -147,6 +147,11 @@ std::shared_ptr<ClosingState> closing_state() {
   return g_closing.lock();
 }
 
+// By content: a SDL that copies the strings of a pushed event gives back another pointer.
+bool comes_from(const SDL_Event& drop, std::string_view source) {
+  return drop.drop.source != nullptr && std::string_view(drop.drop.source) == source;
+}
+
 }  // namespace
 
 void mark_instance_closing() {
@@ -166,7 +171,7 @@ void keep_files_for_relaunch() {
   state->relaunching = true;
 }
 
-std::vector<std::string> take_left_files() {
+std::vector<std::string> take_left_files(bool forwarded_only) {
   if (const std::shared_ptr<ClosingState> state = closing_state(); state != nullptr) {
     const std::scoped_lock lock(state->mutex);
     state->relaunching = false;
@@ -178,8 +183,10 @@ std::vector<std::string> take_left_files() {
     if (drop_kind(path) != DropKind::Video || opens_now(path, at_ns)) files.emplace_back(file);
   };
   SDL_Event event{};
-  while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1)
+  while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1) {
+    if (forwarded_only && !comes_from(event, kForwardedDrop)) continue;
     if (event.drop.data != nullptr && *event.drop.data != '\0') left(event.drop.data, event.common.timestamp);
+  }
   const std::scoped_lock lock(g_kept_mutex);
   for (const KeptFile& kept : std::exchange(g_kept, {})) left(kept.path, kept.at_ns);
   return files;
@@ -209,12 +216,9 @@ std::size_t forwarded_in_queue(std::size_t held) {
   const int got = SDL_PeepEvents(queued.data(), static_cast<int>(queued.size()), SDL_PEEKEVENT,
                                  SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE);
   if (got < 0 || static_cast<std::size_t>(got) == queued.size()) return held;
-  const auto ours =
-      std::ranges::count_if(std::span(queued).first(static_cast<std::size_t>(got)), [](const SDL_Event& e) {
-        // By content: a SDL that copies the strings of a pushed event gives back
-        // another pointer.
-        return e.drop.source != nullptr && std::string_view(e.drop.source) == kForwardedDrop;
-      });
+  const auto ours = std::ranges::count_if(
+      std::span(queued).first(static_cast<std::size_t>(got)),
+      [](const SDL_Event& e) { return comes_from(e, kForwardedDrop) || comes_from(e, kWaitedDrop); });
   return std::min(held, static_cast<std::size_t>(ours));
 }
 
@@ -222,7 +226,8 @@ std::size_t forwarded_in_queue(std::size_t held) {
 
 // The received files go into SDL's queue like a drag and drop; SDL keeps the pointer until the event is read,
 // so the texts stay here (a few paths per session).
-bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token) {
+bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token,
+                          std::string_view source) {
   if (!activation_token.empty()) {
     const std::scoped_lock lock(g_activation_mutex);
     g_activation = activation_token;
@@ -245,7 +250,7 @@ bool push_forwarded_files(const std::vector<std::string>& files, std::string_vie
     held.push_back(file);
     SDL_Event drop{};
     drop.type = SDL_EVENT_DROP_FILE;
-    drop.drop.source = kForwardedDrop.data();
+    drop.drop.source = source.data();  // a literal, ended by a zero
     drop.drop.data = held.back().c_str();
     if (SDL_PushEvent(&drop)) continue;
     all = false;

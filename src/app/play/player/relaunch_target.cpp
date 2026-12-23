@@ -329,12 +329,31 @@ void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now
     log_channel("app")->warn("restart: {}; its date stays", written.error().detail);
 }
 
-void reopen_left_video(const std::filesystem::path& store, std::span<const std::string> files,
-                       std::int64_t now_s) {
+namespace {
+
+// The video opened last among the files left; empty without one.
+std::filesystem::path last_video(std::span<const std::string> files) {
   std::filesystem::path video;
   for (const std::string& file : files)
     if (std::filesystem::path path = core::path_from_utf8(file); drop_kind(path) == DropKind::Video)
       video = std::move(path);
+  return video;
+}
+
+bool write_left_video(const std::filesystem::path& store, const RelaunchTarget& target) {
+  if (auto written = write_relaunch_target(store, target); !written) {
+    log_channel("app")->warn("restart: {}; the video received is lost", written.error().detail);
+    return false;
+  }
+  log_channel("app")->info("restart: on {}, received while leaving", core::to_utf8(target.file.filename()));
+  return true;
+}
+
+}  // namespace
+
+void reopen_left_video(const std::filesystem::path& store, std::span<const std::string> files,
+                       std::int64_t now_s) {
+  const std::filesystem::path video = last_video(files);
   if (video.empty()) return;
   RelaunchTarget target = read_relaunch_target(store).value_or(RelaunchTarget{});
   target.file = video;
@@ -344,11 +363,13 @@ void reopen_left_video(const std::filesystem::path& store, std::span<const std::
   target.tracks = {.subtitle_delay_ms = target.tracks.subtitle_delay_ms,
                    .manual = target.tracks.manual,
                    .muted = target.tracks.muted};
-  if (auto written = write_relaunch_target(store, target); !written) {
-    log_channel("app")->warn("restart: {}; the video received is lost", written.error().detail);
-    return;
-  }
-  log_channel("app")->info("restart: on {}, received while leaving", core::to_utf8(video.filename()));
+  static_cast<void>(write_left_video(store, target));
+}
+
+bool start_again_on_left_video(const std::filesystem::path& store, std::int64_t now_s) {
+  const std::filesystem::path video = last_video(take_left_files(/*forwarded_only=*/true));
+  return !video.empty() &&
+         write_left_video(store, {.file = video, .reason = RelaunchReason::Settings, .written_s = now_s});
 }
 
 void set_relaunch_card(std::string name) {

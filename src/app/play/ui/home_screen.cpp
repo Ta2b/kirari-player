@@ -306,7 +306,7 @@ bool DeferredDrops::keep(const SDL_Event& event) {
 void DeferredDrops::release() {
   if (files_.empty()) return;
   // Alone: given back together, two videos opened minutes apart would pass for one gesture.
-  push_forwarded_files({files_.back()});
+  push_forwarded_files({files_.back()}, {}, kWaitedDrop);
   files_.clear();
 }
 

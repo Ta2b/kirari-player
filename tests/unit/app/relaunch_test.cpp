@@ -674,6 +674,50 @@ TEST_CASE("Relaunch: the video opened while the player leaves is the one that co
   SDL_Quit();
 }
 
+TEST_CASE("Relaunch: a video acknowledged once the loop has ended starts the player again",
+          "[app][relaunch][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-acknowledged");
+  const PlayerPaths paths{.data = dir};
+  const auto store = relaunch_target_file(dir);
+  // The video has ended, its folder is still searched for a next one: the channel answers "ok", and nobody
+  // reads the queue any more.
+  auto leaving = claim_instance(dir, instance_key(dir), {});
+  REQUIRE(leaving.listener != nullptr);
+  REQUIRE(claim_instance(dir, instance_key(dir), {"/v/b.mkv"}).forwarded);
+  leaving.listener.reset();
+  CHECK(start_again_on_left_video(store, core::unix_now_s()));
+  PlayOptions options;
+  options.relaunched = RelaunchedFor::Settings;
+  options.file = "/v/a.mkv";
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(options.file == "/v/b.mkv");
+  CHECK_FALSE(taken->start_us);
+  CHECK_FALSE(taken->paused);
+  // Nothing left, or not a video: the player closes.
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  REQUIRE(push_forwarded_files({"/v/notes.txt"}));
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  // Neither a drop on the window nor a video that waited behind the wizard reopens the player the user
+  // closes.
+  SDL_Event drop{};
+  drop.type = SDL_EVENT_DROP_FILE;
+  drop.drop.data = "/v/c.mkv";
+  REQUIRE(SDL_PushEvent(&drop));
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  {
+    DeferredDrops drops;
+    SDL_Event event{};
+    REQUIRE(push_forwarded_files({"/v/d.mkv"}));
+    while (SDL_PollEvent(&event)) drops.keep(event);
+  }
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  CHECK_FALSE(std::filesystem::exists(store));
+  SDL_Quit();
+}
+
 TEST_CASE("F19-04: --relaunched= goes before \"--\", where it is still read as an option",
           "[app][relaunch]") {
   const std::array<std::string_view, 3> launched{"--fullscreen", "--", "-episode.mkv"};

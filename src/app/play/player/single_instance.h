@@ -7,7 +7,8 @@
 // Protocol: one UTF-8 line per file, then an empty line; the first one answers "ok", or "closing" once it
 // leaves its loop: the launch then waits for the channel and takes it (mark_instance_closing). A player that
 // leaves to start again answers "ok" to the end: the player that comes back opens the file
-// (keep_files_for_relaunch).
+// (keep_files_for_relaunch). A file answered "ok" just before the loop's end makes the player start again on
+// it (start_again_on_left_video, relaunch_target.h).
 #pragma once
 
 #include <chrono>
@@ -22,6 +23,8 @@ namespace kirari::app::play {
 
 // The source (SDL_DropEvent::source) of a file coming from another launch: the window comes to the front.
 inline constexpr std::string_view kForwardedDrop = "kirari-instance";
+// The source of a video that waited behind a screen that opens none (DeferredDrops), once given back.
+inline constexpr std::string_view kWaitedDrop = "kirari-waited";
 
 // A launch of the user's player: files, the options of everyday use (--fullscreen, --window, --mute, --start,
 // --no-resume) and the diagnostic ones (--log-debug, --debug, --sdr, --software-gpu, --no-kernel-check),
@@ -71,13 +74,16 @@ void keep_files_for_relaunch();
 // The files received that no loop will open any more, the oldest first: the drops left in SDL's queue, from
 // the window or another launch, then the kept ones, without the videos that follow another one opened with
 // them (opened_together.h). Both are emptied; a file that comes after is answered "closing" again.
-std::vector<std::string> take_left_files();
+// forwarded_only: without the drops on the window nor those that waited (kWaitedDrop): the user who closes
+// the player has seen them.
+std::vector<std::string> take_left_files(bool forwarded_only = false);
 
 // Puts files back into SDL's queue, like a drag and drop coming from another launch (the window comes to the
 // front). False if SDL refuses one. Also used to hand back to the next loop the videos received during a wait
 // that does not open them (DeferredDrops). activation_token: the Wayland activation token of the forwarding
-// launch, kept for take_forwarded_activation.
-bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token = {});
+// launch, kept for take_forwarded_activation. source: kForwardedDrop or kWaitedDrop.
+bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token = {},
+                          std::string_view source = kForwardedDrop);
 
 // The last activation token received, emptied; empty if there is none.
 std::string take_forwarded_activation();

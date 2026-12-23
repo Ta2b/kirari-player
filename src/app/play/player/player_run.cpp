@@ -170,10 +170,25 @@ void follow_drop_check(Player& p, Chain& chain) {
   p.ui.controls().notify(refused_drop_text(answer->video, *answer->refused), host_now_us());
 }
 
+bool asks_to_quit(const std::vector<Input>& actions) {
+  return std::ranges::any_of(actions, [](const Input& input) {
+    const Command* command = std::get_if<Command>(&input);
+    return command != nullptr && std::holds_alternative<cmd::Quit>(*command);
+  });
+}
+
 void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyMap& keys,
                        std::vector<Input>& actions, ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
+  std::vector<std::string> after_quit;
   wake.drain([&](const SDL_Event& event) {
+    // Another launch's video read after the quit of this same round: given back to the queue, for the player
+    // that starts again on it (start_again_on_left_video).
+    if (event.type == SDL_EVENT_DROP_FILE && event.drop.source != nullptr && event.drop.data != nullptr &&
+        std::string_view(event.drop.source) == kForwardedDrop && asks_to_quit(actions)) {
+      after_quit.emplace_back(event.drop.data);
+      return;
+    }
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
       if (drop->kind == DropKind::Video)
         p.drop_check.start(std::move(drop->path), chain.file);
@@ -184,6 +199,7 @@ void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyM
     if (p.ui.handle(event, host_now_us(), actions)) return;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   });
+  if (!after_quit.empty()) push_forwarded_files(after_quit);
   follow_drop_check(p, chain);
   follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
