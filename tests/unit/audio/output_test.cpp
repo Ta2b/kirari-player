@@ -1,7 +1,10 @@
 #include "audio/output.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -11,9 +14,11 @@
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_hints.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/eventually.h"
+#include "../../support/scratch_dir.h"
 #include "core/clock.h"
 #include "dummy_audio.h"
 #include "fake_sink.h"
@@ -259,6 +264,51 @@ TEST_CASE("SDL AudioOutput: a released device is taken back without losing a fra
   REQUIRE(heard);
   CHECK(std::abs(*heard - (1'000'000 + frames_to_us(consumed, 48'000) - opened_latency)) <= 1);
   CHECK(removed == 0);
+}
+
+// What the device receives, written to a file by SDL's "disk" driver: a sound stopped in the middle of its
+// wave is a step, heard as a click.
+TEST_CASE("SDL AudioOutput: a pause and a flush do not stop the sound with a step", "[audio][output][sdl]") {
+  const kirari::test::ScratchDir folder("audio-output");
+  const std::filesystem::path file = folder / "heard.raw";
+  SDL_SetHint(SDL_HINT_AUDIO_DISK_OUTPUT_FILE, file.string().c_str());
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "disk", SDL_HINT_OVERRIDE);
+  constexpr float kStep = 0.35F * 0.013F;  // at most, from one frame to the next
+  std::vector<float> wave(std::size_t{96'000} * 2);
+  for (std::size_t i = 0; i < wave.size(); ++i)
+    wave[i] = 0.35F * std::sin(static_cast<float>(i / 2) * 0.013F);
+  {
+    auto opened = AudioOutput::open_sdl({.sample_rate = 48'000, .channels = 2});
+    REQUIRE(opened);
+    AudioOutput& output = **opened;
+    REQUIRE(output.push(0, wave));
+    const auto play_on = [&](std::int64_t frames) {
+      const std::int64_t from = output.reading().consumed_frames;
+      REQUIRE(kirari::test::eventually([&] { return output.reading().consumed_frames >= from + frames; }));
+    };
+    output.resume();
+    play_on(4'800);
+    output.pause();
+    std::this_thread::sleep_for(100ms);
+    output.resume();
+    play_on(4'800);
+    output.clear();
+    std::this_thread::sleep_for(100ms);
+  }
+  SDL_ResetHint(SDL_HINT_AUDIO_DISK_OUTPUT_FILE);
+  use_dummy_audio();
+
+  std::ifstream in(file, std::ios::binary);
+  std::vector<float> heard(std::filesystem::file_size(file) / sizeof(float));
+  in.read(reinterpret_cast<char*>(heard.data()), static_cast<std::streamsize>(heard.size() * sizeof(float)));
+  float loudest = 0.0F;
+  float worst = 0.0F;
+  for (std::size_t i = 2; i < heard.size(); i += 2) {
+    loudest = std::max(loudest, std::abs(heard[i]));
+    worst = std::max(worst, std::abs(heard[i] - heard[i - 2]));
+  }
+  CHECK(loudest > 0.3F);
+  CHECK(worst < 1.5F * kStep);
 }
 
 TEST_CASE("SDL AudioOutput: the device calls back at each request, consistent measurement",
