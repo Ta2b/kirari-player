@@ -48,6 +48,10 @@ void clear_report_facts();
 
 // The system in one line: "Arch Linux · kernel 6.12", "Windows 10.0.26100", "macOS (Darwin 24.1)".
 std::string os_description();
+// The desktop and the type of its session, under Linux: "KDE, wayland"; empty when it says neither.
+std::string desktop_description();
+// The same from $XDG_CURRENT_DESKTOP and $XDG_SESSION_TYPE (null: not set). Pure.
+std::string desktop_description(const char* desktop, const char* session);
 
 // The executable's exact identity: under Linux, its GNU build-id in hexadecimal, which links a raw stack from
 // the log ("kirari(+0x1a2b3c)") to the symbols of the release whose shipped binary is stripped; under

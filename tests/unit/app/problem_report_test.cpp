@@ -440,6 +440,13 @@ TEST_CASE("the report knows the card and the chosen engine before any video", "[
   clear_report_facts();
 }
 
+TEST_CASE("the desktop and its session, when they say so", "[problem_report]") {
+  CHECK(desktop_description("KDE", "wayland") == "KDE, wayland");
+  CHECK(desktop_description("Hyprland", nullptr) == "Hyprland");
+  CHECK(desktop_description("", "x11") == "x11");
+  CHECK(desktop_description(nullptr, nullptr).empty());
+}
+
 // A refused verdict moves the chain to Vulkan, and the chain is prepared again there without a verdict: the
 // reason must outlive that opening, and the next videos'.
 TEST_CASE("the \"Kernel verdict\" fact stays while CUDA is set aside", "[problem_report]") {

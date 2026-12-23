@@ -448,14 +448,18 @@ std::optional<std::int64_t> asked_start(const PlayOptions& options) {
   return options.start_us > 0 ? std::optional(options.start_us) : std::nullopt;
 }
 
-// The screen just opened. Its card and its driver: in the log from the launch on, and in the report. A crash
-// before the first video, or a player opened again only to report one, has no other line about them.
+// The screen just opened. Which card, among which, and its driver: in the log from the launch on, and in the
+// report. A crash before the first video, or a player opened again only to report one, has no other line
+// about them.
 void note_screen(const PlaceboScreen& screen) {
   set_relaunch_card(screen.device_facts().name);
   allow_screensaver();
   const GpuFacts gpu = gpu_facts(screen);
   const std::string& driver = screen.device().driver_version;
-  log_channel("app")->info("card: {} · driver {}", gpu_line(gpu), driver.empty() ? "unknown" : driver);
+  std::string cards;
+  for (const std::string& name : screen.device_names()) cards += (cards.empty() ? "" : ", ") + name;
+  log_channel("app")->info("card: {} · driver {} · cards: {}", gpu_line(gpu),
+                           driver.empty() ? "unknown" : driver, cards.empty() ? "none" : cards);
   note_card_facts(gpu, screen.device());
 }
 
@@ -709,11 +713,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
   const CloseWatchOnExit ui_end = guarded_end(stuck_ui, "a task of the menu does not stop");
+  const LoopWatch loop_watch;       // before the guards of the closing, which have their own limits
   const RefuseFiles leaving_early;  // from the wizard or the update screen
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
                         .frames = options.snapshot_frames,
-  const LoopWatch loop_watch;       // before the guards of the closing, which have their own limits
                         .pause_at_us = options.pause_at_us};
   std::size_t next_key = 0;
 

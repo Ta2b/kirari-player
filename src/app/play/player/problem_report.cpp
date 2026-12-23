@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -255,6 +256,25 @@ std::string os_description() {
   if (uname(&uts) != 0) return name.empty() ? "unknown" : name;
   const std::string kernel = std::string(uts.sysname) + " " + uts.release;
   return name.empty() ? kernel : name + " · " + kernel;
+#endif
+}
+
+std::string desktop_description(const char* desktop, const char* session) {
+  std::string out;
+  for (const char* part : {desktop, session}) {
+    if (part == nullptr || *part == '\0') continue;
+    if (!out.empty()) out += ", ";
+    out += part;
+  }
+  return out;
+}
+
+std::string desktop_description() {
+#ifdef __linux__
+  return desktop_description(std::getenv("XDG_CURRENT_DESKTOP"),  // env: system
+                             std::getenv("XDG_SESSION_TYPE"));    // env: system
+#else
+  return {};
 #endif
 }
 
@@ -517,7 +537,8 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes", log_file);
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
-  const std::string system = os_description();
+  std::string system = os_description();
+  if (const std::string desktop = desktop_description(); !desktop.empty()) system += " · " + desktop;
   const std::string build = build_id_description();
   note_report_fact("System", system);
   if (!build.empty()) note_report_fact("Build", build);
