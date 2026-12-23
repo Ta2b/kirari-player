@@ -2,6 +2,7 @@
 #include "app/play/session/series_lookup.h"
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 #include "app/play/session/series_folders.h"
@@ -35,9 +36,11 @@ bool absolute_number(int episode, const AniListSeries& series) {
 }
 
 // What a name is searched by, in order. The season first: a sequel is a series of its own there. The title
-// alone finds a series that is not cut by seasons.
+// and its year find the version that a longer franchise hides, and the title alone a series that is not cut
+// by seasons.
 std::vector<std::string> searches_of(const EpisodeName& name) {
   std::vector<std::string> searches{series_search(name)};
+  if (name.year > 0) searches.push_back(std::format("{} ({})", name.title, name.year));
   if (searches.front() != name.title) searches.push_back(name.title);
   return searches;
 }

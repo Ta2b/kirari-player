@@ -27,8 +27,8 @@ namespace kirari::app::play {
 std::chrono::seconds series_retry_delay(int failures);
 
 // AniList's candidates for a name, the closest first: those of its title and season, then, as long as none is
-// surely its series (series_match.h), those of its title alone. A sequel is often named by its arc, and a
-// long series is a single one there.
+// surely its series (series_match.h), those of its title and year, and of its title alone. A sequel is often
+// named by its arc, and a long series is a single one there.
 std::expected<std::vector<SeriesCandidate>, Refusal> series_candidates(const EpisodeName& name,
                                                                        const WebQueries& web,
                                                                        const std::stop_token& stop);

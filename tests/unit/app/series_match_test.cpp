@@ -414,6 +414,43 @@ TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[
                {of_episodes(25, candidate(38680, 2019, {"Fruits Basket (2019)"}))}) == 0);
 }
 
+TEST_CASE("Series of a file: the version of its year is asked for", "[app][series_match]") {
+  FakeAniList anilist;
+  const SeriesCandidate first = of_episodes(18, candidate(210, 1989, {"Ranma 1/2", "Ranma ½"}));
+  anilist.answers["Ranma ½"] = {first,
+                                of_episodes(12, candidate(10823, 0, {"Ranma 1/2: 1994 Music Calendar"}))};
+  anilist.answers["Ranma ½ (2024)"] = {of_episodes(12, candidate(59145, 2024, {"Ranma 1/2 (2024)"}))};
+  const auto found = found_for(anilist, "Ranma ½ (2024) - 05");
+  REQUIRE(found);
+  CHECK(found->series.mal_id == 59145);
+  CHECK(found->episode == 5);
+  // The card of the lists proposes it first.
+  const auto name = episode_name("Ranma ½ (2024) - 05");
+  REQUIRE(name);
+  const auto candidates = series_candidates(*name, anilist.queries(), {});
+  REQUIRE(candidates);
+  REQUIRE(candidates->size() == 3);
+  CHECK(candidates->front().series.mal_id == 59145);
+  // A series without a known year is only the one whose very title the name is.
+  anilist.answers.erase("Ranma ½ (2024)");
+  CHECK_FALSE(found_for(anilist, "Ranma ½ (2024) - 05"));
+  // The question a right answer settles is the only one.
+  anilist.asked.clear();
+  CHECK(found_for(anilist, "Ranma ½ (1989) - 05"));
+  CHECK(anilist.asked == std::vector<std::string>{"Ranma ½"});
+}
+
+TEST_CASE("AniList search: the year of a series out of the seasons", "[app][series_match]") {
+  const std::vector<SeriesCandidate> found = anilist_candidates(
+      R"({"data":{"Page":{"media":[{"id":10823,"idMal":10823,"title":{"userPreferred":"Music Calendar"},)"
+      R"("synonyms":[],"isAdult":false,"seasonYear":null,"episodes":1,"startDate":{"year":1994}},)"
+      R"({"id":2,"idMal":2,"title":{"userPreferred":"Winter"},"synonyms":[],"isAdult":false,)"
+      R"("seasonYear":2022,"episodes":11,"startDate":{"year":2021}}]}}})");
+  REQUIRE(found.size() == 2);
+  CHECK(found[0].series.year == 1994);
+  CHECK(found[1].series.year == 2022);
+}
+
 TEST_CASE("AniList search: \"and\" and \"&\" are the same word", "[app][series_match]") {
   const std::vector<SeriesCandidate> chunibyo = {
       candidate(14741, 2012, {"Chuunibyou demo Koi ga Shitai!", "Love, Chunibyo & Other Delusions!"})};

@@ -342,9 +342,10 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
   std::optional<Fit> best;
   for (std::size_t i = 0; i < titles.size(); ++i) {
     const std::optional<Likeness> like = likeness(titles[i], wanted.key);
-    // Without the season of the name, only the very title tells the series: "Digimon Tamers" is one of
-    // several named "Digimon".
-    if (!like || (season == SeasonFit::Missing && !exact(*like))) continue;
+    // Without the season or the year of the name, only the very title tells the series: "Digimon Tamers" is
+    // one of several named "Digimon".
+    const bool unknown = season == SeasonFit::Missing || (wanted.year > 0 && series.year == 0);
+    if (!like || (unknown && !exact(*like))) continue;
     const bool synonym = i >= candidate.from->titles.size();
     const bool whole = *like <= Likeness::AroundSeason;
     // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
@@ -377,9 +378,10 @@ std::optional<SeriesMatch> match_series(const EpisodeName& name,
       chosen = candidate.from;
     }
     if (!chosen || !best) continue;
-    return SeriesMatch{.series = chosen->series,
-                       .season_found = best->season != SeasonFit::Missing,
-                       .sure = best->season != SeasonFit::Likely};
+    return SeriesMatch{
+        .series = chosen->series,
+        .season_found = best->season != SeasonFit::Missing,
+        .sure = best->season != SeasonFit::Likely && (wanted.year == 0 || chosen->series.year != 0)};
   }
   return std::nullopt;
 }

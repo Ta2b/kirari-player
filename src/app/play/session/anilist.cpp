@@ -12,7 +12,8 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::string_view kFields =
-    "id idMal title{userPreferred romaji english native} synonyms isAdult seasonYear episodes";
+    "id idMal title{userPreferred romaji english native} synonyms isAdult seasonYear startDate{year} "
+    "episodes";
 constexpr int kAskSeconds = 10;
 
 int whole(std::string_view object, std::string_view key) {
@@ -32,6 +33,8 @@ std::optional<AniListSeries> anilist_series(std::string_view answer) {
                        .id = whole(answer, "id"),
                        .year = whole(answer, "seasonYear"),
                        .episodes = whole(answer, "episodes")};
+  // Specials and old films have no season.
+  if (series.year == 0) series.year = whole(answer, "year");
   if (const int mal = whole(answer, "idMal"); mal > 0) series.mal_id = mal;
   return series;
 }
