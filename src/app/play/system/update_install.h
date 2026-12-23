@@ -167,7 +167,8 @@ std::expected<onnx::KeyLock, Refusal> lock_install(const std::filesystem::path& 
 std::int64_t retry_delay_seconds(int failures);
 
 // At launch: unpacked folders and copied .AppImages that update.toml no longer names, the files a rollback
-// set aside, and the downloads of other versions. An update.toml that does not read says nothing of them:
+// set aside, what an .AppImage renamed or removed left beside it (its old image, its trial), and the
+// downloads of other versions. An update.toml that does not read says nothing of them:
 // they stay for a later launch.
 void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& state_file);
 

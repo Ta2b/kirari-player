@@ -931,6 +931,36 @@ TEST_CASE("updates: the leftovers of the last installation go at launch", "[upda
   CHECK_FALSE(fs::exists(downloads / "99.0.0"));
 }
 
+TEST_CASE("updates: what a renamed AppImage left beside it goes at launch", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-appimage-renamed");
+  fs::create_directories(dir / "data");
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {}));
+  // Renamed during its trial: its old image and its record keep the name it had.
+  write(dir / "Kirari.AppImage", "new image");
+  for (const char* left : {".Kirari-0.13.1.AppImage.kirari-old", ".Kirari-0.13.1.AppImage.kirari-trial",
+                           ".Kirari-0.13.1.AppImage.0.14.0.kirari-new"})
+    write(dir / left, "left");
+  // Another copy, in trial, and the files of no copy.
+  write(dir / "Other.AppImage", "other image");
+  const std::vector<std::string> kept{".Other.AppImage.kirari-old",
+                                      ".Other.AppImage.kirari-trial",
+                                      ".Other.AppImage.0.14.0.kirari-new",
+                                      ".hidden.AppImage",
+                                      "notes.kirari-old",
+                                      ".kirari-old"};
+  for (const std::string& name : kept) write(dir / name, "kept");
+  clean_install_leftovers({.kind = InstallKind::AppImage, .target = dir / "Kirari.AppImage"}, state);
+  CHECK_FALSE(fs::exists(dir / ".Kirari-0.13.1.AppImage.kirari-old"));
+  CHECK_FALSE(fs::exists(dir / ".Kirari-0.13.1.AppImage.kirari-trial"));
+  CHECK_FALSE(fs::exists(dir / ".Kirari-0.13.1.AppImage.0.14.0.kirari-new"));
+  CHECK(fs::exists(dir / "Kirari.AppImage"));
+  for (const std::string& name : kept) {
+    CAPTURE(name);
+    CHECK(fs::exists(dir / name));
+  }
+}
+
 TEST_CASE("updates: an update.toml that does not read loses nothing prepared", "[update-install]") {
   const kirari::test::ScratchDir dir("update-leftovers-unread");
   const fs::path folder = dir / "player";

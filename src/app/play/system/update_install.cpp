@@ -2,6 +2,7 @@
 #include "app/play/system/update_install.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -734,13 +735,31 @@ void clean_set_aside(const InstallPlace& place) {
   if (!swap_kept(place)) remove_set_aside(place.target);
 }
 
-void clean_copied_appimages(const fs::path& appimage, const UpdateState& state) {
+// ".<name>.kirari-old", ".<name>.kirari-trial", ".<name>.<version>.kirari-new": a file of the update whose
+// .AppImage is no longer in the folder. A name and a version both hold dots: every reading is tried.
+bool orphan_of_appimage(const fs::path& path) {
+  std::string name = core::to_utf8(path.filename());
+  const std::size_t kind = name.rfind(".kirari-");
+  if (!name.starts_with('.') || kind == std::string::npos || kind == 0) return false;
+  constexpr std::array<std::string_view, 4> kKinds{".kirari-old", ".kirari-trial", ".kirari-new",
+                                                   ".kirari-part"};
+  if (!std::ranges::contains(kKinds, std::string_view(name).substr(kind))) return false;
+  for (std::size_t end = kind; end != std::string::npos && end > 1; end = name.rfind('.', end - 1)) {
+    std::error_code error;
+    const fs::path image = path.parent_path() / core::path_from_utf8(name.substr(1, end - 1));
+    if (fs::symlink_status(image, error).type() != fs::file_type::not_found) return false;
+  }
+  return true;
+}
+
+void clean_beside_appimage(const fs::path& appimage, const UpdateState& state) {
   const fs::path ready = core::path_from_utf8(state.ready_path);
   std::error_code error;
   std::vector<fs::path> gone;
   for (fs::directory_iterator it(appimage.parent_path(), error), end; !error && it != end;
        it.increment(error))
-    if (is_copied_appimage(it->path(), appimage) && it->path() != ready) gone.push_back(it->path());
+    if ((is_copied_appimage(it->path(), appimage) && it->path() != ready) || orphan_of_appimage(it->path()))
+      gone.push_back(it->path());
   for (const fs::path& path : gone) remove_quietly(path);
 }
 
@@ -776,7 +795,7 @@ void clean_install_leftovers(const InstallPlace& place, const fs::path& state_fi
     clean_unpacked(place.target, *state);
     clean_set_aside(place);
   }
-  if (place.kind == InstallKind::AppImage) clean_copied_appimages(place.target, *state);
+  if (place.kind == InstallKind::AppImage) clean_beside_appimage(place.target, *state);
   clean_downloads(state_file.parent_path(), *state);
 }
 
