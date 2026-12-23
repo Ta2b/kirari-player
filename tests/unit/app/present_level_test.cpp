@@ -255,7 +255,7 @@ TEST_CASE("Lost surface: acquisitions that fail in a row end up saying so (B31-1
   CHECK_FALSE(streak.failed(1'000'000));
   CHECK_FALSE(streak.failed(1'000'000 + kLostSurfaceUs - 1));
   CHECK(streak.failed(1'000'000 + kLostSurfaceUs));
-  streak.reset();  // a frame acquired, or the window hidden
+  streak.reset();  // an image presented, or the window hidden
   CHECK_FALSE(streak.failed(9'000'000));
   CHECK_FALSE(streak.failed(9'000'000 + kLostSurfaceUs / 2));
 }

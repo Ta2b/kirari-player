@@ -10,6 +10,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "app/play/ui/visible_error.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -136,6 +138,26 @@ void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCap
       "absolute date {}, calibrated timestamps {}, wp_presentation {})",
       name(level), c.present_id2, c.present_wait2, c.timing, c.timing_absolute, c.calibrated,
       c.wayland_presentation);
+}
+
+std::optional<Refusal> unshown_refusal(VkResult refused, bool lasting) {
+  if (refused == VK_ERROR_DEVICE_LOST)
+    return Refusal{RefusalCode::DeviceLost, "vkQueuePresentKHR: the screen's Vulkan device is lost"};
+  if (!lasting) return std::nullopt;
+  switch (refused) {
+    case VK_SUCCESS:
+    case VK_ERROR_SURFACE_LOST_KHR:
+    case VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT:
+      // The key says the screen, not the card; the path stays that of a loss (relaunch that recreates).
+      return Refusal{.code = RefusalCode::DeviceLost,
+                     .detail = "window surface lost (screen unplugged or output destroyed)",
+                     .key = std::string(kSurfaceLostKey)};
+    case VK_ERROR_OUT_OF_DEVICE_MEMORY:
+      return Refusal{RefusalCode::GpuMemoryExhausted, "vkQueuePresentKHR: VK_ERROR_OUT_OF_DEVICE_MEMORY"};
+    default:
+      return Refusal{RefusalCode::VendorCallFailed,
+                     std::format("vkQueuePresentKHR (VkResult {})", static_cast<int>(refused))};
+  }
 }
 
 }  // namespace kirari::app::play

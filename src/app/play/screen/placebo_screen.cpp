@@ -28,6 +28,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
+#include "app/play/screen/placebo_present.h"
 #include "app/play/session/osd_text.h"
 #include "app/play/session/present_watch.h"
 #include "app/play/ui/visible_error.h"
@@ -358,8 +359,11 @@ bool PlaceboScreen::ready(const RingFrame& frame) const {
 }
 
 std::optional<Refusal> PlaceboScreen::device_lost() const {
-  const Impl& s = *impl_;
-  if (s.ring.lost() || (s.vk != nullptr && pl_gpu_is_failed(s.vk->gpu)))
+  return impl_->device_lost();
+}
+
+std::optional<Refusal> PlaceboScreen::Impl::device_lost() const {
+  if (ring.lost() || (vk != nullptr && pl_gpu_is_failed(vk->gpu)))
     return Refusal{RefusalCode::DeviceLost, "screen Vulkan device lost (TDR, driver reloaded)"};
   return std::nullopt;
 }
@@ -517,6 +521,12 @@ std::int64_t blocked_vsync(std::int64_t asked, std::int64_t acquired) {
   return acquired - asked >= kAcquireBlockedUs ? acquired : 0;
 }
 
+// What show() returns when nothing reached the screen: the refusal that ends playback, or this image alone.
+std::expected<ScreenTiming, Refusal> nothing_shown(std::expected<bool, Refusal> tried) {
+  if (!tried) return std::unexpected(std::move(tried.error()));
+  return ScreenTiming{.presented = false};
+}
+
 // The presentation feedback read before this one, and its identifier.
 void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
   const FeedbackRead& read = feedback.last_read();
@@ -534,22 +544,24 @@ void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
 // warp, placebo_source_grade.cpp): libplacebo serializes each call's recording under its pl_gpu lock
 // (pl_gpu_limits.thread_safe under Vulkan; _begin_cmd and _end_cmd in its vulkan/gpu.c), and the swapchain
 // and its image are only touched by this thread, between start_frame and this submission.
-std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
+std::expected<VkResult, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
   VkResult result = VK_SUCCESS;
-  const bool ok = present != nullptr ? pl_vulkan_swapchain_submit(swapchain, present, &result)
-                                     : pl_swapchain_submit_frame(swapchain);
+  const bool ok = pl_vulkan_swapchain_submit(swapchain, present, &result);
   frame_pending = false;
   if (present != nullptr) feedback->submitted(result);
   if (const auto waiting = std::exchange(announcement, std::nullopt)) announce(*waiting);
-  if (!ok)
-    return refuse(RefusalCode::VendorCallFailed,
-                  present != nullptr ? "pl_vulkan_swapchain_submit" : "pl_swapchain_submit_frame");
-  return {};
+  if (ok) {  // also suboptimal, or out of date: libplacebo makes the swapchain again
+    acquire_streak.reset();
+    return VK_SUCCESS;
+  }
+  // Refused before the presentation itself: the commands did not leave.
+  if (result == VK_SUCCESS) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_swapchain_submit");
+  return result;
 }
 
 // The presentation feedback prepared (placebo_feedback.h), then the image submitted, under the guard
 // (present_watch.h).
-std::expected<void, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t target_us) {
+std::expected<VkResult, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t target_us) {
   const PresentWatch::Scope watched(present_watch.get(), "presentation");
   const std::int64_t asked = host_now_us();
   const pl_vulkan_present* present = feedback ? feedback->prepare(swapchain, asked, target_us) : nullptr;
@@ -560,6 +572,18 @@ std::expected<void, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t tar
 void PlaceboScreen::Impl::swap_buffers() const {
   const PresentWatch::Scope watched(present_watch.get(), "end of presentation (swap_buffers)");
   pl_swapchain_swap_buffers(swapchain);
+}
+
+// A failure on a failing device is a GPU loss, not a hidden window. On a healthy device, failures that last
+// are a lost surface; the relaunch recreates it.
+std::expected<bool, Refusal> PlaceboScreen::Impl::not_shown(VkResult refused) {
+  if (auto lost = device_lost()) return std::unexpected(std::move(*lost));
+  const bool lasting = acquire_streak.failed(host_now_us());
+  if (lasting)
+    channel->error("presentation: no image shown for {} s on a visible window (VkResult {})",
+                   kLostSurfaceUs / 1'000'000, static_cast<int>(refused));
+  if (auto refusal = unshown_refusal(refused, lasting)) return std::unexpected(std::move(*refusal));
+  return false;
 }
 
 bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
@@ -594,20 +618,6 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     s.acquire_streak.reset();
     return false;
   }
-  // An acquisition failure on a failing device is a GPU loss, not a hidden window. On a healthy device,
-  // failures that last are a lost surface; the relaunch recreates it.
-  const auto not_shown = [&]() -> std::expected<bool, Refusal> {
-    if (auto lost = device_lost()) return std::unexpected(std::move(*lost));
-    if (s.acquire_streak.failed(host_now_us())) {
-      s.channel->error("presentation: no image acquired for {} s on a visible window",
-                       kLostSurfaceUs / 1'000'000);
-      // The key says the screen, not the card; the path stays that of a loss (relaunch that recreates).
-      return std::unexpected(Refusal{.code = RefusalCode::DeviceLost,
-                                     .detail = "window surface lost (screen unplugged or output destroyed)",
-                                     .key = std::string(kSurfaceLostKey)});
-    }
-    return false;
-  };
   s.resize_us = 0;
   const std::int64_t now = host_now_us();
   // Suboptimal (present_level.h, suboptimal_settled): rebuilt at the same size only when the state lasts.
@@ -628,12 +638,11 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     s.resize_total_us += s.resize_us;
     s.resize_max_us = std::max(s.resize_max_us, s.resize_us);
     s.suboptimal_since_us = 0;
-    if (!resized) return not_shown();
+    if (!resized) return s.not_shown(VK_SUCCESS);
     s.swapchain_size = out;
   }
   pl_swapchain_frame swframe{};
-  if (!s.start_frame(&swframe)) return not_shown();  // window hidden, surface lost or GPU lost
-  s.acquire_streak.reset();
+  if (!s.start_frame(&swframe)) return s.not_shown(VK_SUCCESS);  // window hidden, surface lost or GPU lost
   std::uint64_t made = 0;
   (void)pl_vulkan_swapchain_current(s.swapchain, &made);
   s.recreated_now = made - std::min(made, s.recreations);
@@ -659,8 +668,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
     target = *drawn;
   } else {
     auto shown = acquire(out, target);
-    if (!shown) return std::unexpected(std::move(shown.error()));
-    if (!*shown) return ScreenTiming{.presented = false};
+    if (!shown || !*shown) return nothing_shown(std::move(shown));
     acquired = host_now_us();
   }
   s.hdr_output = target.color.transfer == PL_COLOR_TRC_PQ;
@@ -744,9 +752,11 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   // Presentation feedback (placebo_feedback.h): what has returned is read back, the presentation goes out
   // with its identifier and its time request.
   const std::int64_t rendered = host_now_us();
-  if (auto sent = s.present_frame(request.target_us); !sent) return std::unexpected(std::move(sent.error()));
+  const auto sent = s.present_frame(request.target_us);
+  if (!sent) return std::unexpected(sent.error());
   const std::int64_t submitted = host_now_us();
   s.swap_buffers();  // waits for the commands of the frames in flight, not for the screen
+  if (*sent != VK_SUCCESS) return nothing_shown(s.not_shown(*sent));
   const std::int64_t presented = host_now_us();
   ScreenTiming timing{.acquire_us = acquired - start,
                       .render_us = submitted - acquired,

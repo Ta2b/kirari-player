@@ -255,7 +255,7 @@ struct PlaceboScreen::Impl {
   pl_color_space source{};
   double sample_aspect = 1.0;    // the video's SAR, for the frame's shape on screen
   OutputSize swapchain_size;     // the last size requested from pl_swapchain_resize
-  AcquireStreak acquire_streak;  // consecutive acquisition failures (present_level.h)
+  AcquireStreak acquire_streak;  // consecutive images not shown (present_level.h)
   // Slow presentations (Radeon 860M laptop under Windows: full screen in slow motion, even without a video):
   // the swapchain resize measured separately, and the log says which step took the time
   // (slow_present_logged).
@@ -312,9 +312,14 @@ struct PlaceboScreen::Impl {
   // KWin's compression in the grade and the output's metadata, according to the target and the grade.
   bool kwin_metadata() const;    // the "kwin" pass and the HDR10 metadata at play
   double sdr_reference() const;  // the SDR brightness the "kwin" pass imitates (--hdr-metadata)
-  std::expected<void, Refusal> submit(const pl_vulkan_present* present);  // placebo_screen.cpp
-  std::expected<void, Refusal> present_frame(std::int64_t target_us);     // feedback, then submit
-  void swap_buffers() const;                                              // pl_swapchain_swap_buffers guarded
+  // PlaceboScreen::device_lost.
+  std::optional<Refusal> device_lost() const;
+  // The acquired image submitted: the driver's answer, VK_SUCCESS when it takes the image.
+  std::expected<VkResult, Refusal> submit(const pl_vulkan_present* present);
+  std::expected<VkResult, Refusal> present_frame(std::int64_t target_us);  // feedback, then submit
+  void swap_buffers() const;  // pl_swapchain_swap_buffers guarded
+  // An image that did not reach the screen (unshown_refusal); false: this one alone.
+  std::expected<bool, Refusal> not_shown(VkResult refused);
   // A presentation longer than kSlowPresentUs, in the log with its steps.
   struct PresentSteps {
     std::int64_t total_us = 0;

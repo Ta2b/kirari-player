@@ -16,12 +16,15 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
+#include "app/play/live/stage_fallback.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/host_facts.h"
+#include "app/play/screen/placebo_present.h"
 #include "app/play/session/session.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/visible_error.h"
 #include "captured_log.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/source_grade.h"
@@ -62,6 +65,41 @@ std::unique_ptr<PlaceboScreen> open(HdrMode mode, bool metadata = false) {
 }
 
 }  // namespace
+
+TEST_CASE("screen: a presentation the driver refuses only costs its image", "[app][screen]") {
+  // One refusal, whatever the driver answers, neither lightens the chain nor stops the video.
+  for (const VkResult refused :
+       {VK_ERROR_SURFACE_LOST_KHR, VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT, VK_ERROR_OUT_OF_HOST_MEMORY,
+        VK_ERROR_OUT_OF_DEVICE_MEMORY, VK_ERROR_UNKNOWN, VK_SUCCESS /* never acquired */}) {
+    CAPTURE(static_cast<int>(refused));
+    CHECK_FALSE(unshown_refusal(refused, false));
+  }
+  // A lost device does not come back: it is not waited for, nor taken for the window's surface.
+  for (const bool lasting : {false, true}) {
+    const auto lost = unshown_refusal(VK_ERROR_DEVICE_LOST, lasting);
+    REQUIRE(lost);
+    CHECK(lost->code == RefusalCode::DeviceLost);
+    CHECK(lost->key.empty());
+  }
+  // A surface lost for good, said by the presentation or by the acquisition: the relaunch, not a lighter
+  // chain.
+  for (const VkResult refused :
+       {VK_ERROR_SURFACE_LOST_KHR, VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT, VK_SUCCESS}) {
+    CAPTURE(static_cast<int>(refused));
+    const auto lost = unshown_refusal(refused, true);
+    REQUIRE(lost);
+    CHECK(lost->code == RefusalCode::DeviceLost);
+    CHECK(lost->key == kSurfaceLostKey);
+    CHECK_FALSE(display_retreats(*lost));
+  }
+  // The driver's own refusals that last keep lightening the chain.
+  for (const VkResult refused : {VK_ERROR_OUT_OF_DEVICE_MEMORY, VK_ERROR_UNKNOWN}) {
+    CAPTURE(static_cast<int>(refused));
+    const auto kept = unshown_refusal(refused, true);
+    REQUIRE(kept);
+    CHECK(display_retreats(*kept));
+  }
+}
 
 TEST_CASE("screen: without HDR in the system, it opens in SDR", "[app][screen][gpu]") {
   const Video video;
