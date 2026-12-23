@@ -192,6 +192,50 @@ TEST_CASE("AnimeThemes: every theme that covers the episode is a candidate", "[a
   CHECK(themes_for(themes, true, 1) == std::vector<ThemeAudio>{{true, "1-16", "OP1"}});
 }
 
+TEST_CASE("AnimeThemes: a theme without an answer does not lose the others", "[app][aniskip]") {
+  const std::vector<ThemeAudio> themes{
+      {true, "", "OP1"}, {false, "", "ED1"}, {false, "", "ED2"}, {false, "", "ED3"}};
+  const ThemeRange opening{.start_us = 10'000'000, .end_us = 100'000'000};
+  const ThemeRange ending{.start_us = 1'300'000'000, .end_us = 1'390'000'000};
+  std::string down;     // the audio the server fails on
+  std::string playing;  // the ending of this episode
+  std::vector<std::string> asked;
+  const auto listen = [&](const ThemeAudio& theme) -> std::expected<std::optional<ThemeRange>, Refusal> {
+    asked.push_back(theme.link);
+    if (theme.link == down) return refuse(RefusalCode::DecodeFailed, "HTTP 500");
+    if (theme.link == "OP1") return opening;
+    return theme.link == playing ? std::optional(ending) : std::nullopt;
+  };
+  playing = "ED2";
+  HeardThemes heard = hear_themes(themes, 4, {}, listen);
+  CHECK(asked == std::vector<std::string>{"OP1", "ED1", "ED2"});
+  CHECK(heard.themes == EpisodeThemes{.opening = opening, .ending = ending});
+  CHECK_FALSE(heard.refused);
+  // The opening is shown, and the ending alone is asked for again.
+  down = "ED2";
+  heard = hear_themes(themes, 4, {}, listen);
+  CHECK(heard.themes == EpisodeThemes{.opening = opening});
+  CHECK(heard.refused);
+  CHECK_FALSE(heard.left.opening);
+  CHECK(heard.left.ending);
+  asked.clear();
+  down.clear();
+  heard = hear_themes(themes, 4, heard.left, listen);
+  CHECK(asked == std::vector<std::string>{"ED1", "ED2"});
+  CHECK(heard.themes == EpisodeThemes{.ending = ending});
+  CHECK_FALSE(heard.left.any());
+  // Found all the same: what was refused was not it.
+  down = "ED1";
+  heard = hear_themes(themes, 4, {}, listen);
+  CHECK(heard.themes == EpisodeThemes{.opening = opening, .ending = ending});
+  CHECK_FALSE(heard.refused);
+  down = "OP1";
+  heard = hear_themes(themes, 4, {}, listen);
+  CHECK(heard.themes == EpisodeThemes{.ending = ending});
+  CHECK(heard.left.opening);
+  CHECK_FALSE(heard.left.ending);
+}
+
 TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
   constexpr std::string_view kAnswer =
       R"({"animethemes":[{"type":"ED","animethemeentries":[{"episodes":"1-12","videos":{"nodes":[{"audio":)"

@@ -79,7 +79,8 @@ class ThemeFinder {
   bool compare_missing(const std::stop_token& stop, const std::filesystem::path& neighbour,
                        std::optional<EpisodeThemes>& themes);
   bool complete_from_aniskip(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
-  bool complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
+  bool complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode, MissingThemes wanted,
+                                 EpisodeThemes& themes);
 
   std::filesystem::path file_;
   std::filesystem::path store_;
@@ -88,9 +89,9 @@ class ThemeFinder {
   std::shared_ptr<SeriesLookup> series_;
   std::optional<EpisodeAudio> mine_;  // the episode's sound, once read
   bool aniskip_asked_ = false;
-  bool animethemes_asked_ = false;
-  bool compared_ = false;  // the comparison with the neighbour went to its end
-  bool outage_ = false;    // the last AniSkip or AnimeThemes request got no answer
+  MissingThemes animethemes_left_;  // those AnimeThemes has not answered for yet
+  bool compared_ = false;           // the comparison with the neighbour went to its end
+  bool outage_ = false;             // the last AniSkip or AnimeThemes request got no answer
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};

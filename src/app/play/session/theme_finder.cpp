@@ -192,8 +192,10 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
     return false;
   }
   bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *mal, *episode, themes);
-  if (sources_.animethemes && !animethemes_asked_ && !complete(themes) && !stop.stop_requested())
-    added = complete_from_animethemes(stop, *mal, *episode, themes) || added;
+  const MissingThemes wanted{.opening = animethemes_left_.opening && !themes.opening,
+                             .ending = animethemes_left_.ending && !themes.ending};
+  if (sources_.animethemes && wanted.any() && !stop.stop_requested())
+    added = complete_from_animethemes(stop, *mal, *episode, wanted, themes) || added;
   return added;
 }
 
@@ -214,7 +216,7 @@ bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, int mal_id,
 }
 
 bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode,
-                                            EpisodeThemes& themes) {
+                                            MissingThemes wanted, EpisodeThemes& themes) {
   if (!mine_) {
     auto mine = read_episode_audio(file_, stop, &late_frames_);
     if (!mine) {
@@ -223,17 +225,16 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
     }
     mine_ = std::move(*mine);
   }
-  animethemes_asked_ = true;
-  auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
-  if (!found) {
-    log_channel("app")->info("AnimeThemes: {}", found.error().detail);
-    animethemes_asked_ = false;
-    outage_ = found.error().code != RefusalCode::Cancelled;
-    return false;
+  const HeardThemes heard =
+      ask_animethemes(mal_id, episode, wanted, *mine_, store_.parent_path() / "themes-audio", stop);
+  animethemes_left_ = heard.left;
+  if (heard.refused) {
+    log_channel("app")->info("AnimeThemes: {}", heard.refused->detail);
+    outage_ = heard.refused->code != RefusalCode::Cancelled;
   }
   log_channel("app")->info("AnimeThemes, episode {}: opening {}, ending {}", episode,
-                           span_text(found->opening), span_text(found->ending));
-  return fill(themes, *found);
+                           span_text(heard.themes.opening), span_text(heard.themes.ending));
+  return fill(themes, heard.themes);
 }
 
 // Online before the comparison: AniSkip answers in one request, AnimeThemes in a few MB and the reading of

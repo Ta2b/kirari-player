@@ -128,60 +128,72 @@ std::vector<ThemeAudio> themes_for(const std::vector<ThemeAudio>& themes, bool o
   return out;
 }
 
+HeardThemes hear_themes(const std::vector<ThemeAudio>& themes, int episode, MissingThemes wanted,
+                        const ThemeListener& listen) {
+  HeardThemes heard;
+  for (const bool opening : {true, false}) {
+    if (!(opening ? wanted.opening : wanted.ending)) continue;
+    std::optional<ThemeRange> range;
+    std::optional<Refusal> refused;
+    for (const ThemeAudio& theme : themes_for(themes, opening, episode)) {
+      auto found = listen(theme);
+      if (!found) refused = std::move(found.error());
+      if (found) range = *found;
+      if (range) break;
+    }
+    (opening ? heard.themes.opening : heard.themes.ending) = range;
+    if (range || !refused) continue;
+    (opening ? heard.left.opening : heard.left.ending) = true;
+    heard.refused = std::move(refused);
+  }
+  return heard;
+}
+
 // --- Network ---
 
 namespace {
 
 // A theme's audio, downloaded into work, read then deleted on every path (a cut download leaves no partial
-// file). outage: the download got no answer (not a missing file), so the question is asked again later.
-std::expected<audio::Fingerprint, Refusal> theme_fingerprint(const ThemeAudio& theme,
-                                                             const std::filesystem::path& work,
-                                                             const std::stop_token& stop, bool& outage) {
+// file), and found in the sound of the episode. A missing file or one that does not read is not in it.
+std::expected<std::optional<ThemeRange>, Refusal> listen_to(const ThemeAudio& theme, const EpisodeAudio& mine,
+                                                            const std::filesystem::path& work,
+                                                            const std::stop_token& stop) {
+  if (stop.stop_requested()) return std::nullopt;
+  const auto failed = [&](const Refusal& why) {
+    log_channel("app")->info("AnimeThemes: {} ({})", why.detail, theme.link);
+  };
   std::error_code error;
   std::filesystem::create_directories(work, error);
   const std::filesystem::path file = work / (theme.opening ? "opening.ogg" : "ending.ogg");
-  auto got = fetch_https_up_to(theme.link, file, kThemeAudioBytes, 60, stop);
-  if (!got) {
+  if (auto got = fetch_https_up_to(theme.link, file, kThemeAudioBytes, 60, stop); !got) {
     std::filesystem::remove(file, error);
-    outage = !unknown_answer(got.error());
-    return std::unexpected(got.error());
+    failed(got.error());
+    if (!unknown_answer(got.error())) return std::unexpected(got.error());
+    return std::nullopt;
   }
-  auto print = read_theme_audio(file, stop);
+  const auto print = read_theme_audio(file, stop);
   std::filesystem::remove(file, error);
-  return print;
+  if (!print) {
+    failed(print.error());
+    return std::nullopt;
+  }
+  const EpisodeThemes matched = find_theme(mine, *print, theme.opening, stop);
+  return theme.opening ? matched.opening : matched.ending;
 }
 
 }  // namespace
 
-std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, const EpisodeAudio& mine,
-                                                      const std::filesystem::path& work,
-                                                      const std::stop_token& stop) {
+HeardThemes ask_animethemes(int mal_id, int episode, MissingThemes wanted, const EpisodeAudio& mine,
+                            const std::filesystem::path& work, const std::stop_token& stop) {
   constexpr int kAskSeconds = 15;
   const std::string query = animethemes_query(mal_id);
   auto answer = query_https(kGraphql, query, kAskSeconds, stop, kAnswerBytes);
   if (!answer) {
-    if (unknown_answer(answer.error())) return EpisodeThemes{};
-    return std::unexpected(answer.error());
+    if (unknown_answer(answer.error())) return {};
+    return {.left = wanted, .refused = std::move(answer.error())};
   }
-  const std::vector<ThemeAudio> themes = animethemes_audio(*answer);
-  EpisodeThemes found;
-  for (const bool opening : {true, false}) {
-    std::optional<ThemeRange>& range = opening ? found.opening : found.ending;
-    for (const ThemeAudio& theme : themes_for(themes, opening, episode)) {
-      if (range || stop.stop_requested()) break;
-      bool outage = false;
-      auto print = theme_fingerprint(theme, work, stop, outage);
-      if (!print) {
-        log_channel("app")->info("AnimeThemes: {} ({})", print.error().detail, theme.link);
-        // Without an answer, the whole question waits for the network: not taken as answered.
-        if (outage) return std::unexpected(print.error());
-        continue;
-      }
-      const EpisodeThemes matched = find_theme(mine, *print, opening, stop);
-      range = opening ? matched.opening : matched.ending;
-    }
-  }
-  return found;
+  return hear_themes(animethemes_audio(*answer), episode, wanted,
+                     [&](const ThemeAudio& theme) { return listen_to(theme, mine, work, stop); });
 }
 
 }  // namespace kirari::app::play
