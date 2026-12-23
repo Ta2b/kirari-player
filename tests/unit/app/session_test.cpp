@@ -11,6 +11,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "captured_log.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -283,6 +284,26 @@ TEST_CASE("Seek: pause, Flush then Seek, and the past epoch's frames are returne
   rig.tick();
   CHECK(rig.shown_pts() == 11'000'000);
   CHECK(rig.stages.log.back() == "play 2 11000000");
+}
+
+// The log places a fault against the last thing the user did.
+TEST_CASE("Log: a relative seek is written once per burst, the full screen at each change",
+          "[app][session]") {
+  const test::CapturedLog log;
+  Rig rig(SessionConfig{.duration_us = 60'000'000});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.tick();
+  // The held → key: the presses, then the exact stop its release asks for.
+  for (int press = 0; press < 3; ++press) rig.session.command(cmd::SeekRelative{.delta_us = 5'000'000});
+  rig.session.command(cmd::SeekRelative{.delta_us = 0, .exact = true});
+  rig.session.command(cmd::SeekRelative{.delta_us = -5'000'000});
+  rig.session.toggle_fullscreen();
+  rig.session.toggle_fullscreen();
+  const std::vector<std::string> expected{"action: seek +5 s", "action: seek -5 s", "action: full screen on",
+                                          "action: full screen off"};
+  std::vector<std::string> actions = log.lines;
+  std::erase_if(actions, [](const std::string& line) { return !line.starts_with("action: "); });
+  CHECK(actions == expected);
 }
 
 TEST_CASE("Frame by frame: pause, then an exact seek of one source frame", "[app][session]") {
