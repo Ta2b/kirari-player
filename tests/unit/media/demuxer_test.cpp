@@ -439,7 +439,8 @@ TEST_CASE("Demuxer: a seek to the start of each container gives its first image 
                Container{"start.mp4", "mp4", test::VideoCodec::Mpeg4, "mp2"},
                Container{"start.ts", "mpegts", test::VideoCodec::Mpeg4, "mp2"},
                Container{"start.m2ts", "mpegts", test::VideoCodec::Mpeg2, "truehd", true},
-               Container{"start.vob", "vob", test::VideoCodec::Mpeg2, "mp2"});
+               Container{"start.vob", "vob", test::VideoCodec::Mpeg2, "mp2"},
+               Container{"start.flv", "flv", test::VideoCodec::Flv1, "aac"});
   // The image is shown at 1 s and, with B-frames, decoded from 0.92 s: at 0.98 s the sound begins before it
   // and is written after it.
   const std::int64_t sound_ms = GENERATE(0, 980, 1000, 1500);
@@ -450,7 +451,7 @@ TEST_CASE("Demuxer: a seek to the start of each container gives its first image 
                                .codec = container.codec,
                                .frames = 50,
                                .gop = 12,
-                               .b_frames = 2,
+                               .b_frames = container.codec == test::VideoCodec::Flv1 ? 0 : 2,
                                .video_delay = 25,
                                .audio_start_ms = sound_ms,
                                .audio = {{.encoder = container.sound}}});
