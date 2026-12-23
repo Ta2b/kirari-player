@@ -4,8 +4,8 @@
 # answers (--help), it plays a clip in software Vulkan up to a non-empty snapshot (xvfb-run kirari
 # --software-gpu --snapshot=…), then the same clip at 64 × 64 with the package's SPAN Performance: the Vulkan
 # module loads, the network is read and built (about a minute on lavapipe), and the log must name SPAN on
-# Vulkan. The AppImage, if given, goes through the same trials via --appimage-extract-and-run, except SPAN
-# (same content as the archive).
+# Vulkan. The AppImage, if given, answers --help through its AppRun, then goes through the same trials via
+# --appimage-extract-and-run, except SPAN (same content as the archive).
 #
 #   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage] [--inventory-only]
 #
@@ -48,6 +48,10 @@ echo "dependencies: all found"
 # 2. The player starts.
 "$root/kirari" --help >/dev/null || { echo "::error::kirari --help fails" >&2; exit 1; }
 echo "kirari --help: ok"
+if [ -n "$appimage" ]; then
+  "$work/squashfs-root/AppRun" --help >/dev/null || { echo "::error::AppImage: AppRun --help fails" >&2; exit 1; }
+  echo "AppRun --help: ok"
+fi
 [ "$inventory_only" != --inventory-only ] || exit 0
 
 # 3. A clip, played in software Vulkan up to a snapshot.

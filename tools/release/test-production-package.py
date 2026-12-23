@@ -246,12 +246,22 @@ class ProductionTests(unittest.TestCase):
                 dest.add(root, arcname=root.name)
             appimage = work / "reader.AppImage"
             appimage.write_text('#!/bin/bash\n[ "$1" = --appimage-extract ] || exit 99\n'
-                                'mkdir -p squashfs-root/usr/lib\ncp -a "$FIXTURE_STAGE" squashfs-root/usr/lib/kirari\n')
+                                'mkdir -p squashfs-root/usr/lib\ncp -a "$FIXTURE_STAGE" squashfs-root/usr/lib/kirari\n'
+                                'cp "$FIXTURE_APPRUN" squashfs-root/AppRun\n')
             appimage.chmod(0o755)
             argv = ["bash", str(HERE / "smoke-linux.sh"), str(archive), str(appimage), "--inventory-only"]
-            env = dict(os.environ, FIXTURE_STAGE=str(root))
+            launcher = work / "AppRun"
+            launcher.write_text('#!/bin/bash\nexec "$(dirname "$0")/usr/lib/kirari/kirari" "$@"\n')
+            launcher.chmod(0o755)
+            env = dict(os.environ, FIXTURE_STAGE=str(root), FIXTURE_APPRUN=str(launcher))
             result = subprocess.run(argv, capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
+            # A launcher that names a path which is not in the AppImage: nothing opens on a double click.
+            launcher.write_text('#!/bin/bash\nexec "$(dirname "$0")/usr/bin/kirari" "$@"\n')
+            result = subprocess.run(argv, capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("AppRun", result.stderr)
+            launcher.write_text('#!/bin/bash\nexec "$(dirname "$0")/usr/lib/kirari/kirari" "$@"\n')
             (root / "models/rife/obsolete.onnx").write_bytes(b"unused")
             result = subprocess.run(argv, capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 1, result.stderr)
