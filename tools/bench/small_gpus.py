@@ -67,8 +67,8 @@ def percentile(values, p):
 
 
 def read_stats(path):
-    """Video frames shown, dropped (cumulative dropped and missing counters of the last line, like
-    bench_summary.py), and the display's GPU time (µs) of the new frames."""
+    """Video frames shown, dropped (the larger of the cumulative dropped and missing counters of the last line,
+    like bench_summary.py), and the display's GPU time (µs) of the new frames."""
     shown = 0
     last = None
     display = []
@@ -87,7 +87,7 @@ def read_stats(path):
             shown += 1
             if int(fields[at["display_gpu_us"]] or 0) > 0:
                 display.append(int(fields[at["display_gpu_us"]]))
-    lost = int(last[at["dropped"]]) + int(last[at["missing"]]) if last else 0
+    lost = max(int(last[at["dropped"]]), int(last[at["missing"]])) if last else 0
     return shown, lost, display
 
 
