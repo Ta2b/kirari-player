@@ -55,18 +55,26 @@ void finite(std::span<const std::uint16_t> values) {
   CHECK(std::ranges::all_of(values, [](auto v) { return (v & 0x7C00U) != 0x7C00U; }));
 }
 
-void finite_packed(const Halves& values, bool half) {
-  const auto layout = kernels::tfix_packed(kH, kW, half);
+// What is stored in halves: the features of levels 4 and 2 by twos, then level 8 whole. The colours of ten
+// bits are always numbers, and these widths leave no padding at the end of a row.
+static_assert(kW / kernels::tfix_level_scale(1) % kernels::kTfixTexelRow == 0);
+void finite_kept(const Halves& values, std::uintptr_t start) {
+  const kernels::TfixTexels layout = kernels::tfix_texels(kH, kW);
+  const std::size_t base =
+      (kernels::kTfixTexelBase - start % kernels::kTfixTexelBase) % kernels::kTfixTexelBase;
   const auto check = [&](std::size_t offset, std::int64_t count) {
+    const std::size_t from = (base + offset) / sizeof(std::uint16_t);
     const auto n = static_cast<std::size_t>(count);
-    REQUIRE(offset + n <= values.size());
-    finite(std::span(values).subspan(offset, n));
+    REQUIRE(from + n <= values.size());
+    finite(std::span(values).subspan(from, n));
   };
-  // Do not read any value in the padding between the regions: it is not specified.
-  if (half) check(layout.image, kernels::TfixDims{kernels::kTfixImage, kH, kW}.elements());
-  check(layout.traits, kernels::TfixDims{kernels::kTfixTraits, kH, kW}.elements());
-  for (int l = 0; l < kernels::kTfixLevels; ++l)
-    check(layout.pyramid[static_cast<std::size_t>(l)], kernels::tfix_level(l, kH, kW).elements());
+  for (std::size_t i = 0; i < layout.traits.size(); ++i) {
+    const kernels::TfixDims level = kernels::tfix_level(static_cast<int>(i) + 1, kH, kW);
+    const std::size_t pair = kernels::tfix_texel_bytes(level.height, level.width);
+    check(layout.traits[i], 2 * level.plane());
+    check(layout.traits[i] + pair, 2 * level.plane());
+  }
+  check(layout.coarse, kernels::tfix_level(0, kH, kW).elements());
 }
 
 std::vector<float> drawing(int h, int w, int frame) {
@@ -114,7 +122,7 @@ void run_windows(const fs::path& model, bool half) {
   backend.use_lane(gpu::Lane::Upscale);
   const int h = half ? 2 * kH : kH, w = half ? 2 * kW : kW;
   const gpu::Shape image_shape{.dims = {1, kernels::kTfixImage, h, w}};
-  const gpu::Shape packed_shape{.dims = {1, kernels::tfix_packed_planes(kH, kW, half), h, w}};
+  const gpu::Shape packed_shape{.dims = {1, kernels::tfix_packed_planes(kH, kW, half, true), h, w}};
   const auto dir = loaded.cache / "tfix-fused-models";
   fs::create_directories(dir);
   const auto alloc = [&](const gpu::Shape& shape) {
@@ -153,7 +161,7 @@ void run_windows(const fs::path& model, bool half) {
     const std::array inputs{images[i]->tensor()};
     enqueue(backend, *encoder, inputs, packed[i]->tensor());
     packed_snapshot[i] = read(packed[i]->tensor());
-    finite_packed(packed_snapshot[i], half);
+    finite_kept(packed_snapshot[i], packed[i]->tensor().handle + packed[i]->tensor().offset);
     CHECK(read(images[i]->tensor()) == source_snapshot[i]);
   };
   for (std::size_t i = 0; i < kPool; ++i) encode_frame(i);

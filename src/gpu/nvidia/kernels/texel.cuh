@@ -1,6 +1,6 @@
-// What the texture units return at a position, bilinear, borders repeated: halves, four channels in two
-// words. A Blackwell card has no fetch in halves: the values stay floats until they are packed, once they are
-// there.
+// The texels of texel.h in the kernels: how colours are packed, and what the texture units return at a
+// position, bilinear: halves, four channels in two words. A Blackwell card has no fetch in halves: the values
+// stay floats until they are packed, once they are there.
 #pragma once
 
 #include <cstdint>
@@ -10,6 +10,12 @@
 #include "gpu/nvidia/kernels/conv/resident.cuh"
 
 namespace kirari::gpu::cuda {
+
+// Ten bits per colour, red in the low ones; a NaN gives a zero.
+__device__ __forceinline__ std::uint32_t ten_bits(float3 v) {
+  const auto bits = [](float c) { return static_cast<std::uint32_t>(__saturatef(c) * 1023.F + .5F); };
+  return bits(v.x) | bits(v.y) << 10U | bits(v.z) << 20U | 3U << 30U;
+}
 
 struct Texel {
 #if __CUDA_ARCH__ >= 1200

@@ -13,7 +13,7 @@ namespace kirari::gpu::cuda {
 // A 3 × 3 convolution with stride 2, 32 input channels in one slice, without K split or residual: that of
 // conv_native::conv_kernel (batch, NHWC output), but its input tile is X_level computed by tfix::glue_point
 // instead of being read; p.in is not read. The flow (channels 24 and 25 of X_level), which the next level's
-// glue and the head read, is written into X_level, or apart at level 2 (tfix::level2_flow).
+// glue and the end of the window read, goes to TfixShape::flow.
 using TfixGlueConvLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream,
                                     const conv_native::BatchParams& p, const TfixShape& shape, int level);
 // The kernel of these sums and of this output tile (16, 32, or 64 in f16); null otherwise.

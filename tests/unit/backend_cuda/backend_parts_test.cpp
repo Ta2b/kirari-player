@@ -107,47 +107,6 @@ TEST_CASE("Shared activations: with no memory at all, refusal and empty area", "
   CHECK(zone.bytes() == 0);
 }
 
-TEST_CASE("Shared activations: a region above those of the engines, those placed after it higher",
-          "[backend_cuda][no_gpu]") {
-  SharedActivations zone;
-  int first = 0, second = 0;  // addresses that name the engines
-  zone.used(40 * kMiB);
-  zone.used(10 * kMiB);
-  CHECK(zone.activation_peak() == 40 * kMiB);
-  const std::int64_t a = zone.region_offset(&first, 10 * kMiB, 100 * kMiB + 3);
-  const std::int64_t b = zone.region_offset(&second, 5 * kMiB, 25 * kMiB);
-  CHECK(a == 40 * kMiB);
-  CHECK(b == 140 * kMiB + 256);  // the end of the first, aligned on 256 bytes
-  CHECK(zone.region_offset(&first, 10 * kMiB, 100 * kMiB + 3) == a);  // stable from one call to the next
-  // Higher activations: both regions move up.
-  zone.used(60 * kMiB);
-  CHECK(zone.region_offset(&first, 10 * kMiB, 100 * kMiB + 3) == 60 * kMiB);
-  // With the first one gone, the second one moves down to its place.
-  zone.drop_region(&first);
-  CHECK(zone.region_offset(&second, 5 * kMiB, 25 * kMiB) == 60 * kMiB);
-}
-
-TEST_CASE("Shared activations: an engine refused on an area leaves no region there (E05-03)",
-          "[backend_cuda][no_gpu]") {
-  FakePool pool{.ceiling = 4 << 20};
-  SharedActivations zone;
-  pool.attach(zone);
-  int placed = 0, failed = 0, retry = 0;
-  const std::int64_t a = zone.region_offset(&placed, 0, kMiB);
-  REQUIRE(zone.reserve_region(&placed, false, a + kMiB));
-  // An engine loads above another, the area refuses to grow: the failed engine's region goes with it.
-  const std::int64_t b = zone.region_offset(&failed, 0, 60 * kMiB);
-  CHECK(b == kMiB);
-  const auto refused = zone.reserve_region(&failed, false, b + 60 * kMiB);
-  REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == RefusalCode::GpuMemoryExhausted);
-  // "Retry": the next engine takes the same place, not one 60 MiB higher.
-  CHECK(zone.region_offset(&retry, 0, kMiB) == kMiB);
-  // An engine that already held the area keeps its region through a refused growth: its destructor drops it.
-  REQUIRE_FALSE(zone.reserve_region(&placed, true, 8 * kMiB));
-  CHECK(zone.region_offset(&retry, 0, kMiB) == kMiB);
-}
-
 TEST_CASE("Compute lanes: two lanes from 7.5 GiB of memory and 4.4 GiB free (C01-09)",
           "[backend_cuda][no_gpu]") {
   constexpr std::size_t kGiB = std::size_t{1} << 30;

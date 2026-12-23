@@ -7,7 +7,7 @@ add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/en
   nets/gmfss/ifnet_block.cu nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
   kernels/conv/down.cu kernels/conv/net.cu kernels/conv/residual.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
   kernels/conv/weights.cu nets/artcnn/net.cu io/slice_kernels.cu io/stats_kernels.cu
-  nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu nets/tfix/tfix_window_chain.cu kernels/warp/pan.cu kernels/warp/warp.cu)
+  nets/tfix/blend.cu nets/tfix/confidence.cu nets/tfix/frame.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu kernels/warp/pan.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda_kernels PRIVATE kirari::dep::cudart)
 # -lineinfo for ncu; ptxas gives the registers of each kernel in the build log, and a register spill to local

@@ -7,10 +7,14 @@ namespace {
 constexpr std::size_t kBase = 512;  // what the address of a texture is a multiple of, at most
 constexpr std::size_t kInBase = kBase / sizeof(std::uint32_t);
 
-cudaError_t texture_on(std::uint32_t* texels, const Textures::Image& image, cudaTextureObject_t& to) {
+}  // namespace
+
+cudaError_t texture_on(const std::uint32_t* texels, const TexelImage& image, Outside outside,
+                       cudaTextureObject_t& to) {
   cudaResourceDesc from{};
   from.resType = cudaResourceTypePitch2D;
-  from.res.pitch2D.devPtr = texels;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the description of a resource is not const
+  from.res.pitch2D.devPtr = const_cast<std::uint32_t*>(texels);
   from.res.pitch2D.desc =
       image.texels == Texels::kColours
           ? cudaChannelFormatDesc{10, 10, 10, 2, cudaChannelFormatKindUnsignedNormalized1010102}
@@ -19,13 +23,12 @@ cudaError_t texture_on(std::uint32_t* texels, const Textures::Image& image, cuda
   from.res.pitch2D.height = static_cast<std::size_t>(image.height);
   from.res.pitch2D.pitchInBytes = static_cast<std::size_t>(texel_row(image.width)) * sizeof(std::uint32_t);
   cudaTextureDesc read{};
-  read.addressMode[0] = read.addressMode[1] = cudaAddressModeClamp;
+  read.addressMode[0] = read.addressMode[1] =
+      outside == Outside::kZeros ? cudaAddressModeBorder : cudaAddressModeClamp;
   read.filterMode = cudaFilterModeLinear;
   read.readMode = cudaReadModeElementType;  // the colours are normalised by their format
   return cudaCreateTextureObject(&to, &from, &read, nullptr);
 }
-
-}  // namespace
 
 std::size_t Textures::stride(int height, int width) {
   return (static_cast<std::size_t>(height) * static_cast<std::size_t>(texel_row(width)) + kInBase - 1) /
@@ -48,7 +51,8 @@ cudaError_t Textures::create(std::span<const Image> images) {
     at += kInBase - over;
   for (const Image& image : images) {
     cudaTextureObject_t texture = 0;
-    if (const cudaError_t error = texture_on(at, image, texture); error != cudaSuccess) return error;
+    if (const cudaError_t error = texture_on(at, image, Outside::kRepeated, texture); error != cudaSuccess)
+      return error;
     texels_.push_back(at);
     textures_.push_back(texture);
     at += stride(image.height, image.width);

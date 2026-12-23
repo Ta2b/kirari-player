@@ -10,8 +10,9 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/kernels/card.h"
+#include "gpu/nvidia/nets/tfix/blend.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
-#include "gpu/nvidia/nets/tfix/tfix_window_chain.h"
 #include "gpu/nvidia/sched/trial.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "onnx/onnx_cache.h"
@@ -25,8 +26,18 @@ namespace {
 constexpr std::string_view kInput = "input";
 constexpr std::string_view kFeatures = "features";
 
-int work(int net, bool half) {
-  return half ? 2 * net : net;
+// planes at the size of the frames that the player works on: at half size, the network's is half of it.
+Shape working_shape(const TfixFusedKey& key, int planes) {
+  const std::int64_t scale = key.half ? 2 : 1;
+  return {.dims = {1, planes, scale * key.height, scale * key.width}};
+}
+
+Shape frame_shape(const TfixFusedKey& key) {
+  return working_shape(key, kernels::kTfixImage);
+}
+
+Shape kept_shape(const TfixFusedKey& key) {
+  return working_shape(key, kernels::tfix_packed_planes(key.height, key.width, key.half, true));
 }
 
 bool matches(const Tensor& t, const Shape& shape) {
@@ -38,29 +49,32 @@ bool matches(const Tensor& t, const Shape& shape) {
 // --- The encoder ---
 
 std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load_direct(
-    const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-    const std::shared_ptr<SharedActivations>& shared, ConvSums sums) {
+    const TfixFusedKey& key, const RifeNativePiece& piece, const std::shared_ptr<SharedActivations>& shared,
+    ConvSums sums) {
+  if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: activation area missing");
   if (key.window || !kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: invalid encoder key");
-  std::unique_ptr<TfixEncoderEngine> engine(new TfixEncoderEngine());
-  engine->height_ = key.height;
-  engine->width_ = key.width;
-  engine->half_ = key.half;
+  std::unique_ptr<TfixEncoderEngine> engine(new TfixEncoderEngine(key));
   std::string error;
-  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, sums, error);
-  if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "direct CUDA TemporalFix: " + error);
-  if (auto ok = shared->reserve(engine->native_->encoder_workspace_bytes()); !ok)
-    return std::unexpected(std::move(ok.error()));
+  engine->net_ = TfixNativeNet::encoder(piece, key.height, key.width, sums, error);
+  if (!engine->net_) return refuse(RefusalCode::FormatUnsupported, "direct CUDA TemporalFix: " + error);
+  if (auto ok = shared->reserve(engine->work_bytes()); !ok) return std::unexpected(std::move(ok.error()));
   return engine;
 }
 
 Shape TfixEncoderEngine::input_shape() const {
-  return {.dims = {1, kernels::kTfixImage, work(height_, half_), work(width_, half_)}};
+  return frame_shape(key_);
 }
 
 Shape TfixEncoderEngine::output_shape() const {
-  return {.dims = {1, kernels::tfix_packed_planes(height_, width_, half_), work(height_, half_),
-                   work(width_, half_)}};
+  return kept_shape(key_);
+}
+
+std::int64_t TfixEncoderEngine::image_bytes() const {
+  const kernels::TfixDims planes{kernels::kTfixImage, key_.height, key_.width};
+  return key_.half ? static_cast<std::int64_t>(
+                         2U * kernels::tfix_align(static_cast<std::size_t>(planes.elements())))
+                   : 0;
 }
 
 std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
@@ -71,86 +85,84 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
       !matches(outputs[0], output_shape()))
     return refuse(RefusalCode::ShapeInvalid,
                   "fused TemporalFix: encoder, input or output different from the engine");
-  const kernels::TfixPacked packed = kernels::tfix_packed(height_, width_, half_);
-  const Tensor& rgb = inputs[0];
-  const Tensor& out = outputs[0];
-  void* const packed_ptr = tensor_address(out);
-  Tensor image = rgb;
-  if (half_) {
-    if (auto ok = cuda_check(launch_tfix_pool(tensor_address(rgb), packed_ptr, height_, width_, stream),
-                             "tfix_pool<<<>>>");
-        !ok)
-      return ok;
-    image = fused_tensor(out.handle, out.offset + packed.image * 2U, kernels::kTfixImage, height_, width_);
-  }
-  const Tensor traits =
-      fused_tensor(out.handle, out.offset + packed.traits * 2U, kernels::kTfixTraits, height_, width_);
-  // The native kernels' activations at the bottom of the zone.
-  const std::int64_t bytes = native_->encoder_workspace_bytes();
-  if (arena->bytes() < bytes) {
-    if (auto ok = arena->reserve(bytes); !ok) return ok;
-  }
-  arena->used(bytes);
-  if (auto ok =
-          cuda_check(native_->encode(stream, tensor_address(image), tensor_address(traits), arena->data()),
-                     "native TemporalFix: encoder");
+  if (auto ok = arena->reserve(work_bytes()); !ok) return ok;
+  const void* const rgb = tensor_address(inputs[0]);
+  void* const buffer = tensor_address(outputs[0]);
+  const tfix::Kept kept = tfix::kept_in(buffer, key_.height, key_.width);
+  tfix::Frame frame;
+  if (auto ok = cuda_check(frames_.find(buffer, frame), "fused TemporalFix: textures of a frame"); !ok)
+    return ok;
+  auto* const area = static_cast<std::byte*>(arena->data());
+  void* const reduced = key_.half ? area : nullptr;
+  if (auto ok = cuda_check(tfix::launch_image({.rgb = rgb,
+                                               .planes = reduced,
+                                               .height = key_.height,
+                                               .width = key_.width,
+                                               .texels = kept.image},
+                                              stream),
+                           "native TemporalFix: image");
       !ok)
     return ok;
-  return cuda_check(launch_tfix_pyramid(tensor_address(rgb), packed_ptr, height_, width_, half_, stream),
-                    "tfix_pyramid<<<>>>");
+  const void* encoded = nullptr;
+  if (auto ok = cuda_check(net_->encode(stream, key_.half ? reduced : rgb, area + image_bytes(), encoded),
+                           "native TemporalFix: encoder");
+      !ok)
+    return ok;
+  return cuda_check(tfix::launch_levels(frame.image, encoded, kept, key_.height, key_.width, stream),
+                    "native TemporalFix: reduced sizes");
 }
 
 // --- The window ---
 
-TfixWindowEngine::~TfixWindowEngine() {
-  if (zone_) zone_->drop_region(this);
+TfixWindowEngine::TfixWindowEngine(const TfixFusedKey& key) : key_(key), frames_(key.height, key.width) {
+  for (int r = 0; r < kernels::kTfixFrames; ++r) inputs_.push_back(onnx::frame_input_name(kInput, r));
+  for (int r = 0; r < kernels::kTfixFrames; ++r) inputs_.push_back(onnx::feature_input_name(kFeatures, r));
 }
 
 Shape TfixWindowEngine::image_shape() const {
-  return {.dims = {1, kernels::kTfixImage, work(height_, half_), work(width_, half_)}};
+  return frame_shape(key_);
 }
 
 Shape TfixWindowEngine::packed_shape() const {
-  return {.dims = {1, kernels::tfix_packed_planes(height_, width_, half_), work(height_, half_),
-                   work(width_, half_)}};
+  return kept_shape(key_);
 }
 
 std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load_direct(
-    const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+    const TfixFusedKey& key, std::span<const RifeNativePiece> pieces,
     const std::shared_ptr<SharedActivations>& shared, ConvSums sums) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: activation area missing");
   if (!key.window || !kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: invalid window key");
-  std::unique_ptr<TfixWindowEngine> engine(new TfixWindowEngine());
-  engine->height_ = key.height;
-  engine->width_ = key.width;
-  engine->half_ = key.half;
-  for (int r = 0; r < kernels::kTfixFrames; ++r) engine->inputs_.push_back(onnx::frame_input_name(kInput, r));
-  for (int r = 0; r < kernels::kTfixFrames; ++r)
-    engine->inputs_.push_back(onnx::feature_input_name(kFeatures, r));
+  if (pieces.size() != kernels::kTfixLevels + 1)
+    return refuse(RefusalCode::FormatUnsupported,
+                  "direct CUDA TemporalFix: three blocks and the confidence head expected");
+  std::unique_ptr<TfixWindowEngine> engine(new TfixWindowEngine(key));
   std::string error;
-  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, sums, error);
-  if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "direct CUDA TemporalFix: " + error);
-  // The zone reserves only what the plan's path reads (X1 and X2 reduced to their flow when their glue is
-  // fused, the head's input at the stride the head reads).
-  engine->compact_ = tfix_window_compact(*engine->native_);
-  engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, true, 0, engine->compact_);
-  // The kernels' work zone below the window's buffers.
-  engine->own_activation_ = engine->native_->workspace_bytes();
-  engine->scratch_offset_ = engine->scratch_offset_for(*shared);
-  if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
-  if (auto ok = engine->warm_up(shared); !ok) return std::unexpected(std::move(ok.error()));
+  engine->net_ =
+      TfixNativeNet::blocks(pieces.first(kernels::kTfixLevels), key.height, key.width, sums, error);
+  if (!engine->net_) return refuse(RefusalCode::FormatUnsupported, "direct CUDA TemporalFix: " + error);
+  cudaError_t made = cudaSuccess;
+  engine->confidence_ = tfix::Confidence::create(pieces.back(), key.height, key.width, made);
+  if (!engine->confidence_)
+    return refuse(RefusalCode::FormatUnsupported,
+                  std::format("direct CUDA TemporalFix: confidence head: {}", cudaGetErrorString(made)));
+  Card card;
+  if (auto ok = cuda_check(read_card(card), "direct CUDA TemporalFix: card"); !ok)
+    return std::unexpected(std::move(ok.error()));
+  engine->sms_ = card.sms;
+  engine->work_bytes_ = std::max(engine->net_->workspace_bytes(), engine->confidence_->workspace_bytes());
+  engine->zone_bytes_ = static_cast<std::int64_t>(engine->zone(nullptr).bytes);
+  if (auto ok = engine->try_out(shared); !ok) return std::unexpected(std::move(ok.error()));
   return engine;
 }
 
 // Windows of zeros through the whole chain: the fourteen inputs read the same two buffers.
-std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<SharedActivations>& shared) {
-  const Shape image = image_shape();
-  const Shape packed = packed_shape();
-  const auto plane =
-      static_cast<std::size_t>(work(height_, half_)) * static_cast<std::size_t>(work(width_, half_)) * 2U;
-  const std::size_t image_bytes = static_cast<std::size_t>(image.dims[1]) * plane;
-  const std::array bytes{image_bytes, static_cast<std::size_t>(packed.dims[1]) * plane, image_bytes};
+std::expected<void, Refusal> TfixWindowEngine::try_out(const std::shared_ptr<SharedActivations>& shared) {
+  const Shape image = image_shape(), packed = packed_shape();
+  const auto bytes_of = [](const Shape& shape) {
+    return static_cast<std::size_t>(shape.dims[1] * shape.dims[2] * shape.dims[3]) * 2U;
+  };
+  const std::array bytes{bytes_of(image), bytes_of(packed), bytes_of(image)};
   return trial_on_zeros(
       "fused TemporalFix", bytes,
       [&](cudaStream_t stream, std::span<void* const> buffers) {
@@ -168,43 +180,26 @@ std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<Sha
       [this] {
         graphs_.clear();
         static_cast<void>(graphs_.take_notice());
+        frames_.forget();
       });
 }
 
-std::string TfixWindowEngine::layout_note() const {
-  return compact_.flow2 ? "" : ", block 2 flow interleaved (glue or head not fused)";
-}
-
-std::size_t TfixWindowEngine::scratch_offset_for(SharedActivations& zone) {
-  return static_cast<std::size_t>(
-      zone.region_offset(this, own_activation_, static_cast<std::int64_t>(layout_.bytes())));
-}
-
-std::expected<void, Refusal> TfixWindowEngine::follow_zone(const std::shared_ptr<SharedActivations>& arena) {
-  const std::size_t offset = scratch_offset_for(*arena);
-  const auto needed = static_cast<std::int64_t>(offset + layout_.bytes());
-  if (arena == zone_ && offset == scratch_offset_ && arena->bytes() >= needed &&
-      zone_generation_ == arena->generation())
-    return {};
-  scratch_offset_ = offset;
-  return use_zone(arena);
-}
-
-std::expected<void, Refusal> TfixWindowEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
-  const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes());
-  if (auto ok = zone->reserve_region(this, zone == zone_, needed); !ok) return ok;
-  if (zone_ && zone_ != zone) zone_->drop_region(this);
-  zone_ = zone;
-  zone_generation_ = zone->generation();
-  graphs_.clear();  // captured on another address
-  return {};
-}
-
-std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
-                                                   const std::shared_ptr<SharedActivations>& arena) {
-  void* const base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
-  const TfixShape shape = tfix_shape(height_, width_, half_, base, true, compact_);
-  return cuda_check(run_tfix_window(*native_, shape, arena->data(), stream), "native TemporalFix: window");
+std::expected<void, Refusal> TfixWindowEngine::chain(cudaStream_t stream, const TfixShape& shape,
+                                                     void* workspace) const {
+  for (int b = 0; b < kernels::kTfixLevels; ++b) {
+    if (auto ok = cuda_check(net_->block(stream, b, shape, workspace), "native TemporalFix: block"); !ok)
+      return ok;
+  }
+  const tfix::LastFlow flow = shape.last_flow();
+  if (auto ok = cuda_check(confidence_->run(stream, shape.table, flow, shape.confidence, workspace),
+                           "native TemporalFix: confidence");
+      !ok)
+    return ok;
+  return cuda_check(
+      tfix::launch_blend(
+          {.table = shape.table, .flow = flow, .confidence = shape.confidence, .half = key_.half}, sms_,
+          stream),
+      "native TemporalFix: blend");
 }
 
 std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
@@ -224,30 +219,37 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
   if (!matches(outputs[0], image_shape()))
     return refuse(RefusalCode::ShapeInvalid,
                   "fused TemporalFix: output of a shape or type different from the engine");
-  if (auto ok = follow_zone(arena); !ok) return ok;
-  // The address table, copied on the stream before the chain: outside the graph, which reads it.
-  TfixTable table;
+  tfix::Table table;
   for (std::size_t r = 0; r < frames; ++r) {
-    table.rgb[r] = tensor_address(inputs[r]);
-    table.packed[r] = tensor_address(inputs[frames + r]);
+    if (auto ok = cuda_check(frames_.find(tensor_address(inputs[frames + r]), table.frames[r]),
+                             "fused TemporalFix: textures of a frame");
+        !ok)
+      return ok;
   }
+  table.rgb = tensor_address(inputs[kernels::kTfixCenter]);
   table.out = tensor_address(outputs[0]);
-  auto* device_table = static_cast<std::byte*>(arena->data()) + scratch_offset_ + layout_.table * 2U;
-  if (auto ok =
-          cuda_check(cudaMemcpyAsync(device_table, &table, sizeof(table), cudaMemcpyHostToDevice, stream),
-                     "cudaMemcpyAsync (table TemporalFix)");
+
+  if (auto ok = arena->reserve(work_bytes_ + zone_bytes_); !ok) return ok;
+  if (arena != area_ || arena->generation() != area_generation_) {
+    area_ = arena;
+    area_generation_ = arena->generation();
+    graphs_.clear();  // captured on another address
+  }
+  void* const workspace = arena->data();
+  const TfixZone zone = this->zone(static_cast<std::byte*>(workspace) + work_bytes_);
+  // Copied on the stream before the chain: outside the graph, which reads it.
+  if (auto ok = cuda_check(cudaMemcpyAsync(zone.table, &table, sizeof(table), cudaMemcpyHostToDevice, stream),
+                           "cudaMemcpyAsync (table TemporalFix)");
       !ok)
     return ok;
-  // The native kernels' activations, below the window's buffers.
-  arena->used(native_->workspace_bytes());
-  const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
+  const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(workspace),
                              static_cast<std::uintptr_t>(arena->generation()),
-                             scratch_offset_,
+                             0,
                              0,
                              0,
                              0,
                              0};
-  return graphs_.launch(stream, key, [&] { return run(stream, arena); });
+  return graphs_.launch(stream, key, [&] { return chain(stream, zone.shape, workspace); });
 }
 
 }  // namespace kirari::gpu::cuda

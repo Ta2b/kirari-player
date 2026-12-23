@@ -5,8 +5,8 @@
 #include <cuda_fp16.h>
 #include <limits>
 
+#include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
-#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 #include "onnx/gmflow_attention.h"
 
 namespace kirari::gpu::cuda {
@@ -62,7 +62,37 @@ __device__ __forceinline__ float2 expanded_flow(const float2* flow, Grid g, int 
                      2.F * warp::lerp2(a.y, b.y, c.y, d.y, ax, ay));
 }
 
-__device__ __forceinline__ uint4 warp_pack(const __half* image, int c, const tfix::ZeroTap& tap) {
+// Bilinear GridSample, align_corners 0, zeros outside: the four neighbours of (px, py) in pixels and their
+// weights, zero for a neighbour outside the image (index brought back to 0).
+struct ZeroTap {
+  int index[4];
+  float weight[4];
+};
+
+__device__ __forceinline__ ZeroTap zero_tap(float px, float py, int height, int width) {
+  // Bounded: beyond, all the neighbours are outside; a NaN or oversized flow does not reach the conversion.
+  px = fminf(fmaxf(px, -2.0F), static_cast<float>(width) + 1.0F);
+  py = fminf(fmaxf(py, -2.0F), static_cast<float>(height) + 1.0F);
+  const float fx = floorf(px);
+  const float fy = floorf(py);
+  const int x0 = static_cast<int>(fx);
+  const int y0 = static_cast<int>(fy);
+  const float ax = px - fx;
+  const float ay = py - fy;
+  ZeroTap t;
+#pragma unroll
+  for (int i = 0; i < 4; ++i) {
+    const int x = x0 + (i & 1);
+    const int y = y0 + (i >> 1);
+    const bool inside = x >= 0 && x < width && y >= 0 && y < height;
+    const float w = ((i & 1) != 0 ? ax : 1.0F - ax) * ((i >> 1) != 0 ? ay : 1.0F - ay);
+    t.index[i] = inside ? y * width + x : 0;
+    t.weight[i] = inside ? w : 0.0F;
+  }
+  return t;
+}
+
+__device__ __forceinline__ uint4 warp_pack(const __half* image, int c, const ZeroTap& tap) {
   float2 sum[kPack / 2]{};
 #pragma unroll
   for (int corner = 0; corner < 4; ++corner) {
@@ -111,8 +141,7 @@ __global__ void __launch_bounds__(kThreads)
       f.x = __shfl_sync(0xffffffffU, f.x, 0, kLanes);
       f.y = __shfl_sync(0xffffffffU, f.y, 0, kLanes);
       if (pixel >= plane) return;
-      const auto tap =
-          tfix::zero_tap(static_cast<float>(x) + f.x, static_cast<float>(y) + f.y, g.height, g.width);
+      const auto tap = zero_tap(static_cast<float>(x) + f.x, static_cast<float>(y) + f.y, g.height, g.width);
       value = warp_pack(image, c, tap);
     }
   }

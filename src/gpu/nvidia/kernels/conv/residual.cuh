@@ -215,6 +215,8 @@ struct Worker {
     to[2] = as_word(__hfma2(__hneg2(half), v[1], even));
     to[3] = as_word(v[2]);
   }
+  // Few: two pieces at most are on their way, for a kernel whose registers hold no more.
+  template <bool Few = resident::kTuring>
   __device__ __forceinline__ void weights(Held& b) const {
     const int set = kSteps == 1 ? 0 : warp / kRows;
     const Rows r = rows_at(warp % kRows);
@@ -222,11 +224,7 @@ struct Worker {
     unsigned made[S::kPieces] = {};
 #pragma unroll
     for (int piece = 0; piece < S::kPieces; ++piece) {
-      // Two pieces at most are on their way: the registers of an RTX 20 kernel hold no more.
-      unsigned after = 0;
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
-      if (piece >= 2) after = made[piece - 2] & p.zero;
-#endif
+      const unsigned after = Few && piece >= 2 ? made[piece >= 2 ? piece - 2 : 0] & p.zero : 0U;
       std::uint32_t tap[4][9];
 #pragma unroll
       for (int i = 0; i < 9; ++i) {

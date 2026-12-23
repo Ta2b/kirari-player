@@ -218,7 +218,6 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));
   // The lanes finish before the check on its private stream, which writes into the zone.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
-  shared->used(need);
   auto db = check(*engine->net_, *model, height, width, shared->data());
   if (!db) return std::unexpected(std::move(db.error()));
   engine->check_db_ = *db;
@@ -240,7 +239,6 @@ std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream,
   if (!arena) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: activation area missing");
   const std::int64_t need = net_->workspace_bytes();
   if (auto ok = arena->reserve(need); !ok) return ok;
-  arena->used(need);
   // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   const auto* source = reinterpret_cast<const void*>(in.handle + in.offset);
   auto* target = reinterpret_cast<void*>(out.handle + out.offset);

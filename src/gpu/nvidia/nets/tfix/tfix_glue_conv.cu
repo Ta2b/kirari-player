@@ -1,9 +1,8 @@
-// The first convolution of a native TemporalFix block, glue included (tfix_glue_conv.h). The glue
-// (glue_kernel) used to write X_level, 26 channels at stride 32 for the six supports, which this convolution
-// read back: ~160 MB per window at level 2 at half size 1080p, a bandwidth-bound kernel (ncu). Here, each
-// block computes its input tile (halo included) by tfix::glue_point, the same halves to the bit; a tile of 4
-// × 32 stride-2 outputs reads 9 × 65 points, 14 % more than its 8 × 64. The rest is conv_native::conv_kernel:
-// same sums in the same order, same output.
+// The first convolution of a TemporalFix block, glue included (tfix_glue_conv.h). The glue (glue_kernel) used
+// to write X_level, 26 channels at stride 32 for the six supports, which this convolution read back: ~160 MB
+// per window at level 2 at half size 1080p, a bandwidth-bound kernel (ncu). Here, each block computes its
+// input tile (halo included) by tfix::glue_point; a tile of 4 × 32 stride-2 outputs reads 9 × 65 points, 14 %
+// more than its 8 × 64. The rest is conv_native::conv_kernel.
 #include "gpu/nvidia/nets/tfix/tfix_glue.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_glue_conv.h"
 
@@ -11,10 +10,6 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace cn = conv_native;
-
-__constant__ int kFrame[kernels::kTfixSupports] = {0, 1, 2, 4, 5, 6};
-__constant__ float kTimes[kernels::kTfixSupports] = {-1.0F,           -0.66650390625F, -0.333251953125F,
-                                                     0.333251953125F, 0.66650390625F,  1.0F};
 
 constexpr int kKc = 32;  // X_level: 26 channels padded to 32, a single slice
 constexpr int kS = 2;
@@ -39,10 +34,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
   // The input tile: X_level computed on the fly, zeros outside the level. The block of the first output tile
   // whose core (the 8 × 64 points without halo) contains a point also writes its flow.
   const int y0 = ty0 * kS - 1, x0 = tx0 * kS - 1;
-  const long long plane = static_cast<long long>(p.ih) * p.iw;
-  const tfix::FlowView flow = level != 2       ? tfix::level1_flow(s, plane, k)
-                              : s.flow_compact ? tfix::level2_flow<true>(s, plane, k)
-                                               : tfix::level2_flow<false>(s, plane, k);
+  __half* const flow = s.flow[level] + static_cast<long long>(k) * p.ih * p.iw * s.flow_ld[level];
   for (int q = static_cast<int>(threadIdx.x); q < G::kIR * G::kIC; q += cn::kThreads) {
     const int r = q / G::kIC, col = q - r * G::kIC;
     const int y = y0 + r, x = x0 + col;
@@ -53,7 +45,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
       continue;
     }
     __half o[kernels::kTfixX];
-    tfix::glue_point(s, level, k, kFrame[k], kTimes[k], x, y, o);
+    tfix::glue_point(s, level, k, x, y, o);
     __half padded[kKc];
 #pragma unroll
     for (int c = 0; c < kKc; ++c) padded[c] = c < kernels::kTfixX ? o[c] : __float2half_rn(0.0F);
@@ -61,7 +53,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
     for (int j = 0; j < kKc / 8; ++j) to[j] = reinterpret_cast<const uint4*>(padded)[j];
     if (tile == 0 && r >= 1 && r <= G::kTH * kS && col >= 1 && col <= cn::kTW * kS) {
       const long long at = static_cast<long long>(y) * p.iw + x;
-      *reinterpret_cast<__half2*>(&flow.v(flow.c, at)) = __halves2half2(o[24], o[25]);
+      *reinterpret_cast<__half2*>(flow + at * s.flow_ld[level]) = __halves2half2(o[24], o[25]);
     }
   }
   __syncthreads();

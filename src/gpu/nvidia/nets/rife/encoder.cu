@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gpu/nvidia/kernels/conv/plan.h"
+#include "gpu/nvidia/kernels/texel.cuh"
 #include "gpu/nvidia/kernels/texel.h"
 #include "gpu/nvidia/nets/rife/encoder.h"
 
@@ -20,12 +21,6 @@ using namespace conv_native;
 constexpr int kChannels = 16;
 
 // --- First layer ---
-
-// Ten bits per colour, red in the low ones.
-__device__ __forceinline__ std::uint32_t ten_bits(float3 v) {
-  const auto bits = [](float c) { return static_cast<std::uint32_t>(__saturatef(c) * 1023.F + .5F); };
-  return bits(v.x) | bits(v.y) << 10U | bits(v.z) << 20U | 3U << 30U;
-}
 
 // The pixel (y, x) of an image of three planes reduced by step: the mean of the four around its centre. Its
 // rows have width pixels.

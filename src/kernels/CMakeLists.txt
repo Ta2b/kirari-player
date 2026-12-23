@@ -21,6 +21,7 @@ kirari_add_module(kernels
     ref/resample.cpp
     ref/rife.cpp
     ref/rife_fused.cpp
+    ref/tfix_fused.cpp
     ref/transfer.cpp
     ref/warp.cpp
     ref/warp_pan.cpp)

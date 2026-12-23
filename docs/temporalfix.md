@@ -18,51 +18,56 @@ full-size frame. At the edges of an epoch (opening, seek, end), the window is mi
 ## Fused
 
 The model is cut into five convolution pieces (`src/onnx/tfix_split.*`): the encoder, run once per ingested frame,
-then per window the three flow blocks and the confidence head, in batches of six taps. Between them, our kernels do
-the glue (Resize, doubled flow, pyramid warp, Concat) and the final blend (`src/gpu/nvidia/nets/tfix`); the whole
-window is a CUDA graph. The convolutions run on our kernels (`conv_native`). 1080p on an RTX 4070 Ti: 27.9 ms
-for the original graph; native, with f16 sums: 6.1 ms at the floor and 8.6 ms median under load (full size). The reference
-measurement is to be redone with its recipe (nsys range of the window, clip of `tools/bench/clips.toml`).
+then per window the three flow blocks and the confidence head, for the six frames around the middle one. Resize, doubled
+flow, warped pyramids, Concat, confidence and final blend are ours.
 
-Per-pixel passes of TemporalFix (confidence head 2.15 ms, glue 2 × 0.54 ms, blend 0.77 ms) take ~4 ms per source
-frame, the largest per-pixel share of the recommended chain; the head loses 45 % of its shared-memory accesses to
-bank conflicts.
+### Under CUDA
 
-The plan of the native kernels (output tile, split K, glue fused into the first layer of blocks 1 and 2) depends on
-the card's SM count and the size (`src/gpu/nvidia/nets/tfix/tfix_plan.h`, replayed for other cards by
-`tests/unit/gpu/tfix_plan_test.cpp`). The head reads its input at stride 24 only when the level-2 glue is fused
-too: conf_kernel's compact path goes with it. The window's zone follows the same plan (`kernels::TfixCompact`): X1
-and X2 keep only their flow when their glue is fused, and the head's input takes stride 24 (1080p at half size: about
-127 → 59 MiB, 4K at full size 1.93 → 0.88 GiB, computed by `tfix_layout`; to confirm with `cudaMemGetInfo`).
+The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
+
+- **what is kept of a frame** (`frame.h`): the network's image and its reductions by 2 and 4, in texels of four bytes
+  that the texture units sample, zeros outside: three colours on ten bits, or two features in halves; the reduction by
+  8 in planes. Four planes of halves at the size of the frame, one at half size, where Vulkan keeps seven and three;
+- **the blocks** (`tfix_native_net.h`): the kernels of `kernels/conv/conv.cuh`. The first convolution of blocks 1 and 2
+  makes its own input when the card and the size allow it (`tfix_plan.h`, replayed for other cards by
+  `tests/unit/gpu/tfix_plan_test.cpp`); it then leaves nothing in memory but the flow it was given;
+- **the confidence** (`confidence.h`): one kernel puts a moved frame next to the middle one, 25 channels per point; one
+  other makes the three convolutions of the head, going down strips of 26 columns: the first two by Winograd, F(4, 3) on
+  the rows and F(2, 3) on the columns, the third as it is, and nothing between them leaves the shared memory. Each
+  launch takes as many frames as the L2 cache holds: one at 1080p on an RTX 4070 Ti, six at half size;
+- **the blend** (`blend.h`): the same flow, computed again from the output of block 2, the frames sampled again, their
+  weights, and at half size the correction enlarged onto the whole frame.
+
+An L4 at 900 MHz, in ms, before and after the textures, the strips and the head by Winograd (`tools/bench/bench.sh` does
+not isolate a window: bench of the engines alone, five ABBA rounds):
+
+| Network, frame | window | encoder |
+|---|---|---|
+| full size, 1280 × 720 | 7.91 → 3.84 | 0.49 → 0.34 |
+| full size, 1920 × 1080 | 17.36 → 8.34 | 1.06 → 0.76 |
+| full size, 2560 × 1440 | 30.35 → 15.52 | 2.07 → 1.39 |
+| half size, 1280 × 720 | 2.43 → 1.28 | 0.18 → 0.13 |
+| half size, 1920 × 1080 | 4.82 → 2.41 | 0.33 → 0.23 |
+| half size, 2560 × 1440 | 8.06 → 4.01 | 0.61 → 0.41 |
+
+On ten bits and at positions rounded to 1/256 of a pixel, the image stays 77 to 78 dB from the same window in FP32 (Light
+and Strong, 640 × 352, simulated); the sums in f16 below set the precision. The head by Winograd leaves 90 dB alone.
 
 ### Sums: f16
 
-Every convolution (encoder, blocks, head) sums in f16, up to 9 × 96 = 864 terms per output in the blocks, at both
-precision levels. Measured on an RTX 4070 Ti (Re:Zero, half size, Normal) against TensorRT FP16: 64.7 dB on the
-encoder (0.11 ms), 56.2 dB on the window (2.01 ms); the opening verdict judges it again on each card against the
-Vulkan reference. Audit 6 (H03) had made f32 the default as if f16 had no measurement; it is undone, since the f32
-form has no time measured on any card, and it loses the compact window above: the head then reads its input at the
-convolutions' stride of 32 (1080p at half size: 127 MiB instead of 59, computed).
+The convolutions of the encoder and of the blocks add in f16, up to 9 × 96 = 864 terms per output, at both precision
+levels; so do those of the confidence. What more precise sums would give the first two, on an L4: mean PSNR of the
+window against the Vulkan reference (verdict scene, 1080p, Light / Normal / Strong), and its time when f32 sums run at
+half the rate of f16, as on a GeForce:
 
-The same kernels run on a CPU emulator, against the Vulkan module in f32 (lavapipe), verdict scene at 640 × 360, mean
-PSNR (worst frame):
-
-| Model, size | f16 | mixed | f32 |
+| Network | f16 | mixed | f32 |
 |---|---|---|---|
-| Light, full size | 57.2 dB (45.2) | 64.2 (54.2) | 68.7 (59.3) |
-| Strong, full size | 57.8 dB (49.2) | 63.1 (52.3) | 66.2 (58.5) |
-| Light, half size | 71.9 dB | 76.1 | 77.6 |
+| full size | 56.2 / 55.1 / 54.3 dB, 8.34 ms | 61.8 / 60.1 / 60.5 dB, +6.3 % | 64.3 / 62.8 / 62.1 dB, +17.7 % |
+| half size | 69.8 / 66.2 / 64.9 dB, 2.41 ms | 70.4 / 68.9 / 68.0 dB, +4.1 % | 71.4 / 69.2 / 68.6 dB, +16.6 % |
 
-The bench trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision by 2027-01-31, `trial_options.h`) switches all
-TemporalFix convolutions, to measure on an RTX card what more precise sums gain and cost:
-
-1. quality: `KIRARI_AB_TFIX_SUMS=<f16|mixed|f32> kirari_backend_cuda_tests "[.cross_parity]"` (TemporalFix
-   sections), PSNR and worst tile against the Vulkan reference in `parite.tsv`, for each value;
-2. cost: `tools/bench/bench.sh` on playback with Stability Strong at 1080p, A without the variable, B with
-   `mixed`, then with `f32`.
-
-Decision: if mixed or f32 gains visibly (PSNR, worst tile) for a cost the chain absorbs, it becomes the default;
-otherwise f16 stays. The trial is deleted either way.
+f16 stays the default. Blocks 1 and 2 are made of separable layers that are computed as dense ones, with nine times the
+terms: the trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision by 2027-01-31, `trial_options.h`) ends when they are
+computed as they are, which should give part of this precision back for less time (to measure).
 
 ## Under Vulkan
 

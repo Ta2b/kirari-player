@@ -1,27 +1,23 @@
-// Sections: Buffers and sizes; Choosing and launching the convolutions; Kernels specific to TemporalFix;
-// Layers and pieces; The network.
+// Sections: Buffers and sizes; Choosing and launching the convolutions; Layers and pieces; The network.
 //
-// Native TemporalFix (tfix_native_net.h): the layers of each piece planned once (input channel slice, output
-// channel tile, split K, grid), their weights packed in the order of the mma's B fragments
+// The convolutions of TemporalFix (tfix_native_net.h): the layers of each piece planned once (input channel
+// slice, output channel tile, split K, grid), their weights packed in the order of the mma's B fragments
 // (conv_native::pack), then one launch per layer. The six supports of a block go in one batch
 // (Params::batch). The activations between two layers alternate between two buffers of the work zone; a
 // ResConv's input therefore stays readable for its residual addition. The partial sums of a split-K layer go
 // into a third buffer, after the two.
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/plan.h"
-#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_glue_conv.h"
-#include "gpu/nvidia/nets/tfix/tfix_head.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "gpu/nvidia/nets/tfix/tfix_plan.h"
 #include "kernels/spec/tfix_fused.h"
@@ -118,23 +114,6 @@ void launch_reduce(int width, int batch, cudaStream_t stream, const cn::BatchPar
   reduce_kernel<<<grid, 256, 0, stream>>>(p, width);
 }
 
-// --- Kernels specific to TemporalFix ---
-
-// The encoder's features: its last convolution (per pixel at stride 8, 4 channels, ih × iw) enlarged to h ×
-// w, the graph's half-pixel linear Resize, in four planes.
-__global__ void traits_kernel(const __half* in, int ih, int iw, __half* out, int h, int w) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= w || y >= h) return;
-  const tfix::Axis ax = tfix::resize_axis(x, iw, w);
-  const tfix::Axis ay = tfix::resize_axis(y, ih, h);
-  const tfix::View v{const_cast<__half*>(in), 1,
-                     8};  // NOLINT(cppcoreguidelines-pro-type-const-cast) read only
-  const long long plane = static_cast<long long>(h) * w;
-  for (int c = 0; c < kernels::kTfixTraits; ++c)
-    out[c * plane + static_cast<long long>(y) * w + x] = __float2half_rn(tfix::resized(v, c, iw, ax, ay));
-}
-
 // --- Layers and pieces ---
 
 struct Layer {
@@ -187,12 +166,7 @@ bool uploaded(cudaError_t result, std::string& error) {
 
 class Net final : public TfixNativeNet {
  public:
-  Net(ConvSums sums, bool compact_head) : sums_(sums), compact_head_(compact_head) {
-    int device = 0;
-    if (cudaGetDevice(&device) == cudaSuccess)
-      static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
-    sms_ = std::max(sms_, 1);
-  }
+  Net(ConvSums sums, int sms) : sums_(sums), sms_(sms) {}
 
   // The layers of a piece: input ih × iw at stride in_ld (0: the image in planes), batch of batch images,
   // expected output out_h × out_w with out_channels channels.
@@ -240,80 +214,45 @@ class Net final : public TfixNativeNet {
     pieces_.push_back(std::move(planned));
     return true;
   }
-  // The place of an absent piece (a window's encoder): run refuses it.
-  void skip() { pieces_.emplace_back(); }
 
-  // The encoder: its zone, then the output of its last layer (h × w at stride 8) before its enlargement.
-  std::int64_t encoder_bytes() const {
-    if (pieces_.empty() || pieces_[0].layers.empty()) return 0;
-    const Layer& last = pieces_[0].layers.back();
-    return pieces_[0].bytes() + align256(std::int64_t{last.oh} * last.ow * last.out_ld * 2);
-  }
-  std::int64_t encoder_workspace_bytes() const override { return encoder_bytes(); }
+  // The encoder: its zone, then the output of its last layer.
   std::int64_t workspace_bytes() const override {
-    std::int64_t most = encoder_bytes();
-    for (std::size_t i = 1; i < pieces_.size(); ++i) {
-      if (!uses_fused_head(i)) most = std::max(most, pieces_[i].bytes());
+    if (!blocks_) {
+      const Layer& last = pieces_.front().layers.back();
+      return pieces_.front().bytes() + align256(std::int64_t{last.oh} * last.ow * last.out_ld * 2);
     }
+    std::int64_t most = 0;
+    for (const Piece& piece : pieces_) most = std::max(most, piece.bytes());
     return most;
   }
-  ConvSums sums() const override { return sums_; }
-  // One decision for both sides of the head's input (tfix_plan::head_in_ld): conf_kernel writes the compact
-  // stride only with the fused level-2 glue, so the head reads it only then.
-  int head_in_ld() const override {
-    const bool fused = uses_fused_head(static_cast<std::size_t>(kernels::kTfixLevels) + 1);
-    return tfix_plan::head_in_ld(compact_head_, fused, glues(2), sums_);
+
+  cudaError_t encode(cudaStream_t stream, const void* image, void* workspace,
+                     const void*& encoded) const override {
+    if (blocks_) return cudaErrorInvalidValue;
+    void* const to = static_cast<std::byte*>(workspace) + pieces_.front().bytes();
+    encoded = to;
+    return run(stream, 0, image, to, workspace);
   }
 
-  cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const override {
-    if (pieces_.empty() || pieces_[0].layers.empty()) return cudaErrorInvalidValue;
-    const Layer& last = pieces_[0].layers.back();
-    auto* low = reinterpret_cast<__half*>(static_cast<std::uint8_t*>(workspace) + pieces_[0].bytes());
-    if (cudaError_t e = run(stream, 0, image, low, workspace); e != cudaSuccess) return e;
-    const int h = pieces_[0].layers.front().ih;
-    const int w = pieces_[0].layers.front().iw;
-    const dim3 block(16, 16);
-    const dim3 grid(static_cast<unsigned>((w + 15) / 16), static_cast<unsigned>((h + 15) / 16));
-    traits_kernel<<<grid, block, 0, stream>>>(low, last.oh, last.ow, static_cast<__half*>(traits), h, w);
-    return cudaGetLastError();
+  cudaError_t block(cudaStream_t stream, int b, const TfixShape& shape, void* workspace) const override {
+    if (!blocks_ || b < 0 || b >= kernels::kTfixLevels) return cudaErrorInvalidValue;
+    if (glues(b)) return run(stream, b, nullptr, shape.y[b], workspace, &shape);
+    const cudaError_t error = b == 0 ? launch_tfix_first(shape, stream) : launch_tfix_glue(shape, b, stream);
+    return error == cudaSuccess ? run(stream, b, shape.x[b], shape.y[b], workspace) : error;
   }
-  cudaError_t window(cudaStream_t stream, int k, const void* x, void* y, void* workspace) const override {
-    if (k < 0 || k > kernels::kTfixLevels) return cudaErrorInvalidValue;
-    const auto index = static_cast<std::size_t>(k) + 1;
-    if (uses_fused_head(index)) {
-      const Layer& first = pieces_[index].layers.front();
-      return head_->run(stream, x, y, first.ih, first.iw, pieces_[index].batch, head_in_ld());
-    }
-    return run(stream, index, x, y, workspace);
+
+  TfixGlued glued() const override {
+    TfixGlued is{};
+    for (int b = 0; blocks_ && b < kernels::kTfixLevels; ++b) is[static_cast<std::size_t>(b)] = glues(b);
+    return is;
   }
-  bool glues(int k) const override {
-    const auto index = static_cast<std::size_t>(k) + 1;
-    return k >= 1 && k < kernels::kTfixLevels && index < pieces_.size() && !pieces_[index].layers.empty() &&
-           pieces_[index].layers.front().glue != nullptr;
-  }
-  cudaError_t window_glued(cudaStream_t stream, int k, const TfixShape& shape, void* y,
-                           void* workspace) const override {
-    if (!glues(k)) return cudaErrorInvalidValue;
-    return run(stream, static_cast<std::size_t>(k) + 1, nullptr, y, workspace, &shape, k);
-  }
-  // The head, always fused (tfix_head.h): only its input size and its batch are kept, for window().
-  void fuse_head(std::unique_ptr<TfixHead> head, int h, int w, int batch) {
-    Piece piece;
-    piece.batch = batch;
-    piece.layers = std::vector<Layer>(1);
-    Layer& input = piece.layers.front();
-    input.ih = input.oh = h;
-    input.iw = input.ow = w;
-    pieces_.push_back(std::move(piece));
-    head_ = std::move(head);
-  }
-  // The glue of blocks 1 and 2 fused into their first layer, if it has the shape: 3 × 3 at stride 2 over 32
-  // channels in one slice, without split K or residual.
-  void fuse_glue() {
-    for (int k = 1; k < kernels::kTfixLevels; ++k) {
-      const auto index = static_cast<std::size_t>(k) + 1;
-      if (index >= pieces_.size() || pieces_[index].layers.empty()) continue;
-      Layer& first = pieces_[index].layers.front();
+
+  // The pieces planned are the three blocks. The glue of blocks 1 and 2 goes into their first layer, if it
+  // has the shape: 3 × 3 at stride 2 over 32 channels in one slice, without split K or residual.
+  void are_blocks() {
+    blocks_ = true;
+    for (std::size_t b = 1; b < pieces_.size(); ++b) {
+      Layer& first = pieces_[b].layers.front();
       const tfix_plan::Shape shape{
           .kc = first.kc, .ct = first.ct, .tiles = first.tiles, .ksplit = first.ksplit};
       if (tfix_plan::glue_fuses(first.kind, first.cin, shape, first.residual))
@@ -322,11 +261,7 @@ class Net final : public TfixNativeNet {
   }
 
  private:
-  // The fused head writes directly into the output, without the fallback plan's buffers.
-  bool uses_fused_head(std::size_t index) const {
-    return index == static_cast<std::size_t>(kernels::kTfixLevels) + 1 && head_ != nullptr &&
-           index < pieces_.size() && !pieces_[index].layers.empty();
-  }
+  bool glues(int b) const { return pieces_[static_cast<std::size_t>(b)].layers.front().glue != nullptr; }
 
   // Input channel slice, output channel tile, packed weights, launch, split K.
   bool build(const RifeNativeConv& conv, Layer& layer, bool last, int batch, std::int64_t& partial,
@@ -342,8 +277,8 @@ class Net final : public TfixNativeNet {
     layer.kc = shape.kc;
     layer.ct = shape.ct;
     layer.tiles = shape.tiles;
-    // The piece's output at the stride the glue reads, that of an inner layer at stride 16.
-    layer.out_ld = last ? kernels::tfix_out_ld(conv.cout, true) : cout;
+    // The piece's output: by eights of channels, as many as the kernels write at once.
+    layer.out_ld = last ? (conv.cout + 7) / 8 * 8 : cout;
     if (layer.residual && layer.out_ld != layer.in_ld) {
       error = "residual between two different strides";
       return false;
@@ -389,11 +324,10 @@ class Net final : public TfixNativeNet {
     return true;
   }
 
-  // glue: the first layer computes its glue (level level) instead of reading in.
-  cudaError_t run(cudaStream_t stream, std::size_t index, const void* in, void* out, void* workspace,
-                  const TfixShape* glue = nullptr, int level = 0) const {
-    if (index >= pieces_.size() || pieces_[index].layers.empty()) return cudaErrorInvalidValue;
-    const Piece& piece = pieces_[index];
+  // glue: the first layer of block `index` computes its input instead of reading in.
+  cudaError_t run(cudaStream_t stream, int index, const void* in, void* out, void* workspace,
+                  const TfixShape* glue = nullptr) const {
+    const Piece& piece = pieces_[static_cast<std::size_t>(index)];
     auto* ws = static_cast<std::uint8_t*>(workspace);
     __half* const buffers[2] = {reinterpret_cast<__half*>(ws), reinterpret_cast<__half*>(ws + piece.peak)};
     auto* const partial = reinterpret_cast<float*>(ws + 2 * piece.peak);
@@ -427,7 +361,7 @@ class Net final : public TfixNativeNet {
       p.out_batch = static_cast<long>(layer.oh) * layer.ow * layer.out_ld;
       p.skip_batch = p.in_batch;
       if (i == 0 && glue != nullptr)
-        layer.glue(layer.grid, layer.smem, stream, p, *glue, level);
+        layer.glue(layer.grid, layer.smem, stream, p, *glue, index);
       else
         layer.launch(layer.grid, layer.smem, stream, p);
       if (layer.ksplit > 1) launch_reduce(layer.tiles * layer.ct, piece.batch, stream, p);
@@ -437,66 +371,67 @@ class Net final : public TfixNativeNet {
   }
 
   ConvSums sums_;
-  bool compact_head_ = true;
-  int sms_ = 1;
+  int sms_;
+  bool blocks_ = false;
   std::vector<Piece> pieces_;
-  std::unique_ptr<TfixHead> head_;
 };
 
-}  // namespace
+// A net without pieces, or nothing and why.
+std::unique_ptr<Net> empty_net(int height, int width, ConvSums sums, std::string& error) {
+  if (!kernels::tfix_size_valid(height, width)) {
+    error = "an even size of 16 pixels at least expected";
+    return nullptr;
+  }
+  Card card;
+  if (const cudaError_t e = read_card(card); e != cudaSuccess) {
+    error = std::string("card: ") + cudaGetErrorString(e);
+    return nullptr;
+  }
+  return std::make_unique<Net>(sums, card.sms);
+}
 
-std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativePiece>& pieces, int height,
-                                                     int width, ConvSums sums, std::string& error,
-                                                     bool compact_head) {
-  if (pieces.size() != 2 + kernels::kTfixLevels || !kernels::tfix_size_valid(height, width)) {
-    error = "the encoder, three blocks and the head expected, at an even size";
-    return nullptr;
-  }
-  // One role at a time: the encoder alone, or the blocks and the head alone (the other pieces empty).
-  std::array<bool, 2 + kernels::kTfixLevels> filled{};
-  for (std::size_t i = 0; i < filled.size(); ++i) filled[i] = !pieces[i].empty();
-  const std::optional<bool> role = kernels::tfix_native_encoder(filled);
-  if (!role) {
-    error = "the encoder alone, or the three blocks and the head alone, expected";
-    return nullptr;
-  }
-  const bool encoder = *role;
-  auto net = std::make_unique<Net>(sums, compact_head);
-  if (!encoder) net->skip();
-  if (encoder &&
-      !net->plan(pieces[0], height, width, 0, 1, height / 2, width / 2, kernels::kTfixTraits, error)) {
-    error = "encoder: " + error;
-    return nullptr;
-  }
-  for (int b = 0; b < kernels::kTfixLevels; ++b) {
-    const kernels::TfixDims x = kernels::tfix_block_x(b, height, width);
-    const kernels::TfixDims y = kernels::tfix_block_y(b, height, width);
-    if (!encoder && !net->plan(pieces[static_cast<std::size_t>(b) + 1], x.height, x.width,
-                               kernels::tfix_in_ld(x.channels, true), kernels::kTfixSupports, y.height,
-                               y.width, kernels::kTfixY, error)) {
-      error = "block " + std::to_string(b) + ": " + error;
-      return nullptr;
-    }
-  }
-  if (!encoder) {
-    // The shipped heads (s1, s2, s3) all have the fused head's shape: a head of another shape is refused, and
-    // TemporalFix goes to Vulkan.
-    std::string unfused;
-    auto head = TfixHead::create(pieces.back(), sums, unfused);
-    if (!head) {
-      error = unfused;
-      return nullptr;
-    }
-    const kernels::TfixDims half = kernels::tfix_level(2, height, width);
-    net->fuse_head(std::move(head), half.height, half.width, kernels::kTfixSupports);
-    net->fuse_glue();
-  }
-  // The weights go out by cudaMemcpy, which the lanes' non-blocking streams do not wait for.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
+// The weights go out by cudaMemcpy, which the lanes' non-blocking streams do not wait for.
+std::unique_ptr<TfixNativeNet> once_loaded(std::unique_ptr<Net> net, std::string& error) {
+  if (const cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
     error = std::string("weight upload: ") + cudaGetErrorString(e);
     return nullptr;
   }
   return net;
+}
+
+}  // namespace
+
+std::unique_ptr<TfixNativeNet> TfixNativeNet::encoder(const RifeNativePiece& piece, int height, int width,
+                                                      ConvSums sums, std::string& error) {
+  auto net = empty_net(height, width, sums, error);
+  if (!net) return nullptr;
+  if (!net->plan(piece, height, width, 0, 1, height / 2, width / 2, kernels::kTfixTraits, error)) {
+    error = "encoder: " + error;
+    return nullptr;
+  }
+  return once_loaded(std::move(net), error);
+}
+
+std::unique_ptr<TfixNativeNet> TfixNativeNet::blocks(std::span<const RifeNativePiece> pieces, int height,
+                                                     int width, ConvSums sums, std::string& error) {
+  if (pieces.size() != kernels::kTfixLevels) {
+    error = "three blocks expected";
+    return nullptr;
+  }
+  auto net = empty_net(height, width, sums, error);
+  if (!net) return nullptr;
+  for (int b = 0; b < kernels::kTfixLevels; ++b) {
+    const kernels::TfixDims x = kernels::tfix_block_x(b, height, width);
+    const kernels::TfixDims y = kernels::tfix_block_y(b, height, width);
+    if (!net->plan(pieces[static_cast<std::size_t>(b)], x.height, x.width,
+                   kernels::tfix_in_ld(x.channels, true), kernels::kTfixSupports, y.height, y.width,
+                   kernels::kTfixY, error)) {
+      error = "block " + std::to_string(b) + ": " + error;
+      return nullptr;
+    }
+  }
+  net->are_blocks();
+  return once_loaded(std::move(net), error);
 }
 
 }  // namespace kirari::gpu::cuda
