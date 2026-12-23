@@ -19,7 +19,6 @@ src/gpu/vulkan/backend/net/alias.cpp	kirari::gpu::vk::net::Planner::slice_channe
 src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv_matrix	34	80
 src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::measure_with	40	140
 src/gpu/vulkan/compute/spirv_access.cpp	kirari::gpu::vk::spirv_readonly_bindings	37	51
-src/kernels/ref/frame_stats.cpp	kirari::kernels::ref::frame_counts	27	83
 src/lower/import_attrs.cpp	kirari::lower::detail::import_attrs	36	80
 src/lower/interpreter.cpp	kirari::lower::run	28	61
 src/lower/op_sample.cpp	kirari::lower::detail::resize_plan	30	58
