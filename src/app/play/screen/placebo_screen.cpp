@@ -90,6 +90,7 @@ void PlaceboScreen::release_ring() {
   pl_tex_destroy(s.vk->gpu, &s.composed);
   s.composed_key.reset();
   if (s.renderer != nullptr) pl_renderer_flush_cache(s.renderer);
+  s.peak_reads.forget();
 }
 
 bool PlaceboScreen::hdr_output() const {
@@ -108,6 +109,7 @@ void PlaceboScreen::Impl::request_output(bool hdr) {
   // notes the space it really gets.
   hdr_output = hdr && (offscreen || hdr10_offered);
   target_color = hdr_output ? pl_color_space_hdr10 : pl_color_space_srgb;
+  peak_reads.forget();
   channel->info("output requested: {}", hdr ? "HDR10" : "SDR");  // i18n-ok: log
   if (swapchain == nullptr) return;
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
@@ -129,6 +131,7 @@ void PlaceboScreen::Impl::announce(const pl_color_space& space) {
 
 void PlaceboScreen::new_scene() {
   if (impl_->renderer != nullptr) pl_renderer_flush_cache(impl_->renderer);
+  impl_->peak_reads.forget();
   ++impl_->grade_serial;
 }
 
@@ -275,9 +278,16 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
                                                           bool profiled) {
   KIRARI_TRACE("composition");
   pl_render_params params = pl_render_default_params;
-  // The peak measurement: only where it changes the output (placebo_peak.h).
-  if (image != nullptr && !peak_detection_needed(image->color, target.color, frame_graded))
+  // The peak measurement: only where it changes the output, and waited for only where the shot can have
+  // changed (placebo_peak.h).
+  pl_peak_detect_params measured = pl_peak_detect_default_params;
+  if (image != nullptr && !peak_detection_needed(image->color, target.color, frame_graded)) {
     params.peak_detect_params = nullptr;
+    peak_reads.forget();
+  } else if (image != nullptr && profiled) {
+    measured.allow_delayed = !peak_reads.waits(frame_peak_source);
+    params.peak_detect_params = &measured;
+  }
   switch (final_scaler) {
     case FinalScaler::Default:
       break;
@@ -321,6 +331,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   // Without an image, pl_render_image clears the target by itself (border, black): a separate clear would be
   // one full-screen write too many per presentation.
   if (!pl_render_image(renderer, image, &target, &params)) {
+    peak_reads.forget();
     return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image failed"});
   }
   if (image != nullptr && profiled) keep_pass_times(graded_now);
@@ -493,6 +504,7 @@ void PlaceboScreen::Impl::follow_render_faults(std::int64_t now_us) {
                   static_cast<std::uint32_t>(faults.errors), faults.num_disabled_hooks);
   if (!action.retry) return;
   pl_renderer_reset_errors(renderer, nullptr);
+  peak_reads.forget();
   composed_key.reset();  // the kept composition lacks that step
 }
 

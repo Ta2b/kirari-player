@@ -27,6 +27,7 @@
 #include "app/play/screen/graded_outputs.h"
 #include "app/play/screen/placebo_feedback.h"
 #include "app/play/screen/placebo_imgui.h"
+#include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/render_faults.h"
 #include "app/play/screen/ring_watcher.h"
@@ -383,7 +384,10 @@ struct PlaceboScreen::Impl {
     shown_us = frame != nullptr ? content_us(*frame) : kNoPts;
     shown_shot_us = frame != nullptr ? shot_us(*frame) : kNoPts;
     shown_source = frame != nullptr && frame->t_num == 0;
+    frame_peak_source = frame != nullptr ? peak_source(*frame) : PeakSource{};
   }
+  PeakSource frame_peak_source;
+  PeakReads peak_reads;
   std::int64_t shown_us = kNoPts;       // what the frame shows, for the flash limiter and a snapshot's log
   std::int64_t shown_shot_us = kNoPts;  // the same among the shots
   bool shown_source = false;            // a source, not an interpolated instant
