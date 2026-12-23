@@ -415,6 +415,37 @@ TEST_CASE("Window's display: two displays of the same model are no longer confus
   CHECK(pick_display({left, right}, "MAG 272U 27\"")->vrr == true);
 }
 
+// A KVM, an adapter or a virtual screen gives no EDID: the only one that reads is the other screen's.
+TEST_CASE("Window's display: a named output whose EDID does not read is unknown, not the other display",
+          "[app][edid]") {
+  using kirari::app::play::DisplayFacts;
+  using kirari::app::play::pick_display;
+  DisplayFacts oled;
+  oled.connector = "card1-DP-1";
+  oled.name = "MAG 272U";
+  oled.oled = true;
+  oled.peak_nits = 1037.0;
+  CHECK_FALSE(pick_display({oled}, "HDMI-A-1"));
+  CHECK_FALSE(pick_display({oled}, "Unknown (HDMI-A-1)"));
+  CHECK_FALSE(pick_display({oled}, "DP-10"));
+  CHECK_FALSE(pick_display({oled}, "eDP-1"));
+  CHECK_FALSE(pick_display({oled}, "Virtual-1"));
+  CHECK_FALSE(pick_display({oled}, "HEADLESS-2"));
+  CHECK(pick_display({oled}, "DP-1")->connector == "card1-DP-1");
+  // A name that is not an output: the only screen that reads.
+  for (const char* name : {"", "Generic PnP Monitor", "HDP-1000 27\"", "HDMI-0", "DP-0", "LCD-27"}) {
+    INFO(name);
+    CHECK(pick_display({oled}, name)->connector == "card1-DP-1");
+  }
+  // Windows says the screen by its instance.
+  DisplayFacts plugged = oled;
+  plugged.connector = "DISPLAY\\GSM5B08\\5&2A0B3E4C&0&UID4352";
+  CHECK_FALSE(pick_display({plugged}, "Generic PnP Monitor", "\\\\?\\DISPLAY#XXX0000#1&2#{x}"));
+  CHECK(pick_display({plugged}, "Generic PnP Monitor"));
+  plugged.connector = "monitor0";  // SetupAPI gave no instance to compare
+  CHECK(pick_display({plugged}, "Generic PnP Monitor", "\\\\?\\DISPLAY#XXX0000#1&2#{x}"));
+}
+
 TEST_CASE("Display contract: under Windows the peak follows the system's SDR white, not 203 (A11-06)",
           "[app][edid]") {
   using kirari::app::play::contract_of;

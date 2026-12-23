@@ -550,6 +550,20 @@ bool names_output(std::string_view wanted, std::string_view output) {
   return false;
 }
 
+// The name of an output, as the compositors give it (a DRM connector, "HEADLESS-1" for a virtual one):
+// "Unknown (HDMI-A-1)". A model may look like one ("HDP-1000", "LCD-27").
+bool names_an_output(std::string_view wanted) {
+  constexpr std::string_view kKinds[] = {"VGA",    "DVI-I", "DVI-D",   "DVI-A", "LVDS", "DP",      "HDMI-A",
+                                         "HDMI-B", "eDP",   "Virtual", "DSI",   "USB",  "HEADLESS"};
+  constexpr int kMostOutputs = 32;
+  for (const std::string_view kind : kKinds) {
+    for (int number = 1; number <= kMostOutputs; ++number) {
+      if (names_output(wanted, std::format("{}-{}", kind, number))) return true;
+    }
+  }
+  return false;
+}
+
 char upper(char c) {
   return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
 }
@@ -575,7 +589,9 @@ std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found,
       if (monitor_instance_from_interface(facts.connector) == key) return facts;
     }
   }
-  if (found.size() == 1) return found.front();
+  // The only screen whose EDID reads, unless the system named another one: its output, or its device.
+  const bool other_device = !instance.empty() && found.front().connector.starts_with("DISPLAY\\");
+  if (found.size() == 1 && !other_device && !names_an_output(wanted)) return found.front();
   // "card1-DP-2": the output's name is what follows the first dash. Two cards (iGPU and dGPU) can each carry
   // a "DP-1": SDL does not say the card, the EDID's name then separates those outputs.
   std::vector<const DisplayFacts*> by_output;
@@ -600,8 +616,8 @@ std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found,
     if (named->vrr != facts.vrr) named->vrr.reset();
   }
   if (named) return named;
-  // Several screens and none recognised (a name with neither the output nor the EDID's, or the same output
-  // on two cards): unknown rather than another screen's peak, black and VRR floor.
+  // None recognised (a name with neither the output nor the EDID's, the same output on two cards, or an
+  // output whose EDID does not read): unknown rather than another screen's peak, black and VRR floor.
   return std::nullopt;
 }
 
