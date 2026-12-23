@@ -28,7 +28,7 @@ constexpr std::array kSystemPages{
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
           "announced. Recommended: At every launch.",
           "À quelle fréquence Kirari cherche une nouvelle version, au démarrage. Une version trouvée pendant "
-          "la session est seulement annoncée. Recommandé : À chaque démarrage."},
+          "la session est seulement annoncée. Recommandé : À chaque lancement."},
     Entry{"Install now", "Installer maintenant"},
     Entry{"Kirari {} is downloaded: Restart to install puts it in place",
           "Kirari {} est téléchargé : Redémarrer pour installer le met en place"},

@@ -191,6 +191,25 @@ TEST_CASE("i18n: every entry of the table is still used", "[i18n]") {
   CHECK(unused.empty());
 }
 
+// "Recommended: At every launch.": the reader looks for this choice in the list, under the name it has there.
+TEST_CASE("i18n: a recommended choice has in French the name its list gives it", "[i18n]") {
+  const FrenchUi french;
+  const std::regex recommended(R"re(Recommended: ([A-Z][^.;,(]*[^.;,( ]))re");
+  int checked = 0;
+  for (const i18n::Entry& entry : i18n::french_entries()) {
+    const std::string english(entry.english);
+    std::smatch found;
+    if (!std::regex_search(english, found, recommended)) continue;
+    const std::string choice = found[1].str();
+    const std::string_view shown = i18n::tr_view(choice);
+    if (shown == choice) continue;  // a value, or a name that stays the same
+    ++checked;
+    INFO(english);
+    CHECK(entry.french.contains(shown));
+  }
+  CHECK(checked > 0);
+}
+
 TEST_CASE("i18n: comments are left out of the scan, literals are kept whole", "[i18n]") {
   CHECK(without_comments("a(\"x\"); // \"y\"\nb") == "a(\"x\"); \nb");
   CHECK(without_comments("u(\"https://e.org\"); /* \"z\"\n */ v") == "u(\"https://e.org\"); \n v");
