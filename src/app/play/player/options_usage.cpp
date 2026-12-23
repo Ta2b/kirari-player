@@ -135,7 +135,7 @@ std::string trial_usage() {
          "  --vk-no-matrix         tool: Vulkan as on a card without cooperative matrices (RX 6500)\n"
          "  --vk-autotune          tool: Vulkan times every layer and rebuilds its networks instead of\n"
          "                         taking the tables shipped for this card (fills the tables); no\n"
-         "                         effect under CUDA: choose Vulkan first (Video > General > Engine)\n"
+         "                         effect under CUDA: choose Vulkan first (Video > General > Backend)\n"
          "  --vk-coopmat-m8        trial: Vulkan offers its 8x16x16 cooperative-matrix tiles (Intel Xe2)\n"
          "  --vk-weights-columns   trial: on RDNA 3 and 4, Vulkan stores matrix weights by column (same\n"
          "                         output, fewer loads)\n"

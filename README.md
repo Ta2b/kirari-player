@@ -37,7 +37,7 @@
 > [!IMPORTANT]
 > **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**
 > Most measurements so far come from two Linux machines: an RTX 4070 Ti and an AMD Radeon RX 6500. If you test Kirari on **AMD Radeon (RDNA 2/3/4)**, **Intel Arc / iGPU**, **Windows**, or **RTX 20/30/50**, please share your results using the [GPU Benchmark / Vulkan Autotune issue template](.github/ISSUE_TEMPLATE/benchmark.yml)!
-> Running `kirari --debug --vk-autotune --stats=stats.csv your_episode.mkv` helps us build accurate per-architecture Vulkan preset tables for everyone. Close Kirari first: an open player would take the file and measure nothing. On an **RTX** card, choose Vulkan first in **Settings > Video > General > Engine**: CUDA is the default there, and this option measures nothing under it.
+> Running `kirari --debug --vk-autotune --stats=stats.csv your_episode.mkv` helps us build accurate per-architecture Vulkan preset tables for everyone. Close Kirari first: an open player would take the file and measure nothing. On an **RTX** card, choose Vulkan first in **Settings > Video > General > Backend**: CUDA is the default there, and this option measures nothing under it.
 
 ## Installation
 
