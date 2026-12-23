@@ -44,7 +44,6 @@ inline constexpr ImVec4 kTextSecondary{0.72F, 0.77F, 0.88F, 1.0F};  // states an
 inline constexpr ImVec4 kTextDisabled{0.50F, 0.55F, 0.66F, 1.0F};
 inline constexpr ImVec4 kHeading{0.80F, 0.85F, 0.97F, 1.0F};  // section titles: a title, not a link
 inline constexpr ImVec4 kGood{0.30F, 0.88F, 0.48F, 1.0F};     // recommended, everywhere
-inline constexpr ImVec4 kBrand{1.0F, 0.23F, 0.23F, 1.0F};     // Kirari red, #FF3B3B: the brand only
 
 // The mix from a to b, t from 0 (a) to 1 (b), opacity included.
 constexpr ImVec4 mix(ImVec4 a, ImVec4 b, float t) {

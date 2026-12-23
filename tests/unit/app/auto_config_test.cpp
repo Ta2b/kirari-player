@@ -321,11 +321,8 @@ TEST_CASE("applying is idempotent and does not touch the rest", "[auto_config]")
 }
 
 TEST_CASE("preset names", "[auto_config]") {
-  for (int i = 0; i < kPresetCount; ++i) {
-    const auto preset = static_cast<Preset>(i);
-    CHECK(preset_from_key(key(preset)) == preset);
-  }
-  CHECK_FALSE(preset_from_key("turbo"));
+  CHECK(key(Preset::Auto) == "auto");
+  CHECK(key(Preset::Custom) == "custom");
   CHECK(label(Preset::Custom) == "Custom");
 }
 

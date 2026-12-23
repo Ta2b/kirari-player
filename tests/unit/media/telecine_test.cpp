@@ -127,13 +127,13 @@ TEST_CASE("TelecineMeter: too few frames do not conclude", "[media][telecine]") 
 
 // The measurement on a file: too short to conclude, it changes nothing, and reading starts again from the
 // beginning.
-TEST_CASE("measure_telecine: a short clip does not conclude and returns the demuxer to the start",
+TEST_CASE("measure_interlace: a short clip does not conclude and returns the demuxer to the start",
           "[media][telecine]") {
   auto opened =
       kirari::media::Demuxer::open(kirari::media::test::require_clip(kirari::media::test::seek_clip()));
   REQUIRE(opened.has_value());
   const kirari::media::TrackInfo video = *opened->track(0);
-  CHECK_FALSE(kirari::media::measure_telecine(*opened, video).has_value());
+  CHECK_FALSE(kirari::media::measure_interlace(*opened, video).telecine.has_value());
   auto first = opened->read();
   REQUIRE(first.has_value());
   REQUIRE(first->has_value());

@@ -6,7 +6,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,9 +37,7 @@ std::string pick_menu_language(std::span<const std::string> locales);
 // The simple choice of languages (Languages > Languages, wizard): the original version subtitled in one's
 // language, or the version dubbed in one's language; Custom: the preferences set one by one (Advanced).
 enum class LanguageVersion : std::uint8_t { Original, Dubbed, Custom };
-inline constexpr std::size_t kLanguageVersionCount = 3;
 std::string_view version_name(LanguageVersion version);  // "original", "dubbed", "custom" (play.toml)
-std::optional<LanguageVersion> version_from_name(std::string_view name);
 
 // The track preferences of a language (ISO 639-2/B code, "fre") and a version. The original: the track the
 // file marks as original, then Japanese, then Chinese (Chinese animation), subtitled in one's language, then
@@ -48,9 +45,6 @@ std::optional<LanguageVersion> version_from_name(std::string_view name);
 // language without subtitles first, then the same sequence as the original. Audio in one's own language never
 // takes subtitles. Custom has no sequence of its own: the original's.
 std::vector<media::LanguagePreset> language_presets_for(std::string_view own, LanguageVersion version);
-// The two default preferences from before the simple choice ({jpn, X}, {X, ""}): the language X, to read an
-// old play.toml back as the original in that language; nothing for other preferences.
-std::optional<std::string> legacy_default_language(const std::vector<media::LanguagePreset>& presets);
 
 // The desktop's reduced motion, read at startup for the default of "Reduce animations" in the wizard: KDE
 // ([KDE] AnimationDurationFactor=0 in kdeglobals), GTK (gtk-enable-animations=false in settings.ini, which

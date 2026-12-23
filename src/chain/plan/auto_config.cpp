@@ -19,19 +19,19 @@ namespace {
 
 // --- Preset names ---
 
+// In the order of Preset.
 struct PresetName {
-  Preset preset;
   std::string_view key;
   std::string_view label;
 };
 constexpr std::array<PresetName, kPresetCount> kPresets{{
-    {Preset::Auto, "auto", "Auto"},
-    {Preset::Economy, "economy", "Economy"},
-    {Preset::Fast, "fast", "Fast"},
-    {Preset::Normal, "normal", "Normal"},
-    {Preset::Quality, "quality", "Quality"},
-    {Preset::Ultra, "ultra", "Ultra"},
-    {Preset::Custom, "custom", "Custom"},
+    {"auto", "Auto"},
+    {"economy", "Economy"},
+    {"fast", "Fast"},
+    {"normal", "Normal"},
+    {"quality", "Quality"},
+    {"ultra", "Ultra"},
+    {"custom", "Custom"},
 }};
 
 // --- Tier tables ---
@@ -319,12 +319,6 @@ std::string_view key(Preset preset) {
 }
 std::string_view label_key(Preset preset) {
   return kPresets[static_cast<std::size_t>(preset)].label;
-}
-std::optional<Preset> preset_from_key(std::string_view text) {
-  for (const PresetName& entry : kPresets) {
-    if (entry.key == text) return entry.preset;
-  }
-  return std::nullopt;
 }
 
 // --- Applied preset ---

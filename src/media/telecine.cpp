@@ -145,10 +145,6 @@ TelecineMeter::Verdict TelecineMeter::Count::verdict() const {
   return Verdict::Unknown;
 }
 
-std::optional<bool> measure_telecine(Demuxer& demuxer, const TrackInfo& track) {
-  return measure_interlace(demuxer, track).telecine;
-}
-
 InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   if (track.kind != TrackKind::Video || !track.parameters) return {};
   const AVCodec* codec = avcodec_find_decoder(track.parameters->av().codec_id);

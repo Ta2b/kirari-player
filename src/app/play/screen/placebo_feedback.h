@@ -71,10 +71,8 @@ class PresentFeedback {
   std::uint64_t last_id() const { return last_id_; }
   const FeedbackRead& last_read() const { return read_; }
   const core::VblankClock& clock() const { return clock_; }
-  // The swapchain's timing properties: refresh duration and interval (UINT64_MAX in VRR), in ns; 0 as long as
-  // unknown.
+  // The swapchain's refresh duration, in ns; 0 as long as unknown.
   std::uint64_t refresh_duration_ns() const { return refresh_duration_; }
-  std::uint64_t refresh_interval_ns() const { return refresh_interval_; }
   // The times read back are those of the display (Timing or Wayland), not of a mere poll (Wait).
   bool dated() const {
     return level_ == PresentLevel::Timing || level_ == PresentLevel::TimingAbsolute ||

@@ -45,7 +45,6 @@ class DescriptorArena {
   std::expected<VkDescriptorSet, Refusal> bind(const Pipeline& pipeline, std::span<const BufferView> buffers,
                                                std::span<const VkImageView> images);
 
-  std::uint32_t sets_used() const { return total_sets_; }
   std::size_t pools() const { return pools_.size(); }
 
  private:

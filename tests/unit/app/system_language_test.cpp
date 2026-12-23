@@ -71,12 +71,6 @@ TEST_CASE("default languages: original version subtitled in the system language"
   set_system_language("eng");
   CHECK(default_language_presets() ==
         Presets{{"original", "eng"}, {"jpn", "eng"}, {"chi", "eng"}, {"eng", ""}});
-  // The defaults from before the simple choice are recognised; other preferences are not.
-  CHECK(legacy_default_language(Presets{{"jpn", "fre"}, {"fre", ""}}) == "fre");
-  CHECK(legacy_default_language(Presets{{"jpn", ""}, {"", ""}}) == "jpn");
-  CHECK_FALSE(legacy_default_language(Presets{{"jpn", "eng"}, {"fre", ""}}));
-  CHECK(version_from_name("dubbed") == LanguageVersion::Dubbed);
-  CHECK_FALSE(version_from_name("vf"));
 }
 
 TEST_CASE("interface language: \"system\" follows the system's, English without it (A19-03)",

@@ -425,9 +425,8 @@ void pacing_combo(PlaySettings& d) {
 
 // The export's multiplier: always fixed, independent of the screen.
 void multiplier_combo(PlaySettings& d, double source_fps) {
-  // A combo box rather than one button per factor: ×1.5 then ×2 to ×8 fit on one line. Up to ×8: beyond that,
-  // the profile (core::limits::kInterpFactor) would refuse the rule, and the choice would not survive the
-  // next file.
+  // A combo box rather than one button per factor: ×1.5 then ×2 to ×8 fit on one line. The list stops at
+  // ×8; play.toml and the command line take up to ×10 (limits::kRifeFactor).
   constexpr std::array<Factor, 9> kFactors{{{.num = 0, .den = 1},
                                             {.num = 3, .den = 2},
                                             {.num = 2, .den = 1},
