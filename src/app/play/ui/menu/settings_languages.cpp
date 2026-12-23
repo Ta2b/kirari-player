@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include <imgui.h>
@@ -76,28 +77,13 @@ const char* rank_title(std::size_t rank) {
   }
 }
 
-// Aligning on the audio, under the delay: it puts the delay found into the draft, like the slider, so that
-// the footer's "Undo" takes it back.
-void subtitle_sync(PlaySettings& d, const std::filesystem::path& video,
-                   const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
-  if (sync.file != subtitles) {
-    sync.job.cancel();
-    sync.file = subtitles;
-    sync.text.clear();
-  }
-  if (auto done = sync.job.finished()) {
-    if (*done) {
-      d.subtitle_delay_ms = std::clamp(static_cast<int>((*done)->offset_us / 1000),
-                                       limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
-      sync.text = i18n::tr_format("Delay set to {} ms from the speech. Undo puts the previous one back.",
-                                  d.subtitle_delay_ms);
-    } else {
-      sync.text = i18n::tr("These subtitles and the speech don't match clearly: the delay is unchanged.");
-    }
-  }
+// Aligning on the audio, under the delay it sets (take_sync).
+void subtitle_sync(const std::filesystem::path& video, const std::filesystem::path& subtitles,
+                   SubtitleSyncNote& sync) {
   const bool running = sync.job.running();
   ImGui::BeginDisabled(subtitles.empty() || video.empty() || running);
   if (panel::button(running ? i18n::tr("Syncing to the audio…") : i18n::tr("Sync to the audio"))) {
+    sync.file = subtitles;
     sync.text.clear();
     sync.job.start(video, subtitles);
   }
@@ -115,6 +101,26 @@ void subtitle_sync(PlaySettings& d, const std::filesystem::path& video,
 }
 
 }  // namespace
+
+void take_sync(PlaySettings& d, const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
+  if (sync.file != subtitles) {
+    sync.job.cancel();
+    std::ignore = sync.job.finished();  // found for the previous ones, not taken yet
+    sync.file = subtitles;
+    sync.text.clear();
+  }
+  const auto done = sync.job.finished();
+  if (!done) return;
+  if (*done) {
+    d.subtitle_delay_ms = std::clamp(static_cast<int>((*done)->offset_us / 1000), limits::kSubtitleDelayMs.lo,
+                                     limits::kSubtitleDelayMs.hi);
+    sync.text = i18n::tr_format("Delay set to {} ms from the speech. Undo puts the previous one back.",
+                                d.subtitle_delay_ms);
+    panel::state().changed_label = french_spaces(i18n::tr("Delay"));
+  } else {
+    sync.text = i18n::tr("These subtitles and the speech don't match clearly: the delay is unchanged.");
+  }
+}
 
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets) {
@@ -263,7 +269,7 @@ bool languages_page(PlaySettings& d, const std::filesystem::path& video,
       i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
                "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
                "only. Recommended: 0 ms."));
-  subtitle_sync(d, video, subtitles, sync);
+  subtitle_sync(video, subtitles, sync);
   const std::array<panel::Option<bool>, 2> looks{{
       {false, i18n::tr("Outline"), i18n::tr("White text with a black outline, as on streaming sites.")},
       {true, i18n::tr("Box"),

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -30,6 +31,8 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
@@ -390,6 +393,35 @@ TEST_CASE("Menu: paused, the answer of a task that ends between two frames is dr
   CHECK_FALSE(drawn.contains("Syncing to the audio"));
 }
 #endif
+
+// The panel takes it each time it draws, whatever the page.
+TEST_CASE("Menu: the delay the subtitle sync finds goes into the settings once", "[app][settings][panel]") {
+  PanelRig menu(PlaySettings{},
+                SettingsChoices{});  // the menu's state, where "Undo" reads the setting's name
+  SubtitleSyncNote sync{.job = SubtitleSyncJob([](const std::filesystem::path&, const std::filesystem::path&,
+                                                  const std::stop_token&) {
+                          return audio::OffsetFound{.offset_us = 1'500'000};
+                        }),
+                        .file = "ep.srt",
+                        .text = {}};
+  PlaySettings draft;
+  sync.job.start("ep.mkv", "ep.srt");
+  REQUIRE(kirari::test::eventually([&] { return !sync.job.running(); }));
+  SECTION("for the subtitles it was asked for") {
+    take_sync(draft, "ep.srt", sync);
+    CHECK(draft.subtitle_delay_ms == 1500);
+    CHECK_FALSE(sync.text.empty());
+    CHECK(panel::state().changed_label == "Delay");
+    draft.subtitle_delay_ms = 0;  // "Undo": not set again
+    take_sync(draft, "ep.srt", sync);
+    CHECK(draft.subtitle_delay_ms == 0);
+  }
+  SECTION("not for others chosen meanwhile") {
+    take_sync(draft, "other.srt", sync);
+    CHECK(draft.subtitle_delay_ms == 0);
+    CHECK(sync.text.empty());
+  }
+}
 
 TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][panel]") {
   const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());

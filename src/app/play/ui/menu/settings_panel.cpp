@@ -692,6 +692,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     // Whatever the page: the one that asked may have been left before the answer.
     screenshots_folder_.drawn_only = closing;
     if (!closing) take_folder(draft_.screenshot_dir, screenshots_folder_);
+    if (!closing && sync_) take_sync(draft_, choices.subtitle_file, *sync_);
     take_finished(system_);
     take_finished(updates_);
     const PlaySettings& before = before_;
