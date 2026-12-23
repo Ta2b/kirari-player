@@ -208,8 +208,8 @@ class Session {
   // otherwise only if the held frame was graded or debanded before the ring.
   void refresh_held(std::int64_t host_now, bool chain);
   void set_video_latency(std::int64_t latency_us) { config_.video_latency_us = latency_us; }
-  // The opening and the ending found without chapters (theme_finder.h), put once into the chapters. The
-  // themes found, put onto the file's chapters (a new search replaces the previous one).
+  // The opening and the ending found without chapters (theme_finder.h), put onto the file's chapters: a new
+  // search replaces the previous one.
   void set_themes(const EpisodeThemes& themes) {
     if (!themes_) file_chapters_ = config_.chapters;
     config_.chapters = with_themes(file_chapters_, themes);
