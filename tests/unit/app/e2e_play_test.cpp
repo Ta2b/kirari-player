@@ -12,15 +12,25 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/session/series_folders.h"
+#include "app/play/system/discord_ipc.h"
 #include "clip_writer.h"
 #include "core/process.h"
 #include "core/utf8_path.h"
 #include "e2e_util.h"
+
+#ifndef _WIN32
+#include <poll.h>
+#include <sys/socket.h>
+
+#include "app/play/system/unix_socket.h"
+#endif
 
 namespace {
 
@@ -175,6 +185,101 @@ TEST_CASE("End to end: --start places the first video only", "[.e2e][app]") {
   CHECK(first_pts_us(stats) >= 0);
   CHECK(first_pts_us(stats) < 1'000'000);
 }
+
+#ifndef _WIN32
+// A Discord that answers every command, one connection after the other, and keeps the activities received:
+// the line of the episode, or "none" for a cleared one.
+class FakeDiscord {
+ public:
+  explicit FakeDiscord(const fs::path& path) : server_(kirari::app::play::local_socket::unix_socket()) {
+    const auto address = kirari::app::play::local_socket::socket_address(path);
+    REQUIRE(address);
+    REQUIRE(::bind(server_.get(), kirari::app::play::local_socket::as_sockaddr(*address),
+                   sizeof(sockaddr_un)) == 0);
+    REQUIRE(::listen(server_.get(), 4) == 0);
+    thread_ = std::jthread([this](const std::stop_token& stop) { serve(stop); });
+  }
+  std::vector<std::string> finish() {
+    thread_.request_stop();
+    thread_.join();
+    return std::move(seen_);
+  }
+
+ private:
+  static bool ready(int fd) {
+    pollfd waited{.fd = fd, .events = POLLIN, .revents = 0};
+    return ::poll(&waited, 1, 100) > 0;
+  }
+  static std::string read_frame(int fd) {
+    using namespace std::chrono_literals;
+    std::string head(8, '\0');
+    if (!kirari::app::play::local_socket::read_exact(fd, head, 2000ms)) return {};
+    std::string body(kirari::app::play::discord_header(head).length, '\0');
+    if (!kirari::app::play::local_socket::read_exact(fd, body, 2000ms)) return {};
+    return body;
+  }
+  void serve(const std::stop_token& stop) {
+    while (!stop.stop_requested()) {
+      if (!ready(server_.get())) continue;
+      const kirari::app::play::local_socket::Fd client(::accept(server_.get(), nullptr, nullptr));
+      while (!stop.stop_requested()) {
+        if (!ready(client.get())) continue;
+        const std::string body = read_frame(client.get());
+        if (body.empty()) break;
+        if (body.contains(R"("activity":null)"))
+          seen_.emplace_back("none");
+        else if (const std::size_t at = body.find("Episode "); at != std::string::npos)
+          seen_.push_back(body.substr(at, 9));
+        kirari::app::play::local_socket::write_all(
+            client.get(), kirari::app::play::discord_frame(kirari::app::play::DiscordOp::Frame,
+                                                           R"({"cmd":"DISPATCH","evt":"READY"})"));
+      }
+    }
+  }
+
+  kirari::app::play::local_socket::Fd server_;
+  std::vector<std::string> seen_;  // read after the join
+  std::jthread thread_;
+};
+
+// The activity goes from one episode to the next: cleared while the next one opens, it left the profile for
+// seconds, then came back.
+TEST_CASE("End to end: the Discord activity holds between two episodes", "[.e2e][app]") {
+  const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-discord.mkv",
+                                                                                  .width = 320,
+                                                                                  .height = 180,
+                                                                                  .frames = 50,
+                                                                                  .shot_frames = 50,
+                                                                                  .shot_lumas = {200}});
+  REQUIRE(clip);
+  const fs::path dir = fresh_dir("kirari-e2e-discord");
+  fs::copy_file(*clip, dir / "Show - 01.mkv");
+  fs::copy_file(*clip, dir / "Show - 02.mkv");
+  fs::create_directories(dir / "settings");
+  std::ofstream(dir / "settings" / "play.toml") << "version = 2\n[general]\ndiscord_activity = true\n";
+  // The series is known for the folder: nothing is asked to AniList.
+  REQUIRE(kirari::app::play::remember_folder_series(
+      dir / "settings" / "series.tsv", dir,
+      {.anilist_id = 1, .episodes = 2, .title = "Show", .name_title = "Show"}));
+  const char* const runtime = std::getenv("XDG_RUNTIME_DIR");
+  const std::optional<std::string> before = runtime ? std::optional<std::string>(runtime) : std::nullopt;
+  FakeDiscord discord(dir / "discord-ipc-0");
+  ::setenv("XDG_RUNTIME_DIR", dir.c_str(), 1);
+  const Run run = play(dir / "Show - 01.mkv", dir, {});
+  if (before)
+    ::setenv("XDG_RUNTIME_DIR", before->c_str(), 1);
+  else
+    ::unsetenv("XDG_RUNTIME_DIR");
+  const std::vector<std::string> seen = discord.finish();
+  INFO(run.output);
+  CHECK(run.code == 0);
+  const auto second = std::ranges::find(seen, "Episode 2");
+  CHECK(std::ranges::contains(seen, "Episode 1"));
+  REQUIRE(second != seen.end());
+  CHECK(std::find(seen.begin(), second, "none") == second);
+  CHECK(seen.back() == "none");
+}
+#endif
 
 // The grade before the warp follows what the screen last published: an episode opened after another one must
 // not take the previous one's. The screen grades the first sources itself, as in the first video of a

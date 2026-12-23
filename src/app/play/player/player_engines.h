@@ -224,7 +224,9 @@ struct Player {
       theme_neighbour;          // the episode to compare: the next one, otherwise the previous one
   EpisodeSearch episodes;       // the folder's neighbours, asked once per video, and again by a step to them
   bool episodes_shown = false;  // the bar has them
-  DiscordPresence discord;      // the episode shown on Discord, if the setting wants it
+  // The episode shown on Discord, if the setting wants it: play()'s, so that the activity goes from one
+  // episode to the next without leaving the profile.
+  DiscordPresence& discord;
   // The tracking of AniList and MyAnimeList lists (list_tracker.h): play()'s, created when the first setting
   // is turned on and shared with the interface (its card and the menu). The episodes it could not send yet
   // wait from one video to the next.

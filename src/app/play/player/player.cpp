@@ -592,8 +592,16 @@ struct AcrossVideos {
   // The interface outlives the guard: with its own hold on the lists, their thread was joined without one.
   ~AcrossVideos() { ui.set_lists(nullptr); }
 
+  // Back to the home screen, from a next file that did not open too: Windows HDR turned on for playback is
+  // restored, and the activity of the last episode goes; the next episode keeps both.
+  void back_home(SDL_Window* window, const std::filesystem::path& dir) {
+    windows_hdr.follow(window, false, dir);
+    discord.show(std::nullopt);
+  }
+
   PlayerUi& ui;
   std::optional<CloseWatch> stuck;     // over the end of what follows
+  DiscordPresence discord;             // Player::discord; its end clears the activity
   std::shared_ptr<ListTracker> lists;  // Player::lists
   WindowsHdr windows_hdr;              // its thread joined, then the screen restored
   CloseWatchOnExit guard = guarded_end(stuck, "the system does not answer about the screen");
@@ -766,8 +774,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
-      // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
-      across.windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
+      across.back_home((*screen)->window(), settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       state.session = session;
       auto picked = run_home(home, state, problem);
@@ -892,6 +899,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window()),
+                  .discord = across.discord,
                   .lists = across.lists,
                   .windows_hdr = across.windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
