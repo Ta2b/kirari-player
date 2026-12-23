@@ -281,6 +281,7 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
       if (track.kind == media::TrackKind::Audio) track.parameters.reset();
     }
   }
+  const std::size_t inside = candidates.size();
   for (std::size_t k = 0; k < externals.size(); ++k) {
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
@@ -289,10 +290,13 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
                                    : extension == ".vtt" ? "webvtt"
                                                          : "ass",
                           .language = externals[k].language,
-                          .title = core::to_utf8(externals[k].path.filename()),
+                          .title = choice_title(externals[k]),
                           .forced = externals[k].forced});
   }
   media::TrackChoice choice = media::choose_tracks(candidates, config.languages);
+  // A choice made by hand kept the whole name (track_like).
+  for (std::size_t k = 0; k < externals.size(); ++k)
+    candidates[inside + k].title = core::to_utf8(externals[k].path.filename());
   // The choice made by hand on an earlier video goes before the presets, if it has its match here.
   if (config.manual.audio) {
     if (auto alike = matching_track(candidates, media::TrackKind::Audio, *config.manual.audio, choice.audio))

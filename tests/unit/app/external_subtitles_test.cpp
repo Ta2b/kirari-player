@@ -145,6 +145,36 @@ TEST_CASE("External subtitles: the dialogue before the forced track of its langu
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("External subtitles: a word of the video's title says nothing of the track", "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-title";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  touch(dir / "Vivy Song - 01.mkv");
+  touch(dir / "Vivy Song - 01.en.srt");
+  touch(dir / "Vivy Song - 01.en.signs.srt");
+  const auto found = find_external_subtitles(dir / "Vivy Song - 01.mkv");
+  REQUIRE(found.size() == 2);
+  CHECK(found[0].path.filename() == "Vivy Song - 01.en.srt");
+  // The container only has signs: the external dialogue goes first (Pipeline::choose).
+  const std::vector<kirari::media::TrackInfo> candidates{{.index = 2,
+                                                          .kind = kirari::media::TrackKind::Subtitle,
+                                                          .codec = "ass",
+                                                          .language = "eng",
+                                                          .title = "Signs",
+                                                          .is_default = true},
+                                                         {.index = 100,
+                                                          .kind = kirari::media::TrackKind::Subtitle,
+                                                          .codec = "subrip",
+                                                          .language = found[0].language,
+                                                          .title = choice_title(found[0])}};
+  kirari::media::LanguagePriorities priorities;
+  priorities.subtitles = {"eng"};
+  CHECK(kirari::media::choose_tracks(candidates, priorities).subtitle == 100);
+  // Without the video's name, the whole name is read.
+  CHECK(kirari::app::play::choice_title({.path = dir / "Subs" / "2_English.srt"}) == "2_English.srt");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("External subtitles: a recap episode or another part is not the video's (E32-03)", "[subtitles]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-recap";
   std::filesystem::remove_all(dir);

@@ -20,6 +20,11 @@ struct ExternalSubtitle {
   std::optional<std::string> tags = std::nullopt;
 };
 
+// What the choice of a dialogue track reads as the file's title (media::is_full_dialogue): its tags, without
+// the video's name, whose words ("Song", "Sign") say nothing of the track; the whole name for the other
+// files.
+std::string choice_title(const ExternalSubtitle& subtitle);
+
 // Menu index of the first external track: beyond any container stream.
 inline constexpr int kExternalSubtitleBase = 100'000;
 inline constexpr std::size_t kMaxExternalSubtitles = 16;
