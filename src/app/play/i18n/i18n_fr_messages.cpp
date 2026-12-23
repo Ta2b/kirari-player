@@ -112,6 +112,7 @@ constexpr std::array kMessages{
     Entry{"Source {}x{}: playback crops to {}x{}; export unavailable",
           "Source {}x{} : lecture recadrée à {}x{} ; export indisponible"},
     Entry{"{}x{} → {}x{} (decoder crop)", "{}x{} → {}x{} (recadrage de décodage)"},
+    Entry{"software", "logiciel"},
     Entry{"; decoder crop {}x{}", " ; recadrage de décodage {}x{}"},
     Entry{"Interpolation off: GMFSS is too heavy for this graphics card; try DistilDRBA",
           "Interpolation coupée : GMFSS est trop lourd pour cette carte graphique ; essayez DistilDRBA"},

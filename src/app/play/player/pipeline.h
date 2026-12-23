@@ -184,7 +184,7 @@ class Pipeline {
   std::vector<ChapterMark> chapters_;
   bool chapters_flattened_ = false;
   std::vector<PlayPart> parts_;  // ordered edition played in its order
-  std::string decoder_api_;
+  media::HwApi decoder_api_ = media::HwApi::Software;
   TrackMenu menu_;
   std::vector<std::pair<int, audio::AudioCodecInfo>> audio_codecs_;  // decodable audio tracks
   std::vector<ExternalSubtitle> external_;  // next to the video, in the menu after the container's tracks

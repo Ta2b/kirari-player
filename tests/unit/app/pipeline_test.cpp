@@ -24,6 +24,7 @@
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
 #include "doubles.h"
+#include "french_ui.h"
 
 namespace kirari::app::play {
 namespace {
@@ -248,6 +249,13 @@ TEST_CASE("External subtitles: competing with the container, by their language (
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
   std::filesystem::remove(srt);
+}
+
+TEST_CASE("The statistics name software decoding in the interface's language", "[app][pipeline]") {
+  Playing playing;
+  CHECK(playing.pipeline->describe().front().contains("(software)"));
+  const FrenchUi french;
+  CHECK(playing.pipeline->describe().front().contains("(logiciel)"));
 }
 
 // An external index kept from another opening (a file dropped from elsewhere, the previous episode) no longer

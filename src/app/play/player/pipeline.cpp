@@ -6,6 +6,7 @@
 #include <chrono>
 #include <format>
 #include <optional>
+#include <string_view>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -225,7 +226,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   }
   auto media = media::open_source(std::move(*demuxer), *choice.video, config.decoder);
   if (!media) return std::unexpected(std::move(media.error()));
-  p->decoder_api_ = std::string(media::name(media->decoder.api()));
+  p->decoder_api_ = media->decoder.api();
 
   auto video = make_video(
       VideoStageInit{.track = &p->video_track_,
@@ -626,8 +627,11 @@ SessionConfig Pipeline::session_config() const {
 
 std::vector<std::string> Pipeline::describe() const {
   std::vector<std::string> lines;
+  // The names of the hardware decoders are the same in every language.
+  const std::string_view decoder =
+      decoder_api_ == media::HwApi::Software ? i18n::tr("software") : media::name(decoder_api_);
   lines.push_back(std::format("{} {}x{} ({})", track_text(i18n::tr("video"), video_track_),
-                              video_track_.width, video_track_.height, decoder_api_));
+                              video_track_.width, video_track_.height, decoder));
   if (video_track_.decoded_crop())
     lines.front() +=
         i18n::tr_format("; decoder crop {}x{}", video_track_.decoded_width(), video_track_.decoded_height());
