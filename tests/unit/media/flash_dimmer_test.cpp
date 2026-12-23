@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <utility>
@@ -353,6 +354,47 @@ TEST_CASE("attenuation: saturated red is measured in light, in PQ and HLG too", 
   // A gray is not red, in any transfer.
   CHECK(red_of(0.5F, 0.5F, 0.5F, FrameTransfer::Pq) == 0.0F);
   CHECK(red_of(0.5F, 0.5F, 0.5F, FrameTransfer::Hlg) == 0.0F);
+}
+
+// The film of a telecine: playback, started by a seek, shows an image up to half its duration away from its
+// instant in the analysis.
+TEST_CASE("attenuation: the ends of a sequence stay dimmed when playback shifts its images",
+          "[flash_dimmer]") {
+  constexpr std::int64_t kHalfUs = kFrameUs / 2;
+  constexpr int kFrames = 260;
+  const auto strobe = [](int i) { return i >= 72 && i < 144; };
+  FlashGuard guard;
+  FlashDimmer dimmer(kirari::media::kDimDelayUs, kHalfUs);
+  std::vector<FlashDim> dims;
+  const auto keep = [&] { std::ranges::copy(dimmer.take(), std::back_inserter(dims)); };
+  for (int i = 0; i < kFrames; ++i) {
+    const std::int64_t pts = i * kFrameUs;
+    const FlashCells cells =
+        kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH,
+                                  strobe(i) ? ((i / 2) % 2 == 0 ? 300.0F : 0.0F) : 100.0F);
+    const bool danger = guard.push(pts, cells);
+    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
+                guard.danger_red());
+    if (i == 72 || i == 144) dimmer.cut(pts);  // the sequence is a shot: its gain stops clean at both ends
+    keep();
+  }
+  dimmer.finish();
+  keep();
+  CHECK(std::ranges::is_sorted(dims, {}, &FlashDim::pts_us));
+  const auto gain = [&](std::int64_t pts_us) {
+    const auto dim = kirari::media::dim_in(dims, pts_us);
+    return dim ? dim->gains.at(0) : 1.0F;
+  };
+  for (const std::int64_t shift :
+       {-kHalfUs + 1, std::int64_t{-1}, std::int64_t{0}, std::int64_t{1}, kHalfUs - 1}) {
+    CAPTURE(shift);
+    CHECK(gain(72 * kFrameUs + shift) < 0.6F);
+    CHECK(gain(143 * kFrameUs + shift) < 0.999F);
+    // The images on the other side of the two cuts keep their light.
+    CHECK(gain(71 * kFrameUs + shift) == 1.0F);
+    CHECK(gain(144 * kFrameUs + shift) == 1.0F);
+  }
+  CHECK(gain(143 * kFrameUs) < 0.6F);
 }
 
 TEST_CASE("attenuation: gains not yet returned by the pre-analysis fall back on the ingestion",

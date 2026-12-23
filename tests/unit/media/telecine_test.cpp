@@ -262,6 +262,28 @@ TEST_CASE("shots: the cuts of an interlaced video hold after a seek", "[media][t
   CHECK(invented == 0);
 }
 
+// The same difference of instants at the edges of a dimming: its first and last gains reach half an image
+// out.
+TEST_CASE("shots: the gains of a telecined strobe hold around its ends", "[media][telecine][shots]") {
+  using kirari::media::test::Fields;
+  kirari::media::test::ClipSpec spec = interlaced_shots("telecined-strobe.mkv", Fields::Telecined, 150);
+  spec.shot_frames = 3;  // eight changes of light per second
+  spec.shot_lumas = {16, 235};
+  const auto shots = std::make_shared<kirari::media::ShotTimeline>();
+  const auto probe =
+      kirari::media::ShotProbe::start(kirari::media::test::require_clip(spec), shots, 0, {.pace = 0.0});
+  REQUIRE(kirari::test::eventually([&] { return probe->finished(); }, std::chrono::seconds(60)));
+  REQUIRE_FALSE(probe->failure());
+  const std::vector<kirari::media::FlashDim> dims = shots->dims();
+  REQUIRE(dims.size() > 24);
+  constexpr std::int64_t kHalfImageUs = 20'854;  // at 23.976
+  CHECK(dims[1].pts_us - dims[0].pts_us == kHalfImageUs);
+  CHECK(dims[1].gains == dims[0].gains);
+  const std::size_t last = dims.size() - 1;
+  CHECK(dims[last].pts_us - dims[last - 1].pts_us == kHalfImageUs);
+  CHECK(dims[last].gains == dims[last - 1].gains);
+}
+
 TEST_CASE("measure_interlace: a decoder outside the allow list does not open", "[media][telecine]") {
   const kirari::media::test::ClipSpec spec{.name = "rawvideo-entrelace.mkv",
                                            .field_order = AV_FIELD_TT,

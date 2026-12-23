@@ -47,7 +47,10 @@ class Analysis {
  public:
   // cut_slack_us: how far playback can show an image from the instant it has here.
   Analysis(ShotTimeline& timeline, bool starts_at_cut, std::int64_t cut_slack_us)
-      : timeline_(timeline), cutter_(starts_at_cut), cut_slack_us_(cut_slack_us) {}
+      : timeline_(timeline),
+        cutter_(starts_at_cut),
+        dimmer_(kDimDelayUs, cut_slack_us),
+        cut_slack_us_(cut_slack_us) {}
   // A stopped analysis returns the gains it holds back, as at a jump: otherwise its last seconds would stay
   // marked as waiting.
   ~Analysis() {
