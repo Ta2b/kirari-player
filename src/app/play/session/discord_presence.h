@@ -51,7 +51,8 @@ struct DiscordShown {
 };
 
 // Discord refuses an activity whose details or state exceed 128 characters: each is cut to 128 UTF-8 bytes,
-// never in the middle of a character.
+// never in the middle of a character. It also refuses a single character ("K"): a zero-width space completes
+// it.
 inline constexpr std::size_t kDiscordFieldBytes = 128;
 std::string discord_field(std::string_view text);
 

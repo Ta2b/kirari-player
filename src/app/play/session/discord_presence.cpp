@@ -90,14 +90,19 @@ DiscordLines discord_lines(const std::filesystem::path& file, const std::optiona
 }
 
 std::string discord_field(std::string_view text) {
+  text = core::trim(text);
   std::size_t end = 0;
+  int characters = 0;
   for (std::size_t i = 0; i < text.size();) {
     const std::size_t length = std::max<std::size_t>(core::utf8_sequence_length(text, i), 1);
     if (i + length > kDiscordFieldBytes) break;
     i += length;
     end = i;
+    ++characters;
   }
-  return std::string(text.substr(0, end));
+  std::string field(text.substr(0, end));
+  if (characters == 1) field += "\xE2\x80\x8B";  // a zero-width space, which nobody sees
+  return field;
 }
 
 std::string discord_activity_command(const std::optional<DiscordShown>& shown, long pid,

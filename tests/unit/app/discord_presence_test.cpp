@@ -53,6 +53,16 @@ TEST_CASE("Discord: a field is cut to 128 bytes, never inside a character", "[ap
   CHECK(std::ranges::all_of(sent, [](char c) { return static_cast<unsigned char>(c) < 0x80; }));
 }
 
+// Discord refuses a whole activity for a field of a single character.
+TEST_CASE("Discord: a title of one character is completed", "[app][discord]") {
+  CHECK(discord_field("K") == "K\u200B");
+  CHECK(discord_field(" K ") == "K\u200B");
+  CHECK(discord_field("\u846C") == "\u846C\u200B");
+  CHECK(discord_field("86") == "86");
+  CHECK(discord_field("").empty());
+  CHECK(discord_field("  ").empty());
+}
+
 TEST_CASE("Discord: the AniList title, otherwise the name's, otherwise the file", "[app][discord]") {
   const std::filesystem::path file = "[SubsPlease] Chainsaw Man - 03 (1080p).mkv";
   const EpisodeName name{"Chainsaw Man", 0, 3};
