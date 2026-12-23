@@ -756,6 +756,7 @@ struct LoopRunner {
   }
 
   void run(std::optional<Refusal>& failure) {
+    std::optional<CloseWatch> stuck;  // over the end of follow, whose thread a display call can hold
     apply_auto();
     apply_floor();
     DisplayFollow follow(p, chain, session, screen_state, source_fps,
@@ -777,6 +778,8 @@ struct LoopRunner {
     }
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
+    stuck.emplace(kTeardownLimit,
+                  [tell = !session.quit_asked() && !scripted_run(p.options)] { exit_chain_stuck(tell); });
   }
 };
 

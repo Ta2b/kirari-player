@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <thread>
 #include <utility>
@@ -38,6 +39,23 @@ class CloseWatch {
   std::mutex mutex_;
   std::condition_variable_any wake_;
   std::jthread thread_;  // last: it stops before the lock disappears
+};
+
+// The guard of a scope left in several places, whose objects join a thread when they are destroyed. Declared
+// after them, it arms `guard`, declared before them, as the scope is left.
+class CloseWatchOnExit {
+ public:
+  CloseWatchOnExit(std::optional<CloseWatch>& guard, std::chrono::milliseconds limit,
+                   std::function<void()> on_stuck)
+      : guard_(guard), limit_(limit), on_stuck_(std::move(on_stuck)) {}
+  ~CloseWatchOnExit() { guard_.emplace(limit_, std::move(on_stuck_)); }
+  CloseWatchOnExit(const CloseWatchOnExit&) = delete;
+  CloseWatchOnExit& operator=(const CloseWatchOnExit&) = delete;
+
+ private:
+  std::optional<CloseWatch>& guard_;
+  std::chrono::milliseconds limit_;
+  std::function<void()> on_stuck_;
 };
 
 }  // namespace kirari::app::play

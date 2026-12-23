@@ -35,6 +35,7 @@
 #include "app/play/live/chain_stats.h"
 #include "app/play/live/chain_verdict.h"
 #include "app/play/player/chain_end.h"
+#include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
@@ -524,6 +525,26 @@ class RefuseFiles {
   ~RefuseFiles() { mark_instance_closing(); }
 };
 
+// What passes from one video to the next and joins a thread at its end, under a closing guard.
+struct AcrossVideos {
+  std::optional<CloseWatch> stuck;     // over the end of what follows
+  std::shared_ptr<ListTracker> lists;  // Player::lists
+  WindowsHdr windows_hdr;              // its thread joined, then the screen restored
+  CloseWatchOnExit guard{stuck, kCloseWaitLimit, [] {
+                           exit_stuck(std::format(
+                               "closing the player blocked for {} s (the system does not answer about the "
+                               "screen)",
+                               kCloseWaitLimit.count()));
+                         }};
+};
+
+void log_screen(const std::optional<DisplayFacts>& display) {
+  if (display)
+    log_channel("app")->info("screen {}: {}", display->connector, describe_for_log(*display));
+  else
+    log_channel("app")->info("screen: EDID unreadable, OLED unknown");
+}
+
 // A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
 // loss may relaunch (armed).
 class StallRelaunchArmed {
@@ -682,13 +703,12 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  std::shared_ptr<ListTracker> lists;  // Player::lists
-  WindowsHdr windows_hdr;     // destroyed before the window: its thread joined, then the screen restored
+  AcrossVideos across;        // destroyed before the window
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
       // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
-      windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
+      across.windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       state.session = session;
       auto picked = run_home(home, state, problem);
@@ -813,8 +833,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window()),
-                  .lists = lists,
-                  .windows_hdr = windows_hdr};
+                  .lists = across.lists,
+                  .windows_hdr = across.windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
     player.kept = std::move(kept);
     player.display_of = SDL_GetDisplayForWindow((*screen)->window());
@@ -836,11 +856,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // Already translated by set_aside(): shown as is.
     i18n::Translated aside = i18n::Translated::data(std::exchange(set_aside_notes, {}));
     announce_first(player.notice, aside);
-    if (player.display) {
-      log->info("screen {}: {}", player.display->connector, describe_for_log(*player.display));
-    } else {
-      log->info("screen: EDID unreadable, OLED unknown");
-    }
+    log_screen(player.display);
     std::int64_t start_us = forced_start.value_or(file_options.start_us);
     bool start_paused = std::exchange(forced_paused, false);
     const bool forced = forced_start.has_value();
@@ -921,7 +937,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       log->error("{}", failed);
     }
     // What playback changed carries over to the next video or the home screen.
-    if (lists) lists->end_video();
+    if (across.lists) across.lists->end_video();
     library = std::move(player.library);
     cuda_set_aside = player.cuda_set_aside;
     session.subtitle_delay_ms = player.subtitle_delay_ms;
