@@ -32,6 +32,17 @@ bool reread_display(std::optional<DisplayFacts>& display, std::uint32_t& read_on
 // The same for the player's window (SDL, EDID, NVAPI), said in the log.
 void follow_window_display(Player& p);
 
+// What the periodic sample reads besides the refresh rate. due: kPeakPollUs has passed, or the system
+// announced a change. known: the screen's EDID was read; until then it is asked again, with the peak its
+// grade and its OLED care follow, in SDR too. Pure.
+struct PeriodicReads {
+  bool peak = false;
+  bool display = false;
+};
+constexpr PeriodicReads periodic_reads(bool due, bool sdr, bool known) {
+  return {.peak = due && (!sdr || !known), .display = due && !known};
+}
+
 // What Auto mode reads from the screen (run_chain: apply_auto).
 struct DisplayState {
   // The screen's refresh rate, kept when the system no longer gives it: a screen turned back on spends a

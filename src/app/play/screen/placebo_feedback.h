@@ -119,7 +119,7 @@ class PresentFeedback {
   std::unique_ptr<WaylandPresentation> wayland_;
   std::vector<WaylandDone> wayland_done_;
   std::ofstream stamps_;
-  std::uint64_t discarded_ = 0;  // discarded by the compositor (Wayland level)
+  std::uint64_t discarded_ = 0;  // dropped before the display, without a date
   core::PresentLedger ledger_;
   core::TimeDomainMap domain_;
   core::VblankClock clock_;

@@ -860,7 +860,10 @@ void Session::pace(const RingFrame& frame, std::int64_t visible_us) {
   // The lag is only read during playback: while paused or before starting, the clock is frozen.
   const ClockSnapshot now = clock_.snapshot();
   const bool running = !paused_ && now.valid && now.epoch == epoch_ && frame.pts_us != kNoPts;
-  stats_.paced(frame.pts_us, running ? now.media_at(visible_us) - frame.pts_us : 0, pacing_period_us(),
+  // A slow passage of a variable-rate file is not late on the announced rate: its own dates say so.
+  const std::int64_t nominal = pacing_period_us();
+  const std::int64_t period = nominal > 0 ? std::max(nominal, frame.spacing_us) : 0;
+  stats_.paced(frame.pts_us, running ? now.media_at(visible_us) - frame.pts_us : 0, period,
                frame.uninterpolated, frame.planned_gap_us);
 }
 

@@ -98,12 +98,14 @@ namespace {
 
 // Before SDL_Init: FFmpeg's errors go to the log (its probe warnings are noise), and SDL receives the
 // application's name, version and identifier. The identifier becomes the Wayland app_id and the X11 WM_CLASS:
-// the desktop ties the window to the .desktop entry (icon, pinning).
+// the desktop ties the window to the .desktop entry (icon, pinning). The mixer of the desktop looks for the
+// installed icon by the same name; SDL's own default is a gamepad.
 void prepare_libraries() {
   kirari::media::route_ffmpeg_log_to_journal();
   SDL_SetAppMetadata(std::string(kirari::app::play::kAppName).c_str(),
                      std::string(kirari::app::play::installed_version()).c_str(),
                      std::string(kirari::app::play::kAppId).c_str());
+  SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_ICON_NAME, std::string(kirari::app::play::kAppId).c_str());
   // SDL's double click at the same interval as the deferred pause (ui.h, kDoubleClickUs): a second click
   // after the pause no longer toggles full screen.
   SDL_SetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_TIME, "300");

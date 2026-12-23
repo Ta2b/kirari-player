@@ -203,6 +203,7 @@ class PlaceboScreen final : public Screen {
   void release_ui(ImGuiPlatformIO& platform);
 
   OutputSize size() const override;
+  int max_texture_side() const override;
   std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) override;
   SlotFree retire(const RingFrame& frame) override;
   bool ready(const RingFrame& frame) const override;

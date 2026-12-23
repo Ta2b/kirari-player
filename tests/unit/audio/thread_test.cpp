@@ -148,6 +148,16 @@ TEST_CASE("AudioThread: a device that changes format reaches the audio thread", 
   CHECK(eventually([&] { return fake->in_place_reopens() == 1; }));
 }
 
+TEST_CASE("AudioThread: paused without a message, the device is released in due time", "[audio][thread]") {
+  auto sink = std::make_unique<FakeSink>(PcmFormat{});
+  FakeSink* fake = sink.get();
+  fake->follow_host_time();
+  auto thread = AudioThread::start(std::make_unique<AudioOutput>(std::move(sink)),
+                                   {.player = {.pause_release_us = 50'000}});
+  REQUIRE(thread);
+  CHECK(eventually([&] { return fake->released(); }));
+}
+
 TEST_CASE("AudioThread: the output missing, then found again, is known to the other threads",
           "[audio][thread]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{});

@@ -9,6 +9,8 @@ And a bound on their sum: the pixel buffers alive at once (glyphs, composites, c
 512 MiB, or 128 bytes per pixel of the frame if that is more (ass_aligned_alloc). What does not fit is left out,
 with a warning, and drawn again once the heavy frames are gone. Each glyph within its own bound, a script of 18 KB
 took over 11 GB.
+And the size limit of a cache is that of all its shards together (ass_cache_cut), which evicts the oldest items of
+the cache: divided among the 64 shards, it threw out a full-frame vector clip at each frame, and drew it again.
 Regenerating: see ports/libass/portfile.cmake.
 
 diff --git a/configure.ac b/configure.ac
@@ -418,7 +420,7 @@ index ec91a92..38a9c68 100644
          index ^= 1;
      }
 diff --git a/libass/ass_cache.c b/libass/ass_cache.c
-index 47069c1..cb93d7f 100644
+index 47069c1..ea49b2d 100644
 --- a/libass/ass_cache.c
 +++ b/libass/ass_cache.c
 @@ -29,6 +29,7 @@
@@ -429,7 +431,7 @@ index 47069c1..cb93d7f 100644
  
  // Always enable native-endian mode, since we don't care about cross-platform consistency of the hash
  #define WYHASH_LITTLE_ENDIAN 1
-@@ -327,22 +328,45 @@ const CacheDesc glyph_metrics_cache_desc = {
+@@ -327,22 +328,49 @@ const CacheDesc glyph_metrics_cache_desc = {
  
  
  // Cache data
@@ -439,7 +441,9 @@ index 47069c1..cb93d7f 100644
 +// both derived from its hash, using disjoint bit ranges so the two are
 +// independent. Sharding bounds lock contention when worker threads render
 +// events in parallel; the total bucket count is kept close to the original
-+// single-map size so per-shard chains stay short.
++// single-map size so per-shard chains stay short. The size limit is that of the
++// whole cache: a large bitmap may fill the shard it falls in while the others
++// are empty.
 +//
 +// Reference counting: an item's ref_count counts external holders plus one
 +// while the item sits in its shard's LRU queue ("the queue reference").
@@ -461,6 +465,7 @@ index 47069c1..cb93d7f 100644
      struct cache_item *queue_next, **queue_prev;
 -    size_t size, ref_count;
 +    size_t size;
++    size_t last_use;  // the cache's round at the last access
 +    ass_atomic_size_t ref_count;
  } CacheItem;
  
@@ -477,11 +482,12 @@ index 47069c1..cb93d7f 100644
      const CacheDesc *desc;
 -
 -    size_t cache_size;
++    size_t round;  // incremented by ass_cache_cut(), read by the worker threads
 +    CacheShard shards[N_CACHE_SHARDS];
  };
  
  #define CACHE_ALIGN 8
-@@ -358,6 +382,15 @@ static inline CacheItem *value_to_item(void *value)
+@@ -358,6 +386,15 @@ static inline CacheItem *value_to_item(void *value)
      return (CacheItem *) ((char *) value - CACHE_ITEM_SIZE);
  }
  
@@ -497,7 +503,7 @@ index 47069c1..cb93d7f 100644
  
  // Create a cache with type-specific hash/compare/destruct/size functions
  Cache *ass_cache_create(const CacheDesc *desc)
-@@ -365,11 +398,25 @@ Cache *ass_cache_create(const CacheDesc *desc)
+@@ -365,11 +402,25 @@ Cache *ass_cache_create(const CacheDesc *desc)
      Cache *cache = calloc(1, sizeof(*cache));
      if (!cache)
          return NULL;
@@ -527,7 +533,7 @@ index 47069c1..cb93d7f 100644
          free(cache);
          return NULL;
      }
-@@ -377,6 +424,52 @@ Cache *ass_cache_create(const CacheDesc *desc)
+@@ -377,6 +428,53 @@ Cache *ass_cache_create(const CacheDesc *desc)
      return cache;
  }
  
@@ -557,8 +563,9 @@ index 47069c1..cb93d7f 100644
 +
 +// Move an item to the MRU tail on access, re-acquiring the queue reference if
 +// it had been evicted from the queue (orphaned). Shard lock must be held.
-+static inline void promote_item(CacheShard *shard, CacheItem *item)
++static inline void promote_item(CacheShard *shard, CacheItem *item, size_t round)
 +{
++    item->last_use = round;
 +    if (!item->queue_prev || item->queue_next) {
 +        if (item->queue_prev) {
 +            item->queue_next->queue_prev = item->queue_prev;
@@ -580,7 +587,7 @@ index 47069c1..cb93d7f 100644
  // Retrieve a value corresponding to a particular cache key,
  // creating one if it does not already exist.
  // The returned item is guaranteed to be valid until the next ass_cache_cut call;
-@@ -385,35 +478,28 @@ void *ass_cache_get(Cache *cache, void *key, void *priv)
+@@ -385,35 +483,28 @@ void *ass_cache_get(Cache *cache, void *key, void *priv)
  {
      const CacheDesc *desc = cache->desc;
      size_t key_offs = CACHE_ITEM_SIZE + align_cache(desc->value_size);
@@ -612,7 +619,7 @@ index 47069c1..cb93d7f 100644
 +    ass_mutex_lock(&shard->mutex);
 +    CacheItem *item = find_item(shard, desc, bucket, key, key_offs);
 +    if (item) {
-+        promote_item(shard, item);
++        promote_item(shard, item, cache->round);
 +        ass_mutex_unlock(&shard->mutex);
 +        desc->key_move_func(NULL, key);
 +        return (char *) item + CACHE_ITEM_SIZE;
@@ -631,7 +638,7 @@ index 47069c1..cb93d7f 100644
      item->desc = desc;
      void *new_key = (char *) item + key_offs;
      if (!desc->key_move_func(new_key, key)) {
-@@ -424,20 +510,27 @@ void *ass_cache_get(Cache *cache, void *key, void *priv)
+@@ -424,20 +515,28 @@ void *ass_cache_get(Cache *cache, void *key, void *priv)
      item->size = desc->construct_func(new_key, value, priv);
      assert(item->size);
  
@@ -640,7 +647,7 @@ index 47069c1..cb93d7f 100644
 +    // Another thread may have inserted the same key while we built ours.
 +    CacheItem *existing = find_item(shard, desc, bucket, new_key, key_offs);
 +    if (existing) {
-+        promote_item(shard, existing);
++        promote_item(shard, existing, cache->round);
 +        ass_mutex_unlock(&shard->mutex);
 +        destroy_item(desc, item);
 +        return (char *) existing + CACHE_ITEM_SIZE;
@@ -660,6 +667,7 @@ index 47069c1..cb93d7f 100644
 -    item->ref_count = 1;
 -
 -    cache->cache_size += item->size + (item->size == 1 ? 0 : CACHE_ITEM_SIZE);
++    item->last_use = cache->round;
 +    queue_append(shard, item);
 +    ass_atomic_store_size(&item->ref_count, 1);
 +    shard->cache_size += item->size + (item->size == 1 ? 0 : CACHE_ITEM_SIZE);
@@ -667,7 +675,7 @@ index 47069c1..cb93d7f 100644
      return value;
  }
  
-@@ -447,21 +540,13 @@ void *ass_cache_key(void *value)
+@@ -447,21 +546,13 @@ void *ass_cache_key(void *value)
      return (char *) value + align_cache(item->desc->value_size);
  }
  
@@ -691,7 +699,7 @@ index 47069c1..cb93d7f 100644
  }
  
  void ass_cache_dec_ref(void *value)
-@@ -469,34 +554,43 @@ void ass_cache_dec_ref(void *value)
+@@ -469,78 +560,107 @@ void ass_cache_dec_ref(void *value)
      if (!value)
          return;
      CacheItem *item = value_to_item(value);
@@ -725,54 +733,57 @@ index 47069c1..cb93d7f 100644
  }
  
 -void ass_cache_cut(Cache *cache, size_t max_size)
-+// Evict least-recently-used items from one shard. Caller-serialized (no lock).
-+static void cut_shard(CacheShard *shard, size_t max_size)
++// Evict the least recently used item of one shard. Caller-serialized (no lock).
++static void evict_first(CacheShard *shard)
  {
 -    if (cache->cache_size <= max_size)
-+    if (shard->cache_size <= max_size)
-         return;
+-        return;
++    CacheItem *item = shard->queue_first;
++    assert(item->size);
  
-     do {
+-    do {
 -        CacheItem *item = cache->queue_first;
-+        CacheItem *item = shard->queue_first;
-         if (!item)
-             break;
-         assert(item->size);
+-        if (!item)
+-            break;
+-        assert(item->size);
++    shard->queue_first = item->queue_next;
++    if (shard->queue_first)
++        shard->queue_first->queue_prev = &shard->queue_first;
++    else
++        shard->queue_last = &shard->queue_first;
  
 -        cache->queue_first = item->queue_next;
 -        if (--item->ref_count) {
-+        shard->queue_first = item->queue_next;
-+        if (ass_atomic_dec_size(&item->ref_count)) {
-             item->queue_prev = NULL;
-             continue;
-         }
-@@ -505,42 +599,54 @@ void ass_cache_cut(Cache *cache, size_t max_size)
-             item->next->prev = item->prev;
-         *item->prev = item->next;
+-            item->queue_prev = NULL;
+-            continue;
+-        }
++    item->queue_prev = NULL;
++    if (ass_atomic_dec_size(&item->ref_count))
++        return;
+ 
+-        if (item->next)
+-            item->next->prev = item->prev;
+-        *item->prev = item->next;
++    if (item->next)
++        item->next->prev = item->prev;
++    *item->prev = item->next;
  
 -        cache->cache_size -= item->size + (item->size == 1 ? 0 : CACHE_ITEM_SIZE);
 -        destroy_item(cache->desc, item);
 -    } while (cache->cache_size > max_size);
 -    if (cache->queue_first)
 -        cache->queue_first->queue_prev = &cache->queue_first;
-+        shard->cache_size -= item->size + (item->size == 1 ? 0 : CACHE_ITEM_SIZE);
-+        destroy_item(item->desc, item);
-+    } while (shard->cache_size > max_size);
-+    if (shard->queue_first)
-+        shard->queue_first->queue_prev = &shard->queue_first;
-     else
+-    else
 -        cache->queue_last = &cache->queue_first;
-+        shard->queue_last = &shard->queue_first;
-+}
-+
-+void ass_cache_cut(Cache *cache, size_t max_size)
-+{
-+    size_t shard_max = max_size / N_CACHE_SHARDS;
-+    for (size_t i = 0; i < N_CACHE_SHARDS; i++)
-+        cut_shard(&cache->shards[i], shard_max);
++    shard->cache_size -= item->size + (item->size == 1 ? 0 : CACHE_ITEM_SIZE);
++    destroy_item(item->desc, item);
  }
  
- void ass_cache_empty(Cache *cache)
+-void ass_cache_empty(Cache *cache)
++// Each shard queue is in order of use: the oldest item of the cache is one of
++// their first ones, to the precision of a round. Destroying an item may release
++// one of another shard, so the size is summed again each time.
++void ass_cache_cut(Cache *cache, size_t max_size)
  {
 -    for (int i = 0; i < cache->buckets; i++) {
 -        CacheItem *item = cache->map[i];
@@ -786,6 +797,29 @@ index 47069c1..cb93d7f 100644
 -            else
 -                destroy_item(cache->desc, item);
 -            item = next;
++    for (;;) {
++        size_t cache_size = 0;
++        CacheShard *oldest = NULL;
++        for (size_t i = 0; i < N_CACHE_SHARDS; i++) {
++            CacheShard *shard = &cache->shards[i];
++            cache_size += shard->cache_size;
++            if (shard->queue_first &&
++                (!oldest || shard->queue_first->last_use < oldest->queue_first->last_use))
++                oldest = shard;
+         }
+-        cache->map[i] = NULL;
++        if (cache_size <= max_size || !oldest)
++            break;
++        evict_first(oldest);
+     }
++    cache->round++;
++}
+ 
+-    cache->queue_first = NULL;
+-    cache->queue_last = &cache->queue_first;
+-    cache->cache_size = 0;
++void ass_cache_empty(Cache *cache)
++{
 +    for (size_t s = 0; s < N_CACHE_SHARDS; s++) {
 +        CacheShard *shard = &cache->shards[s];
 +        for (unsigned i = 0; i < CACHE_SHARD_BUCKETS; i++) {
@@ -802,16 +836,11 @@ index 47069c1..cb93d7f 100644
 +                item = next;
 +            }
 +            shard->map[i] = NULL;
-         }
--        cache->map[i] = NULL;
++        }
 +        shard->queue_first = NULL;
 +        shard->queue_last = &shard->queue_first;
 +        shard->cache_size = 0;
-     }
--
--    cache->queue_first = NULL;
--    cache->queue_last = &cache->queue_first;
--    cache->cache_size = 0;
++    }
  }
  
  void ass_cache_done(Cache *cache)

@@ -144,12 +144,21 @@ constexpr bool timing_level(PresentLevel level) {
   return level == PresentLevel::Timing || level == PresentLevel::TimingAbsolute;
 }
 
+// What present timing says of a presentation read back: without a date yet, it is asked again; complete
+// without a date, it was dropped before the display and will not be returned any more. Its place in the
+// driver's queue is free again: kept in flight, a few of them would stop the date requests for good.
+enum class TimingReport : std::uint8_t { Waiting, Dropped, Dated };
+constexpr TimingReport timing_report(bool complete, std::uint32_t stages, std::uint64_t time) {
+  if (stages > 0 && time != 0) return TimingReport::Dated;
+  return complete ? TimingReport::Dropped : TimingReport::Waiting;
+}
+
 // Present timing stays silent: kSilentPresents presentations sent, no date returned. The level then falls
 // back to fallback_level: wp_presentation if it is open, otherwise sampling if it is offered, otherwise
 // nothing (a "wait" level without present_wait2 would sample nothing and mislead the log).
 inline constexpr std::uint64_t kSilentPresents = 120;
-constexpr bool feedback_silent(std::uint64_t issued, std::uint64_t returned) {
-  return returned == 0 && issued >= kSilentPresents;
+constexpr bool feedback_silent(std::uint64_t issued, std::uint64_t dated) {
+  return dated == 0 && issued >= kSilentPresents;
 }
 constexpr PresentLevel fallback_level(bool wayland_open, const PresentCaps& caps) {
   if (wayland_open) return PresentLevel::Wayland;

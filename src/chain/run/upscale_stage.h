@@ -93,6 +93,7 @@ class UpscaleStage final : public RingStage {
   // --- Its outputs ---
 
   std::int64_t planned_gap_us(std::uint32_t output) const override { return plan_.at(output).gap_us; }
+  std::int64_t spacing_us() const override { return plan_.spacing_us; }
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
   // The output repeats a source already on screen: left there, or written again for its AV1 grain to move.

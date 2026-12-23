@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <fstream>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +65,26 @@ TEST_CASE("External subtitles: Subs/ folders and close names (P3.80)", "[subtitl
   CHECK(found[0].language == "eng");
   CHECK(found[1].language == "fr");
   std::filesystem::remove_all(dir);
+}
+
+// The encoding is read in them: a word of the title ("et", "ko") would name another one.
+TEST_CASE("External subtitles: what the name adds to the video's", "[subtitles]") {
+  const kirari::test::ScratchDir scratch("external-subs-tags");
+  const std::filesystem::path dir = scratch.path();
+  std::filesystem::create_directories(dir / "Subs" / "Oshi.no.Ko.S01E01");
+  touch(dir / "Oshi.no.Ko.S01E01.mkv");
+  touch(dir / "Oshi.no.Ko.S01E01.fr.forced.srt");
+  touch(dir / "Oshi.no.Ko.S01E01.srt");
+  touch(dir / "Subs" / "Oshi.no.Ko.S01E01" / "2_English.srt");
+  touch(dir / "Subs" / "Oshi.no.Ko.S01E01" / "Oshi.no.Ko.S01E01.pl.srt");
+  std::map<std::string, std::optional<std::string>> tags;
+  for (const auto& found : find_external_subtitles(dir / "Oshi.no.Ko.S01E01.mkv"))
+    tags[kirari::core::to_utf8(found.path.filename())] = found.tags;
+  REQUIRE(tags.size() == 4);
+  CHECK(tags["Oshi.no.Ko.S01E01.fr.forced.srt"] == ".fr.forced");
+  CHECK(tags["Oshi.no.Ko.S01E01.srt"] == "");
+  CHECK(tags["Oshi.no.Ko.S01E01.pl.srt"] == ".pl");
+  CHECK_FALSE(tags["2_English.srt"]);
 }
 
 TEST_CASE("External subtitles: the wanted language goes before the cut at 16 (A17-11)", "[subtitles]") {

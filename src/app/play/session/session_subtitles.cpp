@@ -8,6 +8,14 @@
 
 namespace kirari::app::play {
 
+namespace {
+
+int atlas_side(int texture_side) {
+  return texture_side > 0 ? std::min(texture_side, subs::kMaxAtlasSide) : subs::kGuaranteedAtlasSide;
+}
+
+}  // namespace
+
 subs::RenderTarget Session::subtitle_target(OutputSize size) {
   placed_size_ = size;
   placed_aspect_ = shape_.shown();
@@ -18,7 +26,8 @@ subs::RenderTarget Session::subtitle_target(OutputSize size) {
           .sample_aspect = placed_aspect_,
           .video_matrix = config_.video_matrix,
           .font_scale = config_.subtitle_scale,
-          .line_lift = line_lift_};
+          .line_lift = line_lift_,
+          .atlas_side = atlas_side(screen_.max_texture_side())};
 }
 
 // The kept answers are at the old placement: the frame on screen requests its own again, while paused too

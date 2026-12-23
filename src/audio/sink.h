@@ -46,7 +46,12 @@ class AudioSink {
   virtual DeviceReading reading() const = 0;
   // Device buffer, in input frames: what is consumed but not yet heard.
   virtual std::int64_t latency_frames() const = 0;
+  // Resumed after release(), the queue takes the device back; without it, on_removed says so, and a device
+  // that now has other channels goes through on_reformatted.
   virtual void set_paused(bool paused) = 0;
+  // Paused: gives the device back to the system, which an open one keeps awake even in silence. The queue
+  // keeps its content, and still accepts and drops some.
+  virtual void release() = 0;
   virtual void set_gain(float gain) = 0;
   virtual float gain() const = 0;
   virtual void set_ratio(double ratio) = 0;
@@ -66,6 +71,9 @@ class AudioSink {
   // Called, from an SDL thread, when the format of the device under the queue changed: another default
   // output, or another setting of the same one. Must not block.
   virtual void on_reformatted(std::function<void()> callback) { static_cast<void>(callback); }
+  // The queue is on another default output than the one it opened on, and SDL did not say whether its
+  // channels are others: reopen_in_place() reads them again.
+  virtual bool moved() const { return false; }
   // Reopens the queue on the system's default output, or on the chosen device if it is there: an output lost
   // with every other one may come back together with them. Empty queue, paused, gain and speed kept;
   // pushed_frames() continues. To call after clear() or take_back.

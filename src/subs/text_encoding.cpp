@@ -46,23 +46,27 @@ namespace {
 // --- UTF-8 ---
 
 // A UTF-8 file that carries a few faulty bytes (cut, two sources pasted together) stays UTF-8: each invalid
-// sequence becomes U+FFFD. Beyond 1% faulty high bytes, or without any valid multibyte sequence, the file is
-// not UTF-8 and the encoding guess decides.
+// byte becomes U+FFFD. At most 1% faulty high bytes, or in a short text at least three valid sequences per
+// damaged character: another encoding hardly ever makes one by chance. Otherwise the encoding guess decides.
 std::optional<std::string> repaired_utf8(std::string_view bytes) {
   std::string out;
   out.reserve(bytes.size() + 8);
   std::size_t high = 0;
   std::size_t bad = 0;
   std::size_t good_multibyte = 0;
+  std::size_t damaged = 0;  // characters: a cut one leaves up to three faulty bytes in a row
+  std::size_t run = 0;
   for (std::size_t i = 0; i < bytes.size();) {
     const std::size_t length = core::utf8_sequence_length(bytes, i);
     if (length == 0) {
       ++high;
       ++bad;
+      if (run++ % 3 == 0) ++damaged;
       out += "\xEF\xBF\xBD";
       ++i;
       continue;
     }
+    run = 0;
     if (length > 1) {
       high += length;
       ++good_multibyte;
@@ -70,7 +74,8 @@ std::optional<std::string> repaired_utf8(std::string_view bytes) {
     out.append(bytes.substr(i, length));
     i += length;
   }
-  if (good_multibyte == 0 || bad * 100 > high) return std::nullopt;
+  const bool rare = bad * 100 <= high;
+  if (good_multibyte == 0 || (!rare && good_multibyte < 3 * damaged)) return std::nullopt;
   return out;
 }
 
@@ -310,6 +315,37 @@ std::optional<Hint> hint_word(std::string_view word) {
   return std::nullopt;
 }
 
+// What a word is at the end of a file name. The languages written in Windows-1252 give no hint, that page
+// being the fallback, but they end the title just as well.
+enum class Suffix : std::uint8_t { Unknown, Mark, Language };
+
+Suffix suffix_word(std::string_view word) {
+  std::string h;
+  for (const char c : word) h.push_back(c == '_' ? '-' : core::ascii_lower(c));
+  const std::string_view base = std::string_view(h).substr(0, h.find('-'));  // "pt" of "pt-br"
+  constexpr std::string_view kWestern[] = {
+      "en",  "eng", "english", "vo",  "fr",  "fra", "fre", "french", "vf",  "vff", "vfq", "vostfr",
+      "es",  "spa", "esp",     "lat", "de",  "deu", "ger", "it",     "ita", "pt",  "por", "pob",
+      "nl",  "nld", "dut",     "sv",  "swe", "no",  "nor", "nb",     "nob", "nn",  "nno", "da",
+      "dan", "fi",  "fin",     "is",  "isl", "ice", "ca",  "cat",    "eu",  "eus", "baq", "gl",
+      "glg", "id",  "ind",     "ms",  "msa", "may", "und", "mul"};
+  constexpr std::string_view kMarks[] = {"forced", "default", "sdh",   "cc",  "hi",  "full", "signs",
+                                         "songs",  "utf8",    "utf-8", "ass", "ssa", "srt",  "vtt"};
+  if (hint_word(h) || std::ranges::contains(kWestern, base)) return Suffix::Language;
+  return std::ranges::contains(kMarks, h) ? Suffix::Mark : Suffix::Unknown;
+}
+
+// Of "chs&jpn", the words one by one.
+Suffix suffix_of(std::string_view words) {
+  Suffix kind = Suffix::Unknown;
+  while (!words.empty()) {
+    const std::size_t cut = words.find_first_of("&+,");
+    kind = std::max(kind, suffix_word(words.substr(0, cut)));
+    words = cut == std::string_view::npos ? std::string_view{} : words.substr(cut + 1);
+  }
+  return kind;
+}
+
 // The name's suffixes, from last to first ("ep01.chs&jpn.forced"): the first recognized word.
 std::optional<Hint> hinted(std::string_view hint) {
   while (!hint.empty()) {
@@ -426,6 +462,20 @@ std::optional<std::string> decode_guessed(std::string_view bytes, std::string_vi
 }
 
 }  // namespace
+
+std::string_view name_suffixes(std::string_view name, bool after_video) {
+  std::size_t begin = name.size();
+  bool language = false;
+  // The first word is never a suffix: it has no dot before it.
+  for (std::size_t end = name.size(), dot = name.rfind('.'); dot != std::string_view::npos;
+       end = dot, dot = dot == 0 ? std::string_view::npos : name.rfind('.', dot - 1)) {
+    const Suffix kind = suffix_of(name.substr(dot + 1, end - dot - 1));
+    if (kind == Suffix::Unknown && (!after_video || language)) break;
+    if (kind != Suffix::Unknown) begin = dot + 1;
+    language = language || kind == Suffix::Language;
+  }
+  return name.substr(begin);
+}
 
 std::string to_utf8(std::string_view bytes, std::string_view hint) {
   if (bytes.size() >= 2 && static_cast<unsigned char>(bytes[0]) == 0xFF &&

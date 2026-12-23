@@ -2,8 +2,11 @@
 // each message to the player.
 #include "audio/audio_thread.h"
 
+#include <chrono>
+#include <cstdint>
 #include <exception>
 #include <format>
+#include <optional>
 #include <tuple>
 #include <variant>
 
@@ -83,7 +86,11 @@ bool AudioThread::push_packet(AudioPacket&& packet) {
 
 void AudioThread::run(const std::stop_token& stop) {
   const std::shared_ptr<spdlog::logger> log = make_logger();
-  while (auto message = inbox_.wait(stop)) {
+  while (!stop.stop_requested()) {
+    // During a pause, nothing arrives: the wait ends when the device is to be released.
+    const std::optional<std::int64_t> idle_us = player_->release_idle();
+    auto message = idle_us ? inbox_.wait_for(stop, std::chrono::microseconds(*idle_us)) : inbox_.wait(stop);
+    if (!message) continue;
     dry_.store(false);  // a packet gives its place back before its sound is counted
     // No exception leaves the loop: the faulty message is lost, the thread continues.
     try {

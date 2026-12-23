@@ -150,7 +150,11 @@ bool forced_in(std::string_view tags) {
   return false;
 }
 
-void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path, std::string_view tags) {
+// name: the file's, without its extension. The language is read in what follows the video's name when it
+// starts with it: a word of the title ("It Came…") is not a language.
+void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path, const std::string& name,
+         const std::optional<Tags>& after_video) {
+  const std::string& tags = after_video ? after_video->rest : name;
   const auto [tag, language] = language_of(tags);
   found.push_back(
       {.path = path,
@@ -158,7 +162,8 @@ void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path
                     ? i18n::tr_format("External · {}", core::to_utf8(path.filename()))
                     : i18n::tr_format("External · {} · {}", language, core::to_utf8(path.filename())),
        .language = tag,
-       .forced = forced_in(tags)});
+       .forced = forced_in(tags),
+       .tags = after_video ? std::optional(after_video->rest) : std::nullopt});
 }
 
 bool is_subs_dir(const std::string& name) {
@@ -190,18 +195,17 @@ void scan_folder(const std::filesystem::path& dir, bool subs, const std::string&
              !inner && sub != stop && ++inside <= kMaxScannedEntries; sub.increment(inner)) {
           std::error_code file_error;
           if (!sub->is_regular_file(file_error) || !subs::external_script(sub->path())) continue;
-          // A word of the video's title ("It Came…") is not a language.
           const std::string name = core::ascii_lower(core::to_utf8(sub->path().stem()));
-          const auto tags = tags_after(name, stem);
-          add(folder->exact ? exact : close, sub->path(), tags ? tags->rest : name);
+          add(folder->exact ? exact : close, sub->path(), name, tags_after(name, stem));
         }
       }
       continue;
     }
     // The name first, a stat per entry only for what starts like the video.
     if (!subs::external_script(path)) continue;
-    const auto tags = tags_after(core::ascii_lower(core::to_utf8(path.stem())), stem);
-    if (tags && it->is_regular_file(entry)) add(tags->exact ? exact : close, path, tags->rest);
+    const std::string name = core::ascii_lower(core::to_utf8(path.stem()));
+    const auto tags = tags_after(name, stem);
+    if (tags && it->is_regular_file(entry)) add(tags->exact ? exact : close, path, name, tags);
   }
   std::ranges::move(exact.empty() ? close : exact, std::back_inserter(found));
 }

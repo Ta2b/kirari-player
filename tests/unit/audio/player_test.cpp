@@ -87,6 +87,136 @@ TEST_CASE("AudioPlayer: pause stops the device and the clock", "[audio][player]"
   CHECK(rig.clock().media_us == paused.media_us + 10'000);
 }
 
+// An open output, even paused, keeps the computer from going to sleep: a long pause gives it back to the
+// system, and the resume starts again at the frame where the sound stopped.
+TEST_CASE("AudioPlayer: a long pause releases the device", "[audio][player]") {
+  Rig rig(PlayerConfig{.pause_release_us = 10'000'000});
+  rig.feed(encode_sine({.seconds = 2.0}));
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(Command{cmd::Play{}});
+  rig.player->handle(rig.fake->play(4'800, t0 + 100'000));
+  rig.player->handle(Command{cmd::Pause{}});
+  const ClockSnapshot paused = rig.clock();
+  const std::int64_t queued = rig.queued_us();
+  CHECK(rig.player->release_idle() == 10'000'000);
+  const auto resume = [&](std::int64_t at) {
+    rig.player->handle(Command{cmd::Play{}});
+    rig.player->handle(rig.fake->play(0, at));
+    CHECK(rig.clock().valid);
+    CHECK(rig.clock().rate == 1.0);
+    CHECK(rig.clock().media_us == paused.media_us);  // neither lost nor played twice
+    CHECK(rig.refusals.empty());
+    CHECK_FALSE(rig.player->release_idle());  // playing: nothing to give back
+  };
+
+  SECTION("a short pause changes nothing") {
+    rig.fake->play(0, t0 + 9'100'000);
+    CHECK(rig.player->release_idle() == 1'000'000);
+    CHECK_FALSE(rig.fake->released());
+    resume(t0 + 9'200'000);
+    CHECK(rig.fake->releases() == 0);
+  }
+  SECTION("a long one, then the resume") {
+    rig.fake->play(0, t0 + 10'100'000);
+    CHECK_FALSE(rig.player->release_idle());  // nothing more to wait for
+    CHECK(rig.fake->released());
+    CHECK_FALSE(rig.player->release_idle());
+    CHECK(rig.fake->releases() == 1);
+    CHECK(rig.queued_us() == queued);
+    resume(t0 + 60'000'000);
+    CHECK_FALSE(rig.fake->released());
+    CHECK(rig.fake->reopens() == 0);
+    // The next pause has its own delay.
+    rig.player->handle(Command{cmd::Pause{}});
+    CHECK(rig.player->release_idle() == 10'000'000);
+  }
+  SECTION("a seek during the long pause") {
+    rig.fake->play(0, t0 + 10'100'000);
+    CHECK_FALSE(rig.player->release_idle());
+    rig.player->handle(kirari::Flush{.epoch = 1});
+    for (AudioPacket packet : encode_sine({.seconds = 1.0, .start_us = 30'000'000, .epoch = 1}).packets)
+      rig.player->handle(std::move(packet));
+    CHECK(rig.fake->released());  // the device is not taken back for a seek
+    CHECK(rig.clock().valid);     // the image already knows where the sound starts again
+    CHECK(rig.clock().media_us == 30'000'000);
+    rig.player->handle(Command{cmd::Play{}});
+    rig.player->handle(rig.fake->play(4'800, t0 + 60'000'000));
+    CHECK(rig.clock().media_us == 30'000'000 + frames_to_us(4'800 - kLatency, 48'000));
+  }
+  SECTION("the device gone at the resume") {
+    bool removed = false;
+    rig.fake->on_removed([&removed] { removed = true; });
+    rig.fake->play(0, t0 + 10'100'000);
+    CHECK_FALSE(rig.player->release_idle());
+    rig.fake->set_missing(true);
+    rig.player->handle(Command{cmd::Play{}});
+    REQUIRE(removed);
+    rig.player->handle(DeviceRemoved{});  // the thread passes it on
+    CHECK(rig.fake->reopens() == 1);
+    CHECK_FALSE(rig.fake->paused());
+    rig.player->handle(rig.fake->play(kLatency, t0 + 60'000'000));
+    CHECK(rig.clock().media_us == paused.media_us + frames_to_us(kLatency, 48'000));
+  }
+}
+
+TEST_CASE("AudioPlayer: opened paused, the device is released too, a missing one is not",
+          "[audio][player][startup]") {
+  Rig rig(PlayerConfig{.pause_release_us = 10'000'000});  // never played: opened on a paused image
+  const std::int64_t t0 = rig.now_us();
+  CHECK(rig.player->release_idle() == 10'000'000);
+  rig.fake->play(0, t0 + 10'000'000);
+  CHECK_FALSE(rig.player->release_idle());
+  CHECK(rig.fake->released());
+  // The chosen device comes back during the pause: the queue moves to it, then gives it back in its turn.
+  rig.fake->set_chosen_available(true);
+  rig.player->handle(DeviceReturned{});
+  CHECK_FALSE(rig.fake->released());
+  CHECK(rig.player->release_idle() == 10'000'000);
+  rig.fake->play(0, t0 + 20'000'000);
+  CHECK_FALSE(rig.player->release_idle());
+  CHECK(rig.fake->released());
+
+  Rig lost(PlayerConfig{.reopen_retry_us = 3'600'000'000, .pause_release_us = 0}, {}, kLatency,
+           /*dormant=*/true);
+  CHECK_FALSE(lost.player->release_idle());
+  CHECK(lost.fake->releases() == 0);
+}
+
+// The system's default output changes under the queue. On Linux, SDL opens the new one with the queue's
+// channels and reports nothing: a 5.1 amplifier would only get the two channels of the headphones before it.
+TEST_CASE("AudioPlayer: the queue takes the channels of the new default output", "[audio][player]") {
+  Rig rig;
+  rig.feed(encode_sine({.seconds = 4.0}));
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(Command{cmd::Play{}});
+  std::int64_t t = t0;
+  std::int64_t last = 0;
+  const auto play_for = [&](int buffers) {
+    for (int k = 0; k < buffers; ++k) {
+      t += 10'000;
+      rig.player->handle(rig.fake->play(480, t));
+      CHECK(rig.clock().media_at(t) >= last);
+      last = rig.clock().media_at(t);
+    }
+  };
+  play_for(150);
+  CHECK(rig.player->output().format().channels == 2);
+
+  rig.fake->set_next_channels(6);
+  rig.fake->move();
+  play_for(110);  // looked at every second, not at each request of the device
+  CHECK(rig.fake->in_place_reopens() == 1);
+  CHECK(rig.player->output().format().channels == 6);
+  CHECK_FALSE(rig.fake->paused());
+  CHECK(rig.refusals.empty());  // no device was lost
+  // 260 buffers of 10 ms, less the device's: the sound neither jumped nor started again.
+  CHECK(std::abs(last - 2'590'000) <= 20'000);
+
+  rig.fake->move();  // another one with the same channels: the queue is kept
+  play_for(110);
+  CHECK(rig.fake->in_place_reopens() == 1);
+}
+
 TEST_CASE("AudioPlayer: the audio clock does not go back when the device is slow to start",
           "[audio][player]") {
   Rig rig;

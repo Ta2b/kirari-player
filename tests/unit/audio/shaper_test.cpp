@@ -162,6 +162,46 @@ TEST_CASE("OutputShaper: the fade-in continues from a short buffer to the next",
   CHECK(third.front() == 1.0F);
 }
 
+// The buffer that ends before a pause: nothing is heard after it, so nothing may be left at its end; what
+// precedes the fade stays exact, since the resume does not play it again.
+TEST_CASE("OutputShaper: the last buffer before a pause fades out at its very end", "[audio][shaper]") {
+  OutputShaper shaper;
+  settle(shaper);
+  std::vector<float> samples(1'024 * 2, 0.5F);
+  shaper.process(samples, {.fade_out = true});
+  CHECK(samples[2 * (1'024 - 480) - 1] == 0.5F);
+  for (std::size_t i = 2 * (1'024 - 480); i < samples.size(); i += 2) CHECK(samples[i] <= samples[i - 2]);
+  CHECK(samples[2 * (1'024 - 240)] > 0.2F);
+  CHECK(samples.back() == 0.0F);
+
+  // Shorter than the ramp: the whole buffer fades.
+  std::vector<float> brief(240 * 2, 0.5F);
+  shaper.process(brief, {.fade_out = true});
+  CHECK(brief.front() > 0.49F);
+  CHECK(brief.back() == 0.0F);
+}
+
+// A seek drops the queue in the middle of the wave: the last sample heard falls to zero instead of
+// disappearing, under the silence or the sound that comes next.
+TEST_CASE("OutputShaper: a sound cut by a flush falls to zero through a ramp", "[audio][shaper]") {
+  OutputShaper shaper;
+  std::vector<float> heard{0.1F, 0.1F, 0.5F, -0.4F};
+  shaper.process(heard, {});
+  std::vector<float> first(240 * 2, 0.0F);
+  std::vector<float> second(480 * 2, 0.0F);
+  shaper.process(first, {.cut = true});
+  shaper.process(second, {});
+  CHECK(first[0] > 0.49F);
+  CHECK(first[1] < -0.39F);
+  CHECK(std::abs(second[0] - first[2 * 239]) < 0.005F);  // the ramp goes on from one buffer to the next
+  CHECK(second[2 * 240] == 0.0F);
+  CHECK(second.back() == 0.0F);
+
+  std::vector<float> after(2, 0.0F);  // nothing was heard before this one: nothing to bring down
+  shaper.process(after, {.cut = true});
+  CHECK(after == std::vector<float>{0.0F, 0.0F});
+}
+
 TEST_CASE("night mode: the quiet passages rise, the loud ones stay below 1", "[shaper]") {
   // The compressor's gain alone: +9 dB under the threshold, less above, never more than the makeup.
   CHECK(night_gain(0.01F) > 2.7F);

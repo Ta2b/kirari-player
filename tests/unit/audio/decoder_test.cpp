@@ -1,5 +1,6 @@
 #include "audio/decoder.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -141,6 +142,33 @@ TEST_CASE("AudioDecoder: a corrupt packet is refused, the decoder goes on", "[au
   const auto good = decoder->decode(clip.packets.at(1));
   REQUIRE(good);
   CHECK_FALSE(good->empty());
+}
+
+// FLAC frames carry their own checksum: decoded all the same, a damaged one is full-scale noise.
+TEST_CASE("AudioDecoder: a damaged FLAC frame is refused, not played as noise", "[audio][decoder]") {
+  auto clip = encode_sine({.encoder = "flac", .sample_rate = 48'000, .channels = 2, .seconds = 2.0});
+  auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});
+  REQUIRE(decoder);
+  double loudest = 0.0;
+  int refused = 0;
+  int damaged = 0;
+  for (std::size_t i = 0; i < clip.packets.size(); ++i) {
+    AudioPacket& packet = clip.packets[i];
+    if (i % 3 == 1) {
+      // Past the frame header, which has a checksum of its own.
+      packet.data[(packet.data.size() / 3) + (i % 7)] ^= static_cast<std::uint8_t>(0x10 + i);
+      ++damaged;
+    }
+    const auto blocks = decoder->decode(packet);
+    if (!blocks) {
+      ++refused;
+      continue;
+    }
+    for (const PcmBlock& block : *blocks) loudest = std::max(loudest, peak(block.samples));
+  }
+  REQUIRE(damaged > 3);
+  CHECK(refused == damaged);
+  CHECK(loudest < 0.51);  // the tone peaks at 0.5
 }
 
 TEST_CASE("AudioDecoder: flush forgets the stream, decoding resumes at the new instant", "[audio][decoder]") {

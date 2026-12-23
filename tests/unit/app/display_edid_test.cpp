@@ -415,6 +415,37 @@ TEST_CASE("Window's display: two displays of the same model are no longer confus
   CHECK(pick_display({left, right}, "MAG 272U 27\"")->vrr == true);
 }
 
+// A KVM, an adapter or a virtual screen gives no EDID: the only one that reads is the other screen's.
+TEST_CASE("Window's display: a named output whose EDID does not read is unknown, not the other display",
+          "[app][edid]") {
+  using kirari::app::play::DisplayFacts;
+  using kirari::app::play::pick_display;
+  DisplayFacts oled;
+  oled.connector = "card1-DP-1";
+  oled.name = "MAG 272U";
+  oled.oled = true;
+  oled.peak_nits = 1037.0;
+  CHECK_FALSE(pick_display({oled}, "HDMI-A-1"));
+  CHECK_FALSE(pick_display({oled}, "Unknown (HDMI-A-1)"));
+  CHECK_FALSE(pick_display({oled}, "DP-10"));
+  CHECK_FALSE(pick_display({oled}, "eDP-1"));
+  CHECK_FALSE(pick_display({oled}, "Virtual-1"));
+  CHECK_FALSE(pick_display({oled}, "HEADLESS-2"));
+  CHECK(pick_display({oled}, "DP-1")->connector == "card1-DP-1");
+  // A name that is not an output: the only screen that reads.
+  for (const char* name : {"", "Generic PnP Monitor", "HDP-1000 27\"", "HDMI-0", "DP-0", "LCD-27"}) {
+    INFO(name);
+    CHECK(pick_display({oled}, name)->connector == "card1-DP-1");
+  }
+  // Windows says the screen by its instance.
+  DisplayFacts plugged = oled;
+  plugged.connector = "DISPLAY\\GSM5B08\\5&2A0B3E4C&0&UID4352";
+  CHECK_FALSE(pick_display({plugged}, "Generic PnP Monitor", "\\\\?\\DISPLAY#XXX0000#1&2#{x}"));
+  CHECK(pick_display({plugged}, "Generic PnP Monitor"));
+  plugged.connector = "monitor0";  // SetupAPI gave no instance to compare
+  CHECK(pick_display({plugged}, "Generic PnP Monitor", "\\\\?\\DISPLAY#XXX0000#1&2#{x}"));
+}
+
 TEST_CASE("Display contract: under Windows the peak follows the system's SDR white, not 203 (A11-06)",
           "[app][edid]") {
   using kirari::app::play::contract_of;
@@ -532,6 +563,29 @@ TEST_CASE("KWin's file left by another session does not turn HDR off", "[app][ed
     CHECK(kwin_config_stamp());
     CHECK(kde_session());
   }
+}
+
+// The screen has just been replaced on the same port, and KWin has not written its entry yet.
+TEST_CASE("KWin: the settings of an old display on the port are not the connected one's", "[app][edid]") {
+  using kirari::app::play::read_kwin_output;
+  using kirari::app::play::system_peak_nits;
+  const kirari::test::ScratchDir config("kwin-replaced");
+  const SessionVariable home("XDG_CONFIG_HOME", config.path().string());
+  const SessionVariable session("XDG_CURRENT_DESKTOP", "KDE");
+  std::ofstream(config / "kwinoutputconfig.json")
+      << R"([{"name":"outputs","data":[{"connectorName":"DP-1","edidIdentifier":"MSI 15066 1 30 2023 0",)"
+         R"("highDynamicRange":true,"maxPeakBrightnessOverride":1500,"sdrBrightness":300},)"
+         R"({"connectorName":"DP-2","highDynamicRange":true,"sdrBrightness":300}]}])";
+  const auto old = read_kwin_output("card1-DP-1", "GSM 1");
+  REQUIRE(old);
+  CHECK_FALSE(old->peak_override);
+  CHECK_FALSE(old->reference);
+  CHECK(old->hdr);  // still tells of an HDR SDL does not see
+  CHECK_FALSE(system_peak_nits("card1-DP-1", 4.0, nullptr, "GSM 1"));
+  // Its own entry, an unknown EDID, or an entry that names no screen: read as before.
+  CHECK(read_kwin_output("card1-DP-1", "MSI 15066")->peak_override == 1500.0);
+  CHECK(read_kwin_output("card1-DP-1", "")->peak_override == 1500.0);
+  CHECK(read_kwin_output("card1-DP-2", "GSM 1")->reference == 300.0);
 }
 #endif
 
@@ -787,6 +841,59 @@ TEST_CASE("Peak under Windows: HDR Calibration counts even when SDL does not see
         ContentPeak::Source::Compositor);
   CHECK(peak_of({.sdl_hdr = true, .headroom = 4.0})->nits == Catch::Approx(812.0));
   CHECK_FALSE(peak_of({.sdl_hdr = false, .system_peak = 700.0}));
+}
+
+// Mutter publishes PQ's own range as the screen's: 10,000 nits over its white (203 under a brightness
+// slider).
+TEST_CASE("GNOME HDR: PQ's 10,000 nits are not the screen's peak", "[app][edid]") {
+  using kirari::app::play::ContentPeak;
+  using kirari::app::play::peak_of;
+  const auto edid = peak_of({.sdl_hdr = true, .headroom = 10000.0 / 203.0, .edid_peak = 1037.0});
+  REQUIRE(edid);
+  CHECK(edid->nits == Catch::Approx(1037.0));
+  CHECK(edid->source == ContentPeak::Source::Edid);
+  // Without an HDR block in the EDID: the cautious value, not the 4000 nits auto_peak_nits would stop at.
+  const auto unknown = peak_of({.sdl_hdr = true, .headroom = 10000.0 / 203.0});
+  REQUIRE(unknown);
+  CHECK(unknown->nits == Catch::Approx(600.0));
+  CHECK(unknown->source == ContentPeak::Source::Default);
+  // The slider halved: the headroom doubles, what is published stays PQ's ceiling.
+  const auto dimmed =
+      peak_of({.sdl_hdr = true, .headroom = 10000.0 / 101.5, .sdr_white_nits = 101.5, .edid_peak = 1037.0});
+  REQUIRE(dimmed);
+  CHECK(dimmed->nits == Catch::Approx(1037.0));
+  // Hyprland publishes the screen's own maximum: unchanged, even where the EDID says another peak. KDE's
+  // calibrated peak and Windows keep their rules.
+  const auto hyprland = peak_of({.sdl_hdr = true, .headroom = 800.0 / 203.0, .edid_peak = 1037.0});
+  REQUIRE(hyprland);
+  CHECK(hyprland->nits == Catch::Approx(800.0));
+  CHECK(hyprland->source == ContentPeak::Source::Headroom);
+  CHECK(peak_of({.sdl_hdr = true, .headroom = 49.26, .edid_peak = 1037.0, .system_peak = 700.0})->nits ==
+        700.0);
+  CHECK(peak_of({.windows = true, .sdl_hdr = true, .headroom = 10000.0 / 203.0})->nits ==
+        Catch::Approx(10000.0));
+}
+
+// An HDR10 output without a grade announces the contract's peak: at 10,000 nits libplacebo would leave a
+// brighter source to be clipped by the screen.
+TEST_CASE("Display contract: PQ's ceiling is replaced as in the peak", "[app][edid]") {
+  using kirari::app::play::contract_of;
+  using kirari::app::play::DisplayFacts;
+  using kirari::app::play::pq_ceiling_peak;
+  using Source = kirari::render::DisplayContract::PeakSource;
+  constexpr double kHeadroom = 10000.0 / 203.0;
+  const DisplayFacts screen{.peak_nits = 1037.0};
+  const auto known =
+      contract_of(screen, std::nullopt, kHeadroom, 0.0, pq_ceiling_peak(kHeadroom, 203.0, screen.peak_nits));
+  CHECK(known.panel_peak_nits == Catch::Approx(1037.0));
+  CHECK(known.peak_source == Source::Edid);
+  const auto unknown = contract_of(DisplayFacts{}, std::nullopt, kHeadroom, 0.0,
+                                   pq_ceiling_peak(kHeadroom, 203.0, std::nullopt));
+  CHECK(unknown.panel_peak_nits == Catch::Approx(600.0));
+  CHECK(unknown.peak_source == Source::Default);
+  // A maximum that describes a screen, or no white said: nothing to replace.
+  CHECK_FALSE(pq_ceiling_peak(4.0, 203.0, 1037.0));
+  CHECK_FALSE(pq_ceiling_peak(kHeadroom, 0.0, 1037.0));
 }
 
 TEST_CASE("Display contract: the limiter curve follows the full field the display reports (C11-04)",

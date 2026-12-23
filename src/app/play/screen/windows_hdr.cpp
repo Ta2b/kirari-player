@@ -111,24 +111,39 @@ std::optional<HdrApi> set_hdr(const std::string& monitor, bool on,
   return std::nullopt;
 }
 
-#else
-
-std::optional<HdrApi> set_hdr(const std::string&, bool, std::optional<HdrApi> = std::nullopt) {
-  return std::nullopt;
-}
-
 #endif
 
-void write_marker(const std::filesystem::path& marker, const std::string& monitor) {
-  const std::string text = monitor + "\n";
-  if (auto written = core::write_atomic(marker, std::as_bytes(std::span(text))); !written)
-    log_channel("app")->warn("Windows HDR: {} not written ({})", core::to_utf8(marker.filename()),
-                             written.error().detail);
+// The screens the player turned on and has not set back, one per line.
+std::vector<std::string> marked_screens(const std::filesystem::path& marker) {
+  std::ifstream in(marker, std::ios::binary);
+  std::vector<std::string> screens;
+  for (std::string line; std::getline(in, line);) {
+    if (!line.empty()) screens.push_back(line);
+  }
+  return screens;
 }
 
-void remove_marker(const std::filesystem::path& marker) {
+// Adds or removes this screen's line; a file without a line goes. It keeps its date for the other screens,
+// which are waiting since then (marker_expired).
+void mark_screen(const std::filesystem::path& marker, const std::string& monitor, bool on) {
   std::error_code ignored;
-  std::filesystem::remove(marker, ignored);
+  std::vector<std::string> screens = marked_screens(marker);
+  std::erase(screens, monitor);
+  const bool others = !screens.empty();
+  if (on) screens.push_back(monitor);
+  if (screens.empty()) {
+    std::filesystem::remove(marker, ignored);
+    return;
+  }
+  const auto date = std::filesystem::last_write_time(marker, ignored);
+  std::string text;
+  for (const std::string& screen : screens) text += screen + "\n";
+  if (auto written = core::write_atomic(marker, std::as_bytes(std::span(text))); !written) {
+    log_channel("app")->warn("Windows HDR: {} not written ({})", core::to_utf8(marker.filename()),
+                             written.error().detail);
+  } else if (others) {
+    std::filesystem::last_write_time(marker, date, ignored);
+  }
 }
 
 // A screen that was not set back (unplugged, TV off) is tried again at each launch, for kMarkerKept at most:
@@ -139,12 +154,6 @@ bool marker_expired(const std::filesystem::path& marker) {
   const auto written = std::filesystem::last_write_time(marker, error);
   return !error && std::filesystem::file_time_type::clock::now() - written > kMarkerKept;
 }
-
-#if defined(_WIN32)
-constexpr bool kSystemHdr = true;
-#else
-constexpr bool kSystemHdr = false;  // nothing to set back: the file is only removed
-#endif
 
 }  // namespace
 
@@ -206,11 +215,11 @@ void WindowsHdr::apply(const Request& request) {
   if (move == HdrMove::Restore || move == HdrMove::Swap) restore();
   if ((move != HdrMove::TurnOn && move != HdrMove::Swap) || !here) return;
   // The file first: a crash during the toggle leaves enough to restore the screen at the next launch.
-  write_marker(marker_, here->monitor);
+  mark_screen(marker_, here->monitor, true);
   const std::optional<HdrApi> api = system_.set(here->monitor, true, std::nullopt);
   if (!api) {
     log_channel("app")->warn("Windows HDR: screen {} refuses the switch", here->monitor);
-    remove_marker(marker_);
+    mark_screen(marker_, here->monitor, false);
     return;
   }
   log_channel("app")->info("Windows HDR on for the playback ({})", here->monitor);
@@ -220,10 +229,10 @@ void WindowsHdr::apply(const Request& request) {
 
 void WindowsHdr::restore() {
   if (!switched_) return;
-  // Not set back: the file stays, the next launch tries again (restore_left_hdr).
+  // Not set back: its line stays, the next launch tries again (restore_left_hdr).
   if (system_.set(*switched_, false, switched_api_)) {
     log_channel("app")->info("Windows HDR set back as it was ({})", *switched_);
-    remove_marker(marker_);
+    mark_screen(marker_, *switched_, false);
   } else {
     log_channel("app")->warn(
         "Windows HDR: screen {} could not be set back to SDR, tried again at the next launch", *switched_);
@@ -232,24 +241,24 @@ void WindowsHdr::restore() {
   switched_api_.reset();
 }
 
-void restore_left_hdr(const std::filesystem::path& settings_dir) {
+void restore_left_hdr(const std::filesystem::path& settings_dir, const HdrSystem& system) {
   const std::filesystem::path marker = hdr_marker(settings_dir);
-  std::ifstream in(marker, std::ios::binary);
-  if (!in) return;
-  std::string monitor;
-  std::getline(in, monitor);
-  in.close();
-  const bool restored = !monitor.empty() && set_hdr(monitor, false);
-  if (restored)
-    log_channel("app")->info("Windows HDR left on by the previous session: set back ({})", monitor);
-  if (restored || monitor.empty() || !kSystemHdr || marker_expired(marker)) {
-    remove_marker(marker);
-  } else {
-    log_channel("app")->warn(
-        "Windows HDR left on by the previous session: screen {} not set back, tried again "
-        "at the next launch",
-        monitor);
+  const std::vector<std::string> screens = marked_screens(marker);
+  // Without a system to switch, or once the screens have waited too long, the file only goes.
+  const bool last_try = !system.set || marker_expired(marker);
+  for (const std::string& monitor : screens) {
+    if (system.set && system.set(monitor, false, std::nullopt)) {
+      log_channel("app")->info("Windows HDR left on by the previous session: set back ({})", monitor);
+      mark_screen(marker, monitor, false);
+    } else if (!last_try) {
+      log_channel("app")->warn(
+          "Windows HDR left on by the previous session: screen {} not set back, tried again "
+          "at the next launch",
+          monitor);
+    }
   }
+  std::error_code ignored;
+  if (last_try || screens.empty()) std::filesystem::remove(marker, ignored);
 }
 
 }  // namespace kirari::app::play

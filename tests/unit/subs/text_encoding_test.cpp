@@ -196,6 +196,17 @@ TEST_CASE("to_utf8: UTF-8 with a faulty byte stays UTF-8, the byte becomes U+FFF
   CHECK(to_utf8("caf\xE9 cr\xE8me") == "caf\xC3\xA9 cr\xC3\xA8me");
 }
 
+// A short file of signs or songs cut in the middle of a character: nothing else in it leaves UTF-8.
+TEST_CASE("to_utf8: a short UTF-8 text with one faulty character stays UTF-8", "[encoding]") {
+  const std::string cut = "D\xC3\xA9j\xC3\xA0 vu, tr\xC3\xA8s bien, \xC3";
+  CHECK(to_utf8(cut) == "Déjà vu, très bien, \xEF\xBF\xBD");
+  // こんにちは whose last character lost its third byte.
+  const std::string japanese = "\xE3\x81\x93\xE3\x82\x93\xE3\x81\xAB\xE3\x81\xA1\xE3\x81";
+  CHECK(to_utf8(japanese).starts_with("こんにち\xEF\xBF\xBD"));
+  // A Windows-1252 text where one capital before a quotation mark reads as UTF-8 stays Windows-1252.
+  CHECK(to_utf8("\xAB C'\xC9TAIT L'\xC9T\xC9\xBB, a-t-il dit") == "« C'ÉTAIT L'ÉTÉ», a-t-il dit");
+}
+
 TEST_CASE("single_byte_char: a cell without a character becomes U+FFFD on both systems (C34-07)",
           "[encoding]") {
   using kirari::subs::single_byte_char;

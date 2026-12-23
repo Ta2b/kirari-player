@@ -47,6 +47,9 @@ std::expected<void, Refusal> validate(const RenderRequest& request) {
   if (!(t.line_lift >= 0.0F && t.line_lift <= kMaxLineLift)) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: dialogue lift {}", t.line_lift));
   }
+  if (t.atlas_side < 1 || t.atlas_side > kMaxAtlasSide) {
+    return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: atlas side {}", t.atlas_side));
+  }
   if (!timestamp_in_range(request.pts_us)) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: pts {} µs", request.pts_us));
   }
@@ -211,12 +214,12 @@ RenderTarget SubtitleRenderer::shrunk(RenderTarget target, int shrink) {
   return target;
 }
 
-bool SubtitleRenderer::fits_unshrunk() const {
+bool SubtitleRenderer::fits_unshrunk(int atlas_side) const {
   std::vector<PackSize> sizes;
   sizes.reserve(pieces_.size());
   for (const ass_image* image : pieces_)
     sizes.push_back({.width = image->w * shrink_, .height = image->h * shrink_});
-  return pieces_.size() <= kMaxRectsPerFrame && pack(sizes, kMaxAtlasSide).has_value();
+  return pieces_.size() <= kMaxRectsPerFrame && pack(sizes, atlas_side).has_value();
 }
 
 std::unexpected<Refusal> SubtitleRenderer::refuse_content(Refusal refusal) {
@@ -295,7 +298,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   }
   // New content rendered reduced (the heavy drawing over, the line remains) goes back to full size if its
   // pieces, enlarged, fit in the atlas.
-  if (may_grow && change == 2 && shrink_ > 1 && fits_unshrunk()) {
+  if (may_grow && change == 2 && shrink_ > 1 && fits_unshrunk(request.target.atlas_side)) {
     shrink_ = 1;
     return render_at(track, request, pool, use_margins, false);
   }
@@ -303,7 +306,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   const bool unchanged = in_sync_ && change < 2;
   if (unchanged && refused_) return frame;  // refused once, when it appeared
   if (!unchanged || current_ == nullptr || pieces_.size() != rects_.size()) {
-    return build(std::move(frame), pool);
+    return build(std::move(frame), pool, request.target.atlas_side);
   }
   if (change == 1) {
     for (std::size_t i = 0; i < pieces_.size(); ++i) {
@@ -341,7 +344,8 @@ void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, 
 
 // --- Building the atlas ---
 
-std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame frame, AtlasPool& pool) {
+std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame frame, AtlasPool& pool,
+                                                              int atlas_side) {
   forget();  // release the current atlas first: it may be the last free one
   if (pieces_.size() > kMaxRectsPerFrame) {
     return refuse_content({RefusalCode::SubtitleAtlasFull,
@@ -350,7 +354,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame fram
   std::vector<PackSize> sizes;
   sizes.reserve(pieces_.size());
   for (const ass_image* image : pieces_) sizes.push_back({.width = image->w, .height = image->h});
-  auto packing = pack(sizes, kMaxAtlasSide);
+  auto packing = pack(sizes, atlas_side);
   if (!packing) {
     return refuse_content(
         {packing.error().code, std::format("subtitles at {} µs: {}", frame.pts_us, packing.error().detail)});

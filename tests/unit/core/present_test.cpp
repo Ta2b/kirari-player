@@ -174,6 +174,45 @@ TEST_CASE("vblank: without an announced period, no grid", "[core][present]") {
   CHECK(clock.hz() == Approx(144.0).margin(0.05));
 }
 
+// The interface stops presenting during a pause: the display has not changed, its grid still counts. Without
+// it, the choice of the frame falls back on a threshold until enough dates have come back.
+TEST_CASE("vblank: the grid survives a pause of 11 s", "[core][present]") {
+  const double period = 1e6 / 119.88;
+  std::mt19937 rng(13);
+  std::uniform_real_distribution<double> jitter(-100.0, 100.0);
+  const auto date = [&](std::int64_t k) {
+    return static_cast<std::int64_t>(
+        std::llround(1'000'000.0 + period * static_cast<double>(k) + jitter(rng)));
+  };
+  VblankClock clock;
+  clock.set_nominal_period(1e6 / 120.0);
+  for (int k = 0; k < 256; ++k) clock.observe(date(5 * k), static_cast<std::uint64_t>(k), 0);
+  const auto resumed = static_cast<std::int64_t>(5 * 255 + std::llround(11e6 / period));
+  clock.observe(date(resumed), 256, 0);
+  CHECK(clock.samples() >= 120);
+  const auto grid = clock.grid();
+  REQUIRE(grid.has_value());
+  const double index = grid->index_of(1'000'000.0 + period * static_cast<double>(resumed));
+  CHECK(std::abs(index - std::round(index)) < 0.3);
+}
+
+TEST_CASE("vblank: a display moved during the pause gets its grid back", "[core][present]") {
+  const double period = 1e6 / 60.0;
+  VblankClock clock;
+  clock.set_nominal_period(period);
+  const auto date = [&](double k) {
+    return static_cast<std::int64_t>(std::llround(1'000'000.0 + period * k));
+  };
+  for (int k = 0; k < 256; ++k) clock.observe(date(k), static_cast<std::uint64_t>(k), 0);
+  // Half a period off the old grid: set aside, then the new dates make the grid.
+  for (int k = 0; k < 64; ++k)
+    clock.observe(date(255 + 660 + 0.5 + k), static_cast<std::uint64_t>(256 + k), 0);
+  const auto grid = clock.grid();
+  REQUIRE(grid.has_value());
+  const double index = grid->index_of(static_cast<double>(date(255 + 660 + 0.5 + 64)));
+  CHECK(std::abs(index - std::round(index)) < 0.05);
+}
+
 TEST_CASE("A12-01: a date outside the grid is set aside, another mode starts over", "[core][present]") {
   const double period = 1e6 / 144.0;
   VblankClock clock;

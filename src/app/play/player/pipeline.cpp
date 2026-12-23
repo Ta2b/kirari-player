@@ -546,8 +546,9 @@ std::expected<subs::SelectTrack, Refusal> Pipeline::subtitle_select(int index) c
     const auto k = static_cast<std::size_t>(index - kExternalSubtitleBase);
     if (k >= external_.size())
       return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "external subtitles missing"});
-    return subs::SelectTrack{.id = subs_track_id(index),
-                             .source = subs::ExternalFile{.path = external_[k].path}};
+    return subs::SelectTrack{
+        .id = subs_track_id(index),
+        .source = subs::ExternalFile{.path = external_[k].path, .tags = external_[k].tags}};
   }
   return subtitle_track(*info, subs_track_id(index));
 }

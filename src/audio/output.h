@@ -49,12 +49,16 @@ class AudioOutput {
   void pause();
   void resume();
   bool paused() const { return paused_; }
+  // Paused: the device goes back to the system, the queue waits as it is; resume() takes it back (sink.h).
+  void release() { sink_->release(); }
+  // The system's default output changed under the queue (sink.h).
+  bool moved() const { return sink_->moved(); }
   std::expected<void, Refusal> set_volume(float gain);  // from 0 to 2
   float volume() const { return sink_->gain(); }
   // Audio delay: > 0, the sound is heard later than the image.
   std::expected<void, Refusal> set_delay(std::int64_t delay_us);
   std::int64_t delay_us() const { return delay_us_; }
-  // Queue playback speed, within 0.125% of 1 (screen master).
+  // Queue playback speed, within limits::kMaxDriftCorrection of 1 (screen master).
   std::expected<void, Refusal> set_ratio(double ratio);
   double ratio() const { return ratio_; }
   // Empties the queue on seek; what was queued will never be heard.

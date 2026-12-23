@@ -1,5 +1,6 @@
 // Compatibility with the current player (mpv): VSFilter colors, fonts of [Fonts] sections, and a single
 // refusal of content too large for the atlas.
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -217,6 +218,14 @@ TEST_CASE("Rendering: content too large for the atlas is rendered smaller, not t
   const kirari::subs::SubtitleFrame again = scene.frame(2.5, target);
   REQUIRE(again.atlas != nullptr);
   CHECK(again.width == 1025);
+
+  // On a card whose textures allow a larger atlas, the same drawing keeps its size.
+  Scene large(script);
+  const kirari::subs::SubtitleFrame whole =
+      large.frame(0.2, {.width = 2050, .height = 2050, .atlas_side = kirari::subs::kMaxAtlasSide});
+  REQUIRE(whole.atlas != nullptr);
+  CHECK(whole.width == 2050);
+  CHECK(std::max(whole.atlas->width, whole.atlas->height) > kirari::subs::kGuaranteedAtlasSide);
 }
 
 TEST_CASE("Rendering: the line left after a drawing too heavy comes back at full size", "[compat][render]") {

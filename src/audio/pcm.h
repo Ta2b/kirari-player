@@ -27,8 +27,9 @@ inline constexpr std::int64_t kMaxDelayUs = 10'000'000;  // audio delay, in both
 // Drift correction when the screen is master: the largest speed alignment (core::pacing::kMaxSpeedChange,
 // 0.125%, like mpv's video-sync-max-audio-change), plus 0.05% for the sound card clock's own deviation from
 // the host (commonly 20 to 100 ppm). Right at the alignment's limit, the integral would saturate and audio
-// would realign abruptly every few tens of minutes. The link between the two is checked where both modules
-// meet (app/play/player/pipeline.cpp).
+// would realign abruptly every few tens of minutes. The decoding takes the alignment itself
+// (AudioPlayer::follow_speed): the ratio only meets it on the sound queued before it changed. The link
+// between the two is checked where both modules meet (app/play/player/pipeline.cpp).
 inline constexpr double kMaxSpeedChangeCovered = 0.00125;
 inline constexpr double kMaxDriftCorrection = kMaxSpeedChangeCovered + 0.0005;
 }  // namespace limits

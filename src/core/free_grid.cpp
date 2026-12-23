@@ -100,18 +100,21 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
   const std::int64_t alone = shown_alone(d, after_last, inputs);
   alone_ = alone;
-  // Without vsync (VRR), the instant as is: it is never before after_last.
-  const auto on_vsync = [&](std::int64_t x) {
-    return up_to_vsync(std::max(x, after_last), vsync, inputs.vsync_origin_us);
+  // Without vsync (VRR), the instant as is: it is never before earliest.
+  const auto on_vsync = [&](std::int64_t x, std::int64_t earliest) {
+    return up_to_vsync(std::max(x, earliest), vsync, inputs.vsync_origin_us);
   };
+  // Steady pacing promises its whole number of periods to every frame: with the spacing of one period alone,
+  // a `base` that slides next to a vsync falls on one side or the other of it with the noise of the clock.
+  const std::int64_t held = inputs.steady && vsync > 0 ? step - vsync / 8 : spacing;
   const bool phase = vsync > 0 && next_due_.has_value();  // fixed-rate display, carried phase: `base` keeps
                                                           // it
   const std::int64_t ready = inputs.ready_us;
   std::int64_t base = std::max({next_due_.value_or(INT64_MIN), phase ? INT64_MIN : after_last, ready, g + 1});
-  std::int64_t t = on_vsync(base);
+  std::int64_t t = on_vsync(base, last_emitted_.value_or(INT64_MIN) + held);
   // The same first instant without the carried deadline: what the pair would have had if the step had not
   // pushed it back.
-  const std::int64_t unheld = on_vsync(std::max({last_emitted_.value_or(INT64_MIN) + spacing, ready, g + 1}));
+  const std::int64_t unheld = on_vsync(std::max(ready, g + 1), after_last);
   first_ = unheld;
   spacing_ = spacing;
   CadenceStep out(GridEvent::Pair, pair->left, source.id);
@@ -130,7 +133,7 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
     ++emitted;
     if (!on_source) ++interpolated;
     base = vsync > 0 ? base + step : at + step;
-    t = on_vsync(std::max(base, at + spacing));  // VRR: base, which at + spacing never exceeds
+    t = on_vsync(base, at + held);  // VRR: base, which at + spacing never exceeds
     if (on_source) {
       source_shown = true;
       break;
@@ -192,8 +195,13 @@ std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std
   const auto limit =
       static_cast<std::int64_t>(std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair));
   const std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
+  // Containers round their dates to the millisecond: a pair up to 1 ms longer than `limit` periods still
+  // takes one instant per period, otherwise the grid would skip a vsync in one pair out of two.
+  constexpr std::int64_t kDateRounding = 1'000;
+  std::int64_t shortest = (gap + limit - 1) / limit;
+  if (vsync > 0 && shortest > vsync && gap < limit * vsync + kDateRounding) shortest = vsync;
   // The step that the GPU and the instant limit ask for, then the display's minimum spacing.
-  const std::int64_t need = std::max(wanted, (gap + limit - 1) / limit);
+  const std::int64_t need = std::max(wanted, shortest);
   if (!inputs.steady || vsync <= 0) {
     periods_ = 1;
     return std::max(need, min_gap);

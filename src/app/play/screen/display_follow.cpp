@@ -73,12 +73,13 @@ void DisplayFollow::poll() {
   // HDR and peak follow the system and the screen (Windows, KDE): read again on an event, otherwise by
   // polling (kPeakPollUs).
   const bool changed = contract_watch_.take_peak_change();
-  const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kPeakPollUs);
-  if (peak) hdr_polled_at_ = host_now_us();
+  const bool due = changed || host_now_us() - hdr_polled_at_ >= kPeakPollUs;
+  if (due) hdr_polled_at_ = host_now_us();
+  const PeriodicReads reads = periodic_reads(due, p_.options.sdr, p_.display.has_value());
   // Read again even without a connector (window_vrr_armed can read it another way).
   const bool vrr = p_.display.has_value();
   const DisplaySdl sdl = display_sdl(out.window());
-  probe_.ask(sdl, peak, vrr, vrr ? p_.display->connector : std::string());
+  probe_.ask(sdl, reads.peak, vrr, vrr ? p_.display->connector : std::string(), reads.display);
   // The screen changes (off, another output, new mode): its refresh rate (the last sample), its VRR and its
   // state are read again.
   const SDL_DisplayID display_id = SDL_GetDisplayForWindow(out.window());
@@ -232,6 +233,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
     // The new screen does not read (dock, virtual screen): unknown rather than the previous screen's black,
     // OLED and primaries.
     if (moved) {
+      vrr_watch_.forget();
       contract_watch_.set_display(p_.display = std::nullopt);
       p_.display_of = known_display_;
       // Nothing to read VRR from any more (follow_vrr needs the screen): the previous screen's arming goes.

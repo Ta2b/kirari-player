@@ -74,7 +74,8 @@ void fit_display_scale(spdlog::logger& log, SDL_Window* window, const ScreenOpti
   const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
   SDL_Rect usable{};
   if (display == 0 || !SDL_GetDisplayUsableBounds(display, &usable)) usable = SDL_Rect{};
-  const WindowSize size = window_size_for(width, height, scale / density, usable.w, usable.h);
+  WindowSize size = window_size_for(width, height, scale / density, usable.w, usable.h);
+  if (options.interface_size) size = default_window_fit(size, usable.w, usable.h);
   if (size.width == width && size.height == height) return;
   if (!SDL_SetWindowSize(window, size.width, size.height)) return;
   SDL_SetWindowPosition(window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)),

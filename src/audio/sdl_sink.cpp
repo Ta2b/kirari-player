@@ -63,6 +63,14 @@ class AudioSubsystem {
   bool ready_ = false;
 };
 
+// PulseAudio and PipeWire open a device with the queue's channels and mix for it: while it is open, its own
+// ones cannot be read, and SDL sees no change of format when the default output moves.
+#ifdef SDL_PLATFORM_LINUX
+constexpr bool kOpensAtQueueChannels = true;
+#else
+constexpr bool kOpensAtQueueChannels = false;
+#endif
+
 // Queue rate when neither the request nor the device states one (dormant queue).
 constexpr int kDormantRate = 48'000;
 
@@ -73,9 +81,10 @@ class SdlSink final : public AudioSink {
   SdlSink() = default;
   SdlSink(const SdlSink&) = delete;
   SdlSink& operator=(const SdlSink&) = delete;
-  // Destroying the stream closes the device and waits for the end of a running callback.
+  // Closing the device waits for the end of a running callback.
   ~SdlSink() override {
     if (watching_) SDL_RemoveEventWatch(&on_event, this);
+    close_device();
     if (stream_ != nullptr) SDL_DestroyAudioStream(stream_);
   }
 
@@ -88,6 +97,9 @@ class SdlSink final : public AudioSink {
   DeviceReading reading() const override;
   std::int64_t latency_frames() const override;
   void set_paused(bool paused) override;
+  void release() override {
+    if (paused_) close_device();
+  }
   // The gain goes through the postmix callback (ramp, soft limiter beyond 1); without it, through SDL's.
   void set_gain(float gain) override {
     gain_.store(gain);
@@ -113,6 +125,7 @@ class SdlSink final : public AudioSink {
     const std::scoped_lock lock(removed_mutex_);
     reformatted_ = std::move(callback);
   }
+  bool moved() const override;
   std::expected<void, Refusal> reopen_default() override;
   std::expected<void, Refusal> reopen_chosen() override;
   std::expected<void, Refusal> reopen_in_place() override;
@@ -120,14 +133,32 @@ class SdlSink final : public AudioSink {
 
   // Device thread, stream lock held by SDL.
   void notify_demand() const;
-  // Device thread, just before sending to the hardware: gain, ramps, limiter.
+  // Device thread, just before sending to the hardware: gain, ramps, limiter, then the pause it was asked
+  // for.
   void shape(const SDL_AudioSpec& spec, float* buffer, int bytes);
 
  private:
+  // Pausing: asked for, the device's next buffer fades out before it.
+  enum class Flow : std::uint8_t { Paused, Playing, Pausing };
+
   std::int64_t consumed_locked() const;
   // The chosen device, if it is there: SDL no longer lists one that has just been removed.
   std::optional<SDL_AudioDeviceID> chosen_device() const;
   std::expected<void, Refusal> open_stream(SDL_AudioDeviceID device_id);
+  // Opens device_id, paused, and puts the stream on it.
+  std::expected<void, Refusal> attach(SDL_AudioStream* stream, SDL_AudioDeviceID device_id);
+  // The device is given back; the stream stays, with what it holds.
+  void close_device() {
+    if (const SDL_AudioDeviceID logical = device_.exchange(0); logical != 0) SDL_CloseAudioDevice(logical);
+  }
+  // The device given back, or today's default output; on_removed is called if it is gone.
+  bool take_device_back();
+  // 0: the chosen device is not there.
+  SDL_AudioDeviceID output_device() const {
+    return on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : chosen_device().value_or(0);
+  }
+  // The device's own channels are not the queue's; asked while it is closed (kOpensAtQueueChannels).
+  bool other_channels(SDL_AudioDeviceID device_id) const;
   // Replaces the stream with a new one on device_id; the old one stays in place if the new one does not open.
   std::expected<void, Refusal> reopen(SDL_AudioDeviceID device_id);
   // SDL thread that posts the event: SDL_EVENT_AUDIO_DEVICE_REMOVED or SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED
@@ -142,9 +173,12 @@ class SdlSink final : public AudioSink {
   PcmFormat format_;
   std::int64_t pushed_ = 0;  // written under the stream's lock, by the audio thread alone
   std::function<void(const DeviceReading&)> demand_;
-  std::atomic<SDL_AudioDeviceID> device_{0};  // the stream's logical device, read by on_event
+  std::atomic<SDL_AudioDeviceID> device_{0};  // the stream's logical device, read by on_event; 0: none open
+  std::string opened_on_;                     // the name of its physical device at the opening
   std::atomic<float> gain_{1.0F};             // gain target, read by the postmix callback
+  std::atomic<Flow> flow_{Flow::Paused};      // what the device does, written by both threads
   std::atomic<bool> fade_in_{false};          // the next buffer fades in
+  std::atomic<bool> cut_{false};              // the queue was dropped since the last buffer
   std::atomic<bool> night_{false};            // night mode, read by the postmix callback
   OutputShaper shaper_;                       // for the postmix callback only
   bool postmix_ = false;                      // the postmix callback is set
@@ -211,12 +245,24 @@ void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
   // SDL calls the postmix on silence too while the queue is dry (after a seek): the fade waits for the sound,
   // otherwise it passes on the silence and the sound restarts with a click.
   const bool sound = std::ranges::any_of(samples, [](float sample) { return sample != 0.0F; });
+  const bool pausing = flow_.load() == Flow::Pausing;
   shaper_.process(samples, {.channels = spec.channels,
                             .sample_rate = spec.freq,
                             .gain = gain_.load(),
                             .fade_in = sound && fade_in_.exchange(false),
+                            .fade_out = pausing,
+                            .cut = cut_.exchange(false),
                             .force_limit = mix_may_clip(format_.channels, spec.channels),
                             .night = night_.load()});
+  if (!pausing) return;
+  // Paused here and not by the audio thread, which would let more buffers go by, silenced, hence lost. If it
+  // resumed in the meantime, its resume may have come before this pause: it is redone.
+  const SDL_AudioDeviceID logical = device_.load();
+  SDL_PauseAudioDevice(logical);
+  if (Flow expected = Flow::Pausing; !flow_.compare_exchange_strong(expected, Flow::Paused)) {
+    fade_in_.store(true);
+    SDL_ResumeAudioDevice(logical);
+  }
 }
 
 // --- Opening and reopening ---
@@ -268,22 +314,59 @@ std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
 std::expected<void, Refusal> SdlSink::open_stream(SDL_AudioDeviceID device_id) {
   const SDL_AudioSpec spec{
       .format = SDL_AUDIO_F32, .channels = format_.channels, .freq = format_.sample_rate};
-  // The device opens paused; SDL converts to its real format if needed.
-  SDL_AudioStream* opened = SDL_OpenAudioDeviceStream(device_id, &spec, nullptr, nullptr);
-  if (opened == nullptr) return refuse_sdl("SDL_OpenAudioDeviceStream");
-  stream_ = opened;
-  const SDL_AudioDeviceID logical = SDL_GetAudioStreamDevice(stream_);
-  device_.store(logical);
-  paused_ = true;
-  fade_in_.store(true);  // a new stream fades in
-  postmix_ = SDL_SetAudioPostmixCallback(logical, &on_postmix, this);
-  if (!postmix_) {
-    // Without a postmix callback: SDL's gain, hard clipping beyond 1.
-    SDL_SetAudioStreamGain(stream_, gain_.load());
-    make_logger()->warn("SDL_SetAudioPostmixCallback: {} (gain without limiter or ramp)", SDL_GetError());
+  // SDL converts to the device's real format if needed.
+  SDL_AudioStream* opened = SDL_CreateAudioStream(&spec, &spec);
+  if (opened == nullptr) return refuse_sdl("SDL_CreateAudioStream");
+  if (auto attached = attach(opened, device_id); !attached) {
+    SDL_DestroyAudioStream(opened);
+    return attached;
   }
+  stream_ = opened;
   if (ratio_ != 1.0) SDL_SetAudioStreamFrequencyRatio(stream_, static_cast<float>(ratio_));
   return {};
+}
+
+// The stream is not SDL_OpenAudioDeviceStream's, which is destroyed with its device: this one can leave it
+// and go back to it (release).
+std::expected<void, Refusal> SdlSink::attach(SDL_AudioStream* stream, SDL_AudioDeviceID device_id) {
+  const SDL_AudioSpec spec{
+      .format = SDL_AUDIO_F32, .channels = format_.channels, .freq = format_.sample_rate};
+  const SDL_AudioDeviceID logical = SDL_OpenAudioDevice(device_id, &spec);
+  if (logical == 0) return refuse_sdl("SDL_OpenAudioDevice");
+  SDL_PauseAudioDevice(logical);  // before the stream is there: nothing is played yet
+  postmix_ = SDL_SetAudioPostmixCallback(logical, &on_postmix, this);
+  // Without a postmix callback: SDL's gain, hard clipping beyond 1.
+  SDL_SetAudioStreamGain(stream, postmix_ ? 1.0F : gain_.load());
+  if (!postmix_)
+    make_logger()->warn("SDL_SetAudioPostmixCallback: {} (gain without limiter or ramp)", SDL_GetError());
+  if (!SDL_BindAudioStream(logical, stream)) {
+    auto refused = refuse_sdl("SDL_BindAudioStream");
+    SDL_CloseAudioDevice(logical);
+    return refused;
+  }
+  device_.store(logical);
+  const char* name = SDL_GetAudioDeviceName(logical);
+  opened_on_ = name != nullptr ? name : "";
+  paused_ = true;
+  flow_.store(Flow::Paused);
+  cut_.store(false);
+  fade_in_.store(true);  // the sound fades in
+  return {};
+}
+
+bool SdlSink::take_device_back() {
+  const auto attached = attach(stream_, output_device());
+  if (attached) return true;
+  make_logger()->warn("audio device given back, not found again: {}", attached.error().detail);
+  const std::scoped_lock lock(removed_mutex_);
+  call_locked(removed_);
+  return false;
+}
+
+bool SdlSink::other_channels(SDL_AudioDeviceID device_id) const {
+  SDL_AudioSpec own{};
+  return request_.channels == 0 && SDL_GetAudioDeviceFormat(device_id, &own, nullptr) &&
+         queue_channels(own.channels) != format_.channels;
 }
 
 // The new stream first; if it does not open, the old one stays in place (a removed device that no longer
@@ -299,8 +382,8 @@ std::expected<void, Refusal> SdlSink::reopen(SDL_AudioDeviceID device_id) {
     SDL_SetAudioStreamGetCallback(old, nullptr, nullptr);  // waits for the end of a callback
     // The old stream no longer touches the shaper (the wait above and this one cover a running callback) and
     // no longer plays what the new one will replay.
-    SDL_PauseAudioStreamDevice(old);
-    if (had_postmix) SDL_SetAudioPostmixCallback(old_device, nullptr, nullptr);
+    if (old_device != 0) SDL_PauseAudioDevice(old_device);
+    if (old_device != 0 && had_postmix) SDL_SetAudioPostmixCallback(old_device, nullptr, nullptr);
   }
   // The queue takes the new device's channels: SDL would otherwise mix 5.1 to stereo itself, with a
   // normalized matrix (front −10.6 dB), where libswresample keeps the levels (converter.cpp). The player
@@ -314,18 +397,20 @@ std::expected<void, Refusal> SdlSink::reopen(SDL_AudioDeviceID device_id) {
   if (auto opened = open_stream(device_id); !opened) {
     format_ = old_format;
     device_.store(old_device);
+    postmix_ = had_postmix;
     if (old != nullptr) {
-      if (had_postmix) SDL_SetAudioPostmixCallback(old_device, &on_postmix, this);
-      if (!was_paused) {
+      if (old_device != 0 && had_postmix) SDL_SetAudioPostmixCallback(old_device, &on_postmix, this);
+      if (old_device != 0 && !was_paused) {
         fade_in_.store(true);
-        SDL_ResumeAudioStreamDevice(old);
+        flow_.store(Flow::Playing);
+        SDL_ResumeAudioDevice(old_device);
       }
       if (demand_) SDL_SetAudioStreamGetCallback(old, &on_device_request, this);
     }
     return opened;  // stream_ kept
   }
   if (old != nullptr) {
-    SDL_ClearAudioStream(old);
+    if (old_device != 0) SDL_CloseAudioDevice(old_device);
     SDL_DestroyAudioStream(old);
   }
   on_default_ = device_id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
@@ -348,15 +433,29 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
   return reopen(*chosen);
 }
 
+// SDL moves a queue opened on the default output by itself.
+bool SdlSink::moved() const {
+  if (!kOpensAtQueueChannels || !on_default_ || device_.load() == 0) return false;
+  const char* name = SDL_GetAudioDeviceName(device_.load());
+  return name != nullptr && opened_on_ != name;
+}
+
 std::expected<void, Refusal> SdlSink::reopen_in_place() {
+  std::unexpected refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   const SDL_AudioDeviceID logical = device_.load();
-  SDL_AudioSpec device{};
-  if (stream_ == nullptr || request_.channels != 0 || !SDL_GetAudioDeviceFormat(logical, &device, nullptr) ||
-      queue_channels(device.channels) == format_.channels) {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
-  }
+  if (logical == 0 || request_.channels != 0) return refused;
   // SDL opens the physical device of a logical one: a chosen device is not looked up again by its name.
-  return reopen(on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical);
+  const SDL_AudioDeviceID device_id = on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical;
+  const bool was_paused = paused_;
+  if (kOpensAtQueueChannels && on_default_) close_device();
+  if (other_channels(device_id)) {
+    auto reopened = reopen(device_id);
+    if (reopened) return reopened;
+    refused = std::unexpected(std::move(reopened.error()));
+  }
+  // The same queue goes on, on the device it is on now.
+  if (device_.load() == 0 && take_device_back()) set_paused(was_paused);
+  return refused;
 }
 
 // --- Writing, reading and flushing ---
@@ -389,8 +488,7 @@ std::int64_t SdlSink::latency_frames() const {
   if (stream_ == nullptr) return 0;
   SDL_AudioSpec device{};
   int buffer_frames = 0;
-  if (!SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_), &device, &buffer_frames) ||
-      device.freq <= 0) {
+  if (!SDL_GetAudioDeviceFormat(device_.load(), &device, &buffer_frames) || device.freq <= 0) {
     return 0;
   }
   // The buffer is counted in device frames; we bring it back to queue frames.
@@ -399,13 +497,26 @@ std::int64_t SdlSink::latency_frames() const {
 }
 
 void SdlSink::set_paused(bool paused) {
+  if (stream_ != nullptr && !paused && device_.load() == 0) {
+    // Released during a pause, it may have other channels at the resume: followed as during playback.
+    const bool reformatted = other_channels(output_device());
+    if (take_device_back() && reformatted) {
+      const std::scoped_lock lock(removed_mutex_);
+      call_locked(reformatted_);
+    }
+  }
   paused_ = paused;
-  if (stream_ == nullptr) return;
-  if (!paused) fade_in_.store(true);
-  if (paused) {
-    SDL_PauseAudioStreamDevice(stream_);
+  if (device_.load() == 0) return;
+  if (!paused) {
+    fade_in_.store(true);
+    flow_.store(Flow::Playing);
+    SDL_ResumeAudioDevice(device_.load());
+  } else if (postmix_) {
+    // The device thread fades its next buffer and pauses (shape).
+    Flow expected = Flow::Playing;
+    flow_.compare_exchange_strong(expected, Flow::Pausing);
   } else {
-    SDL_ResumeAudioStreamDevice(stream_);
+    SDL_PauseAudioDevice(device_.load());
   }
 }
 
@@ -415,6 +526,7 @@ std::int64_t SdlSink::clear() {
   SDL_LockAudioStream(stream_);
   const std::int64_t consumed = consumed_locked();
   SDL_ClearAudioStream(stream_);
+  cut_.store(true);  // before the device thread can take a buffer of the emptied queue
   SDL_UnlockAudioStream(stream_);
   return consumed;
 }

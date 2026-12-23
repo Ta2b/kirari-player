@@ -41,7 +41,8 @@ bool has_fonts_section(std::string_view script) {
 }
 
 // Reads at most the measured size: a file that grows during the read does not enlarge the allocation.
-std::expected<std::string, Refusal> read_script(const std::filesystem::path& path) {
+std::expected<std::string, Refusal> read_script(const std::filesystem::path& path,
+                                                std::optional<std::string_view> tags) {
   std::error_code error;
   const std::uintmax_t size = std::filesystem::file_size(path, error);
   if (error) {
@@ -60,12 +61,7 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
     return refuse(RefusalCode::SubtitleUnreadable, std::format("{}: read", core::to_utf8(path.filename())));
   }
   text.resize(static_cast<std::size_t>(file.gcount()));
-  // The encoding hint: the name's suffixes ("ep01.ja" gives "ja", "ep01.zh_TW.forced" gives "zh_TW.forced"),
-  // which to_utf8 reads from last to first.
-  const std::string stem = core::to_utf8(path.stem());
-  const std::size_t dot = stem.find('.');
-  return to_utf8(text,
-                 dot == std::string::npos ? std::string_view{} : std::string_view(stem).substr(dot + 1));
+  return to_utf8(text, tags ? name_suffixes(*tags, true) : name_suffixes(core::to_utf8(path.stem()), false));
 }
 
 }  // namespace
@@ -131,11 +127,6 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& 
   return SubtitleTrack(std::move(track), TrackKind::Ass, has_fonts_section(script));
 }
 
-std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& library,
-                                                              std::string_view file, TextLook look) {
-  return from_cues(library, file, look, TextMarkup::Srt);
-}
-
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary& library,
                                                                std::string_view file, TextLook look,
                                                                TextMarkup markup) {
@@ -160,15 +151,19 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary&
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& library,
-                                                          const std::filesystem::path& path, TextLook look) {
+                                                          const std::filesystem::path& path, TextLook look,
+                                                          std::optional<std::string_view> tags) {
   if (!external_script(path)) {
     return refuse(RefusalCode::SubtitleFormat,
                   std::format("{}: unknown extension", core::to_utf8(path.filename())));
   }
-  auto script = read_script(path);
+  auto script = read_script(path, tags);
   if (!script) return std::unexpected(std::move(script.error()));
   const std::string extension = lowercase_extension(path);
-  if (extension == ".srt") return from_cues(library, *script, look, TextMarkup::Srt);
+  if (extension == ".srt") {  // or a WebVTT under that name
+    return from_cues(library, *script, look,
+                     script->starts_with("WEBVTT") ? TextMarkup::WebVtt : TextMarkup::Srt);
+  }
   if (extension == ".vtt") return from_cues(library, *script, look, TextMarkup::WebVtt);
   return from_ass(library, *script);
 }

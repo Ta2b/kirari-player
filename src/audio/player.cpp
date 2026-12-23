@@ -56,6 +56,10 @@ std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config) {
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("audio.reopen_retry_us = {}, expected positive", config.reopen_retry_us));
   }
+  if (config.pause_release_us < 0) {
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("audio.pause_release_us = {}, expected positive", config.pause_release_us));
+  }
   if (config.resync_us < kMinResyncUs || config.resync_us > kMaxResyncUs) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("audio.resync_us = {}, expected {} to {}",
                                                             config.resync_us, kMinResyncUs, kMaxResyncUs));
@@ -83,6 +87,7 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
   } else {
     if (output_->on_fallback()) log_->info("chosen audio device missing: sound on the system output");
     follow_device_delay();
+    hold_paused();
   }
 }
 
@@ -123,6 +128,7 @@ void AudioPlayer::open_decoder(const AudioTrack& track) {
     return;
   }
   decoder_ = std::move(*decoder);
+  decoder_->set_speed(speed_);
   log_->info("track \"{}\" ({} Hz, {} channels) to {} Hz, {} channels", track.codec.codec,
              track.codec.sample_rate, track.codec.channels, wanted.sample_rate, wanted.channels);
 }
@@ -170,8 +176,18 @@ void AudioPlayer::handle(const DeviceReading& reading) {
       publish(*heard, reading);
       follow(*heard, reading);
     }
+    follow_default(reading);
   }
   pump();
+}
+
+// SDL does not say that the queue moved to another default output when it opened that one with the queue's
+// own channels: asked once a second, the answer costs a comparison of names.
+void AudioPlayer::follow_default(const DeviceReading& reading) {
+  constexpr std::int64_t kCheckEveryUs = 1'000'000;
+  if (reading.host_us - moved_checked_us_ < kCheckEveryUs) return;
+  moved_checked_us_ = reading.host_us;
+  if (output_->moved()) handle(DeviceReformatted{});
 }
 
 // A device with other channels: the decoder mixes to them from now on, and what was decoded for the old one
@@ -196,7 +212,16 @@ void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
   last_follow_us_.reset();
   resampling_ = false;
   restart_pll();
-  if (!paused_) output_->resume();
+  play_reopened();
+}
+
+// A queue reopens paused.
+void AudioPlayer::play_reopened() {
+  if (paused_) {
+    hold_paused();
+  } else {
+    output_->resume();
+  }
 }
 
 void AudioPlayer::follow_device_delay() {
@@ -303,6 +328,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
 
 void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
+  held_since_us_.reset();
   log_->warn("no audio output ({}): playing without sound, retrying every {} ms", why.detail,
              config_.reopen_retry_us / 1000);
   // One refusal, not one per block (47 per second).
@@ -334,7 +360,7 @@ bool AudioPlayer::output_back() {
   regulator_.restart();
   last_follow_us_.reset();
   restart_pll();
-  if (!paused_) output_->resume();
+  play_reopened();
   log_->info("audio output found again: sound resumes{}",
              output_->on_fallback() ? " on the system output, the chosen device missing" : "");
   follow_device_delay();
@@ -369,6 +395,7 @@ void AudioPlayer::pump() {
 void AudioPlayer::decode_next() {
   const AudioPacket packet = std::move(held_.front());
   held_.pop_front();
+  follow_speed();
   if (decoder_) {
     auto blocks = decoder_->decode(packet);
     last_packet_lost_ = !blocks;
@@ -379,6 +406,23 @@ void AudioPlayer::decode_next() {
     }
   }
   release(1);
+}
+
+// The speed of the screen's clock, constant for a display mode, goes to libswresample with the decoding:
+// SDL's ratio, whose filter is shorter, only makes up for the drift. A change under kSpeedStep (the phase
+// trim, core/phase_trim.h) does not restart the resampler, the ratio follows it.
+void AudioPlayer::follow_speed() {
+  constexpr double kSpeedStep = 1e-4;
+  double speed = 1.0;
+  if (master_) {
+    const ClockSnapshot master = master_->snapshot();
+    if (!master.valid || master.rate <= 0.0) return;  // stopped: it says nothing of its speed
+    speed = std::clamp(master.rate, 1.0 - limits::kMaxDriftCorrection, 1.0 + limits::kMaxDriftCorrection);
+    if (std::abs(speed - speed_) < kSpeedStep) return;
+  }
+  if (speed == speed_) return;
+  speed_ = speed;
+  if (decoder_) decoder_->set_speed(speed);
 }
 
 // A damaged file loses dozens of packets per second: at most one line per second, with the count, instead of
@@ -559,8 +603,8 @@ void AudioPlayer::follow(std::int64_t heard_us, const DeviceReading& reading) {
 
 // Any ratio other than 1 makes SDL resample the whole signal (short filter, attenuated highs, aliasing). A
 // clock deviation of a few tens of ppm, the common case, is therefore kept at 1: the difference grows by 0.3
-// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A real
-// ratio (1.001 from a screen alignment) passes, and is logged.
+// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A
+// screen alignment (1.001) never comes here: the decoding takes it (follow_speed).
 double AudioPlayer::with_dead_zone(double ratio) {
   constexpr double kEnter = 0.0003;  // 300 ppm
   constexpr double kLeave = 0.0001;  // 100 ppm: the hysteresis avoids toggling at each reading
@@ -595,6 +639,7 @@ void AudioPlayer::pause() {
   if (paused_) return;
   paused_ = true;
   output_->pause();
+  if (!output_retry_us_) hold_paused();
   const ClockSnapshot now = clock_->snapshot();
   const std::int64_t host = output_->reading().host_us;
   clock_->publish({.media_us = now.media_at(host), .host_us = host, .epoch = now.epoch, .valid = now.valid});
@@ -605,8 +650,24 @@ void AudioPlayer::pause() {
 void AudioPlayer::resume() {
   if (!paused_) return;
   paused_ = false;
+  held_since_us_.reset();
   output_->resume();
   pump();
+}
+
+// Paused with the device open: release_idle counts from here.
+void AudioPlayer::hold_paused() {
+  held_since_us_ = output_->reading().host_us;
+}
+
+std::optional<std::int64_t> AudioPlayer::release_idle() {
+  if (!held_since_us_) return std::nullopt;
+  const std::int64_t left_us = *held_since_us_ + config_.pause_release_us - output_->reading().host_us;
+  if (left_us > 0) return left_us;
+  held_since_us_.reset();
+  output_->release();
+  log_->info("paused for {} s: audio device released until the resume", config_.pause_release_us / 1'000'000);
+  return std::nullopt;
 }
 
 void AudioPlayer::set_delay(std::int64_t delay_us) {

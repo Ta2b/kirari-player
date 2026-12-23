@@ -89,6 +89,8 @@ struct FakeScreen final : Screen {
   std::vector<std::uint32_t> unwritten;  // slots whose write is not finished (ready false)
 
   OutputSize size() const override { return output; }
+  int texture_side = 0;
+  int max_texture_side() const override { return texture_side; }
   std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) override;
   SlotFree retire(const RingFrame& frame) override;
   bool ready(const RingFrame& frame) const override {

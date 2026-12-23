@@ -116,7 +116,8 @@ constexpr std::optional<bool> vrr_armed_from(std::uint32_t crtc, std::optional<s
 // carry the same name: if the first won, its connector would pass for the window's (VRR armed and KWin
 // settings of the other screen). The common EDID is returned, without a connector or a state specific to an
 // output: unknown rather than wrong. Several screens without any recognized name: nothing, for the same
-// reason.
+// reason; likewise for an output or a device that is not in `found`, its EDID did not read (KVM, adapter,
+// virtual screen). A name that says neither is that of the only screen, if there is one.
 //
 // instance (Windows): the interface path of the window's monitor (EnumDisplayDevices,
 // EDD_GET_DEVICE_INTERFACE_NAME), or its instance identifier. The screen whose connector (SetupAPI's instance

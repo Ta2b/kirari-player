@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -13,6 +14,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/screen/queue_lanes.h"
 #include "app/play/session/present_watch.h"
+#include "core/present_ledger.h"
 
 namespace kirari::app::play {
 
@@ -92,6 +94,57 @@ TEST_CASE("presentation: silent present timing falls back (A10-06)", "[app][pres
   CHECK(fallback_level(false, wait) == PresentLevel::Wait);
   CHECK(timing_level(PresentLevel::TimingAbsolute));
   CHECK_FALSE(timing_level(PresentLevel::Wayland));
+}
+
+// The driver of the specification: a queue of 16 results, each one returned complete a few frames later, with
+// a time of 0 when the presentation was dropped before the display.
+TEST_CASE("presentation: dates that never come do not block the next requests", "[app][present]") {
+  constexpr std::size_t kQueue = 16;
+  constexpr std::int64_t kFrameUs = 16'667;
+  constexpr std::int64_t kFrames = 24 * 60 * 60;  // 24 minutes at 60 fps
+  struct Result {
+    std::uint64_t id = 0;
+    std::uint64_t time = 0;
+  };
+  core::PresentLedger ledger;
+  std::deque<Result> driver;
+  std::int64_t last_date_us = 0;
+  std::uint64_t dropped = 0;
+  std::int64_t now = 0;
+  for (std::int64_t i = 1; i <= kFrames; ++i) {
+    now = i * kFrameUs;
+    while (driver.size() > 3) {
+      const Result result = driver.front();
+      driver.pop_front();
+      switch (timing_report(true, 1, result.time)) {
+        case TimingReport::Waiting:
+          break;
+        case TimingReport::Dropped:
+          if (ledger.report(result.id, 0)) ++dropped;
+          break;
+        case TimingReport::Dated:
+          if (const auto sample = ledger.report(result.id, static_cast<std::int64_t>(result.time)))
+            last_date_us = sample->visible_us;
+          break;
+      }
+    }
+    const core::PresentLedger::Issue issue = ledger.issue(now, 0, ledger.in_flight() < kQueue);
+    if (!issue.timing) continue;
+    driver.push_back({.id = issue.id, .time = i % 500 == 0 ? 0 : static_cast<std::uint64_t>(now)});
+    REQUIRE(driver.size() <= kQueue);
+  }
+  CHECK(now - last_date_us < 1'000'000);
+  CHECK(ledger.untimed() == 0);
+  CHECK(dropped == static_cast<std::uint64_t>(kFrames / 500));
+}
+
+TEST_CASE("presentation: a partial result waits, a driver that only drops stays silent", "[app][present]") {
+  CHECK(timing_report(false, 1, 0) == TimingReport::Waiting);
+  CHECK(timing_report(false, 0, 0) == TimingReport::Waiting);
+  CHECK(timing_report(true, 0, 0) == TimingReport::Dropped);
+  CHECK(timing_report(false, 1, 7) == TimingReport::Dated);
+  // Dropped ones come back without a date: they do not count as an answer of the level.
+  CHECK(feedback_silent(kSilentPresents, 0));
 }
 
 TEST_CASE("presentation: timing aims at no date, timing-absolute does (C10-02)", "[app][present]") {

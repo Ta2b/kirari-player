@@ -91,6 +91,32 @@ TEST_CASE("gpu stage: without interpolation, one output per frame, slots and sem
   CHECK(rig.reported().empty());
 }
 
+// The dates of the pair, not the announced rate, say how far apart its outputs are (RingFrame::spacing_us).
+TEST_CASE("gpu stage: each output carries the spacing of its own pair", "[app][stage]") {
+  const bool interpolated = GENERATE(false, true);
+  CAPTURE(interpolated);
+  Rig rig;
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.5, 1000);  // scene cut
+  rig.start(rig.setup(interpolated));
+  // 25 fps, a slow pair of 200 ms, one of 500 ms (too long to interpolate), then 25 fps again.
+  const std::vector<std::int64_t> pts{40'000, 80'000, 280'000, 780'000, 820'000, 860'000};
+  for (std::uint32_t id = 1; id <= pts.size(); ++id)
+    REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, pts[id - 1], 0)));
+  REQUIRE(rig.collect(interpolated ? 9 : 6));
+  rig.stage.reset();
+  std::vector<std::int64_t> spacings;
+  for (const RingFrame& frame : rig.sink.frames()) spacings.push_back(frame.spacing_us);
+  if (interpolated) {
+    // Nothing before the first; the cut, left without its middle on purpose, keeps the ×2 spacing.
+    CHECK(shape_of(rig.sink.frames()) ==
+          std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "5", "5-6", "6"});
+    CHECK(spacings ==
+          std::vector<std::int64_t>{0, 20'000, 20'000, 100'000, 100'000, 500'000, 20'000, 20'000, 20'000});
+  } else {
+    CHECK(spacings == std::vector<std::int64_t>{0, 40'000, 200'000, 500'000, 40'000, 40'000});
+  }
+}
+
 TEST_CASE("×1: the upscaled frame leaves through enqueue_ring, only once", "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(false));
