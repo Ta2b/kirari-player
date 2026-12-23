@@ -372,6 +372,41 @@ TEST_CASE("Single instance: a launch during the listener's destruction claims th
 }
 
 #ifndef _WIN32
+// Several launches during an update: the one that took the channel first restarts on the new files, and cuts
+// the others as the old player did.
+TEST_CASE("Single instance: a launch cut by two players in turn still claims the channel",
+          "[app][instance]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-cut-twice";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string text = (dir / "instance.sock").string();
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  REQUIRE(fd >= 0);
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  REQUIRE(text.size() < sizeof(address.sun_path));
+  std::memcpy(static_cast<char*>(address.sun_path), text.c_str(), text.size() + 1);
+  REQUIRE(::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+  REQUIRE(::listen(fd, 4) == 0);
+  auto leaving = std::async(std::launch::async, [fd, &text] {
+    for (int player = 0; player < 2; ++player) ::close(::accept(fd, nullptr, nullptr));
+    ::unlink(text.c_str());
+    ::close(fd);
+  });
+  auto next = claim_instance(dir, instance_key(dir), {"/x/b.mkv"});
+  CHECK_FALSE(next.forwarded);
+  CHECK(next.listener != nullptr);
+  CHECK(next.alone.empty());
+  if (next.listener == nullptr) {  // the second player still waits for a connection
+    const int unblock = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    ::connect(unblock, reinterpret_cast<const sockaddr*>(&address), sizeof(address));
+    ::close(unblock);
+  }
+  leaving.get();
+  next.listener.reset();
+  std::filesystem::remove_all(dir);
+}
+
 // The claim comes before the log file: the caller writes the reason there.
 TEST_CASE("Single instance: a launch that cannot take the channel says why", "[app][instance]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / std::string(120, 'k');

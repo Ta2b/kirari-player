@@ -86,26 +86,21 @@ Answer answer_of(std::string_view reply) {
 // What a launch does after an answer other than "ok".
 struct ClaimWait {
   std::chrono::steady_clock::time_point until = std::chrono::steady_clock::now() + kTakeOverWait;
-  bool told = false;  // the open player answered "closing"
-  bool cut = false;   // a claim was already cut
+  bool leaving = false;  // the open player answered "closing", or cut the connection
 };
 
 // Waits, then says that this launch claims again; or the reason it starts alone (InstanceClaim::alone).
 std::expected<void, std::string> wait_to_claim_again(ClaimWait& wait, Answer answer) {
-  if (!wait.told && answer == Answer::Cut && !std::exchange(wait.cut, true)) {
-    // The listener was being destroyed: the channel is free right after. Once only, a player that refuses a
-    // message (too long) cuts too.
-    std::this_thread::sleep_for(kClosingRetry);
-    return {};
-  }
-  // No answer after "closing": the old player is letting the channel go.
-  if (!wait.told && answer != Answer::Closing)
+  // Cut: the listener was being destroyed. The next holder may cut too, one that restarts at once on the
+  // files an update has just put in place. A player that leaves may also stop answering: only silence from
+  // the start is a frozen player.
+  if (!wait.leaving && answer == Answer::Silent)
     return std::unexpected("the open player does not answer, this launch starts alone");
   if (std::chrono::steady_clock::now() >= wait.until)
     return std::unexpected("the open player is still closing, this launch starts alone");
-  if (!wait.told)
+  if (!wait.leaving)
     log_channel("app")->info("instance: the open player is closing, waiting for it to let the channel go");
-  wait.told = true;
+  wait.leaving = true;
   std::this_thread::sleep_for(kClosingRetry);
   return {};
 }
