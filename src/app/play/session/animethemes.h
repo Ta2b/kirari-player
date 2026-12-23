@@ -1,11 +1,8 @@
-// The opening and the ending of an episode found through AnimeThemes (api.animethemes.moe, a database of
-// anime themes), optional and off by default: the series is looked up by its MyAnimeList identifier
-// (anilist.h), the audio of its opening and its ending is downloaded (a few MB, a.animethemes.moe), then
-// found in the episode's sound by the same fingerprint as the episode comparison (theme_search.h). Only the
-// series identifier goes over the network.
-//
-// Not verified end to end: the API answered 503 (Cloudflare check) from the development machine. The field
-// names follow the API's documentation (type, episodes, link).
+// The opening and the ending of an episode found through AnimeThemes (a database of anime themes), optional
+// and off by default: the series is looked up by its MyAnimeList identifier (anilist.h) on the GraphQL API
+// (graphql.animethemes.moe), the audio of its opening and its ending is downloaded (a few MB,
+// a.animethemes.moe), then found in the episode's sound by the same fingerprint as the episode comparison
+// (theme_search.h). Only the series identifier goes over the network.
 #pragma once
 
 #include <cstdint>
