@@ -354,5 +354,33 @@ TEST_CASE("Verdict passes: the ingestion reads host frames of the source's colou
   }
 }
 
+TEST_CASE("Verdict passes: the ingestion of a source NVDEC does not take is judged in its planar format",
+          "[app][kernel_verdict]") {
+  for (const PixelFormat planar : {PixelFormat::Yuv420p10, PixelFormat::Yuv444p16}) {
+    const bool whole_chroma = planar == PixelFormat::Yuv444p16;
+    RecordingBackend backend;
+    const auto shots = ingest_verdict_pass(
+        backend,
+        {.width = kWidth, .height = kHeight, .out_width = kWidth, .out_height = kHeight, .planar = planar});
+    INFO((shots ? "" : shots.error().detail));
+    REQUIRE(shots);
+    REQUIRE(shots->size() == 3);
+    CHECK((*shots)[2].reference == 2);
+    REQUIRE(backend.ingested.size() == 3);
+    const DecodedFrame& frame = backend.ingested[2];
+    CHECK(frame.format == planar);
+    REQUIRE(frame.data);
+    REQUIRE(frame.data->plane_count() == 3);
+    const auto chroma_width = static_cast<std::size_t>(whole_chroma ? kWidth : kWidth / 2);
+    const auto chroma_height = static_cast<std::size_t>(whole_chroma ? kHeight : kHeight / 2);
+    for (int plane = 1; plane < 3; ++plane) {
+      CHECK(frame.data->host_stride(plane) >= 2 * chroma_width);
+      CHECK(frame.data->host_plane(plane).size() == frame.data->host_stride(plane) * chroma_height);
+    }
+    // Cb and Cr each in their plane: the scene is not gray.
+    CHECK_FALSE(std::ranges::equal(frame.data->host_plane(1), frame.data->host_plane(2)));
+  }
+}
+
 }  // namespace
 }  // namespace kirari::app::play

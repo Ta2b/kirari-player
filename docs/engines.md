@@ -41,8 +41,9 @@ When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, Di
 ingestion of the source's frames are judged against the same model or call under Vulkan in reference mode
 (`gpu::kReferenceKernels`: the direct kernel of each layer, float sums). The inputs are synthetic frames at the
 working size (flat areas, thin lines, gradient, grain, saturated flats, a moving disc); the CUDA side goes through
-the playback paths: the ingestion of NV12 and P010 host frames in the source's colour, with the downscale filter
-and the debanding; for SPAN the ring epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
+the playback paths: the ingestion of NV12 and P010 host frames (and of planar ones when NVDEC does not take the
+source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
+epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
 call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
