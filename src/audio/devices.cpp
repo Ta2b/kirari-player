@@ -63,6 +63,17 @@ int queue_channels(int device_channels) {
   return std::clamp(device_channels, 2, limits::kMaxChannels);
 }
 
+bool listed_with_other_channels(const std::vector<AudioDevice>& devices, std::string_view name,
+                                int queue_channels) {
+  int channels = 0;
+  for (const AudioDevice& device : devices) {
+    if (device.name != name || device.channels == 0) continue;
+    if (channels != 0 && device.channels != channels) return false;
+    channels = device.channels;
+  }
+  return channels != 0 && audio::queue_channels(channels) != queue_channels;
+}
+
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name) {
   if (!name.empty()) {
     for (const AudioDevice& device : devices)

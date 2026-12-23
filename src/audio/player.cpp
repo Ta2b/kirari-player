@@ -182,7 +182,7 @@ void AudioPlayer::handle(const DeviceReading& reading) {
 }
 
 // SDL does not say that the queue moved to another default output when it opened that one with the queue's
-// own channels: asked once a second, the answer costs a comparison of names.
+// own channels: asked once a second, the answer costs a listing of the devices.
 void AudioPlayer::follow_default(const DeviceReading& reading) {
   constexpr std::int64_t kCheckEveryUs = 1'000'000;
   if (reading.host_us - moved_checked_us_ < kCheckEveryUs) return;

@@ -36,6 +36,11 @@ std::optional<AudioDevice> system_default_device();
 // each), where SDL folds a stereo queue onto a mono device by the mean.
 int queue_channels(int device_channels);
 
+// The queue moved to the device `name`: the channels listed for it before are not those of the queue. False
+// when they are not known (device not listed, or two of that name that differ).
+bool listed_with_other_channels(const std::vector<AudioDevice>& devices, std::string_view name,
+                                int queue_channels);
+
 // The device with this name; the system's if name is empty or no longer exists.
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name);
 

@@ -48,7 +48,7 @@ class FakeSink final : public AudioSink {
     released_ = true;
     ++releases_;
   }
-  bool moved() const override { return moved_; }
+  bool moved() override { return moved_; }
   void set_gain(float gain) override { gain_ = gain; }
   float gain() const override { return gain_; }
   void set_ratio(double ratio) override { ratio_ = ratio; }
