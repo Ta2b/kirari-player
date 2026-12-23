@@ -680,6 +680,27 @@ expect 1 "check-vk-presets: tables of another lowering refused" "no Vulkan table
   "$here/check-vk-presets.sh" "$(presets_repo wb 8)"
 expect 0 "check-vk-presets: the repository's own tables are read" "" "$here/check-vk-presets.sh"
 
+# linux-from-source.sh copies the licence texts again when a dependency changes version: a prefix or a CI cache that
+# is kept would ship the old text. The script's own block, with a clone and a reference that are stand-ins.
+licences() {  # reference expected-text: a pass at this reference, then what the prefix ships
+  (
+    # shellcheck disable=SC2034  # read by the block
+    PREFIX="$work/prefix" WORK="$work/clones" ref="$1"
+    ref_of() { echo "$ref"; }
+    fetch_dep() {
+      mkdir -p "$WORK/$1"
+      local file
+      for file in LICENSE.md COPYING.LGPLv2.1 LICENSE COPYING LICENCE LICENSE.txt; do echo "text of $ref" > "$WORK/$1/$file"; done
+    }
+    set -euo pipefail
+    eval "$(sed -n '/^LICENCES=($/,/^done$/p' "$here/../deps/linux-from-source.sh")"
+    grep -qx "text of $2" "$PREFIX/share/licenses/libass/COPYING" || { cat "$PREFIX/share/licenses/libass/COPYING"; exit 1; }
+    [ "$(ls -A "$PREFIX/share/licenses/libass")" = COPYING ] || { ls -A "$PREFIX/share/licenses/libass"; exit 1; }
+  )
+}
+expect 0 "linux-from-source: the licence texts are copied" "" licences 1.0 1.0
+expect 0 "linux-from-source: a new version brings its licence texts" "" licences 2.0 2.0
+
 # Every check of tools/ci is tried here or in check-release-scripts.sh. Left out: check-cuda.sh and check-msl.sh,
 # which need nvcc and Apple's compiler, and check-release-scripts.sh, itself a list of refusals.
 for script in "$here"/check-*; do
