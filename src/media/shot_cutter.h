@@ -83,6 +83,14 @@ struct ShotMeta {
   friend bool operator==(const ShotMeta&, const ShotMeta&) = default;
 };
 
+// Images that jump out of a shot as far as a cut and are kept in it (ShotCutter::advance): from the first of
+// them to the image that comes back.
+struct ShotImpact {
+  std::int64_t from_us = 0;
+  std::int64_t until_us = 0;
+  friend bool operator==(const ShotImpact&, const ShotImpact&) = default;
+};
+
 // A shot: from start_us (first image) to end_us (first image of the next shot, or end of the video). A shot
 // whose light really changes (a fade) keeps its start and end values: the grade follows them image by image;
 // the others, a single value (first == last).
@@ -103,6 +111,9 @@ struct Shot {
   // of two-image shots). The grade wants one shot there; the interpolation must not take it for "same shot"
   // (chain/plan/cut_book.h): its own measurement decides.
   bool cut_inside = false;
+  // The same around these images only: elsewhere in the shot, "same shot" still sets aside the cuts motion
+  // makes the interpolation measure (CutBurst, chain/run/rife_plan.h).
+  std::vector<ShotImpact> impacts;
   ShotMeta meta;
   ShotRhythm rhythm;  // the shot's rhythm, for shot-by-shot Auto (chain/plan/shot_plan.h)
 };
@@ -177,6 +188,7 @@ class ShotCutter {
 
   std::optional<Shot> advance(const ShotFrame& frame);
   std::optional<Shot> confirm_jump();
+  void keep_impact(std::int64_t until_us);
   std::optional<Shot> judge(const ShotFrame& anchor, const ShotFrame& frame);
   std::optional<Shot> cut_at(std::int64_t end_us, float jump);
   void discard_shot();
@@ -203,6 +215,7 @@ class ShotCutter {
   std::optional<Shot> held_;   // the finished shot waiting to know whether the next one merges into it
   float start_jump_ = 0.0F;    // the jump of the cut that opened the current shot
   bool cut_inside_ = false;    // a cut erased inside the current shot (Shot::cut_inside)
+  std::vector<ShotImpact> impacts_;  // those of the current shot
 };
 
 }  // namespace kirari::media

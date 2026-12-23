@@ -350,8 +350,7 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
   // A jump waits: the image that comes back near the anchor makes it a flash, kept in the shot without
   // serving as reference; after kFlashFrames images without return, it was a cut, at the jump's first image.
   if (frame_distance(anchor, frame) < std::min(0.5F * jump_, jump_limit_)) {
-    for (const ShotFrame& f : jumped_) keep(f);
-    jumped_.clear();
+    keep_impact(frame.pts_us);
     return judge(anchor, frame);
   }
   // The start of a fast motion: the light and the color have not changed, only their place, and the next
@@ -370,6 +369,14 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
   if (step >= kHeldDrawing) jump_moves_ = false;  // another drawing, too close: not that motion
   if (jumped_.size() <= kFlashFrames) return std::nullopt;
   return confirm_jump();
+}
+
+// The pending jump stays in the shot, which notes it.
+void ShotCutter::keep_impact(std::int64_t until_us) {
+  if (jumped_.empty()) return;
+  impacts_.push_back({.from_us = jumped_.front().pts_us, .until_us = until_us});
+  for (const ShotFrame& f : jumped_) keep(f);
+  jumped_.clear();
 }
 
 // The pending jump is a cut, at its first image.
@@ -409,8 +416,7 @@ std::optional<Shot> ShotCutter::judge(const ShotFrame& anchor, const ShotFrame& 
 
 std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
   // A jump still pending at the end (three images at most) stays in the last shot.
-  for (const ShotFrame& f : jumped_) keep(f);
-  jumped_.clear();
+  keep_impact(end_us);
   std::vector<Shot> out;
   // A last shot too short merges into the previous one.
   if (held_ && totals_.count > 0 && end_us - start_us_ < kMinShotUs) {
@@ -462,6 +468,7 @@ void ShotCutter::discard_shot() {
   totals_ = {};
   rhythm_ = {};  // a short shot merged into a neighbor does not leave its pairs to the next shot
   cut_inside_ = false;
+  impacts_.clear();
   head_.clear();
   tail_.clear();
 }
@@ -501,6 +508,7 @@ std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
   shot.end_us = std::max(end_us, shot.start_us + 1);
   shot.cut_before = first_shot_ ? starts_at_cut_ : true;
   shot.cut_inside = std::exchange(cut_inside_, false);
+  shot.impacts = std::exchange(impacts_, {});
   first_shot_ = false;
   shot.meta = totals_.meta();
   shot.rhythm = rhythm_.rhythm();

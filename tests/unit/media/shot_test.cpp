@@ -640,6 +640,8 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   shots.at(0).first.p995 = 0.9F;
   shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 3'000'000, .fade = true, .cut_inside = true};
   shots.at(1).last.mean = 0.4F;
+  shots.at(0).impacts = {{.from_us = 500'000, .until_us = 541'708},
+                         {.from_us = 700'000, .until_us = 800'000}};
   shots.at(1).meta.max_scl_nits = 812.5F;
   shots.at(1).meta.mean.skin = 0.25F;
   shots.at(1).meta.mean.maxrgb_nits.back() = 640.0F;
@@ -661,6 +663,8 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   CHECK(loaded->shots.at(1).fade);
   CHECK(loaded->shots.at(1).cut_inside);
   CHECK_FALSE(loaded->shots.at(0).cut_inside);
+  CHECK(loaded->shots.at(0).impacts == shots.at(0).impacts);
+  CHECK(loaded->shots.at(1).impacts.empty());
   CHECK(loaded->shots.at(1).last.mean == 0.4F);
   CHECK(loaded->shots.at(1).meta == shots.at(1).meta);
   CHECK(loaded->shots.at(1).end_us == 3'000'000);

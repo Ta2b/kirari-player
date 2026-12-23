@@ -27,8 +27,9 @@ namespace {
 // --- Format and fingerprint ---
 
 // The magic carries the byte layout number: a cache with another layout is redone.
-constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '9'};
+constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', 'A'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
+constexpr std::uint32_t kMaxImpacts = 200'000;  // of all the shots
 // The dimming gains (media/flash_dimmer.h): an instant, the grid, one byte per cell (gain × 255).
 constexpr std::uint32_t kMaxDims = 200'000;
 constexpr std::size_t kDimBytes = sizeof(std::int64_t) + 2 + kFlashCellsMax;
@@ -36,12 +37,12 @@ constexpr std::size_t kHeadBytes = 1 << 20;
 constexpr std::uint32_t kMaxShots = 200'000;
 constexpr const char* kExtension = ".shots";
 // The bytes of a shot in the file, at least: four instants, two ShotStats, a ShotMeta, the flags, the count
-// of its skin tones and its rhythm. A shot count the rest of the file cannot hold is refused before
-// allocating.
+// of its skin tones, its rhythm and the count of its impacts. A shot count the rest of the file cannot hold
+// is refused before allocating.
 constexpr std::size_t kShotBytes =
     (4 * sizeof(std::int64_t)) +
     (sizeof(float) * (22 + 4 + kernels::frame_stats::kPercentiles.size() + 5 + kShotLumBins)) + 2 +
-    (4 * sizeof(std::uint32_t)) + (6 * sizeof(float));
+    (4 * sizeof(std::uint32_t)) + (6 * sizeof(float)) + sizeof(std::uint32_t);
 // The leftovers of an interrupted write: the old "<key>.shots.part" and core::write_atomic's temporaries.
 // Removed past this delay, which no ongoing write reaches.
 constexpr auto kOrphanAge = std::chrono::hours(1);
@@ -120,11 +121,29 @@ bool take_rhythm(const std::string& in, std::size_t& at, ShotRhythm& r) {
          reserved_a == 0.0F && reserved_b == 0.0F && reserved_c == 0.0F;
 }
 
+void put_impacts(std::string& out, const std::vector<ShotImpact>& impacts) {
+  put(out, static_cast<std::uint32_t>(impacts.size()));
+  for (const ShotImpact& impact : impacts) {
+    put(out, impact.from_us);
+    put(out, impact.until_us);
+  }
+}
+
+bool take_impacts(const std::string& in, std::size_t& at, std::vector<ShotImpact>& impacts) {
+  std::uint32_t count = 0;
+  if (!take(in, at, count) || count > (in.size() - at) / (2 * sizeof(std::int64_t))) return false;
+  impacts.resize(count);
+  return std::ranges::all_of(impacts, [&](ShotImpact& impact) {
+    return take(in, at, impact.from_us) && take(in, at, impact.until_us) && impact.until_us > impact.from_us;
+  });
+}
+
 bool take_shot(const std::string& in, std::size_t& at, Shot& shot, std::int64_t& previous_end) {
   std::uint8_t flags = 0;
   if (!take(in, at, shot.start_us) || !take(in, at, shot.end_us) || !take_stats(in, at, shot.first) ||
       !take_stats(in, at, shot.last) || !take_meta(in, at, shot.meta) || !take(in, at, flags) ||
-      !take(in, at, shot.ramp_from_us) || !take(in, at, shot.ramp_to_us) || !take_rhythm(in, at, shot.rhythm))
+      !take(in, at, shot.ramp_from_us) || !take(in, at, shot.ramp_to_us) ||
+      !take_rhythm(in, at, shot.rhythm) || !take_impacts(in, at, shot.impacts))
     return false;
   if (shot.ramp_to_us < shot.ramp_from_us) return false;
   if (shot.end_us <= shot.start_us || shot.start_us < previous_end) return false;
@@ -247,6 +266,9 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
   if (key.empty() || shots.empty() || shots.size() > kMaxShots || flashes.size() > kMaxFlashes ||
       dims.size() > kMaxDims)
     return false;
+  std::size_t impacts = 0;
+  for (const Shot& shot : shots) impacts += shot.impacts.size();
+  if (impacts > kMaxImpacts) return false;
   std::string out(kMagic.begin(), kMagic.end());
   put(out, kShotAnalysis);
   put(out, variant);
@@ -263,6 +285,7 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
     put(out, shot.ramp_from_us);
     put(out, shot.ramp_to_us);
     put_rhythm(out, shot.rhythm);
+    put_impacts(out, shot.impacts);
   }
   put(out, static_cast<std::uint32_t>(flashes.size()));
   for (const FlashSpan& span : flashes) {
@@ -289,9 +312,9 @@ std::optional<CachedShots> load_shot_cache(const std::filesystem::path& dir, con
   // Read in one block at its size, at most what kMaxShots and kMaxFlashes allow.
   std::error_code ec;
   const std::uintmax_t size = std::filesystem::file_size(file, ec);
-  constexpr std::uintmax_t kMaxBytes = kMagic.size() + 64 + (std::uintmax_t{kMaxShots} * kShotBytes) +
-                                       (std::uintmax_t{kMaxFlashes} * 16) +
-                                       (std::uintmax_t{kMaxDims} * kDimBytes);
+  constexpr std::uintmax_t kMaxBytes =
+      kMagic.size() + 64 + (std::uintmax_t{kMaxShots} * kShotBytes) + (std::uintmax_t{kMaxFlashes} * 16) +
+      (std::uintmax_t{kMaxImpacts} * 16) + (std::uintmax_t{kMaxDims} * kDimBytes);
   if (ec || size > kMaxBytes) return std::nullopt;
   std::string in(static_cast<std::size_t>(size), '\0');
   if (!stream.read(in.data(), static_cast<std::streamsize>(in.size()))) return std::nullopt;
