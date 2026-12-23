@@ -165,6 +165,7 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
                    .repeated = produced.repeated,
                    .uninterpolated = produced.uninterpolated || gap_,
                    .planned_gap_us = planned_gap_us(front_done_),
+                   .spacing_us = spacing_us(),
                    .debanded = produced.debanded,
                    .graded = produced.graded,
                    .epoch = frame.epoch,

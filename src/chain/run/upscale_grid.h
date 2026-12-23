@@ -35,6 +35,7 @@ struct OutputPlan {
   std::array<Instant, core::kMaxInstantsPerPair> instants{};
   std::uint32_t outputs = 1;
   std::uint32_t intermediates = 0;  // those that are interpolated
+  std::int64_t spacing_us = 0;      // outside Fast mode, between two of them (RingFrame::spacing_us)
 
   const Instant& at(std::uint32_t output) const {
     return instants[std::min<std::size_t>(output, instants.size() - 1)];
@@ -57,10 +58,11 @@ class OutputGrid {
   Pace pace() const;
   struct Step {
     bool free = false;
-    bool on_grid = false;      // the pair has at least one intermediate instant
-    std::uint32_t wanted = 1;  // ×N requested, rounded up (×1.5 counts as ×2); 1: no interpolation
-    std::size_t late = 0;      // the leading intermediate instants skipped for being late
-    bool all_late = false;     // and none remains
+    bool on_grid = false;         // the pair has at least one intermediate instant
+    std::uint32_t wanted = 1;     // ×N requested, rounded up (×1.5 counts as ×2); 1: no interpolation
+    std::size_t late = 0;         // the leading intermediate instants skipped for being late
+    bool all_late = false;        // and none remains
+    std::int64_t spacing_us = 0;  // of the pair's outputs by its dates; 0: unknown, or Fast mode
     std::optional<core::CadenceStep> instants;
   };
   // The grid moves to frame. heavy: the pair is announced with strong motion, its gap in Fast mode is planned
@@ -103,6 +105,7 @@ class OutputGrid {
  private:
   std::expected<std::optional<core::CadenceStep>, Refusal> push(const DecodedFrame& frame, const Pace& pace);
   void skip_late(const DecodedFrame& frame, const Factor& factor, Step& step);
+  std::int64_t spacing(const DecodedFrame& frame, const Pace& pace, bool on_grid) const;
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
   // The frame alone of its pair: the grid restarts from it, and says when it is shown (Fast mode on a
   // fixed-rate display: at a vsync).

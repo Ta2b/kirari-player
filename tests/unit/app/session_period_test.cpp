@@ -72,6 +72,41 @@ struct OutputRate final : StatsSource {
   std::int64_t output_period_us() const override { return period_us; }
 };
 
+// A variable-rate file announces its fastest rate: on a slow passage, the source has no frame where that rate
+// expects one, and the counter opened the "playback is struggling" of the interface.
+TEST_CASE("Smoothness: a slow passage of a VFR file misses nothing", "[app][session]") {
+  constexpr std::int64_t kNominal = 41'708;
+  constexpr std::int64_t kSlow = 500'000;
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  screen.period_us = 6'000;
+  OutputRate rate;
+  rate.period_us = kNominal;
+  Session session(SessionConfig{.display_period_us = 6'000, .extra = &rate}, stages, screen, clock);
+  std::uint32_t slot = 0;
+  const auto show = [&](std::int64_t pts, std::int64_t spacing) {
+    RingFrame frame = ring_frame(slot++ % 8, pts);
+    frame.spacing_us = spacing;
+    screen.now_us += 1'000'000;
+    clock.value = {.media_us = pts, .host_us = screen.now_us, .rate = 1.0, .valid = true};
+    session.handle(frame);
+    REQUIRE(session.tick(screen.now_us));
+    REQUIRE(screen.shown.back().frame);
+    REQUIRE(screen.shown.back().frame->pts_us == pts);
+  };
+  show(0, 0);
+  show(kNominal, kNominal);
+  std::int64_t pts = kNominal;
+  for (int k = 0; k < 6; ++k) show(pts += kSlow, kSlow);
+  CHECK(session.stats().missing == 0);
+  // A frame of the slow passage that did not appear is one miss, and one at the announced rate too.
+  show(pts += 2 * kSlow, kSlow);
+  CHECK(session.stats().missing == 1);
+  show(pts += 2 * kNominal, kNominal);
+  CHECK(session.stats().missing == 2);
+}
+
 TEST_CASE("Fixed cadence: the composition is kept only if the frame can be presented again",
           "[app][session]") {
   const auto redraws = [](std::int64_t output_us, bool steady, std::int64_t floor_us) {

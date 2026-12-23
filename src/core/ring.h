@@ -109,6 +109,10 @@ struct RingFrame {
   // being late); 0: unknown, the expected gap is then the output period. A heavy step, a starved pair or one
   // more vsync wanted by the free grid are not missed frames.
   std::int64_t planned_gap_us = 0;
+  // Outside Fast mode: the pts gap between two outputs that the dates of the frame's own pair give; 0:
+  // unknown. On a slow passage of a variable-rate file it is longer than the announced rate says, and no
+  // frame is missing.
+  std::int64_t spacing_us = 0;
   // The frame's sources were debanded before SPAN (KernelOps::deband): the display no longer debands.
   bool debanded = false;
   // The frame's sources were graded at the output of SPAN (chain/run/source_grade.h): the display shows it

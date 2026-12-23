@@ -118,6 +118,9 @@ class RingStage : public VideoStage, public FrameSink {
   // Fast mode: the planned pts gap of output output since the previous instant (RingFrame::planned_gap_us); 0
   // by default, unknown.
   virtual std::int64_t planned_gap_us(std::uint32_t /*output*/) const { return 0; }
+  // Outside Fast mode: the pts gap between two outputs of the head frame's pair (RingFrame::spacing_us); 0 by
+  // default, unknown.
+  virtual std::int64_t spacing_us() const { return 0; }
   // Writes output output (0 ≤ output < outputs(frame)) into the slot: wait for wait_value on the GPU, signal
   // signal_value (odd).
   virtual std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output,
