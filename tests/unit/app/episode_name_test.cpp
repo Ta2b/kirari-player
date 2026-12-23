@@ -303,6 +303,29 @@ TEST_CASE("Episode place: a film or a bonus without a number has none", "[app][e
   }
 }
 
+TEST_CASE("Episode name: a film's year in parentheses", "[app][episodes]") {
+  struct Film {
+    std::string_view stem;
+    std::string_view title;
+    int year = 0;
+  };
+  for (const Film& film :
+       std::array{Film{"Kimi no Na wa (2016) [BD 1080p]", "Kimi no Na wa", 2016},
+                  Film{"[Group] Suzume no Tojimari (2022) [BD 1080p]", "Suzume no Tojimari", 2022},
+                  Film{"Your Name (2016) 1080p BluRay x264", "Your Name", 2016},
+                  Film{"Blade Runner 2049 (2017) [1080p]", "Blade Runner 2049", 2017},
+                  Film{"Your.Name.2016.1080p.BluRay", "Your Name", 2016}}) {
+    INFO(film.stem);
+    CHECK(episode_name(film.stem, kFolder) ==
+          EpisodeName{.title = std::string(film.title), .episode = 1, .film = true, .year = film.year});
+  }
+  // The year of a series before what is not an episode of it.
+  for (const std::string_view stem : {"Soma (2015) - Menu", "Show (2019) NCOP1 [1080p]", "(2016) [1080p]"}) {
+    INFO(stem);
+    CHECK_FALSE(episode_name(stem, kFolder));
+  }
+}
+
 // The layout of media libraries: the title is the folder's above the season's.
 TEST_CASE("Episode name: a folder that only says the season leaves the title to the one above",
           "[app][episodes]") {

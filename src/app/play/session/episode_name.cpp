@@ -584,19 +584,29 @@ std::string bracketed_title(const std::vector<Group>& groups, std::size_t number
   return title;
 }
 
-// A film: no episode number, but a year after at least one title word; the title stops there.
-std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
+// The film whose title is the words before end.
+std::optional<EpisodeName> film_until(const std::vector<std::string>& words, std::size_t end, int year) {
+  std::optional<int> season;
+  std::string title = title_of(words, end, season);
+  if (title.empty()) return std::nullopt;
+  return EpisodeName{
+      .title = std::move(title), .season = season.value_or(0), .episode = 1, .film = true, .year = year};
+}
+
+// A film: no episode number, but a year after at least one title word; the title stops there. In parentheses,
+// it can be the year of a series: only the words of a release may follow, not "- Menu" nor "NCOP1".
+std::optional<EpisodeName> film_name(const NameParts& parts) {
+  const std::vector<std::string>& words = parts.words;
+  for (const Group& group : parts.groups) {
+    const int written = year_group(group.text);
+    if (written == 0 || group.before == 0) continue;
+    if (group.before == words.size() ||
+        (release_word(words[group.before]) && !digit(words[group.before].back())))
+      return film_until(words, group.before, written);
+  }
   for (std::size_t i = 1; i < words.size(); ++i) {
     const std::optional<Number> number = number_in(words[i]);
-    if (!number || words[i].size() != 4 || !year(number->value)) continue;
-    std::optional<int> season;
-    std::string title = title_of(words, i, season);
-    if (title.empty()) return std::nullopt;
-    return EpisodeName{.title = std::move(title),
-                       .season = season.value_or(0),
-                       .episode = 1,
-                       .film = true,
-                       .year = number->value};
+    if (number && words[i].size() == 4 && year(number->value)) return film_until(words, i, number->value);
   }
   return std::nullopt;
 }
@@ -741,7 +751,7 @@ std::optional<EpisodePlace> place_of(const NameParts& parts, const std::optional
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder) {
   const NameParts parts = parts_of(stem);
   const std::optional<Found> found = find_episode(parts);
-  if (!found) return film_name(parts.words);
+  if (!found) return film_name(parts);
   std::optional<Reading> read = read_episode(parts, *found, folder);
   if (!read || read->number.value < 1 || read->number.last > read->number.value || found->special)
     return std::nullopt;
