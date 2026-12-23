@@ -104,19 +104,18 @@ Trial unprepared(const std::string& what, const std::error_code& error) {
 
 }  // namespace
 
-std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& data,
+std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& crashes,
                               int index) {
   std::error_code error;
-  // The child's minidumps (crash_dump.cpp) move to the user's crashes folder, which "Report a problem"
-  // reads, named after the run so that two runs never overwrite each other.
-  if (!data.empty()) {
+  // The child's minidumps (crash_dump.cpp) go beside the player's own, named after the run so that two runs
+  // never overwrite each other.
+  if (!crashes.empty()) {
     for (const auto& entry : std::filesystem::directory_iterator(child_data / "crashes", error)) {
       if (!entry.is_regular_file(error)) continue;
-      const std::filesystem::path kept = data / "crashes";
-      std::filesystem::create_directories(kept, error);
+      std::filesystem::create_directories(crashes, error);
       std::filesystem::path name(std::format("trial-{}-", index));
       name += entry.path().filename();
-      const std::filesystem::path to = kept / name;
+      const std::filesystem::path to = crashes / name;
       std::filesystem::rename(entry.path(), to, error);
       if (error) {
         std::filesystem::copy_file(entry.path(), to, std::filesystem::copy_options::overwrite_existing,
@@ -236,7 +235,9 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   if (!trial.why.empty()) log->warn("{}", trial.why);
   // Its folder goes; a run that failed leaves its trace first (keep_trial_traces).
   if (!trial.reading && !trial.cancelled) {
-    if (const std::string kept = keep_trial_traces(dir / "settings", plan.data, index); !kept.empty())
+    const std::filesystem::path crashes =
+        plan.data.empty() ? std::filesystem::path{} : local_data(plan.data) / "crashes";
+    if (const std::string kept = keep_trial_traces(dir / "settings", crashes, index); !kept.empty())
       log->warn("trial {}: end of the child's log:\n{}", what, kept);
   }
   std::filesystem::remove_all(dir, error);

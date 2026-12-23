@@ -104,10 +104,11 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
                                             const std::filesystem::path& out_file);
 
 // What a run that failed (no reading) leaves before its throwaway folder goes: its minidumps (child_data /
-// "crashes") move to data / "crashes" as "trial-<index>-<name>" (data empty: they go with the folder), and
-// the last kKeptTrialLogLines lines of its kirari.log are returned, for the parent's log. Empty: no log.
+// "crashes") move to crashes, the player's own folder of them, as "trial-<index>-<name>" (empty: they go with
+// the run's folder), and the last kKeptTrialLogLines lines of its kirari.log are returned, for the parent's
+// log. Empty: no log.
 inline constexpr std::size_t kKeptTrialLogLines = 60;
-std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& data,
+std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& crashes,
                               int index);
 
 // A run of a variant (index: its throwaway folder), its reading; allowance is added to the duration.

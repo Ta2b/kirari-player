@@ -459,7 +459,7 @@ TEST_CASE("a trial that crashes keeps its log's end and its minidumps", "[auto_b
   const auto root = kirari::test::scratch_root() / "kirari-trial-traces";
   std::filesystem::remove_all(root);
   const auto child = root / "trial-3" / "settings";
-  const auto data = root / "data";
+  const auto crashes = root / "data" / "crashes";
   std::filesystem::create_directories(child / "crashes");
   {
     std::ofstream log(child / "kirari.log");
@@ -468,10 +468,10 @@ TEST_CASE("a trial that crashes keeps its log's end and its minidumps", "[auto_b
     std::ofstream dump(child / "crashes" / "kirari-1.dmp");
     dump << "dump";
   }
-  const std::string tail = keep_trial_traces(child, data, 3);
+  const std::string tail = keep_trial_traces(child, crashes, 3);
   CHECK(tail.contains("[critical] crash in SPAN"));
   CHECK_FALSE(tail.contains("line 0\n"));
-  CHECK(std::filesystem::is_regular_file(data / "crashes" / "trial-3-kirari-1.dmp"));
+  CHECK(std::filesystem::is_regular_file(crashes / "trial-3-kirari-1.dmp"));
   CHECK_FALSE(std::filesystem::exists(child / "crashes" / "kirari-1.dmp"));
   // Without a data folder (kirari bench), nothing moves; without a log, nothing to say.
   CHECK(keep_trial_traces(root / "none", {}, 4).empty());
