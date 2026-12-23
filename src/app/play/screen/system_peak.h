@@ -20,6 +20,7 @@ struct KwinOutput {
   std::optional<double> reference;
   bool hdr = false;          // "highDynamicRange": KWin sends HDR to this output
   bool this_screen = false;  // the entry of the connected screen (edid), not of another one seen on this port
+  bool other_screen = false;  // the entry names another screen than the connected one
 };
 // The peak seen by content on the window's screen (content_peak, host_facts.h) and where it comes from:
 // Compositor only for the peak the system calibrated (DXGI, KDE), Headroom for SDL's headroom (× white), Edid
@@ -58,7 +59,9 @@ std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product);
 // PQ picture brightened by the desktop's SDR brightness.
 bool kde_session();
 // The output of this DRM connector ("card1-DP-1") read from ~/.config/kwinoutputconfig.json; nothing outside
-// Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output.
+// Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output. Another
+// screen's entry (just replaced on the port, KWin has not written its own yet) only keeps `hdr`: its peak and
+// its white are not this screen's.
 std::optional<KwinOutput> read_kwin_output(std::string_view connector, std::string_view edid = {});
 // This file's modification time (ns), to read it again when KDE rewrites it; nothing without it.
 std::optional<std::int64_t> kwin_config_stamp();

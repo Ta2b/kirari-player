@@ -564,6 +564,29 @@ TEST_CASE("KWin's file left by another session does not turn HDR off", "[app][ed
     CHECK(kde_session());
   }
 }
+
+// The screen has just been replaced on the same port, and KWin has not written its entry yet.
+TEST_CASE("KWin: the settings of an old display on the port are not the connected one's", "[app][edid]") {
+  using kirari::app::play::read_kwin_output;
+  using kirari::app::play::system_peak_nits;
+  const kirari::test::ScratchDir config("kwin-replaced");
+  const SessionVariable home("XDG_CONFIG_HOME", config.path().string());
+  const SessionVariable session("XDG_CURRENT_DESKTOP", "KDE");
+  std::ofstream(config / "kwinoutputconfig.json")
+      << R"([{"name":"outputs","data":[{"connectorName":"DP-1","edidIdentifier":"MSI 15066 1 30 2023 0",)"
+         R"("highDynamicRange":true,"maxPeakBrightnessOverride":1500,"sdrBrightness":300},)"
+         R"({"connectorName":"DP-2","highDynamicRange":true,"sdrBrightness":300}]}])";
+  const auto old = read_kwin_output("card1-DP-1", "GSM 1");
+  REQUIRE(old);
+  CHECK_FALSE(old->peak_override);
+  CHECK_FALSE(old->reference);
+  CHECK(old->hdr);  // still tells of an HDR SDL does not see
+  CHECK_FALSE(system_peak_nits("card1-DP-1", 4.0, nullptr, "GSM 1"));
+  // Its own entry, an unknown EDID, or an entry that names no screen: read as before.
+  CHECK(read_kwin_output("card1-DP-1", "MSI 15066")->peak_override == 1500.0);
+  CHECK(read_kwin_output("card1-DP-1", "")->peak_override == 1500.0);
+  CHECK(read_kwin_output("card1-DP-2", "GSM 1")->reference == 300.0);
+}
 #endif
 
 TEST_CASE("KDE HDR that SDL does not see: the EDID's peak in content units (D22-02)", "[app][edid]") {
