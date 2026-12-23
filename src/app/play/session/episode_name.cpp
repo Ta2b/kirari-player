@@ -509,6 +509,16 @@ std::optional<Found> counted_episode(const std::vector<std::string>& words) {
   return std::nullopt;
 }
 
+// Of the number an episode title follows and the last one of the name, without anything else to tell.
+Found before_or_last(const std::vector<std::string>& words, const Found& before, const Found& last) {
+  // "Zom 100 - Bucket List of the Dead 11", but "13 - The 7 Blades" and "13 - The Last Battle Part 2".
+  const std::string counted = last.at > 0 ? upper(words[last.at - 1]) : std::string();
+  const bool part = counted == "PART" || counted == "PARTIE";
+  if (part && part_of_title(words, last.at)) return before;
+  const bool closes_name = !title_goes_on(words, last.at) && !part;
+  return last.number.padded || closes_name ? last : before;
+}
+
 // The number of a name without a mark. The title of the series and the title of the episode can hold one too:
 // what surrounds the number decides, then the way it is written.
 std::optional<Found> bare_episode(const NameParts& parts, NumberChoice choice) {
@@ -527,12 +537,7 @@ std::optional<Found> bare_episode(const NameParts& parts, NumberChoice choice) {
   if (auto bracketed = bracketed_episode(parts, last, choice)) return bracketed;
   if (auto hash = hash_number(words)) return hash;
   if (!before || before->number.padded || !last) return before ? before : last;
-  // "Zom 100 - Bucket List of the Dead 11", but "13 - The 7 Blades" and "13 - The Last Battle Part 2".
-  const std::string counted = last->at > 0 ? upper(words[last->at - 1]) : std::string();
-  const bool part = counted == "PART" || counted == "PARTIE";
-  if (part && part_of_title(words, last->at)) return before;
-  const bool closes_name = !title_goes_on(words, last->at) && !part;
-  return last->number.padded || closes_name ? last : before;
+  return before_or_last(words, *before, *last);
 }
 
 // --- Title, season and year ---

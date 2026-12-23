@@ -182,7 +182,8 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
       patience ? series_->wait_for(stop, *patience) : series_->wait(stop);
   if (stop.stop_requested()) return false;
   const std::optional<int> mal = found ? found->series.mal_id : std::nullopt;
-  if (!mal || !found->episode) {
+  const std::optional<int> episode = found ? found->episode : std::nullopt;
+  if (!mal || !episode) {
     if (!patience) {
       const std::string_view missing = mal ? "of an unknown season" : "without a MyAnimeList id";
       log_channel("app")->info("online themes: \"{}\" {}", series_search(*name),
@@ -190,10 +191,9 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
     }
     return false;
   }
-  bool added =
-      sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *mal, *found->episode, themes);
+  bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *mal, *episode, themes);
   if (sources_.animethemes && !animethemes_asked_ && !complete(themes) && !stop.stop_requested())
-    added = complete_from_animethemes(stop, *mal, *found->episode, themes) || added;
+    added = complete_from_animethemes(stop, *mal, *episode, themes) || added;
   return added;
 }
 

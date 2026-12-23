@@ -24,42 +24,42 @@ namespace {
 // The letters U+00C0 to U+00FF in lower case without their accents; a space for a sign.
 constexpr std::string_view kLatin1 = "aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuyty";
 
+// How the other characters are read; the first range that holds one counts.
+struct Reading {
+  char32_t first;
+  char32_t last;
+  std::string_view read;
+};
+constexpr auto kReadings = std::to_array<Reading>({
+    {0xBD, 0xBD, "1/2"},  // "Ranma ½"
+    {0xD7, 0xD7, "x"},    // "SPY×FAMILY"
+    {0x100, 0x101, "a"},  // the long vowels of a romanization
+    {0x112, 0x113, "e"},
+    {0x12A, 0x12B, "i"},
+    {0x14C, 0x14D, "o"},
+    {0x16A, 0x16B, "u"},
+    {0x300, 0x36F, ""},       // the accents of a decomposed name (macOS)
+    {0x2010, 0x2015, " - "},  // dashes
+    {0x2018, 0x2019, ""},     // "Journey’s"
+    {0x223C, 0x223C, "~"},    // wave dashes
+    {0x301C, 0x301C, "~"},
+    {0x3005, 0x3005, "々"},  // a letter among the signs
+    {0x2000, 0x2BFF, " "},   // signs
+    {0x3000, 0x303F, " "},
+    {0x30FB, 0x30FB, " "},  // the dot between two foreign words
+});
+
 // A character as titles are compared: lower case, without accent, width nor typography. "-" and "~" cut a
 // subtitle, as ":" does.
 std::string plain_character(char32_t c, std::string_view written) {
   if (c >= 0xFF01 && c <= 0xFF5E) c -= 0xFEE0;  // full width
   if (c < 0x80) return {core::ascii_lower(static_cast<char>(c))};
-  if (c == 0xD7) return "x";    // "SPY×FAMILY"
-  if (c == 0xBD) return "1/2";  // "Ranma ½"
-  if (c >= 0xC0 && c <= 0xFF) return {kLatin1[c - 0xC0]};
-  switch (c) {  // the long vowels of a romanization
-    case 0x100:
-    case 0x101:
-      return "a";
-    case 0x112:
-    case 0x113:
-      return "e";
-    case 0x12A:
-    case 0x12B:
-      return "i";
-    case 0x14C:
-    case 0x14D:
-      return "o";
-    case 0x16A:
-    case 0x16B:
-      return "u";
-    default:
-      break;
-  }
   if (c >= 0x2160 && c <= 0x2168)
     return std::format(" {}", core::roman_numeral(static_cast<int>(c - 0x215F)));
-  if (c >= 0x300 && c <= 0x36F) return {};       // the accents of a decomposed name (macOS)
-  if (c == 0x2018 || c == 0x2019) return {};     // "Journey’s"
-  if (c >= 0x2010 && c <= 0x2015) return " - ";  // dashes
-  if (c == 0x301C || c == 0x223C) return "~";    // wave dashes
-  const bool sign =
-      (c >= 0x2000 && c <= 0x2BFF) || (c >= 0x3000 && c <= 0x303F && c != 0x3005) || c == 0x30FB;
-  return sign ? " " : std::string(written);
+  for (const Reading& range : kReadings)
+    if (c >= range.first && c <= range.last) return std::string(range.read);
+  if (c >= 0xC0 && c <= 0xFF) return {kLatin1[c - 0xC0]};
+  return std::string(written);
 }
 
 std::string plain_text(std::string_view title) {
@@ -299,7 +299,7 @@ std::optional<SeriesMatch> match_series(const EpisodeName& name,
       best = one;
       chosen = &candidate;
     }
-    if (chosen) return SeriesMatch{.series = chosen->series, .season_found = !best->season_missing};
+    if (chosen && best) return SeriesMatch{.series = chosen->series, .season_found = !best->season_missing};
   }
   return std::nullopt;
 }
