@@ -328,6 +328,18 @@ TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][ep
         Names{"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
 }
 
+TEST_CASE("Neighbouring episode: files of two episodes in a season named by its rank", "[app][episodes]") {
+  for (const char* const season : {"Final Season", "2nd Season"}) {
+    INFO(season);
+    Names all;
+    for (const char* const number : {"01", "02", "03-04", "05"})
+      all.push_back(std::format("Show {} {}", season, number));
+    const Shelf shelf("named-season", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+}
+
 TEST_CASE("Neighbouring episode: a part out of the total in an episode's title", "[app][episodes]") {
   const Names all{"Cowboy Bebop - 11 - Toys in the Attic", "Cowboy Bebop - 12 - Jupiter Jazz Part 1 of 2",
                   "Cowboy Bebop - 13 - Jupiter Jazz Part 2 of 2", "Cowboy Bebop - 14 - Bohemian Rhapsody",

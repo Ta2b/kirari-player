@@ -586,11 +586,28 @@ std::optional<PairNumbers> numbers_of(const NumberPair& pair, PairMeaning meanin
                      .last = meaning == PairMeaning::Range ? pair.second : pair.first};
 }
 
-// "Title Season 1-05": the word before joined numbers says what they are.
+// The word before "Season" that already says which one: "Final Season", "2nd Season", "2e Saison", "S2
+// Season".
+bool names_season(std::string_view word) {
+  const std::string w = core::ascii_lower(word);
+  constexpr auto kRanks = std::to_array<std::string_view>(
+      {"final", "last", "first", "second", "third", "fourth", "fifth", "ultime",
+       // i18n-ok: words of the file names
+       "première", "deuxième", "troisième", "quatrième", "dernière"});
+  if (std::ranges::contains(kRanks, w)) return true;
+  if (w.size() > 1 && w[0] == 's' && std::ranges::all_of(std::string_view(w).substr(1), digit)) return true;
+  const std::size_t end = std::min(w.find_first_not_of("0123456789"), w.size());
+  constexpr auto kOrdinals =  // i18n-ok: likewise
+      std::to_array<std::string_view>({"st", "nd", "rd", "th", "e", "ère", "ème", "eme"});
+  return end > 0 && std::ranges::contains(kOrdinals, std::string_view(w).substr(end));
+}
+
+// "Title Season 1-05": the word before joined numbers says what they are, unless the season is named already.
 bool season_word(const std::vector<std::string>& words, const Found& found) {
   if (!found.number.pair || found.group || found.at == 0) return false;
   const std::string before = upper(words[found.at - 1]);
-  return before == "SEASON" || before == "SAISON";
+  if (before != "SEASON" && before != "SAISON") return false;
+  return found.at < 2 || !names_season(words[found.at - 2]);
 }
 
 std::optional<Found> find_episode(const NameParts& parts) {
