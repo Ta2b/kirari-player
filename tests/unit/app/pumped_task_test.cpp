@@ -1,11 +1,13 @@
 #include "app/play/player/pumped_task.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <future>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -56,6 +58,32 @@ TEST_CASE("run_pumped_for: abandoned probes are kept, bounded, then awaited (A30
   release = true;
   CHECK(settle_abandoned_threads(std::chrono::seconds(5)));  // returned: joined
   CHECK(abandoned_running() == 0);
+}
+
+// A file opened on a share that fell silent: closing it waits for the share too.
+TEST_CASE("An abandoned probe whose result is slow to close does not hold the window's thread",
+          "[app][pumped]") {
+  REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
+  using File = std::shared_ptr<const int>;
+  const auto late = run_pumped_for<File>("share", std::chrono::milliseconds(20), false, [] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    return File(new int(1), [](const int* file) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+      delete file;
+    });
+  });
+  REQUIRE_FALSE(late);
+  const kirari::test::MachineLag lag;
+  auto longest = std::chrono::steady_clock::duration::zero();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  for (bool running = true; running && std::chrono::steady_clock::now() < until;) {
+    const auto asked = std::chrono::steady_clock::now();
+    running = abandoned_running() != 0;
+    longest = std::max(longest, std::chrono::steady_clock::now() - asked);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  CHECK(abandoned_running() == 0);
+  CHECK(longest < std::chrono::milliseconds(500) + lag.total());
 }
 
 TEST_CASE("C30-02, C33-05: a blocked background thread does not make a file probe be refused",

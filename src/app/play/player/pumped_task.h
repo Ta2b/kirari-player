@@ -155,11 +155,18 @@ class PumpedTask {
                      }),
                      [shared, fn = std::move(fn)](const std::stop_token&, const ThreadReport&) mutable {
                        std::optional<std::expected<T, Refusal>> done{fn()};
-                       const std::scoped_lock lock(shared->mutex);
-                       if (!shared->abandoned) shared->result = std::move(done);
+                       std::unique_lock lock(shared->mutex);
+                       if (!shared->abandoned) {
+                         shared->result = std::move(done);
+                       } else {
+                         // Nobody waits for it any more: it goes on this thread, before finished. Whoever
+                         // reads finished joins the thread, and closing a file can wait for its share.
+                         lock.unlock();
+                         done.reset();
+                         lock.lock();
+                       }
                        shared->finished = true;
                        shared->done.notify_all();
-                       // abandoned: done is destroyed here, on this thread, under the lock
                      });
     if (!started) return std::unexpected(std::move(started.error()));
     return PumpedTask(std::string(name), std::move(shared), std::move(*started));
