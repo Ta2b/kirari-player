@@ -789,6 +789,59 @@ TEST_CASE("Peak under Windows: HDR Calibration counts even when SDL does not see
   CHECK_FALSE(peak_of({.sdl_hdr = false, .system_peak = 700.0}));
 }
 
+// Mutter publishes PQ's own range as the screen's: 10,000 nits over its white (203 under a brightness
+// slider).
+TEST_CASE("GNOME HDR: PQ's 10,000 nits are not the screen's peak", "[app][edid]") {
+  using kirari::app::play::ContentPeak;
+  using kirari::app::play::peak_of;
+  const auto edid = peak_of({.sdl_hdr = true, .headroom = 10000.0 / 203.0, .edid_peak = 1037.0});
+  REQUIRE(edid);
+  CHECK(edid->nits == Catch::Approx(1037.0));
+  CHECK(edid->source == ContentPeak::Source::Edid);
+  // Without an HDR block in the EDID: the cautious value, not the 4000 nits auto_peak_nits would stop at.
+  const auto unknown = peak_of({.sdl_hdr = true, .headroom = 10000.0 / 203.0});
+  REQUIRE(unknown);
+  CHECK(unknown->nits == Catch::Approx(600.0));
+  CHECK(unknown->source == ContentPeak::Source::Default);
+  // The slider halved: the headroom doubles, what is published stays PQ's ceiling.
+  const auto dimmed =
+      peak_of({.sdl_hdr = true, .headroom = 10000.0 / 101.5, .sdr_white_nits = 101.5, .edid_peak = 1037.0});
+  REQUIRE(dimmed);
+  CHECK(dimmed->nits == Catch::Approx(1037.0));
+  // Hyprland publishes the screen's own maximum: unchanged, even where the EDID says another peak. KDE's
+  // calibrated peak and Windows keep their rules.
+  const auto hyprland = peak_of({.sdl_hdr = true, .headroom = 800.0 / 203.0, .edid_peak = 1037.0});
+  REQUIRE(hyprland);
+  CHECK(hyprland->nits == Catch::Approx(800.0));
+  CHECK(hyprland->source == ContentPeak::Source::Headroom);
+  CHECK(peak_of({.sdl_hdr = true, .headroom = 49.26, .edid_peak = 1037.0, .system_peak = 700.0})->nits ==
+        700.0);
+  CHECK(peak_of({.windows = true, .sdl_hdr = true, .headroom = 10000.0 / 203.0})->nits ==
+        Catch::Approx(10000.0));
+}
+
+// An HDR10 output without a grade announces the contract's peak: at 10,000 nits libplacebo would leave a
+// brighter source to be clipped by the screen.
+TEST_CASE("Display contract: PQ's ceiling is replaced as in the peak", "[app][edid]") {
+  using kirari::app::play::contract_of;
+  using kirari::app::play::DisplayFacts;
+  using kirari::app::play::pq_ceiling_peak;
+  using Source = kirari::render::DisplayContract::PeakSource;
+  constexpr double kHeadroom = 10000.0 / 203.0;
+  const DisplayFacts screen{.peak_nits = 1037.0};
+  const auto known =
+      contract_of(screen, std::nullopt, kHeadroom, 0.0, pq_ceiling_peak(kHeadroom, 203.0, screen.peak_nits));
+  CHECK(known.panel_peak_nits == Catch::Approx(1037.0));
+  CHECK(known.peak_source == Source::Edid);
+  const auto unknown = contract_of(DisplayFacts{}, std::nullopt, kHeadroom, 0.0,
+                                   pq_ceiling_peak(kHeadroom, 203.0, std::nullopt));
+  CHECK(unknown.panel_peak_nits == Catch::Approx(600.0));
+  CHECK(unknown.peak_source == Source::Default);
+  // A maximum that describes a screen, or no white said: nothing to replace.
+  CHECK_FALSE(pq_ceiling_peak(4.0, 203.0, 1037.0));
+  CHECK_FALSE(pq_ceiling_peak(kHeadroom, 0.0, 1037.0));
+}
+
 TEST_CASE("Display contract: the limiter curve follows the full field the display reports (C11-04)",
           "[app][edid]") {
   using kirari::app::play::ContentPeak;

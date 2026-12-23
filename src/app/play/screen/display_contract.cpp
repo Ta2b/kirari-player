@@ -150,9 +150,14 @@ render::DisplayContract ContractWatch::read() const {
     white = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F);
   }
   const std::string edid = kwin_edid_key(facts.manufacturer, facts.product);
-  // Under Windows, the grade's peak (DXGI), read again by the probe; under Linux, KWin's (read_kwin_output).
-  return contract_of(facts, read_kwin_output(facts.connector, edid), headroom,
-                     sdr_white_nits_of(white, kWindows), kWindows ? system_peak_ : std::nullopt);
+  const std::optional<KwinOutput> kwin = read_kwin_output(facts.connector, edid);
+  // Under Windows, the grade's peak (DXGI), read again by the probe; under Linux, KWin's (read_kwin_output),
+  // or the EDID's under a compositor that only publishes PQ's range.
+  const std::optional<ContentPeak> peak =
+      kWindows ? system_peak_
+      : kwin   ? std::nullopt
+               : pq_ceiling_peak(headroom, static_cast<double>(white) * kNitsPerSdlWhite, facts.peak_nits);
+  return contract_of(facts, kwin, headroom, sdr_white_nits_of(white, kWindows), peak);
 }
 
 void ContractWatch::set_system_peak(std::optional<ContentPeak> peak) {

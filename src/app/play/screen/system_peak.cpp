@@ -106,6 +106,15 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
 
 // --- System peak ---
 
+std::optional<ContentPeak> pq_ceiling_peak(double headroom, double white_nits,
+                                           std::optional<double> edid_peak) {
+  // The headroom is a division in single precision: its product comes back to 10,000 within a nit.
+  constexpr double kPqCeilingNits = 10'000.0;
+  if (headroom * white_nits < kPqCeilingNits - 1.0) return std::nullopt;
+  if (edid_peak) return ContentPeak{.nits = *edid_peak, .source = ContentPeak::Source::Edid};
+  return ContentPeak{.nits = kUnknownPeakNits, .source = ContentPeak::Source::Default};
+}
+
 namespace {
 
 // The peak is read again often (the screen can change): the line only enters the log when it changes, and not
@@ -182,7 +191,7 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
     // Only KDE keeps a readable calibrated peak; elsewhere, SDL's headroom assumes a white of 203 nits.
     tell_peak(
         std::format("system peak: no output {} in kwinoutputconfig.json (KDE "
-                    "session only): peak = SDL headroom × 203 nits",
+                    "session only): peak = SDL headroom × 203 nits, or the EDID's when it is PQ's ceiling",
                     port));
     return std::nullopt;
   }

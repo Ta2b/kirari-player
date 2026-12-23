@@ -57,7 +57,7 @@ struct PeakFacts {
   bool windows = false;
   bool sdl_hdr = false;           // SDL says HDR is active, with a headroom above 1
   double headroom = 1.0;          // SDL's HDR headroom
-  double sdr_white_nits = 203.0;  // Windows: the "SDR content brightness" slider
+  double sdr_white_nits = 203.0;  // Windows: the "SDR content brightness" slider; Wayland: reference white
   // What the system says of HDR on this screen: "Use HDR" under Windows, the output's "highDynamicRange" in
   // KWin's file under Linux. It goes before SDL, which does not always see an active HDR, and whose headroom
   // also passes 1 on an SDR screen KWin dims by software. Nothing: the system does not say.

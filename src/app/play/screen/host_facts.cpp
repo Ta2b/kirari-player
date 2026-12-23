@@ -250,9 +250,8 @@ bool hdr_active(const PeakFacts& facts) {
 // but the system says it is active (Windows, or KWin under Linux): the EDID's peak, otherwise 600 nits (a
 // common HDR10 screen, cautious: too high lights too much). Under KWin these are displayed nits: the content
 // peak divides them by reference / 203, as the screen contract does (render/display_model.h). Elsewhere,
-// with SDL's HDR: the headroom × 203 nits.
+// with SDL's HDR: the headroom × 203 nits, unless it is PQ's own range (pq_ceiling_peak, in peak_of).
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts) {
-  constexpr double kUnknownPeakNits = 600.0;
   if (!hdr_active(facts)) return std::nullopt;
   if (!facts.windows && facts.sdl_hdr) return facts.headroom * 203.0;
   if (facts.sdl_hdr) return std::max(facts.headroom * facts.sdr_white_nits, facts.edid_peak.value_or(0.0));
@@ -274,6 +273,9 @@ std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
   if (facts.system_peak && *facts.system_peak > 0.0)
     return ContentPeak{
         .nits = *facts.system_peak, .source = Source::Compositor, .full_frame_nits = facts.system_full_frame};
+  if (!facts.windows && facts.sdl_hdr) {
+    if (const auto peak = pq_ceiling_peak(facts.headroom, facts.sdr_white_nits, facts.edid_peak)) return peak;
+  }
   const std::optional<double> estimated = uncalibrated_peak_nits(facts);
   if (!estimated) return std::nullopt;
   // The estimate's source, for the log: SDL's headroom, or the EDID's peak when it wins.
@@ -323,16 +325,17 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
       facts.edid_peak = display->peak_nits;
   }
 #else
+  if (const float white = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F);
+      white > 0.0F)
+    facts.sdr_white_nits = static_cast<double>(white) * kNitsPerSdlWhite;
   const std::optional<DisplayFacts> display = read_display(sdl.name);
   // The KWin entry of this screen, not that of an old screen on the same port.
   const std::string edid = display ? kwin_edid_key(display->manufacturer, display->product) : std::string();
   const std::optional<KwinOutput> kwin = display ? read_kwin_output(display->connector, edid) : std::nullopt;
   facts.system_hdr_active = kwin_hdr(kwin, facts.sdl_hdr);
   if (!hdr_active(facts)) return std::nullopt;
-  if (!facts.sdl_hdr && display && kwin) {
-    facts.edid_peak = display->peak_nits;
-    facts.reference_nits = kwin->reference;
-  }
+  if (display) facts.edid_peak = display->peak_nits;
+  if (!facts.sdl_hdr && kwin) facts.reference_nits = kwin->reference;
   // SDL's headroom is relative to the compositor's reference white (KDE: the "SDR brightness"), not to 203
   // nits: the peak the system calibrated is read from it (system_peak.h).
   if (display) facts.system_peak = system_peak_nits(display->connector, headroom, nullptr, edid);
