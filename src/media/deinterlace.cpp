@@ -63,14 +63,14 @@ struct Deinterlacer::Graph {
     return width == frame.width && height == frame.height && format == frame.format;
   }
   // nullptr: the end of the stream.
-  std::expected<void, Refusal> add(AVFrame* frame) {
+  std::expected<void, Refusal> add(AVFrame* frame) const {
     const int err = av_buffersrc_add_frame_flags(source, frame, AV_BUFFERSRC_FLAG_KEEP_REF);
     if (err < 0 && (frame != nullptr || err != AVERROR_EOF))
       return refused(frame != nullptr ? "image" : "end of stream", err);
     return {};
   }
   // An image, in microseconds; nothing while the filters wait for the next one.
-  std::expected<FramePtr, Refusal> take() {
+  std::expected<FramePtr, Refusal> take() const {
     FramePtr out(av_frame_alloc());
     if (!out) return refused("image", AVERROR(ENOMEM));
     const int err = av_buffersink_get_frame(sink, out.get());

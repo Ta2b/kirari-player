@@ -453,7 +453,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
                                   const Pipeline& pipeline, const ChainColor& color, ChainStats& chain_stats,
                                   std::int64_t start_us) {
   const auto log = log_channel("app");
-  PlaceboScreen& out = p.screen;
+  const PlaceboScreen& out = p.screen;
   SessionConfig config = pipeline.session_config();
   config.start_us = start_us;
   config.stop_after_us = options.stop_after_us;
