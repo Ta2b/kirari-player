@@ -195,8 +195,13 @@ std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std
   const auto limit =
       static_cast<std::int64_t>(std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair));
   const std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
+  // Containers round their dates to the millisecond: a pair up to 1 ms longer than `limit` periods still
+  // takes one instant per period, otherwise the grid would skip a vsync in one pair out of two.
+  constexpr std::int64_t kDateRounding = 1'000;
+  std::int64_t shortest = (gap + limit - 1) / limit;
+  if (vsync > 0 && shortest > vsync && gap < limit * vsync + kDateRounding) shortest = vsync;
   // The step that the GPU and the instant limit ask for, then the display's minimum spacing.
-  const std::int64_t need = std::max(wanted, (gap + limit - 1) / limit);
+  const std::int64_t need = std::max(wanted, shortest);
   if (!inputs.steady || vsync <= 0) {
     periods_ = 1;
     return std::max(need, min_gap);
