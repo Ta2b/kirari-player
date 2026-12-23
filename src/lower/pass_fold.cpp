@@ -119,6 +119,14 @@ bool identity_perm(const Node& node) {
   return !attrs->perm.empty();
 }
 
+// Does a Cast to its input's own type keep every value? The interpreter computes in FP32: a Cast to F16
+// rounds, it is not neutral. A Cast to bool only keeps values that are already 0 or 1.
+bool cast_keeps(const Graph& graph, std::span<const std::size_t> producer, const Node& node) {
+  if (const auto* cast = std::get_if<CastAttrs>(&node.attrs); cast != nullptr && cast->boolean)
+    return boolean_values(graph, producer, node.inputs[0]);
+  return graph.tensors[node.inputs[0]].type != DataType::F16;
+}
+
 // Does the node copy its first input to its output, unchanged?
 bool is_noop(const Graph& graph, std::span<const std::size_t> producer, const Node& node) {
   if (node.inputs.empty() || node.outputs.size() != 1 || node.inputs[0] == kNoTensor) return false;
@@ -130,11 +138,7 @@ bool is_noop(const Graph& graph, std::span<const std::size_t> producer, const No
     case OpKind::Identity:
       return true;
     case OpKind::Cast:  // equal types checked above
-      // The interpreter computes in FP32: a Cast to F16 rounds, it is not neutral. A Cast to bool only keeps
-      // values that are already 0 or 1.
-      if (const auto* cast = std::get_if<CastAttrs>(&node.attrs); cast != nullptr && cast->boolean)
-        return boolean_values(graph, producer, node.inputs[0]);
-      return in.type != DataType::F16;
+      return cast_keeps(graph, producer, node);
     case OpKind::Reshape:
     case OpKind::Unsqueeze:
     case OpKind::Squeeze:

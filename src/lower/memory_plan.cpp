@@ -16,6 +16,54 @@ bool lives_overlap(const Allocation& a, const Allocation& b) {
   return a.first <= b.last && b.first <= a.last;
 }
 
+// When each tensor lives, as node indices.
+struct Lifetimes {
+  std::vector<std::size_t> first;   // the node that writes it; kNoNode without one
+  std::vector<std::size_t> last;    // the last one that reads it; the number of nodes: held from run to run
+  std::vector<bool> constant_read;  // a constant that a node reads
+  std::vector<bool> aliased;        // lives in the buffer of its root
+};
+
+Lifetimes lifetimes_of(const Graph& graph, std::span<const Alias> aliases) {
+  const std::size_t count = graph.tensors.size();
+  Lifetimes t{.first = std::vector<std::size_t>(count, kNoNode),
+              .last = std::vector<std::size_t>(count, 0),
+              .constant_read = std::vector<bool>(count, false),
+              .aliased = std::vector<bool>(count, false)};
+  for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
+    for (const TensorId id : graph.nodes[n].outputs) {
+      t.first[id] = n;
+      t.last[id] = n;
+    }
+    for (const TensorId id : graph.nodes[n].inputs) {
+      if (id == kNoTensor) continue;
+      t.last[id] = std::max(t.last[id], n);
+      t.constant_read[id] = graph.tensors[id].kind == TensorKind::Constant;
+    }
+  }
+
+  // Each alias family lives from the first write to the last read of its members, carried by its root.
+  const auto root_of = [&](TensorId id) {
+    for (std::size_t hops = 0; !aliases.empty() && aliases[id].parent != kNoTensor && hops < count; ++hops)
+      id = aliases[id].parent;
+    return id;
+  };
+  for (TensorId id = 0; id < count; ++id) {
+    const TensorId root = root_of(id);
+    if (root == id || t.first[id] == kNoNode) continue;
+    t.aliased[id] = true;
+    t.first[root] = std::min(t.first[root], t.first[id]);
+    t.last[root] = std::max(t.last[root], t.last[id]);
+  }
+
+  // What the constant nodes leave to the others serves every run: nothing else takes its place.
+  const std::size_t prefix = constant_prefix(graph);
+  for (TensorId id = 0; id < count; ++id) {
+    if (t.first[id] < prefix && t.last[id] >= prefix) t.last[id] = graph.nodes.size();
+  }
+  return t;
+}
+
 }  // namespace
 
 std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t alignment,
@@ -44,55 +92,19 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
   for (const TensorId id : graph.inputs) io[id] = true;
   for (const TensorId id : graph.outputs) io[id] = true;
 
-  // Lifetimes, as node indices.
-  std::vector<std::size_t> first(count, kNoNode);
-  std::vector<std::size_t> last(count, 0);
-  std::vector<bool> constant_read(count, false);
-  for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
-    for (const TensorId id : graph.nodes[n].outputs) {
-      first[id] = n;
-      last[id] = n;
-    }
-    for (const TensorId id : graph.nodes[n].inputs) {
-      if (id == kNoTensor) continue;
-      last[id] = std::max(last[id], n);
-      constant_read[id] = graph.tensors[id].kind == TensorKind::Constant;
-    }
-  }
-
-  // Each alias family lives from the first write to the last read of its members, carried by its root.
-  const auto root_of = [&](TensorId id) {
-    for (std::size_t hops = 0; !aliases.empty() && aliases[id].parent != kNoTensor && hops < count; ++hops)
-      id = aliases[id].parent;
-    return id;
-  };
-  std::vector<bool> aliased(count, false);
-  for (TensorId id = 0; id < count; ++id) {
-    const TensorId root = root_of(id);
-    if (root == id || first[id] == kNoNode) continue;
-    aliased[id] = true;
-    first[root] = std::min(first[root], first[id]);
-    last[root] = std::max(last[root], last[id]);
-  }
-
-  // What the constant nodes leave to the others serves every run: nothing else takes its place.
-  const std::size_t prefix = constant_prefix(graph);
-  for (TensorId id = 0; id < count; ++id) {
-    if (first[id] < prefix && last[id] >= prefix) last[id] = graph.nodes.size();
-  }
-
+  const Lifetimes t = lifetimes_of(graph, aliases);
   for (TensorId id = 0; id < count; ++id) {
     const Tensor& tensor = graph.tensors[id];
-    if (aliased[id]) continue;
+    if (t.aliased[id]) continue;
     if (io[id]) {
       plan.io_bytes += storage_bytes(tensor);
-    } else if (constant_read[id]) {
+    } else if (t.constant_read[id]) {
       plan.constant_bytes += storage_bytes(tensor);
-    } else if (tensor.kind == TensorKind::Activation && first[id] != kNoNode) {
+    } else if (tensor.kind == TensorKind::Activation && t.first[id] != kNoNode) {
       const std::uint64_t bytes = round_up(storage_bytes(tensor), alignment);
-      plan.allocations.push_back({.tensor = id, .bytes = bytes, .first = first[id], .last = last[id]});
+      plan.allocations.push_back({.tensor = id, .bytes = bytes, .first = t.first[id], .last = t.last[id]});
       plan.unshared_bytes += bytes;
-      if (last[id] == graph.nodes.size()) plan.held_bytes += bytes;
+      if (t.last[id] == graph.nodes.size()) plan.held_bytes += bytes;
     }
   }
 
