@@ -383,6 +383,54 @@ TEST_CASE("shots: a shot resumed after a jump fills the gap instead of being thr
   CHECK(timeline.version() != before);
 }
 
+// The images after the stop are in a shot analysed already: nothing else tells that it opens on a cut.
+TEST_CASE("shots: an analysis stopped on a pending jump gives its cut", "[media][shots]") {
+  for (int after = 1; after <= 3; ++after) {
+    CAPTURE(after);
+    ShotCutter cutter;
+    for (int i = 0; i < 50 + after; ++i) REQUIRE_FALSE(cutter.push(flat(i, i < 50 ? 0.2F : 0.7F)));
+    const ShotCutter::Stopped stopped = cutter.stop((50 + after) * kFrame);
+    CHECK(stopped.cut_us == 50 * kFrame);
+    REQUIRE(stopped.shots.size() == 1);
+    CHECK(stopped.shots.front().end_us == 50 * kFrame);
+    CHECK_FALSE(stopped.shots.front().cut_inside);
+  }
+  // Nothing pending: the shot closes where the analysis stops.
+  ShotCutter still;
+  for (int i = 0; i < 50; ++i) REQUIRE_FALSE(still.push(flat(i, 0.2F)));
+  const ShotCutter::Stopped stopped = still.stop(50 * kFrame);
+  CHECK_FALSE(stopped.cut_us);
+  REQUIRE(stopped.shots.size() == 1);
+  CHECK(stopped.shots.front().end_us == 50 * kFrame);
+}
+
+TEST_CASE("shots: the shot that starts where a pass saw a cut opens on it", "[media][shots]") {
+  ShotTimeline timeline;
+  timeline.add(Shot{.start_us = 0, .end_us = 9'916'667});
+  timeline.add(Shot{.start_us = 10'000'000, .end_us = 15'000'000, .cut_before = false});
+  const std::uint64_t before = timeline.shots_version();
+  timeline.open_on_cut(9'000'000, 9'500'000);  // no shot starts there
+  CHECK(timeline.shots_version() == before);
+  // Two images of the shot come before the keyframe its own pass started from: it starts with them.
+  timeline.open_on_cut(9'916'667, 10'041'667);
+  CHECK(timeline.shots_version() != before);
+  REQUIRE(timeline.at(9'950'000));
+  CHECK(timeline.at(9'950'000)->start_us == 9'916'667);
+  CHECK(timeline.at(12'000'000)->start_us == 9'916'667);
+  CHECK(timeline.at(12'000'000)->cut_before);
+  CHECK_FALSE(timeline.shots().back().cut_inside);
+  const std::uint64_t known = timeline.shots_version();
+  timeline.open_on_cut(9'916'667, 10'041'667);  // known already
+  timeline.open_on_cut(9'900'000, 10'041'667);  // the same cut, seen by another pass over a telecined film
+  CHECK(timeline.shots_version() == known);
+  // A cut already known just after this one ends up inside the shot.
+  timeline.add(Shot{.start_us = 15'000'000, .end_us = 19'958'333});
+  timeline.add(Shot{.start_us = 20'000'000, .end_us = 25'000'000});
+  timeline.open_on_cut(19'958'333, 20'041'667);
+  CHECK(timeline.at(20'000'000)->start_us == 19'958'333);
+  CHECK(timeline.shots().back().cut_inside);
+}
+
 TEST_CASE("shots: the timeline version follows a replacement of equal count (A42-11)", "[media][shots]") {
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 0, .end_us = 1'000'000});
@@ -506,6 +554,36 @@ TEST_CASE("shots: the analysis that started from a jump comes back to fill the s
   REQUIRE(timeline.at(10'000'000));
   CHECK(timeline.at(10'000'000)->start_us == Approx(6'000'000).margin(42'000));
   CHECK(timeline.first_gap_us() == timeline.end_us());
+}
+
+// A resume starts from the keyframe before it, often a cut: the pass that comes back to the start meets that
+// cut on its last image.
+TEST_CASE("shots: the cut where an analysis started from a jump is known in the end", "[media][shots]") {
+  const std::filesystem::path clip = test::require_clip(test::ClipSpec{
+      .name = "shots-resumed.mkv",
+      .width = 160,
+      .height = 90,
+      .frames = 6 * 120,
+      .frame_rate = {24, 1},
+      .gop = 120,
+      .shot_frames = 120,
+      .shot_lumas = {30, 110, 205, 85, 45, 190},
+  });
+  const auto timeline = std::make_shared<ShotTimeline>();
+  const auto probe = ShotProbe::start(clip, timeline, 12'000'000, ShotProbeOptions{.pace = 0.0});
+  for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  REQUIRE(probe->finished());
+  REQUIRE_FALSE(probe->failure());
+  REQUIRE(timeline->size() == 6);
+  for (int i = 0; i < 6; ++i) {
+    CAPTURE(i);
+    const auto shot = timeline->at(i * 5'000'000 + 2'500'000);
+    REQUIRE(shot);
+    CHECK(shot->start_us == Approx(i * 5'000'000).margin(2'000));
+    CHECK(shot->cut_before);
+  }
+  CHECK(timeline->first_gap_us() == timeline->end_us());
 }
 
 // An export reads the whole video before its first frame: no playhead comes to release the lead or the pace.

@@ -178,6 +178,8 @@ class PlayerUi {
   std::shared_ptr<ListTracker> lists_;
   // The series card, if it is due; true if it is on screen.
   bool draw_series_card(std::int64_t now_us);
+  // The folder typed in the menu before it closed, once its disk has answered (SettingsPanel::folder_answer).
+  void take_folder_answer(std::vector<Input>& actions);
   // The settings menu over the video; its requests go into actions.
   void draw_panel_over_video(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
 

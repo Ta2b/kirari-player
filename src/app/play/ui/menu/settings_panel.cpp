@@ -121,6 +121,13 @@ void SettingsPanel::close() {
 
 SettingsPanel::~SettingsPanel() = default;
 
+std::optional<PlaySettings> SettingsPanel::folder_answer(const PlaySettings& running) {
+  if (open_ || screenshots_folder_.asked.empty()) return std::nullopt;
+  PlaySettings answered = running;
+  take_folder(answered.screenshot_dir, screenshots_folder_);
+  return answered != running ? std::optional(std::move(answered)) : std::nullopt;
+}
+
 // The category column, like Dolphin's: one row per category, the chosen one on an accent background. It
 // brings back the tab last seen in the category.
 void SettingsPanel::draw_categories(float scale) {
@@ -611,6 +618,9 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     bool sub_delay_held = false;
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
+    // Whatever the page: the one of the folder may have been left before the answer.
+    screenshots_folder_.drawn_only = closing;
+    if (!closing) take_folder(draft_.screenshot_dir, screenshots_folder_);
     const PlaySettings& before = before_;
     const SettingsChoices& shown = choices;
     // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever

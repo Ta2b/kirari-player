@@ -118,6 +118,12 @@ TEST_CASE("to_utf8: Japanese EUC-JP, with or without a hint (A17-03)", "[encodin
   CHECK(to_utf8(kEucJp, "jpn") == kJa);
 }
 
+// A circled digit is outside JIS X 0208, where EUC-JP proper stops.
+TEST_CASE("to_utf8: Japanese EUC-JP with the characters of row 13", "[encoding]") {
+  CHECK(to_utf8(kEucJp + "\xad\xa1", "ja") == kJa + "\xe2\x91\xa0");
+  CHECK(to_utf8(kEucJp + "\xad\xa1") == kJa + "\xe2\x91\xa0");
+}
+
 TEST_CASE("to_utf8: a Big5 named .zh stays Big5 (A17-03)", "[encoding]") {
   CHECK(to_utf8(kBig5) == kTw);
   CHECK(to_utf8(kBig5, "zh") == kTw);

@@ -30,6 +30,9 @@ struct ShotAt {
 class ShotTimeline {
  public:
   void add(const Shot& found);
+  // A pass that ended at end_us saw a cut at cut_us, too late to know the shot after it: the one already
+  // known that starts between the two opens there, on a real cut.
+  void open_on_cut(std::int64_t cut_us, std::int64_t end_us);
   // A sequence of dangerous flashes (media/flash_guard.h), merged with those it touches.
   void add_flash(FlashSpan span);
   // pts_us is in a known sequence of dangerous flashes.

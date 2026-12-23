@@ -108,7 +108,8 @@ struct SessionConfig {
   bool subtitles = false;                // a track is chosen: request their images
   int video_width = 0;                   // storage size of the video, for libass
   int video_height = 0;
-  double video_sar = 0.0;  // pixel aspect of the track (width / height); 0: unknown, the frames say it
+  double video_sar = 0.0;   // pixel aspect of the track (width / height); 0: unknown, the frames say it
+  double stream_sar = 0.0;  // the one its stream says, without the container (PixelShape); 0: unknown
   std::optional<subs::VideoMatrix> video_matrix;  // VSFilter colors
   float subtitle_scale = 1.0F;                    // subtitle size (subs::RenderTarget::font_scale)
   std::int64_t subtitle_delay_us = 0;             // > 0: subtitles later
@@ -462,10 +463,10 @@ class Session {
   void seek_line(int direction);      // cmd::SubtitleSeek
   // The next line was not known when asked for: the jump goes out as soon as it is, before this time.
   std::optional<std::int64_t> line_wanted_until_us_;
-  OutputSize placed_size_;               // size of the last request
-  double placed_aspect_ = 0.0;           // and its pixel shape
-  PixelShape shape_{config_.video_sar};  // of the frame on screen
-  float line_lift_ = 0.0F;               // lift requested from libass (controls.h, line_lift)
+  OutputSize placed_size_;                                   // size of the last request
+  double placed_aspect_ = 0.0;                               // and its pixel shape
+  PixelShape shape_{config_.video_sar, config_.stream_sar};  // of the frame on screen
+  float line_lift_ = 0.0F;  // lift requested from libass (controls.h, line_lift)
   // The held image is presented again at equal intervals under the VRR floor: the wanted interval, 0 if
   // inactive.
   std::int64_t floor_step_us_now(std::int64_t host_now) const;

@@ -222,6 +222,7 @@ struct Video {
   // The episode read in the name (episode_name.h): a folder that mixes release groups ("[A] Show - 01",
   // "[B] Show - 02", "Show S01E03") follows the episodes, not the groups' names.
   std::optional<EpisodePlace> place;
+  std::optional<EpisodePlace> by_picture;  // the same, by a number like a height or a codec ("Conan 2 264")
   std::string group;  // "[A]": the release group, preferred among the copies of the next episode
 };
 
@@ -287,6 +288,17 @@ void share_years(std::vector<Video>& videos) {
   }
 }
 
+// "Conan 2 264" beside "Conan 2 263": the number that could be the codec is the episode, since the folder
+// holds the series that the name then gives. Beside "Show 106 720", "Show 105 720" stays episode 105.
+void share_picture_numbers(std::vector<Video>& videos) {
+  std::set<std::pair<std::string, int>> series;
+  for (const Video& video : videos)
+    if (video.place) series.emplace(video.place->series, video.place->season);
+  for (Video& video : videos)
+    if (video.by_picture && series.contains({video.by_picture->series, video.by_picture->season}))
+      video.place = video.by_picture;
+}
+
 // What the joined numbers of one series mean, from all of them. The files of several episodes never share
 // one: "01-02" then "01-03" are a season and its episodes, unless all end on the same number, the total.
 PairMeaning meaning_of(const std::set<NumberPair>& pairs) {
@@ -346,13 +358,16 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
     std::optional<EpisodePlace> place = episode_place(stem, folder);
     if (shelf_of(stem, place) != shelf) continue;
     auto [key, version] = without_version(stem);
+    const bool episodes = shelf != Shelf::Extras;
     videos.push_back({.path = it->path(),
                       .key = std::move(key),
                       .version = version,
-                      .place = shelf == Shelf::Extras ? std::nullopt : std::move(place),
+                      .place = episodes ? std::move(place) : std::nullopt,
+                      .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
                       .group = group_of(stem)});
   }
   if (error) return std::nullopt;
+  share_picture_numbers(videos);
   share_pairs(videos);
   share_years(videos);
   std::ranges::sort(videos, before);

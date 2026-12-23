@@ -556,6 +556,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     }
     cursor_hidden_ = hide_cursor;
   }
+  take_folder_answer(actions);
   // ImGui places some elements (tabs, a window opening) one frame after receiving them: after an input, two
   // more frames, even when paused with no other event.
   if (panel_.busy() && now_us - last_busy_frame_us_ >= kBusyFrameUs) {
@@ -626,6 +627,11 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
                  .input_at_us = std::exchange(input_at_us_, 0)};
 }
 
+void PlayerUi::take_folder_answer(std::vector<Input>& actions) {
+  if (auto settings = panel_.folder_answer(running_))
+    actions.emplace_back(ApplySettings{.settings = std::move(*settings)});
+}
+
 void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& view,
                                      std::vector<Input>& actions) {
   refresh_choices(now_us);
@@ -657,6 +663,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
   begin_frame(now_us);
   clicks_.clear();
   draw_preparation(view, look_, now_us);
+  if (actions != nullptr) take_folder_answer(*actions);
   if (actions != nullptr && panel_.wants_draw()) {
     refresh_choices(now_us);
     choices_.preparing = true;
@@ -734,6 +741,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   begin_frame(now_us);
   clicks_.clear();
   draw_home(view, look_.scale, panel_.span(), logo_->texture());
+  take_folder_answer(actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
     const SettingsPanel::Result result =

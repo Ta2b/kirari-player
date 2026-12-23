@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -301,6 +303,33 @@ TrackInfo at_rate(Rational rate) {
 }
 
 }  // namespace
+
+// The headers of thirty pictures in a row, as FFmpeg's parsers read them.
+TEST_CASE("the picture headers of each codec tell soft telecine from video", "[media][pulldown]") {
+  struct Header {
+    bool two_fields;
+    int extra_fields;
+  };
+  const auto read = [](std::initializer_list<Header> cycle) {
+    PulldownFlags flags;
+    for (int i = 0; i < 60; ++i) {
+      const Header& header = std::data(cycle)[static_cast<std::size_t>(i) % cycle.size()];
+      flags.add(header.two_fields, header.extra_fields);
+    }
+    return flags;
+  };
+  // MPEG-2: whole images, a field repeated one time in two.
+  const PulldownFlags mpeg2 = read({{false, 2}, {false, 1}});
+  CHECK(mpeg2.soft_telecine());
+  CHECK_FALSE(mpeg2.has_interlaced());
+  // H.264: the same film, its images said by the order of their fields.
+  CHECK(read({{true, 2}, {true, 1}}).soft_telecine());
+  // Video of two fields per picture, and whole images without a repeated field.
+  const PulldownFlags video = read({{true, 1}});
+  CHECK_FALSE(video.soft_telecine());
+  CHECK(video.has_interlaced());
+  CHECK_FALSE(read({{false, 1}}).soft_telecine());
+}
 
 TEST_CASE("PulldownClock: instants that follow the fields become even", "[media][pulldown]") {
   const std::vector<std::pair<std::int64_t, bool>> fields = {

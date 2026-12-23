@@ -53,7 +53,8 @@ bool writable_folder(const std::filesystem::path& path) {
   return true;
 }
 
-// Takes the input once the disk has answered, or says why not.
+}  // namespace
+
 void take_folder(std::string& value, FolderField& folder) {
   if (folder.asked.empty()) return;
   const FolderState* found = folder.disk.follow(folder.asked);
@@ -82,8 +83,6 @@ void take_folder(std::string& value, FolderField& folder) {
   }
   folder.asked.clear();
 }
-
-}  // namespace
 
 FolderState folder_state(const std::string& folder) {
   std::error_code error;
@@ -129,7 +128,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
       folder.disk.forget();  // the same folder, typed again once its rights are fixed
     }
   }
-  take_folder(value, folder);
+  if (!folder.drawn_only) take_folder(value, folder);
   ImGui::SameLine();
   if (ImGui::Button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
     value.clear();

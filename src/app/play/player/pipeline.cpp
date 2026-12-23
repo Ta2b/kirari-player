@@ -11,6 +11,10 @@
 #include <tuple>
 #include <utility>
 
+extern "C" {
+#include <libavcodec/codec_par.h>
+}
+
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/session/subtitle_lead.h"
@@ -607,6 +611,9 @@ SessionConfig Pipeline::session_config() const {
   // The video's matrix for VSFilter colours: the one the stream announces, otherwise the one mpv guesses from
   // the size. The range comes from the stream too: in full range, VSFilter does not convert.
   const bool hd = !kernels::sd_size(video_track_.width, video_track_.height);
+  const auto shape = [](const auto& ratio) {
+    return ratio.num > 0 && ratio.den > 0 ? static_cast<double>(ratio.num) / ratio.den : 0.0;
+  };
   return SessionConfig{
       .duration_us = duration_us_,
       .played_duration_us = played_duration_us_,
@@ -615,9 +622,8 @@ SessionConfig Pipeline::session_config() const {
       .subtitles = subtitle_track_.has_value(),
       .video_width = video_track_.width,
       .video_height = video_track_.height,
-      .video_sar = video_track_.sample_aspect.num > 0
-                       ? static_cast<double>(video_track_.sample_aspect.num) / video_track_.sample_aspect.den
-                       : 0.0,
+      .video_sar = shape(video_track_.sample_aspect),
+      .stream_sar = video_track_.parameters ? shape(video_track_.parameters->av().sample_aspect_ratio) : 0.0,
       .video_matrix =
           subs::VideoMatrix{
               .matrix = video_track_.color_matrix.value_or(hd ? ColorMatrix::Bt709 : ColorMatrix::Bt601),

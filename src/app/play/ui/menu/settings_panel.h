@@ -172,7 +172,8 @@ struct FolderField {
   std::string committed;          // the value of the setting the field last took or validated
   std::string problem;            // why the input was not taken; empty: nothing to say
   bool read = false;
-  std::string asked;  // the input waiting for the disk's answer; empty: none
+  std::string asked;        // the input waiting for the disk's answer; empty: none
+  bool drawn_only = false;  // a menu that fades out: the panel takes the answer (folder_answer)
   DiskQuestion<std::string, FolderState> disk{&folder_state};
 };
 
@@ -222,6 +223,10 @@ class SettingsPanel {
   // card: written with it, the card would only change at the next launch.
   static void confirm(const PlaySettings& running, const PlaySettings& draft, const SettingsChoices& choices,
                       Result& result);
+  // The settings with the folder typed before the menu closed, once its disk has answered: a sleeping share
+  // takes longer than the menu's fade. Nothing while the menu is open: draw takes the answer. Called at each
+  // round, before draw.
+  std::optional<PlaySettings> folder_answer(const PlaySettings& running);
   // Draws the panel in the current ImGui frame (if it is open).
   Result draw(const PlaySettings& running, const SettingsChoices& choices, float scale,
               std::vector<Input>& actions, PanelBackdrop backdrop);

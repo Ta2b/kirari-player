@@ -151,7 +151,9 @@ constexpr Legacy kGbk{936, "GBK"};
 constexpr Legacy kBig5{950, "CP950", "BIG5"};
 constexpr Legacy kCp1251{1251, "CP1251", nullptr, true};
 constexpr Legacy kEucKr{949, "CP949"};  // CP949 contains EUC-KR
-constexpr Legacy kEucJp{20932, "EUC-JP"};
+// glibc's EUC-JP stops at the JIS sets: one circled digit would have the whole text refused, then read as
+// Chinese. EUC-JP-MS adds Windows's rows, as CP932 does to Shift-JIS.
+constexpr Legacy kEucJp{20932, "EUC-JP", "EUC-JP-MS"};
 // Single-language pages, never guessed (without a hint the fallback stays Windows-1252), taken when the file
 // name names the language: "ep01.pl.srt", "ep01.tr.srt".
 constexpr Legacy kCp1250{1250, "CP1250", nullptr,

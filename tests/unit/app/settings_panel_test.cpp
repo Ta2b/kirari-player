@@ -17,6 +17,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
@@ -345,6 +346,59 @@ TEST_CASE("Menu: the statistics name the key [keys] binds to them", "[app][setti
   const std::string unbound = page("[keys]\ntoggle_osd = \"\"\n");
   CHECK(unbound.contains("All statistics"));
   CHECK_FALSE(unbound.contains("All statistics ("));
+}
+
+// The disk answers after the frame that asked it: the menu is gone by then, or shows another page.
+TEST_CASE("Menu: a folder typed just before leaving its page is taken all the same",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir dir("typed-folder");
+  const std::string folder = core::to_utf8(dir.path());
+  PlaySettings settings;
+  settings.subtitle_delay_ms = 250;
+  PanelRig menu(settings, SettingsChoices{});
+  menu.category(0);
+  menu.type("##captures", folder.c_str());
+  REQUIRE(menu.running.screenshot_dir.empty());
+  SECTION("closed") {
+    menu.panel.close();
+  }
+  SECTION("closed, then opened again on another page") {
+    menu.open();
+    menu.category(2);
+  }
+  SECTION("on another page") {
+    menu.category(2);
+  }
+  CHECK(kirari::test::eventually([&] {
+    menu.round();
+    return menu.running.screenshot_dir == folder;
+  }));
+  CHECK(menu.running.subtitle_delay_ms == 250);
+  // Opened again, the field shows the folder in service.
+  menu.open();
+  menu.category(0);
+  CHECK(menu.running.screenshot_dir == folder);
+}
+
+TEST_CASE("Menu: a folder refused after the menu closed says why when it opens again",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir dir("typed-refused");
+  std::ofstream(dir / "file.txt") << 'x';
+  PanelRig menu(PlaySettings{}, SettingsChoices{});
+  menu.category(0);
+  menu.type("##captures", core::to_utf8(dir / "file.txt").c_str());
+  menu.panel.close();
+  // Read past the closing, without the menu.
+  CHECK_FALSE(kirari::test::eventually(
+      [&] {
+        menu.round();
+        return !menu.running.screenshot_dir.empty();
+      },
+      std::chrono::milliseconds(500)));
+  menu.open();
+  menu.category(0);
+  CHECK(menu.text().contains("This is a file, not a folder."));
+  CHECK(menu.running.screenshot_dir.empty());
 }
 
 }  // namespace kirari::app::play

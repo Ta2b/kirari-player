@@ -55,6 +55,10 @@ struct EpisodePlace {
   auto operator<=>(const EpisodePlace&) const = default;
 };
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder = {});
+// The place of a name whose episode is the number a height or a codec could give: "Conan 2 264" is episode 2
+// of "Conan" by itself, but the 264th of "Conan 2" beside its 263rd, which only the folder tells
+// (episodes.cpp). Nothing without such a number.
+std::optional<EpisodePlace> place_by_picture_number(std::string_view stem, std::string_view folder = {});
 // The place of joined numbers read again with this meaning; nothing if the season written beside them denies
 // it.
 std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning);

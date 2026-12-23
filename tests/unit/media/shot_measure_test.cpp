@@ -22,6 +22,7 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 }
 
+#include "../../support/eventually.h"
 #include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "kernels/ref/transfer.h"
@@ -249,6 +250,44 @@ TEST_CASE("shots: a target inside the running pass does not restart it (F29-01)"
   CHECK(restart_for_seek(timeline, 30'000'000, 10'000'000, 20'000'000, 600'000'000, kSkip) == 30'000'000);
 }
 
+// A pass starts from the keyframe before its target: until it reaches it, its frontier is behind. Playback,
+// which goes on or waits there, does not restart it.
+TEST_CASE("shots: a pass on its way to its target is not restarted", "[media][shots]") {
+  constexpr std::int64_t kSkip = 5'000'000;
+  const ShotTimeline timeline;
+  CHECK_FALSE(restart_for_seek(timeline, 19'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip));  // paused
+  CHECK_FALSE(restart_for_seek(timeline, 27'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip));  // playing
+  // Another jump: before the target, or far beyond it, where the pass would not help soon.
+  CHECK(restart_for_seek(timeline, 18'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip) == 18'000'000);
+  CHECK(restart_for_seek(timeline, 300'000'000, 19'000'000, 3'000'000, 600'000'000, kSkip) == 300'000'000);
+}
+
+// The player asks for the frame of a pause again and again while no shot covers it (chain_shots.cpp).
+TEST_CASE("shots: an analysis far behind its target gets there although it is asked again",
+          "[media][shots]") {
+  constexpr std::int64_t kPausedUs = 19'000'000;
+  const std::filesystem::path clip = test::require_clip(test::ClipSpec{
+      .name = "shots-one-keyframe.mkv",
+      .width = 160,
+      .height = 90,
+      .frames = 20 * 24,
+      .frame_rate = {24, 1},
+      .gop = 20 * 24,
+      .shot_frames = 20 * 24,
+      .shot_lumas = {110},
+  });
+  const auto timeline = std::make_shared<ShotTimeline>();
+  const auto probe = ShotProbe::start(clip, timeline, kPausedUs, ShotProbeOptions{.pace = 0.0});
+  CHECK(kirari::test::eventually(
+      [&] {
+        probe->seek(kPausedUs);
+        return probe->finished();
+      },
+      std::chrono::seconds(20)));
+  CHECK_FALSE(probe->failure());
+  CHECK(timeline->at(kPausedUs));
+}
+
 // At full speed up to the free lead, then at the requested pace; likewise behind playback.
 TEST_CASE("shots: the pace of the analysis beyond its free lead (C42-01)", "[media][shots]") {
   ProbePace pace(4.0, 20'000'000);
@@ -270,6 +309,36 @@ TEST_CASE("shots: the pace of the analysis beyond its free lead (C42-01)", "[med
   ProbePace free(0.0, 20'000'000);
   CHECK(free.delay_us(0, 100'000'000, 0) == 0);
   CHECK(free.delay_us(100'000'000, 100'000'000, 0) == 0);
+}
+
+// The analysis waits for playback at the end of its lead; the time spent there is not owed to it.
+TEST_CASE("shots: a wait at the full lead does not free the pace afterwards", "[media][shots]") {
+  constexpr std::int64_t kSecond = 1'000'000;
+  constexpr std::int64_t kImage = kSecond / 24;
+  constexpr std::int64_t kLead = 180 * kSecond;
+  ProbePace pace(4.0, 20 * kSecond);
+  std::int64_t wall = 0;   // of playback too, which started at 0
+  std::int64_t media = 0;  // the last image measured, a decoding that costs nothing
+  // Ten minutes: the lead fills up at the pace, then follows playback.
+  while (wall < 600 * kSecond) {
+    if (media - wall >= kLead) {
+      wall += kImage;
+      continue;
+    }
+    media += kImage;
+    wall += pace.delay_us(media, media - wall, wall);
+  }
+  REQUIRE(media - wall >= kLead - kImage);
+  // A jump of a minute and a half: half of the lead is left, to fill up again.
+  constexpr std::int64_t kJump = 90 * kSecond;
+  const std::int64_t jumped_at = wall;
+  for (const std::int64_t target = media + kJump; media < target;) {
+    media += kImage;
+    wall += pace.delay_us(media, media - (wall + kJump), wall);
+  }
+  // At four times real time, but for the second it may owe.
+  CHECK(wall - jumped_at >= (kJump / 4) - (2 * kSecond));
+  CHECK(wall - jumped_at <= kJump / 4);
 }
 
 // Each variant (screen with another peak, faces) has its own file: one does not erase the other.
