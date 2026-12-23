@@ -360,10 +360,13 @@ TEST_CASE("A file missing at the reopening after a sleep is waited for", "[app][
     std::filesystem::copy_file(clip(), part, std::filesystem::copy_options::overwrite_existing);
     std::filesystem::rename(part, away);
   });
-  const auto found = read_until_back(20s, {}, read);
-  back.join();
-  REQUIRE(found);
-  CHECK(found->choice.video);
+  {
+    // Windows refuses to remove a file that is still open.
+    const auto found = read_until_back(20s, {}, read);
+    back.join();
+    REQUIRE(found);
+    CHECK(found->choice.video);
+  }
   std::filesystem::remove(away);
 }
 
