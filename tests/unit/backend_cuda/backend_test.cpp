@@ -25,11 +25,13 @@
 #include "gpu/nvidia/io/deband_kernels.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "kernels/ref/color.h"
+#include "kernels/ref/deband.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/warp.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/ring_pack.h"
+#include "kernels/spec/tolerance.h"
 
 namespace {
 
@@ -136,7 +138,8 @@ TEST_CASE("CUDA backend: a refused allocation does not fail the next launch", "[
   CHECK(ingested);
 }
 
-TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the way", "[backend_cuda][cuda]") {
+TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the way",
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -190,6 +193,23 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
     for (std::size_t i = 0; i < separate.size(); ++i)
       apart = std::max(apart, std::fabs(static_cast<double>(separate[i]) - static_cast<double>(got[i])));
     CHECK(apart <= 1e-3);
+    // And that of kernels/ref/deband.h, under the bounds of the Vulkan shader (vk_backend/deband_test.cpp):
+    // another offset where the card's sine and cosine round to the next pixel, on one point in a hundred.
+    kernels::RgbImage source(w, h);
+    const std::size_t plane = source.planes[0].data.size();
+    for (std::size_t i = 0; i < want.size(); ++i) source.planes[i / plane].data[i % plane] = want[i];
+    const auto reference = kernels::ref::deband(source);
+    REQUIRE(reference);
+    double from_reference = 0.0;
+    std::size_t elsewhere = 0;
+    for (std::size_t i = 0; i < separate.size(); ++i) {
+      const double delta = std::fabs(static_cast<double>(separate[i]) -
+                                     static_cast<double>(reference->planes[i / plane].data[i % plane]));
+      from_reference = std::max(from_reference, delta);
+      if (delta > kernels::tolerance::kRgbF16) ++elsewhere;
+    }
+    CHECK(from_reference <= kernels::ref::kDebandSpread + kernels::tolerance::kRgbF16);
+    CHECK(elsewhere * 100 <= separate.size());
   }
 }
 
