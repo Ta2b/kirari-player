@@ -118,6 +118,8 @@ class Pipeline {
 
   // Tracks that can be chosen during playback.
   const TrackMenu& tracks() const { return menu_; }
+  // Every track of the file, those that cannot be chosen included.
+  const std::vector<media::TrackInfo>& file_tracks() const { return file_tracks_; }
   // The current tracks (nothing: none), with their language: the choice made by hand keeps its shape.
   const std::optional<media::TrackInfo>& audio_playing() const { return audio_track_; }
   const std::optional<media::TrackInfo>& subtitles_playing() const { return subtitle_track_; }
@@ -189,6 +191,7 @@ class Pipeline {
   std::vector<std::pair<int, audio::AudioCodecInfo>> audio_codecs_;  // decodable audio tracks
   std::vector<ExternalSubtitle> external_;  // next to the video, in the menu after the container's tracks
   std::vector<media::TrackInfo> tracks_;    // audio and subtitles
+  std::vector<media::TrackInfo> file_tracks_;
 };
 
 }  // namespace kirari::app::play

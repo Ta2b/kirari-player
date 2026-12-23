@@ -139,10 +139,13 @@ constexpr std::array kSystemPages{
           "subtitles and fonts.",
           "À cette fréquence, le MKV arrondit les images à la milliseconde ; .mp4 ou .mov garde les instants "
           "exacts, sans sous-titres ni polices."},
-    Entry{"Audio, subtitles, fonts and chapters are copied as is. Playback stops during the export; Esc "
-          "cancels.",
-          "Audio, sous-titres, polices et chapitres sont copiés tels quels. La lecture s'arrête pendant "
-          "l'export ; Échap l'annule."},
+    Entry{
+        "Audio, subtitles, fonts and chapters are copied without loss. Playback stops during the export; Esc "
+        "cancels.",
+        "Audio, sous-titres, polices et chapitres sont copiés sans perte. La lecture s'arrête pendant "
+        "l'export ; Échap l'annule."},
+    Entry{"Tracks of the video the file will not contain: {}",
+          "Pistes de la vidéo que le fichier ne contiendra pas : {}"},
     Entry{"Available: {}", "Disponible : {}"},
     Entry{"Below the playback output, libplacebo scales down with its best filter (EWA Lanczos).",
           "Sous la sortie de la lecture, libplacebo réduit avec son meilleur filtre (EWA Lanczos)."},

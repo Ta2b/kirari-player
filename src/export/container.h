@@ -5,6 +5,7 @@
 // FFmpeg.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -15,6 +16,7 @@
 namespace kirari::exporter {
 
 enum class Container : std::uint8_t { Matroska, Mp4, Mov };
+inline constexpr std::size_t kContainerCount = 3;
 
 // .mkv, .mp4 or .mov, whatever the case; nothing for another extension.
 std::optional<Container> container_of(const std::filesystem::path& output);

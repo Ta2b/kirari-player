@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "app/play/player/options.h"
@@ -45,6 +46,12 @@ struct ExportJob {
 // The tracks the file copies as playback left them: the chosen audio and subtitle tracks become the default
 // ones (an external subtitle file is not copied); the audio delay shifts the sound only if job.audio_delay.
 exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks, int audio_delay_ms);
+
+// What the file of a source leaves out in this container, of the tracks the player read (video: the exported
+// one), as the end of the export says it (ExportWriter::left_out): "audio truehd, cover image". Empty:
+// nothing.
+std::string export_left_out(std::span<const media::TrackInfo> tracks, int video,
+                            exporter::Container container);
 
 // The automatic frame rate becomes ×2 in the file; a source outside the anime frame rates stays at ×1.
 Factor export_factor(const PlaySettings& s);

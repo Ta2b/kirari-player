@@ -1,8 +1,8 @@
 // Writing an export: the images converted by the renderer (YUV 4:2:0 in host memory, or in CUDA memory for
 // NVENC), encoded by the first encoder that opens (encoder_choice.h: the GPU's hardware first), then written
 // into an MKV, MP4 or MOV (container.h) with whatever else the source carries and the container accepts,
-// copied as is: audio and subtitle tracks, attached fonts, chapters and metadata. FFmpeg stays out of this
-// header.
+// copied as is or rewritten without loss (track_copy.h): audio and subtitle tracks, attached fonts, chapters
+// and metadata. FFmpeg stays out of this header.
 //
 // An "export" thread encodes and writes: push() hands it an image without copying it (the encoder reads the
 // caller's memory, then calls release), finish() flushes the encoder and closes the file. Destroyed without

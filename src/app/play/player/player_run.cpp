@@ -30,6 +30,7 @@
 #include "app/play/engines/engine_build.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/span_variants.h"
+#include "app/play/export/export_job.h"
 #include "app/play/export/export_run.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
@@ -805,6 +806,9 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
   p.ui.set_tracks(pipeline.tracks());
   SettingsChoices choices = chain_choices(p, c, color.auto_peak, color.source_hdr);
   fill_host_choices(choices, p.screen, p.display, p.paths, p.settings_path.parent_path());
+  for (std::size_t i = 0; i < choices.export_left_out.size(); ++i)
+    choices.export_left_out[i] =
+        export_left_out(pipeline.file_tracks(), p.video.index, static_cast<exporter::Container>(i));
   p.ui.set_settings(settings, choices, true);
   return Chain{.session = session,
                .screen = p.screen,

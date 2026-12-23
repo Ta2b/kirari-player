@@ -267,6 +267,14 @@ void playback_differences(ExportJob& job, int delay_ms, bool external_subtitles)
                "out of sync if it is applied."));
 }
 
+// The tracks the file will not hold, said while another container can still be chosen, not after hours.
+void left_out_note(const std::string& tracks) {
+  if (tracks.empty()) return;
+  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  panel::wrapped(i18n::tr_format("Tracks of the video the file will not contain: {}", tracks).c_str());
+  ImGui::PopStyleColor();
+}
+
 // The codec, the quality and the fixed frame rate of the exported file.
 void encoding_section(ExportJob& job, double source_fps) {
   section(i18n::tr("Encoding"));
@@ -433,9 +441,9 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
       exporter::container_of(output).value_or(exporter::Container::Matroska);
   output_note(draft, checked);
   if (container == exporter::Container::Matroska) {
-    note(
-        i18n::tr("Audio, subtitles, fonts and chapters are copied as is. Playback stops during the export; "
-                 "Esc cancels."));
+    note(i18n::tr(
+        "Audio, subtitles, fonts and chapters are copied without loss. Playback stops during the export; "
+        "Esc cancels."));
     if (rate.den > 0 && rate.num >= kExactRateFps * rate.den)
       note(
           i18n::tr("At this frame rate MKV rounds frames to the millisecond; .mp4 or .mov keeps exact times "
@@ -445,6 +453,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
         i18n::tr("MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or "
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
+  left_out_note(choices.export_left_out.at(static_cast<std::size_t>(container)));
   playback_differences(job, running.audio_delay_ms, !choices.subtitle_file.empty());
   ExportJob start = job;
   start.output = output;
