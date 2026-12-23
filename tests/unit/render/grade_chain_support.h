@@ -71,7 +71,6 @@ struct Pile {
 inline GradeParams player_params(double peak) {
   GradeParams p;
   p.peak = peak;
-  p.paper = 0.5 * peak;
   p.adapt = 1.0;
   p.sdr_white = 203.0;
   p.shadows = 0.0;  // "Deep blacks" at 0: the chain's curve alone

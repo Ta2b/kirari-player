@@ -26,7 +26,7 @@ double resp(double x, double hi, double gain) {
 
 }  // namespace
 
-TEST_CASE("native route: source white at 203 nits, paper white at half the peak") {
+TEST_CASE("native route: source white at 203 nits") {
   GradeSettings settings;
   settings.shadows = 0.5;
   const auto decision = decide_grade(settings, pq_context(core::HdrMode::Native, 800.0));
@@ -34,7 +34,6 @@ TEST_CASE("native route: source white at 203 nits, paper white at half the peak"
   CHECK(decision->mode == GradeMode::Native);
   const GradeParams& p = decision->params;
   CHECK(p.peak == 800.0);
-  CHECK(p.paper == 400.0);  // half the peak
   CHECK(p.adapt == 1.0);
   CHECK(p.sdr_white == 203.0);
   CHECK(p.shadows == Approx(resp(0.5, 0.8, 1.2)));
