@@ -28,6 +28,7 @@
 #include "app/play/screen/placebo_feedback.h"
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/screen/render_faults.h"
 #include "app/play/screen/ring_watcher.h"
 #include "app/play/screen/vulkan_share.h"
 #include "app/play/session/compose_key.h"
@@ -191,6 +192,9 @@ struct PlaceboScreen::Impl {
   // drawn and direct composition is required.
   std::expected<bool, Refusal> compose_kept(const pl_frame* image, const pl_frame& target,
                                             const ComposeKey& key, std::span<const pl_overlay> subtitles);
+  // After the renders of a presentation: a step libplacebo gave up on is told, then tried again.
+  void follow_render_faults(std::int64_t now_us);
+  RenderFaults render_faults;
   // Only the layers (the OSD) on the target, without the frame (renderer.h: NULL image).
   std::expected<void, Refusal> draw_overlays(const pl_frame& target,
                                              std::span<const pl_overlay> layers) const;

@@ -476,6 +476,17 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
   return {};
 }
 
+void PlaceboScreen::Impl::follow_render_faults(std::int64_t now_us) {
+  const pl_render_errors faults = pl_renderer_get_errors(renderer);
+  const RenderFaults::Action action = render_faults.seen(static_cast<std::uint32_t>(faults.errors), now_us);
+  if (action.tell)
+    channel->warn("display: a render step failed and is left out (errors {:#x}, {} passes), tried again",
+                  static_cast<std::uint32_t>(faults.errors), faults.num_disabled_hooks);
+  if (!action.retry) return;
+  pl_renderer_reset_errors(renderer, nullptr);
+  composed_key.reset();  // the kept composition lacks that step
+}
+
 // --- Presentation ---
 
 void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& steps) {
@@ -712,6 +723,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.draw_ui(request.ui, target, request.ui_serial);
   s.take_snapshot(shown, target, out, request.ui);
   s.take_capture(shown, target, out, overlays->subtitles);
+  s.follow_render_faults(start);
   if (s.offscreen) {
     pl_gpu_flush(gpu);
     const std::int64_t submitted = host_now_us();

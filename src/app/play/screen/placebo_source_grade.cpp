@@ -202,7 +202,10 @@ class PlaceboSourceGrader final : public SourceGrader {
     };
     const pl_frame image = frame_of(in, state.source);
     const pl_frame target = frame_of(out, state.target);
-    return pl_render_image(renderer_, &image, &target, &params);
+    // A step left out after a failure (the grade itself) still returns true: the frame would be taken for a
+    // graded one.
+    return pl_render_image(renderer_, &image, &target, &params) &&
+           pl_renderer_get_errors(renderer_).errors == PL_RENDER_ERR_NONE;
   }
 
   pl_gpu gpu_;

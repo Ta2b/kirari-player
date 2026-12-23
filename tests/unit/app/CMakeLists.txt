@@ -121,6 +121,7 @@ kirari_add_unit_tests(app
     pumped_task_test.cpp
     recent_list_test.cpp
     relaunch_test.cpp
+    render_faults_test.cpp
     resource_usage_test.cpp
     resume_test.cpp
     rife_plan_test.cpp
