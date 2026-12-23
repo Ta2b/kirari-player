@@ -122,8 +122,9 @@ bool user_choice_is_kirari(std::string_view prog_id);
 // of any form, without a registry entry; only its file part counts.
 bool executable_is_kirari(std::string_view executable);
 // Is this player already the video player, for MKV and MP4? Linux: mimeapps.list, then xdg-mime; Windows:
-// UserChoice; macOS: unknown (false). Never blocks: the first time, the question goes out on a thread of its
-// own and the answer is false until it arrives.
+// the executable the system associates, UserChoice only without an answer; macOS: unknown (false). Never
+// blocks: the first time, the question goes out on a thread of its own and the answer is false until it
+// arrives.
 bool is_default_player(const PlayerPlace& place);
 
 }  // namespace kirari::app::play

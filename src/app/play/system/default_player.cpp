@@ -371,12 +371,10 @@ bool refresh_registration(const PlayerPlace& place) {
   const bool here = opens_executable(current, place.executable);
   const std::vector<RegistryValue> values =
       registry_values(here ? command_executable(current) : core::to_utf8(place.executable));
-  // Written again only if this version's Capabilities differ (an extension, the icon), like the Linux entry
-  // compared whole. Not on the translated description: this runs at launch, before the interface's language
-  // is set, and would rewrite a French registration in English at each launch.
+  // Written again only if this version's Capabilities differ (an extension, the icon, the description), like
+  // the Linux entry compared whole.
   if (here && std::ranges::all_of(values, [](const RegistryValue& value) {
-        return !value.key.starts_with(kCapabilities) || value.name == "ApplicationDescription" ||
-               registry_holds(value);
+        return !value.key.starts_with(kCapabilities) || registry_holds(value);
       }))
     return false;
   return write_registry(values).has_value();
