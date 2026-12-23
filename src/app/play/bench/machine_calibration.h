@@ -148,8 +148,10 @@ ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const Calib
 // The step where the calibration starts for this estimated level: the one the estimated Auto plays there.
 int calibration_start_height(Tier tier, int display_height);
 // The recommended chain, smoothness first: the highest step where SPAN and RIFE hold together, with the
-// Quality models if they hold there too; otherwise RIFE alone if it holds, likewise; the highest SPAN alone
-// last; neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.
+// Quality models if they hold there too; otherwise RIFE alone if it holds; the highest SPAN alone last;
+// neither SPAN nor RIFE if nothing holds. RIFE alone only gets the Quality model when SPAN was not wanted
+// (next_wished): as the fallback of a search for both, it is not tried with it. The other trials stay in the
+// table, for the user to choose.
 ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // A chain's settings, on top of the user's (the chosen HDR, the languages… stay): Custom preset, and for the
 // rest what the calibrated Auto will write (apply_preset): Hermite reduction, SPAN from models and RIFE at
