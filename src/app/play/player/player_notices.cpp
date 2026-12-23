@@ -46,15 +46,19 @@ i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFac
   if (std::ranges::none_of(view.engines,
                            [](const EngineRow& row) { return row.offer.id == kCuda && row.usable; }))
     return {};
-  toml::table seen = read_notices(notices);
-  toml::table& section = notice_section(seen, "engines");
+  auto seen = read_notices(notices);
+  if (!seen) {  // perhaps offered already: the next launch will know
+    log_channel("app")->warn("{}", seen.error().detail);
+    return {};
+  }
+  toml::table& section = notice_section(*seen, "engines");
   if (!section["cuda_offered"].is_array()) section.insert_or_assign("cuda_offered", toml::array{});
   toml::array& cards = *section["cuda_offered"].as_array();
   if (std::ranges::any_of(cards,
                           [&](const toml::node& card) { return card.value<std::string>() == gpu.name; }))
     return {};
   cards.push_back(gpu.name);
-  if (auto written = write_notices(notices, seen); !written)
+  if (auto written = write_notices(notices, *seen); !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("CUDA offered once on {}", gpu.name);
   return i18n::ui_tr("This graphics card can play with CUDA, faster than Vulkan: Video > General > Backend.");
