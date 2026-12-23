@@ -33,8 +33,8 @@ std::expected<bool, Refusal> Overlays::add(Layer& layer, const subs::SubtitleFra
     // atlas of another size at each source frame, and recreating the image each time cost an allocation on
     // the thread that presents. Only the atlas's region is uploaded; the rest is cleared so that a stretched
     // rectangle on its edge does not filter in an older atlas.
-    const auto grown = [](int have, int want) {
-      return std::max(have, (want + kAtlasStep - 1) / kAtlasStep * kAtlasStep);
+    const auto grown = [most = static_cast<int>(gpu_->limits.max_tex_2d_dim)](int have, int want) {
+      return std::max(have, std::min((want + kAtlasStep - 1) / kAtlasStep * kAtlasStep, most));
     };
     const bool fits =
         layer.tex != nullptr && layer.tex->params.w >= atlas.width && layer.tex->params.h >= atlas.height;

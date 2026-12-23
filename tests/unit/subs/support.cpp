@@ -164,8 +164,8 @@ void check_atlas(const SubtitleFrame& frame) {
   const SubtitleAtlas& atlas = *frame.atlas;
   REQUIRE(atlas.width >= 1);
   REQUIRE(atlas.height >= 1);
-  REQUIRE(atlas.width <= kMaxAtlasSide);
-  REQUIRE(atlas.height <= kMaxAtlasSide);
+  REQUIRE(atlas.width <= kGuaranteedAtlasSide);
+  REQUIRE(atlas.height <= kGuaranteedAtlasSide);
   REQUIRE(atlas.pixels.size() == index(0, atlas.height, atlas.width));
   std::vector<bool> inside(atlas.pixels.size(), false);
   bool any_coverage = false;

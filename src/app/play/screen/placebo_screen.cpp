@@ -335,6 +335,10 @@ OutputSize PlaceboScreen::size() const {
   return {w, h};
 }
 
+int PlaceboScreen::max_texture_side() const {
+  return static_cast<int>(impl_->vk->gpu->limits.max_tex_2d_dim);
+}
+
 void PlaceboScreen::set_fullscreen(bool on) {
   (void)SDL_SetWindowFullscreen(impl_->window, on);
 }

@@ -187,6 +187,8 @@ class Screen {
  public:
   virtual ~Screen() = default;
   virtual OutputSize size() const = 0;
+  // Largest side of a 2D texture of the card that presents, in pixels; 0: unknown.
+  virtual int max_texture_side() const { return 0; }
   // Composes then presents; waits at most for the next vsync (FIFO).
   virtual std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) = 0;
   // The frame's slot will no longer be read by main: returns the SlotFree to send to gpu. The value is
