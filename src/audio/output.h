@@ -58,7 +58,7 @@ class AudioOutput {
   // Audio delay: > 0, the sound is heard later than the image.
   std::expected<void, Refusal> set_delay(std::int64_t delay_us);
   std::int64_t delay_us() const { return delay_us_; }
-  // Queue playback speed, within 0.125% of 1 (screen master).
+  // Queue playback speed, within limits::kMaxDriftCorrection of 1 (screen master).
   std::expected<void, Refusal> set_ratio(double ratio);
   double ratio() const { return ratio_; }
   // Empties the queue on seek; what was queued will never be heard.

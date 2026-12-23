@@ -120,7 +120,7 @@ TEST_CASE("AudioOutput: take_back returns the audio not yet consumed, without th
   CHECK(output.take_back().empty());
 }
 
-TEST_CASE("AudioOutput: volume from 0 to 2 and ratio within 0.125%, otherwise refused", "[audio][output]") {
+TEST_CASE("AudioOutput: volume and ratio within their bounds, otherwise refused", "[audio][output]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{});
   FakeSink& fake = *sink;
   AudioOutput output(std::move(sink));

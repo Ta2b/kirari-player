@@ -6,7 +6,8 @@
 //   the heard position in clock(), which present and gpu read.
 // - The host leads only under screen alignment (speed other than 1), lost audio, or sound too far ahead:
 //   present publishes the master clock, received through SyncTo. Audio aligns on it (silence added or frames
-//   cut), then follows its drift by changing its playback speed by at most 0.125%.
+//   cut), then follows its drift by changing its playback speed by at most
+//   limits::kMaxDriftCorrection (pcm.h).
 //
 // The present instant is the output's (AudioOutput::reading): the host clock with SDL, the simulated time of
 // the fake device in the tests.
