@@ -54,6 +54,21 @@ TEST_CASE("track_frame_rate: a duration rounded to the millisecond gives the str
   CHECK(track_frame_rate({.average = {48000, 1001}, .base = kFilm}) == kFilm);
 }
 
+TEST_CASE("track_frame_rate: images counted twice at a rate whose double is usual too",
+          "[media][frame_rate]") {
+  constexpr Rational kPal{25, 1};
+  constexpr Rational kVideo{30000, 1001};
+  constexpr Rational kFields{60000, 1001};
+  CHECK(track_frame_rate({.average = {50, 1}, .coded = kPal, .base = kPal}) == kPal);
+  CHECK(track_frame_rate({.average = kFields, .coded = kVideo, .base = kVideo}) == kVideo);
+  CHECK(track_frame_rate({.average = {60, 1}, .coded = {30, 1}, .base = {30, 1}}) == Rational{30, 1});
+  CHECK(track_frame_rate({.average = {120000, 1001}, .coded = kFields, .base = kFields}) == kFields);
+  // Really played at the double: the instants say so, whatever the stream says.
+  CHECK(track_frame_rate({.average = kFields, .coded = kFields, .base = kFields}) == kFields);
+  CHECK(track_frame_rate({.average = kFields, .coded = kVideo, .base = kFields}) == kFields);
+  CHECK(track_frame_rate({.average = {50, 1}, .coded = {50, 1}, .base = kPal}) == Rational{50, 1});
+}
+
 TEST_CASE("track_frame_rate: an average that rounds nothing stays the file's", "[media][frame_rate]") {
   constexpr Rational kFilm{24000, 1001};
   // Already a usual rate: what the stream says does not count (soft telecine: 29.97 written, 23.976 played).

@@ -68,18 +68,20 @@ constexpr Rational track_frame_rate(const SaidRates& said) {
   const auto known = [](Rational rate) { return rate.num > 0 && rate.den > 0; };
   if (!known(said.average)) return known(said.base) ? standard_frame_rate(said.base) : Rational{};
   const Rational average = standard_frame_rate(said.average);
-  if (is_standard_rate(average)) return average;
+  const Rational coded = standard_frame_rate(said.coded);
   constexpr double kMs = 1000.0;
   const auto image_ms = [](Rational rate) { return kMs * rate.den / rate.num; };
   const double averaged_ms = image_ms(average);
-  if (const Rational coded = standard_frame_rate(said.coded); is_standard_rate(coded)) {
-    const double gap_ms = averaged_ms - image_ms(coded);
-    if (gap_ms > -1.0 && gap_ms < 1.0) return coded;
-  }
-  // An AVI whose images are counted twice.
+  // FFmpeg counts twice the images of an H.264 stream copied into an AVI. Twice a usual rate can be one too
+  // (25 and 50): the stream must then say the same rate as the instants.
   if (const Rational base = standard_frame_rate(said.base); is_standard_rate(base)) {
     const double gap = 2.0 * averaged_ms / image_ms(base) - 1.0;
-    if (gap > -1e-3 && gap < 1e-3) return base;
+    if (gap > -1e-3 && gap < 1e-3 && (coded == base || !is_standard_rate(average))) return base;
+  }
+  if (is_standard_rate(average)) return average;
+  if (is_standard_rate(coded)) {
+    const double gap_ms = averaged_ms - image_ms(coded);
+    if (gap_ms > -1.0 && gap_ms < 1.0) return coded;
   }
   // The first standard rate whose duration is rounded to that one: 23.976 before 24, 29.97 before 30.
   for (const Rational rate : kStandardRates) {
