@@ -21,6 +21,7 @@
 #include "app/play/player/latest_writer.h"
 #include "app/play/settings/save_failure.h"
 #include "app/play/ui/bar_layout.h"
+#include "app/play/ui/card_button.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -717,6 +718,46 @@ TEST_CASE("A video played again from the home screen skips its opening again", "
   static_cast<void>((*ui)->home(now += kUiFrameUs, home, actions));
   (*ui)->set_file("film.mkv");
   CHECK(skips() == 1);
+}
+
+TEST_CASE("The cards' buttons hold their labels", "[app][ui][series_card][next_card]") {
+  constexpr float kInner = 316.0F;  // of the series card, in points
+  constexpr float kGap = 8.0F;
+  for (const char* language : {"en", "fr"}) {
+    for (const int percent : {100, 150, 200}) {
+      INFO(language << ", " << percent << " %");
+      const i18n::Language before = i18n::language();
+      i18n::set_language(i18n::language_from_code(language));
+      const HiddenWindow hidden(1920, 1080);
+      FontSearch fonts = FontSearch::start();
+      auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+      REQUIRE(ui);
+      PlaySettings settings;
+      settings.ui_scale = percent;
+      (*ui)->set_running(settings);
+      const auto check = [&](std::vector<const char*> labels, float inner, float s) {
+        std::vector<float> needs;
+        for (const char* label : labels) needs.push_back(card_button_width(label));
+        const std::vector<CardSlot> slots = card_row(needs, inner * s, kGap * s);
+        REQUIRE(slots.size() == labels.size());
+        float line = -kGap * s;
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+          INFO(labels[i]);
+          CHECK(slots[i].width >= needs[i]);
+          line = (slots[i].new_line ? 0.0F : line + kGap * s) + slots[i].width;
+          CHECK(line <= inner * s + 0.5F);
+        }
+        return slots;
+      };
+      static_cast<void>((*ui)->dialog(100'000'000, [&](float s) {
+        check({i18n::tr("Yes"), i18n::tr("Other season"), i18n::tr("Not this folder")}, kInner, s);
+        check({i18n::tr("Yes"), i18n::tr("Not this folder")}, kInner, s);
+        // The next episode's card has a fixed height: one line.
+        CHECK_FALSE(check({i18n::tr("Play now"), i18n::tr("Watch credits")}, kNextImageWidth, s)[1].new_line);
+      }));
+      i18n::set_language(before);
+    }
+  }
 }
 
 // --- The assistant and the calibration ---
