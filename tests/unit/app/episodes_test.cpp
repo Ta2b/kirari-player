@@ -403,6 +403,19 @@ TEST_CASE("Neighbouring episode: the number first, a title that ends with anothe
     CHECK(shelf.played(all.front()) == all);
     CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
   }
+  // The recap between two episodes is not the episode it follows.
+  const std::vector<Names> recaps{
+      {"11 - Toys in the Attic", "12 - Jupiter Jazz 1", "12.5 - Recap", "13 - Jupiter Jazz 2",
+       "14 - Bohemian Rhapsody"},
+      {"11 - Toys in the Attic", "12 - Jupiter Jazz 1", "12.5 - Digest 2", "13 - Jupiter Jazz 2",
+       "14 - Bohemian Rhapsody"},
+  };
+  for (const Names& all : recaps) {
+    INFO(all[2]);
+    const Shelf shelf("title-number-recap", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
   // The first number repeats: it is the title's.
   const std::vector<Names> series{
       {"86 - Eighty Six 09", "86 - Eighty Six 10", "86 - Eighty Six 11"},

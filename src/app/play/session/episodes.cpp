@@ -9,6 +9,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -244,8 +245,9 @@ void share_picture_numbers(std::vector<Video>& videos) {
 // Eighty Six 10", "86 - Eighty Six 11".
 void share_title_numbers(std::vector<Video>& videos) {
   struct Series {
-    std::set<int> held;                        // the episodes read without a doubt
-    std::map<int, EpisodePlace> before_title;  // and the others, with what the name alone says
+    using Number = std::pair<int, int>;           // with its part: "12.5" is not episode 12
+    std::set<Number> held;                        // the episodes read without a doubt
+    std::map<Number, EpisodePlace> before_title;  // and the others, with what the name alone says
     bool distinct = true;
   };
   std::map<std::pair<std::string, int>, Series> all;
@@ -254,20 +256,23 @@ void share_title_numbers(std::vector<Video>& videos) {
     const EpisodePlace& place = video.by_title ? *video.by_title : *video.place;
     Series& series = all[{place.series, place.season}];
     if (!video.by_title) {
-      series.held.insert(place.episode);
+      series.held.emplace(place.episode, place.part);
       continue;
     }
-    const auto [other, first] = series.before_title.try_emplace(place.episode, *video.place);
+    const auto [other, first] = series.before_title.try_emplace({place.episode, place.part}, *video.place);
     series.distinct = series.distinct && (first || other->second == *video.place);
   }
   for (Video& video : videos) {
     if (!video.place || !video.by_title) continue;
     const Series& series = all[{video.by_title->series, video.by_title->season}];
     const auto known = [&](int episode) {
-      return series.held.contains(episode) || series.before_title.contains(episode);
+      const auto it = [episode](const auto& number) { return number.first == episode; };
+      return std::ranges::any_of(series.held, it) ||
+             std::ranges::any_of(std::views::keys(series.before_title), it);
     };
     const int episode = video.by_title->episode;
-    if (series.distinct && !series.held.contains(episode) && (known(episode - 1) || known(episode + 1)))
+    if (series.distinct && !series.held.contains({episode, video.by_title->part}) &&
+        (known(episode - 1) || known(episode + 1)))
       video.place = video.by_title;
   }
 }
