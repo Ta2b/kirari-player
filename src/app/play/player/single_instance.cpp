@@ -152,6 +152,17 @@ bool comes_from(const SDL_Event& drop, std::string_view source) {
   return drop.drop.source != nullptr && std::string_view(drop.drop.source) == source;
 }
 
+// When the user closed the window, for a closing still in SDL's queue: a wait looks at it without taking it
+// (window_close_requested, pumped_task.h). 0 without one.
+std::uint64_t closed_at_ns() {
+  std::uint64_t first = 0;
+  SDL_Event event{};
+  for (const SDL_EventType type : {SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_QUIT})
+    if (SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, type, type) == 1)
+      first = first == 0 ? event.common.timestamp : std::min(first, event.common.timestamp);
+  return first;
+}
+
 }  // namespace
 
 void mark_instance_closing() {
@@ -174,23 +185,27 @@ void keep_files_for_relaunch() {
   state->relaunching = true;
 }
 
-std::vector<std::string> take_left_files(bool forwarded_only) {
+std::vector<std::string> take_left_files(bool after_closing) {
   if (const std::shared_ptr<ClosingState> state = closing_state(); state != nullptr) {
     const std::scoped_lock lock(state->mutex);
     state->relaunching = false;
     state->closing = true;
   }
   std::vector<std::string> files;
-  const auto left = [&files](std::string_view file, std::uint64_t at_ns) {
+  const std::uint64_t from_ns = after_closing ? closed_at_ns() : 0;
+  const auto left = [&files, from_ns](std::string_view file, std::uint64_t at_ns) {
     const std::filesystem::path path = core::path_from_utf8(file);
-    if (drop_kind(path) != DropKind::Video)
-      files.emplace_back(file);
-    else if (const auto opened = opens_now(path, at_ns))
+    const bool late = at_ns >= from_ns;
+    if (drop_kind(path) != DropKind::Video) {
+      if (late) files.emplace_back(file);
+    } else if (const auto opened = opens_now(path, at_ns);
+               opened && late) {  // an early one still leads others
       files.push_back(core::to_utf8(*opened));
+    }
   };
   SDL_Event event{};
   while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1) {
-    if (forwarded_only && !comes_from(event, kForwardedDrop)) continue;
+    if (after_closing && !comes_from(event, kForwardedDrop)) continue;
     if (event.drop.data != nullptr && *event.drop.data != '\0') left(event.drop.data, event.common.timestamp);
   }
   const std::scoped_lock lock(g_kept_mutex);
