@@ -44,6 +44,8 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 5080", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4080", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx pro 5000", "laptop"], tier = 3 },
+  # AD103 with 9728 cores, the RTX 4090 Laptop's chip.
+  { vendor = "nvidia", contains = ["rtx 5000 ada", "laptop"], tier = 3 },
   # Normal
   { vendor = "nvidia", contains = ["rtx 5070 ti", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 3080 ti", "laptop"], tier = 2 },
@@ -131,6 +133,13 @@ rules = [
   { vendor = "nvidia", contains = ["gtx"], tier = 0 },
   { vendor = "nvidia", contains = ["gt "], tier = 0 },
   { vendor = "nvidia", contains = ["titan"], tier = 0 },
+  # The T series without "RTX" (T400 to T1200, Quadro T): TU117, the GTX 1650's chip, 384 to 1024 cores, no Tensor
+  # cores. "t40" and not "t4": the Tesla T4 is a TU104 with them.
+  { vendor = "nvidia", contains = ["quadro t"], tier = 0 },
+  { vendor = "nvidia", contains = ["nvidia t40"], tier = 0 },
+  { vendor = "nvidia", contains = ["nvidia t5"], tier = 0 },
+  { vendor = "nvidia", contains = ["nvidia t6"], tier = 0 },
+  { vendor = "nvidia", contains = ["nvidia t1"], tier = 0 },
   # Families, for future names (Quadro RTX before "rtx 40" and "rtx 50", which their name contains).
   { vendor = "nvidia", contains = ["quadro rtx"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx pro"], tier = 2 },
@@ -156,11 +165,17 @@ rules = [
   { vendor = "amd", contains = ["rx 7800"], tier = 2 },
   { vendor = "amd", contains = ["gfx1200"], tier = 2 },
   { vendor = "amd", contains = ["navi32"], tier = 2 },
+  # Navi 33 under another number: 32 units on the laptop 7700S as on the RX 7600. Before "rx 7700", Navi 32.
+  { vendor = "amd", contains = ["rx 7700s"], tier = 1 },
   { vendor = "amd", contains = ["rx 7700"], tier = 2 },
   # RDNA 2 has no matrix units: Fast as long as no measurement places it higher.
   { vendor = "amd", contains = ["rx 69"], tier = 1 },
   { vendor = "amd", contains = ["rx 68"], tier = 1 },
   { vendor = "amd", contains = ["rx 7600"], tier = 1 },
+  # Navi 33 too, which RADV names and Windows does not: 32 units on the 7650 GRE, 28 on the 7400.
+  { vendor = "amd", contains = ["rx 7650"], tier = 1 },
+  { vendor = "amd", contains = ["rx 74"], tier = 1 },
+  { vendor = "amd", contains = ["rx 73"], tier = 1 },
   { vendor = "amd", contains = ["navi33"], tier = 1 },
   { vendor = "amd", contains = ["rx 67"], tier = 1 },
   { vendor = "amd", contains = ["rx 66"], tier = 1 },
@@ -168,6 +183,12 @@ rules = [
   { vendor = "amd", contains = ["radeon vii"], tier = 1 },
   { vendor = "amd", contains = ["vega 64"], tier = 1 },
   { vendor = "amd", contains = ["vega 56"], tier = 1 },
+  # RDNA 3.5 in a processor, by its units: 2 (820M), 4 (840M), 8 (860M) and 12 (880M), no more than the RDNA 3 of
+  # the 780M, which is in Economy ("radeon 7"). The 890M (16) stays in Fast. No measurement of any of them.
+  { vendor = "amd", contains = ["radeon 82"], tier = 0, integrated = true },
+  { vendor = "amd", contains = ["radeon 84"], tier = 0, integrated = true },
+  { vendor = "amd", contains = ["radeon 86"], tier = 0, integrated = true },
+  { vendor = "amd", contains = ["radeon 88"], tier = 0, integrated = true },
   { vendor = "amd", contains = ["radeon 8"], tier = 1, integrated = true },
   { vendor = "amd", contains = ["rx 65"], tier = 0 },
   { vendor = "amd", contains = ["rx 64"], tier = 0 },
@@ -184,6 +205,8 @@ rules = [
   # them above Fast.
   # The Pro cards by their chip: B60 is a B580 (BMG-G21), A60 an A580-class ACM-G12, A30M to A50 an A380.
   # Before "arc", "graphics", the Meteor Lake iGPU's Windows name, which "Arc(TM) Pro B60 Graphics" contains.
+  # Panther Lake, in the processor despite its B: 12 Xe3 cores (B390, Pro B390) or 10 (B370), above the Arc 140V.
+  { vendor = "intel", contains = ["arc", "b3"], tier = 1, integrated = true },
   { vendor = "intel", contains = ["arc pro b"], tier = 1 },
   { vendor = "intel", contains = ["arc pro a6"], tier = 1 },
   { vendor = "intel", contains = ["arc pro a"], tier = 0 },
@@ -191,8 +214,9 @@ rules = [
   { vendor = "intel", contains = ["arc", "b5"], tier = 1 },
   { vendor = "intel", contains = ["arc", "a7"], tier = 1 },
   { vendor = "intel", contains = ["arc", "a5"], tier = 1 },
+  # In a processor: 8 Xe cores (140V, 140T) or 7 (130V, 130T).
   { vendor = "intel", contains = ["arc", "140"], tier = 1, integrated = true },
-  { vendor = "intel", contains = ["arc", "130v"], tier = 1, integrated = true },
+  { vendor = "intel", contains = ["arc", "130"], tier = 1, integrated = true },
   { vendor = "intel", contains = ["arc", "a3"], tier = 0 },
   { vendor = "intel", contains = ["arc", "graphics"], tier = 0, integrated = true },
   { vendor = "intel", contains = ["iris xe"], tier = 0, integrated = true },
