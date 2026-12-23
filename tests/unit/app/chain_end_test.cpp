@@ -129,3 +129,38 @@ TEST_CASE("Another engine rebuilds the preset's chain, the same one keeps it", "
   CHECK_FALSE(rebuilds_preset(UseEngine{.id = core::EngineId::Cuda}, kVulkan, kVulkan));
   CHECK_FALSE(rebuilds_preset(OpenWizard{}, kCuda, kVulkan));
 }
+
+// Another video opened while the network share of the one playing no longer answers: its reading holds the
+// teardown, and the process ends without it.
+TEST_CASE("A teardown that never ends relaunches on the video asked for", "[app][chain_end]") {
+  const RelaunchTracks tracks{.audio = 2,
+                              .subtitle = std::optional<int>(4),
+                              .dropped_subtitles = {"/share/ep01.ass"},
+                              .subtitle_delay_ms = 250,
+                              .muted = true};
+  Reopen next{.position_us = 90'000'000, .paused = true};
+  next.next_file = "/home/ep02.mkv";
+  const auto wanted = relaunch_from_stuck(next, tracks);
+  REQUIRE(wanted);
+  CHECK(wanted->file == "/home/ep02.mkv");
+  CHECK_FALSE(wanted->start_us);  // its own resume point, not the instant of the video left
+  CHECK_FALSE(wanted->paused);
+  CHECK(wanted->reason == RelaunchReason::Settings);
+  // The tracks and the subtitles of the video left stay with it; the rest holds for the session.
+  CHECK_FALSE(wanted->tracks.audio);
+  CHECK_FALSE(wanted->tracks.subtitle);
+  CHECK(wanted->tracks.dropped_subtitles.empty());
+  CHECK(wanted->tracks.subtitle_delay_ms == 250);
+  CHECK(wanted->tracks.muted);
+  next.next_start_us = 5'000'000;
+  next.next_paused = true;
+  CHECK(relaunch_from_stuck(next, tracks)->start_us == 5'000'000);
+  CHECK(relaunch_from_stuck(next, tracks)->paused);
+  next.next_file = std::filesystem::path();  // back to the home screen
+  REQUIRE(relaunch_from_stuck(next, tracks));
+  CHECK(relaunch_from_stuck(next, tracks)->file.empty());
+  // The same video reopened would come back to the reading that does not answer; an end asks for nothing.
+  next.next_file.reset();
+  CHECK_FALSE(relaunch_from_stuck(next, tracks));
+  CHECK_FALSE(relaunch_from_stuck(std::nullopt, tracks));
+}

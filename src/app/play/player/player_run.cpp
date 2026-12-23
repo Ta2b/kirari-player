@@ -1019,12 +1019,19 @@ void mask_before_teardown(Player& p, AfterChain after) {
 // The teardown begins. A player leaving for good (closing, relaunch) stops taking the files of other
 // launches: nobody would read them (single_instance.h). A teardown stuck past kTeardownLimit exits the
 // process, saying so when the user did not ask to quit (a reopening, a failure, the end of the video) and the
-// run is not scripted.
-void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after) {
+// run is not scripted; it relaunches instead on the video asked for in place of this one.
+void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after,
+                    const std::optional<Reopen>& reopen) {
   if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
     mark_instance_closing();
   const bool asked = after == AfterChain::Leaves && p.quit;
-  guard.emplace(kTeardownLimit, [tell = !asked && !scripted_run(p.options)] { exit_chain_stuck(tell); });
+  guard.emplace(kTeardownLimit, [tell = !asked && !scripted_run(p.options), &paths = p.paths,
+                                 wanted = relaunch_from_stuck(reopen, p.relaunch_tracks())] {
+    if (tell && wanted)
+      (void)ask_relaunch(paths, wanted->file, wanted->start_us, wanted->paused, wanted->reason,
+                         wanted->tracks);
+    exit_chain_stuck(tell);
+  });
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
@@ -1150,7 +1157,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
   const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);
-  guard_teardown(teardown, p, after);
+  guard_teardown(teardown, p, after, reopen);
   session.end();
   p.screen.flush();
   mask_before_teardown(p, after);

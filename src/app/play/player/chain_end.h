@@ -10,6 +10,8 @@
 #include <variant>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/player_run.h"
+#include "app/play/player/relaunch_target.h"
 #include "app/play/session/input.h"
 #include "app/play/session/session.h"
 #include "core/engines.h"
@@ -31,6 +33,22 @@ constexpr AfterChain after_chain(bool reopens, bool quit, bool failed, bool back
   if (failed) return AfterChain::Fails;
   // Opened on a file, the player closes at its end as if q had been pressed.
   return back_home ? AfterChain::Home : AfterChain::Leaves;
+}
+
+// What a teardown that never ends relaunches the player on: the video asked for in place of this one, or the
+// home screen, which would be lost with the process. Nothing when this video reopens: its file may be what
+// holds the teardown. What holds for the session goes along, the tracks of this video do not.
+inline std::optional<RelaunchTarget> relaunch_from_stuck(const std::optional<Reopen>& reopen,
+                                                         const RelaunchTracks& tracks) {
+  if (!reopen || !reopen->next_file) return std::nullopt;
+  // Settings: the reason that says nothing on screen, neither the card nor the display being known at fault.
+  return RelaunchTarget{
+      .file = *reopen->next_file,
+      .start_us = reopen->next_start_us,
+      .paused = reopen->next_paused,
+      .reason = RelaunchReason::Settings,
+      .tracks = {
+          .subtitle_delay_ms = tracks.subtitle_delay_ms, .manual = tracks.manual, .muted = tracks.muted}};
 }
 
 // Where the chain that reopens starts: at asked (a change of size), otherwise on the source on screen.
