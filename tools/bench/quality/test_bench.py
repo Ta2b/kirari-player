@@ -52,6 +52,32 @@ def fake_rife(folder, planes=11):
     return save(nodes, [("input", [1, planes, "h", "w"])], [("output", [1, 3, "h", "w"])], inits, folder, "rife.onnx")
 
 
+def fake_warp(folder):
+    """An FP16 "RIFE" with the warp grid's two casts to FP32: it returns (width step × (w - 1) / 2 - 1) × 512 + 0.5,
+    hence 0.5 for the exact step of 128 columns, and the step's rounding otherwise."""
+    def scalar(name, value, dtype):
+        return numpy_helper.from_array(np.array([value], dtype).reshape(1, 1, 1, 1), name)
+
+    f32, one = TensorProto.FLOAT, numpy_helper.from_array(np.array([0], np.int64), "x")
+    nodes = [helper.make_node("Split", ["input", "parts"], ["images", "instant", "base", "step"], axis=1),
+             helper.make_node("Cast", ["base"], ["base32"], to=f32),
+             helper.make_node("Cast", ["step"], ["step32"], to=f32),
+             helper.make_node("Gather", ["step32", "x"], ["wide"], axis=1),
+             helper.make_node("Gather", ["base32", "x"], ["left"], axis=1),
+             helper.make_node("Mul", ["left", "zero"], ["nothing"]),
+             helper.make_node("Mul", ["wide", "half"], ["whole"]),
+             helper.make_node("Sub", ["whole", "unit"], ["gap"]),
+             helper.make_node("Mul", ["gap", "zoom"], ["zoomed"]),
+             helper.make_node("Add", ["zoomed", "middle"], ["shown"]),
+             helper.make_node("Add", ["shown", "nothing"], ["gray"]),
+             helper.make_node("Concat", ["gray", "gray", "gray"], ["rgb"], axis=1),
+             helper.make_node("Cast", ["rgb"], ["output"], to=F16)]
+    inits = [numpy_helper.from_array(np.array([6, 1, 2, 2], np.int64), "parts"), one,
+             scalar("zero", 0.0, np.float32), scalar("half", 63.5, np.float32), scalar("unit", 1.0, np.float32),
+             scalar("zoom", 512.0, np.float32), scalar("middle", 0.5, np.float32)]
+    return save(nodes, [("input", [1, 11, "h", "w"])], [("output", [1, 3, "h", "w"])], inits, folder, "warp.onnx")
+
+
 def fake_drba(folder):
     """An FP16 "DistilDRBA": the sum of the centre frames of the two pairs (planes 3 to 5 and 0 to 2)."""
     def const(name, values):
@@ -153,6 +179,14 @@ class Models(unittest.TestCase):
             out = net.middle(win)
             self.assertEqual(out.shape, (3, 90, 150))
             np.testing.assert_allclose(out, 0.3, atol=2e-3)  # (0,3 + 0,6) / 3
+
+    def test_the_warp_grid_stays_in_fp32(self):
+        # As in the player's kernels, which recompute it (rife_fused.glsl): rounded to FP16 it moves the picture.
+        with tempfile.TemporaryDirectory() as d:
+            net = models.Network(fake_warp(d))
+            self.assertEqual((net.kind, net.dtype), ("rife", np.float16))
+            win = [picture(i, 64, 128) for i in range(5)]
+            np.testing.assert_allclose(net.middle(win), 0.5, atol=1e-3)
 
     def test_drba_gets_k_plus_2_in_the_middle(self):
         with tempfile.TemporaryDirectory() as d:

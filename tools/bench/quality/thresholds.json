@@ -37,14 +37,14 @@
    "truth_psnr_min": 44.67
   },
   "rife_v4.25.onnx": {
-   "fidelity_psnr_worst_min": 49.28,
-   "fidelity_gap_worst_max": 52.29,
-   "truth_psnr_min": 46.94
+   "fidelity_psnr_worst_min": 71.99,
+   "fidelity_gap_worst_max": 4.81,
+   "truth_psnr_min": 47.78
   },
   "rife_v4.22_lite.onnx": {
-   "fidelity_psnr_worst_min": 49.55,
-   "fidelity_gap_worst_max": 32.08,
-   "truth_psnr_min": 47.26
+   "fidelity_psnr_worst_min": 70.55,
+   "fidelity_gap_worst_max": 3.56,
+   "truth_psnr_min": 48.17
   },
   "distil_drba_v2_lite.onnx": {
    "fidelity_psnr_worst_min": 72.96,
