@@ -36,15 +36,14 @@ import sources  # noqa: E402
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 SPAN = "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
 RIFE = ("rife_v4.22_lite.onnx", "rife_v4.25.onnx")
-# The tensors of the final flow and of the mask (src/app/play/engines/motion_model.cpp, kFlowTensors and
-# kMaskTensor).
+# The tensors of the final flow (one name per RIFE) and of the mask in the shipped graphs.
 FLOW_TENSORS = ("/Add_7_output_0", "/Add_5_output_0")
 MASK_TENSOR = "/Sigmoid_output_0"
 WARP_DEPTH = 8
 
 
 def _final_flow(graph):
-    """The final flow like is_final_flow: a single consumer, a Reshape that leads to a GridSample."""
+    """The final flow: a single consumer, a Reshape that leads to a GridSample."""
     users = {}
     for node in graph.node:
         for name in node.input:

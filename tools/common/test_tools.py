@@ -127,6 +127,18 @@ class Scripts(unittest.TestCase):
                 self.assertEqual(all(row[2:-1]), True, row)  # the five figures kept
 
 
+class Witness(unittest.TestCase):
+    def test_an_export_sent_to_vulkan_proves_nothing(self):
+        witness = load("witness", "bench/witness/witness.py")
+        export = "[app] [info] export: a.mkv; SPAN · cuda · 1920x1080\n"
+        self.assertIsNone(witness.engine_refusal(export, "cuda"))
+        # The player's line (src/app/play/live/chain_verdict.cpp), after a chain that had started on CUDA.
+        moved = "[app] [warning] kernel verdict: SPAN refused, the chain moves to kirari_backend_vulkan.so\n"
+        self.assertIn("the chain moves to {}", (TOOLS.parent / "src/app/play/live/chain_verdict.cpp").read_text(
+            encoding="utf-8"))
+        self.assertIn("kernel verdict", witness.engine_refusal(export + moved, "cuda") or "")
+
+
 class WrapLumaRgb(unittest.TestCase):
     def test_both_chroma_upsamplings_give_a_valid_model(self):
         try:

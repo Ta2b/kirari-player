@@ -9,7 +9,7 @@ Output: mean, p95, p99, p99.9 and maximum over all pixels.
       white >= 2); --json writes the summary as JSON on one line (tools/grade/compare_shots.sh).
 
 The PPMs come from `kirari play … --snapshot=FILE.pq.ppm --snapshot-at=S` on an HDR10 output
-(placebo_snapshot.cpp: P6, maximum 65535, most significant byte first). A: `--legacy-grade=split`, B: default.
+(placebo_snapshot.cpp: P6, maximum 65535, most significant byte first). A: default, B: the options on trial.
 """
 import argparse
 import json
