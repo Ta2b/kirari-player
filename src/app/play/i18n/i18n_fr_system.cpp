@@ -18,12 +18,12 @@ constexpr std::array kSystemPages{
         "has the new version.",
         "Cette version de Kirari reste. Paramètres > Général > Application permet de réessayer, ou la page "
         "de téléchargement propose la nouvelle version."},
-    Entry{
-        "At launch, Kirari checks for a new version, downloads and installs it with its progress on screen, "
-        "then restarts on it. If it does not start properly, the previous version comes back.",
-        "Au démarrage, Kirari cherche une nouvelle version, la télécharge et l'installe en affichant sa "
-        "progression, puis redémarre dessus. Si elle ne démarre pas correctement, la version précédente "
-        "revient."},
+    Entry{"Kirari checks for a new version in the background. At the next launch, it downloads and installs "
+          "it with its progress on screen, then restarts on it. If it does not start properly, the previous "
+          "version comes back.",
+          "Kirari cherche une nouvelle version en arrière-plan. Au lancement suivant, il la télécharge et "
+          "l'installe en affichant sa progression, puis redémarre dessus. Si elle ne démarre pas "
+          "correctement, la version précédente revient."},
     Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
           "announced. Recommended: At every launch.",
@@ -40,10 +40,10 @@ constexpr std::array kSystemPages{
           "Kirari cherche une nouvelle version et vérifie sa signature avant de l'installer. Rien n'est "
           "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander avant d'installer."},
     Entry{"Available: {} (skipped)", "Disponible : {} (version ignorée)"},
-    Entry{"At launch, Kirari checks for a new version and offers it on a screen: Install now, Skip this "
-          "version or Remind me later.",
-          "Au démarrage, Kirari cherche une nouvelle version et la propose sur un écran : Installer "
-          "maintenant, Ignorer cette version ou Me le rappeler plus tard."},
+    Entry{"Kirari checks for a new version in the background, then offers it on a screen at the next "
+          "launch: Install now, Skip this version or Remind me later.",
+          "Kirari cherche une nouvelle version en arrière-plan, puis la propose sur un écran au lancement "
+          "suivant : Installer maintenant, Ignorer cette version ou Me le rappeler plus tard."},
     Entry{"Kirari {} is downloaded. Click Restart to install.",
           "Kirari {} est téléchargé. Cliquez sur Redémarrer pour installer."},
     Entry{

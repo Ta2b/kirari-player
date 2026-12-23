@@ -8,12 +8,12 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kWizardTexts{
-    Entry{"At launch, Kirari checks for a new version and offers it: Install now, Skip this version or "
-          "Remind me later. Settings > General > Application can also install updates without asking. "
-          "Recommended: on.",
-          "Au démarrage, Kirari cherche une nouvelle version et la propose : Installer maintenant, Ignorer "
-          "cette version ou Me le rappeler plus tard. Paramètres > Général > Application peut aussi "
-          "installer les mises à jour sans demander. Recommandé : activé."},
+    Entry{"Kirari checks for a new version in the background and offers it at the next launch: Install now, "
+          "Skip this version or Remind me later. Settings > General > Application can also install updates "
+          "without asking. Recommended: on.",
+          "Kirari cherche une nouvelle version en arrière-plan et la propose au lancement suivant : "
+          "Installer maintenant, Ignorer cette version ou Me le rappeler plus tard. Paramètres > Général > "
+          "Application peut aussi installer les mises à jour sans demander. Recommandé : activé."},
     Entry{"ask before installing", "demander avant d'installer"},
     Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
     Entry{

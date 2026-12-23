@@ -134,9 +134,9 @@ void draw_comfort(Wizard& wizard) {
   bool wanted = wizard.update_mode != UpdateMode::Never;
   if (panel::check(
           i18n::tr("Keep Kirari up to date"), wanted, true,
-          {.body = i18n::tr("At launch, Kirari checks for a new version and offers it: Install now, "
-                            "Skip this version or Remind me later. Settings > General > Application can "
-                            "also install updates without asking. Recommended: on.")}))
+          {.body = i18n::tr("Kirari checks for a new version in the background and offers it at the next "
+                            "launch: Install now, Skip this version or Remind me later. Settings > General > "
+                            "Application can also install updates without asking. Recommended: on.")}))
     wizard.update_mode = wanted ? UpdateMode::Ask : UpdateMode::Never;
   section(i18n::tr("Default player"));
   panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false,

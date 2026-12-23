@@ -220,13 +220,13 @@ void update_choices(PlaySettings& d) {
   panel::reset_on_right_click(d.update_mode, panel::defaults().update_mode);
   const std::array<panel::ChoiceLine, 3> mode_lines{{
       {.name = i18n::tr("Ask before installing"),
-       .text = i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now, "
-                        "Skip this version or Remind me later.")},
+       .text = i18n::tr("Kirari checks for a new version in the background, then offers it on a screen at "
+                        "the next launch: Install now, Skip this version or Remind me later.")},
       {.name = i18n::tr("Install automatically"),
        .text =
-           i18n::tr("At launch, Kirari checks for a new version, downloads and installs it with its "
-                    "progress on screen, then restarts on it. If it does not start properly, the previous "
-                    "version comes back.")},
+           i18n::tr("Kirari checks for a new version in the background. At the next launch, it downloads "
+                    "and installs it with its progress on screen, then restarts on it. If it does not start "
+                    "properly, the previous version comes back.")},
       {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
   }};
   panel::tip(i18n::tr("When a new version is out"),
