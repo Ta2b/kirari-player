@@ -5,6 +5,10 @@ On top of the fork: ass_font_get_index reads n_faces under the font lock, which 
 threads render (a race seen under TSan, with fallback-font subtitles).
 And a bound: a glyph whose image would exceed four times the video image's area (4096x4096 at least) is not
 rendered (ass_outline_to_bitmap); an oversized \fs, \fscx or drawing took several GB per thread.
+And a bound on their sum: the pixel buffers alive at once (glyphs, composites, clips, blur scratch) stay under
+512 MiB, or 128 bytes per pixel of the frame if that is more (ass_aligned_alloc). What does not fit is left out,
+with a warning, and drawn again once the heavy frames are gone. Each glyph within its own bound, a script of 18 KB
+took over 11 GB.
 Regenerating: see ports/libass/portfile.cmake.
 
 diff --git a/configure.ac b/configure.ac
@@ -919,7 +923,7 @@ index b94d3e0..2c59d88 100644
  
      // usable after rasterizer_set_outline
 diff --git a/libass/ass_render.c b/libass/ass_render.c
-index 18f856a..7374370 100644
+index 18f856a..9da79a3 100644
 --- a/libass/ass_render.c
 +++ b/libass/ass_render.c
 @@ -47,6 +47,14 @@
@@ -937,7 +941,7 @@ index 18f856a..7374370 100644
  
  static bool text_info_init(TextInfo* text_info)
  {
-@@ -99,6 +107,95 @@ static void render_context_done(RenderContext *state)
+@@ -99,6 +107,99 @@ static void render_context_done(RenderContext *state)
      text_info_done(&state->text_info);
  }
  
@@ -1021,8 +1025,12 @@ index 18f856a..7374370 100644
 +        destroy_render_pool(priv);
 +        return;
 +    }
-+    for (int i = 0; i < n; i++)
-+        ass_rasterizer_init(&priv->engine, &priv->raster_pool[i], RASTERIZER_PRECISION);
++    for (int i = 0; i < n; i++) {
++        if (!ass_rasterizer_init(&priv->engine, &priv->raster_pool[i], RASTERIZER_PRECISION)) {
++            destroy_render_pool(priv);
++            return;
++        }
++    }
 +
 +    priv->pool = ass_thread_pool_create(n);
 +    if (!priv->pool)
@@ -1033,7 +1041,7 @@ index 18f856a..7374370 100644
  ASS_Renderer *ass_renderer_init(ASS_Library *library)
  {
      int error;
-@@ -129,6 +226,15 @@ ASS_Renderer *ass_renderer_init(ASS_Library *library)
+@@ -129,6 +230,16 @@ ASS_Renderer *ass_renderer_init(ASS_Library *library)
      priv->ftlibrary = ft;
      // images_root and related stuff is zero-filled in calloc
  
@@ -1045,11 +1053,12 @@ index 18f856a..7374370 100644
 +    }
 +
 +    priv->settings.render_thread_count = 1;  // serial by default
++    priv->seen_refusals = ass_aligned_refusals();
 +
      unsigned flags = ASS_CPU_FLAG_ALL;
  #if CONFIG_LARGE_TILES
      flags |= ASS_FLAG_LARGE_TILES;
-@@ -180,6 +286,12 @@ void ass_renderer_done(ASS_Renderer *render_priv)
+@@ -180,6 +291,12 @@ void ass_renderer_done(ASS_Renderer *render_priv)
      ass_frame_unref(render_priv->images_root);
      ass_frame_unref(render_priv->prev_images_root);
  
@@ -1062,7 +1071,7 @@ index 18f856a..7374370 100644
      ass_cache_done(render_priv->cache.composite_cache);
      ass_cache_done(render_priv->cache.bitmap_cache);
      ass_cache_done(render_priv->cache.outline_cache);
-@@ -195,6 +307,8 @@ void ass_renderer_done(ASS_Renderer *render_priv)
+@@ -195,6 +312,8 @@ void ass_renderer_done(ASS_Renderer *render_priv)
  
      render_context_done(&render_priv->state);
  
@@ -1071,7 +1080,7 @@ index 18f856a..7374370 100644
      free(render_priv->settings.default_font);
      free(render_priv->settings.default_family);
  
-@@ -725,7 +839,8 @@ static void blend_vector_clip(RenderContext *state, ASS_Image *head)
+@@ -725,7 +844,8 @@ static void blend_vector_clip(RenderContext *state, ASS_Image *head)
              !quantize_transform(m, &pos, NULL, true, &key))
          return;
  
@@ -1081,7 +1090,33 @@ index 18f856a..7374370 100644
      if (!clip_bm)
          return;
  
-@@ -1242,16 +1357,22 @@ size_t ass_outline_construct(void *key, void *value, void *priv)
+@@ -772,8 +892,10 @@ static void blend_vector_clip(RenderContext *state, ASS_Image *head)
+ 
+             // Allocate new buffer and add to free list
+             nbuffer = ass_aligned_alloc(align, as * ah + align, false);
+-            if (!nbuffer)
+-                break;
++            if (!nbuffer) {
++                cur->w = cur->h = cur->stride = 0;  // rather than unclipped
++                continue;
++            }
+ 
+             // Blend together
+             memcpy(nbuffer, abuffer, ((ah - 1) * as) + aw);
+@@ -791,8 +913,10 @@ static void blend_vector_clip(RenderContext *state, ASS_Image *head)
+             // Allocate new buffer and add to free list
+             unsigned ns = ass_align(align, w);
+             nbuffer = ass_aligned_alloc(align, ns * h + align, false);
+-            if (!nbuffer)
+-                break;
++            if (!nbuffer) {
++                cur->w = cur->h = cur->stride = 0;  // rather than unclipped
++                continue;
++            }
+ 
+             // Blend together
+             render_priv->engine.mul_bitmaps(nbuffer, ns,
+@@ -1242,16 +1366,22 @@ size_t ass_outline_construct(void *key, void *value, void *priv)
      case OUTLINE_GLYPH:
          {
              GlyphHashKey *k = &outline_key->u.glyph;
@@ -1106,7 +1141,7 @@ index 18f856a..7374370 100644
              break;
          }
      case OUTLINE_DRAWING:
-@@ -1381,7 +1502,7 @@ static void calc_transform_matrix(RenderContext *state,
+@@ -1381,7 +1511,7 @@ static void calc_transform_matrix(RenderContext *state,
   * They are returned in info->bm (glyph), info->bm_o (outline).
   */
  static void
@@ -1115,7 +1150,7 @@ index 18f856a..7374370 100644
                   int32_t *leftmost_x,
                   ASS_Vector *pos, ASS_Vector *pos_o,
                   ASS_DVector *offset, bool first, int flags)
-@@ -1409,7 +1530,8 @@ get_bitmap_glyph(RenderContext *state, GlyphInfo *info,
+@@ -1409,7 +1539,8 @@ get_bitmap_glyph(RenderContext *state, GlyphInfo *info,
      if (!quantize_transform(m, pos, offset, first, &key))
          return;
  
@@ -1125,7 +1160,7 @@ index 18f856a..7374370 100644
      if (!info->bm || !info->bm->buffer)
          info->bm = NULL;
  
-@@ -1533,7 +1655,8 @@ get_bitmap_glyph(RenderContext *state, GlyphInfo *info,
+@@ -1533,7 +1664,8 @@ get_bitmap_glyph(RenderContext *state, GlyphInfo *info,
              !quantize_transform(m, pos_o, offset, false, &key))
          return;
  
@@ -1135,7 +1170,7 @@ index 18f856a..7374370 100644
      if (!info->bm_o || !info->bm_o->buffer) {
          info->bm_o = NULL;
          *pos_o = *pos;
-@@ -1548,7 +1671,8 @@ static inline size_t outline_size(const ASS_Outline* outline)
+@@ -1548,7 +1680,8 @@ static inline size_t outline_size(const ASS_Outline* outline)
  
  size_t ass_bitmap_construct(void *key, void *value, void *priv)
  {
@@ -1145,7 +1180,7 @@ index 18f856a..7374370 100644
      BitmapHashKey *k = key;
      Bitmap *bm = value;
  
-@@ -1564,7 +1688,7 @@ size_t ass_bitmap_construct(void *key, void *value, void *priv)
+@@ -1564,7 +1697,7 @@ size_t ass_bitmap_construct(void *key, void *value, void *priv)
          ass_outline_transform_2d(&outline[1], &k->outline->outline[1], m);
      }
  
@@ -1154,7 +1189,7 @@ index 18f856a..7374370 100644
          memset(bm, 0, sizeof(*bm));
      ass_outline_free(&outline[0]);
      ass_outline_free(&outline[1]);
-@@ -2444,6 +2568,36 @@ static double restore_blur(int qblur)
+@@ -2444,6 +2577,36 @@ static double restore_blur(int qblur)
  }
  
  // Convert glyphs to bitmaps, combine them, apply blur, generate shadows.
@@ -1191,7 +1226,7 @@ index 18f856a..7374370 100644
  static void render_and_combine_glyphs(RenderContext *state,
                                        double device_x, double device_y)
  {
-@@ -2456,6 +2610,14 @@ static void render_and_combine_glyphs(RenderContext *state,
+@@ -2456,6 +2619,14 @@ static void render_and_combine_glyphs(RenderContext *state,
      CombinedBitmapInfo *combined_info = text_info->combined_bitmaps;
      CombinedBitmapInfo *current_info = NULL;
      ASS_DVector offset;
@@ -1206,7 +1241,7 @@ index 18f856a..7374370 100644
      for (int i = 0; i < text_info->length; i++) {
          GlyphInfo *info = text_info->glyphs + i;
          if (info->starts_new_run) new_run = true;
-@@ -2542,8 +2704,28 @@ static void render_and_combine_glyphs(RenderContext *state,
+@@ -2542,8 +2713,28 @@ static void render_and_combine_glyphs(RenderContext *state,
              ASS_Vector pos, pos_o;
              info->pos.x = double_to_d6(device_x + d6_to_double(info->pos.x) * render_priv->par_scale_x);
              info->pos.y = double_to_d6(device_y) + info->pos.y;
@@ -1237,7 +1272,7 @@ index 18f856a..7374370 100644
  
              if (!info->bm && !info->bm_o)
                  continue;
-@@ -2566,6 +2748,44 @@ static void render_and_combine_glyphs(RenderContext *state,
+@@ -2566,6 +2757,44 @@ static void render_and_combine_glyphs(RenderContext *state,
          }
      }
  
@@ -1282,7 +1317,7 @@ index 18f856a..7374370 100644
      for (int i = 0; i < nb_bitmaps; i++) {
          CombinedBitmapInfo *info = &combined_info[i];
          if (!info->bitmap_count) {
-@@ -2640,6 +2860,74 @@ int ass_be_padding(int be)
+@@ -2640,6 +2869,74 @@ int ass_be_padding(int be)
  }
  
  
@@ -1357,7 +1392,7 @@ index 18f856a..7374370 100644
  size_t ass_composite_construct(void *key, void *value, void *priv)
  {
      ASS_Renderer *render_priv = priv;
-@@ -2679,19 +2967,7 @@ size_t ass_composite_construct(void *key, void *value, void *priv)
+@@ -2679,19 +2976,7 @@ size_t ass_composite_construct(void *key, void *value, void *priv)
          Bitmap *dst = &v->bm;
          dst->left = rect.x_min - bord;
          dst->top  = rect.y_min - bord;
@@ -1378,7 +1413,7 @@ index 18f856a..7374370 100644
      }
      if (!bord && n_bm_o == 1) {
          ass_copy_bitmap(&render_priv->engine, &v->bm_o, last_o->bm_o);
-@@ -2704,27 +2980,20 @@ size_t ass_composite_construct(void *key, void *value, void *priv)
+@@ -2704,27 +2989,20 @@ size_t ass_composite_construct(void *key, void *value, void *priv)
          Bitmap *dst = &v->bm_o;
          dst->left = rect_o.x_min - bord;
          dst->top  = rect_o.y_min - bord;
@@ -1414,7 +1449,30 @@ index 18f856a..7374370 100644
  
      if (!(flags & FILTER_FILL_IN_BORDER) && !(flags & FILTER_FILL_IN_SHADOW))
          ass_fix_outline(&v->bm, &v->bm_o);
-@@ -3072,6 +3341,12 @@ ass_start_frame(ASS_Renderer *render_priv, ASS_Track *track,
+@@ -3020,6 +3298,22 @@ ass_render_event(RenderContext *state, ASS_Event *event,
+  */
+ static void check_cache_limits(ASS_Renderer *priv, CacheStore *cache)
+ {
++    // A bitmap refused for lack of memory (ass_aligned_alloc) is cached empty.
++    // Once the heavy frames are gone, everything is drawn anew, or the glyphs they
++    // share with later text would stay missing.
++    size_t refusals = ass_aligned_refusals();
++    if (refusals != priv->seen_refusals) {
++        priv->seen_refusals = refusals;
++        if (!priv->starved)
++            ass_msg(priv->library, MSGL_WARN,
++                    "Subtitle bitmaps take too much memory: some are left out");
++        priv->starved = true;
++    } else if (priv->starved && ass_aligned_has_room()) {
++        ass_cache_empty(cache->composite_cache);
++        ass_cache_empty(cache->bitmap_cache);
++        priv->starved = false;
++    }
++
+     ass_cache_cut(cache->composite_cache, cache->composite_max_size);
+     ass_cache_cut(cache->bitmap_cache, cache->bitmap_max_size);
+     ass_cache_cut(cache->outline_cache, cache->glyph_max);
+@@ -3072,6 +3366,12 @@ ass_start_frame(ASS_Renderer *render_priv, ASS_Track *track,
      }
  
      setup_shaper(render_priv->state.shaper, render_priv);
@@ -1427,7 +1485,7 @@ index 18f856a..7374370 100644
  
      // PAR correction
      double par = render_priv->settings.par;
-@@ -3358,6 +3633,76 @@ static ASS_Image *ass_free_image(ASS_Image *img) {
+@@ -3358,6 +3658,76 @@ static ASS_Image *ass_free_image(ASS_Image *img) {
      return next;
  }
  
@@ -1504,7 +1562,7 @@ index 18f856a..7374370 100644
  /**
   * \brief render a frame
   * \param priv library handle
-@@ -3379,6 +3724,12 @@ ASS_Image *ass_render_frame(ASS_Renderer *priv, ASS_Track *track,
+@@ -3379,6 +3749,12 @@ ASS_Image *ass_render_frame(ASS_Renderer *priv, ASS_Track *track,
  
      // render events separately
      int cnt = 0;
@@ -1517,7 +1575,7 @@ index 18f856a..7374370 100644
      for (int i = 0; i < track->n_events; i++) {
          ASS_Event *event = track->events + i;
          if ((event->Start <= now)
-@@ -3450,7 +3801,7 @@ void ass_frame_ref(ASS_Image *img)
+@@ -3450,7 +3826,7 @@ void ass_frame_ref(ASS_Image *img)
  {
      if (!img)
          return;
@@ -1526,7 +1584,7 @@ index 18f856a..7374370 100644
  }
  
  /**
-@@ -3459,7 +3810,7 @@ void ass_frame_ref(ASS_Image *img)
+@@ -3459,7 +3835,7 @@ void ass_frame_ref(ASS_Image *img)
   */
  void ass_frame_unref(ASS_Image *img)
  {
@@ -1536,7 +1594,7 @@ index 18f856a..7374370 100644
      do {
          img = ass_free_image(img);
 diff --git a/libass/ass_render.h b/libass/ass_render.h
-index e1eb7d2..27dd6d6 100644
+index e1eb7d2..a4a49af 100644
 --- a/libass/ass_render.h
 +++ b/libass/ass_render.h
 @@ -39,6 +39,12 @@
@@ -1571,7 +1629,16 @@ index e1eb7d2..27dd6d6 100644
  } ASS_Settings;
  
  // a rendered event
-@@ -338,6 +347,22 @@ struct ass_renderer {
+@@ -315,6 +324,8 @@ struct ass_renderer {
+     size_t num_emfonts;
+     ASS_Settings settings;
+     int render_id;
++    size_t seen_refusals;       // ass_aligned_refusals() when the last frame started
++    bool starved;               // the caches hold bitmaps left empty for lack of memory
+ 
+     ASS_Image *images_root;     // rendering result is stored here
+     ASS_Image *prev_images_root;
+@@ -338,6 +349,22 @@ struct ass_renderer {
      BitmapEngine engine;
  
      ASS_Style user_override_style;
@@ -1594,7 +1661,7 @@ index e1eb7d2..27dd6d6 100644
  };
  
  typedef struct render_priv {
-@@ -355,6 +380,9 @@ typedef struct {
+@@ -355,6 +382,9 @@ typedef struct {
  void ass_reset_render_context(RenderContext *state, ASS_Style *style);
  void ass_frame_ref(ASS_Image *img);
  void ass_frame_unref(ASS_Image *img);
@@ -1605,10 +1672,18 @@ index e1eb7d2..27dd6d6 100644
  
  // XXX: this is actually in ass.c, includes should be fixed later on
 diff --git a/libass/ass_render_api.c b/libass/ass_render_api.c
-index ee1620a..6d0bcb6 100644
+index ee1620a..c137881 100644
 --- a/libass/ass_render_api.c
 +++ b/libass/ass_render_api.c
-@@ -137,6 +137,25 @@ void ass_set_line_spacing(ASS_Renderer *priv, double line_spacing)
+@@ -37,6 +37,7 @@ static void ass_reconfigure(ASS_Renderer *priv)
+ 
+     priv->width = settings->frame_width;
+     priv->height = settings->frame_height;
++    ass_aligned_fit_limit((size_t) priv->width * priv->height);
+     priv->frame_content_width = settings->frame_width - settings->left_margin -
+         settings->right_margin;
+     priv->frame_content_height = settings->frame_height - settings->top_margin -
+@@ -137,6 +138,25 @@ void ass_set_line_spacing(ASS_Renderer *priv, double line_spacing)
      priv->settings.line_spacing = line_spacing;
  }
  
@@ -2080,10 +2155,10 @@ index 0000000..d07e699
 +#endif // CONFIG_THREADS
 diff --git a/libass/ass_threading.h b/libass/ass_threading.h
 new file mode 100644
-index 0000000..b94376e
+index 0000000..c34472c
 --- /dev/null
 +++ b/libass/ass_threading.h
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,250 @@
 +/*
 + * Copyright (C) 2026 libass contributors
 + *
@@ -2189,7 +2264,7 @@ index 0000000..b94376e
 +#endif // _WIN32
 +
 +// --- Atomics ---------------------------------------------------------------
-+// Refcounts and the LRU frame stamp. Increment/decrement return the new value.
++// Refcounts and the LRU frame stamp. Increment/decrement/add return the new value.
 +
 +#if defined(__STDC_NO_ATOMICS__) && defined(_MSC_VER)
 +
@@ -2214,6 +2289,8 @@ index 0000000..b94376e
 +{ return (size_t) ASS_ILADD((volatile ASS_ILACTYPE *) p, 1) + 1; }
 +static inline size_t ass_atomic_dec_size(ass_atomic_size_t *p)
 +{ return (size_t) ASS_ILADD((volatile ASS_ILACTYPE *) p, -1) - 1; }
++static inline size_t ass_atomic_add_size(ass_atomic_size_t *p, size_t n)
++{ return (size_t) ASS_ILADD((volatile ASS_ILACTYPE *) p, (ASS_ILACTYPE) n) + n; }
 +static inline size_t ass_atomic_load_size(const ass_atomic_size_t *p)
 +{ return *p; }
 +static inline void   ass_atomic_store_size(ass_atomic_size_t *p, size_t v)
@@ -2244,6 +2321,8 @@ index 0000000..b94376e
 +{ return atomic_fetch_add_explicit(p, 1, memory_order_relaxed) + 1; }
 +static inline size_t ass_atomic_dec_size(ass_atomic_size_t *p)
 +{ return atomic_fetch_sub_explicit(p, 1, memory_order_acq_rel) - 1; }
++static inline size_t ass_atomic_add_size(ass_atomic_size_t *p, size_t n)
++{ return atomic_fetch_add_explicit(p, n, memory_order_relaxed) + n; }
 +static inline size_t ass_atomic_load_size(const ass_atomic_size_t *p)
 +{ return atomic_load_explicit(p, memory_order_relaxed); }
 +static inline void   ass_atomic_store_size(ass_atomic_size_t *p, size_t v)
@@ -2317,6 +2396,7 @@ index 0000000..b94376e
 +
 +static inline size_t ass_atomic_inc_size(ass_atomic_size_t *p)        { return ++(*p); }
 +static inline size_t ass_atomic_dec_size(ass_atomic_size_t *p)        { return --(*p); }
++static inline size_t ass_atomic_add_size(ass_atomic_size_t *p, size_t n) { return *p += n; }
 +static inline size_t ass_atomic_load_size(const ass_atomic_size_t *p) { return *p; }
 +static inline void   ass_atomic_store_size(ass_atomic_size_t *p, size_t v) { *p = v; }
 +
@@ -2329,6 +2409,112 @@ index 0000000..b94376e
 +#endif // CONFIG_THREADS
 +
 +#endif // LIBASS_THREADING_H
+diff --git a/libass/ass_utils.c b/libass/ass_utils.c
+index 01bb8a8..25368e2 100644
+--- a/libass/ass_utils.c
++++ b/libass/ass_utils.c
+@@ -29,6 +29,7 @@
+ #include "ass.h"
+ #include "ass_utils.h"
+ #include "ass_string.h"
++#include "ass_threading.h"
+ 
+ // Fallbacks
+ #ifndef HAVE_STRDUP
+@@ -56,16 +57,57 @@ char *ass_strndup_fallback(const char *s, size_t n)
+ }
+ #endif
+ 
++// Every pixel buffer comes from ass_aligned_alloc: glyphs, composites, clips,
++// backgrounds and blur scratch. Each is bounded (see ass_outline_to_bitmap), but
++// they live until the frame ends, so a script of a few KB that shows a hundred
++// large drawings at once took all the memory. The sum is therefore bounded too,
++// for the whole process: a cached bitmap can outlive its renderer. The
++// limit is far above any real script: 512 MiB, or 128 bytes per pixel of the
++// largest frame, i.e. 128 full-frame bitmaps.
++#define ALIGNED_LIMIT_MIN ((size_t) 512 << 20)
++static ass_atomic_size_t aligned_used, aligned_limit, aligned_refusals;
++
++static size_t get_aligned_limit(void)
++{
++    return FFMAX(ass_atomic_load_size(&aligned_limit), ALIGNED_LIMIT_MIN);
++}
++
++void ass_aligned_fit_limit(size_t frame_area)
++{
++    size_t limit = FFMIN(frame_area, SIZE_MAX / 256) * 128;
++    if (limit > ass_atomic_load_size(&aligned_limit))
++        ass_atomic_store_size(&aligned_limit, limit);
++}
++
++size_t ass_aligned_refusals(void)
++{
++    return ass_atomic_load_size(&aligned_refusals);
++}
++
++bool ass_aligned_has_room(void)
++{
++    return ass_atomic_load_size(&aligned_used) < get_aligned_limit() / 2;
++}
++
+ void *ass_aligned_alloc(size_t alignment, size_t size, bool zero)
+ {
+     assert(!(alignment & (alignment - 1))); // alignment must be power of 2
+-    if (size >= SIZE_MAX - alignment - sizeof(void *))
++    const size_t header = sizeof(size_t) + sizeof(void *);
++    if (size >= SIZE_MAX - alignment - header)
+         return NULL;
+-    char *allocation = zero ? calloc(1, size + sizeof(void *) + alignment - 1)
+-                            : malloc(size + sizeof(void *) + alignment - 1);
+-    if (!allocation)
++    size += header + alignment - 1;
++    if (ass_atomic_add_size(&aligned_used, size) > get_aligned_limit()) {
++        ass_atomic_add_size(&aligned_used, 0 - size);
++        ass_atomic_inc_size(&aligned_refusals);
+         return NULL;
+-    char *ptr = allocation + sizeof(void *);
++    }
++    char *allocation = zero ? calloc(1, size) : malloc(size);
++    if (!allocation) {
++        ass_atomic_add_size(&aligned_used, 0 - size);
++        return NULL;
++    }
++    *(size_t *)allocation = size;
++    char *ptr = allocation + header;
+     unsigned int misalign = (uintptr_t)ptr & (alignment - 1);
+     if (misalign)
+         ptr += alignment - misalign;
+@@ -75,8 +117,11 @@ void *ass_aligned_alloc(size_t alignment, size_t size, bool zero)
+ 
+ void ass_aligned_free(void *ptr)
+ {
+-    if (ptr)
+-        free(*((void **)ptr - 1));
++    if (!ptr)
++        return;
++    size_t *allocation = *((void **)ptr - 1);
++    ass_atomic_add_size(&aligned_used, 0 - *allocation);
++    free(allocation);
+ }
+ 
+ /**
+diff --git a/libass/ass_utils.h b/libass/ass_utils.h
+index 5b7cc7a..7584c83 100644
+--- a/libass/ass_utils.h
++++ b/libass/ass_utils.h
+@@ -89,6 +89,12 @@ static inline bool ass_string_equal(ASS_StringView str1, ASS_StringView str2)
+ 
+ void *ass_aligned_alloc(size_t alignment, size_t size, bool zero);
+ void ass_aligned_free(void *ptr);
++// Bound on the sum of the living ass_aligned_alloc buffers, raised to fit a frame
++// of this many pixels; how many requests it has refused; and whether less than
++// half of it is in use.
++void ass_aligned_fit_limit(size_t frame_area);
++size_t ass_aligned_refusals(void);
++bool ass_aligned_has_room(void);
+ 
+ void *ass_realloc_array(void *ptr, size_t nmemb, size_t size);
+ void *ass_try_realloc_array(void *ptr, size_t nmemb, size_t size);
 diff --git a/libass/libass.sym b/libass/libass.sym
 index 4cc6215..e9916ce 100644
 --- a/libass/libass.sym

@@ -135,23 +135,33 @@ void emit_font(const FontTag& tag, std::string& out) {
   out += '}';
 }
 
-// Active value of an attribute after closing: that of the nearest enclosing tag, otherwise empty, which gives
-// libass back the style's value.
-std::string enclosing(const std::vector<FontTag>& stack, std::optional<std::string> FontTag::* field) {
-  for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
-    if (const std::optional<std::string>& value = (*it).*field) return *value;
-  }
-  return {};
+// A <font> tag still open: what it set, and what is active inside it, its enclosing tags included. The second
+// is kept with each tag, not searched at the closing: a cue that opens thousands of them stays linear.
+struct OpenFont {
+  FontTag set;
+  FontTag active;
+};
+
+void open_font(FontTag tag, std::vector<OpenFont>& stack, std::string& out) {
+  emit_font(tag, out);
+  FontTag active = stack.empty() ? FontTag{} : stack.back().active;
+  if (tag.color) active.color = tag.color;
+  if (tag.face) active.face = tag.face;
+  if (tag.size) active.size = tag.size;
+  stack.push_back({.set = std::move(tag), .active = std::move(active)});
 }
 
-void close_font(std::vector<FontTag>& stack, std::string& out) {
+// Each attribute the closed tag had set goes back to the enclosing tags' value; without one, empty, which
+// gives libass back the style's.
+void close_font(std::vector<OpenFont>& stack, std::string& out) {
   if (stack.empty()) return;
-  const FontTag closed = std::move(stack.back());
+  const FontTag closed = std::move(stack.back().set);
   stack.pop_back();
+  const FontTag outer = stack.empty() ? FontTag{} : stack.back().active;
   FontTag restore;
-  if (closed.color) restore.color = enclosing(stack, &FontTag::color);
-  if (closed.face) restore.face = enclosing(stack, &FontTag::face);
-  if (closed.size) restore.size = enclosing(stack, &FontTag::size);
+  if (closed.color) restore.color = outer.color.value_or("");
+  if (closed.face) restore.face = outer.face.value_or("");
+  if (closed.size) restore.size = outer.size.value_or("");
   emit_font(restore, out);
 }
 
@@ -205,7 +215,7 @@ bool webvtt_tag(std::string_view tag) {
 
 // Translates a tag (without < or >); false if it is text. An unknown tag is text in an SRT; WebVTT gives it
 // no place on the screen: a voice, a class, a language, a timestamp.
-bool convert_tag(std::string_view tag, TextMarkup markup, std::vector<FontTag>& fonts, std::string& out) {
+bool convert_tag(std::string_view tag, TextMarkup markup, std::vector<OpenFont>& fonts, std::string& out) {
   const bool webvtt = markup == TextMarkup::WebVtt;
   if (webvtt && !webvtt_tag(tag)) return false;
   const bool closing = tag.starts_with('/');
@@ -229,8 +239,7 @@ bool convert_tag(std::string_view tag, TextMarkup markup, std::vector<FontTag>& 
     if (closing) {
       close_font(fonts, out);
     } else {
-      fonts.push_back(parse_font(rest));
-      emit_font(fonts.back(), out);
+      open_font(parse_font(rest), fonts, out);
     }
     return true;
   }
@@ -240,7 +249,7 @@ bool convert_tag(std::string_view tag, TextMarkup markup, std::vector<FontTag>& 
 std::string text_to_ass(std::string_view text, TextMarkup markup) {
   std::string out;
   out.reserve(text.size());
-  std::vector<FontTag> fonts;
+  std::vector<OpenFont> fonts;
   for (std::size_t i = 0; i < text.size(); ++i) {
     const char c = text[i];
     if (c == '\r') continue;

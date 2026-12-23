@@ -115,17 +115,20 @@ std::string& failing_renames() {
   return text;
 }
 
+bool held_for_tests(const fs::path& path) {
+  return !failing_renames().empty() &&
+         core::to_utf8(path.generic_u8string()).find(failing_renames()) != std::string::npos;
+}
+
 std::error_code move_file(const fs::path& from, const fs::path& to) {
-  if (!failing_renames().empty() &&
-      core::to_utf8(from.generic_u8string()).find(failing_renames()) != std::string::npos)
-    return std::make_error_code(std::errc::permission_denied);
+  if (held_for_tests(from)) return std::make_error_code(std::errc::permission_denied);
   return core::rename_retrying(from, to);
 }
 
 // --- Rollback of a folder ---
 
-// New files a rollback could not remove (running under Windows) join the package's list: the next launch
-// and the uninstaller remove them (remove_set_aside, kirari.iss).
+// Files set aside that a rollback or a settled swap could not remove (running or held under Windows) join the
+// package's list: the next launch and the uninstaller remove them (remove_set_aside, kirari.iss).
 void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftovers) {
   if (leftovers.empty()) return;
   const std::set<std::string> listed = file_list(folder);
@@ -187,8 +190,14 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::
 }
 
 void settle_folder(const fs::path& folder) {
-  for (const Entry& entry : read_journal(folder))
-    if (entry.replaced) remove_quietly(with_suffix(folder / entry.relative, kReplacedSuffix));
+  std::vector<fs::path> leftovers;
+  for (const Entry& entry : read_journal(folder)) {
+    if (!entry.replaced) continue;
+    const fs::path old = with_suffix(folder / entry.relative, kReplacedSuffix);
+    if (!held_for_tests(old)) remove_quietly(old);
+    if (present(old)) leftovers.push_back(entry.relative);
+  }
+  list_leftovers(folder, leftovers);
   std::error_code ignored;
   fs::remove(journal_of(folder), ignored);
 }
@@ -224,8 +233,14 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     obsolete.push_back(relative);
     entries.push_back({.replaced = true, .relative = relative});
   }
-  std::ranges::stable_partition(
-      entries, [](const Entry& entry) { return generic_name(entry.relative) != kExecutableName; });
+  // What the old player does not know, what the new one replaces, the player, and only then what the old one
+  // alone needed: whatever the moment of a cut, the player in place finds the libraries it names.
+  const auto turn = [&](const Entry& entry) {
+    if (std::ranges::contains(obsolete, entry.relative)) return 3;
+    if (generic_name(entry.relative) == kExecutableName) return 2;
+    return entry.replaced ? 1 : 0;
+  };
+  std::ranges::stable_sort(entries, {}, turn);
   for (const fs::path& relative : folders) {
     fs::create_directories(into / relative, error);
     if (error) return io_refusal(i18n::tr("cannot write"), into / relative, error);
@@ -251,6 +266,11 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     error = move_file(from / entry.relative, target);
     if (error) return failed(target);
   }
+  // The renames on disk before the caller records the swap as done: a power cut in the seconds that follow
+  // would otherwise leave that record, and only a part of the files.
+  std::set<fs::path> touched;
+  for (const Entry& entry : entries) touched.insert((into / entry.relative).parent_path());
+  for (const fs::path& folder : touched) core::sync_directory(folder);
   return {};
 }
 

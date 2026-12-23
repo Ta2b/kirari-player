@@ -11,6 +11,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <array>
+#include <charconv>
 #include <system_error>
 #include <vector>
 #include <windows.h>
@@ -30,9 +32,17 @@ std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view te
 namespace {
 
 // The SYSTEM's ANSI code page, the one programs without a UTF-8 manifest read back (curl, tar).
-// kirari's executables carry activeCodePage=UTF-8: for them CP_ACP is 65001, whatever the system's page. 0
-// when it cannot be read.
+// kirari's executables carry activeCodePage=UTF-8: for them CP_ACP is 65001, whatever the system's page. The
+// registry holds the page Windows starts with, 65001 under "Use Unicode UTF-8"; the system's language, read
+// without it, may still give its own page then. 0 when neither can be read.
 UINT system_ansi_code_page() {
+  std::array<char, 16> text{};
+  DWORD size = static_cast<DWORD>(sizeof(text));
+  UINT stored = 0;
+  if (RegGetValueA(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", "ACP",
+                   RRF_RT_REG_SZ, nullptr, text.data(), &size) == ERROR_SUCCESS &&
+      std::from_chars(text.data(), text.data() + text.size(), stored).ec == std::errc{} && stored != 0)
+    return stored;
   DWORD page = 0;
   const int written =
       GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,

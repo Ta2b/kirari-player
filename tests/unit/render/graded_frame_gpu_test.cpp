@@ -1,6 +1,7 @@
 // A frame graded before the warp (chain/run/source_grade.h) reaches the screen in PQ: the flash limiter and
 // sharpening, which the other path runs before the grade (the screen's own grade, the export), must leave the
-// same image on it. Both paths rendered by libplacebo with the shipped LUTs, on uniform images and steps.
+// same image on it, and so must its enlargement. Both paths rendered by libplacebo with the shipped LUTs, on
+// uniform images and steps.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,6 +17,7 @@
 #include "grade_chain_support.h"
 #include "render/flash_dim.h"
 #include "render/grade_curve.h"
+#include "render/graded_scale.h"
 #include "render/sharpen.h"
 
 namespace kirari::render {
@@ -40,7 +42,7 @@ pl_color_space output_space(double peak) {
 }
 
 Pixels pass(Gpu& gpu, const Pixels& pixels, const pl_color_space& from, const pl_color_space& to,
-            const Hooks& hooks) {
+            const Hooks& hooks, int side = kSide) {
   const pl_gpu g = gpu.vk->gpu;
   pl_tex_params tex{};
   tex.w = kSide;
@@ -50,6 +52,8 @@ Pixels pass(Gpu& gpu, const Pixels& pixels, const pl_color_space& from, const pl
   tex.host_writable = true;
   tex.initial_data = pixels.data();
   pl_tex in = pl_tex_create(g, &tex);
+  tex.w = side;
+  tex.h = side;
   tex.initial_data = nullptr;
   tex.sampleable = false;
   tex.host_writable = false;
@@ -67,9 +71,10 @@ Pixels pass(Gpu& gpu, const Pixels& pixels, const pl_color_space& from, const pl
   image.color = from;
   pl_frame target = frame_of(out, true);
   target.color = to;
+  target.crop = {0, 0, static_cast<float>(side), static_cast<float>(side)};
   REQUIRE(pl_render_image(gpu.renderer, &image, &target, &render));
   CHECK(pl_renderer_get_errors(gpu.renderer).errors == PL_RENDER_ERR_NONE);
-  Pixels result(pixels.size());
+  Pixels result(static_cast<std::size_t>(side) * static_cast<std::size_t>(side) * 4);
   pl_tex_transfer_params download{};
   download.tex = out;
   download.ptr = result.data();
@@ -100,9 +105,9 @@ Rgb gray_of(double nits) {
   return gray(255.0 * std::pow(nits / 203.0, 1.0 / 2.4));
 }
 
-// The nits of the pixel `x` of the middle row.
-Rgb nits_at(const Pixels& pixels, int x) {
-  const std::size_t at = (static_cast<std::size_t>(kSide / 2) * kSide + static_cast<std::size_t>(x)) * 4;
+// The nits of the pixel `x` of the middle row, in an image of `side` pixels.
+Rgb nits_at(const Pixels& pixels, int x, int side = kSide) {
+  const std::size_t at = (static_cast<std::size_t>(side / 2 * side) + static_cast<std::size_t>(x)) * 4;
   return {pq_to_nits(pixels[at] / 65535.0), pq_to_nits(pixels[at + 1] / 65535.0),
           pq_to_nits(pixels[at + 2] / 65535.0)};
 }
@@ -126,16 +131,16 @@ struct Output {
     gpu.grade->set_params(params);
   }
   // The screen's own order: the hook on the source, then the grade.
-  Pixels before_grade(const Pixels& source, const pl_hook* hook) const {
+  Pixels before_grade(const Pixels& source, const pl_hook* hook, int side = kSide) const {
     Hooks hooks;
     if (hook != nullptr) hooks.push_back(hook);
     const auto grade = gpu.grade->hooks();
     hooks.insert(hooks.end(), grade.begin(), grade.end());
-    return pass(gpu, source, source_space(), space, hooks);
+    return pass(gpu, source, source_space(), space, hooks, side);
   }
   // The frame graded before the warp, then the screen's hook.
-  Pixels after_grade(const Pixels& source, const pl_hook* hook) const {
-    return pass(gpu, before_grade(source, nullptr), space, space, {hook});
+  Pixels after_grade(const Pixels& source, const pl_hook* hook, int side = kSide) const {
+    return pass(gpu, before_grade(source, nullptr), space, space, {hook}, side);
   }
 };
 
@@ -269,6 +274,97 @@ TEST_CASE("frame graded before the warp: sharpened with the fringe its source ge
       CHECK(light(nits_at(shown, kEdge + 40)) == Catch::Approx(plain).epsilon(0.01));
     }
   }
+}
+
+namespace {
+
+struct Range {
+  double darkest = 1e9;
+  double brightest = 0.0;
+};
+// The light on either side of the middle of an image of `side` pixels, where the filter's ringing is.
+Range around_middle(const Pixels& pixels, int side) {
+  Range range;
+  for (int x = side / 2 - 12; x < side / 2 + 12; ++x) {
+    const double nits = light(nits_at(pixels, x, side));
+    range.darkest = std::min(range.darkest, nits);
+    range.brightest = std::max(range.brightest, nits);
+  }
+  return range;
+}
+
+}  // namespace
+
+TEST_CASE("frame graded before the warp: enlarged with the edges its source gets", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  GradedScaleHook scale;
+  const Output output(gpu, kPeak, 40.0);
+  struct Edge {
+    Rgb dark;
+    Rgb bright;
+    bool vivid = false;
+  };
+  const std::array edges{Edge{gray(40.0), gray(235.0)},
+                         Edge{gray(16.0), gray(200.0)},
+                         Edge{gray(128.0), gray(180.0)},
+                         Edge{gray(200.0), gray(255.0)},
+                         Edge{gray(24.0), Rgb{235.0, 190.0, 160.0}},
+                         Edge{gray(24.0), Rgb{70.0, 120.0, 220.0}, true}};
+  for (const int side : {kSide * 4 / 3, kSide * 3 / 2, kSide * 2}) {
+    for (const Edge& edge : edges) {
+      const Pixels source = step(edge.dark, edge.bright);
+      const Pixels wanted = output.before_grade(source, nullptr, side);
+      const Pixels shown = output.after_grade(source, scale.hook_for(*gpu.grade->curve()), side);
+      const Range want = around_middle(wanted, side);
+      const Range got = around_middle(shown, side);
+      const double flat_nits = light(nits_at(wanted, side - side / 8, side));
+      CAPTURE(side, edge.dark, edge.bright, flat_nits, want.darkest, want.brightest, got.darkest,
+              got.brightest);
+      // A vivid color, whose channels the stack mixes, comes out a little under.
+      CHECK(got.brightest == Catch::Approx(want.brightest).epsilon(edge.vivid ? 0.07 : 0.03));
+      CHECK(got.darkest == Catch::Approx(want.darkest).margin(0.02 * flat_nits));
+      // As sharp: the pixels of the edge itself, in PQ codes.
+      for (int x = side / 2 - 3; x < side / 2 + 3; ++x) {
+        CHECK(nits_to_pq(light(nits_at(shown, x, side))) ==
+              Catch::Approx(nits_to_pq(light(nits_at(wanted, x, side)))).margin(0.03));
+      }
+      // Flat areas do not move.
+      CHECK(light(nits_at(shown, side - side / 8, side)) == Catch::Approx(flat_nits).epsilon(0.01));
+    }
+  }
+}
+
+// Emitters are graded above the source's white, where the curve of grays rises to the end of PQ in one
+// segment: read through it, the ringing of a 900-nit lamp went up to 6,100 nits.
+TEST_CASE("frame graded before the warp: an emitter enlarged keeps to its light", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  GradedScaleHook scale;
+  const Output output(gpu, kPeak, 40.0);
+  constexpr int kLarge = kSide * 3 / 2;
+  const auto pq_gray = [](double nits) { return gray(255.0 * nits_to_pq(nits)); };
+  for (const double around : {2.0, 100.0, 400.0}) {
+    const Pixels graded = step(pq_gray(around), pq_gray(900.0));
+    const Pixels shown =
+        pass(gpu, graded, output.space, output.space, {scale.hook_for(*gpu.grade->curve())}, kLarge);
+    CAPTURE(around);
+    CHECK(around_middle(shown, kLarge).brightest <= 1.15 * 900.0);
+    CHECK(nits_at(shown, kLarge - 40, kLarge)[1] == Catch::Approx(900.0).epsilon(0.01));
+    CHECK(nits_at(shown, 40, kLarge)[1] == Catch::Approx(around).epsilon(0.02));
+  }
+}
+
+TEST_CASE("graded frame: enlarged only when neither side is reduced", "[render]") {
+  const pl_rect2df image{0.0F, 0.0F, 1920.0F, 1080.0F};
+  CHECK(enlarged(image, {0.0F, 0.0F, 2560.0F, 1440.0F}));
+  CHECK(enlarged(image, {320.0F, 0.0F, 2240.0F, 1440.0F}));  // one side alone: anamorphic
+  CHECK_FALSE(enlarged(image, {0.0F, 0.0F, 1920.0F, 1080.0F}));
+  CHECK_FALSE(enlarged(image, {0.0F, 0.2F, 1920.0F, 1080.4F}));  // drawn on whole points
+  CHECK_FALSE(enlarged(image, {0.0F, 0.0F, 1280.0F, 720.0F}));
+  CHECK_FALSE(enlarged(image, {0.0F, 0.0F, 2560.0F, 720.0F}));
 }
 
 }  // namespace kirari::render

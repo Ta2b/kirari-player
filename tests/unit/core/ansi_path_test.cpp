@@ -2,6 +2,8 @@
 #include "core/ansi_path.h"
 
 #include <algorithm>
+#include <array>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -52,10 +54,11 @@ TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short nam
 #ifdef _WIN32
   // The SYSTEM's ANSI page (that of trtexec), not the process's: kirari's UTF-8 manifest sets CP_ACP to 65001
   // whatever the system says.
-  DWORD system_page = 0;
-  GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
-                  reinterpret_cast<LPWSTR>(&system_page),
-                  static_cast<int>(sizeof(system_page) / sizeof(wchar_t)));
+  std::array<wchar_t, 16> page_text{};
+  DWORD page_size = static_cast<DWORD>(sizeof(page_text));
+  REQUIRE(RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", L"ACP",
+                       RRF_RT_REG_SZ, nullptr, page_text.data(), &page_size) == ERROR_SUCCESS);
+  const unsigned long system_page = std::wcstoul(page_text.data(), nullptr, 10);
   for (const fs::path& path : {existing, to_write}) {
     const auto safe = kirari::core::ansi_command_path(path);
     if (system_page == CP_UTF8) {

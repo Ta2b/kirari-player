@@ -37,8 +37,9 @@ inline constexpr std::size_t kMaxBuildRecords = 256;
 // the same backend at the closest size, scaled by pixels; nothing without a measurement of this model.
 std::optional<double> recorded_build_seconds(const std::vector<BuildRecord>& records, const BuildKey& key);
 
-// Reading and writing the file of the engines folder. Writing is atomic; a failure is only reported in the
-// log (the bar falls back on the default duration).
+// Reading and writing the file of the engines folder. Writing is atomic, and refused over a file that is
+// there but cannot be read; a failure is only reported in the log (the bar falls back on the default
+// duration).
 std::vector<BuildRecord> read_build_history(const std::filesystem::path& engines_dir);
 void record_build(const std::filesystem::path& engines_dir, const BuildKey& key, double seconds);
 

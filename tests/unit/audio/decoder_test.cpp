@@ -112,6 +112,24 @@ TEST_CASE("AudioDecoder: output format out of bounds refused", "[audio][decoder]
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
 }
 
+TEST_CASE("AudioDecoder: a sample rate no recording has is refused", "[audio][decoder]") {
+  const auto open_at = [](int sample_rate) {
+    return AudioDecoder::open({.codec = "pcm_s16le", .sample_rate = sample_rate, .channels = 1}, {});
+  };
+  for (const int rate : {-1, 1, limits::kMinSourceRate - 1, limits::kMaxSourceRate + 1}) {
+    INFO(rate << " Hz");
+    const auto refused = open_at(rate);
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().code == RefusalCode::AudioDecodeFailed);
+  }
+  for (const int rate : {limits::kMinSourceRate, 48'000, limits::kMaxSourceRate}) {
+    INFO(rate << " Hz");
+    CHECK(open_at(rate));
+  }
+  // A container that does not say the rate: the first frame will.
+  CHECK(AudioDecoder::open({.codec = "ac3"}, {}));
+}
+
 TEST_CASE("AudioDecoder: a corrupt packet is refused, the decoder goes on", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "flac", .sample_rate = 48'000, .channels = 2, .seconds = 0.5});
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});

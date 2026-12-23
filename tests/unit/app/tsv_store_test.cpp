@@ -13,9 +13,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/session/list_accounts.h"
 #include "app/play/session/resume.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/session/theme_cache.h"
+#include "core/text_file.h"
 #include "core/utf8_path.h"
 
 using namespace kirari::app::play;
@@ -157,4 +159,51 @@ TEST_CASE("Tab-separated files: a line with a field of a later version reads bac
   const auto series = folder_series(folders, dir.path);
   REQUIRE(series);
   CHECK(series->anilist_id == 154587);
+}
+
+// Going back to an earlier version, then forward again: what the later one wrote about the other videos,
+// folders and accounts is still there.
+TEST_CASE("Tab-separated files: rewriting keeps the fields of a later version", "[app][tsv]") {
+  const Dir dir("kirari-tsv-rewrite");
+  const std::filesystem::path video = dir.path / "Episode 03.mkv";
+  std::ofstream(video) << std::string(16, 'x');
+  const auto text = [](const std::filesystem::path& file) {
+    return kirari::core::read_text_file(file).value();
+  };
+
+  const std::filesystem::path resume = dir.path / "resume.tsv";
+  const std::string other_video = "420000000\t99\t1440000000\t/videos/Other 07.mkv\tlater\t\tlast\n";
+  std::ofstream(resume, std::ios::binary) << other_video;
+  REQUIRE(remember_position(resume, *video_identity(video), 600'000'000, 1'440'000'000));
+  CHECK(text(resume) == other_video + "600000000\t16\t1440000000\t" + *tsv::path_field(video) + "\n");
+
+  const std::filesystem::path themes = dir.path / "themes.tsv";
+  const std::string other_themes = "99\t0\t90000000\t-1\t-1\t/videos/Other 07.mkv\tlater\n";
+  std::ofstream(themes, std::ios::binary) << other_themes;
+  REQUIRE(remember_themes(themes, video, {}, true));
+  CHECK(text(themes).starts_with(other_themes));
+
+  const std::filesystem::path folders = dir.path / "folders.tsv";
+  const std::string other_folder = "1\t154587\t52991\t28\tFrieren\t/videos/Frieren\tFrieren\t1\t12\tlater\n";
+  // Written before the last fields: they are filled in, nothing is added after them.
+  const std::string old_folder = "0\t1\t-1\t12\tOld\t/videos/Old\n";
+  std::ofstream(folders, std::ios::binary) << other_folder << old_folder;
+  REQUIRE(remember_folder_series(folders, dir.path, {.anilist_id = 5, .episodes = 13, .title = "New"}));
+  CHECK(text(folders).starts_with(other_folder + "0\t1\t-1\t12\tOld\t/videos/Old\t\t0\t-1\n"));
+
+  const std::filesystem::path accounts = dir.path / "accounts.tsv";
+  std::ofstream(accounts, std::ios::binary) << "anilist\tabc\t\t10\tMe\tlater\n"
+                                            << "kitsu\tdef\tghi\t20\tMe\n"
+                                            << "myanimelist\tjkl\tmno\t30\tMe\n";
+  const auto left = update_list_accounts(accounts, [](ListAccounts& all) { all.mal.reset(); });
+  REQUIRE(left);
+  CHECK(text(accounts) == "anilist\tabc\t\t10\tMe\tlater\nkitsu\tdef\tghi\t20\tMe\n");
+  CHECK(read_list_accounts(accounts) == *left);
+}
+
+TEST_CASE("Tab-separated files: the fields after the known ones", "[app][tsv]") {
+  CHECK(tsv::later_fields("a\tb\tc\td", 2) == "\tc\td");
+  CHECK(tsv::later_fields("a\tb\t", 2) == "\t");
+  CHECK(tsv::later_fields("a\tb", 2).empty());
+  CHECK(tsv::later_fields("a", 2).empty());
 }

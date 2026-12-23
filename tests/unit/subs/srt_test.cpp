@@ -1,5 +1,8 @@
 #include "subs/srt.h"
 
+#include <chrono>
+#include <string>
+
 #include <catch2/catch_test_macros.hpp>
 
 using kirari::RefusalCode;
@@ -193,6 +196,29 @@ TEST_CASE("srt_text_to_ass: colors and fonts, restored at closing", "[srt]") {
         "{\\c&HFF0000&}b{\\c&H00FF00&}v{\\c&HFF0000&}b{\\c}");
   // Unreadable color: the tag is recognized, without effect.
   CHECK(srt_text_to_ass("<font color=\"royal-blue\">x</font>") == "x");
+}
+
+// Each closing walked the tags still open: a cue of 1 MB took seconds, a file of 12 MB froze the closing.
+TEST_CASE("srt_text_to_ass: font tags closed under many open ones stay linear", "[srt]") {
+  constexpr int kOpen = 60'000;
+  constexpr int kClosed = 20'000;
+  std::string cue = "<font color=\"red\">";
+  std::string expected = "{\\c&H0000FF&}";
+  for (int i = 0; i < kOpen; ++i) cue += "<font>";
+  for (int i = 0; i < kClosed; ++i) {
+    cue += "<font size=\"20\">x</font>";
+    expected += "{\\fs20}x{\\fs}";
+  }
+  // The color comes back from the outermost tag, whatever the depth.
+  cue += "<font color=\"lime\">y</font>z";
+  expected += "{\\c&H00FF00&}y{\\c&H0000FF&}z";
+  for (int i = 0; i < kOpen; ++i) cue += "</font>";
+  cue += "end</font>";
+  expected += "end{\\c}";
+  const auto start = std::chrono::steady_clock::now();
+  const std::string out = srt_text_to_ass(cue);
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+  CHECK((out == expected));  // in parentheses: a failure does not print the megabyte
 }
 
 TEST_CASE("text_track_header: a Default style and an event format", "[srt]") {

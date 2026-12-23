@@ -125,6 +125,7 @@ std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::i
   auto renewed = mal_account(asker, mal_refresh_body(account.refresh), now_s);
   if (!renewed) return renewed;
   renewed->user = account.user;
+  renewed->later = account.later;
   if (renewed->refresh.empty()) renewed->refresh = account.refresh;
   return renewed;
 }

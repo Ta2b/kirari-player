@@ -3,6 +3,8 @@
 
 # The fuzz corpus: exact bytes, never converted to CRLF.
 tests/fuzz/corpus/** -text
+# The files published versions wrote, read back by the tests: likewise.
+tests/unit/app/published/** -text
 
 # The .cube 3D LUTs (data/luts): exact bytes, never converted (Resolve's CRLF line endings).
 data/luts/*.cube -text

@@ -1,0 +1,108 @@
+# Réglages de « kirari play », écrits par le menu des paramètres.
+version = 2
+
+[general]
+interface_language = 'fr'
+interface_size = 125
+accent_color = 'sakura'
+reduce_animations = true
+next_episode = false
+skip_button = false
+update_mode = 'never'
+update_frequency = 'weekly'
+auto_skip = true
+auto_skip_delay = 5
+online_themes = true
+animethemes = true
+discord_activity = true
+anilist_list = true
+mal_list = true
+screenshot_folder = ''
+seek_previews = true
+remaining_time = true
+
+[stats]
+all = false
+fps = true
+chain = false
+frames = false
+interpolation = false
+tracks = false
+output = false
+position = false
+memory = true
+
+[video]
+preset = 'custom'
+hdr_output = 'off'
+system_hdr = true
+speed_before_precision = false
+kernel_check = false
+gpu = 'NVIDIA GeForce RTX 4070'
+scaler = 'ewa_lanczos_sharp'
+deband = true
+true_black = 'on'
+true_black_threshold = 6.0
+hide_bar_when_paused = false
+steady_frame_rate = true
+
+[colors]
+grade = false
+saturation = 90
+contrast = 110
+deep_blacks = 0.25
+lut_contrast = 20
+lut_highlights = -30
+
+[upscaling]
+enabled = true
+model = '2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx'
+precision = 'performance'
+restore_lines = false
+natural_lines = true
+stabilization = 'normal'
+stabilization_full_size = true
+work_height = 810
+downscaler = 'area'
+sharpness = 35
+film_grain = 60
+
+[interpolation]
+factor = 3
+auto = false
+fps_limit = 120
+turn_off_if_behind = false
+steady_pacing = true
+engine = 'distil_drba'
+rife_model = 'rife_v4.25.onnx'
+keep_poses = false
+smooth_held_drawings = true
+sharper_warp = false
+motion_at_720p = true
+lighter_fast_pairs = true
+fewer_fast_passes = true
+
+[hdr]
+peak = 850
+white_level = 55
+limit_rapid_flashes = false
+bright_lights = true
+
+[audio]
+device = 'Headset (USB)'
+night = true
+volume = 0.85
+delay_ms = -40
+device_delays = { '' = 20, 'Speaker "desk"' = 180 }
+sync_to_display = false
+display_latency_ms = 24
+
+[languages]
+own = 'fr'
+version = 'custom'
+presets = [ { audio = 'jpn', subtitles = 'fre' }, { audio = 'fre', subtitles = '' } ]
+subtitle_size = 1.25
+subtitle_box = true
+
+[experimental]
+sharp1_winograd = false

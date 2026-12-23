@@ -26,6 +26,7 @@ struct Entry {
   std::uintmax_t size = 0;
   std::int64_t duration_us = 0;  // 0: unknown (line from before the "Resume" list)
   std::string path;
+  std::string later;  // the fields of a later version (tsv_store.h)
 };
 
 // The file's name in a kept path (after the last separator).
@@ -38,7 +39,7 @@ std::string_view file_name(std::string_view path) {
 // three tabs mean a line with its duration, two a line from before it.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
-  // Fields of a later version come after the path (tsv_store.h): ignored, the line stays.
+  // Fields of a later version come after the path (tsv_store.h): kept as they are, the line stays.
   if (fields.size() < 3) return std::nullopt;
   const std::string_view path = fields.size() == 3 ? fields[2] : fields[3];
   if (path.empty()) return std::nullopt;
@@ -47,6 +48,7 @@ std::optional<Entry> parse_line(std::string_view line) {
   if (fields.size() >= 4 && (!tsv::number(fields[2], e.duration_us) || e.duration_us < 0))
     return std::nullopt;
   e.path = std::string(path);
+  e.later = tsv::later_fields(line, 4);
   return e;
 }
 
@@ -67,7 +69,7 @@ std::expected<void, Refusal> save(const std::filesystem::path& store, const std:
   // Written alongside, on the disk, then renamed: an interruption never leaves a half-written or empty file.
   std::string text;
   for (const Entry& e : entries)
-    text += std::format("{}\t{}\t{}\t{}\n", e.position_us, e.size, e.duration_us, e.path);
+    text += std::format("{}\t{}\t{}\t{}{}\n", e.position_us, e.size, e.duration_us, e.path, e.later);
   return core::write_text_atomically(store, text);
 }
 

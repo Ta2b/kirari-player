@@ -76,6 +76,23 @@ TEST_CASE("update swap: the new files in, the old ones kept until settled", "[up
   CHECK_FALSE(*roll_back_swap(place));
 }
 
+TEST_CASE("update swap: an old file that does not go at once goes at a later launch", "[update-swap]") {
+  const kirari::test::ScratchDir dir("swap-settle-held");
+  two_versions(dir.path());
+  const InstallPlace place{.kind = InstallKind::WindowsZip, .target = dir / "old"};
+  REQUIRE(swap_files(dir / "new", dir / "old", false));
+  const fs::path held = dir / "old" / "lib" / "libgone.so.kirari-old";
+  fail_renames_for_tests("libgone.so");  // an antivirus holds the old library
+  settle_swap(place);
+  fail_renames_for_tests("");
+  REQUIRE(fs::exists(held));
+  CHECK_FALSE(swap_kept(place));
+  // Released: the next launch knows its name, although the new version does not list it.
+  remove_set_aside(dir / "old");
+  CHECK_FALSE(fs::exists(held));
+  CHECK(read(dir / "old" / kP) == "new player");
+}
+
 TEST_CASE("update swap: a rollback gives back exactly the old copy", "[update-swap]") {
   const kirari::test::ScratchDir dir("swap-rollback");
   two_versions(dir.path());
@@ -247,13 +264,17 @@ TEST_CASE("update trial: a minute of video keeps the new version", "[update-swap
   CHECK(read_copy_record(place).empty());
 }
 
-TEST_CASE("update trial: the player goes in last and comes back first", "[update-swap]") {
+TEST_CASE("update trial: the player goes in after what it needs, before what the old one needed goes",
+          "[update-swap]") {
   const kirari::test::ScratchDir dir("swap-order");
   two_versions(dir.path());
   REQUIRE(swap_files(dir / "new", dir / "old", false));
+  // The journal lists the moves in their order. Before the player, everything the new one needs, and first
+  // what the old one does not know; after it, the library the old one still needed.
   const auto journal = kirari::core::read_text_file(dir / "old" / std::string(kSwapJournal));
   REQUIRE(journal);
-  CHECK(journal->ends_with("R " + kP + "\n"));
+  CHECK(journal->starts_with("A lib/libnew.so\n"));
+  CHECK(journal->ends_with("R " + kP + "\nR lib/libgone.so\n"));
 }
 
 TEST_CASE("update trial: an unfinished rollback is tried again by the old player, nothing missing meanwhile",

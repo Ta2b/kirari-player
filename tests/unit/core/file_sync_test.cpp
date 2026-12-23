@@ -9,6 +9,7 @@
 #include <iterator>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -117,8 +118,8 @@ TEST_CASE("Atomic write: temporaries abandoned for more than an hour are removed
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-orphans";
   fs::remove_all(dir);
   fs::create_directories(dir);
-  const fs::path old_temp = dir / ".play.toml.1-2.tmp";
-  const fs::path fresh_temp = dir / ".play.toml.3-4.tmp";
+  const fs::path old_temp = dir / ".play.toml.3f2a91c04e7-8c1d44f0a9b27e35.tmp";
+  const fs::path fresh_temp = dir / ".play.toml.3f2a91c04e8-8c1d44f0a9b27e35.tmp";
   const fs::path other = dir / ".other.toml.5-6.tmp";
   for (const fs::path& file : {old_temp, fresh_temp, other}) std::ofstream(file) << "x";
   const auto two_hours_ago = fs::file_time_type::clock::now() - std::chrono::hours(2);
@@ -129,6 +130,36 @@ TEST_CASE("Atomic write: temporaries abandoned for more than an hour are removed
   CHECK(fs::exists(fresh_temp));  // another writer may be writing it right now
   CHECK(fs::exists(other));       // the temporary files of another file are not its own
   fs::remove_all(dir);
+}
+
+TEST_CASE("Atomic write: the temporary of a file written only once is removed too", "[core]") {
+  const kirari::test::ScratchDir dir("write-orphans-once");
+  const auto two_hours_ago = fs::file_time_type::clock::now() - std::chrono::hours(2);
+  const auto abandoned = [&](const std::string& name) {
+    std::ofstream(dir / name) << "x";
+    fs::last_write_time(dir / name, two_hours_ago);
+    return dir / name;
+  };
+  const fs::path screenshot = abandoned(".Episode 03 [0-12-05].png.3f2a91c04e7-8c1d44f0a9b27e35.tmp");
+  const fs::path long_name = abandoned(".00c1d2e3f4a5b697.3f2a91c04e7-8c1d44f0a9b27e35.tmp");
+  // Other programs' files.
+  const std::vector<fs::path> others{abandoned(".report.docx.tmp"),
+                                     abandoned("notes.3f2a91c04e7-8c1d44f0a9b27e35.tmp"),
+                                     abandoned(".3f2a91c04e7-8c1d44f0a9b27e35.tmp"),
+                                     abandoned(".sync.12-34.tmp"),
+                                     abandoned(".cache.3F2A91C04E7-8C1D44F0.tmp"),
+                                     abandoned(".photo.3f2a91c04e7-8c1d44f0a9b27e35.png")};
+  REQUIRE(kirari::core::write_text_atomically(dir / "Episode 04 [0-01-00].png", "x"));
+  CHECK_FALSE(fs::exists(screenshot));
+  CHECK_FALSE(fs::exists(long_name));
+  for (const fs::path& file : others) {
+    CAPTURE(file);
+    CHECK(fs::exists(file));
+  }
+  // The folder is read once: a second write does not come back to it.
+  const fs::path later = abandoned(".Episode 05.png.3f2a91c04e7-8c1d44f0a9b27e35.tmp");
+  REQUIRE(kirari::core::write_text_atomically(dir / "Episode 06.png", "x"));
+  CHECK(fs::exists(later));
 }
 
 TEST_CASE("Atomic write: a 240-byte file name (D34-01)", "[core]") {

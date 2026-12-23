@@ -8,11 +8,14 @@
 #include <map>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "core/file_sync.h"
 #include "core/sha256.h"
+#include "core/text.h"
+#include "core/text_file.h"
 #include "core/utf8_path.h"
 #include "onnx/model_source.h"
 
@@ -33,12 +36,32 @@ std::string_view size_token(std::string_view text) {
   return text.substr(0, end);
 }
 
+// The file that keeps the SHA-256 of a derivative's bytes, next to it.
+constexpr std::string_view kDigestExtension = ".sha256";
+
+std::filesystem::path digest_file(const std::filesystem::path& derived) {
+  std::filesystem::path file = derived;
+  file += kDigestExtension;
+  return file;
+}
+
+// Does the derivative still have the bytes it was written with? Its presence is not enough: a folder copied
+// halfway or a damaged disk leaves a file the engine refuses at each opening. One without a digest (an
+// earlier version's) is not trusted.
+bool intact(const std::filesystem::path& derived) {
+  const auto kept = core::read_text_file(digest_file(derived));
+  if (!kept) return false;
+  const auto actual = core::sha256_file_known(derived);
+  return actual && *actual == core::trim(*kept);
+}
+
 // A derivative of prefix ("<source>-<suffix>-"): "t<version>-<fingerprint>.onnx" after it, or
-// "<fingerprint>.onnx" for a derivative from before the versions. The derivative of a longer suffix
-// ("window-half" behind "window") is not one.
+// "<fingerprint>.onnx" for a derivative from before the versions; or its digest. The derivative of a longer
+// suffix ("window-half" behind "window") is not one.
 bool derived_name(std::string_view name, std::string_view prefix) {
   constexpr std::string_view kExtension = ".onnx";
   constexpr std::size_t kSha = 16;
+  if (name.ends_with(kDigestExtension)) name.remove_suffix(kDigestExtension.size());
   if (!name.starts_with(prefix) || !name.ends_with(kExtension)) return false;
   std::string_view rest = name.substr(prefix.size(), name.size() - prefix.size() - kExtension.size());
   const auto all = [](std::string_view text, auto&& wanted) {
@@ -120,9 +143,7 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
   std::filesystem::path target =
       dir /
       core::path_from_utf8(std::format("{}t{}-{}.onnx", prefix, kDerivedModelVersion, sha->substr(0, 16)));
-  std::error_code error;
-  // An empty or unreadable file is not a model: a leftover from an abrupt stop is redone.
-  if (const auto size = std::filesystem::file_size(target, error); !error && size > 0) return target;
+  if (intact(target)) return target;
 
   auto model = onnx::read_onnx_bytes(source);
   if (!model) return std::unexpected(std::move(model.error()));
@@ -130,12 +151,16 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
   if (!derived) return std::unexpected(std::move(derived.error()));
 
   if (auto written = core::write_atomic(target, *derived); !written) return std::unexpected(written.error());
+  // Not written, the model serves all the same: it is only derived again at the next opening.
+  const std::string_view bytes(reinterpret_cast<const char*>(derived->data()), derived->size());
+  std::ignore = core::write_text_atomically(digest_file(target), core::sha256_hex(bytes) + '\n');
   // The earlier derivatives of the same model and the same suffix (another source, another version) no longer
   // serve.
+  std::error_code error;
   std::filesystem::directory_iterator it(dir, error);
   for (; !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
     const std::string name = core::to_utf8(it->path().filename());
-    if (it->path() != target && derived_name(name, prefix)) {
+    if (it->path() != target && it->path() != digest_file(target) && derived_name(name, prefix)) {
       std::error_code gone;
       std::filesystem::remove(it->path(), gone);
     }

@@ -179,6 +179,41 @@ TEST_CASE("Derived model: named by the source's fingerprint, made only once", "[
   CHECK(refused.error().code == RefusalCode::FieldMissing);
 }
 
+TEST_CASE("Derived model: one that no longer has its bytes is made again", "[app][model_choice]") {
+  const FakeHome fake("derived-damaged");
+  const std::filesystem::path dir = fake.home / "modeles";
+  int calls = 0;
+  const auto derive = [&](std::span<const std::byte>) -> std::expected<std::vector<std::byte>, Refusal> {
+    ++calls;
+    return std::vector<std::byte>(1000, std::byte{7});
+  };
+  const std::filesystem::path source = fake.rife / "rife_v4.18.onnx";
+  const auto made = derived_model(source, "trial", dir, derive);
+  REQUIRE(made);
+  // Copied halfway, then damaged at the same size.
+  std::filesystem::resize_file(*made, 400);
+  CHECK(derived_model(source, "trial", dir, derive) == *made);
+  CHECK(calls == 2);
+  CHECK(std::filesystem::file_size(*made) == 1000);
+  std::ofstream(*made, std::ios::binary) << std::string(1000, 'x');
+  std::filesystem::last_write_time(*made,
+                                   std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+  CHECK(derived_model(source, "trial", dir, derive) == *made);
+  CHECK(calls == 3);
+  // Written by an earlier version, without its fingerprint: made again once.
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    if (entry.path() != *made) std::filesystem::remove(entry.path());
+  CHECK(derived_model(source, "trial", dir, derive) == *made);
+  CHECK(derived_model(source, "trial", dir, derive) == *made);
+  CHECK(calls == 4);
+  // Nothing of a replaced source stays, its fingerprint included.
+  std::ofstream(source, std::ios::binary) << "another model";
+  const auto replaced = derived_model(source, "trial", dir, derive);
+  REQUIRE(replaced);
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    CHECK(entry.path().filename().string().starts_with(replaced->filename().string()));
+}
+
 TEST_CASE("Derivatives at the fixed size: replaced source removed, the latest sizes kept (A09-11)",
           "[app][model_choice]") {
   const FakeHome fake("sized");

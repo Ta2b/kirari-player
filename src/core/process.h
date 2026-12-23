@@ -1,4 +1,4 @@
-// Launching a child process (curl, tar, xdg-open, the update self-test): output read line by line,
+// Launching a child process (curl, tar, xdg-mime, the update self-test): output read line by line,
 // cancellation, timeout. A crash of the child becomes a result, never a crash of the player.
 //
 // vfork and execve under Linux, posix_spawn under macOS (process_posix.cpp), CreateProcessW under Windows

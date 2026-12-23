@@ -23,6 +23,7 @@ struct Entry {
   EpisodeThemes themes;
   bool finished = true;  // false: a search still in progress, its gaps noted -2 (kPending)
   std::string path;
+  std::string later;  // the fields of a later version (tsv_store.h)
 };
 
 // A theme not searched yet (interrupted search), to tell apart from -1, searched without finding anything. An
@@ -58,6 +59,7 @@ std::optional<Entry> parse_line(std::string_view line) {
   e.themes = EpisodeThemes{.opening = range_of(at[0], at[1]), .ending = range_of(at[2], at[3])};
   e.finished = at[0] != kPending && at[2] != kPending;
   e.path = std::string(fields[5]);
+  e.later = tsv::later_fields(line, 6);
   return e;
 }
 
@@ -108,9 +110,9 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
     const auto field = [none](const std::optional<ThemeRange>& range, bool end) {
       return range ? (end ? range->end_us : range->start_us) : none;
     };
-    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\n", e.size, field(e.themes.opening, false),
+    text += std::format("{}\t{}\t{}\t{}\t{}\t{}{}\n", e.size, field(e.themes.opening, false),
                         field(e.themes.opening, true), field(e.themes.ending, false),
-                        field(e.themes.ending, true), e.path);
+                        field(e.themes.ending, true), e.path, e.later);
   }
   return core::write_text_atomically(store, text);
 }

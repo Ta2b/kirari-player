@@ -25,6 +25,7 @@
 #include "app/play/settings/settings.h"
 #include "core/process.h"
 #include "core/settings.h"
+#include "core/text_file.h"
 #include "core/utf8_path.h"
 #include "e2e_util.h"
 #include "french_ui.h"
@@ -501,6 +502,35 @@ TEST_CASE("Default player: two installations do not fight over the entry (B19-07
   fs::remove(home / "a" / "kirari", error);
   CHECK(refresh_registration(second));  // the first has vanished: the entry follows the second
   fs::remove_all(home, error);
+}
+
+TEST_CASE("Default player: removing one installation leaves the other's registration",
+          "[app][default_player]") {
+  const kirari::test::ScratchDir dir("default-player-other-copy");
+  const fs::path home = dir / "home";
+  fs::create_directories(home / ".config");
+  for (const char* copy : {"a", "b"}) {
+    fs::create_directories(dir / copy);
+    std::ofstream(dir / copy / "kirari") << "x";
+    std::ofstream(dir / copy / "kirari.png") << "png";
+  }
+  const PlayerPlace first{.executable = dir / "a" / "kirari", .home = home};
+  const PlayerPlace second{.executable = dir / "b" / "kirari", .home = home};
+  const fs::path icon = home / ".local/share/icons/hicolor/256x256/apps/io.github.ta2b.kirari.png";
+  const std::string defaults = "[Default Applications]\nvideo/x-matroska=io.github.ta2b.kirari.desktop\n";
+  REQUIRE(register_player(first));
+  std::ofstream(home / ".config" / "mimeapps.list") << defaults;
+
+  REQUIRE(unregister_player(second));
+  CHECK(fs::exists(desktop_file(first)));
+  CHECK(fs::exists(icon));
+  CHECK(kirari::core::read_text_file_if_present(home / ".config" / "mimeapps.list").value() == defaults);
+
+  // The other copy gone, its entry points to nothing: removed.
+  fs::remove(first.executable);
+  REQUIRE(unregister_player(second));
+  CHECK_FALSE(fs::exists(desktop_file(first)));
+  CHECK_FALSE(fs::exists(icon));
 }
 
 TEST_CASE("Default player: in the user's data ($XDG_DATA_HOME)", "[app][default_player]") {

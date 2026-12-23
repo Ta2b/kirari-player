@@ -679,6 +679,11 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   if (place.home.empty() && place.data.empty())
     return refuse(RefusalCode::FieldMissing, i18n::tr("default player: home folder unknown"));
   const std::filesystem::path file = desktop_file(place);
+  // Another copy registered and still there: its entry, its icon and its default stay, as on Windows.
+  if (const auto current = core::read_text_file_if_present(file);
+      current && *current &&
+      names_other_live_launcher(**current, desktop_entry(launcher_of(place)).value_or(std::string())))
+    return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   std::error_code error;
   // The hidden entry goes too, with the icon; the next launch puts them back.
   std::filesystem::remove(window_desktop_file(place), error);

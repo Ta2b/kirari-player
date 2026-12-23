@@ -1,0 +1,15 @@
+first_run_done = true
+first_run_step = 6
+open_with_registered = true
+version = 1
+
+[engines]
+chosen = [ "vulkan", "cuda" ]
+installed = [ "vulkan", "cuda" ]
+
+    [engines.preferred]
+    interpolate = "cuda"
+    upscale = "cuda"
+
+[playback]
+resume_position = false

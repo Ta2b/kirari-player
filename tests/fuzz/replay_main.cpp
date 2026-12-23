@@ -2,7 +2,8 @@
 // (fixed seed) of those files, passed to the named target. Under the ASan/UBSan presets, it is a short fuzz
 // on every ctest run; everywhere else, the check of each target's properties. An input that stops the process
 // (sanitizer report, false property, signal) is named by its number, which --only replays alone (and which
-// --save writes to a file instead of passing it to the target, to add it to the corpus).
+// --save writes to a file instead of passing it to the target, to add it to the corpus). An input that takes
+// more than kMaxSeconds or kMaxMemory stops it too: a small file must not hold the player or the machine.
 //
 //   kirari_fuzz_replay <target> <corpus> [mutations] [--only <number> [--save <file>]]
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <sys/resource.h>
 #include <unistd.h>
 #include <vector>
 
@@ -26,8 +28,10 @@
 
 // An ASan or UBSan report ends with exit(1) without a signal: say_current did not name the faulty input.
 // abort() instead, which say_current catches (SIGABRT). Without a sanitizer, these functions are not read.
+// ASan reserves terabytes of addresses, so limit_memory does not apply under it: it watches the memory
+// itself.
 extern "C" const char* __asan_default_options() {  // NOLINT(bugprone-reserved-identifier)
-  return "abort_on_error=1";
+  return "abort_on_error=1:hard_rss_limit_mb=4096";
 }
 extern "C" const char* __ubsan_default_options() {  // NOLINT(bugprone-reserved-identifier)
   return "abort_on_error=1:print_stacktrace=1";
@@ -68,6 +72,23 @@ using Bytes = std::vector<std::uint8_t>;
 constexpr std::uint32_t kSeed = 20261021;
 constexpr std::size_t kDefaultMutations = 4000;
 constexpr std::size_t kMaxBytes = 64U << 10U;
+// The heaviest input of the corpus (ass_render) takes less than a second, 420 MB in memory and 740 MB of
+// addresses. The address limit protects the machine; a library that survives a refused allocation is still
+// named by the memory it filled before.
+constexpr unsigned kMaxSeconds = 60;
+constexpr std::size_t kMaxMemory = std::size_t{1} << 30U;
+constexpr std::size_t kMaxAddresses = 4 * kMaxMemory;
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+constexpr bool kSanitized = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+constexpr bool kSanitized = true;
+#else
+constexpr bool kSanitized = false;
+#endif
+#else
+constexpr bool kSanitized = false;
+#endif
 // Bytes that matter for the formats read: separators, quotes, escapes, digits.
 constexpr char kInterestingBytes[] = "\0\xff\x7f\x80\n\r\t =\"'[]{}\\@.,:-+x0129eEnai#";
 constexpr std::string_view kInteresting{kInterestingBytes, sizeof(kInterestingBytes) - 1};
@@ -96,6 +117,22 @@ void say_current(int signal) {
   [[maybe_unused]] const auto written = write(2, text.data(), n);
   std::signal(signal, SIG_DFL);
   std::raise(signal);
+}
+
+void limit_memory() {
+  if constexpr (kSanitized) return;
+  const rlimit limit{.rlim_cur = kMaxAddresses, .rlim_max = RLIM_INFINITY};
+  if (setrlimit(RLIMIT_AS, &limit) != 0) std::perror("fuzz: setrlimit");
+}
+
+void check_memory() {
+  if constexpr (kSanitized) return;
+  rusage usage{};
+  getrusage(RUSAGE_SELF, &usage);
+  if (static_cast<std::size_t>(usage.ru_maxrss) * 1024 <= kMaxMemory) return;  // ru_maxrss: KiB on Linux
+  std::fprintf(stderr, "fuzz: %ld MiB in memory, the limit is %zu\n", usage.ru_maxrss / 1024,
+               kMaxMemory >> 20U);
+  std::abort();
 }
 
 Bytes read_file(const std::filesystem::path& path) {
@@ -184,7 +221,10 @@ void run(Target target, const Bytes& input, long number, const std::filesystem::
   // see a read past the end.
   const auto exact = std::make_unique_for_overwrite<std::uint8_t[]>(input.size());
   std::ranges::copy(input, exact.get());
+  alarm(kMaxSeconds);
   static_cast<void>(target(exact.get(), input.size()));
+  alarm(0);
+  check_memory();
 }
 
 }  // namespace
@@ -215,7 +255,8 @@ int main(int argc, char** argv) {
       mutations = static_cast<std::size_t>(std::strtoull(argv[i], nullptr, 10));
     }
   }
-  for (const int s : {SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE}) std::signal(s, say_current);
+  for (const int s : {SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGALRM}) std::signal(s, say_current);
+  limit_memory();
 
   std::vector<std::filesystem::path> files;
   std::error_code error;

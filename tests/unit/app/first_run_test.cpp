@@ -12,6 +12,7 @@
 #include "app/play/player/player_notices.h"
 #include "core/file_sync.h"
 #include "core/settings.h"
+#include "core/text_file.h"
 #include "french_ui.h"
 
 using namespace kirari;
@@ -352,6 +353,26 @@ TEST_CASE("Wizard already finished: the kept engine prevails over the preselecti
   saved.chosen_engines = {core::EngineId::Vulkan};
   const FirstRunView fresh = first_run_view(kRtx, kHere, saved);
   CHECK(row_of(fresh, core::EngineId::Cuda)->chosen);
+}
+
+TEST_CASE("notices that cannot be read are not written over", "[app][first_run]") {
+  const kirari::test::ScratchDir dir("notices-held");
+  const auto notices = dir / "notices.toml";
+  const GpuFacts radeon{.name = "AMD Radeon RX 6600", .vendor = GpuVendor::Amd, .vram_bytes = 8 * kGiB};
+  const core::Settings engines = settings_after(first_run_view(radeon, kHere), {});
+  REQUIRE_FALSE(engine_offer(notices, kRtx, kHere, engines).empty());
+  REQUIRE(save_noticed(notices, "kept"));
+  // Past the size the player reads: refused, as while an antivirus holds the file.
+  const auto size = std::filesystem::file_size(notices);
+  std::filesystem::resize_file(notices, core::kMaxTextFileBytes + 1);
+  GpuFacts other = kRtx;
+  other.name = "NVIDIA GeForce RTX 5070";
+  CHECK_FALSE(save_noticed(notices, "new"));
+  CHECK(engine_offer(notices, other, kHere, engines).empty());  // nothing says it was not offered already
+  std::filesystem::resize_file(notices, size);
+  CHECK(load_noticed(notices) == "kept");
+  CHECK(engine_offer(notices, kRtx, kHere, engines).empty());
+  CHECK_FALSE(engine_offer(notices, other, kHere, engines).empty());
 }
 
 TEST_CASE("an RTX that arrives after the first launch is offered CUDA once", "[app][first_run]") {

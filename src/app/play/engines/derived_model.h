@@ -22,9 +22,9 @@ using ModelTransform =
     std::function<std::expected<std::vector<std::byte>, Refusal>(std::span<const std::byte> model)>;
 
 // dir/<source name>-<suffix>-t<kDerivedModelVersion>-<first 16 digits of source's SHA-256>.onnx, created by
-// transform if it is missing (written next to it then renamed: never a half-written file); the old
-// derivatives of the same source and the same suffix are then removed. Refusals: transform's,
-// ModelUnreadable, FileUnwritable.
+// transform if it is missing or no longer has the bytes whose SHA-256 is kept next to it (<file>.sha256),
+// written next to it then renamed: never a half-written file. The old derivatives of the same source and the
+// same suffix are then removed. Refusals: transform's, ModelUnreadable, FileUnwritable.
 std::expected<std::filesystem::path, Refusal> derived_model(const std::filesystem::path& source,
                                                             std::string_view suffix,
                                                             const std::filesystem::path& dir,

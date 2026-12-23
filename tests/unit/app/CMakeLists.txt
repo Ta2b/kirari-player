@@ -27,6 +27,7 @@ kirari_add_unit_tests(app
     close_watch_test.cpp
     compose_key_test.cpp
     config_home_test.cpp
+    console_test.cpp
     controls_test.cpp
     crash_dump_test.cpp
     cuda_arch_test.cpp
@@ -112,6 +113,7 @@ kirari_add_unit_tests(app
     present_watch_test.cpp
     private_file_test.cpp
     problem_report_test.cpp
+    published_files_test.cpp
     pumped_task_test.cpp
     recent_list_test.cpp
     relaunch_test.cpp
@@ -211,7 +213,8 @@ else()
   target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_VULKAN="")
 endif()
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_APP_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/app"
-                                                    KIRARI_CHAIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/chain")
+                                                    KIRARI_CHAIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/chain"
+                                                    KIRARI_PUBLISHED_FILES="${CMAKE_CURRENT_SOURCE_DIR}/published")
 target_sources(kirari_app_tests PRIVATE theme_finder_test.cpp)  # on clips, like the pipeline
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips")
 

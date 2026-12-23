@@ -98,6 +98,10 @@ TEST_CASE("native ArtCNN: the native FP16 variant is the \".artcnn\" copy of the
     CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
           "ArtCNN graph");
   }
+  // Copied halfway with its folder: copied again, instead of refused at each opening.
+  std::filesystem::resize_file(native->onnx, 5);
+  REQUIRE(native_variant(SpanVariantKind::Fp16Native, artcnn, dir));
+  CHECK(std::filesystem::file_size(native->onnx) == std::filesystem::file_size(artcnn));
   // Nothing but FP16: sums are already in f32 there.
   CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, dir));
   std::filesystem::remove_all(root);
