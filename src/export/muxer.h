@@ -55,7 +55,6 @@ class Muxer {
   ~Muxer();
 
   AVRational source_aspect() const;  // pixel aspect ratio of the source video
-  ColorInfo source_color() const;    // its color (av_handles.h: color_of)
 
   // The encoder's video track, then the copied tracks, the header and the file. Refused: FileUnwritable,
   // EncodeFailed; here and below, InsufficientSpace on a full disk.

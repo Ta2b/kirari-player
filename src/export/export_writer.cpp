@@ -145,14 +145,13 @@ std::expected<std::int64_t, Refusal> repeat_last(ExportWriter::State& s, std::in
 std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::open(const WriterConfig& config) {
   auto muxer = Muxer::open(config.source, config.output, config.source_video, config.copies);
   if (!muxer) return std::unexpected(std::move(muxer.error()));
-  const ColorInfo color = config.color.value_or(muxer->source_color());
   auto encoder = VideoEncoder::open(EncoderSetup{
       .width = config.width,
       .height = config.height,
       .fps_num = config.fps_num,
       .fps_den = config.fps_den,
       .sample_aspect = muxer->source_aspect(),
-      .color = color,
+      .color = config.color,
       .codec = config.codec,
       .quality = config.quality,
       .vendor = config.vendor,
@@ -161,25 +160,23 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::open(const W
       .held_frames =
           static_cast<int>(config.caller_frames + config.queue_depth + (config.constant_rate ? 1U : 0U))});
   if (!encoder) return std::unexpected(std::move(encoder.error()));
-  return start(config, std::move(*muxer), color, std::make_unique<VideoEncoder>(std::move(*encoder)));
+  return start(config, std::move(*muxer), std::make_unique<VideoEncoder>(std::move(*encoder)));
 }
 
 std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::open(
     const WriterConfig& config, std::unique_ptr<FrameEncoder> encoder) {
   auto muxer = Muxer::open(config.source, config.output, config.source_video, config.copies);
   if (!muxer) return std::unexpected(std::move(muxer.error()));
-  const ColorInfo color = config.color.value_or(muxer->source_color());
-  return start(config, std::move(*muxer), color, std::move(encoder));
+  return start(config, std::move(*muxer), std::move(encoder));
 }
 
 std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
-    const WriterConfig& config, Muxer&& muxer, const ColorInfo& color,
-    std::unique_ptr<FrameEncoder> encoder) {
+    const WriterConfig& config, Muxer&& muxer, std::unique_ptr<FrameEncoder> encoder) {
   if (auto begun = muxer.begin(encoder->context()); !begun) return std::unexpected(std::move(begun.error()));
   std::unique_ptr<ExportWriter> writer(new ExportWriter());
   writer->layout_ = encoder->layout();
   writer->upload_ = encoder->upload();
-  writer->color_ = color;
+  writer->color_ = config.color;
   writer->encoder_ = std::format("{} · {}", label(config.codec), encoder->label());
   if (const AVRational shape = muxer.source_aspect(); shape.num > 0 && shape.den > 0)
     writer->pixel_shape_ = av_q2d(shape);
@@ -187,7 +184,7 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
   writer->queue_depth_ = std::max<std::size_t>(config.queue_depth, 1);
   writer->state_ = std::make_unique<State>(State{.muxer = std::move(muxer),
                                                  .encoder = std::move(encoder),
-                                                 .color = av_color(color),
+                                                 .color = av_color(config.color),
                                                  .width = config.width,
                                                  .height = config.height,
                                                  .fps_num = config.fps_num,

@@ -603,7 +603,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
       .fps_num = rate.num,
       .fps_den = rate.den,
       // Without a grade, the colour the render read (track_color): an HDR10 that has no matrix
-      // stays in BT.2020, instead of the muxer's BT.709 assumption (color_of).
+      // stays in BT.2020, as on screen: the writer does not look at the source's own tags.
       .color = export_color(graded.look).value_or(source_color),
       .codec = job.codec,
       .quality = job.quality,

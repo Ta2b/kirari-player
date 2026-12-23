@@ -60,7 +60,7 @@ struct WriterConfig {
   int height = 0;
   int fps_num = 0;  // output rate (source × interpolation): a reference for rate control
   int fps_den = 1;
-  std::optional<ColorInfo> color;  // that of the converted images; nothing: the source's (Muxer)
+  ColorInfo color;  // that of the converted images: the stream says it, the source's tags are not read again
   Codec codec = Codec::Hevc;
   Quality quality = Quality::VeryHigh;
   GpuVendor vendor = GpuVendor::Other;  // render GPU: the encoder tried first
@@ -201,7 +201,7 @@ class ExportWriter {
   ExportWriter() = default;
   // The file started (header written) and the thread launched, on an open source and an encoder.
   static std::expected<std::unique_ptr<ExportWriter>, Refusal> start(const WriterConfig& config,
-                                                                     Muxer&& muxer, const ColorInfo& color,
+                                                                     Muxer&& muxer,
                                                                      std::unique_ptr<FrameEncoder> encoder);
   void run(const std::stop_token& stop);
 

@@ -75,7 +75,7 @@ bool export_range_allowed(ExportRange range, exporter::Codec codec);
 // screen does not report its own, and the file announces it (mastering and MaxCLL).
 inline constexpr int kExportPeakNits = 1000;
 // The stream tag of a graded export: HDR10 at peak kExportPeakNits, or SDR BT.709; nothing without a grade
-// (the source's, ExportWriter).
+// (the source's then, media::track_color).
 std::optional<ColorInfo> export_color(ExportGrade grade);
 
 struct ExportSize {

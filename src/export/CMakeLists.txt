@@ -4,5 +4,5 @@
 kirari_add_module(export
   SOURCES av_handles.cpp container.cpp encoder_choice.cpp export_writer.cpp muxer.cpp partial_file.cpp
           track_copy.cpp track_rewrite.cpp video_encoder.cpp
-  DEPS kirari::core_types kirari::kernels
+  DEPS kirari::core_types
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::vulkan kirari::core_log)

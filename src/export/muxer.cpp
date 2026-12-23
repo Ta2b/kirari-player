@@ -205,10 +205,6 @@ AVRational Muxer::source_aspect() const {
   return video.sample_aspect_ratio.num > 0 ? video.sample_aspect_ratio : video.codecpar->sample_aspect_ratio;
 }
 
-ColorInfo Muxer::source_color() const {
-  return source_video_ < 0 ? ColorInfo{} : color_of(*input_->streams[source_video_]->codecpar);
-}
-
 std::int64_t Muxer::bytes() const {
   return output_ != nullptr && output_->pb != nullptr ? avio_tell(output_->pb) : written_;
 }
