@@ -302,6 +302,7 @@ struct PlaceboScreen::Impl {
   std::optional<render::GradeChoice> grade_next;
   std::int64_t grade_next_us = 0;
   std::uint32_t grade_next_epoch = 0;
+  std::int64_t grade_next_shot_us = kNoPts;
   std::int64_t grade_next_since_us = 0;
   // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: plain HDR10).
   std::optional<double> kde_sdr_nits;
@@ -360,9 +361,12 @@ struct PlaceboScreen::Impl {
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
   GradedOutputs graded_outputs;  // the outputs published to it, by serial
   void publish_source_grade(const pl_color_space& target);
-  // Before each presentation, on target_color: the pending grade, the PQ or SDR choice, KWin, then publishing
-  // to the grade before the warp.
-  void ready_grade(const RingFrame* frame);
+  // Before each presentation, on target_color: the pending grade, the PQ or SDR choice, KWin. Before the
+  // acquisition of its image: the metadata announced after it would only leave with the next one, which never
+  // comes in a pause.
+  void announce_grade(const RingFrame* frame);
+  // The same on the output the image really has, then publishing to the grade before the warp.
+  void ready_grade();
   // The mask view, the glow and the emitters' trials (GradeParams::fx_*).
   int look_path_noted = -1;  // the look's path in the log (note_look_path); -1: not said yet
   void take_frame_marks(const RingFrame* frame) {
@@ -406,7 +410,8 @@ struct PlaceboScreen::Impl {
   void select_grade(const pl_color_space& target);
   void note_look_path(const render::GradeParams& params);
   bool graded(const pl_color_space& target) const;
-  pl_color_space target_color{};  // that of the last presentation
+  // That of the last presentation; the one expected from an output just asked for (request_output).
+  pl_color_space target_color{};
   // Measuring the true black ramp: a separate renderer and grade, so as to touch neither the peak detection
   // nor the temporal state of the playback's grade.
   pl_renderer ramp_renderer = nullptr;

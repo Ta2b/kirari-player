@@ -123,7 +123,7 @@ ShotJob new_job(const ShotWork& work, const std::filesystem::path& file, const m
 
 // Analysed to the end without a hole: to the cache.
 void keep_if_done(const ShotWork& work, ShotJob& job) {
-  if (job.complete || !job.probe || !job.probe->finished() || job.probe->failure()) return;
+  if (job.complete || !job.probe || !job.probe->reached_end()) return;
   if (job.cache->complete.load(std::memory_order_acquire)) {  // read whole from the cache: nothing to write
     job.complete = true;
     return;
@@ -238,7 +238,13 @@ void tend_shots(ShotWork& work) {
 
 void open_whole_shots(ShotWork& work, const std::filesystem::path& file, const media::TrackInfo& video) {
   // An analysis in progress goes on from where it is: a jump would cut the shot it is reading in two.
-  if (work.current.file != file || !work.current.probe) follow_file(work, file, 0, &video);
+  if (work.current.file != file || !work.current.probe) {
+    follow_file(work, file, 0, &video);
+  } else if (work.current.probe->failure()) {
+    // Stopped on a refusal (a file that no longer answered): no jump comes from an export to start it again.
+    work.current.probe.reset();
+    follow_file(work, file, work.current.timeline->first_gap_us(), &video);
+  }
   if (work.current.probe) work.current.probe->hurry(true);
 }
 

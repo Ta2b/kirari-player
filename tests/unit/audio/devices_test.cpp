@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 using kirari::audio::AudioDevice;
+using kirari::audio::listed_with_other_channels;
 using kirari::audio::mark_default_device;
 using kirari::audio::queue_channels;
 using kirari::audio::resolve_device;
@@ -61,4 +62,21 @@ TEST_CASE("queue_channels: the device's, never a mono queue", "[audio][devices]"
   CHECK(queue_channels(6) == 6);
   CHECK(queue_channels(8) == 8);
   CHECK(queue_channels(16) == 8);  // beyond what SDL3 places
+}
+
+// The default output moved under a queue opened on Linux: closing the new one to ask would stop the sound.
+TEST_CASE("listed_with_other_channels: only a device known to differ from the queue", "[audio][devices]") {
+  const std::vector<AudioDevice> listed{
+      {.name = "Headphones", .channels = 2}, {.name = "Headset", .channels = 1},
+      {.name = "Amplifier", .channels = 6},  {.name = "Twin", .channels = 2},
+      {.name = "Twin", .channels = 8},       {.name = "Silent", .channels = 0}};
+  CHECK_FALSE(listed_with_other_channels(listed, "Headphones", 2));  // another stereo output: kept
+  CHECK_FALSE(listed_with_other_channels(listed, "Headset", 2));     // its queue is never mono
+  CHECK(listed_with_other_channels(listed, "Amplifier", 2));
+  CHECK_FALSE(listed_with_other_channels(listed, "Amplifier", 6));
+  CHECK(listed_with_other_channels(listed, "Headphones", 6));
+  // Not known: the queue is kept.
+  CHECK_FALSE(listed_with_other_channels(listed, "Twin", 6));
+  CHECK_FALSE(listed_with_other_channels(listed, "Silent", 6));
+  CHECK_FALSE(listed_with_other_channels(listed, "Just plugged in", 6));
 }

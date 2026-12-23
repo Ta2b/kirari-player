@@ -194,9 +194,9 @@ struct ShotProbe::State {
   bool stopped = false;
 
   std::int64_t frontier_us() const { return frontier.load(std::memory_order_relaxed); }
-  bool failure_any() const {
+  bool reached_end() const {
     const std::scoped_lock lock(failure_mutex);
-    return failure.has_value();
+    return finished.load(std::memory_order_acquire) && !failure;
   }
   void fail(Refusal refusal);
   void heal();
@@ -214,16 +214,14 @@ void ShotProbe::State::fail(Refusal refusal) {
   {
     const std::scoped_lock lock(failure_mutex);
     failure = std::move(refusal);
+    finished.store(true, std::memory_order_release);
   }
-  finished.store(true, std::memory_order_release);
 }
 
 // The analysis takes up again after a file that stopped answering.
 void ShotProbe::State::heal() {
-  {
-    const std::scoped_lock lock(failure_mutex);
-    failure.reset();
-  }
+  const std::scoped_lock lock(failure_mutex);
+  failure.reset();
   finished.store(false, std::memory_order_release);
 }
 
@@ -299,8 +297,7 @@ std::unique_ptr<ShotProbe> ShotProbe::start(std::filesystem::path file,
                                state->mark_analysis_done();
                                if (state->options.on_stop) {
                                  const ShotTimeline& done = *state->timeline;
-                                 const bool whole = state->finished.load(std::memory_order_acquire) &&
-                                                    !state->failure_any() && done.size() > 0 &&
+                                 const bool whole = state->reached_end() && done.size() > 0 &&
                                                     done.first_gap_us() >= done.end_us();
                                  state->options.on_stop(done, whole);
                                }
@@ -356,6 +353,10 @@ bool ShotProbe::finished() const {
   return state_->finished.load(std::memory_order_acquire);
 }
 
+bool ShotProbe::reached_end() const {
+  return state_->reached_end();
+}
+
 std::optional<Refusal> ShotProbe::failure() const {
   const std::scoped_lock lock(state_->failure_mutex);
   return state_->failure;
@@ -374,14 +375,14 @@ std::int64_t ShotProbe::duration_us() const {
 namespace {
 
 // The file and its decoder at the keyframe before at_us.
-bool start_from(Opened& opened, std::int64_t at_us) {
+std::expected<void, Refusal> start_from(Opened& opened, std::int64_t at_us) {
   // The end of a shot can exceed the container's duration by one image, which the demuxer refuses.
   const std::int64_t duration = opened.demuxer.duration_us();
   const std::int64_t target = duration > 0 ? std::min(at_us, duration) : at_us;
-  if (!opened.demuxer.seek(std::max<std::int64_t>(target, 0), opened.track, SeekTarget::PreviousKeyframe))
-    return false;
-  opened.decoder.flush();
-  return true;
+  auto moved =
+      opened.demuxer.seek(std::max<std::int64_t>(target, 0), opened.track, SeekTarget::PreviousKeyframe);
+  if (moved) opened.decoder.flush();
+  return moved;
 }
 
 // The next packet of the file, to the decoder; the end of the file too. A `recoverable` refusal: the file no
@@ -463,35 +464,37 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   file_end = open->opened.demuxer.duration_us();
   KnownZones zones(options.skip_known_us);
   std::int64_t pass_start = start_us;  // where the running pass started: measured from there to the frontier
-  const auto restart = [&](std::int64_t at_us) -> bool {
+  std::int64_t filled_from = -1;
+  bool ended = false;
+  // The file no longer answers, a jump in it was refused, or the opening after that failed: as playback does,
+  // the analysis waits for a jump to open it again. No pass runs until then: playback, even close to where
+  // the file was lost, asks for one as soon as it leaves the known part.
+  const auto lose = [&](Refusal refusal) {
+    refusal.recoverable = true;
+    fail(std::move(refusal));
+    pass_start = INT64_MAX;
+    frontier.store(-1, std::memory_order_relaxed);
+    filled_from = -1;
+    ended = true;
+    open.reset();
+  };
+  const auto restart = [&](std::int64_t at_us) {
     analysis.stop(last_pts + last_duration);
-    if (!start_from(open->opened, at_us)) return false;
+    if (auto moved = start_from(open->opened, at_us); !moved) return lose(std::move(moved.error()));
     analysis.restart(at_us <= 0);
     heal();
     frontier.store(at_us, std::memory_order_relaxed);
     pass_start = at_us;
     last_pts = at_us;
-    return true;
+    ended = false;
   };
-  if (start_us > 0 && !restart(start_us)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
   log->info("shot pre-analysis: {} decoding thread(s), since {:.1f} s", open->opened.decoder.threads(),
             static_cast<double>(start_us) / 1e6);
+  if (start_us > 0) restart(start_us);
 
   const auto started = std::chrono::steady_clock::now();
   std::int64_t frames = 0;
   ProbePace pace(options.pace, options.pace_after_us);
-  std::int64_t filled_from = -1;
-  bool ended = false;
-  // The file no longer answers, or the opening after that failed: as playback does, the analysis waits for a
-  // jump to open it again. No pass runs until then: playback, even close to where the file was lost, asks for
-  // one as soon as it leaves the known part.
-  const auto lose = [&](Refusal refusal) {
-    fail(std::move(refusal));
-    pass_start = INT64_MAX;
-    frontier.store(-1, std::memory_order_relaxed);
-    ended = true;
-    open.reset();
-  };
   while (!stop.stop_requested()) {
     if (const std::int64_t to = seek_to.exchange(-1, std::memory_order_relaxed); to >= 0) {
       if (const auto from =
@@ -505,14 +508,13 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
           open = std::move(*reopened);
         }
         zones.reset();
-        if (!restart(*from)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
-        ended = false;
+        restart(*from);
       }
     }
     if (wait_turn(stop, ended, pace)) continue;
     if (const auto known = frames > 0 ? zones.skip_to(*timeline, last_pts, analysis.jump_us()) : std::nullopt;
         known) {
-      if (!restart(*known)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
+      restart(*known);
       continue;
     }
     VideoDecoder& decoder = open->opened.decoder;
@@ -538,7 +540,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {
         filled_from = gap;
         zones.reset();
-        if (!restart(gap)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
+        restart(gap);
         continue;
       }
       const double seconds =

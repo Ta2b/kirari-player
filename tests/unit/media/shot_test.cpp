@@ -684,6 +684,37 @@ TEST_CASE("shots: an analysis whose file stops answering resumes at the next jum
   CHECK(kept_whole == 1);
 }
 
+// Ahead of playback, the analysis waits most of the time: a file lost meanwhile is only noticed at the jump.
+TEST_CASE("shots: an analysis whose file is lost during a jump resumes at the next one", "[media][shots]") {
+  const std::filesystem::path clip = test::require_clip(test::shots_clip());
+  const auto until = [](const auto& done) {
+    for (int i = 0; i < kProbeWait && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return done();
+  };
+  int lost_in_a_jump = 0;
+  // The packets read for the lead, one more at each turn: the first turns lose the file before the wait, the
+  // next ones in the jump, the last ones in what it reads.
+  for (std::uint64_t packets = 240; packets < 248; ++packets) {
+    CAPTURE(packets);
+    const auto timeline = std::make_shared<ShotTimeline>();
+    ShotProbeOptions options{.threads = 1, .lead_us = 10'000'000, .pace = 0.0};
+    options.read_fault = {.after_packets = packets, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 50};
+    const auto probe = ShotProbe::start(clip, timeline, 0, options);
+    REQUIRE(until([&] { return probe->finished() || probe->frontier_us() > 10'000'000; }));
+    if (probe->finished()) continue;
+    probe->seek(60'000'000);
+    REQUIRE(until([&] { return probe->finished(); }));
+    REQUIRE(probe->failure());
+    CHECK(probe->failure()->recoverable);
+    CHECK(probe->frontier_us() == -1);
+    ++lost_in_a_jump;
+    probe->seek(62'000'000);  // the file answers again
+    CHECK(until([&] { return probe->frontier_us() > 65'000'000; }));
+    CHECK_FALSE(probe->failure());
+  }
+  CHECK(lost_in_a_jump > 0);
+}
+
 // An export reads the whole video before its first frame: no playhead comes to release the lead or the pace.
 TEST_CASE("shots: a hurried analysis reaches the end without a playhead", "[media][shots]") {
   const std::filesystem::path clip = test::require_clip(test::shots_clip());

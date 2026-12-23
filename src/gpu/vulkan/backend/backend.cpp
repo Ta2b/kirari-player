@@ -130,17 +130,16 @@ constexpr std::string_view kUpscaleRole = "role upscale";
 constexpr std::string_view kTemporalFixRole = "role TemporalFix";
 constexpr std::string_view kInterpolationRole = "role interpolation";
 
-// The role of a network from the lane it is loaded on: a chain that plays on a single lane no longer tells
-// them apart afterwards. TemporalFix shares the upscaler's, and keeps the size of its images.
-std::string_view engine_role(Lane loaded_on, const lower::Graph& graph) {
-  if (loaded_on != Lane::Upscale) return kInterpolationRole;
-  const auto height = [&](std::span<const lower::TensorId> ids) {
-    const lower::Dims& dims = graph.tensors[ids[0]].dims;
-    return dims.size() > 2 ? dims[2] : 0;
-  };
-  const bool upscales =
-      !graph.inputs.empty() && !graph.outputs.empty() && height(graph.outputs) > height(graph.inputs);
-  return upscales ? kUpscaleRole : kTemporalFixRole;
+std::string_view role_name(EngineRole role) {
+  switch (role) {
+    case EngineRole::Upscale:
+      return kUpscaleRole;
+    case EngineRole::TemporalFix:
+      return kTemporalFixRole;
+    case EngineRole::Interpolation:
+      return kInterpolationRole;
+  }
+  return kUpscaleRole;
 }
 
 std::string engine_stage(std::span<const Tensor> inputs) {
@@ -823,12 +822,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (options_.profile_dispatches && log_) {
     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
   }
-  const std::string_view role = engine_role(lane_, data->graph);
   auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
                                        std::move(*program), std::move(engine_options));
   if (!engine) return std::unexpected(engine.error());
   save_pipelines();
-  return std::make_unique<VulkanEngine>(std::move(*engine), role);
+  return std::make_unique<VulkanEngine>(std::move(*engine), role_name(artifact.role));
 }
 
 // --- Tensors, submission and barriers ---

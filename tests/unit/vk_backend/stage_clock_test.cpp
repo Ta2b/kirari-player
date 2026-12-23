@@ -157,10 +157,9 @@ TEST_CASE("GPU profile: an engine upscales, its role and its shape", "[vk_backen
   CHECK(find_stage(stages, "role interpolation") == nullptr);
 }
 
-// TemporalFix returns an image of the size it reads, like interpolation, and shares the upscaler's lane: a
-// chain on a single lane plays all three there, only the lane of the load tells them apart.
-TEST_CASE("GPU profile: an engine that keeps the size has the role of the lane it is loaded on",
-          "[vk_backend][stage_clock]") {
+// A chain on a single lane loads all its engines on the upscaler's (played_lane), and neither TemporalFix nor
+// interpolation changes the size of its images: only what an engine is loaded for tells them apart.
+TEST_CASE("GPU profile: engines loaded on the same lane keep their own roles", "[vk_backend][stage_clock]") {
   TempDir dir("profile-roles");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
@@ -170,11 +169,11 @@ TEST_CASE("GPU profile: an engine that keeps the size has the role of the lane i
   const ModelSpec model = write_model(dir.path(), "same_size", rife_like(half).bytes(), type);
   const Shape shape{{1, 6, 16, 24}};
   Progress progress;
-  const Artifact artifact =
+  Artifact artifact =
       require_value(backend->build(model, ShapeSet{.min = shape, .opt = shape, .max = shape}, progress));
-  backend->use_lane(Lane::Interpolate);
+  artifact.role = EngineRole::Interpolation;
   auto motion = require_value(backend->load(artifact));
-  backend->use_lane(Lane::Upscale);
+  artifact.role = EngineRole::TemporalFix;
   auto temporal = require_value(backend->load(artifact));
   auto in = require_value(backend->alloc_tensor(type, shape));
   auto out = require_value(backend->alloc_tensor(type, Shape{{1, 3, 16, 24}}));

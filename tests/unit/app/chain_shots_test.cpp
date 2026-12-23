@@ -1,5 +1,7 @@
 #include "app/play/live/chain_shots.h"
 
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -12,6 +14,11 @@
 
 #include "chain/run/live_settings.h"
 #include "clip_writer.h"
+#include "upscale_rig.h"
+
+extern "C" {
+#include <libavutil/error.h>
+}
 
 namespace kirari::app::play {
 namespace {
@@ -207,6 +214,47 @@ TEST_CASE("Shots: the coming frame of a telecine is dated by the file", "[app][s
   CHECK(coming.shot_after(plain) == coming.after(plain));
 }
 
+// An anime on twos: the drawing held at the end of a shot is not sent to the screen, and the shot that opens
+// is only seen once its first frame has arrived. That frame takes its grade all the same.
+TEST_CASE("Shots: the grade changes at the cut, whether the shots end and start on held drawings or not",
+          "[app][shots][stage]") {
+  const bool interpolated = GENERATE(true, false);
+  const bool held_before = GENERATE(true, false);
+  const bool held_after = GENERATE(true, false);
+  CAPTURE(interpolated, held_before, held_after);
+  upscale_test::Rig rig;
+  rig.backend.score(SourceId{5}, SourceId{6}, 0.5, 1000);  // the cut: 6 opens the shot
+  if (held_before) rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 0);
+  if (held_after) rig.backend.score(SourceId{6}, SourceId{7}, 0.0, 0);
+  UpscaleSetup setup = rig.setup(interpolated);
+  if (interpolated) setup.rife_motion = &rig.motion;
+  setup.rife = nullptr;
+  setup.skip_held = true;
+  rig.start(std::move(setup));
+  for (std::uint32_t id = 1; id <= 9; ++id) {
+    rig.feed(id, id);
+    REQUIRE(upscale_test::drained(rig));
+  }
+  rig.stage.reset();
+  constexpr std::int64_t kCutUs = 6 * upscale_test::kPeriodUs;
+  ComingFrame coming;
+  std::optional<RingFrame> newest;  // the last frame received when the new shot is seen
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  for (const RingFrame& frame : frames) {
+    coming.note(frame);
+    newest = frame;
+    if (coming.shot_after(frame) >= kCutUs) break;
+  }
+  REQUIRE(newest);
+  const auto first = std::ranges::find_if(frames, [&](const RingFrame& frame) {
+    return takes_change(frame, content_us(*newest), newest->epoch, kCutUs);
+  });
+  REQUIRE(first != frames.end());
+  CHECK(content_us(*first) == kCutUs);
+  // Without the start of the shot (a scene seen at ingestion): what follows the last frame received.
+  CHECK_FALSE(takes_change(*newest, content_us(*newest), newest->epoch, kNoPts));
+}
+
 // The cached shots of a progressive video stay valid; those of a telecine, once dated by an evened film, do
 // not, nor those NVDEC measured on the reduced lines of its fields.
 TEST_CASE("Pre-analysis: the cache of a video in fields has its own variant", "[app][shots]") {
@@ -264,6 +312,35 @@ TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
   CHECK_FALSE(live.shot_plan().at(2'000'000));
   give_shots(live, shots, true);
   CHECK(live.shot_plan().at(2'000'000));
+}
+
+// The share had stopped answering during playback; no jump comes from an export to start the analysis again.
+TEST_CASE("Pre-analysis: an export takes up an analysis that lost its file", "[app][shots]") {
+  const auto clip = media::test::write_clip({.name = "export-lost-shots.mkv",
+                                             .width = 320,
+                                             .height = 180,
+                                             .frames = 96,
+                                             .frame_rate = {24, 1},
+                                             .shot_frames = 24,
+                                             .shot_lumas = {60, 120, 60, 180}});
+  REQUIRE(clip);
+  PlaySettings settings;
+  settings.rife_factor = 2;
+  ShotWork work;
+  work.probe.read_fault = {.after_packets = 60, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 50};
+  open_shots(work, *clip, settings, 0);
+  REQUIRE(settles(work));
+  REQUIRE(work.current.probe->failure());
+  REQUIRE(work.current.timeline->end_us() < 3'000'000);
+  open_whole_shots(work, *clip, {});
+  CHECK_FALSE(shots_settled(work));
+  REQUIRE(settles(work));
+  CHECK_FALSE(work.current.probe->failure());
+  const auto shots = known_shots(work, *clip);
+  REQUIRE(shots);
+  CHECK(shots->front().start_us == 0);
+  CHECK(shots->back().end_us == Catch::Approx(4'000'000).margin(42'000));
+  CHECK(shots_share(work).value_or(0.0F) == Catch::Approx(1.0F).margin(0.02));
 }
 
 // A file the analysis cannot read does not hold the export: it goes on with RIFE's own measurement, as

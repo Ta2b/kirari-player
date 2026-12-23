@@ -13,6 +13,7 @@
 // the fake device in the tests.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -79,6 +80,9 @@ std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config);
 struct PlayerEvents {
   std::function<void()> packet_released;        // a packet left the module: its slot frees up
   std::function<void(const Refusal&)> refused;  // track or setting refused, for the OSD
+  // cmd::Play carried out, the device taken back if it had been released: a leading clock that waited for the
+  // sound can start.
+  std::function<void()> resumed;
 };
 
 class AudioPlayer {
@@ -104,6 +108,8 @@ class AudioPlayer {
   // Gives the device back when the pause has lasted PlayerConfig::pause_release_us. Returns the time left
   // before that, nothing when there is none to wait for.
   std::optional<std::int64_t> release_idle();
+  // The device was given back, or is being: the resume will wait for it to open. Any thread.
+  bool released() const { return released_.load(); }
 
   // No output: what arrives leaves without being played, and the clock says nothing until one is there again.
   bool output_lost() const { return output_retry_us_.has_value(); }
@@ -174,9 +180,11 @@ class AudioPlayer {
   std::optional<std::int64_t> trim_before_us_;
   std::optional<std::int64_t> output_retry_us_;  // without an output: the instant of the next retry
   std::optional<std::int64_t> held_since_us_;    // paused with the device open: since when
+  std::atomic<bool> released_{false};            // released()
   std::int64_t moved_checked_us_ = 0;            // last time the default output was looked at
   std::int64_t lost_packets_ = 0;                // packets lost since the last log line
   bool last_packet_lost_ = false;
+  bool lost_before_next_ = false;                 // a packet was lost since the last pushed block
   int push_failures_ = 0;                         // consecutive blocks the device refused
   std::optional<std::int64_t> last_loss_log_us_;  // host, of that line
   std::optional<std::int64_t> pushed_end_us_;     // end of the last pushed block, in media time

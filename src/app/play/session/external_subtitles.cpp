@@ -247,4 +247,13 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
   return found;
 }
 
+std::optional<std::string> tags_after_video(const std::filesystem::path& subtitles,
+                                            const std::filesystem::path& video) {
+  const auto stem = [](const std::filesystem::path& path) {
+    return core::ascii_lower(core::to_utf8(path.stem()));
+  };
+  auto tags = tags_after(stem(subtitles), stem(video));
+  return tags ? std::optional(std::move(tags->rest)) : std::nullopt;
+}
+
 }  // namespace kirari::app::play

@@ -157,9 +157,11 @@ class PlaceboScreen final : public Screen {
   void set_grade(const render::GradeChoice& choice);
   // The same, from the first frame presented that shows the video past after (the last frame received from
   // the GPU): the grade changes with the shot of the frame the GPU has just processed, and the frames already
-  // ready ahead of it, still from the previous scene, keep the old grade. Fallback after 250 ms (pause,
-  // seek).
-  void set_grade_after(const render::GradeChoice& choice, const RingFrame& after);
+  // ready ahead of it, still from the previous scene, keep the old grade. shot_start_us: the start of the
+  // shot the grade changes with, if it opens on a cut; after may already show it (takes_change). Fallback
+  // after 250 ms (pause, seek).
+  void set_grade_after(const render::GradeChoice& choice, const RingFrame& after,
+                       std::int64_t shot_start_us = kNoPts);
   // The look's LUTs (render/grade.h: set_looks); nullptr: none. Refusal if libplacebo does not read the
   // texture.
   std::expected<void, Refusal> set_looks(const std::array<const render::CubeLut*, render::kLookSlots>& luts);

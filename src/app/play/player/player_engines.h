@@ -64,7 +64,8 @@ struct EngineLabel {
   std::string name;     // "SPAN", "RIFE"
   std::string model;    // model name
   std::string backend;  // "cuda", "vulkan"
-  int width = 0;        // engine input
+  gpu::EngineRole role = gpu::EngineRole::Upscale;
+  int width = 0;  // engine input
   int height = 0;
   double expected_s = kDefaultBuildSeconds;
   // Duration announced without a measured preparation of the same model (expected_build_seconds): GMFSS lasts

@@ -37,6 +37,8 @@ constexpr std::int64_t kMaxResyncUs = 1'000'000;
 // beyond the bound, an intended jump in the stream (program change) that the clock follows.
 constexpr std::int64_t kGapFillUs = 100'000;
 constexpr std::int64_t kMaxGapFillUs = 10'000'000;
+// After a packet the decoder refused, the gap is that packet and not jitter: a FLAC frame lasts 85 ms.
+constexpr std::int64_t kLostGapFillUs = 10'000;
 // Three refused blocks in a row: a dead device, not a hiccup.
 constexpr int kPushFailuresBeforeLoss = 3;
 
@@ -182,7 +184,7 @@ void AudioPlayer::handle(const DeviceReading& reading) {
 }
 
 // SDL does not say that the queue moved to another default output when it opened that one with the queue's
-// own channels: asked once a second, the answer costs a comparison of names.
+// own channels: asked once a second, the answer costs a listing of the devices.
 void AudioPlayer::follow_default(const DeviceReading& reading) {
   constexpr std::int64_t kCheckEveryUs = 1'000'000;
   if (reading.host_us - moved_checked_us_ < kCheckEveryUs) return;
@@ -316,6 +318,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
   trim_before_us_.reset();
   pushed_end_us_.reset();
   last_packet_lost_ = false;
+  lost_before_next_ = false;
   epoch_begun_ = false;
   end_pending_ = false;
   ended_ = false;
@@ -399,6 +402,7 @@ void AudioPlayer::decode_next() {
   if (decoder_) {
     auto blocks = decoder_->decode(packet);
     last_packet_lost_ = !blocks;
+    lost_before_next_ = lost_before_next_ || !blocks;
     if (blocks) {
       queue(std::move(*blocks));
     } else {
@@ -479,9 +483,10 @@ bool AudioPlayer::push(PcmBlock& block) {
 }
 
 void AudioPlayer::fill_gap(std::int64_t pts_us) {
+  const std::int64_t jitter_us = std::exchange(lost_before_next_, false) ? kLostGapFillUs : kGapFillUs;
   if (master_ || !pushed_end_us_) return;  // screen master: align() already aligns each block
   const std::int64_t gap_us = av_sat_sub64(pts_us, *pushed_end_us_);
-  if (gap_us <= kGapFillUs || gap_us > kMaxGapFillUs) return;
+  if (gap_us <= jitter_us || gap_us > kMaxGapFillUs) return;
   log_->info("{} ms gap in the audio: filled with silence", gap_us / 1000);
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
@@ -648,11 +653,14 @@ void AudioPlayer::pause() {
 // The clock stays stopped until the first reading: the device has not played anything yet, and a clock
 // restarted right away would go back at that reading by the device's startup time.
 void AudioPlayer::resume() {
-  if (!paused_) return;
-  paused_ = false;
-  held_since_us_.reset();
-  output_->resume();
-  pump();
+  const bool was_paused = std::exchange(paused_, false);
+  if (was_paused) {
+    held_since_us_.reset();
+    output_->resume();
+    released_.store(false);
+  }
+  if (events_.resumed) events_.resumed();
+  if (was_paused) pump();
 }
 
 // Paused with the device open: release_idle counts from here.
@@ -665,6 +673,7 @@ std::optional<std::int64_t> AudioPlayer::release_idle() {
   const std::int64_t left_us = *held_since_us_ + config_.pause_release_us - output_->reading().host_us;
   if (left_us > 0) return left_us;
   held_since_us_.reset();
+  released_.store(true);
   output_->release();
   log_->info("paused for {} s: audio device released until the resume", config_.pause_release_us / 1'000'000);
   return std::nullopt;

@@ -16,7 +16,7 @@ struct ExternalSubtitle {
   std::string language;  // the tag read in the name ("fr", "eng"); empty without a known language
   bool forced = false;   // "forced" in the name: signs and foreign lines only, never the dialogue track
   // What the name adds to the video's (".fr.forced"), without a word of the title; nothing: the file is not
-  // named after the video, or was added by hand.
+  // named after the video.
   std::optional<std::string> tags = std::nullopt;
 };
 
@@ -33,5 +33,9 @@ inline constexpr std::size_t kMaxExternalSubtitles = 16;
 // if the folder cannot be read.
 std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::path& video,
                                                       std::span<const std::string> wanted = {});
+
+// ExternalSubtitle::tags of a file added by hand while `video` plays.
+std::optional<std::string> tags_after_video(const std::filesystem::path& subtitles,
+                                            const std::filesystem::path& video);
 
 }  // namespace kirari::app::play

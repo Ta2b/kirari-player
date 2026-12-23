@@ -140,6 +140,12 @@ class SubtitleRenderer {
                                                   AtlasPool& pool, bool use_margins, bool may_grow);
   // The pieces of the last reduced render, enlarged by shrink_, would fit in an atlas.
   bool fits_unshrunk(int atlas_side) const;
+  // The color of a piece on screen, converted like VSFilter if the track asks for it.
+  Rgba8 shown_color(const ass_image& image) const;
+  // The pieces are those of current_ and rects_, wherever they are on screen.
+  bool same_content() const;
+  // Renders into pieces_ and says what changed. 0: same images; 1: same coverages, moved; 2: new content.
+  int render_pieces(const SubtitleTrack& track, long long now_ms);
   // Nothing on screen: back to full size (`full`) and a quiet window until the next event.
   void clear_screen(const RenderTarget& full, bool use_margins, const ass_track& events, long long now_ms);
   static RenderTarget shrunk(RenderTarget target, int shrink);

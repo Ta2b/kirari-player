@@ -188,6 +188,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
+  p->file_ = config.file;
   p->video_track_ = *demuxer->track(*choice.video);
   p->duration_us_ = demuxer->duration_us();
   p->played_duration_us_ = demuxer->played_duration_us();
@@ -368,7 +369,8 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
               std::ranges::any_of(demuxer.tracks(), high_rate) ? kHighRatePackets : std::size_t{256},
           .player = {.fallback_delay_us = config.audio_fallback_delay_us},
           .credit = [inbox = &source_inbox_](Credit credit) { std::ignore = inbox->try_push(credit); },
-          .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); }};
+          .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); },
+          .resumed = [clock = host_clock_] { clock->release(host_now_us()); }};
       auto thread = audio::AudioThread::start(std::move(*output), std::move(options));
       if (!thread) {
         audio_failure = std::move(thread.error());
@@ -592,8 +594,9 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
   if (external_.size() >= kMaxExternalSubtitles)
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "too many external subtitles"});
   const int index = kExternalSubtitleBase + static_cast<int>(external_.size());
-  external_.push_back(
-      {.path = file, .label = i18n::tr_format("External · {}", core::to_utf8(file.filename()))});
+  external_.push_back({.path = file,
+                       .label = i18n::tr_format("External · {}", core::to_utf8(file.filename())),
+                       .tags = tags_after_video(file, file_)});
   menu_.subtitles.push_back({.index = index, .label = external_.back().label});
   tracks_.push_back({.index = index,
                      .kind = media::TrackKind::Subtitle,

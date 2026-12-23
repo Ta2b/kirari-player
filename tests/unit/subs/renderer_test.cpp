@@ -425,6 +425,26 @@ TEST_CASE("Rendering: the box of a text track never darkens itself", "[render][s
   }
 }
 
+TEST_CASE("Rendering: a line on a box keeps its atlas while it stays on screen", "[render][srt]") {
+  Bench bench(
+      "1\n00:00:00,000 --> 00:00:01,000\n- Are you coming?\n- Yes, <i>right</i> now!\n\n"
+      "2\n00:00:01,000 --> 00:00:02,000\nAnother line\n",
+      Bench::Format::Srt, kirari::subs::TextLook::Box);
+  const SubtitleFrame first = bench.render(0.2);
+  const SubtitleFrame second = bench.render(0.6);
+  REQUIRE(first.atlas != nullptr);
+  CHECK(second.atlas == first.atlas);
+  CHECK(second.atlas->generation == first.atlas->generation);
+  CHECK(second.rects == first.rects);
+
+  const SubtitleFrame other = bench.render(1.5);
+  REQUIRE(other.atlas != nullptr);
+  CHECK(other.atlas->generation > first.atlas->generation);
+  // The same line at another size is another content.
+  const SubtitleFrame bigger = bench.render(1.6, kScriptWidth * 2, kScriptHeight * 2);
+  CHECK(bigger.atlas->generation > other.atlas->generation);
+}
+
 TEST_CASE("Rendering: a text track keeps square letters on a non-square pixel (F32-04)", "[render][srt]") {
   // The same SRT over a 480 × 480 storage, at the same height on screen: an SRT is not written for the
   // storage, its letters do not widen with the 4:3 pixel.

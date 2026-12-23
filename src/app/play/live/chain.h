@@ -70,6 +70,9 @@ std::pair<int, int> toggled_interpolation(int factor, int den,
 
 // --- The open chain ---
 
+// The connector of a screen whose EDID was read.
+std::optional<std::string> connector_of(const std::optional<DisplayFacts>& display);
+
 // What lives for one opening of the chain, and what the actions change in it.
 struct Chain {
   Session& session;
@@ -112,7 +115,9 @@ struct Chain {
   // OLED true black: the current thresholds, and the requested readjustment (at most 5 times per second).
   std::optional<render::BlackThresholds> black;
   bool black_dirty = true;
-  std::string display_seen;  // the screen connector the chain follows (follow_display)
+  // The connector of the screen the chain follows (follow_display), the opening's first; nothing: its EDID
+  // did not read.
+  std::optional<std::string> display_seen = connector_of(display);
   std::int64_t black_at_us = 0;
   // The OSD's "chain" header for these settings, recomputed when the factor, the reduction or the HDR engine
   // change on the fly; empty: the header stays the opening's.
@@ -174,12 +179,14 @@ double fps_of(const media::Rational& rate);
 
 // OLED care, grade with the true black thresholds, and readjustment of these thresholds on the measured ramp.
 void apply_oled_care(Chain& to, const PlaySettings& s);
-// from_measured_frame: the grade, applied from the frame following the last one received from the GPU.
-void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false);
+// from_measured_frame: the grade, applied from the frame following the last one received from the GPU, or
+// from the start of its shot (PlaceboScreen::set_grade_after).
+void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false,
+               std::int64_t shot_start_us = kNoPts);
 void refresh_black(Chain& to);
-// The screen has changed, or its peak: the automatic peak, OLED care and true black follow the current screen
-// (Chain::display) and the peak read again, without reopening the chain.
-void follow_display(Chain& to, std::optional<double> peak_nits);
+// The screen has changed, its EDID has read at last, or its peak has changed: the automatic peak, OLED care
+// and true black follow the current screen (Chain::display) and this peak, without reopening the chain.
+void follow_display(Chain& to, int peak_nits);
 // A file dropped during playback: a video (once DropCheck has said it replaces it), subtitles are added as an
 // external track and chosen, the rest is refused with a message.
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us);

@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
@@ -64,7 +65,8 @@ class AudioSubsystem {
 };
 
 // PulseAudio and PipeWire open a device with the queue's channels and mix for it: while it is open, its own
-// ones cannot be read, and SDL sees no change of format when the default output moves.
+// ones cannot be read (they are read before, listed_), and SDL sees no change of format when the default
+// output moves.
 #ifdef SDL_PLATFORM_LINUX
 constexpr bool kOpensAtQueueChannels = true;
 #else
@@ -125,7 +127,7 @@ class SdlSink final : public AudioSink {
     const std::scoped_lock lock(removed_mutex_);
     reformatted_ = std::move(callback);
   }
-  bool moved() const override;
+  bool moved() override;
   std::expected<void, Refusal> reopen_default() override;
   std::expected<void, Refusal> reopen_chosen() override;
   std::expected<void, Refusal> reopen_in_place() override;
@@ -159,6 +161,16 @@ class SdlSink final : public AudioSink {
   }
   // The device's own channels are not the queue's; asked while it is closed (kOpensAtQueueChannels).
   bool other_channels(SDL_AudioDeviceID device_id) const;
+  // The channels of every device, while none is open.
+  void list_devices() {
+    if (kOpensAtQueueChannels && on_default_) listed_ = playback_devices();
+  }
+  // The name of the physical device under the queue now; empty: none.
+  std::string device_name() const;
+  bool left_its_device() const {
+    const std::string name = device_name();
+    return !name.empty() && name != opened_on_;
+  }
   // Replaces the stream with a new one on device_id; the old one stays in place if the new one does not open.
   std::expected<void, Refusal> reopen(SDL_AudioDeviceID device_id);
   // SDL thread that posts the event: SDL_EVENT_AUDIO_DEVICE_REMOVED or SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED
@@ -175,6 +187,7 @@ class SdlSink final : public AudioSink {
   std::function<void(const DeviceReading&)> demand_;
   std::atomic<SDL_AudioDeviceID> device_{0};  // the stream's logical device, read by on_event; 0: none open
   std::string opened_on_;                     // the name of its physical device at the opening
+  std::vector<AudioDevice> listed_;           // each device's own channels, read while it was closed
   std::atomic<float> gain_{1.0F};             // gain target, read by the postmix callback
   std::atomic<Flow> flow_{Flow::Paused};      // what the device does, written by both threads
   std::atomic<bool> fade_in_{false};          // the next buffer fades in
@@ -300,6 +313,7 @@ std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
   if (!format) return std::unexpected(format.error());
   format_ = *format;
   on_default_ = device_id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+  list_devices();
   if (!unavailable) {
     if (auto opened = open_stream(device_id); !opened) unavailable = opened.error();
   }
@@ -345,8 +359,7 @@ std::expected<void, Refusal> SdlSink::attach(SDL_AudioStream* stream, SDL_AudioD
     return refused;
   }
   device_.store(logical);
-  const char* name = SDL_GetAudioDeviceName(logical);
-  opened_on_ = name != nullptr ? name : "";
+  opened_on_ = device_name();
   paused_ = true;
   flow_.store(Flow::Paused);
   cut_.store(false);
@@ -355,6 +368,7 @@ std::expected<void, Refusal> SdlSink::attach(SDL_AudioStream* stream, SDL_AudioD
 }
 
 bool SdlSink::take_device_back() {
+  list_devices();
   const auto attached = attach(stream_, output_device());
   if (attached) return true;
   make_logger()->warn("audio device given back, not found again: {}", attached.error().detail);
@@ -433,13 +447,33 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
   return reopen(*chosen);
 }
 
-// SDL moves a queue opened on the default output by itself.
-bool SdlSink::moved() const {
-  if (!kOpensAtQueueChannels || !on_default_ || device_.load() == 0) return false;
+std::string SdlSink::device_name() const {
   const char* name = SDL_GetAudioDeviceName(device_.load());
-  return name != nullptr && opened_on_ != name;
+  return name != nullptr ? name : "";
 }
 
+// SDL moves a queue opened on the default output by itself.
+bool SdlSink::moved() {
+  if (!kOpensAtQueueChannels || !on_default_ || request_.channels != 0 || device_.load() == 0) return false;
+  if (left_its_device()) return true;
+  std::vector<AudioDevice> devices = playback_devices();
+  // A device SDL was moving the queue to during the listing was read open, at the queue's channels. This
+  // question waits for the end of the move, which holds the queue's device.
+  SDL_AudioSpec current{};
+  SDL_GetAudioDeviceFormat(device_.load(), &current, nullptr);
+  if (left_its_device()) return true;
+  // The queue's own device is open: it keeps what was read of it before.
+  std::erase_if(devices, [this](const AudioDevice& device) { return device.name == opened_on_; });
+  for (AudioDevice& device : listed_) {
+    if (device.name == opened_on_) devices.push_back(std::move(device));
+  }
+  listed_ = std::move(devices);
+  return false;
+}
+
+// Closing the device to read its own channels would stop the sound a second time, for nothing between two
+// stereo outputs: those listed while it was closed decide. Not known (a device plugged in and made the
+// default at once), they are followed at the next opening: a long pause, the next video.
 std::expected<void, Refusal> SdlSink::reopen_in_place() {
   std::unexpected refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   const SDL_AudioDeviceID logical = device_.load();
@@ -447,12 +481,16 @@ std::expected<void, Refusal> SdlSink::reopen_in_place() {
   // SDL opens the physical device of a logical one: a chosen device is not looked up again by its name.
   const SDL_AudioDeviceID device_id = on_default_ ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK : logical;
   const bool was_paused = paused_;
-  if (kOpensAtQueueChannels && on_default_) close_device();
-  if (other_channels(device_id)) {
-    auto reopened = reopen(device_id);
-    if (reopened) return reopened;
-    refused = std::unexpected(std::move(reopened.error()));
+  if (kOpensAtQueueChannels && on_default_) {
+    opened_on_ = device_name();
+    if (!listed_with_other_channels(listed_, opened_on_, format_.channels)) return refused;
+    close_device();  // reopen() reads them again
+  } else if (!other_channels(device_id)) {
+    return refused;
   }
+  auto reopened = reopen(device_id);
+  if (reopened) return reopened;
+  refused = std::unexpected(std::move(reopened.error()));
   // The same queue goes on, on the device it is on now.
   if (device_.load() == 0 && take_device_back()) set_paused(was_paused);
   return refused;

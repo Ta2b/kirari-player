@@ -156,6 +156,47 @@ TEST_CASE("SubtitleTrack::load: the suffixes after the video's name say the enco
   CHECK(first_line(*track) == "Très bien");
 }
 
+// A file dropped by hand, or one that carries the whole name of the video, says its language among the words
+// of the release.
+TEST_CASE("SubtitleTrack::load: the language after the episode or the year", "[track][encoding]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  const auto load = [&](std::string_view name, std::string_view line, std::optional<std::string_view> tags) {
+    const kirari::subs::test::TempFile file(name,
+                                            "1\n00:00:01,000 --> 00:00:02,000\n" + std::string(line) + "\n");
+    auto track = SubtitleTrack::load(*library, file.path(), {}, tags);
+    return track ? first_line(*track) : track.error().detail;
+  };
+  constexpr std::string_view kPolish = "Za\xBF\xF3\xB3\xE6 g\xEA\x9Cl\xB9 ja\x9F\xF1";
+  constexpr std::string_view kTurkish =
+      "\xDEim\xFE"
+      "ek \xE7ok g\xFCzel";
+  constexpr std::string_view kHungarian = "\xC1rv\xEDzt\xFBr\xF5";
+  CHECK(load(".S01E01.pl.Group.srt", kPolish, {}) == "Zażółć gęślą jaźń");
+  CHECK(load(".S01E01.tr.1.srt", kTurkish, {}) == "Şimşek çok güzel");
+  for (const std::optional<std::string_view> tags :
+       {std::optional<std::string_view>(), std::optional<std::string_view>("")}) {
+    for (const char* name :
+         {".2010.HUN.BDRip.x264-GRP.srt", ".2010.Hun.BDRip.XviD-GRP.srt",
+          ".2010.1080p.hun.BluRay.x264-GRP.srt", ".2010.HUN.ENG.WEB-DL.srt",
+          ".S01E05.The.Title.HUN.1080p.WEB.srt", ".S01E05.The.Title.1080p.WEB.hun.H264-GRP.srt"}) {
+      INFO(name);
+      CHECK(load(name, kHungarian, tags) == "Árvíztűrő");
+    }
+    // The title of an episode, or of the film, is not read.
+    for (const char* name :
+         {".S01E05.Le.Garcon.et.le.Heron.srt", ".S01E05.He.Came.Back.1080p.WEB.srt",
+          ".S01E05.C.Est.La.Vie.1080p.WEB.x264-GRP.srt", ".S01E05.Les.Gens.Et.Lit.1080p.srt",
+          ".Garcon.et.le.Heron.2023.1080p.srt", ".S01E05.Et.Cetera.srt"}) {
+      INFO(name);
+      CHECK(load(name, "Tr\xE8s bien, d\xE9j\xE0 vu", tags) == "Très bien, déjà vu");
+    }
+  }
+  // Another language after the name of the video: that one.
+  CHECK(load(".2010.HUN.BDRip.x264-GRP.fr.srt", "Tr\xE8s bien", ".fr") == "Très bien");
+  CHECK(load(".Oshi.no.Ko.srt", "Tr\xE8s bien, d\xE9j\xE0 vu", "") == "Très bien, déjà vu");
+}
+
 TEST_CASE("SubtitleTrack::load: a WebVTT file named .srt", "[track][webvtt]") {
   auto library = AssLibrary::create();
   REQUIRE(library);

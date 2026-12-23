@@ -410,6 +410,7 @@ class Session {
   std::int64_t input_at_us_ = 0;   // the oldest input not yet presented (UiFrame::input_at_us)
   std::optional<std::int64_t> clock_stalled_since_us_;  // frames are waiting for a stopped clock
   std::int64_t audio_stall_grace_us_ = 1'500'000;
+  std::optional<std::int64_t> resumed_at_us_;  // the last resume, whose clock may still be stopped
 
   FrameQueue queue_;
   std::optional<RingFrame> newest_;   // newest_frame
