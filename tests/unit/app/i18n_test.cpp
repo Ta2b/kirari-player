@@ -17,6 +17,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/ui/visible_error.h"
+#include "chain/plan/auto_config.h"
+#include "chain/plan/precision.h"
+#include "chain/plan/temporal_fix.h"
 #include "french_ui.h"
 
 namespace kirari::app::play {
@@ -117,6 +120,68 @@ std::vector<std::string> format_specs(std::string_view text) {
   return specs;
 }
 
+// The first character after the string or character literal that starts at `at`; `at` itself elsewhere.
+std::size_t after_literal(std::string_view code, std::size_t at) {
+  const char quote = code[at];
+  const bool digits = quote == '\'' && at > 0 && std::isalnum(static_cast<unsigned char>(code[at - 1])) != 0;
+  if ((quote != '"' && quote != '\'') || digits) return at;
+  for (++at; at < code.size() && code[at] != quote; ++at)
+    if (code[at] == '\\') ++at;
+  return std::min(at + 1, code.size());
+}
+
+// The text up to the bracket that closes the one before `at`, cut at its own commas: a call's arguments.
+std::vector<std::string> arguments_at(std::string_view code, std::size_t at) {
+  std::vector<std::string> out(1);
+  int depth = 0;
+  while (at < code.size()) {
+    if (const std::size_t end = after_literal(code, at); end != at) {
+      out.back() += code.substr(at, end - at);
+      at = end;
+      continue;
+    }
+    const char c = code[at++];
+    if (c == '(' || c == '[' || c == '{') ++depth;
+    if ((c == ')' || c == ']' || c == '}') && depth-- == 0) break;
+    if (c == ',' && depth == 0)
+      out.emplace_back();
+    else
+      out.back() += c;
+  }
+  return out;
+}
+
+// The strings of a piece of code as they are displayed, adjacent literals joined.
+std::vector<std::string> strings_in(const std::string& code) {
+  static const std::regex run(R"re(((?:"(?:\\.|[^"\\])*"\s*)+))re");
+  static const std::regex piece(R"re("((?:\\.|[^"\\])*)")re");
+  std::vector<std::string> out;
+  for (std::sregex_iterator it(code.begin(), code.end(), run), end; it != end; ++it) {
+    const std::string joined = (*it)[1].str();
+    std::string text;
+    for (std::sregex_iterator part(joined.begin(), joined.end(), piece), last; part != last; ++part)
+      text += unescape((*part)[1].str());
+    out.push_back(std::move(text));
+  }
+  return out;
+}
+
+struct Call {
+  std::vector<std::string> keys;  // the literals of the first argument
+  std::size_t values = 0;         // the number of arguments after it
+};
+
+// The calls whose name and opening parenthesis match, in a code without its comments.
+std::vector<Call> calls_in(const std::string& code, const std::regex& name) {
+  std::vector<Call> out;
+  for (std::sregex_iterator it(code.begin(), code.end(), name), end; it != end; ++it) {
+    const std::vector<std::string> arguments =
+        arguments_at(code, static_cast<std::size_t>(it->position() + it->length()));
+    out.push_back({.keys = strings_in(arguments.front()), .values = arguments.size() - 1});
+  }
+  return out;
+}
+
 }  // namespace
 
 TEST_CASE("i18n: the French table has neither duplicate keys nor empty texts", "[i18n]") {
@@ -189,6 +254,64 @@ TEST_CASE("i18n: every entry of the table is still used", "[i18n]") {
   }
   for (const std::string_view key : unused) UNSCOPED_INFO(key);
   CHECK(unused.empty());
+}
+
+// tr_format composes at run time: a value missing after the key makes std::vformat throw, often in the
+// message of a failure that nobody sees while testing.
+TEST_CASE("i18n: a text with holes receives as many values as it has holes", "[i18n]") {
+  CHECK(calls_in(R"(tr_format("a, {}" " {}", f(x, y), n[1, 2]))", std::regex(R"(tr_format\()"))
+            .front()
+            .values == 2);
+  const std::regex format(R"(\btr_format\(|\bui_tr_format\()");
+  int checked = 0;
+  for (const auto& file : interface_sources()) {
+    for (const Call& call : calls_in(without_comments(read_file(file)), format)) {
+      for (const std::string& key : call.keys) {
+        ++checked;
+        INFO(file.filename().string() << " : " << key);
+        CHECK(format_specs(key).size() == call.values);
+      }
+    }
+  }
+  CHECK(checked > 0);
+}
+
+// A name kept in a table reaches tr() through a variable, where the scan of the calls does not see it.
+TEST_CASE("i18n: every name kept in a table of the interface has its French", "[i18n]") {
+  std::set<std::string_view> known;
+  for (const i18n::Entry& entry : i18n::french_entries()) known.insert(entry.english);
+  // The products keep their name; tr() does not receive them.
+  const std::set<std::string_view> products{"Anime4K", "ArtCNN", "AnimeJaNai"};
+  std::set<std::string_view> tables{"kPages", "kLanguages", "kHeights", "kModes", "kFrequencies", "kEngines"};
+  for (const auto& file : interface_sources()) {
+    const std::string code = without_comments(read_file(file));
+    const std::string path = file.generic_string();
+    if (!path.contains("/ui/menu/") && !path.ends_with("/session/tracks.cpp")) continue;
+    for (auto table = tables.begin(); table != tables.end();) {
+      const std::string start = std::string(*table) + "{{";
+      const std::size_t at = code.find(start);
+      if (at == std::string::npos) {
+        ++table;
+        continue;
+      }
+      std::string lines;
+      for (const std::string& line : arguments_at(code, at + start.size() - 1)) lines += line + ",";
+      for (const std::string& text : strings_in(lines)) {
+        // What starts in lower case or with a digit is a code or a value: "jpn", "1080p".
+        if (text.empty() || text.front() < 'A' || text.front() > 'Z' || products.contains(text)) continue;
+        INFO(file.filename().string() << " : " << *table << " : " << text);
+        CHECK(known.contains(text));
+      }
+      table = tables.erase(table);
+    }
+  }
+  for (const std::string_view table : tables) UNSCOPED_INFO(table << " not found");
+  CHECK(tables.empty());
+  for (const TemporalFixLevel& level : kTemporalFixLevels) CHECK(known.contains(level.label));
+  for (const PrecisionTier tier : {PrecisionTier::Balanced, PrecisionTier::Quality})
+    CHECK(known.contains(label(tier)));
+  for (int preset = 0; preset < kPresetCount; ++preset)
+    CHECK(known.contains(label_key(static_cast<Preset>(preset))));
 }
 
 // "Recommended: At every launch.": the reader looks for this choice in the list, under the name it has there.
