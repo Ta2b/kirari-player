@@ -5,7 +5,7 @@ home folder replaced): version, system, card, driver, engine, **settings changed
 opening and its end (the middle is left out past about 50 KB), and those of the previous session when it crashed,
 stopped on an error or restarted by itself. When the player no longer opens, the files can be taken by hand.
 
-| System | Data folder (`kirari.log`, `kirari.log.1`, `crashes/`) | Settings (`play.toml`, `user.toml`) |
+| System | Data folder (`kirari.log`, `kirari.log.1`, `crashes/`) | Settings (`play.toml`, `user.toml`, `settings.toml`, `calibration*.toml`) |
 |---|---|---|
 | Windows | `%LOCALAPPDATA%\kirari\` | `%APPDATA%\kirari\` |
 | Linux | `~/.local/share/kirari/` | the same folder |
