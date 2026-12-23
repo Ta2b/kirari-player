@@ -107,6 +107,7 @@ kirari_add_unit_tests(app
     panel_size_test.cpp
     paths_test.cpp
     pipeline_test.cpp
+    placebo_color_test.cpp
     placebo_feedback_test.cpp
     placebo_peak_test.cpp
     placebo_screen_test.cpp

@@ -23,6 +23,7 @@
 
 #include "app/play/player/options.h"
 #include "app/play/screen/output_announcement.h"
+#include "app/play/screen/placebo_color.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
@@ -67,54 +68,6 @@ std::optional<render::GradeParams> grade_for(const render::GradeChoice& choice, 
   render::GradeParams params = *choice.sdr_anime;
   params.sdr_gamma = *gamma;
   return params;
-}
-
-pl_color_space color_space_of(const ColorInfo& color) {
-  pl_color_space space{};
-  switch (color.primaries) {
-    case Primaries::Bt709:
-      space.primaries = PL_COLOR_PRIM_BT_709;
-      break;
-    case Primaries::Bt601_625:
-      space.primaries = PL_COLOR_PRIM_BT_601_625;
-      break;
-    case Primaries::Bt601_525:
-      space.primaries = PL_COLOR_PRIM_BT_601_525;
-      break;
-    case Primaries::Bt2020:
-      space.primaries = PL_COLOR_PRIM_BT_2020;
-      break;
-    case Primaries::DciP3:
-      space.primaries = PL_COLOR_PRIM_DCI_P3;
-      break;
-    case Primaries::DisplayP3:
-      space.primaries = PL_COLOR_PRIM_DISPLAY_P3;
-      break;
-  }
-  switch (color.transfer) {
-    case Transfer::Bt1886:
-      space.transfer = PL_COLOR_TRC_BT_1886;
-      break;
-    case Transfer::Srgb:
-      space.transfer = PL_COLOR_TRC_SRGB;
-      break;
-    case Transfer::Linear:
-      space.transfer = PL_COLOR_TRC_LINEAR;
-      break;
-    case Transfer::Pq:
-      space.transfer = PL_COLOR_TRC_PQ;
-      break;
-    case Transfer::Hlg:
-      space.transfer = PL_COLOR_TRC_HLG;
-      break;
-  }
-  if (color.hdr) {  // the source's peak and light (TrueHDR: the peak it was given)
-    space.hdr.max_luma = color.hdr->max_luminance;
-    space.hdr.min_luma = color.hdr->min_luminance;
-    space.hdr.max_cll = color.hdr->max_cll;
-    space.hdr.max_fall = color.hdr->max_fall;
-  }
-  return space;
 }
 
 }  // namespace
