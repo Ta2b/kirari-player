@@ -381,7 +381,8 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
   // thresholds would crush the first eight steps a second time. The same LUTs, at the same intensities.
   // Shared with the screen and compared by identity: neither a copy nor an 8 MB comparison at each ramp.
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks = s.grade->shared_looks();
-  if (s.last_ramp && s.last_ramp->params == params && s.last_ramp->hdr == s.hdr_output &&
+  const bool pq = s.target_color.transfer == PL_COLOR_TRC_PQ;
+  if (s.last_ramp && s.last_ramp->params == params && s.last_ramp->hdr == pq &&
       std::ranges::equal(s.last_ramp->levels, levels) && s.last_ramp->looks == looks)
     return s.last_ramp->nits;
   if (s.ramp_looks != looks) {
@@ -454,11 +455,11 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
     const std::size_t at = (middle + i * kBand + kBand / 2) * 4;
     const std::uint16_t peak = std::max({pixels[at], pixels[at + 1], pixels[at + 2]});
     const double code = peak / 65535.0;
-    nits.push_back(s.hdr_output ? pq_nits(code) : sdr_code_nits(params, code));
+    nits.push_back(pq ? pq_nits(code) : sdr_code_nits(params, code));
   }
   s.last_ramp = Impl::RampMeasure{.params = params,
                                   .levels = {levels.begin(), levels.end()},
-                                  .hdr = s.hdr_output,
+                                  .hdr = pq,
                                   .nits = nits,
                                   .looks = std::move(looks)};
   return nits;

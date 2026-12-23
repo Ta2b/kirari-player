@@ -103,6 +103,9 @@ void PlaceboScreen::set_sdr_output(bool sdr) {
 
 void PlaceboScreen::Impl::request_output(bool hdr) {
   hdr_wanted = hdr;
+  // Known at once for what describes the output before the next presentation (statistics, log, menu), which
+  // notes the space it really gets.
+  hdr_output = hdr && (offscreen || hdr10_offered);
   channel->info("output requested: {}", hdr ? "HDR10" : "SDR");  // i18n-ok: log
   if (swapchain == nullptr) return;
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.

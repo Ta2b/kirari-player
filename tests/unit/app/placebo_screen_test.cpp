@@ -1,8 +1,9 @@
-// The screen on a software Vulkan device, offscreen: the output it opens in. Skipped without a display server
-// or a Vulkan device.
+// The screen on a software Vulkan device, offscreen: the output it opens in, and what it says of it before
+// the next presentation. Skipped without a display server or a Vulkan device.
 #include "app/play/screen/placebo_screen.h"
 
 #include <memory>
+#include <string>
 #include <utility>
 
 #include <SDL3/SDL_error.h>
@@ -53,6 +54,22 @@ TEST_CASE("screen: without HDR in the system, it opens in SDR", "[app][screen][g
     CHECK_FALSE(screen->hdr_output());
     REQUIRE(screen->show(ShowRequest{}));
     CHECK_FALSE(screen->hdr_output());
+  }
+}
+
+TEST_CASE("screen: the output asked for is known before the next presentation", "[app][screen][gpu]") {
+  const Video video;
+  if (!video.ready) SKIP("no display server: " << SDL_GetError());
+  const std::unique_ptr<PlaceboScreen> screen = open(HdrMode::Auto);
+  REQUIRE(screen->show(ShowRequest{}));
+  const std::string sdr = screen->output_description();
+  for (const bool hdr : {true, false}) {
+    CAPTURE(hdr);
+    screen->set_sdr_output(!hdr);
+    CHECK(screen->hdr_output() == hdr);
+    CHECK((screen->output_description() == sdr) == !hdr);
+    REQUIRE(screen->show(ShowRequest{}));
+    CHECK(screen->hdr_output() == hdr);
   }
 }
 

@@ -780,7 +780,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     impl->feedback = std::make_unique<PresentFeedback>(impl->vk, impl->present_level, impl->present_caps,
                                                        impl->channel, std::move(wayland));
   if (impl->feedback) impl->feedback->record_stamps(options.screen_stamps);  // <stats>.screen.tsv
-  log_surface_color_spaces(*impl->channel, impl->vk, impl->surface);
+  impl->hdr10_offered = surface_offers_hdr10(*impl->channel, impl->vk, impl->surface);
   impl->request_output(
       opening_hdr(options.hdr_mode, options.sdr, [&] { return content_peak_nits(impl->window); }));
   impl->open_shader_cache(options.shader_cache);

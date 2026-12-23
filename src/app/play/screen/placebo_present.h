@@ -48,8 +48,9 @@ PresentCaps read_present_caps(pl_vulkan vk, VkSurfaceKHR surface);
 // The swapchain's creation flags at the chosen level (0 at Open and Wayland).
 VkSwapchainCreateFlagsKHR present_flags(PresentLevel level, const PresentCaps& caps);
 
-// In the log: the surface's colour formats, and the capabilities behind the chosen level.
-void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface);
+// Does the surface offer HDR10? Its colour formats go in the log.
+bool surface_offers_hdr10(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface);
+// The capabilities behind the chosen level, in the log.
 void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCaps& caps);
 
 }  // namespace kirari::app::play

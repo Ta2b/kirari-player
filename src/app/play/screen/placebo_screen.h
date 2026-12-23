@@ -177,7 +177,8 @@ class PlaceboScreen final : public Screen {
   std::expected<void, Refusal> set_anime4k(const std::optional<render::Anime4kChoice>& choice);
   // The applied Anime4K hooks, for the export that renders the ring itself (empty without Anime4K).
   std::span<const pl_hook* const> anime4k_hooks() const;
-  bool hdr_output() const;  // the last presentation was in PQ
+  // The output is in PQ: that of the last presentation, or the one just asked for since.
+  bool hdr_output() const;
   // SDR output even on an HDR screen (system HDR absent or too dark, system_hdr): the swapchain changes
   // colour space at the next presentation, without reopening. False: HDR10 if the screen accepts it and --sdr
   // has not turned it off.
