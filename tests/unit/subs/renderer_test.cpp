@@ -460,9 +460,8 @@ TEST_CASE("Rendering: the raise moves bottom dialogue above the bar, not the sig
   CHECK(refused.error().code == kirari::RefusalCode::FieldOutOfRange);
 }
 
-// Two cuneiform signs no usual font carries, on screen for two seconds: libass says so for each one at each
-// image.
-// Two code points no version of Unicode assigns: Windows carries a font for every real script.
+// Two code points no version of Unicode assigns (Windows carries a font even for cuneiform), on screen for
+// two seconds: libass says so for each one at each image.
 TEST_CASE("libass: a missing glyph is said once, then counted", "[render][log]") {
   kirari::app::play::test::CapturedLog log;
   {
