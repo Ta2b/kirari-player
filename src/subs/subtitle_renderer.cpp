@@ -100,6 +100,15 @@ std::size_t to_size(int value) {
   return static_cast<std::size_t>(value);
 }
 
+// A row of coverages. The last one is only guaranteed over w bytes.
+std::span<const unsigned char> row_of(const ass_image& image, std::size_t row) {
+  return {image.bitmap + (row * to_size(image.stride)), to_size(image.w)};
+}
+
+std::size_t atlas_offset(const SubtitleAtlas& atlas, int x, int y, std::size_t row) {
+  return ((to_size(y) + row) * to_size(atlas.width)) + to_size(x);
+}
+
 // Copies the coverage of each image to its packed place.
 void copy_pieces(std::span<const ass_image* const> pieces, const Packing& packing, SubtitleAtlas& atlas) {
   atlas.width = packing.width;
@@ -107,15 +116,9 @@ void copy_pieces(std::span<const ass_image* const> pieces, const Packing& packin
   atlas.pixels.assign(to_size(packing.width) * to_size(packing.height), 0);
   for (std::size_t i = 0; i < pieces.size(); ++i) {
     const ass_image& image = *pieces[i];
-    const std::size_t width = to_size(image.w);
-    const std::size_t stride = to_size(image.stride);
-    // The last row is only guaranteed over w bytes.
-    const std::span<const unsigned char> source(image.bitmap, stride * (to_size(image.h) - 1) + width);
     for (std::size_t row = 0; row < to_size(image.h); ++row) {
-      const std::size_t target =
-          (to_size(packing.positions[i].y) + row) * to_size(packing.width) + to_size(packing.positions[i].x);
-      std::ranges::copy(source.subspan(row * stride, width),
-                        atlas.pixels.begin() + static_cast<std::ptrdiff_t>(target));
+      const std::size_t target = atlas_offset(atlas, packing.positions[i].x, packing.positions[i].y, row);
+      std::ranges::copy(row_of(image, row), atlas.pixels.begin() + static_cast<std::ptrdiff_t>(target));
     }
   }
 }
@@ -222,6 +225,42 @@ bool SubtitleRenderer::fits_unshrunk(int atlas_side) const {
   return pieces_.size() <= kMaxRectsPerFrame && pack(sizes, atlas_side).has_value();
 }
 
+Rgba8 SubtitleRenderer::shown_color(const ass_image& image) const {
+  const Rgba8 color = color_of(image.color);
+  return vsfilter_ ? vsfilter_bt601_on_bt709(color) : color;
+}
+
+// libass compares the addresses of the images: a box it draws anew at each render (BorderStyle 4) makes the
+// same line new content, whose atlas would be built and sent to the card again at each frame.
+bool SubtitleRenderer::same_content() const {
+  if (!in_sync_ || current_ == nullptr || pieces_.size() != rects_.size()) return false;
+  for (std::size_t i = 0; i < pieces_.size(); ++i) {
+    const ass_image& image = *pieces_[i];
+    if (image.w != rects_[i].src.width || image.h != rects_[i].src.height ||
+        shown_color(image) != rects_[i].color)
+      return false;
+  }
+  const std::span<const std::uint8_t> atlas(current_->pixels);
+  for (std::size_t i = 0; i < pieces_.size(); ++i) {
+    const ass_image& image = *pieces_[i];
+    for (std::size_t row = 0; row < to_size(image.h); ++row) {
+      const std::size_t kept = atlas_offset(*current_, rects_[i].src.x, rects_[i].src.y, row);
+      if (!std::ranges::equal(row_of(image, row), atlas.subspan(kept, to_size(image.w)))) return false;
+    }
+  }
+  return true;
+}
+
+int SubtitleRenderer::render_pieces(const SubtitleTrack& track, long long now_ms) {
+  int change = 2;
+  pieces_.clear();
+  for (const ass_image* image = ass_render_frame(renderer_.get(), track.get(), now_ms, &change);
+       image != nullptr; image = image->next) {
+    if (image->w > 0 && image->h > 0) pieces_.push_back(image);  // libass: null size, nothing to draw
+  }
+  return change == 2 && same_content() ? 1 : change;
+}
+
 std::unexpected<Refusal> SubtitleRenderer::refuse_content(Refusal refusal) {
   in_sync_ = true;  // libass will compare the next image with this refused content
   refused_ = true;
@@ -283,13 +322,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   rendered_ = true;
   ++libass_calls_;
 
-  int change = 2;
-  pieces_.clear();
-  for (const ass_image* image = ass_render_frame(renderer_.get(), track.get(), now_ms, &change);
-       image != nullptr; image = image->next) {
-    if (image->w > 0 && image->h > 0) pieces_.push_back(image);  // libass: null size, nothing to draw
-  }
-
+  const int change = render_pieces(track, now_ms);
   // The rectangles are placed for the rendered size: the display stretches them to its own.
   SubtitleFrame frame = placed(request, target);
   if (pieces_.empty()) {
@@ -302,7 +335,6 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
     shrink_ = 1;
     return render_at(track, request, pool, use_margins, false);
   }
-  // change 0: same images; 1: same coverages, moved; 2: new content.
   const bool unchanged = in_sync_ && change < 2;
   if (unchanged && refused_) return frame;  // refused once, when it appeared
   if (!unchanged || current_ == nullptr || pieces_.size() != rects_.size()) {
@@ -368,14 +400,13 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame fram
   rects_.clear();
   for (std::size_t i = 0; i < pieces_.size(); ++i) {
     const ass_image& image = *pieces_[i];
-    const Rgba8 color = color_of(image.color);
     rects_.push_back({.src = {.x = packing->positions[i].x,
                               .y = packing->positions[i].y,
                               .width = image.w,
                               .height = image.h},
                       .dst_x = image.dst_x,
                       .dst_y = image.dst_y,
-                      .color = vsfilter_ ? vsfilter_bt601_on_bt709(color) : color});
+                      .color = shown_color(image)});
   }
   current_ = pool.share(std::move(atlas));
   in_sync_ = true;
