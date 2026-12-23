@@ -190,7 +190,7 @@ constexpr std::array kMessages{
     Entry{"the file is larger than expected", "le fichier est plus gros que prévu"},
     Entry{"address refused", "adresse refusée"},
     Entry{"the update manifest is unreadable or incomplete",
-          "le manifeste de mise à jour est illisible ou incomplet : mise à jour ignorée"},
+          "le manifeste de mise à jour est illisible ou incomplet"},
     Entry{"the manifest signature is wrong: update ignored",
           "la signature du manifeste est fausse : mise à jour ignorée"},
     Entry{"the update manifest has expired: update ignored",
