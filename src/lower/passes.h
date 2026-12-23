@@ -145,10 +145,11 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels = 0);
 // The same inputs (whatever their size in bytes) declared as Nhwc16, without a copy: the caller writes them
 // that way. After assign_layout; the number of inputs declared.
 int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels = 0);
-// Float rank-4 graph output with at least min_channels channels, written by a Conv or by a Concat whose
-// inputs are in Nhwc16: declared as Nhwc16, which the caller reads that way. The Concat's inputs are written
-// there in place, as channel slices (net/alias.cpp). After assign_layout; the number of outputs declared.
-int outputs_as_nhwc_external(Graph& graph, std::int64_t min_channels = 0);
+// Float rank-4 graph output with at least kNhwcMinChannels channels (pass_layout.cpp), written by a Conv or
+// by a Concat whose inputs are in Nhwc16: declared as Nhwc16, which the caller reads that way. The Concat's
+// inputs are written there in place, as channel slices (net/alias.cpp). After assign_layout; the number of
+// outputs declared.
+int outputs_as_nhwc_external(Graph& graph);
 
 struct PassStats {
   int folded = 0;

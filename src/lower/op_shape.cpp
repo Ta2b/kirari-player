@@ -1,5 +1,5 @@
-// Operations on shapes: Shape, Gather, Reshape, Unsqueeze, Squeeze, Transpose. Reshape, Unsqueeze and Squeeze
-// move no data: only the shape changes.
+// Operations on shapes: Shape, Gather, Reshape, Unsqueeze, Squeeze, Transpose, Range. Reshape, Unsqueeze and
+// Squeeze move no data: only the shape changes.
 #include <algorithm>
 #include <cmath>
 #include <format>
