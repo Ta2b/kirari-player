@@ -352,6 +352,25 @@ if command -v ctest >/dev/null; then
     "$here/check-hardware-tests.sh" --cases "$(hardware_build hg $((parity_floor * 5 / 4)))"
 fi
 
+# check-tests-floor: floors left behind the cases of the sources, before a whole CI run says it.
+floor_repo() {  # name floor cases-of-the-player: as many cases, one of core among them, one of a session
+  local dir="$work/$1" i
+  mkdir -p "$dir/tools/ci" "$dir/tests/unit/app" "$dir/tests/unit/core" "$dir/tests/unit/backend_cuda" \
+           "$dir/tests/fuzz/corpus/srt"
+  cp "$here/check-tests-floor.py" "$dir/tools/ci/"
+  cp "$here/../../CMakePresets.json" "$dir/"
+  for job in lavapipe asan-ubsan tsan arch-player linux-release; do echo "$job $2"; done > "$dir/tools/ci/tests-floor.txt"
+  for job in core-gcc-13 core-clang-20 core-asan-ubsan arch tsan-pr asan-fuzz; do echo "$job 1"; done >> "$dir/tools/ci/tests-floor.txt"
+  echo 'TEST_CASE("alone", "[core]") {}' > "$dir/tests/unit/core/a_test.cpp"
+  echo 'TEST_CASE("session: one", "[app]") {}' > "$dir/tests/unit/app/a_test.cpp"
+  for ((i = 2; i < $3; ++i)); do echo "TEST_CASE(\"case $i\", \"[app]\") {}"; done >> "$dir/tests/unit/app/a_test.cpp"
+  echo 'TEST_CASE("on a card", "[cuda]") {}' > "$dir/tests/unit/backend_cuda/a_test.cpp"
+  echo "$dir/tools/ci/check-tests-floor.py"
+}
+expect 0 "check-tests-floor: a floor at 95 % of the sources passes" "" python3 -I "$(floor_repo fl1 95 100)"
+expect 1 "check-tests-floor: a floor left behind refused" "lavapipe: floor 89 for 100 cases" python3 -I "$(floor_repo fl2 89 100)"
+expect 1 "check-tests-floor: a floor above the cases refused" "floor 101 for 100 cases" python3 -I "$(floor_repo fl3 101 100)"
+
 # check-parity-tags: a CUDA case that compares a kernel with its reference carries [parity].
 parity_repo() {  # name test-file-content
   local dir="$work/$1"
