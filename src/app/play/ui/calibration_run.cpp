@@ -2,9 +2,7 @@
 #include "app/play/ui/calibration_run.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <format>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
@@ -12,6 +10,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/thread.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 
@@ -129,16 +128,15 @@ MachineCalibration CalibrationRun::attempt(const GpuFacts& gpu) const {
   const std::scoped_lock lock(shared_->mutex);
   // The engine asked for stands for the one that played: a failed run may not have said it.
   const bool cuda = plan_.requested_engine == "cuda";
-  return MachineCalibration{
-      .tried = shared_->trials,
-      .gpu = gpu.name,
-      .date = std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now())),
-      .display_height = display_height_,
-      .version = cuda ? kCudaCalibrationVersion : kCalibrationVersion,
-      .engine = plan_.requested_engine,
-      .requested_engine = plan_.requested_engine,
-      .driver = gpu.driver,
-      .display_hz = plan_.display_hz};
+  return MachineCalibration{.tried = shared_->trials,
+                            .gpu = gpu.name,
+                            .date = core::local_today(),
+                            .display_height = display_height_,
+                            .version = cuda ? kCudaCalibrationVersion : kCalibrationVersion,
+                            .engine = plan_.requested_engine,
+                            .requested_engine = plan_.requested_engine,
+                            .driver = gpu.driver,
+                            .display_hz = plan_.display_hz};
 }
 
 bool CalibrationRun::measured_as(const PlaySettings& base) const {

@@ -177,7 +177,7 @@ struct MachineCalibration {
   ChainCandidate chosen;
   std::vector<CandidateTrial> tried;  // in the order played
   std::string gpu;
-  std::string date;  // AAAA-MM-JJ
+  std::string date;  // YYYY-MM-DD
   int display_height = 0;
   int version = kCalibrationVersion;  // that of the file read back; below kCalibrationVersion: not followed
   // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 2's runs

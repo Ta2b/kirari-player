@@ -19,6 +19,7 @@
 #include "core/process.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/bench_clip.h"
 
 namespace kirari::app::play {
@@ -524,8 +525,7 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
   if (!outcome) return std::unexpected(std::move(outcome.error()));
   Evaluation done;
   done.result = outcome->result;
-  done.result.date =
-      std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+  done.result.date = core::local_today();
   done.report = format_bench_report(*outcome);
   if (const auto saved = save_bench(paths::bench(data_dir), done.result); !saved)
     done.report += i18n::tr("bench.toml: ") + saved.error().detail + "\n";

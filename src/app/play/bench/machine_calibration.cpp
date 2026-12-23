@@ -24,6 +24,7 @@
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/bench_clip.h"
 
 #ifndef TOML_EXCEPTIONS
@@ -948,7 +949,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.display_height = display_height;
   out.display_hz = plan.display_hz;
   out.models = calibration_models(tier, plan.matrices);
-  out.date = std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+  out.date = core::local_today();
   std::error_code error;
   // Never in the current folder; the folder goes on exit, runs finished or refused.
   if (plan.work_dir.empty() || !plan.work_dir.is_absolute())
