@@ -14,7 +14,6 @@ kirari_add_unit_tests(vk_backend DEVICE
     backend_rig.cpp
     backend_test.cpp
     checked_artifacts_test.cpp
-    checked_artifacts_test.cpp
     deband_test.cpp
     entry_test.cpp
     family_test.cpp
