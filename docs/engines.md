@@ -286,6 +286,14 @@ The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Wi
 in FP16. Kernel variants are chosen at load time and checked twice: each layer against the direct kernel, then
 the whole network by the end-to-end gate.
 
+A module that does not say how it rounds its float16 results leaves the choice to the driver. NVIDIA's (580.82)
+rounds a float stored in float16 to the nearest value on Ada and toward zero on Turing (RTX 20, GTX 16), where
+every tensor of every network then lost half a step on average. On a Tesla T4, against the exact network, GMFSS's
+created image came out at 33.5 dB where an L4 gives 47.6, and the verdict at opening, whose reference is Vulkan,
+refused GMFSS under CUDA there. Each module with float16 now asks for the nearest value when it is created
+(`spirv_rounding.h`), on every card that offers it; the log then says "fp16 rounded to nearest". With it the T4
+gives the L4's 47.6 dB, for 0.3 % more time at most.
+
 INT8 is retired (audit 6, H04 then H17). The INT8 SPAN (SPAN's Performance level under Vulkan) lost 38.5 to
 41.8 dB on average against FP16 and 36.1 dB on its worst frame for a speed gain never measured, and the RTX 4070
 Ti plays SPAN under CUDA. Its models, the `--vk-int8-dot4` trial and the Performance notch went with it (a

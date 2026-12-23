@@ -28,6 +28,7 @@ kirari_add_module(vk_compute
     recording.cpp
     refuse.cpp
     spirv_access.cpp
+    spirv_rounding.cpp
     sync.cpp
     weights.cpp
   DEPS kirari::core_types kirari::core_os kirari::kernels kirari::dep::vulkan
