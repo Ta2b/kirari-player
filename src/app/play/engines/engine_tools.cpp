@@ -55,6 +55,18 @@ std::string url_host(std::string_view url) {
   return std::string(rest);
 }
 
+namespace {
+
+// A SOCKS proxy as curl takes it: version 5, the names resolved by the proxy. The system's "socks://" would
+// be version 4 for curl.
+std::string socks_proxy(std::string_view host) {
+  if (const std::size_t scheme = host.find("://"); scheme != std::string_view::npos)
+    host.remove_prefix(scheme + 3);
+  return "socks5h://" + std::string(host);
+}
+
+}  // namespace
+
 std::optional<std::string> proxy_from_setting(std::string_view setting) {
   // "host:port" for all, or "http=h1:p;https=h2:p" per protocol.
   if (setting.empty()) return std::nullopt;
@@ -62,13 +74,15 @@ std::optional<std::string> proxy_from_setting(std::string_view setting) {
     const std::size_t end = setting.find_first_of("; ");
     return std::string(setting.substr(0, end));
   }
+  std::optional<std::string> socks;
   for (std::string_view rest = setting; !rest.empty();) {
     const std::size_t end = rest.find_first_of("; ");
     const std::string_view item = rest.substr(0, end);
     if (item.starts_with("https=")) return std::string(item.substr(6));
+    if (item.starts_with("socks=")) socks = socks_proxy(item.substr(6));
     rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
   }
-  return std::nullopt;
+  return socks;
 }
 
 std::optional<std::string> kde_proxy(std::string_view kioslaverc) {
@@ -76,6 +90,7 @@ std::optional<std::string> kde_proxy(std::string_view kioslaverc) {
   bool manual = false;
   std::string https;
   std::string http;
+  std::string socks;
   while (!kioslaverc.empty()) {
     const std::size_t end = kioslaverc.find('\n');
     std::string_view line = kioslaverc.substr(0, end);
@@ -92,8 +107,10 @@ std::optional<std::string> kde_proxy(std::string_view kioslaverc) {
     if (key == "ProxyType") manual = value == "1";
     if (key == "httpsProxy") https = value;
     if (key == "httpProxy") http = value;
+    if (key == "socksProxy") socks = value;
   }
   std::string proxy = https.empty() ? http : https;
+  if (proxy.empty() && !socks.empty()) proxy = socks_proxy(socks);
   if (!manual || proxy.empty()) return std::nullopt;
   // "http://host 3128": the port after a space, as KDE writes it; "host:port" stays as is.
   if (const std::size_t space = proxy.rfind(' '); space != std::string::npos) proxy[space] = ':';

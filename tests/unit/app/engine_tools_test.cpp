@@ -15,6 +15,9 @@ TEST_CASE("Windows manual proxy: the https one, or the one for all (P3.7)", "[ap
   CHECK(kirari::app::play::proxy_from_setting("http=a:80;https=b:443") == "b:443");
   CHECK_FALSE(kirari::app::play::proxy_from_setting("http=a:80"));
   CHECK_FALSE(kirari::app::play::proxy_from_setting(""));
+  // SOCKS only when nothing else fetches HTTPS.
+  CHECK(kirari::app::play::proxy_from_setting("socks=127.0.0.1:1080") == "socks5h://127.0.0.1:1080");
+  CHECK(kirari::app::play::proxy_from_setting("socks=s:1080;https=b:443") == "b:443");
 }
 
 TEST_CASE("KDE manual proxy: read from kioslaverc as under Windows (C34-12)", "[app][install]") {
@@ -29,6 +32,12 @@ TEST_CASE("KDE manual proxy: read from kioslaverc as under Windows (C34-12)", "[
   for (const char* type : {"0", "2", "3", "4"})
     CHECK_FALSE(kde_proxy(std::string("[Proxy Settings]\nProxyType=") + type + "\nhttpsProxy=http://p 1\n"));
   CHECK_FALSE(kde_proxy("[Proxy Settings]\nProxyType=1\n"));
+  // SOCKS only when no other proxy is set.
+  CHECK(kde_proxy("[Proxy Settings]\nProxyType=1\nsocksProxy=socks://localhost 1080\n") ==
+        "socks5h://localhost:1080");
+  CHECK(
+      kde_proxy("[Proxy Settings]\nProxyType=1\nsocksProxy=socks://s 1080\nhttpProxy=http://p.lan:8080\n") ==
+      "http://p.lan:8080");
   CHECK_FALSE(kde_proxy(""));
 }
 
