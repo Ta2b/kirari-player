@@ -49,8 +49,7 @@ std::string not_found_note(DWORD code, const std::filesystem::path& path) {
 
 }  // namespace
 
-std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesystem::path& given,
-                                                            SymbolScope scope) {
+std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesystem::path& given) {
   // "C:\x\engines/trt/nvinfer_10.dll": mixed separators mislead the loader about the DLL's directory, and its
   // neighbors are not found.
   const std::filesystem::path path = std::filesystem::path(given).lexically_normal().make_preferred();
@@ -63,7 +62,6 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesyste
         std::format("{}: relative path refused, a library is opened by its absolute path", utf8(path)));
   }
 #ifdef _WIN32
-  (void)scope;  // Windows has a single symbol space per module
   // Dependencies are searched next to the DLL, then in the system directories. Its directory is also added to
   // the process search path: a DLL it loads later by name is found there, while PATH is no longer read
   // (SetDefaultDllDirectories in main.cpp). Never removed: the library may load until it is closed, and a
@@ -79,8 +77,7 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesyste
   }
   return DynamicLibrary(static_cast<void*>(module), path);
 #else
-  const int flags = RTLD_NOW | (scope == SymbolScope::Global ? RTLD_GLOBAL : RTLD_LOCAL);
-  void* handle = dlopen(path.c_str(), flags);
+  void* handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (handle == nullptr) {
     const char* error = dlerror();
     return refuse(RefusalCode::LibraryUnavailable,

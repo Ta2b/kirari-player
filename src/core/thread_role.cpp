@@ -50,7 +50,7 @@ std::array<std::atomic<bool>, 4> g_refusal_told{};
 // The main thread's nice value before its raise: on Linux, priority is specific to each thread but a created
 // thread or process inherits it from its creator. Without this value given back to each module thread, the
 // main thread's raise (nice -10, through SDL or rtkit) would pass to every thread created afterwards and to
-// their children (trtexec, curl): the hierarchy playback > rest > background would only exist on Windows,
+// their children (curl, tar): the hierarchy playback > rest > background would only exist on Windows,
 // where MMCSS is not inherited. INT_MIN: no raise set, nothing to give back.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<int> g_base_nice{INT_MIN};
