@@ -608,7 +608,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const auto log = log_channel("app");
   // A relaunch of the player (GPU lost, engine updated) reopens the video that was playing, at its instant
   // (relaunch_target.h), in place of the file from the arguments.
-  PlayOptions options = launch_options;
+  PlayOptions options = with_full_path(launch_options);
   const std::int64_t launched_s = core::unix_now_s();
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
   set_bench_child(options.bench_out.has_value());  // a benchmark run talks to its parent (bench_events.h)

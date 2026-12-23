@@ -334,6 +334,14 @@ bool scripted_run(const PlayOptions& options) {
          options.stop_after_us > 0;
 }
 
+PlayOptions with_full_path(PlayOptions options) {
+  if (options.file.empty()) return options;
+  std::error_code error;
+  std::filesystem::path full = std::filesystem::absolute(options.file, error);
+  if (!error) options.file = std::move(full);
+  return options;
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args) {
   PlayOptions options;
