@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -37,6 +38,8 @@ extern "C" {
 #include "app/play/live/chain_shots.h"
 #include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
+#include "app/play/player/player_probe.h"
+#include "app/play/player/pumped_task.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/pixel_shape.h"
 #include "app/play/settings/paths.h"
@@ -116,6 +119,46 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
           .measure_all = true,  // export_cut_short
           .resized = p.resized,
           .probed = p.video};
+}
+
+// --- The disks, off the window's thread ---
+
+// What the name offered by the Export tab says of the file.
+struct NamedOutput {
+  ExportSize size;
+  media::Rational rate;
+};
+
+// Where the file goes, checked: the offered name (planned) follows what the engines really do (made: without
+// a missing engine, neither ×2 nor 4K). Bounded like the probe: a disk that wakes up or a share that goes
+// silent does not freeze the window.
+std::expected<std::filesystem::path, Refusal> checked_output(const ExportJob& job,
+                                                             const std::filesystem::path& source,
+                                                             std::int64_t duration_us,
+                                                             const NamedOutput& planned,
+                                                             const NamedOutput& made) {
+  return run_pumped_for<std::filesystem::path>(
+      "export-output", kProbeLimit, true,
+      [output = job.output, codec = job.codec, source, duration_us, planned,
+       made]() -> std::expected<std::filesystem::path, Refusal> {
+        std::filesystem::path out = output;
+        const bool renamed = planned.size.width != made.size.width ||
+                             planned.rate.num * made.rate.den != made.rate.num * planned.rate.den;
+        if (renamed && out == default_export_path(source, planned.size, planned.rate)) {
+          out = default_export_path(source, made.size, made.rate);
+          log_channel("app")->info("export: renamed {} (what the engines do)", core::to_utf8(out.filename()));
+        }
+        if (auto problem = destination_problem(out, source,
+                                               export_bytes_floor(made.size, made.rate, duration_us, codec)))
+          return std::unexpected(std::move(*problem));
+        return out;
+      });
+}
+
+// The source as Pipeline::open takes it.
+std::expected<Pipeline::SourceRead, Refusal> read_source(const PipelineConfig& config) {
+  return run_pumped_for<Pipeline::SourceRead>("export-source", kProbeLimit, true,
+                                              [config] { return Pipeline::read_source(config); });
 }
 
 // vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).
@@ -444,6 +487,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const auto log = log_channel("app");
   const auto stopped = [&](const Refusal& refusal) {
     log->warn("export: {} {}", name(refusal.code), refusal.detail);
+    if (refusal.key == kWindowClosedKey) return ExportOutcome{.end = ExportEnd::Quit};
     if (refusal.key == exporter::kKeptFileKey) {
       return ExportOutcome{
           .end = ExportEnd::Failed,
@@ -472,15 +516,12 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const bool anime4k_set_aside =
       anime4k_off_for_hdr(job.chain, hdr_source(video)) && span_runs(job.chain, video.height);
   const PlaySettings wanted = fit_upscaling(job.chain, hdr_source(video));
-  const ExportSize planned_size = export_size(chain_output(wanted, video.width, video.height),
-                                              {.width = video.width, .height = video.height}, job.height);
-  const media::Rational planned_rate =
-      export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)));
+  const NamedOutput planned{
+      .size = export_size(chain_output(wanted, video.width, video.height), source_size, job.height),
+      .rate = export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)))};
   // The destination folder before preparing the engines, which takes time: a late refusal would waste it.
-  if (auto problem =
-          destination_problem(job.output, p.options.file,
-                              export_bytes_floor(planned_size, planned_rate, video.duration_us, job.codec)))
-    return stopped(*problem);
+  if (auto output = checked_output(job, p.options.file, video.duration_us, planned, planned); !output)
+    return stopped(output.error());
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(wanted), p.engines, unavailable);
   if (auto gap = export_chain_gap(PreparedStages{.left_out = unavailable}))
@@ -522,13 +563,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   // repeats inserted for a grid the source may not have (variable rate, long held frames).
   const bool rate_known = rate.num > 0;
   if (!rate_known) rate = export_rate({.num = 24'000, .den = 1'001}, factor);
-  // The offered name follows what the engines really do (a missing engine: neither ×2 nor 4K).
-  std::filesystem::path out_path = job.output;
-  if (out_path == default_export_path(p.options.file, planned_size, planned_rate) &&
-      (planned_size.width != size.width || planned_rate.num * rate.den != rate.num * planned_rate.den)) {
-    out_path = default_export_path(p.options.file, size, rate);
-    log->info("export: renamed {} (what the engines do)", core::to_utf8(out_path.filename()));
-  }
   bool details = true;
   std::shared_ptr<const std::vector<media::Shot>> shots;
   if (analysis != nullptr) {
@@ -547,6 +581,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   // The ring, the conversion and the write queue: two pairs in flight if the lanes allow it.
   const ExportDepth depth = export_depth(c.one_lane ? 1 : c.backend->capabilities().lanes);
   show_loading(p.screen, p.ui, i18n::ui_tr("Opening the export"));
+  // Again after the engines, which can take minutes. The writer then opens on two disks that answer, and on
+  // the thread that closes it: FFmpeg's Media Foundation encoder opens COM on one and closes it on the other.
+  const auto destination = checked_output(job, p.options.file, video.duration_us, planned, {size, rate});
+  if (!destination) return stopped(destination.error());
+  const std::filesystem::path& out_path = *destination;
+  const PipelineConfig reading = export_pipeline(p, c);
+  auto read = read_source(reading);
+  if (!read) return stopped(read.error());
 
   // Declaration order = reverse destruction order: the writer, which returns its frames to the conversion
   // buffers, goes before it; the engines (prepared) go last.
@@ -583,7 +625,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
 
   const auto live = export_live(settings, factor, shots, p.options.shot_plan);
   auto pipeline = Pipeline::open(
-      export_pipeline(p, c),
+      reading,
       [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
         const int width = stage.track->decoded_width();
         const int height = stage.track->decoded_height();
@@ -607,7 +649,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
         UpscaleSetup setup = c.upscale(settings, live, nullptr, width, height, std::move(slots));
         setup.yuv_slots = sink;
         return UpscaleStage::start(std::move(stage), std::move(setup));
-      });
+      },
+      std::move(*read));
   if (!pipeline) return stopped(pipeline.error());
   const SessionConfig source = (*pipeline)->session_config();
 
