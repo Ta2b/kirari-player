@@ -65,11 +65,11 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
     last.refused = false;
   };
   ImGui::BeginDisabled(busy);
-  if (ImGui::Button(i18n::tr("Make this the default player"))) start(&choose_as_default);
+  if (panel::button(i18n::tr("Make this the default player"))) start(&choose_as_default);
   panel::same_line_if_fits(i18n::tr("Add to \"Open with\""));
-  if (ImGui::Button(i18n::tr("Add to \"Open with\""))) start(&register_player);
+  if (panel::button(i18n::tr("Add to \"Open with\""))) start(&register_player);
   panel::same_line_if_fits(i18n::tr("Remove from \"Open with\""));
-  if (ImGui::Button(i18n::tr("Remove from \"Open with\""))) start(&unregister_player);
+  if (panel::button(i18n::tr("Remove from \"Open with\""))) start(&unregister_player);
   ImGui::EndDisabled();
   if (busy) {
     note(i18n::tr("Working…"));
@@ -93,7 +93,7 @@ bool interface_language_combo(const char* label, std::string& code) {
   const bool follows = code.empty() || code == kSystemInterfaceLanguage;
   const std::string shown = follows ? system : name(i18n::language_from_code(code));
   bool picked = false;
-  if (ImGui::BeginCombo(label, shown.c_str())) {
+  if (panel::begin_combo(label, shown.c_str())) {
     const auto entry = [&](const char* text, std::string_view value, bool selected) {
       if (panel::option(text, selected) && !selected) {
         code = std::string(value);
@@ -320,7 +320,7 @@ void release_buttons(const UpdateState& state, const std::filesystem::path& stat
   // on the video stops here until a newer one.
   if (!self_updating && !state.latest_version.empty() && state.latest_version != state.skipped_version) {
     panel::same_line_if_fits(i18n::tr("Skip this version"));
-    if (ImGui::Button(i18n::tr("Skip this version"))) {
+    if (panel::button(i18n::tr("Skip this version"))) {
       const std::string skipped = state.latest_version;
       std::ignore =
           change_update_state(state_file, [&skipped](UpdateState& s) { s.skipped_version = skipped; });
@@ -331,7 +331,7 @@ void release_buttons(const UpdateState& state, const std::filesystem::path& stat
   // user takes the archive or the installer there.
   if (!state.latest_version.empty()) {
     panel::same_line_if_fits(i18n::tr("Download page"));
-    if (ImGui::Button(i18n::tr("Download page"))) {
+    if (panel::button(i18n::tr("Download page"))) {
       const std::string url = download_page_url(state.notes_url, release_repo());
       SDL_OpenURL(url.c_str());
     }
@@ -360,7 +360,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
-  if (ImGui::Button(i18n::tr("Check now"))) {
+  if (panel::button(i18n::tr("Check now"))) {
     result.pending = start_task<std::string>(
         "settings", [state_file, stop = result.stop] -> std::expected<std::string, Refusal> {
           return check_updates_now(state_file, stop->get_token());
@@ -372,7 +372,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   // ready.
   if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
     panel::same_line_if_fits(i18n::tr("Install now"));
-    if (ImGui::Button(i18n::tr("Install now"))) {
+    if (panel::button(i18n::tr("Install now"))) {
       result.pending = start_task<std::string>(
           "settings",
           [state_file, playing = result.playing, target = *result.install,
@@ -391,7 +391,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   ImGui::EndDisabled();
   if (ready_here) {
     panel::same_line_if_fits(i18n::tr("Restart to install"));
-    if (ImGui::Button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
+    if (panel::button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
   }
   release_buttons(state, state_file, self_updating, result);
   if (busy) {
@@ -411,7 +411,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
 void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last) {
   section(i18n::tr("Report a problem"));
-  if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {
+  if (panel::button(i18n::tr("Copy the report and open the page"))) {
     // The detailed GPU fact the player noted (VRAM, Resizable BAR, matrix units) stays; the name alone only
     // when there is none.
     const auto facts = report_facts();

@@ -15,6 +15,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/close_button.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -347,12 +348,22 @@ std::string short_label(const std::string& label, std::size_t max) {
 
 constexpr std::size_t kUndoLabelChars = 28;
 
+const char* apply_label(ChangeCost cost) {
+  return cost == ChangeCost::Restart ? i18n::tr("Apply (restarts the player)")
+                                     : i18n::tr("Apply (reloads the video)");
+}
+
 }  // namespace
 
-void SettingsPanel::draw_undo_redo() {
+void SettingsPanel::draw_undo_redo(float width) {
   const std::string& undo = history_.undo_label();
-  const std::string shown = undo.empty() ? std::string(i18n::tr("Undo"))
-                                         : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars));
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float room =
+      width - panel::button_width(i18n::tr("Redo")) - style.ItemSpacing.x - 2.0F * style.FramePadding.x;
+  const std::string shown =
+      ellipsize(undo.empty() ? std::string(i18n::tr("Undo"))
+                             : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars)),
+                room);
   // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), outside a text field, which keeps its own.
   const bool typing = ImGui::GetIO().WantTextInput;
   const bool undo_key = !typing && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
@@ -361,13 +372,13 @@ void SettingsPanel::draw_undo_redo() {
   if (undo_key && history_.can_undo()) draft_ = history_.undo(draft_);
   if (redo_key && history_.can_redo()) draft_ = history_.redo(draft_);
   ImGui::BeginDisabled(!history_.can_undo());
-  if (ImGui::Button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
+  if (panel::button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
   if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
     ImGui::SetTooltip("%s", undo.c_str());
   ImGui::EndDisabled();
   ImGui::SameLine();
   ImGui::BeginDisabled(!history_.can_redo());
-  if (ImGui::Button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
+  if (panel::button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
   if (const std::string& redo = history_.redo_label();
       !redo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
     ImGui::SetTooltip("%s", i18n::tr_format("Redo: {}", redo).c_str());
@@ -382,24 +393,23 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   draft_.preset = preset_after_edit(before, draft_);
   // Undo and redo: a state is only kept when no slider is held any more (a drag counts as a single change).
   if (!ImGui::IsAnyItemActive()) history_.settle(draft_, std::exchange(panel::state().changed_label, {}));
-  draw_undo_redo();
   {
-    const ImVec2 lo = ImGui::GetItemRectMin();
-    const ImVec2 hi = ImGui::GetItemRectMax();
     const float gap = ImGui::GetStyle().ItemSpacing.x * 3.0F;
     float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
-    // The Export button, set to the right of the footer: visible without scrolling the page.
-    if (kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready) {
-      const char* label =
-          export_->ready->replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export");
-      const float width = ImGui::CalcTextSize(label).x + 2.0F * ImGui::GetStyle().FramePadding.x;
-      right -= width;
+    // The Export button, set to the right of the footer: visible without scrolling the page. Its room is
+    // taken off that of "Undo", which names a setting.
+    const bool exports = kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready;
+    const float export_left = right - (exports ? panel::button_width(export_button_label(*export_)) : 0.0F);
+    if (exports) right = export_left - gap;
+    draw_undo_redo(right - ImGui::GetCursorScreenPos().x);
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    if (exports) {
       ImGui::SameLine();
-      ImGui::SetCursorScreenPos(ImVec2(right, lo.y));
+      ImGui::SetCursorScreenPos(ImVec2(export_left, lo.y));
       ImGui::BeginDisabled(choices.preparing);
       export_button(*export_, actions);
       ImGui::EndDisabled();
-      right -= gap;
     }
     toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
   }
@@ -429,8 +439,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   panel::wrapped(pending_text_);
   ImGui::PopStyleColor();
   const bool restart = pending_cost_ == ChangeCost::Restart;
-  if (ImGui::Button(restart ? i18n::tr("Apply (restarts the player)")
-                            : i18n::tr("Apply (reloads the video)"))) {
+  if (panel::button(apply_label(pending_cost_))) {
     if (engine_draft_ && engine_draft_ != choices.engine_in_use)
       actions.emplace_back(UseEngine{.id = *engine_draft_});
     engine_draft_.reset();
@@ -440,8 +449,8 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
       result.reopen = draft_;
     }
   }
-  ImGui::SameLine();
-  if (ImGui::Button(i18n::tr("Discard changes"))) {
+  panel::same_line_if_fits(i18n::tr("Discard changes"));
+  if (panel::button(i18n::tr("Discard changes"))) {
     draft_ = live;
     engine_draft_.reset();
   }
@@ -632,8 +641,13 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
       const std::string measured = french_spaces(pending_text_);
       const float text_height =
           ImGui::CalcTextSize(measured.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y;
-      // Space, rule, text, row of buttons: the spacing between each.
+      // Space, rule, text, row of buttons: the spacing between each. "Discard" goes under "Apply" on a
+      // narrow panel (same_line_if_fits).
       banner = text_height + ImGui::GetFrameHeight() + 4.0F * style.ItemSpacing.y + 2.0F * scale;
+      if (panel::button_width(apply_label(pending_cost_)) + style.ItemSpacing.x +
+              panel::button_width(i18n::tr("Discard changes")) >
+          ImGui::GetContentRegionAvail().x)
+        banner += ImGui::GetFrameHeightWithSpacing();
     }
     // Under the two columns: undo and redo (and the "Apply" banner when it is there).
     const float footer = banner + ImGui::GetFrameHeightWithSpacing() + 2.0F * style.ItemSpacing.y;

@@ -108,7 +108,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   };
   const std::string shown = text(support.effective(tier));
   bool changed = false;
-  if (ImGui::BeginCombo(panel::left(title).c_str(), shown.c_str())) {
+  if (panel::begin_combo(panel::left(title).c_str(), shown.c_str())) {
     for (int i = 0; i < kPrecisionTierCount; ++i) {
       const auto candidate = static_cast<PrecisionTier>(i);
       if (!support.has(candidate)) continue;
@@ -147,7 +147,7 @@ bool vulkan_precision(PlaySettings& d) {
   bool open = false;
   {
     const panel::BoldIf bold(d.fast_precision != panel::defaults().fast_precision);
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
+    open = panel::begin_combo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
   }
   const auto pick = [&](const std::string& text, bool selected, bool fast) {
     if (!panel::option(text.c_str(), selected) || selected) return;

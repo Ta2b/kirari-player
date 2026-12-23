@@ -4,6 +4,7 @@
 
 #include <array>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -34,6 +35,27 @@ class Frame {
   Frame(const Frame&) = delete;
   Frame& operator=(const Frame&) = delete;
 };
+
+// What a window of this width draws, read back through ImGui's log.
+template <class Draw>
+std::string drawn(float width, Draw draw) {
+  static std::string text;
+  text.clear();
+  ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext*, const char* copied) {
+    text = copied;
+  };
+  for (int i = 0; i < 2; ++i) {  // the first frame lays the window out
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize(ImVec2(width, 400.0F));
+    ImGui::Begin("menu");
+    ImGui::LogToClipboard();
+    draw();
+    ImGui::LogFinish();
+    ImGui::End();
+    ImGui::Render();
+  }
+  return text;
+}
 
 }  // namespace
 
@@ -106,6 +128,52 @@ TEST_CASE("A button choice away from its default is reset by right-click", "[app
   CHECK(changed);
   draw();
   CHECK_FALSE(open);
+}
+
+TEST_CASE("A choice whose names do not fit in buttons becomes a list", "[app][panel]") {
+  const Frame frame;
+  constexpr std::array<panel::Option<Mode>, 3> kOptions{{{.value = Mode::Auto, .name = "Performance"},
+                                                         {.value = Mode::On, .name = "Balanced"},
+                                                         {.value = Mode::Off, .name = "Quality"}}};
+  Mode mode = Mode::On;
+  const auto variant = [&] { panel::choice<Mode>("Variant", mode, Mode::Auto, kOptions, {}); };
+  CHECK(drawn(700.0F, variant).contains("Performance"));
+  const std::string narrow = drawn(180.0F, variant);
+  CHECK_FALSE(narrow.contains("Performance"));  // a closed list only shows its choice
+  CHECK(narrow.contains("Balanced"));
+}
+
+TEST_CASE("A list narrower than its choice cuts it with an ellipsis", "[app][panel]") {
+  const Frame frame;
+  const auto list = [](const char* preview) {
+    return [preview] {
+      ImGui::SetNextItemWidth(-1.0F);
+      if (panel::begin_combo("##model", preview)) ImGui::EndCombo();
+    };
+  };
+  CHECK(drawn(400.0F, list("RIFE 4.22 lite (recommended)")).contains("RIFE 4.22 lite (recommended)"));
+  const std::string narrow = drawn(160.0F, list("RIFE 4.22 lite (recommended)"));
+  CHECK(narrow.contains("RIFE 4.22"));
+  CHECK(narrow.contains("…"));
+  // What follows "##" is not on screen: it takes no room.
+  CHECK(drawn(160.0F, list("Off##a_long_identifier_that_is_never_shown")).contains("{ Off }"));
+}
+
+TEST_CASE("A text wider than its box is broken into lines", "[app][panel]") {
+  const Frame frame;
+  const auto height = [](float width) {
+    float tall = 0.0F;
+    std::ignore = drawn(width, [&] {
+      panel::button("Copy the report and open the page");
+      tall = ImGui::GetItemRectSize().y;
+      CHECK(ImGui::GetItemRectMax().x <= ImGui::GetWindowPos().x + ImGui::GetWindowWidth());
+      bool on = false;
+      panel::checkbox("Shift the audio by the playback delay", &on);
+      CHECK(ImGui::GetItemRectMax().x <= ImGui::GetWindowPos().x + ImGui::GetWindowWidth());
+    });
+    return tall;
+  };
+  CHECK(height(170.0F) > height(500.0F));
 }
 
 // The rail would slide under the pointer that drags its handle: "Max (144 fps)" is longer than "143 fps", and

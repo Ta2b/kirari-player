@@ -94,7 +94,7 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
              i18n::tr("Makes dark scenes deeper and richer, less so in episodes that are dark throughout. "
                       "Lower it if shadows lose detail. Recommended: 0.50."));
   panel::end_grid();
-  if (ImGui::Button(i18n::tr("Defaults##couleurs"))) {
+  if (panel::button(i18n::tr("Defaults##couleurs"))) {
     const PlaySettings& defaults = panel::defaults();
     g.anime_saturation = defaults.grade_values.anime_saturation;
     g.anime_contrast = defaults.grade_values.anime_contrast;
@@ -152,7 +152,7 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
         i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
                  "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
   }
-  if (ImGui::Button(i18n::tr("Defaults##lut"))) {
+  if (panel::button(i18n::tr("Defaults##lut"))) {
     d.look_contrast = defaults.look_contrast;
     d.look_highlight = defaults.look_highlight;
   }
@@ -242,7 +242,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
                           "lights and brightened. Recommended: off."),
          .unavailable = source_hdr});
     panel::end_grid();
-    if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
+    if (panel::button(i18n::tr("Defaults##hdr"))) {
       d.true_hdr_peak = defaults.true_hdr_peak;
       d.white_level = defaults.white_level;
       d.grade_values.emitters = defaults.grade_values.emitters;

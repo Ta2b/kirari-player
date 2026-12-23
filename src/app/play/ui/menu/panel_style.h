@@ -11,6 +11,7 @@
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/panel_tip.h"
 #include "app/play/ui/theme.h"
@@ -76,6 +77,63 @@ inline void note(const char* text) {
 }
 inline void note(const std::string& text) {
   note(text.c_str());
+}
+
+// --- Texts wider than their box ---
+
+// A control's text broken between two words into lines of at most width, its identifier kept behind "###":
+// ImGui draws the text of a button or of a checkbox on the lines it is given, and a box cuts what goes past
+// its edge.
+inline std::string broken_label(const char* label, float width) {
+  const std::string shown(label, ImGui::FindRenderedTextEnd(label));
+  const char* at = shown.c_str();
+  const char* end = at + shown.size();
+  std::string lines;
+  while (at < end) {
+    const char* cut = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), at, end, width);
+    if (!lines.empty()) lines += '\n';
+    lines.append(at, cut);
+    for (at = cut; at < end && *at == ' ';) ++at;
+  }
+  return lines + "###" + label;
+}
+inline float label_width(const char* label) {
+  return ImGui::CalcTextSize(label, nullptr, true).x;
+}
+
+inline float button_width(const char* label) {
+  return label_width(label) + 2.0F * ImGui::GetStyle().FramePadding.x;
+}
+
+// ImGui places items at whole pixels: a text that fits its place exactly may be given a pixel less.
+inline constexpr float kPixel = 1.0F;
+
+// A button and a checkbox as ImGui draws them, on several lines when the text is wider than the place left.
+inline bool button(const char* label) {
+  const float room = ImGui::GetContentRegionAvail().x - 2.0F * ImGui::GetStyle().FramePadding.x;
+  return ImGui::Button(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str());
+}
+inline bool checkbox(const char* label, bool* value) {
+  const float room =
+      ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x;
+  return ImGui::Checkbox(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str(),
+                         value);
+}
+
+// Places the button `label` (to come) on the last item's line if it fits, otherwise on the next line: a row
+// of buttons does not overflow the frame when the window is narrow or the scale large.
+inline void same_line_if_fits(const char* label) {
+  const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + button_width(label) <= right)
+    ImGui::SameLine();
+}
+
+// A combo box as ImGui draws it, its current choice cut with "…" when the field is narrower: the open list
+// gives the whole names.
+inline bool begin_combo(const char* id, const char* preview) {
+  const float room = ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x;
+  const std::string shown(preview, ImGui::FindRenderedTextEnd(preview));
+  return ImGui::BeginCombo(id, ellipsize(shown, room).c_str());
 }
 
 // --- Pages and boxes ---
@@ -210,7 +268,7 @@ inline void note_row(const char* label) {
 }
 
 // A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
-// identifier to pass to the widget, `ImGui::BeginCombo(panel::left(label).c_str(), …)`. Outside a box (the
+// identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. Outside a box (the
 // assistant), the label stays to the right of the field, as ImGui draws it.
 inline std::string left(const char* label) {
   note_row(label);
@@ -232,7 +290,7 @@ inline std::string left(const std::string& label) {
 }
 // A combo box, its label on the left (left).
 inline bool combo(const char* label, const char* preview) {
-  return ImGui::BeginCombo(left(label).c_str(), preview);
+  return begin_combo(left(label).c_str(), preview);
 }
 
 // A line of a combo box (ImGui::Selectable). ImGui's hover took the accent tint of the selected line, barely
@@ -430,15 +488,6 @@ inline void advanced_header() {
   ImGui::PushStyleColor(ImGuiCol_Separator, theme::kLine);
   ImGui::Separator();
   ImGui::PopStyleColor();
-}
-
-// Places the button `label` (to come) on the last item's line if it fits, otherwise on the next line: a row
-// of buttons does not overflow the frame when the window is narrow or the scale large.
-inline void same_line_if_fits(const char* label) {
-  const ImGuiStyle& style = ImGui::GetStyle();
-  const float need = ImGui::CalcTextSize(label).x + 2.0F * style.FramePadding.x;
-  const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-  if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + need <= right) ImGui::SameLine();
 }
 
 // A badge: the text on a tinted rounded rectangle, on the last item's line. Green recommended, blue fast,

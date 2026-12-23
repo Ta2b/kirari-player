@@ -169,7 +169,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   section(i18n::tr("This machine"));
   panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
   if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
-  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
+  if (panel::button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
   panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Apply and start\"."));
   panel::next_box();
   report_problem_section(choices.place, choices.gpu_name, system.report);
@@ -208,7 +208,7 @@ bool before_wizard(PlaySettings& draft, const SettingsChoices& choices) {
   if (seen.path != copy || seen.written != written) seen = {copy, written, current_settings_file(copy)};
   if (!seen.current) return false;
   panel::note_row(i18n::tr("Restore the settings from before the wizard"));
-  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the wizard"));
+  const bool chosen = panel::button(i18n::tr("Restore the settings from before the wizard"));
   panel::tip(i18n::tr("Restore the settings from before the wizard"),
              i18n::tr("Puts back every setting as it was when the wizard last started, and undoes what "
                       "it chose. The calibration it measured stays for the Auto preset."),
@@ -237,7 +237,7 @@ bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
   ImGuiStorage* storage = ImGui::GetStateStorage();
   const ImGuiID asking_id = ImGui::GetID("reset-all-asking");
   if (!storage->GetBool(asking_id, false)) {
-    if (ImGui::Button(i18n::tr("Reset all settings"))) storage->SetBool(asking_id, true);
+    if (panel::button(i18n::tr("Reset all settings"))) storage->SetBool(asking_id, true);
     panel::tip(i18n::tr("Reset all settings"),
                i18n::tr("Every setting goes back to its default, except the interface language. Your "
                         "anime list accounts stay connected."),
@@ -248,13 +248,13 @@ bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
         i18n::tr("Every setting except the interface language goes back to its default; your anime list "
                  "accounts stay connected. Undo brings the settings back until the panel closes."));
     ImGui::PopStyleColor();
-    if (ImGui::Button(i18n::tr("Yes, reset everything"))) {
+    if (panel::button(i18n::tr("Yes, reset everything"))) {
       draft = reset_settings(draft, choices);
       reset_all = true;
       storage->SetBool(asking_id, false);
     }
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Keep my settings"))) storage->SetBool(asking_id, false);
+    panel::same_line_if_fits(i18n::tr("Keep my settings"));
+    if (panel::button(i18n::tr("Keep my settings"))) storage->SetBool(asking_id, false);
   }
   return before_wizard(draft, choices) || reset_all;
 }

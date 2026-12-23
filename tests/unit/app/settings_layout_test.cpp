@@ -1,5 +1,6 @@
 // The settings menu at the widths it takes: whatever the language, the interface scale and the length of a
 // text, its buttons, boxes and lists stay inside their box.
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -86,7 +87,70 @@ SettingsChoices everything() {
   return choices;
 }
 
+// Every setting away from its default: a changed one is written in bold, which is wider.
+PlaySettings all_changed() {
+  PlaySettings s;
+  s.preset = Preset::Custom;
+  s.reduce_motion = !s.reduce_motion;
+  s.autoplay_next = !s.autoplay_next;
+  s.skip_button = !s.skip_button;
+  s.auto_skip = !s.auto_skip;
+  s.seek_previews = !s.seek_previews;
+  s.stats.fps = !s.stats.fps;
+  s.stats.pairs = !s.stats.pairs;
+  s.stats.chain = !s.stats.chain;
+  s.online_themes = !s.online_themes;
+  s.animethemes = !s.animethemes;
+  s.discord = !s.discord;
+  s.kernel_check = !s.kernel_check;
+  s.deband = !s.deband;
+  s.oled_care = !s.oled_care;
+  s.steady_cadence = !s.steady_cadence;
+  s.restore_lines = !s.restore_lines;
+  s.cubic_warp = !s.cubic_warp;
+  s.strong_middle = !s.strong_middle;
+  s.auto_off = !s.auto_off;
+  s.flash_guard = !s.flash_guard;
+  s.grade_values.emitters = !s.grade_values.emitters;
+  s.audio_night = !s.audio_night;
+  s.display_sync = !s.display_sync;
+  s.ui_scale = 125;
+  s.temporal_fix = TemporalFix::Strong;
+  s.span_precision = PrecisionTier::Quality;
+  s.gpu = "NVIDIA GeForce RTX 4070 Ti SUPER Founders Edition";
+  s.audio_device = "WH-1000XM5 Hands-Free Headset of the living room";
+  return s;
+}
+
 }  // namespace
+
+TEST_CASE("Menu: nothing goes past the edge of its box", "[app][settings][layout]") {
+  const Speaks speaks(any_language());
+  const RigWindow window = any_window();
+  const bool changed = GENERATE(false, true);
+  const PlaySettings settings = changed ? all_changed() : PlaySettings{};
+  SettingsChoices choices = everything();
+  if (changed) {
+    choices.source_file = "/videos/Series/episode.mkv";
+    choices.engine_in_use = core::EngineId::Vulkan;
+  }
+  PanelRig menu(settings, choices, window);
+  constexpr std::array<std::pair<int, const char*>, 10> kPages{{{0, "Application"},
+                                                                {0, "On screen"},
+                                                                {0, "Online"},
+                                                                {1, "General"},
+                                                                {1, "Upscaling"},
+                                                                {1, "Interpolation"},
+                                                                {1, "Image"},
+                                                                {2, nullptr},
+                                                                {3, nullptr},
+                                                                {4, nullptr}}};
+  for (const auto& [category, tab] : kPages) {
+    CAPTURE(window.size.x, window.scale, category, tab == nullptr ? "" : tab, changed);
+    menu.page(category, tab);
+    CHECK_THAT(menu.cut(), Catch::Matchers::Equals(std::vector<std::string>{}));
+  }
+}
 
 TEST_CASE("Menu: the update buttons stay inside their box", "[app][settings][layout]") {
   const Speaks speaks(any_language());

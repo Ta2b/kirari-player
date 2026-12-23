@@ -250,8 +250,8 @@ class SettingsPanel {
                          std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
                          float footer, float scale, std::int64_t now);
   void grow(bool fixed, float appeared) const;
-  // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h).
-  void draw_undo_redo();
+  // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h), within width.
+  void draw_undo_redo(float width);
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
                    bool delay_held, bool sub_delay_held, std::vector<Input>& actions, Result& result);
   // What goes through without "Apply" (without a video: almost everything).

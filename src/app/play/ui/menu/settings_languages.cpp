@@ -97,7 +97,7 @@ void subtitle_sync(PlaySettings& d, const std::filesystem::path& video,
   }
   const bool running = sync.job.running();
   ImGui::BeginDisabled(subtitles.empty() || video.empty() || running);
-  if (ImGui::Button(running ? i18n::tr("Syncing to the audio…") : i18n::tr("Sync to the audio"))) {
+  if (panel::button(running ? i18n::tr("Syncing to the audio…") : i18n::tr("Sync to the audio"))) {
     sync.text.clear();
     sync.job.start(video, subtitles);
   }
@@ -273,7 +273,7 @@ bool languages_page(PlaySettings& d, const std::filesystem::path& video,
                 {.body = i18n::tr("For SRT files and plain text tracks; styled (ASS) subtitles keep their "
                                   "own look. Recommended: outline."),
                  .apply = panel::Apply::Reload});
-  if (ImGui::Button(i18n::tr("Reset size and delay"))) {
+  if (panel::button(i18n::tr("Reset size and delay"))) {
     d.subtitle_scale = 1.0F;
     d.subtitle_delay_ms = 0;
   }

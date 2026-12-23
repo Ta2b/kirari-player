@@ -108,7 +108,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
     if (d.preset != Preset::Auto && auto_follows(choices, calibrated_profile(d, *profile))) {
       note(i18n::tr("Your own settings play: the profile stays saved."));
       panel::note_row(i18n::tr("Back to the calibrated profile"));
-      if (ImGui::Button(i18n::tr("Back to the calibrated profile"))) {
+      if (panel::button(i18n::tr("Back to the calibrated profile"))) {
         d = with_preset_chain(calibrated_profile(d, *profile), choices);
         applied = true;
       }
@@ -119,7 +119,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
     }
   }
   ImGui::BeginDisabled(calibration.on_battery);
-  if (ImGui::Button(i18n::tr("Calibrate now"))) actions.emplace_back(StartCalibration{});
+  if (panel::button(i18n::tr("Calibrate now"))) actions.emplace_back(StartCalibration{});
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Calibrate now"),
              i18n::tr("Kirari plays a short test clip with several settings and keeps the finest this PC "

@@ -104,9 +104,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
     folder.asked.clear();
     folder.read = true;
   }
-  const ImGuiStyle& style = ImGui::GetStyle();
-  ImGui::SetNextItemWidth(
-      -(ImGui::CalcTextSize(i18n::tr("Default")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
+  ImGui::SetNextItemWidth(-(panel::button_width(i18n::tr("Default")) + ImGui::GetStyle().ItemSpacing.x));
   // The folder is taken at the end of the input (Enter or a click elsewhere), once checked: not at each
   // keystroke, where play.toml was rewritten with a half-typed path.
   ImGui::InputTextWithHint(std::format("##{}", id).c_str(), i18n::tr("Default folder"), folder.text.data(),
@@ -130,7 +128,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
   }
   if (!folder.drawn_only) take_folder(value, folder);
   ImGui::SameLine();
-  if (ImGui::Button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
+  if (panel::button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
     value.clear();
     folder.committed.clear();
     folder.problem.clear();
@@ -172,7 +170,8 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
   ImGui::BeginDisabled(choices.switchable.size() < 2);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Backend")).c_str(), std::string(engine_label(shown)).c_str())) {
+  if (panel::begin_combo(panel::left(i18n::tr("Backend")).c_str(),
+                         std::string(engine_label(shown)).c_str())) {
     for (const core::EngineId id : choices.switchable) {
       if (panel::option(std::string(engine_label(id)).c_str(), shown == id))
         draft = id == in_use ? std::nullopt : std::optional(id);
@@ -215,7 +214,7 @@ void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {
   if (!choices.motion_note.empty()) panel::wrapped(choices.motion_note);
   ImGui::PopStyleColor();
   ImGui::BeginDisabled(choices.preparing);
-  if (ImGui::Button(i18n::tr("Retry"))) actions.emplace_back(RetryStages{});
+  if (panel::button(i18n::tr("Retry"))) actions.emplace_back(RetryStages{});
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Retry"), i18n::tr("Prepares these engines again."), panel::Apply::Reload);
 }
