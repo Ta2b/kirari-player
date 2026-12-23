@@ -111,8 +111,6 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
   job.probe = media::ShotProbe::start(job.file, job.timeline, from_us, std::move(options));
 }
 
-// Flashes are judged in the light the screen will show (its peak), and without gain for a source already in
-// PQ or HLG, which the grade does not lift.
 ShotJob new_job(const ShotWork& work, const std::filesystem::path& file, const media::TrackInfo* video) {
   ShotJob job;
   job.cache_dir = work.cache_dir;
