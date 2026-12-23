@@ -498,6 +498,37 @@ TEST_CASE("passes: a chain of constant nodes written twice is computed once", "[
   CHECK(execute1(after, inputs).f == execute1(before, inputs).f);
 }
 
+TEST_CASE("passes: folding stops at its budget, and nothing is folded for nobody", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {100}).ints("shape", {100});
+  std::string sum = "x";
+  for (int k = 0; k < 5; ++k) {
+    const std::string n = std::to_string(k);
+    m.weight("w" + n, {1}, {static_cast<float>(k)}).node("Expand", {"w" + n, "shape"}, {"c" + n});
+    m.node("Add", {sum, "c" + n}, {"s" + n});
+    m.node("Expand", {"w" + n, "shape"}, {"dead" + n});
+    sum = "s" + n;
+  }
+  m.node("Relu", {sum}, {"y"}).output("y");
+  const Graph before = build(m);
+  Graph graph = before;
+  CHECK(eliminate_dead_code(graph) == 5);
+  // Two values of 100 floats fit, the three others stay computed at run time, with the same result.
+  const auto folded = fold_constants(graph, 999);
+  REQUIRE(folded);
+  CHECK(*folded == 2);
+  CHECK(count_ops(graph, OpKind::Expand) == 3);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({100}, 7)}};
+  CHECK(execute1(graph, inputs).f == execute1(before, inputs).f);
+
+  // The dead nodes leave before the folding, which does not spend its budget on them.
+  Graph whole = before;
+  const auto stats = optimize(whole);
+  REQUIRE(stats);
+  CHECK(stats->dead == 5);
+  CHECK(stats->folded == 5);
+}
+
 TEST_CASE("passes: constants of the same bits are one tensor", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {3})

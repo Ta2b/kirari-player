@@ -218,10 +218,12 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
     }
   }
   PassStats stats;
+  // First the nodes that nothing reads: folding them would spend its budget for nothing.
+  stats.dead = eliminate_dead_code(graph);
   auto folded = fold_constants(graph);
   if (!folded) return std::unexpected(folded.error());
   stats.folded = *folded;
-  stats.dead = eliminate_dead_code(graph);
+  stats.dead += eliminate_dead_code(graph);
   stats.identities = eliminate_identities(graph);
   if (graph.nodes.size() > kMaxFusedNodes) {
     return std::unexpected(Refusal{

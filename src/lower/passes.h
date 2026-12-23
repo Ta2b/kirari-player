@@ -11,10 +11,15 @@
 
 namespace kirari::lower {
 
+// All the values folded in a graph, in bytes as the host stores them: the intermediate ones are only freed at
+// the end. GMFSS's pair takes the most of the player's networks, 596 MiB at the largest frame whose window
+// masks still fold (537 at 1280 × 768).
+inline constexpr std::uint64_t kMaxFoldedBytes = std::uint64_t{640} << 20U;
+
 // Constant folding: a node whose inputs are all constant, or a Shape of a known shape, becomes a constant,
-// unless its value would be too large. Such nodes that compute the same thing are one. Returns the number of
-// nodes folded or repeated.
-std::expected<int, Refusal> fold_constants(Graph& graph);
+// unless its value would be too large or exceed what is left of budget. Such nodes that compute the same
+// thing are one. Returns the number of nodes folded or repeated.
+std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget = kMaxFoldedBytes);
 
 // Constants of the same type, shape and bits: a single tensor, for all their readers. Returns the number of
 // constants removed. After the fusions, which write new weights.

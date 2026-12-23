@@ -23,6 +23,16 @@ constexpr std::size_t kMaxFoldedElements = std::size_t{1} << 22;
 // freezing the loading of a hostile model on a single core.
 constexpr std::uint64_t kMaxFoldedWork = std::uint64_t{1} << 32;
 
+// Bytes of a node's outputs once folded.
+std::uint64_t folded_bytes(const Graph& graph, const Node& node) {
+  std::uint64_t bytes = 0;
+  for (const TensorId id : node.outputs) {
+    const Tensor& t = graph.tensors[id];
+    bytes += element_count(t.dims) * (t.type == DataType::I64 ? sizeof(std::int64_t) : sizeof(float));
+  }
+  return bytes;
+}
+
 bool too_costly(const Graph& graph, const Node& node) {
   switch (node.op) {
     case OpKind::Conv:
@@ -255,7 +265,7 @@ int remove_marked(Graph& graph, const std::vector<bool>& gone) {
 
 }  // namespace
 
-std::expected<int, Refusal> fold_constants(Graph& graph) {
+std::expected<int, Refusal> fold_constants(Graph& graph, std::uint64_t budget) {
   int folded = 0;
   RepeatedNodes repeated(graph);
   std::vector<Node> kept;
@@ -272,11 +282,13 @@ std::expected<int, Refusal> fold_constants(Graph& graph) {
       const Tensor& t = graph.tensors[id];
       return t.known && element_count(t.dims) <= kMaxFoldedElements;
     });
-    if (!(shape_of_known || inputs_constant) || !small || too_costly(graph, node)) {
+    if (!(shape_of_known || inputs_constant) || !small || too_costly(graph, node) ||
+        folded_bytes(graph, node) > budget) {
       if (node.op == OpKind::ConstantOfShape && inputs_constant) fill_as_expand(graph, node);
       kept.push_back(std::move(node));
       continue;
     }
+    budget -= folded_bytes(graph, node);
     // Shape only reads the shape: a value without data is enough.
     Value probe;
     std::vector<const Value*> args;
