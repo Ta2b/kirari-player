@@ -58,6 +58,7 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
     return prepare_engine(p, init, backend, model, shape,
                           EngineLabel{.name = std::move(name),
                                       .model = core::to_utf8(model.stem()),
+                                      .role = gpu::EngineRole::Interpolation,
                                       .width = static_cast<int>(shape.dims[3]),
                                       .height = static_cast<int>(shape.dims[2]),
                                       .first_build_s = direct ? 1.0 : first_s},

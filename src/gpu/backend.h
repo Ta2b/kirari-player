@@ -38,7 +38,7 @@ namespace kirari::gpu {
 // moved in KernelOps or Backend, any field added to or removed from a type that crosses the boundary, and any
 // change to the RefusalCode numbers needs a new version: an older module would call the wrong entry or read
 // another layout. The kBackendLayout fingerprint catches what a forgotten version lets through.
-inline constexpr int kBackendAbi = 83;
+inline constexpr int kBackendAbi = 84;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -173,6 +173,10 @@ struct PrecisionNotice {
   friend bool operator==(const PrecisionNotice&, const PrecisionNotice&) = default;
 };
 
+// What an engine works for, its name in the GPU profile (GpuStageSummary). Its lane does not say it: a chain
+// that keeps a single lane loads them all on the upscaling one.
+enum class EngineRole : std::uint8_t { Upscale, TemporalFix, Interpolation };
+
 // Serialized result of a build (engine, tuned SPIR-V…), cached.
 struct Artifact {
   std::string cache_key;
@@ -180,7 +184,8 @@ struct Artifact {
   // True when the engine comes from the cache, not from this build: its duration is not that of a build
   // (build_history.h).
   bool reused = false;
-  PrecisionNotice reduced;  // empty outside the Vulkan fallback
+  PrecisionNotice reduced;                // empty outside the Vulkan fallback
+  EngineRole role = EngineRole::Upscale;  // set by who loads it
 };
 
 // Engine loaded and ready to receive enqueue(). Owned by a Program. Its code lives in the backend library: it

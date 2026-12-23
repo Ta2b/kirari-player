@@ -119,7 +119,6 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> wait(const Fence& fence) override;
   // Lanes on several queues when the device has them (sched/queue.h).
   void use_lane(Lane lane) override {
-    lane_ = lane;
     if (queue_) queue_->use_lane(lane);
   }
   // The destructions wait for the queue too, but with a limit past which they keep their resource; the slots
@@ -218,7 +217,6 @@ class VulkanBackend final : public Backend {
   std::unique_ptr<PipelineCache> pipelines_;
   DeviceProfile profile_;
   std::optional<BackendQueue> queue_;
-  Lane lane_ = Lane::Upscale;  // the one of use_lane, also when a single queue plays them all
   std::unique_ptr<VulkanKernelOps> kernels_;
 };
 

@@ -319,6 +319,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
       p.add_notice(reduced);
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
+  (*artifact)->role = label.role;
   backend.use_lane(lane);
   note_crash_stage(std::format("loading engine {} ({})", label.name, label.backend));
   // backend and artifact belong to the caller: the close button waits for the load to finish (a few seconds)
@@ -362,6 +363,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
       gpu::Shape{.dims = {1, kernels::kRifeInputChannels, geometry.padded_height, geometry.padded_width}},
       EngineLabel{.name = i18n::tr("Fused RIFE"),
                   .model = core::to_utf8(rife_onnx.stem()),
+                  .role = gpu::EngineRole::Interpolation,
                   .width = geometry.padded_width,
                   .height = geometry.padded_height},
       lane);
@@ -387,6 +389,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   auto engine = prepare_engine(p, init, backend, *manifest, shape,
                                EngineLabel{.name = "DistilDRBA CUDA",
                                            .model = core::to_utf8(found->path.stem()),
+                                           .role = gpu::EngineRole::Interpolation,
                                            .width = g.padded_width,
                                            .height = g.padded_height,
                                            .first_build_s = 1.0},
@@ -418,6 +421,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   constexpr double kDrbaFirstBuildS = 76.0;
   const EngineLabel label{.name = "DistilDRBA",
                           .model = core::to_utf8(found->path.stem()),
+                          .role = gpu::EngineRole::Interpolation,
                           .width = g.padded_width,
                           .height = g.padded_height,
                           .first_build_s = kDrbaFirstBuildS};
@@ -433,6 +437,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
       auto engine = prepare_engine(p, init, backend, *manifest, shape,
                                    EngineLabel{.name = i18n::tr("Fused DistilDRBA"),
                                                .model = label.model,
+                                               .role = gpu::EngineRole::Interpolation,
                                                .width = g.padded_width,
                                                .height = g.padded_height},
                                    lane);
