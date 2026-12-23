@@ -498,6 +498,30 @@ TEST_CASE("update trial: a launch during the installation waits for it, then sta
   CHECK(read_copy_record(place).version == "99.0.0");
 }
 
+#ifndef _WIN32
+// Started from the old files just before the swap, it takes the install lock right after it.
+TEST_CASE("update trial: an old player started before the swap keeps the way back", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-old-process");
+  const InstallPlace place = installed_in_trial(dir.path());
+  const fs::path state = dir / "update.toml";
+  const fs::path player = installed_executable(place);
+  const auto answering = [&](const std::string& version) {
+    write(player, "#!/bin/sh\necho kirari " + version + "\n");
+    fs::permissions(player, fs::perms::owner_all);
+  };
+  answering("99.0.0");
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Relaunch);
+  CHECK(swap_kept(place));
+  CHECK(read_copy_record(place).version == "99.0.0");
+  CHECK(read_copy_record(place).launches == 0);
+  // The same version put back by hand over the copy: what was kept goes, as before.
+  answering("98.0.0");
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Go);
+  CHECK_FALSE(swap_kept(place));
+  CHECK(read_copy_record(place).empty());
+}
+#endif
+
 TEST_CASE("update self-test: the swapped player must name its version", "[update-swap]") {
   CHECK(answers_version("kirari 0.14.0\n", "0.14.0"));
   CHECK_FALSE(answers_version("kirari 0.13.0", "0.14.0"));

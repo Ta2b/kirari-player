@@ -7,6 +7,7 @@
 
 #include "app/play/system/update_outcome.h"
 #include "app/play/system/update_record.h"
+#include "app/play/system/update_selftest.h"
 #include "app/play/system/update_swap.h"
 #include "core/log.h"
 
@@ -78,7 +79,16 @@ TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlac
     if (!known) return forget_over_hand_install(place, installed);
     return roll_back(state_file, place, record, record.version, failed_message(record));
   }
-  if (record.version != installed) return forget_over_hand_install(place, installed);
+  if (record.version != installed) {
+    // The version it replaced: put back by hand, or a player started from the old files just before the swap,
+    // which got here right after it.
+    if (known && run_self_test(installed_executable(place), record.version)) {
+      log_channel("app")->info("update: {} started before {} was installed, the player starts again",
+                               installed, record.version);  // i18n-ok: log
+      return TrialStep::Relaunch;
+    }
+    return forget_over_hand_install(place, installed);
+  }
   // Pending: the last launch ended before it played a video, however it ended.
   const int failures = record.failures + (record.pending ? 1 : 0);
   if (failures >= kTrialFailures) {
