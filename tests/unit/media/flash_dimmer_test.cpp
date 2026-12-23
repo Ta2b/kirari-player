@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "core/frame.h"
 #include "kernels/ref/transfer.h"
 #include "kernels/spec/frame_stats.h"
 #include "kernels/spec/transfer.h"
@@ -263,6 +264,45 @@ TEST_CASE("attenuation: an intermediate frame takes the lowest of its two source
   CHECK_FALSE(dim_in(dims, 200'000));
   CHECK_FALSE(dim_in(dims, -1));
   CHECK_FALSE(dim_in(dims, 600'000));
+}
+
+// An episode whose doubled images were removed keeps its 23.976 fps tag: its drawings on threes are 125 ms
+// apart, and the interpolation fills the pair as long as it is no longer than kMaxPairGapUs.
+TEST_CASE("attenuation: an intermediate frame of the longest interpolated pair", "[flash_dimmer]") {
+  for (const std::int64_t gap : {std::int64_t{125'000}, kirari::kMaxPairGapUs}) {
+    CAPTURE(gap);
+    const std::vector<FlashDim> pair{{.pts_us = 0, .w = 1, .h = 1, .gains = {0.2F}},
+                                     {.pts_us = gap, .w = 1, .h = 1, .gains = {0.3F}}};
+    const auto middle = kirari::media::dim_in(pair, gap / 2);
+    REQUIRE(middle);
+    CHECK(middle->gains.at(0) == 0.2F);
+  }
+}
+
+TEST_CASE("attenuation: the frames interpolated between far images do not flash", "[flash_dimmer]") {
+  // 60 and 100 cd/m² at each image, one image every 125 ms: a long sequence. Then a still scene, held dimmed.
+  constexpr std::int64_t kFarUs = 125'000;
+  constexpr int kImages = 120;
+  const auto nits = [](int i) { return i >= 16 && i < 72 && i % 2 == 0 ? 100.0 : 60.0; };
+  FlashGuard guard;
+  FlashDimmer dimmer(kirari::media::kDimDelayUs);
+  for (int i = 0; i < kImages; ++i) {
+    const FlashCells cells = kirari::media::flat_cells(4, 4, static_cast<float>(nits(i)));
+    const bool danger = guard.push(i * kFarUs, cells);
+    dimmer.push(i * kFarUs, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
+                guard.danger_red());
+  }
+  dimmer.finish();
+  const std::vector<FlashDim> dims = dimmer.take();
+  REQUIRE_FALSE(dims.empty());
+  FlashGuard shown;
+  for (int k = 0; k < 2 * (kImages - 1); ++k) {
+    const std::int64_t pts = k * kFarUs / 2;
+    const double source = (nits(k / 2) + nits((k + 1) / 2)) / 2.0;
+    const auto dim = kirari::media::dim_in(dims, pts);
+    CAPTURE(k);
+    CHECK_FALSE(shown.push(pts, source * (dim ? dim->gains.at(0) : 1.0F)));
+  }
 }
 
 TEST_CASE("attenuation: the cells are measured in light, not in code", "[flash_dimmer]") {

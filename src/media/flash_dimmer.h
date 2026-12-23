@@ -30,6 +30,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/frame.h"
 #include "media/flash_cells.h"
 #include "media/flash_guard.h"
 
@@ -70,11 +71,9 @@ FlashDim darker(const FlashDim& a, const FlashDim& b);
 // analysis at ingestion).
 std::optional<FlashDim> darkest(const std::optional<FlashDim>& a, const std::optional<FlashDim>& b);
 
-// Two consecutive dimmed source images: less than 100 ms apart (24 fps, and anime on twos).
-inline constexpr std::int64_t kDimPairUs = 100'000;
-
 // The gains of the image shown at pts_us, among gains sorted by pts: the source's at that instant, or,
-// between two consecutive dimmed source images, the lower of the two. Nothing outside dimming: an image
+// between two consecutive dimmed source images, the lower of the two, as far apart as interpolation fills
+// them: an image left at full light between two dimmed ones would flash. Nothing outside dimming: an image
 // between a dimmed source and one that is not is at the edge of a ramp, where the gain is already close to 1.
 template <typename Range>
 std::optional<FlashDim> dim_in(const Range& dims, std::int64_t pts_us) {
@@ -82,7 +81,7 @@ std::optional<FlashDim> dim_in(const Range& dims, std::int64_t pts_us) {
   if (after == std::ranges::begin(dims)) return std::nullopt;
   const FlashDim& before = *std::prev(after);
   if (before.pts_us == pts_us) return before;
-  if (after == std::ranges::end(dims) || after->pts_us - before.pts_us > kDimPairUs) return std::nullopt;
+  if (after == std::ranges::end(dims) || after->pts_us - before.pts_us > kMaxPairGapUs) return std::nullopt;
   return darker(before, *after);
 }
 

@@ -32,6 +32,11 @@ constexpr std::int64_t pts_or_unknown(std::optional<std::int64_t> pts_us) {
   return pts_us.value_or(kNoPts);
 }
 
+// The longest gap between two sources that interpolation fills (chain/run/rife_plan.h): longer, it is a hole
+// or a resume. What an interpolated frame takes from both of them, such as the flash limiter's gains
+// (media/flash_dimmer.h), reads the same bound.
+inline constexpr std::int64_t kMaxPairGapUs = 250'000;
+
 // --- Format and color ---
 
 enum class PixelFormat : std::uint8_t {

@@ -69,7 +69,8 @@ IRIS's 0.1, and looked blinding.
   gives the dimmed source (within 1 nit on grays), or a little less on vivid colors. In SDR, the grade is close to the
   identity and the gain stays as is: 9 to 10 nits left either way at the default contrast, 15.4 at the most with
   "Contrast" at 200 %.
-- An interpolated frame takes the lower of the gains of the two sources around it.
+- An interpolated frame takes the lower of the gains of the two sources around it, up to the longest gap interpolation
+  fills (`kMaxPairGapUs`, `core/frame.h`).
 - The film of a telecined source is evened out for display from wherever playback started: its shots and its gains are
   dated by the file's own timestamps, the same for playback and for the pre-analysis. Of a drawing's duplicates, the two
   do not always drop the same one: the gain of a frame also holds over those the pre-analysis dropped after it.
