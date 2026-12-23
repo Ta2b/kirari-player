@@ -507,7 +507,7 @@ deps_repo() {  # name commit-of-the-libplacebo-port
 expect 1 "check-deps-versions: a port behind the Linux prefix refused" "is not at commit" \
   "$(deps_repo da "$(printf '3%.0s' {1..40})")"
 # NVIDIA's headers: another SDK on Windows than in the Linux prefix asks for another driver.
-nvenc_repo() {  # name ffnvcodec-of-vcpkg.json
+nvenc_repo() {  # name ffnvcodec-of-vcpkg.json [file sed]
   local dir="$work/$1" root="$here/../.."
   mkdir -p "$dir/tools/ci" "$dir/tools/release"
   cp -r "$root/ports" "$root/cmake" "$root/vcpkg.json" "$dir/"
@@ -515,12 +515,18 @@ nvenc_repo() {  # name ffnvcodec-of-vcpkg.json
   cp -r "$here/requirements" "$here/check-deps-versions.sh" "$dir/tools/ci/"
   cp "$root/tools/release/versions.env" "$dir/tools/release/"
   sed -i '/"ffnvcodec"/{n;s/"version": "[^"]*"/"version": "'"$2"'"/}' "$dir/vcpkg.json"
+  [[ -z "${3:-}" ]] || sed -i -E "$4" "$dir/$3"
   echo "$dir/tools/ci/check-deps-versions.sh"
 }
 sdk="$(sed -n 's/^  "nv-codec-headers [^ ]* n\([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p' "$here/../deps/linux-from-source.sh")"
 expect 0 "check-deps-versions: another revision of the same NVIDIA headers passes" "" "$(nvenc_repo na "$sdk.9")"
 expect 1 "check-deps-versions: another NVIDIA SDK on Windows refused" "ffnvcodec: vcpkg.json overrides = 99.1.0.0" \
   "$(nvenc_repo nb 99.1.0.0)"
+# The minimums asked at configure time: 3.4.2 is not one of 3.4.20, and libass has its own.
+expect 1 "check-deps-versions: a minimum cut inside a number refused" "SDL3: cmake/Dependencies.cmake requires" \
+  "$(nvenc_repo nc "$sdk.9" tools/deps/linux-from-source.sh 's/^(  "sdl3 [^ ]* [^ ]*)/\10/')"
+expect 1 "check-deps-versions: libass without its minimum refused" "libass: cmake/Dependencies.cmake does not" \
+  "$(nvenc_repo nd "$sdk.9" cmake/Dependencies.cmake 's/ libass>=[0-9.]*\)/ libass)/')"
 # prune-caches: one kind per Windows cache across the weekly versions of the runner image.
 expect 0 "prune-caches: the runner image version is not a kind of its own" "" python3 -I -c '
 import importlib.util, sys
