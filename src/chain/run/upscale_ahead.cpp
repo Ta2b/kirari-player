@@ -17,7 +17,7 @@ bool LookAhead::take(const DecodedFrame& frame, const gpu::IngestSpec& spec) {
   }
   // The current buffer (the frame before the previous one) will receive the next one.
   std::swap(frames_.now(), next_);
-  frames_.debanded = debanded_;
+  frames_.head.debanded = debanded_;
   return true;
 }
 

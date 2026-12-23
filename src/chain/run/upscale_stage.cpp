@@ -40,7 +40,7 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   } else if (!ingested) {
     auto debanded = temporal_.ingest(frame, spec, frames_.now().rgb->tensor());
     if (!debanded) return std::unexpected(std::move(debanded.error()));
-    frames_.debanded = *debanded;
+    frames_.head.debanded = *debanded;
   }
   // The analysis reads the stabilized frame: after TemporalFix's deferred pass (settle_span).
   if (!temporal_.defers()) analysis_.start(frame, frames_.now().rgb->tensor());
@@ -247,7 +247,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
                 .left = frame.id,
                 .right = frame.id,
                 .uninterpolated = uninterpolated_,
-                .debanded = frames_.debanded,
+                .debanded = frames_.head.debanded,
                 .graded = span_.source_graded()};
 }
 
@@ -262,7 +262,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_before(std::int6
   return Output{.pts_us = pts_us,
                 .left = before.id,
                 .right = before.id,
-                .debanded = frames_.debanded,
+                .debanded = before.debanded,
                 .graded = span_.before_graded(),
                 .shown = before};
 }
@@ -318,7 +318,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
               .left = frames_.previous->id,
               .right = smooth_.right_at().id,
               .t = instant.in_pair,
-              .debanded = frames_.debanded,
+              .debanded = frames_.head.debanded,
               .file_us = file_between(*frames_.previous, frames_.head, instant.pts_us)};
   shown_.reset();
   lane_.use(gpu::Lane::Interpolate);

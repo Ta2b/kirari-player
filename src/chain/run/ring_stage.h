@@ -72,7 +72,7 @@ class RingStage : public VideoStage, public FrameSink {
     // A source shown again at another instant of its pair, whose t stays 0: that instant, which renews its
     // AV1 grain (RingFrame::grain_salt); 0 otherwise, t does.
     core::Ratio again{.num = 0, .den = 1};
-    // The source shown as is when it is not the frame (the one before it): its instants and its AV1 grain.
+    // The source shown as is when it is not the frame (the one before it).
     std::optional<SourceAt> shown;
     std::int64_t file_us = kNoPts;  // RingFrame::file_us of an interpolated frame
     bool before_pair = false;       // shown before the pair: it does not count in it (RingFrame::pair)

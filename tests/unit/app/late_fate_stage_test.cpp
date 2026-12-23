@@ -482,6 +482,41 @@ const RingFrame* last_drawing(const std::vector<RingFrame>& frames, After after)
 
 }  // namespace
 
+TEST_CASE("gpu stage: Fast, the source shown before its pair keeps its own grain and pixel shape",
+          "[app][stage][free][grain]") {
+  // 8 closes a movement, 9 opens another shot: 8 is written during the pair (8, 9), when 9 is already there.
+  bool before_pair = false;
+  for (int phase = 0; phase < 8; ++phase) {
+    CAPTURE(phase);
+    Rig rig;
+    const test::FakeClock clock = far_ahead();
+    rig.backend.score(SourceId{kLastMoving}, SourceId{kLastMoving + 1}, 0.5, 1000);
+    rig.start(on_vsyncs(rig, clock, kLastMoving * kFilmUs + std::int64_t{phase} * 2'000, Drawing::Rife),
+              &clock);
+    for (std::uint32_t id = 1; id <= kLastMoving + 1; ++id) {
+      DecodedFrame frame = test::host_frame(id, kWidth, kHeight, static_cast<std::int64_t>(id) * kFilmUs);
+      frame.grain = std::make_shared<Av1Grain>(Av1Grain{.seed = id, .num_y_points = 1});
+      frame.sar_num = static_cast<int>(id);
+      frame.sar_den = 100;
+      const bool pushed = rig.push(std::move(frame));
+      REQUIRE(pushed);
+      rig.release_all();
+    }
+    rig.stage->post(StreamEnd{.epoch = 0});
+    REQUIRE(drained(rig));
+    rig.stage.reset();
+    for (const RingFrame& f : rig.sink.frames()) {
+      if (f.left != f.right) continue;
+      CAPTURE(f.left.value, f.pair.value);
+      before_pair = before_pair || (f.left == SourceId{kLastMoving} && f.pts_us > kLastMoving * kFilmUs);
+      REQUIRE(f.grain);
+      CHECK(f.grain->seed == f.left.value);
+      CHECK(f.sample_aspect == f.left.value / 100.0);
+    }
+  }
+  CHECK(before_pair);
+}
+
 TEST_CASE("gpu stage: Fast, the last drawing of a movement is shown at the next vsync",
           "[app][stage][free][vsync]") {
   const After after = GENERATE(After::Held, After::Cut);

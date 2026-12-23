@@ -121,11 +121,12 @@ struct RingFrame {
   // Host instant (host_now_us) when gpu submitted the write of the slot; 0: unknown. main derives the frame
   // latency from it (chain/run/frame_latency.h).
   std::int64_t submitted_us = 0;
-  // The pixel shape (SAR, width / height) of the source that ends the pair; 0: it does not say.
+  // The pixel shape (SAR, width / height) of the source shown as is, or that ends the pair; 0: it does not
+  // say.
   double sample_aspect = 0.0;
-  // The AV1 grain of the source that ends the pair, set aside at decoding (DecodedFrame::grain): the display
-  // resynthesizes it on the shown frame, with a seed of its own at each instant (render/film_grain.h).
-  // Nothing without grain.
+  // The AV1 grain of the source shown as is, or that ends the pair, set aside at decoding
+  // (DecodedFrame::grain): the display resynthesizes it on the shown frame, with a seed of its own at each
+  // instant (render/film_grain.h). Nothing without grain.
   std::shared_ptr<const Av1Grain> grain;
   // That seed (core/film_grain.h, grain_salt): the frame's instant in its pair, or the instant where a source
   // already on screen is shown again, whose t is 0.

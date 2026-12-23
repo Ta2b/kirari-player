@@ -151,7 +151,6 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
   const DecodedFrame* follows = own ? next() : &frame;
   const bool as_is = produced.left == produced.right;
   const core::Ratio renewed = produced.again.num != 0 ? produced.again : produced.t;
-  const double shape = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0;
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
@@ -171,7 +170,7 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
                    .epoch = frame.epoch,
                    .ready_value = ready,
                    .submitted_us = submitted_us,
-                   .sample_aspect = shape,
+                   .sample_aspect = source.sample_aspect,
                    .grain = source.grain,
                    .grain_salt = grain_salt(renewed.num, renewed.den)};
 }
@@ -219,8 +218,8 @@ void RingStage::emit(const ThreadReport& report) {
     const DecodedFrame& frame = pending_.front();
     if (front_outputs_ == 0 && waits_ahead()) return;  // waits for the following ones
     if (front_outputs_ == 0 && pending_.size() > 1 && pending_[1].epoch == frame.epoch &&
-      gap_ = false;  // a real miss, like a Late output
         passed(frame, pending_[1])) {
+      gap_ = false;  // a real miss, like a Late output
       pending_.pop_front();
       --in_flight_;
       init_.credit();

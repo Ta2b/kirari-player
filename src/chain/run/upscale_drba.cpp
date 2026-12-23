@@ -56,7 +56,7 @@ std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
   if (after_id_ == frame.id && after_epoch_ == frame.epoch && after_reduce_ == spec.reduce) {
     std::swap(frames_.now(), after_);
     after_id_.reset();
-    frames_.debanded = after_debanded_;
+    frames_.head.debanded = after_debanded_;
     // The second half of (A, B) and the first of (B, C) read the same frames (A, B, C). They only changed
     // places: the buffer recycled for the next one is not part of the trio.
     const gpu::Tensor& a = frames_.before().rgb->tensor();
@@ -72,7 +72,7 @@ std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
   after_ticket_.reset();
   auto debanded = ingest_.ingest(frame, spec, frames_.now().rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
-  frames_.debanded = *debanded;
+  frames_.head.debanded = *debanded;
   return {};
 }
 

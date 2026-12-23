@@ -1,5 +1,5 @@
 // The two working frames of the current pair in the gpu stage (upscale_stage.h): their tensors, and what the
-// stage knows of each source (its date, its identifier, its epoch, its AV1 grain).
+// stage knows of each source (its date, its identifier, its epoch, and what the display needs to show it).
 #pragma once
 
 #include <algorithm>
@@ -43,13 +43,16 @@ struct SourceAt {
   std::uint32_t epoch = 0;
   std::int64_t file_us = kNoPts;  // DecodedFrame::file_us
   std::shared_ptr<const Av1Grain> grain;
+  double sample_aspect = 0.0;  // its pixel shape (width / height); 0: it does not say
+  bool debanded = false;       // at ingestion, which follows source_at
 };
 inline SourceAt source_at(const DecodedFrame& frame) {
   return {.pts_us = frame.pts_us,
           .id = frame.id,
           .epoch = frame.epoch,
           .file_us = frame.file_us,
-          .grain = frame.grain};
+          .grain = frame.grain,
+          .sample_aspect = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0};
 }
 // The instant that dates it among the shots (core/frame.h).
 constexpr std::int64_t shot_us(const SourceAt& source) {
@@ -90,7 +93,6 @@ class SourceFrames {
   std::uint64_t serial_before() const { return serials_[current_ ^ 1U]; }
 
   SourceAt head;                     // the current frame
-  bool debanded = false;             // it was debanded
   std::optional<SourceAt> previous;  // the frame before it, if the pair exists
 
  private:

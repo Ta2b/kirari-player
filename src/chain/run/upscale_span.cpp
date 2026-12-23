@@ -303,7 +303,7 @@ std::expected<bool, Refusal> SpanStage::reuses(const DecodedFrame& frame, const 
                          .ungraded_kept = reuse_.ungraded_of == before,
                          .output_has_source = output_has_source_,
                          .intermediates = pair.intermediates,
-                         .debanded = frames_.debanded,
+                         .debanded = frames_.head.debanded,
                          .reduce = pair.reduce},
              facts);
   const bool candidate = rf.same_epoch && !rf.corrupt && rf.has_output && rf.pair_held;
@@ -411,7 +411,7 @@ std::expected<void, Refusal> SpanStage::current() {
   lane_.use(gpu::Lane::Upscale);
   if (setup_.engine == nullptr) {  // graded copies (ShotEngines): the source copied, then graded
     auto ok = upscale(frames_.now().rgb->tensor(), span_of_[frames_.current()]);
-    if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.debanded);
+    if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.head.debanded);
     lane_.use(back);
     return ok;
   }
@@ -421,7 +421,7 @@ std::expected<void, Refusal> SpanStage::current() {
   // same queue.
   if (body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) lane_.use(back);
   auto ok = body_queued_ ? std::expected<void, Refusal>{} : body();
-  if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.debanded);
+  if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.head.debanded);
   lane_.use(back);
   return ok;
 }
