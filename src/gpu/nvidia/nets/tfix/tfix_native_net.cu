@@ -85,12 +85,39 @@ Launch pick(Kind kind, int kc, int ct) {
   return nullptr;
 }
 
-// The end of a split-K layer (conv_native::reduce_kernel), one image of the batch per blockIdx.y; width:
-// channels of the z grid of one image.
+// The end of a split-K layer: sum of the shares (conv_native::spill), bias, FP16 rounding, then the residual
+// and the activation. One thread per pixel and per eight channels of the z grid of an image (width);
+// blockIdx.y: the batch's image.
+__global__ void reduce_kernel(cn::BatchParams p, int width) {
+  cn::select_image(p, static_cast<int>(blockIdx.y), width);
+  const long pixels = static_cast<long>(p.oh) * p.ow;
+  const int groups = width / 8;
+  const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (i >= pixels * groups) return;
+  const long pixel = i / groups;
+  const int ch = static_cast<int>(i - pixel * groups) * 8;
+  if (ch >= p.out_ch) return;
+  float sum[8] = {};
+  for (int k = 0; k < p.ksplit; ++k) {
+    const auto* from = reinterpret_cast<const float4*>(p.partial + (k * pixels + pixel) * width + ch);
+    const float4 lo = from[0], hi = from[1];
+    sum[0] += lo.x, sum[1] += lo.y, sum[2] += lo.z, sum[3] += lo.w;
+    sum[4] += hi.x, sum[5] += hi.y, sum[6] += hi.z, sum[7] += hi.w;
+  }
+  std::uint32_t w[4];
+#pragma unroll
+  for (int j = 0; j < 4; ++j) {
+    const __half2 h = cn::to_half2(sum[2 * j] + p.bias[ch + 2 * j], sum[2 * j + 1] + p.bias[ch + 2 * j + 1]);
+    w[j] = *reinterpret_cast<const std::uint32_t*>(&h);
+  }
+  *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + ch) =
+      cn::finish8(make_uint4(w[0], w[1], w[2], w[3]), p, pixel, ch);
+}
+
 void launch_reduce(int width, int batch, cudaStream_t stream, const cn::BatchParams& p) {
   const long count = static_cast<long>(p.oh) * p.ow * (width / 8);
   const dim3 grid(static_cast<unsigned>((count + 255) / 256), static_cast<unsigned>(batch));
-  cn::reduce_kernel<cn::Out::kNhwc, true><<<grid, 256, 0, stream>>>(p, width);
+  reduce_kernel<<<grid, 256, 0, stream>>>(p, width);
 }
 
 // --- Kernels specific to TemporalFix ---

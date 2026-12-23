@@ -47,7 +47,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
       const auto dense = rn::dense_weights(conv, layer.kind, layer.cin);
       layer.phases = dense.phases;
       layer.cout = dense.cout;
-      const rn::Config config{.kc = kChannels, .ct = kChannels, .rows = first ? 1 : 2, .ksplit = 1};
+      const rn::Config config{.kc = kChannels, .ct = kChannels, .rows = first ? 1 : 2};
       if (!rn::shape(layer, config)) return cudaErrorInvalidConfiguration;
       const auto packed = rn::packed_weights(dense, config.ct);
       // Loading keeps the host arrays alive until the end of the copies.
@@ -67,7 +67,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
       const auto& layer = layers_[i];
       auto* out = buffers[i % 2];
       rn::BatchParams params{};
-      static_cast<rn::Params&>(params) = rn::params(layer, in, out, nullptr, layer.w.as<const void>());
+      static_cast<rn::Params&>(params) = rn::params(layer, in, out, layer.w.as<const void>());
       params.batch = kBatch;
       params.in_batch = i == 0 ? kPixels * 3 : kIntermediate;
       params.out_batch = kIntermediate;
@@ -80,7 +80,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
       in = out;
     }
     const auto& final = layers_.back();
-    const auto p = rn::params(final, in, static_cast<__half*>(output), nullptr, final.w.as<const void>());
+    const auto p = rn::params(final, in, static_cast<__half*>(output), final.w.as<const void>());
     drba_encoder_projection::launch(p, static_cast<std::uint16_t*>(output), static_cast<std::uint16_t*>(half),
                                     static_cast<std::uint16_t*>(quarter), stream);
     return cudaGetLastError();

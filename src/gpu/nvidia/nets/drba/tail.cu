@@ -3,7 +3,6 @@
 // glue. Reference: the last block of the DistilDRBA ONNX graph (tests/unit/backend_cuda/drba_fused_test.cpp,
 // drba_native_kernel_test.cpp).
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -12,6 +11,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/down.h"
 #include "gpu/nvidia/kernels/conv/residual.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/drba/tail.cuh"
@@ -112,20 +112,17 @@ class Native final : public DrbaTailNative {
  public:
   cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
     if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
-    if (auto status =
-            boundary_[0].prepare(layers[0], stream, 4 * kHeight, 4 * kWidth, kPackedInput, kMidChannels);
+    if (auto status = first_.prepare(layers[0], stream, 4 * kHeight, 4 * kWidth, kPackedInput, kMidChannels);
         status != cudaSuccess)
       return status;
-    if (auto status =
-            boundary_[1].prepare(layers[1], stream, 2 * kHeight, 2 * kWidth, kMidChannels, kChannels);
-        status != cudaSuccess)
-      return status;
-    if (auto status = boundary_[2].prepare(layers.back(), stream, kHeight, kWidth, kChannels, kOutputPitch);
+    if (auto status = last_.prepare(layers.back(), stream, kHeight, kWidth, kChannels, kOutputPitch);
         status != cudaSuccess)
       return status;
     const auto residuals = layers.subspan(2, layers.size() - 3);
     if (!std::ranges::all_of(residuals, matches_residual)) return cudaErrorInvalidValue;
     cudaError_t created = cudaSuccess;
+    down_ = Down::create(layers[1], kHeight, kWidth, stream, created);
+    if (!down_) return created;
     chain_ = residual::Chain::create(residuals, kHeight, kWidth, stream, created);
     if (!chain_) return created;
     // The output of the first Conv, then its cache.
@@ -138,7 +135,7 @@ class Native final : public DrbaTailNative {
   }
 
   std::size_t cache_bytes() const {
-    const dim3 grid = boundary_[0].layer.grid;
+    const dim3 grid = first_.layer.grid;
     return static_cast<std::size_t>(grid.x) * grid.y * grid.z * rn::kThreads * 12U * sizeof(float4);
   }
 
@@ -147,34 +144,30 @@ class Native final : public DrbaTailNative {
     auto* const base = workspace_.as<std::byte>();
     auto* const mid = reinterpret_cast<__half*>(base);
     auto* const cache = reinterpret_cast<float4*>(base + kMiddleBytes);
-    const auto& first = boundary_[0];
-    const auto& second = boundary_[1];
     // The glue computes the first Conv's input tile: p.in is not read.
-    const auto entry = first.params(nullptr, mid);
+    const auto entry = first_.params(nullptr, mid);
     if (glue.full_width != 1920 || glue.full_height != 1088 || glue.width != entry.iw ||
         glue.height != entry.ih || glue.x == nullptr || glue.y == nullptr || glue.pair01 == nullptr)
       return cudaErrorInvalidValue;
     constexpr int tile = drba_hot::kNarrowWidth;
-    const dim3 grid((entry.ow + tile - 1) / tile, first.layer.grid.y);
+    const dim3 grid((entry.ow + tile - 1) / tile, first_.layer.grid.y);
     if (reuse)
       drba_hot::conv_glue<false><<<grid, rn::kThreads, drba_hot::kFusedSmem, stream>>>(entry, glue, cache);
     else
       drba_hot::conv_glue<true><<<grid, rn::kThreads, drba_hot::kFusedSmem, stream>>>(entry, glue, cache);
     if (auto result = cudaGetLastError(); result != cudaSuccess) return result;
-    auto reduction = second.params(mid, chain_->input());
-    reduction.out_gap = chain_->gap();
-    rn::conv_kernel<16, 48, 3, 2, 1, rn::In::kNhwc, rn::Out::kNhwc, rn::Acc::kF32>
-        <<<second.layer.grid, rn::kThreads, second.layer.smem, stream>>>(reduction);
-    if (auto result = cudaGetLastError(); result != cudaSuccess) return result;
+    if (auto result = down_->run(stream, mid, chain_->input(), chain_->gap()); result != cudaSuccess)
+      return result;
     if (auto result = chain_->run(stream); result != cudaSuccess) return result;
-    auto projection = boundary_[2].params(chain_->output(), static_cast<__half*>(output));
+    auto projection = last_.params(chain_->output(), static_cast<__half*>(output));
     projection.in_gap = chain_->gap();
     drba_tail_projection::launch(projection, stream);
     return cudaGetLastError();
   }
 
  private:
-  std::array<Boundary, 3> boundary_;
+  Boundary first_, last_;
+  std::unique_ptr<Down> down_;              // the second Conv
   std::unique_ptr<residual::Chain> chain_;  // the residual layers
   DeviceBuffer workspace_;
 };

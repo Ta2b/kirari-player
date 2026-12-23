@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/kernels/conv/residual.cuh"
 #include "gpu/nvidia/kernels/conv/residual.h"
@@ -35,11 +36,8 @@ struct Make {
   std::vector<std::uint32_t> (*packed)(const conv_native::Dense&) = nullptr;
 };
 
-template <int Cin>
 auto taps_of(const conv_native::Dense& dense) {
-  return [&dense](int output, int tap, int input) -> std::uint32_t {
-    return __half_as_ushort(dense.w[static_cast<std::size_t>((output * 9 + tap) * Cin + input)]);
-  };
+  return [&dense](int output, int tap, int input) { return dense.bits(output, tap, input); };
 }
 
 // Winograd on the rows, Down of them to a cell, and on the columns.
@@ -52,7 +50,7 @@ Make on_both() {
           .down = Down,
           .cut = [](Params& p, int height, int width) { cut(p, height, width, Down); },
           .kernel = layer<Cin, Down>,
-          .packed = [](const conv_native::Dense& dense) { return pack<Cin, Down>(taps_of<Cin>(dense)); }};
+          .packed = [](const conv_native::Dense& dense) { return pack<Cin, Down>(taps_of(dense)); }};
 }
 template <int Cin>
 Make direct_products() {
@@ -64,7 +62,7 @@ Make direct_products() {
           .precise = true,
           .cut = direct::cut,
           .kernel = direct::layer<Cin>,
-          .packed = [](const conv_native::Dense& dense) { return direct::pack<Cin>(taps_of<Cin>(dense)); }};
+          .packed = [](const conv_native::Dense& dense) { return direct::pack<Cin>(taps_of(dense)); }};
 }
 
 const Make* make_for(int channels) {
@@ -102,18 +100,13 @@ class Loaded final : public Chain {
   }
 
   cudaError_t load(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
-    int device = 0, sms = 1;
-    if (const cudaError_t error = cudaGetDevice(&device); error != cudaSuccess) return error;
-    if (const cudaError_t error = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
-        error != cudaSuccess)
-      return error;
-    const int blocks = blocks_for(params_.units, make_.slices, std::max(sms, 1));
+    Card card;
+    if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
+    const int blocks = blocks_for(params_.units, make_.slices, card.sms);
     params_.each = params_.units / blocks;
     params_.more = params_.units % blocks;
     grid_ = dim3(static_cast<unsigned>(make_.slices), static_cast<unsigned>(blocks));
-    if (const cudaError_t error =
-            cudaFuncSetAttribute(make_.kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, make_.shared);
-        error != cudaSuccess)
+    if (const cudaError_t error = allow_shared(make_.kernel, make_.shared); error != cudaSuccess)
       return error;
 
     std::vector<std::uint32_t> weights;

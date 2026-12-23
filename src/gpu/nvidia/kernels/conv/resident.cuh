@@ -11,6 +11,14 @@
 
 namespace kirari::gpu::cuda::resident {
 
+// Whether the code is that of an RTX 20: a block has 64 KB of shared memory at most, instead of 99, and
+// cp.async is missing. The host has only one code for all the cards: it asks the device (kernels/card.h).
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
+inline constexpr bool kTuring = true;
+#else
+inline constexpr bool kTuring = false;
+#endif
+
 // The tiles of a block, out of all those the grid shares. In 32 bits: the products stay far below 2^32, and a
 // 64-bit division would be felt at each launch.
 struct Share {

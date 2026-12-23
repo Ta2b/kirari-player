@@ -1,6 +1,6 @@
-// The fused RIFE engine of the CUDA backend (engine.h): its parts and their weights, the shapes of its
-// layers, what it lays out in the lane's shared area, the chain of launches and the check at load. Reference:
-// RIFE v4 (arXiv 2011.06294), the 4.22 lite and 4.25 models.
+// The fused RIFE engine of the CUDA backend (engine.h): its parts and their weights, what it lays out in the
+// lane's shared area, the chain of launches and the check at load. Reference: RIFE v4 (arXiv 2011.06294), the
+// 4.22 lite and 4.25 models.
 #include "gpu/nvidia/nets/rife/engine.h"
 
 #include <algorithm>
@@ -11,74 +11,13 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/nets/rife/image.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 
 namespace {
-
-// --- Shapes of the layers ---
-
-// The shape of a layer: slice of K, tile of output channels, rows per warp.
-struct Tile {
-  int k = 16;
-  int n = 16;
-  int rows = 2;
-  bool resident = false;
-};
-
-// Of a block, after its first convolution.
-struct BlockTiles {
-  Tile reduction, residual, head;
-};
-
-// The shapes of the shipped networks, chosen among every tile of the common engine at 1920 × 1088 on an RTX
-// 4070 Ti and kept for every size and card (docs/engines.md, "RIFE's layer shapes"). They sum in another
-// order than the reference shape. Another split has none: its layers take the reference shape.
-std::vector<RifeLayerShape> layer_shapes(const kernels::RifeFusedPlan& plan) {
-  constexpr std::array<int, kernels::kFusedMaxBlocks> kScale425{8, 8, 4, 2, 1};
-  constexpr std::array<int, kernels::kFusedMaxBlocks> kScale422{8, 4, 2, 1, 0};
-  const bool lite = plan.blocks == 4 && plan.reduce == kScale422;
-  if (!lite && !(plan.blocks == 5 && plan.reduce == kScale425)) return {};
-
-  constexpr Tile kEntry{32, 32, 1};
-  constexpr Tile kWide{32, 32, 2};
-  constexpr Tile kFine{.k = 32, .n = 32, .resident = true};
-  constexpr BlockTiles kCoarse{kEntry, {64, 16, 2}, {32, 16, 2}};
-  constexpr BlockTiles kPrevious{kEntry, kWide, kWide};
-  constexpr std::array<BlockTiles, 5> kFull{{
-      kCoarse,
-      {kEntry, kWide, {32, 16, 2}},
-      {{16, 32, 1}, kWide, kWide},
-      kPrevious,
-      {{16, 32, 1}, kFine, kWide},
-  }};
-  constexpr std::array<BlockTiles, 4> kLite{{
-      kCoarse,
-      {kEntry, {32, 16, 2}, kWide},
-      kPrevious,
-      {{16, 32, 1}, kFine, kWide},
-  }};
-
-  std::vector<RifeLayerShape> shapes;
-  for (int i = 0; i < plan.blocks; ++i) {
-    const BlockTiles& block = lite ? kLite[static_cast<std::size_t>(i)] : kFull[static_cast<std::size_t>(i)];
-    const auto add = [&](int layer, const Tile& tile) {
-      shapes.push_back({.piece = i,
-                        .layer = layer,
-                        .kc = tile.k,
-                        .ct = tile.n,
-                        .rows = tile.rows,
-                        .resident_residual = tile.resident});
-    };
-    add(0, block.reduction);
-    for (int layer = 1; layer < 9; ++layer) add(layer, block.residual);
-    add(9, block.head);
-  }
-  return shapes;
-}
 
 // A part of the network that was not made: no kernel takes its layers (cudaErrorInvalidValue), or CUDA
 // refused.
@@ -115,47 +54,65 @@ std::expected<void, Refusal> RifeFusedEngine::build(const std::vector<RifeNative
   if (!frames_) return not_made(error, "images of a pair");
   encoder_ = rife::Encoder::create(pieces.front(), height_, width_, loading, error);
   if (!encoder_) return not_made(error, "encoder");
-  const std::vector<int> reduce(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks);
-  std::vector<RifeNativePiece> blocks;
-  for (std::size_t k = 0; k < reduce.size(); ++k) {
-    const RifeNativePiece& piece = pieces[k + 1];
-    glues_.push_back(
-        rife::Glue::create(piece.front(), reduce[k], k == 0 ? 0 : reduce[k - 1], loading, error));
-    if (!glues_.back()) return not_made(error, std::format("input of block {}", k));
-    blocks.emplace_back(piece.begin() + 1, piece.end());
-  }
-  std::string why;
-  net_ = RifeNativeNet::create(blocks, reduce, height_, width_, loading, layer_shapes(plan_), why);
-  if (!net_) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + why);
-  lay_out(pieces);
+  for (const RifeNativePiece& piece : std::span(pieces).subspan(1))
+    if (auto ok = add_block(piece, loading); !ok) return ok;
+  // The weights are there before another lane launches the network.
+  if (error = cudaStreamSynchronize(loading); error != cudaSuccess) return not_made(error, "weights");
+  lay_out();
   return {};
 }
 
-void RifeFusedEngine::lay_out(const std::vector<RifeNativePiece>& pieces) {
+std::expected<void, Refusal> RifeFusedEngine::add_block(const RifeNativePiece& piece, cudaStream_t loading) {
+  const std::size_t k = blocks_.size();
+  const auto refused = [k](cudaError_t error, std::string_view part) {
+    return not_made(error, std::format("{} of block {}", part, k));
+  };
+  constexpr std::size_t kAround = 3;  // the first two layers and the last one
+  const auto broken = [](const RifeNativeConv& a, const RifeNativeConv& b) { return a.cout != b.cin; };
+  if (piece.size() <= kAround || std::ranges::adjacent_find(piece, broken) != piece.end())
+    return refused(cudaErrorInvalidValue, "layers");
+  const int scale = plan_.reduce[k], before = k == 0 ? 0 : plan_.reduce[k - 1];
+  const int height = height_ / (4 * scale), width = width_ / (4 * scale);  // after the first two layers
+  Block& block = blocks_.emplace_back();
+  cudaError_t error = cudaSuccess;
+  block.glue = rife::Glue::create(piece.front(), scale, before, loading, error);
+  if (!block.glue) return refused(error, "input");
+  block.down = Down::create(piece[1], height, width, loading, error);
+  if (!block.down) return refused(error, "second convolution");
+  block.chain = residual::Chain::create(std::span(piece).subspan(2, piece.size() - kAround), height, width,
+                                        loading, error);
+  if (!block.chain) return refused(error, "residual layers");
+  using Gives = rife::Head::Gives;
+  const Gives gives = k + 1 == static_cast<std::size_t>(plan_.blocks) ? Gives::kMotion
+                      : scale == before                               ? Gives::kAdded
+                                                                      : Gives::kTables;
+  block.head = rife::Head::create(piece.back(), gives, height, width, loading, error);
+  if (!block.head) return refused(error, "last layer");
+  return {};
+}
+
+std::size_t RifeFusedEngine::points(int scale) const {
+  return static_cast<std::size_t>(height_ / scale) * static_cast<std::size_t>(width_ / scale);
+}
+
+std::size_t RifeFusedEngine::flow_bytes() const {
+  return points(1) * 4 * sizeof(std::uint16_t);
+}
+
+void RifeFusedEngine::lay_out() {
   std::size_t end = 0;
   const auto place = [&end](std::size_t bytes) {
     const std::size_t at = end;
     end += kernels::fused_align(bytes);
     return at;
   };
-  const auto points = [&](int scale) {
-    return static_cast<std::size_t>(height_ / scale) * static_cast<std::size_t>(width_ / scale);
-  };
   constexpr std::size_t kHalf = sizeof(std::uint16_t);
-  place(static_cast<std::size_t>(net_->workspace_bytes()));
   for (int j = 0; j < rife::kFlowTables; ++j)
     layout_.flow[static_cast<std::size_t>(j)] = place(points(rife::table_scale(j)) * 4 * kHalf);
   const std::size_t finest = points(rife::table_scale(rife::kFlowTables - 1));
   layout_.features = place(finest * 8 * kHalf);
   layout_.mask = place(finest * kHalf);
-  std::size_t block = 0;
-  for (int k = 0; k < plan_.blocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    const int in = pieces[i + 1].front().cout, out = k + 1 < plan_.blocks ? rife::kStoredChannels : 0;
-    block =
-        std::max(block, points(2 * plan_.reduce[i]) * static_cast<std::size_t>(std::max(in, out)) * kHalf);
-  }
-  layout_.block = place(block);
+  layout_.motion = place(motion_ ? 0 : flow_bytes() + points(1) * kHalf);
   // The encoder has finished before anything else is written.
   layout_.bytes = std::max(static_cast<std::int64_t>(end), encoder_->workspace_bytes());
 }
@@ -251,24 +208,6 @@ rife::Tables RifeFusedEngine::tables(std::byte* base) const {
   return tables;
 }
 
-FusedFinishParams RifeFusedEngine::finish_params(const void* in, const rife::Tables& tables,
-                                                 std::span<const Tensor> outputs) const {
-  FusedFinishParams finish{.height = height_, .width = width_, .input = in};
-  std::ranges::copy(tables.flow, finish.flow_before);
-  if (motion_) {
-    finish.flow = tensor_address(outputs[0]);
-    finish.mask = tensor_address(outputs[1]);
-  } else {
-    finish.image = tensor_address(outputs[0]);
-    finish.cubic = warp_ == kernels::RifeWarp::CatmullRom ? 1 : 0;
-    finish.window_left = window_.x;
-    finish.window_top = window_.y;
-    finish.window_width = window_.width;
-    finish.window_height = window_.height;
-  }
-  return finish;
-}
-
 std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream, const SharedActivations& arena,
                                                   const Tensor& input, std::span<const Tensor> outputs,
                                                   const Pass& pass) const {
@@ -287,33 +226,37 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream, const Sha
   }
 
   const rife::Glue::Inputs glue{.a = &a, .b = &b, .time = in + 6 * plane, .tables = tables(base)};
-  const FusedFinishParams finish = finish_params(in, glue.tables, outputs);
-  std::byte* const work = base + layout_.block;
-  for (int k = 0; k < plan_.blocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    const bool last = k + 1 == plan_.blocks;
-    if (auto ok = cuda_check(glues_[i]->run(stream, glue, height_, width_, work), "native RIFE: assembly");
+  const rife::Motion motion =
+      motion_ ? rife::Motion{.flow = tensor_address(outputs[0]), .mask = tensor_address(outputs[1])}
+              : rife::Motion{.flow = base + layout_.motion, .mask = base + layout_.motion + flow_bytes()};
+  // What a first convolution leaves goes where the flow of the image will be: the last head then writes on
+  // lines that the L2 holds, rather than have it send to the memory what nobody reads any more.
+  void* const work = motion.flow;
+  for (const Block& block : blocks_) {
+    residual::Chain& chain = *block.chain;
+    if (auto ok = cuda_check(block.glue->run(stream, glue, height_, width_, work), "native RIFE: assembly");
         !ok)
       return ok;
-    if (auto ok = cuda_check(net_->block(stream, k, work, work, base, last ? &finish : nullptr),
-                             "native RIFE: block");
+    if (auto ok = cuda_check(block.down->run(stream, work, chain.input(), chain.gap()),
+                             "native RIFE: second convolution");
         !ok)
       return ok;
-    if (last) break;
-    const int d = plan_.reduce[i];
-    if (auto ok = cuda_check(rife::launch_tables({.y = work,
-                                                  .height = height_ / d / 2,
-                                                  .width = width_ / d / 2,
-                                                  .flow = glue.tables.flow[rife::table_of(d)].data,
-                                                  .add = k > 0 && plan_.reduce[i - 1] == d,
-                                                  .features = glue.tables.features,
-                                                  .mask = glue.tables.mask},
-                                                 stream),
-                             "native RIFE: tables");
+    if (auto ok = cuda_check(chain.run(stream), "native RIFE: residual layers"); !ok) return ok;
+    if (auto ok =
+            cuda_check(block.head->run(stream, chain, glue.tables, motion), "native RIFE: end of a block");
         !ok)
       return ok;
   }
-  return {};
+  if (motion_) return {};
+  return cuda_check(rife::launch_image({.height = height_,
+                                        .width = width_,
+                                        .images = in,
+                                        .motion = motion,
+                                        .window = window_,
+                                        .warp = warp_,
+                                        .image = tensor_address(outputs[0])},
+                                       stream),
+                    "native RIFE: image");
 }
 
 std::expected<void, Refusal> RifeFusedEngine::check_tensors(std::span<const Tensor> inputs,

@@ -66,6 +66,10 @@ class Count {
   __device__ __forceinline__ void done() const {
     asm volatile("{ .reg .u32 r; atom.release.cta.shared.add.u32 r, [%0], 1; }" ::"r"(at_) : "memory");
   }
+  // The same after a fence.acq_rel.cta of the caller's, which then serves several counts.
+  __device__ __forceinline__ void add() const {
+    asm volatile("{ .reg .u32 r; atom.relaxed.cta.shared.add.u32 r, [%0], 1; }" ::"r"(at_) : "memory");
+  }
   __device__ __forceinline__ int look() const {
     int seen;
     asm volatile("ld.acquire.cta.shared.u32 %0, [%1];" : "=r"(seen) : "r"(at_) : "memory");
@@ -76,6 +80,15 @@ class Count {
     while (seen < all) seen = look();
   }
   __device__ __forceinline__ void wait(int all) const { wait(all, look()); }
+  // The same with a pause between two looks, which leaves the scheduler and the shared memory to the warps
+  // that have something to do. It helps some kernels and slows others: to be measured.
+  __device__ __forceinline__ void doze(int all, int seen) const {
+    while (seen < all) {
+      __nanosleep(20);
+      seen = look();
+    }
+  }
+  __device__ __forceinline__ void doze(int all) const { doze(all, look()); }
 
  private:
   std::uint32_t at_;

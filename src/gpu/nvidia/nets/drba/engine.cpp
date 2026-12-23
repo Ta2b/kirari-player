@@ -182,7 +182,7 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
       !ok)
     return ok;
   if (auto ok = cuda_check(generic_->block(stream, block, generic_in_.as<void>(), generic_out_.as<void>(),
-                                           generic_workspace_.as<void>(), nullptr),
+                                           generic_workspace_.as<void>()),
                            "direct CUDA DistilDRBA: block");
       !ok)
     return ok;

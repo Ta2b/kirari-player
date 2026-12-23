@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/nets/rife/glue.cuh"
 #include "gpu/nvidia/nets/rife/glue.h"
 
@@ -88,6 +89,8 @@ struct Make {
 template <int D, int Last, int Cout, Acc A>
 Make make(int slices = 1) {
   using S = Shape<D, Last, Cout>;
+  // The engine puts the outputs where the flow of the image goes (nets/rife/engine.h).
+  static_assert(Cout <= 16 * D * D);
   return {.reduce = D,
           .before = Last,
           .inputs = S::kFirst ? 15 : 28,
@@ -114,16 +117,11 @@ class Loaded final : public Glue {
   explicit Loaded(const Make& make) : make_(make) {}
 
   cudaError_t load(const RifeNativeConv& conv, cudaStream_t stream) {
-    int device = 0, sms = 1;
-    if (const cudaError_t error = cudaGetDevice(&device); error != cudaSuccess) return error;
-    if (const cudaError_t error = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
-        error != cudaSuccess)
+    Card card;
+    if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
+    if (const cudaError_t error = allow_shared(make_.kernel, make_.shared); error != cudaSuccess)
       return error;
-    if (const cudaError_t error =
-            cudaFuncSetAttribute(make_.kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, make_.shared);
-        error != cudaSuccess)
-      return error;
-    grid_ = dim3(static_cast<unsigned>((std::max(sms, 1) + make_.slices - 1) / make_.slices),
+    grid_ = dim3(static_cast<unsigned>((card.sms + make_.slices - 1) / make_.slices),
                  static_cast<unsigned>(make_.slices));
     slope_ = conv.slope.front();
     outputs_ = conv.cout;

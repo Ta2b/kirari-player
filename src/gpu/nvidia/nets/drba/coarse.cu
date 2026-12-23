@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/down.h"
 #include "gpu/nvidia/kernels/conv/residual.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
@@ -228,7 +229,7 @@ class Native final : public DrbaCoarseNative {
         !matches_layer(recipe.back(), kChannels, kOutput, true, false, 2))
       return cudaErrorInvalidValue;
     auto status = first_.setup(recipe[0], cn::Kind::kHalf, kInputPitch, stream);
-    if (status == cudaSuccess) status = second_.setup(recipe[1], cn::Kind::kHalf, kMid, stream);
+    if (status == cudaSuccess) down_ = Down::create(recipe[1], kH / 4, kW / 4, stream, status);
     if (status == cudaSuccess) chain_ = residual::Chain::create(residuals, kH / 4, kW / 4, stream, status);
     if (status == cudaSuccess) status = last_.setup(recipe.back(), cn::Kind::kPhase, kChannels, stream);
     if (status != cudaSuccess) return status;
@@ -258,12 +259,8 @@ class Native final : public DrbaCoarseNative {
       coarse::entry_grouped<kW, kH, kInput, kInputPitch><<<grid, cn::kThreads, stride_smem, stream>>>(first);
     }
     if (const auto result = cudaGetLastError(); result != cudaSuccess) return result;
-    auto second =
-        second_.bind(mid, chain_->input(), kH / 2, kW / 2, kH / 4, kW / 4, kMid, kChannels, kChannels);
-    second.out_gap = chain_->gap();
-    cn::conv_kernel<kKc, kCt, 3, 2, kRows, cn::In::kNhwc, cn::Out::kNhwc, kAcc>
-        <<<tiles(kH / 4, kW / 4, kRows, kChannels / kCt), cn::kThreads, stride_smem, stream>>>(second);
-    if (const auto result = cudaGetLastError(); result != cudaSuccess) return result;
+    if (const auto result = down_->run(stream, mid, chain_->input(), chain_->gap()); result != cudaSuccess)
+      return result;
     if (const auto result = chain_->run(stream); result != cudaSuccess) return result;
     auto last = last_.bind(chain_->output(), static_cast<__half*>(output), kH / 4, kW / 4, kH / 4, kW / 4,
                            kChannels, kOutput, kOutputPitch);
@@ -286,8 +283,9 @@ class Native final : public DrbaCoarseNative {
     return dim3((w + cn::kTW - 1) / cn::kTW, (h + height - 1) / height, z);
   }
 
-  Layer first_, second_, last_;
-  std::unique_ptr<residual::Chain> chain_;  // the eight layers between second_ and last_
+  Layer first_, last_;
+  std::unique_ptr<Down> down_;              // the second convolution
+  std::unique_ptr<residual::Chain> chain_;  // the eight layers after it
   DeviceBuffer mid_, partial_;              // what first_ leaves, what it keeps from an instant to the next
 };
 
