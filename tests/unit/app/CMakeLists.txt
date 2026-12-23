@@ -50,6 +50,7 @@ kirari_add_unit_tests(app
     engine_switch_test.cpp
     engine_tools_test.cpp
     episode_name_test.cpp
+    episode_search_test.cpp
     episodes_test.cpp
     export_checks_test.cpp
     export_events_test.cpp

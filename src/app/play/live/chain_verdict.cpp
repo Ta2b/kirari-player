@@ -21,6 +21,7 @@
 #include "app/play/player/bench_env.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/player/sleep_watch.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
@@ -604,7 +605,7 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
       said = i18n::ui_tr("The CUDA kernels could not be checked: video memory full (see log)");
     else if (!enabled && any(NetworkOutcome::NotJudged))
       said = i18n::ui_tr("The CUDA kernels are not checked: \"Check the kernels\" is off");
-    if (!said.empty()) p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+    p.add_notice(said);
   }
   return {.judgement = result, .stage = refused_stage(judged, result)};
 }
@@ -631,7 +632,7 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
       refused.crashed ? i18n::Translated{}
       : ran ? i18n::ui_tr("Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)")
             : i18n::ui_tr("Our CUDA kernels did not run on this card: Vulkan takes over (see log)");
-  if (!said.empty()) p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  p.add_notice(said);
   note_report_fact("Kernel verdict", std::format("refused: {}; the chain moved to {}", refused.refused,
                                                  core::to_utf8(p.library->path().filename())));
   note_engine_facts(core::to_utf8(p.library->path().filename()), p.library->passed_over());
@@ -711,8 +712,9 @@ KernelVerdictKey preparation_crash_key(const Player& p, const ChainEngines& c) {
 
 bool keep_preparation_loss(const Player& p, const KernelVerdictKey& key, Refusal& lost) {
   if (lost.code != RefusalCode::DeviceLost) return false;
-  // A loss seen on waking is told apart in playback only (after_gap): a preparation follows no gap.
-  if (!keep_loss(p, true, key, lost, false,
+  // After a sleep the chain reopens (after_gap): this preparation may be the first to meet what the driver
+  // dropped.
+  if (!keep_loss(p, true, key, lost, loss_near_sleep(p.woke_us, suspend_aware_now_us()),
                  std::format("the chain {}x{} (lost while loading)", key.width, key.height)))
     return false;
   lost.key = std::string(kCudaCrashKey);

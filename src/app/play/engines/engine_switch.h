@@ -17,6 +17,10 @@ namespace kirari::app::play {
 // one.
 std::optional<core::EngineId> engine_of_library(const std::filesystem::path& library);
 
+// taken plays in place of refused at an opening, and that leaves CUDA for Vulkan: a preset's chain, built for
+// CUDA's tier, is too heavy there.
+bool leaves_cuda(const std::filesystem::path& refused, const std::filesystem::path& taken);
+
 // The network engines whose library is among candidates, without duplicates, in the tab's order: Vulkan,
 // CUDA.
 std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::path> candidates);

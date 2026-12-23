@@ -80,6 +80,18 @@ void note_image_subtitles(const media::Demuxer& demuxer, MainMail& mail) {
               false);
 }
 
+// The audio track the languages wanted has no decoder and another one plays: said, or the wrong language
+// would pass for a fault of the settings.
+void note_replaced_audio(const media::TrackInfo& wanted, MainMail& mail) {
+  mail.report(
+      "audio",
+      Refusal{.code = RefusalCode::AudioCodecUnavailable,
+              .detail = std::format("track {} ({}) left out of the choice", wanted.index, wanted.codec),
+              .recoverable = true,
+              .key = std::string(kAudioReplacedKey)},
+      false);
+}
+
 // A subtitle track the player can read. An image track (PGS) that nothing reads does not prevent the file
 // next to it.
 bool readable_subtitles(const media::Demuxer& demuxer) {
@@ -147,7 +159,10 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
   if (config.resized) demuxer->set_resized(*choice.video, *config.resized);
-  media::settle_fields(*demuxer, *choice.video);
+  if (config.probed && config.probed->index == *choice.video && !config.resized)
+    media::settle_fields_as(*demuxer, *config.probed);
+  else
+    media::settle_fields(*demuxer, *choice.video);
   return SourceRead{.demuxer = std::move(*demuxer), .externals = std::move(externals), .choice = choice};
 }
 
@@ -185,7 +200,12 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
 
   // All readable audio and subtitle tracks are routed: the playback bar switches between them during playback
   // (the bridges only keep the chosen track).
-  if (config.audio && choice.audio) p->open_audio(config, *demuxer, *choice.audio, routes);
+  if (config.audio && choice.audio) {
+    p->open_audio(config, *demuxer, *choice.audio, routes);
+    const std::optional<int> wanted = choose(config, *demuxer, externals, true).audio;
+    if (p->audio_ && wanted && wanted != choice.audio && !media::audio_readable(*demuxer->track(*wanted)))
+      note_replaced_audio(*demuxer->track(*wanted), p->mail_);
+  }
 
   for (const media::TrackInfo& track : demuxer->tracks()) {
     if (track.kind == media::TrackKind::Audio || track.kind == media::TrackKind::Subtitle)
@@ -247,11 +267,13 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
 // The chosen tracks: by language, among the container's and the external files, or those from before a
 // reopening if they still exist.
 media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                    const std::vector<ExternalSubtitle>& externals, bool images) {
+                                    const std::vector<ExternalSubtitle>& externals, bool every_codec) {
   std::vector<media::TrackInfo> candidates(demuxer.tracks().begin(), demuxer.tracks().end());
-  if (images) {
-    for (media::TrackInfo& track : candidates)
-      if (media::subtitle_image(track.codec)) track.codec.clear();  // an unknown codec counts as readable
+  if (every_codec) {
+    for (media::TrackInfo& track : candidates) {  // what is unknown counts as readable
+      if (media::subtitle_image(track.codec)) track.codec.clear();
+      if (track.kind == media::TrackKind::Audio) track.parameters.reset();
+    }
   }
   for (std::size_t k = 0; k < externals.size(); ++k) {
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));

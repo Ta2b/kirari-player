@@ -24,6 +24,7 @@
 #include "app/play/live/motion_cut.h"
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/episode_search.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_target.h"
@@ -37,6 +38,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/chain_notices.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/ui.h"
@@ -127,6 +129,14 @@ struct Player {
             .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{},
             .muted = ui.controls().muted()};
   }
+  // One more notice for the next opening, after those already waiting.
+  void add_notice(const i18n::Translated& said) { notice = joined_notices(notice, said); }
+  // The tracks the next opening takes (tracks_for_settings), the session's choices included.
+  void keep_tracks(const RelaunchTracks& tracks) {
+    audio_track = tracks.audio;
+    subtitle_track = tracks.subtitle;
+    if (manual_tracks != nullptr) *manual_tracks = tracks.manual;
+  }
   core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
   std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)
   std::uint32_t display_of = 0;         // the SDL_DisplayID display was read on (follow_window_display)
@@ -164,6 +174,8 @@ struct Player {
   ManualTracks* manual_tracks = nullptr;  // play(): the tracks chosen by hand in the session
   // A video dropped on the window during an engine build: the preparation stops and playback moves to it.
   std::optional<std::filesystem::path> dropped_video;
+  // The other files dropped during it: the chain takes them once it is open.
+  std::vector<Dropped> waiting_drops;
   // A video dropped during playback or a build, while the disk has not said yet whether it is one: it
   // survives the chain's reopenings, the current playback goes on meanwhile.
   DropCheck drop_check;
@@ -201,8 +213,10 @@ struct Player {
   // off).
   ThemeFinderPtr themes;
   std::optional<std::filesystem::path>
-      theme_neighbour;      // the episode to compare: the next one, otherwise the previous one
-  DiscordPresence discord;  // the episode shown on Discord, if the setting wants it
+      theme_neighbour;          // the episode to compare: the next one, otherwise the previous one
+  EpisodeSearch episodes;       // the folder's neighbours, asked once per video, and again by a step to them
+  bool episodes_shown = false;  // the bar has them
+  DiscordPresence discord;      // the episode shown on Discord, if the setting wants it
   // The tracking of AniList and MyAnimeList lists (list_tracker.h), created when the first setting is turned
   // on and shared with the interface (its card and the menu).
   std::shared_ptr<ListTracker> lists;

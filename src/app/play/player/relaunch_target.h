@@ -26,6 +26,8 @@
 
 namespace kirari::app::play {
 
+struct PlaySettings;
+
 // Settings: a setting applied at launch (card, engines), applied from the menu.
 // CudaCrash: our CUDA kernels crashed (an error that names a kernel fault while the screen's device stayed
 // healthy) or the device was lost twice with the same CUDA chain; kept with the kernel verdicts
@@ -49,6 +51,11 @@ struct RelaunchTracks {
 // The same after the assistant rerun during playback, which may have changed the languages: the tracks are
 // chosen again by them, the subtitles dropped on the window stay, and stay shown if an external file was.
 RelaunchTracks tracks_after_wizard(RelaunchTracks tracks);
+// The tracks of a video that reopens, or relaunches, with the settings wanted in place of running: the ones
+// it plays, unless a language setting changed. They are then chosen again as above, and the tracks chosen by
+// hand before it no longer count either: the last gesture wins.
+RelaunchTracks tracks_for_settings(RelaunchTracks tracks, const PlaySettings& running,
+                                   const PlaySettings& wanted);
 
 struct RelaunchTarget {
   std::filesystem::path file;
@@ -102,10 +109,11 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
 // wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The
 // player names the video it plays (set_stall_relaunch, when a loss may relaunch: not a scripted run, not a
 // second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at its last remembered instant
-// (resume.h), and exit_stuck relaunches. clear_stall_relaunch: the video is over. ask_stall_relaunch: false
-// when nothing is set.
+// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks that changed since, nothing when
+// no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when nothing is set.
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                         const RelaunchTracks& tracks);
+void update_stall_relaunch(const RelaunchTracks& tracks);
 void clear_stall_relaunch();
 bool ask_stall_relaunch();
 

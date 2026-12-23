@@ -345,7 +345,7 @@ TEST_CASE("Demuxer: the exact seek without an index passes a dense audio track",
                                .codec = test::VideoCodec::Mpeg4,
                                .frames = 1500,
                                .gop = 25,
-                               .audio = {{.truehd = true}}});
+                               .audio = {{.encoder = "truehd"}}});
   REQUIRE(std::ranges::contains(demuxer.tracks(), "truehd", &TrackInfo::codec));
   constexpr std::int64_t kGopUs = 25 * test::kFrameUs;
   for (int n = 7; n < 1500; n += 61) {

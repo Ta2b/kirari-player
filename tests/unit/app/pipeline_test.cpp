@@ -17,6 +17,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/player_probe.h"
 #include "app/play/player/source_return.h"
 #include "app/play/player/wiring.h"
 #include "app/play/session/session.h"
@@ -346,6 +347,84 @@ TEST_CASE("Image subtitles alone are told on screen, unless nobody asked for sub
     session.end();
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+// The two sound tracks of a file whose Japanese one, the default, has no decoder in the player.
+TEST_CASE("An audio track without a decoder leaves its place to the next one, and says so",
+          "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-unread-audio.mkv",
+      .frames = 25,
+      .audio = {{.language = "jpn", .is_default = true, .encoder = "adpcm_ms"}, {.language = "eng"}}});
+  REQUIRE(path);
+  PipelineConfig config{.file = *path, .decoder = {.attempts = {media::HwApi::Software}}};
+  bool told = true;
+  SECTION("by the default flag") {}
+  SECTION("by the languages") {
+    config.languages.presets = {{.audio = "jpn", .subtitles = ""}};
+  }
+  SECTION("chosen by hand on the previous episode") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    config.manual.audio = TrackLike{.language = "jpn"};
+  }
+  SECTION("the readable track is the one wanted: nothing to say") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    told = false;
+  }
+  SECTION("the chain reopens on the same file: already said") {
+    config.audio_track = 2;
+    told = false;
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    CHECK((*opened)->tracks().audio_selected == 2);
+    RealtimeScreen screen;
+    Session session((*opened)->session_config(), (*opened)->stages(), screen, (*opened)->clock());
+    while (auto message = try_take((*opened)->inbox())) session.handle(std::move(*message));
+    const std::optional<Refusal> notice = session.take_notice();
+    CHECK(notice.has_value() == told);
+    if (notice) CHECK(notice->key == kAudioReplacedKey);
+    session.end();
+  }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+TEST_CASE("The probe knows a video filmed at 29.97i, and its openings do not measure it again",
+          "[app][pipeline]") {
+  const auto file = media::test::write_clip({.name = "app-pipeline-native-30i.mkv",
+                                             .width = 96,
+                                             .height = 64,
+                                             .frames = 100,
+                                             .frame_rate = {30'000, 1'001},
+                                             .gop = 3,
+                                             .shot_frames = 41,
+                                             .shot_lumas = {40, 110, 180, 75, 145},
+                                             .fields = media::test::Fields::Native});
+  REQUIRE(file);
+  constexpr media::Rational kFilmed{30'000, 1'001};
+  constexpr media::Rational kFilm{24'000, 1'001};
+  // The preset, the ring and the engines are chosen from this track: the assumed telecine prepared them
+  // twice.
+  auto probed = probe_once(*file);
+  REQUIRE(probed);
+  CHECK(probed->frame_rate == kFilmed);
+  CHECK_FALSE(probed->inverse_telecine);
+
+  const auto opened_rate = [&](std::optional<media::TrackInfo> known) {
+    const auto read = Pipeline::read_source({.file = *file, .probed = std::move(known)});
+    REQUIRE(read);
+    return read->demuxer.track(*read->choice.video)->frame_rate;
+  };
+  CHECK(opened_rate(*probed) == kFilmed);
+  CHECK(opened_rate(std::nullopt) == kFilmed);
+  // Another answer shows where the opening takes it from.
+  probed->inverse_telecine = true;
+  probed->frame_rate = kFilm;
+  CHECK(opened_rate(*probed) == kFilm);
 }
 
 // An unfinished download: the header announces 20 s, the file holds the first ones.

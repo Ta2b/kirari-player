@@ -91,6 +91,7 @@ std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, con
   if (refusal.key == kDroppedVideoKey) dropped = std::exchange(p.dropped_video, {});
   if (!dropped && refusal.key != kSettingsChangedKey) return std::nullopt;
   Reopen reopen = reopen_stopped(std::exchange(p.loading, {}), settings, std::move(dropped));
+  p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), settings, reopen.settings));
   reopen.position_us = start_us;
   reopen.paused = start_paused;
   return reopen;

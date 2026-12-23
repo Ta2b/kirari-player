@@ -397,14 +397,18 @@ std::optional<std::filesystem::path> neighbour(std::span<const Video> videos, st
   return std::nullopt;
 }
 
-}  // namespace
+// The shelf a video stands on, and its place there.
+struct Place {
+  std::vector<Video> videos;
+  std::size_t here = 0;
+};
 
-std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
+std::optional<Place> place_of(const std::filesystem::path& current) {
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
   const std::string stem = core::to_utf8(current.stem());
   const Shelf shelf = shelf_of(stem, episode_place(stem, core::to_utf8(dir.filename())));
-  const std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
+  std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
   if (!videos) return std::nullopt;
   auto here =
       std::ranges::find_if(*videos, [&](const Video& v) { return v.path.filename() == current.filename(); });
@@ -417,7 +421,22 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
     });
   }
   if (here == videos->end()) return std::nullopt;
-  return neighbour(*videos, static_cast<std::size_t>(here - videos->begin()), direction);
+  const auto index = static_cast<std::size_t>(here - videos->begin());
+  return Place{.videos = std::move(*videos), .here = index};
+}
+
+}  // namespace
+
+std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
+  const std::optional<Place> place = place_of(current);
+  return place ? neighbour(place->videos, place->here, direction) : std::nullopt;
+}
+
+EpisodesBeside episodes_beside(const std::filesystem::path& current) {
+  const std::optional<Place> place = place_of(current);
+  if (!place) return {};
+  return {.previous = neighbour(place->videos, place->here, -1),
+          .next = neighbour(place->videos, place->here, 1)};
 }
 
 // --- File being downloaded ---

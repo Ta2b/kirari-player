@@ -626,8 +626,7 @@ void add_track_reasons(std::vector<std::string>& reopen, const PlaySettings& run
   if (running.audio_night != wanted.audio_night) reopen.emplace_back(i18n::tr("night mode changes"));
   if (running.subtitle_box != wanted.subtitle_box)
     reopen.emplace_back(i18n::tr("the subtitle style changes"));
-  if (running.language_presets != wanted.language_presets || running.own_language != wanted.own_language ||
-      running.language_version != wanted.language_version)
+  if (languages_changed(running, wanted))
     reopen.emplace_back(i18n::tr("the audio and subtitle tracks are chosen again"));
 }
 
@@ -718,6 +717,11 @@ Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vect
 }
 
 }  // namespace
+
+bool languages_changed(const PlaySettings& running, const PlaySettings& wanted) {
+  return running.language_presets != wanted.language_presets || running.own_language != wanted.own_language ||
+         running.language_version != wanted.language_version;
+}
 
 Change change_between(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                       const OpenedChain* opened) {

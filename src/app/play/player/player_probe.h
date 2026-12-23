@@ -27,7 +27,8 @@ inline constexpr auto kProbeLimit = std::chrono::seconds(20);
 std::expected<void, Refusal> check_video_path(const std::filesystem::path& file);
 
 // On the calling thread: check_video_path, then the demuxer opened, the video track chosen, and the early
-// refusals (Dolby Vision 5, audio only, a format the chain would refuse).
+// refusals (Dolby Vision 5, audio only, a format the chain would refuse). The fields of a track at 29.97 fps
+// are measured: the preset, the ring and the engines depend on its real rate.
 std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path& file);
 
 // probe_once on a thread, bounded to kProbeLimit; window_open: the window is pumped and can close.

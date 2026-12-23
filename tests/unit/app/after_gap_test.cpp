@@ -103,6 +103,33 @@ TEST_CASE("Loop freeze: the resync aims inside the source on screen", "[app][sle
   CHECK(rig.session.view().position_us < start_us + kSourceUs - 10'000);
 }
 
+TEST_CASE("Announced sleep given up: the playback it paused goes on", "[app][sleep]") {
+  Rig rig;
+  SECTION("it was playing") {
+    const bool was_playing = pause_for_sleep(rig.session);
+    CHECK(rig.session.paused());
+    bool announced = true;
+    after_announced_sleep(rig.session, announced, was_playing);
+    CHECK_FALSE(announced);
+    CHECK_FALSE(rig.session.paused());
+  }
+  SECTION("it was already paused") {
+    rig.session.command(cmd::Pause{});
+    const bool was_playing = pause_for_sleep(rig.session);
+    bool announced = true;
+    after_announced_sleep(rig.session, announced, was_playing);
+    CHECK(rig.session.paused());
+  }
+  SECTION("the sleep took place") {
+    const bool was_playing = pause_for_sleep(rig.session);
+    bool announced = true;
+    static_cast<void>(
+        after_gap_seen(rig.session, rig.controls, kGapUs, true, Health{}, announced, rig.screen.now_us));
+    after_announced_sleep(rig.session, announced, was_playing);
+    CHECK(rig.session.paused());
+  }
+}
+
 TEST_CASE("C12-09: GPU refused at wake-up, the chain reopens; lost, it restarts", "[app][sleep]") {
   {
     Rig rig;

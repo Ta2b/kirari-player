@@ -371,7 +371,7 @@ TEST_CASE("SourceThread: a part of the file with an earlier origin keeps its sou
                     .frames = 20,
                     .video_delay = delay,
                     .audio_start_ms = delay * 40,
-                    .audio = {{.truehd = true}}};
+                    .audio = {{.encoder = "truehd"}}};
   };
   const ClipSpec first = part("source-origin-1.m2ts", 50);
   const auto joined = join_clips("source-origins.m2ts", first, part("source-origin-2.m2ts", 0));

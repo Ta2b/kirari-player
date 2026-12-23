@@ -23,6 +23,11 @@ CudaFault cuda_fault(std::string_view detail);
 // After waking, the reopened chain meets the buffers the driver dropped: a loss within this delay belongs to
 // the sleep, as one seen by after_gap.
 inline constexpr std::int64_t kLossAfterSleepUs = 60'000'000;
+// In playback or while the reopened chain loads. woke_us: Player::woke_us (0: no waking), on the clock of
+// now_us, which counts the sleep.
+constexpr bool loss_near_sleep(std::int64_t woke_us, std::int64_t now_us) {
+  return woke_us != 0 && now_us - woke_us < kLossAfterSleepUs;
+}
 
 struct LossFacts {
   bool cuda_chain = false;     // the chain ran on the CUDA backend

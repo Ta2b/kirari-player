@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "app/play/engines/drba_model.h"
+#include "app/play/engines/engine_switch.h"
 #include "app/play/engines/motion_model.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_verdict.h"
@@ -179,10 +180,8 @@ void note_decode_crop(Player& p) {
   if (!p.video.decoded_crop()) return;
   log_channel("app")->warn("source {}x{}: decode crop to {}x{} (export unavailable)", p.video.width,
                            p.video.height, p.video.decoded_width(), p.video.decoded_height());
-  const auto crop =
-      i18n::ui_tr_format("Source {}x{}: playback crops to {}x{}; export unavailable", p.video.width,
-                         p.video.height, p.video.decoded_width(), p.video.decoded_height());
-  p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
+  p.add_notice(i18n::ui_tr_format("Source {}x{}: playback crops to {}x{}; export unavailable", p.video.width,
+                                  p.video.height, p.video.decoded_width(), p.video.decoded_height()));
 }
 
 // A tester's command (--vk-autotune) on a card where CUDA plays: said, instead of a report without its table.
@@ -190,7 +189,7 @@ void note_idle_autotune(Player& p, const ChainEngines& c) {
   const i18n::Translated said = idle_autotune_notice(p.options.vk_autotune, c.backend_name);
   if (said.empty()) return;
   log_channel("app")->warn("--vk-autotune: no effect under CUDA, nothing is measured (it is a Vulkan tool)");
-  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  p.add_notice(said);
 }
 
 // What the preparation leaves aside, in the log: the stage or the part (TemporalFix) and what happened.
@@ -247,9 +246,8 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     log->info("interpolation off: source at {:.3f} fps, not an anime cadence", rates.source_fps);
     fitted.rife_factor = 0;
     fitted.rife_auto = false;
-    if (p.notice.empty())
-      p.notice =
-          i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
+    p.add_notice(
+        i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps));
   }
   if (anime4k_off_for_hdr(settings, hdr_source(p.video)))
     log->info(
@@ -277,7 +275,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
         note_opened(c, p, plan->settings);
         // The fused one falling back to the whole network is said on screen, not only in the log; once, at
         // its refusal, not at each reopening that takes up the remembered fallback.
-        if (p.notice.empty() && c.fallback_fresh) p.notice = fused_refusal_notice(c.opened);
+        if (c.fallback_fresh) p.add_notice(fused_refusal_notice(c.opened));
         note_idle_autotune(p, c);
         c.played = std::move(plan->settings);
         c.stage_notes.insert(c.stage_notes.begin(), plan->notes.begin(), plan->notes.end());
@@ -286,11 +284,12 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     }
     StageFailure& failure = chain.error();
     if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // window closed, like "q"
-    // The verdict moved the chain to Vulkan: the same round again on it, nothing remembered, or, for a
-    // preset in playback, an empty chain marked moved at once (run_chain derives it again for Vulkan's tier).
+    // The verdict, or CUDA that does not open, moved the chain to Vulkan: the same round again on it, nothing
+    // remembered, or, for a preset in playback, an empty chain marked moved at once (run_chain derives it
+    // again for Vulkan's tier).
     if (restarts_on_vulkan(failure)) {
       if (after_vulkan_move(settings, memory != nullptr) == AfterVulkanMove::Rederive) {
-        log->info("kernel verdict: the chain is derived again for Vulkan before it loads");
+        log->info("the chain moved to Vulkan is derived again for it before it loads");
         ChainEngines moved;
         moved.moved_to_vulkan = true;
         return std::optional<ChainEngines>(std::move(moved));
@@ -393,7 +392,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   };
   using Loaded = decltype(prepare_span());
   std::optional<Loaded> loaded;
-  InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
+  InnerFallbacks inner(p.stages, p.options.file, c.stage_notes, c.fallback_fresh);
   while ((c.span_variant = variants.next())) {
     const std::string_view name = variant_text(c.span_variant->kind);
     const std::string key = inner_key(std::format("span-variant {}", name), library_name(p), c.model->path,
@@ -438,7 +437,7 @@ std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& i
                   "Our CUDA kernels were refused on this card and Vulkan cannot take over: playing "
                   "without the refused stage (see log)")
             : i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
-    p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+    p.add_notice(said);
     if (refused.stage) {
       log->warn("kernel verdict: no Vulkan to take over ({}); {} goes", moved.error().detail,
                 refused.judgement.refused);
@@ -535,7 +534,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   // interpolation going for the session.
   if (!c.drba_found && c.rife_model) {
     log->warn("DistilDRBA: model not found in the motion folders, RIFE instead");
-    p.ui.controls().warn(i18n::ui_tr("DistilDRBA unavailable: using RIFE"), host_now_us());
+    p.add_notice(i18n::ui_tr("DistilDRBA unavailable: using RIFE"));
     return true;
   }
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
@@ -558,9 +557,8 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   if (!loaded) {
     log->warn("{} ; {}", loaded.error().detail, c.rife_model ? "RIFE instead" : "without interpolation");
     inner.failed(ChainStage::Motion, drba_key, loaded.error());
-    p.ui.controls().warn(c.rife_model ? i18n::ui_tr("DistilDRBA unavailable: using RIFE")
-                                      : i18n::ui_tr("DistilDRBA unavailable"),
-                         host_now_us());
+    p.add_notice(c.rife_model ? i18n::ui_tr("DistilDRBA unavailable: using RIFE")
+                              : i18n::ui_tr("DistilDRBA unavailable"));
     return true;
   }
   if (!*loaded) return false;
@@ -632,9 +630,24 @@ std::expected<BackendLibrary::Instance, Refusal> other_backend(Player& p, const 
   p.library = std::move(*library);
   note_engine_facts(library_name(p), std::format("{}: {} ({})", current, refused.detail, name(refused.code)));
   log->warn("backend {} in place of {} for this session", library_name(p), current);
-  const i18n::Translated said = i18n::ui_tr("The engine did not start: another one plays (see log)");
-  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  p.add_notice(i18n::ui_tr("The engine did not start: another one plays (see log)"));
   return backend;
+}
+
+// The backend of an opening: the spare one, or a new one. CUDA that leaves its place to Vulkan does so like a
+// refused verdict: the round starts again there, a preset derived for it, and "Retry" reopens CUDA.
+std::expected<BackendLibrary::Instance, StageFailure> open_backend(Player& p, const gpu::BackendInit& init) {
+  if (p.spare_backend) return std::move(p.spare_backend);
+  auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
+      "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
+  if (backend) return std::move(*backend);
+  const std::filesystem::path refused = p.library->path();
+  backend = other_backend(p, init, backend.error());
+  if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
+  if (!leaves_cuda(refused, p.library->path())) return std::move(*backend);
+  p.cuda_set_aside = true;
+  p.spare_backend = std::move(*backend);
+  return std::unexpected(moved_to_vulkan_failure());
 }
 
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
@@ -681,8 +694,8 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   c.reference_card = reference_card(gpu.name);
   if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
                                      p.screen.device());
-      told && p.notice.empty())
-    p.notice = std::move(*told);
+      told)
+    p.add_notice(*told);
   const std::span<const std::string_view> rife_order = rife_preference(gpu);
   auto rife_found = choose_rife_model(p.options, p.paths.home, settings, rife_order, p.paths.models);
   if (rife_found) c.rife_choice = std::move(*rife_found);
@@ -708,15 +721,9 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
       p.spare_backend = std::move(c.backend);
     }
   } spare{p, c};
-  if (p.spare_backend) {
-    c.backend = std::move(p.spare_backend);
-  } else {
-    auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
-        "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
-    if (!backend) backend = other_backend(p, init, backend.error());
-    if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
-    c.backend = std::move(*backend);
-  }
+  auto backend = open_backend(p, init);
+  if (!backend) return std::unexpected(std::move(backend.error()));
+  c.backend = std::move(*backend);
   c.backend_name = c.backend->capabilities().name;
   announce_backend(*log, *c.backend, gpu, p.library->path());
   if (c.backend_name != "cuda") return load_engines(p, init, c, settings, wanted);
@@ -745,7 +752,7 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }
-  InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
+  InnerFallbacks inner(p.stages, p.options.file, c.stage_notes, c.fallback_fresh);
   const std::string library = library_name(p);
   auto temporal = load_temporal_fix(p, init, c, settings, inner, library);
   if (!temporal) return std::unexpected(std::move(temporal.error()));

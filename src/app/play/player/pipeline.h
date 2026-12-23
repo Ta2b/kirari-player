@@ -64,6 +64,9 @@ struct PipelineConfig {
   // The source changed size on the way (VideoStage::resized of an earlier opening): the video track takes
   // this frame's, the container only knows the first one.
   std::optional<DecodedFrame> resized;
+  // The video track as the probe measured it (media::settle_fields), up to four seconds decoded: not measured
+  // again at each reopening of the chain. Without it, or once the source has changed size, it is.
+  std::optional<media::TrackInfo> probed;
   // The choices made by hand on earlier videos: by language, under the tracks of a reopening.
   ManualTracks manual;
   // libass renders on 4 threads: animated subtitles (karaoke) keep up at ×4 without delay.
@@ -140,10 +143,10 @@ class Pipeline {
   void show_subtitles(std::optional<int> index);
   // The attached fonts to subs, and the announcement of those the ceiling sets aside.
   void send_fonts(AttachedFonts fonts);
-  // The steps of open(): choosing tracks, audio, subtitles. images: as if the image subtitles (PGS, VobSub)
-  // could be read.
+  // The steps of open(): choosing tracks, audio, subtitles. every_codec: as if the image subtitles (PGS,
+  // VobSub) and the audio tracks without a decoder could be read.
   static media::TrackChoice choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                   const std::vector<ExternalSubtitle>& externals, bool images = false);
+                                   const std::vector<ExternalSubtitle>& externals, bool every_codec = false);
   // The choice would have taken an image subtitle track.
   bool wants_image_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer) const;
   void open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,

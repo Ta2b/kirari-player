@@ -178,7 +178,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
         "temporal stabilization: engine {} does not run it (CUDA or Vulkan), playing without "
         "it",
         c.backend_name);
-    if (p.notice.empty()) p.notice = i18n::ui_tr("Temporal stabilization unavailable: playing without it");
+    p.add_notice(i18n::ui_tr("Temporal stabilization unavailable: playing without it"));
     return true;
   }
   const std::vector<std::filesystem::path> dirs = temporal_fix_dirs(p.paths);
@@ -186,8 +186,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   if (!found) {
     log->warn("temporal stabilization: {} not found in the models ({}), playing without it",
               level_of(fix).model, kTemporalFixDir);
-    if (p.notice.empty())
-      p.notice = i18n::ui_tr("Temporal stabilization: model not found, playing without it");
+    p.add_notice(i18n::ui_tr("Temporal stabilization: model not found, playing without it"));
     return true;
   }
   const std::string key = inner_key(settings.temporal_fix_full ? "temporal-fix-full" : "temporal-fix",
@@ -208,8 +207,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   if (!temporal_fix_fits(c.work.width, c.work.height, half)) {
     log->info("temporal stabilization: odd work size {}x{}{}, playing without it", c.work.width,
               c.work.height, half ? " at half size" : "");
-    if (p.notice.empty())
-      p.notice = i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it");
+    p.add_notice(i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it"));
     return true;
   }
   // The fused version has its own key: its remembered refusal lets the cached graph try.

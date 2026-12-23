@@ -19,6 +19,7 @@
 
 #include "app/play/live/chain_shots.h"
 #include "app/play/live/stage_fallback.h"
+#include "app/play/player/episode_search.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/screen/display_edid.h"
@@ -102,8 +103,9 @@ struct Chain {
   std::optional<std::int64_t> next_start_us;       // PlayFile: the next file's instant (otherwise the resume
                                                    // point)
   bool next_paused = false;                        // PlayFile: the next file opens paused
-  bool rederive = false;       // another screen or source size, the preset rebuilds the chain
-  std::filesystem::path file;  // the current video
+  EpisodeSearch* episodes = nullptr;  // Player::episodes, which a step to a neighbouring episode asks
+  bool rederive = false;              // another screen or source size, the preset rebuilds the chain
+  std::filesystem::path file;         // the current video
   const std::optional<DisplayFacts>& display;
   // OLED true black: the current thresholds, and the requested readjustment (at most 5 times per second).
   std::optional<render::BlackThresholds> black;
@@ -178,6 +180,9 @@ void follow_display(Chain& to, std::optional<double> peak_nits);
 // A file dropped during playback: a video (once DropCheck has said it replaces it), subtitles are added as an
 // external track and chosen, the rest is refused with a message.
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us);
+// The folder answered a step to a neighbouring episode (EpisodeSearch): the chain closes for it, or the
+// screen says why it does not.
+void land_step(Chain& to, const EpisodeSearch::Step& step, std::int64_t now_us);
 // A user action (key, bar, menu) on the chain.
 void apply(const Input& input, Chain& to, std::int64_t now_us);
 

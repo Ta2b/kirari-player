@@ -116,7 +116,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const gpu::BackendCaps caps = c.backend->capabilities();
   if (!caps.gmfss) {
     log->warn("GMFSS union: engine {} does not run it, {}", c.backend_name, without);
-    if (p.notice.empty()) p.notice = i18n::ui_tr("GMFSS unavailable: RIFE plays instead");
+    p.add_notice(i18n::ui_tr("GMFSS unavailable: RIFE plays instead"));
     return true;
   }
   // The native kernels (".gmfssfused", ".gmfsspair" manifests) only exist under CUDA: Vulkan builds both
@@ -127,7 +127,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const auto usable = find_usable_gmfss(c.model_places, dropped);
   if (!usable) {
     log->warn("GMFSS union refused ({}): {}", usable.error().detail, without);
-    if (p.notice.empty()) p.notice = i18n::ui_tr("GMFSS: model not found, RIFE plays instead");
+    p.add_notice(i18n::ui_tr("GMFSS: model not found, RIFE plays instead"));
     return true;
   }
   if (!dropped.empty())
