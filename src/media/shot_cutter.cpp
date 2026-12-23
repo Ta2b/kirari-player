@@ -428,6 +428,13 @@ std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
   return out;
 }
 
+ShotCutter::Stopped ShotCutter::stop(std::int64_t end_us) {
+  if (jumped_.empty()) return {.shots = finish(end_us), .cut_us = std::nullopt};
+  const std::int64_t cut_us = jumped_.front().pts_us;
+  jumped_.clear();
+  return {.shots = finish(cut_us), .cut_us = cut_us};
+}
+
 // A cut confirmed at end_us, with jump jump. The shot that ends there waits for what follows (held_); if it
 // is too short, it merges into the shot that starts (its opening cut was the stronger) or into the previous
 // one. The first shot of the file has no previous one and no opening cut to compare: a logo or a title of

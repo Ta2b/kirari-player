@@ -75,9 +75,18 @@ class Analysis {
       dimmer_.cut(shot->end_us);
     }
   }
-  // The current shot is closed at end_us.
+  // The end of the video: the current shot is closed at end_us.
   void finish(std::int64_t end_us) {
     for (const Shot& shot : cutter_.finish(end_us)) add(shot, shot.end_us < end_us);
+    dimmer_.finish();
+    deliver();
+  }
+  // The analysis goes elsewhere: the current shot is closed at end_us, or at the cut seen just before, which
+  // the shot already known after it then opens on.
+  void stop(std::int64_t end_us) {
+    const ShotCutter::Stopped stopped = cutter_.stop(end_us);
+    for (const Shot& shot : stopped.shots) add(shot, stopped.cut_us || shot.end_us < end_us);
+    if (stopped.cut_us) timeline_.open_on_cut(*stopped.cut_us - cut_slack_us_, end_us);
     dimmer_.finish();
     deliver();
   }
@@ -436,7 +445,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   std::int64_t skipped_to = -1;
   std::int64_t pass_start = start_us;  // where the running pass started: measured from there to the frontier
   const auto restart = [&](std::int64_t at_us) -> bool {
-    analysis.finish(last_pts + last_duration);
+    analysis.stop(last_pts + last_duration);
     Demuxer& demuxer = open->opened.demuxer;
     // The end of a shot can exceed the container's duration by one image, which the demuxer refuses.
     const std::int64_t duration = demuxer.duration_us();
