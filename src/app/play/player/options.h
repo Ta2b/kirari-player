@@ -227,6 +227,10 @@ inline constexpr const char* kSpanPackageRefusal = "--model takes an ONNX file, 
 // (FieldOutOfRange), are refused; without a file, the home screen.
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args);
 
+// The removed option an argument names, alone or with its value ("--name=value"): it is still read, without
+// effect. Empty: none.
+std::string_view retired_option(std::string_view arg);
+
 // debug: with the trial options (--debug --help).
 std::string play_usage(bool debug = false);
 // What --help or --version write before the player stops; nothing without either.
