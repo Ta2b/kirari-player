@@ -3,7 +3,7 @@
 //
 //   Linux:    a .desktop file in $XDG_DATA_HOME/applications, ~/.local/share/applications
 //             without the variable (XDG Desktop Entry specification); "Set as default" gives
-//             it to xdg-mime for each video type.
+//             it to xdg-mime for each video type, under the system's canonical name only.
 //   Windows:  the user's registry keys (HKCU) for a ProgID, the video extensions and
 //             Capabilities, which Settings > Default apps offers. Windows lets no program
 //             choose itself: "Set as default" opens that page.
@@ -35,6 +35,9 @@ struct PlayerPlace {
   // The user's configuration folder (config_home: $XDG_CONFIG_HOME first), where xdg-mime writes
   // mimeapps.list. Empty: <home>/.config.
   std::filesystem::path config;
+  // The system's data folders (system_data_dirs), where shared-mime-info names the types, after the user's
+  // own (data). Without a file there, the player's types are taken as they are.
+  std::vector<std::filesystem::path> data_dirs;
   // The player's own folder (SDL_GetPrefPath): update.toml and update-downloads/ live there.
   std::filesystem::path app_data;
   // The user's player, holder of the single instance: only it downloads and installs updates.
@@ -51,7 +54,7 @@ inline constexpr std::string_view kDesktopId = "io.github.ta2b.kirari.desktop";
 // the generic icon and the raw app_id. This one tells it, without "Open with" or a menu entry.
 inline constexpr std::string_view kWindowDesktopId = "io.github.ta2b.kirari.window.desktop";
 
-// The video types offered to the system: MIME types (Linux) and extensions (Windows).
+// The video types offered to the system: MIME types (Linux), under all their names, and extensions (Windows).
 std::span<const std::string_view> video_mime_types();
 std::span<const std::string_view> video_extensions();
 // The same extensions for SDL's "Open a video" dialog ("mkv;webm;…"), valid until exit.
@@ -100,9 +103,14 @@ std::expected<std::string, Refusal> choose_as_default(const PlayerPlace& place);
 std::expected<std::string, Refusal> default_once_registered(const PlayerPlace& place,
                                                             const std::string& registered);
 // Linux: asks xdg_mime to make the registered player the default; mimeapps.list is written here when it
-// refuses (xdg-utils does not read a path with a space, which must be quoted in Exec). Exposed for the tests.
+// refuses (xdg-utils does not read a path with a space, which must be quoted in Exec). The defaults other
+// players keep under another name of the same types go. Exposed for the tests.
 std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_mime,
                                               const PlayerPlace& place);
+// Linux, at launch: a player made the default under every name of its types (an earlier version, or a name
+// that was canonical before an upgrade of the system) keeps the canonical ones only, so that another player
+// chosen since opens the videos. True if mimeapps.list changed.
+bool settle_default_names(const PlayerPlace& place);
 // Is the player registered, this copy or another one?
 bool player_registered(const PlayerPlace& place);
 

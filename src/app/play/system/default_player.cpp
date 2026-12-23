@@ -24,6 +24,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
+#include "app/play/system/mime_names.h"
 #include "app/play/system/mimeapps.h"
 #include "app/play/system/player_registry.h"
 #include "core/ansi_path.h"
@@ -55,14 +56,16 @@ namespace {
 
 // --- Video types and .desktop texts ---
 
-// The common video containers, all read by FFmpeg. AVI has two names in shared-mime-info, and so has
-// Matroska since shared-mime-info 2.5 (Arch, CachyOS), which made video/matroska (RFC 9559) the canonical
-// one: both are declared, associated and asked.
-constexpr std::array<std::string_view, 17> kMimeTypes{
-    "video/matroska",     "video/x-matroska", "video/webm",    "video/mp4",  "video/x-m4v",
-    "video/quicktime",    "video/x-msvideo",  "video/vnd.avi", "video/mpeg", "video/mp2t",
-    "video/x-flv",        "video/x-ms-wmv",   "video/ogg",     "video/3gpp", "video/x-ogm+ogg",
-    "video/x-theora+ogg", "video/x-ms-asf"};
+// The common video containers, all read by FFmpeg, under the names shared-mime-info gave them from one
+// version to the next (video/matroska, of RFC 9559, since 2.5). The .desktop entry declares them all; the
+// system's canonical ones alone are made default (mime_names.h).
+constexpr std::array<std::string_view, 18> kMimeTypes{
+    "video/matroska",     "video/x-matroska", "video/webm",
+    "video/mp4",          "video/x-m4v",      "video/quicktime",
+    "video/x-msvideo",    "video/vnd.avi",    "video/mpeg",
+    "video/mp2t",         "video/x-flv",      "video/x-ms-wmv",
+    "video/ogg",          "video/3gpp",       "video/x-ogm+ogg",
+    "video/x-theora+ogg", "video/x-ms-asf",   "application/vnd.ms-asf"};
 // The only table of video extensions: registration, episodes, dropped files, "Open" dialog. .ogm (declared
 // x-ogm+ogg type), .vob, .asf and .divx: old anime files that FFmpeg reads.
 constexpr std::array<std::string_view, 19> kExtensions{
@@ -95,13 +98,25 @@ std::string exec_argument(std::string_view text) {
   return desktop_string(quoted ? std::format("\"{}\"", argument) : argument);
 }
 
-[[maybe_unused]] std::string mime_list() {
-  std::string text;
-  for (const std::string_view mime : kMimeTypes) text += std::format(" {}", mime);
-  return text;
+// --- The system's types ---
+
+// What the user's and the system's data folders call the types.
+MimeNames mime_names_of(const PlayerPlace& place) {
+  std::vector<std::filesystem::path> dirs{desktop_file(place).parent_path().parent_path()};
+  dirs.insert(dirs.end(), place.data_dirs.begin(), place.data_dirs.end());
+  return read_mime_names(dirs);
 }
 
-// --- Type cache ---
+// The user's mimeapps.list through change; true if that changed it.
+template <class Change>
+bool rewrite_mimeapps(const PlayerPlace& place, Change change) {
+  const std::filesystem::path file = mimeapps_file(place);
+  if (file.empty()) return false;
+  const auto text = core::read_text_file_if_present(file);
+  if (!text || !*text) return false;
+  const std::string changed = change(std::string_view(**text));
+  return changed != **text && core::write_text_atomically(file, changed).has_value();
+}
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 
@@ -332,11 +347,14 @@ std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
   std::error_code ignored;
   std::filesystem::remove(window_desktop_file(place), ignored);  // the registration entry replaces it
   refresh_desktop_database(file.parent_path());
+  const MimeNames names = mime_names_of(place);
+  std::string types;
+  for (const std::string_view type : system_types(kMimeTypes, names)) types += std::format(" {}", type);
   return i18n::tr_format(
       "Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in Settings "
       "> "
       "General > Application, or xdg-mime default {}{}",
-      core::to_utf8(file), kDesktopId, mime_list());
+      core::to_utf8(file), kDesktopId, types);
 #endif
 }
 
@@ -441,13 +459,8 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   std::filesystem::remove(icon_file(place), error);
   // The lines xdg-mime default wrote no longer point to anything; removed, even when the entry was already
   // gone (deleted by hand): the desktop would otherwise keep a default that no longer exists.
-  bool cleaned_mimeapps = false;
-  if (const std::filesystem::path mimeapps = mimeapps_file(place); !mimeapps.empty()) {
-    if (auto text = core::read_text_file_if_present(mimeapps); text && *text) {
-      if (const std::string cleaned = without_desktop_id(**text, kDesktopId); cleaned != **text)
-        cleaned_mimeapps = core::write_text_atomically(mimeapps, cleaned).has_value();
-    }
-  }
+  const bool cleaned_mimeapps =
+      rewrite_mimeapps(place, [](std::string_view text) { return without_desktop_id(text, kDesktopId); });
   if (!registered && !cleaned_mimeapps)
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   refresh_desktop_database(file.parent_path());
@@ -459,11 +472,18 @@ std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_m
                                               const PlayerPlace& place) {
   core::ProcessSpec spec{
       .program = xdg_mime, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
-  for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
+  const MimeNames names = mime_names_of(place);
+  const std::vector<std::string_view> types = system_types(kMimeTypes, names);
+  for (const std::string_view type : types) spec.args.emplace_back(type);
   std::string last;
   auto run = core::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
   if (!run) return std::unexpected(std::move(run.error()));
-  if (run->kind == core::ExitKind::Exited && run->code == 0) return {};
+  // The lines another player keeps under the other names of these types would stand beside the new ones.
+  const auto others_out = [&](std::string_view text) { return without_other_names(text, types, names); };
+  if (run->kind == core::ExitKind::Exited && run->code == 0) {
+    std::ignore = rewrite_mimeapps(place, others_out);
+    return {};
+  }
   log_channel("app")->info("xdg-mime: {} {}; mimeapps.list written by the player", core::describe(*run),
                            last);
   const std::filesystem::path mimeapps = mimeapps_file(place);
@@ -471,8 +491,18 @@ std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_m
     return refuse(RefusalCode::FieldMissing, i18n::tr("default player: home folder unknown"));
   const auto text = core::read_text_file_if_present(mimeapps);
   if (!text) return std::unexpected(text.error());
-  return core::write_text_atomically(mimeapps,
-                                     with_default_id(text->value_or(std::string()), kDesktopId, kMimeTypes));
+  return core::write_text_atomically(
+      mimeapps, with_default_id(others_out(text->value_or(std::string())), kDesktopId, types));
+}
+
+bool settle_default_names([[maybe_unused]] const PlayerPlace& place) {
+#if defined(_WIN32) || defined(__APPLE__)
+  return false;
+#else
+  const MimeNames names = mime_names_of(place);
+  return rewrite_mimeapps(
+      place, [&names](std::string_view text) { return under_canonical_names(text, kDesktopId, names); });
+#endif
 }
 
 bool player_registered(const PlayerPlace& place) {
@@ -568,14 +598,6 @@ std::string associated_executable(std::string_view extension) {
   return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
 }
 #elif !defined(__APPLE__)
-// The names of Matroska, the one of this system's files first: a desktop records the user's choice under it.
-std::array<std::string_view, 2> matroska_types() {
-  std::error_code error;
-  if (std::filesystem::exists("/usr/share/mime/video/matroska.xml", error))
-    return {"video/matroska", "video/x-matroska"};
-  return {"video/x-matroska", "video/matroska"};
-}
-
 bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
   const core::ProcessSpec spec{
       .program = tool, .args = {"query", "default", std::string(mime)}, .timeout = std::chrono::seconds(10)};
@@ -589,7 +611,7 @@ bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
 }
 #endif
 
-bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps) {
+bool query_default_player([[maybe_unused]] const PlayerPlace& place) {
 #if defined(_WIN32)
   // The system's answer first (it follows UserChoiceLatest on recent Windows 11): a UserChoice key left on
   // Kirari after the user chose another player does not win over it. UserChoice only without an answer.
@@ -603,8 +625,13 @@ bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps
 #else
   // The user's own choice first, read where the desktops read it: xdg-mime skips an entry whose Exec it does
   // not parse (a path with a space). It answers for the types the user never chose.
-  const std::string chosen = core::read_text_file(mimeapps).value_or(std::string());
-  const auto opens = [&chosen](std::span<const std::string_view> types) {
+  const std::string chosen = core::read_text_file(mimeapps_file(place)).value_or(std::string());
+  const MimeNames names = mime_names_of(place);
+  const auto opens = [&chosen, &names](std::string_view type) {
+    // The system's name of the type first: a desktop records the user's choice under it.
+    std::vector<std::string_view> types{names.canonical(type)};
+    for (const std::string_view other : kMimeTypes)
+      if (other != types.front() && names.canonical(other) == types.front()) types.push_back(other);
     if (const std::string application = default_application(chosen, types); !application.empty())
       return application == kDesktopId;
     for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
@@ -613,8 +640,7 @@ bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps
     }
     return false;
   };
-  constexpr std::array<std::string_view, 1> kMp4{"video/mp4"};
-  return opens(matroska_types()) && opens(kMp4);
+  return opens("video/x-matroska") && opens("video/mp4");
 #endif
 }
 }  // namespace
@@ -645,24 +671,24 @@ bool is_default_player(const PlayerPlace& place) {
     // Through start_thread, guarded by abandon_thread: the question (xdg-mime, 10 s at most, twice) does not
     // hold back the exit and is not a detached thread outside core/thread.h.
     const auto finished = std::make_shared<std::atomic<bool>>(false);
-    auto started = start_thread(
-        "default-player", ThreadReport([](const Refusal&) {}),
-        [generation, finished, mimeapps = mimeapps_file(place)](const std::stop_token&, const ThreadReport&) {
-          bool answer = false;
-          try {
-            answer = query_default_player(mimeapps);
-          } catch (...) {  // NOLINT(bugprone-empty-catch): without an answer, not default
-          }
-          {
-            const std::scoped_lock done(g_default_mutex);
-            if (generation == g_default_generation) {
-              g_default_known = answer;
-              g_default_known_at = std::chrono::steady_clock::now();
-              g_default_asking = false;
-            }
-          }
-          finished->store(true);
-        });
+    auto started =
+        start_thread("default-player", ThreadReport([](const Refusal&) {}),
+                     [generation, finished, place](const std::stop_token&, const ThreadReport&) {
+                       bool answer = false;
+                       try {
+                         answer = query_default_player(place);
+                       } catch (...) {  // NOLINT(bugprone-empty-catch): without an answer, not default
+                       }
+                       {
+                         const std::scoped_lock done(g_default_mutex);
+                         if (generation == g_default_generation) {
+                           g_default_known = answer;
+                           g_default_known_at = std::chrono::steady_clock::now();
+                           g_default_asking = false;
+                         }
+                       }
+                       finished->store(true);
+                     });
     if (started) {
       abandon_thread(std::move(*started), [finished] { return finished->load(); });
     } else {  // no thread: the question is not asked, the player is not called default

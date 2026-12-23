@@ -704,6 +704,17 @@ Account settle_account() {
   return account;
 }
 
+// This copy of the player, in this account and this session.
+kirari::app::play::PlayerPlace place_here(const Account& account, const std::filesystem::path& base) {
+  namespace play = kirari::app::play;
+  return {.executable = base / std::string(kExecutable),
+          .home = account.home,
+          .data = play::user_data(account.data),
+          .config = play::config_home().value_or(std::filesystem::path()),
+          .data_dirs = play::system_data_dirs(),
+          .app_data = account.data};
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end) {
   // The four CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
@@ -767,12 +778,7 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
   const bool normal_launch = !options->data_dir && !options->bench_out;
   if (data.empty())  // play.toml and engines/ would go into the current folder
     return fail_shown({kirari::RefusalCode::FileUnwritable, "SDL_GetPrefPath: " + account.no_data}, *options);
-  const kirari::app::play::PlayerPlace place{
-      .executable = base / std::string(kExecutable),
-      .home = account.home,
-      .data = kirari::app::play::user_data(data),
-      .config = kirari::app::play::config_home().value_or(std::filesystem::path()),
-      .app_data = data};
+  const kirari::app::play::PlayerPlace place = place_here(account, base);
   if (options->registration != kirari::app::play::Registration::None)
     return run_registration(options->registration, place);
   // Returned before each relaunch.
