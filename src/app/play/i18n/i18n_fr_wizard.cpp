@@ -216,7 +216,7 @@ constexpr std::array kWizardTexts{
     Entry{"stabilization at half size", "stabilisation en demi-taille"},
     Entry{"kernel check turned on", "vérification des noyaux activée"},
     Entry{"kernel check turned off", "vérification des noyaux désactivée"},
-    Entry{"precision back to Balanced", "précision revenue à Équilibré"},
+    Entry{"precision back to Balance", "précision revenue à Équilibre"},
     Entry{"precision set to Quality", "précision passée à Qualité"},
     Entry{"Kirari has not measured this PC yet.", "Kirari n'a pas encore mesuré ce PC."},
     Entry{"Kirari has not measured this PC on this display yet ({}).",

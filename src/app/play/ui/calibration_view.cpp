@@ -63,7 +63,7 @@ std::string changed_choices(const MachineCalibration& measured, const WantedMeas
     parts.emplace_back(wanted.kernel_check ? i18n::tr("kernel check turned on")
                                            : i18n::tr("kernel check turned off"));
   if (measured.engine != "cuda" && measured.fast_precision != wanted.fast_precision)
-    parts.emplace_back(wanted.fast_precision ? i18n::tr("precision back to Balanced")
+    parts.emplace_back(wanted.fast_precision ? i18n::tr("precision back to Balance")
                                              : i18n::tr("precision set to Quality"));
   std::string out;
   for (const std::string& part : parts) out += (out.empty() ? "" : ", ") + part;

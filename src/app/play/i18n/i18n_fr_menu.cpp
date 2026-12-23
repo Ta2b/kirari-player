@@ -97,9 +97,9 @@ constexpr std::array kMenuTexts{
           "network keeps FP16 for speed: GMFSS motion on the RTX 4070 Ti only (69.6 dB, 10 % faster on the "
           "pair). Recommended: Balance; Quality if the card has time to spare.",
           "Qualité fait les sommes en pleine précision (FP32) au lieu de FP16, avec les mêmes poids : 77 dB "
-          "contre le modèle exact au lieu de 63 avec AnimeJaNai Balanced (63 dB, c'est déjà une erreur "
+          "contre le modèle exact au lieu de 63 avec AnimeJaNai Équilibré (63 dB, c'est déjà une erreur "
           "moyenne d'un cinquième de niveau de couleur sur 255). Vitesse : 3,8 ms de plus par image avec "
-          "Balanced, 1 ms avec Performance (1080p vers 4K, RTX 4070 Ti ; non mesuré sur d'autres cartes). "
+          "Équilibré, 1 ms avec Performance (1080p vers 4K, RTX 4070 Ti ; non mesuré sur d'autres cartes). "
           "Qualité somme aussi en FP32 là où un autre réseau garde le FP16 pour la vitesse : le mouvement de "
           "GMFSS sur la RTX 4070 Ti seulement (69,6 dB, 10 % plus rapide sur la paire). Recommandé : "
           "Équilibre ; Qualité si la carte a du temps de reste."},
