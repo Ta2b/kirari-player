@@ -49,7 +49,8 @@ IRIS's 0.1, and looked blinding.
   never below 20 %. The gain only goes down until the end of the sequence; a flash too strong for 20 % is capped on
   top of that, frame by frame, at the bottom of the sequence plus 10 nits (10 for red), never below 2 %. The bottom is
   the one shown: in a red strobe, the red frame, under its own cap, is far darker than 20 % and the white one follows
-  it down. A per-cell gain (the first version) made moving blotches; the whole image was chosen instead.
+  it down, its own red with it. A per-cell gain (the first version) made moving blotches; the whole image was chosen
+  instead.
 - The gain only lowers the light, the same on R, G and B: hue and lines are kept.
 - Edges: the pre-analysis knows the sequence ahead (it delivers each frame 7.15 s after reading it, the time to
   conclude an extended sequence and go back to the cut before it). A known shot whose gains are still held back takes
@@ -90,6 +91,8 @@ image, reacted after the fact and let SDR, HDR sources and red flashes through.
 ## Limits
 
 - The export does not apply it.
+- A pure red that flashes against no red at all keeps a red difference above the threshold: only 0.05 % of its light
+  would bring it under, and the image never goes below 2 %.
 - The thresholds are television's (BT.1702): a very large, close display, or a very bright HDR display, is outside the
   standard's frame. The limiter remains a protection, not a medical guarantee.
 

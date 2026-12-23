@@ -9,9 +9,9 @@
 //     average luminance), seen over the whole pre-analysis lookahead, brought back to kDimStepNits, half of
 //     the IRIS threshold; never under kDimSceneFloor. It only goes down until the end of the sequence, in
 //     kDimFallUs at the fastest when the drop comes from an image still far ahead;
-// - a per-image ceiling above G: the sequence's lowest light once dimmed (its low times G, or less under the
-//     red ceiling) plus kDimStepNits, for a flash too strong for kDimSceneFloor; likewise for saturated red
-//     (in encoded codes: power 2.4);
+// - a per-image ceiling under G, for a flash too strong for kDimSceneFloor: the lowest light the sequence
+//     shows plus kDimStepNits, and likewise for saturated red (in encoded codes: power 2.4). Each ceiling
+//     lowers what the other starts from: they are brought down together;
 // - the edges: the sequence starts from the cut that precedes it by less than kDimCutLeadUs, otherwise from a
 //     kDimLeadUs ramp; it holds until the cut that follows its last flash, at most kDimSceneUs after its end
 //     (flash_guard.h: a second after the last dangerous instant), otherwise it fades out from this end in
@@ -54,6 +54,7 @@ inline constexpr double kDimStepNits = 10.0;
 inline constexpr double kDimRedStep = 10.0;
 inline constexpr double kDimSceneFloor = 0.2;  // the gain of a whole scene
 inline constexpr float kDimFloor = 0.02F;      // that of one image, never quite black
+inline constexpr int kDimRounds = 32;          // of the two caps, light and red, one after the other
 
 // The gains of an image: w × h cells, row by row, from kDimFloor to 1; a single cell, the whole screen, since
 // the single gain (the screen hook and the cache keep the grid).
@@ -155,8 +156,14 @@ class FlashDimmer {
     double gain = 1.0;
     double low = 1e30;
     double red_low = 1e30;
-    double shown_low = 1e30;  // the lowest light left by the red cap, once dimmed
+    double shown_low = 1e30;      // the lowest light, once dimmed
+    double shown_red_low = 1e30;  // the lowest red, once dimmed; 1e30: red is not capped
     std::int64_t last_us = 0;
+
+    // The gain of an image: the sequence's, or what brings it to a step above the lows shown.
+    double gain_of(const Frame& frame) const;
+    // Takes the light and the red an image is left with into the lows shown; true if one went down.
+    bool show(const Frame& frame);
   };
   std::optional<Scene> scene_;
 };

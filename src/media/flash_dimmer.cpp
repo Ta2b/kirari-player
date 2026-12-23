@@ -160,14 +160,44 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
 
 namespace {
 
-// The gain that brings the difference from lo to hi under step; 1 when the image does not go low enough to
-// flash.
-double needed(double lo, double hi, double step, double power) {
-  if (hi - lo <= step || lo >= kFlashDarkNits) return 1.0;
-  return std::max(kDimSceneFloor, std::pow(step / (hi - lo), power));
+// The red is measured in sRGB codes (flash_cells.h), where a gain on the light weighs its power 1/2.4.
+constexpr double kRedPower = 2.4;
+
+double red_under(double gain) {
+  return std::pow(gain, 1.0 / kRedPower);
+}
+
+// The gain that brings the difference from lo to hi under the step; 1 when the image does not go low enough
+// to flash. Red has no such rule: between two saturated reds, it flashes all the same.
+double light_gain(double lo, double hi) {
+  if (hi - lo <= kDimStepNits || lo >= kFlashDarkNits) return 1.0;
+  return std::max(kDimSceneFloor, kDimStepNits / (hi - lo));
+}
+double red_gain(double lo, double hi) {
+  if (hi - lo <= kDimRedStep) return 1.0;
+  return std::max(kDimSceneFloor, std::pow(kDimRedStep / (hi - lo), kRedPower));
 }
 
 }  // namespace
+
+double FlashDimmer::Scene::gain_of(const Frame& frame) const {
+  double g = gain;
+  if (shown_low < kFlashDarkNits) g = std::min(g, (shown_low + kDimStepNits) / std::max(frame.nits, 1e-6));
+  if (shown_red_low < 1e29 && frame.red)
+    g = std::min(g, std::pow((shown_red_low + kDimRedStep) / std::max(*frame.red, 1e-6), kRedPower));
+  return std::max(g, static_cast<double>(kDimFloor));
+}
+
+bool FlashDimmer::Scene::show(const Frame& frame) {
+  if (!frame.red) return false;
+  const double g = gain_of(frame);
+  const double nits = frame.nits * g;
+  const double red = *frame.red * red_under(g);
+  const bool lower = nits < shown_low * 0.999 || red < shown_red_low * 0.999;
+  shown_low = std::min(shown_low, nits);
+  shown_red_low = std::min(shown_red_low, red);
+  return lower;
+}
 
 void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths) {
   const Frame& frame = frames_[index];
@@ -200,42 +230,30 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
   scene.low = std::min(scene.low, low);
   if (red && red_low < 1e29) scene.red_low = std::min(scene.red_low, red_low);
   // The sequence's gain: right away what the nearby images ask for, in kDimFallUs what the lookahead's ask
-  // for. The red is measured in sRGB codes (flash_cells.h), where a gain on the light weighs its power 1/2.4.
-  constexpr double kRedPower = 2.4;
-  const double now = std::min(needed(scene.low, high, kDimStepNits, 1.0),
-                              needed(scene.red_low, red_high, kDimRedStep, kRedPower));
-  const double ahead =
-      std::min(needed(std::min(scene.low, ahead_low), ahead_high, kDimStepNits, 1.0),
-               needed(std::min(scene.red_low, ahead_red_low), ahead_red_high, kDimRedStep, kRedPower));
+  // for.
+  const double now = std::min(light_gain(scene.low, high), red_gain(scene.red_low, red_high));
+  const double ahead = std::min(light_gain(std::min(scene.low, ahead_low), ahead_high),
+                                red_gain(std::min(scene.red_low, ahead_red_low), ahead_red_high));
   const double fall = (1.0 - kDimSceneFloor) * static_cast<double>(frame.pts_us - scene.last_us) / kDimFallUs;
   scene.gain = std::min({scene.gain, now, std::max(ahead, scene.gain - fall)});
   scene.last_us = frame.pts_us;
-  // A flash too strong for kDimSceneFloor: the image's ceilings, above what the sequence's lowest image
-  // shows.
-  const bool red_cap = red && scene.red_low < 1e29;
-  const double red_ceiling = (std::pow(scene.gain, 1.0 / kRedPower) * scene.red_low) + kDimRedStep;
-  const auto under_red = [&](double gain, double r) {
-    return r * std::pow(gain, 1.0 / kRedPower) > red_ceiling ? std::pow(red_ceiling / r, kRedPower) : gain;
-  };
-  if (red_cap) {
-    // The red cap puts a red image far under the sequence's gain: a white one next to it, held above the low
-    // times that gain, would keep flashing.
-    for (std::size_t i = 0; i < frames_.size(); ++i) {
-      const Frame& other = frames_[i];
-      if (strengths[i] <= 0.0 || !other.red || std::abs(other.pts_us - frame.pts_us) > kDimWindowUs) continue;
-      const double shown =
-          other.nits * std::max(under_red(scene.gain, *other.red), static_cast<double>(kDimFloor));
-      scene.shown_low = std::min(scene.shown_low, shown);
+  scene.shown_low = std::min(scene.shown_low, scene.gain * scene.low);
+  if (red && scene.red_low < 1e29) {
+    scene.shown_red_low = std::min(scene.shown_red_low, red_under(scene.gain) * scene.red_low);
+    // The red cap puts a red image far under the sequence's gain: the one next to it, held above the lows
+    // times that gain, would keep flashing. It comes down too, its own red with it, and so on: each round
+    // gets closer to where both hold.
+    bool lower = true;
+    for (int round = 0; lower && round < kDimRounds; ++round) {
+      lower = false;
+      for (std::size_t i = 0; i < frames_.size(); ++i) {
+        const Frame& other = frames_[i];
+        if (strengths[i] <= 0.0 || std::abs(other.pts_us - frame.pts_us) > kDimWindowUs) continue;
+        lower = scene.show(other) || lower;
+      }
     }
   }
-  double g = scene.gain;
-  const double l = frame.nits;
-  if (std::min(scene.low, scene.shown_low) < kFlashDarkNits) {
-    const double ceiling = std::min(scene.gain * scene.low, scene.shown_low) + kDimStepNits;
-    if (g * l > ceiling) g = ceiling / l;
-  }
-  if (red_cap) g = under_red(g, *frame.red);
-  g = std::max(g, static_cast<double>(kDimFloor));
+  const double g = scene.gain_of(frame);
   const auto shown = static_cast<float>(1.0 - (s * (1.0 - g)));
   give(frame.pts_us, shown);
 }

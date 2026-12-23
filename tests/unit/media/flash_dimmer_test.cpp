@@ -495,11 +495,14 @@ struct Lit {
   float red = 0.0F;
 };
 
-// The largest step of light left between two consecutive images of a 3 s strobe at 6 flashes per second, once
-// dimmed, and whether the limiter still finds that light dangerous.
+// The largest steps of light and of red left between two consecutive images of a 3 s strobe at 6 flashes per
+// second, once dimmed, and whether the limiter still finds that light, or what is shown whole, dangerous.
 struct Dimmed {
   double step = 0.0;
+  double red_step = 0.0;
   bool dangerous = false;
+  bool dangerous_red = false;
+  float lowest = 1.0F;  // the lowest gain
 };
 Dimmed dimmed_strobe(Lit a, Lit b) {
   FlashGuard guard;
@@ -524,14 +527,26 @@ Dimmed dimmed_strobe(Lit a, Lit b) {
   keep();
   REQUIRE_FALSE(gains.empty());
   Dimmed out;
-  FlashGuard after;
-  double last = 0.0;
+  FlashGuard after, after_red;
+  double last = 0.0, last_red = 0.0;
   for (int i = 0; i < kFrames; ++i) {
-    const auto gain = gains.find(i * kFrameUs);
-    const double nits = double{picture(i).nits} * (gain != gains.end() ? gain->second : 1.0F);
-    if (i > 24 && i < 96) out.step = std::max(out.step, std::abs(nits - last));
+    const auto found = gains.find(i * kFrameUs);
+    const float gain = found != gains.end() ? found->second : 1.0F;
+    out.lowest = std::min(out.lowest, gain);
+    const double nits = double{picture(i).nits} * gain;
+    // A gain on the light weighs its power 1/2.4 on the red, measured in sRGB codes.
+    const double red = picture(i).red * std::pow(double{gain}, 1.0 / 2.4);
+    if (i > 24 && i < 96) {
+      out.step = std::max(out.step, std::abs(nits - last));
+      out.red_step = std::max(out.red_step, std::abs(red - last_red));
+    }
     last = nits;
+    last_red = red;
     out.dangerous = after.push(i * kFrameUs, nits) || out.dangerous;
+    FlashCells shown = kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH,
+                                                 static_cast<float>(nits));
+    shown.red.assign(shown.nits.size(), static_cast<float>(red));
+    out.dangerous_red = after_red.push(i * kFrameUs, shown) || out.dangerous_red;
   }
   return out;
 }
@@ -552,4 +567,22 @@ TEST_CASE("attenuation: the light left by a red strobe is under the threshold", 
   const Dimmed left = dimmed_strobe(red, other);
   CHECK_FALSE(left.dangerous);
   CHECK(left.step <= kirari::media::kDimStepNits + 0.01);
+}
+
+TEST_CASE("attenuation: the red left by a red strobe is under the threshold", "[flash_dimmer]") {
+  // Two pictures that both have red: each cap lowers one of them, and the other has to follow.
+  const auto [one, other] =
+      GENERATE(std::pair{Lit{43.0F, 320.0F}, Lit{80.0F, 160.0F}},     // half of a brighter picture in red
+               std::pair{Lit{43.0F, 320.0F}, Lit{60.0F, 240.0F}},     //
+               std::pair{Lit{20.0F, 220.0F}, Lit{120.0F, 120.0F}},    //
+               std::pair{Lit{43.0F, 320.0F}, Lit{43.0F, 200.0F}},     // the same light, the red alone flashes
+               std::pair{Lit{43.0F, 320.0F}, Lit{25.0F, 250.0F}},     // two saturated reds
+               std::pair{Lit{100.0F, 300.0F}, Lit{300.0F, 220.0F}});  // HDR source
+  CAPTURE(one.nits, one.red, other.nits, other.red);
+  const Dimmed left = dimmed_strobe(one, other);
+  REQUIRE(left.lowest > kirari::media::kDimFloor);  // at the floor, the red of a pure red stays above it
+  CHECK_FALSE(left.dangerous);
+  CHECK_FALSE(left.dangerous_red);
+  CHECK(left.step <= kirari::media::kDimStepNits + 0.01);
+  CHECK(left.red_step <= kirari::media::kDimRedStep + 0.05);
 }
