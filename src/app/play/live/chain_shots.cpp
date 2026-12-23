@@ -15,6 +15,7 @@
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/options.h"
 #include "app/play/player/pumped_task.h"
+#include "chain/plan/gpu_facts.h"
 #include "chain/plan/hdr_output.h"
 #include "chain/run/live_settings.h"
 #include "core/log.h"
@@ -225,9 +226,11 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
   if (work.current.probe) work.current.probe->hurry(false);  // after an export, a playhead again
 }
 
-ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options) {
+ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options, const GpuFacts& gpu) {
   ShotWork work{.cache_dir = std::move(cache_dir)};
-  if (options.probe_nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;  // 8.8
+  // On another card, FFmpeg would log the missing NVIDIA library as an error at each video.
+  const bool nvdec = gpu.vendor == GpuVendor::Nvidia && !gpu.mesa_nvk;
+  if (options.probe_nvdec && nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;  // 8.8
   work.shot_plan = options.shot_plan;
   return work;
 }

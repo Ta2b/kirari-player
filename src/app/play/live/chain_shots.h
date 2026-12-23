@@ -72,10 +72,12 @@ struct ShotWork {
   LatestWriter* writer = nullptr;
 };
 
+struct GpuFacts;     // chain/plan/gpu_facts.h
 struct PlayOptions;  // options.h
 // What the player keeps from one video to the next, according to its options. A calibration run (--bench-out)
-// does not use it: the pre-analysis's decoding bursts would distort the machine's measurement.
-ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options);
+// does not use it: the pre-analysis's decoding bursts would distort the machine's measurement. gpu: the
+// rendering card; NVDEC is only asked of an NVIDIA one.
+ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options, const GpuFacts& gpu);
 
 // What the opening knows of the output: an HDR source (PQ, HLG), an HDR output. And of the video: its fields,
 // for the cache's variant (null: none).

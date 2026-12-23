@@ -758,7 +758,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   std::optional<core::EngineId> library_wanted;  // the preferred engine when it was opened
   bool cuda_set_aside = false;  // the library is Vulkan by the verdict (Player::cuda_set_aside)
   // Shot pre-analysis (chain_shots.h) and its cache: only the video being played is analysed.
-  ShotWork shots = shot_work(paths::shot_cache(paths), options);
+  ShotWork shots = shot_work(paths::shot_cache(paths), options, gpu_facts(**screen));
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
   // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;
