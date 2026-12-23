@@ -716,6 +716,37 @@ TEST_CASE("AudioPlayer: a hole in the timestamps is filled with silence, the clo
   CHECK(*previous < 2'600'000);
 }
 
+// One frame lasts less than the jitter allowed between two packets: the sound was joined over it, with a
+// click, and the image jumped by two frames.
+TEST_CASE("AudioPlayer: a single damaged frame leaves its silence, the clock does not jump",
+          "[audio][player][clock]") {
+  EncodedClip clip = encode_sine({.encoder = "flac", .seconds = 2.0});
+  const std::int64_t lost_us = clip.packets.at(11).pts_us.value() - clip.packets.at(10).pts_us.value();
+  REQUIRE(lost_us < 100'000);
+  std::vector<std::uint8_t>& damaged = clip.packets.at(10).data;
+  damaged.at(damaged.size() / 2) ^= 0x35U;
+  Rig rig;
+  rig.feed(clip);
+  rig.player->handle(Command{cmd::Play{}});
+  std::int64_t t = rig.now_us();
+  std::int64_t worst_step = 0;
+  for (int k = 0; k < 150; ++k) {  // 1.5 s, the damaged frame at 0.96 s
+    const std::int64_t before = rig.clock().media_at(t);
+    t += 10'000;
+    rig.player->handle(rig.fake->play(480, t));
+    if (k > 0) worst_step = std::max(worst_step, rig.clock().media_at(t) - before);
+  }
+  CHECK(worst_step < 20'000);
+  // The frame itself, silent on the left channel.
+  std::ptrdiff_t silent = 0;
+  std::ptrdiff_t longest = 0;
+  for (const float sample : kirari::audio::test::channel(rig.fake->data(), 2, 0)) {
+    silent = std::abs(sample) < 1e-6F ? silent + 1 : 0;
+    longest = std::max(longest, silent);
+  }
+  CHECK(std::abs(longest - us_to_frames(lost_us, 48'000)) <= 2);
+}
+
 TEST_CASE("AudioPlayer: headphones removed, the system output takes back its own delay (A16-02)",
           "[audio][player]") {
   Rig rig(PlayerConfig{.fallback_delay_us = 20'000});

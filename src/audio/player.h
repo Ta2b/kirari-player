@@ -177,6 +177,7 @@ class AudioPlayer {
   std::int64_t moved_checked_us_ = 0;            // last time the default output was looked at
   std::int64_t lost_packets_ = 0;                // packets lost since the last log line
   bool last_packet_lost_ = false;
+  bool lost_before_next_ = false;                 // a packet was lost since the last pushed block
   int push_failures_ = 0;                         // consecutive blocks the device refused
   std::optional<std::int64_t> last_loss_log_us_;  // host, of that line
   std::optional<std::int64_t> pushed_end_us_;     // end of the last pushed block, in media time

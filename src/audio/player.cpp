@@ -37,6 +37,8 @@ constexpr std::int64_t kMaxResyncUs = 1'000'000;
 // beyond the bound, an intended jump in the stream (program change) that the clock follows.
 constexpr std::int64_t kGapFillUs = 100'000;
 constexpr std::int64_t kMaxGapFillUs = 10'000'000;
+// After a packet the decoder refused, the gap is that packet and not jitter: a FLAC frame lasts 85 ms.
+constexpr std::int64_t kLostGapFillUs = 10'000;
 // Three refused blocks in a row: a dead device, not a hiccup.
 constexpr int kPushFailuresBeforeLoss = 3;
 
@@ -316,6 +318,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
   trim_before_us_.reset();
   pushed_end_us_.reset();
   last_packet_lost_ = false;
+  lost_before_next_ = false;
   epoch_begun_ = false;
   end_pending_ = false;
   ended_ = false;
@@ -399,6 +402,7 @@ void AudioPlayer::decode_next() {
   if (decoder_) {
     auto blocks = decoder_->decode(packet);
     last_packet_lost_ = !blocks;
+    lost_before_next_ = lost_before_next_ || !blocks;
     if (blocks) {
       queue(std::move(*blocks));
     } else {
@@ -479,9 +483,10 @@ bool AudioPlayer::push(PcmBlock& block) {
 }
 
 void AudioPlayer::fill_gap(std::int64_t pts_us) {
+  const std::int64_t jitter_us = std::exchange(lost_before_next_, false) ? kLostGapFillUs : kGapFillUs;
   if (master_ || !pushed_end_us_) return;  // screen master: align() already aligns each block
   const std::int64_t gap_us = av_sat_sub64(pts_us, *pushed_end_us_);
-  if (gap_us <= kGapFillUs || gap_us > kMaxGapFillUs) return;
+  if (gap_us <= jitter_us || gap_us > kMaxGapFillUs) return;
   log_->info("{} ms gap in the audio: filled with silence", gap_us / 1000);
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
