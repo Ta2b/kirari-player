@@ -166,6 +166,8 @@ class ExportWriter {
   AVBufferRef* cuda_frames() const;
   const ColorInfo& color() const { return color_; }        // the stream's tag: the renderer encodes this way
   const std::string& encoder() const { return encoder_; }  // "HEVC 10 bits · NVENC"
+  // The pixel shape (SAR, width / height) the file says, the source's; 1 when the source does not say.
+  double pixel_shape() const { return pixel_shape_; }
 
   // Hands an image to the thread, without waiting. false: queue full (the image stays with the caller,
   // release is not called) or export stopped by a refusal (failure()).
@@ -209,6 +211,7 @@ class ExportWriter {
   Upload upload_ = Upload::Host;
   ColorInfo color_;
   std::string encoder_;
+  double pixel_shape_ = 1.0;
   std::filesystem::path output_;
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;

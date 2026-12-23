@@ -37,8 +37,9 @@ asan-fuzz 0
 # GPU renders played under lavapipe: 67). Then the HDR chain on a small dark dot, on an edge between two flats
 # and on grain, and the AV1 grain of two instants (4 GPU renders played under lavapipe), over the 65 of run
 # 51131839496: 69 (run 51208664417). Then the frames graded before the warp and the HDR/SDR switch within a pair
-# (6 GPU renders played under lavapipe): 75.
-windows 75
+# (6 GPU renders played under lavapipe): 75. Then the black bars around an exported frame (1 GPU render played
+# under lavapipe): 76.
+windows 76
 # Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0

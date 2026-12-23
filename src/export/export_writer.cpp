@@ -181,6 +181,8 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
   writer->upload_ = encoder->upload();
   writer->color_ = color;
   writer->encoder_ = std::format("{} · {}", label(config.codec), encoder->label());
+  if (const AVRational shape = muxer.source_aspect(); shape.num > 0 && shape.den > 0)
+    writer->pixel_shape_ = av_q2d(shape);
   writer->output_ = config.output;
   writer->queue_depth_ = std::max<std::size_t>(config.queue_depth, 1);
   writer->state_ = std::make_unique<State>(State{.muxer = std::move(muxer),

@@ -38,6 +38,7 @@ extern "C" {
 #include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/session/pixel_shape.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
@@ -140,6 +141,17 @@ bool av1_grain_to_restore(const media::TrackInfo& video, int grain) {
   return video.codec == "av1" && grain > 0;
 }
 
+// What this export leaves to libplacebo. misplaced: a first attempt met frames to place.
+RenderPasses render_passes(const PlaySettings& settings, const ChainEngines& c, const ExportGraded& graded,
+                           const media::TrackInfo& video, bool misplaced) {
+  return {.graded = graded.params.has_value(),
+          .anime4k = c.anime4k.has_value(),
+          .av1_grain = av1_grain_to_restore(video, settings.grain),
+          .sharpened = settings.sharpness > 0,
+          .deband = settings.deband,
+          .placed = misplaced};
+}
+
 // Under CUDA with NVENC at the chain's size, the gpu stage writes the encoder's frames itself
 // (export_sink.h); otherwise the ring, rendered by libplacebo (placebo_export.h).
 std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
@@ -165,9 +177,11 @@ std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool
 struct Flow {
   Pipeline& pipeline;
   exporter::ExportWriter& writer;
-  FrameExport* frames = nullptr;          // libplacebo, or
-  ExportSink* sink = nullptr;             // the CUDA sink
-  std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
+  FrameExport* frames = nullptr;  // libplacebo, or
+  ExportSink* sink = nullptr;     // the CUDA sink
+  PixelShape shape{0.0};          // of the frames, as playback follows it
+  bool misplaced = false;         // sink: a frame of another shape than the file's, which it cannot place
+  std::deque<RingFrame> waiting;  // received from the gpu thread, not yet converted
   std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
   std::int64_t head_since = 0;            // sink: since when the first frame waits with no signal received
   std::uint64_t signals_seen = 0;         // sink: ExportSink::signalled() at head_since
@@ -178,6 +192,12 @@ struct Flow {
 
   bool idle() const { return waiting.empty() && (frames != nullptr ? frames->idle() : !held); }
 };
+
+// The pixel shape of the frame about to be converted, over the file's.
+double follow_shape(Flow& f, const RingFrame& frame) {
+  f.shape.follow(frame.sample_aspect);
+  return f.shape.shown() / f.writer.pixel_shape();
+}
 
 // The converted frames handed to the writing, in order, as long as it accepts them.
 bool deliver_converted(Flow& f) {
@@ -229,6 +249,12 @@ bool pump_sink(Flow& f) {
       }
       f.head_since = 0;
       const RingFrame frame = f.waiting.front();
+      if (!PixelShape::same(follow_shape(f, frame), 1.0)) {
+        f.misplaced = true;
+        f.failure =
+            Refusal{RefusalCode::ShapeInvalid, "export: the pixel shape changes, the sink fills the picture"};
+        break;
+      }
       auto taken = f.sink->take(frame.slot);
       if (!taken) {
         f.failure = std::move(taken.error());
@@ -253,7 +279,7 @@ bool pump_frames(Flow& f) {
   while (f.frames != nullptr && !f.waiting.empty() && f.frames->has_room()) {
     const RingFrame frame = f.waiting.front();
     f.waiting.pop_front();
-    FrameExport::Converted done = f.frames->convert(frame);
+    FrameExport::Converted done = f.frames->convert(frame, follow_shape(f, frame));
     static_cast<void>(f.pipeline.stages().slot_free(done.freed));
     if (done.failure) {
       f.failure = std::move(done.failure);
@@ -409,12 +435,11 @@ std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor f
   return live;
 }
 
-}  // namespace
-
 // --- Export ---
 
+// One attempt. misplaced: set when the CUDA sink met a frame it cannot place; given set, no sink.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-ExportOutcome run_export(Player& p, const ExportJob& job) {
+ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const auto log = log_channel("app");
   const auto stopped = [&](const Refusal& refusal) {
     log->warn("export: {} {}", name(refusal.code), refusal.detail);
@@ -547,11 +572,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .constant_rate = job.constant_rate && rate_known});
   if (!writer) return stopped(writer.error());
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
-                              RenderPasses{.graded = graded.params.has_value(),
-                                           .anime4k = c.anime4k.has_value(),
-                                           .av1_grain = av1_grain_to_restore(video, settings.grain),
-                                           .sharpened = settings.sharpness > 0,
-                                           .deband = settings.deband});
+                              render_passes(settings, c, graded, video, misplaced));
   if (!sink) {
     auto opened = FrameExport::open(
         p.screen, frame_setup(**writer, size, depth, graded, settings, p.options.export_vulkan_frames));
@@ -603,6 +624,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
             depth.throughput ? "throughput" : "memory", depth.ring_slots, depth.buffers, depth.queue);
 
   Flow flow{.pipeline = **pipeline, .writer = **writer, .frames = frames.get(), .sink = sink.get()};
+  flow.shape = PixelShape(source.video_sar, source.stream_sar);
   const ExportEventHooks hooks = event_hooks(p);
   std::optional<ExportEnd> interrupted;
   std::optional<std::int64_t> cancel_armed_at;
@@ -676,6 +698,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     log->info("export cancelled after {} frames", flow.converted);
     return left_early(*interrupted);
   }
+  misplaced = flow.misplaced;
   if (flow.failure) return stopped(*flow.failure);
   log->info("export done: {} frames, {} bytes, {:.1f} s", written.frames, written.bytes, elapsed);
   i18n::Translated notice =
@@ -694,6 +717,17 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
             " — warning: audio and subtitles stop early, the source could not be read again ({})", truncated);
   if (!left_out.empty()) notice = notice + i18n::ui_tr_format(" — not copied: {}", left_out);
   return {.end = ExportEnd::Done, .notice = std::move(notice)};
+}
+
+}  // namespace
+
+ExportOutcome run_export(Player& p, const ExportJob& job) {
+  bool misplaced = false;
+  ExportOutcome outcome = run_export(p, job, misplaced);
+  if (!misplaced) return outcome;
+  // The part already written came from the sink: a file begun again whole has a single conversion.
+  log_channel("app")->info("export: started again through libplacebo, which places the frames");
+  return run_export(p, job, misplaced);
 }
 
 }  // namespace kirari::app::play

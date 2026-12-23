@@ -8,6 +8,9 @@
 // backend), takes the slot's frame for writing and puts a new one in its place (take), then returns the slot.
 // The slot thus never waits for the encoder: the entrusted frame belongs to it, and goes back to the pool
 // when it releases it.
+//
+// The sink fills the whole picture: at the first frame whose pixel shape is no longer the file's
+// (frame_area.h), the export starts again without it (export_run.cpp).
 #pragma once
 
 #include <array>
@@ -59,14 +62,15 @@ struct ExportSinkSetup {
 // What libplacebo applies at render time and the sink, which writes the ring as is, cannot: the anime HDR
 // grade, AV1 grain to put back (without libplacebo, the decoder would keep the grain under the networks, and
 // the Grain setting would be ignored), sharpening, the Debanding box (the engine may not deband before
-// SPAN: libplacebo then does it at render, as on screen), and Anime4K, which restores the lines even when the
-// file has the size of the work image.
+// SPAN: libplacebo then does it at render, as on screen), Anime4K, which restores the lines even when the
+// file has the size of the work image, and the black bars of a frame that does not fill the picture.
 struct RenderPasses {
   bool graded = false;
   bool anime4k = false;
   bool av1_grain = false;
   bool sharpened = false;
   bool deband = false;
+  bool placed = false;  // frames of another pixel shape than the file's (frame_area.h)
 };
 
 // What prevents the sink for this export, or nothing: a render pass (RenderPasses), a backend without
