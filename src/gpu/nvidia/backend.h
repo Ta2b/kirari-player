@@ -330,8 +330,6 @@ class CudaBackend final : public Backend, public KernelOps {
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
   ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
-  // The f16 sums of RIFE, DistilDRBA and GMFSS, unless kStrictPrecision (docs/engines.md).
-  bool fast_sums_ = true;
   bool sharp1_winograd_ = true;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // the queue of the current lane, one of streams_
@@ -383,23 +381,6 @@ class CudaBackend final : public Backend, public KernelOps {
   // GPU profile per stage (ingestion, measurements, RIFE, each engine, write), summed up in the log when the
   // backend is destroyed.
   std::map<std::string, std::unique_ptr<GpuTiming>, std::less<>> stages_;
-  // RIFE inputs (tensor address) whose last reader engine was fused RIFE. Its kernels compute the grid and
-  // read the instant at element 0 of plane 6: rife_time only writes one half-float there. A fused DistilDRBA
-  // that reads the same address removes it.
-  std::vector<std::uintptr_t> compact_rife_inputs_;
-  void note_rife_reader(const Tensor& input, bool compact);
-  // The instant planes that rife_time only wrote at element 0 (fused DistilDRBA reads the scalar there).
-  // Forgotten when rife_input or rife_pair rewrite the plane, and when the buffer is freed; the oldest,
-  // evicted, has its whole plane set again (rife_time).
-  static constexpr std::size_t kStaleTimes = 8;
-  struct StaleTime {
-    std::uintptr_t key = 0;     // address of the input tensor
-    std::uintptr_t handle = 0;  // its buffer, for order
-    std::uint64_t plane = 0;    // its instant plane (CUdeviceptr)
-    std::size_t count = 0;      // half-floats of the plane
-    std::uint16_t half = 0;     // the instant, as a half-float
-  };
-  std::vector<StaleTime> stale_times_;
   // The frame's window in each RIFE input filled by rife_input or rife_pair: the inputs alive together (the
   // pair, its half size, the verdict's probes) stay well under this count; an evicted one falls back to the
   // whole tensor.

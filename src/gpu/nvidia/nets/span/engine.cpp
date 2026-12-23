@@ -487,7 +487,7 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("SPAN: trial at load (cudaDeviceSynchronize): {}", cudaGetErrorString(e)));
   }
-  shared->used(this, need);
+  shared->used(need);
   return validate_nets(package, weights, shared->data(), vertical_winograd);
 }
 
@@ -531,7 +531,7 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
     return refuse(RefusalCode::ShapeInvalid, "SPAN: output of a shape or type different from the engine");
   if (!arena) return refuse(RefusalCode::GraphInvalid, "SPAN: activation area missing");
   if (auto ok = use_zone(arena); !ok) return ok;
-  arena->used(this, net_->workspace_bytes());  // the bottom of the zone, like a whole engine
+  arena->used(net_->workspace_bytes());
   // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   const void* source = reinterpret_cast<const void*>(in.handle + in.offset);
   // NOLINTEND(performance-no-int-to-ptr)

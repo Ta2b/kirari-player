@@ -2,11 +2,12 @@
 // fused engine (".rifefused", ".drbafused" manifests), which both backends build and load, then run through
 // the player's verdict passes (app/play/engines/verdict_probes.h): rife_input from the work images, the
 // engine, then the cropped image (rife_crop) or, in the motion variant, the warp and blend of the two images
-// at the instant (warp_blend). At 640 × 360 and at 1920 × 1080: DistilDRBA has a dedicated 1920 × 1088 load,
-// and 1080p is what the player plays most; RIFE's layers keep their shapes at every size but split their
-// coarse convolutions by it (nets/rife/net.cu, split_for), so 720p and 1440p too. Hidden test, on the NVIDIA
-// card and the player's models: kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
+// at the instant (warp_blend). At 640 × 360, 720p, 1080p and 1440p: the kernels cut the image into blocks
+// that do not divide every size alike. Hidden test, on the NVIDIA card and the player's models:
+// kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -160,12 +161,15 @@ void drba_parity(bool motion, Size size = kSmall) {
           reference[i], cuda[i], app::play::kDrbaVerdictFloors);
 }
 
-// --- DistilDRBA, instant only ---
+// --- DistilDRBA, kept encodings ---
 
-// The call that only changes the instant (upscale_drba.cpp: same frames, rife_time on pair01 and
-// Engine::next_times_only, the fused engine keeping its downscales and encodings) gives the bits of a full
-// call at the same instant. Both instants are before ½, so on the same central image.
-void drba_times_only_exact(bool motion, Size size) {
+// What the player announces of a call (upscale_drba.cpp): the same trio at another instant, where it writes
+// nothing but the instant, or the trio one image further.
+enum class Announce : std::uint8_t { Nothing, SameTrio, NextTrio };
+
+// The fused engine then keeps the encodings it has: the images must have the bits of a call that announces
+// nothing. The instants are before ½: always on the middle image of the trio.
+void drba_kept_exact(bool motion, Size size) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
@@ -177,41 +181,58 @@ void drba_times_only_exact(bool motion, Size size) {
   REQUIRE(manifest);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   const auto engine = build_engine(backend, *manifest, shape, gpu::Lane::Interpolate);
-  const auto frames = scene(backend, 3, size);
+
+  struct Call {
+    std::size_t first;  // image of the trio
+    float t;
+    Announce announce;
+  };
+  constexpr std::array kCalls{
+      Call{.first = 0, .t = 0.25F, .announce = Announce::Nothing},
+      Call{.first = 0, .t = 0.375F, .announce = Announce::SameTrio},
+      Call{.first = 1, .t = 0.25F, .announce = Announce::NextTrio},
+      Call{.first = 1, .t = 0.375F, .announce = Announce::SameTrio},
+      Call{.first = 2, .t = 0.25F, .announce = Announce::NextTrio},
+      Call{.first = 3, .t = 0.25F, .announce = Announce::NextTrio},
+  };
+  const auto frames = scene(backend, 6, size);
   const auto pair01 = alloc(backend, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);
   const auto pair12 = alloc(backend, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);
   const Outputs out = outputs_for(backend, g, motion);
   gpu::KernelOps& ops = *backend.kernels();
-  const gpu::Tensor& img0 = frames[0]->tensor();
-  const gpu::Tensor& a = frames[1]->tensor();
-  const gpu::Tensor& b = frames[2]->tensor();
   backend.use_lane(gpu::Lane::Interpolate);
-  const auto run = [&](float t, bool times_only) {
-    const kernels::DrbaCall call = kernels::drba_call(t);
-    REQUIRE_FALSE(call.on_b);
-    if (times_only) {
-      REQUIRE(ops.rife_time(pair01->tensor(), call.u));
+  const auto run = [&](const Call& call, Announce announce) {
+    const gpu::Tensor& before = frames[call.first]->tensor();
+    const gpu::Tensor& a = frames[call.first + 1]->tensor();
+    const gpu::Tensor& b = frames[call.first + 2]->tensor();
+    const kernels::DrbaCall at = kernels::drba_call(call.t);
+    REQUIRE_FALSE(at.on_b);
+    if (announce == Announce::SameTrio) {
+      REQUIRE(ops.rife_time(pair01->tensor(), at.u));
       engine->next_times_only();
     } else {
-      REQUIRE(ops.rife_input(img0, a, call.u, pair01->tensor()));
-      REQUIRE(ops.rife_input(a, b, call.u, pair12->tensor()));
+      REQUIRE(ops.rife_input(before, a, at.u, pair01->tensor()));
+      REQUIRE(ops.rife_input(a, b, at.u, pair12->tensor()));
+      if (announce == Announce::NextTrio) engine->next_pair_follows();
     }
     const std::array inputs{pair01->tensor(), pair12->tensor()};
     std::vector<gpu::Tensor> outputs = out.tensors;
     const auto ran = backend.enqueue(*engine, inputs, outputs);
     INFO((ran ? "" : ran.error().detail));
     REQUIRE(ran);
-    return finish(backend, out, g, a, b, t, size);
+    return finish(backend, out, g, a, b, call.t, size);
   };
-  static_cast<void>(run(0.25F, false));
-  const kernels::RgbImage kept = run(0.375F, true);
-  const kernels::RgbImage fresh = run(0.375F, false);
+  std::vector<kernels::RgbImage> kept;
+  for (const Call& call : kCalls) kept.push_back(run(call, call.announce));
+  for (std::size_t i = 0; i < kCalls.size(); ++i) {
+    const kernels::RgbImage fresh = run(kCalls[i], Announce::Nothing);
+    for (std::size_t c = 0; c < 3; ++c) {
+      INFO("call " << i << ", plane " << c);
+      CHECK(kept[i].planes[c].data == fresh.planes[c].data);
+    }
+  }
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();
-  for (std::size_t c = 0; c < 3; ++c) {
-    INFO("plane " << c);
-    CHECK(kept.planes[c].data == fresh.planes[c].data);
-  }
 }
 
 }  // namespace
@@ -264,25 +285,30 @@ TEST_CASE("Cross parity: fused DistilDRBA, CUDA against the Vulkan reference",
   SECTION("flow and mask") {
     drba_parity(true);
   }
-  // 1920 × 1088: the dedicated load (drba/engine.cpp: batched encoder, compact tail, glue), on every card.
+  SECTION("flow and mask, 720p") {
+    drba_parity(true, k720);
+  }
   SECTION("image, 1080p") {
     drba_parity(false, k1080);
   }
   SECTION("flow and mask, 1080p") {
     drba_parity(true, k1080);
   }
+  SECTION("flow and mask, 1440p") {
+    drba_parity(true, k1440);
+  }
 }
 
-TEST_CASE("Cross parity: fused DistilDRBA, a call that only changes the instant gives the bits of a full one",
+TEST_CASE("Cross parity: fused DistilDRBA, the calls that keep encodings give the bits of the others",
           "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("image, 1080p") {
-    drba_times_only_exact(false, k1080);
+    drba_kept_exact(false, k1080);
   }
   SECTION("flow and mask, 1080p") {
-    drba_times_only_exact(true, k1080);
+    drba_kept_exact(true, k1080);
   }
   SECTION("image, 640 x 360") {
-    drba_times_only_exact(false, kSmall);
+    drba_kept_exact(false, kSmall);
   }
 }
 

@@ -39,13 +39,13 @@ inline constexpr int kDrbaFusedEncodeChannels = 16;
 inline constexpr int kDrbaFusedImagePlanes = 9;    // three reduced RGB images
 inline constexpr int kDrbaFusedEncodePlanes = 48;  // three encodings of 16 channels
 inline constexpr int kDrbaFusedTimeChannel = 95;   // X_1 and X_2
-// The first channels of each X_k, reduced images and encodings, that the block's head sums once per pair: 48
-// of the 57 fixed ones, at the stride of 16 of the matrices and of Nhwc16, like the head cache of the CUDA
-// engine (nets/drba/tail.cuh).
+// The first channels of each X_k, reduced images and encodings, that Vulkan's block heads sum once per pair:
+// 48 of the 57 fixed ones, at the stride of 16 of the matrices and of Nhwc16. CUDA sums all 57 once
+// (gpu/nvidia/nets/drba/glue.h).
 inline constexpr int kDrbaFusedFixedChannels = 48;
 // The channels of Y_2 that the end reads: the flow (Z 0-3) and the mask (Z 4), four DepthToSpace phases each,
-// i.e. Y 0-19; the last block only computes those (like the CUDA engine's final projection,
-// nets/drba/tail.cuh). The planes of Y_2 keep their place: that of channel c does not depend on the total.
+// i.e. Y 0-19; the last block only computes those. The planes of Y_2 keep their place: that of channel c does
+// not depend on the total.
 inline constexpr int kDrbaFusedReadChannels = 20;
 
 // The split: t, the smallest of the three reduction factors (4 or 8).

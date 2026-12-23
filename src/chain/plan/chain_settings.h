@@ -188,8 +188,8 @@ struct ChainSettings {
   // structure is recognized, the whole network taking over otherwise or on a failure; under CUDA, DistilDRBA
   // is always native and the setting has no effect (live/chain_setup.cpp). Outside play.toml.
   bool drba_fused = true;
-  // The precision levels (precision.h): SPAN sums in f16 at Balance, in f32 at Quality (span_variants.h),
-  // which also turns off the f16 sums of the other networks (strict_precision). Reloads the chain.
+  // The precision levels (precision.h): SPAN sums in f16 at Balance, in f32 at Quality (span_variants.h).
+  // Reloads the chain.
   PrecisionTier span_precision = PrecisionTier::Balanced;
   // The warp before or after SPAN (SpanOrder); Auto by default, outside play.toml.
   SpanOrder span_order = SpanOrder::Auto;

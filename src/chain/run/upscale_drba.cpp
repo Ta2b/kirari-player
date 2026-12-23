@@ -22,8 +22,8 @@ std::expected<void, Refusal> DrbaStage::allocate() {
     if (auto ok = alloc_planes(backend, frame->rgb, 3, setup_.work_width, setup_.work_height); !ok) return ok;
   }
   for (auto* input : {&pair01_, &pair12_}) {
-    if (auto ok =
-            alloc_planes(backend, *input, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);
+    if (auto ok = alloc_planes(backend, input->planes, kernels::kDistilDrbaInputPlanes, g.padded_width,
+                               g.padded_height);
         !ok)
       return ok;
   }
@@ -41,10 +41,7 @@ std::expected<void, Refusal> DrbaStage::allocate() {
 std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec) {
   // The current buffer holds the frame before a: it moves into before_, which gives its buffer back.
   std::swap(before_, frames_.now());
-  const Filled filled01 = std::exchange(filled01_, {});
-  const Filled filled12 = std::exchange(filled12_, {});
   before_ok_ = std::exchange(continuous_, false) && frames_.follows(frame);
-  const bool from_previous = before_ok_ && !bridge_ticket_;
   if (const auto ticket = std::exchange(bridge_ticket_, std::nullopt)) {
     // The frame before is the skipped frame: kept if nothing cuts it from the resume frame.
     auto bridged = setup_.backend->kernels()->scores_take(*ticket);
@@ -57,20 +54,12 @@ std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
     std::swap(frames_.now(), after_);
     after_id_.reset();
     frames_.head.debanded = after_debanded_;
-    // The second half of (A, B) and the first of (B, C) read the same frames (A, B, C). They only changed
-    // places: the buffer recycled for the next one is not part of the trio.
-    const gpu::Tensor& a = frames_.before().rgb->tensor();
-    if (from_previous && filled01 == Filled{.first = &before_.rgb->tensor(), .second = &a} &&
-        filled12 == Filled{.first = &a, .second = &frames_.now().rgb->tensor()}) {
-      filled01_ = filled01;
-      filled12_ = filled12;
-    }
     return {};
   }
   after_id_.reset();
   after_scores_.reset();
   after_ticket_.reset();
-  auto debanded = ingest_.ingest(frame, spec, frames_.now().rgb->tensor());
+  auto debanded = ingest_.ingest(frame, spec, frames_.renew(frames_.now()));
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   frames_.head.debanded = *debanded;
   return {};
@@ -136,7 +125,7 @@ std::expected<void, Refusal> DrbaStage::next(const DecodedFrame& frame, const gp
   // SourceResized refusal reopens the chain.
   if (after == nullptr || after->width != setup_.source_width || after->height != setup_.source_height)
     return {};
-  auto debanded = ingest_.ingest(*after, spec, after_.rgb->tensor());
+  auto debanded = ingest_.ingest(*after, spec, frames_.renew(after_));
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   after_debanded_ = *debanded;
   after_id_ = after->id;
@@ -172,7 +161,6 @@ void DrbaStage::skipped(const DecodedFrame& frame) {
   // The skipped frame takes the place of the last computed one, which is no longer used: at the resume, it
   // moves into before_ as the frame before the pair.
   std::swap(frames_.now(), after_);
-  frames_.renumber();
   bridge_ = true;
   bridge_left_us_ = shot_us(frame);
 }
@@ -193,38 +181,37 @@ std::expected<void, Refusal> DrbaStage::forget_next() {
 
 // --- Network passes ---
 
-std::expected<bool, Refusal> DrbaStage::fill(gpu::TensorBuffer& input, Filled& filled, const Filled& wanted,
+std::expected<void, Refusal> DrbaStage::fill(Input& input, const WorkFrame& first, const WorkFrame& second,
                                              float u, bool reads_time) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  if (time_op_ && filled == wanted) {
-    if (!reads_time || ops.rife_time(input.tensor(), u)) return true;
+  const std::array wanted{first.serial, second.serial};
+  if (time_op_ && input.images == wanted) {
+    if (!reads_time || ops.rife_time(input.planes->tensor(), u)) return {};
     time_op_ = false;
   }
-  filled = {};
-  if (auto ok = ops.rife_input(*wanted.first, *wanted.second, u, input.tensor()); !ok)
-    return std::unexpected(ok.error());
-  filled = wanted;
-  return false;
+  input.images = {};
+  auto ok = ops.rife_input(first.rgb->tensor(), second.rgb->tensor(), u, input.planes->tensor());
+  if (ok) input.images = wanted;
+  return ok;
 }
 
 std::expected<void, Refusal> DrbaStage::run(const kernels::DrbaCall& call, std::span<gpu::Tensor> results) {
   KIRARI_TRACE("drba.pair");
-  const gpu::Tensor& a = frames_.before().rgb->tensor();
-  const gpu::Tensor& b = frames_.now().rgb->tensor();
+  const WorkFrame& a = frames_.before();
+  const WorkFrame& b = frames_.now();
   const bool whole = call.on_b ? after_ok_ : before_ok_;
-  const gpu::Tensor& img0 = call.on_b || !whole ? a : before_.rgb->tensor();
-  const gpu::Tensor& img1 = call.on_b ? b : a;
-  const gpu::Tensor& img2 = call.on_b && whole ? after_.rgb->tensor() : b;
-  auto times01 = fill(*pair01_, filled01_, {.first = &img0, .second = &img1}, call.u, true);
-  if (!times01) return std::unexpected(std::move(times01.error()));
-  // The fused network does not read the time plane of pair12, even when it must re-encode the trio.
-  auto times12 = fill(*pair12_, filled12_, {.first = &img1, .second = &img2}, call.u, !setup_.drba_fused);
-  if (!times12) return std::unexpected(std::move(times12.error()));
-  // The same frames, another instant: the fused engine keeps their downscales and their encodings.
-  if (*times01 && *times12) setup_.distil_drba->next_times_only();
-  const std::array inputs{pair01_->tensor(), pair12_->tensor()};
-  if (auto ok = setup_.backend->enqueue(*setup_.distil_drba, inputs, results); !ok)
+  const WorkFrame& img0 = call.on_b || !whole ? a : before_;
+  const WorkFrame& img1 = call.on_b ? b : a;
+  const WorkFrame& img2 = call.on_b && whole ? after_ : b;
+  if (auto ok = fill(pair01_, img0, img1, call.u, true); !ok) return ok;
+  // The fused network does not read the time plane of pair12.
+  if (auto ok = fill(pair12_, img1, img2, call.u, !setup_.drba_fused); !ok) return ok;
+  encoded_.announce(*setup_.distil_drba, {img0.serial, img1.serial, img2.serial});
+  const std::array inputs{pair01_.planes->tensor(), pair12_.planes->tensor()};
+  if (auto ok = setup_.backend->enqueue(*setup_.distil_drba, inputs, results); !ok) {
+    encoded_.forget();
     return blame_stage(std::move(ok), kMotionRefusalKey);
+  }
   ++runs_;
   if (!whole) ++edges_;
   return {};
@@ -286,6 +273,7 @@ void DrbaStage::log() const {
       "a pass "
       "(held side)",
       runs_, edges_, held_);
+  encoded_.log("DistilDRBA");
 }
 
 }  // namespace kirari::app::play

@@ -22,19 +22,15 @@ struct GmflowPairOutput {
 class GmflowPairFlowNet {
  public:
   virtual ~GmflowPairFlowNet() = default;
-  // height × width: the fusion's size, where GMFlow estimates the motion. fast: the transformer's sums in f16
-  // (GmflowTransformerNet::create).
+  // height × width: the fusion's size, where GMFlow estimates the motion.
   static std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> create(std::span<const std::byte> pair,
-                                                                           int height, int width,
-                                                                           bool fast = false);
+                                                                           int height, int width);
   // The host state of a call: A's features taken from the previous call, and the half of their buffer where
   // they are. What record queues depends on it only through it: a captured graph puts it in its key.
   struct State {
     bool reuse_left = false;
     bool swapped = false;
   };
-  // The transformer sums in f16.
-  virtual bool fast() const = 0;
   // follows: A is exactly the same source as B of the last call.
   virtual State state(cudaStream_t stream, bool follows) const = 0;
   // The two full frames [2][3][2h][2w] FP16, in state s, without touching the state.

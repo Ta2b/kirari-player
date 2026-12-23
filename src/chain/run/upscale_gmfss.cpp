@@ -209,13 +209,13 @@ std::expected<void, Refusal> GmfssStage::allocate() {
 }
 
 std::expected<void, Refusal> GmfssStage::enqueue_pair(const WorkFrame& a, const WorkFrame& b,
-                                                      std::uint32_t set, std::uint64_t left) {
+                                                      std::uint32_t set) {
   const gpu::Lane back = shared_.lane.now();
   shared_.lane.use(gpu::Lane::Pair);
   auto ok =
       setup_.backend->kernels()->gmfss_frames(a.rgb->tensor(), b.rgb->tensor(), graphs_.frames->tensor());
   if (ok) {
-    const bool reuse = setup_.gmfss.pair->next_gmfss_pair(left != 0 && left == last_right_);
+    const bool reuse = setup_.gmfss.pair->next_gmfss_pair(a.serial != 0 && a.serial == last_right_);
     bind_feature_views(graphs_, set, reuse);
     const std::array inputs{graphs_.frames->tensor()};
     ok = blame_stage(setup_.backend->enqueue(*setup_.gmfss.pair, inputs, graphs_.pair_outputs[set]),
@@ -230,8 +230,8 @@ std::expected<void, Refusal> GmfssStage::run_pair() {
   // queued, which read their set (gpu/lanes.h: the backend sets the waits between lanes, on the input frames
   // written by the measurement and on the set that fusions still read).
   set_ ^= 1U;
-  auto ok = enqueue_pair(frames_.before(), frames_.now(), set_, frames_.serial_before());
-  last_right_ = ok ? frames_.serial_now() : 0;
+  auto ok = enqueue_pair(frames_.before(), frames_.now(), set_);
+  last_right_ = ok ? frames_.now().serial : 0;
   if (!ok) return ok;
   pair_ready_ = true;
   ++pairs_;
@@ -244,12 +244,12 @@ void GmfssStage::arrive(const DecodedFrame& frame, bool taken) {
   // The left frame is the previous one. The pair done ahead is used if the frame after is indeed this one,
   // taken as ingested ahead, to the right of the same frame.
   const bool same = taken && ahead_queued_ && ahead_frame_ == frame.id && ahead_epoch_ == frame.epoch &&
-                    ahead_left_ == frames_.serial_before();
+                    ahead_left_ == frames_.before().serial;
   ahead_queued_ = false;
   pair_ready_ = same;
   if (!same) return;
   set_ ^= 1U;
-  last_right_ = frames_.serial_now();
+  last_right_ = frames_.now().serial;
   ahead_adopted_ = true;
   ++ahead_used_;
 }
@@ -276,13 +276,13 @@ std::expected<void, Refusal> GmfssStage::run_ahead(bool allowed) {
     ++ahead_declined_expired_;
     return {};
   }
-  auto ok = enqueue_pair(frames_.now(), next_.frame(), set_ ^ 1U, frames_.serial_now());
+  auto ok = enqueue_pair(frames_.now(), next_.frame(), set_ ^ 1U);
   last_right_ = 0;
   if (!ok) return ok;
   ahead_queued_ = true;
   ahead_frame_ = *next_.id();
   ahead_epoch_ = next_.epoch();
-  ahead_left_ = frames_.serial_now();
+  ahead_left_ = frames_.now().serial;
   ++ahead_pairs_;
   return {};
 }

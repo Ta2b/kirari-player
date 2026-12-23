@@ -58,12 +58,12 @@ const KernelChoice* small_halo_split(const Target& target, std::span<const Kerne
 }
 
 // Eight rows of 16 pixels per group, the window of KC channels copied once for the nine taps: the 2D tiles of
-// RIFE's CUDA kernels (conv_kernel, resident_residual_kernel, 32 × 8 pixels). RIFE 4.25 at 1080p, RTX 4070
-// Ti, with matrices, variant forced in the network, one profiled pass per variant: 3 × 3 64 → 64 at 136 × 240
-// (block 3) 65 → 44 µs, 32 → 32 at 272 × 480 (block 4) 49 → 40 µs, 4.214 → 3.995 ms per frame (4.22 lite
-// 4.190 → 4.001); the other halo tiles, from 42 to 80 µs. Beyond 2^18 pixels, the large grid rule stays:
-// TemporalFix (batches of 6 at 272 × 480 and 544 × 960) lost 1.7 % there at full size (12.594 → 12.814 ms)
-// and 2.6 % at half size, its 3 × 3 with 32 channels from 0.934 to 1.035 ms.
+// the common CUDA convolutions (conv_kernel, 32 × 8 pixels). RIFE 4.25 at 1080p, RTX 4070 Ti, with matrices,
+// variant forced in the network, one profiled pass per variant: 3 × 3 64 → 64 at 136 × 240 (block 3) 65 → 44
+// µs, 32 → 32 at 272 × 480 (block 4) 49 → 40 µs, 4.214 → 3.995 ms per frame (4.22 lite 4.190 → 4.001); the
+// other halo tiles, from 42 to 80 µs. Beyond 2^18 pixels, the large grid rule stays: TemporalFix (batches of
+// 6 at 272 × 480 and 544 × 960) lost 1.7 % there at full size (12.594 → 12.814 ms) and 2.6 % at half size,
+// its 3 × 3 with 32 channels from 0.934 to 1.035 ms.
 const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice> candidates,
                               std::uint64_t pixels, std::uint32_t channels) {
   if (!target.matrix_units || pixels < kHaloTileMinPixels || pixels > kHaloTileMaxPixels ||

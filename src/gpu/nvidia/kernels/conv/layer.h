@@ -18,4 +18,7 @@ struct RifeNativeConv {
   std::vector<float> scale;  // empty: no residual
 };
 
+// The layers of a part of a network (an encoder, a block), in the order they run.
+using RifeNativePiece = std::vector<RifeNativeConv>;
+
 }  // namespace kirari::gpu::cuda

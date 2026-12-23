@@ -395,22 +395,15 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
 }
 
 // The bits that only the Vulkan backend reads: switching a Vulkan tool does not replay a CUDA verdict.
-constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialVkAutotune |
-                                            gpu::kReferenceKernels | gpu::kTrialVkWeightsColumns |
-                                            gpu::kTrialVkCoopmatM8;
-// The bits that some networks' CUDA kernels read and the others' do not. "Speed over precision" unchecked
-// (kStrictPrecision) turns off the f16 sums of the interpolation networks (gpu/backend.h). A bit missing from
-// this list stays in every key: a new trial replays every verdict until it is placed here.
+constexpr std::uint32_t kVulkanOnlyTrials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix |
+                                            gpu::kTrialVkAutotune | gpu::kReferenceKernels |
+                                            gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
+// The bits that SPAN's CUDA kernels read and the other networks' do not. A bit missing from these two lists
+// stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
-constexpr std::uint32_t kNetworkTrials = kSpanTrials | gpu::kStrictPrecision;
 
-// The bits of kNetworkTrials that the network's kernels read; all of them for a key that names no network.
-std::uint32_t network_trials(std::string_view network) {
-  if (network == "span") return kSpanTrials;
-  if (network.starts_with("temporalfix") || network.starts_with("ingest")) return 0;
-  if (network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss"))
-    return gpu::kStrictPrecision;
-  return kNetworkTrials;
+bool interpolates(std::string_view network) {
+  return network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss");
 }
 
 // The revision of the network's verdict pass (verdict_probes.h) and of its thresholds (kernel_verdict.h): a
@@ -419,13 +412,14 @@ std::uint32_t network_trials(std::string_view network) {
 // twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. 3 for them: the
 // floors of their own. One more for every network: the 40 dB floor and the banding criterion.
 int pass_revision(std::string_view network) {
-  const bool interpolates =
-      network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss");
-  return (interpolates ? 3 : 1) + 1;
+  return (interpolates(network) ? 3 : 1) + 1;
 }
 
 std::uint32_t judged_trials(const KernelVerdictKey& key) {
-  return key.trials & ~kVulkanOnlyTrials & ~(kNetworkTrials & ~network_trials(key.network));
+  const std::string_view network = key.network;
+  const bool not_span =
+      interpolates(network) || network.starts_with("temporalfix") || network.starts_with("ingest");
+  return key.trials & ~kVulkanOnlyTrials & ~(not_span ? kSpanTrials : 0U);
 }
 
 // The first three fields of a key text: card, driver, module.

@@ -1,5 +1,3 @@
-// Sections: Convolution kernels; Resident weights.
-//
 // Kernels of the native convolutions (first written for the native RIFE, docs/engines.md): a family of FP16
 // mma.sync convolutions, built like the native SPAN's (nets/span/native.cuh) but for RIFE's shapes: input
 // channels taken in slices of Kc (the input tile and its halo fit under 48 KB), output channels in tiles of
@@ -12,9 +10,9 @@
 // added, FP16 rounding, then, when writing whole rows, the residual addition and the activation (negative
 // slope per channel: LeakyRelu, PRelu, Relu). At stride 2, the input tile is stored even columns then odd
 // ones: the 16 rows of an A fragment stay neighbouring pixels in shared memory, without bank conflicts. When
-// the grid does not fill the card (the coarse blocks), K is split (ksplit): each block sums a share of the
-// taps × slices in f32 into partial, and reduce_kernel finishes the layer. GMFSS's GridNet (docs/engines.md)
-// adds a PReLU at read time (in_slope), on the tile in shared memory.
+// the grid does not fill the card (TemporalFix's coarse levels), K is split (ksplit): each block sums a share
+// of the taps × slices in f32 into partial, and another kernel finishes the layer (nets/tfix). GMFSS's
+// GridNet (docs/engines.md) adds a PReLU at read time (in_slope), on the tile in shared memory.
 
 #pragma once
 
@@ -25,8 +23,6 @@
 
 #include "gpu/nvidia/kernels/conv/tile.h"
 #include "gpu/nvidia/kernels/ptx.cuh"
-
-// --- Convolution kernels ---
 
 namespace kirari::gpu::cuda::conv_native {
 
@@ -59,9 +55,7 @@ struct Params {
   int ksplit = 1;            // shares of K (blockIdx.z = pack · ksplit + share)
   float* partial = nullptr;  // ksplit > 1: [ksplit][oh · ow][channels of the z grid], f32
   float in_slope = 1.F;      // PReLU of the input, applied to the loaded tile (1: none); the image too
-  // Pixels from the end of a row to the start of the next, by pixels only (kernels/conv/residual.h): of the
-  // input, of an output without residual.
-  int in_gap = 0, out_gap = 0;
+  int in_gap = 0;            // kNhwc: the pixels of the input from the end of a row to the start of the next
 };
 
 // A batch of images (TemporalFix: the six supports): blockIdx.z = image · (z grid per image) + remainder,
@@ -134,6 +128,7 @@ struct Frag<Acc::kF16> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f16(r, a, b0, b1);
   }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[2], std::uint32_t b) { mma_f16(r, a, b); }
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
 };
@@ -150,6 +145,7 @@ struct Frag<Acc::kMixed> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f16(part, a, b0, b1);
   }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[2], std::uint32_t b) { mma_f16(part, a, b); }
   __device__ __forceinline__ void promote() {
     const float2 lo = unpack_half2(part[0]), hi = unpack_half2(part[1]);
     r[0] += lo.x, r[1] += lo.y, r[2] += hi.x, r[3] += hi.y;
@@ -164,6 +160,7 @@ struct Frag<Acc::kF32> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f32(r, a, b0, b1);
   }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[2], std::uint32_t b) { mma_f32(r, a, b); }
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
@@ -358,7 +355,7 @@ __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0,
     if constexpr (O == Out::kPhase) {
       pixel = static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x + px;
     } else {
-      pixel = static_cast<long>(y) * (p.ow + p.out_gap) + x;
+      pixel = static_cast<long>(y) * p.ow + x;
       v = finish8(v, p, pixel, n);
     }
     *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + n) = v;
@@ -387,44 +384,6 @@ __device__ __forceinline__ void spill(const Frag<A> (&acc)[Rows * 2][CT / 8], co
       for (int nt = 0; nt < CT / 8; ++nt) *reinterpret_cast<float2*>(at + nt * 8) = acc[f][nt].pair(h);
     }
   }
-}
-
-// The end of a split-K layer: sum of the shares, bias, FP16 rounding, then as store (residual and activation,
-// or a transpose's phase). One thread per pixel and per eight channels of the z grid (width); blockIdx.y: the
-// batch's image (Batch).
-template <Out O, bool Batch = false>
-__global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
-  if constexpr (Batch) select_image(p, static_cast<int>(blockIdx.y), width);
-  const long pixels = static_cast<long>(p.oh) * p.ow;
-  const int groups = width / 8;
-  const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (i >= pixels * groups) return;
-  const long pixel = i / groups;
-  const int ch = static_cast<int>(i - pixel * groups) * 8;
-  const int per_phase = O == Out::kPhase ? width / 4 : width;
-  const int phase = ch / per_phase, n = ch - phase * per_phase;
-  if (n >= p.out_ch) return;
-  float sum[8] = {};
-  for (int k = 0; k < p.ksplit; ++k) {
-    const auto* from = reinterpret_cast<const float4*>(p.partial + (k * pixels + pixel) * width + ch);
-    const float4 lo = from[0], hi = from[1];
-    sum[0] += lo.x, sum[1] += lo.y, sum[2] += lo.z, sum[3] += lo.w;
-    sum[4] += hi.x, sum[5] += hi.y, sum[6] += hi.z, sum[7] += hi.w;
-  }
-  std::uint32_t w[4];
-#pragma unroll
-  for (int j = 0; j < 4; ++j) {
-    const __half2 h = to_half2(sum[2 * j] + p.bias[ch + 2 * j], sum[2 * j + 1] + p.bias[ch + 2 * j + 1]);
-    w[j] = *reinterpret_cast<const std::uint32_t*>(&h);
-  }
-  uint4 v = make_uint4(w[0], w[1], w[2], w[3]);
-  const int y = static_cast<int>(pixel) / p.ow, x = static_cast<int>(pixel) - y * p.ow;
-  long at = pixel + static_cast<long>(y) * p.out_gap;
-  if constexpr (O == Out::kPhase)
-    at = (2 * y + (phase >> 1)) * (2L * p.ow) + 2 * x + (phase & 1);
-  else
-    v = finish8(v, p, at, n);
-  *reinterpret_cast<uint4*>(p.out + at * p.out_ld + n) = v;
 }
 
 // The sums of a conv_kernel block (or of a kernel that finishes otherwise) in acc: the output tile of origin
@@ -506,78 +465,3 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
 }
 
 }  // namespace kirari::gpu::cuda::conv_native
-
-// --- Resident weights ---
-
-// The C32 residual is the central pixel of the input already loaded for each MMA.
-
-namespace kirari::gpu::cuda::conv_native::resident {
-inline constexpr int kChannels = 32, kPitch = kChannels + 8;
-
-template <int Rows>
-__device__ __forceinline__ __half* at_center(__half* tile, int y, int x, int channel) {
-  return tile + ((y + 1) * Geometry<3, 1, Rows>::kIC + x + 1) * kPitch + channel;
-}
-
-template <int Rows, Acc A>
-__device__ __forceinline__ void stage_resident(const Frag<A> (&acc)[2 * Rows][kChannels / 8], __half* tile,
-                                               const Params& p, int warp, int lane) {
-  const int g = lane >> 2, t = lane & 3;
-#pragma unroll
-  for (int n = 0; n < kChannels / 8; ++n) {
-    const int ch = n * 8 + 2 * t;
-    const float2 bias = __ldg(reinterpret_cast<const float2*>(p.bias + ch));
-    const float2 slope = __ldg(reinterpret_cast<const float2*>(p.slope + ch));
-#pragma unroll
-    for (int fragment = 0; fragment < 2 * Rows; ++fragment) {
-      const int y = warp * Rows + (fragment >> 1);
-#pragma unroll
-      for (int h = 0; h < 2; ++h) {
-        const int x = 16 * (fragment & 1) + g + 8 * h;
-        auto* skip = reinterpret_cast<__half2*>(at_center<Rows>(tile, y, x, ch));
-        const float2 sum = acc[fragment][n].pair(h);
-        const __half2 biased = to_half2(sum.x + bias.x, sum.y + bias.y);
-        const float2 active = activate_pair(add_residual_pair(biased, *skip), slope);
-        *skip = to_half2(active.x, active.y);
-      }
-    }
-  }
-}
-
-template <int Rows, Acc A>
-__global__ void __launch_bounds__(kThreads, 2) resident_residual_kernel(Params p) {
-  using Stripe = Geometry<3, 1, Rows>;
-  extern __shared__ __align__(16) unsigned char storage[];
-  auto* tile = reinterpret_cast<__half*>(storage);
-  const int top = static_cast<int>(blockIdx.y) * Stripe::kTH;
-  const int left = static_cast<int>(blockIdx.x) * kTW;
-  const int tid = static_cast<int>(threadIdx.x), warp = tid / 32, lane = tid % 32;
-  Frag<A> acc[2 * Rows][kChannels / 8];
-#pragma unroll
-  for (auto& fragment : acc)
-#pragma unroll
-    for (auto& channels : fragment) channels.clear();
-
-  load_nhwc<kChannels, 1, Stripe::kIR, Stripe::kIC>(tile, p, 0, top - 1, left - 1);
-  cp_async_wait_all();
-  __syncthreads();
-  accumulate<kChannels, kChannels, 3, 1, Rows, A>(acc, tile, p.w, 0, kChannels / 16, 0, 9, warp, lane);
-  __syncthreads();
-  stage_resident<Rows>(acc, tile, p, warp, lane);
-  __syncthreads();
-
-  constexpr int kVectors = kChannels / 8;
-  for (int i = tid; i < Stripe::kTH * kTW * kVectors; i += kThreads) {
-    const int pixel = i / kVectors, ch = (i % kVectors) * 8;
-    const int y = pixel / kTW, x = pixel % kTW;
-    if (top + y >= p.oh || left + x >= p.ow) continue;
-    auto* out = p.out + (static_cast<long>(top + y) * p.ow + left + x) * p.out_ld + ch;
-    *reinterpret_cast<uint4*>(out) = *reinterpret_cast<const uint4*>(at_center<Rows>(tile, y, x, ch));
-  }
-}
-
-template <int Rows, Acc A>
-void launch(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
-  resident_residual_kernel<Rows, A><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p);
-}
-}  // namespace kirari::gpu::cuda::conv_native::resident

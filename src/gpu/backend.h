@@ -52,8 +52,8 @@ using BackendLog = std::function<void(BackendLogLevel level, std::string_view me
 // 25 to 30 are reserved.
 // Precision asked for (app/play/settings/settings.h, strict_precision: "Quality · FP32" in the Precision
 // list, or SPAN's Quality notch): the Vulkan engine gate keeps a reduced precision only within 0.5 dB of the
-// reference kernels, even when the loss does not show (vulkan/backend/tune/gate.h); the CUDA backend turns
-// off the f16 sums of its interpolation networks.
+// reference kernels, even when the loss does not show (vulkan/backend/tune/gate.h). Read by the Vulkan
+// backend; no effect elsewhere.
 inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 // --vk-no-matrix (tool): the Vulkan backend acts as if the card had no cooperative matrices, like
@@ -196,9 +196,9 @@ class Engine {
   // (rife_time): an engine that keeps the work on the frames of the previous call skips it (a window prepared
   // once, one call per instant). No effect on the others.
   virtual void next_times_only() {}
-  // The next call takes as frames A those that were frames B of the previous call on this engine, unchanged
-  // (the next pair of the same shot): an engine that keeps B's encoding reuses it for A and encodes only the
-  // new B. No effect on the others.
+  // The frames of the next call are those of the previous one on this engine, unchanged, but the first, which
+  // leaves, and the last, which is new: the next pair of the same shot, or DistilDRBA's three frames one
+  // further. An engine that keeps their encodings only encodes the last one. No effect on the others.
   virtual void next_pair_follows() {}
   // A is the B of the last GMFSS pass and the player still holds its output tensors. True: the engine reuses
   // the features, which the player can bind to the same tensors.

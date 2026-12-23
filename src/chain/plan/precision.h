@@ -1,7 +1,6 @@
-// The two precision levels of the native kernels: Balance and Quality. SPAN sums in f16 at Balance, in f32 at
-// Quality (span_variants.h), which also turns off the f16 sums the other networks keep for speed
-// (strict_precision, docs/engines.md). A missing level gives way to Balance. The INT8 Performance level is
-// retired: a play.toml that names it reads as Balance (settings_schema.cpp).
+// The two precision levels of SPAN's native kernels: Balance sums in f16, Quality in f32 (span_variants.h).
+// The other networks have one (docs/engines.md). A missing level gives way to Balance. The INT8 Performance
+// level is retired: a play.toml that names it reads as Balance (settings_schema.cpp).
 #pragma once
 
 #include <cstdint>

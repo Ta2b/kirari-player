@@ -38,7 +38,7 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   if (engines_.drba()) {
     if (auto ok = drba_.arrive(frame, spec); !ok) return ok;
   } else if (!ingested) {
-    auto debanded = temporal_.ingest(frame, spec, frames_.now().rgb->tensor());
+    auto debanded = temporal_.ingest(frame, spec, frames_.renew(frames_.now()));
     if (!debanded) return std::unexpected(std::move(debanded.error()));
     frames_.head.debanded = *debanded;
   }

@@ -146,9 +146,6 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  // The f16 sums of GMFlow's transformer and of the residual layers of the interpolation networks
-  // (docs/engines.md): a precision given up for speed, so "Speed over precision" unchecked turns them off.
-  backend->fast_sums_ = (init.trials & kStrictPrecision) == 0;
   // Two bench trials, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
   const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: bench
   const char* const tfix_sums = std::getenv("KIRARI_AB_TFIX_SUMS");         // env: bench
@@ -393,7 +390,7 @@ void CudaBackend::free_after_lanes(void* memory) {
   const auto handle = reinterpret_cast<std::uintptr_t>(memory);
   forget_pan(std::span(&handle, 1));
   hazards_.forget(handle);  // freed behind all lanes
-  // A future allocation at the same address does not inherit RIFE's compact flag.
+  // A future allocation at the same address does not inherit RIFE's window.
   forget_rife_input(reinterpret_cast<std::uintptr_t>(memory));
   cudaStream_t free_on = stream_;
   bool ordered = free_on != nullptr;
@@ -455,10 +452,6 @@ GpuTiming& CudaBackend::stage(std::string_view name) {
 
 std::expected<void, Refusal> CudaBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs) {
-  // Whoever reads RIFE's input last decides what rife_time writes there. Each input: DistilDRBA's second
-  // (pair12) also clears a flag set on its address.
-  const bool fused_rife = dynamic_cast<RifeFusedEngine*>(&engine) != nullptr;
-  for (const Tensor& input : inputs) note_rife_reader(input, fused_rife);
   if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine)) return enqueue_rife_fused(*rife, inputs, outputs);
   if (auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine)) return enqueue_drba_fused(*drba, inputs, outputs);
   if (dynamic_cast<TfixWindowEngine*>(&engine) != nullptr ||

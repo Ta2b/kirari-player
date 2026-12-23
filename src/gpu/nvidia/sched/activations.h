@@ -35,33 +35,12 @@ class SharedActivations {
   void* data() const { return data_; }
   std::int64_t bytes() const { return bytes_; }
   std::uint64_t generation() const { return generation_; }
-  // What is written into the area. Each engine declares at its enqueue the bytes it writes there: used for an
-  // integer engine (SPAN, ArtCNN, TFix, RIFE), [0, end), which also raises activation_peak; wrote for the
-  // buffers of a fused engine, [from, end). A fused engine that keeps its buffers from one call to the next
-  // (DistilDRBA: the kept encoding) declares itself their keeper (keep); they stay valid (kept_by) as long as
-  // no other engine has written over them. A SPAN that passes between two of its calls on the same area (a
-  // single lane) therefore does not erase them, nor does another fused engine that has its own region
-  // (region_offset).
-  void used(const void* user, std::int64_t end) {
-    activation_peak_ = std::max(activation_peak_, end);
-    wrote(user, 0, end);
-  }
-  void wrote(const void* user, std::int64_t from, std::int64_t end) {
-    std::erase_if(keepers_, [&](const Keeper& k) { return k.user != user && k.from < end && from < k.end; });
-  }
-  void wrote(const void* user, std::int64_t end) { wrote(user, 0, end); }
-  void keep(const void* keeper, std::int64_t from, std::int64_t end = kNoEnd) {
-    std::erase_if(keepers_, [keeper](const Keeper& k) { return k.user == keeper; });
-    keepers_.push_back(Keeper{.user = keeper, .from = from, .end = end});
-  }
-  bool kept_by(const void* keeper) const {
-    return keeper != nullptr &&
-           std::ranges::any_of(keepers_, [keeper](const Keeper& k) { return k.user == keeper; });
-  }
-  // The largest activations an integer engine has declared on this area.
+  // The bytes an engine works in from the start of the area, declared at its load and at its calls.
+  void used(std::int64_t end) { activation_peak_ = std::max(activation_peak_, end); }
+  // The most that was declared.
   std::int64_t activation_peak() const { return activation_peak_; }
-  // The region of a fused engine's buffers: above the activations (activation_peak, and floor, its own
-  // activations) and the regions of the fused engines placed before it, aligned on 256 bytes. The region is
+  // The region of an engine whose buffers lie above the activations (TemporalFix): those of all the engines
+  // (activation_peak), its own (floor), and the regions placed before it, aligned on 256 bytes. The region is
   // recorded (or updated) at the call; an earlier region that changes size moves the later ones, which see it
   // at their next call (their offset changes). drop_region when the engine leaves.
   std::int64_t region_offset(const void* user, std::int64_t floor, std::int64_t bytes) {
@@ -81,7 +60,7 @@ class SharedActivations {
     }
     return offset;
   }
-  // reserve for the fused engine user, whose region (region_offset) ends at bytes; joined: user already holds
+  // reserve for the engine user, whose region (region_offset) ends at bytes; joined: user already holds
   // this area. A refusal on an area user has not joined (a load, a move to another lane) also takes its
   // region back out: a failed engine would otherwise push the regions of the others up for the rest of the
   // session.
@@ -92,7 +71,6 @@ class SharedActivations {
   }
   void drop_region(const void* user) {
     std::erase_if(regions_, [user](const Region& r) { return r.user == user; });
-    std::erase_if(keepers_, [user](const Keeper& k) { return k.user == user; });
   }
   // Allocation and release by the backend: in the pool, and the old area given back behind all lanes instead
   // of a cudaDeviceSynchronize, the last one too at destruction. Without them: cudaMalloc, and cudaFree after
@@ -112,14 +90,7 @@ class SharedActivations {
   std::int64_t bytes_ = 0;
   std::uint64_t generation_ = 0;
   std::int64_t activation_peak_ = 0;
-  static constexpr std::int64_t kNoEnd = INT64_MAX;
   static constexpr std::int64_t align(std::int64_t bytes) { return (bytes + 255) / 256 * 256; }
-  struct Keeper {
-    const void* user = nullptr;
-    std::int64_t from = 0;
-    std::int64_t end = kNoEnd;
-  };
-  std::vector<Keeper> keepers_;  // at most one per fused engine of the area
   struct Region {
     const void* user = nullptr;
     std::int64_t floor = 0;

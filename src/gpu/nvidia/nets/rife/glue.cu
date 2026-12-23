@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/nets/rife/glue.cuh"
 #include "gpu/nvidia/nets/rife/glue.h"
 
@@ -33,7 +34,7 @@ std::array<Channel, kChannels> channels() {
   const float n = 1.F / static_cast<float>(S::kSide * S::kSide);
   for (int i = 0; i < 2; ++i) {
     for (int k = 0; k < 3; ++k) c[8 * i + k] = {3 * i + k, n};
-    for (int k = 0; k < 4; ++k) c[8 * i + 4 + k] = {6 + 4 * i + k, kEncodingScale * n};
+    for (int k = 0; k < 4; ++k) c[8 * i + 4 + k] = {6 + 4 * i + k, n};
   }
   if (S::kFirst) {
     c[29] = {14, 1.F};
@@ -79,8 +80,7 @@ std::vector<std::uint32_t> pack(const RifeNativeConv& conv) {
 
 struct Make {
   int reduce = 0, before = 0, inputs = 0, outputs = 0;
-  bool fast = false;  // f16 sums
-  int slices = 1;     // of the outputs
+  int slices = 1;  // of the outputs
   int shared = 0;
   void (*kernel)(Params) = nullptr;
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
@@ -89,26 +89,25 @@ struct Make {
 template <int D, int Last, int Cout, Acc A>
 Make make(int slices = 1) {
   using S = Shape<D, Last, Cout>;
+  // The engine puts the outputs where the flow of the image goes (nets/rife/engine.h).
+  static_assert(Cout <= 16 * D * D);
   return {.reduce = D,
           .before = Last,
           .inputs = S::kFirst ? 15 : 28,
           .outputs = Cout * slices,
-          .fast = A == Acc::kF16,
           .slices = slices,
           .shared = S::kShared,
           .kernel = assembly::glue<D, Last, Cout, A>,
           .packed = pack<S>};
 }
 
-const Make* make_for(const RifeNativeConv& conv, int reduce, int before, bool fast) {
+const Make* make_for(const RifeNativeConv& conv, int reduce, int before) {
   // The noise of the first blocks grows through the network: f32 for them.
-  static const std::array<Make, 8> kMakes{make<8, 0, 48, Acc::kF32>(2), make<8, 8, 64, Acc::kF32>(),
+  static const std::array<Make, 6> kMakes{make<8, 0, 48, Acc::kF32>(2), make<8, 8, 64, Acc::kF32>(),
                                           make<4, 8, 48, Acc::kF32>(),  make<4, 8, 64, Acc::kF32>(),
-                                          make<2, 4, 32, Acc::kF16>(),  make<2, 4, 32, Acc::kF32>(),
-                                          make<1, 2, 16, Acc::kF16>(),  make<1, 2, 16, Acc::kF32>()};
+                                          make<2, 4, 32, Acc::kF16>(),  make<1, 2, 16, Acc::kF16>()};
   const auto found = std::ranges::find_if(kMakes, [&](const Make& m) {
-    return m.reduce == reduce && m.before == before && m.inputs == conv.cin && m.outputs == conv.cout &&
-           (m.fast == fast || reduce >= 4);
+    return m.reduce == reduce && m.before == before && m.inputs == conv.cin && m.outputs == conv.cout;
   });
   return found == kMakes.end() ? nullptr : &*found;
 }
@@ -118,16 +117,11 @@ class Loaded final : public Glue {
   explicit Loaded(const Make& make) : make_(make) {}
 
   cudaError_t load(const RifeNativeConv& conv, cudaStream_t stream) {
-    int device = 0, sms = 1;
-    if (const cudaError_t error = cudaGetDevice(&device); error != cudaSuccess) return error;
-    if (const cudaError_t error = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
-        error != cudaSuccess)
+    Card card;
+    if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
+    if (const cudaError_t error = allow_shared(make_.kernel, make_.shared); error != cudaSuccess)
       return error;
-    if (const cudaError_t error =
-            cudaFuncSetAttribute(make_.kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, make_.shared);
-        error != cudaSuccess)
-      return error;
-    grid_ = dim3(static_cast<unsigned>((std::max(sms, 1) + make_.slices - 1) / make_.slices),
+    grid_ = dim3(static_cast<unsigned>((card.sms + make_.slices - 1) / make_.slices),
                  static_cast<unsigned>(make_.slices));
     slope_ = conv.slope.front();
     outputs_ = conv.cout;
@@ -166,9 +160,9 @@ class Loaded final : public Glue {
 
 }  // namespace
 
-std::unique_ptr<Glue> Glue::create(const RifeNativeConv& conv, int reduce, int before, bool fast,
-                                   cudaStream_t stream, cudaError_t& error) {
-  const Make* const make = make_for(conv, reduce, before, fast);
+std::unique_ptr<Glue> Glue::create(const RifeNativeConv& conv, int reduce, int before, cudaStream_t stream,
+                                   cudaError_t& error) {
+  const Make* const make = make_for(conv, reduce, before);
   const bool plain = !conv.transposed && conv.stride == 2 && conv.scale.empty() && !conv.slope.empty() &&
                      conv.slope.front() <= 1.F &&
                      std::ranges::all_of(conv.slope, [&](float s) { return s == conv.slope.front(); });

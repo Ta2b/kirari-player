@@ -10,6 +10,7 @@
 // pass.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -17,6 +18,7 @@
 #include <span>
 
 #include "chain/run/host_waits.h"
+#include "chain/run/kept_encodings.h"
 #include "chain/run/upscale_grid.h"
 #include "chain/run/upscale_pairs.h"
 #include "chain/run/upscale_shared.h"
@@ -71,18 +73,16 @@ class DrbaStage {
   void log() const;
 
  private:
-  // The two frames whose RGB planes a graph input holds: on the same trio, only the instant changes
-  // (rife_time), including when the next pair took the three buffers over as they are.
-  struct Filled {
-    const gpu::Tensor* first = nullptr;
-    const gpu::Tensor* second = nullptr;
-    bool operator==(const Filled&) const = default;
+  // An input of the graph, and the numbers of the two frames whose RGB planes it holds (WorkFrame::serial):
+  // on the same ones only the instant changes (rife_time), whatever buffers they moved to.
+  struct Input {
+    std::unique_ptr<gpu::TensorBuffer> planes;  // 1 × 7 × ph × pw
+    std::array<std::uint64_t, 2> images{};
   };
   // The measurement of (b, after) read back. timed: the host wait goes to the final profile.
   std::expected<void, Refusal> settle(bool timed);
   void keep_scores(const gpu::PairScores& scores);
-  // True when the six RGB planes have been taken over.
-  std::expected<bool, Refusal> fill(gpu::TensorBuffer& input, Filled& filled, const Filled& wanted, float u,
+  std::expected<void, Refusal> fill(Input& input, const WorkFrame& first, const WorkFrame& second, float u,
                                     bool reads_time);
   std::expected<void, Refusal> run(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
 
@@ -124,11 +124,10 @@ class DrbaStage {
   std::int64_t bridge_left_us_ = kNoPts;  // the instants of the two among the shots (shot_us)
   std::int64_t bridge_right_us_ = kNoPts;
 
-  std::unique_ptr<gpu::TensorBuffer> pair01_;  // the two inputs of the graph: 1 × 7 × ph × pw
-  std::unique_ptr<gpu::TensorBuffer> pair12_;
-  Filled filled01_;
-  Filled filled12_;
+  Input pair01_;
+  Input pair12_;
   bool time_op_ = true;                      // false if the backend refuses rife_time
+  KeptEncodings<3> encoded_;                 // by the last pass carried through
   std::unique_ptr<gpu::TensorBuffer> out_;   // image variant: 1 × 3 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> flow_;  // motion variant: 1 × 4 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> mask_;  // 1 × 1 × ph × pw

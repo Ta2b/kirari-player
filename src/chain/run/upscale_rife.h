@@ -9,6 +9,7 @@
 #include <memory>
 #include <span>
 
+#include "chain/run/kept_encodings.h"
 #include "chain/run/upscale_shared.h"
 #include "chain/run/upscale_smooth.h"
 #include "core/types.h"
@@ -32,28 +33,17 @@ class RifePasses {
   // RIFE's image at instant t, cropped into into.
   std::expected<void, Refusal> image(float t, const gpu::Tensor& into);
   // A cut or a jump: the encoding of the frames before it no longer serves.
-  void forget() { encoded_ = {}; }
+  void forget() { encoded_.forget(); }
   std::uint64_t runs() const { return runs_; }
-  void log() const;
+  void log() const { encoded_.log("RIFE"); }
 
  private:
-  // The frames of each input by their number, A then B; 0 for a frame that is not a source as ingested
-  // (smoothed B) or a failed write.
-  using Images = std::array<std::uint64_t, 2>;
-  struct Encoded {
-    const gpu::Engine* engine = nullptr;  // null: nothing certain (start, cut, jump, failed pass)
-    std::uint32_t buffer = 0;
-    Images images{};
-  };
+  using Encoded = KeptEncodings<2>;  // A then B; no number for a smoothed B
   const gpu::Tensor& input() const { return inputs_[pair_]->tensor(); }
   // Without rewriting the grid if it is already there (rife_pair), otherwise everything (rife_input).
   std::expected<void, Refusal> write_pair(float t);
   // Instant t alone (rife_time) when the pair's frames are there and the backend can; nothing if it is too.
   std::expected<void, Refusal> write_instant(float t);
-  // Tells the engine what its previous pass already encoded: the same frames in the same buffer, at another
-  // instant (next_times_only), or the following pair, A being the B of its previous pass
-  // (next_pair_follows).
-  void announce(gpu::Engine& engine);
 
   StageShared& shared_;
   const UpscaleSetup& setup_ = shared_.setup;
@@ -63,18 +53,14 @@ class RifePasses {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> inputs_;  // 1 × rife_planes × ph × pw
   std::unique_ptr<gpu::TensorBuffer> out_;                    // image variant: 1 × 3 × ph × pw
   std::uint32_t pair_ = 0;                                    // the input of the current pair
-  std::array<Images, 2> images_{};
+  std::array<Encoded::Images, 2> images_{};                   // of each input
   std::array<bool, 2> mesh_{};  // the input holds the grid, written by a rife_input
   bool in_pair_ = false;        // the input holds the current pair's frames
   float in_t_ = 0.0F;           // and this instant
   bool time_op_ = true;         // false if the backend has no rife_time
   bool pair_op_ = true;         // false if the backend has no rife_pair
-  Encoded encoded_;             // the last pass carried through
+  Encoded encoded_;             // by the last pass carried through
   std::uint64_t runs_ = 0;
-  std::uint64_t kept_ = 0;       // passes announced without an encoder (same pair)
-  std::uint64_t followed_ = 0;   // passes announced with only B to encode
-  std::uint64_t after_gap_ = 0;  // A and B encoded: the previous pair had no pass
-  std::uint64_t cold_ = 0;       // A and B encoded: start, cut, jump, another engine, smoothed B
 };
 
 }  // namespace kirari::app::play

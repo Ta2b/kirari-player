@@ -1,8 +1,7 @@
-// The plan of the native convolutions, shared by RIFE, DistilDRBA, TemporalFix and GMFSS: the ways to launch
-// a layer (Kind), the shape a tuning chooses for each (Config), the kernel of each shape
-// (kernels/conv/pick.cu) and the layout of the weights in FP16 (kernels/conv/weights.cu). The layers that do
-// more than a convolution stay in their network: RIFE's end (nets/rife/plan.h), its assembly
-// (nets/rife/glue.h). Read by nvcc only (C++20).
+// The plan of the native convolutions, shared by TemporalFix, GMFSS and ArtCNN: the ways to launch a layer
+// (Kind), its shape (Config), the kernel of each shape (kernels/conv/pick.cu) and the layout of the weights
+// in FP16 (kernels/conv/weights.cu). The layers that do more than a convolution stay in their network. Read
+// by nvcc only (C++20).
 #pragma once
 
 #include <cstddef>
@@ -17,6 +16,11 @@
 
 namespace kirari::gpu::cuda::conv_native {
 
+// Where the next tensor of a zone can start.
+constexpr std::int64_t align256(std::int64_t bytes) {
+  return (bytes + 255) / 256 * 256;
+}
+
 // The ways to launch a layer.
 enum class Kind : std::uint8_t {
   kSame,     // 3 × 3, stride 1
@@ -27,13 +31,11 @@ enum class Kind : std::uint8_t {
 };
 
 // The shape of a layer: slice of the input channels (kc), tile of the output channels (ct), rows per warp
-// (rows: the pixel tile is 4 · rows rows by 32 columns), parts of K (ksplit).
+// (rows: the pixel tile is 4 · rows rows by 32 columns).
 struct Config {
   int kc = 16;
   int ct = 16;
   int rows = 2;
-  int ksplit = 1;
-  bool resident_residual = false;
 };
 
 constexpr int kernel_size(Kind kind) {
@@ -45,30 +47,11 @@ constexpr int stride_of(Kind kind) {
 
 using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p);
 
-// What bounds the shapes of a layer: input and output channels (padded to 16), output grid, phases (4 for a
-// block transposed).
-struct Extent {
-  int cin = 16;
-  int cout = 16;
-  int oh = 0;
-  int ow = 0;
-  int phases = 1;
-};
-
 // The kernel of this shape in FP32 sums, or null if it does not exist: no 64-column tile (its 128 accumulator
 // registers spill), two rows per warp at stride 1, one at stride 2.
 Launch pick_for(Kind kind, int kc, int ct, int rows);
-// ResConv K32 and C32, two rows per warp (native RIFE). See can_reside for the interface.
-Launch pick_resident_residual();
 // The first three convolutions of the GridNet can read the planes of groups of eight channels.
 Launch pick_blocked8(const Config& cfg);
-// The shapes to try when tuning: every slice, tile and height that a kernel does, each without
-// splitting K, and split enough for two waves on sms multiprocessors when its grid makes fewer (the coarse
-// blocks, 60 × 34 pixels at 1080p), at most one part per tap and slice. Neither the encoder nor a layer read
-// from the frame splits K: at full size, their grid already fills the card.
-std::vector<Config> configs(Kind kind, const Extent& extent, int sms);
-// The end of a layer with K split (reduce_kernel), width: channels of the z grid.
-void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);
 
 // The weights of a layer in FP16, [phase][cout][tap][cin] (cout and cin padded to 16 with zeros), the beta of
 // a folded residual (w · s, b · s), and its biases [phase][cout]. A single phase except for a block
@@ -80,6 +63,11 @@ struct Dense {
   int cin = 0;
   std::vector<__half> w;
   std::vector<float> bias;
+
+  // The bits of a weight of the first phase.
+  std::uint32_t bits(int output, int tap, int input) const {
+    return __half_as_ushort(w[static_cast<std::size_t>((output * taps + tap) * cin + input)]);
+  }
 };
 Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin);
 // The weights stored in the order of the mma B fragments for a tile of ct outputs: one package per phase and

@@ -89,11 +89,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
     return refuse(RefusalCode::FormatUnsupported, "DistilDRBA: artifact of a retired engine");
   auto recipe = direct_recipe(artifact.path);
   if (!recipe) return std::unexpected(std::move(recipe.error()));
-  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe, fast_sums_);
+  auto engine = DrbaFusedEngine::load(*key, *recipe, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info,
-      std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,
-                  (*engine)->generic() ? "shared convolution engine" : "kernels dedicated to 1920×1088"));
+  log(BackendLogLevel::Info, std::format("direct CUDA DistilDRBA loaded: {}×{}", key->width, key->height));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
@@ -116,16 +114,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& en
   GpuTiming& timing = stage_named("fused DistilDRBA engine {}×{}", shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
-  // On pair01, all the consumers of the time can read the scalar set by rife_time. An ordinary input keeps
-  // its dense plane.
-  const bool scalar_time =
-      !inputs.empty() && std::ranges::find(stale_times_, inputs[0].handle + inputs[0].offset,
-                                           &StaleTime::key) != stale_times_.end();
-  auto queued = engine.enqueue(stream_, zone, inputs, outputs, scalar_time);
-  if (queued) {
-    note_rife_reader(inputs[0], true);
-    note_rife_reader(inputs[1], true);  // input 12 only supplies RGB planes to the engine
-  }
+  auto queued = engine.enqueue(stream_, zone, inputs, outputs);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())

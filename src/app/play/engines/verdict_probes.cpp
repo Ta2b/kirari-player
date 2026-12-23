@@ -736,7 +736,7 @@ std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gp
   // Images 0 to 3, a = 1 and b = 2: before ½ centred on a (img0 the image before), from ½ on b (img2 the
   // image after), the warp reading the centre image then the other (upscale_drba.cpp). Between the two
   // instants, one before ½ that only changes the time planes (×5 and more in playback); its shot goes after
-  // the two others.
+  // the two others. The last one only has a new image, as all of them at ×2.
   constexpr float kTimesOnly = 0.4F;
   std::optional<VerdictShot> times_only;
   for (const float t : {kInstants[0], kTimesOnly, kInstants[1]}) {
@@ -750,6 +750,7 @@ std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gp
                                   (*pair01)->tensor(), (*pair12)->tensor());
         !filled)
       return std::unexpected(std::move(filled.error()));
+    if (call.on_b) engine.next_pair_follows();
     const std::array inputs{(*pair01)->tensor(), (*pair12)->tensor()};
     std::vector<gpu::Tensor> outputs = out->tensors;
     if (auto ran = backend.enqueue(engine, inputs, outputs); !ran)
