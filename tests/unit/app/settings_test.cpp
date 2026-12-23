@@ -381,6 +381,18 @@ TEST_CASE("An option that sets several fields: a menu change of one saves them a
   saved = settings_to_save(running, file, started, *lite);
   CHECK(saved.rife_model == "rife_v4.25.onnx");
   CHECK(saved.motion_engine == MotionEngine::Rife);
+  // --motion chose the engine: a RIFE model taken in the menu makes it a choice too.
+  const std::array<std::string_view, 2> motion{"film.mkv", "--motion=rife"};
+  const auto by_engine = parse_play_options(motion);
+  REQUIRE(by_engine);
+  started = settings_for(file, *by_engine);
+  running = started;
+  running.rife_model = "rife_v4.25.onnx";
+  saved = settings_to_save(running, file, started, *by_engine);
+  CHECK(saved.rife_model == "rife_v4.25.onnx");
+  CHECK(saved.motion_engine == MotionEngine::Rife);
+  // Nothing changed in the menu: the option stays the launch's.
+  CHECK(settings_to_save(started, file, started, *by_engine).motion_engine == MotionEngine::DistilDrba);
   // Another engine: the option's RIFE model, which it does not play, does not enter the file.
   file.rife_model = "rife_v4.25.onnx";
   started = settings_for(file, *lite);

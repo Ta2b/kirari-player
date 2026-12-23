@@ -58,7 +58,7 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   keep("--work-height", &PlaySettings::work_height);
   keep("--rife-model", &PlaySettings::rife_model);
   keep("--rife-model", &PlaySettings::motion_engine, &PlaySettings::rife_model);
-  keep("--motion", &PlaySettings::motion_engine);
+  keep("--motion", &PlaySettings::motion_engine, &PlaySettings::rife_model);
   keep("--rife", &PlaySettings::rife_factor, &PlaySettings::rife_factor_den, &PlaySettings::rife_auto);
   keep("--rife", &PlaySettings::rife_factor_den, &PlaySettings::rife_factor, &PlaySettings::rife_auto);
   // The option turns Auto off for this playback only.
