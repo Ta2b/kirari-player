@@ -6,11 +6,15 @@
 
 #include <expected>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stop_token>
 #include <thread>
+#include <utility>
 
+#include "app/play/player/pumped_task.h"
 #include "audio/subtitle_offset.h"
 #include "core/types.h"
 
@@ -25,10 +29,17 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
                                                          const std::filesystem::path& subtitles,
                                                          const std::stop_token& stop);
 
-// An alignment in the background, one at a time; the player reads the result in its round (finished).
+// An alignment in the background, one at a time; the player reads the result in its round (finished). Its
+// thread only touches a state it shares: a read stuck on a silent share is left to its fate
+// (stop_or_abandon) instead of freezing the window that closes the menu or changes the subtitles.
 class SubtitleSyncJob {
  public:
-  SubtitleSyncJob() = default;
+  using Work = std::function<std::expected<audio::OffsetFound, Refusal>(
+      const std::filesystem::path& video, const std::filesystem::path& subtitles,
+      const std::stop_token& stop)>;
+  SubtitleSyncJob() : SubtitleSyncJob(&sync_to_audio) {}
+  explicit SubtitleSyncJob(Work work) : work_(std::move(work)) {}  // exposed for the tests
+  ~SubtitleSyncJob() { cancel(); }
   SubtitleSyncJob(const SubtitleSyncJob&) = delete;
   SubtitleSyncJob& operator=(const SubtitleSyncJob&) = delete;
 
@@ -40,10 +51,16 @@ class SubtitleSyncJob {
   std::optional<std::expected<audio::OffsetFound, Refusal>> finished();
 
  private:
-  mutable std::mutex mutex_;
-  std::optional<std::expected<audio::OffsetFound, Refusal>> done_;
-  bool running_ = false;
-  std::jthread worker_;  // last: stopped and joined before the rest
+  struct Shared {
+    std::mutex mutex;
+    std::optional<std::expected<audio::OffsetFound, Refusal>> done;
+    bool running = false;
+  };
+
+  Work work_;
+  std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();  // the last alignment's own
+  std::jthread worker_;
+  ExitFlag exited_;
 };
 
 }  // namespace kirari::app::play

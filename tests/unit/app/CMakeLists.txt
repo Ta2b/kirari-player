@@ -159,6 +159,7 @@ kirari_add_unit_tests(app
     stage_rig.cpp
     subtitle_lead_test.cpp
     subtitle_queue_test.cpp
+    subtitle_sync_test.cpp
     system_language_test.cpp
     tally_test.cpp
     temporal_fix_test.cpp
