@@ -388,6 +388,25 @@ TEST_CASE("the bench judges a level as the calibration judges its trials (C07-06
   CHECK(holds(judged_run(economy)));
 }
 
+TEST_CASE("a run is judged on the stages it played", "[auto_bench]") {
+  // A 30 Hz display shows no frame in between: SPAN alone, at the source's 24 fps, without a loss.
+  BenchReading reading{
+      .gpu = "x",
+      .run = {.level = Tier::Normal, .presents = 240, .lag_p95_us = 3000, .period_us = 33'333},
+      .interval_mean_us = 41'667,
+      .work_height = 720,
+      .rife_model = "rife_v4.22_lite.onnx",  // the model of the settings, even at --rife=0
+      .new_frames = 240};
+  reading.played = PlayedStages{.span = true, .rife = false};
+  CHECK(holds(judged_run(reading)));
+  const CompareOutcome outcome{
+      .a = {.name = "one"}, .b = {.name = "two"}, .reading_a = reading, .reading_b = reading};
+  CHECK_FALSE(format_compare_report(outcome).contains(i18n::tr("does not hold")));
+  // Interpolation that ran at the source's rate does not hold.
+  reading.played->rife = true;
+  CHECK_FALSE(holds(judged_run(reading)));
+}
+
 TEST_CASE("bench.toml notes the engine and only applies to it (C07-06)", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};

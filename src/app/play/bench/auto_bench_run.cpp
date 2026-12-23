@@ -263,6 +263,27 @@ void keep_engine(Trial& trial, const std::string& engine, std::vector<std::strin
   if (!trial.reading && !trial.why.empty()) notes.push_back(trial.why);
 }
 
+// The chain a run is judged on: the stages it played. An older player does not say them: asked stands for it.
+ChainCandidate played_chain(const BenchReading& reading, ChainCandidate asked) {
+  if (reading.played) {
+    asked.span = reading.played->span;
+    asked.rife = reading.played->rife;
+  }
+  return asked;
+}
+
+// A level's chain: Economy asks for neither SPAN nor RIFE (auto_config.cpp), the other levels for both, RIFE
+// only where the display shows it.
+ChainCandidate level_chain(const BenchReading& reading) {
+  const bool full = reading.run.level != Tier::Economy;
+  return played_chain(reading, {.span = full, .rife = full, .height = reading.work_height});
+}
+
+// The RIFE model to try above the one this level played; nothing where no interpolation played.
+std::optional<std::string> finer_rife_model(const BenchReading& base) {
+  return level_chain(base).rife ? next_rife_model(base.rife_model) : std::nullopt;
+}
+
 bool explore_held(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
   keep_engine(trial, engine, notes);
   return trial.reading && holds(judged_run(*trial.reading));
@@ -272,9 +293,7 @@ bool explore_held(Trial& trial, const std::string& engine, std::vector<std::stri
 
 BenchRun judged_run(const BenchReading& reading) {
   BenchRun run = reading.run;
-  // Economy plays neither SPAN nor RIFE (auto_config.cpp); the other levels play both.
-  const bool full = run.level != Tier::Economy;
-  const ChainCandidate chain{.span = full, .rife = full, .height = reading.work_height};
+  const ChainCandidate chain = level_chain(reading);
   run.short_of_target = !trial_holds(chain, reading, trial_target_fps(chain, run.period_us));
   return run;
 }
@@ -300,10 +319,10 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
 namespace {
 
 // A compared variant's verdict, the calibration's (trial_holds): its losses per target frame, and with RIFE
-// its credited frame rate. The chain is read from what the variant played.
+// its credited frame rate.
 bool compare_holds(const BenchReading& r) {
-  const ChainCandidate chain{
-      .span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height};
+  const ChainCandidate chain =
+      played_chain(r, {.span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height});
   return trial_holds(chain, r, trial_target_fps(chain, r.run.period_us));
 }
 
@@ -466,7 +485,7 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
         outcome.result.work_height = height;
       }
       if (!cancelled) {
-        if (const auto better = next_rife_model(base->rife_model)) {
+        if (const auto better = finer_rife_model(*base)) {
           std::vector<std::string> extra{std::format("--rife-model={}", *better)};
           if (outcome.result.work_height > 0)
             extra.push_back(std::format("--work-height={}", outcome.result.work_height));

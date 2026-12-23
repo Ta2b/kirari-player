@@ -185,6 +185,37 @@ TEST_CASE("the evaluation goes up to the last level that holds and explains the 
   CHECK(shown.get().step == BenchStep::Levels);
 }
 
+TEST_CASE("the evaluation tries no other RIFE model where no interpolation played", "[bench_steps]") {
+  const FakePlayer fake(2);
+  const BenchPlan plan{.executable = fake.exe, .video = "/v/a.mkv", .work_dir = fake.dir / "w"};
+  // A 30 Hz display shows no frame in between: the levels play SPAN alone, at the source's 24 fps.
+  BenchReading reading{
+      .gpu = "RTX 4050 Laptop",
+      .driver = "580",
+      .run = {.level = Tier::Normal, .presents = 240, .lag_p95_us = 1000, .period_us = 33'333},
+      .interval_mean_us = 41'667,
+      .work_height = 1080,
+      .rife_model = "rife_v4.22_lite.onnx",
+      .new_frames = 240,
+      .played = PlayedStages{.span = true, .rife = false}};
+  std::ofstream(fake.dir / "lecture-2.toml") << format_reading(reading);
+  const auto still = run_bench(plan, std::stop_token{});
+  REQUIRE(still);
+  CHECK(still->result.level == Tier::Normal);
+  CHECK(still->result.rife_model.empty());
+  // The same on a 60 Hz display, interpolated: the model above is tried and holds.
+  reading.run.presents = 480;
+  reading.run.period_us = 16'667;
+  reading.interval_mean_us = 20'833;
+  reading.new_frames = 480;
+  reading.played = PlayedStages{.span = true, .rife = true};
+  std::ofstream(fake.dir / "lecture-2.toml") << format_reading(reading);
+  const auto moving = run_bench(plan, std::stop_token{});
+  REQUIRE(moving);
+  CHECK(moving->result.level == Tier::Normal);
+  CHECK(moving->result.rife_model == "rife_v4.25.onnx");
+}
+
 TEST_CASE("a first failing trial gives a refusal that quotes the last error line", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   const FakePlayer fake(0, true);
