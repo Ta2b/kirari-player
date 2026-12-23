@@ -19,16 +19,8 @@ namespace kirari::media {
 namespace {
 
 constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
-constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
 
 }  // namespace
-
-// a + b, clamped to [INT64_MIN, INT64_MAX] (std::add_sat only arrives in C++26).
-std::int64_t add_saturated(std::int64_t a, std::int64_t b) {
-  if (b > 0 && a > kMax - b) return kMax;
-  if (b < 0 && a < kMin - b) return kMin;
-  return a + b;
-}
 
 // av_rescale_q returns INT64_MIN (AV_NOPTS_VALUE) when the result overflows, and subtracting the offset from
 // it would be undefined. An overflow stays "without timestamp", the offset is saturated.

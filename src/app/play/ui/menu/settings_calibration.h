@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/screen/battery_watch.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -18,8 +19,7 @@ namespace kirari::app::play {
 // What the box keeps from one frame to the next; the profile it shows is in the choices
 // (SettingsChoices::profile).
 struct CalibrationNote {
-  bool on_battery = false;  // read again every few seconds, not at each frame
-  std::int64_t battery_read_us = 0;
+  BatteryWatch battery;
   std::string copied;  // the results "Copy the results" copied last: another measure is not copied yet
 };
 

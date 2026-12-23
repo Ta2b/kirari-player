@@ -951,6 +951,15 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
     chain.next_file.reset();
   }
   if (!chain.reopen || failure) return std::nullopt;
+  p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
+  if (!chain_reopens(chain.reopen.has_value(), session.quit_asked())) {
+    log_channel("app")->info("closed while the chain was about to reopen");
+    if (*chain.reopen != chain.running) {  // a setting: written as the player leaves
+      p.unsaved = chain.reopen;
+      p.unsaved->volume = p.ui.controls().volume();
+    }
+    return std::nullopt;
+  }
   Reopen reopen{.settings = *chain.reopen,
                 .position_us = reopen_start_us(session, chain.reopen_at_us),
                 .paused = session.paused() && !chain.next_file,
@@ -963,7 +972,6 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
                 .next_paused = chain.next_paused,
                 .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
-  p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
   p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), chain.running, reopen.settings));
   return reopen;
 }
@@ -1017,10 +1025,9 @@ bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const Cha
 }
 
 // Nobody reads the next launch's files any more once the player leaves, and its last writes wait for the
-// disk. A failure can still reopen the chain.
-void refuse_files_if_leaving(const Session& session, const Chain& chain,
-                             const std::optional<Refusal>& failure) {
-  if (session.quit_asked() && !chain.reopen && !failure && !session.failure()) mark_instance_closing();
+// disk. A failure has something to say first.
+void refuse_files_if_leaving(const Session& session, const std::optional<Refusal>& failure) {
+  if (session.quit_asked() && !failure && !session.failure()) mark_instance_closing();
 }
 
 }  // namespace
@@ -1111,7 +1118,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   note_crash_stage(std::format("playing {}", file_name));
   loop.run(failure);
   note_crash_stage(std::format("closing the chain of {}", file_name));
-  refuse_files_if_leaving(session, chain, failure);
+  refuse_files_if_leaving(session, failure);
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);

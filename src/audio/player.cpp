@@ -20,6 +20,7 @@ extern "C" {
 #include "audio/converter.h"
 #include "audio/log.h"
 #include "core/clock.h"
+#include "core/timestamp_jump.h"
 #include "core/types.h"
 
 namespace kirari::audio {
@@ -34,9 +35,8 @@ constexpr std::int64_t kMinResyncUs = 10'000;
 constexpr std::int64_t kMaxResyncUs = 1'000'000;
 // A gap in the audio timestamps, under audio master, is filled with a dated silence: the clock advances at
 // the sound's pace instead of jumping, and the image shows the gap. Under the threshold, packet jitter;
-// beyond the bound, an intended jump in the stream (program change) that the clock follows.
+// beyond core::kMaxPlayedGapUs, an intended jump in the stream (program change) that the clock follows.
 constexpr std::int64_t kGapFillUs = 100'000;
-constexpr std::int64_t kMaxGapFillUs = 10'000'000;
 // After a packet the decoder refused, the gap is that packet and not jitter: a FLAC frame lasts 85 ms.
 constexpr std::int64_t kLostGapFillUs = 10'000;
 // Three refused blocks in a row: a dead device, not a hiccup.
@@ -486,7 +486,7 @@ void AudioPlayer::fill_gap(std::int64_t pts_us) {
   const std::int64_t jitter_us = std::exchange(lost_before_next_, false) ? kLostGapFillUs : kGapFillUs;
   if (master_ || !pushed_end_us_) return;  // screen master: align() already aligns each block
   const std::int64_t gap_us = av_sat_sub64(pts_us, *pushed_end_us_);
-  if (gap_us <= jitter_us || gap_us > kMaxGapFillUs) return;
+  if (gap_us <= jitter_us || gap_us > core::kMaxPlayedGapUs) return;
   log_->info("{} ms gap in the audio: filled with silence", gap_us / 1000);
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
@@ -500,7 +500,7 @@ std::int64_t AudioPlayer::lead_in(std::int64_t pts_us) {
   if (master_) return pts_us;  // align() has placed the block
   const std::int64_t playback_us = trim_before_us_.value_or(pts_us);
   const std::int64_t silence_us = av_sat_sub64(av_sat_add64(pts_us, output_->delay_us()), playback_us);
-  if (silence_us <= 0 || silence_us > kMaxGapFillUs) return pts_us;
+  if (silence_us <= 0 || silence_us > core::kMaxPlayedGapUs) return pts_us;
   const std::int64_t from_us = pts_us - silence_us;
   if (auto silence = output_->push_silence(us_to_frames(silence_us, output_->format().sample_rate), from_us);
       !silence) {

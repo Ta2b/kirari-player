@@ -225,6 +225,74 @@ TEST_CASE("The picture goes on when the audio track has nothing to play", "[app]
   CHECK(clock->host_leads() == ends);
 }
 
+// Two transport streams end to end, 2 s each at 25 fps: the second one starts at second_ms.
+std::filesystem::path spliced_clip(const std::string& name, int second_ms) {
+  const media::test::ClipSpec first{.name = name + "-1.ts",
+                                    .container = "mpegts",
+                                    .codec = media::test::VideoCodec::Mpeg4,
+                                    .frames = 50,
+                                    .audio = {{.language = "jpn", .is_default = true, .encoder = "aac"}}};
+  media::test::ClipSpec second = first;
+  second.name = name + "-2.ts";
+  second.video_delay = second_ms / 40;
+  second.audio_start_ms = second_ms;
+  const auto joined = media::test::join_clips(name + ".ts", first, second);
+  REQUIRE(joined);
+  return *joined;
+}
+
+bool host_leads(const Playing& playing) {
+  const auto* clock = dynamic_cast<const LeadClock*>(&playing.pipeline->clock());
+  REQUIRE(clock != nullptr);
+  return clock->host_leads();
+}
+
+// A recording joined to another one, a download with a hole: the clock follows the file whoever leads,
+// instead of living through the gap.
+TEST_CASE("A jump of the file's timestamps does not freeze the picture", "[app][pipeline]") {
+  Playing playing(spliced_clip("app-pipeline-jump", 32'000));
+  bool screen_leads = false;
+  bool seeks = false;
+  SECTION("the sound leads") {}
+  SECTION("the screen leads") {
+    screen_leads = true;
+  }
+  SECTION("the screen leads, after a seek into the gap") {
+    screen_leads = true;
+    seeks = true;
+  }
+  if (screen_leads) REQUIRE(playing.pipeline->stages().set_speed(1.001));
+  const auto shows_past = [&](std::int64_t pts_us) {
+    const auto& shown = playing.screen.record.shown;
+    return !shown.empty() && shown.back().frame && shown.back().frame->pts_us > pts_us;
+  };
+  if (seeks) {
+    REQUIRE(playing.run([&] { return shows_past(200'000); }, 10s));
+    playing.session->command(cmd::Seek{.target_us = 15'000'000});
+  }
+  CHECK(playing.run([&] { return shows_past(33'000'000); }, 10s));
+  CHECK(host_leads(playing) == screen_leads);
+  CHECK(longest_hold_us(playing.screen) < 500'000 + playing.lag.total().count());
+}
+
+// A still picture under music, a fixed title card: the next frame is far, and its sound goes on.
+TEST_CASE("A picture held for more than ten seconds is held when the screen leads", "[app][pipeline]") {
+  media::test::ClipSpec spec{
+      .name = "app-pipeline-held.mkv", .frames = 325, .audio = {{.language = "jpn", .is_default = true}}};
+  for (int n = 0; n < spec.frames; ++n) spec.frame_ticks.push_back(n < 25 ? n : n + 300);
+  const auto file = media::test::write_clip(spec);
+  REQUIRE(file);
+  Playing playing(*file);
+  REQUIRE(playing.pipeline->stages().set_speed(1.001));
+  const auto shown_pts = [&] {
+    const auto& shown = playing.screen.record.shown;
+    return shown.empty() || !shown.back().frame ? kNoPts : shown.back().frame->pts_us;
+  };
+  REQUIRE(playing.run([&] { return shown_pts() == 960'000; }));
+  REQUIRE(host_leads(playing));
+  CHECK_FALSE(playing.run([&] { return shown_pts() != 960'000; }, 3s));
+}
+
 TEST_CASE("The file's chapters come with their kinds, read once", "[app][pipeline]") {
   const auto file = media::test::write_clip(
       media::test::ClipSpec{.name = "app-pipeline-chapters.mkv",

@@ -1,9 +1,13 @@
+#include <algorithm>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include <ass/ass.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../app/captured_log.h"
 #include "subs/ass_library.h"
 #include "subs/srt.h"
 #include "subs/subtitle_track.h"
@@ -236,6 +240,28 @@ TEST_CASE("SubtitleTrack::load: an out-of-bounds cue is discarded, not the file 
   auto track = kirari::subs::test::srt_track(*library, srt);
   REQUIRE(track);
   CHECK(track->event_count() == 2);
+}
+
+TEST_CASE("SubtitleTrack::load: the cues of a badly converted file do not fill the log", "[track][log]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  std::string srt = "1\n00:00:01,000 --> 00:00:03,000\nFirst line of dialogue\n\n";
+  for (int n = 0; n < 1'000; ++n) {
+    srt += std::format("{}\n00:00:0{} --> 00:00:07,000\nUnreadable {}\n\n", (2 * n) + 2, n % 10, n);
+    srt += std::format("{}\n00:00:05,000 --> 3{}:00:00,000\nToo long {}\n\n", (2 * n) + 3, n % 10, n);
+  }
+  const kirari::app::play::test::CapturedLog log;
+  const auto track = kirari::subs::test::srt_track(*library, srt);
+  REQUIRE(track);
+  CHECK(track->event_count() == 1);
+  // Both faults are still said, with the line of the first cue and how many there are.
+  const auto says = [&](std::string_view text) {
+    return std::ranges::any_of(log.lines, [&](const std::string& line) { return line.contains(text); });
+  };
+  CHECK(says("line 6"));
+  CHECK(says("set aside"));
+  CHECK(says("more times"));
+  CHECK(log.lines.size() <= 20);
 }
 
 TEST_CASE("SubtitleTrack: cumulative packet ceiling, reported once (A17-14)", "[track]") {

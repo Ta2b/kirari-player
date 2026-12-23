@@ -110,7 +110,8 @@ bool SettingsPanel::lists_busy() const {
 
 bool SettingsPanel::task_running() const {
   return (sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
-         system_.pending || updates_.pending || export_->waiting();
+         system_.pending || updates_.pending || export_->waiting() ||
+         (calibration_ && calibration_->battery.waiting());
 }
 
 bool SettingsPanel::busy() const {

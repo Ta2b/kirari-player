@@ -16,6 +16,7 @@ extern "C" {
 
 #include "av/input_whitelist.h"
 #include "core/frame.h"
+#include "core/saturated.h"
 
 namespace kirari::app::play {
 
@@ -96,9 +97,27 @@ audio::AudioPacket audio_packet(const media::Packet& packet) {
 bool AudioBridge::try_push(media::Packet&& packet) {
   if (packet.track != track_for(packet.epoch)) return true;  // another track: set aside
   if (!audio_.push_packet(audio_packet(packet))) return false;
-  given_pts_us_ = packet.pts_us;
-  given_epoch_ = packet.epoch;
+  note_given(packet);
   return true;
+}
+
+void AudioBridge::note_given(const media::Packet& packet) {
+  const bool first = given_epoch_ != packet.epoch;
+  given_epoch_ = packet.epoch;
+  given_pts_us_ = packet.pts_us;
+  const std::int64_t before_us = std::exchange(given_end_us_, kNoPts);
+  if (packet.pts_us == kNoPts) return;
+  given_end_us_ = add_saturated(packet.pts_us, std::max<std::int64_t>(packet.duration_us, 0));
+  if (!first && (before_us == kNoPts || !core::jumps(before_us, packet.pts_us))) return;
+  const std::scoped_lock lock(mutex_);
+  if (std::exchange(jumps_epoch_, packet.epoch) != packet.epoch) jumps_.clear();
+  if (jumps_.size() == kMaxJumps) jumps_.erase(jumps_.begin());
+  jumps_.push_back({.from_us = first ? kNoPts : before_us, .to_us = packet.pts_us});
+}
+
+std::vector<core::SoundJump> AudioBridge::jumps(std::uint32_t epoch) const {
+  const std::scoped_lock lock(mutex_);
+  return epoch == jumps_epoch_ ? jumps_ : std::vector<core::SoundJump>{};
 }
 
 bool AudioBridge::lacks(std::uint32_t epoch, std::int64_t pts_us) const {

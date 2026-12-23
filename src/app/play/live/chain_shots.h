@@ -32,7 +32,8 @@ struct ShotJob {
   std::filesystem::path cache_dir;  // empty: no cache
   std::filesystem::path file;
   // What the analysis thread read from the cache before analysing: the video's fingerprint, and whether it
-  // was there whole. Read by the window's thread once `read` is raised.
+  // was there whole. Read by the window's thread once `read` is raised, and shared with the next analysis of
+  // the video from then on only (start_probe).
   struct Cache {
     std::string key;
     std::atomic<bool> read{false};

@@ -10,6 +10,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <utility>
 
 #include "core/thread.h"
 
@@ -82,6 +83,35 @@ bool refused(ThreadRole role, const char* what) noexcept {
     reporter(role, what);
   return false;
 }
+
+#if defined(_WIN32)
+// The calling thread's place in MMCSS. Its handle belongs to the process and outlives the thread; only the
+// thread that took it can give it back, so it goes with the thread.
+class MmcssTask {
+ public:
+  MmcssTask() = default;
+  MmcssTask(const MmcssTask&) = delete;
+  MmcssTask& operator=(const MmcssTask&) = delete;
+  MmcssTask(MmcssTask&&) = delete;
+  MmcssTask& operator=(MmcssTask&&) = delete;
+  ~MmcssTask() { leave(); }
+
+  // False: refused. A thread is in one task at a time.
+  bool join(const wchar_t* task) noexcept {
+    leave();
+    DWORD index = 0;
+    handle_ = AvSetMmThreadCharacteristicsW(task, &index);
+    return handle_ != nullptr;
+  }
+
+ private:
+  void leave() noexcept {
+    if (handle_ != nullptr) AvRevertMmThreadCharacteristics(std::exchange(handle_, nullptr));
+  }
+
+  HANDLE handle_ = nullptr;
+};
+#endif
 }  // namespace
 
 // --- Role and priority ---
@@ -114,9 +144,8 @@ bool set_thread_role(ThreadRole role) noexcept {
     case ThreadRole::Audio: {
       // MMCSS keeps the thread's share of the processor at a fixed rate, even under background load. The task
       // stays registered until the thread ends.
-      DWORD index = 0;
-      if (AvSetMmThreadCharacteristicsW(role == ThreadRole::Audio ? L"Audio" : L"Playback", &index) ==
-          nullptr)
+      thread_local MmcssTask task;
+      if (!task.join(role == ThreadRole::Audio ? L"Audio" : L"Playback"))
         return refused(role, "MMCSS (AvSetMmThreadCharacteristicsW) refused");
       return true;
     }

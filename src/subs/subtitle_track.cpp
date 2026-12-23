@@ -3,6 +3,7 @@
 #include "subs/subtitle_track.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -14,6 +15,7 @@
 
 #include <ass/ass.h>
 
+#include "core/error_folder.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 #include "subs/log.h"
@@ -136,17 +138,27 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary&
   std::vector<std::string> skipped;
   auto cues = markup == TextMarkup::WebVtt ? parse_webvtt(file, &skipped) : parse_srt(file, &skipped);
   if (!cues) return std::unexpected(std::move(cues.error()));
-  for (const std::string& what : skipped) make_logger()->warn("{}: cue ignored", what);
   auto track = text(library, look, markup);
   if (!track) return track;
+  // A badly converted file loses its cues by the thousand.
+  const auto log = make_logger();
+  ErrorFolder folder;
+  const auto warn = [&](const std::vector<std::string>& lines) {
+    for (const std::string& line : lines) log->warn("{}", line);
+  };
+  const auto note = [&](std::string_view fault) {
+    warn(folder.push(fault, std::chrono::steady_clock::now()));
+  };
+  for (const std::string& what : skipped) note(std::format("{}: cue ignored", what));
   for (SrtCue& cue : *cues) {
     const SubtitlePacket packet{
         .start_us = cue.start_us, .duration_us = cue.end_us - cue.start_us, .data = std::move(cue.text)};
     // A cue out of bounds (30-hour credits, text over 1 MB) is discarded like malformed cues, without making
     // the file refused.
     if (auto added = track->add_packet(packet); !added)
-      make_logger()->warn("cue at {} µs set aside: {}", cue.start_us, added.error().detail);
+      note(std::format("cue at {} µs set aside: {}", cue.start_us, added.error().detail));
   }
+  warn(folder.take_counts());
   return track;
 }
 

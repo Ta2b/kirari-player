@@ -16,7 +16,9 @@
 
 #include "core/thread_role.h"
 
-#if defined(__linux__)
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__linux__)
 #include <pthread.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -308,6 +310,27 @@ TEST_CASE("start_task: the body's exception becomes ThreadFailed", "[thread]") {
   CHECK(result.error().code == kirari::RefusalCode::ThreadFailed);
   CHECK(kirari::start_task<int>("trial", [] { return 3; })->get() == 3);
 }
+
+#ifdef _WIN32
+// Each video opened starts three or four threads with a playback role.
+TEST_CASE("Thread role: a playback thread that ends leaves no handle behind", "[thread]") {
+  const auto handles = [] {
+    DWORD count = 0;
+    REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &count) != 0);
+    return static_cast<int>(count);
+  };
+  const auto play = [](kirari::ThreadRole role) {
+    std::jthread([role] {
+      kirari::set_thread_role(role);
+      kirari::set_thread_role(role);  // asked twice, taken once
+    }).join();
+  };
+  play(kirari::ThreadRole::Playback);  // what the first one opens for good
+  const int before = handles();
+  for (int i = 0; i < 40; ++i) play(i % 2 == 0 ? kirari::ThreadRole::Playback : kirari::ThreadRole::Audio);
+  CHECK(handles() < before + 20);
+}
+#endif
 
 #ifdef __linux__
 namespace {

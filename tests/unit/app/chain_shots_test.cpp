@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -12,6 +13,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/eventually.h"
+#include "../../support/scratch_dir.h"
+#include "app/play/player/pumped_task.h"
 #include "chain/run/live_settings.h"
 #include "clip_writer.h"
 #include "upscale_rig.h"
@@ -19,6 +23,12 @@
 extern "C" {
 #include <libavutil/error.h>
 }
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace kirari::app::play {
 namespace {
@@ -342,6 +352,49 @@ TEST_CASE("Pre-analysis: an export takes up an analysis that lost its file", "[a
   CHECK(shots->back().end_us == Catch::Approx(4'000'000).margin(42'000));
   CHECK(shots_share(work).value_or(0.0F) == Catch::Approx(1.0F).margin(0.02));
 }
+
+#ifndef _WIN32  // a named pipe holds the read until the test opens its other end
+// A share that fell silent while the cache was read, the shots no longer wanted, then wanted again: the
+// analysis left to itself still writes what it reads.
+TEST_CASE("Pre-analysis: started again, it shares nothing of the cache with the one left behind",
+          "[app][shots]") {
+  const auto clip = media::test::write_clip({.name = "shots-stuck-cache.mkv", .frames = 24});
+  REQUIRE(clip);
+  const kirari::test::ScratchDir dir("shots-stuck-cache");
+  PlaySettings on;
+  on.rife_factor = 2;
+  PlaySettings off;
+  off.grade = false;
+  off.flash_guard = false;
+  off.rife_factor = 0;
+  ShotWork work;
+  work.cache_dir = dir.path();
+  work.probe.stop_limit = std::chrono::milliseconds(50);
+  // The name the cache gives this video, taken by a pipe that nobody writes to.
+  open_shots(work, *clip, on, 0);
+  REQUIRE(settles(work));
+  work = ShotWork{.cache_dir = work.cache_dir, .probe = work.probe};
+  REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
+  REQUIRE_FALSE(std::filesystem::is_empty(dir.path()));
+  const std::filesystem::path cached = std::filesystem::directory_iterator(dir.path())->path();
+  std::filesystem::remove(cached);
+  REQUIRE(mkfifo(cached.c_str(), 0600) == 0);
+
+  open_shots(work, *clip, on, 0);
+  const std::shared_ptr<ShotJob::Cache> left = work.current.cache;
+  open_shots(work, *clip, off, 0);
+  CHECK(abandoned_running() == 1);
+  open_shots(work, *clip, on, 0);
+  CHECK_FALSE(left->read);
+  CHECK(work.current.cache != left);
+
+  open_shots(work, *clip, off, 0);
+  CHECK(kirari::test::eventually([&] {
+    if (const int end = open(cached.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC); end >= 0) close(end);
+    return abandoned_running() == 0;
+  }));
+}
+#endif
 
 // A file the analysis cannot read does not hold the export: it goes on with RIFE's own measurement, as
 // playback does.

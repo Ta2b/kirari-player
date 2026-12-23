@@ -1,11 +1,15 @@
 // Wiring of the playback threads as seen from the main thread: the contract is in wiring.h.
 #include "app/play/player/wiring.h"
 
+#include <optional>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "app/play/session/subtitle_lead.h"
 #include "core/log.h"
+#include "core/saturated.h"
+#include "core/timestamp_jump.h"
 
 namespace kirari::app::play {
 
@@ -209,6 +213,29 @@ bool ThreadStages::audio_lost(std::uint32_t epoch, std::int64_t media_us) {
   master_pending_ = !links_.audio->post(audio::SyncTo{.master = links_.host_clock});
   links_.lead->lead_with_host(true);
   audio_lost_ = true;
+  return true;
+}
+
+// Without a sound, a jump and an image held on purpose look the same: the timestamps are played as they are.
+bool ThreadStages::follow_jump(std::uint32_t epoch, std::int64_t shown_end_us, std::int64_t next_us) {
+  if (links_.audio_bridge == nullptr || links_.lead == nullptr || !links_.lead->host_leads()) return false;
+  const std::int64_t now = host_now_us();
+  const ClockSnapshot clock = links_.host_clock->snapshot();
+  if (!clock.valid || clock.epoch != epoch || clock.rate <= 0.0) return false;
+  // In the packets' time: their sound is heard audio_delay_us_ later.
+  const auto of_sound = [delay_us = audio_delay_us_](std::int64_t us) {
+    return add_saturated(us, -delay_us);
+  };
+  const std::optional<std::int64_t> sound_us =
+      core::clock_after_jump(of_sound(clock.media_at(now)), of_sound(shown_end_us), of_sound(next_us),
+                             links_.audio_bridge->jumps(epoch));
+  if (!sound_us) return false;
+  const std::int64_t to_us = add_saturated(*sound_us, audio_delay_us_);
+  log_channel("app")->info("timestamps jump from {} to {} ms: the clock follows", shown_end_us / 1000,
+                           to_us / 1000);
+  links_.host_clock->start(epoch, to_us, now);
+  // The silence queued while the sound waited goes away; a refused order only costs its length of sound.
+  if (links_.audio->post(audio::SyncTo{.master = links_.host_clock})) master_pending_ = false;
   return true;
 }
 

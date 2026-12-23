@@ -33,6 +33,12 @@ constexpr AfterChain after_chain(bool reopens, bool quit, bool failed, bool back
   return back_home ? AfterChain::Home : AfterChain::Leaves;
 }
 
+// A reopening asked for (the next episode, a setting, another engine) in the round where the user quits: the
+// player closes.
+constexpr bool chain_reopens(bool asked, bool quit) {
+  return asked && !quit;
+}
+
 // Where the chain that reopens starts: at asked (a change of size), otherwise on the source on screen.
 // Inverse telecine does not give it the same start again: aimed at there, the source before it could come
 // back.

@@ -18,6 +18,7 @@ extern "C" {
 }
 
 #include "av/av_handles.h"
+#include "core/saturated.h"
 #include "core/types.h"
 #include "media/track.h"
 
@@ -32,6 +33,8 @@ using av::kMicroseconds;
 using av::PacketFree;
 using av::PacketPtr;
 using av::refuse_av;
+using kirari::add_saturated;
+using kirari::time_distance;
 
 // Timestamp of a stream in microseconds from the start of the file; kNoPts stays kNoPts.
 std::int64_t to_us(std::int64_t ts, AVRational time_base, std::int64_t start_us);
@@ -40,13 +43,6 @@ std::int64_t to_us(std::int64_t ts, AVRational time_base, std::int64_t start_us)
 std::int64_t from_us(std::int64_t us, AVRational time_base, std::int64_t start_us);
 // Duration of a stream in microseconds, 0 if unknown or negative.
 std::int64_t duration_to_us(std::int64_t duration, AVRational time_base);
-
-// Computations at the limits for container timestamps. The distance can exceed INT64_MAX.
-std::int64_t add_saturated(std::int64_t a, std::int64_t b);
-constexpr std::uint64_t time_distance(std::int64_t a, std::int64_t b) {
-  const auto x = static_cast<std::uint64_t>(a), y = static_cast<std::uint64_t>(b);
-  return a < b ? y - x : x - y;
-}
 
 // The luma of an image in host memory, for the meters that read its fields.
 struct LumaPlane {

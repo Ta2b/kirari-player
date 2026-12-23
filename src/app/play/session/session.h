@@ -333,6 +333,7 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
+  bool follow_jump();
   // The file was read to its end, in its own order: read_ then says how far it goes.
   bool read_whole() const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.

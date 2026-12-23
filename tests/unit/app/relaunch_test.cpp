@@ -84,6 +84,8 @@ TEST_CASE("Stuck closing: the cause is in the log file before the exit (E60-01)"
   std::ifstream in(file);
   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   CHECK(text.contains("closing the chain blocked for 60 s"));
+  // The subtitles' thread is waited for too: a script it takes minutes to draw is not a silent card.
+  CHECK(text.contains("subtitles"));
 }
 #endif
 

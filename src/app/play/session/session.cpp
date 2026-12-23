@@ -519,12 +519,13 @@ void Session::choose(std::int64_t host_now) {
     last_fresh_host_us_ = host_now;
     return;
   }
-  const ClockSnapshot now = clock_.snapshot();
+  ClockSnapshot now = clock_.snapshot();
   watch_clock(now, host_now);
   if (!now.valid || now.epoch != epoch_) return;  // clock not started yet: the frame stays
   // A stopped clock is still valid: with the display's lead, it would call for the frames after the one a
   // pause, a step or a seek holds. They stay in the queue (step_from_queue, resume).
   if (paused_) return;
+  if (follow_jump()) now = clock_.snapshot();
   // The frame chosen now appears after display_delay_us; it must be the one whose pts is closest to that
   // instant, within half a period.
   const std::int64_t period = display_period();
