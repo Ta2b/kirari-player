@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -25,12 +26,15 @@ extern "C" {
 #include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "kernels/ref/frame_stats.h"
+#include "media/demuxer.h"
 #include "media/flash_guard.h"
 #include "media/live_scenes.h"
 #include "media/shot_cache.h"
 #include "media/shot_cutter.h"
 #include "media/shot_probe.h"
 #include "media/shot_timeline.h"
+#include "media/telecine.h"
+#include "media/video_decoder.h"
 
 using namespace kirari::media;
 using Catch::Approx;
@@ -829,23 +833,83 @@ TEST_CASE("shots: scenes seen at ingestion, cuts and jumps", "[media][shots]") {
   CHECK(live.at(kFrame)->serial != bright->serial);
 }
 
+namespace {
+
+// The width the pre-analysis decodes the images of this clip at.
+int probed_width(const std::filesystem::path& clip) {
+  auto demuxer = Demuxer::open(clip);
+  REQUIRE(demuxer);
+  settle_fields(*demuxer, 0);
+  auto decoder = VideoDecoder::open(
+      *demuxer->track(0), {.attempts = {HwApi::Software}, .threads = 1, .cuvid_resize = kProbeCuvidSize});
+  REQUIRE(decoder);
+  while (!decoder->drained()) {
+    auto frame = decoder->receive();
+    REQUIRE(frame);
+    if (*frame) return (*frame)->width;
+    auto packet = demuxer->read();
+    REQUIRE(packet);
+    if (*packet)
+      REQUIRE(decoder->send(**packet));
+    else
+      REQUIRE(decoder->send_end());
+  }
+  return 0;
+}
+
+std::vector<Shot> analysed(const std::filesystem::path& clip, ShotProbeOptions options) {
+  const auto timeline = std::make_shared<ShotTimeline>();
+  const auto probe = ShotProbe::start(clip, timeline, 0, std::move(options));
+  for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  REQUIRE(probe->finished());
+  REQUIRE_FALSE(probe->failure());
+  return timeline->shots();
+}
+
+// A film of five shots at 23.976 in a hard 2:3 pulldown, in a codec NVDEC takes.
+test::ClipSpec telecined_shots() {
+  return {.name = "telecined-shots-mpeg4.mkv",
+          .codec = test::VideoCodec::Mpeg4,
+          .width = 320,
+          .height = 192,
+          .frames = 255,
+          .frame_rate = {30'000, 1'001},
+          .gop = 15,
+          .shot_frames = 41,
+          .shot_lumas = {40, 110, 180, 75, 145},
+          .fields = test::Fields::Telecined};
+}
+
+}  // namespace
+
+// Reduced, two woven fields no longer have their lines: such a track keeps the software decoder, and the
+// shots it gives. Without an NVIDIA card, both analyses are the software one anyway.
+TEST_CASE("shots: a telecined video is analysed at full size", "[media][telecine][shots]") {
+  const std::filesystem::path clip = test::require_clip(telecined_shots());
+  CHECK(probed_width(clip) == 320);
+  const std::vector<Shot> software = analysed(clip, {});
+  const std::vector<Shot> asked_reduced = analysed(clip, ShotProbeOptions{.cuvid_resize = kProbeCuvidSize});
+  REQUIRE(software.size() == 5);
+  REQUIRE(asked_reduced.size() == software.size());
+  for (std::size_t i = 0; i < software.size(); ++i) {
+    CAPTURE(i);
+    CHECK(asked_reduced[i].start_us == software[i].start_us);
+    CHECK(asked_reduced[i].apl_mean_nits == software[i].apl_mean_nits);
+  }
+}
+
 // To run on an NVIDIA machine (ctest -R shot_nvdec or the binary with "[.shot_nvdec]"): the pre-analysis
 // decoded by NVDEC at 256 × 144 finds the eighteen shots of the software one, within one image, and their APL
-// within 3%.
+// within 3%. In H.264: NVDEC does not decode FFV1, the clip's usual codec.
 TEST_CASE("shots: reduced NVDEC finds the software shots", "[.shot_nvdec][media][shots]") {
-  const std::filesystem::path clip = test::require_clip(test::shots_clip());
-  const auto analyse = [&](ShotProbeOptions options) {
-    const auto shared = std::make_shared<ShotTimeline>();
-    ShotTimeline& timeline = *shared;
-    const auto probe = ShotProbe::start(clip, shared, 0, std::move(options));
-    for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    REQUIRE(probe->finished());
-    REQUIRE_FALSE(probe->failure());
-    return timeline.shots();
-  };
-  const std::vector<Shot> software = analyse({});
-  const std::vector<Shot> reduced = analyse(ShotProbeOptions{.cuvid_resize = kProbeCuvidSize});
+  test::ClipSpec spec = test::shots_clip();
+  spec.name = "shots-h264.mkv";
+  spec.encoder = "h264_nvenc";
+  const std::filesystem::path clip = test::require_gpu_clip(spec);
+  REQUIRE(probed_width(clip) == 256);  // reduced: otherwise this compares the software decoder with itself
+  const std::vector<Shot> software = analysed(clip, {});
+  const std::vector<Shot> reduced = analysed(clip, ShotProbeOptions{.cuvid_resize = kProbeCuvidSize});
   REQUIRE(software.size() == 18);
   REQUIRE(reduced.size() == software.size());
   for (std::size_t i = 0; i < software.size(); ++i) {
