@@ -105,7 +105,7 @@ std::unique_ptr<RifeFusedEngine> RifeFusedEngine::for_key(const RifeFusedKey& ke
   return engine;
 }
 
-std::expected<void, Refusal> RifeFusedEngine::build(const std::vector<RifeNativePiece>& pieces, bool fast,
+std::expected<void, Refusal> RifeFusedEngine::build(const std::vector<RifeNativePiece>& pieces,
                                                     cudaStream_t loading) {
   if (pieces.size() != static_cast<std::size_t>(plan_.blocks) + 1 ||
       std::ranges::any_of(pieces, [](const RifeNativePiece& piece) { return piece.empty(); }))
@@ -120,12 +120,12 @@ std::expected<void, Refusal> RifeFusedEngine::build(const std::vector<RifeNative
   for (std::size_t k = 0; k < reduce.size(); ++k) {
     const RifeNativePiece& piece = pieces[k + 1];
     glues_.push_back(
-        rife::Glue::create(piece.front(), reduce[k], k == 0 ? 0 : reduce[k - 1], fast, loading, error));
+        rife::Glue::create(piece.front(), reduce[k], k == 0 ? 0 : reduce[k - 1], loading, error));
     if (!glues_.back()) return not_made(error, std::format("input of block {}", k));
     blocks.emplace_back(piece.begin() + 1, piece.end());
   }
   std::string why;
-  net_ = RifeNativeNet::create(blocks, reduce, height_, width_, fast, loading, layer_shapes(plan_), why);
+  net_ = RifeNativeNet::create(blocks, reduce, height_, width_, loading, layer_shapes(plan_), why);
   if (!net_) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + why);
   lay_out(pieces);
   return {};
@@ -161,7 +161,7 @@ void RifeFusedEngine::lay_out(const std::vector<RifeNativePiece>& pieces) {
 }
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
-    const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces, bool fast,
+    const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
     const std::shared_ptr<SharedActivations>& shared) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "CUDA RIFE: activation area missing");
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width))
@@ -172,8 +172,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
       !ok)
     return std::unexpected(std::move(ok.error()));
   auto engine = for_key(key);
-  if (auto ok = engine->build(pieces, fast, scratch.stream); !ok)
-    return std::unexpected(std::move(ok.error()));
+  if (auto ok = engine->build(pieces, scratch.stream); !ok) return std::unexpected(std::move(ok.error()));
   if (auto ok = engine->check_loaded(shared); !ok) return std::unexpected(std::move(ok.error()));
   return engine;
 }

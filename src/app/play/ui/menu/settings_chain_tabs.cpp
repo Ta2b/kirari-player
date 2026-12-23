@@ -125,9 +125,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
                "exact model, AnimeJaNai then gives 78 to 82 dB, instead of 75 to 78 on an RTX 30 or later "
                "and 66 to 69 on an RTX 20: no difference shows, the rounding of a 10-bit screen alone is "
                "worth 71 dB. Speed: about twice the time per frame on an RTX 30 or later (1080p to 4K, "
-               "measured on an L4, the chip of the RTX 4070 Ti). Quality also sums in FP32 where another "
-               "network keeps FP16 for speed: GMFSS motion (69.6 dB, 10 % faster on the pair). Recommended: "
-               "Balance."),
+               "measured on an L4, the chip of the RTX 4070 Ti). Recommended: Balance."),
       panel::Apply::Reload);
   return changed;
 }

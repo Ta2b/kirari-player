@@ -22,7 +22,7 @@ using onnx::GmflowMlpLayer;
 static_assert(gm::kChannels == onnx::kGmflowMlpChannels && gm::kHiddenTile == onnx::kGmflowMlpHiddenTile);
 
 constexpr int kMaxSplits = 8;
-constexpr int kFastLayers = 5;  // of the six, in f16 sums with fast; the last one gives the features
+constexpr int kHalfLayers = 5;  // of the six, in f16 sums with halves; the last one gives the features
 
 // The kernel reads and writes the tokens by 16 bytes (cp.async, uint4): a buffer offset in a shared workspace
 // must stay aligned.
@@ -100,13 +100,13 @@ class Net final : public GmflowMlpNet {
  public:
   explicit Net(long max_tokens) : max_tokens_(max_tokens) {}
 
-  bool build(const GmflowMlp& mlp, std::string& error, bool fast) {
+  bool build(const GmflowMlp& mlp, std::string& error, bool halves) {
     if (!fits(mlp)) {
       error = "GMFlow MLP: 128 channels, hidden layer by 1024 and weights at their size expected";
       return false;
     }
     hidden_ = mlp.hidden;
-    fast_ = fast;
+    halves_ = halves;
     if (!prepare_device(error)) return false;
     if (!upload_layers(mlp, error)) return false;
     partial_floats_ = partial_floats();
@@ -122,7 +122,7 @@ class Net final : public GmflowMlpNet {
         !aligned16(out))
       return cudaErrorInvalidValue;
     const Layer& l = layers_[static_cast<std::size_t>(layer)];
-    const bool fast = fast_ && layer < kFastLayers;
+    const bool halves = halves_ && layer < kHalfLayers;
     const long blocks = (tokens + gm::kTokens - 1) / gm::kTokens;
     gm::Params p;
     p.x = static_cast<const __half*>(x);
@@ -130,14 +130,14 @@ class Net final : public GmflowMlpNet {
     p.out = static_cast<__half*>(out);
     p.tokens = tokens;
     p.hidden = hidden_;
-    p.splits = fast ? 1 : splits_for(blocks);
+    p.splits = halves ? 1 : splits_for(blocks);
     p.partial = p.splits > 1 ? partial_.as<float>() : nullptr;
     p.w = l.w.as<const uint4>();
     p.gamma = l.gamma.as<const float>();
     p.beta = l.beta.as<const float>();
     p.eps = l.eps;
     const dim3 grid(static_cast<unsigned>(blocks), static_cast<unsigned>(p.splits));
-    if (fast)
+    if (halves)
       gm::mlp_kernel<gm::Acc::kF16><<<grid, gm::kThreads, gm::kSmemBytes, stream>>>(p);
     else
       gm::mlp_kernel<gm::Acc::kF32><<<grid, gm::kThreads, gm::kSmemBytes, stream>>>(p);
@@ -158,7 +158,7 @@ class Net final : public GmflowMlpNet {
     }
     resident_ = static_cast<long>(sms) * std::min(optin / gm::kSmemBytes, 2);
     if (!sent(prepare_kernel<gm::Acc::kF32>(), error)) return false;
-    return !fast_ || sent(prepare_kernel<gm::Acc::kF16>(), error);
+    return !halves_ || sent(prepare_kernel<gm::Acc::kF16>(), error);
   }
 
   bool upload_layers(const GmflowMlp& mlp, std::string& error) {
@@ -212,7 +212,7 @@ class Net final : public GmflowMlpNet {
   long max_tokens_;
   int hidden_ = 0;
   long resident_ = 1;  // the blocks that run together on the card: two per SM, one on Turing
-  bool fast_ = false;
+  bool halves_ = false;
   std::vector<Layer> layers_;
   std::int64_t partial_floats_ = 0;
   DeviceBuffer partial_;
@@ -221,13 +221,13 @@ class Net final : public GmflowMlpNet {
 }  // namespace
 
 std::unique_ptr<GmflowMlpNet> GmflowMlpNet::create(const onnx::GmflowMlp& mlp, long max_tokens,
-                                                   std::string& error, bool fast) {
+                                                   std::string& error, bool halves) {
   if (max_tokens < 1) {
     error = "GMFlow MLP: at least one token";
     return nullptr;
   }
   auto net = std::make_unique<Net>(max_tokens);
-  if (!net->build(mlp, error, fast)) return nullptr;
+  if (!net->build(mlp, error, halves)) return nullptr;
   return net;
 }
 

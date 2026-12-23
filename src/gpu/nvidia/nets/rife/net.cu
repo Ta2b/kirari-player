@@ -45,10 +45,9 @@ struct Entry {
 
 class Net final : public RifeNativeNet {
  public:
-  // fast: f16 sums for the chains that have them; bench: tunes each layer without a compiled shape (null: the
-  // reference shape).
-  Net(cudaStream_t loading, bool encoder, bool fast, rn::Bench* bench)
-      : loading_(loading), bench_(bench), fast_(fast), first_block_(encoder ? 1 : 0) {
+  // bench: tunes each layer without a compiled shape (null: the reference shape).
+  Net(cudaStream_t loading, bool encoder, rn::Bench* bench)
+      : loading_(loading), bench_(bench), first_block_(encoder ? 1 : 0) {
     int device = 0;
     if (cudaGetDevice(&device) == cudaSuccess) {
       static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
@@ -153,7 +152,7 @@ class Net final : public RifeNativeNet {
     if (i < 1) return 0;
     const RifeNativeConv& before = piece[i - 1];
     std::size_t end = i;
-    while (end < piece.size() && residual::takes(piece[end], fast_) && piece[end].cin == piece[i].cin) ++end;
+    while (end < piece.size() && residual::takes(piece[end]) && piece[end].cin == piece[i].cin) ++end;
     const bool ready = !before.transposed && before.scale.empty() && before.cout == piece[i].cin;
     return ready && end < piece.size() ? end - i : 0;
   }
@@ -342,7 +341,6 @@ class Net final : public RifeNativeNet {
 
   cudaStream_t loading_;  // the loading lane: uploads and bench, until create returns (loaded_)
   rn::Bench* bench_;      // until create returns
-  bool fast_ = false;
   bool loaded_ = false;
   int first_block_ = 1;
   int sms_ = 1;
@@ -354,14 +352,14 @@ class Net final : public RifeNativeNet {
 }  // namespace
 
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<RifeNativePiece, 4>& pieces,
-                                                           int height, int width, bool fast,
-                                                           cudaStream_t stream, std::string& error) {
+                                                           int height, int width, cudaStream_t stream,
+                                                           std::string& error) {
   // Two stride-2 convolutions per block, then a stride-2 ConvTranspose.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0) {
     error = "expected IFNet size: multiples of 32";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(stream, false, fast, nullptr);
+  auto net = std::make_unique<Net>(stream, false, nullptr);
   for (std::size_t k = 0; k < pieces.size(); ++k) {
     const int d = kIfnetScales[k];
     if (pieces[k].empty()) {
@@ -388,14 +386,13 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeNativePiece, 4>& pieces,
                                                           int enc_height, int enc_width,
                                                           const std::array<std::array<int, 2>, 3>& x_sizes,
-                                                          bool fast, cudaStream_t stream,
-                                                          std::string& error) {
+                                                          cudaStream_t stream, std::string& error) {
   rn::Bench bench(stream);
   if (!bench.ready()) {
     error = "CUDA events of the tuning";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(stream, true, fast, &bench);
+  auto net = std::make_unique<Net>(stream, true, &bench);
   const Entry encoder{.ih = enc_height, .iw = enc_width, .in_ld = 0, .out_h = enc_height, .out_w = enc_width};
   if (!net->plan(pieces[0], encoder, {}, error)) {
     error = "DistilDRBA encoder: " + error;
@@ -428,14 +425,14 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
 
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativePiece>& blocks,
                                                      const std::vector<int>& reduce, int height, int width,
-                                                     bool fast, cudaStream_t stream,
+                                                     cudaStream_t stream,
                                                      std::span<const RifeLayerShape> shapes,
                                                      std::string& error) {
   if (blocks.size() != reduce.size() || blocks.empty()) {
     error = "a reduction per block expected";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(stream, false, fast, nullptr);
+  auto net = std::make_unique<Net>(stream, false, nullptr);
   for (std::size_t k = 0; k < blocks.size(); ++k) {
     const int d = 2 * reduce[k];
     if (blocks[k].empty()) {

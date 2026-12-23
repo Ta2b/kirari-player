@@ -79,8 +79,7 @@ std::vector<std::uint32_t> pack(const RifeNativeConv& conv) {
 
 struct Make {
   int reduce = 0, before = 0, inputs = 0, outputs = 0;
-  bool fast = false;  // f16 sums
-  int slices = 1;     // of the outputs
+  int slices = 1;  // of the outputs
   int shared = 0;
   void (*kernel)(Params) = nullptr;
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
@@ -93,22 +92,19 @@ Make make(int slices = 1) {
           .before = Last,
           .inputs = S::kFirst ? 15 : 28,
           .outputs = Cout * slices,
-          .fast = A == Acc::kF16,
           .slices = slices,
           .shared = S::kShared,
           .kernel = assembly::glue<D, Last, Cout, A>,
           .packed = pack<S>};
 }
 
-const Make* make_for(const RifeNativeConv& conv, int reduce, int before, bool fast) {
+const Make* make_for(const RifeNativeConv& conv, int reduce, int before) {
   // The noise of the first blocks grows through the network: f32 for them.
-  static const std::array<Make, 8> kMakes{make<8, 0, 48, Acc::kF32>(2), make<8, 8, 64, Acc::kF32>(),
+  static const std::array<Make, 6> kMakes{make<8, 0, 48, Acc::kF32>(2), make<8, 8, 64, Acc::kF32>(),
                                           make<4, 8, 48, Acc::kF32>(),  make<4, 8, 64, Acc::kF32>(),
-                                          make<2, 4, 32, Acc::kF16>(),  make<2, 4, 32, Acc::kF32>(),
-                                          make<1, 2, 16, Acc::kF16>(),  make<1, 2, 16, Acc::kF32>()};
+                                          make<2, 4, 32, Acc::kF16>(),  make<1, 2, 16, Acc::kF16>()};
   const auto found = std::ranges::find_if(kMakes, [&](const Make& m) {
-    return m.reduce == reduce && m.before == before && m.inputs == conv.cin && m.outputs == conv.cout &&
-           (m.fast == fast || reduce >= 4);
+    return m.reduce == reduce && m.before == before && m.inputs == conv.cin && m.outputs == conv.cout;
   });
   return found == kMakes.end() ? nullptr : &*found;
 }
@@ -166,9 +162,9 @@ class Loaded final : public Glue {
 
 }  // namespace
 
-std::unique_ptr<Glue> Glue::create(const RifeNativeConv& conv, int reduce, int before, bool fast,
-                                   cudaStream_t stream, cudaError_t& error) {
-  const Make* const make = make_for(conv, reduce, before, fast);
+std::unique_ptr<Glue> Glue::create(const RifeNativeConv& conv, int reduce, int before, cudaStream_t stream,
+                                   cudaError_t& error) {
+  const Make* const make = make_for(conv, reduce, before);
   const bool plain = !conv.transposed && conv.stride == 2 && conv.scale.empty() && !conv.slope.empty() &&
                      conv.slope.front() <= 1.F &&
                      std::ranges::all_of(conv.slope, [&](float s) { return s == conv.slope.front(); });

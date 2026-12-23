@@ -38,11 +38,10 @@ class RifeFusedEngine final : public Engine {
  public:
   // Loads the pieces (the encoder, then the blocks), makes room in shared and passes a frame of zeros three
   // times through the whole chain (a cold run, a graph capture, a replay): a kernel that does not run on this
-  // device shows up here, at load time, not in the middle of playback. fast: f16 sums where the finer blocks
-  // have them (Glue::create, RifeNativeNet::create). Refusal: a split or layers the kernels do not take,
-  // memory, CUDA error of the test.
+  // device shows up here, at load time, not in the middle of playback. Refusal: a split or layers the kernels
+  // do not take, memory, CUDA error of the test.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> load(
-      const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces, bool fast,
+      const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared);
   ~RifeFusedEngine() override = default;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
@@ -87,8 +86,7 @@ class RifeFusedEngine final : public Engine {
   RifeFusedEngine() = default;
   static std::unique_ptr<RifeFusedEngine> for_key(const RifeFusedKey& key);
   // The parts of the network, their weights through loading. Empty, or why they are refused.
-  std::expected<void, Refusal> build(const std::vector<RifeNativePiece>& pieces, bool fast,
-                                     cudaStream_t loading);
+  std::expected<void, Refusal> build(const std::vector<RifeNativePiece>& pieces, cudaStream_t loading);
   void lay_out(const std::vector<RifeNativePiece>& pieces);
   std::expected<void, Refusal> check_loaded(const std::shared_ptr<SharedActivations>& shared);
   // What the encoder does at this call: both frames, B alone (the encoding of the previous B becomes A's by

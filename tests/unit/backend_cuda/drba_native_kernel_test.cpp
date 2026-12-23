@@ -121,24 +121,18 @@ TEST_CASE("DistilDRBA parity: the dedicated 1080p kernels against the common eng
   const cuda::DrbaFusedKey key{.height = kHeight, .width = kWidth, .plan = loaded->plan};
 
   const auto zone = std::make_shared<cuda::SharedActivations>();
-  const auto load = [&](bool fast, bool common) {
-    auto engine = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, fast, common);
+  const auto load = [&](bool common) {
+    auto engine = cuda::DrbaFusedEngine::load_cuda(key, zone, recipe, common);
     INFO((engine ? "" : engine.error().detail));
     REQUIRE(engine);
     return std::move(*engine);
   };
-  const auto reference = load(false, true);
+  const auto reference = load(true);
   REQUIRE(reference->generic());
-  struct Judged {
-    std::string name;
-    std::unique_ptr<cuda::DrbaFusedEngine> engine;
-  };
-  std::array<Judged, 3> judged{{{.name = "dedicated", .engine = load(false, false)},
-                                {.name = "dedicated.fast", .engine = load(true, false)},
-                                {.name = "common.fast", .engine = load(true, true)}}};
+  const auto dedicated = load(false);
   // An export whose pieces do not have the dedicated shapes falls back to the common engine: nothing to
   // judge.
-  if (judged[0].engine->generic()) SKIP("the model's pieces do not have the dedicated shapes");
+  if (dedicated->generic()) SKIP("the model's pieces do not have the dedicated shapes");
 
   std::array<kernels::RgbImage, 3> frames{cross::scene_frame(0, kWidth, kHeight),
                                           cross::scene_frame(1, kWidth, kHeight),
@@ -161,8 +155,7 @@ TEST_CASE("DistilDRBA parity: the dedicated 1080p kernels against the common eng
       return download_image(out);
     };
     const kernels::RgbImage want = image(*reference);
-    for (const Judged& j : judged)
-      cross::judge(std::format("distil_drba.{}.1920x1088.t{:.2f}", j.name, t), want, image(*j.engine));
+    cross::judge(std::format("distil_drba.dedicated.1920x1088.t{:.2f}", t), want, image(*dedicated));
   }
 }
 

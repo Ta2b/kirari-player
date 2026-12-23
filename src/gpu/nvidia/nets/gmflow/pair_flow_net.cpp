@@ -80,8 +80,7 @@ Layout plan(Geometry g, std::size_t pos8, std::size_t pos4, std::size_t scratch)
 
 class Net final : public GmflowPairFlowNet {
  public:
-  Net(Geometry g, bool fast) : g_(g), fast_(fast) {}
-  bool fast() const override { return fast_; }
+  explicit Net(Geometry g) : g_(g) {}
   ~Net() override {
     if (buffer_ != nullptr) static_cast<void>(cudaFree(buffer_));
   }
@@ -100,9 +99,9 @@ class Net final : public GmflowPairFlowNet {
     std::string error;
     backbone_ = GmflowBackboneNet::create(*backbone, g_.h(), g_.w(), error);
     if (!backbone_) return build_error(error);
-    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error, fast_);
+    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error);
     if (!eighth_) return build_error(error);
-    quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), error, fast_);
+    quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), error);
     if (!quarter_) return build_error(error);
     projection_ = GmflowPropagationNet::create(*proj, error);
     if (!projection_) return build_error(error);
@@ -214,7 +213,6 @@ class Net final : public GmflowPairFlowNet {
   }
 
   Geometry g_;
-  bool fast_;
   std::array<int, 2> splits_{};
   Layout layout_{};
   void* buffer_ = nullptr;
@@ -230,11 +228,11 @@ class Net final : public GmflowPairFlowNet {
 }  // namespace
 
 std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::create(
-    std::span<const std::byte> pair, int height, int width, bool fast) {
+    std::span<const std::byte> pair, int height, int width) {
   if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native GMFlow: network size not a multiple of 32");
-  auto net = std::make_unique<Net>(Geometry{.height = height, .width = width}, fast);
+  auto net = std::make_unique<Net>(Geometry{.height = height, .width = width});
   if (auto ok = net->build(pair); !ok) return std::unexpected(std::move(ok.error()));
   return net;
 }

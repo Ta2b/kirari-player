@@ -249,14 +249,16 @@ TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in 
     const Tokens want = replay(network, g, x);
 
     std::string error;
-    for (const bool fast : {false, true}) {
-      const auto net =
-          GmflowTransformerNet::create(network.attention, network.mlp, scale, g.height, g.width, error, fast);
-      INFO(error);
-      REQUIRE(net != nullptr);
-      check_node(name + (fast ? ".f16" : ".f32"), run(*net, x), want.v, kNmse);
-    }
+    const auto net =
+        GmflowTransformerNet::create(network.attention, network.mlp, scale, g.height, g.width, error);
+    INFO(error);
+    REQUIRE(net != nullptr);
+    check_node(name, run(*net, x), want.v, kNmse);
     if (!gpu::cuda::resident::supported()) continue;
+    const auto layers =
+        gpu::cuda::make_layer_transformer(network.attention, network.mlp, scale, g.height, g.width, error);
+    REQUIRE(layers != nullptr);
+    check_node(name + ".layers", run(*layers, x), want.v, kNmse);
     gpu::cuda::bands::Card card;
     REQUIRE(gpu::cuda::resident::read_card(card, error));
     card.sms = std::min(card.sms, 5);

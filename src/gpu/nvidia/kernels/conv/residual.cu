@@ -194,11 +194,9 @@ class Loaded final : public Chain {
 
 }  // namespace
 
-bool takes(const RifeNativeConv& layer, bool fast) {
-  const Make* const make = make_for(layer.cin);
-  if (make == nullptr || (!fast && !make->precise)) return false;
-  if (layer.transposed || layer.stride != 1 || layer.cin != layer.cout || layer.scale.empty() ||
-      layer.slope.empty())
+bool takes(const RifeNativeConv& layer) {
+  if (make_for(layer.cin) == nullptr || layer.transposed || layer.stride != 1 || layer.cin != layer.cout ||
+      layer.scale.empty() || layer.slope.empty())
     return false;
   const float slope = layer.slope.front();
   return slope <= 1.F && std::ranges::all_of(layer.slope, [&](float s) { return s == slope; });
@@ -206,7 +204,7 @@ bool takes(const RifeNativeConv& layer, bool fast) {
 
 std::unique_ptr<Chain> Chain::create(std::span<const RifeNativeConv> layers, int height, int width,
                                      cudaStream_t stream, cudaError_t& error) {
-  const auto alike = [&](const RifeNativeConv& l) { return l.cin == layers.front().cin && takes(l, true); };
+  const auto alike = [&](const RifeNativeConv& l) { return l.cin == layers.front().cin && takes(l); };
   if (layers.empty() || height <= 0 || width <= 0 || !std::ranges::all_of(layers, alike)) {
     error = cudaErrorInvalidValue;
     return nullptr;

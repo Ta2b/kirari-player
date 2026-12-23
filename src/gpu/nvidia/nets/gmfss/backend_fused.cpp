@@ -53,7 +53,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
 }
 
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
-    const std::filesystem::path& path, const GmfssFusedKey& key, bool fast) {
+    const std::filesystem::path& path, const GmfssFusedKey& key) {
   auto manifest = onnx::load_gmfss_manifest(path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
@@ -67,8 +67,7 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
                            "CUDA GMFSS fusion: loading lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
-  return GmfssFusedEngine::load_direct(*grid, *ifnet, manifest->height, manifest->width, fast,
-                                       loading.stream);
+  return GmfssFusedEngine::load_direct(*grid, *ifnet, manifest->height, manifest->width, loading.stream);
 }
 
 }  // namespace
@@ -95,7 +94,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(co
   if (!key) return refuse(RefusalCode::GraphInvalid, "native GMFSS: unreadable artifact key");
   if (key->engines[0] == kGmfssCudaTag) {
     const auto started = std::chrono::steady_clock::now();
-    auto direct = load_direct_fusion(artifact.path, *key, fast_sums_);
+    auto direct = load_direct_fusion(artifact.path, *key);
     if (!direct) return std::unexpected(std::move(direct.error()));
     const auto ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();

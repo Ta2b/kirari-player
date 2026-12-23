@@ -264,20 +264,17 @@ void check_assembly(const RifeFusedPlan& plan, int h, int w, std::uint32_t seed)
         by_pixels(kernels::ref::rife_fused_block_input(state, k), dims.height, dims.width, dims.channels);
     const onnx::GmfssGridConv conv = first_conv(draw, x, (plan.blocks == 5 ? k425 : k422)[i]);
     const Values want = convolved(conv, x, nullptr);
-    for (const bool fast : {false, true}) {
-      INFO(std::format("{} blocks, {}x{}, block {}, {} sums", plan.blocks, w, h, k, fast ? "fast" : "exact"));
-      const auto glue = rife::Glue::create(native(conv), plan.reduce[i], k == 0 ? 0 : plan.reduce[i - 1],
-                                           fast, nullptr, error);
-      INFO(cudaGetErrorString(error));
-      REQUIRE(glue != nullptr);
-      const Device out(want.v.size() * sizeof(std::uint16_t));
-      REQUIRE(
-          glue->run(nullptr,
-                    {.a = &frames->at(0), .b = &frames->at(1), .time = time.get(), .tables = tables.get()}, h,
-                    w, out.get()) == cudaSuccess);
-      check_node(std::format("rife.assembly.{}.{}{}", plan.blocks, k, fast ? ".fast" : ""),
-                 download_half(out.get(), want.v.size()), want.v, kAssembly);
-    }
+    INFO(std::format("{} blocks, {}x{}, block {}", plan.blocks, w, h, k));
+    const auto glue =
+        rife::Glue::create(native(conv), plan.reduce[i], k == 0 ? 0 : plan.reduce[i - 1], nullptr, error);
+    INFO(cudaGetErrorString(error));
+    REQUIRE(glue != nullptr);
+    const Device out(want.v.size() * sizeof(std::uint16_t));
+    REQUIRE(glue->run(nullptr,
+                      {.a = &frames->at(0), .b = &frames->at(1), .time = time.get(), .tables = tables.get()},
+                      h, w, out.get()) == cudaSuccess);
+    check_node(std::format("rife.assembly.{}.{}", plan.blocks, k), download_half(out.get(), want.v.size()),
+               want.v, kAssembly);
     if (k + 1 < plan.blocks) tables.add(state, k);
   }
 }
@@ -301,7 +298,7 @@ void check_end(const RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
 
   std::string why;
   const auto net =
-      cuda::RifeNativeNet::create({{native(reduction), native(head)}}, {1}, h, w, false, nullptr, {}, why);
+      cuda::RifeNativeNet::create({{native(reduction), native(head)}}, {1}, h, w, nullptr, {}, why);
   INFO(why);
   REQUIRE(net != nullptr);
   const Device input(state.input.size() * sizeof(std::uint16_t)), from(x.v.size() * sizeof(std::uint16_t)),
@@ -425,14 +422,13 @@ TEST_CASE("Fused RIFE: a block no CUDA assembly does is refused", "[backend_cuda
   Draw draw(1);
   cudaError_t error = cudaSuccess;
   // Another split, another number of outputs, another activation.
-  CHECK(rife::Glue::create(native(draw.conv(28, 64, 2, false, 1.F, kSlope)), 4, 4, true, nullptr, error) ==
+  CHECK(rife::Glue::create(native(draw.conv(28, 64, 2, false, 1.F, kSlope)), 4, 4, nullptr, error) ==
         nullptr);
   CHECK(error == cudaErrorInvalidValue);
-  CHECK(rife::Glue::create(native(draw.conv(28, 48, 2, false, 1.F, kSlope)), 1, 2, true, nullptr, error) ==
+  CHECK(rife::Glue::create(native(draw.conv(28, 48, 2, false, 1.F, kSlope)), 1, 2, nullptr, error) ==
         nullptr);
   CHECK(error == cudaErrorInvalidValue);
-  CHECK(rife::Glue::create(native(draw.conv(28, 16, 2, false, 1.F, 1.5F)), 1, 2, true, nullptr, error) ==
-        nullptr);
+  CHECK(rife::Glue::create(native(draw.conv(28, 16, 2, false, 1.F, 1.5F)), 1, 2, nullptr, error) == nullptr);
   CHECK(error == cudaErrorInvalidValue);
 }
 

@@ -60,16 +60,12 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
                            "CUDA GMFSS pair: loading lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
-  auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream,
-                                             fast_sums_);
+  auto direct =
+      GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream);
   if (!direct) return std::unexpected(std::move(direct.error()));
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
   log(BackendLogLevel::Info, std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
-  if ((*direct)->fast_gmflow())
-    log(BackendLogLevel::Info,
-        "direct CUDA GMFSS: GMFlow in f16 sums to gain speed (docs/engines.md, precision given up for "
-        "speed)");
   return std::unique_ptr<Engine>(std::move(*direct));
 }
 

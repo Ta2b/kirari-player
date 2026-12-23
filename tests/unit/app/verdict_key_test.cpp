@@ -43,24 +43,6 @@ KernelVerdictKey key_of(const std::string& network, const std::filesystem::path&
           .trials = trials};
 }
 
-TEST_CASE("Verdict key: \"Speed over precision\" replays the networks whose CUDA kernels read it",
-          "[app][kernel_verdict]") {
-  const Model model("strict");
-  // The CUDA backend turns off the f16 sums of the interpolation networks (gpu/backend.h): the verdict of the
-  // other kernels does not hold for them.
-  for (const std::string network : {"gmfss", "rife-motion", "rife-image", "drba-motion", "drba-image"}) {
-    INFO(network);
-    CHECK(verdict_key_text(key_of(network, model.path, gpu::kStrictPrecision)) !=
-          verdict_key_text(key_of(network, model.path)));
-  }
-  // SPAN and TemporalFix do not read it.
-  for (const std::string network : {"span", "temporalfix-half"}) {
-    INFO(network);
-    CHECK(verdict_key_text(key_of(network, model.path, gpu::kStrictPrecision)) ==
-          verdict_key_text(key_of(network, model.path)));
-  }
-}
-
 TEST_CASE("Verdict key: each trial bit replays only the networks that read it", "[app][kernel_verdict]") {
   const Model model("bits");
   const auto changes = [&](const std::string& network, std::uint32_t bits) {
@@ -72,13 +54,16 @@ TEST_CASE("Verdict key: each trial bit replays only the networks that read it", 
     INFO(network);
     CHECK_FALSE(changes(network, gpu::kDisableSharp1Winograd));
   }
-  // TemporalFix reads none of them.
-  CHECK_FALSE(changes("temporalfix-full", gpu::kDisableSharp1Winograd | gpu::kStrictPrecision));
+  CHECK_FALSE(changes("temporalfix-full", gpu::kDisableSharp1Winograd));
   // The Vulkan-only bits replay nothing; a bit placed nowhere stays in every key.
-  CHECK_FALSE(changes("drba-motion", gpu::kTrialVkNoMatrix | gpu::kReferenceKernels | gpu::kTrialVkAutotune));
+  for (const std::string network : {"span", "gmfss", "rife-motion", "drba-motion", "temporalfix-half"}) {
+    INFO(network);
+    CHECK_FALSE(changes(network, gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kReferenceKernels |
+                                     gpu::kTrialVkAutotune));
+  }
   CHECK(changes("temporalfix-full", 1U << 30U));
-  // The crash key names no network of the list: every bit stays in it.
-  CHECK(changes("crash", gpu::kStrictPrecision));
+  // The crash key names no network of the list: SPAN's bit stays in it.
+  CHECK(changes("crash", gpu::kDisableSharp1Winograd));
 }
 
 TEST_CASE("Verdict key: a bench variable of the CUDA kernels has its own verdict", "[app][kernel_verdict]") {

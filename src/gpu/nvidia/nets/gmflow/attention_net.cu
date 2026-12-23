@@ -56,8 +56,8 @@ struct Layer {
 
 class Net final : public GmflowAttentionNet {
  public:
-  Net(const GmflowAttention& a, int scale, int batch, int height, int width, bool fast)
-      : fast_(fast), batch_(batch), tokens_(static_cast<long>(height) * width) {
+  Net(const GmflowAttention& a, int scale, int batch, int height, int width)
+      : halves_(scale == 1), batch_(batch), tokens_(static_cast<long>(height) * width) {
     const int s = a.splits[static_cast<std::size_t>(scale)];
     grid_ = {.height = height, .width = width, .splits = s, .wh = height / s, .ww = width / s};
     grid_.length = grid_.wh * grid_.ww;
@@ -105,7 +105,7 @@ class Net final : public GmflowAttentionNet {
     q.key_shift = l.cross ? batch_ / 2 : 0;
     const dim3 qkv_grid(static_cast<unsigned>((tokens_ + ga::kRows - 1) / ga::kRows), 3,
                         static_cast<unsigned>(batch_));
-    if (fast_)
+    if (halves_)
       ga::qkv_kernel<ga::Acc::kF16><<<qkv_grid, ga::kThreads, 0, stream>>>(q);
     else
       ga::qkv_kernel<ga::Acc::kF32><<<qkv_grid, ga::kThreads, 0, stream>>>(q);
@@ -121,12 +121,12 @@ class Net final : public GmflowAttentionNet {
     p.grid.sh = l.shifted ? grid_.wh / 2 : 0;
     p.grid.sw = l.shifted ? grid_.ww / 2 : 0;
     p.tokens = tokens_;
-    p.scale_log2 = fast_ ? ga::kLog2e / 11.3125F : scale_log2_;
+    p.scale_log2 = halves_ ? ga::kLog2e / 11.3125F : scale_log2_;
     p.mask_log2 = mask_log2_;
     p.eps = eps_;
     const dim3 grid(static_cast<unsigned>((grid_.length + ga::kRows - 1) / ga::kRows),
                     static_cast<unsigned>(grid_.splits * grid_.splits), static_cast<unsigned>(batch_));
-    if (fast_) {
+    if (halves_) {
       constexpr int smem = (ga::kRows + 32) * ga::kLds * 2 + 32 * 4;
       ga::attention_kernel<ga::Acc::kF16, true><<<grid, ga::kThreads, smem, stream>>>(p);
     } else {
@@ -143,7 +143,7 @@ class Net final : public GmflowAttentionNet {
     return false;
   }
 
-  bool fast_;
+  bool halves_;  // sums in f16
   int batch_;
   long tokens_;
   ga::Grid grid_;
@@ -216,7 +216,7 @@ std::unique_ptr<GmflowPropagationNet> GmflowPropagationNet::create(const onnx::G
 
 std::unique_ptr<GmflowAttentionNet> GmflowAttentionNet::create(const GmflowAttention& attention, int scale,
                                                                int batch, int height, int width,
-                                                               std::string& error, bool fast) {
+                                                               std::string& error) {
   if (scale < 0 || scale > 1 || attention.layers.size() != static_cast<std::size_t>(onnx::kGmflowLayers)) {
     error = "GMFlow attention: scale or layers";
     return nullptr;
@@ -234,7 +234,7 @@ std::unique_ptr<GmflowAttentionNet> GmflowAttentionNet::create(const GmflowAtten
       return nullptr;
     }
   }
-  auto net = std::make_unique<Net>(attention, scale, batch, height, width, fast);
+  auto net = std::make_unique<Net>(attention, scale, batch, height, width);
   if (!net->plan(attention, error)) return nullptr;
   return net;
 }
