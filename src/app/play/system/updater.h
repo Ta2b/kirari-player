@@ -156,8 +156,8 @@ std::optional<int> curl_status_line(std::string_view line);
 // The readable refusal of a curl failure (exit code, HTTP status, 0 without an answer): "no Internet
 // connection"…; a file missing from the server (HTTP 404) is refused as TrackUnavailable.
 Refusal curl_failure(int code, int http_status);
-// A failure worth trying again at once, as curl's --retry reads it: a timeout, or a server that answers it is
-// busy or broken.
+// A failure worth trying again a moment later, as curl's --retry reads it: a name that does not resolve, a
+// timeout, or a server that answers it is busy or broken.
 bool curl_transient(int code, int http_status);
 
 // The curl arguments common to fetch_https and query_https (web_query.h): -q first (no .curlrc changes what

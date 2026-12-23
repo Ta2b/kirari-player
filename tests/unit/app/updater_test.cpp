@@ -854,7 +854,9 @@ TEST_CASE("updates: a frozen download gives up instead of holding the launch for
   CHECK(curl_transient(28, 0));  // no connection, or a frozen one
   CHECK(curl_transient(22, 503));
   CHECK_FALSE(curl_transient(22, 404));
-  CHECK_FALSE(curl_transient(6, 0));
+  CHECK(curl_transient(6, 0));  // the name of the server not resolved: a short network cut
+  CHECK(curl_transient(5, 0));  // the proxy's
+  CHECK_FALSE(curl_transient(3, 0));
 }
 
 TEST_CASE("updates: a network failure is told as such, not as an unreadable file", "[updater]") {

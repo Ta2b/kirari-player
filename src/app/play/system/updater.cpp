@@ -7,9 +7,12 @@
 #include <cerrno>
 #include <charconv>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <random>
+#include <stop_token>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -85,6 +88,19 @@ constexpr std::int64_t kMaxFetchBytes = std::int64_t{1} << 20;
 // network stay the video's.
 enum class FetchKind : std::uint8_t { Small, Package, PackageBackground };
 
+// Between the attempts at a release file, as curl's --retry waits: a server or a network that has just failed
+// needs a moment.
+constexpr std::array kPackageRetryWaits{std::chrono::seconds(1), std::chrono::seconds(2)};
+
+// False when stopped before the end.
+bool waited(std::chrono::seconds wait, const std::stop_token& stop) {
+  std::mutex mutex;
+  std::condition_variable_any wake;
+  std::unique_lock lock(mutex);
+  wake.wait_for(lock, stop, wait, [] { return false; });
+  return !stop.stop_requested();
+}
+
 std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, int max_seconds,
                                    const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes,
                                    FetchKind kind = FetchKind::Small) {
@@ -139,10 +155,13 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   // A release file is tried again here: curl's own --retry removes what the failed attempt wrote, 200 MB at
   // worst, where a new curl resumes it.
   if (kind != FetchKind::Small)
-    for (int again = 0; again < 2 && exit && exit->kind == core::ExitKind::Exited &&
-                        curl_transient(static_cast<int>(exit->code), status);
-         ++again)
+    for (const std::chrono::seconds wait : kPackageRetryWaits) {
+      if (!exit || exit->kind != core::ExitKind::Exited ||
+          !curl_transient(static_cast<int>(exit->code), status))
+        break;
+      if (!waited(wait, stop)) return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
       exit = run();
+    }
   if (!exit) return std::unexpected(exit.error());
   if (exit->kind == core::ExitKind::Cancelled)
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
@@ -168,7 +187,8 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
 // --- Addresses, keys and curl errors ---
 
 bool curl_transient(int code, int http_status) {
-  if (code == 28) return true;
+  constexpr std::array kNetwork{5, 6, 28};  // proxy or host not resolved, timeout
+  if (std::ranges::contains(kNetwork, code)) return true;
   return code == 22 && (http_status == 408 || http_status == 429 || http_status >= 500);
 }
 
