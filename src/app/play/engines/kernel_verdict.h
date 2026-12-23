@@ -179,11 +179,15 @@ struct KernelVerdictRecord {
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
                                                   const KernelVerdictKey& key,
                                                   std::time_t now = std::time(nullptr));
-// Keeps the verdict: replaces the line with the same key and drops those of the same card under another
-// driver or module, which nothing will read again. Atomic write, under a lock shared with the other
-// processes (player and export).
+// Keeps the verdict: replaces the line with the same key and drops those that nothing will read again,
+// expired or of the same card under another driver or module. Atomic write, under a lock shared with the
+// other processes (player and export).
 std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, const KernelVerdictKey& key,
                                           KernelVerdictRecord record);
+// The verdicts read at an opening go behind the others, so that a full file loses first what is no longer
+// opened. Written only if one of them is out of the latest half of the lines: an opening usually only reads.
+std::expected<void, Refusal> refresh_verdicts(const std::filesystem::path& file,
+                                              std::span<const KernelVerdictKey> keys);
 // "Retry" (live/chain.cpp): every line but the passed verdicts is dropped (refusals, crashes, losses, missing
 // references), so that the next opening judges CUDA again. A missing file is not an error.
 std::expected<void, Refusal> forget_refusals(const std::filesystem::path& file);

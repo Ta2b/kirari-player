@@ -305,6 +305,35 @@ TEST_CASE("Verdict: a full file keeps its crashes and refusals before its passed
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Verdict: a full file drops its expired lines before a passed verdict", "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("expired");
+  const std::filesystem::path model = dir / "span.onnx";
+  std::ofstream(model) << "model";
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  const std::time_t now = 1'800'000'000;
+  KernelVerdictKey key{.network = "span",
+                       .card = "RTX",
+                       .driver = "1",
+                       .module = "m",
+                       .model = model,
+                       .width = 1,
+                       .height = 64};
+  REQUIRE(keep_verdict(file, key, {.state = VerdictState::Passed, .psnr_db = 50.0, .kept = now}));
+  // 63 more lines: a crash of another age, then missing references a day old when the file is full.
+  key.width = 2;
+  REQUIRE(keep_verdict(file, key, {.state = VerdictState::Crashed, .kept = now}));
+  for (key.width = 3; key.width <= 64; ++key.width)
+    REQUIRE(keep_verdict(file, key, {.state = VerdictState::NoReference, .kept = now}));
+  const std::time_t later = now + (std::time_t{kVerdictNoReferenceDays} * 24 * 3600) + 1;
+  REQUIRE(keep_verdict(file, key, {.state = VerdictState::Passed, .psnr_db = 50.0, .kept = later}));
+  CHECK(cached_verdict(file, key, later));
+  key.width = 1;
+  CHECK(cached_verdict(file, key, later));
+  key.width = 2;
+  CHECK(cached_verdict(file, key, later));
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][kernel_verdict]") {
   const std::filesystem::path dir = fresh_dir("cache");
   const std::filesystem::path model = dir / "span.onnx";

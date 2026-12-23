@@ -9,8 +9,10 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <memory>
+#include <ranges>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -481,6 +483,38 @@ std::string_view state_field(std::string_view line) {
   return line.substr(tab + 1, next == std::string_view::npos ? std::string_view::npos : next - tab - 1);
 }
 
+// A line of the file: its key and its verdict; nothing for a damaged line, which is no verdict: the
+// comparison runs again rather than trust it.
+struct KeptLine {
+  std::string_view key;
+  KernelVerdictRecord record;
+};
+std::optional<KeptLine> kept_line(std::string_view line) {
+  const std::size_t first = line.find('\t');
+  const std::size_t second = first == std::string_view::npos ? first : line.find('\t', first + 1);
+  if (second == std::string_view::npos) return std::nullopt;
+  const std::optional<VerdictState> state = state_of(state_field(line));
+  if (!state) return std::nullopt;
+  KeptLine kept{.key = line.substr(0, first), .record = {.state = *state}};
+  const std::string_view rest = line.substr(second + 1);
+  const char* const rest_end = std::to_address(rest.end());
+  const auto parsed = std::from_chars(std::to_address(rest.begin()), rest_end, kept.record.psnr_db);
+  if (parsed.ec != std::errc{} || !std::isfinite(kept.record.psnr_db)) return std::nullopt;
+  if (parsed.ptr != rest_end) {
+    if (*parsed.ptr != '\t') return std::nullopt;
+    long long time = 0;
+    const auto time_parsed = std::from_chars(parsed.ptr + 1, rest_end, time);
+    if (time_parsed.ec != std::errc{} || time_parsed.ptr != rest_end) return std::nullopt;
+    kept.record.kept = static_cast<std::time_t>(time);
+  }
+  return kept;
+}
+
+bool expired(const KernelVerdictRecord& record, std::time_t now) {
+  const std::optional<std::time_t> life = verdict_life_s(record.state);
+  return life && (record.kept <= 0 || now - record.kept > *life);
+}
+
 // Under the lock shared with the other processes (player and export): the lines read, changed by edit, then
 // written atomically.
 template <class Edit>
@@ -536,30 +570,12 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
                                                   const KernelVerdictKey& key, std::time_t now) {
   const std::string wanted = verdict_key_text(key);
   for (const std::string& line : lines_of(file)) {
-    const std::size_t first = line.find('\t');
-    const std::size_t second = first == std::string::npos ? first : line.find('\t', first + 1);
-    if (second == std::string::npos || std::string_view(line).substr(0, first) != wanted) continue;
-    const std::string_view state = std::string_view(line).substr(first + 1, second - first - 1);
-    KernelVerdictRecord record;
-    const std::optional<VerdictState> read = state_of(state);
-    if (!read) continue;
-    record.state = *read;
-    const std::string_view rest = std::string_view(line).substr(second + 1);
-    const char* const rest_end = std::to_address(rest.end());
-    const auto parsed = std::from_chars(std::to_address(rest.begin()), rest_end, record.psnr_db);
-    // A damaged line is no verdict: the comparison runs again rather than trust it.
-    if (parsed.ec != std::errc{} || !std::isfinite(record.psnr_db)) continue;
-    if (parsed.ptr != rest_end) {
-      if (*parsed.ptr != '\t') continue;
-      long long kept = 0;
-      const auto kept_parsed = std::from_chars(parsed.ptr + 1, rest_end, kept);
-      if (kept_parsed.ec != std::errc{} || kept_parsed.ptr != rest_end) continue;
-      record.kept = static_cast<std::time_t>(kept);
-    }
-    if (const std::optional<std::time_t> life = verdict_life_s(record.state);
-        life && (record.kept <= 0 || now - record.kept > *life || now < record.kept))
+    const std::optional<KeptLine> kept = kept_line(line);
+    if (!kept || kept->key != wanted) continue;
+    // A line of the future is not read either: the clock went back.
+    if (expired(kept->record, now) || (verdict_life_s(kept->record.state) && now < kept->record.kept))
       return std::nullopt;
-    return record;
+    return kept->record;
   }
   return std::nullopt;
 }
@@ -588,16 +604,20 @@ std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, con
   // lock between processes, otherwise one of the two lines was lost and its verdict redone.
   const std::string text = verdict_key_text(key);
   const std::optional<KeyHead> mine = head_of(text);
+  const std::time_t now = record.kept != 0 ? record.kept : std::time(nullptr);
   return edit_verdicts(file, [&](std::vector<std::string>& lines) {
     std::erase_if(lines, [&](const std::string& line) {
       if (line.starts_with(text + '\t')) return true;
+      if (const std::optional<KeptLine> kept = kept_line(line); kept && expired(kept->record, now))
+        return true;
       const std::optional<KeyHead> other = head_of(std::string_view(line).substr(0, line.find('\t')));
       // A verdict of the old driver or module on this card: nothing reads it again.
       return mine && other && other->card == mine->card &&
              (other->driver != mine->driver || other->module != mine->module);
     });
-    // Full: the passed verdicts and missing references go first, the oldest first; a refusal or a crash only
-    // goes when nothing else is left, since losing it replays a chain known to fail.
+    // Full: the passed verdicts and missing references go first, the least recently opened first
+    // (refresh_verdicts); a refusal or a crash only goes when nothing else is left, since losing it replays a
+    // chain known to fail.
     while (lines.size() >= kKeptVerdicts) {
       const auto cheap = std::ranges::find_if(lines, [](const std::string& line) {
         const std::string_view state = state_field(line);
@@ -607,9 +627,26 @@ std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, con
     }
     // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
     const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
-    const std::time_t kept = record.kept != 0 ? record.kept : std::time(nullptr);
     lines.push_back(
-        std::format("{}\t{}\t{:.2f}\t{}", text, state_text(record.state), db, static_cast<long long>(kept)));
+        std::format("{}\t{}\t{:.2f}\t{}", text, state_text(record.state), db, static_cast<long long>(now)));
+  });
+}
+
+std::expected<void, Refusal> refresh_verdicts(const std::filesystem::path& file,
+                                              std::span<const KernelVerdictKey> keys) {
+  std::vector<std::string> texts;
+  texts.reserve(keys.size());
+  for (const KernelVerdictKey& key : keys) texts.push_back(verdict_key_text(key));
+  const auto opened = [&](const std::string& line) {
+    const std::size_t tab = line.find('\t');
+    return tab != std::string::npos && std::ranges::contains(texts, std::string_view(line).substr(0, tab));
+  };
+  const std::vector<std::string> now = lines_of(file);
+  constexpr std::size_t kLatest = kKeptVerdicts / 2;
+  const std::size_t old = now.size() > kLatest ? now.size() - kLatest : 0;
+  if (std::ranges::none_of(now | std::views::take(old), opened)) return {};
+  return edit_verdicts(file, [&](std::vector<std::string>& lines) {
+    std::ranges::stable_partition(lines, std::not_fn(opened));
   });
 }
 
