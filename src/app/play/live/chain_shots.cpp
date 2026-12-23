@@ -203,8 +203,8 @@ void follow_file(ShotWork& work, const std::filesystem::path& file, std::int64_t
     if (work.current.complete) return;
     if (!work.current.probe) {  // stopped when nothing read the shots any more: it resumes
       start_probe(work, work.current, from_us);
-    } else if (!work.current.probe->failure()) {
-      work.current.probe->seek(from_us);
+    } else {
+      work.current.probe->seek(from_us);  // without effect on an analysis stopped for good
     }
     return;
   }

@@ -1,6 +1,8 @@
 // The shot pre-analysis: percentiles, cutting (cuts, flashes, fades), timeline, measurement of an image and
 // analysis of the shipped calibration video (eight still shots of 6 s).
 #include <array>
+#include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -15,6 +17,10 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+extern "C" {
+#include <libavutil/error.h>
+}
 
 #include "../../support/scratch_dir.h"
 #include "clips.h"
@@ -620,6 +626,47 @@ TEST_CASE("shots: a flash where an analysis started from a jump is not a cut", "
     CAPTURE(i, resumed.at(i).start_us);
     CHECK_FALSE(resumed.at(i).cut_before);
   }
+}
+
+// A network share that stops answering: playback starts again at the next jump, the analysis too.
+TEST_CASE("shots: an analysis whose file stops answering resumes at the next jump", "[media][shots]") {
+  const std::filesystem::path clip = test::require_clip(test::shots_clip());
+  const auto timeline = std::make_shared<ShotTimeline>();
+  std::atomic<int> kept_whole = -1;
+  ShotProbeOptions options{.pace = 0.0};
+  options.read_fault = {.after_packets = 1000, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 100};
+  options.on_stop = [&](const ShotTimeline&, bool complete) { kept_whole = complete ? 1 : 0; };
+  auto probe = ShotProbe::start(clip, timeline, 0, options);
+  const auto wait = [&](const auto& done) {
+    for (int i = 0; i < kProbeWait && !done(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    REQUIRE(done());
+  };
+  wait([&] { return probe->finished(); });
+  REQUIRE(probe->failure());
+  CHECK(probe->failure()->recoverable);
+  // Everything read before is known, the shot in progress included.
+  const std::int64_t lost_us = timeline->first_gap_us();
+  CHECK(lost_us == timeline->end_us());
+  CHECK(lost_us > 41'000'000);
+  CHECK(lost_us < 42'000'000);
+  // The user goes back a little and plays on: the rest of the video follows.
+  SECTION("in the known part") {
+    probe->seek(20'000'000);
+  }
+  SECTION("beyond the place the file was lost at") {
+    probe->seek(60'000'000);
+  }
+  SECTION("closed there") {
+    probe.reset();
+    CHECK(kept_whole == 0);  // the cache must not take this part for the whole video
+    return;
+  }
+  wait([&] { return probe->finished() && timeline->first_gap_us() > 100'000'000; });
+  CHECK_FALSE(probe->failure());
+  CHECK(timeline->first_gap_us() == timeline->end_us());
+  probe.reset();
+  CHECK(kept_whole == 1);
 }
 
 // An export reads the whole video before its first frame: no playhead comes to release the lead or the pace.

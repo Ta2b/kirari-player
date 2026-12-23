@@ -21,6 +21,7 @@
 
 #include "core/frame.h"
 #include "core/types.h"
+#include "media/demuxer.h"
 #include "media/shot_cutter.h"
 #include "media/shot_timeline.h"
 
@@ -60,6 +61,8 @@ struct ShotProbeOptions {
   // likewise handed to abandon, without waiting. Empty: destruction waits for the thread.
   std::function<void(std::jthread thread, std::function<bool()> stopped)> abandon;
   std::chrono::milliseconds stop_limit{2000};
+  // For the tests: the reads of the file as first opened that fail (Demuxer::fail_reads).
+  ReadFault read_fault;
 };
 inline constexpr const char* kProbeCuvidSize = "256x144";
 
@@ -84,10 +87,11 @@ class ShotProbe {
   void hurry(bool on);
   // A playback jump: the analysis starts again from at_us, unless that place is already analyzed.
   void seek(std::int64_t at_us);
-  // The analysis reached the end of the file, or stopped on a refusal (failure()).
+  // The analysis reached the end of the file, or stopped on a refusal (failure()): for good, unless it is
+  // `recoverable`, a file that no longer answers. The next jump then opens it again.
   bool finished() const;
   std::optional<Refusal> failure() const;
-  // The last measured image.
+  // The last measured image; -1 while the file does not answer.
   std::int64_t frontier_us() const;
   // The end of the file: the container's duration, then the end reached; 0 as long as neither is known.
   std::int64_t duration_us() const;
