@@ -2,7 +2,6 @@
 // on the main thread.
 #include "app/play/screen/display_follow.h"
 
-#include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -52,9 +51,8 @@ void follow_window_display(Player& p) {
   }
 }
 
-DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state,
-                             double source_fps, Hooks hooks, std::shared_ptr<spdlog::logger> log,
-                             void (*wake)(void*), void* context)
+DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state, Hooks hooks,
+                             std::shared_ptr<spdlog::logger> log, void (*wake)(void*), void* context)
     : p_(p),
       chain_(chain),
       session_(session),
@@ -63,10 +61,6 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
       log_(std::move(log)),
       known_display_(SDL_GetDisplayForWindow(p.screen.window())),
       session_hz_seen_(state.known_hz),
-      opened_{.opened_height = display_height(p.screen.window()),
-              .opened_hz = state.known_hz,
-              .source_fps = source_fps,
-              .opened_width = display_width(p.screen.window())},
       contract_watch_(p.screen.window(), p.display, log_),  // read again on HDR_STATE_CHANGED and KWin
       vrr_watch_(state.vrr_armed, p.display && p.display->vrr_armed.has_value()),
       hdr_polled_at_(host_now_us() - kPeakPollUs),  // the first round reads the peak again, for the contract
@@ -175,25 +169,15 @@ void DisplayFollow::follow_vrr(std::optional<bool> reading) {
   }
 }
 
-DisplayMove DisplayFollow::moved_to(int height, int width) const {
-  DisplayMove move = opened_.now(height, state_.known_hz, width);
-  move.level = static_cast<Tier>(std::clamp(p_.ui.machine_tier(), 0, kTierCount - 1));
-  move.source_height = p_.video.height;
-  move.source_width = p_.video.width;
-  return move;
-}
-
 bool DisplayFollow::chain_moves() const {
-  SDL_Window* window = p_.screen.window();
-  const DisplayMove move = moved_to(display_height(window), display_width(window));
-  if (display_moves_chain(chain_.running.preset, move)) return true;
   if (!p_.kept.fit) return false;
+  SDL_Window* window = p_.screen.window();
   Machine now = p_.kept.fit->machine;
-  now.display_height = move.now_height;
-  now.display_width = move.now_width;
-  now.display_hz = move.now_hz;
+  now.display_height = display_height(window);
+  now.display_width = display_width(window);
+  now.display_hz = state_.known_hz;
   now.calibrated = p_.ui.followed_profile(chain_.running);
-  return calibration_moves_chain(chain_.running, *p_.kept.fit, now);
+  return display_moves_chain(chain_.running, *p_.kept.fit, now);
 }
 
 void DisplayFollow::show_in_menu() {

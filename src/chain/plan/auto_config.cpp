@@ -495,40 +495,20 @@ Preset preset_after_edit(const ChainSettings& before, const ChainSettings& after
   return preset_chain_differs(before, after) ? Preset::Custom : after.preset;
 }
 
-bool display_moves_chain(Preset preset, const DisplayMove& move) {
-  if (preset == Preset::Custom) return false;
-  // Another display only reopens if the level's working height changes, computed like apply_preset from the
-  // height the image takes there (its width and the source's shape, when known). Without the exploration,
-  // the comparison stays cautious: it can reopen for nothing.
-  if (move.opened_height > 0 && move.now_height > 0 &&
-      (move.opened_height != move.now_height || move.opened_width != move.now_width)) {
-    const std::optional<Tier> level = chain_level(preset, move.level);
-    if (!level) return false;
-    const core::SourceInfo source{.width = move.source_width, .height = move.source_height};
-    const auto work = [&](int display_height, int display_width) {
-      const int height = level_work_height(*level, image_height(display_height, display_width, source));
-      return move.source_height > 0 ? std::min(height, std::max(move.source_height, kWorkHeights.front()))
-                                    : height;
-    };
-    if (work(move.opened_height, move.opened_width) != work(move.now_height, move.now_width)) return true;
+bool display_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now) {
+  if (settings.preset == Preset::Custom || now.display_height <= 0) return false;
+  // What one of the two displays does not say is not a difference.
+  Machine from = opened.machine;
+  Machine to = now;
+  if (from.display_height <= 0) {
+    from.display_height = to.display_height;
+    from.display_width = to.display_width;
   }
-  if (move.opened_hz <= 0.0 || move.now_hz <= 0.0 || move.source_fps <= 0.0) return false;
-  // Only the move from ×1 to ×2 or more changes the chain: beyond that, Auto follows the display without
-  // reopening. A level that does not interpolate, or a source outside the anime frame rates, never
-  // interpolates: apply_preset gives the same chain on both displays.
-  const std::optional<Tier> level = chain_level(preset, move.level);
-  if (!level || !kInterpolates[static_cast<std::size_t>(*level)] || !anime_rate(move.source_fps))
-    return false;
-  return (wanted_factor(move.opened_hz, move.source_fps) >= 2) !=
-         (wanted_factor(move.now_hz, move.source_fps) >= 2);
-}
-
-bool calibration_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now) {
-  if (settings.preset != Preset::Auto || opened.machine.calibrated == now.calibrated) return false;
-  if (now.display_height <= 0 || now.display_hz <= 0.0) return false;
-  ChainSettings before = apply_preset(settings, opened.machine, opened.source);
-  const ChainSettings after = apply_preset(settings, now, opened.source);
-  // From ×2 up, Auto follows the refresh rate without reopening (display_moves_chain).
+  if (from.display_hz <= 0.0) from.display_hz = to.display_hz;
+  if (to.display_hz <= 0.0) to.display_hz = from.display_hz;
+  ChainSettings before = apply_preset(settings, from, opened.source);
+  const ChainSettings after = apply_preset(settings, to, opened.source);
+  // From ×2 up, Auto follows the refresh rate without reopening.
   if (before.rife_auto && after.rife_auto) before.rife_factor = after.rife_factor;
   return preset_chain_differs(before, after);
 }

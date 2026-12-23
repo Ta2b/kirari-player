@@ -157,16 +157,50 @@ TEST_CASE("plan: Auto does not ask a source outside the anime rates to be interp
 
 TEST_CASE("plan: a display move that keeps the same chain does not reopen it (F09-04)", "[chain_plan]") {
   // 60 Hz to 144 Hz: a 60 fps source is never interpolated, Economy never interpolates.
-  const DisplayMove sixty{
-      .opened_height = 1080, .opened_hz = 60.0, .source_fps = 60.0, .level = Tier::Quality};
-  CHECK_FALSE(display_moves_chain(Preset::Auto, sixty.now(1080, 144.0)));
-  const DisplayMove economy{
-      .opened_height = 1080, .opened_hz = 30.0, .source_fps = 23.976, .level = Tier::Economy};
-  CHECK_FALSE(display_moves_chain(Preset::Auto, economy.now(1080, 144.0)));
+  const auto to_144hz = [](Tier tier, double hz, double fps) {
+    const Machine opened{.tier = tier, .display_height = 1080, .display_hz = hz};
+    Machine now = opened;
+    now.display_hz = 144.0;
+    return display_moves_chain({}, {.machine = opened, .source = {.fps = fps}}, now);
+  };
+  CHECK_FALSE(to_144hz(Tier::Quality, 60.0, 60.0));
+  CHECK_FALSE(to_144hz(Tier::Economy, 30.0, 23.976));
   // An anime source from ×1 to ×2 or more on an interpolating level: reopened.
-  const DisplayMove anime{
-      .opened_height = 1080, .opened_hz = 24.0, .source_fps = 23.976, .level = Tier::Normal};
-  CHECK(display_moves_chain(Preset::Auto, anime.now(1080, 144.0)));
+  CHECK(to_144hz(Tier::Normal, 24.0, 23.976));
+}
+
+TEST_CASE("plan: a level without a working height does not reopen on another display", "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
+  const auto to_1440p = [&](Tier tier, const ChainSettings& settings) {
+    const Machine opened{.tier = tier, .display_height = 1080, .display_hz = 60.0};
+    Machine now = opened;
+    now.display_height = 1440;
+    return display_moves_chain(settings, {.machine = opened, .source = source}, now);
+  };
+  ChainSettings settings;
+  REQUIRE(to_1440p(Tier::Normal, settings));  // 540 then 720 lines
+  CHECK_FALSE(to_1440p(Tier::Economy, settings));
+  settings.auto_sharper = false;
+  CHECK_FALSE(to_1440p(Tier::Normal, settings));
+  settings.preset = Preset::Economy;
+  CHECK_FALSE(to_1440p(Tier::Normal, settings));
+}
+
+TEST_CASE("plan: a calibrated Economy card reopens when the display starts to show interpolation",
+          "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 30000.0 / 1001.0};
+  const PresetFit slow{.preset = Preset::Auto,
+                       .machine = {.tier = Tier::Economy,
+                                   .display_height = 1080,
+                                   .display_hz = 50.0,
+                                   .calibrated = CalibratedChain{.span = false, .rife = true}},
+                       .source = source};
+  Machine fast = slow.machine;
+  fast.display_hz = 120.0;
+  const ChainSettings automatic;
+  REQUIRE(apply_preset(automatic, slow.machine, source).rife_factor == 0);
+  REQUIRE(apply_preset(automatic, fast, source).rife_factor == 4);
+  CHECK(display_moves_chain(automatic, slow, fast));
 }
 
 TEST_CASE("plan: a display with another calibration reopens the Auto chain it changes", "[chain_plan]") {
@@ -184,41 +218,43 @@ TEST_CASE("plan: a display with another calibration reopens the Auto chain it ch
   tv.display_hz = 60.0;
   tv.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720};
   const ChainSettings automatic;
-  const DisplayMove level_only{
-      .opened_height = 1080, .opened_hz = 144.0, .source_fps = source.fps, .level = Tier::Quality};
-  REQUIRE_FALSE(display_moves_chain(Preset::Auto, level_only.now(2160, 60.0)));
-  CHECK(calibration_moves_chain(automatic, desk, tv));
-  CHECK(calibration_moves_chain(automatic, {.machine = tv, .source = source}, desk.machine));
+  PresetFit estimated = desk;
+  estimated.machine.calibrated.reset();
+  Machine estimated_tv = tv;
+  estimated_tv.calibrated.reset();
+  REQUIRE_FALSE(display_moves_chain(automatic, estimated, estimated_tv));
+  CHECK(display_moves_chain(automatic, desk, tv));
+  CHECK(display_moves_chain(automatic, {.machine = tv, .source = source}, desk.machine));
 
   // A display never measured plays the estimate: here RIFE, which the television did not hold.
   Machine unmeasured = tv;
   unmeasured.calibrated.reset();
-  CHECK(calibration_moves_chain(automatic, {.machine = tv, .source = source}, unmeasured));
+  CHECK(display_moves_chain(automatic, {.machine = tv, .source = source}, unmeasured));
 
   // Only the multiplier differs: Auto follows the display without reopening.
   Machine slower = desk.machine;
   slower.display_hz = 60.0;
   slower.calibrated->rife_model = kLightRifeModel;  // the one an empty name stands for
-  CHECK_FALSE(calibration_moves_chain(automatic, desk, slower));
+  CHECK_FALSE(display_moves_chain(automatic, desk, slower));
   slower.calibrated->height = 720;
-  CHECK(calibration_moves_chain(automatic, desk, slower));
+  CHECK(display_moves_chain(automatic, desk, slower));
 
   // Two profiles that give this source the same chain.
   Machine alike = desk.machine;
   alike.calibrated->height = 720;
   const core::SourceInfo small{.width = 1280, .height = 720, .fps = source.fps};
-  CHECK_FALSE(calibration_moves_chain(automatic, {.machine = desk.machine, .source = small}, alike));
+  CHECK_FALSE(display_moves_chain(automatic, {.machine = desk.machine, .source = small}, alike));
 
   // The profile is Auto's: the other presets and Custom do not follow it.
   for (const Preset preset : {Preset::Quality, Preset::Custom}) {
     ChainSettings chosen;
     chosen.preset = preset;
-    CHECK_FALSE(calibration_moves_chain(chosen, desk, tv));
+    CHECK_FALSE(display_moves_chain(chosen, desk, tv));
   }
   // A display that says nothing (turned off, waking up) moves nothing.
   Machine asleep = tv;
   asleep.display_height = 0;
-  CHECK_FALSE(calibration_moves_chain(automatic, desk, asleep));
+  CHECK_FALSE(display_moves_chain(automatic, desk, asleep));
 }
 
 TEST_CASE("plan: without Restore line art, the Source height keeps a tall source as is (F09-05)",

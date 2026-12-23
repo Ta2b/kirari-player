@@ -763,7 +763,7 @@ struct LoopRunner {
     std::optional<CloseWatch> stuck;  // over the end of follow, whose thread a display call can hold
     apply_auto();
     apply_floor();
-    DisplayFollow follow(p, chain, session, screen_state, source_fps,
+    DisplayFollow follow(p, chain, session, screen_state,
                          {.apply_auto = [this] { apply_auto(); }, .apply_floor = [this] { apply_floor(); }},
                          log_channel("app"), &LoopWake::push, &wake);
     if (p.display)

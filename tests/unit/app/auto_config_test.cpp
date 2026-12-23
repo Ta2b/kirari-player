@@ -31,6 +31,25 @@ PlaySettings applied(Preset preset, Tier tier, int display_height, double hz,
   return with_chain(s, apply_preset(s, Machine{tier, display_height, hz}, source));
 }
 
+struct Display {
+  int height = 0;
+  double hz = 0.0;  // 0: unknown
+  int width = 0;
+};
+constexpr core::SourceInfo kUnknownSource{};
+
+// The window goes from one display to the other during playback: does the chain reopen?
+bool moves(Preset preset, const Display& from, const Display& to, Tier tier = Tier::Normal,
+           const core::SourceInfo& source = kUnknownSource) {
+  const auto on = [&](const Display& display) {
+    return Machine{.tier = tier,
+                   .display_height = display.height,
+                   .display_hz = display.hz,
+                   .display_width = display.width};
+  };
+  return display_moves_chain(with(preset), {.preset = preset, .machine = on(from), .source = source}, on(to));
+}
+
 }  // namespace
 
 TEST_CASE("Custom touches nothing", "[auto_config]") {
@@ -429,45 +448,39 @@ TEST_CASE("DistilDRBA waits for its quality gate", "[auto_config]") {
 }
 
 TEST_CASE("another display reopens the chain of a preset (P3.21)", "[auto_config]") {
-  CHECK(display_moves_chain(Preset::Auto, {.opened_height = 1080, .now_height = 2160}));
-  CHECK_FALSE(display_moves_chain(Preset::Auto, {.opened_height = 1440, .now_height = 1440}));
-  CHECK_FALSE(display_moves_chain(Preset::Custom, {.opened_height = 1080, .now_height = 2160}));
-  CHECK_FALSE(display_moves_chain(Preset::Auto, {.opened_height = 0, .now_height = 2160}));
+  CHECK(moves(Preset::Auto, {.height = 1080}, {.height = 2160}));
+  CHECK_FALSE(moves(Preset::Auto, {.height = 1440}, {.height = 1440}));
+  CHECK_FALSE(moves(Preset::Custom, {.height = 1080}, {.height = 2160}));
+  CHECK_FALSE(moves(Preset::Auto, {.height = 0}, {.height = 2160}));
 }
 
 TEST_CASE("another display only reopens if the working height changes (C1-03)", "[auto_config]") {
   // Quality keeps the source up to 1080p: no screen changes its chain.
-  CHECK_FALSE(display_moves_chain(Preset::Quality, {.opened_height = 1080, .now_height = 2160}));
+  CHECK_FALSE(moves(Preset::Quality, {.height = 1080}, {.height = 2160}));
   // A 720p source bounds the working height: going from 1440p to 2160p changes nothing there.
-  CHECK_FALSE(
-      display_moves_chain(Preset::Ultra, {.opened_height = 1440, .now_height = 2160, .source_height = 720}));
+  CHECK_FALSE(moves(Preset::Ultra, {.height = 1440}, {.height = 2160}, Tier::Normal, {.height = 720}));
   // Two screens whose half falls on the same step: the same chain.
   for (const Tier tier : {Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
     const bool differs = level_work_height(tier, 1440) != level_work_height(tier, 1600);
-    CHECK(display_moves_chain(Preset::Auto, {.opened_height = 1440, .now_height = 1600, .level = tier}) ==
-          differs);
+    CHECK(moves(Preset::Auto, {.height = 1440}, {.height = 1600}, tier) == differs);
   }
 }
 
 TEST_CASE("a display of another refresh rate reopens the chain when interpolation turns on (A37-07, Q1)",
           "[auto_config]") {
   // Two 1440p screens, 60 Hz then 165 Hz, 24 fps source: ×2 then ×6, Auto follows without reopening.
-  CHECK_FALSE(display_moves_chain(
-      Preset::Auto,
-      {.opened_height = 1440, .opened_hz = 60.0, .source_fps = 23.976, .now_height = 1440, .now_hz = 165.0}));
+  const core::SourceInfo film{.fps = 23.976};
+  CHECK_FALSE(
+      moves(Preset::Auto, {.height = 1440, .hz = 60.0}, {.height = 1440, .hz = 165.0}, Tier::Normal, film));
   // 144 and 165 Hz both ask for ×6: nothing to reopen.
-  CHECK_FALSE(display_moves_chain(Preset::Auto, {.opened_height = 1440,
-                                                 .opened_hz = 144.0,
-                                                 .source_fps = 23.976,
-                                                 .now_height = 1440,
-                                                 .now_hz = 165.0}));
+  CHECK_FALSE(
+      moves(Preset::Auto, {.height = 1440, .hz = 144.0}, {.height = 1440, .hz = 165.0}, Tier::Normal, film));
   // 30 fps source opened on a 50 Hz TV (×1, no interpolation), then a 144 Hz screen: ×4.
-  CHECK(display_moves_chain(
-      Preset::Normal,
-      {.opened_height = 1080, .opened_hz = 50.0, .source_fps = 30.0, .now_height = 1080, .now_hz = 144.0}));
-  CHECK_FALSE(display_moves_chain(
-      Preset::Custom,
-      {.opened_height = 1080, .opened_hz = 50.0, .source_fps = 30.0, .now_height = 1080, .now_hz = 144.0}));
+  const core::SourceInfo ntsc{.fps = 30.0};
+  const Display tv{.height = 1080, .hz = 50.0};
+  const Display desk{.height = 1080, .hz = 144.0};
+  CHECK(moves(Preset::Normal, tv, desk, Tier::Normal, ntsc));
+  CHECK_FALSE(moves(Preset::Custom, tv, desk, Tier::Normal, ntsc));
 }
 
 TEST_CASE("calibrated Auto takes the measured height", "[auto_config]") {
@@ -533,18 +546,10 @@ TEST_CASE("a calibration that did not keep SPAN never plays an unmeasured SPAN",
 TEST_CASE("a display of the same height but another width reopens when the image height changes",
           "[auto_config]") {
   // A pivoted 1440 × 2560 display, then 2560 × 1440: the 16:9 image takes 810 then 1440 lines.
-  const DisplayMove portrait{.opened_height = 2560,
-                             .now_height = 1440,
-                             .level = Tier::Normal,
-                             .source_height = 1080,
-                             .opened_width = 1440,
-                             .now_width = 2560,
-                             .source_width = 1920};
-  CHECK(display_moves_chain(Preset::Auto, portrait));
-  DisplayMove same = portrait;
-  same.opened_height = 1440;
-  same.opened_width = 2560;
-  CHECK_FALSE(display_moves_chain(Preset::Auto, same));
+  const core::SourceInfo wide{.width = 1920, .height = 1080};
+  const Display landscape{.height = 1440, .width = 2560};
+  CHECK(moves(Preset::Auto, {.height = 2560, .width = 1440}, landscape, Tier::Normal, wide));
+  CHECK_FALSE(moves(Preset::Auto, landscape, landscape, Tier::Normal, wide));
 }
 
 TEST_CASE("a 60 fps source without interpolation keeps the SPAN-only height", "[auto_config]") {
