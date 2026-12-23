@@ -10,22 +10,27 @@
 
 namespace kirari::app::play {
 
-bool OpenedTogether::opens(const std::filesystem::path& video, std::uint64_t at_ns) {
+std::optional<std::filesystem::path> OpenedTogether::opens(const std::filesystem::path& video,
+                                                           std::uint64_t at_ns) {
   // Another folder's video would not follow on its own.
   const bool together =
       !first_.empty() && at_ns <= last_ns_ + kTogetherNs && video.parent_path() == first_.parent_path();
   last_ns_ = std::max(last_ns_, at_ns);
+  if (!together) videos_.clear();
+  if (!std::ranges::contains(videos_, video)) videos_.push_back(video);
+  if (videos_.size() > kReadTogether) videos_.erase(videos_.begin() + (videos_.front() == first_ ? 1 : 0));
+  std::filesystem::path first = first_to_play(videos_);
   // The first one again opens: DropCheck knows whether it plays already.
-  if (together && natural_compare(core::to_utf8(video.filename()), core::to_utf8(first_.filename())) > 0) {
+  if (together && first == first_ && video != first_) {
     log_channel("app")->info("{} opened together with {}, which comes first: it will follow",
                              core::to_utf8(video.filename()), core::to_utf8(first_.filename()));
-    return false;
+    return std::nullopt;
   }
-  first_ = video;
-  return true;
+  first_ = std::move(first);
+  return first_;
 }
 
-bool opens_now(const std::filesystem::path& video, std::uint64_t at_ns) {
+std::optional<std::filesystem::path> opens_now(const std::filesystem::path& video, std::uint64_t at_ns) {
   static std::mutex mutex;
   static OpenedTogether together;
   const std::scoped_lock lock(mutex);

@@ -356,7 +356,11 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
   // disk: a network share or a sleeping disk would block the event loop. Whether a "video" is there, and is
   // not a folder named "x.mkv", is asked off this thread (drop_check.h, probe_video).
   const DropKind kind = drop_kind(path);
-  if (kind == DropKind::Video && !opens_now(path, event.common.timestamp)) return std::nullopt;
+  if (kind == DropKind::Video) {
+    std::optional<std::filesystem::path> opened = opens_now(path, event.common.timestamp);
+    if (!opened) return std::nullopt;
+    path = std::move(*opened);
+  }
   return Dropped{.path = std::move(path), .kind = kind};
 }
 

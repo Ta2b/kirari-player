@@ -49,8 +49,8 @@ struct HomeState {
 // What a dropped path is, from its extension alone, without touching the disk. Pure.
 DropKind drop_kind(const std::filesystem::path& path);
 // The file of an SDL_EVENT_DROP_FILE and what it is (Dropped, input.h), by its extension alone; nothing for
-// another event, nor for a video that follows another one opened with it (opened_together.h). Calls
-// raise_for_forwarded.
+// another event, nor for a video that follows another one opened with it (opened_together.h, which can also
+// name another of them instead). Calls raise_for_forwarded.
 std::optional<Dropped> dropped(const SDL_Event& event);
 // The window comes to the front when the event is a file forwarded by another launch (single_instance.h).
 void raise_for_forwarded(const SDL_Event& event);

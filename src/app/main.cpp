@@ -707,7 +707,8 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
   auto claim =
       kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files, relaunched);
   // The player that opens: the other files of the same gesture reach it from the start of SDL's clock on.
-  if (!claim.forwarded && !relaunched && !files.empty()) kirari::app::play::opens_now(file, 0);
+  if (!claim.forwarded && !relaunched && !files.empty())
+    static_cast<void>(kirari::app::play::opens_now(file, 0));
   return claim;
 }
 

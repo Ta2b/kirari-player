@@ -155,8 +155,13 @@ int natural_compare(std::string_view a, std::string_view b) {
 
 namespace {
 
+// What plays one after the other: the episodes, the specials of season 0 and the extras are three lists, and
+// nothing goes from one to another by itself.
+enum class Shelf : std::uint8_t { Episodes, Specials, Extras };
+
 struct Video {
   std::filesystem::path path;
+  Shelf shelf = Shelf::Episodes;
   std::string key;  // the name without extension or version: "12" before "12.5"
   int version = 1;
   // The episode read in the name (episode_name.h): a folder that mixes release groups ("[A] Show - 01",
@@ -174,13 +179,26 @@ std::string group_of(std::string_view stem) {
   return end == std::string_view::npos ? std::string() : core::ascii_lower(stem.substr(0, end + 1));
 }
 
-// What plays one after the other: the episodes, the specials of season 0 and the extras are three lists, and
-// nothing goes from one to another by itself.
-enum class Shelf : std::uint8_t { Episodes, Specials, Extras };
-
 Shelf shelf_of(std::string_view stem, const std::optional<EpisodePlace>& place) {
   if (extra(stem)) return Shelf::Extras;
   return place && place->season == 0 ? Shelf::Specials : Shelf::Episodes;
+}
+
+// The video as its name alone says it. folder: naming_folder.
+Video video_named(const std::filesystem::path& path, const std::string& folder) {
+  const std::string stem = core::to_utf8(path.stem());
+  std::optional<EpisodePlace> place = episode_place(stem, folder);
+  const Shelf shelf = shelf_of(stem, place);
+  const bool episodes = shelf != Shelf::Extras;
+  auto [key, version] = without_version(stem);
+  return {.path = path,
+          .shelf = shelf,
+          .key = std::move(key),
+          .version = version,
+          .place = episodes ? std::move(place) : std::nullopt,
+          .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
+          .by_title = episodes ? place_before_title(stem, folder) : std::nullopt,
+          .group = group_of(stem)};
 }
 
 // The order of the folder: by series, season, episode when the name reads, by natural name otherwise (a
@@ -315,6 +333,14 @@ void share_pairs(std::vector<Video>& videos) {
   }
 }
 
+// The places the names say together.
+void share_places(std::vector<Video>& videos) {
+  share_picture_numbers(videos);
+  share_title_numbers(videos);
+  share_pairs(videos);
+  share_years(videos);
+}
+
 // The videos of one shelf of the folder, in the folder's order; nothing past the scan cap or if the folder
 // does not read.
 std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, Shelf shelf) {
@@ -332,24 +358,11 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
     // "._Show - 02.mkv": the AppleDouble metadata a Mac leaves on a removable drive, not a video.
     if (core::to_utf8(it->path().filename()).starts_with("._")) continue;
     if (!it->is_regular_file(error)) continue;  // a broken link is not a file: skipped
-    const std::string stem = core::to_utf8(it->path().stem());
-    std::optional<EpisodePlace> place = episode_place(stem, folder);
-    if (shelf_of(stem, place) != shelf) continue;
-    auto [key, version] = without_version(stem);
-    const bool episodes = shelf != Shelf::Extras;
-    videos.push_back({.path = it->path(),
-                      .key = std::move(key),
-                      .version = version,
-                      .place = episodes ? std::move(place) : std::nullopt,
-                      .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
-                      .by_title = episodes ? place_before_title(stem, folder) : std::nullopt,
-                      .group = group_of(stem)});
+    if (Video video = video_named(it->path(), folder); video.shelf == shelf)
+      videos.push_back(std::move(video));
   }
   if (error) return std::nullopt;
-  share_picture_numbers(videos);
-  share_title_numbers(videos);
-  share_pairs(videos);
-  share_years(videos);
+  share_places(videos);
   std::ranges::sort(videos, before);
   return videos;
 }
@@ -421,6 +434,25 @@ std::optional<Place> place_of(const std::filesystem::path& current) {
 }
 
 }  // namespace
+
+std::filesystem::path first_to_play(std::span<const std::filesystem::path> videos) {
+  const std::string folder = naming_folder(videos.front().parent_path());
+  std::vector<Video> shelf;
+  for (const std::filesystem::path& path : videos) {
+    Video video = video_named(path, folder);
+    if (!shelf.empty() && video.shelf > shelf.front().shelf) continue;
+    if (!shelf.empty() && video.shelf < shelf.front().shelf) shelf.clear();
+    shelf.push_back(std::move(video));
+  }
+  share_places(shelf);
+  const auto name = [](const Video& video) { return core::to_utf8(video.path.filename()); };
+  return std::ranges::min_element(shelf,
+                                  [&](const Video& a, const Video& b) {
+                                    return before(a, b) ||
+                                           (!before(b, a) && natural_compare(name(a), name(b)) < 0);
+                                  })
+      ->path;
+}
 
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
   const std::optional<Place> place = place_of(current);

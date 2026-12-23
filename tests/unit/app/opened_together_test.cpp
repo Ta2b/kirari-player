@@ -2,24 +2,29 @@
 // whatever the order in which the launches arrive.
 #include "app/play/player/opened_together.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/drop_check.h"
 #include "app/play/player/single_instance.h"
+#include "app/play/session/episodes.h"
 #include "app/play/ui/home_screen.h"
 #include "core/types.h"
 
@@ -35,7 +40,7 @@ std::filesystem::path played(OpenedTogether& together, std::span<const std::stri
                              std::uint64_t at_ms, std::uint64_t apart_ms) {
   std::filesystem::path playing;
   for (const std::string_view file : arrivals) {
-    if (together.opens(file, at_ms * kMs)) playing = file;
+    if (const auto opened = together.opens(file, at_ms * kMs)) playing = *opened;
     at_ms += apart_ms;
   }
   return playing;
@@ -50,6 +55,66 @@ TEST_CASE("Opened together: a season plays its first episode, in any order of ar
   CHECK(played(together, kSeason, 5'000, 0) == "/s/ep1.mkv");
   // Another gesture, slower: twelve episodes take more than a second in all.
   CHECK(played(together, kTens, 60'000, 900) == "/s/ep2.mkv");
+}
+
+TEST_CASE("Opened together: the first is the one the others follow, in any order of arrival", "[app][drop]") {
+  struct Folder {
+    std::string_view name;
+    std::vector<std::string_view> played;  // one after the other, from the first
+    std::vector<std::string_view> left;    // their own lists (sibling_episode)
+  };
+  const std::vector<Folder> folders{
+      {"groups", {"[B] Show - 01.mkv", "[A] Show - 02.mkv", "[B] Show - 03.mkv"}, {}},
+      {"one-group", {"Show - 01.mkv", "Show - 02.mkv", "[SubsPlease] Show - 03.mkv"}, {}},
+      {"specials", {"Show S01E01.mkv", "Show S01E02.mkv"}, {"Show S00E01.mkv"}},
+      {"extras", {"Show S01E01.mkv", "Show S01E02.mkv"}, {"NCOP.mkv"}},
+      {"all", {"Show S01E01.mkv", "Show S01E02.mkv"}, {"Show S00E01.mkv", "NCOP.mkv"}},
+      // Names that only read together (episodes.h): the year of the series, a season then its episodes, a
+      // number that ends the title.
+      {"year", {"Show (2019) - 01.mkv", "Show - 02.mkv", "Show - 03.mkv"}, {}},
+      {"season-dash", {"01-01.mkv", "01-02.mkv", "02-01.mkv", "02-02.mkv"}, {}},
+      {"titles",
+       {"11 - Toys in the Attic.mkv", "12 - Jupiter Jazz 1.mkv", "13 - Jupiter Jazz 2.mkv",
+        "14 - Bohemian Rhapsody.mkv"},
+       {}},
+  };
+  const std::filesystem::path root = kirari::test::scratch_root() / "kirari-opened-together";
+  std::filesystem::remove_all(root);
+  for (const Folder& folder : folders) {
+    const std::filesystem::path dir = root / folder.name;
+    std::filesystem::create_directories(dir);
+    std::vector<std::string> files;
+    for (const auto* list : {&folder.played, &folder.left})
+      for (const std::string_view file : *list) {
+        files.push_back((dir / file).string());
+        std::ofstream(dir / file) << "video";
+      }
+    std::ranges::sort(files);
+    std::uint64_t at_ms = 5'000;
+    OpenedTogether together;
+    do {
+      const std::vector<std::string_view> arrivals(files.begin(), files.end());
+      std::vector<std::string> chain;
+      for (std::optional next = played(together, arrivals, at_ms, 300); next;
+           next = sibling_episode(*next, 1))
+        chain.push_back(next->filename().string());
+      CAPTURE(folder.name, files);
+      CHECK(chain == std::vector<std::string>(folder.played.begin(), folder.played.end()));
+      at_ms += 60'000;  // another gesture
+    } while (std::ranges::next_permutation(files).found);
+  }
+  std::filesystem::remove_all(root);
+}
+
+// Without an episode, in the order of the names; two files of one name, whichever comes first.
+TEST_CASE("Opened together: specials, extras and copies have an order too", "[app][drop]") {
+  constexpr std::array<std::string_view, 2> kExtras{"/s/NCED.mkv", "/s/Show S00E02.mkv"};
+  constexpr std::array<std::string_view, 2> kCopies{"/s/Show - 01.mp4", "/s/Show - 01.mkv"};
+  constexpr std::array<std::string_view, 2> kReversed{kCopies[1], kCopies[0]};
+  OpenedTogether together;
+  CHECK(played(together, kExtras, 5'000, 0) == "/s/Show S00E02.mkv");
+  CHECK(played(together, kCopies, 60'000, 0) == "/s/Show - 01.mkv");
+  CHECK(played(together, kReversed, 120'000, 0) == "/s/Show - 01.mkv");
 }
 
 TEST_CASE("Opened together: a video opened later or from another folder always plays", "[app][drop]") {

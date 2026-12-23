@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace kirari::app::play {
@@ -19,6 +20,11 @@ int natural_compare(std::string_view a, std::string_view b);
 // The specials of season 0 and the extras (NCOP, PV, menu) have their own lists: the last episode of a season
 // is not followed by them, nor one of them by an episode.
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction);
+
+// The first to play of videos of one folder (at least one): the others follow it in the order of
+// sibling_episode. The episodes come first, then the specials, then the extras. Their names are read
+// together, as the folder's are, without touching the disk.
+std::filesystem::path first_to_play(std::span<const std::filesystem::path> videos);
 
 // Both neighbours of `current`, for one reading of its folder.
 struct EpisodesBeside {

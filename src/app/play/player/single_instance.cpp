@@ -180,7 +180,10 @@ std::vector<std::string> take_left_files(bool forwarded_only) {
   std::vector<std::string> files;
   const auto left = [&files](std::string_view file, std::uint64_t at_ns) {
     const std::filesystem::path path = core::path_from_utf8(file);
-    if (drop_kind(path) != DropKind::Video || opens_now(path, at_ns)) files.emplace_back(file);
+    if (drop_kind(path) != DropKind::Video)
+      files.emplace_back(file);
+    else if (const auto opened = opens_now(path, at_ns))
+      files.push_back(core::to_utf8(*opened));
   };
   SDL_Event event{};
   while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1) {
