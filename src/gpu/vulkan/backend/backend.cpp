@@ -111,6 +111,10 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                            .unchecked = unchecked};
 }
 
+// An engine whose gate lacked the memory of its float twin is built again at the next openings, this many
+// times: the shortage passes, but a card where the twin never fits must not build at each opening.
+constexpr std::uint32_t kUnjudgedRebuilds = 3;
+
 // Refused also when the kernels could not be checked for lack of memory: written, that choice would outlive
 // the shortage.
 std::expected<void, Refusal> write_artifact(const std::filesystem::path& path, const net::ArtifactData& data,
@@ -488,6 +492,29 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   return build_request(model, *request, progress);
 }
 
+// An artifact already built and still valid for this device and these shaders serves as is, except under
+// --vk-autotune, which re-measures what the tables had chosen. Nothing is lowered here: load does it, once,
+// to store the weights.
+bool VulkanBackend::reuse(const ModelSpec& model, Artifact& artifact, std::uint32_t& unjudged) const {
+  auto bytes = net::read_file(artifact.path);
+  if (!bytes) return false;
+  auto data = net::deserialize(*bytes);
+  if (!data || !net::check_artifact(*data, profile_)) return false;
+  if (data->unjudged > 0 && data->unjudged <= kUnjudgedRebuilds) {
+    unjudged = data->unjudged;
+    log(BackendLogLevel::Info, std::format("{}: its gate lacked GPU memory, engine built again ({} of {})",
+                                           model.id, unjudged, kUnjudgedRebuilds));
+    return false;
+  }
+  artifact.reduced = data->notice;  // said at each launch, not only at build time
+  artifact.reused = true;
+  log_reused(model, *data);
+  net::touch_artifact(artifact.path);  // served: kept by purge_unused_artifacts
+  const std::size_t size = bytes->size();
+  net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
+  return true;
+}
+
 std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& model,
                                                               const net::BuildRequest& request,
                                                               Progress& progress) {
@@ -495,20 +522,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   Artifact artifact{
       .cache_key = std::format("{:016x}", key),
       .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
-  // An artifact already built and still valid for this device and these shaders serves as is, except under
-  // --vk-autotune, which re-measures what the tables had chosen. Nothing is lowered here: load does it, once,
-  // to store the weights.
-  if (auto bytes = net::read_file(artifact.path); bytes && !remeasure_) {
-    if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
-      artifact.reduced = data->notice;  // said at each launch, not only at build time
-      artifact.reused = true;
-      log_reused(model, *data);
-      net::touch_artifact(artifact.path);  // served: kept by purge_unused_artifacts
-      const std::size_t size = bytes->size();
-      net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
-      return artifact;
-    }
-  }
+  std::uint32_t unjudged = 0;
+  if (!remeasure_ && reuse(model, artifact, unjudged)) return artifact;
   const auto started = std::chrono::steady_clock::now();  // the duration can be read in the log
   std::optional<net::Autotuner> tuner;
   if (options_.autotune) {
@@ -541,6 +556,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   } else if (tuner) {
     announce_reduced(model, *data, net::Gated{}, &*tuner);
   }
+  if (data->unjudged > 0) data->unjudged += unjudged;
   // After a device loss, the layer checks failed and each went back to its direct kernel: such an engine is
   // not written, the build is redone at the next launch.
   if (context_->lost())
@@ -652,10 +668,11 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
     if (gated.error().code == RefusalCode::GpuMemoryExhausted) data.short_of_memory = true;
     return to_reference(std::format("end-to-end gate not played ({})", gated.error().detail));
   }
-  if (!gated->unjudged.empty()) {
+  data.unjudged = gated->unjudged && gated->unjudged->code == RefusalCode::GpuMemoryExhausted ? 1 : 0;
+  if (gated->unjudged) {
     log(BackendLogLevel::Warn, std::format("{}: gate judged without the float computation ({}), against the "
                                            "reference kernels",
-                                           model.id, gated->unjudged));
+                                           model.id, gated->unjudged->detail));
   }
   if (gated->fallback.empty()) {
     log(BackendLogLevel::Info,

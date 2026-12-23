@@ -632,6 +632,42 @@ TEST_CASE("Backend: a gate short of memory does not keep the reference kernels",
   CHECK(build(*next, model, shapes(64, 64)).reused);
 }
 
+// The float twin takes about twice the memory of the network: it lacks some first. The gate then compares
+// with the reference kernels, a wider rule: what it lets through is judged again once the memory is back, and
+// a card where the twin never fits does not build at every opening.
+TEST_CASE("Backend: a float twin short of memory is judged again at the next opening",
+          "[vk_backend][backend]") {
+  TempDir dir("twin-memory");
+  Journal journal;
+  auto backend =
+      make_logged_backend(journal, BackendInit{.cache_dir = dir.path() / "cache"}, {.autotune = true});
+  if (!backend->profile().target.f16_storage) SKIP("no float16 storage");
+  const ModelSpec model = write_model(dir.path(), "span_twin", span_model(true), TensorType::F16);
+  const auto unjudged = [](const Artifact& artifact) {
+    return require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))).unjudged;
+  };
+  // The first submission of the twin, then that of its replay without the reduced sums.
+  Progress short_twin{.report = [&](float, const std::string& stage) {
+    if (stage == "lowered") backend->context().fail_next_submits(2);
+  }};
+  const Artifact first = require_value(backend->build(model, shapes(64, 64), short_twin));
+  INFO(journal.text());
+  REQUIRE(journal.text().contains("gate judged without the float computation"));
+  CHECK(unjudged(first) == 1);
+
+  SECTION("the memory is back") {
+    const Artifact again = build(*backend, model, shapes(64, 64));
+    CHECK_FALSE(again.reused);
+    CHECK(unjudged(again) == 0);
+    CHECK(build(*backend, model, shapes(64, 64)).reused);
+  }
+  SECTION("the twin never fits") {
+    int builds = 0;
+    while (builds < 10 && !require_value(backend->build(model, shapes(64, 64), short_twin)).reused) ++builds;
+    CHECK(builds == 3);
+  }
+}
+
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",
           "[vk_backend][backend]") {
   TempDir dir("gate");

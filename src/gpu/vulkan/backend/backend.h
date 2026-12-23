@@ -162,6 +162,9 @@ class VulkanBackend final : public Backend {
   void announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const;
   // A network read back from the cache: what its build decided, in the log of each session.
   void log_reused(const ModelSpec& model, const net::ArtifactData& data) const;
+  // The engine already built at artifact.path, or false: to build. unjudged: the builds in a row whose gate
+  // lacked memory, when it is built again for that (net::ArtifactData::unjudged).
+  bool reuse(const ModelSpec& model, Artifact& artifact, std::uint32_t& unjudged) const;
   // The autotuner's measurements after a build: a cache that cannot be written is said, without a refusal.
   void save_measurements(const net::Autotuner& tuner) const;
   // build() of a single network, on a request already made: the pieces of fused RIFE go through it with their
