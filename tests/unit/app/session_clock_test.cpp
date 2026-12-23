@@ -91,6 +91,48 @@ TEST_CASE("C13-03: clock stopped, the end comes after a one-second grace", "[app
   CHECK(screen.now_us < 1'100'000);
 }
 
+// The sound goes on under the last image. Resumed, the clock is still stopped until the device plays.
+TEST_CASE("A pause on the last image does not cut the sound that goes on", "[app][session]") {
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.duration_us = 12'000'000, .display_period_us = 16'667}, stages, screen,
+                  clock);
+  session.handle(ring_frame(0, 0));
+  session.handle(ring_frame(1, kSourceUs));
+  session.handle(StreamEnded{.epoch = 0, .read = {.played_us = 12'000'000, .all_us = 12'000'000}});
+  std::int64_t media = 0;
+  double rate = 1.0;
+  const auto run = [&](std::int64_t for_us) {
+    for (const std::int64_t until = screen.now_us + for_us; screen.now_us < until && !session.finished();) {
+      clock.value = {.media_us = media, .host_us = screen.now_us, .rate = rate, .valid = true};
+      REQUIRE(session.tick(screen.now_us));
+      screen.now_us += 10'000;
+      if (rate > 0.0) media += 10'000;
+    }
+  };
+  run(8'000'000);
+  REQUIRE_FALSE(session.finished());
+  session.command(cmd::Pause{});
+  rate = 0.0;
+  run(12'000'000);
+  session.command(cmd::Play{});
+  SECTION("the device opens again, then the sound is heard to its end") {
+    run(2'000'000);
+    CHECK_FALSE(session.finished());
+    rate = 1.0;
+    run(3'900'000);
+    CHECK_FALSE(session.finished());
+    run(1'000'000);
+    CHECK(session.finished());
+    CHECK(media < 12'100'000);
+  }
+  SECTION("a sound that never restarts does not hold the image") {
+    run(6'000'000);
+    CHECK(session.finished());
+  }
+}
+
 namespace {
 
 // The media time where playback ends, for a file of duration_us whose stream ended after two frames, `read`

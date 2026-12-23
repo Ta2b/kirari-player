@@ -13,6 +13,9 @@ namespace {
 constexpr std::int64_t kEndGraceUs = 1'000'000;
 // This long after the last new frame, the announced duration no longer counts.
 constexpr std::int64_t kEndWaitMaxUs = 60'000'000;
+// How long the end waits for the sound to restart the clock after a resume: a device given back during a long
+// pause can take more than a second to open again (a wireless headset).
+constexpr std::int64_t kResumeWaitUs = 5'000'000;
 // Frames have been waiting for the audio clock for 1.5 s (Session::audio_stall_grace_us_): the host clock
 // takes over. After a first loss, the delay is shorter: the track is probably unreadable.
 constexpr std::int64_t kAudioStallRepeatUs = 400'000;
@@ -25,6 +28,7 @@ constexpr std::int64_t kAssumedFramePeriodUs = 41'667;  // a source frame at 24 
 void Session::resume() {
   if (!paused_) return;
   paused_ = false;
+  resumed_at_us_ = last_tick_us_;
   stats_.hold(false);
   // Steps taken from the queue did not move the audio, which stayed paused. Playback restarts with an exact
   // seek on the shown frame, as after a step back.
@@ -177,13 +181,15 @@ void Session::follow_plan(const EditionPlan::Step& step) {
 // The end falls when the clock has passed the last frame (its pts and its duration) and the file's duration,
 // which covers a sound longer than the video or an end card held for several seconds. A file that stops well
 // before it ends with what it holds, and one the source gave up with the sound already read: nothing else is
-// coming. Clock stopped or from another epoch: the one-second grace is enough. Without a new frame for
+// coming. Clock from another epoch: the one-second grace is enough. Stopped before the end: just after a
+// resume, the sound has not restarted it yet; otherwise, the grace is enough too. Without a new frame for
 // kEndWaitMaxUs, only a sound still playing holds back the end: neither a wrong announced duration nor a line
 // of subtitles.
 bool Session::media_over(std::int64_t host_now) const {
   const ClockSnapshot now = clock_.snapshot();
-  if (!now.valid || now.epoch != epoch_ || now.rate <= 0.0 || !current_ || current_->pts_us == kNoPts)
-    return true;
+  if (!now.valid || now.epoch != epoch_ || !current_ || current_->pts_us == kNoPts) return true;
+  const bool resuming = resumed_at_us_ && host_now - *resumed_at_us_ <= kResumeWaitUs;
+  if (now.rate <= 0.0 && !resuming) return true;
   std::int64_t end_us = current_->pts_us + source_period();
   if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
