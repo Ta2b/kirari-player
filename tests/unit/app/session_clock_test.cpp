@@ -119,7 +119,7 @@ Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost
             .code = RefusalCode::IoFailed, .detail = "packet read, after 24 attempts", .recoverable = true}});
   session.handle(StreamEnded{.epoch = 0, .read = read});
   std::int64_t media = 0;
-  for (; !session.finished() && media < 90'000'000; media += 10'000, screen.now_us += 10'000) {
+  for (; !session.finished() && media < 200'000'000; media += 10'000, screen.now_us += 10'000) {
     clock.value = {.media_us = media, .host_us = screen.now_us, .rate = 1.0, .valid = true};
     (void)session.tick(screen.now_us);
   }
@@ -178,6 +178,20 @@ TEST_CASE("A held end card or a longer track is not a cut file", "[app][session]
   const Ending credits = ending(31'000'000, {.played_us = 1'000'000, .all_us = 31'000'000});
   CHECK(credits.at_us >= 31'000'000);
   CHECK_FALSE(credits.cut_at_us);
+}
+
+TEST_CASE("The sound of a picture that ended long before is heard to its end", "[app][session]") {
+  const Ending heard = ending(100'000'000, {.played_us = 100'000'000, .all_us = 100'000'000});
+  CHECK(heard.at_us >= 100'000'000);
+  CHECK(heard.at_us < 100'200'000);
+  // The file given up by the source: the sound it read, all the same.
+  const Ending lost = ending(600'000'000, {.played_us = 100'000'000, .all_us = 100'000'000}, true);
+  CHECK(lost.at_us >= 100'000'000);
+  CHECK(lost.at_us < 100'200'000);
+  // Without a sound, a line of subtitles or an announced duration holds the last image one minute at most.
+  const Ending held = ending(150'000'000, {.played_us = 1'000'000, .all_us = 150'000'000});
+  CHECK(held.at_us >= 59'000'000);
+  CHECK(held.at_us < 62'000'000);
 }
 
 // A sign left open to five minutes in a file of eight seconds: the container's duration is the sign's.

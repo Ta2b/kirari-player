@@ -11,7 +11,7 @@ namespace {
 
 // End of stream: nothing has arrived for this long, playback is over (if the clock has passed the end).
 constexpr std::int64_t kEndGraceUs = 1'000'000;
-// At most this long after the last new frame, even if the clock has not reached the announced duration.
+// This long after the last new frame, the announced duration no longer counts.
 constexpr std::int64_t kEndWaitMaxUs = 60'000'000;
 // Frames have been waiting for the audio clock for 1.5 s (Session::audio_stall_grace_us_): the host clock
 // takes over. After a first loss, the delay is shorter: the track is probably unreadable.
@@ -177,11 +177,10 @@ void Session::follow_plan(const EditionPlan::Step& step) {
 // The end falls when the clock has passed the last frame (its pts and its duration) and the file's duration,
 // which covers a sound longer than the video or an end card held for several seconds. A file that stops well
 // before it ends with what it holds, and one the source gave up with the sound already read: nothing else is
-// coming. Clock
-// stopped or from another epoch: the one-second grace is enough. A wrong announced duration does not hold
-// back the end for more than kEndWaitMaxUs.
+// coming. Clock stopped or from another epoch: the one-second grace is enough. Without a new frame for
+// kEndWaitMaxUs, only a sound still playing holds back the end: neither a wrong announced duration nor a line
+// of subtitles.
 bool Session::media_over(std::int64_t host_now) const {
-  if (host_now - last_fresh_host_us_ > kEndWaitMaxUs) return true;
   const ClockSnapshot now = clock_.snapshot();
   if (!now.valid || now.epoch != epoch_ || now.rate <= 0.0 || !current_ || current_->pts_us == kNoPts)
     return true;
@@ -194,6 +193,7 @@ bool Session::media_over(std::int64_t host_now) const {
         read_.stops_short_of(config_.duration_us) ? read_.all_us : config_.duration_us;
     end_us = std::max(end_us, std::min(file_end_us, plan_.end_us()));
   }
+  if (host_now - last_fresh_host_us_ > kEndWaitMaxUs) end_us = std::min(end_us, read_.played_us);
   return now.media_at(host_now) >= end_us;
 }
 
