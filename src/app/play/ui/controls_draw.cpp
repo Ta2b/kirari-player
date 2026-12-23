@@ -227,8 +227,7 @@ void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, flo
   const std::optional<PreviewTile> tile = previews.tile(at_us);
   if (!tile || tile->texture == nullptr) return;
   const float s = pen.scale;
-  constexpr float kShownWidth = 192.0F;  // like YouTube: readable without hiding the image
-  const ImVec2 size{kShownWidth * s, kShownWidth * s * tile->height / std::max(tile->width, 1.0F)};
+  const ImVec2 size{kPreviewWidth * s, kPreviewWidth * s * tile->height / std::max(tile->width, 1.0F)};
   const float bottom = bubble_bottom - ImGui::GetFontSize() - 8.0F * s - 6.0F * s;
   const float left = std::clamp(x - size.x * 0.5F, span.x, std::max(span.x, span.y - size.x));
   ImDrawList* list = ImGui::GetForegroundDrawList();

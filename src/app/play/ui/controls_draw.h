@@ -25,6 +25,10 @@ struct PreviewTile {
   float height = 0.0F;
 };
 
+inline constexpr float kPreviewWidth = 192.0F;  // a thumbnail over the bar, in points: like YouTube, readable
+                                                // without hiding the image
+inline constexpr float kNextImageWidth = 276.0F;  // the image of the next episode card, in points
+
 // The thumbnails when hovering over the bar (seek_previews.h). tile requests the one for at_us and returns
 // the closest one already ready; nothing as long as none is.
 class BarPreviews {

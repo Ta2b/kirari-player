@@ -262,6 +262,8 @@ void PlayerUi::apply_scale() {
   style.FontSizeBase = kUiFontSize;
   style.FontScaleDpi = scale;
   look_.scale = scale;
+  previews_.set_scale(scale);
+  next_preview_.set_scale(scale);
 }
 
 // --- ImGui frame and keyboard ---
