@@ -94,6 +94,7 @@ struct Chain {
   bool restart = false;  // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
   StageMemory* stages = nullptr;   // the session's refused stages, forgotten by "Retry"
+  std::string library;             // the engines' module (library_name), which the refusals name
   MotionMemory* motion = nullptr;  // the video's cut interpolation (motion_cut.h), forgotten by it too
   // CUDA set aside by the kernel verdict or a kept crash (Player::cuda_set_aside): forgets what was kept, and
   // "Retry" reopens CUDA. Null otherwise.

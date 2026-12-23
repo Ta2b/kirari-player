@@ -89,12 +89,6 @@ class StageMemory {
   // The refusal remembered for this stage and this signature; a cancellation only holds for its video.
   const Entry* find(ChainStage stage, std::string_view signature, const std::filesystem::path& file) const;
   void remember(Entry entry);
-  // A refusal of this stage remembered for the session, whatever its signature (a cancellation or a full
-  // video memory, for its video only, like find).
-  bool holds(ChainStage stage, const std::filesystem::path& file) const {
-    return std::ranges::any_of(
-        entries_, [&](const Entry& e) { return e.stage == stage && (!e.for_file_only() || e.file == file); });
-  }
   // An internal fallback remembered under its key (inner_key); the next reopening does not redo the refused
   // build, it takes the fallback at once.
   struct Inner {
@@ -152,6 +146,12 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                                      int source_height, std::string_view library,
                                      const std::filesystem::path& file, bool allow_drop,
                                      const StageRates& rates = {});
+
+// Would a chain reopened with these settings, which interpolate, play without interpolation because of a kept
+// refusal (plan_stages)?
+bool motion_refused(const PlaySettings& wanted, const StageMemory& memory, int source_width,
+                    int source_height, std::string_view library, const std::filesystem::path& file,
+                    const StageRates& rates = {});
 
 // A display refusal that can come from the video memory taken by the stages (allocation or call refused by
 // libplacebo, Vulkan or the driver), without a stage key: it retires a stage like the refused ring

@@ -275,6 +275,13 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   return plan;
 }
 
+bool motion_refused(const PlaySettings& wanted, const StageMemory& memory, int source_width,
+                    int source_height, std::string_view library, const std::filesystem::path& file,
+                    const StageRates& rates) {
+  const auto plan = plan_stages(wanted, memory, source_width, source_height, library, file, true, rates);
+  return plan && plan->settings.rife_factor < 2;
+}
+
 // --- Notices ---
 
 namespace {

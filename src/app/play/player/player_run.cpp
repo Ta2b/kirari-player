@@ -821,6 +821,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .opened = c.opened,
                .auto_peak = color.auto_peak,
                .kept = p.kept,
+               .library = library_name(p),
                .motion = &p.motion,
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),

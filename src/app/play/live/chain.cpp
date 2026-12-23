@@ -14,6 +14,7 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/gpu_telemetry.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/look_catalog.h"
 #include "app/play/session/chapters.h"
 #include "app/play/session/present_stats.h"
@@ -191,10 +192,9 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
 }
 
-// The requested interpolation is refused for the session and this file (StageMemory): turning it back on
-// would reopen the chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's
-// "Retry" forgets it. A source outside the anime frame rates (source_fit.h): reopening would leave it without
-// interpolation too.
+// The requested interpolation is refused for this chain (motion_refused): turning it back on would reopen the
+// chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's "Retry" forgets it. A
+// source outside the anime frame rates (source_fit.h): reopening would leave it without interpolation too.
 bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (!to.opened.rife_loaded && motion_off_for_rate(wanted, to.opened.source_fps)) {
     to.ui.controls().notify(
@@ -203,7 +203,10 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
     return true;
   }
   if (wanted.rife_factor < 2 || to.opened.rife_loaded || to.stages == nullptr ||
-      !to.stages->holds(ChainStage::Motion, to.file))
+      !motion_refused(
+          fit_upscaling(wanted, to.source_hdr), *to.stages, to.video.width, to.video.height, to.library,
+          to.file,
+          {.display_hz = display_refresh_hz(to.screen.window()), .source_fps = to.opened.source_fps}))
     return false;
   to.ui.controls().notify(i18n::ui_tr("Interpolation unavailable: playing without it"), now_us);
   return true;

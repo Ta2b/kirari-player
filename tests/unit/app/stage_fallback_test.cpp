@@ -579,14 +579,35 @@ TEST_CASE("C31-09: a full video memory only removes the stage for its video", "[
   REQUIRE(next);
   CHECK(next->settings.upscale);
   CHECK(next->notes.empty());
-  // The shortcut (holds) says the same thing as the menu (find): remembered for ep01 only.
-  CHECK(memory.holds(ChainStage::Upscale, "ep01.mkv"));
-  CHECK_FALSE(memory.holds(ChainStage::Upscale, "ep02.mkv"));
   // A real refusal with the same signature still applies to every video.
   refuse(memory, ChainStage::Upscale, wanted);
   next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
   CHECK_FALSE(next->settings.upscale);
+}
+
+TEST_CASE("The shortcut holds an interpolation off only where a reopening would refuse it",
+          "[stage_fallback]") {
+  StageMemory memory;
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
+  const auto refused = [&](const PlaySettings& s, int width, int height,
+                           const std::filesystem::path& file = "ep01.mkv") {
+    return motion_refused(s, memory, width, height, kLibrary, file);
+  };
+  CHECK_FALSE(refused(wanted, kWidth, kHeight));
+  refuse(memory, ChainStage::Motion, wanted);
+  CHECK(refused(wanted, kWidth, kHeight));
+  CHECK(refused(wanted, kWidth, kHeight, "ep02.mkv"));
+  // Another size, or another engine: never tried.
+  CHECK_FALSE(refused(wanted, kWidth / 2, kHeight / 2));
+  PlaySettings other = wanted;
+  other.motion_engine = MotionEngine::DistilDrba;
+  CHECK_FALSE(refused(other, kWidth, kHeight));
+  // Cancelled or without memory: for its video only.
+  memory.forget();
+  refuse(memory, ChainStage::Motion, wanted, true);
+  CHECK(refused(wanted, kWidth, kHeight));
+  CHECK_FALSE(refused(wanted, kWidth, kHeight, "ep02.mkv"));
 }
 
 TEST_CASE("A full video memory only keeps an internal fallback for its video", "[stage_fallback]") {
