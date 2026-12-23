@@ -504,10 +504,9 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
                             .engines_path = paths::engine_settings(p.settings_path.parent_path()),
                             .restart_wizard = true};
   const auto* use = std::get_if<UseEngine>(&request);
+  const core::Settings before = p.engines;
   if (use != nullptr) {
     p.engines = using_engine(std::move(p.engines), use->id);
-    if (auto written = save_engine_settings(screen.engines_path, p.engines); !written)
-      log->warn("{}", written.error().detail);
   } else {
     auto shown = run_engine_screen(screen, p.engines, true, p.next_key, p.snapshot);
     if (!shown) return std::unexpected(std::move(shown.error()));
@@ -517,9 +516,27 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   const gpu::BackendInit probe{
       .render = &p.screen.device(), .cache_dir = p.paths.engines, .log = backend_log()};
   auto library = open_backend(p.paths, p.engines, probe);
+  const bool cut_short = !library && (library.error().code == RefusalCode::DeviceLost ||
+                                      library.error().code == RefusalCode::Cancelled);
+  const std::optional<core::EngineId> now = library ? engine_of_library((*library)->path()) : std::nullopt;
+  // CUDA refused on a card that is not NVIDIA while an RTX is in the machine (laptop with two cards): the
+  // cause is stated, with where to change it.
+  const bool rtx_elsewhere = use != nullptr && use->id == core::EngineId::Cuda &&
+                             gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
+                             names_an_rtx(p.screen.device_names());
+  if (use != nullptr) {
+    // Cut short, the opening says nothing of the engine: the choice stays.
+    if (cut_short ||
+        keeps_engine_choice(use->id, now, library ? (*library)->passed_over_code() : std::nullopt,
+                            rtx_elsewhere)) {
+      if (auto written = save_engine_settings(screen.engines_path, p.engines); !written)
+        log->warn("{}", written.error().detail);
+    } else {
+      p.engines = before;
+    }
+  }
   if (!library) {
-    if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)
-      return std::unexpected(std::move(library.error()));
+    if (cut_short) return std::unexpected(std::move(library.error()));
     log->warn("engines: {}; {} stays in service", library.error().detail,
               core::to_utf8(p.library->path().filename()));
     p.add_notice(i18n::ui_tr("Engine unchanged: no other one opens (see log)"));
@@ -528,16 +545,9 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   p.library = std::move(*library);
   p.cuda_set_aside = false;
   log->info("engines: {}", core::to_utf8(p.library->path().filename()));
-  const std::optional<core::EngineId> now = engine_of_library(p.library->path());
   const std::string name =
       now ? std::string(engine_label(*now)) : core::to_utf8(p.library->path().filename());
   if (use != nullptr && now != use->id) {
-    // CUDA refused on a card that is not NVIDIA while an RTX is in the machine (laptop with two cards): the
-    // cause is stated, with where to change it.
-    const auto cards = p.screen.device_names();
-    const bool rtx_elsewhere =
-        use->id == core::EngineId::Cuda && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
-        std::ranges::any_of(cards, [](const std::string& card) { return card.contains("RTX"); });
     p.add_notice(rtx_elsewhere ? i18n::ui_tr_format("{} does not open on this GPU: choose the NVIDIA card in "
                                                     "Settings > Video > General ({} stays active)",
                                                     engine_label(use->id), name)

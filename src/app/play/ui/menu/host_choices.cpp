@@ -7,6 +7,7 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/screen/host_facts.h"
@@ -50,7 +51,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   choices.gpus = screen.device_names();
   choices.tensor_cores = machine.tensor_cores;
   choices.slow_networks = !matrix_units(machine);
-  choices.switchable = installed_switchable(paths);
+  choices.switchable = offered_engines(installed_switchable(paths), machine.tensor_cores, choices.gpus);
   choices.place = place_of(paths);
   choices.settings_dir = settings_dir;
   choices.bench_clip = paths::bench_clip(paths);

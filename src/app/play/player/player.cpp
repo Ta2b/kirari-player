@@ -860,7 +860,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       // said on screen once, the reason in the log and in Video > General.
       if (const std::optional<core::EngineId> in_use = engine_of_library(library->path());
           wanted && in_use && wanted != in_use)
-        engine_fallback = fallback_notice(library->passed_over_code(), *wanted, *in_use);
+        engine_fallback = fallback_notice(
+            library->passed_over_code(), *wanted, *in_use,
+            !offered_engines({*wanted}, here.tensor_cores, (*screen)->device_names()).empty());
     }
 
     const CalibrationHost hosted = host();  // at this opening
