@@ -18,6 +18,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -106,6 +107,12 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
 // installed for longer than kRelaunchFreshS on a slow disk. Nothing without a target.
 void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
 
+// The video among files (take_left_files) that the user opened last, while the player was leaving to start
+// again: the relaunched player opens it in place of the target's, at its own resume point, as the open player
+// would have. What holds for the session stays. Nothing without a video.
+void reopen_left_video(const std::filesystem::path& store, std::span<const std::string> files,
+                       std::int64_t now_s);
+
 // The card the screen opened on, for the relaunches asked from here on.
 void set_relaunch_card(std::string name);
 // After a loss, is the card that answered (open) the one to wait for? The one asked for in the settings, or,
@@ -114,7 +121,8 @@ void set_relaunch_card(std::string name);
 bool card_back(std::string_view asked, std::string_view lost, std::string_view open);
 
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
-// is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.
+// is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file. The files of other
+// launches are kept for the relaunched player from here on (keep_files_for_relaunch).
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks = {});

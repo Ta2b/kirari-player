@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <deque>
 #include <format>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -98,12 +99,17 @@ bool wait_for_closing(bool& told, std::chrono::steady_clock::time_point until) {
 // handover: a file is either in SDL's queue before the player leaves its loop, or answered "closing".
 struct ClosingState {
   std::mutex mutex;
-  bool closing = false;  // under mutex
+  bool closing = false;      // under mutex
+  bool relaunching = false;  // under mutex: the files go to g_kept
 };
 
 // The latest listener of the process (one in the player; the tests open several in turn).
 std::mutex g_closing_mutex;             // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::weak_ptr<ClosingState> g_closing;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+// The files kept for the relaunched player, taken once the listener has stopped (take_left_files).
+std::mutex g_kept_mutex;          // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+std::vector<std::string> g_kept;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 std::shared_ptr<ClosingState> register_closing_state() {
   auto state = std::make_shared<ClosingState>();
@@ -112,18 +118,43 @@ std::shared_ptr<ClosingState> register_closing_state() {
   return state;
 }
 
+std::shared_ptr<ClosingState> closing_state() {
+  const std::scoped_lock lock(g_closing_mutex);
+  return g_closing.lock();
+}
+
 }  // namespace
 
 void mark_instance_closing() {
-  std::shared_ptr<ClosingState> state;
-  {
-    const std::scoped_lock lock(g_closing_mutex);
-    state = g_closing.lock();
-  }
+  const std::shared_ptr<ClosingState> state = closing_state();
   if (state == nullptr) return;
   const std::scoped_lock lock(state->mutex);
-  if (!state->closing) log_channel("app")->info("instance: closing, files from other launches are refused");
+  if (!state->closing)
+    log_channel("app")->info("instance: closing, files from other launches are {}",
+                             state->relaunching ? "kept for the restart" : "refused");
   state->closing = true;
+}
+
+void keep_files_for_relaunch() {
+  const std::shared_ptr<ClosingState> state = closing_state();
+  if (state == nullptr) return;
+  const std::scoped_lock lock(state->mutex);
+  state->relaunching = true;
+}
+
+std::vector<std::string> take_left_files() {
+  if (const std::shared_ptr<ClosingState> state = closing_state(); state != nullptr) {
+    const std::scoped_lock lock(state->mutex);
+    state->relaunching = false;
+    state->closing = true;
+  }
+  std::vector<std::string> files;
+  SDL_Event event{};
+  while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) == 1)
+    if (event.drop.data != nullptr && *event.drop.data != '\0') files.emplace_back(event.drop.data);
+  const std::scoped_lock lock(g_kept_mutex);
+  std::ranges::move(std::exchange(g_kept, {}), std::back_inserter(files));
+  return files;
 }
 
 namespace {
@@ -201,7 +232,8 @@ namespace {
 // Hands the files to SDL then answers the launch that sends them: "ok" only once the files are in the queue,
 // otherwise it opens its own window. A player still starting (SDL not ready before the end of the wait on the
 // other side) answers at once and hands the files over afterwards. A player leaving its loop answers
-// "closing": nobody would read the queue any more (SDL_Quit empties it).
+// "closing": nobody would read the queue any more (SDL_Quit empties it). One that leaves to start again keeps
+// the files for the player that comes back.
 template <class Reply>
 void hand_over(std::string_view message, ClosingState& closing, const std::stop_token& stop, Reply reply) {
   const std::vector<std::string> files = instance_message_files(message);
@@ -211,6 +243,18 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
     log->info("instance: {} file(s) received from another launch{}", files.size(),
               token.empty() ? "" : ", with an activation token");
   };
+  const auto kept = [&] {
+    const std::scoped_lock lock(closing.mutex);
+    if (!closing.relaunching) return false;
+    received();
+    const std::scoped_lock keeping(g_kept_mutex);
+    g_kept.insert(g_kept.end(), files.begin(), files.end());
+    return true;
+  };
+  if (kept()) {
+    reply(kAck);
+    return;
+  }
   const auto until = std::chrono::steady_clock::now() + kAckWait / 2;
   while (!stop.stop_requested() && SDL_WasInit(SDL_INIT_EVENTS) == 0 &&
          std::chrono::steady_clock::now() < until)
@@ -500,6 +544,7 @@ Answer send_files(const std::wstring& name, const std::string& message) {
 // player (nothing: the files go to it).
 std::optional<InstanceClaim> take_pipe(const std::wstring& name, bool take_over,
                                        std::chrono::steady_clock::time_point until) {
+  const auto old_gone = std::chrono::steady_clock::now() + kOldPlayerWait;
   for (;;) {
     HANDLE pipe =
         CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
@@ -516,6 +561,9 @@ std::optional<InstanceClaim> take_pipe(const std::wstring& name, bool take_over,
       return InstanceClaim{};
     if (!take_over) return std::nullopt;
     // The frozen player that has just relaunched this one still holds the pipe; it exits shortly.
+    if (std::chrono::steady_clock::now() >= old_gone &&
+        send_files(name, instance_message({})) == Answer::Acked)
+      return InstanceClaim{.forwarded = true, .listener = nullptr};
     if (std::chrono::steady_clock::now() >= until) {
       const auto log = log_channel("app");
       log->warn("instance: channel still held after the restart, this launch starts alone");
@@ -655,12 +703,16 @@ InstanceClaim claim_once(const std::filesystem::path& channel_dir, const sockadd
   // Two rounds: a socket left by a player stopped dead is removed, and a simultaneous launch that has just
   // taken it is found on the second. take_over: one more round as long as the old one listens, for
   // kTakeOverWait at most.
+  const auto old_gone = std::chrono::steady_clock::now() + kOldPlayerWait;
   const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
   for (int attempt = 0; attempt < 2; ++attempt) {
     Fd client = unix_socket();
     if (!client) return {};
     if (::connect(client.get(), as_sockaddr(address), sizeof(sockaddr_un)) == 0) {
       if (take_over) {
+        if (std::chrono::steady_clock::now() >= old_gone &&
+            send_files(client.get(), instance_message({}, launcher_activation_token())) == Answer::Acked)
+          return {.forwarded = true, .listener = nullptr};
         if (std::chrono::steady_clock::now() >= until) {
           const auto log = log_channel("app");
           log->warn("instance: channel still held after the restart, this launch starts alone");

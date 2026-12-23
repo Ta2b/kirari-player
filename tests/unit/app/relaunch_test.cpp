@@ -6,11 +6,14 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 #include <spdlog/sinks/basic_file_sink.h>
 
@@ -23,9 +26,11 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/single_instance.h"
 #include "app/play/session/external_subtitles.h"
 #include "app/play/session/tracks.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/home_screen.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
 #include "core/log.h"
@@ -578,6 +583,72 @@ TEST_CASE("Relaunch: the arguments replayed, without the previous --relaunched="
   CHECK(kept[0] == "C:\\Mes vidéos\\a.mkv");
   CHECK(kept[1] == "--fullscreen");
   CHECK(kept[2] == "--relaunched=gpu-lost");
+}
+
+TEST_CASE("Relaunch: a launch that waited for an installation keeps its own video", "[app][relaunch]") {
+  // The player that installed restarts on its video (relaunch.txt); the launch that waited starts over beside
+  // it, as the user's: said to be a restart, it took that video in place of its own.
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-waited");
+  const PlayerPaths paths{.data = dir};
+  const auto options_of = [](std::span<const std::string_view> launched) {
+    const std::vector<std::string> kept =
+        relaunch_arguments(launched, parse_play_options(launched).value().relaunched);
+    const std::vector<std::string_view> replayed(kept.begin(), kept.end());
+    return parse_play_options(replayed).value();
+  };
+  const auto store = relaunch_target_file(dir);
+  REQUIRE(write_relaunch_target(store, {.file = "/v/a.mkv", .written_s = core::unix_now_s()}));
+  PlayOptions waited = options_of(std::array<std::string_view, 1>{"/v/b.mkv"});
+  CHECK(waited.relaunched == RelaunchedFor::None);
+  CHECK_FALSE(take_relaunch(waited, paths, core::unix_now_s()));
+  CHECK(waited.file == "/v/b.mkv");
+  // A restart that starts over (a version undone at launch) still reopens its video.
+  REQUIRE(write_relaunch_target(store, {.file = "/v/a.mkv", .written_s = core::unix_now_s()}));
+  PlayOptions restarted = options_of(std::array<std::string_view, 2>{"/v/x.mkv", "--relaunched=gpu-lost"});
+  CHECK(restarted.relaunched == RelaunchedFor::GpuLost);
+  CHECK(take_relaunch(restarted, paths, core::unix_now_s()));
+  CHECK(restarted.file == "/v/a.mkv");
+}
+
+TEST_CASE("Relaunch: the video opened while the player leaves is the one that comes back",
+          "[app][relaunch]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-left");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch};
+  const auto store = relaunch_target_file(dir);
+  const RelaunchTracks tracks{.audio = 2, .subtitle_delay_ms = 250, .muted = true};
+  REQUIRE(ask_relaunch(paths, "/v/a.mkv", 5'000'000, true, RelaunchReason::Settings, tracks));
+  {
+    // Dropped on the update screen, which opens nothing: given back to the queue when it ends.
+    DeferredDrops drops;
+    SDL_Event event{};
+    REQUIRE(push_forwarded_files({"/v/b.mkv", "/v/notes.txt"}));
+    while (SDL_PollEvent(&event)) CHECK(drops.keep(event) == (event.type == SDL_EVENT_DROP_FILE));
+  }
+  reopen_left_video(store, take_left_files(), core::unix_now_s());
+  PlayOptions options;
+  options.relaunched = RelaunchedFor::Settings;
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(options.file == "/v/b.mkv");
+  // At its own resume point, playing, with what holds for the session.
+  CHECK_FALSE(taken->start_us);
+  CHECK_FALSE(taken->paused);
+  CHECK_FALSE(taken->tracks.audio);
+  CHECK(taken->tracks.subtitle_delay_ms == 250);
+  CHECK(taken->tracks.muted);
+  CHECK(taken->reason == RelaunchReason::Settings);
+  // Nothing received, or not a video: the target stays.
+  REQUIRE(ask_relaunch(paths, "/v/a.mkv", 5'000'000, true, RelaunchReason::Settings, tracks));
+  reopen_left_video(store, take_left_files(), core::unix_now_s());
+  reopen_left_video(store, std::array<std::string, 1>{"/v/a.ass"}, core::unix_now_s());
+  const auto kept = take_relaunch_target(store, core::unix_now_s());
+  REQUIRE(kept);
+  CHECK(kept->file == "/v/a.mkv");
+  CHECK(kept->start_us == 5'000'000);
+  SDL_Quit();
 }
 
 TEST_CASE("F19-04: --relaunched= goes before \"--\", where it is still read as an option",

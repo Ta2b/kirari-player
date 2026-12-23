@@ -256,6 +256,57 @@ TEST_CASE("C31-03: a relaunched player does not pass its video to the old one th
   SDL_Quit();
 }
 
+TEST_CASE("Single instance: a relaunched player gives way to the one the user opened in between",
+          "[app][instance]") {
+  // The channel went free between the old player and this one, and a double click took it: started alone
+  // after ten seconds, the relaunched player was a second window on the same settings.
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-gives-way";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto opened = claim_instance(dir, key, {});
+  REQUIRE(opened.listener != nullptr);
+  const auto start = std::chrono::steady_clock::now();
+  const auto relaunched = claim_instance(dir, key, {"/x/a.mkv"}, /*take_over=*/true);
+  CHECK(relaunched.forwarded);
+  CHECK(relaunched.listener == nullptr);
+  CHECK(std::chrono::steady_clock::now() - start < kTakeOverWait);
+  // The window comes to the front; its video is not replaced.
+  CHECK(take_left_files().empty());
+  opened.listener.reset();
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Single instance: a player that leaves to start again keeps the files it receives",
+          "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-restarts";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto leaving = claim_instance(dir, key, {});
+  REQUIRE(leaving.listener != nullptr);
+  REQUIRE(push_forwarded_files({"/x/a.mkv"}));  // in the queue of a loop that has just ended
+  keep_files_for_relaunch();
+  mark_instance_closing();
+  // Before: "closing", and the launch became a second player beside the one that came back.
+  const auto next = claim_instance(dir, key, {"/x/b.mkv"});
+  CHECK(next.forwarded);
+  // The channel is still held when a frozen closing takes them: nobody would take a later one.
+  CHECK(take_left_files() == std::vector<std::string>{"/x/a.mkv", "/x/b.mkv"});
+  auto later = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/x/c.mkv"}); });
+  CHECK(later.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+  leaving.listener.reset();
+  CHECK_FALSE(later.get().forwarded);
+  CHECK(take_left_files().empty());
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
 // The player leaves its loop (closing, relaunch) but holds the channel through its teardown: a file sent then
 // went into a queue nobody reads, answered "ok" (E19-01, E51-01, E52-05). Now the launch waits for the
 // channel and opens its own window.

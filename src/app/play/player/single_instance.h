@@ -5,7 +5,9 @@
 // same update.
 //
 // Protocol: one UTF-8 line per file, then an empty line; the first one answers "ok", or "closing" once it
-// leaves its loop: the launch then waits for the channel and takes it (mark_instance_closing).
+// leaves its loop: the launch then waits for the channel and takes it (mark_instance_closing). A player that
+// leaves to start again answers "ok" to the end: the player that comes back opens the file
+// (keep_files_for_relaunch).
 #pragma once
 
 #include <chrono>
@@ -46,8 +48,11 @@ struct InstanceClaim {
 // under Windows). Throws nothing; a system failure lets the launch start alone. take_over: a relaunched
 // player (--relaunched=) replaces the one still holding the channel: a closing frozen on the GPU relaunches
 // before the old process dies. It never passes it its files (the old one will disappear with them); it waits
-// for the channel to be released, at most kTakeOverWait, then starts alone.
+// for the channel to be released, at most kTakeOverWait, then starts alone. The old process is gone, or
+// silent, within kOldPlayerWait: a player that answers after it was launched by the user in between, and
+// holds the settings folder; the relaunched one stops there too (forwarded), its window brought to the front.
 inline constexpr auto kTakeOverWait = std::chrono::seconds(10);
+inline constexpr auto kOldPlayerWait = std::chrono::seconds(2);
 InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::string_view key,
                              const std::vector<std::string>& files, bool take_over = false);
 
@@ -56,6 +61,14 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
 // read. A following launch waits for it to go, at most kTakeOverWait, then takes the channel or starts alone.
 // Nothing if this process holds no channel.
 void mark_instance_closing();
+// The player leaves to start again (ask_relaunch, relaunch_target.h): the files of other launches are kept
+// from here on, past mark_instance_closing too, for the relaunched player. A launch that took the channel
+// instead would play beside it.
+void keep_files_for_relaunch();
+// The files received that no loop will open any more, the oldest first: the drops left in SDL's queue, from
+// the window or another launch, then the kept ones. Both are emptied; a file that comes after is answered
+// "closing" again.
+std::vector<std::string> take_left_files();
 
 // Puts files back into SDL's queue, like a drag and drop coming from another launch (the window comes to the
 // front). False if SDL refuses one. Also used to hand back to the next loop the videos received during a wait

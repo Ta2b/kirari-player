@@ -239,7 +239,9 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
              bool fresh = false) {
   const std::vector<std::string_view> launched(argv + 1, argv + argc);
   const std::vector<std::string> kept = kirari::app::play::relaunch_arguments(launched, reason);
-  kirari::log_channel("app")->info("relaunch ({})", kirari::app::play::relaunched_name(reason));
+  kirari::log_channel("app")->info("relaunch ({})", reason == kirari::app::play::RelaunchedFor::None
+                                                        ? "as launched"
+                                                        : kirari::app::play::relaunched_name(reason));
   kirari::app::play::end_session();  // an intended relaunch is not a crash
   kirari::close_log();               // execv replaces the process: the log queue is written before
 #ifdef _WIN32
@@ -289,6 +291,7 @@ struct StuckRelaunch {
   int argc = 0;
   char** argv = nullptr;
   std::filesystem::path log_file;
+  std::filesystem::path target;  // relaunch.txt
   // The reason ask_relaunch gave (PlayerPaths::relaunch_reason): a setting's restart stuck on a mute network
   // share is not a GPU loss.
   const kirari::app::play::RelaunchedFor* reason = nullptr;
@@ -302,17 +305,22 @@ void relaunch_when_stuck() {
   // The relaunch asked for, replayed with its reason; without one, a stuck shutdown is taken for a GPU that
   // no longer answers.
   const auto reason = args.reason != nullptr ? *args.reason : kirari::app::play::RelaunchedFor::GpuLost;
+  kirari::app::play::reopen_left_video(args.target, kirari::app::play::take_left_files(),
+                                       kirari::core::unix_now_s());
   if (args.argv != nullptr)
     (void)relaunch(args.executable, args.argc, args.argv, reason, args.log_file, /*fresh=*/true);
 }
 // The engines' folder, and the relaunch armed before playback.
-void before_play(const std::filesystem::path& engines, const std::filesystem::path& executable, int argc,
-                 char** argv, const std::filesystem::path& log_file,
-                 const kirari::app::play::RelaunchedFor* reason) {
+void before_play(const kirari::app::play::PlayerPaths& paths, int argc, char** argv,
+                 const std::filesystem::path& log_file) {
   std::error_code error;
-  std::filesystem::create_directories(engines, error);
-  stuck_relaunch_args() = StuckRelaunch{
-      .executable = executable, .argc = argc, .argv = argv, .log_file = log_file, .reason = reason};
+  std::filesystem::create_directories(paths.engines, error);
+  stuck_relaunch_args() = StuckRelaunch{.executable = paths.executable,
+                                        .argc = argc,
+                                        .argv = argv,
+                                        .log_file = log_file,
+                                        .target = kirari::app::play::relaunch_target_file(paths),
+                                        .reason = paths.relaunch_reason};
   kirari::app::play::set_stuck_relaunch(&relaunch_when_stuck);
 }
 
@@ -321,8 +329,9 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
 // the update screen or "Restart to install" asked for it, update_thread.h); the relaunch then starts the new
 // version. When there is something to do, it takes the install lock before it lets the instance go, so a
 // player launched meanwhile waits for it (update_trial.h), and lets it go before SDL_Quit, which can hang on
-// a driver. A clean closing first ends the trial of the version in place. A relaunch after a lost device
-// (reason) is not a clean closing: it neither proves the trial nor installs.
+// a driver. A player that comes back keeps the instance while it installs, so the video another launch
+// brings meanwhile is its own to reopen. A clean closing first ends the trial of the version in place. A
+// relaunch after a lost device (reason) is not a clean closing: it neither proves the trial nor installs.
 void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
                   kirari::app::play::SessionEnd& session_end, const std::filesystem::path& data,
                   const kirari::app::play::PlayerPaths& paths,
@@ -332,23 +341,27 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   const bool lost = restarting && (reason == RelaunchedFor::GpuLost || reason == RelaunchedFor::CudaCrash ||
                                    reason == RelaunchedFor::SurfaceLost);
   const bool clean = played || played.error().code == kirari::RefusalCode::Cancelled;
+  const bool comes_back = played && restarting;
+  const std::filesystem::path target = kirari::app::play::relaunch_target_file(paths);
   {
     std::optional<kirari::onnx::KeyLock> held;
     if (instance && !data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
       if (auto locked = kirari::app::play::lock_install(data, true))
         held.emplace(std::move(*locked));
       else
-        kirari::app::play::update_held_back(paths, played && restarting, locked.error());
+        kirari::app::play::update_held_back(paths, comes_back, locked.error());
     }
+    if (!comes_back) instance.reset();
+    if (held) kirari::app::play::install_update_at_close(paths, clean, comes_back, *held);
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
-    if (held) kirari::app::play::install_update_at_close(paths, clean, played && restarting, *held);
   }
+  if (comes_back)
+    kirari::app::play::reopen_left_video(target, kirari::app::play::take_left_files(),
+                                         kirari::core::unix_now_s());
   session_end.leave_queue();  // its thread pushes into SDL's queue too
   SDL_Quit();
   // Last: the installation can outlast the freshness of the video to reopen.
-  if (played && restarting)
-    kirari::app::play::redate_relaunch_target(kirari::app::play::relaunch_target_file(paths),
-                                              kirari::core::unix_now_s());
+  if (comes_back) kirari::app::play::redate_relaunch_target(target, kirari::core::unix_now_s());
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
@@ -660,15 +673,18 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
 // The user's player, before it loads anything from its folder (update_trial.h). A version installed at the
 // last closing that failed twice since, or an installation cut in the middle: the previous version is back,
 // and starts in this one's place. Also after waiting for another process of the player that was installing:
-// this one started from the old files. An installation that still runs after the wait, or a rollback that
-// could not finish, is said, and the launch stops. The exit code when this launch stops here.
+// this one started from the old files. It starts again as it was launched (relaunched): on its own video for
+// a launch by the user, on the one to reopen for a restart. An installation that still runs after the wait,
+// or a rollback that could not finish, is said, and the launch stops. The exit code when this launch stops
+// here.
 std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
-                               const std::filesystem::path& data, const std::filesystem::path& executable,
-                               int argc, char** argv, const std::filesystem::path& log_file) {
+                               const kirari::app::play::PlayerPlace& place, int argc, char** argv,
+                               kirari::app::play::RelaunchedFor relaunched,
+                               const std::filesystem::path& log_file) {
   namespace play = kirari::app::play;
   if (!instance) return std::nullopt;
-  const play::TrialStep step =
-      play::begin_update_trial(play::paths::update_state(data), play::launch_install_place(executable));
+  const play::TrialStep step = play::begin_update_trial(play::paths::update_state(place.app_data),
+                                                        play::launch_install_place(place.executable));
   if (step == play::TrialStep::Go) return std::nullopt;
   instance.reset();
   if (step == play::TrialStep::Busy) {
@@ -684,7 +700,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
     return 1;
   }
-  return relaunch(executable, argc, argv, play::RelaunchedFor::Settings, log_file);
+  return relaunch(place.executable, argc, argv, relaunched, log_file);
 }
 
 // This account's folders, and the language of all that is said from here on: the commands, and the refusal of
@@ -799,7 +815,7 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
   start_report(settings_dir, log_file, *options, args);
   report_role_refusals();
   if (normal_launch) {
-    if (const auto stopped = update_step(instance, data, place.executable, argc, argv, log_file))
+    if (const auto stopped = update_step(instance, place, argc, argv, options->relaunched, log_file))
       return *stopped;
   }
   for (const std::string& flag : options->retired_flags)
@@ -872,7 +888,7 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
 #ifdef KIRARI_BACKEND_VULKAN
   paths.backends.emplace_back(KIRARI_BACKEND_VULKAN);
 #endif
-  before_play(paths.engines, place.executable, argc, argv, log_file, &relaunch_reason);
+  before_play(paths, argc, argv, log_file);
   const auto played = play_then_settle(*options, paths);
   close_player(instance, session_end, data, paths, played, engines_updated, relaunch_reason);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);

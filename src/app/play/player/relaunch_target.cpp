@@ -27,10 +27,12 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player.h"
+#include "app/play/player/single_instance.h"
 #include "app/play/session/external_subtitles.h"
 #include "app/play/session/frame_stats.h"
 #include "app/play/session/tsv_store.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/home_screen.h"
 #include "app/play/ui/visible_error.h"
 #include "core/file_sync.h"
 #include "core/log.h"
@@ -259,47 +261,56 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
                          reason_name(target.reason), target.written_s, window, tracks));
 }
 
-std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
-  std::error_code error;
-  if (!std::filesystem::exists(store, error)) return std::nullopt;
+namespace {
+
+// The target written, whatever its age; nothing without a file, or for one that names no video or no date.
+std::optional<RelaunchTarget> read_relaunch_target(const std::filesystem::path& store) {
   RelaunchTarget target;
   bool has_file = false;
   bool has_time = false;
-  {
-    std::ifstream in(store, std::ios::binary);
-    std::string line;
-    while (std::getline(in, line)) {
-      // A file with Windows line endings (written in text mode, or by hand): the \r is not part of the value.
-      if (line.ends_with('\r')) line.pop_back();
-      const std::size_t equal = line.find('=');
-      if (equal == std::string::npos) continue;
-      const std::string_view key = std::string_view(line).substr(0, equal);
-      const std::string_view value = std::string_view(line).substr(equal + 1);
-      std::int64_t number = 0;
-      if (key == "file" && !value.empty()) {
-        target.file = core::path_from_utf8(value);
-        has_file = true;
-      } else if (key == "home" && value == "1") {
-        has_file = true;  // the home screen: no file
-      } else if (key == "start_us" && parse_int(value, number)) {
-        target.start_us = number < 0 ? 0 : number;
-      } else if (key == "paused") {
-        target.paused = value == "1";
-      } else if (key == "reason") {
-        target.reason = reason_of(value);
-      } else if (key == "fullscreen") {
-        target.fullscreen = value == "1";
-      } else if (key == "gpu") {
-        target.gpu = value;
-      } else if (read_track_key(key, value, target.tracks)) {
-      } else if (key == "written_s" && parse_int(value, number)) {
-        target.written_s = number;
-        has_time = true;
-      }
+  std::ifstream in(store, std::ios::binary);
+  std::string line;
+  while (std::getline(in, line)) {
+    // A file with Windows line endings (written in text mode, or by hand): the \r is not part of the value.
+    if (line.ends_with('\r')) line.pop_back();
+    const std::size_t equal = line.find('=');
+    if (equal == std::string::npos) continue;
+    const std::string_view key = std::string_view(line).substr(0, equal);
+    const std::string_view value = std::string_view(line).substr(equal + 1);
+    std::int64_t number = 0;
+    if (key == "file" && !value.empty()) {
+      target.file = core::path_from_utf8(value);
+      has_file = true;
+    } else if (key == "home" && value == "1") {
+      has_file = true;  // the home screen: no file
+    } else if (key == "start_us" && parse_int(value, number)) {
+      target.start_us = number < 0 ? 0 : number;
+    } else if (key == "paused") {
+      target.paused = value == "1";
+    } else if (key == "reason") {
+      target.reason = reason_of(value);
+    } else if (key == "fullscreen") {
+      target.fullscreen = value == "1";
+    } else if (key == "gpu") {
+      target.gpu = value;
+    } else if (read_track_key(key, value, target.tracks)) {
+    } else if (key == "written_s" && parse_int(value, number)) {
+      target.written_s = number;
+      has_time = true;
     }
   }
+  if (!has_file || !has_time) return std::nullopt;
+  return target;
+}
+
+}  // namespace
+
+std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
+  std::error_code error;
+  if (!std::filesystem::exists(store, error)) return std::nullopt;
+  std::optional<RelaunchTarget> target = read_relaunch_target(store);
   std::filesystem::remove(store, error);  // read once: a following relaunch does not replay it
-  if (!has_file || !has_time || now_s - target.written_s > kRelaunchFreshS || target.written_s > now_s + 5)
+  if (target && (now_s - target->written_s > kRelaunchFreshS || target->written_s > now_s + 5))
     return std::nullopt;
   return target;
 }
@@ -315,6 +326,28 @@ void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now
   if (auto written = core::write_text_atomically(store, std::format("{}written_s={}\n", lines, now_s));
       !written)
     log_channel("app")->warn("restart: {}; its date stays", written.error().detail);
+}
+
+void reopen_left_video(const std::filesystem::path& store, std::span<const std::string> files,
+                       std::int64_t now_s) {
+  std::filesystem::path video;
+  for (const std::string& file : files)
+    if (std::filesystem::path path = core::path_from_utf8(file); drop_kind(path) == DropKind::Video)
+      video = std::move(path);
+  if (video.empty()) return;
+  RelaunchTarget target = read_relaunch_target(store).value_or(RelaunchTarget{});
+  target.file = video;
+  target.start_us.reset();
+  target.paused = false;
+  target.written_s = now_s;
+  target.tracks = {.subtitle_delay_ms = target.tracks.subtitle_delay_ms,
+                   .manual = target.tracks.manual,
+                   .muted = target.tracks.muted};
+  if (auto written = write_relaunch_target(store, target); !written) {
+    log_channel("app")->warn("restart: {}; the video received is lost", written.error().detail);
+    return;
+  }
+  log_channel("app")->info("restart: on {}, received while leaving", core::to_utf8(video.filename()));
 }
 
 void set_relaunch_card(std::string name) {
@@ -353,6 +386,7 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
   *paths.relaunch = true;
   if (paths.relaunch_reason != nullptr) *paths.relaunch_reason = relaunched_for(reason);
   relaunch_asked().store(true, std::memory_order_release);
+  keep_files_for_relaunch();
   return true;
 }
 
