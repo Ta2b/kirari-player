@@ -317,6 +317,17 @@ expect 1 "check-hidden-tests: a case hidden by a lone [.] without registration r
 printf 'run: build/tests/unit/m/kirari_m_tests \\\n  "[forgotten]"\n' > "$(dirname "$script")/../../.github/workflows/w.yml"
 expect 0 "check-hidden-tests: a workflow command continued on the next line runs it" "" python3 -I "$script"
 
+# The fuzz campaign bounds an input like the corpus replay (tests/fuzz/replay_main.cpp): without -timeout,
+# libFuzzer only refuses one that takes 20 minutes.
+mkdir -p "$work/fuzz/tests/fuzz"
+printf '#!/bin/sh\ncase " $* " in *" -timeout=%s "*) exit 0 ;; esac\necho "no bound: $*"\nexit 1\n' \
+  "$(sed -n 's/^constexpr unsigned kMaxSeconds = \([0-9]*\);$/\1/p' "$here/../../tests/fuzz/replay_main.cpp")" \
+  > "$work/fuzz/target.sh"
+chmod +x "$work/fuzz/target.sh"
+for target in $(python3 -I "$here/fuzz-targets.py"); do ln -s "$work/fuzz/target.sh" "$work/fuzz/tests/fuzz/kirari_fuzz_$target"; done
+expect 0 "run-fuzz-targets: an input is bounded like in the corpus replay" "" \
+  "$here/run-fuzz-targets.sh" "$work/fuzz" "$work/fuzz-work" -runs=1
+
 # The hardware tests and the parity are counted down to their Catch2 cases: a lost [parity] tag is refused.
 hardware_build() {  # name parity-cases-of-backend_cuda
   local dir="$work/$1"
