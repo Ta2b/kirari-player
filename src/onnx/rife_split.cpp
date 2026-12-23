@@ -24,7 +24,6 @@ namespace {
 
 using split::block_name;
 using split::Index;
-using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::FieldMissing,
@@ -42,10 +41,7 @@ bool same(const std::vector<double>& got, std::initializer_list<double> want) {
 
 // A half-pixel linear Resize of scale (1, 1, s, s): s, or 0 if it is not one.
 double resize_scale(const Index& index, const OnnxFullNode& node) {
-  if (node.op_type != "Resize" || node.inputs.size() != 3 || !node.inputs[1].empty() ||
-      !text_is(node, "mode", "linear") || !text_is(node, "coordinate_transformation_mode", "half_pixel") ||
-      !node.resize_without_antialias())
-    return 0.0;
+  if (!split::linear_resize(node)) return 0.0;
   const std::vector<double>& scales = index.constant(node.inputs[2]);
   if (scales.size() != 4 || scales[0] != 1.0 || scales[1] != 1.0 || scales[2] != scales[3]) return 0.0;
   return scales[2];
@@ -141,6 +137,8 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
                                                        Glue& glue) {
   OperatorCounts counts;
   for (const OnnxFullNode& node : graph.nodes) {
+    if (const std::string_view problem = split::kernel_operator_problem(node); !problem.empty())
+      return unknown(std::format("{}: {}", node.name, problem));
     if (node.op_type == "Resize") {
       ++counts.resizes;
       if (resize_scale(index, node) == 0.0)
@@ -148,15 +146,8 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
     } else if (node.op_type == "GridSample") {
       ++counts.grids;
       glue.grids.push_back(&node);
-      const OnnxAttribute* align = node.attribute("align_corners");
-      if (align == nullptr || !align->integer || *align->integer != 1 ||
-          !text_is(node, "padding_mode", "border") || !text_is(node, "mode", "bilinear"))
-        return unknown(node.name + ": GridSample outside aligned corners, repeated edges, bilinear");
     } else if (node.op_type == "DepthToSpace") {
       ++counts.shuffles;
-      const OnnxAttribute* size = node.attribute("blocksize");
-      if (size == nullptr || !size->integer || *size->integer != 2 || !text_is(node, "mode", "CRD"))
-        return unknown(node.name + ": DepthToSpace outside CRD of block 2");
     }
   }
   return counts;

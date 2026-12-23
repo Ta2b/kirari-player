@@ -7,7 +7,6 @@
 #include "onnx/onnx_split.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <memory>
 #include <set>
@@ -16,6 +15,7 @@
 #include <utility>
 
 #include "lower/onnx_model.h"
+#include "onnx/onnx_build.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/protobuf_fields.h"
 
@@ -26,7 +26,6 @@ using protobuf::Bytes;
 using protobuf::Fields;
 using protobuf::malformed;
 using protobuf::put_delimited;
-using protobuf::put_varint;
 using protobuf::RawField;
 
 using protobuf::kModelGraph;
@@ -36,10 +35,6 @@ constexpr std::uint32_t kGraphName = 2;
 constexpr std::uint32_t kGraphInitializer = 5;
 constexpr std::uint32_t kGraphInput = 11;
 constexpr std::uint32_t kGraphOutput = 12;
-
-Bytes as_bytes(std::string_view text) {
-  return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
-}
 
 std::expected<lower::onnx::Model, Refusal> decode(Bytes model) {
   auto decoded = lower::onnx::read_onnx(model);
@@ -83,32 +78,8 @@ bool carries_graph(const lower::onnx::Attribute& attribute) {
          attribute.type == lower::onnx::AttributeType::Graphs;
 }
 
-// ValueInfoProto { name ; type { tensor_type { elem_type ; shape { dim { dim_value | dim_param }… } } } }.
 std::vector<std::byte> value_info(const SplitTensor& tensor) {
-  std::vector<std::byte> inner;
-  put_varint(inner, (1U << 3U) | 0U);
-  put_varint(inner, static_cast<std::uint64_t>(static_cast<std::uint32_t>(tensor.elem_type)));
-  if (!tensor.dims.empty()) {
-    std::vector<std::byte> shape;
-    constexpr std::array<std::string_view, 4> kFree = {"batch", "channels", "height", "width"};
-    for (std::size_t i = 0; i < tensor.dims.size(); ++i) {
-      std::vector<std::byte> one;
-      if (tensor.dims[i] < 0) {  // free: named by its rank, like onnx_build::value_info
-        put_delimited(one, 2, as_bytes(i < kFree.size() ? kFree[i] : std::string_view("dim")));
-      } else {
-        put_varint(one, (1U << 3U) | 0U);
-        put_varint(one, static_cast<std::uint64_t>(tensor.dims[i]));
-      }
-      put_delimited(shape, 1, one);
-    }
-    put_delimited(inner, 2, shape);
-  }
-  std::vector<std::byte> type;
-  put_delimited(type, 1, inner);
-  std::vector<std::byte> info;
-  put_delimited(info, 1, as_bytes(tensor.name));
-  put_delimited(info, 2, type);
-  return info;
+  return onnx_build::value_info(tensor.name, tensor.elem_type, tensor.dims).data();
 }
 
 }  // namespace
@@ -275,7 +246,7 @@ std::expected<std::vector<std::byte>, Refusal> cut(std::span<const std::byte> mo
   for (std::size_t i = 0; i < parts.nodes.size(); ++i) {
     if (kept->nodes[i]) graph.insert(graph.end(), parts.nodes[i].raw.begin(), parts.nodes[i].raw.end());
   }
-  put_delimited(graph, kGraphName, as_bytes(piece.name));
+  put_delimited(graph, kGraphName, onnx_build::as_bytes(piece.name));
   for (std::size_t i = 0; i < parts.initializers.size(); ++i) {
     const Bytes raw = parts.initializers[i].raw;
     if (kept->initializers[i]) graph.insert(graph.end(), raw.begin(), raw.end());

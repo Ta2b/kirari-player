@@ -1,8 +1,9 @@
 // What the RIFE, DistilDRBA and TemporalFix splits share: the graph's index by node name and by tensor, the
-// reading of a text attribute, the name of a block node and the cut into pieces. Internal to onnx/.
+// checks of attributes, the name of a block node and the cut into pieces. Internal to onnx/.
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <format>
 #include <map>
@@ -85,6 +86,31 @@ class Index {
 inline bool text_is(const OnnxFullNode& node, std::string_view attribute, std::string_view value) {
   const OnnxAttribute* found = node.attribute(attribute);
   return found != nullptr && found->text && *found->text == value;
+}
+
+// A linear, half-pixel Resize, given by its scales and without a filter.
+inline bool linear_resize(const OnnxFullNode& node) {
+  return node.op_type == "Resize" && node.inputs.size() == 3 && node.inputs[1].empty() &&
+         text_is(node, "mode", "linear") && text_is(node, "coordinate_transformation_mode", "half_pixel") &&
+         node.resize_without_antialias();
+}
+
+// The attributes of the operators that the RIFE and DistilDRBA kernels redo by themselves: what differs from
+// what they do; empty for a node as they redo it, and for any other operator.
+inline std::string_view kernel_operator_problem(const OnnxFullNode& node) {
+  const auto integer_is = [&](std::string_view attribute, std::int64_t value) {
+    const OnnxAttribute* found = node.attribute(attribute);
+    return found != nullptr && found->integer == value;
+  };
+  if (node.op_type == "Resize" && !linear_resize(node))
+    return "Resize not linear/half-pixel at a constant scale";
+  if (node.op_type == "GridSample" &&
+      (!integer_is("align_corners", 1) || !text_is(node, "padding_mode", "border") ||
+       !text_is(node, "mode", "bilinear")))
+    return "GridSample outside aligned corners, repeated edges, bilinear";
+  if (node.op_type == "DepthToSpace" && (!integer_is("blocksize", 2) || !text_is(node, "mode", "CRD")))
+    return "DepthToSpace outside CRD of block 2";
+  return {};
 }
 
 inline std::string block_name(int b, std::string_view tail) {

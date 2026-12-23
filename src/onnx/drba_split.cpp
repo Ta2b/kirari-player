@@ -25,7 +25,6 @@ namespace {
 
 using split::block_name;
 using split::Index;
-using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::FieldMissing,
@@ -305,23 +304,11 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
   std::size_t grids = 0;
   std::size_t shuffles = 0;
   for (const OnnxFullNode& node : graph.nodes) {
-    if (node.op_type == "Resize") {
-      ++resizes;
-      if (node.inputs.size() != 3 || !node.inputs[1].empty() || !text_is(node, "mode", "linear") ||
-          !text_is(node, "coordinate_transformation_mode", "half_pixel") || !node.resize_without_antialias())
-        return node.name + ": Resize not linear/half-pixel at a constant scale";
-    } else if (node.op_type == "GridSample") {
-      ++grids;
-      const OnnxAttribute* align = node.attribute("align_corners");
-      if (align == nullptr || !align->integer || *align->integer != 1 ||
-          !text_is(node, "padding_mode", "border") || !text_is(node, "mode", "bilinear"))
-        return node.name + ": GridSample outside aligned corners, repeated edges, bilinear";
-    } else if (node.op_type == "DepthToSpace") {
-      ++shuffles;
-      const OnnxAttribute* size = node.attribute("blocksize");
-      if (size == nullptr || !size->integer || *size->integer != 2 || !text_is(node, "mode", "CRD"))
-        return node.name + ": DepthToSpace outside CRD of block 2";
-    }
+    if (const std::string_view problem = split::kernel_operator_problem(node); !problem.empty())
+      return std::format("{}: {}", node.name, problem);
+    resizes += node.op_type == "Resize" ? 1U : 0U;
+    grids += node.op_type == "GridSample" ? 1U : 0U;
+    shuffles += node.op_type == "DepthToSpace" ? 1U : 0U;
   }
   if (resizes != 26 || grids != 10 || shuffles != 3) return "operator count";
   return std::nullopt;
