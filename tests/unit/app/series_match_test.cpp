@@ -466,6 +466,29 @@ TEST_CASE("Series of a file: a film of several shorts, once confirmed", "[app][s
             .empty());
 }
 
+TEST_CASE("Series of a file: a season said in another language", "[app][series_match]") {
+  FakeAniList anilist;
+  // The first season has a title in that language, or none.
+  const SeriesCandidate second = of_episodes(12, candidate(27787, 2015, {"Nisekoi:"}, {"รักลวงป่วนใจ ภาค 2"}));
+  anilist.answers["Nisekoi Season 2"] = {second};
+  anilist.answers["Nisekoi"] = {of_episodes(20, candidate(18897, 2014, {"Nisekoi"}, {"รักลวงป่วนใจ"})), second};
+  anilist.answers["Non Non Biyori"] = {
+      of_episodes(12, candidate(17549, 2013, {"Non Non Biyori"})),
+      of_episodes(12, candidate(39808, 2021, {"Non Non Biyori: Nonstop"}, {"สาวใสหัวใจบ้านทุ่ง ภาค 3"})),
+      of_episodes(12, candidate(23623, 2015, {"Non Non Biyori: Repeat"}))};
+  for (const auto& [stem, mal] :
+       {std::pair{"[G] Nisekoi S2 - 05", 27787}, std::pair{"[G] Non Non Biyori S3 - 05", 39808}}) {
+    INFO(stem);
+    const auto found = found_for(anilist, stem);
+    CHECK((found ? found->series.mal_id : std::nullopt) == mal);
+    CHECK((found ? found->episode : std::nullopt) == 5);
+  }
+  // It is no more than a digit at the end for a name without a season.
+  CHECK(chosen("Hell Girl Futakomori - 05",
+               {of_episodes(26, candidate(1741, 2006, {"Jigoku Shoujo Futakomori"},
+                                          {"Hell Girl: Futakomori", "สัญญามรณะธิดาอเวจี ภาค 2"}))}) == 1741);
+}
+
 TEST_CASE("Series of a file: the card proposes the next season before the first", "[app][series_match]") {
   FakeAniList anilist;
   const SeriesCandidate gig = of_episodes(

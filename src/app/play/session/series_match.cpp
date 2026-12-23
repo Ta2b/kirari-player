@@ -153,8 +153,12 @@ Season season_of(std::span<const Word> words) {
       if (const auto n = core::parse_int(word.substr(1))) return {.number = *n, .at = i, .words = 1};
     for (int n = 2; n < 10; ++n)
       if (word.size() > 1 && word == core::roman_numeral(n)) return {.number = n, .at = i, .words = 1};
-    if (last && word.size() == 1 && word[0] >= '2' && word[0] <= '9' && !counts_otherwise(words[i - 1].text))
-      return {.number = word[0] - '0', .at = i, .words = 1, .sure = false};
+    if (last && word.size() == 1 && word[0] >= '2' && word[0] <= '9' &&
+        !counts_otherwise(words[i - 1].text)) {
+      // "ภาค" is a season, in the language where alone AniList often says one.
+      const std::size_t before = i > 1 && words[i - 1].text.starts_with("ภาค") ? 1 : 0;
+      return {.number = word[0] - '0', .at = i - before, .words = 1 + before, .sure = false};
+    }
   }
   return {};
 }
@@ -288,14 +292,17 @@ std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted
 
 // All the titles of the series whose title is the name, whole; empty when there is none. A season said of a
 // longer title is then the one of another series: "Tokyo Ghoul:re 2" for "Tokyo Ghoul", but not "Re:ZERO
-// -Starting Life in Another World- Season 2" for "Re:Zero", whose title is that one too.
+// -Starting Life in Another World- Season 2" for "Re:Zero", whose title is that one too. Said only of titles
+// that have nothing of these, it can be the right one, in a language the series has no title in.
 std::vector<std::string> titles_of(std::span<const Candidate> candidates, const std::string& key) {
   std::vector<std::string> out;
   for (const Candidate& one : candidates) {
     const bool named = std::ranges::any_of(
         one.titles, [&](const TitleRead& title) { return title.whole == key || key_of(title.words) == key; });
     if (!named) continue;
-    for (const TitleRead& title : one.titles) out.push_back(key_of(title.words));
+    out.push_back(key);
+    for (const TitleRead& title : one.titles)
+      if (std::string read = key_of(title.words); !read.empty()) out.push_back(std::move(read));
   }
   return out;
 }
@@ -303,14 +310,16 @@ std::vector<std::string> titles_of(std::span<const Candidate> candidates, const 
 SeasonFit season_fit(std::span<const TitleRead> titles, const Wanted& wanted,
                      const std::vector<std::string>& own) {
   if (wanted.season <= 1) return SeasonFit::Found;
-  SeasonFit fit = SeasonFit::Missing;
+  bool said = false;
+  bool another = false;
   for (const TitleRead& title : titles) {
     if (title.season.number != wanted.season) continue;
     const std::string of = key_of(std::span(title.words).first(title.season.at));
     if (of == wanted.key || std::ranges::contains(own, of)) return SeasonFit::Found;
-    if (own.empty()) fit = SeasonFit::Likely;
+    said = true;
+    another = another || std::ranges::any_of(own, [&](const std::string& o) { return of.starts_with(o); });
   }
-  return fit;
+  return said && !another ? SeasonFit::Likely : SeasonFit::Missing;
 }
 
 // Without the season or the year of the name, only the very title tells the series: "Digimon Tamers" is one
