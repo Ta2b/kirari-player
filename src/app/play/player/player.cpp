@@ -44,6 +44,7 @@
 #include "app/play/player/player_notices.h"
 #include "app/play/player/player_probe.h"
 #include "app/play/player/player_run.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -150,9 +151,13 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
 }
 
 // The same at launch, in the language it asks for; a file that does not read is set aside for the defaults.
+// The crash of the last session is said here too, in that language.
 PlaySettings load_at_launch(const std::filesystem::path& path, std::vector<std::string>& notes) {
   auto saved = load_with_notes(path, notes);
   i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
+  if (previous_session_crashed())
+    notes.emplace_back(
+        i18n::tr("The player stopped abruptly last time. To report it: Settings > General > Application."));
   if (saved) return std::move(*saved);
   log_channel("app")->warn("{}; default settings", saved.error().detail);
   notes.push_back(set_aside(path, saved.error()));
@@ -687,7 +692,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it
   UpdateThreads update_threads;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
-  std::vector<std::string> startup_notes;  // files set aside, said on the home screen
+  std::vector<std::string> startup_notes;  // files set aside or a crash, said on the home screen
   std::optional<PlaySettings> saved = load_at_launch(settings_path, startup_notes);
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only

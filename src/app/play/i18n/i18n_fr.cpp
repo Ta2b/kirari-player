@@ -202,6 +202,9 @@ constexpr std::array kPlayer{
           "mode for G-SYNC and lower latency",
           "L'écran est branché sur une autre carte graphique que celle du rendu : passez le portable en mode "
           "« dGPU seul » pour le G-SYNC et moins de latence"},
+    Entry{"The player stopped abruptly last time. To report it: Settings > General > Application.",
+          "Le lecteur s'est arrêté brusquement la dernière fois. Pour le signaler : Paramètres > Général > "
+          "Application."},
     Entry{"Track {}", "Piste {}"},
     Entry{"Turkish", "Turc"},
     Entry{"Ukrainian", "Ukrainien"},

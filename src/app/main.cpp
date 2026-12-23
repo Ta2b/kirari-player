@@ -145,8 +145,6 @@ std::vector<std::filesystem::path> module_dirs(const std::filesystem::path& base
   return dirs;
 }
 
-constexpr int kKeptLogs = 3;  // kirari.log.1 to kirari.log.3
-
 // The log is open: a refusal is written there.
 bool& log_open() {
   static bool open = false;
@@ -612,7 +610,7 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
     // of playback no longer fills the disk.
     constexpr std::size_t kLogBytes = std::size_t{32} * 1024 * 1024;
     constexpr std::size_t kLogParts = 2;
-    kirari::rotate_session_logs(log_file, kKeptLogs, kLogParts);
+    kirari::rotate_session_logs(log_file, kirari::app::play::kKeptSessionLogs, kLogParts);
     // Opened by its path (UTF-16 under Windows): a data folder with a Japanese name no longer makes the log
     // go away without a word.
     if (spdlog::sink_ptr file_sink = kirari::log_file_sink(log_file, kLogBytes, kLogParts))

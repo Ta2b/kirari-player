@@ -1,8 +1,8 @@
 // "Report a problem": what the button copies for a public issue. A block of facts (version, system, card,
 // driver, preset, engine, build refusal) held during the session and placed at the top; the log's opening and
-// its end, the middle left out when it is long; those of the previous session when it ended badly; the last
-// minidump named; and a cleanup of paths, which only leaves the file name: the user name and the videos'
-// folders do not leave.
+// its end, the middle left out when it is long; those of the previous session when it ended badly, or of the
+// last one that stopped abruptly while its log is kept; its minidump named; and a cleanup of paths, which
+// only leaves the file name: the user name and the videos' folders do not leave.
 #pragma once
 
 #include <cstddef>
@@ -96,7 +96,8 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
                        RelaunchedFor relaunched, bool scripted);
 // A "session.open" mark set at launch and removed at a clean exit: found at the next launch, the previous
 // session stopped abruptly (crash, power cut, forced stop). Sets the mark in dir; true if it was already
-// there. Also keeps dir for end_session().
+// there. Also keeps dir for end_session(). The crash found stays known, in "session.crashed", as long as its
+// log is among those of set_report_log_file, called before.
 bool begin_session(const std::filesystem::path& dir);
 // on_error: the player closes by itself, on an error it tells. The next session's report then attaches this
 // one's log, where the cause is (a "session.failed" file left in place of the mark).
@@ -115,6 +116,8 @@ std::string previous_session_step();
 void note_previous_session_relaunched(std::string_view why);
 std::string previous_session_relaunched();
 
+// The logs of the previous sessions the rotation keeps: kirari.log.1 to kirari.log.3.
+inline constexpr int kKeptSessionLogs = 3;
 // This session's log file (kirari.log, under --data-dir when it is given): the button reads it there, and its
 // ".1" neighbour is the previous session.
 void set_report_log_file(const std::filesystem::path& file);

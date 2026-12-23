@@ -17,6 +17,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/settings/settings.h"
+#include "core/log_file.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -279,6 +280,55 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   CHECK(report.find("…/ep.mkv") != std::string::npos);
   end_session();
   clear_report_facts();
+}
+
+// The crash in the evening, the episode finished after it, the report the next day.
+TEST_CASE("Report: a crash is attached as long as its log is kept", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-older-crash");
+  const fs::path log = dir / "kirari.log";
+  const auto launch = [&](const std::string& text) {
+    end_session();
+    kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+    write(log, text);
+    return begin_session(dir);
+  };
+  set_report_log_file(log);
+  clear_report_facts();
+  CHECK_FALSE(launch("segfault in nvinfer\n"));
+  note_session_step("playing ep.mkv");
+  fs::create_directories(dir / "crashes");
+  write(dir / "crashes" / "kirari-1.dmp", "x");
+  // Killed: its mark stays.
+  kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+  write(log, "the launch after\n");
+  REQUIRE(begin_session(dir));
+
+  for (int sessions = 2; sessions <= kKeptSessionLogs; ++sessions) {
+    CHECK_FALSE(launch("an ordinary session\n"));
+    CHECK_FALSE(previous_session_crashed());
+    const std::string report = current_report("");
+    CHECK(report.contains(std::format("previous session (stopped abruptly, {} sessions ago)", sessions)));
+    CHECK(report.contains("segfault in nvinfer"));
+    CHECK(report.contains("Last step before the crash: playing ep.mkv"));
+    CHECK(report.contains("kirari-1.dmp"));
+  }
+  CHECK_FALSE(launch("an ordinary session\n"));  // its log has just been dropped
+  const std::string report = current_report("");
+  CHECK_FALSE(report.contains("segfault"));
+  CHECK_FALSE(report.contains("ep.mkv"));
+  CHECK_FALSE(report.contains("kirari-1.dmp"));
+  CHECK_FALSE(fs::exists(dir / "session.crashed"));
+
+  // The session just before, when it went wrong itself, comes first.
+  write(log, "segfault in nvinfer\n");
+  kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+  REQUIRE(begin_session(dir));
+  write(log, "DeviceLost\n");
+  end_session(true);
+  kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+  CHECK_FALSE(begin_session(dir));
+  CHECK(current_report("").contains("previous session (stopped on an error)"));
+  end_session();
 }
 
 TEST_CASE("Report: the last step of a session that stopped abruptly survives it, a clean one leaves none",

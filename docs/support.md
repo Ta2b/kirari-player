@@ -3,8 +3,9 @@
 The "Report a problem" button (General > Application) copies a cleaned-up report (paths reduced to the file name,
 home folder replaced): version, system, card, driver, engine, **settings changed** from the default, then the log's
 opening and its end (the middle is left out past about 50 KB), and those of the previous session when it crashed,
-stopped on an error or restarted by itself. The card, its driver and the settings are known from the home screen on,
-before any video. When the player no longer opens, the files can be taken by hand.
+stopped on an error or restarted by itself, otherwise those of the last crash while its log is kept. The card, its
+driver and the settings are known from the home screen on, before any video. When the player no longer opens, the files
+can be taken by hand.
 
 | System | Data folder (`kirari.log`, `kirari.log.1`, `crashes/`) | Settings (`play.toml`, `user.toml`, `settings.toml`, `calibration*.toml`) |
 |---|---|---|
