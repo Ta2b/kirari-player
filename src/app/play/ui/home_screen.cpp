@@ -78,21 +78,6 @@ constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
 }
 
-// The filters of the "Open a video" dialog: SDL reads them until the answer, hence the static. The extensions
-// are those of video_extensions().
-const std::array<SDL_DialogFileFilter, 2> kVideoFiltersEn{{
-    {.name = "Videos", .pattern = video_dialog_pattern()},
-    {.name = "All files", .pattern = "*"},
-}};
-const std::array<SDL_DialogFileFilter, 2> kVideoFiltersFr{{
-    {.name = "Vidéos", .pattern = video_dialog_pattern()},  // i18n-ok: the dialog's filter follows the
-                                                            // language
-    {.name = "Tous les fichiers", .pattern = "*"},          // i18n-ok
-}};
-const std::array<SDL_DialogFileFilter, 2>& video_filters() {
-  return i18n::language() == i18n::Language::French ? kVideoFiltersFr : kVideoFiltersEn;
-}
-
 // The dialog's answer, returned by SDL on another thread depending on the system. Shared with the callback:
 // the home screen can close before it.
 class FilePick {
@@ -120,8 +105,10 @@ class FilePick {
     }
     const char* videos = SDL_GetUserFolder(SDL_FOLDER_VIDEOS);
     pick->start_in_ = videos != nullptr ? videos : "";
+    pick->filters_ = {{{.name = i18n::tr("Videos"), .pattern = video_dialog_pattern()},
+                       {.name = i18n::tr("All files"), .pattern = "*"}}};
     SDL_ShowOpenFileDialog(&FilePick::answered, new std::shared_ptr<FilePick>(pick), window,
-                           video_filters().data(), static_cast<int>(video_filters().size()),
+                           pick->filters_.data(), static_cast<int>(pick->filters_.size()),
                            pick->start_in_.empty() ? nullptr : pick->start_in_.c_str(), false);
   }
 
@@ -144,6 +131,7 @@ class FilePick {
   bool failed_ = false;
   std::optional<std::filesystem::path> chosen_;
   std::string start_in_;
+  std::array<SDL_DialogFileFilter, 2> filters_{};  // SDL reads them until the answer
 };
 
 // --- Settings and menu without a video ---
