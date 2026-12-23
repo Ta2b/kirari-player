@@ -106,6 +106,13 @@ void draw_picture(Wizard& wizard) {
     ImGui::Indent();
     const std::array<const char*, 2> names{i18n::tr("Natural"), i18n::tr("Sharper")};
     int chosen = wizard.natural_lines ? 0 : 1;
+    {
+      // Without a box, the buttons do not write their name (panel::left).
+      const panel::BoldIf bold(chosen != 1);
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted(i18n::tr("Lines"));
+    }
+    ImGui::SameLine();
     if (panel::segmented(i18n::tr("Lines"), chosen, 1, names)) wizard.natural_lines = chosen == 0;
     const std::array<panel::ChoiceLine, 2> lines{{
         {.name = i18n::tr("Natural"), .text = i18n::tr("AnimeJaNai as trained: natural lines.")},
