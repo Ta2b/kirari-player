@@ -37,6 +37,7 @@
 #include "app/play/player/chain_end.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
+#include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_machine.h"
@@ -229,19 +230,33 @@ bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& m
   return !calibrated.closed;
 }
 
+// A video dropped before the export or during it plays now, in place of the exported one; one the disk
+// refuses is said when playback resumes.
+void open_held_drop(Player& player, Reopen& outcome) {
+  auto answer = player.drop_check.wait();
+  if (!answer) return;
+  if (answer->refused)
+    player.add_notice(refused_drop_text(answer->video, *answer->refused));
+  else
+    outcome.next_file = std::move(answer->video);
+}
+
 // After a chain closed for the export or for a restart: true when the player stops there. A setting applied
 // at launch (card, engines) writes play.toml, then restarts on this video, at this instant.
-bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcome,
+bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
                   const std::filesystem::path& file, const PlayOptions& file_options) {
   if (outcome.export_job) {
+    player.drop_check.hold(true);
     const ExportOutcome exported = [&] {
       const AwakeWhile awake;  // neither sleep nor screen off during an export, as during a build
       note_crash_stage(std::format("exporting {}", core::to_utf8(file.filename())));
       return run_export(player, *outcome.export_job);
     }();
+    player.drop_check.hold(false);
     player.quit = exported.end == ExportEnd::Quit;
     if (player.quit) return true;
-    player.add_notice(exported.notice);
+    player.ui.controls().defer(exported.notice);  // said on the video that plays next, whichever it is
+    open_held_drop(player, outcome);
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;
   save_before_next(player, outcome, outcome.settings, file_options);

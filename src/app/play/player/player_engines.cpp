@@ -183,7 +183,8 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(Player& p, Engi
       const PrepareView view{
           .label = preparation_label(engine, progress, now, p.prepared.size() + 1),
           .fraction = progress.overdue(now) ? std::nullopt : std::optional(progress.fraction(now)),
-          .steps = prepared_line(p.prepared),
+          .steps =
+              p.drop_check.held_video() != nullptr ? held_drop_text(p.drop_check) : prepared_line(p.prepared),
           .details = {build_stage_text(status.stage),
                       i18n::tr_format("elapsed {} · expected ~{}", seconds(progress.elapsed_seconds(now)),
                                       seconds(progress.expected_seconds())),

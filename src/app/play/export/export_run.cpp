@@ -35,6 +35,7 @@ extern "C" {
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_shots.h"
+#include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/settings/paths.h"
@@ -81,9 +82,12 @@ bool confirm_quit(PlaceboScreen& screen) {
   return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
 }
 
-ExportEventHooks event_hooks(PlaceboScreen& screen) {
-  return {.confirm_quit = [&screen] { return confirm_quit(screen); },
-          .toggle_fullscreen = [&screen] { screen.set_fullscreen(!screen.fullscreen()); }};
+ExportEventHooks event_hooks(Player& p) {
+  return {
+      .confirm_quit = [&p] { return confirm_quit(p.screen); },
+      .toggle_fullscreen = [&p] { p.screen.set_fullscreen(!p.screen.fullscreen()); },
+      .keep_drop =
+          [&p](Dropped drop) { keep_drop(std::move(drop), p.drop_check, p.options.file, p.waiting_drops); }};
 }
 
 // --- Output and sink ---
@@ -286,6 +290,7 @@ void draw_progress(Player& p, const Flow& f, const ProgressText& text, bool arme
       .label = armed ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
                      : i18n::ui_tr("Exporting · Esc to cancel"),
       .fraction = text.duration_us > 0 ? std::optional(fraction) : std::nullopt,
+      .steps = held_drop_text(p.drop_check),
       .details = {i18n::tr_format("{} frames · {:.1f} fps · elapsed {} · left ~{}", f.converted,
                                   elapsed > 0.0 ? static_cast<double>(f.converted) / elapsed : 0.0,
                                   seconds_text(elapsed), left),
@@ -305,7 +310,7 @@ void draw_progress(Player& p, const Flow& f, const ProgressText& text, bool arme
 std::optional<ExportEnd> wait_alive(Player& p, const std::function<bool()>& done,
                                     const std::function<PrepareView(bool armed)>& view, bool& details,
                                     std::optional<std::int64_t>& armed_at) {
-  const ExportEventHooks hooks = event_hooks(p.screen);
+  const ExportEventHooks hooks = event_hooks(p);
   std::int64_t shown_at = 0;
   bool was_armed = armed_at.has_value();
   while (!done()) {
@@ -317,6 +322,7 @@ std::optional<ExportEnd> wait_alive(Player& p, const std::function<bool()>& done
       shown_at = now;
       PrepareView shown_view = view(was_armed);
       shown_view.show_details = details;
+      shown_view.steps = held_drop_text(p.drop_check);
       if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, shown_view)}); !shown)
         log_channel("app")->warn("export: {}", shown.error().detail);
     }
@@ -597,7 +603,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
             depth.throughput ? "throughput" : "memory", depth.ring_slots, depth.buffers, depth.queue);
 
   Flow flow{.pipeline = **pipeline, .writer = **writer, .frames = frames.get(), .sink = sink.get()};
-  const ExportEventHooks hooks = event_hooks(p.screen);
+  const ExportEventHooks hooks = event_hooks(p);
   std::optional<ExportEnd> interrupted;
   std::optional<std::int64_t> cancel_armed_at;
   std::int64_t shown_at = 0;

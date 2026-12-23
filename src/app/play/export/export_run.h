@@ -8,7 +8,8 @@
 //
 // Playback is closed during the export (video memory goes to the engines) and the window shows the progress.
 // Escape or q, twice within 5 s, cancel (the partial file is deleted); closing the window asks for
-// confirmation, then quits.
+// confirmation, then quits. A video dropped or opened by another launch meanwhile plays after it
+// (DropCheck::hold).
 #pragma once
 
 #include <cstdint>
