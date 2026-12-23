@@ -28,6 +28,7 @@
 #include "app/play/screen/placebo_feedback.h"
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/screen/render_faults.h"
 #include "app/play/screen/ring_watcher.h"
 #include "app/play/screen/vulkan_share.h"
 #include "app/play/session/compose_key.h"
@@ -191,6 +192,9 @@ struct PlaceboScreen::Impl {
   // drawn and direct composition is required.
   std::expected<bool, Refusal> compose_kept(const pl_frame* image, const pl_frame& target,
                                             const ComposeKey& key, std::span<const pl_overlay> subtitles);
+  // After the renders of a presentation: a step libplacebo gave up on is told, then tried again.
+  void follow_render_faults(std::int64_t now_us);
+  RenderFaults render_faults;
   // Only the layers (the OSD) on the target, without the frame (renderer.h: NULL image).
   std::expected<void, Refusal> draw_overlays(const pl_frame& target,
                                              std::span<const pl_overlay> layers) const;
@@ -268,11 +272,15 @@ struct PlaceboScreen::Impl {
   // The offscreen rendering of the bench runs (ScreenOptions::offscreen): two frames queued, the screen's
   // frame rate simulated.
   bool offscreen = false;
-  bool hdr_wanted = true;   // ScreenOptions::hdr: the offscreen output in HDR10
-  bool hdr_allowed = true;  // ScreenOptions::hdr (false with --sdr): HDR10 can be requested from the
-                            // swapchain
-  bool sdr_forced =
-      false;  // SDR output (HDR absent from the system, or --sdr): swapchain in SDR even on an HDR screen
+  bool hdr_allowed = true;     // not --sdr (ScreenOptions::sdr): HDR10 can be requested
+  bool hdr_wanted = true;      // the output asked for (request_output)
+  bool hdr10_offered = false;  // the surface has an HDR10 format: asked for, HDR10 is what comes out
+  // Asks the swapchain for this output, which it takes at the next presentation.
+  void request_output(bool hdr);
+  // The swapchain's color space and metadata. libplacebo holds the swapchain's lock from start_frame to
+  // submit, and the hint takes it again: asked for in between, it leaves after submit.
+  void announce(const pl_color_space& space);
+  std::optional<pl_color_space> announcement;  // waiting for submit
   OutputSize offscreen_size;
   std::array<pl_tex, 2> offscreen_tex{};
   std::size_t offscreen_index = 0;
@@ -281,7 +289,7 @@ struct PlaceboScreen::Impl {
   // The offscreen rendering target (returns a free frame from the queue), then waiting for the next period.
   std::expected<pl_frame, Refusal> offscreen_target();
   std::int64_t offscreen_present();
-  bool hdr_output = false;
+  bool hdr_output = false;  // PlaceboScreen::hdr_output
   std::optional<std::filesystem::path> snapshot;
   int snapshot_count = 1;  // presentations to write, numbered if there are several
   int snapshot_index = 0;
@@ -295,8 +303,7 @@ struct PlaceboScreen::Impl {
   std::int64_t grade_next_pts = 0;
   std::uint32_t grade_next_epoch = 0;
   std::int64_t grade_next_since_us = 0;
-  // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: nothing
-  // announced).
+  // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: plain HDR10).
   std::optional<double> kde_sdr_nits;
   bool kde_sdr_auto = false;
   double hinted_max_nits = 0.0;
@@ -363,8 +370,7 @@ struct PlaceboScreen::Impl {
     frame_graded_for = frame != nullptr ? frame->graded : 0;
     frame_graded = frame_graded_for != 0;
     frame_grain = frame != nullptr ? frame->grain : nullptr;
-    // An intermediate frame receives new grain, the same for the same instant of the same pair.
-    frame_grain_salt = frame != nullptr ? render::grain_salt(frame->t_num, frame->t_den) : 0;
+    frame_grain_salt = frame != nullptr ? frame->grain_salt : 0;
     shown_us = frame != nullptr ? content_us(*frame) : kNoPts;
     shown_shot_us = frame != nullptr ? shot_us(*frame) : kNoPts;
     shown_source = frame != nullptr && frame->t_num == 0;

@@ -317,9 +317,9 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   const HaloAhead ahead = halo_ahead(graph, node, candidates, pixels);
   if (ahead.all_tables) return default_choice(graph, node, candidates);
   if (tables_.own != nullptr && !table_low_first && !ahead.own_table) {
-    // A lowering trial puts its variant ahead of each rank (tune/deduced.h, with_trials).
+    // A lowering recipe puts its variant ahead of each rank (tune/deduced.h, with_recipes).
     std::vector<KernelChoice> ranks =
-        with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
+        with_recipes(recipe_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
     if (auto chosen = from_ranks(graph, node, ranks, candidates, *tables_.own, signature)) {
       ++from_table_;
       return *chosen;

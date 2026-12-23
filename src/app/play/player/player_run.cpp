@@ -357,6 +357,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   live->set_reduction(reduction_of(settings.downscale));
   set_live_motion(*live, settings);
   live->set_pair_marks(settings.stats.pairs);
+  live->set_film_grain(settings.grain > 0);
   return {.auto_peak = auto_peak,
           .source_hdr = source_hdr,
           .label_text = label_text,
@@ -479,7 +480,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   config.extra = &chain_stats;
   config.latency = &color.live->latency();
   config.on_written = [live = color.live](const RingFrame& frame, std::int64_t done_us) {
-    live->auto_written(frame.left.value, frame.right.value, frame.submitted_us, done_us, frame.repeated);
+    live->auto_written(frame.pair.value, frame.submitted_us, done_us, frame.repeated);
   };
   log->info("{}", color.label_text);
   for (const std::string& line : config.tracks) log->info("{}", line);

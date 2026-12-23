@@ -97,16 +97,32 @@ bool PlaceboScreen::hdr_output() const {
 
 void PlaceboScreen::set_sdr_output(bool sdr) {
   Impl& s = *impl_;
-  if (sdr == s.sdr_forced) return;
-  s.sdr_forced = sdr;
-  s.hdr_wanted = s.hdr_allowed && !sdr;
-  s.channel->info("output requested: {}", sdr || !s.hdr_allowed ? "SDR" : "HDR10");  // i18n-ok: log
-  if (s.swapchain == nullptr) return;
+  const bool hdr = s.hdr_allowed && !sdr;
+  if (hdr != s.hdr_wanted) s.request_output(hdr);
+}
+
+void PlaceboScreen::Impl::request_output(bool hdr) {
+  hdr_wanted = hdr;
+  // Known at once for what describes the output before the next presentation (statistics, log, menu), which
+  // notes the space it really gets.
+  hdr_output = hdr && (offscreen || hdr10_offered);
+  channel->info("output requested: {}", hdr ? "HDR10" : "SDR");  // i18n-ok: log
+  if (swapchain == nullptr) return;
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
-  s.hinted_max_nits = 0.0;
-  s.hinted_max_fall = 0.0;
-  pl_swapchain_colorspace_hint(s.swapchain, s.hdr_wanted ? &pl_color_space_hdr10 : nullptr);
-  s.composed_key.reset();
+  hinted_max_nits = 0.0;
+  hinted_max_fall = 0.0;
+  announce(hdr ? pl_color_space_hdr10 : pl_color_space_srgb);
+  composed_key.reset();
+}
+
+void PlaceboScreen::Impl::announce(const pl_color_space& space) {
+  if (swapchain == nullptr) return;
+  if (frame_pending) {
+    announcement = space;
+    return;
+  }
+  announcement.reset();
+  pl_swapchain_colorspace_hint(swapchain, &space);
 }
 
 void PlaceboScreen::new_scene() {
@@ -460,6 +476,17 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
   return {};
 }
 
+void PlaceboScreen::Impl::follow_render_faults(std::int64_t now_us) {
+  const pl_render_errors faults = pl_renderer_get_errors(renderer);
+  const RenderFaults::Action action = render_faults.seen(static_cast<std::uint32_t>(faults.errors), now_us);
+  if (action.tell)
+    channel->warn("display: a render step failed and is left out (errors {:#x}, {} passes), tried again",
+                  static_cast<std::uint32_t>(faults.errors), faults.num_disabled_hooks);
+  if (!action.retry) return;
+  pl_renderer_reset_errors(renderer, nullptr);
+  composed_key.reset();  // the kept composition lacks that step
+}
+
 // --- Presentation ---
 
 void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& steps) {
@@ -503,15 +530,15 @@ void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
 // (pl_gpu_limits.thread_safe under Vulkan; _begin_cmd and _end_cmd in its vulkan/gpu.c), and the swapchain
 // and its image are only touched by this thread, between start_frame and this submission.
 std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
-  frame_pending = false;
-  if (present == nullptr) {
-    if (pl_swapchain_submit_frame(swapchain)) return {};
-    return refuse(RefusalCode::VendorCallFailed, "pl_swapchain_submit_frame");
-  }
   VkResult result = VK_SUCCESS;
-  const bool ok = pl_vulkan_swapchain_submit(swapchain, present, &result);
-  feedback->submitted(result);
-  if (!ok) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_swapchain_submit");
+  const bool ok = present != nullptr ? pl_vulkan_swapchain_submit(swapchain, present, &result)
+                                     : pl_swapchain_submit_frame(swapchain);
+  frame_pending = false;
+  if (present != nullptr) feedback->submitted(result);
+  if (const auto waiting = std::exchange(announcement, std::nullopt)) announce(*waiting);
+  if (!ok)
+    return refuse(RefusalCode::VendorCallFailed,
+                  present != nullptr ? "pl_vulkan_swapchain_submit" : "pl_swapchain_submit_frame");
   return {};
 }
 
@@ -696,6 +723,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.draw_ui(request.ui, target, request.ui_serial);
   s.take_snapshot(shown, target, out, request.ui);
   s.take_capture(shown, target, out, overlays->subtitles);
+  s.follow_render_faults(start);
   if (s.offscreen) {
     pl_gpu_flush(gpu);
     const std::int64_t submitted = host_now_us();

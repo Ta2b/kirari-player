@@ -394,6 +394,7 @@ std::vector<std::byte> serialize(const ArtifactData& data) {
   for (const char c : kMagic) w(static_cast<std::uint8_t>(c));
   w(kArtifactVersion);
   w(data);
+  if (data.unjudged != 0) w(data.unjudged);
   const std::uint64_t sum = core::xxh64(w.bytes());
   w(sum);
   return w.take();
@@ -450,6 +451,7 @@ std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> byte
   Reader reader(body.subspan(kHeader));
   ArtifactData data;
   reader(data);
+  if (!reader.failed() && !reader.done()) reader(data.unjudged);
   if (reader.failed() || !reader.done() || !host_enums_valid(data)) {
     return std::unexpected(
         Refusal{RefusalCode::CacheIo, "artifact unreadable: field truncated or out of bounds"});

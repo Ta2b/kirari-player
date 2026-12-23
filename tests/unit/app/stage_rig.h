@@ -99,6 +99,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   void offer_ahead(bool on) { ahead_ = on; }
   // scores_take refuses each read-back (VendorCallFailed), like a measurement lost by the backend.
   void refuse_scores_take(bool on) { refuse_take_ = on; }
+  // The same for flow_max_take.
+  void refuse_flow_take(bool on) { refuse_flow_take_ = on; }
   // The number of compute lanes the capabilities give; 1 by default.
   void offer_lanes(int lanes) { lanes_ = lanes; }
   // This frame is refused at ingestion (VendorCallFailed).
@@ -274,6 +276,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   }
   std::expected<float, Refusal> flow_max_take(std::uint64_t ticket) override {
     const std::scoped_lock lock(mutex_);
+    if (refuse_flow_take_)
+      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "flow_max_take: refused"});
     const auto found = flow_tickets_.find(ticket);
     if (found == flow_tickets_.end())
       return std::unexpected(Refusal{RefusalCode::SequenceOrder, "flow_max_take: unknown ticket"});
@@ -361,6 +365,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::uint64_t fence_ = 0;
   bool ahead_ = true;
   bool refuse_take_ = false;
+  bool refuse_flow_take_ = false;
   bool rife_pair_ = false;
   bool ring_targets_ = false;
   bool yuv_targets_ = false;

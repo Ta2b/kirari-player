@@ -34,6 +34,8 @@ class LookAhead {
   std::expected<void, Refusal> look(const DecodedFrame& frame, const gpu::IngestSpec& spec, bool always);
   // The pair measurements (previous frame, current frame): launched ahead if they were.
   std::expected<gpu::PairScores, Refusal> scores();
+  // They were: reading them back costs the host nothing more.
+  bool measured() const;
   // Smooth, before look: the next frame ingested and measured, its measurements read back at once and kept
   // for scores; nothing if none was launched.
   std::expected<std::optional<gpu::PairScores>, Refusal> scores_at_once(const DecodedFrame& frame,

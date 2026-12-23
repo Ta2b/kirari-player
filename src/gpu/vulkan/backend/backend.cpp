@@ -111,6 +111,10 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                            .unchecked = unchecked};
 }
 
+// An engine whose gate lacked the memory of its float twin is built again at the next openings, this many
+// times: the shortage passes, but a card where the twin never fits must not build at each opening.
+constexpr std::uint32_t kUnjudgedRebuilds = 3;
+
 // Refused also when the kernels could not be checked for lack of memory: written, that choice would outlive
 // the shortage.
 std::expected<void, Refusal> write_artifact(const std::filesystem::path& path, const net::ArtifactData& data,
@@ -120,12 +124,23 @@ std::expected<void, Refusal> write_artifact(const std::filesystem::path& path, c
   return net::write_file(path, bytes);
 }
 
-// The names of the GPU profile (sched/stage_clock.h). An engine that upscales (output taller than the input)
-// is its source's SPAN; the others interpolate.
-std::string_view engine_role(std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
+// The names of the GPU profile (sched/stage_clock.h). TemporalFix has its own: counted with the upscaler, the
+// median of "role upscale" would no longer be a SPAN.
+constexpr std::string_view kUpscaleRole = "role upscale";
+constexpr std::string_view kTemporalFixRole = "role TemporalFix";
+constexpr std::string_view kInterpolationRole = "role interpolation";
+
+// The role of a network from the lane it is loaded on: a chain that plays on a single lane no longer tells
+// them apart afterwards. TemporalFix shares the upscaler's, and keeps the size of its images.
+std::string_view engine_role(Lane loaded_on, const lower::Graph& graph) {
+  if (loaded_on != Lane::Upscale) return kInterpolationRole;
+  const auto height = [&](std::span<const lower::TensorId> ids) {
+    const lower::Dims& dims = graph.tensors[ids[0]].dims;
+    return dims.size() > 2 ? dims[2] : 0;
+  };
   const bool upscales =
-      !inputs.empty() && !outputs.empty() && outputs[0].shape.dims[2] > inputs[0].shape.dims[2];
-  return upscales ? "role upscale" : "role interpolation";
+      !graph.inputs.empty() && !graph.outputs.empty() && height(graph.outputs) > height(graph.inputs);
+  return upscales ? kUpscaleRole : kTemporalFixRole;
 }
 
 std::string engine_stage(std::span<const Tensor> inputs) {
@@ -155,17 +170,17 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   }
   if (rife != nullptr) {
-    const StageClock::Scope role(clock, "role interpolation");
+    const StageClock::Scope role(clock, kInterpolationRole);
     const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
     return rife->enqueue(*queue, inputs, outputs);
   }
   if (tfix != nullptr) {
-    const StageClock::Scope role(clock, "role upscale");
+    const StageClock::Scope role(clock, kTemporalFixRole);
     const StageClock::Scope timed(
         clock, tfix->window() ? "fused TemporalFix, window" : "fused TemporalFix, encoder");
     return tfix->enqueue(*queue, inputs, outputs);
   }
-  const StageClock::Scope role(clock, "role interpolation");
+  const StageClock::Scope role(clock, kInterpolationRole);
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
   return drba->enqueue(*queue, inputs, outputs);
 }
@@ -488,6 +503,29 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   return build_request(model, *request, progress);
 }
 
+// An artifact already built and still valid for this device and these shaders serves as is, except under
+// --vk-autotune, which re-measures what the tables had chosen. Nothing is lowered here: load does it, once,
+// to store the weights.
+bool VulkanBackend::reuse(const ModelSpec& model, Artifact& artifact, std::uint32_t& unjudged) const {
+  auto bytes = net::read_file(artifact.path);
+  if (!bytes) return false;
+  auto data = net::deserialize(*bytes);
+  if (!data || !net::check_artifact(*data, profile_)) return false;
+  if (data->unjudged > 0 && data->unjudged <= kUnjudgedRebuilds) {
+    unjudged = data->unjudged;
+    log(BackendLogLevel::Info, std::format("{}: its gate lacked GPU memory, engine built again ({} of {})",
+                                           model.id, unjudged, kUnjudgedRebuilds));
+    return false;
+  }
+  artifact.reduced = data->notice;  // said at each launch, not only at build time
+  artifact.reused = true;
+  log_reused(model, *data);
+  net::touch_artifact(artifact.path);  // served: kept by purge_unused_artifacts
+  const std::size_t size = bytes->size();
+  net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
+  return true;
+}
+
 std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& model,
                                                               const net::BuildRequest& request,
                                                               Progress& progress) {
@@ -495,20 +533,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   Artifact artifact{
       .cache_key = std::format("{:016x}", key),
       .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
-  // An artifact already built and still valid for this device and these shaders serves as is, except under
-  // --vk-autotune, which re-measures what the tables had chosen. Nothing is lowered here: load does it, once,
-  // to store the weights.
-  if (auto bytes = net::read_file(artifact.path); bytes && !remeasure_) {
-    if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
-      artifact.reduced = data->notice;  // said at each launch, not only at build time
-      artifact.reused = true;
-      log_reused(model, *data);
-      net::touch_artifact(artifact.path);  // served: kept by purge_unused_artifacts
-      const std::size_t size = bytes->size();
-      net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
-      return artifact;
-    }
-  }
+  std::uint32_t unjudged = 0;
+  if (!remeasure_ && reuse(model, artifact, unjudged)) return artifact;
   const auto started = std::chrono::steady_clock::now();  // the duration can be read in the log
   std::optional<net::Autotuner> tuner;
   if (options_.autotune) {
@@ -541,6 +567,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   } else if (tuner) {
     announce_reduced(model, *data, net::Gated{}, &*tuner);
   }
+  if (data->unjudged > 0) data->unjudged += unjudged;
   // After a device loss, the layer checks failed and each went back to its direct kernel: such an engine is
   // not written, the build is redone at the next launch.
   if (context_->lost())
@@ -652,10 +679,11 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
     if (gated.error().code == RefusalCode::GpuMemoryExhausted) data.short_of_memory = true;
     return to_reference(std::format("end-to-end gate not played ({})", gated.error().detail));
   }
-  if (!gated->unjudged.empty()) {
+  data.unjudged = gated->unjudged && gated->unjudged->code == RefusalCode::GpuMemoryExhausted ? 1 : 0;
+  if (gated->unjudged) {
     log(BackendLogLevel::Warn, std::format("{}: gate judged without the float computation ({}), against the "
                                            "reference kernels",
-                                           model.id, gated->unjudged));
+                                           model.id, gated->unjudged->detail));
   }
   if (gated->fallback.empty()) {
     log(BackendLogLevel::Info,
@@ -795,11 +823,12 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (options_.profile_dispatches && log_) {
     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
   }
+  const std::string_view role = engine_role(lane_, data->graph);
   auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
                                        std::move(*program), std::move(engine_options));
   if (!engine) return std::unexpected(engine.error());
   save_pipelines();
-  return std::make_unique<VulkanEngine>(std::move(*engine));
+  return std::make_unique<VulkanEngine>(std::move(*engine), role);
 }
 
 // --- Tensors, submission and barriers ---
@@ -857,7 +886,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   auto recording = net.recording(views.first(inputs.size()), views.subspan(inputs.size(), outputs.size()));
   if (!recording) return std::unexpected(recording.error());
   if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
-  const StageClock::Scope role(clock, engine_role(inputs, outputs));
+  const StageClock::Scope role(clock, vulkan->role());
   const StageClock::Scope timed(clock, engine_stage(inputs));
   return queue_->submit(**recording);
 }

@@ -107,8 +107,10 @@ kirari_add_unit_tests(app
     panel_size_test.cpp
     paths_test.cpp
     pipeline_test.cpp
+    placebo_color_test.cpp
     placebo_feedback_test.cpp
     placebo_peak_test.cpp
+    placebo_screen_test.cpp
     player_ui_test.cpp
     present_level_test.cpp
     present_stats_test.cpp
@@ -119,6 +121,7 @@ kirari_add_unit_tests(app
     pumped_task_test.cpp
     recent_list_test.cpp
     relaunch_test.cpp
+    render_faults_test.cpp
     resource_usage_test.cpp
     resume_test.cpp
     rife_plan_test.cpp
@@ -182,6 +185,7 @@ kirari_add_unit_tests(app
     update_swap_test.cpp
     updater_test.cpp
     upscale_engine_test.cpp
+    upscale_grain_test.cpp
     upscale_reuse_test.cpp
     upscale_stage_blame_test.cpp
     upscale_stage_branches_test.cpp

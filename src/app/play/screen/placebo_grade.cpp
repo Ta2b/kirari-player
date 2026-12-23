@@ -23,6 +23,7 @@
 
 #include "app/play/player/options.h"
 #include "app/play/screen/output_announcement.h"
+#include "app/play/screen/placebo_color.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
@@ -67,54 +68,6 @@ std::optional<render::GradeParams> grade_for(const render::GradeChoice& choice, 
   render::GradeParams params = *choice.sdr_anime;
   params.sdr_gamma = *gamma;
   return params;
-}
-
-pl_color_space color_space_of(const ColorInfo& color) {
-  pl_color_space space{};
-  switch (color.primaries) {
-    case Primaries::Bt709:
-      space.primaries = PL_COLOR_PRIM_BT_709;
-      break;
-    case Primaries::Bt601_625:
-      space.primaries = PL_COLOR_PRIM_BT_601_625;
-      break;
-    case Primaries::Bt601_525:
-      space.primaries = PL_COLOR_PRIM_BT_601_525;
-      break;
-    case Primaries::Bt2020:
-      space.primaries = PL_COLOR_PRIM_BT_2020;
-      break;
-    case Primaries::DciP3:
-      space.primaries = PL_COLOR_PRIM_DCI_P3;
-      break;
-    case Primaries::DisplayP3:
-      space.primaries = PL_COLOR_PRIM_DISPLAY_P3;
-      break;
-  }
-  switch (color.transfer) {
-    case Transfer::Bt1886:
-      space.transfer = PL_COLOR_TRC_BT_1886;
-      break;
-    case Transfer::Srgb:
-      space.transfer = PL_COLOR_TRC_SRGB;
-      break;
-    case Transfer::Linear:
-      space.transfer = PL_COLOR_TRC_LINEAR;
-      break;
-    case Transfer::Pq:
-      space.transfer = PL_COLOR_TRC_PQ;
-      break;
-    case Transfer::Hlg:
-      space.transfer = PL_COLOR_TRC_HLG;
-      break;
-  }
-  if (color.hdr) {  // the source's peak and light (TrueHDR: the peak it was given)
-    space.hdr.max_luma = color.hdr->max_luminance;
-    space.hdr.min_luma = color.hdr->min_luminance;
-    space.hdr.max_cll = color.hdr->max_cll;
-    space.hdr.max_fall = color.hdr->max_fall;
-  }
-  return space;
 }
 
 }  // namespace
@@ -263,8 +216,8 @@ bool PlaceboScreen::Impl::kwin_metadata() const {
 void PlaceboScreen::Impl::match_kwin() {
   // Offscreen (bench runs): the same grade and the same announced space as the swapchain would have.
   if (!grade || (swapchain == nullptr && !offscreen)) return;
-  if (sdr_forced) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
-                     // HDR10
+  if (!hdr_wanted) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
+                      // HDR10
     if (kwin_applied) ++grade_serial;
     kwin_applied.reset();
     grade->set_kwin_match(std::nullopt);
@@ -296,8 +249,7 @@ void PlaceboScreen::Impl::match_kwin() {
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
   hinted_max_fall = max_fall;
-  const pl_color_space space = hinted_hdr10(max_nits, max_fall);
-  if (swapchain != nullptr) pl_swapchain_colorspace_hint(swapchain, &space);
+  announce(hinted_hdr10(max_nits, max_fall));
   channel->info(
       "--hdr-metadata: announced maximum {:.0f} nits, MaxFALL {:.0f} (peak {:.0f}, SDR white {:.0f})",
       max_nits, max_fall, peak, reference);
@@ -382,7 +334,8 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
   // thresholds would crush the first eight steps a second time. The same LUTs, at the same intensities.
   // Shared with the screen and compared by identity: neither a copy nor an 8 MB comparison at each ramp.
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks = s.grade->shared_looks();
-  if (s.last_ramp && s.last_ramp->params == params && s.last_ramp->hdr == s.hdr_output &&
+  const bool pq = s.target_color.transfer == PL_COLOR_TRC_PQ;
+  if (s.last_ramp && s.last_ramp->params == params && s.last_ramp->hdr == pq &&
       std::ranges::equal(s.last_ramp->levels, levels) && s.last_ramp->looks == looks)
     return s.last_ramp->nits;
   if (s.ramp_looks != looks) {
@@ -455,11 +408,11 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
     const std::size_t at = (middle + i * kBand + kBand / 2) * 4;
     const std::uint16_t peak = std::max({pixels[at], pixels[at + 1], pixels[at + 2]});
     const double code = peak / 65535.0;
-    nits.push_back(s.hdr_output ? pq_nits(code) : sdr_code_nits(params, code));
+    nits.push_back(pq ? pq_nits(code) : sdr_code_nits(params, code));
   }
   s.last_ramp = Impl::RampMeasure{.params = params,
                                   .levels = {levels.begin(), levels.end()},
-                                  .hdr = s.hdr_output,
+                                  .hdr = pq,
                                   .nits = nits,
                                   .looks = std::move(looks)};
   return nits;

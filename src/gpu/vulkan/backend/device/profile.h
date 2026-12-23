@@ -40,9 +40,9 @@ bool drop_matrix_m8(DeviceProfile& profile);
 // The weights of the coopmat and cN_wino variants in columns (kTrialVkWeightsColumns), only where the family
 // suits it (matrix_b_columns_suited): separate target and keys. Returns true if it was set.
 bool allow_weights_columns(DeviceProfile& profile);
-// A lowering trial (Target::tile_weights, wino_cn, store16) set: target, and keys suffixed with ":<suffix>"
+// A lowering recipe (Target::tile_weights, wino_cn, store16) set: target, and keys suffixed with ":<suffix>"
 // (artifacts and autotuner cache apart, the family's table stays).
-void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix);
+void set_lowering_recipe(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix);
 // The lowering recipes (docs/engines.md), on cooperative matrices only, keys apart from the earlier ones
 // (artifacts and autotuner cache do not mix): 16-byte writes and weights by tiles everywhere (same output to
 // the bit); cN_wino first on NVIDIA Ada only, the only family measured (ABBA on RTX 4070 Ti: SPAN b5f48 −6 %,

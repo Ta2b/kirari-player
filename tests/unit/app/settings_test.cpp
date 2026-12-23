@@ -112,6 +112,26 @@ TEST_CASE("HDR follows the system: an HDR display that is too dark stays in SDR"
   CHECK(system_hdr(1000.0));
 }
 
+TEST_CASE("HDR output: the screen opens in what playback will ask for", "[app][settings]") {
+  const auto opens = [](HdrMode mode, bool sdr, std::optional<double> peak) {
+    return opening_hdr(mode, sdr, [peak] { return peak; });
+  };
+  CHECK(opens(HdrMode::Auto, false, 1000.0));
+  CHECK_FALSE(opens(HdrMode::Auto, false, std::nullopt));  // the system's HDR is off
+  CHECK_FALSE(opens(HdrMode::Auto, false, 300.0));
+  CHECK(opens(HdrMode::On, false, 300.0));
+  CHECK_FALSE(opens(HdrMode::On, false, std::nullopt));
+  // The peak is not read when it changes nothing.
+  bool read = false;
+  const auto peak = [&read] {
+    read = true;
+    return std::optional(1000.0);
+  };
+  CHECK_FALSE(opening_hdr(HdrMode::Off, false, peak));
+  CHECK_FALSE(opening_hdr(HdrMode::On, true, peak));
+  CHECK_FALSE(read);
+}
+
 TEST_CASE("HDR output: Auto, On, Off and --sdr", "[app][settings]") {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   // On: HDR as soon as the system receives it, even under the Auto threshold; never on an SDR display.

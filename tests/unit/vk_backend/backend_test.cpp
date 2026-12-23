@@ -14,16 +14,19 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../lower/onnx_builder.h"
 #include "backend_rig.h"
+#include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
+#include "gpu/vulkan/compute/sync.h"
 #include "lower/interpreter.h"
 #include "net_rig.h"
 
@@ -629,6 +632,42 @@ TEST_CASE("Backend: a gate short of memory does not keep the reference kernels",
   CHECK(build(*next, model, shapes(64, 64)).reused);
 }
 
+// The float twin takes about twice the memory of the network: it lacks some first. The gate then compares
+// with the reference kernels, a wider rule: what it lets through is judged again once the memory is back, and
+// a card where the twin never fits does not build at every opening.
+TEST_CASE("Backend: a float twin short of memory is judged again at the next opening",
+          "[vk_backend][backend]") {
+  TempDir dir("twin-memory");
+  Journal journal;
+  auto backend =
+      make_logged_backend(journal, BackendInit{.cache_dir = dir.path() / "cache"}, {.autotune = true});
+  if (!backend->profile().target.f16_storage) SKIP("no float16 storage");
+  const ModelSpec model = write_model(dir.path(), "span_twin", span_model(true), TensorType::F16);
+  const auto unjudged = [](const Artifact& artifact) {
+    return require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))).unjudged;
+  };
+  // The first submission of the twin, then that of its replay without the reduced sums.
+  Progress short_twin{.report = [&](float, const std::string& stage) {
+    if (stage == "lowered") backend->context().fail_next_submits(2);
+  }};
+  const Artifact first = require_value(backend->build(model, shapes(64, 64), short_twin));
+  INFO(journal.text());
+  REQUIRE(journal.text().contains("gate judged without the float computation"));
+  CHECK(unjudged(first) == 1);
+
+  SECTION("the memory is back") {
+    const Artifact again = build(*backend, model, shapes(64, 64));
+    CHECK_FALSE(again.reused);
+    CHECK(unjudged(again) == 0);
+    CHECK(build(*backend, model, shapes(64, 64)).reused);
+  }
+  SECTION("the twin never fits") {
+    int builds = 0;
+    while (builds < 10 && !require_value(backend->build(model, shapes(64, 64), short_twin)).reused) ++builds;
+    CHECK(builds == 3);
+  }
+}
+
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",
           "[vk_backend][backend]") {
   TempDir dir("gate");
@@ -740,4 +779,30 @@ TEST_CASE("Backend: reference of the kernel verdict and host copies of the tenso
   kirari::lower::Value got_value{.type = want[0].type, .dims = want[0].dims};
   for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
   require_close(got_value, want[0], half ? kFp16 : kFp32, "reference SPAN");
+}
+
+// The end of a chain gives back the ring of the screen right after the drain: whatever its last submission
+// writes must be written by then, however slow the GPU.
+TEST_CASE("Backend: the drain waits for the end of the queued work", "[vk_backend][backend]") {
+  TempDir dir("drain");
+  auto backend = make_backend(dir.path());
+  vk::VkContext& context = backend->context();
+  auto gate = require_value(vk::TimelineSemaphore::create(context, 0));
+  const kernels::RgbImage image = synthetic_rgb(32, 16, 3);
+  auto in = rgb_tensor(*backend, 32, 16, TensorType::F32);
+  auto out = rgb_tensor(*backend, 32, 16, TensorType::F32);
+  write_tensor(*backend, in->tensor(), rgb_bytes(image, TensorType::F32));
+  require_ok(backend->wait(Fence{.handle = reinterpret_cast<std::uintptr_t>(gate.handle()), .value = 1}));
+  require_ok(backend->kernels()->resample(in->tensor(), kernels::Filter::Area, out->tensor()));
+  const Fence done = require_value(backend->signal());
+  bool signalled = false;
+  std::jthread gpu([&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    signalled = gate.signal(1).has_value();
+  });
+  backend->drain();
+  require_ok(context.wait_on_host({.semaphore = vk::detail::to_semaphore(done.handle), .value = done.value},
+                                  std::chrono::nanoseconds::zero()));
+  gpu.join();
+  CHECK(signalled);
 }

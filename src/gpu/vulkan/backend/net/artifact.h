@@ -80,6 +80,9 @@ struct ArtifactData {
   std::vector<Dispatch> dispatches;   // the program without its blobs
   std::vector<ShaderHash> shaders;
   PrecisionNotice notice;  // the kept reduced precision, shown on screen at each launch
+  // Builds in a row whose gate lacked the memory of its float twin, 0 once it has played it: the kernels were
+  // only compared with the reference ones, a wider rule. Written at the end, only when it is not 0.
+  std::uint32_t unjudged = 0;
   // Not serialized: kernels decided without their check, for lack of GPU memory. The shortage passes (a game
   // open for a while), so they serve this playback and are not written.
   bool short_of_memory = false;

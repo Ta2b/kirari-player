@@ -123,8 +123,8 @@
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!SAVE AJG_LOCALMAX
-//!WIDTH HOOKED.w 8 /
-//!HEIGHT HOOKED.h 8 /
+//!WIDTH HOOKED.w 8 / HOOKED.w 4 < +
+//!HEIGHT HOOKED.h 8 / HOOKED.h 4 < +
 //!COMPONENTS 1
 //!WHEN black_hi black_lo > kwin_on + sdr_tm +
 //!DESC Kirari HDR - true black, 8x8 local max

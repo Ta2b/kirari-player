@@ -108,14 +108,14 @@ VkSwapchainCreateFlagsKHR present_flags(PresentLevel level, const PresentCaps& c
 
 // The colour spaces the surface offers: says, in the log, whether an HDR screen can receive HDR10
 // (A2B10G10R10 + HDR10_ST2084) or whether the driver only offers sRGB.
-void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface) {
+bool surface_offers_hdr10(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface) {
   const auto formats_of = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceFormatsKHR>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceSurfaceFormatsKHR"));
-  if (formats_of == nullptr || surface == VK_NULL_HANDLE) return;
+  if (formats_of == nullptr || surface == VK_NULL_HANDLE) return false;
   std::uint32_t count = 0;
-  if (formats_of(vk->phys_device, surface, &count, nullptr) != VK_SUCCESS || count == 0) return;
+  if (formats_of(vk->phys_device, surface, &count, nullptr) != VK_SUCCESS || count == 0) return false;
   std::vector<VkSurfaceFormatKHR> formats(count);
-  if (formats_of(vk->phys_device, surface, &count, formats.data()) != VK_SUCCESS) return;
+  if (formats_of(vk->phys_device, surface, &count, formats.data()) != VK_SUCCESS) return false;
   std::string text;
   bool hdr10 = false;
   for (const VkSurfaceFormatKHR& format : formats) {
@@ -126,6 +126,7 @@ void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR su
   log.info("Vulkan surface: {} configurations, HDR10 (ST2084) {}{}",
            formats.size(),  // i18n-ok: log
            hdr10 ? "offered" : "missing", text);
+  return hdr10;
 }
 
 // The chosen level and what allowed it, in the log.

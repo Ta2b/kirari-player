@@ -17,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "chain/run/source_frames.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
 #include "core/frame.h"
@@ -39,13 +40,13 @@ class RingStage : public VideoStage, public FrameSink {
   FrameSink& frames() override { return *this; }
   bool try_push(DecodedFrame&& frame) override;
   bool post(const SlotFree& free) override { return inbox_.try_push(SlotFree{free}); }
-  bool post(const Flush& flush) override { return inbox_.try_push(Flush{flush}); }
+  bool post(const Flush& flush) override;
   bool post(const Command& command) override { return inbox_.try_push(Command{command}); }
-  bool post(const StreamEnd& end) override { return inbox_.try_push(StreamEnd{end}); }
+  bool post(const StreamEnd& end) override;
   // The RingFrames go into main's inbox before the frame leaves in_flight_.
   bool idle() const override {
     const std::size_t frames = in_flight_.load();
-    return frames == 0 || (frames <= frames_ahead() && !ended_.load());
+    return frames == 0 || (frames <= frames_ahead() && !ended());
   }
   const std::optional<DecodedFrame>& resized() const override { return resized_; }
 
@@ -68,9 +69,13 @@ class RingStage : public VideoStage, public FrameSink {
     bool debanded = false;              // RingFrame::debanded
     std::uint32_t graded = 0;           // RingFrame::graded
     bool repeated = false;              // RingFrame::repeated: copy of a frame already computed
-    // RingFrame::source_us of a source shown as is that is not the frame (the one before it).
-    std::int64_t source_us = kNoPts;
-    std::int64_t file_us = kNoPts;  // RingFrame::file_us of an output that is not the frame
+    // A source shown again at another instant of its pair, whose t stays 0: that instant, which renews its
+    // AV1 grain (RingFrame::grain_salt); 0 otherwise, t does.
+    core::Ratio again{.num = 0, .den = 1};
+    // The source shown as is when it is not the frame (the one before it).
+    std::optional<SourceAt> shown;
+    std::int64_t file_us = kNoPts;  // RingFrame::file_us of an interpolated frame
+    bool before_pair = false;       // shown before the pair: it does not count in it (RingFrame::pair)
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.
@@ -140,13 +145,17 @@ class RingStage : public VideoStage, public FrameSink {
 
   // True: the head frame still waits for frames behind it (frames_ahead).
   bool waits_ahead() const;
+  // No more frames to come in the current epoch. Known as soon as it is posted and not when the thread reads
+  // it: idle(), asked right after the end, would leave out the frames that were waiting for the next one.
+  bool ended() const { return end_epoch_.load() == std::int64_t{posted_epoch_.load()}; }
 
   VideoStageInit init_;
   std::uint32_t generation_;
   std::size_t max_frames_;
   StageInbox inbox_;
   std::atomic<std::size_t> in_flight_{0};
-  std::atomic<bool> ended_{false};  // StreamEnd received for the current epoch: no more frames to come
+  std::atomic<std::uint32_t> posted_epoch_{0};  // that of the last Flush posted
+  std::atomic<std::int64_t> end_epoch_{-1};     // that of the last StreamEnd posted; −1: none
   // Owned by the gpu thread.
   std::deque<DecodedFrame> pending_;
   std::uint32_t front_outputs_ = 0;      // outputs of the head frame; 0: not decided yet

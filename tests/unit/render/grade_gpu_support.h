@@ -120,6 +120,7 @@ inline pl_color_space sdr_space() {
   return space;
 }
 
+// The whole texture, a kSide square in most tests.
 inline pl_frame frame_of(pl_tex tex, bool sdr) {
   pl_frame frame{};
   frame.num_planes = 1;
@@ -130,7 +131,7 @@ inline pl_frame frame_of(pl_tex tex, bool sdr) {
   frame.color = pl_color_space_hdr10;
   frame.color.hdr.max_luma = static_cast<float>(kPeak);
   if (sdr) frame.color = sdr_space();
-  frame.crop = {0, 0, kSide, kSide};
+  frame.crop = {0, 0, static_cast<float>(tex->params.w), static_cast<float>(tex->params.h)};
   return frame;
 }
 
@@ -169,12 +170,13 @@ using Rgb = std::array<double, 3>;
 // The whole image passed through the grade: its 16-bit RGBA codes. look_only: the look hook alone, without
 // the grade pass in front of it or the true black behind it (the LUT stack judged alone, on a PQ image).
 inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
-                                               const GradeParams& params, bool look_only = false) {
+                                               const GradeParams& params, bool look_only = false,
+                                               int width = kSide, int height = kSide) {
   const bool sdr = params.sdr_tm > 0.5;  // sdr_tm: SDR target, grade in PQ
   const pl_gpu g = gpu.vk->gpu;
   pl_tex_params tex_params{};
-  tex_params.w = kSide;
-  tex_params.h = kSide;
+  tex_params.w = width;
+  tex_params.h = height;
   tex_params.format = pl_find_named_fmt(g, "rgba16");
   tex_params.sampleable = true;
   tex_params.host_writable = true;

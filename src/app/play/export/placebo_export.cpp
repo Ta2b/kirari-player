@@ -400,9 +400,7 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, double shape,
   };
   // AV1 grain first, on the clean frame, as on screen (placebo_screen.cpp); not on a frame already graded in
   // the ring.
-  if (const pl_hook* grain =
-          frame.graded ? nullptr
-                       : grain_->hook_for(frame.grain.get(), render::grain_salt(frame.t_num, frame.t_den));
+  if (const pl_hook* grain = frame.graded ? nullptr : grain_->hook_for(frame.grain.get(), frame.grain_salt);
       grain != nullptr)
     add(std::array{grain});
   // Anime4K on an SDR source only, as on screen: an HDR one would reach its networks PQ-encoded (halos, wrong

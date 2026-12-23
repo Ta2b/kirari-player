@@ -55,6 +55,20 @@ bool RingStage::try_push(DecodedFrame&& frame) {
   return true;
 }
 
+bool RingStage::post(const Flush& flush) {
+  if (!inbox_.try_push(Flush{flush})) return false;
+  posted_epoch_.store(flush.epoch);
+  return true;
+}
+
+bool RingStage::post(const StreamEnd& end) {
+  // Before the message, which only wakes the thread: it then finds the end already there.
+  const std::int64_t before = end_epoch_.exchange(end.epoch);
+  if (inbox_.try_push(StreamEnd{end})) return true;
+  end_epoch_.store(before);
+  return false;
+}
+
 // --- Thread loop ---
 
 void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
@@ -92,10 +106,8 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
               }
             } else if constexpr (std::is_same_v<M, Flush>) {
               epoch_ = m.epoch;
-              ended_ = false;
-            } else if constexpr (std::is_same_v<M, StreamEnd>) {
-              ended_ = m.epoch == epoch_;
-            } else {
+              gap_ = false;  // the frames that a Same output announced will not come
+            } else if constexpr (std::is_same_v<M, Command>) {
               quit = quit || std::holds_alternative<cmd::Quit>(m);
             }
           },
@@ -133,19 +145,21 @@ void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
 
 RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& frame, std::uint32_t slot,
                                 std::uint64_t ready, std::int64_t submitted_us) const {
-  const std::int64_t source_us = produced.source_us != kNoPts ? produced.source_us : frame.pts_us;
+  const SourceAt source = produced.shown.value_or(source_at(frame));
   // Before the frame, the output comes from its pair: the source that follows is the frame.
   const bool own = produced.left == frame.id && produced.right == frame.id;
   const DecodedFrame* follows = own ? next() : &frame;
-  const double shape = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0;
+  const bool as_is = produced.left == produced.right;
+  const core::Ratio renewed = produced.again.num != 0 ? produced.again : produced.t;
   return RingFrame{.slot = slot,
                    .generation = generation_,
                    .pts_us = produced.pts_us,
-                   .source_us = produced.left == produced.right ? source_us : kNoPts,
-                   .file_us = own ? frame.file_us : produced.file_us,
+                   .source_us = as_is ? source.pts_us : kNoPts,
+                   .file_us = as_is ? source.file_us : produced.file_us,
                    .next_file_us = follows != nullptr ? follows->file_us : kNoPts,
                    .left = produced.left,
                    .right = produced.right,
+                   .pair = produced.before_pair ? produced.right : frame.id,
                    .t_num = produced.t.num,
                    .t_den = produced.t.den,
                    .repeated = produced.repeated,
@@ -156,8 +170,9 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
                    .epoch = frame.epoch,
                    .ready_value = ready,
                    .submitted_us = submitted_us,
-                   .sample_aspect = shape,
-                   .grain = frame.grain};
+                   .sample_aspect = source.sample_aspect,
+                   .grain = source.grain,
+                   .grain_salt = grain_salt(renewed.num, renewed.den)};
 }
 
 bool RingStage::waits_ahead() const {
@@ -168,7 +183,7 @@ bool RingStage::waits_ahead() const {
     if (pending_[i].epoch != pending_[0].epoch) return false;
   }
   if (pending_.size() > wanted) return false;
-  return !(ended_.load() && in_flight_.load() <= pending_.size());  // end of stream: all are there
+  return !(ended() && in_flight_.load() <= pending_.size());  // end of stream: all are there
 }
 
 void RingStage::slot_found() {
@@ -204,6 +219,7 @@ void RingStage::emit(const ThreadReport& report) {
     if (front_outputs_ == 0 && waits_ahead()) return;  // waits for the following ones
     if (front_outputs_ == 0 && pending_.size() > 1 && pending_[1].epoch == frame.epoch &&
         passed(frame, pending_[1])) {
+      gap_ = false;  // a real miss, like a Late output
       pending_.pop_front();
       --in_flight_;
       init_.credit();
