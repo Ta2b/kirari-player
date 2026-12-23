@@ -129,6 +129,52 @@ std::optional<PlaySettings> SettingsPanel::folder_answer(const PlaySettings& run
   return answered != running ? std::optional(std::move(answered)) : std::nullopt;
 }
 
+namespace {
+
+// The row of tabs a category needs to write its names whole: their texts, without the margins inside each
+// tab.
+struct TabRow {
+  float texts = 0.0F;
+  int count = 0;
+  float width(float margin) const {
+    return texts + static_cast<float>(count) * (2.0F * margin + kTabRounding) +
+           static_cast<float>(count - 1) * ImGui::GetStyle().ItemInnerSpacing.x;
+  }
+  static constexpr float kTabRounding = 1.0F;  // ImGui adds a pixel to each tab
+};
+
+TabRow tab_row(int category) {
+  TabRow row;
+  for (int i = first_page(category); i < static_cast<int>(kPages.size()) && category_of(i) == category; ++i) {
+    row.texts += panel::label_width(i18n::tr(kPages[static_cast<std::size_t>(i)].name));
+    ++row.count;
+  }
+  return row;
+}
+
+constexpr float kCategoryInset = 12.0F;   // of a category's name in its row, in points
+constexpr float kCategoryPadding = 6.0F;  // of the column around its rows
+
+// The column's width: a quarter of the panel at most. A narrow panel takes it down to its longest name, for
+// the tabs beside it: French names are longer. The same whatever the category, so that nothing moves from
+// one to the other.
+float category_column(float scale) {
+  const float usual = std::min(170.0F * scale, ImGui::GetWindowWidth() * 0.26F);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  float names = 0.0F;
+  float tabs = 0.0F;
+  for (int category = 0; category < category_count(); ++category) {
+    const char* name = i18n::tr(kPages[static_cast<std::size_t>(first_page(category))].category);
+    names = std::max(names, panel::label_width(name));
+    tabs = std::max(tabs, tab_row(category).width(style.FramePadding.x));
+  }
+  names += 2.0F * (kCategoryInset + kCategoryPadding) * scale;
+  const float left = ImGui::GetContentRegionAvail().x - style.ItemSpacing.x - tabs;
+  return std::clamp(left, std::min(names, usual), usual);
+}
+
+}  // namespace
+
 // The category column, like Dolphin's: one row per category, the chosen one on an accent background. It
 // brings back the tab last seen in the category.
 void SettingsPanel::draw_categories(float scale) {
@@ -168,7 +214,7 @@ void SettingsPanel::draw_categories(float scale) {
   draw->AddRectFilled(lit, {lit.x + row_width, lit.y + row_height}, accent, 4.0F * scale);
   for (int category = 0; category < category_count(); ++category) {
     const ImVec2 at = rows[static_cast<std::size_t>(category)];
-    draw->AddText({at.x + 12.0F * scale, at.y + (row_height - ImGui::GetFontSize()) * 0.5F},
+    draw->AddText({at.x + kCategoryInset * scale, at.y + (row_height - ImGui::GetFontSize()) * 0.5F},
                   ImGui::GetColorU32(ImGuiCol_Text),
                   i18n::tr(kPages[static_cast<std::size_t>(first_page(category))].category));
   }
@@ -179,10 +225,20 @@ void SettingsPanel::draw_categories(float scale) {
 void SettingsPanel::draw_tabs() {
   const int category = category_of(page_);
   const int first = first_page(category);
-  int count = 0;
-  for (int i = first; i < static_cast<int>(kPages.size()) && category_of(i) == category; ++i) ++count;
+  const TabRow row = tab_row(category);
+  const int count = row.count;
   if (count < 2) return;
-  if (!ImGui::BeginTabBar("##onglets")) return;
+  // A row too wide gives up its margins, down to a few points, before ImGui cuts the names with "…".
+  const ImVec2 margins = ImGui::GetStyle().FramePadding;
+  const float missing = row.width(margins.x) - ImGui::GetContentRegionAvail().x;
+  const float margin =
+      std::clamp(margins.x - missing / (2.0F * static_cast<float>(count)), margins.x * 0.4F, margins.x);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(margin, margins.y));
+  const bool open = ImGui::BeginTabBar("##onglets");
+  if (!open) {
+    ImGui::PopStyleVar();
+    return;
+  }
   ImVec2 lit_min{};
   ImVec2 lit_max{};
   for (int i = first; i < first + count; ++i) {
@@ -196,6 +252,7 @@ void SettingsPanel::draw_tabs() {
   }
   select_tab_ = -1;
   ImGui::EndTabBar();
+  ImGui::PopStyleVar();
   // The accent line under the chosen tab slides towards the next one; the leading end moves faster than the
   // other, the line stretches along the way then tightens (like Android's tabs).
   if (lit_max.x <= lit_min.x) return;
@@ -651,11 +708,12 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     }
     // Under the two columns: undo and redo (and the "Apply" banner when it is there).
     const float footer = banner + ImGui::GetFrameHeightWithSpacing() + 2.0F * style.ItemSpacing.y;
-    const float column = std::min(170.0F * scale, ImGui::GetWindowWidth() * 0.26F);
+    const float column = category_column(scale);
     // Thin scrollbar, stuck to the outer edge of the two areas.
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8.0F * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 4.0F * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0F * scale, 6.0F * scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        ImVec2(kCategoryPadding * scale, kCategoryPadding * scale));
     ImGui::BeginChild("##categories", ImVec2(column, -footer), ImGuiChildFlags_Borders);
     ImGui::PopStyleVar();
     scroll_categories();

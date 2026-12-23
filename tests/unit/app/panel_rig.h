@@ -87,8 +87,9 @@ class PanelRig {
     if (tab != nullptr) press(i18n::tr(tab), "##onglets");
   }
 
-  // The windows and the table cells of the menu whose content goes past their right edge, where it is cut. A
-  // box scrolled out of the page is not drawn, hence not read: the window of the rig must be tall.
+  // The windows and the table cells of the menu whose content goes past their right edge, where it is cut,
+  // and the tabs whose name is. A box scrolled out of the page is not drawn, hence not read: the window of
+  // the rig must be tall.
   std::vector<std::string> cut() const {
     std::vector<std::string> found;
     ImGuiContext& context = *ImGui::GetCurrentContext();
@@ -105,6 +106,14 @@ class PanelRig {
       for (int column = 0; column < table->ColumnsCount; ++column)
         note(std::format("{}, table column {}", table->OuterWindow->Name, column).c_str(),
              table->Columns[column].ContentMaxXUnfrozen - table->Columns[column].WorkMaxX);
+    }
+    // A tab narrower than its name shows it with "…".
+    for (int i = 0; i < context.TabBars.GetMapSize(); ++i) {
+      ImGuiTabBar* bar = context.TabBars.TryGetMapData(i);
+      if (bar == nullptr || bar->CurrFrameVisible < context.FrameCount) continue;
+      for (ImGuiTabItem& tab : bar->Tabs)
+        note(std::format("the tab {}", ImGui::TabBarGetTabName(bar, &tab)).c_str(),
+             tab.ContentWidth - tab.Width);
     }
     return found;
   }
