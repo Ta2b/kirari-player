@@ -353,7 +353,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
           : !profile_.matrix_allowed
               ? std::format(" (present, excluded: {})",
                             matrix_units_excluded(profile_.family, profile_.driver).value_or("?"))
-          : profile_.matrix_unlisted ? " (unknown family: checked by the autotuner, never by default)"
+          : profile_.matrix_unlisted ? " (unknown family: for the layers, each checked against its direct "
+                                       "kernel; not for the fused glues)"
                                      : "",
           profile_.matrix_shapes.empty() ? "" : std::format("; driver tiles: {}", profile_.matrix_shapes)));
   if (options_.autotune) settle_tables();

@@ -517,6 +517,13 @@ TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend]
   CHECK(net::deduced_choice(plain, one_pixel) == packed);
   const std::array only_direct{direct};
   CHECK(net::deduced_choice(plain, only_direct) == direct);
+  // A family outside the tables takes them too, its direct kernel first among the candidates: each layer is
+  // checked against it.
+  net::Target unlisted;
+  unlisted.matrix_units = true;
+  const std::vector<net::KernelChoice> direct_first{
+      {.variant = "direct", .tuning = {4, 64}}, {.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}}};
+  CHECK(net::deduced_choice(unlisted, direct_first, 960 * 540, 64, 64).variant == "coopmat");
   // Matrix units first (Target::matrix_first): the first matrix candidate stays.
   net::Target matrices;
   matrices.matrix_first = true;

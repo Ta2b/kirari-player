@@ -515,6 +515,10 @@ std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target) {
   return target.subgroup_min != 0 && target.subgroup_min <= 32 && target.subgroup_max >= 32 ? 32 : 0;
 }
 
+std::uint32_t fused_glue_matrix_subgroup(const net::Target& target) {
+  return target.matrix_units && target.matrix_first ? rife_fused_finish_matrix_subgroup(target) : 0;
+}
+
 std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail) {
   constexpr std::size_t kN = 32;  // two tiles of 16 channels of Y
   const int ci = tail.in_channels;

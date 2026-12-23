@@ -168,6 +168,10 @@ std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvH
 // The subgroup size required by rife_fused_finish_matrix.comp on target: 32 if the device allows requiring
 // it; 0, the matrix end does not run there (its sums hold four subgroups per group).
 std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target);
+// The subgroup size of the glue kernels on cooperative matrices of fused RIFE and DistilDRBA; 0: the device
+// plays their FMA twins. Unlike the layers, which the autotuner and the gate check, nothing compares their
+// output in playback: only a family of the allow list takes them (Target::matrix_first).
+std::uint32_t fused_glue_matrix_subgroup(const net::Target& target);
 // The same fused end on cooperative matrices (rife_fused_finish_matrix.comp), subgroups of subgroup_size
 // (rife_fused_finish_matrix_subgroup): weights and bias, rife_fused_tail_matrix. feature_hwc: F stored in
 // Nhwc16 (kernels::rife_fused_nhwc16_pitch), otherwise in planes.

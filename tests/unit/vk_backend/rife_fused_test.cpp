@@ -559,6 +559,19 @@ TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared
   CHECK_FALSE(rife_fused_project_pad(192, 16384));
 }
 
+// Nothing compares a glue with its FMA twin in playback: a chip outside the tables does not take the matrix
+// ones, while its layers, which the autotuner checks, do.
+TEST_CASE("Fused RIFE: the matrix glues are left to the listed families", "[vk_backend][rife_fused]") {
+  net::Target target{.matrix_units = true, .matrix_first = true, .subgroup_min = 8, .subgroup_max = 64};
+  CHECK(fused_glue_matrix_subgroup(target) == 32);
+  target.matrix_first = false;
+  CHECK(fused_glue_matrix_subgroup(target) == 0);
+  target.matrix_first = true;
+  target.subgroup_max = 16;
+  CHECK(fused_glue_matrix_subgroup(target) == 0);
+  CHECK(fused_glue_matrix_subgroup({.subgroup_min = 8, .subgroup_max = 64}) == 0);
+}
+
 TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused]") {
   const RifeFusedKey key{
       .height = 1088,

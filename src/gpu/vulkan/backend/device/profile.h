@@ -19,7 +19,7 @@ struct DeviceProfile {
   // float16 × float16 + float32 product in 16 × 16 × 16 per subgroup, enabled on the VkDevice.
   bool matrix_hardware = false;
   bool matrix_allowed = false;   // family and driver outside the exclusion list (matrix_units_excluded)
-  bool matrix_unlisted = false;  // unknown family: offered without being first (matrix_units_unlisted)
+  bool matrix_unlisted = false;  // unknown family: only where a check follows (matrix_units_unlisted)
   std::string matrix_shapes;     // tiles advertised by the driver ("16×16×16 f16→f32, …"), or empty
   net::Target target;
   // "10de:2782:NVIDIA:615.78.08:9a13a200": vendor, device, name, readable version and driverVersion of the

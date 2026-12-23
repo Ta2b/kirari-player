@@ -73,8 +73,9 @@ bool matrix_b_columns_suited(GpuFamily family);
 // ABBA measures it there.
 bool cn_wino_first_suited(GpuFamily family);
 
-// Allowed on an unknown family (chip outside the PCI ranges): offered and checked by the autotuner, never
-// first among the candidates.
+// Allowed on an unknown family (chip outside the PCI ranges): its layers take the matrix units like those of
+// a known family (tune/deduced.h), each checked against its direct kernel, which stays first among the
+// candidates; the glues of the fused networks, which nothing checks, do not (fused_glue_matrix_subgroup).
 bool matrix_units_unlisted(GpuFamily family, DriverKind driver);
 
 }  // namespace kirari::gpu::vk
