@@ -840,13 +840,13 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   const float bar_y = height - pad - kBarRow * s - kBarZone * s * 0.5F;
   const float thick = 3.5F * s;
   list->AddRectFilled({x0, bar_y - thick * 0.5F}, {x1, bar_y + thick * 0.5F}, white(0.22F), thick * 0.5F);
-  std::string text = view.label.str();
+  std::string percent;
   if (view.fraction) {
     const float f = std::clamp(*view.fraction, 0.0F, 1.0F);
     list->AddRectFilled({x0, bar_y - thick * 0.5F},
                         {std::max(x0 + thick, x0 + f * (x1 - x0)), bar_y + thick * 0.5F}, accent(1.0F),
                         thick * 0.5F);
-    text += std::format(" · {} %", static_cast<int>(std::floor(f * 100.0F)));
+    percent = std::format("{} %", static_cast<int>(std::floor(f * 100.0F)));
   } else {
     // Unknown duration: a segment that runs along the bar.
     const float span = (x1 - x0) * 0.18F;
@@ -856,30 +856,27 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                         {std::min(start + span, x1), bar_y + thick * 0.5F}, accent(1.0F), thick * 0.5F);
   }
   const float cy = height - pad - kBarRow * s * 0.5F;
-  const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   // The text stops before "Cancel and watch" and at the window's edge, instead of going under the button or
-  // leaving at 1,280 px.
+  // leaving at 1,280 px: the label is cut, the percentage stays.
   const char* watch = view.watch_now != nullptr ? i18n::tr("Cancel and watch") : nullptr;
-  list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, watch, s), height});
-  list->AddText({x0, cy - size.y * 0.5F}, white(0.95F), text.c_str());
-  list->PopClipRect();
+  const std::string end = percent.empty() ? percent : " · " + percent;
+  const std::string label =
+      ellipsize(view.label.str(), preparing_text_limit(x0, x1, watch, s) - x0 - shown_width(end));
+  const std::string text = label.empty() ? percent : label + end;
+  list->AddText({x0, cy - ImGui::GetFontSize() * 0.5F}, white(0.95F), text.c_str());
   const float line = ImGui::GetTextLineHeightWithSpacing();
   // The steps already ready, just above the bar; the details (Tab) go up accordingly.
   float above = bar_y - 14.0F * s;
   if (!view.steps.empty()) {
     above -= line;
-    list->PushClipRect({x0, 0.0F}, {x1, height});
-    list->AddText({x0, above}, white(0.7F), view.steps.c_str());
-    list->PopClipRect();
+    list->AddText({x0, above}, white(0.7F), ellipsize(view.steps, x1 - x0).c_str());
   }
   if (view.show_details && !view.details.empty()) {
     float y = above - line * static_cast<float>(view.details.size());
-    list->PushClipRect({x0, 0.0F}, {x1, height});
     for (const std::string& detail : view.details) {
-      list->AddText({x0, y}, white(0.7F), detail.c_str());
+      list->AddText({x0, y}, white(0.7F), ellipsize(detail, x1 - x0).c_str());
       y += line;
     }
-    list->PopClipRect();
   }
   // "Cancel and watch" on the right of the text line: the video starts without this engine.
   if (view.watch_now != nullptr) {

@@ -368,6 +368,34 @@ TEST_CASE("While an engine is prepared, the title stops before the Settings butt
   }
 }
 
+TEST_CASE("While an engine is prepared, no text is cut and the percentage stays", "[app][ui]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  const std::string label(kLongTitle);
+  for (const WindowCase& size : {WindowCase{640, 360, 100}, WindowCase{960, 540, 150},
+                                 WindowCase{1280, 720, 100}, WindowCase{480, 270, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    const HiddenWindow hidden(size.width, size.height);
+    FontSearch fonts = FontSearch::start();
+    auto ui = PlayerUi::create(hidden.get(), "Episode 1", fonts);
+    REQUIRE(ui);
+    PlaySettings settings;
+    settings.ui_scale = size.scale;
+    (*ui)->set_running(settings);
+    test::draw_plain_lines();
+    bool watch_now = false;
+    PrepareView view{.label = i18n::Translated::data(label),
+                     .fraction = 0.42F,
+                     .steps = label,
+                     .details = {label},
+                     .show_details = true,
+                     .watch_now = &watch_now};
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->preparation(host_now_us(), view, nullptr));
+    CHECK(test::cut_text() <= test::kWholeText);
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
 // Whatever the video's titles and the window: what the pointer brings up on the bar stays in the window.
 TEST_CASE("The bar's tooltips stay whole in the window", "[app][ui]") {
   const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
