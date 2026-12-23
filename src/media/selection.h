@@ -54,8 +54,9 @@ bool audio_readable(const TrackInfo& track);
 // as a commentary.
 bool is_full_dialogue(const TrackInfo& track);
 
-// The video track of the file: the default one, otherwise the first, never a cover image. The thumbnails and
-// the shot analysis open the file on their own, and must read the track that is played.
+// The video track of the file: the default one, otherwise the largest, otherwise the first, never a cover
+// image. The thumbnails and the shot analysis open the file on their own, and must read the track that is
+// played.
 std::optional<int> played_video(std::span<const TrackInfo> tracks);
 
 // Video: played_video. A track's language: its tag, otherwise the one its title names (track_language.h).
