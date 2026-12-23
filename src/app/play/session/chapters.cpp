@@ -107,7 +107,7 @@ ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
   constexpr std::string_view kOpening[] = {"opening"};
   constexpr std::string_view kIntro[] = {"intro"};
   constexpr std::string_view kCredits[] = {"generique"};
-  constexpr std::string_view kStart[] = {"debut"};
+  constexpr std::string_view kStart[] = {"debut", "ouverture", "intro", "introduction"};
   const bool credits = has_word(words, kCredits) || title.contains("générique");
   const bool start = has_word(words, kStart) || title.contains("début");
   if (has_word(words, kOpening) || (intro && has_word(words, kIntro)) || has_mark(title, words, "op") ||
