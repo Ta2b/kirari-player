@@ -304,9 +304,10 @@ void note_engines_unread(const std::filesystem::path& path);
 // core::save_settings for the player's settings.toml. A file that still cannot be read is refused.
 std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& path,
                                                   const core::Settings& settings);
-// The settings this session started with, after the preset and the options: the merge base when play.toml
-// could not be read at launch, so that the chain Auto chose for this screen does not count as a change of the
-// user once the file reads again. No effect on a file that was read.
+// The settings a video opens with, after the preset and the options. As long as play.toml could not be read,
+// the merge base is not the file but what nobody chose: the defaults, from the refused reading on, then this,
+// so that the chain Auto chose for this screen does not count as a change of the user once the file reads
+// again. What the user changed before (a refused write) still does. No effect on a file that was read.
 // started: what play.toml would keep of them (settings_to_save), without the options of this launch.
 void note_session_start(const std::filesystem::path& path, const PlaySettings& started);
 // Writes alongside then replaces (FileUnwritable if impossible): never a half-written file. An existing file

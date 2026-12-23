@@ -365,6 +365,95 @@ TEST_CASE("The options of a launch do not replace an unreadable file's values on
   std::filesystem::remove_all(dir);
 }
 
+// play.toml held by another program at launch, with the user's settings once released.
+class HeldAtLaunch {
+ public:
+  explicit HeldAtLaunch(std::string_view name) : dir_(kirari::test::scratch_root() / name) {
+    std::filesystem::remove_all(dir_);
+    std::filesystem::create_directories(path());
+    own.preset = Preset::Custom;
+    own.work_height = 1080;
+    own.volume = 0.5F;
+    own.audio_delay_ms = 120;
+    own.autoplay_next = !PlaySettings{}.autoplay_next;
+    REQUIRE(save_settings(dir_ / "other.toml", own));
+  }
+  HeldAtLaunch(const HeldAtLaunch&) = delete;
+  HeldAtLaunch& operator=(const HeldAtLaunch&) = delete;
+  HeldAtLaunch(HeldAtLaunch&&) = delete;
+  HeldAtLaunch& operator=(HeldAtLaunch&&) = delete;
+  ~HeldAtLaunch() { std::filesystem::remove_all(dir_); }
+  std::filesystem::path path() const { return dir_ / "play.toml"; }
+  void release() const {
+    std::filesystem::remove_all(path());
+    std::filesystem::rename(dir_ / "other.toml", path());
+  }
+
+  PlaySettings own;
+
+ private:
+  std::filesystem::path dir_;
+};
+
+TEST_CASE("play.toml held at launch: read again after a refused write, it keeps its own settings",
+          "[app][settings]") {
+  const bool changed = GENERATE(false, true);  // the assistant opened, then cancelled: nothing touched
+  CAPTURE(changed);
+  HeldAtLaunch file(changed ? "kirari-play-held-changed" : "kirari-play-held-untouched");
+  REQUIRE_FALSE(load_settings(file.path()));
+  PlaySettings home;  // the defaults, for want of the file
+  if (changed) home.volume = 0.8F;
+  CHECK_FALSE(save_settings(file.path(), home));
+  file.release();
+  PlaySettings expected = file.own;
+  if (changed) expected.volume = 0.8F;
+  const auto reread = load_settings(file.path());
+  REQUIRE(reread);
+  CHECK(*reread == expected);
+  REQUIRE(save_settings(file.path(), *reread));
+  CHECK(load_settings(file.path()) == expected);
+}
+
+TEST_CASE("play.toml held at launch: a setting of the home screen reaches it past the first video",
+          "[app][settings]") {
+  const bool read_first = GENERATE(false, true);  // the next video reads the file, or a setting is written
+  CAPTURE(read_first);
+  HeldAtLaunch file(read_first ? "kirari-play-held-home-read" : "kirari-play-held-home-write");
+  REQUIRE_FALSE(load_settings(file.path()));
+  PlaySettings home;
+  home.volume = 0.8F;
+  CHECK_FALSE(save_settings(file.path(), home));
+  const auto opened = load_settings(file.path());
+  REQUIRE(opened);
+  CHECK(*opened == home);
+  PlaySettings started = *opened;  // with Auto's chain on this display
+  started.work_height = 540;
+  note_session_start(file.path(), started);
+  file.release();
+  PlaySettings expected = file.own;
+  expected.volume = 0.8F;
+  if (!read_first) {
+    started.oled_care = expected.oled_care = !PlaySettings{}.oled_care;
+    REQUIRE(save_settings(file.path(), started));
+  }
+  CHECK(load_settings(file.path()) == expected);
+}
+
+// A folder synchronized late: the launch finds no play.toml, the user's arrives during the session.
+TEST_CASE("play.toml missing at launch: the session writes its changes over the one that comes back",
+          "[app][settings]") {
+  HeldAtLaunch file("kirari-play-back-later");
+  std::filesystem::remove_all(file.path());
+  PlaySettings session = load_settings(file.path()).value();
+  CHECK(session == PlaySettings{});
+  file.release();
+  session.volume = 0.8F;
+  REQUIRE(save_settings(file.path(), session));
+  PlaySettings expected = file.own;
+  expected.volume = 0.8F;
+  CHECK(load_settings(file.path()) == expected);
+}
+
 TEST_CASE("C30-03: an older deferred write does not overwrite the direct write that follows it",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-order";
