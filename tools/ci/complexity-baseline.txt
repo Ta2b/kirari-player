@@ -26,7 +26,6 @@ src/media/bench_clip.cpp	kirari::media::draw_frame	26	73
 src/media/shot_probe.cpp	kirari::media::ShotProbe::State::run	26	109
 src/onnx/drba_split.cpp	kirari::onnx::analyze_drba	42	79
 src/onnx/drba_split.cpp	kirari::onnx::drba_expected_wiring	6	158
-src/onnx/onnx_scan.cpp	kirari::onnx::child_kind	28	32
 src/onnx/rife_split.cpp	kirari::onnx::analyze_rife	71	123
 src/render/cube_lut.cpp	kirari::render::fill_unreachable	28	56
 src/render/cube_lut.cpp	kirari::render::parse_cube	36	79

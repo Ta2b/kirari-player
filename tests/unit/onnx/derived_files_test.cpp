@@ -77,8 +77,26 @@ TEST_CASE("is_piece_file_name: a bare name that every system reads the same", "[
   CHECK_FALSE(is_piece_file_name("."));
   CHECK_FALSE(is_piece_file_name("folder/piece.onnx"));
   CHECK_FALSE(is_piece_file_name("rife:4.25-block0.onnx"));
-  CHECK_FALSE(is_piece_file_name("CON.onnx"));
-  CHECK_FALSE(is_piece_file_name("piece."));
+  CHECK_FALSE(is_piece_file_name("/etc/passwd"));
+  CHECK_FALSE(is_piece_file_name("../neighbour.onnx"));
+  CHECK_FALSE(is_piece_file_name(".."));
+  CHECK_FALSE(is_piece_file_name("folder\\piece.onnx"));
+  CHECK_FALSE(is_piece_file_name("\xff.onnx"));  // not UTF-8: refused, never an exception
+  // Names Windows reads differently or refuses: refused everywhere, the same manifest must be refused on all
+  // systems.
+  for (const char* hostile :
+       {"CON",      "con",        "CON.onnx",    "NUL.bin",         "aux.txt",     "COM1",   "lpt9.dat",
+        "CON .bin", "CONIN$",     "conout$.bin", "COM\xC2\xB9.bin", "lpt\xC2\xB3", "piece.", "a.bin.",
+        "a.bin ",   "piece?.bin", "a|b.bin",     "a<b>.bin",        "tab\t.bin",   "a*.bin", "a\"b.bin"}) {
+    CAPTURE(hostile);
+    CHECK_FALSE(is_piece_file_name(hostile));
+  }
+  CHECK(is_piece_file_name("console.bin"));  // neither CON nor COM<digit>: the whole name counts
+  CHECK(is_piece_file_name("com10.bin"));
+  CHECK(is_piece_file_name("com0.bin"));
+  CHECK(
+      is_piece_file_name("com\xC2\xB9"
+                         "0.bin"));  // COM¹0 is not a device
 }
 
 TEST_CASE("piece_stem: the characters Windows refuses become \"_\"", "[onnx][derived]") {
