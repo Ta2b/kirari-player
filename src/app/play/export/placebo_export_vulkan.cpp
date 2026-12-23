@@ -125,7 +125,7 @@ std::expected<std::array<pl_tex, 2>, Refusal> FrameExport::wrap_planes(VulkanFra
   return wrap.planes;
 }
 
-FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFrame& frame) {
+FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFrame& frame, double shape) {
   PlaceboScreen::Impl& s = *screen_.impl_;
   const pl_gpu gpu = s.vk->gpu;
   const auto given_back = [&](Refusal failure) {
@@ -152,7 +152,7 @@ FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFr
     pl_vulkan_release_ex(gpu, &release);
   }
   const bool packed = plane_formats_of(parts.context->format[0]).value_or(PlaneFormats{}).packed;
-  Converted converted = render(frame, std::span<const pl_tex>(*planes), packed);
+  Converted converted = render(frame, shape, std::span<const pl_tex>(*planes), packed);
   // Taking back the planes, rendered or not: each wrapper signals one more value (two signals of one
   // submission go increasing), the frame moves to the last value really signalled. A plane whose take-back
   // fails signals nothing: the value does not advance for it, otherwise the encoder would wait forever for a

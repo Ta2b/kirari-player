@@ -385,6 +385,7 @@ void PlayerUi::note_input(const SDL_Event& event, std::int64_t now_us) {
     default:
       return;
   }
+  controls_.seen(now_us);
   const Uint64 now_ns = SDL_GetTicksNS();
   const Uint64 age_ns =
       event.common.timestamp != 0 && event.common.timestamp < now_ns ? now_ns - event.common.timestamp : 0;

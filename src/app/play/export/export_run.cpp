@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -35,8 +36,12 @@ extern "C" {
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_shots.h"
+#include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
+#include "app/play/player/player_probe.h"
+#include "app/play/player/pumped_task.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/session/pixel_shape.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
@@ -81,9 +86,12 @@ bool confirm_quit(PlaceboScreen& screen) {
   return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
 }
 
-ExportEventHooks event_hooks(PlaceboScreen& screen) {
-  return {.confirm_quit = [&screen] { return confirm_quit(screen); },
-          .toggle_fullscreen = [&screen] { screen.set_fullscreen(!screen.fullscreen()); }};
+ExportEventHooks event_hooks(Player& p) {
+  return {
+      .confirm_quit = [&p] { return confirm_quit(p.screen); },
+      .toggle_fullscreen = [&p] { p.screen.set_fullscreen(!p.screen.fullscreen()); },
+      .keep_drop =
+          [&p](Dropped drop) { keep_drop(std::move(drop), p.drop_check, p.options.file, p.waiting_drops); }};
 }
 
 // --- Output and sink ---
@@ -109,7 +117,48 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
           .audio = false,
           .subtitles = false,
           .measure_all = true,  // export_cut_short
-          .resized = p.resized};
+          .resized = p.resized,
+          .probed = p.video};
+}
+
+// --- The disks, off the window's thread ---
+
+// What the name offered by the Export tab says of the file.
+struct NamedOutput {
+  ExportSize size;
+  media::Rational rate;
+};
+
+// Where the file goes, checked: the offered name (planned) follows what the engines really do (made: without
+// a missing engine, neither ×2 nor 4K). Bounded like the probe: a disk that wakes up or a share that goes
+// silent does not freeze the window.
+std::expected<std::filesystem::path, Refusal> checked_output(const ExportJob& job,
+                                                             const std::filesystem::path& source,
+                                                             std::int64_t duration_us,
+                                                             const NamedOutput& planned,
+                                                             const NamedOutput& made) {
+  return run_pumped_for<std::filesystem::path>(
+      "export-output", kProbeLimit, true,
+      [output = job.output, codec = job.codec, source, duration_us, planned,
+       made]() -> std::expected<std::filesystem::path, Refusal> {
+        std::filesystem::path out = output;
+        const bool renamed = planned.size.width != made.size.width ||
+                             planned.rate.num * made.rate.den != made.rate.num * planned.rate.den;
+        if (renamed && out == default_export_path(source, planned.size, planned.rate)) {
+          out = default_export_path(source, made.size, made.rate);
+          log_channel("app")->info("export: renamed {} (what the engines do)", core::to_utf8(out.filename()));
+        }
+        if (auto problem = destination_problem(out, source,
+                                               export_bytes_floor(made.size, made.rate, duration_us, codec)))
+          return std::unexpected(std::move(*problem));
+        return out;
+      });
+}
+
+// The source as Pipeline::open takes it.
+std::expected<Pipeline::SourceRead, Refusal> read_source(const PipelineConfig& config) {
+  return run_pumped_for<Pipeline::SourceRead>("export-source", kProbeLimit, true,
+                                              [config] { return Pipeline::read_source(config); });
 }
 
 // vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).
@@ -134,6 +183,17 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
 // back.
 bool av1_grain_to_restore(const media::TrackInfo& video, int grain) {
   return video.codec == "av1" && grain > 0;
+}
+
+// What this export leaves to libplacebo. misplaced: a first attempt met frames to place.
+RenderPasses render_passes(const PlaySettings& settings, const ChainEngines& c, const ExportGraded& graded,
+                           const media::TrackInfo& video, bool misplaced) {
+  return {.graded = graded.params.has_value(),
+          .anime4k = c.anime4k.has_value(),
+          .av1_grain = av1_grain_to_restore(video, settings.grain),
+          .sharpened = settings.sharpness > 0,
+          .deband = settings.deband,
+          .placed = misplaced};
 }
 
 // Under CUDA with NVENC at the chain's size, the gpu stage writes the encoder's frames itself
@@ -161,9 +221,11 @@ std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool
 struct Flow {
   Pipeline& pipeline;
   exporter::ExportWriter& writer;
-  FrameExport* frames = nullptr;          // libplacebo, or
-  ExportSink* sink = nullptr;             // the CUDA sink
-  std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
+  FrameExport* frames = nullptr;  // libplacebo, or
+  ExportSink* sink = nullptr;     // the CUDA sink
+  PixelShape shape{0.0};          // of the frames, as playback follows it
+  bool misplaced = false;         // sink: a frame of another shape than the file's, which it cannot place
+  std::deque<RingFrame> waiting;  // received from the gpu thread, not yet converted
   std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
   std::int64_t head_since = 0;            // sink: since when the first frame waits with no signal received
   std::uint64_t signals_seen = 0;         // sink: ExportSink::signalled() at head_since
@@ -174,6 +236,12 @@ struct Flow {
 
   bool idle() const { return waiting.empty() && (frames != nullptr ? frames->idle() : !held); }
 };
+
+// The pixel shape of the frame about to be converted, over the file's.
+double follow_shape(Flow& f, const RingFrame& frame) {
+  f.shape.follow(frame.sample_aspect);
+  return f.shape.shown() / f.writer.pixel_shape();
+}
 
 // The converted frames handed to the writing, in order, as long as it accepts them.
 bool deliver_converted(Flow& f) {
@@ -225,6 +293,12 @@ bool pump_sink(Flow& f) {
       }
       f.head_since = 0;
       const RingFrame frame = f.waiting.front();
+      if (!PixelShape::same(follow_shape(f, frame), 1.0)) {
+        f.misplaced = true;
+        f.failure =
+            Refusal{RefusalCode::ShapeInvalid, "export: the pixel shape changes, the sink fills the picture"};
+        break;
+      }
       auto taken = f.sink->take(frame.slot);
       if (!taken) {
         f.failure = std::move(taken.error());
@@ -249,7 +323,7 @@ bool pump_frames(Flow& f) {
   while (f.frames != nullptr && !f.waiting.empty() && f.frames->has_room()) {
     const RingFrame frame = f.waiting.front();
     f.waiting.pop_front();
-    FrameExport::Converted done = f.frames->convert(frame);
+    FrameExport::Converted done = f.frames->convert(frame, follow_shape(f, frame));
     static_cast<void>(f.pipeline.stages().slot_free(done.freed));
     if (done.failure) {
       f.failure = std::move(done.failure);
@@ -286,6 +360,7 @@ void draw_progress(Player& p, const Flow& f, const ProgressText& text, bool arme
       .label = armed ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
                      : i18n::ui_tr("Exporting · Esc to cancel"),
       .fraction = text.duration_us > 0 ? std::optional(fraction) : std::nullopt,
+      .steps = held_drop_text(p.drop_check),
       .details = {i18n::tr_format("{} frames · {:.1f} fps · elapsed {} · left ~{}", f.converted,
                                   elapsed > 0.0 ? static_cast<double>(f.converted) / elapsed : 0.0,
                                   seconds_text(elapsed), left),
@@ -305,7 +380,7 @@ void draw_progress(Player& p, const Flow& f, const ProgressText& text, bool arme
 std::optional<ExportEnd> wait_alive(Player& p, const std::function<bool()>& done,
                                     const std::function<PrepareView(bool armed)>& view, bool& details,
                                     std::optional<std::int64_t>& armed_at) {
-  const ExportEventHooks hooks = event_hooks(p.screen);
+  const ExportEventHooks hooks = event_hooks(p);
   std::int64_t shown_at = 0;
   bool was_armed = armed_at.has_value();
   while (!done()) {
@@ -317,6 +392,7 @@ std::optional<ExportEnd> wait_alive(Player& p, const std::function<bool()>& done
       shown_at = now;
       PrepareView shown_view = view(was_armed);
       shown_view.show_details = details;
+      shown_view.steps = held_drop_text(p.drop_check);
       if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, shown_view)}); !shown)
         log_channel("app")->warn("export: {}", shown.error().detail);
     }
@@ -403,15 +479,15 @@ std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor f
   return live;
 }
 
-}  // namespace
-
 // --- Export ---
 
+// One attempt. misplaced: set when the CUDA sink met a frame it cannot place; given set, no sink.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-ExportOutcome run_export(Player& p, const ExportJob& job) {
+ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const auto log = log_channel("app");
   const auto stopped = [&](const Refusal& refusal) {
     log->warn("export: {} {}", name(refusal.code), refusal.detail);
+    if (refusal.key == kWindowClosedKey) return ExportOutcome{.end = ExportEnd::Quit};
     if (refusal.key == exporter::kKeptFileKey) {
       return ExportOutcome{
           .end = ExportEnd::Failed,
@@ -440,15 +516,12 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const bool anime4k_set_aside =
       anime4k_off_for_hdr(job.chain, hdr_source(video)) && span_runs(job.chain, video.height);
   const PlaySettings wanted = fit_upscaling(job.chain, hdr_source(video));
-  const ExportSize planned_size = export_size(chain_output(wanted, video.width, video.height),
-                                              {.width = video.width, .height = video.height}, job.height);
-  const media::Rational planned_rate =
-      export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)));
+  const NamedOutput planned{
+      .size = export_size(chain_output(wanted, video.width, video.height), source_size, job.height),
+      .rate = export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)))};
   // The destination folder before preparing the engines, which takes time: a late refusal would waste it.
-  if (auto problem =
-          destination_problem(job.output, p.options.file,
-                              export_bytes_floor(planned_size, planned_rate, video.duration_us, job.codec)))
-    return stopped(*problem);
+  if (auto output = checked_output(job, p.options.file, video.duration_us, planned, planned); !output)
+    return stopped(output.error());
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(wanted), p.engines, unavailable);
   if (auto gap = export_chain_gap(PreparedStages{.left_out = unavailable}))
@@ -490,13 +563,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   // repeats inserted for a grid the source may not have (variable rate, long held frames).
   const bool rate_known = rate.num > 0;
   if (!rate_known) rate = export_rate({.num = 24'000, .den = 1'001}, factor);
-  // The offered name follows what the engines really do (a missing engine: neither ×2 nor 4K).
-  std::filesystem::path out_path = job.output;
-  if (out_path == default_export_path(p.options.file, planned_size, planned_rate) &&
-      (planned_size.width != size.width || planned_rate.num * rate.den != rate.num * planned_rate.den)) {
-    out_path = default_export_path(p.options.file, size, rate);
-    log->info("export: renamed {} (what the engines do)", core::to_utf8(out_path.filename()));
-  }
   bool details = true;
   std::shared_ptr<const std::vector<media::Shot>> shots;
   if (analysis != nullptr) {
@@ -515,6 +581,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   // The ring, the conversion and the write queue: two pairs in flight if the lanes allow it.
   const ExportDepth depth = export_depth(c.one_lane ? 1 : c.backend->capabilities().lanes);
   show_loading(p.screen, p.ui, i18n::ui_tr("Opening the export"));
+  // Again after the engines, which can take minutes. The writer then opens on two disks that answer, and on
+  // the thread that closes it: FFmpeg's Media Foundation encoder opens COM on one and closes it on the other.
+  const auto destination = checked_output(job, p.options.file, video.duration_us, planned, {size, rate});
+  if (!destination) return stopped(destination.error());
+  const std::filesystem::path& out_path = *destination;
+  const PipelineConfig reading = export_pipeline(p, c);
+  auto read = read_source(reading);
+  if (!read) return stopped(read.error());
 
   // Declaration order = reverse destruction order: the writer, which returns its frames to the conversion
   // buffers, goes before it; the engines (prepared) go last.
@@ -529,7 +603,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .fps_num = rate.num,
       .fps_den = rate.den,
       // Without a grade, the colour the render read (track_color): an HDR10 that has no matrix
-      // stays in BT.2020, instead of the muxer's BT.709 assumption (color_of).
+      // stays in BT.2020, as on screen: the writer does not look at the source's own tags.
       .color = export_color(graded.look).value_or(source_color),
       .codec = job.codec,
       .quality = job.quality,
@@ -541,11 +615,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .constant_rate = job.constant_rate && rate_known});
   if (!writer) return stopped(writer.error());
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
-                              RenderPasses{.graded = graded.params.has_value(),
-                                           .anime4k = c.anime4k.has_value(),
-                                           .av1_grain = av1_grain_to_restore(video, settings.grain),
-                                           .sharpened = settings.sharpness > 0,
-                                           .deband = settings.deband});
+                              render_passes(settings, c, graded, video, misplaced));
   if (!sink) {
     auto opened = FrameExport::open(
         p.screen, frame_setup(**writer, size, depth, graded, settings, p.options.export_vulkan_frames));
@@ -555,7 +625,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
 
   const auto live = export_live(settings, factor, shots, p.options.shot_plan);
   auto pipeline = Pipeline::open(
-      export_pipeline(p, c),
+      reading,
       [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
         const int width = stage.track->decoded_width();
         const int height = stage.track->decoded_height();
@@ -579,7 +649,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
         UpscaleSetup setup = c.upscale(settings, live, nullptr, width, height, std::move(slots));
         setup.yuv_slots = sink;
         return UpscaleStage::start(std::move(stage), std::move(setup));
-      });
+      },
+      std::move(*read));
   if (!pipeline) return stopped(pipeline.error());
   const SessionConfig source = (*pipeline)->session_config();
 
@@ -597,7 +668,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
             depth.throughput ? "throughput" : "memory", depth.ring_slots, depth.buffers, depth.queue);
 
   Flow flow{.pipeline = **pipeline, .writer = **writer, .frames = frames.get(), .sink = sink.get()};
-  const ExportEventHooks hooks = event_hooks(p.screen);
+  flow.shape = PixelShape(source.video_sar, source.stream_sar);
+  const ExportEventHooks hooks = event_hooks(p);
   std::optional<ExportEnd> interrupted;
   std::optional<std::int64_t> cancel_armed_at;
   std::int64_t shown_at = 0;
@@ -670,6 +742,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     log->info("export cancelled after {} frames", flow.converted);
     return left_early(*interrupted);
   }
+  misplaced = flow.misplaced;
   if (flow.failure) return stopped(*flow.failure);
   log->info("export done: {} frames, {} bytes, {:.1f} s", written.frames, written.bytes, elapsed);
   i18n::Translated notice =
@@ -688,6 +761,17 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
             " — warning: audio and subtitles stop early, the source could not be read again ({})", truncated);
   if (!left_out.empty()) notice = notice + i18n::ui_tr_format(" — not copied: {}", left_out);
   return {.end = ExportEnd::Done, .notice = std::move(notice)};
+}
+
+}  // namespace
+
+ExportOutcome run_export(Player& p, const ExportJob& job) {
+  bool misplaced = false;
+  ExportOutcome outcome = run_export(p, job, misplaced);
+  if (!misplaced) return outcome;
+  // The part already written came from the sink: a file begun again whole has a single conversion.
+  log_channel("app")->info("export: started again through libplacebo, which places the frames");
+  return run_export(p, job, misplaced);
 }
 
 }  // namespace kirari::app::play

@@ -42,29 +42,25 @@ TEST_CASE("Screenshot: long names bounded, Windows device names avoided", "[app]
   CHECK(core::to_utf8(file.filename()).size() + 4 <= 255);  // room left for " (2)"
 }
 
-// D41-08: two screenshots of the same instant, the first not written yet, get two names.
-TEST_CASE("Screenshot: a name waiting to be written is not handed out again", "[app][screenshot]") {
-  const std::filesystem::path folder = kirari::test::scratch_root() / "kirari-screenshot-reserved";
-  std::filesystem::remove_all(folder);
-  const std::filesystem::path video = "/anime/Frieren/Frieren - 01.mkv";
-  const std::filesystem::path first = screenshot_path(folder, video, 1'000'000);
-  const auto pending = [&](const std::filesystem::path& path) { return path == first; };
-  const std::filesystem::path second = screenshot_path(folder, video, 1'000'000, pending);
+TEST_CASE("Screenshot: a name already taken is not handed out again", "[app][screenshot]") {
+  const std::filesystem::path first =
+      screenshot_path("/pictures", "/anime/Frieren/Frieren - 01.mkv", 1'000'000);
+  const auto taken = [&](const std::filesystem::path& path) { return path == first; };
+  const std::filesystem::path second = free_screenshot_path(first, taken);
   CHECK(second != first);
   CHECK(second.filename() == "Frieren - 01 00-01.000 (2).png");
 }
 
 // A thousand screenshots of the same instant: the next one has no name left instead of replacing "(999)".
 TEST_CASE("Screenshot: past the last free name, none is handed out", "[app][screenshot]") {
-  const std::filesystem::path folder = kirari::test::scratch_root() / "kirari-screenshot-full";
-  const std::filesystem::path video = "/anime/Frieren/Frieren - 01.mkv";
+  const std::filesystem::path wanted =
+      screenshot_path("/pictures", "/anime/Frieren/Frieren - 01.mkv", 1'000'000);
   const auto all_taken = [](const std::filesystem::path&) { return true; };
-  CHECK(screenshot_path(folder, video, 1'000'000, all_taken).empty());
+  CHECK(free_screenshot_path(wanted, all_taken).empty());
   const auto last_free = [](const std::filesystem::path& path) {
     return path.filename() != "Frieren - 01 00-01.000 (999).png";
   };
-  CHECK(screenshot_path(folder, video, 1'000'000, last_free).filename() ==
-        "Frieren - 01 00-01.000 (999).png");
+  CHECK(free_screenshot_path(wanted, last_free).filename() == "Frieren - 01 00-01.000 (999).png");
 }
 
 TEST_CASE("Screenshot: filed by series, without overwriting a screenshot of the same instant",
@@ -76,6 +72,7 @@ TEST_CASE("Screenshot: filed by series, without overwriting a screenshot of the 
   const std::filesystem::path first = screenshot_path(folder, video, 723'250'000);
   CHECK(first == pictures / "Kirari" / "Sousou no Frieren" /
                      "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250.png");
+  CHECK(free_screenshot_path(first) == first);
   const std::vector<std::uint8_t> pixels(4 * 3 * 2, 200);
   REQUIRE(media::write_png(first, 3, 2, pixels));
   {
@@ -88,7 +85,7 @@ TEST_CASE("Screenshot: filed by series, without overwriting a screenshot of the 
     const std::string rest{std::istreambuf_iterator<char>(written), std::istreambuf_iterator<char>()};
     CHECK(rest.contains("sRGB"));
   }
-  CHECK(screenshot_path(folder, video, 723'250'000).filename() ==
+  CHECK(free_screenshot_path(first).filename() ==
         "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250 (2).png");
   CHECK(screenshot_path(folder, "/videos/notes.mkv", 0).parent_path() == pictures / "Kirari" / "videos");
   CHECK_FALSE(media::write_png(first, 3, 3, pixels));

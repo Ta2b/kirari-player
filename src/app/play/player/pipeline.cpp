@@ -212,7 +212,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
       note_replaced_audio(*demuxer->track(*wanted), p->mail_);
   }
 
-  for (const media::TrackInfo& track : demuxer->tracks()) {
+  p->file_tracks_.assign(demuxer->tracks().begin(), demuxer->tracks().end());
+  for (const media::TrackInfo& track : p->file_tracks_) {
     if (track.kind == media::TrackKind::Audio || track.kind == media::TrackKind::Subtitle)
       p->tracks_.push_back(track);
   }

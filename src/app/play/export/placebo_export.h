@@ -6,7 +6,8 @@
 // chain (PlaceboScreen::set_anime4k) and which doubles the ring's work frame to the encoded size, on an SDR
 // source only, sharpening, then the anime HDR grade when the export asks for it (FrameExportSetup::grade): a
 // grade of its own, on an HDR10 or SDR BT.709 target. Debanding and peak detection follow the screen's rules
-// too. Only the flash limiter and the final window filter stay out.
+// too. Only the flash limiter and the final window filter stay out. A frame of another pixel shape than the
+// file's is placed between black bars (frame_area.h).
 //
 // Three paths. For NVENC, device buffers exported to CUDA: the planes are copied into them on the GPU, then
 // by a CUDA copy into a frame of the encoder's pool, and the buffer leaves again at once; nothing goes back
@@ -55,6 +56,10 @@ namespace kirari::app::play {
 // CUDA ordinal of the rendering device, for the encoder that reads CUDA memory (NVENC); -1 without CUDA:
 // another vendor's GPU, missing driver, or device not found by its UUID.
 int export_cuda_ordinal(const GpuDevice& device);
+
+// How each frame is rendered: libplacebo's finest filters (EWA Lanczos), dithering to the output's depth, and
+// black bars drawn around a frame that does not fill the picture.
+pl_render_params export_render_params();
 
 struct FrameExportSetup {
   int width = 0;  // encoded size, even
@@ -108,13 +113,14 @@ class FrameExport {
   bool cuda() const { return cuda_.has_value(); }      // the frames are copied into the encoder's
   bool vulkan() const { return vulkan_.has_value(); }  // rendered into the encoder's frames
   bool has_room() const;                               // a free buffer: convert() can follow
-  // Renders the ring frame into a free buffer and starts its copy. The slot is returned in every case: freed,
-  // to post to the gpu thread. failure: VendorCallFailed, or SequenceOrder without a free buffer.
+  // Renders the ring frame into a free buffer and starts its copy. shape: its pixel shape over the file's, 1
+  // when they are the same (frame_area.h). The slot is returned in every case: freed, to post to the gpu
+  // thread. failure: VendorCallFailed, or SequenceOrder without a free buffer.
   struct Converted {
     SlotFree freed;
     std::optional<Refusal> failure;
   };
-  Converted convert(const RingFrame& frame);
+  Converted convert(const RingFrame& frame, double shape);
   // The oldest copied frame, in the order of the convert() calls, entrusted to push; if push refuses it, it
   // stays ready. false: nothing ready, or refused. Refusals: the copy to the encoder's frame (CUDA:
   // GpuMemoryExhausted, HwDecodeUnavailable naming the call).
@@ -177,11 +183,11 @@ class FrameExport {
   void close_vulkan(pl_gpu gpu);
   std::expected<std::array<pl_tex, 2>, Refusal> wrap_planes(VulkanFrames& v, pl_gpu gpu,
                                                             const AVFrame& frame);
-  Converted convert_vulkan(VulkanFrames& v, const RingFrame& frame);
+  Converted convert_vulkan(VulkanFrames& v, const RingFrame& frame, double shape);
   bool deliver_vulkan(VulkanFrames& v, const std::function<bool(exporter::Picture&&)>& push);
   // Renders the ring frame into these output planes (one per plane of the layout; packed: 10-bit planes in
   // 16, rx10) and returns the slot.
-  Converted render(const RingFrame& frame, std::span<const pl_tex> targets, bool packed);
+  Converted render(const RingFrame& frame, double shape, std::span<const pl_tex> targets, bool packed);
   bool ready(Buffer& buffer);
 
   PlaceboScreen& screen_;

@@ -1,8 +1,12 @@
 // The window's events during an export (export_events.h).
 #include "app/play/export/export_events.h"
 
+#include <utility>
+
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
+
+#include "app/play/ui/home_screen.h"
 
 namespace kirari::app::play {
 
@@ -20,6 +24,8 @@ std::optional<ExportEnd> poll_export_events(const ExportEventHooks& hooks, std::
       // The twin event SDL queued with this one (or a second click during the box) is already answered.
       SDL_FlushEvent(SDL_EVENT_QUIT);
       SDL_FlushEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    } else if (auto drop = dropped(event)) {
+      if (hooks.keep_drop) hooks.keep_drop(std::move(*drop));
     } else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
       if (event.key.key == SDLK_ESCAPE || event.key.key == SDLK_Q) {
         if (!armed_at) {

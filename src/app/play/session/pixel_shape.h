@@ -15,22 +15,23 @@ class PixelShape {
   // unknown): the frames are followed at once unless the container may correct them.
   explicit PixelShape(double track, double stream = 0.0)
       : track_(known(track) ? track : 0.0),
-        follows_(track_ <= 0.0 || (known(stream) && near(stream, track_))) {}
+        follows_(track_ <= 0.0 || (known(stream) && same(stream, track_))) {}
 
   // The frame about to be shown has this shape; 0: it does not say, nothing changes.
   void follow(double frame) {
     if (!known(frame)) return;
-    const bool agrees = track_ > 0.0 && near(frame, track_);
+    const bool agrees = track_ > 0.0 && same(frame, track_);
     follows_ = follows_ || agrees;
     if (follows_) seen_ = agrees ? track_ : frame;
   }
   double shown() const { return seen_ > 0.0 ? seen_ : track_ > 0.0 ? track_ : 1.0; }
 
- private:
-  static bool known(double shape) { return std::isfinite(shape) && shape > 0.0; }
   // The rounding of a container's display size, and the two widths written for a 4:3 disc (704 or 720 pixels,
   // 2.3 % apart); 4:3 and 16:9 are 33 % apart.
-  static bool near(double a, double b) { return std::abs(a - b) <= 0.03 * b; }
+  static bool same(double a, double b) { return std::abs(a - b) <= 0.03 * b; }
+
+ private:
+  static bool known(double shape) { return std::isfinite(shape) && shape > 0.0; }
 
   double track_;
   double seen_ = 0.0;

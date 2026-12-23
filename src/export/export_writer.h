@@ -1,8 +1,8 @@
 // Writing an export: the images converted by the renderer (YUV 4:2:0 in host memory, or in CUDA memory for
 // NVENC), encoded by the first encoder that opens (encoder_choice.h: the GPU's hardware first), then written
 // into an MKV, MP4 or MOV (container.h) with whatever else the source carries and the container accepts,
-// copied as is: audio and subtitle tracks, attached fonts, chapters and metadata. FFmpeg stays out of this
-// header.
+// copied as is or rewritten without loss (track_copy.h): audio and subtitle tracks, attached fonts, chapters
+// and metadata. FFmpeg stays out of this header.
 //
 // An "export" thread encodes and writes: push() hands it an image without copying it (the encoder reads the
 // caller's memory, then calls release), finish() flushes the encoder and closes the file. Destroyed without
@@ -60,7 +60,7 @@ struct WriterConfig {
   int height = 0;
   int fps_num = 0;  // output rate (source × interpolation): a reference for rate control
   int fps_den = 1;
-  std::optional<ColorInfo> color;  // that of the converted images; nothing: the source's (Muxer)
+  ColorInfo color;  // that of the converted images: the stream says it, the source's tags are not read again
   Codec codec = Codec::Hevc;
   Quality quality = Quality::VeryHigh;
   GpuVendor vendor = GpuVendor::Other;  // render GPU: the encoder tried first
@@ -166,6 +166,8 @@ class ExportWriter {
   AVBufferRef* cuda_frames() const;
   const ColorInfo& color() const { return color_; }        // the stream's tag: the renderer encodes this way
   const std::string& encoder() const { return encoder_; }  // "HEVC 10 bits · NVENC"
+  // The pixel shape (SAR, width / height) the file says, the source's; 1 when the source does not say.
+  double pixel_shape() const { return pixel_shape_; }
 
   // Hands an image to the thread, without waiting. false: queue full (the image stays with the caller,
   // release is not called) or export stopped by a refusal (failure()).
@@ -199,7 +201,7 @@ class ExportWriter {
   ExportWriter() = default;
   // The file started (header written) and the thread launched, on an open source and an encoder.
   static std::expected<std::unique_ptr<ExportWriter>, Refusal> start(const WriterConfig& config,
-                                                                     Muxer&& muxer, const ColorInfo& color,
+                                                                     Muxer&& muxer,
                                                                      std::unique_ptr<FrameEncoder> encoder);
   void run(const std::stop_token& stop);
 
@@ -209,6 +211,7 @@ class ExportWriter {
   Upload upload_ = Upload::Host;
   ColorInfo color_;
   std::string encoder_;
+  double pixel_shape_ = 1.0;
   std::filesystem::path output_;
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;

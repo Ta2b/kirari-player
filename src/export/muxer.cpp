@@ -60,57 +60,6 @@ std::unexpected<Refusal> write_refused(RefusalCode code, std::string_view where,
   return refuse_av(err == AVERROR(ENOSPC) ? RefusalCode::InsufficientSpace : code, where, err);
 }
 
-// --- What the container carries ---
-
-// An attachment the MKV can write: a name, and a MIME type given, or deducible from the codec or from a
-// font's extension. The missing type is set on the output.
-bool attachment_ready(const AVStream& in, AVDictionary** out_metadata) {
-  const char* filename = tag(in.metadata, "filename");
-  if (filename == nullptr) return false;
-  if (tag(in.metadata, "mimetype") != nullptr) return true;
-  const AVCodecDescriptor* descriptor = avcodec_descriptor_get(in.codecpar->codec_id);
-  if (descriptor != nullptr && descriptor->mime_types != nullptr) return true;
-  const std::string_view name(filename);
-  const char* mime = nullptr;
-  if (name.ends_with(".ttf") || name.ends_with(".TTF") || name.ends_with(".ttc") || name.ends_with(".TTC")) {
-    mime = "application/x-truetype-font";
-  } else if (name.ends_with(".otf") || name.ends_with(".OTF")) {
-    mime = "application/vnd.ms-opentype";
-  }
-  if (mime == nullptr) return false;
-  av_dict_set(out_metadata, "mimetype", mime, 0);
-  return true;
-}
-
-// A copied track the container carries without a refusal at the header. avformat_query_codec accepts almost
-// everything in MP4 and MOV, but movenc refuses FLAC and Opus outside MP4, TrueHD everywhere
-// ("experimental"), MP3 under 16 kHz in MP4; for subtitles, it only carries mov_text.
-bool carried(Container container, const AVCodecParameters& par, const AVOutputFormat& format) {
-  if (avformat_query_codec(&format, par.codec_id, FF_COMPLIANCE_NORMAL) != 1) return false;
-  if (container == Container::Matroska) return true;
-  switch (par.codec_id) {
-    case AV_CODEC_ID_AAC:
-    case AV_CODEC_ID_AC3:
-    case AV_CODEC_ID_EAC3:
-    case AV_CODEC_ID_ALAC:
-    case AV_CODEC_ID_MOV_TEXT:
-      return true;
-    case AV_CODEC_ID_MP3:
-      return container == Container::Mov || par.sample_rate >= 16'000;
-    case AV_CODEC_ID_FLAC:
-    case AV_CODEC_ID_OPUS:
-    case AV_CODEC_ID_DTS:
-      return container == Container::Mp4;
-    case AV_CODEC_ID_PCM_S16LE:
-    case AV_CODEC_ID_PCM_S16BE:
-    case AV_CODEC_ID_PCM_S24LE:
-    case AV_CODEC_ID_PCM_S24BE:
-      return container == Container::Mov;
-    default:
-      return false;
-  }
-}
-
 // --- Chapters ---
 
 // The chapters on the file's timeline, which starts at 0 like the video (start_us: the source's start).
@@ -206,6 +155,7 @@ Muxer::Muxer(Muxer&& other) noexcept
       input_(std::move(other.input_)),
       output_(std::exchange(other.output_, nullptr)),
       map_(std::move(other.map_)),
+      rewrites_(std::move(other.rewrites_)),
       source_video_(other.source_video_),
       choice_(other.choice_),
       encoder_time_base_(other.encoder_time_base_),
@@ -255,45 +205,74 @@ AVRational Muxer::source_aspect() const {
   return video.sample_aspect_ratio.num > 0 ? video.sample_aspect_ratio : video.codecpar->sample_aspect_ratio;
 }
 
-ColorInfo Muxer::source_color() const {
-  return source_video_ < 0 ? ColorInfo{} : color_of(*input_->streams[source_video_]->codecpar);
-}
-
 std::int64_t Muxer::bytes() const {
   return output_ != nullptr && output_->pb != nullptr ? avio_tell(output_->pb) : written_;
 }
 
-// Whether the source's track is copied; the media tracks left out are kept for left_out(). extra: the
-// metadata an attachment needs to be written.
-bool Muxer::copied_track(unsigned i, AVDictionary** extra) {
-  const auto log = log_channel("export");
+// What becomes of the source's track; the media tracks left out are kept for left_out().
+TrackCopy Muxer::copied_track(unsigned i) {
   const AVStream& st = *input_->streams[i];
   const AVMediaType type = st.codecpar->codec_type;
-  const std::string_view container = label(container_);
-  if (type == AVMEDIA_TYPE_AUDIO || type == AVMEDIA_TYPE_SUBTITLE) {
-    if (carried(container_, *st.codecpar, *output_->oformat)) return true;
-    log->warn("track {} ({}) not copied: {} cannot carry it", i, avcodec_get_name(st.codecpar->codec_id),
-              container);
-    left_out_.push_back(std::format("{} {}", type == AVMEDIA_TYPE_AUDIO ? "audio" : "subtitles",
-                                    avcodec_get_name(st.codecpar->codec_id)));
-    return false;
+  const bool media = type == AVMEDIA_TYPE_AUDIO || type == AVMEDIA_TYPE_SUBTITLE ||
+                     type == AVMEDIA_TYPE_VIDEO || type == AVMEDIA_TYPE_ATTACHMENT;
+  if (!media || std::cmp_equal(i, source_video_)) return TrackCopy::LeftOut;
+  const char* filename = tag(st.metadata, "filename");
+  const char* mime_type = tag(st.metadata, "mimetype");
+  const SourceTrack track{.codec = st.codecpar,
+                          .cover = (st.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0,
+                          .attachment = type == AVMEDIA_TYPE_ATTACHMENT,
+                          .filename = filename != nullptr ? filename : "",
+                          .mime_type = mime_type != nullptr ? mime_type : ""};
+  TrackCopy copy = track_copy(container_, track);
+  if (copy == TrackCopy::Pcm || copy == TrackCopy::SubRip) {
+    auto rewrite = TrackRewrite::open(st, copy);
+    if (rewrite) {
+      rewrites_[static_cast<int>(i)] = std::make_unique<TrackRewrite>(std::move(*rewrite));
+    } else {
+      log_channel("export")->warn("track {}: {}", i, rewrite.error().detail);
+      copy = TrackCopy::LeftOut;
+    }
   }
-  if (type == AVMEDIA_TYPE_VIDEO && std::cmp_not_equal(i, source_video_)) {
-    // A cover image (attached picture) or another video track: the export carries the encoded video only.
-    const bool cover = (st.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
-    log->warn("{} {} not copied", cover ? "cover image" : "video track", i);
-    left_out_.push_back(cover ? "cover image"
-                              : std::format("video {}", avcodec_get_name(st.codecpar->codec_id)));
-    return false;
+  if (copy != TrackCopy::LeftOut) return copy;
+  std::string name = left_out_name(track);
+  log_channel("export")->warn("track {} ({}) not copied to {}", i, name, label(container_));
+  if (type != AVMEDIA_TYPE_ATTACHMENT || !std::ranges::contains(left_out_, name))
+    left_out_.push_back(std::move(name));
+  return copy;
+}
+
+// The output track of a copied one: its parameters, its tags, and the default flag playback left.
+std::expected<void, Refusal> Muxer::add_copy(unsigned i, TrackCopy how) {
+  const AVStream& st = *input_->streams[i];
+  const AVMediaType type = st.codecpar->codec_type;
+  AVStream* copy = avformat_new_stream(output_, nullptr);
+  if (copy == nullptr) return refuse(RefusalCode::EncodeFailed, "mux: copied track");
+  if (how != TrackCopy::AsIs) {
+    if (auto described = rewrites_.at(static_cast<int>(i))->describe(*copy->codecpar); !described)
+      return described;
+    log_channel("export")->info("track {}: {} rewritten in {}", i, avcodec_get_name(st.codecpar->codec_id),
+                                avcodec_get_name(copy->codecpar->codec_id));
+  } else if (const int err = avcodec_parameters_copy(copy->codecpar, st.codecpar); err < 0) {
+    return refuse_av(RefusalCode::EncodeFailed, "mux: copied parameters", err);
   }
-  if (type != AVMEDIA_TYPE_ATTACHMENT) return false;
-  if (carries_attachments(container_) && attachment_ready(st, extra)) return true;
-  if (!carries_attachments(container_))
-    log->warn("attachment {} not copied: {} carries none", i, container);
-  else
-    log->warn("attachment {} not copied: neither name nor type", i);
-  if (!std::ranges::contains(left_out_, "attachments")) left_out_.emplace_back("attachments");
-  return false;
+  copy->codecpar->codec_tag = 0;
+  copy->time_base = st.time_base;
+  copy->disposition = st.disposition;
+  const int chosen = type == AVMEDIA_TYPE_AUDIO      ? choice_.audio
+                     : type == AVMEDIA_TYPE_SUBTITLE ? choice_.subtitle
+                                                     : -1;
+  const bool decided = chosen >= 0 || (type == AVMEDIA_TYPE_SUBTITLE && choice_.subtitles_off);
+  if (decided) {
+    copy->disposition &= ~AV_DISPOSITION_DEFAULT;
+    if (std::cmp_equal(chosen, i)) copy->disposition |= AV_DISPOSITION_DEFAULT;
+  }
+  av_dict_copy(&copy->metadata, st.metadata, 0);
+  if (type == AVMEDIA_TYPE_ATTACHMENT && tag(st.metadata, "mimetype") == nullptr) {
+    if (const std::string font(font_mime_type(tag(st.metadata, "filename"))); !font.empty())
+      av_dict_set(&copy->metadata, "mimetype", font.c_str(), 0);
+  }
+  map_[i] = copy->index;
+  return {};
 }
 
 // --- Header and tracks ---
@@ -330,42 +309,15 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     }
   }
 
-  // The source's other tracks, copied, if the container can carry them.
+  // The source's other tracks, if the container can carry them.
   map_.assign(in.nb_streams, -1);
   for (unsigned i = 0; i < in.nb_streams; ++i) {
-    AVStream& st = *in.streams[i];
-    const AVMediaType type = st.codecpar->codec_type;
-    AVDictionary* extra = nullptr;
-    const bool keep = copied_track(i, &extra);
-    if (!keep) {
-      av_dict_free(&extra);
-      st.discard = AVDISCARD_ALL;
+    const TrackCopy how = copied_track(i);
+    if (how == TrackCopy::LeftOut) {
+      in.streams[i]->discard = AVDISCARD_ALL;
       continue;
     }
-    AVStream* copy = avformat_new_stream(&out, nullptr);
-    if (copy == nullptr) {
-      av_dict_free(&extra);
-      return refuse(RefusalCode::EncodeFailed, "mux: copied track");
-    }
-    if (const int err = avcodec_parameters_copy(copy->codecpar, st.codecpar); err < 0) {
-      av_dict_free(&extra);
-      return refuse_av(RefusalCode::EncodeFailed, "mux: copied parameters", err);
-    }
-    copy->codecpar->codec_tag = 0;
-    copy->time_base = st.time_base;
-    copy->disposition = st.disposition;
-    const int chosen = type == AVMEDIA_TYPE_AUDIO      ? choice_.audio
-                       : type == AVMEDIA_TYPE_SUBTITLE ? choice_.subtitle
-                                                       : -1;
-    const bool decided = chosen >= 0 || (type == AVMEDIA_TYPE_SUBTITLE && choice_.subtitles_off);
-    if (decided) {
-      copy->disposition &= ~AV_DISPOSITION_DEFAULT;
-      if (std::cmp_equal(chosen, i)) copy->disposition |= AV_DISPOSITION_DEFAULT;
-    }
-    av_dict_copy(&copy->metadata, st.metadata, 0);
-    av_dict_copy(&copy->metadata, extra, 0);
-    av_dict_free(&extra);
-    map_[i] = copy->index;
+    if (auto added = add_copy(i, how); !added) return added;
   }
 
   // The chapters, as ffmpeg -map_chapters copies them.
@@ -460,6 +412,12 @@ std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
 std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const std::stop_token& stop) {
   while (!copies_done_ && pending_us_ <= until_us) {
     const auto index = static_cast<std::size_t>(pending_->stream_index);
+    if (const auto found = rewrites_.find(pending_->stream_index);
+        found != rewrites_.end() && !found->second->rewrite(*pending_)) {
+      av_packet_unref(pending_.get());
+      if (auto next = read_copy(stop); !next) return next;
+      continue;
+    }
     AVStream* to = output_->streams[map_[index]];
     av_packet_rescale_ts(pending_.get(), input_->streams[index]->time_base, to->time_base);
     // The source's start goes away, as ffmpeg does: a Blu-ray m2ts that starts at 10:00 gives a file that
@@ -596,6 +554,10 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
     abandon();
     return write_refused(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
+  // The write position is not the size once an MP4's index has moved to the head: it stops after the index.
+  std::error_code unknown;
+  if (const std::uintmax_t size = std::filesystem::file_size(partial_path_, unknown); !unknown)
+    written_ = static_cast<std::int64_t>(size);
   // Cancelled while the end was written (an MP4 index moved on a slow disk takes seconds): the destination
   // is not touched.
   if (stop.stop_requested()) return cancelled();

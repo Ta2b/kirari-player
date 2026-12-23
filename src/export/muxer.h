@@ -1,13 +1,15 @@
 // An export's file: an MKV, MP4 or MOV (export/container.h) where the encoded video comes first, followed by
-// the source's tracks copied as is (audio, subtitles, attached fonts), with its chapters and metadata. The
-// copied packets are read as writing goes, up to the video's instant, so that the mux interleaves them
-// without keeping everything in memory. Internal to the module.
+// the source's tracks (audio, subtitles, attached fonts), copied as they are or rewritten without loss
+// (track_copy.h), with its chapters and metadata. The copied packets are read as writing goes, up to the
+// video's instant, so that the mux interleaves them without keeping everything in memory. Internal to the
+// module.
 #pragma once
 
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stop_token>
 #include <string>
@@ -18,6 +20,8 @@
 #include "core/types.h"
 #include "export/av_handles.h"
 #include "export/container.h"
+#include "export/track_copy.h"
+#include "export/track_rewrite.h"
 
 namespace kirari::exporter {
 
@@ -51,7 +55,6 @@ class Muxer {
   ~Muxer();
 
   AVRational source_aspect() const;  // pixel aspect ratio of the source video
-  ColorInfo source_color() const;    // its color (av_handles.h: color_of)
 
   // The encoder's video track, then the copied tracks, the header and the file. Refused: FileUnwritable,
   // EncodeFailed; here and below, InsufficientSpace on a full disk.
@@ -74,7 +77,7 @@ class Muxer {
   // stop there. The export stays written.
   const std::string& copy_error() const { return copy_error_; }
   // The source's tracks the file does not carry (a format the container refuses, a cover image, another
-  // video track), as "subtitles mov_text": said with the export's end, not only in the log. Set by begin().
+  // video track), as "audio truehd": said with the export's end, not only in the log. Set by begin().
   const std::vector<std::string>& left_out() const { return left_out_; }
   std::int64_t bytes() const;  // bytes written so far
   void fail_copy_reads(CopyReadFault fault) {
@@ -96,7 +99,8 @@ class Muxer {
   int close_output();  // < 0: closing the file failed (final write, full disk)
   // The closed, complete file moved to the destination, or kept (finish()).
   std::expected<void, Refusal> place_finished(const std::stop_token& stop);
-  bool copied_track(unsigned index, AVDictionary** extra);  // begin(): the source's track goes in
+  TrackCopy copied_track(unsigned index);  // begin(): how the source's track goes in
+  std::expected<void, Refusal> add_copy(unsigned index, TrackCopy how);
   std::unexpected<Refusal> cancelled();  // abandon(), and the refusal of a cancelled finish()
   std::error_code rename_to_destination();
 
@@ -110,7 +114,8 @@ class Muxer {
   std::unique_ptr<av::FileInput> source_;  // read by input_, closed after it
   FormatPtr input_;
   AVFormatContext* output_ = nullptr;
-  std::vector<int> map_;  // source stream → output stream, -1: not copied
+  std::vector<int> map_;                                   // source stream → output stream, -1: not copied
+  std::map<int, std::unique_ptr<TrackRewrite>> rewrites_;  // by source stream, those not copied as they are
   int source_video_ = -1;
   CopyChoice choice_;
   AVRational encoder_time_base_{1, 1'000'000};

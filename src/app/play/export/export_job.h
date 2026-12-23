@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "app/play/player/options.h"
@@ -46,6 +47,12 @@ struct ExportJob {
 // ones (an external subtitle file is not copied); the audio delay shifts the sound only if job.audio_delay.
 exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks, int audio_delay_ms);
 
+// What the file of a source leaves out in this container, of the tracks the player read (video: the exported
+// one), as the end of the export says it (ExportWriter::left_out): "audio truehd, cover image". Empty:
+// nothing.
+std::string export_left_out(std::span<const media::TrackInfo> tracks, int video,
+                            exporter::Container container);
+
 // The automatic frame rate becomes ×2 in the file; a source outside the anime frame rates stays at ×1.
 Factor export_factor(const PlaySettings& s);
 Factor export_factor(const PlaySettings& s, double source_fps);
@@ -64,11 +71,13 @@ ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::C
                          ExportRange range = ExportRange::Auto);
 // H.264 does not carry HDR10: the HDR10 choice is greyed out there.
 bool export_range_allowed(ExportRange range, exporter::Codec codec);
+// An HDR source goes through as is: on the 8 bits of H.264, its gradients come out in steps.
+bool export_banding(bool source_hdr, exporter::Codec codec);
 // The peak of an HDR10 export: the screen is not known, the grade aims at the one playback takes when the
 // screen does not report its own, and the file announces it (mastering and MaxCLL).
 inline constexpr int kExportPeakNits = 1000;
 // The stream tag of a graded export: HDR10 at peak kExportPeakNits, or SDR BT.709; nothing without a grade
-// (the source's, ExportWriter).
+// (the source's then, media::track_color).
 std::optional<ColorInfo> export_color(ExportGrade grade);
 
 struct ExportSize {

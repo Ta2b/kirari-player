@@ -1,7 +1,7 @@
 # file	function	CCN	lines: functions beyond CCN 25 or 120 lines, which can only go down (check-complexity.py)
 src/app/main.cpp	run_player	40	185
 src/app/play/bench/auto_bench_run.cpp	kirari::app::play::run_bench	33	102
-src/app/play/export/export_run.cpp	kirari::app::play::run_export	72	281
+src/app/play/export/export_run.cpp	kirari::app::play::run_export	72	279
 src/app/play/live/chain.cpp	kirari::app::play::apply	22	146
 src/app/play/live/chain_setup.cpp	kirari::app::play::prepare_chain_once	29	90
 src/app/play/player/options.cpp	kirari::app::play::parse_play_options	70	136
@@ -11,7 +11,6 @@ src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	27	33
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	26	47
 src/core/process_win.cpp	kirari::core::run_process	28	105
-src/export/muxer.cpp	kirari::exporter::Muxer::begin	29	101
 src/gpu/nvidia/io/kernel_ops.cpp	kirari::gpu::cuda::CudaBackend::ingest	44	126
 src/gpu/nvidia/io/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115
 src/gpu/span_fp8/package.cpp	kirari::gpu::span_fp8::parse	29	53

@@ -38,6 +38,7 @@ std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, expo
   if (passes.av1_grain) return "AV1 grain added back at render";
   if (passes.sharpened) return "sharpening applied at render";
   if (passes.deband) return "debanding applied at render";
+  if (passes.placed) return "pixel shape that changes in the file";
   if (!yuv_targets) return "the backend does not write YUV";
   if (!cuda_frames) return "the encoder does not read CUDA memory";
   if (layout != exporter::Layout::P010 && layout != exporter::Layout::Nv12)

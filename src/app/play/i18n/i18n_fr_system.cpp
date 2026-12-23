@@ -139,10 +139,13 @@ constexpr std::array kSystemPages{
           "subtitles and fonts.",
           "À cette fréquence, le MKV arrondit les images à la milliseconde ; .mp4 ou .mov garde les instants "
           "exacts, sans sous-titres ni polices."},
-    Entry{"Audio, subtitles, fonts and chapters are copied as is. Playback stops during the export; Esc "
-          "cancels.",
-          "Audio, sous-titres, polices et chapitres sont copiés tels quels. La lecture s'arrête pendant "
-          "l'export ; Échap l'annule."},
+    Entry{
+        "Audio, subtitles, fonts and chapters are copied without loss. Playback stops during the export; Esc "
+        "cancels.",
+        "Audio, sous-titres, polices et chapitres sont copiés sans perte. La lecture s'arrête pendant "
+        "l'export ; Échap l'annule."},
+    Entry{"Tracks of the video the file will not contain: {}",
+          "Pistes de la vidéo que le fichier ne contiendra pas : {}"},
     Entry{"Available: {}", "Disponible : {}"},
     Entry{"Below the playback output, libplacebo scales down with its best filter (EWA Lanczos).",
           "Sous la sortie de la lecture, libplacebo réduit avec son meilleur filtre (EWA Lanczos)."},
@@ -210,6 +213,9 @@ constexpr std::array kSystemPages{
           "La source est déjà HDR : elle est exportée telle quelle, sans étalonnage."},
     Entry{"Without the grade the file keeps the picture of the chain, in the source's colors (SDR).",
           "Sans étalonnage, le fichier garde l'image de la chaîne, aux couleurs de la source (SDR)."},
+    Entry{"H.264 has 8 bits, too few for HDR: gradients will show banding. HEVC and AV1 keep 10.",
+          "H.264 n'a que 8 bits, trop peu pour du HDR : les dégradés montreront des paliers. HEVC et AV1 en "
+          "gardent 10."},
     Entry{"H.264 has 8 bits, too few for HDR10 without banding: the graded file comes out in SDR.",
           "H.264 n'a que 8 bits, trop peu pour du HDR10 sans paliers : le fichier étalonné sort en SDR."},
     Entry{"Graded SDR (BT.709), like playback on an SDR screen: plays everywhere.",

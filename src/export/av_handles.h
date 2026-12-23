@@ -38,8 +38,5 @@ struct AvColor {
   AVChromaLocation siting = AVCHROMA_LOC_LEFT;
 };
 AvColor av_color(const ColorInfo& color);
-// The color of a source video stream, in video levels: primaries, transfer, matrix and siting from its tags,
-// the missing ones guessed like mpv (BT.601 in SD, BT.709 beyond). Without HDR10.
-ColorInfo color_of(const AVCodecParameters& video);
 
 }  // namespace kirari::exporter
