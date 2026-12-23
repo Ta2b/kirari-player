@@ -68,6 +68,7 @@ std::optional<DropCheck::Answer> DropCheck::wait() {
   while (video_ && !held_) {
     if (auto answer = take()) return answer;
     pump_window_events();
+    if (window_close_requested()) return std::nullopt;  // the event stays queued: the caller's loop reads it
     std::this_thread::sleep_for(kWaitStep);
   }
   return std::nullopt;
