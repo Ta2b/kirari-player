@@ -29,7 +29,7 @@ constexpr int kTailChannels = 24;  // ×2 PixelShuffle: four flow channels and t
 constexpr std::size_t kLayers = 11;
 
 std::unexpected<Refusal> unsupported(std::string detail) {
-  return refuse(RefusalCode::FormatUnsupported, "native IFNet: " + std::move(detail));
+  return refuse(RefusalCode::ModelMismatch, "native IFNet: " + std::move(detail));
 }
 
 bool inputs_match(const ir::Graph& graph, int height, int width) {

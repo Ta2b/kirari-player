@@ -18,7 +18,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native RIFE: piece not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native RIFE: piece not recognized: " + std::move(detail)});
 }
 
 // The integers of an INTS attribute, or fallback if it is missing.

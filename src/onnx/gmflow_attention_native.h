@@ -17,15 +17,15 @@
 namespace kirari::onnx {
 
 // The twelve layers and the plan of the six blocks. The pair can be in FP16 or in FP32. Refused:
-// ModelUnreadable (unreadable ONNX), FieldMissing (a name, a shape, an attribute or a link the kernels do not
-// do, with its name).
+// ModelUnreadable (unreadable ONNX), ModelMismatch (a name, a shape, an attribute or a link the kernels do
+// not do, with its name).
 std::expected<GmflowAttention, Refusal> gmflow_attention(std::span<const std::byte> pair);
 
 // Does the plan hold for the kernels? Weights of 128 channels, finite and representable in FP16 (the kernels
 // store them in FP16), a finite LayerNorm, a self then a cross per block, each operation reads tensors
 // already written and writes a new tensor, the self keeps the residual and reads q, k, v in the same tensor,
 // the cross reads k and v at the block's input in the other half of the batch, the MLP closes the block.
-// FieldMissing refusal.
+// ModelMismatch refusal.
 std::expected<void, Refusal> gmflow_attention_check(const GmflowAttention& attention);
 
 }  // namespace kirari::onnx

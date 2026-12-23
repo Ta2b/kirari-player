@@ -249,7 +249,7 @@ TEST_CASE("native GMFlow: the fake backbone is read, laid out for the kernels", 
 TEST_CASE("native GMFlow: the faults of the fake backbone are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeBackbone& f) {
     const auto backbone = gmflow_backbone(fake_backbone(f));
-    return !backbone && backbone.error().code == RefusalCode::FieldMissing;
+    return !backbone && backbone.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.trident_stride = 1}));  // the trident no longer outputs the eighth
   CHECK(refused({.layer1_pads = 0}));
@@ -275,7 +275,7 @@ TEST_CASE("native GMFlow: the plan holds, its faults are refused", "[onnx][gmflo
     GmflowBackbone b = *read;
     change(b);
     const auto ok = gmflow_backbone_check(b);
-    return !ok && ok.error().code == RefusalCode::FieldMissing;
+    return !ok && ok.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(broken([](GmflowBackbone& b) { b.ops[1].in.tensor = b.ops[2].out; }));  // not written yet
   CHECK(broken([](GmflowBackbone& b) { b.ops[2].in.stats = 0; }));           // statistics of another tensor

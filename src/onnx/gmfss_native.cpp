@@ -23,7 +23,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native GMFSS: fusion not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native GMFSS: fusion not recognized: " + std::move(detail)});
 }
 
 // The GridNet's named tensors: the inputs, then the sums of each row (64 channels at the fusion's size, 128

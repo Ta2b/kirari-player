@@ -58,7 +58,7 @@ TEST_CASE("One decoder: external weights with raw_data are refused by both (F62-
   const auto lowered = lower::onnx::read_onnx(bytes);
   REQUIRE_FALSE(lowered);
   CHECK(lowered.error().code == RefusalCode::OnnxExternalData);
-  CHECK(test::refusal(read_onnx_graph(bytes)) == RefusalCode::FormatUnsupported);
+  CHECK(test::refusal(read_onnx_graph(bytes)) == RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("One decoder: an input dimension the lowering refuses is refused by the scan (F62-04)", "[onnx]") {

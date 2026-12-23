@@ -59,7 +59,7 @@ struct SourceId {
   X(BuilderCrashed)         /* builder killed by a signal or a crash */                                      \
   X(BuilderTimeout)         /* build longer than its timeout */                                              \
   X(ModelUnreadable)        /* ONNX missing, truncated or malformed */                                       \
-  X(ModelMismatch)          /* hash, precision or shape different from ModelSpec */                          \
+  X(ModelMismatch)          /* structure, precision or shape other than expected */                          \
   X(ReceiptInvalid)         /* qualification receipt unreadable, incomplete or with a wrong hash */          \
   /* External libraries: dynamic loading, calls, input contract */                                           \
   X(SdkRejected)        /* SDK refused: file missing or empty, architecture, version, ABI, driver too old */ \

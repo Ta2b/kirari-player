@@ -334,7 +334,7 @@ TEST_CASE("native GMFlow: the fake transformer is read, laid out for the kernels
 TEST_CASE("native GMFlow: the faults of the fake transformer are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeTransformer& f) {
     const auto read = gmflow_attention(fake_transformer(f));
-    return !read && read.error().code == RefusalCode::FieldMissing;
+    return !read && read.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.splits_w = 3}));  // different windows in height and in width
   CHECK(refused({.half = 3}));      // a shift of a third of a window
@@ -362,7 +362,7 @@ TEST_CASE("native GMFlow: the faults of the fake transformer are refused", "[onn
   const FakeTransformer none;
   const auto empty = gmflow_attention(Graph(none).model());  // no transformer
   REQUIRE_FALSE(empty);
-  CHECK(empty.error().code == RefusalCode::FieldMissing);
+  CHECK(empty.error().code == RefusalCode::ModelMismatch);
   const auto garbage = gmflow_attention(std::vector<std::byte>(16, std::byte{0x7f}));
   REQUIRE_FALSE(garbage);
   CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
@@ -375,7 +375,7 @@ TEST_CASE("native GMFlow: the attention plan holds, its faults are refused", "[o
     GmflowAttention a = *read;
     change(a);
     const auto ok = gmflow_attention_check(a);
-    return !ok && ok.error().code == RefusalCode::FieldMissing;
+    return !ok && ok.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(broken([](GmflowAttention& a) { a.ops[1].other_half = false; }));
   CHECK(broken([](GmflowAttention& a) { a.ops[0].residual = false; }));
@@ -405,7 +405,7 @@ TEST_CASE("native GMFlow: an operator without its inputs is refused, not read", 
     CAPTURE(op);
     const auto read = gmflow_attention(fake_transformer({.bare = op}));
     REQUIRE_FALSE(read);
-    CHECK(read.error().code == RefusalCode::FieldMissing);
+    CHECK(read.error().code == RefusalCode::ModelMismatch);
   }
 }
 
@@ -426,7 +426,7 @@ TEST_CASE("native GMFlow: a Div of the right name without its output is refused"
   delimited(model, 7, graph);
   const auto read = gmflow_attention(model);
   REQUIRE_FALSE(read);
-  CHECK(read.error().code == RefusalCode::FieldMissing);
+  CHECK(read.error().code == RefusalCode::ModelMismatch);
 }
 
 }  // namespace kirari::onnx

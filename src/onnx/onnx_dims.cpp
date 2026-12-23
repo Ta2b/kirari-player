@@ -140,7 +140,7 @@ std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const s
     if (!rebuilt) return std::unexpected(std::move(rebuilt.error()));
     if (io && rewrite.unfixed) {
       return std::unexpected(
-          Refusal{RefusalCode::FieldMissing,
+          Refusal{RefusalCode::ModelMismatch,
                   std::format("ONNX: \"{}\" keeps the dimension \"{}\", without a given value",
                               value_name(field.payload), *rewrite.unfixed)});
     }

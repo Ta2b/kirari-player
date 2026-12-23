@@ -133,8 +133,8 @@ TEST_CASE("The layers of a RIFE block are read for the native kernels", "[onnx][
   // [cout][ky·4 + kx][cin] from [cin][cout][ky][kx].
   CHECK(last.weights[(3 * 16 + 9) * 8 + 6] == b.wt[(6 * 4 + 3) * 16 + 9]);
   CHECK(rife_native_check(*layers, 4, 4));
-  CHECK(test::refusal(rife_native_check(*layers, 5, 4)) == RefusalCode::FieldMissing);
-  CHECK(test::refusal(rife_native_check(*layers, 4, 52)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(rife_native_check(*layers, 5, 4)) == RefusalCode::ModelMismatch);
+  CHECK(test::refusal(rife_native_check(*layers, 4, 52)) == RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("A piece outside the convolution chain is refused", "[onnx][onnx][rife_native]") {
@@ -146,7 +146,7 @@ TEST_CASE("A piece outside the convolution chain is refused", "[onnx][onnx][rife
   b.middle = "Sigmoid";
   const auto sigmoid = rife_native_layers(block_model(b));
   REQUIRE_FALSE(sigmoid);
-  REQUIRE(test::refusal(sigmoid) == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(sigmoid) == RefusalCode::ModelMismatch);
   const std::vector<std::byte> garbage(16, std::byte{0xff});
   CHECK_FALSE(rife_native_layers(garbage));
 }
@@ -161,7 +161,7 @@ TEST_CASE("A beta or transpose that ONNX broadcasting would read differently is 
     b.beta_dims = dims;
     const auto layers = rife_native_layers(block_model(b));
     REQUIRE_FALSE(layers);
-    REQUIRE(test::refusal(layers) == RefusalCode::FieldMissing);
+    REQUIRE(test::refusal(layers) == RefusalCode::ModelMismatch);
   }
   b.beta_dims = {1, 8, 1, 1};
   b.output_shape = true;
@@ -220,8 +220,8 @@ TEST_CASE("A separable convolution folds into a single 3 × 3", "[onnx][onnx][ri
     CHECK(std::abs(static_cast<double>(l.bias[o]) - b) < 1e-6);
   }
   CHECK(conv_chain_check(*layers, 4, 4));
-  CHECK(test::refusal(conv_chain_check(*layers, 4, 5)) == RefusalCode::FieldMissing);
-  CHECK(test::refusal(conv_chain_check(*layers, 3, 4)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(conv_chain_check(*layers, 4, 5)) == RefusalCode::ModelMismatch);
+  CHECK(test::refusal(conv_chain_check(*layers, 3, 4)) == RefusalCode::ModelMismatch);
 }
 
 }  // namespace

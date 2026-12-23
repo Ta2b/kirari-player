@@ -22,7 +22,7 @@ using Node = ir::Node;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native GMFlow: attention not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native GMFlow: attention not recognized: " + std::move(detail)});
 }
 
 constexpr std::string_view kLayers = "/flownet/transformer/layers.";

@@ -142,7 +142,7 @@ std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes m
 Refusal decoder_refusal(Refusal refusal) {
   if (refusal.code == RefusalCode::OnnxMalformed) refusal.code = RefusalCode::ModelUnreadable;
   if (refusal.code == RefusalCode::OnnxExternalData || refusal.code == RefusalCode::OnnxUnsupported)
-    refusal.code = RefusalCode::FormatUnsupported;
+    refusal.code = RefusalCode::ModelMismatch;
   refusal.detail = "ONNX: " + refusal.detail;
   return refusal;
 }

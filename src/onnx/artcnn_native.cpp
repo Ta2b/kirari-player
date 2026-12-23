@@ -19,7 +19,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native ArtCNN: graph not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native ArtCNN: graph not recognized: " + std::move(detail)});
 }
 
 // An INTS attribute that is absent or whose every value is want.

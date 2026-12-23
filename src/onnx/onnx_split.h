@@ -53,7 +53,7 @@ inline constexpr std::size_t kMaxConstantElements = 16;
 // no graph). Shared with onnx_outputs.
 std::expected<std::span<const std::byte>, Refusal> onnx_graph_field(std::span<const std::byte> model);
 
-// The main graph. Refused: ModelUnreadable (what lower's decoder cannot read), FormatUnsupported (external
+// The main graph. Refused: ModelUnreadable (what lower's decoder cannot read), ModelMismatch (external
 // weights, sparse initializers, a type outside the decoder's subset).
 std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> model);
 
@@ -66,9 +66,9 @@ struct SplitTensor {
 
 // The model reduced to the nodes that lead from inputs to outputs: graph inputs = inputs (given shapes),
 // outputs = outputs, Constant nodes and initializers kept as long as they serve. The model's other fields
-// (version, operator sets) remain. Refused: ModelUnreadable, FieldMissing (an output is produced by no node,
-// or a node of the piece reads a tensor that is neither an input, nor a constant, nor produced),
-// FormatUnsupported (external weights, sparse initializers, nested graphs: not carried over).
+// (version, operator sets) remain. Refused: ModelUnreadable, ModelMismatch (an output is produced by no node,
+// a node of the piece reads a tensor that is neither an input, nor a constant, nor produced; external
+// weights, sparse initializers, nested graphs: not carried over).
 std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const std::byte> model,
                                                                 std::span<const SplitTensor> inputs,
                                                                 std::span<const SplitTensor> outputs,

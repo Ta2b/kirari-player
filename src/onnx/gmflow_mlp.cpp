@@ -26,7 +26,7 @@ constexpr float kFp16Rounding = 1.0F / 2048.0F;  // the relative deviation of an
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native GMFlow: MLP not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native GMFlow: MLP not recognized: " + std::move(detail)});
 }
 
 // Node name if it exists, does op and has only one output; otherwise null.

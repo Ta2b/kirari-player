@@ -19,13 +19,13 @@
 
 namespace kirari::onnx {
 
-// Both networks. Refused: ModelUnreadable (unreadable ONNX), FieldMissing (a weight, a node or a link is
+// Both networks. Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (a weight, a node or a link is
 // missing, or does not have the expected shape, with its name; a network that does not hold).
 std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte> pair);
 
 // Do the networks hold? Each convolution reads a tensor already written, with its channels (padded to 16), at
 // the size its stride requires; the residual has the output's size and channels; the image is only read by a
-// stride-2 convolution with 3 channels; all outputs are written. FieldMissing refusal.
+// stride-2 convolution with 3 channels; all outputs are written. ModelMismatch refusal.
 std::expected<void, Refusal> gmfss_pair_check(const GmfssPairNets& nets);
 
 }  // namespace kirari::onnx

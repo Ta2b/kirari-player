@@ -21,7 +21,7 @@ struct OnnxOutput {
 };
 
 // The model whose main graph outputs exactly outputs, in this order. Refused: those of read_onnx_graph,
-// FieldMissing (a requested tensor is produced by no node).
+// ModelMismatch (a requested tensor is produced by no node).
 std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std::byte> model,
                                                             std::span<const OnnxOutput> outputs);
 

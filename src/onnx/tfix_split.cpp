@@ -24,7 +24,7 @@ using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing,
+      Refusal{RefusalCode::ModelMismatch,
               "TemporalFix: structure not recognized for the split: " + std::move(detail)});
 }
 
@@ -139,7 +139,7 @@ std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model)
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_subgraphs)
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "TemporalFix: nested graphs not split"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "TemporalFix: nested graphs not split"});
   const Index index(*graph);
   TfixSplit split;
 

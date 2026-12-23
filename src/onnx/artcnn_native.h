@@ -33,7 +33,7 @@ struct ArtcnnNative {
   std::string input, output;    // ONNX names of the input and of the output
 };
 
-// Refused: ModelUnreadable (unreadable ONNX), FieldMissing (another graph, with the node that stops it).
+// Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (another graph, with the node that stops it).
 std::expected<ArtcnnNative, Refusal> artcnn_native(std::span<const std::byte> onnx);
 
 // The same computation in f32 on the CPU, the reference for the check at load time: rgb in three height ×

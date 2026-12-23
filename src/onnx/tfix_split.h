@@ -35,8 +35,8 @@ struct TfixSplit {
   std::string conf_output = "/conf_head/net/net.2/Conv_output_0";
 };
 
-// Recognizes the graph. Refused: ModelUnreadable, FormatUnsupported (external weights, nested graphs),
-// FieldMissing (unknown structure).
+// Recognizes the graph. Refused: ModelUnreadable, ModelMismatch (external weights, nested graphs, unknown
+// structure).
 std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model);
 
 struct TfixPiece {

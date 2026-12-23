@@ -39,12 +39,12 @@ struct OnnxSummary {
 // Malformed metadata is refused.
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(std::span<const std::byte> model);
 
-// The graph inputs. Refused: ModelUnreadable, FormatUnsupported (what lower's decoder refuses, external
-// weights aside) and the refusals of onnx_external_locations.
+// The graph inputs. Refused: ModelUnreadable, ModelMismatch (what lower's decoder refuses, external weights
+// aside) and the refusals of onnx_external_locations.
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
 
 // A refusal of lower's decoder in this module's codes: unreadable bytes are ModelUnreadable; external
-// weights, sparse initializers or a type outside the subset are FormatUnsupported.
+// weights, sparse initializers or a type outside the subset are ModelMismatch.
 Refusal decoder_refusal(Refusal refusal);
 
 // The fingerprint (SHA-256 of the type, the dimensions and the bytes) of each initializer of this name in the

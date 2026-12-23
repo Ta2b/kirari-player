@@ -84,7 +84,7 @@ std::expected<std::vector<std::byte>, Refusal> spliced(Bytes model, std::span<co
   if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   if (found == 0)
     return std::unexpected(
-        Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node reads \"{}\"", from)});
+        Refusal{RefusalCode::ModelMismatch, std::format("ONNX: no node reads \"{}\"", from)});
   for (const Message& n : tail) new_graph.message(kGraphNode, n);
   return protobuf::with_graph(model, new_graph.data());
 }
@@ -101,7 +101,7 @@ std::expected<void, Refusal> check_cache(const EncoderCache& cache) {
 // The type of the model's inputs (that of the first): the kept features have the same.
 std::expected<std::int32_t, Refusal> input_type(const OnnxSummary& summary) {
   if (summary.inputs.empty())
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "ONNX: without an input"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "ONNX: without an input"});
   return summary.inputs.front().elem_type;
 }
 
@@ -157,8 +157,8 @@ std::expected<std::vector<std::byte>, Refusal> with_cached_encoder(std::span<con
   for (int k = 0; k < cache.frames; ++k) {
     const std::string name = feature_input_name(cache.features, k);
     if (std::ranges::contains(summary->inputs, name, &OnnxInput::name))
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                     std::format("ONNX: an input is already called \"{}\"", name)});
+      return std::unexpected(
+          Refusal{RefusalCode::ModelMismatch, std::format("ONNX: an input is already called \"{}\"", name)});
     inputs.push_back(
         SplitTensor{.name = name, .elem_type = *type, .dims = {1, feature_channels(cache), -1, -1}});
     if (cache.half) {
