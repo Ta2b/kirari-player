@@ -26,8 +26,10 @@ class CloseWatch {
         "close guard", ThreadReport([](const Refusal&) {}),
         [this, limit, action = std::move(on_stuck)](const std::stop_token& stop, const ThreadReport&) {
           std::unique_lock lock(mutex_);
-          // False: the delay passed without a stop request.
-          if (!wake_.wait_for(lock, stop, limit, [&] { return stop.stop_requested(); })) action();
+          // False: the delay passed, or, with libstdc++, a stop that came between its check of the condition
+          // and its check of the token.
+          const bool stopped = wake_.wait_for(lock, stop, limit, [&] { return stop.stop_requested(); });
+          if (!stopped && !stop.stop_requested()) action();
         });
     if (started) thread_ = std::move(*started);
   }

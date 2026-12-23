@@ -23,6 +23,20 @@ TEST_CASE("Close guard: a wait that ends in time triggers nothing (A10-04)", "[a
   CHECK(std::chrono::steady_clock::now() - since < 5s);  // the guard does not hold back the closing
 }
 
+// The guard of a loop left without trouble lives some microseconds: the stop then comes while its thread
+// starts to wait, up to once in 130 closings around these times.
+TEST_CASE("Close guard: a stop that comes as the thread starts to wait is not a delay passed (P74-01)",
+          "[app][close]") {
+  std::atomic<int> stuck{0};
+  for (int k = 0; k < 5'000; ++k) {
+    const CloseWatch watch(60s, [&] { ++stuck; });
+    const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(5 + k % 16);
+    while (std::chrono::steady_clock::now() < until) {
+    }
+  }
+  CHECK(stuck == 0);
+}
+
 TEST_CASE("Close guard: a GPU that does not answer triggers the exit, only once (A10-04)", "[app][close]") {
   std::atomic<int> stuck{0};
   {
