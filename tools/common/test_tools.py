@@ -104,6 +104,28 @@ class Scripts(unittest.TestCase):
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # 0 before
             self.assertIn("measurement failed", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
 
+    def test_ring_gate_gives_its_verdict_and_its_figures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            grey = np.full((8, 8, 3), 30000, np.uint16)
+            write_ppm16(t / "a.ppm", grey)
+            write_ppm16(t / "b.ppm", grey + 3000)
+            stub = t / "stub.sh"  # --x: another image than without
+            stub.write_text(
+                f'#!/bin/bash\ni={t}/a.ppm\nfor a in "$@"; do case $a in --snapshot=*) o=${{a#--snapshot=}};; '
+                f'--x) i={t}/b.ppm;; esac; done\ncp "$i" "$o"\n')
+            stub.chmod(0o755)
+            (t / "cal.mkv").write_bytes(b"")
+            (t / "shots.tsv").write_text("cal01\tcal\t0\tcalibration\n")
+            env = dict(os.environ, L=str(stub), CAL=str(t / "cal.mkv"), STILLS=tmp, SHOTS=str(t / "shots.tsv"))
+            for options, code, verdict in (("", 0, "pass"), ("--x", 1, "FAIL")):
+                run = subprocess.run(["bash", str(TOOLS / "grade/compare_shots.sh"), "", options, str(t / "out")],
+                                     env=env, capture_output=True, text=True, timeout=120)
+                self.assertEqual(run.returncode, code, run.stdout + run.stderr)
+                row = (t / "out/resume.tsv").read_text(encoding="utf-8").splitlines()[1].split("\t")
+                self.assertEqual(row[-1], verdict)
+                self.assertEqual(all(row[2:-1]), True, row)  # the five figures kept
+
 
 class WrapLumaRgb(unittest.TestCase):
     def test_both_chroma_upsamplings_give_a_valid_model(self):

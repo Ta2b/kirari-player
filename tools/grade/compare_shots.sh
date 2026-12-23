@@ -102,7 +102,7 @@ print("\t".join(f"{s[k]:.3f}" for k in ("mean", "p95", "p99", "p99.9", "max")) +
 PY
 )
   fi
-  if [[ "$verdict" != *passe && "$verdict" != *ÉCHEC ]]; then
+  if [[ "$verdict" != *pass && "$verdict" != *FAIL ]]; then
     # The measurement returned nothing (truncated PPM, de_itp.py in error): a shot without a verdict is a
     # failure.
     echo "$name: measurement failed, no verdict"
@@ -112,7 +112,7 @@ PY
   fi
   printf '%s\t%s\t%s\n' "$name" "$kind" "$verdict" >> "$summary"
   echo "$name ($kind): $verdict"
-  [[ "$verdict" == *ÉCHEC ]] && failed=1
+  [[ "$verdict" == *FAIL ]] && failed=1
 done < "$SHOTS"
 echo "summary: $summary (p95 ≤ $MAX_P95, p99.9 ≤ $MAX_P999 per shot)"
 exit $failed
