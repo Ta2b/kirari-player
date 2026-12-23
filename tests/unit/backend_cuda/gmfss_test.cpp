@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/worse.h"
 #include "backend_fixture.h"
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "kernels/ref/half.h"
@@ -61,7 +62,7 @@ constexpr double kGmfssNmse = 5e-7;  // measured at most 3.4e-8 (RTX 4070 Ti)
 float worst_of(const std::vector<float>& got, const std::vector<float>& expected) {
   REQUIRE(got.size() == expected.size());
   float worst = 0.0F;
-  for (std::size_t i = 0; i < got.size(); ++i) worst = std::max(worst, std::fabs(got[i] - expected[i]));
+  for (std::size_t i = 0; i < got.size(); ++i) worst = worse(worst, std::fabs(got[i] - expected[i]));
   return worst;
 }
 

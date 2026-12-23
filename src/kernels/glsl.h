@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "kernels/error.h"
@@ -41,8 +40,6 @@ struct GlslConstant {
   std::int64_t integer = 0;   // Int, Uint
   std::string comment;
 };
-
-inline constexpr std::string_view kGlslHeaderName = "kirari_kernels_spec.glsl";
 
 // All constants, in header order.
 std::vector<GlslConstant> glsl_constants();

@@ -563,6 +563,11 @@ TEST_CASE("The home screen's card stays in the window and scrolls when it is tal
   }
 }
 
+// The menu opens beside the card from this width on.
+bool room_beside_card(const WindowCase& at) {
+  return static_cast<float>(at.width) / static_cast<float>(at.scale) >= 9.6F;
+}
+
 TEST_CASE("The menu that opens with the home screen leaves its card in view", "[app][ui]") {
   for (const WindowCase& at : kWindows) {
     INFO(at.width << " x " << at.height << " at " << at.scale << " %");
@@ -570,7 +575,7 @@ TEST_CASE("The menu that opens with the home screen leaves its card in view", "[
     home.ui().open_beside_home();
     const ImGuiWindow& card = home.card();
     const ImGuiWindow* menu = ImGui::FindWindowByName("###settings");
-    CHECK(home.ui().settings_open() == (static_cast<float>(at.width) / static_cast<float>(at.scale) >= 9.6F));
+    CHECK(home.ui().settings_open() == room_beside_card(at));
     if (home.ui().settings_open()) CHECK(menu != nullptr);
     if (menu != nullptr) CHECK_FALSE(card.Rect().Overlaps(menu->Rect()));
   }
@@ -626,15 +631,16 @@ TEST_CASE("The menu that opens with the home screen shows its pages whole", "[ap
     HomeFrames home(at.width, at.height, at.scale);
     home.ui().open_beside_home();
     static_cast<void>(home.card());
-    if (!home.ui().settings_open()) continue;
+    if (!room_beside_card(at)) continue;
+    REQUIRE(home.ui().settings_open());
     const ImGuiID categories = menu_window("/##categories_").ID;
-    const ImGuiID tabs = ImHashStr("##onglets", 0, ImGui::FindWindowByName("###settings")->ID);
+    const ImGuiID tabs = ImHashStr("##tabs", 0, ImGui::FindWindowByName("###settings")->ID);
     int category = -1;
     const char* shown = "";
     for (const SettingsPage& page : settings_pages()) {
       if (std::string_view(page.category) != std::exchange(shown, page.category)) {
         ++category;
-        press_in_menu(home, ImHashStr("##categorie", 0, ImHashData(&category, sizeof(category), categories)));
+        press_in_menu(home, ImHashStr("##category", 0, ImHashData(&category, sizeof(category), categories)));
       }
       press_in_menu(home, ImHashStr(i18n::tr(page.name), 0, tabs));
       INFO(at.width << " x " << at.height << " at " << at.scale << " %, " << page.category << " > "

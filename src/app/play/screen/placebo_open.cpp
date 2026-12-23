@@ -41,6 +41,7 @@
 #include "app/play/screen/window_size.h"
 #include "app/play/session/osd_text.h"
 #include "app/play/session/present_watch.h"
+#include "chain/plan/gpu_tier.h"
 #include "chain/plan/hdr_output.h"
 #include "core/clock.h"
 #include "core/file_sync.h"
@@ -326,12 +327,11 @@ constexpr std::array<const char*, 15> kOptionalExtensions{
 
 // --- Choosing the card ---
 
-// On a machine with two cards (RTX laptop + iGPU: Optimus, PRIME), libplacebo takes the first one the system
-// gives it, often the iGPU, and CUDA then refuses the card. Without a requested card, the discrete NVIDIA RTX
-// card is preferred; only when another card exists, a machine with one card does not change. Nothing if it
-// cannot present: pl_vulkan_create fails and the automatic choice takes over.
-std::string preferred_rtx_name(pl_vk_inst inst) {
-  constexpr std::uint32_t kNvidiaPci = 0x10DE;
+// On a machine with several cards (RTX laptop + iGPU: Optimus, PRIME), libplacebo takes the first one the
+// system gives it, often the iGPU, and CUDA then refuses the card. Without a requested card, preferred_card
+// names the one to take. Nothing if it cannot present: pl_vulkan_create fails and the automatic choice takes
+// over.
+std::string preferred_device_name(pl_vk_inst inst) {
   const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
       inst->get_proc_addr(inst->instance, "vkEnumeratePhysicalDevices"));
   const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
@@ -342,30 +342,27 @@ std::string preferred_rtx_name(pl_vk_inst inst) {
   std::vector<VkPhysicalDevice> devices(count);
   if (enumerate(inst->instance, &count, devices.data()) != VK_SUCCESS) return {};
   // A software device (lavapipe, installed next to a single RTX) is not a second card, as in device_names.
-  std::string rtx;
-  int cards = 0;
+  std::vector<GpuFacts> cards;
   for (VkPhysicalDevice device : devices) {
     VkPhysicalDeviceProperties properties{};
     properties_of(device, &properties);
     if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
-    ++cards;
-    if (rtx.empty() && properties.vendorID == kNvidiaPci &&
-        properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
-        std::string_view(properties.deviceName).contains("RTX"))
-      rtx = properties.deviceName;
+    cards.push_back({.name = properties.deviceName,
+                     .vendor = vendor_from_pci(properties.vendorID),
+                     .integrated = properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU});
   }
-  return cards >= 2 ? rtx : std::string();
+  return preferred_card(cards);
 }
 
-// The card to request from libplacebo: the options', otherwise the preferred RTX (null: automatic choice).
+// The card to request from libplacebo: the options', otherwise the preferred one (null: automatic choice).
 // Its name stays in the Impl, alive until pl_vulkan_create.
 template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   if (!options.device_name.empty()) return options.device_name.c_str();
   if (options.allow_software) return nullptr;
-  impl.device_choice = preferred_rtx_name(impl.inst);
+  impl.device_choice = preferred_device_name(impl.inst);
   if (impl.device_choice.empty()) return nullptr;
-  impl.channel->info("several cards: the NVIDIA RTX card \"{}\" is preferred", impl.device_choice);
+  impl.channel->info("several cards: \"{}\" is preferred", impl.device_choice);
   return impl.device_choice.c_str();
 }
 

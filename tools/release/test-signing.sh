@@ -128,3 +128,66 @@ if resign "$work/r2" >/dev/null 2>&1; then fail "re-signing launders a replaced 
 rm "$work/r3/kirari-linux-x64.tar.gz"
 if resign "$work/r3" >/dev/null 2>&1; then fail "re-signing accepts that an archive of the manifest is missing"; fi
 echo "test-signing: re-signing verified"
+
+# The swap in the release, stopped anywhere, leaves something the next pass finishes: a new manifest with the
+# old signature is refused by every player. A fake gh keeps the assets in a folder, "<id> <name>" per file, and
+# stops after the number of calls that write given by GH_STOP.
+mkdir -p "$work/bin" "$work/old" "$work/new"
+cat > "$work/bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$1" = api ] && shift
+write() { local n; n=$(($(cat "$GH_DIR.writes") + 1)); echo "$n" > "$GH_DIR.writes"; [ "$n" -le "${GH_STOP:-99}" ] || { echo "HTTP 502" >&2; exit 1; }; }
+case "$1" in
+  repos/o/r/releases/tags/v9.9.9) ls "$GH_DIR" ;;
+  -X)
+    id="${3##*/}"; old="$(ls "$GH_DIR" | grep "^$id ")"
+    write
+    if [ "$2" = DELETE ]; then rm "$GH_DIR/$old"; else
+      name="${5#name=}"
+      ! ls "$GH_DIR" | grep -q " $name\$" || { echo "already_exists" >&2; exit 1; }
+      mv "$GH_DIR/$old" "$GH_DIR/$id $name"
+    fi ;;
+  *) echo "unexpected: gh $*" >&2; exit 1 ;;
+esac
+GH
+chmod +x "$work/bin/gh"
+swap() { PATH="$work/bin:$PATH" KIRARI_UPDATE_PUBKEY="$active" KIRARI_UPDATE_PUBKEY_BACKUP="$backup" "$here/manifest-swap.sh" "$@"; }
+for age in old new; do
+  printf 'archive' > "$work/$age/kirari-linux-x64.tar.gz"
+  AJP_UPDATE_KEY="$work/active.pem" "$here/sign-manifest.sh" 9.9.9 stable "$work/$age" "https://example.invalid/$age" >/dev/null
+done
+release() {  # folder: the old pair in place, the new one uploaded beside it
+  rm -rf "$1" && mkdir -p "$1"
+  cp "$work/old/manifest.toml" "$1/1 manifest.toml" && cp "$work/old/manifest.toml.sig" "$1/2 manifest.toml.sig"
+  cp "$work/new/manifest.toml" "$1/3 manifest.toml.next" && cp "$work/new/manifest.toml.sig" "$1/4 manifest.toml.sig.next"
+  echo 0 > "$1.writes"
+}
+downloaded() {  # assets-folder: its files under their own names, as gh release download writes them
+  rm -rf "$1.dl" && mkdir "$1.dl"
+  for f in "$1"/*; do cp "$f" "$1.dl/${f##* }"; done
+  echo "$1.dl"
+}
+for stop in 0 1 2 3; do
+  assets="$work/assets$stop"
+  release "$assets"
+  if GH_DIR="$assets" GH_STOP=$stop swap finish o/r v9.9.9 >/dev/null 2>&1; then fail "a swap stopped after $stop writes says it is done"; fi
+  state="$(swap state "$(downloaded "$assets")")"
+  want=interrupted; [ "$stop" -gt 0 ] || want=whole   # nothing done yet: the old pair still serves
+  [ "$state" = "$want" ] || fail "a swap stopped after $stop writes: \"$state\" instead of \"$want\""
+  GH_DIR="$assets" swap finish o/r v9.9.9 >/dev/null || fail "the swap stopped after $stop writes is not finished"
+  [ "$(swap state "$(downloaded "$assets")")" = whole ] || fail "the swap finished after $stop writes leaves an unsigned manifest"
+  cmp -s "$assets.dl/manifest.toml" "$work/new/manifest.toml" || fail "the swap finished after $stop writes leaves the old manifest"
+  [ "$(ls "$assets" | wc -l)" = 2 ] || fail "the swap finished after $stop writes leaves provisional files: $(ls "$assets")"
+done
+# Without anything to put in place, or a signature that belongs to neither manifest: nothing is touched.
+if GH_DIR="$work/assets0" swap finish o/r v9.9.9 >/dev/null 2>&1; then fail "a swap without a file to put in place says it is done"; fi
+mkdir "$work/broken" && cp "$work/new/manifest.toml" "$work/old/manifest.toml.sig" "$work/broken/"
+[ "$(swap state "$work/broken")" = broken ] || fail "a manifest with the signature of another one is not called broken"
+cp "$work/r1/manifest.toml.sig" "$work/broken/manifest.toml.sig.next"
+[ "$(swap state "$work/broken")" = broken ] || fail "a provisional signature of another manifest is taken for the end of a swap"
+# A manifest without its signature goes nowhere: the pair in place would be lost.
+release "$work/half" && rm "$work/half/4 manifest.toml.sig.next"
+if GH_DIR="$work/half" swap finish o/r v9.9.9 >/dev/null 2>&1; then fail "a manifest uploaded without its signature takes the place of the old one"; fi
+[ "$(swap state "$(downloaded "$work/half")")" = whole ] || fail "a manifest uploaded without its signature broke the pair in place"
+echo "test-signing: an interrupted swap of the manifest is finished"

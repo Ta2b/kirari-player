@@ -198,6 +198,10 @@ constexpr std::array kPlayer{
     Entry{"CUDA: one compute lane, not enough free video memory",
           "CUDA : une seule voie de calcul, mémoire vidéo libre insuffisante"},
     Entry{"Thai", "Thaï"},
+    Entry{"The display is on another graphics card than the one rendering: plug it into the card that "
+          "renders for G-SYNC and lower latency",
+          "L'écran est branché sur une autre carte graphique que celle du rendu : branchez-le sur la carte "
+          "qui fait le rendu, pour le G-SYNC et moins de latence"},
     Entry{"The display is on another graphics card than the one rendering: switch the laptop to dGPU only "
           "mode for G-SYNC and lower latency",
           "L'écran est branché sur une autre carte graphique que celle du rendu : passez le portable en mode "

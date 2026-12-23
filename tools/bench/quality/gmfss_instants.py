@@ -223,8 +223,8 @@ class Gmfss:
 
 def rife_flow(sess, names, a, b, t):
     (pa, (top, left)), (pb, _) = models.pad(a, models.ALIGN), models.pad(b, models.ALIGN)
-    x = models.rife_input(pa, pb, t, 11).astype(np.float16)
-    _, flow, mask = sess.run(names, {sess.get_inputs()[0].name: x})
+    x = models.rife_input(pa, pb, t, 11)
+    _, flow, mask = sess.run(names, models.rife_feeds(sess, x))
     _, h, w = a.shape
     window = (slice(None), slice(top, top + h), slice(left, left + w))
     flow = flow[0].astype(np.float32)[window]
@@ -234,8 +234,8 @@ def rife_flow(sess, names, a, b, t):
 
 def rife_at(sess, names, a, b, t):
     (pa, (top, left)), (pb, _) = models.pad(a, models.ALIGN), models.pad(b, models.ALIGN)
-    x = models.rife_input(pa, pb, t, 11).astype(np.float16)
-    _, flow, mask = sess.run(names, {sess.get_inputs()[0].name: x})
+    x = models.rife_input(pa, pb, t, 11)
+    _, flow, mask = sess.run(names, models.rife_feeds(sess, x))
     _, h, w = a.shape
     window = (slice(None), slice(top, top + h), slice(left, left + w))
     flow = flow[0].astype(np.float32)[window]

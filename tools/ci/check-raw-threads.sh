@@ -7,6 +7,7 @@
 # refusal instead); declaring a member stays allowed, constructing it in a member initializer list
 # ("thread_([this] {…})") or by emplace / emplace_back does not.
 set -euo pipefail
+cd "$(dirname "$0")/../.."
 hits=$(git ls-files -z -- 'src/*.cpp' 'src/*.h' ':!src/core/thread.h' | xargs -0 perl -e '
   my (%files, %names);
   for my $file (@ARGV) {

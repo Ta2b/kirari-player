@@ -22,9 +22,12 @@
 #include "fused_reference.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "onnx/rife_split.h"
+#include "worse.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
+
+using kirari::test::worse;
 
 namespace fs = std::filesystem;
 
@@ -139,7 +142,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
     for (std::size_t i = 0; i < want[c].data.size(); ++i) {
       const double d = static_cast<double>(got[c].data[i]) - static_cast<double>(want[c].data[i]);
       square += d * d;
-      worst = std::max(worst, std::abs(d));
+      worst = worse(worst, std::abs(d));
       ++count;
     }
   }

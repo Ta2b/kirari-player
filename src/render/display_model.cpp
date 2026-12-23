@@ -1,5 +1,4 @@
-// Display model and contract (display_model.h): KWin's scale, limiter curve measured by RTINGS on a QD-OLED,
-// announced HDR10 metadata.
+// Display model and contract (display_model.h): KWin's scale, limiter curve measured by RTINGS on a QD-OLED.
 #include "render/display_model.h"
 
 #include <algorithm>
@@ -59,15 +58,6 @@ std::array<double, 5> abl_to_full_frame(double panel_peak_nits, double full_fram
   for (std::size_t i = 0; i < out.size(); ++i)
     out[i] = panel_peak_nits * std::exp(-drop * (top - std::log(kQdOled[i].nits)) / span);
   return out;
-}
-
-ContractMetadata contract_metadata(const DisplayContract& contract) {
-  const double k = contract.k();
-  return ContractMetadata{.primaries = contract.primaries.value_or(kDisplayP3),
-                          .min_luma = contract.min_nits / k,
-                          .max_luma = contract.content_peak_nits(),
-                          .max_cll = contract.content_peak_nits(),
-                          .max_fall = contract.content_frame_average_nits()};
 }
 
 double DisplayModel::scale() const {

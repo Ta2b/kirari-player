@@ -9,6 +9,7 @@ project(gmflow_backbone_empty LANGUAGES CXX)
 set(KIRARI_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../src")
 add_executable(gmflow_backbone_empty gmflow_backbone_empty.cpp "${KIRARI_SRC}/onnx/gmflow_native.cpp"
                "${KIRARI_SRC}/onnx/onnx_conv_node.cpp" "${KIRARI_SRC}/onnx/gmflow_onnx_view.cpp"
+               "${KIRARI_SRC}/onnx/conv_weights.cpp"
                "${KIRARI_SRC}/lower/onnx_reader.cpp" "${KIRARI_SRC}/lower/onnx_tensor.cpp"
                "${KIRARI_SRC}/lower/protobuf.cpp" "${KIRARI_SRC}/kernels/ref/half.cpp")
 target_compile_features(gmflow_backbone_empty PRIVATE cxx_std_23)

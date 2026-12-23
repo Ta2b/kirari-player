@@ -10,6 +10,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "../../support/worse.h"
 #include "kernels/ref/warp.h"
 #include "kernels/spec.h"
 
@@ -24,7 +25,7 @@ float max_diff(const RgbImage& a, const RgbImage& b) {
   for (std::size_t c = 0; c < 3; ++c) {
     for (int y = 0; y < a.height(); ++y) {
       for (int x = 0; x < a.width(); ++x)
-        worst = std::max(worst, std::fabs(a.planes[c].at(x, y) - b.planes[c].at(x, y)));
+        worst = worse(worst, std::fabs(a.planes[c].at(x, y) - b.planes[c].at(x, y)));
     }
   }
   return worst;
@@ -175,7 +176,7 @@ TEST_CASE("overall motion: on a zero flow, the true frame of the instant", "[war
           for (std::size_t c = 0; c < 3; ++c) {
             for (int y = 4; y < 44; ++y) {
               for (int x = 4; x < 60; ++x)
-                worst = std::max(worst, std::fabs(got->planes[c].at(x, y) - truth.planes[c].at(x, y)));
+                worst = worse(worst, std::fabs(got->planes[c].at(x, y) - truth.planes[c].at(x, y)));
             }
           }
           CHECK(worst < 1e-2F);
@@ -204,7 +205,7 @@ TEST_CASE("overall motion: a grid of unequal steps keeps its axes", "[warp][pan]
     for (std::size_t c = 0; c < 3; ++c) {
       for (int y = 4; y < 44; ++y) {
         for (int x = 6; x < 58; ++x)
-          worst = std::max(worst, std::fabs(got->planes[c].at(x, y) - truth.planes[c].at(x, y)));
+          worst = worse(worst, std::fabs(got->planes[c].at(x, y) - truth.planes[c].at(x, y)));
       }
     }
     CHECK(worst < 6e-3F);

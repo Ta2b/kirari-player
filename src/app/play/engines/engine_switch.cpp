@@ -47,6 +47,22 @@ std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::
   return out;
 }
 
+bool names_an_rtx(std::span<const std::string> cards) {
+  return std::ranges::any_of(
+      cards, [](const std::string& card) { return card.contains("RTX") && !card.contains("NVK"); });
+}
+
+std::vector<core::EngineId> offered_engines(std::vector<core::EngineId> installed, bool tensor_cores,
+                                            std::span<const std::string> cards) {
+  if (!tensor_cores && !names_an_rtx(cards)) std::erase(installed, core::EngineId::Cuda);
+  return installed;
+}
+
+bool keeps_engine_choice(core::EngineId asked, std::optional<core::EngineId> opened,
+                         std::optional<RefusalCode> refusal, bool rtx_elsewhere) {
+  return opened == asked || refusal == RefusalCode::SdkRejected || rtx_elsewhere;
+}
+
 core::Settings using_engine(core::Settings settings, core::EngineId id) {
   if (!std::ranges::contains(settings.chosen_engines, id)) settings.chosen_engines.push_back(id);
   if (!std::ranges::contains(settings.installed_engines, id)) settings.installed_engines.push_back(id);

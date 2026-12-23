@@ -675,10 +675,9 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   log->info("GPU: {}", gpu_line(gpu));
   note_card_facts(gpu, p.screen.device());
   note_preset_facts(settings);
-  if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
-                                     p.screen.device());
-      told)
-    p.add_notice(*told);
+  p.add_notice(note_render_device(
+      p.screen.window(), p.display ? p.display->connector : std::string(), p.screen.device(),
+      scripted_run(p.options) ? std::filesystem::path() : paths::notices(p.settings_path.parent_path())));
   const std::span<const std::string_view> rife_order = rife_preference(gpu);
   auto rife_found = choose_rife_model(p.options, p.paths.home, settings, rife_order, p.paths.models);
   if (rife_found) c.rife_choice = std::move(*rife_found);

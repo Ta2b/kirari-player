@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "app/play/i18n/i18n.h"
@@ -23,9 +24,11 @@ namespace kirari::app::play {
 i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
                                  bool video_reopens, std::string& problem);
 
-// The chosen engine replaced at opening; a driver too old is said as such.
-i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, core::EngineId wanted,
-                                 core::EngineId in_use);
+// The chosen engine replaced at opening; a driver too old is said as such. Empty when no card of this machine
+// can play it (offered_engines): nothing is missing (an RTX replaced by a Radeon).
+i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, std::optional<core::EngineId> wanted,
+                                 std::optional<core::EngineId> in_use, bool tensor_cores,
+                                 std::span<const std::string> cards);
 
 // CUDA offered on a card that arrived after the engine was chosen: the assistant only presents the engines at
 // the first launch, and Vulkan would play for good without a word. Once per card (notices.toml), whatever the

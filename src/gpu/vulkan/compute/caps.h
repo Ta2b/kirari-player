@@ -57,9 +57,8 @@ struct DeviceCaps {
   DeviceUuid pipeline_cache_uuid{};  // the one the driver writes into the header of its pipeline cache
   std::optional<PciAddress> pci;     // without VK_EXT_pci_bus_info (lavapipe, MoltenVK): absent
   Features enabled;
-  // Subgroups (Vulkan 1.1): size and operations in compute; 0 if compute has no access to them.
+  // Subgroup size in compute (Vulkan 1.1); 0 if compute has no access to them.
   std::uint32_t subgroup_size = 0;
-  VkSubgroupFeatureFlags subgroup_operations = 0;
   // Sizes a compute pipeline can require (Vulkan 1.3, subgroup size control: AMD 32 or 64, Intel 8 to 32); 0
   // if compute cannot require any.
   std::uint32_t min_subgroup_size = 0;

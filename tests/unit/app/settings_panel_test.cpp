@@ -117,7 +117,7 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
   settings.preset = Preset::Custom;
   settings.rife_model.clear();  // the default: RIFE 4.25
   PanelRig menu(settings, playing(episode(), settings));
-  menu.press("Interpolation", "##onglets");
+  menu.press("Interpolation", "##tabs");
   menu.choose("Interpolation", "RIFE 4.22 lite");
   menu.choose("Interpolation", "Off##interpolation");
   CHECK(menu.running.rife_factor == 0);
@@ -145,7 +145,7 @@ TEST_CASE("Menu: every value the FPS limit rail gives can be saved", "[app][sett
     choices.display_hz = hz;
     const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
     PanelRig menu(settings, playing(choices, settings));
-    menu.press("Interpolation", "##onglets");
+    menu.press("Interpolation", "##tabs");
     int lowest = 0;
     int refused = 0;
     menu.drag_left("FPS limit", [&] {
@@ -167,7 +167,7 @@ TEST_CASE("Menu: the FPS limit just under the display is one step away from its 
     const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
     REQUIRE(settings.auto_cap == 0);
     PanelRig menu(settings, playing(choices, settings));
-    menu.press("Interpolation", "##onglets");
+    menu.press("Interpolation", "##tabs");
     // Three pixels past the first value: the frame after it is the one where a rail that grows would jump.
     int below = 0;
     menu.drag_left("FPS limit", [&] { return menu.running.auto_cap == 0 || ++below < 3; });
@@ -325,7 +325,7 @@ TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommen
   const char* other = GENERATE("Anime4K", "ArtCNN");
   CAPTURE(settings.natural_lines, other);
   PanelRig menu(settings, playing(offered, settings));
-  menu.press("Upscaling", "##onglets");
+  menu.press("Upscaling", "##tabs");
   menu.choose("Upscaling", other);
   REQUIRE(menu.text().contains("To apply:"));
   menu.choose("Upscaling", "AnimeJaNai (recommended)");
@@ -539,7 +539,7 @@ TEST_CASE("Menu: the strengths of the stabilization agree with it in French", "[
     settings.temporal_fix = level;
     PanelRig menu(settings, playing(episode(), settings));
     menu.category(1);
-    menu.press(i18n::tr("Upscaling"), "##onglets");
+    menu.press(i18n::tr("Upscaling"), "##tabs");
     CHECK(menu.text().contains(std::format("Stabilisation temporelle {{ {} }}", name)));
   }
 }
@@ -553,7 +553,7 @@ TEST_CASE("Menu: the statistics name the key [keys] binds to them", "[app][setti
     apply_user_keys(user_toml);
     PanelRig menu({}, episode());
     menu.category(0);
-    menu.press("On screen", "##onglets");
+    menu.press("On screen", "##tabs");
     return menu.text();
   };
   CHECK(page("").contains("All statistics (Tab)"));

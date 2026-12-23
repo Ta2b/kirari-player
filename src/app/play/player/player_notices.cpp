@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "app/play/engines/engine_switch.h"
 #include "app/play/settings/notices.h"
 #include "core/log.h"
 
@@ -27,13 +28,16 @@ i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional
   return {};
 }
 
-i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, core::EngineId wanted,
-                                 core::EngineId in_use) {
+i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, std::optional<core::EngineId> wanted,
+                                 std::optional<core::EngineId> in_use, bool tensor_cores,
+                                 std::span<const std::string> cards) {
+  if (!wanted || !in_use || wanted == in_use) return {};
+  if (offered_engines({*wanted}, tensor_cores, cards).empty()) return {};
   if (passed_over == RefusalCode::SdkRejected)
-    return i18n::ui_tr_format("{} needs a newer graphics driver: {} is used, slower", engine_label(wanted),
-                              engine_label(in_use));
+    return i18n::ui_tr_format("{} needs a newer graphics driver: {} is used, slower", engine_label(*wanted),
+                              engine_label(*in_use));
   return i18n::ui_tr_format("{} unavailable: {} is used, slower (Settings > Video > General)",
-                            engine_label(wanted), engine_label(in_use));
+                            engine_label(*wanted), engine_label(*in_use));
 }
 
 i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFacts& gpu,
@@ -46,20 +50,7 @@ i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFac
   if (std::ranges::none_of(view.engines,
                            [](const EngineRow& row) { return row.offer.id == kCuda && row.usable; }))
     return {};
-  auto seen = read_notices(notices);
-  if (!seen) {  // perhaps offered already: the next launch will know
-    log_channel("app")->warn("{}", seen.error().detail);
-    return {};
-  }
-  toml::table& section = notice_section(*seen, "engines");
-  if (!section["cuda_offered"].is_array()) section.insert_or_assign("cuda_offered", toml::array{});
-  toml::array& cards = *section["cuda_offered"].as_array();
-  if (std::ranges::any_of(cards,
-                          [&](const toml::node& card) { return card.value<std::string>() == gpu.name; }))
-    return {};
-  cards.push_back(gpu.name);
-  if (auto written = write_notices(notices, *seen); !written)
-    log_channel("app")->warn("{}", written.error().detail);
+  if (!first_notice(notices, "engines", "cuda_offered", gpu.name)) return {};
   log_channel("app")->info("CUDA offered once on {}", gpu.name);
   return i18n::ui_tr("This graphics card can play with CUDA, faster than Vulkan: Video > General > Backend.");
 }

@@ -13,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/worse.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "kernels/ref/half.h"
 #include "lower/import.h"
@@ -20,6 +21,8 @@
 
 namespace kirari::gpu::span_fp8 {
 namespace {
+
+using kirari::test::worse;
 
 Conv zero_conv(int outs, int taps, int inputs) {
   return Conv{.weights = std::vector<std::uint16_t>(static_cast<std::size_t>(outs * taps * inputs), 0),
@@ -79,7 +82,7 @@ TEST_CASE("the CPU SPAN renders the upscale closest to a package made for it", "
         for (int x = 0; x < 2 * kW; ++x) {
           const float want = rgb[static_cast<std::size_t>((c * kH + y / 2) * kW + x / 2)];
           const float got = out[static_cast<std::size_t>((c * 2 * kH + y) * 2 * kW + x)];
-          worst = std::max(worst, std::abs(got - want));
+          worst = worse(worst, std::abs(got - want));
         }
     CHECK(worst < 1e-6F);
   }
@@ -158,7 +161,7 @@ TEST_CASE("the CPU SPAN renders what the IR interpreter renders from the real b5
   const std::vector<float> mine = forward(*package, rgb, kH, kW);
   REQUIRE(mine.size() == theirs.size());
   float worst = 0.0F;
-  for (std::size_t i = 0; i < mine.size(); ++i) worst = std::max(worst, std::abs(mine[i] - theirs[i]));
+  for (std::size_t i = 0; i < mine.size(); ++i) worst = worse(worst, std::abs(mine[i] - theirs[i]));
   WARN("largest gap to the b5f48: " << worst);
   CHECK(worst < 1e-5F);  // 4.1e-6 measured on the CPU (Debug, GCC)
 }

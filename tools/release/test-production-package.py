@@ -246,16 +246,55 @@ class ProductionTests(unittest.TestCase):
                 dest.add(root, arcname=root.name)
             appimage = work / "reader.AppImage"
             appimage.write_text('#!/bin/bash\n[ "$1" = --appimage-extract ] || exit 99\n'
-                                'mkdir -p squashfs-root/usr/lib\ncp -a "$FIXTURE_STAGE" squashfs-root/usr/lib/kirari\n')
+                                'mkdir -p squashfs-root/usr/lib\ncp -a "$FIXTURE_STAGE" squashfs-root/usr/lib/kirari\n'
+                                'cp "$FIXTURE_APPRUN" squashfs-root/AppRun\n')
             appimage.chmod(0o755)
             argv = ["bash", str(HERE / "smoke-linux.sh"), str(archive), str(appimage), "--inventory-only"]
-            env = dict(os.environ, FIXTURE_STAGE=str(root))
+            launcher = work / "AppRun"
+            launcher.write_text('#!/bin/bash\nexec "$(dirname "$0")/usr/lib/kirari/kirari" "$@"\n')
+            launcher.chmod(0o755)
+            env = dict(os.environ, FIXTURE_STAGE=str(root), FIXTURE_APPRUN=str(launcher))
             result = subprocess.run(argv, capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
+            # A launcher that names a path which is not in the AppImage: nothing opens on a double click.
+            launcher.write_text('#!/bin/bash\nexec "$(dirname "$0")/usr/bin/kirari" "$@"\n')
+            result = subprocess.run(argv, capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("AppRun", result.stderr)
+            launcher.write_text('#!/bin/bash\nexec "$(dirname "$0")/usr/lib/kirari/kirari" "$@"\n')
             (root / "models/rife/obsolete.onnx").write_bytes(b"unused")
             result = subprocess.run(argv, capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("obsolete.onnx", result.stderr)
+
+    def test_a_snapshot_without_the_clip_is_refused(self):
+        bands = [(255, 0, 0), (0, 255, 0), (255, 255, 0), (0, 0, 255), (255, 0, 255), (0, 255, 255)]
+        width, height = 192, 108
+
+        def shot(path, color):
+            path.write_bytes(b"P6\n%d %d\n255\n" % (width, height) +
+                             b"".join(bytes(color(x, y)) for y in range(height) for x in range(width)))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shot.ppm"
+            argv = [sys.executable, "-I", str(HERE / "check-test-pattern.py"), str(path)]
+            # testsrc2 with a third of each band under its moving shapes.
+            shot(path, lambda x, y: (128, 128, 128) if y < height // 3 else bands[x * 6 // width])
+            result = subprocess.run([*argv, "640x360"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            # A square clip leaves black bars on the sides.
+            side = (width - height) // 2
+            shot(path, lambda x, y: bands[(x - side) * 6 // height] if side <= x < side + height else (0, 0, 0))
+            result = subprocess.run([*argv, "64x64"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            # The preparation screen, a black video, colours swapped.
+            for wrong in (lambda x, y: (0, 160, 255) if y == 100 else (0, 0, 0),
+                          lambda x, y: (0, 0, 0),
+                          lambda x, y: bands[x * 6 // width][::-1]):
+                shot(path, wrong)
+                result = subprocess.run([*argv, "640x360"], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("test pattern", result.stderr)
 
     def test_cuda_module_required_unless_said(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -266,7 +266,7 @@ void PlaceboScreen::Impl::match_kwin() {
 }
 
 double PlaceboScreen::Impl::announced_fall(double max_nits) {
-  const double contract_fall = contract ? render::contract_metadata(*contract).max_fall : 0.0;
+  const double contract_fall = contract ? contract->content_frame_average_nits() : 0.0;
   if (contract_fall > 0.0) return std::min(max_nits, contract_fall);
   if (!grade) return 0.0;  // without a grade, the rendered white is not known: MaxFALL not announced
   const std::optional<render::OutputTune> tune = grade->output();

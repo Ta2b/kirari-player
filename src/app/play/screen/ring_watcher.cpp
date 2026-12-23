@@ -133,11 +133,6 @@ void RingWatcher::die(VkResult result) {
                            static_cast<int>(result));
 }
 
-std::uint64_t RingWatcher::wakes() const {
-  const std::scoped_lock lock(mutex_);
-  return wakes_;
-}
-
 void RingWatcher::run(const std::stop_token& stop) {
   std::vector<VkSemaphore> semaphores;
   std::vector<std::uint64_t> values;

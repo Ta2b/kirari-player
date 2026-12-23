@@ -18,7 +18,7 @@ mkdir -p "$work/crashes"
 one() {
   local build="$1" work="$2" target="$3"; shift 3
   mkdir -p "$work/$target"
-  "$build/tests/fuzz/kirari_fuzz_$target" "$work/$target" "tests/fuzz/corpus/$target" -rss_limit_mb=4096 \
+  "$build/tests/fuzz/kirari_fuzz_$target" "$work/$target" "tests/fuzz/corpus/$target" -rss_limit_mb=4096 -timeout=60 \
     -artifact_prefix="$work/crashes/$target-" -print_final_stats=1 "$@" >"$work/$target.log" 2>&1 && return
   echo "::error::target $target: see its log"
   tail -40 "$work/$target.log"

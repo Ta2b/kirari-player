@@ -497,6 +497,25 @@ TEST_CASE("changed settings are listed, defaults are not", "[problem_report]") {
 }
 
 // F35-05: a long list (the language presets) stays after its key, on one line.
+TEST_CASE("the libraries line gives the version that is loaded, not the build machine's",
+          "[problem_report]") {
+  const std::string built = "dav1d 1.4.1, freetype2 2.13.2, harfbuzz 8.3.0, fribidi 1.0.13";
+  CHECK(with_loaded_version(built, "harfbuzz", "14.1.0") ==
+        "dav1d 1.4.1, freetype2 2.13.2, harfbuzz 14.1.0, fribidi 1.0.13");
+  CHECK(with_loaded_version("fribidi 1.0.13", "fribidi", "1.0.16") == "fribidi 1.0.16");
+  // Not read at run time, or not in the build: as it was.
+  CHECK(with_loaded_version(built, "harfbuzz", "") == built);
+  CHECK(with_loaded_version(built, "buzz", "1") == built);
+}
+
+#if defined(__linux__)
+TEST_CASE("the system's FreeType and HarfBuzz are read at run time", "[problem_report]") {
+  const LoadedVersions loaded = loaded_versions();
+  CHECK(loaded.freetype.starts_with("2."));  // not the libtool number, 26.1.20
+  CHECK_FALSE(loaded.harfbuzz.empty());
+}
+#endif
+
 TEST_CASE("changed settings keep a long list whole, after its key", "[problem_report]") {
   PlaySettings s;
   s.language_version = LanguageVersion::Custom;

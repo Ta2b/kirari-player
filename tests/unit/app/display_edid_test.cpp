@@ -988,6 +988,23 @@ TEST_CASE("Display's card: the DRM connector names its card, the mismatch is rep
   CHECK_FALSE(screen_card_warns({.name = "RTX", .renders = true}, 2160, 240.0));
 }
 
+TEST_CASE("a display on another card is said once per pair of cards, in the machine's words", "[app][edid]") {
+  using kirari::app::play::screen_card_notice;
+  using kirari::app::play::ScreenCard;
+  const kirari::test::ScratchDir dir("screen-card");
+  const auto notices = dir / "notices.toml";
+  const ScreenCard igpu{.name = "Intel(R) UHD Graphics", .renders = false};
+  const auto laptop = screen_card_notice(notices, igpu, "NVIDIA GeForce RTX 4070 Laptop GPU", false);
+  CHECK(laptop.str().contains("dGPU only"));
+  // The next launch, with the same two cards, has nothing new to say.
+  CHECK(screen_card_notice(notices, igpu, "NVIDIA GeForce RTX 4070 Laptop GPU", false).empty());
+  // A desktop has no such mode: the cable is on the motherboard.
+  const auto desktop = screen_card_notice(notices, igpu, "NVIDIA GeForce RTX 5070", true);
+  REQUIRE_FALSE(desktop.empty());
+  CHECK_FALSE(desktop.str().contains("laptop"));
+  CHECK(screen_card_notice(notices, igpu, "NVIDIA GeForce RTX 5070", true).empty());
+}
+
 TEST_CASE("a hidden run sees the display it simulates, not its window's", "[app][edid]") {
   using kirari::app::play::content_peak_nits;
   using kirari::app::play::display_refresh_hz;

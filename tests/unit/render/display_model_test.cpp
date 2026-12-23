@@ -65,21 +65,6 @@ TEST_CASE("contract: k = 1.305, C_pk = 766, MaxFALL = 197 in content units", "[r
   for (const double nits : kirari::render::default_abl(600.0, false)) CHECK(nits == 600.0);
 }
 
-TEST_CASE("v2 contract metadata: C_pk announced, MaxFALL and black in content units", "[render][display]") {
-  kirari::render::DisplayContract c{.reference_nits = 265.0, .panel_peak_nits = 1000.0};
-  c.oled = true;
-  c.min_nits = 0.0005 * 265.0 / 203.0;
-  c.abl = kirari::render::default_abl(c.panel_peak_nits, c.oled);
-  const kirari::render::ContractMetadata meta = kirari::render::contract_metadata(c);
-  CHECK_THAT(meta.max_luma, WithinRel(766.0, 1e-3));
-  CHECK(meta.max_cll == meta.max_luma);
-  CHECK_THAT(meta.max_fall, WithinRel(196.8, 0.01));
-  CHECK_THAT(meta.min_luma, WithinRel(0.0005, 1e-9));
-  CHECK(meta.primaries == kirari::render::kDisplayP3);  // without EDID primaries
-  c.primaries = kirari::render::Chromaticities{0.68, 0.30, 0.25, 0.71, 0.15, 0.06, 0.3135, 0.3291};
-  CHECK(kirari::render::contract_metadata(c).primaries == *c.primaries);
-}
-
 TEST_CASE("limiter: the curve goes from the peak to the full field the display reports (C11-04)",
           "[render][display]") {
   // 800-nit WOLED, 150 at full field: from 800 at 2% to 150 at 100%, always decreasing.

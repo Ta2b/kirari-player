@@ -203,7 +203,7 @@ void SettingsPanel::draw_categories(float scale) {
     const auto index = static_cast<std::size_t>(category);
     rows[index] = ImGui::GetCursorScreenPos();
     ImGui::PushID(category);
-    if (ImGui::InvisibleButton("##categorie", {row_width, row_height}) && category != current) {
+    if (ImGui::InvisibleButton("##category", {row_width, row_height}) && category != current) {
       const int remembered = category_page_[index];
       page_ = remembered >= 0 ? remembered : first_page(category);
       select_tab_ = page_;
@@ -239,7 +239,7 @@ void SettingsPanel::draw_tabs() {
   const float margin =
       std::clamp(margins.x - missing / (2.0F * static_cast<float>(count)), margins.x * 0.4F, margins.x);
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(margin, margins.y));
-  const bool open = ImGui::BeginTabBar("##onglets");
+  const bool open = ImGui::BeginTabBar("##tabs");
   if (!open) {
     ImGui::PopStyleVar();
     return;

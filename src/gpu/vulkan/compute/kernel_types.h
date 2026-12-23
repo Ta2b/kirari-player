@@ -72,7 +72,7 @@ struct YuvPlanes {
   std::uint32_t height = 0;
 };
 
-// Resolved colour of a YUV image (effective_matrix, effective_range, effective_siting).
+// Colour of a YUV image, its missing tags already guessed (media/color.cpp).
 struct ColorSpec {
   kernels::Matrix matrix = kernels::Matrix::Bt709;
   kernels::Range range = kernels::Range::Limited;

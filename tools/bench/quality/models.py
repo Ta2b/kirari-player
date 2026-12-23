@@ -6,7 +6,8 @@
 
 A network is opened as shipped (FP16) or as the FP32 reference (fp32.py). On the processor, ONNX Runtime stores
 FP16 tensors in half precision but does each layer's sums in FP32: the "shipped against FP32" measurement is
-therefore a floor of what an engine that also sums in FP16 (CUDA, Vulkan) loses.
+therefore a floor of what an engine that also sums in FP16 (CUDA, Vulkan) loses. RIFE's warp grid enters in FP32,
+as the player's kernels compute it (fp32.split_grid).
 """
 import os
 import time
@@ -54,6 +55,13 @@ def rife_input(a, b, t, planes):
     return x
 
 
+def rife_feeds(sess, x):
+    """The inputs of an FP16 RIFE for x (rife_input): the frames in FP16, the grid in FP32 where the graph takes it
+    apart (fp32.split_grid)."""
+    first, *grid = [i.name for i in sess.get_inputs()]
+    return {first: x.astype(np.float16), **dict(zip(grid, (x[:, 7:9], x[:, 9:11])))}
+
+
 class Network:
     """An open network: kind is "span", "rife" or "drba"; seconds accumulates ONNX Runtime's time."""
 
@@ -68,6 +76,11 @@ class Network:
         self.inputs = self.sess.get_inputs()
         self.dtype = np.float16 if "float16" in self.inputs[0].type else np.float32
         planes = self.inputs[0].shape[1]
+        if planes == 11 and self.dtype == np.float16:
+            import fp32
+            import onnx
+
+            self.sess = _session(fp32.split_grid(onnx.load(path)).SerializeToString(), provider)
         if len(self.inputs) == 2 and planes == 7:
             self.kind = "drba"
         elif len(self.inputs) == 1 and planes in (7, 11):
@@ -81,7 +94,10 @@ class Network:
         self.seconds, self.runs = 0.0, 0
 
     def _run(self, feeds):
-        feeds = {k: v.astype(self.dtype) for k, v in feeds.items()}
+        if self.kind == "rife" and self.planes == 11 and self.dtype == np.float16:
+            feeds = rife_feeds(self.sess, next(iter(feeds.values())))
+        else:
+            feeds = {k: v.astype(self.dtype) for k, v in feeds.items()}
         start = time.perf_counter()
         out = self.sess.run(None, feeds)[0]
         self.seconds += time.perf_counter() - start

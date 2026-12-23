@@ -226,8 +226,13 @@ jobs:
         if: ${{ !inputs.skip_tests }}
         shell: pwsh
         run: |
-          ctest --preset windows-release-nogpu
+          ctest --preset windows-release-nogpu --output-junit "$env:GITHUB_WORKSPACE/junit.xml"
           if ($LASTEXITCODE -ne 0) { throw "tests" }
+      # As in ci.yml: a target that was not built, or tests that skip, are not a success.
+      - name: Skipped tests
+        if: ${{ !inputs.skip_tests }}
+        shell: bash
+        run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" windows
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.package.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:

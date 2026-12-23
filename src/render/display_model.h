@@ -48,8 +48,8 @@ struct DisplayContract {
   double reference_nits = kContentReferenceNits;  // the compositor's reference white
   double panel_peak_nits = 1000.0;                // panel peak, displayed cd/m²
   std::array<double, 5> abl{};                    // L_max at the kAblAreas areas, displayed cd/m²
-  std::optional<Chromaticities> primaries;        // from the EDID; nothing: unknown
-  double min_nits = 0.0;                          // announced black, displayed cd/m²
+  std::optional<Chromaticities> primaries;        // from the EDID, for the log; nothing: unknown
+  double min_nits = 0.0;                          // the panel's black, displayed cd/m²; for the log
   bool oled = false;
   bool from_compositor = false;  // the reference and the peak read from the compositor (KDE), not assumed
   // Where the peak comes from, for the log: without KDE, SDL headroom or EDID, the 1000 nits are only a
@@ -66,19 +66,6 @@ struct DisplayContract {
   double content_frame_average_nits() const { return abl.back() / k(); }  // content MaxFALL
   friend bool operator==(const DisplayContract&, const DisplayContract&) = default;
 };
-// The HDR10 metadata of the v2 contract, in content units: KWin shows content × k, so it scales them back to
-// the display as they are. Primaries from the EDID, otherwise Display P3; black and MaxFALL divided by k;
-// max_luma = max_cll = C_pk.
-struct ContractMetadata {
-  Chromaticities primaries;
-  double min_luma = 0.0;
-  double max_luma = 0.0;
-  double max_cll = 0.0;
-  double max_fall = 0.0;
-  friend bool operator==(const ContractMetadata&, const ContractMetadata&) = default;
-};
-inline constexpr Chromaticities kDisplayP3{0.680, 0.320, 0.265, 0.690, 0.150, 0.060, 0.3127, 0.3290};
-ContractMetadata contract_metadata(const DisplayContract& contract);
 
 // L_max per area without a measurement: for an OLED, the measured QD-OLED curve scaled to the panel's peak
 // (peak × oled_abl_ratio: an 800 cd/m² panel does not hold at full field the 261 of a 1016 QD-OLED); the peak

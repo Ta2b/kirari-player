@@ -24,9 +24,12 @@
 #include "kernels/spec/rife.h"
 #include "kernels/spec/rife_fused.h"
 #include "net_rig.h"
+#include "worse.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
+
+using kirari::test::worse;
 
 std::vector<double> rounded(const std::vector<double>& values) {
   std::vector<double> out(values.size());
@@ -102,7 +105,7 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
   for (std::size_t i = 0; i < got.size(); ++i) {
     const double d = got[i] - want[i];
     square += d * d;
-    worst = std::max(worst, std::abs(d));
+    worst = worse(worst, std::abs(d));
     peak = std::max(peak, std::abs(want[i]));
   }
   const double mse = square / static_cast<double>(got.size());

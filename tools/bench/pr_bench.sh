@@ -71,6 +71,7 @@ images() {  # images SIDE: lossless export of the clip, reduced to its framemd5;
 
 timing() {  # timing SIDE TAG: playback under nsys, total GPU time of the kernels (ms)
   data "$2"
+  rm -f "$OUT/$2.nsys-rep" "$OUT/${2}_cuda_gpu_kern_sum.csv"  # an earlier run's time is not this pass's
   flock "$LOCK" bash -c "$(declare -f install); OUT='$OUT' APP='$APP' MOD='$MOD' install $1 && \
     nsys profile --trace=cuda --cuda-graph-trace=node -f true -o '$OUT/$2' '$APP/kirari' --debug \
     --data-dir='$OUT/data-$2' --mute --fullscreen --start=0 '$CLIP' > '$OUT/$2.log' 2>&1" || true
@@ -99,6 +100,11 @@ else
 fi
 a1=$(timing A A1); b1=$(timing B B1); b2=$(timing B B2); a2=$(timing A A2)
 install A  # the tree goes back to the base
+# Checked here, not in awk: gawk reads "nan" as 0 and halves that side's mean, mawk does not.
+timed=1
+for pass in "$a1" "$a2" "$b1" "$b2"; do
+  [[ "$pass" =~ ^[1-9][0-9]*$ ]] || timed=0
+done
 {
   echo "# GPU bench: $REF ($(cat "$OUT/B.sha")) against $BASE ($(cat "$OUT/A.sha"))"
   echo
@@ -109,10 +115,13 @@ install A  # the tree goes back to the base
   echo "| Bit-identical frames | $frames | |"
   echo "| Kernel GPU time, ABBA (ms) | $a1, $a2 | $b1, $b2 |"
   # Two passes per side: the spread of each side next to the mean difference, never a verdict.
-  awk -v a1="$a1" -v a2="$a2" -v b1="$b1" -v b2="$b2" 'function abs(x) { return x < 0 ? -x : x }
-    BEGIN { a = (a1 + a2) / 2; b = (b1 + b2) / 2
-      if (a > 0) printf "| Mean difference | spread %.1f %% | %+.1f %% (spread %.1f %%), to confirm: 2 passes per side, under 5 |\n",
-        100 * abs(a1 - a2) / a, 100 * (b - a) / a, 100 * abs(b1 - b2) / (b > 0 ? b : 1)
-      else print "| Mean difference | not measured (nsys gave no kernel time) | |" }'
+  if [ "$timed" -eq 1 ]; then
+    awk -v a1="$a1" -v a2="$a2" -v b1="$b1" -v b2="$b2" 'function abs(x) { return x < 0 ? -x : x }
+      BEGIN { a = (a1 + a2) / 2; b = (b1 + b2) / 2
+        printf "| Mean difference | spread %.1f %% | %+.1f %% (spread %.1f %%), to confirm: 2 passes per side, under 5 |\n",
+          100 * abs(a1 - a2) / a, 100 * (b - a) / a, 100 * abs(b1 - b2) / b }'
+  else
+    echo "| Mean difference | not measured (a pass gave no kernel time: A1.log, A2.log, B1.log, B2.log) | |"
+  fi
 } | tee "$OUT/report.md"
-[ "$measured" -eq 1 ] || exit 1
+[ "$measured" -eq 1 ] && [ "$timed" -eq 1 ] || exit 1

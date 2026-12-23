@@ -7,9 +7,10 @@ Two measurements, on the machine to measure (shipped binary, not linux-prefix in
 - Time: each variant plays the same excerpt fullscreen, without interpolation (--rife=0), twice in alternation
   (A, B, A, B…); the --stats record gives the dropped frames and the display's GPU time (Anime4K runs there), the
   GPU profile (.gpu.tsv) the engines' (SPAN, ArtCNN).
-- Quality: each variant exports the same 1080p shot scaled down to 540 lines by the player, then upscaled ×2;
-  PSNR and SSIM against the original shot (ffmpeg). Economy (without upscaling) serves as the baseline: its
-  540-line output is upscaled by ffmpeg (Lanczos), as the screen would do.
+- Quality: a 1080p shot is scaled down to 540 lines by ffmpeg, which each variant exports, upscaled ×2; PSNR and
+  SSIM against the original shot. Economy (without upscaling) serves as the baseline: its 540-line output is
+  upscaled by ffmpeg (Lanczos), as the screen would do. The grade is off there: an HDR export is not comparable
+  code for code with the SDR shot.
 
   python3 -I tools/bench/small_gpus.py --video EPISODE.mkv --output FOLDER \\
       [--start 300] [--seconds 30] [--rounds 2] [--kirari kirari] \\
@@ -26,6 +27,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 
 STATS_COLUMNS = 14  # tools/bench/bench_summary.py: COLUMNS
 SPAN_PERFORMANCE = "2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
@@ -92,7 +94,8 @@ def read_stats(path):
 
 
 def read_engines(path):
-    """The sum of the medians of the engines' stages (ms per pass), from the GPU profile; 0 without an engine."""
+    """The sum of the medians of the networks' stages (ms per pass), from the GPU profile; 0 without a network. The
+    profile also times the ingestion of the frame and the writing of the ring, which every variant pays."""
     if not os.path.exists(path):
         return 0.0
     total = 0.0
@@ -100,7 +103,7 @@ def read_engines(path):
         handle.readline()
         for line in handle:
             fields = line.rstrip("\n").split("\t")
-            if len(fields) >= 4:
+            if len(fields) >= 4 and "engine" in fields[0]:  # "engine 3×540×960", "native ArtCNN engine …"
                 total += float(fields[3])
     return total
 
@@ -162,26 +165,58 @@ def ffmpeg_scores(ffmpeg, candidate, reference, upscale=False):
     return scores
 
 
+def quality_data(output):
+    """The player's settings folder for the exports: the grade off."""
+    folder = os.path.join(output, "data-quality")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "play.toml"), "w", encoding="utf-8") as out:
+        out.write("version = 2\n\n[colors]\ngrade = false\n")
+    return folder
+
+
+def video_facts(ffprobe, path):
+    done = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                           "stream=color_transfer,width,height", "-of", "json", path],
+                          capture_output=True, text=True, check=False)
+    streams = json.loads(done.stdout or "{}").get("streams", [])
+    return streams[0] if streams else {}
+
+
+def comparable(export, reference):
+    """PSNR compares codes: they must mean the same light on both sides."""
+    return export.get("color_transfer") == reference.get("color_transfer")
+
+
 def quality(args, plays):
     folder = os.path.join(args.output, "quality")
     os.makedirs(folder, exist_ok=True)
     reference = os.path.join(folder, "reference.mkv")
+    source = os.path.join(folder, "source-540.mkv")
+    data = quality_data(args.output)
     # The original shot in 1080p, lossless: the ground truth.
     run([args.ffmpeg, "-y", "-ss", str(args.start), "-t", str(args.plan), "-i", args.video, "-an", "-sn",
          "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "ffv1", "-pix_fmt", "yuv420p10le", reference])
+    # What the variants start from. Scaled down here: without upscaling the player keeps the source's size.
+    run([args.ffmpeg, "-y", "-i", reference, "-vf", "scale=960:540:flags=lanczos", "-c:v", "ffv1", "-pix_fmt",
+         "yuv420p10le", source])
+    expected = video_facts(args.ffprobe, reference)
     rows = {}
     for name, options in plays:
         out = os.path.join(folder, f"{name}.mkv")
         if os.path.exists(out):
             os.remove(out)
-        # The player scales down to 540 lines (Economy's work on a 1080p screen), upscales ×2 (except
-        # Economy), exports.
-        command = [args.kirari, "play", reference, "--mute", "--no-resume", "--rife=0", "--window=960x540",
-                   f"--data-dir={os.path.join(args.output, 'data')}", f"--keys=0.5:export-lossless={out}",
+        command = [args.kirari, "play", source, "--mute", "--no-resume", "--rife=0", "--window=960x540",
+                   f"--data-dir={data}", f"--keys=0.5:export-lossless={out}",
                    "--seconds=1", "--work-height=540", *options, *args.option]
         run(command, os.path.join(folder, f"{name}.log"))
         if not os.path.exists(out):
             print(f"export failed: {name} (see {folder}/{name}.log)", file=sys.stderr)
+            continue
+        got = video_facts(args.ffprobe, out)
+        height = 540 if name == "econome" else 1080
+        if not comparable(got, expected) or got.get("height") != height:
+            print(f"export set aside: {name} is {got}, {height} lines in "
+                  f"{expected.get('color_transfer')} expected", file=sys.stderr)
             continue
         rows[name] = ffmpeg_scores(args.ffmpeg, out, reference, upscale=name == "econome")
         run([args.ffmpeg, "-y", "-ss", str(args.plan / 2), "-i", out, "-frames:v", "1",
@@ -211,6 +246,20 @@ def table(time_rows, quality_rows):
 
 
 def selftest():
+    with tempfile.TemporaryDirectory() as folder:
+        profile = os.path.join(folder, "run.gpu.tsv")
+        with open(profile, "w", encoding="utf-8") as out:
+            out.write("etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\n"
+                      "ingestion\t9\t9\t1.5\t2\nring write\t9\t9\t2.5\t3\n"
+                      "engine 3×540×960\t9\t9\t4.25\t5\n")
+        assert read_engines(profile) == 4.25, "the frame's way in and out is not an engine"
+        plain = quality_data(folder)
+        with open(os.path.join(plain, "play.toml"), encoding="utf-8") as saved:
+            assert "grade = false" in saved.read()
+    pq = {"color_transfer": "smpte2084", "width": 1920}
+    sdr = {"color_transfer": "bt709", "width": 1920}
+    assert not comparable(pq, sdr)
+    assert comparable(sdr, sdr)
     assert percentile([1, 2, 3, 4], 50) == 2.5
     assert ANIME4K_LINE.search("[app] GPU profile · Anime4K: median 3.21 ms, p95 4.50 ms (900 frames, …)")
     rows = {"econome": [{"images": 100, "perdues": 0, "display_ms": 1.0, "display_p95_ms": 2.0,
@@ -237,6 +286,7 @@ def main():
                         help="timed working height (Economy: half the screen, 540 at 1080p)")
     parser.add_argument("--kirari", default="kirari")
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--ffprobe", default="ffprobe")
     parser.add_argument("--span", help=f"SPAN Performance ({SPAN_PERFORMANCE})")
     parser.add_argument("--artcnn", help=f"ArtCNN ({ARTCNN})")
     parser.add_argument("--model", action="append", default=[], help="another model, NAME=FILE.onnx")

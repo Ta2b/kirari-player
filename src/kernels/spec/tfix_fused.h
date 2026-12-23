@@ -42,8 +42,7 @@ inline constexpr int kTfixLevels = 3;  // levels 8, 4, 2
 // time (channel 24) and the padding redone by the head.
 inline constexpr int kTfixHeadCompactLd = 24;
 
-// The image of each support in the window, and its time (FP16 values of the graph, onnx::Expand_182).
-inline constexpr std::array<int, kTfixSupports> kTfixSupportFrame{0, 1, 2, 4, 5, 6};
+// The time of each support, the window's images but its center (FP16 values of the graph, onnx::Expand_182).
 inline constexpr std::array<float, kTfixSupports> kTfixTime{
     -1.0F, -0.66650390625F, -0.333251953125F, 0.333251953125F, 0.66650390625F, 1.0F};
 

@@ -6,11 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <random>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/worse.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/resample.h"
@@ -18,6 +20,7 @@
 #include "kernels/spec.h"
 
 using namespace kirari::kernels;
+using kirari::test::worse;
 
 namespace {
 
@@ -155,7 +158,7 @@ TEST_CASE("tolerance: an FMA port stored in fp16 stays within kRgbF16", "[tolera
   float gap = 0.0F;
   for (std::size_t c = 0; c < 3; ++c) {
     for (std::size_t i = 0; i < port.planes[c].data.size(); ++i) {
-      gap = std::max(gap, std::fabs(port.planes[c].data[i] - want->planes[c].data[i]));
+      gap = worse(gap, std::fabs(port.planes[c].data[i] - want->planes[c].data[i]));
     }
   }
   CHECK(gap <= tolerance::kRgbF16);
@@ -223,9 +226,15 @@ TEST_CASE("tolerance: the warp of an FMA port stored in fp16 stays within kWarp"
         const float va = fma_sample(a.planes[c], ax, ay);
         const float vb = fma_sample(b.planes[c], bx, by);
         const float port = ref::round_to_half(std::fma(va, m, vb * (1.0F - m)));
-        gap = std::max(gap, std::fabs(port - want->planes[c].at(x, y)));
+        gap = worse(gap, std::fabs(port - want->planes[c].at(x, y)));
       }
     }
   }
   CHECK(gap <= tolerance::kWarp);
+}
+
+TEST_CASE("tolerance: a NaN is the worst gap of a comparison, whatever follows it", "[tolerance]") {
+  constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+  CHECK(worse(worse(0.0F, kNan), 0.5F) == std::numeric_limits<float>::infinity());
+  CHECK(worse(worse(0.0F, 0.5F), 0.25F) == 0.5F);
 }

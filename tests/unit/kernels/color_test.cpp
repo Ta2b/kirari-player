@@ -254,17 +254,11 @@ TEST_CASE("color: RGBA16 UNORM, clamp then round", "[color]") {
   CHECK(*rgba == std::vector<std::uint16_t>{0, 0, 16384, 65535, 65535, 0, 0, 65535});
 }
 
-TEST_CASE("color: missing tags, the vf_animejanai.c rules", "[color]") {
-  CHECK(effective_matrix(std::nullopt, 720, 576) == Matrix::Bt601);
-  CHECK(effective_matrix(std::nullopt, 1280, 536) == Matrix::Bt709);  // the width counts
-  for (int h = 577; h <= 719; ++h) CHECK(effective_matrix(std::nullopt, 960, h) == Matrix::Bt709);
-  CHECK(effective_matrix(std::nullopt, 1920, 1080) == Matrix::Bt709);
-  CHECK(effective_matrix(Matrix::Bt2020Ncl, 720, 480) == Matrix::Bt2020Ncl);
-  CHECK(effective_range(std::nullopt) == Range::Limited);
-  CHECK(effective_range(Range::Full) == Range::Full);
-  CHECK(effective_siting(std::nullopt) == Siting::Left);
-  CHECK(effective_siting(Siting::TopLeft) == Siting::TopLeft);
-  CHECK(kOutputSiting == Siting::Left);
+TEST_CASE("color: an SD image, below 1280 columns and up to 576 rows", "[color]") {
+  CHECK(sd_size(720, 576));
+  CHECK_FALSE(sd_size(1280, 536));  // the width counts
+  for (int h = 577; h <= 719; ++h) CHECK_FALSE(sd_size(960, h));
+  CHECK_FALSE(sd_size(1920, 1080));
 }
 
 TEST_CASE("color: a frame outside the contract is refused", "[color]") {

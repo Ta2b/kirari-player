@@ -894,9 +894,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       library_wanted = wanted;
       // The chosen engine refuses this GPU (driver too old, damaged module): another one replaces it, slower;
       // said on screen once, the reason in the log and in Video > General.
-      if (const std::optional<core::EngineId> in_use = engine_of_library(library->path());
-          wanted && in_use && wanted != in_use)
-        engine_fallback = fallback_notice(library->passed_over_code(), *wanted, *in_use);
+      engine_fallback =
+          fallback_notice(library->passed_over_code(), wanted, engine_of_library(library->path()),
+                          here.tensor_cores, (*screen)->device_names());
     }
 
     const CalibrationHost hosted = host();  // at this opening
