@@ -232,6 +232,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
     // The new screen does not read (dock, virtual screen): unknown rather than the previous screen's black,
     // OLED and primaries.
     if (moved) {
+      vrr_watch_.forget();
       contract_watch_.set_display(p_.display = std::nullopt);
       p_.display_of = known_display_;
       // Nothing to read VRR from any more (follow_vrr needs the screen): the previous screen's arming goes.
