@@ -203,6 +203,32 @@ TEST_CASE("Cleaned log: a folder with a comma, colon or parenthesis is reduced w
   CHECK(kirari::reduce_log_paths("/mnt/a/ep.mkv: copied to /mnt/b/ep.mkv") == "…/ep.mkv: copied to …/ep.mkv");
 }
 
+TEST_CASE("Cleaned log: a digit on each side of a separator does not leave the folder in clear", "[log]") {
+  CHECK(kirari::reduce_log_paths("video /mnt/Anime/Season 1/01.mkv") == "video …/01.mkv");
+  CHECK(kirari::reduce_log_paths("video /mnt/Anime/Season 1/01 - ep.mkv, 24 fps") ==
+        "video …/01 - ep.mkv, 24 fps");
+  CHECK(kirari::reduce_log_paths("video D:\\Jean Dupont 2024\\2025-01\\03.mkv") == "video …/03.mkv");
+  CHECK(kirari::reduce_log_paths("video /mnt/Re: Zero 2/01.mkv") == "video …/01.mkv");
+  CHECK(kirari::reduce_log_paths("/mnt/Show.S01/01.mkv: file-missing") == "…/01.mkv: file-missing");
+  // After the file name, a fraction stays one.
+  CHECK(kirari::reduce_log_paths("/mnt/Season 1/01.mkv 24000/1001 fps, 3/4") ==
+        "…/01.mkv 24000/1001 fps, 3/4");
+  // A rate is not the start of a path, nor its folder.
+  CHECK(kirari::reduce_log_paths("rate 10 /s, ratio 16/9") == "rate 10 /s, ratio 16/9");
+  CHECK(kirari::reduce_log_paths("/mnt/a/01.mkv, 10 /s, ratio 16/9") == "…/01.mkv, 10 /s, ratio 16/9");
+  CHECK(kirari::reduce_log_paths("part 2 /srv/Season 1/01.mkv") == "part 2 …/01.mkv");
+}
+
+TEST_CASE("Cleaned log: a quote or an open parenthesis in a folder name", "[log]") {
+  CHECK(kirari::reduce_log_paths("video /mnt/My \"Best\" Anime/ep.mkv") == "video …/ep.mkv");
+  CHECK(kirari::reduce_log_paths("video /mnt/My \"Best\"/ep.mkv, 24 fps") == "video …/ep.mkv, 24 fps");
+  CHECK(kirari::reduce_log_paths("video /mnt/Show (2016/ep.mkv") == "video …/ep.mkv");
+  CHECK(kirari::reduce_log_paths("copy \"/mnt/a/x.mkv\" to \"/mnt/b/y.mkv\" (1/2)") ==
+        "copy \"…/x.mkv\" to \"…/y.mkv\" (1/2)");
+  CHECK(kirari::reduce_log_paths("run \"ffmpeg -i /mnt/a/x.mkv\" 1/2") == "run \"ffmpeg -i …/x.mkv\" 1/2");
+  CHECK(kirari::reduce_log_paths("/mnt/a/x.mkv (24000/1001 fps") == "…/x.mkv (24000/1001 fps");
+}
+
 TEST_CASE("Cleaned log: a network path written with slashes (F34-05)", "[log]") {
   CHECK(kirari::reduce_log_paths("opens //nas-jean/share/Anime/ep01.mkv") == "opens …/ep01.mkv");
   CHECK(kirari::reduce_log_paths("opens smb://jean:secret@nas/Anime/ep01.mkv") == "opens smb:…/ep01.mkv");

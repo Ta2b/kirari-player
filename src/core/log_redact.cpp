@@ -3,6 +3,7 @@
 #include "core/log_redact.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -155,6 +156,10 @@ bool is_digit(char c) {
   return c >= '0' && c <= '9';
 }
 
+bool is_letter(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
 // What can precede a path: the start, a blank, an opening or joining punctuation, or a non-ASCII character
 // (arrow, non-breaking space: its bytes are 0x80 and above). A deliberately broad list: an unrecognized path
 // goes out in clear, with the user name, in a public issue.
@@ -194,64 +199,102 @@ bool path_starts(std::string_view text, std::size_t at) {
   if (c == '\\') return next == '\\' || rest.starts_with("\\??\\") || rest.starts_with("\\Users\\");
   if (c == '~') return is_separator(next);
   if (c == 'U' && rest.starts_with("Users\\")) return true;
-  if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
-    return next == ':' && at + 2 < text.size() && is_separator(text[at + 2]);
+  if (is_letter(c)) return next == ':' && at + 2 < text.size() && is_separator(text[at + 2]);
   return false;
 }
 
-// A directory separator in text[from, …) before the end of the line, a quote, a URL or the start of another
-// path: the punctuation before it belongs to a directory name ("Re: Zero/", "Kaguya-sama, Love Is War/"). A
-// fraction ("24000/1001") is not a separator, nor is one inside a comment in parentheses ("(h264/aac)").
-bool separator_follows(std::string_view text, std::size_t from) {
+// "10 /s": a rate, not a path, whatever separator comes later on the line ("10 /s, ratio 16/9").
+bool is_rate(std::string_view text, std::size_t at) {
+  if (at < 2 || text[at - 1] != ' ' || !is_digit(text[at - 2]) || !text.substr(at).starts_with("/s"))
+    return false;
+  return at + 2 == text.size() || !(name_char(text[at + 2]) || is_separator(text[at + 2]));
+}
+
+// Whether the file name has ended in text[from, to): an extension (".mkv", two to four letters or digits),
+// then what cannot continue it.
+bool name_ended(std::string_view text, std::size_t from, std::size_t to) {
+  for (std::size_t dot = text.find('.', from); dot < to; dot = text.find('.', dot + 1)) {
+    std::size_t after = dot + 1;
+    std::size_t letters = 0;
+    for (; after < to && (is_digit(text[after]) || is_letter(text[after])); ++after)
+      if (is_letter(text[after])) ++letters;
+    const std::size_t length = after - dot - 1;
+    if (letters > 0 && length >= 2 && length <= 4 && after < to && !name_char(text[after])) return true;
+  }
+  return false;
+}
+
+// Whether text[at] separates two directories of the path whose last component starts at name. "24000/1001"
+// and "3/4" are fractions, but only once the file name has ended: in "Season 1/01.mkv", the digits are names,
+// and a fraction there would leave the directory in clear. "\" never writes a fraction.
+bool separates(std::string_view text, std::size_t name, std::size_t at) {
+  if (text[at] == '\\') return true;
+  if (text[at] != '/') return false;
+  const bool digits = at > name && at + 1 < text.size() && is_digit(text[at - 1]) && is_digit(text[at + 1]);
+  return !digits || !name_ended(text, name, at);
+}
+
+// A directory separator in text[from, …) before the end of the line, a URL or the start of another path: the
+// punctuation before it belongs to a directory name ("Re: Zero/", "Kaguya-sama, Love Is War/"). name: the
+// start of the component that from continues. A separator inside a comment in parentheses ("(h264/aac)") is
+// not one.
+bool separator_follows(std::string_view text, std::size_t name, std::size_t from) {
   for (std::size_t i = from; i < text.size(); ++i) {
     const char c = text[i];
-    if (c == '\n' || c == '"') return false;
+    if (c == '\n') return false;
     if (text.substr(i).starts_with("://")) return false;
     if (c == '(' && i > 0 && text[i - 1] == ' ') {
       const std::size_t close = text.find_first_of(")\n", i);
-      if (close == std::string_view::npos || text[close] == '\n') return false;
-      i = close;
+      if (close != std::string_view::npos && text[close] == ')') i = close;
       continue;
     }
     if (c == ' ' && i + 1 < text.size() && path_starts(text, i + 1)) return false;
-    const bool fraction = i > 0 && i + 1 < text.size() && is_digit(text[i - 1]) && is_digit(text[i + 1]);
-    if (is_separator(c) && !fraction) return true;
+    if (separates(text, name, i)) return true;
   }
   return false;
 }
 
-// The end of the path that starts at text[at]: a directory name can contain spaces ("Données SSD") and
-// punctuation ("Re: Zero", "Oshi no Ko (2023)"), so a log separator (",", ":", "·", ";"), the parenthesis
-// that closes the one the path comes out of, or a comment in parentheses only ends the span when no directory
-// separator follows on the line: a directory left after it would go out in clear in a public report. The
-// span also ends at an end of line, a quote or another path.
-std::size_t path_end(std::string_view text, std::size_t at) {
+// Whether the path ends at text[end], a character that a directory name can hold too: a log separator (",",
+// ":", "·", ";"), a quote, the parenthesis that closes the one the path comes out of, or a comment in
+// parentheses. A directory left after it would go out in clear in a public report: it only ends the path when
+// no directory separator follows on the line. opener: the character before the path; name: the start of its
+// last component.
+bool ends_path(std::string_view text, char opener, std::size_t name, std::size_t end) {
+  const char c = text[end];
+  // A closing quote is followed by a blank or punctuation; "Journey's End/" goes on with a name.
+  if ((c == '\'' || c == '"') && c == opener && (end + 1 == text.size() || !name_char(text[end + 1])))
+    return true;
+  const std::string_view rest = text.substr(end);
+  // " (": "ep.mkv (24000/1001 fps)", not "Anime (2020)/ep.mkv" nor "Perso (old) of Marie\Anime\ep.mkv". A
+  // separator inside the parenthesis ("(h264/aac)") does not count (separator_follows).
+  constexpr std::array<std::string_view, 6> kSeparators{", ", ": ", " : ", " · ", "; ", " ("};
+  const bool separator =
+      std::ranges::any_of(kSeparators, [&](std::string_view mark) { return rest.starts_with(mark); });
+  // A double quote also closes a text that the path does not open.
+  const bool closes = c == '"' || (c == opener && c == '\'') || (c == ')' && opener == '(');
+  return (separator || closes) && !separator_follows(text, name, end + 1);
+}
+
+struct PathSpan {
+  std::size_t end = 0;         // after its last character
+  std::size_t name = 0;        // the start of its file name
+  std::size_t separators = 0;  // its directory separators
+};
+
+// The path that starts at text[at]: a directory name can contain spaces ("Données SSD") and punctuation
+// ("Re: Zero", "Oshi no Ko (2023)", ends_path). The span also ends at an end of line or another path.
+PathSpan path_span(std::string_view text, std::size_t at) {
   const char opener = at == 0 ? '\0' : text[at - 1];
-  std::size_t end = at;
-  while (end < text.size()) {
-    const char c = text[end];
-    if (c == '\n' || c == '"') break;
-    const std::string_view rest = text.substr(end);
-    if ((rest.starts_with(", ") || rest.starts_with(": ") || rest.starts_with(" : ") ||
-         rest.starts_with(" · ") || rest.starts_with("; ")) &&
-        !separator_follows(text, end + 1))
-      break;
-    if (opener == '(' && c == ')' && !separator_follows(text, end + 1)) break;
-    // A closing quote is followed by a blank or punctuation; "Journey's End/" goes on with a name.
-    if (opener == '\'' && c == '\'' &&
-        (end + 1 == text.size() || !name_char(text[end + 1]) || !separator_follows(text, end + 1)))
-      break;
-    // "ep.mkv (24000/1001 fps)": the parenthesis opened after a blank comments on the path, unless a
-    // directory separator follows its closing ("Anime (2020)/ep.mkv", "Perso (old) of Marie\Anime\ep.mkv"). A
-    // separator inside it ("(h264/aac)") does not count.
-    if (rest.starts_with(" (")) {
-      const std::size_t close = rest.find(')');
-      if (close == std::string_view::npos || !separator_follows(text, end + close + 1)) break;
+  PathSpan span{.end = at, .name = at};
+  for (std::size_t& end = span.end; end < text.size(); ++end) {
+    if (text[end] == '\n' || ends_path(text, opener, span.name, end)) break;
+    if (text[end] == ' ' && end + 1 < text.size() && path_starts(text, end + 1)) break;
+    if (separates(text, span.name, end)) {
+      span.name = end + 1;
+      ++span.separators;
     }
-    if (c == ' ' && end + 1 < text.size() && path_starts(text, end + 1)) break;
-    ++end;
   }
-  return end;
+  return span;
 }
 
 // System directories, which carry no user data (the home directory is already replaced before): support wants
@@ -370,25 +413,16 @@ std::string reduce_log_paths(std::string_view text) {
     const bool line_start = at == 0 || text[at - 1] == '\n';
     // "file:///home/name/a.mkv": the path starts after "file://".
     const bool after_scheme = at >= 7 && text.substr(at - 7, 7) == "file://";
-    if (!(line_start || after_scheme || opens_path(text[at - 1])) || !path_starts(text, at)) {
+    if (!(line_start || after_scheme || opens_path(text[at - 1])) || !path_starts(text, at) ||
+        is_rate(text, at)) {
       out.push_back(text[at++]);
       continue;
     }
-    const std::size_t end = path_end(text, at);
+    const auto [end, name, separators] = path_span(text, at);
     if (is_system_path(text.substr(at, end - at))) {
       out.append(text.substr(at, end - at));
       at = end;
       continue;
-    }
-    std::size_t last = std::string_view::npos;
-    std::size_t separators = 0;
-    for (std::size_t i = at; i < end; ++i) {
-      // "3/4", "16/9": a fraction after the name is not its directory.
-      const bool fraction = i > at && i + 1 < end && is_digit(text[i - 1]) && is_digit(text[i + 1]);
-      if (is_separator(text[i]) && !fraction) {
-        last = i;
-        ++separators;
-      }
     }
     // "/s", "/x": a single separator, not a directory.
     if (text[at] == '/' && separators < 2) {
@@ -401,7 +435,7 @@ std::string reduce_log_paths(std::string_view text) {
       continue;
     }
     out += "…/";
-    out.append(text.substr(last + 1, end - last - 1));
+    out.append(text.substr(name, end - name));
     at = end;
   }
   return out;
