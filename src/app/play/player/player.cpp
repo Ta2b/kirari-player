@@ -149,6 +149,16 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
   return loaded;
 }
 
+// The same at launch, in the language it asks for; a file that does not read is set aside for the defaults.
+PlaySettings load_at_launch(const std::filesystem::path& path, std::vector<std::string>& notes) {
+  auto saved = load_with_notes(path, notes);
+  i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
+  if (saved) return std::move(*saved);
+  log_channel("app")->warn("{}; default settings", saved.error().detail);
+  notes.push_back(set_aside(path, saved.error()));
+  return {};
+}
+
 // Another engine was asked for during playback (before: the one that played). The library open now answers
 // for that choice, even as its replacement: machine_now and the next video read it. A preset follows its
 // engine.
@@ -570,6 +580,14 @@ class RefuseFiles {
   ~RefuseFiles() { mark_instance_closing(); }
 };
 
+// Over the end of what play() declares between `stuck` and this: nobody sees the player any more, and past
+// the limit the process ends. what: the cause, for the log.
+CloseWatchOnExit guarded_end(std::optional<CloseWatch>& stuck, std::string_view what) {
+  return CloseWatchOnExit(stuck, kCloseWaitLimit, [what] {
+    exit_stuck(std::format("closing the player blocked for {} s ({})", kCloseWaitLimit.count(), what));
+  });
+}
+
 // What passes from one video to the next and joins a thread at its end, under a closing guard.
 struct AcrossVideos {
   explicit AcrossVideos(PlayerUi& shown) : ui(shown) {}
@@ -584,12 +602,7 @@ struct AcrossVideos {
   std::optional<CloseWatch> stuck;     // over the end of what follows
   std::shared_ptr<ListTracker> lists;  // Player::lists
   WindowsHdr windows_hdr;              // its thread joined, then the screen restored
-  CloseWatchOnExit guard{stuck, kCloseWaitLimit, [] {
-                           exit_stuck(std::format(
-                               "closing the player blocked for {} s (the system does not answer about the "
-                               "screen)",
-                               kCloseWaitLimit.count()));
-                         }};
+  CloseWatchOnExit guard = guarded_end(stuck, "the system does not answer about the screen");
 };
 
 void log_screen(const std::optional<DisplayFacts>& display) {
@@ -649,7 +662,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
   set_bench_child(options.bench_out.has_value());  // a benchmark run talks to its parent (bench_events.h)
   simulate_display(options.display_hz, options.display_peak);  // hidden runs only (validate_play_options)
-  FontSearch fonts = FontSearch::start();  // while the settings are read and the screen opens
+  std::optional<CloseWatch> stuck_threads;  // over the end of what follows, once the screen is gone
+  FontSearch fonts = FontSearch::start();   // while the settings are read and the screen opens
   // A scripted run reads the given file before opening the window: an unreadable file opens none, and the
   // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
   // open.
@@ -668,25 +682,22 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   UpdateThreads update_threads;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
   std::vector<std::string> startup_notes;  // files set aside, said on the home screen
-  auto saved = load_with_notes(settings_path, startup_notes);
-  i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
-  if (!saved) {
-    log->warn("{}; default settings", saved.error().detail);
-    startup_notes.push_back(set_aside(settings_path, saved.error()));
-    saved = PlaySettings{};
-  }
+  std::optional<PlaySettings> saved = load_at_launch(settings_path, startup_notes);
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
+  const CloseWatchOnExit threads_end = guarded_end(stuck_threads, "a background thread does not stop");
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = open_screen(screen_options(options, *saved, paths, title), options, reopened_after);
   if (!screen) return std::unexpected(std::move(screen.error()));
   set_relaunch_card((*screen)->device_facts().name);
   allow_screensaver();
+  std::optional<CloseWatch> stuck_ui;  // the screen has its own guard
   auto ui = open_ui(**screen, *saved, given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
+  const CloseWatchOnExit ui_end = guarded_end(stuck_ui, "a task of the menu does not stop");
   const RefuseFiles leaving_early;  // from the wizard or the update screen
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,

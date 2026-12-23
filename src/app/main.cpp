@@ -47,6 +47,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/bench_env.h"
+#include "app/play/player/close_watch.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/launch_data.h"
 #include "app/play/player/options.h"
@@ -333,6 +334,8 @@ void before_play(const kirari::app::play::PlayerPaths& paths, int argc, char** a
 // a driver. A player that comes back keeps the instance while it installs, so the video another launch
 // brings meanwhile is its own to reopen. A clean closing first ends the trial of the version in place. A
 // relaunch after a lost device (reason) is not a clean closing: it neither proves the trial nor installs.
+// The waits for the instance's thread and for SDL are guarded: no window shows the process any more. The
+// installation is not, which a slow disk may make last.
 void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
                   kirari::app::play::SessionEnd& session_end, const std::filesystem::path& data,
                   const kirari::app::play::PlayerPaths& paths,
@@ -344,6 +347,14 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
   const bool clean = played || played.error().code == kirari::RefusalCode::Cancelled;
   const bool comes_back = played && restarting;
   const std::filesystem::path target = kirari::app::play::relaunch_target_file(paths);
+  std::optional<kirari::app::play::CloseWatch> stuck;
+  const auto guard = [&stuck] {
+    stuck.emplace(kirari::app::play::kCloseWaitLimit, [] {
+      kirari::app::play::exit_stuck(std::format(
+          "closing the player blocked for {} s (the instance's channel, or the system's window and sound)",
+          kirari::app::play::kCloseWaitLimit.count()));
+    });
+  };
   {
     std::optional<kirari::onnx::KeyLock> held;
     if (instance && !data.empty() && !lost && kirari::app::play::update_work_at_close(paths, clean)) {
@@ -352,8 +363,13 @@ void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance
       else
         kirari::app::play::update_held_back(paths, comes_back, locked.error());
     }
-    if (!comes_back) instance.reset();
+    if (!comes_back) {
+      guard();
+      instance.reset();
+      stuck.reset();
+    }
     if (held) kirari::app::play::install_update_at_close(paths, clean, comes_back, *held);
+    guard();
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
   }
   if (comes_back)
