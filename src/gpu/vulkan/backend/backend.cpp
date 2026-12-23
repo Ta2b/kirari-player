@@ -520,7 +520,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   }
   // "Check kernels" unchecked: no gate; the autotuner only kept float sums, plus coopmat_acc16 for SPAN.
   if (tuner && options_.tuner.verify) {
-    auto verdict = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict);
+    auto verdict = gate(model, *data, &*tuner, &progress, request.strict);
     if (!verdict) return std::unexpected(verdict.error());
     // The ranks of a table are recorded layer by layer: each agrees on its own, their sum can end up too far
     // from the float computation. RIFE 4.25 under a fully recorded table (RTX 4070 Ti): encoder with
@@ -529,6 +529,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
       if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
         return std::unexpected(ok.error());
     }
+  } else if (tuner) {
+    announce_reduced(model, *data, net::Gated{}, &*tuner);
   }
   // After a device loss, the layer checks failed and each went back to its direct kernel: such an engine is
   // not written, the build is redone at the next launch.
@@ -565,7 +567,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   return artifact;
 }
 
-// Without the gate (kernels unchecked), the float16 computation of a float32 network is still announced.
+// Gate played or not, the float16 computation of a float32 network is announced.
 void VulkanBackend::announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const {
   data.notice.half_storage = data.half_storage;
   if (data.half_storage)
@@ -654,14 +656,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                   "reference kernels)",
                   model.id, gated->db, gated->floor_db)
             : std::format("{}: end-to-end gate passed (gap {:.4f})", model.id, gated->drift));
-    // A quality loss accepted for speed is reported, quantified with its gain.
-    const auto measured = tuner ? std::span(tuner->reduced()) : std::span<const net::ReducedChoice>();
-    if (const std::string notice = net::reduced_precision_notice(model.id, data.choices, *gated, measured);
-        !notice.empty())
-      log(BackendLogLevel::Warn, notice);
-    // And on screen: the artifact keeps it for the following launches.
-    data.notice = net::precision_notice(data.choices, *gated, measured);
-    data.notice.half_storage = data.half_storage;
+    announce_reduced(model, data, *gated, tuner);
     return gated->verdict;
   }
   auto program = net::lower(data.graph, gated->choices, profile_.target);
@@ -671,7 +666,18 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
   data.choices = std::move(gated->choices);
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
+  announce_reduced(model, data, *gated, tuner);
   return gated->verdict;
+}
+
+void VulkanBackend::announce_reduced(const ModelSpec& model, net::ArtifactData& data, const net::Gated& gated,
+                                     const net::Autotuner* tuner) const {
+  const auto measured = tuner ? std::span(tuner->reduced()) : std::span<const net::ReducedChoice>();
+  if (const std::string notice = net::reduced_precision_notice(model.id, data.choices, gated, measured);
+      !notice.empty())
+    log(BackendLogLevel::Warn, notice);
+  data.notice = net::precision_notice(data.choices, gated, measured);
+  data.notice.half_storage = data.half_storage;
 }
 
 std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model,

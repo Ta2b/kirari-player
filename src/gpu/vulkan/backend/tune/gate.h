@@ -120,13 +120,21 @@ struct Gated {
   std::vector<KernelChoice> choices;        // those that pass the gate
   bool against_float = false;               // judged against the float twin (db, floor_db), otherwise by
                                             // drift
-  double db = 0.0;                          // PSNR of the autotuner's choices against the float twin
+  double db = 0.0;                          // PSNR of choices against the float twin
+                                            // (Reference: of those refused)
   double floor_db = 0.0;                    // that of the reference kernels
   double drift = 0.0;                       // earlier gate: the difference of the autotuner's choices
   std::string unjudged;                     // why the float twin was not played
   std::string fallback;                     // empty: kept as is; otherwise what was taken back
   GateVerdict verdict = GateVerdict::Keep;  // what choices became: kept, float sums, reference
 };
+
+// What the gate keeps, from the figures of network_fidelity: gated, the autotuner's choices, still to be
+// judged; sets, those that were played, the reference kernels, those choices and, when they hold reduced
+// precision, their float sums (full_precision); played_db, one figure for each. A finite floor is expected.
+Gated settle_gate(Gated gated, std::vector<std::vector<KernelChoice>> sets, std::span<const double> played_db,
+                  bool strict = false);
+
 // The notice to give the user when layers stay at reduced precision after the gate: their number, the loss
 // against the float computation and the time gain measured by the autotuner (`measured`, its records; "not
 // measured" for a layer taken from the cache). Empty without a reduced precision layer.

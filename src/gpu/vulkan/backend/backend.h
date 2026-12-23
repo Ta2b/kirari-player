@@ -143,6 +143,11 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
                                              net::ArtifactData& data, net::GateVerdict verdict,
                                              Progress& progress);
+  // The layers kept at reduced precision, in the log and in the notice, which the artifact keeps for the
+  // following launches. gated: the figures of the gate; those of a Gated{} when it was not played (kernels
+  // unchecked), the loss is then said not to be measured. tuner: its records quantify the gain.
+  void announce_reduced(const ModelSpec& model, net::ArtifactData& data, const net::Gated& gated,
+                        const net::Autotuner* tuner) const;
   // The float16 storage of a float32 network, put in the notice and logged.
   void announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const;
   // A network read back from the cache: what its build decided, in the log of each session.
