@@ -26,6 +26,7 @@
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
+#include "cut_text.h"
 
 namespace kirari::app::play {
 namespace {
@@ -120,6 +121,15 @@ class PlayedEpisode {
     click_at(*ui_, x, y, now_, actions);
     play();
   }
+
+  // The pointer still at x points from the left (from the right if negative) and y from the bottom, for the
+  // time a tooltip takes.
+  void hover(float x, float y) {
+    point_at(*ui_, (x < 0.0F ? static_cast<float>(width_) : 0.0F) + x * scale_,
+             static_cast<float>(height_) - y * scale_, now_, actions);
+    for (int i = 0; i < 40; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
+  }
+  void set_next(const std::string& title) { ui_->set_episodes("Episode 1", title); }
 
   // The last seconds, the next episode card settled, with this message; the bar held on screen by a pause.
   // Returns the card.
@@ -352,6 +362,68 @@ TEST_CASE("While an engine is prepared, the title stops before the Settings butt
     CHECK(right > 0.0F);
     CHECK(right < button->Pos.x);
   }
+}
+
+// Whatever the video's titles and the window: what the pointer brings up on the bar stays in the window.
+TEST_CASE("The bar's tooltips stay whole in the window", "[app][ui]") {
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const WindowCase& size :
+       {WindowCase{960, 540, 100}, WindowCase{1250, 700, 100}, WindowCase{640, 360, 100},
+        WindowCase{1280, 720, 150}, WindowCase{480, 270, 100}, WindowCase{960, 540, 200}}) {
+    for (const std::string_view title : {std::string_view("Show - 05"), kLongTitle}) {
+      PlayedEpisode episode(size.width, size.height, size.scale, 2);
+      test::draw_plain_lines();
+      episode.set_next(std::string(title));
+      const float row = kBarPad + kBarRow * 0.5F;
+      int tooltips = 0;
+      const auto check = [&](float x, float y) {
+        episode.hover(x, y);
+        INFO(size.width << " x " << size.height << " at " << size.scale << " %, pointer " << x << ", " << y);
+        CHECK(test::cut_text() <= test::kWholeText);
+        for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+          if (!window->WasActive || (window->Flags & ImGuiWindowFlags_Tooltip) == 0) continue;
+          ++tooltips;
+          CHECK(window->Pos.x >= 0.0F);
+          CHECK(window->Pos.y >= 0.0F);
+          CHECK(window->Pos.x + window->Size.x <= static_cast<float>(size.width));
+        }
+      };
+      for (int button = 0; button < 7; ++button)
+        check(kBarPad + kBarRow * (static_cast<float>(button) + 0.5F), row);
+      for (int button = 0; button < 4; ++button)
+        check(-(kBarPad + kBarRow * (static_cast<float>(button) + 0.5F)), row);
+      CHECK(tooltips >= 6);
+    }
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("The path of a video to resume stays whole in the window", "[app][ui]") {
+  const HiddenWindow hidden(640, 480);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  test::draw_plain_lines();
+  const std::filesystem::path file = std::filesystem::path("/videos") / kLongTitle / kLongTitle;
+  HomeView view{.recent = {{.file = file, .title = std::string(kLongTitle), .remaining = "12 min left"}}};
+  std::vector<Input> actions;
+  std::int64_t now = 100'000'000;
+  const auto compose = [&] {
+    for (int i = 0; i < 40; ++i) static_cast<void>((*ui)->home(now += kUiFrameUs, view, actions));
+  };
+  compose();
+  const ImGuiWindow* card = ImGui::FindWindowByName("##home");
+  REQUIRE(card != nullptr);
+  int tooltips = 0;
+  for (float y = card->InnerRect.Max.y; y > card->InnerRect.Min.y; y -= 12.0F) {
+    point_at(**ui, card->InnerRect.GetCenter().x, y, now, actions);
+    compose();
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+      if (window->WasActive && (window->Flags & ImGuiWindowFlags_Tooltip) != 0) ++tooltips;
+    CHECK(test::cut_text() <= test::kWholeText);
+  }
+  CHECK(tooltips > 0);
 }
 
 TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {

@@ -27,6 +27,7 @@
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/window_motion.h"
+#include "app/play/ui/window_tip.h"
 #include "core/keys.h"
 
 namespace kirari::app::play {
@@ -122,20 +123,26 @@ ButtonMotion& round_button(Controls& controls, const Pen& pen, const char* id, I
 
 // The bar's tooltips sit above their button, centred, as on YouTube: under the pointer, where ImGui puts
 // them, the bottom of the screen pushed them back onto the icon, which they half covered. Near an edge, the
-// tooltip aligns with the button rather than overflowing the screen.
-void above_item() {
+// tooltip aligns with the button; a long one (the next episode's title) then stays inside the window, which
+// ImGui does not see to when the place is given. text_width: its widest line.
+void above_item(float text_width) {
   const ImVec2 min = ImGui::GetItemRectMin();
   const ImVec2 max = ImGui::GetItemRectMax();
   const float width = ImGui::GetIO().DisplaySize.x;
   const float middle = (min.x + max.x) * 0.5F;
-  const float y = min.y - ImGui::GetFontSize() * 0.25F;
-  if (middle > width * 0.8F) {
-    ImGui::SetNextWindowPos({max.x, y}, ImGuiCond_Always, {1.0F, 1.0F});
-  } else if (middle < width * 0.2F) {
-    ImGui::SetNextWindowPos({min.x, y}, ImGuiCond_Always, {0.0F, 1.0F});
-  } else {
-    ImGui::SetNextWindowPos({middle, y}, ImGuiCond_Always, {0.5F, 1.0F});
-  }
+  const float tip = text_width + 2.0F * ImGui::GetStyle().WindowPadding.x;
+  float left = middle - tip * 0.5F;
+  if (middle > width * 0.8F)
+    left = max.x - tip;
+  else if (middle < width * 0.2F)
+    left = min.x;
+  left = std::clamp(left, tip_margin(), std::max(tip_margin(), width - tip_margin() - tip));
+  ImGui::SetNextWindowPos({left, min.y - ImGui::GetFontSize() * 0.25F}, ImGuiCond_Always, {0.0F, 1.0F});
+}
+
+// The width of a text wrapped at this width.
+float wrapped_width(const std::string& text, float wrap) {
+  return ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, wrap).x;
 }
 
 // The pointer's place on the bar, nothing when ImGui no longer knows the mouse (focus lost, mouse gone).
@@ -146,29 +153,32 @@ std::optional<double> valid_pointer(double pointer) {
 
 void tooltip(std::string_view text) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
-  above_item();
   const std::string shown = localized_spaces(text);  // ":", "%" do not go alone at the start of a line
-  ImGui::SetTooltip("%s", shown.c_str());
+  above_item(wrapped_width(shown, tip_room()));
+  draw_tip(shown);
 }
 
 // The wheel: its tooltip also states the removed step, cut into readable lines.
 void gear_tooltip(std::string_view chain_note, float scale) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
-  above_item();
+  if (chain_note.empty()) {
+    tooltip(i18n::tr("Settings (p)"));
+    return;
+  }
+  const std::string note = localized_spaces(chain_note);
+  // The notice under the frame has no button: the way to try the stage again is said here.
+  const std::string retry =
+      localized_spaces(i18n::tr("Settings > Video > General offers \"Retry\" to prepare the stage again."));
+  const float wrap = std::min(360.0F * scale, tip_room());
+  above_item(std::max(wrapped_width(note, wrap), wrapped_width(retry, wrap)));
   ImGui::BeginTooltip();
   ImGui::TextUnformatted(i18n::tr("Settings (p)"));
-  if (!chain_note.empty()) {
-    const std::string note = localized_spaces(chain_note);
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.0F * scale);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // the menu's kWarn
-    ImGui::TextUnformatted(note.c_str());
-    ImGui::PopStyleColor();
-    // The notice under the frame has no button: the way to try the stage again is said here.
-    ImGui::TextUnformatted(
-        localized_spaces(i18n::tr("Settings > Video > General offers \"Retry\" to prepare the stage again."))
-            .c_str());
-    ImGui::PopTextWrapPos();
-  }
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // the menu's kWarn
+  ImGui::TextUnformatted(note.c_str());
+  ImGui::PopStyleColor();
+  ImGui::TextUnformatted(retry.c_str());
+  ImGui::PopTextWrapPos();
   ImGui::EndTooltip();
 }
 
