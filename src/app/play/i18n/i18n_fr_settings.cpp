@@ -309,6 +309,8 @@ constexpr std::array kSettingsPages{
     Entry{"Report copied. Paste it into the page that opened.",
           "Rapport copié. Collez-le dans la page qui s'est ouverte."},
     Entry{"Report copied. Open {} and paste it there.", "Rapport copié. Ouvrez {} et collez-le."},
+    Entry{"Open the log folder", "Ouvrir le dossier du journal"},
+    Entry{"This folder could not be opened: {}", "Ce dossier n'a pas pu être ouvert : {}"},
     Entry{"SDR", "SDR"},
     Entry{"SPAN reloads (prepared the first time for this size)",
           "SPAN est rechargé (préparé la première fois pour cette taille)"},

@@ -442,6 +442,14 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
       "Copies the version, the system, the graphics card, the preset and the end of the log (and the one "
       "before it after a crash), with only the file names of your videos, then opens the report page. "
       "Paste the report there."));
+  // Where the messages that end in "see log" lead. The path as it is: SDL opens a folder without a file://
+  // address, whose accents Windows would read in the system's code page.
+  if (const std::string folder = core::to_utf8(report_log_file().parent_path()); !folder.empty()) {
+    panel::same_line_if_fits(i18n::tr("Open the log folder"));
+    if (panel::button(i18n::tr("Open the log folder")))
+      last =
+          SDL_OpenURL(folder.c_str()) ? "" : i18n::tr_format("This folder could not be opened: {}", folder);
+  }
   if (!last.empty()) panel::wrapped(last.c_str());
 }
 
