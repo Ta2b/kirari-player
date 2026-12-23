@@ -34,7 +34,6 @@ cn::Launch pick_wide(cn::Kind kind, int kc, bool blocked8) {
     case cn::Kind::kShuffle:
       return kc == 64 ? launch<64, 3, 1, cn::In::kNhwc, cn::Out::kPhase> : nullptr;
     case cn::Kind::kImage:
-    case cn::Kind::kPlanes4:
       return nullptr;
   }
   return nullptr;

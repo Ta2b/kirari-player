@@ -36,12 +36,12 @@ class SharedActivations {
   std::int64_t bytes() const { return bytes_; }
   std::uint64_t generation() const { return generation_; }
   // What is written into the area. Each engine declares at its enqueue the bytes it writes there: used for an
-  // integer engine (SPAN, ArtCNN, TFix), [0, end), which also raises activation_peak; wrote for the buffers
-  // of a fused engine, [from, end). A fused engine that keeps its buffers from one call to the next (RIFE and
-  // DistilDRBA: the kept encoding) declares itself their keeper (keep); they stay valid (kept_by) as long as
-  // no other engine has written over them. A SPAN that passes between two RIFE calls on the same area (a
+  // integer engine (SPAN, ArtCNN, TFix, RIFE), [0, end), which also raises activation_peak; wrote for the
+  // buffers of a fused engine, [from, end). A fused engine that keeps its buffers from one call to the next
+  // (DistilDRBA: the kept encoding) declares itself their keeper (keep); they stay valid (kept_by) as long as
+  // no other engine has written over them. A SPAN that passes between two of its calls on the same area (a
   // single lane) therefore does not erase them, nor does another fused engine that has its own region
-  // (region_offset): full RIFE and half-size RIFE of the pair scale each keep their encoding.
+  // (region_offset).
   void used(const void* user, std::int64_t end) {
     activation_peak_ = std::max(activation_peak_, end);
     wrote(user, 0, end);

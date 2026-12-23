@@ -1,94 +1,32 @@
-// Sections: Fused RIFE kernels; RIFE v1 kernels.
+// Sections: End of the network; RIFE v1 kernels.
 //
-// CUDA kernels of fused RIFE (kernels/spec/rife_fused.h): everything the network does at full resolution
-// between its native blocks (nets/rife/net.h). One kernel per block replaces DepthToSpace, Resize ×d, flow
-// scaling, accumulation, grid, GridSample, Cast, Split/Reshape/Concat and the input Resize of the next block.
-// That Resize (scale 1/d, half-pixel, linear) is an exact mean of 2 × 2 full-resolution pixels (d ≥ 2) or the
-// identity (d = 1): the kernels only evaluate the flow and the warp on the pixels the next block will read
-// (4/64 of the pixels for d = 8, 4/16 for d = 4), then average. Nothing at full resolution is written outside
-// the input of the last block. The FP16 roundings of the graph (output of Resize, Mul, Add, Cast, Sigmoid…)
-// are reproduced at the same places. One intended exception: the grid of the warps, computed in FP32 from the
-// position in pixels and not read from the FP16 grid of the v1 input. The difference from the graph comes
-// from there and from the order of the sums.
-//
-// X_k and Y_k are stored in planes (pitch 0, NCHW) or per pixel (pitch > 0: the pixel's channels follow each
-// other, padded with zeros up to pitch, a multiple of 8). The second, HWC8 in FP16, is that of the native
-// convolution blocks: they read and write them as they are, without the reformatting copies that took 41 % of
-// the last block in TensorRT's time (docs/interpolation.md). The engine always stores them per pixel, with
-// the encodings grouped per pixel (encode_hwc4); the planes only serve the parity tests against the
-// reference.
+// What the CUDA kernels of RIFE have in common with the host: the end of the fused network
+// (kernels/spec/rife_fused.h), which its last layer does (nets/rife/finish.cu), and the kernels on the frames
+// themselves. The assembly between the blocks is in nets/rife/glue.h.
 
 #pragma once
 
 #include <cstdint>
 #include <cuda_runtime_api.h>
 
-// --- Fused RIFE kernels ---
+#include "gpu/nvidia/nets/rife/tables.h"
+
+// --- End of the network ---
 
 namespace kirari::gpu::cuda {
 
-// A flow source: the Y output of a block (52 channels, yh × yw), whose DepthToSpace Z (13 channels, 2 yh × 2
-// yw) is upscaled ×scale to full resolution.
-struct FusedFlowSource {
-  const void* y = nullptr;  // FP16
-  int height = 0;           // yh
-  int width = 0;            // yw
-  int scale = 1;            // factor of the block's output Resize (8 to 1, a power of two)
-  int pitch = 0;            // 0: planes; otherwise channels per pixel (56 in HWC8)
-};
-
-// The input X_0 (15 channels): 2 × 2 mean of frame A, frame B, their encodings and the instant.
-struct FusedEntryParams {
-  int height = 0;  // full resolution
-  int width = 0;
-  int reduce = 8;  // d_0
-  int out_height = 0;
-  int out_width = 0;
-  const void* input = nullptr;     // 11 plans height × width, FP16
-  const void* encode = nullptr;    // 4 planes: A's encoding
-  const void* encode_b = nullptr;  // 4 planes: B's (two slots that alternate, without a copy)
-  void* x = nullptr;               // 15 × out_height × out_width
-  int x_pitch = 0;                 // 0: planes; 16: per pixel (HWC8)
-  bool encode_hwc4 = false;        // false: four planes
-};
-
-// The native glue of the last block only writes its four flow channels, grouped per pixel.
-inline constexpr int kRifeCompactFlowPitch = 4;
-
-// The input X_k of a block k ≥ 1 (28 channels): flow accumulated over blocks 0 to k-1, warp of the frames and
-// their encodings, mask and attributes of block k-1.
-struct FusedGlueParams {
-  int height = 0;
-  int width = 0;
-  int reduce = 1;  // d_k
-  int out_height = 0;
-  int out_width = 0;
-  int flows = 0;                // blocks 0 to flows-1: 1 to 4
-  FusedFlowSource source[4]{};  // NOLINT(modernize-avoid-c-arrays): std::array cannot be called from a kernel
-  const void* input = nullptr;
-  const void* encode = nullptr;    // A
-  const void* encode_b = nullptr;  // B
-  void* x = nullptr;
-  int x_pitch = 0;           // 0: planes; 32: HWC8; 4: flow only, native glue of the last block
-  bool encode_hwc4 = false;  // false: four planes
-};
-
-// The end: the last block's flow added, then either the frame (warp of both frames, sigmoid mask, blend), or
-// the final flow and the mask (RIFE's motion variant, whose warp the chain redoes).
+// The end: the last block's flow added to that of the others, then either the frame (warp of both frames,
+// sigmoid mask, blend), or the final flow and the mask (RIFE's motion variant, whose warp the chain redoes).
 struct FusedFinishParams {
   int height = 0;
   int width = 0;
   const void* input = nullptr;
-  const void* x_last = nullptr;  // compact flow, or channels 24–27 of X
-  const void* y_last = nullptr;  // output of the last block: 52 channels at (height / 2) × (width / 2)
-  int y_height = 0;
-  int y_width = 0;
-  int x_pitch = 0;  // 0: planes; 32: HWC8; 4: compact flow
-  int y_pitch = 0;
-  void* image = nullptr;  // 3 planes, or null
-  void* flow = nullptr;   // the 4 values of each point (motion variant; warp/motion.cuh, store_flow)
-  void* mask = nullptr;   // 1 plane (motion variant)
-  int cubic = 0;          // 1: warp of the frame in Catmull-Rom (kernels::RifeWarp), bilinear otherwise
+  // The flows of the blocks before the last.
+  rife::FlowTable flow_before[rife::kFlowTables];  // NOLINT(modernize-avoid-c-arrays): read in a kernel
+  void* image = nullptr;                           // 3 planes, or null
+  void* flow = nullptr;  // the 4 values of each point (motion variant; warp/motion.cuh, store_flow)
+  void* mask = nullptr;  // 1 plane (motion variant)
+  int cubic = 0;         // 1: warp of the frame in Catmull-Rom (kernels::RifeWarp), bilinear otherwise
   // The window of the source frame in the filled tensor (kernels::rife_window): the frame's warp is bounded
   // there, without reading the black border. The whole tensor if the caller does not know it.
   int window_left = 0;
@@ -98,8 +36,7 @@ struct FusedFinishParams {
 };
 
 // The window of p, or the whole tensor if it is empty (the caller does not know it): without this fallback,
-// the tap clamped to [0, -1] and read before the plane. For the end and for the last native layer that does
-// it.
+// the tap clamped to [0, -1] and read before the plane.
 inline FusedFinishParams with_window(FusedFinishParams p) {
   if (p.window_width <= 0 || p.window_height <= 0) {
     p.window_left = 0;
@@ -109,10 +46,6 @@ inline FusedFinishParams with_window(FusedFinishParams p) {
   }
   return p;
 }
-
-cudaError_t launch_fused_entry(const FusedEntryParams& params, cudaStream_t stream);
-cudaError_t launch_fused_glue(const FusedGlueParams& params, cudaStream_t stream);
-cudaError_t launch_fused_finish(const FusedFinishParams& params, cudaStream_t stream);
 
 }  // namespace kirari::gpu::cuda
 

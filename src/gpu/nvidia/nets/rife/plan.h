@@ -1,8 +1,8 @@
-// Sections: RIFE glue and end; Layers.
+// Sections: End of RIFE; Layers.
 //
-// What is specific to native RIFE around the common plan of the convolutions (kernels/conv/plan.h): the first
-// layer of a block that redoes the glue on the fly, the last one that carries the end, and the layers as the
-// network (nets/rife/net.cu) launches them. Read by nvcc only (C++20).
+// What the networks of the RIFE family add to the common plan of the convolutions (kernels/conv/plan.h): the
+// last layer of RIFE, which carries the end, and the layers as the network (nets/rife/net.cu) launches them.
+// Read by nvcc only (C++20).
 #pragma once
 
 #include <algorithm>
@@ -26,25 +26,15 @@
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/nets/rife/net.h"
 
-// --- RIFE glue and end ---
+// --- End of RIFE ---
 
 namespace kirari::gpu::cuda::rife_native {
 
 // The common convolution engine (kernels/conv), which native RIFE completes.
 using namespace conv_native;
 
-// The first layer of the last block at full resolution (reduce = 1), or of the one before at half (reduce =
-// 2): a 3 × 3 convolution with stride 2 on the 28 channels of X (32 stored), which nets/rife/glue.cu computes
-// on the fly instead of reading them (the glue, nets/rife/fused.cuh). FP32 sums, encodings grouped per pixel
-// (encode_hwc4).
-using GlueLaunch = void (*)(cudaStream_t stream, const Params& p, const FusedGlueParams& g);
-// The kernel of this layer for the scales of the blocks before it, those of RIFE's two splits (8 8 4 2 1 for
-// 4.25, 8 4 2 1 for 4.22 lite), and cout outputs; null otherwise: the glue then stays apart. Its weights are
-// packed for a tile of the whole layer.
-GlueLaunch pick_glue(std::span<const int> scales, int reduce, int cout);
-
 // The last layer of the last block (the transposed), end included (nets/rife/finish.cu): only the channels of
-// the block's flow and mask, then fused_finish in its epilogue instead of writing Y. For a block of
+// the block's flow and mask, then the end of the network in its epilogue instead of writing Y. For a block of
 // kFinishChannels channels, those of both networks; FP32 sums, weights packed for a tile of 32.
 inline constexpr int kFinishChannels = 32;
 void launch_finish(cudaStream_t stream, const Params& p, const FusedFinishParams& f);
@@ -71,13 +61,6 @@ struct Layer {
   DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
-  // The first layer of the last block at full resolution or of the one before at half, input computed on the
-  // fly (pick_glue): its kernel (null otherwise), its weights stored for a tile of the whole layer, the
-  // scales of the glue sources and the reduction of its X.
-  GlueLaunch glue = nullptr;
-  DeviceBuffer glue_w;
-  std::vector<int> glue_scales;
-  int glue_reduce = 1;
   // The last layer of the last block, end included (launch_finish): its tiles of 32 per phase (0: the layer
   // writes Y) and its weights stored for them.
   int finish_tiles = 0;
@@ -88,7 +71,6 @@ struct Layer {
   std::int64_t in_bytes() const { return std::int64_t{ih} * iw * (in_ld == 0 ? 3 : in_ld) * 2; }
   std::int64_t out_bytes() const {
     const std::int64_t cells = std::int64_t{oh} * ow;
-    if (kind == Kind::kPlanes4) return 16 * cells * 2;
     return (kind == Kind::kPhase ? 4 : 1) * cells * out_ld * 2;
   }
   std::int64_t partial_bytes() const {
@@ -101,15 +83,14 @@ inline bool can_reside(const Layer& layer, const Config& cfg) {
   return layer.kind == Kind::kSame && cfg.rows == 2 && layer.residual && layer.activation && channels == 32 &&
          layer.cout == channels && layer.in_ld == channels && layer.out_ld == channels &&
          layer.out_ch == channels && layer.phases == 1 && layer.ih == layer.oh && layer.iw == layer.ow &&
-         cfg.kc == 32 && cfg.ct == channels && cfg.ksplit == 1 && !cfg.compact_encoder;
+         cfg.kc == 32 && cfg.ct == channels && cfg.ksplit == 1;
 }
 
 // The shape cfg for this layer: launch, grid, shared memory; false if no kernel does it.
 inline bool shape(Layer& layer, const Config& cfg) {
   if (cfg.resident_residual && !can_reside(layer, cfg)) return false;
-  const Launch launch = cfg.resident_residual ? pick_resident_residual()
-                        : cfg.compact_encoder ? pick_compact_encoder(layer.kind, cfg)
-                                              : pick_for(layer.kind, cfg.kc, cfg.ct, cfg.rows);
+  const Launch launch =
+      cfg.resident_residual ? pick_resident_residual() : pick_for(layer.kind, cfg.kc, cfg.ct, cfg.rows);
   if (launch == nullptr || layer.cin % cfg.kc != 0 || layer.cout % cfg.ct != 0) return false;
   layer.cfg = cfg;
   layer.launch = launch;
@@ -118,13 +99,7 @@ inline bool shape(Layer& layer, const Config& cfg) {
   const int tiles_y = (layer.oh + th - 1) / th;
   layer.grid = dim3(static_cast<unsigned>((layer.ow + kTW - 1) / kTW), static_cast<unsigned>(tiles_y),
                     static_cast<unsigned>(layer.phases * layer.tiles * cfg.ksplit));
-  if (cfg.compact_encoder && layer.kind == Kind::kImage) {
-    using Input = Geometry<3, 2, 1>;
-    layer.smem = std::max(Input::kIR * Input::kIC * static_cast<int>(sizeof(uint2)),
-                          th * kTW * (cfg.ct + 8) * static_cast<int>(sizeof(__half)));
-  } else {
-    layer.smem = smem_bytes(cfg.kc, cfg.ct, kernel_size(layer.kind), stride_of(layer.kind), cfg.rows);
-  }
+  layer.smem = smem_bytes(cfg.kc, cfg.ct, kernel_size(layer.kind), stride_of(layer.kind), cfg.rows);
   return true;
 }
 
@@ -139,7 +114,6 @@ inline Params params(const Layer& layer, const __half* from, __half* to, float* 
   p.out = to;
   p.out_ld = layer.out_ld;
   p.out_ch = layer.out_ch;
-  p.out_plane = 4L * layer.oh * layer.ow;
   p.oh = layer.oh;
   p.ow = layer.ow;
   p.w = static_cast<const uint4*>(w);
@@ -161,27 +135,9 @@ inline void enqueue(const Layer& layer, cudaStream_t stream, const Params& p) {
   if (layer.cfg.ksplit > 1) launch_reduce(layer.kind == Kind::kPhase, layer.phases * layer.cout, stream, p);
 }
 
-// Does glue g suit the computed-input kernel of layer: encodings grouped per pixel, same reduction, X at the
-// size of the layer's input and the frame d times larger, X with pitch 32 or compact flow at full resolution,
-// sources at the expected scales, stored with pitch 56?
-inline bool glue_fits(const Layer& layer, const FusedGlueParams& g) {
-  const int d = layer.glue_reduce;
-  const bool valid_pitch = g.x_pitch == 32 || (d == 1 && g.x_pitch == kRifeCompactFlowPitch);
-  if (layer.glue == nullptr || !g.encode_hwc4 || g.reduce != d || !valid_pitch || g.out_height != layer.ih ||
-      g.out_width != layer.iw || g.height != d * layer.ih || g.width != d * layer.iw ||
-      g.flows != static_cast<int>(layer.glue_scales.size()))
-    return false;
-  for (int j = 0; j < g.flows; ++j)
-    if (g.source[j].scale != layer.glue_scales[static_cast<std::size_t>(j)] || g.source[j].pitch != 56)
-      return false;
-  return true;
-}
-
-// Does end f suit the kernel of layer: the full resolution of its output (Z, twice Y, itself twice the grid
-// of each phase)?
+// Does end f suit the kernel of layer: the full resolution of its output (four times the grid of a phase)?
 inline bool finish_fits(const Layer& layer, const FusedFinishParams& f) {
-  return layer.finish_tiles > 0 && f.height == 4 * layer.oh && f.width == 4 * layer.ow &&
-         (f.x_pitch == 0 || f.x_pitch == 32 || f.x_pitch == kRifeCompactFlowPitch);
+  return layer.finish_tiles > 0 && f.height == 4 * layer.oh && f.width == 4 * layer.ow;
 }
 
 // The launch of a layer for the bench (kernels/conv/bench.h), of the set shape (shape), weights w. Every

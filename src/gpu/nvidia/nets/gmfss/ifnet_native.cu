@@ -204,7 +204,7 @@ class Ifnet final : public GmfssIfnetNative {
     ifnet_input<K><<<blocks_for((w_ / d) * (h_ / d)), kThreads, 0, stream>>>(im, blocks, x);
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess) return result;
-    return net_->block(stream, K, x, out_[K].as<void>(), workspace_.as<void>(), nullptr, nullptr);
+    return net_->block(stream, K, x, out_[K].as<void>(), workspace_.as<void>(), nullptr);
   }
 
   std::unique_ptr<RifeNativeNet> net_;

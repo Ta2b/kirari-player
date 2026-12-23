@@ -1,8 +1,8 @@
 // The plan of the native convolutions, shared by RIFE, DistilDRBA, TemporalFix and GMFSS: the ways to launch
 // a layer (Kind), the shape a tuning chooses for each (Config), the kernel of each shape
-// (kernels/conv/pick.cu) and the layout of the weights in FP16 (kernels/conv/weights.cu). The prologues and
-// epilogues specific to a network (RIFE's glue and end) stay in their network (nets/rife/plan.h). Read by
-// nvcc only (C++20).
+// (kernels/conv/pick.cu) and the layout of the weights in FP16 (kernels/conv/weights.cu). The layers that do
+// more than a convolution stay in their network: RIFE's end (nets/rife/plan.h), its assembly
+// (nets/rife/glue.h). Read by nvcc only (C++20).
 #pragma once
 
 #include <cstddef>
@@ -23,7 +23,6 @@ enum class Kind : std::uint8_t {
   kHalf,     // 3 × 3, stride 2
   kImage,    // 3 × 3, stride 2, from the three planes of a frame (first layer of the encoder)
   kPhase,    // 4 × 4 transposed with stride 2, one phase per blockIdx.z, output per pixel
-  kPlanes4,  // encoder transposed, 3 × 3 at the 16 outputs phase · 4 + c, output in four planes
   kShuffle,  // native GMFSS (nets/gmfss/plan.cuh): 3 × 3 with stride 1 followed by PixelShuffle(2), by phases
 };
 
@@ -34,7 +33,6 @@ struct Config {
   int ct = 16;
   int rows = 2;
   int ksplit = 1;
-  bool compact_encoder = false;
   bool resident_residual = false;
 };
 
@@ -62,8 +60,6 @@ struct Extent {
 Launch pick_for(Kind kind, int kc, int ct, int rows);
 // ResConv K32 and C32, two rows per warp (native RIFE). See can_reside for the interface.
 Launch pick_resident_residual();
-// Exact encoder shapes: RGB without padding in shared memory, transposed without zero taps.
-Launch pick_compact_encoder(Kind kind, const Config& cfg);
 // The first three convolutions of the GridNet can read the planes of groups of eight channels.
 Launch pick_blocked8(const Config& cfg);
 // The shapes to try when tuning: every slice, tile and height that a kernel does, each without
@@ -76,7 +72,7 @@ void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);
 
 // The weights of a layer in FP16, [phase][cout][tap][cin] (cout and cin padded to 16 with zeros), the beta of
 // a folded residual (w · s, b · s), and its biases [phase][cout]. A single phase except for a block
-// transposed; the encoder's transposed as 16 outputs phase · 4 + c over 9 taps.
+// transposed.
 struct Dense {
   int phases = 1;
   int cout = 0;
