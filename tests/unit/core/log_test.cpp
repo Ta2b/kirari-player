@@ -1,6 +1,7 @@
 #include "core/log.h"
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -313,6 +314,32 @@ TEST_CASE("Log: the earlier sessions rotate with their parts (C18-10)", "[log]")
   CHECK(read("kirari.1.log.2") == "session 1, part 1");
   CHECK(read("kirari.log.3") == "session 1");  // session 0, beyond the three kept, is gone
   CHECK_FALSE(fs::exists(dir / "kirari.log.4"));
+  fs::remove_all(dir);
+}
+
+TEST_CASE("Log: the parts of a long session leave with it", "[log]") {
+  namespace fs = std::filesystem;
+  const fs::path dir = kirari::test::scratch_root() / "kirari-log-parts-test";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const auto put = [&](const char* name, int session) { std::ofstream(dir / name) << session; };
+  const auto session_of = [&](const fs::path& file) {
+    std::ifstream in(file);
+    int session = 0;
+    in >> session;
+    return session;
+  };
+  put("kirari.1.log", 1);  // the first session alone was long
+  for (int session = 1; session <= 6; ++session) {
+    put("kirari.log", session);
+    kirari::rotate_session_logs(dir / "kirari.log", 3, 2);
+    INFO("after session " << session);
+    for (int place = 1; place <= 3; ++place) {
+      const fs::path part = dir / std::format("kirari.1.log.{}", place);
+      CHECK(fs::exists(part) == (session - place + 1 == 1));
+      if (fs::exists(part)) CHECK(session_of(part) == session_of(dir / std::format("kirari.log.{}", place)));
+    }
+  }
   fs::remove_all(dir);
 }
 
