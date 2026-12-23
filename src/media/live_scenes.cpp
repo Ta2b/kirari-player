@@ -19,9 +19,7 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
   if (!previous_ || step == PtsStep::Jump || frame_distance(*previous_, frame) > kLiveCut) {
     ++serial_;
     frames_ = 0;
-    histogram_ = {};
-    light_ = {};
-    mean_ = blue_ = chroma_ = 0.0F;
+    scene_ = {};
   }
   if (jump) {
     kept_.clear();
@@ -37,23 +35,11 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
   frames_ = std::min(frames_ + 1, kLiveWindow);
   const float w = 1.0F / static_cast<float>(frames_);
   const auto mix = [w](float& into, float value) { into += w * (value - into); };
-  for (std::size_t i = 0; i < histogram_.size(); ++i) mix(histogram_.at(i), frame.histogram.at(i));
-  mix(mean_, frame.mean);
-  mix(blue_, frame.blue);
-  mix(chroma_, frame.chroma);
-  for (std::size_t i = 0; i < light_.maxrgb_nits.size(); ++i)
-    mix(light_.maxrgb_nits.at(i), frame.light.maxrgb_nits.at(i));
-  mix(light_.apl_nits, frame.light.apl_nits);
-  mix(light_.maxrgb_mean_nits, frame.light.maxrgb_mean_nits);
-  mix(light_.bright, frame.light.bright);
-  mix(light_.highlights, frame.light.highlights);
-  mix(light_.skin, frame.light.skin);
-  for (std::size_t i = 0; i < light_.lum_hist.size(); ++i)
-    mix(light_.lum_hist.at(i), frame.light.lum_hist.at(i));
-  ShotStats scene = stats_of(histogram_, mean_, blue_, chroma_);
-  scene.apl_nits = light_.apl_nits;
-  kept_.push_back({.pts_us = pts_us,
-                   .scene = {.stats = scene, .light = light_, .serial = serial_, .flashing = flashing}});
+  const ShotStats image = stats_of(frame);
+  mix(scene_.mean, image.mean);
+  mix(scene_.lit, image.lit);
+  mix(scene_.apl_nits, image.apl_nits);
+  kept_.push_back({.pts_us = pts_us, .scene = {.stats = scene_, .serial = serial_, .flashing = flashing}});
   while (kept_.size() > kLiveKept) kept_.pop_front();
 }
 

@@ -21,14 +21,6 @@ float lerp(float a, float b, float t) {
 
 ShotStats blend(const ShotStats& a, const ShotStats& b, float t) {
   return ShotStats{.mean = lerp(a.mean, b.mean, t),
-                   .p05 = lerp(a.p05, b.p05, t),
-                   .p50 = lerp(a.p50, b.p50, t),
-                   .p95 = lerp(a.p95, b.p95, t),
-                   .p995 = lerp(a.p995, b.p995, t),
-                   .dark = lerp(a.dark, b.dark, t),
-                   .bright = lerp(a.bright, b.bright, t),
-                   .blue = lerp(a.blue, b.blue, t),
-                   .chroma = lerp(a.chroma, b.chroma, t),
                    .lit = lerp(a.lit, b.lit, t),
                    .apl_nits = lerp(a.apl_nits, b.apl_nits, t)};
 }

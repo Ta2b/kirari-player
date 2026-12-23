@@ -121,7 +121,7 @@ TEST_CASE("shots: each decoded format measures the same gray", "[media][shots]")
   CHECK(f.mean == Approx(0.5).margin(0.01));
   CHECK(f.chroma < 0.01F);
   // 0.5 in gamma 2.4 at a white of 203 cd/m².
-  CHECK(f.light.apl_nits == Approx(203.0 * std::pow(0.5, 2.4)).epsilon(0.03));
+  CHECK(f.apl_nits == Approx(203.0 * std::pow(0.5, 2.4)).epsilon(0.03));
 }
 
 // The source's matrix and range are followed: a pure red stays a pure red.
@@ -153,7 +153,7 @@ TEST_CASE("shots: a PQ source is measured in ST 2084", "[media][shots]") {
   const ShotFrame f =
       measured(AV_PIX_FMT_YUV420P10LE, 10, codes_of({0.5, 0.5, 0.5}, 0.2627, 0.0593, false, 10), pq);
   CHECK(f.transfer == kirari::kernels::FrameTransfer::Pq);
-  CHECK(f.light.apl_nits == Approx(kirari::kernels::ref::pq_eotf(0.5F)).epsilon(0.03));
+  CHECK(f.apl_nits == Approx(kirari::kernels::ref::pq_eotf(0.5F)).epsilon(0.03));
 }
 
 // The flash limiter reads the zones of a PQ source through ST 2084. In gamma 2.4, a bright zone of PQ 0.58

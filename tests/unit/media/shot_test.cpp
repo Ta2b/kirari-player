@@ -69,15 +69,26 @@ std::vector<Shot> cut(const std::vector<ShotFrame>& frames) {
 
 }  // namespace
 
-TEST_CASE("shots: percentiles and shares of a histogram", "[media][shots]") {
-  std::array<float, kShotBins> uniform{};
-  uniform.fill(1.0F / kShotBins);
-  const ShotStats s = stats_of(uniform, 0.5F, 0.0F, 0.0F);
-  CHECK(s.p05 == Approx(0.05F).margin(0.002));
-  CHECK(s.p50 == Approx(0.50F).margin(0.002));
-  CHECK(s.p95 == Approx(0.95F).margin(0.002));
-  CHECK(s.dark == Approx(0.10F).margin(0.002));
-  CHECK(s.bright == Approx(0.20F).margin(0.002));
+TEST_CASE("shots: the light the grade reads of an image and of its shot", "[media][shots]") {
+  // Every code once: the large bright flat areas are those above 70 % of white in light, code 0.862.
+  ShotFrame even = flat(0, 0.5F);
+  even.histogram.fill(1.0F / kShotBins);
+  even.apl_nits = 80.0F;
+  const ShotStats s = stats_of(even);
+  CHECK(s.mean == 0.5F);
+  CHECK(s.lit == Approx(1.0F - std::pow(0.7F, 1.0F / 2.4F)).margin(0.002));
+  CHECK(s.apl_nits == 80.0F);
+  // A shot has the average of its images.
+  std::vector<ShotFrame> frames(48, even);
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    frames.at(i).pts_us = static_cast<std::int64_t>(i) * kFrame;
+    if (i % 2 == 1) frames.at(i).apl_nits = 100.0F;
+  }
+  const std::vector<Shot> shots = cut(frames);
+  REQUIRE(shots.size() == 1);
+  CHECK(shots.at(0).first.lit == Approx(s.lit));
+  CHECK(shots.at(0).first.apl_nits == Approx(90.0F));
+  CHECK(shots.at(0).apl_mean_nits == Approx(90.0F));
 }
 
 TEST_CASE("shots: a hard cut separates two shots, to the frame", "[media][shots]") {
@@ -720,14 +731,15 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   CHECK(key == shot_cache_key(clip));
   std::vector<Shot> shots(2);
   shots.at(0) = Shot{.start_us = 0, .end_us = 1'000'000};
-  shots.at(0).first.p995 = 0.9F;
+  shots.at(0).first.lit = 0.9F;
   shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 3'000'000, .fade = true, .cut_inside = true};
   shots.at(1).last.mean = 0.4F;
   shots.at(0).impacts = {{.from_us = 500'000, .until_us = 541'708},
                          {.from_us = 700'000, .until_us = 800'000}};
-  shots.at(1).meta.max_scl_nits = 812.5F;
-  shots.at(1).meta.mean.skin = 0.25F;
-  shots.at(1).meta.mean.maxrgb_nits.back() = 640.0F;
+  shots.at(1).last.apl_nits = 20.5F;
+  shots.at(1).apl_mean_nits = 81.5F;
+  shots.at(1).rhythm = {
+      .pairs = 40, .held = 20, .strong = 3, .changed = 0.5F, .grain = 0.25F, .still = 0.125F};
   const std::vector<FlashSpan> flashes{{.from_us = 400'000, .until_us = 1'900'000}};
   // The dimming gains: one byte per cell, gain × 255.
   const std::vector<FlashDim> dims{
@@ -742,14 +754,16 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   CHECK(loaded->dims == dims);
   CHECK(loaded->complete);
   REQUIRE(loaded->shots.size() == 2);
-  CHECK(loaded->shots.at(0).first.p995 == 0.9F);
+  CHECK(loaded->shots.at(0).first.lit == 0.9F);
   CHECK(loaded->shots.at(1).fade);
   CHECK(loaded->shots.at(1).cut_inside);
   CHECK_FALSE(loaded->shots.at(0).cut_inside);
   CHECK(loaded->shots.at(0).impacts == shots.at(0).impacts);
   CHECK(loaded->shots.at(1).impacts.empty());
   CHECK(loaded->shots.at(1).last.mean == 0.4F);
-  CHECK(loaded->shots.at(1).meta == shots.at(1).meta);
+  CHECK(loaded->shots.at(1).last.apl_nits == 20.5F);
+  CHECK(loaded->shots.at(1).apl_mean_nits == 81.5F);
+  CHECK(loaded->shots.at(1).rhythm == shots.at(1).rhythm);
   CHECK(loaded->shots.at(1).end_us == 3'000'000);
   {
     // A file from another analysis version (or from the earlier format, without a version) is redone.
@@ -778,7 +792,7 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   CHECK_FALSE(load_shot_cache(dir, key));
   CHECK(load_shot_cache(dir, "aaaaaaaaaaaaaaaa"));
   // A NaN measurement (damaged file) refuses the whole cache.
-  shots.at(0).last.p50 = std::numeric_limits<float>::quiet_NaN();
+  shots.at(0).last.lit = std::numeric_limits<float>::quiet_NaN();
   REQUIRE(save_shot_cache(dir, "bbbbbbbbbbbbbbbb", shots, true));
   CHECK_FALSE(load_shot_cache(dir, "bbbbbbbbbbbbbbbb"));
   std::filesystem::remove_all(dir);
@@ -797,7 +811,7 @@ TEST_CASE("shots: scenes seen at ingestion, cuts and jumps", "[media][shots]") {
   const auto dark = live.at(4 * kFrame + 1000);
   REQUIRE(dark);
   CHECK(dark->stats.mean == Approx(0.2F));
-  CHECK(dark->light.apl_nits == Approx(std::pow(0.2F, 2.4F) * 203.0F).epsilon(1e-4));
+  CHECK(dark->stats.apl_nits == Approx(std::pow(0.2F, 2.4F) * 203.0F).epsilon(1e-4));
   for (int i = 5; i < 8; ++i) live.push(i * kFrame, gray(0.8F));
   const auto bright = live.at(7 * kFrame);
   REQUIRE(bright);
@@ -837,6 +851,6 @@ TEST_CASE("shots: reduced NVDEC finds the software shots", "[.shot_nvdec][media]
   for (std::size_t i = 0; i < software.size(); ++i) {
     INFO("plan " << i);
     CHECK(std::abs(reduced[i].start_us - software[i].start_us) <= 42'000);
-    CHECK(reduced[i].meta.apl_mean_nits == Approx(software[i].meta.apl_mean_nits).epsilon(0.03));
+    CHECK(reduced[i].apl_mean_nits == Approx(software[i].apl_mean_nits).epsilon(0.03));
   }
 }

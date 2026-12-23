@@ -27,7 +27,7 @@ namespace {
 // --- Format and fingerprint ---
 
 // The magic carries the byte layout number: a cache with another layout is redone.
-constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', 'A'};
+constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', 'B'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
 constexpr std::uint32_t kMaxImpacts = 200'000;  // of all the shots
 // The dimming gains (media/flash_dimmer.h): an instant, the grid, one byte per cell (gain × 255).
@@ -36,13 +36,11 @@ constexpr std::size_t kDimBytes = sizeof(std::int64_t) + 2 + kFlashCellsMax;
 constexpr std::size_t kHeadBytes = 1 << 20;
 constexpr std::uint32_t kMaxShots = 200'000;
 constexpr const char* kExtension = ".shots";
-// The bytes of a shot in the file, at least: four instants, two ShotStats, a ShotMeta, the flags, the count
-// of its skin tones, its rhythm and the count of its impacts. A shot count the rest of the file cannot hold
-// is refused before allocating.
-constexpr std::size_t kShotBytes =
-    (4 * sizeof(std::int64_t)) +
-    (sizeof(float) * (22 + 4 + kernels::frame_stats::kPercentiles.size() + 5 + kShotLumBins)) + 2 +
-    (4 * sizeof(std::uint32_t)) + (6 * sizeof(float)) + sizeof(std::uint32_t);
+// The bytes of a shot in the file, at least: four instants, two ShotStats and its average luminance, the
+// flags, its rhythm and the count of its impacts. A shot count the rest of the file cannot hold is refused
+// before allocating.
+constexpr std::size_t kShotBytes = (4 * sizeof(std::int64_t)) + (7 * sizeof(float)) + sizeof(std::uint8_t) +
+                                   (3 * sizeof(std::uint32_t)) + (3 * sizeof(float)) + sizeof(std::uint32_t);
 // The leftovers of an interrupted write: the old "<key>.shots.part" and core::write_atomic's temporaries.
 // Removed past this delay, which no ongoing write reaches.
 constexpr auto kOrphanAge = std::chrono::hours(1);
@@ -65,60 +63,21 @@ bool take(const std::string& in, std::size_t& at, T& value) {
 }
 
 void put_stats(std::string& out, const ShotStats& s) {
-  for (const float v :
-       {s.mean, s.p05, s.p50, s.p95, s.p995, s.dark, s.bright, s.blue, s.chroma, s.lit, s.apl_nits})
-    put(out, v);
+  for (const float v : {s.mean, s.lit, s.apl_nits}) put(out, v);
 }
 
 bool take_stats(const std::string& in, std::size_t& at, ShotStats& s) {
-  return take(in, at, s.mean) && take(in, at, s.p05) && take(in, at, s.p50) && take(in, at, s.p95) &&
-         take(in, at, s.p995) && take(in, at, s.dark) && take(in, at, s.bright) && take(in, at, s.blue) &&
-         take(in, at, s.chroma) && take(in, at, s.lit) && take(in, at, s.apl_nits);
-}
-
-void put_meta(std::string& out, const ShotMeta& m) {
-  for (const float v : {m.apl_min_nits, m.apl_mean_nits, m.apl_max_nits, m.max_scl_nits}) put(out, v);
-  for (const float v : m.mean.maxrgb_nits) put(out, v);
-  for (const float v :
-       {m.mean.apl_nits, m.mean.maxrgb_mean_nits, m.mean.bright, m.mean.highlights, m.mean.skin})
-    put(out, v);
-  for (const float v : m.mean.lum_hist) put(out, v);
-  // The count of face skin tones, removed: always 0, the format stays.
-  put(out, std::uint8_t{0});
-}
-
-bool take_meta(const std::string& in, std::size_t& at, ShotMeta& m) {
-  bool ok = take(in, at, m.apl_min_nits) && take(in, at, m.apl_mean_nits) && take(in, at, m.apl_max_nits) &&
-            take(in, at, m.max_scl_nits);
-  for (float& v : m.mean.maxrgb_nits) ok = ok && take(in, at, v);
-  ok = ok && take(in, at, m.mean.apl_nits) && take(in, at, m.mean.maxrgb_mean_nits) &&
-       take(in, at, m.mean.bright) && take(in, at, m.mean.highlights) && take(in, at, m.mean.skin);
-  for (float& v : m.mean.lum_hist) ok = ok && take(in, at, v);
-  // A cache from before the removal can carry up to three skin tones (hue, saturation): read and forgotten.
-  std::uint8_t skins = 0;
-  ok = ok && take(in, at, skins) && skins <= 3;
-  for (std::uint8_t i = 0; ok && i < skins; ++i) {
-    float hue = 0.0F;
-    float sat = 0.0F;
-    ok = take(in, at, hue) && take(in, at, sat);
-  }
-  return ok;
+  return take(in, at, s.mean) && take(in, at, s.lit) && take(in, at, s.apl_nits);
 }
 
 void put_rhythm(std::string& out, const ShotRhythm& r) {
-  // Keeps the binary layout of the old caches without NVOF (four reserved fields at zero).
-  for (const std::uint32_t v : {r.pairs, r.held, r.strong, 0U}) put(out, v);
-  for (const float v : {r.changed, r.grain, r.still, 0.0F, 0.0F, 0.0F}) put(out, v);
+  for (const std::uint32_t v : {r.pairs, r.held, r.strong}) put(out, v);
+  for (const float v : {r.changed, r.grain, r.still}) put(out, v);
 }
 
 bool take_rhythm(const std::string& in, std::size_t& at, ShotRhythm& r) {
-  std::uint32_t reserved_count = 0;
-  float reserved_a = 0.0F, reserved_b = 0.0F, reserved_c = 0.0F;
-  return take(in, at, r.pairs) && take(in, at, r.held) && take(in, at, r.strong) &&
-         take(in, at, reserved_count) && r.held <= r.pairs && r.strong <= r.pairs && reserved_count == 0 &&
-         take(in, at, r.changed) && take(in, at, r.grain) && take(in, at, r.still) &&
-         take(in, at, reserved_a) && take(in, at, reserved_b) && take(in, at, reserved_c) &&
-         reserved_a == 0.0F && reserved_b == 0.0F && reserved_c == 0.0F;
+  return take(in, at, r.pairs) && take(in, at, r.held) && take(in, at, r.strong) && r.held <= r.pairs &&
+         r.strong <= r.pairs && take(in, at, r.changed) && take(in, at, r.grain) && take(in, at, r.still);
 }
 
 void put_impacts(std::string& out, const std::vector<ShotImpact>& impacts) {
@@ -141,7 +100,7 @@ bool take_impacts(const std::string& in, std::size_t& at, std::vector<ShotImpact
 bool take_shot(const std::string& in, std::size_t& at, Shot& shot, std::int64_t& previous_end) {
   std::uint8_t flags = 0;
   if (!take(in, at, shot.start_us) || !take(in, at, shot.end_us) || !take_stats(in, at, shot.first) ||
-      !take_stats(in, at, shot.last) || !take_meta(in, at, shot.meta) || !take(in, at, flags) ||
+      !take_stats(in, at, shot.last) || !take(in, at, shot.apl_mean_nits) || !take(in, at, flags) ||
       !take(in, at, shot.ramp_from_us) || !take(in, at, shot.ramp_to_us) ||
       !take_rhythm(in, at, shot.rhythm) || !take_impacts(in, at, shot.impacts))
     return false;
@@ -279,7 +238,7 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
     put(out, shot.end_us);
     put_stats(out, shot.first);
     put_stats(out, shot.last);
-    put_meta(out, shot.meta);
+    put(out, shot.apl_mean_nits);
     put(out, static_cast<std::uint8_t>((shot.fade ? 1 : 0) | (shot.cut_before ? 2 : 0) |
                                        (shot.cut_inside ? 4 : 0)));
     put(out, shot.ramp_from_us);

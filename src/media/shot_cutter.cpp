@@ -80,14 +80,13 @@ float percentile(const std::array<float, kShotBins>& histogram, float share) {
   return 1.0F;
 }
 
-// The share of the histogram below (below) or above (!below) luminance at, split bins included.
-float share_beyond(const std::array<float, kShotBins>& histogram, float at, bool below) {
+// The share of the histogram above luminance at, split bin included.
+float share_above(const std::array<float, kShotBins>& histogram, float at) {
   float sum = 0.0F;
   for (int i = 0; i < kShotBins; ++i) {
     const float lo = static_cast<float>(i) / static_cast<float>(kShotBins);
     const float hi = static_cast<float>(i + 1) / static_cast<float>(kShotBins);
-    const float under = std::clamp((at - lo) / (hi - lo), 0.0F, 1.0F);
-    sum += histogram.at(static_cast<std::size_t>(i)) * (below ? under : 1.0F - under);
+    sum += histogram.at(static_cast<std::size_t>(i)) * (1.0F - std::clamp((at - lo) / (hi - lo), 0.0F, 1.0F));
   }
   return sum;
 }
@@ -121,17 +120,9 @@ float trend(const std::vector<float>& values) {
 
 // --- Measurements of an image ---
 
-ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, float blue, float chroma) {
-  return ShotStats{.mean = mean,
-                   .p05 = percentile(histogram, 0.05F),
-                   .p50 = percentile(histogram, 0.50F),
-                   .p95 = percentile(histogram, 0.95F),
-                   .p995 = percentile(histogram, 0.995F),
-                   .dark = share_beyond(histogram, 0.1F, true),
-                   .bright = share_beyond(histogram, 0.8F, false),
-                   .blue = blue,
-                   .chroma = chroma,
-                   .lit = share_beyond(histogram, kLitLuma, false)};
+ShotStats stats_of(const ShotFrame& frame) {
+  return ShotStats{
+      .mean = frame.mean, .lit = share_above(frame.histogram, kLitLuma), .apl_nits = frame.apl_nits};
 }
 
 namespace {
@@ -169,17 +160,7 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
   out.blue = stats.blue;
   out.chroma = stats.chroma;
   out.screen_nits = screen_nits_of(stats, transfer);
-  out.light = ShotLight{.maxrgb_nits = stats.maxrgb_nits,
-                        .apl_nits = stats.apl_nits,
-                        .maxrgb_mean_nits = stats.maxrgb_mean_nits,
-                        .bright = stats.bright,
-                        .highlights = stats.highlights,
-                        .skin = stats.skin};
-  // ICtCp's I in kLinearBins bins brought back to kShotLumBins.
-  static_assert(kernels::frame_stats::kLinearBins % kShotLumBins == 0);
-  constexpr std::size_t kGroup = kernels::frame_stats::kLinearBins / kShotLumBins;
-  for (std::size_t i = 0; i < stats.i_hist.size(); ++i)
-    out.light.lum_hist.at(i / kGroup) += stats.i_hist.at(i);
+  out.apl_nits = stats.apl_nits;
   return out;
 }
 
@@ -262,60 +243,27 @@ bool blank_frame(const ShotFrame& frame) {
 
 // --- Sums of a shot ---
 
-void ShotCutter::Totals::add(const ShotFrame& f) {
-  const ShotLight& l = f.light;
-  apl_min = count == 0 ? l.apl_nits : std::min(apl_min, l.apl_nits);
-  apl_max = std::max(apl_max, l.apl_nits);
-  max_scl = std::max(max_scl, l.maxrgb_nits.back());
+void ShotCutter::Totals::add(const ShotStats& image) {
   ++count;
-  for (std::size_t i = 0; i < histogram.size(); ++i) histogram.at(i) += f.histogram.at(i);
-  mean += f.mean;
-  blue += f.blue;
-  chroma += f.chroma;
-  for (std::size_t i = 0; i < maxrgb.size(); ++i) maxrgb.at(i) += l.maxrgb_nits.at(i);
-  apl += l.apl_nits;
-  maxrgb_mean += l.maxrgb_mean_nits;
-  bright += l.bright;
-  highlights += l.highlights;
-  skin += l.skin;
-  for (std::size_t i = 0; i < lum_hist.size(); ++i) lum_hist.at(i) += l.lum_hist.at(i);
+  mean += image.mean;
+  lit += image.lit;
+  apl += image.apl_nits;
 }
 
 ShotStats ShotCutter::Totals::stats() const {
   const auto n = static_cast<double>(std::max<std::size_t>(count, 1));
-  std::array<float, kShotBins> parts{};
-  for (std::size_t i = 0; i < parts.size(); ++i) parts.at(i) = static_cast<float>(histogram.at(i) / n);
-  ShotStats out = stats_of(parts, static_cast<float>(mean / n), static_cast<float>(blue / n),
-                           static_cast<float>(chroma / n));
-  out.apl_nits = static_cast<float>(apl / n);
-  return out;
-}
-
-ShotMeta ShotCutter::Totals::meta() const {
-  ShotMeta out;
-  if (count == 0) return out;
-  const auto n = static_cast<double>(count);
-  out.apl_min_nits = apl_min;
-  out.apl_max_nits = apl_max;
-  out.max_scl_nits = max_scl;
-  ShotLight& m = out.mean;
-  for (std::size_t i = 0; i < maxrgb.size(); ++i) m.maxrgb_nits.at(i) = static_cast<float>(maxrgb.at(i) / n);
-  m.apl_nits = static_cast<float>(apl / n);
-  m.maxrgb_mean_nits = static_cast<float>(maxrgb_mean / n);
-  m.bright = static_cast<float>(bright / n);
-  m.highlights = static_cast<float>(highlights / n);
-  m.skin = static_cast<float>(skin / n);
-  for (std::size_t i = 0; i < lum_hist.size(); ++i) m.lum_hist.at(i) = static_cast<float>(lum_hist.at(i) / n);
-  out.apl_mean_nits = m.apl_nits;
-  return out;
+  return ShotStats{.mean = static_cast<float>(mean / n),
+                   .lit = static_cast<float>(lit / n),
+                   .apl_nits = static_cast<float>(apl / n)};
 }
 
 void ShotCutter::keep(const ShotFrame& frame) {
   if (totals_.count == 0) start_us_ = frame.pts_us;
   if (totals_.count > 0 && frame.rhythm) rhythm_.add(*frame.rhythm);
-  totals_.add(frame);
-  if (head_.size() < kEdgeKept) head_.push_back(frame);
-  tail_.push_back(frame);
+  const Level level{.pts_us = frame.pts_us, .stats = stats_of(frame)};
+  totals_.add(level.stats);
+  if (head_.size() < kEdgeKept) head_.push_back(level);
+  tail_.push_back(level);
   if (tail_.size() > kEdgeKept) tail_.pop_front();
 }
 
@@ -502,13 +450,13 @@ void ShotCutter::ramp_of(Shot& shot, float begin, float end) const {
   std::int64_t from = shot.start_us;
   std::int64_t to = shot.end_us;
   for (std::size_t i = tail_.size(); i-- > 0;) {
-    if (std::abs(tail_.at(i).mean - begin) <= near) {
+    if (std::abs(tail_.at(i).stats.mean - begin) <= near) {
       if (i + 1 < tail_.size()) from = std::max(from, tail_.at(i).pts_us);
       break;
     }
   }
   for (std::size_t i = 0; i < head_.size(); ++i) {
-    if (std::abs(head_.at(i).mean - end) <= near) {
+    if (std::abs(head_.at(i).stats.mean - end) <= near) {
       if (i > 0) to = std::min(to, head_.at(i).pts_us);
       break;
     }
@@ -528,16 +476,16 @@ std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
   shot.cut_inside = std::exchange(cut_inside_, false);
   shot.impacts = std::exchange(impacts_, {});
   first_shot_ = false;
-  shot.meta = totals_.meta();
   shot.rhythm = rhythm_.rhythm();
   shot.first = totals_.stats();
+  shot.apl_mean_nits = shot.first.apl_nits;
   shot.last = shot.first;
   if (totals_.count >= 2 * kFadeFrames) {
     const std::size_t edge = std::clamp(totals_.count / 6, std::size_t{4}, kEdgeKept);
     Totals first, last;
     for (std::size_t i = 0; i < edge; ++i) {
-      first.add(head_.at(i));
-      last.add(tail_.at(tail_.size() - edge + i));
+      first.add(head_.at(i).stats);
+      last.add(tail_.at(tail_.size() - edge + i).stats);
     }
     const ShotStats begin = first.stats();
     const ShotStats end = last.stats();

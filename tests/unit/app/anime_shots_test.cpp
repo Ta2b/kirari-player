@@ -19,7 +19,7 @@ using Catch::Approx;
 
 media::Shot shot_of(float apl) {
   media::Shot s;
-  s.meta.apl_mean_nits = apl;
+  s.apl_mean_nits = apl;
   return s;
 }
 

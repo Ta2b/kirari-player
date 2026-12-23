@@ -5,7 +5,6 @@
 // lock.
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -25,8 +24,7 @@ inline constexpr std::size_t kLiveKept = 64;  // images kept, about 2.5 s at 24 
 inline constexpr std::size_t kLiveWindow = 120;
 
 struct LiveScene {
-  ShotStats stats;
-  ShotLight light;           // average of the scene's images
+  ShotStats stats;           // average of the scene's images
   std::uint64_t serial = 0;  // changes at each cut or jump
   bool flashing = false;     // dangerous flashes around this image (flash_guard.h)
 };
@@ -57,9 +55,7 @@ class LiveScenes {
   mutable std::mutex mutex_;
   std::deque<Entry> kept_;
   std::optional<ShotFrame> previous_;
-  std::array<float, kShotBins> histogram_{};
-  ShotLight light_{};
-  float mean_ = 0.0F, blue_ = 0.0F, chroma_ = 0.0F;
+  ShotStats scene_;
   std::size_t frames_ = 0;
   std::uint64_t serial_ = 0;
   FlashCells cells_;  // those of the last image analyzed
