@@ -372,7 +372,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
   const RecentStore recent = recent_store(h, st, view);
-  bool dirty = false;
+  bool dirty = settings_unwritten(h.settings_path);  // a write refused during the video: tried again
   std::int64_t saved_at = host_now_us();
   // play.toml is written outside the interface thread (slow disk); exit waits for the last write.
   LatestWriter writer;

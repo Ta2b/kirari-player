@@ -820,6 +820,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .running = settings,
                .opened = c.opened,
                .auto_peak = color.auto_peak,
+               .dirty = settings_unwritten(p.settings_path),  // refused during the last video: tried again
                .kept = p.kept,
                .library = library_name(p),
                .motion = &p.motion,

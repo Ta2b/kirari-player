@@ -2,6 +2,7 @@
 // the values and keys of the newer one.
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -90,6 +91,107 @@ TEST_CASE("play.toml: a refused write is carried over by the next one (A22-02)",
   CHECK(reread->sharpness == 40);
   CHECK(reread->volume == 0.5F);
   std::filesystem::remove(path);
+}
+
+// The write of path refused while this lives (a folder in its place), reading either refused with it or, with
+// readable, giving back the file as it was.
+class RefusedWrites {
+ public:
+  RefusedWrites(const std::filesystem::path& path, bool readable) : path_(path), text_(read_text(path)) {
+    std::filesystem::remove(path_);
+    std::filesystem::create_directories(path_ / "full");
+    readable_ = readable;
+  }
+  void release() {
+    std::filesystem::remove_all(path_);
+    if (!text_.empty()) write_text(path_, text_);
+  }
+  // Refused, then read again: at once when the disk only refuses writes.
+  std::expected<void, Refusal> save(const PlaySettings& settings) {
+    auto written = save_settings(path_, settings);
+    if (readable_) release();
+    return written;
+  }
+
+ private:
+  std::filesystem::path path_;
+  std::string text_;
+  bool readable_ = false;
+};
+
+TEST_CASE("Settings whose last save failed reach the next video", "[app][settings]") {
+  const bool readable = GENERATE(true, false);  // a disk full, or a file another program holds
+  CAPTURE(readable);
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-next-video.toml";
+  std::filesystem::remove_all(path);
+  PlaySettings first;
+  first.volume = 1.0F;
+  first.hdr_mode = HdrMode::On;
+  REQUIRE(save_settings(path, first));
+  const auto video = load_settings(path);
+  REQUIRE(video);
+  PlaySettings played = *video;
+  played.volume = 0.8F;
+  RefusedWrites refused(path, readable);
+  CHECK_FALSE(refused.save(played));
+  CHECK(settings_unwritten(path));
+  // The next video, and the one after, whose reading starts from the first's.
+  for (int next = 0; next < 2; ++next) {
+    const auto reread = load_settings(path);
+    REQUIRE(reread);
+    CHECK(reread->volume == 0.8F);
+    CHECK(reread->hdr_mode == HdrMode::On);
+  }
+  refused.release();
+  if (readable) CHECK(peek_settings(path)->volume == 0.8F);  // the updates thread
+  // The disk has room again: the settings read are written, once.
+  const auto last = load_settings(path);
+  REQUIRE(last);
+  CHECK(settings_unwritten(path));
+  REQUIRE(save_settings(path, *last));
+  CHECK_FALSE(settings_unwritten(path));
+  CHECK(read_text(path).contains("volume = 0.8"));
+  std::filesystem::remove_all(path);
+}
+
+TEST_CASE("play.toml: a refused write does not take back what another launch wrote since",
+          "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-refused-merge.toml";
+  std::filesystem::remove_all(path);
+  REQUIRE(save_settings(path, PlaySettings{}));
+  PlaySettings ours = *load_settings(path);
+  ours.volume = 0.8F;
+  RefusedWrites refused(path, true);
+  CHECK_FALSE(refused.save(ours));
+  write_text(path, "[audio]\nvolume = 0.6\ndelay_ms = 120\n");
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(reread->volume == 0.8F);         // ours, not written yet
+  CHECK(reread->audio_delay_ms == 120);  // the other launch's
+  // An older snapshot refused later does not replace it, and the write that goes through ends it.
+  REQUIRE(save_settings(path, *reread));
+  CHECK_FALSE(settings_unwritten(path));
+  CHECK(load_settings(path)->volume == 0.8F);
+  std::filesystem::remove_all(path);
+}
+
+TEST_CASE("play.toml: a refused first write is not lost with the file still missing", "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-refused-first.toml";
+  std::filesystem::remove_all(path);
+  PlaySettings chosen;
+  chosen.volume = 0.8F;
+  const std::uint64_t older = settings_ticket();
+  RefusedWrites refused(path, true);
+  CHECK_FALSE(refused.save(chosen));
+  REQUIRE_FALSE(std::filesystem::exists(path));
+  CHECK(load_settings(path)->volume == 0.8F);
+  // An older snapshot refused after it does not take its place.
+  std::filesystem::create_directories(path / "full");
+  PlaySettings before;
+  before.volume = 0.3F;
+  CHECK_FALSE(save_settings(path, before, older));
+  std::filesystem::remove_all(path);
+  CHECK(load_settings(path)->volume == 0.8F);
 }
 
 TEST_CASE("play.toml: a value it does not accept does not hold back the others", "[app][settings]") {
