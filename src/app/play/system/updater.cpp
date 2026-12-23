@@ -322,6 +322,8 @@ Refusal curl_failure(int code, int http_status) {
       return failed(RefusalCode::DecodeFailed, i18n::tr("secure connection failed (certificate or proxy)"));
     case 23:
       return failed(RefusalCode::FileUnwritable, i18n::tr("cannot write the downloaded file"));
+    case 33:  // the server, or a proxy, does not resume a partial file (fetch_package starts it again)
+      return failed(RefusalCode::SeekFailed, i18n::tr_format("download failed (curl code {})", code));
     default:
       return failed(RefusalCode::DecodeFailed, i18n::tr_format("download failed (curl code {})", code));
   }
