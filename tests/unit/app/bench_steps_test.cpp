@@ -15,6 +15,8 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/auto_bench_run.h"
 #include "app/play/bench/bench_events.h"
+#include "app/play/bench/machine_calibration.h"
+#include "app/play/settings/settings.h"
 #include "french_ui.h"
 
 using namespace kirari;
@@ -207,6 +209,29 @@ TEST_CASE("cancelling stops the evaluation quickly, without waiting for the runn
   REQUIRE_FALSE(outcome);
   CHECK(outcome.error().code == RefusalCode::Cancelled);
   CHECK(std::chrono::steady_clock::now() - begun < std::chrono::seconds(15));
+}
+
+TEST_CASE("the calibration's note on a first engine build goes with the trial that built", "[bench_steps]") {
+  const FakePlayer fake(4);
+  // Only the first trial builds its engine.
+  const fs::path builds = fake.dir / "builds";
+  std::ofstream(builds) << "#!/bin/sh\n"
+                        << "if [ ! -e '" << fake.dir.string() << "/built' ]; then\n"
+                        << "  : > '" << fake.dir.string() << "/built'\n"
+                        << "  echo 'kirari-bench {\"event\":\"build\"}'\nfi\n"
+                        << "exec '" << fake.exe.string() << "' \"$@\" --bench-level=2\n";
+  fs::permissions(builds, fs::perms::owner_all);
+  std::ofstream(fake.dir / "a.mkv") << "clip";
+  BenchProgress shown;
+  const BenchPlan plan{
+      .executable = builds, .video = fake.dir / "a.mkv", .work_dir = fake.dir / "w", .shown = &shown};
+  std::vector<std::string> notes;
+  const auto done = calibrate_machine(
+      plan, PlaySettings{}, 1080, Tier::Normal, std::stop_token{},
+      SearchWatch{.starts = [&](const ChainCandidate&) { notes.push_back(shown.get().note); }});
+  CHECK(fs::exists(fake.dir / "built"));
+  REQUIRE(notes.size() >= 2);
+  for (const std::string& note : notes) CHECK(note.empty());
 }
 
 #endif

@@ -195,7 +195,8 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
                          .timeout = limit};
   const auto log = log_channel("app");
   ChildTail tail;
-  std::string refused;  // the refusal the child reported (bench_events.h), preferred to its last lines
+  std::string refused;    // the refusal the child reported (bench_events.h), preferred to its last lines
+  bool building = false;  // it said it builds its engines
   const auto exit = core::run_process(
       spec,
       [&](std::string_view line) {
@@ -204,11 +205,14 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
         const auto event = parse_bench_event(line);
         if (!event) return;
         if (event->event == "refusal") refused = event->detail.empty() ? event->code : event->detail;
-        if (event->event == "build" && plan.shown != nullptr)
+        if (event->event == "build" && plan.shown != nullptr) {
+          building = true;
           plan.shown->set_note(
               i18n::tr("Preparing the compute engines: the first time only, it can take a few minutes."));
+        }
       },
       stop);
+  if (building) plan.shown->set_note({});  // built: the next run measures
   const std::string problem = refused.empty() ? tail.problem() : refused;
   if (!exit) {
     log_channel("app")->warn("trial {}: {} {}", what, name(exit.error().code), exit.error().detail);
