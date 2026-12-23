@@ -92,6 +92,10 @@ struct MotionMemory {
   bool gmfss_told = false;                 // MotionGuard::watch_gmfss has spoken
 };
 
+// The cut-off still holds under these settings.
+inline bool cut_holds(const MotionMemory& memory, const PlaySettings& running) {
+  return memory.cut && *memory.cut == interpolation_choice(running);
+}
 // What the screen says of the cut-off: it names GMFSS only when GMFSS is what ran.
 i18n::Translated cut_notice(const OpenedChain& opened);
 
@@ -99,8 +103,9 @@ i18n::Translated cut_notice(const OpenedChain& opened);
 class MotionGuard {
  public:
   explicit MotionGuard(MotionMemory& memory) : memory_(memory) {}
-  // True as long as interpolation is turned off; another interpolation choice in the settings brings it back
-  // (the chain's multiplier then returns to the settings'). Called by apply_auto.
+  // True as long as interpolation is turned off; another interpolation choice in the settings, or a cut-off
+  // forgotten (Ctrl+I), brings it back (the chain's multiplier then returns to the settings'). Called by
+  // apply_auto.
   bool held(Chain& chain);
   // A round of the loop that reads the screen again; nothing is counted without `room` (room_for_motion).
   // True when interpolation has just been turned off: up to run_chain to call apply_auto again.

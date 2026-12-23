@@ -29,11 +29,12 @@ void MotionGuard::turn_off(Chain& chain) {
 }
 
 bool MotionGuard::held(Chain& chain) {
-  if (!memory_.cut) return false;
-  if (*memory_.cut != interpolation_choice(chain.running)) {
-    log_channel("app")->info("interpolation back: its choice or the chain changed in the settings");
-    memory_.cut.reset();
-    watch_.reset();
+  if (!cut_holds(memory_, chain.running)) {
+    if (memory_.cut || off_) {
+      log_channel("app")->info("interpolation back: asked again, or its settings changed");
+      memory_.cut.reset();
+      watch_.reset();
+    }
     if (std::exchange(off_, false)) {
       chain.live.set_rife_factor(factor_of(chain.running));
       chain.ui.set_motion_note({});

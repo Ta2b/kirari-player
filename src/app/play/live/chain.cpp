@@ -369,6 +369,28 @@ void try_motion_again(Chain& to) {
   if (to.motion != nullptr) *to.motion = {};
 }
 
+// The settings of a cut interpolation still say on: Ctrl+I asks for it again, and the guard's next round
+// brings it back (MotionGuard::held).
+bool motion_asked_again(Chain& to, std::int64_t now_us) {
+  if (to.motion == nullptr || !cut_holds(*to.motion, to.running)) return false;
+  try_motion_again(to);
+  to.ui.controls().notify(to.running.rife_auto
+                              ? i18n::ui_tr("Interpolation: Auto")
+                              : i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(to.running))),
+                          now_us);
+  return true;
+}
+
+// Ctrl+I.
+void toggle_motion(Chain& to, std::int64_t now_us) {
+  if (motion_asked_again(to, now_us)) return;
+  PlaySettings wanted = to.running;
+  keep_for_file(to, false, true);
+  std::tie(wanted.rife_factor, wanted.rife_factor_den) =
+      toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
+  if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
+}
+
 // Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
 // the same place.
 void ask_engines(Chain& to, EngineChange request) {
@@ -556,11 +578,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               return;
             }
             if (std::holds_alternative<cmd::ToggleInterpolation>(command)) {
-              PlaySettings wanted = to.running;
-              keep_for_file(to, false, true);
-              std::tie(wanted.rife_factor, wanted.rife_factor_den) =
-                  toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
-              if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
+              toggle_motion(to, now_us);
               return;
             }
             if (std::holds_alternative<cmd::ProcessingOff>(command)) {  // SPAN and finishing stay
