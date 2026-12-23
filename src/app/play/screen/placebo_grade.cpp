@@ -347,7 +347,7 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
     s.ramp_looks = looks;
   }
   s.ramp_grade->set_params(params);
-  // A 16 px band per step, 128 rows: enough for the grade's 1/8 and 1/32 maps.
+  // A 16 px band per step, 128 rows: enough for the grade's 1/16 and 1/64 maps.
   constexpr int kBand = 16;
   constexpr int kRows = 128;
   const int width = kBand * static_cast<int>(levels.size());

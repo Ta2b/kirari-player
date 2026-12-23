@@ -14,8 +14,8 @@ is rebuilt on the GPU without reading anything again. `--bake-looks` writes a 65
 
 A correction surrounds the stack ([`anime-hdr.md`](anime-hdr.md), "Levels on screen"): below RGB 48, a softened toe
 replaces the bottom of the base LUT, which turned everything below RGB 16 black. The last pass brings the white the
-stack carries towards 6,300 nits under KWin's curve back to about 70 % of the display's peak: the contrast and
-highlight sliders move it.
+stack carries towards 6,300 nits back to the "Surface white" setting (40 % of the display's peak by default), whatever
+the contrast and highlight sliders.
 
 ## The stack
 Four files from `data/luts/`, shipped in a `luts/` folder next to the player:

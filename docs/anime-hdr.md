@@ -10,9 +10,9 @@ The old detection (block map, sparks, glows, memory, `--effect-*` trials) was re
 redone from scratch on a smooth multi-scale Gaussian pyramid (`anime-hdr-anime.hook`), with no 8 × 8 grid and no
 temporal memory, evaluated on the clean SDR BT.709 signal before the LUT stack:
 
-- **A 1/4 → 1/32 pyramid, independent of resolution** (`AJG_EMIT_Q` at 1/4 of the image, capped at 480 × 270: beyond
+- **A 1/4 → 1/64 pyramid, independent of resolution** (`AJG_EMIT_Q` at 1/4 of the image, capped at 480 × 270: beyond
   1080p, the source taps spread out accordingly, so 1080p, 1440p and 4K see the same field; then separable blurs
-  `FINE` at 1/4, `MED` at 1/8, `WIDE` at 1/16 and `FAR` at 1/32) carrying four channels: `maxRGB` level, BT.709
+  `FINE` and `MED` at 1/4, `WIDE` at 1/16 and `FAR` at 1/64) carrying four channels: `maxRGB` level, BT.709
   luminance, an incandescent-core seed (`min(R,G,B) ≥ 0.64` with `maxRGB ≥ 0.92`, extended to pure neons and very
   saturated orange-yellow fire and beam cores) and a clear chromatic corona (including indigo/blue-violet magic auras,
   excluding peach/pink skin tones, daytime blue sky and azure clouds).
