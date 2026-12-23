@@ -1,12 +1,16 @@
-// What the RIFE and DistilDRBA splits share to read a graph: its index by node name and by tensor, the
-// reading of a text attribute and the name of a block node. Internal to onnx/.
+// What the RIFE, DistilDRBA and TemporalFix splits share: the graph's index by node name and by tensor, the
+// reading of a text attribute, the name of a block node and the cut into pieces. Internal to onnx/.
 #pragma once
 
+#include <cstddef>
+#include <expected>
 #include <format>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "onnx/node_arity.h"
@@ -85,6 +89,19 @@ inline bool text_is(const OnnxFullNode& node, std::string_view attribute, std::s
 
 inline std::string block_name(int b, std::string_view tail) {
   return std::format("/block{}/{}", b, tail);
+}
+
+// The cuts made from one decoding of the model, as the pieces (name, model) of a split.
+template <class Piece>
+std::expected<std::vector<Piece>, Refusal> cut_pieces(std::span<const std::byte> model,
+                                                      std::vector<SplitPiece> cuts) {
+  auto models = extract_subgraphs(model, cuts);
+  if (!models) return std::unexpected(std::move(models.error()));
+  std::vector<Piece> pieces;
+  pieces.reserve(cuts.size());
+  for (std::size_t i = 0; i < cuts.size(); ++i)
+    pieces.push_back({.name = std::move(cuts[i].name), .model = std::move((*models)[i])});
+  return pieces;
 }
 
 }  // namespace kirari::onnx::split

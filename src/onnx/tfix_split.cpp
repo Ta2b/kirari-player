@@ -165,38 +165,30 @@ std::expected<std::vector<TfixPiece>, Refusal> split_tfix(std::span<const std::b
         Refusal{RefusalCode::ShapeInvalid,
                 std::format("fused TemporalFix: size {}x{} that the split does not take", width, height)});
   }
-  std::vector<TfixPiece> pieces;
-  const auto cut = [&](std::string name, const std::string& input, std::vector<std::int64_t> dims,
-                       const std::string& output) -> std::expected<void, Refusal> {
+  const auto cut_of = [](std::string name, const std::string& input, std::vector<std::int64_t> dims,
+                         const std::string& output) {
     constexpr auto kHalf = static_cast<std::int32_t>(OnnxType::Float16);
-    const SplitTensor in{.name = input, .elem_type = kHalf, .dims = std::move(dims)};
-    const SplitTensor out{.name = output, .elem_type = kHalf};
-    auto piece = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), name);
-    if (!piece) return std::unexpected(std::move(piece.error()));
-    pieces.push_back({.name = std::move(name), .model = std::move(*piece)});
-    return {};
+    return SplitPiece{.name = std::move(name),
+                      .inputs = {{.name = input, .elem_type = kHalf, .dims = std::move(dims)}},
+                      .outputs = {{.name = output, .elem_type = kHalf}}};
   };
+  std::vector<SplitPiece> cuts;
   if (role == TfixRole::Encoder) {
-    if (auto ok =
-            cut("encode", split.encode_input, {1, kernels::kTfixImage, height, width}, split.encode_output);
-        !ok)
-      return std::unexpected(std::move(ok.error()));
-    return pieces;
+    cuts.push_back(
+        cut_of("encode", split.encode_input, {1, kernels::kTfixImage, height, width}, split.encode_output));
+  } else {
+    for (int b = 0; b < kernels::kTfixLevels; ++b) {
+      const auto i = static_cast<std::size_t>(b);
+      const kernels::TfixDims x = kernels::tfix_block_x(b, height, width);
+      cuts.push_back(cut_of(std::format("bloc{}", b), split.block_input[i],
+                            {kernels::kTfixSupports, x.channels, x.height, x.width}, split.block_output[i]));
+    }
+    const kernels::TfixDims half = kernels::tfix_level(2, height, width);
+    cuts.push_back(cut_of("conf", split.conf_input,
+                          {kernels::kTfixSupports, kernels::kTfixConf, half.height, half.width},
+                          split.conf_output));
   }
-  for (int b = 0; b < kernels::kTfixLevels; ++b) {
-    const auto i = static_cast<std::size_t>(b);
-    const kernels::TfixDims x = kernels::tfix_block_x(b, height, width);
-    if (auto ok = cut(std::format("bloc{}", b), split.block_input[i],
-                      {kernels::kTfixSupports, x.channels, x.height, x.width}, split.block_output[i]);
-        !ok)
-      return std::unexpected(std::move(ok.error()));
-  }
-  const kernels::TfixDims half = kernels::tfix_level(2, height, width);
-  if (auto ok = cut("conf", split.conf_input,
-                    {kernels::kTfixSupports, kernels::kTfixConf, half.height, half.width}, split.conf_output);
-      !ok)
-    return std::unexpected(std::move(ok.error()));
-  return pieces;
+  return split::cut_pieces<TfixPiece>(model, std::move(cuts));
 }
 
 std::string format_tfix_manifest(const TfixFusedManifest& manifest) {

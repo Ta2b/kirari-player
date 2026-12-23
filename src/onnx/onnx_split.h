@@ -74,4 +74,16 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
                                                                 std::span<const SplitTensor> outputs,
                                                                 std::string_view graph_name);
 
+// A piece to cut: the name of its graph, its inputs and its outputs.
+struct SplitPiece {
+  std::string name;
+  std::vector<SplitTensor> inputs;
+  std::vector<SplitTensor> outputs;
+};
+
+// extract_subgraph for each piece, in order, the model decoded only once: decoding a RIFE takes longer than
+// cutting it. Refused: the first piece that is.
+std::expected<std::vector<std::vector<std::byte>>, Refusal> extract_subgraphs(
+    std::span<const std::byte> model, std::span<const SplitPiece> pieces);
+
 }  // namespace kirari::onnx
