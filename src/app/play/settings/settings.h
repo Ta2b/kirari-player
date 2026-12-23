@@ -307,6 +307,7 @@ std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& p
 // The settings this session started with, after the preset and the options: the merge base when play.toml
 // could not be read at launch, so that the chain Auto chose for this screen does not count as a change of the
 // user once the file reads again. No effect on a file that was read.
+// started: what play.toml would keep of them (settings_to_save), without the options of this launch.
 void note_session_start(const std::filesystem::path& path, const PlaySettings& started);
 // Writes alongside then replaces (FileUnwritable if impossible): never a half-written file. An existing file
 // that cannot be read is not overwritten (FileUnreadable); an invalid TOML is kept as a copy first. A value

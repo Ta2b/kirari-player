@@ -225,6 +225,14 @@ void save_before_leaving(Player& player, const std::expected<std::optional<Reope
     save_playing(player, *left, file_options);
 }
 
+// The settings the video opens with, as save_playing would write them: an option of this launch is not a
+// change to a play.toml that could not be read.
+void note_opening(const std::filesystem::path& settings_path, const PlaySettings& kept,
+                  const PlaySettings& from_file, const PlaySettings& started,
+                  const PlayOptions& file_options) {
+  note_session_start(settings_path, settings_to_save(kept, from_file, started, file_options));
+}
+
 // "Calibrate now" in playback: the chain is closed, its video memory freed; the calibration measures the
 // machine alone, then playback resumes with what it kept, Auto adapted to this video (machine_now reads the
 // new profile). The window closed meanwhile: what the screen left is written, and false.
@@ -883,7 +891,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     chosen = with_chain(chosen, apply_preset(chosen, kept.fit->machine, source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
-    note_session_start(settings_path, with_kept_choices(kept, settings));
+    note_opening(settings_path, with_kept_choices(kept, settings), *saved, settings, file_options);
     (*ui)->controls().restore_volume(settings.volume);
     Player player{.options = file_options,
                   .paths = paths,

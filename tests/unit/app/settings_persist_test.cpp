@@ -1,5 +1,6 @@
 // play.toml loses nothing: a refused write is caught up at the next one, a return to an older version keeps
 // the values and keys of the newer one.
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -9,6 +10,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -19,8 +21,10 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
+#include "app/play/player/options.h"
 #include "app/play/settings/invalid_copies.h"
 #include "app/play/settings/settings.h"
+#include "app/play/settings/settings_options.h"
 
 namespace kirari::app::play {
 namespace {
@@ -323,6 +327,41 @@ TEST_CASE("F35-02: the preset's chain does not replace an unreadable file's once
   REQUIRE(reread);
   CHECK(reread->volume == 0.5F);
   CHECK(reread->work_height == 1080);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The options of a launch do not replace an unreadable file's values once it reads again",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-unreadable-options";
+  std::filesystem::remove_all(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  std::filesystem::create_directories(path);  // held at launch
+  REQUIRE_FALSE(load_settings(path));
+  const std::array<std::string_view, 4> launch{"ep.mkv", "--mute", "--no-upscale", "--rife=0"};
+  const auto options = parse_play_options(launch);
+  REQUIRE(options);
+  const PlaySettings from_file;  // the defaults, for want of the file
+  const PlaySettings started = settings_for(from_file, *options);
+  REQUIRE(started.volume == 0.0F);
+  note_session_start(path, settings_to_save(started, from_file, started, *options));
+  std::filesystem::remove_all(path);
+  PlaySettings own;
+  own.volume = 0.4F;
+  own.upscale = false;
+  own.rife_factor = 4;
+  own.rife_auto = false;
+  REQUIRE(save_settings(dir / "other.toml", own));
+  std::filesystem::rename(dir / "other.toml", path);
+  PlaySettings running = started;
+  running.oled_care = !started.oled_care;
+  REQUIRE(save_settings(path, settings_to_save(running, from_file, started, *options)));
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(reread->oled_care == running.oled_care);
+  CHECK(reread->volume == 0.4F);
+  CHECK_FALSE(reread->upscale);
+  CHECK(reread->rife_factor == 4);
+  CHECK_FALSE(reread->rife_auto);
   std::filesystem::remove_all(dir);
 }
 
