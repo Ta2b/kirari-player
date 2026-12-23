@@ -359,9 +359,10 @@ TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frame
   CHECK(output.find("next episode") == std::string::npos);  // --seconds quits, without following on
   const Presented presented = read_stats(stats);
   // 50 frames in 2 s. On the CI runner, lavapipe takes about 40 ms per frame and skips some of them (25 new,
-  // 11 skipped in one run): the frame rate is not judged here, only that playback moves on and that each
-  // missing frame is counted.
-  CHECK(presented.fresh >= 15);
+  // 11 skipped in one run, fewer than 15 new on a loaded machine): the frame rate is not judged here, only
+  // that playback moves on and that each missing frame is counted.
+  CHECK(presented.fresh >= 2);
+  CHECK(std::ranges::is_sorted(presented.pts_us, std::ranges::less_equal{}));
   CHECK(presented.fresh + presented.dropped >= 30);
 }
 
