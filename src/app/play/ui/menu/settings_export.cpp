@@ -427,7 +427,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   // A field over the whole width, its button on the right: the box's title says what it is.
   ImGui::SetNextItemWidth(
       -(panel::button_width(i18n::tr("Suggested name")) + ImGui::GetStyle().ItemSpacing.x));
-  if (ImGui::InputText("##fichier", draft.path.data(), draft.path.size())) draft.path_edited = true;
+  if (ImGui::InputText("##file", draft.path.data(), draft.path.size())) draft.path_edited = true;
   ImGui::SameLine();
   if (panel::button(i18n::tr("Suggested name"))) {
     draft.path_edited = false;

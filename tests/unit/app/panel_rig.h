@@ -72,7 +72,7 @@ class PanelRig {
   // Another category of the left column, counted from 0 (General).
   void category(int index) {
     for (const ImGuiID seed : windows())
-      frame(ImHashStr("##categorie", 0, ImHashData(&index, sizeof(index), seed)));
+      frame(ImHashStr("##category", 0, ImHashData(&index, sizeof(index), seed)));
     settle();
   }
   // Presses the list named label, then one of its lines.
@@ -97,7 +97,7 @@ class PanelRig {
   // A tab, by its category (counted from 0) and its English name; null: a category without tabs.
   void page(int category_index, const char* tab) {
     category(category_index);
-    if (tab != nullptr) press(i18n::tr(tab), "##onglets");
+    if (tab != nullptr) press(i18n::tr(tab), "##tabs");
   }
 
   // The windows and the table cells of the menu whose content goes past their right edge, where it is cut,

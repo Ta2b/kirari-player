@@ -143,9 +143,8 @@ void check_warp(const WarpCase& wc) {
         }
       }
       CHECK(worst < wc.tolerance);
-      check_node(
-          std::string("warp.") + (warp == kernels::RifeWarp::CatmullRom ? "catmull-rom" : "bilineaire"), got,
-          wanted, wc.max_nmse);
+      check_node(std::string("warp.") + (warp == kernels::RifeWarp::CatmullRom ? "catmull-rom" : "bilinear"),
+                 got, wanted, wc.max_nmse);
     }
   }
   // Keep the poses: the previous pair moved at 30 % (exact FP16 values), then was held.

@@ -199,28 +199,28 @@ hardware_report() {  # junit cases-folder parity-file… → hardware report of 
   echo "$out"
 }
 sha="$(git -C "$R" rev-parse HEAD)"
-printf 'span.native\t48.2\n' > "$work/parite.tsv"
+printf 'span.native\t48.2\n' > "$work/parity.tsv"
 junit "$work/hw-pass.xml" passed
 cases "$work/cases-pass" none
 cases "$work/cases-partial" "nvidia: kirari_backend_cuda_tests cross_parity"
 expect 0 "hardware report, required tests passed" "" \
-  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parite.tsv")"
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parity.tsv")"
 junit "$work/hw-skip.xml" skipped
 expect 1 "hardware report, every kernel test skipped" "required tests not passed" \
-  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-skip.xml" "$work/cases-pass" "$work/parite.tsv")"
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-skip.xml" "$work/cases-pass" "$work/parity.tsv")"
 expect 1 "hardware report without parity margins" "no parity margin attached" \
   python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-pass")"
 # Catch returns 0 when only some cases of a group skip: ctest shows cross_parity passed, its case report does not.
 expect 1 "hardware report, one cross parity case skipped inside a passed group" "skipped: GMFSS against Vulkan" \
-  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-partial" "$work/parite.tsv")"
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-partial" "$work/parity.tsv")"
 expect 1 "hardware report, a required test without its case report" "no Catch case report" \
   python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux \
-  "$(rm "$work/cases-partial/parity__native_span.xml"; hardware_report "$work/hw-pass.xml" "$work/cases-partial" "$work/parite.tsv")"
+  "$(rm "$work/cases-partial/parity__native_span.xml"; hardware_report "$work/hw-pass.xml" "$work/cases-partial" "$work/parity.tsv")"
 expect 1 "hardware report from a card that is not an RTX" "is not an RTX" \
   python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux \
-  "$(CARD="NVIDIA GeForce GTX 1080 Ti, 580" hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parite.tsv")"
+  "$(CARD="NVIDIA GeForce GTX 1080 Ti, 580" hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parity.tsv")"
 # A report written before the case reports (a past prerelease's, which a waiver refers to) is judged as before.
-old_report="$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parite.tsv")"
+old_report="$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parity.tsv")"
 python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); del r["cases"]; json.dump(r, open(sys.argv[1], "w"))' "$old_report"
 expect 0 "hardware report written before the case reports" "" \
   python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$old_report"

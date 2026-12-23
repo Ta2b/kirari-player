@@ -7,7 +7,7 @@ target_include_directories(kirari_span_native_kernel_tests PRIVATE "${PROJECT_SO
 target_link_libraries(kirari_span_native_kernel_tests PRIVATE
   kirari::gpu_span_fp8 kirari_backend_span_net kirari_backend_span_ref kirari_backend_cuda_kernels kirari::dep::cudart
   Catch2::Catch2WithMain)
-target_compile_definitions(kirari_span_native_kernel_tests PRIVATE KIRARI_PARITE_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
+target_compile_definitions(kirari_span_native_kernel_tests PRIVATE KIRARI_PARITY_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parity.tsv")
 kirari_set_warnings(kirari_span_native_kernel_tests)
 # Labelled cuda, like backend_cuda's cases: the Linux hardware report runs them.
 catch_discover_tests(kirari_span_native_kernel_tests TEST_PREFIX "span_native_kernels: " DISCOVERY_MODE PRE_TEST
@@ -23,7 +23,7 @@ if(KIRARI_HARDWARE_TESTS)
     set_tests_properties("parity: native span" PROPERTIES SKIP_RETURN_CODE 4)
   endif()
   add_test(NAME "parity: empty the native span margins" COMMAND "${CMAKE_COMMAND}" -E rm -f
-           "${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
-  set_tests_properties("parity: empty the native span margins" PROPERTIES FIXTURES_SETUP span_native_parite)
-  set_tests_properties("parity: native span" PROPERTIES FIXTURES_REQUIRED span_native_parite)
+           "${CMAKE_CURRENT_BINARY_DIR}/parity.tsv")
+  set_tests_properties("parity: empty the native span margins" PROPERTIES FIXTURES_SETUP span_native_parity)
+  set_tests_properties("parity: native span" PROPERTIES FIXTURES_REQUIRED span_native_parity)
 endif()

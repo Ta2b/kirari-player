@@ -57,7 +57,7 @@ The bench trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision by 2027-01-31, `
 TemporalFix convolutions, to measure on an RTX card what more precise sums gain and cost:
 
 1. quality: `KIRARI_AB_TFIX_SUMS=<f16|mixed|f32> kirari_backend_cuda_tests "[.cross_parity]"` (TemporalFix
-   sections), PSNR and worst tile against the Vulkan reference in `parite.tsv`, for each value;
+   sections), PSNR and worst tile against the Vulkan reference in `parity.tsv`, for each value;
 2. cost: `tools/bench/bench.sh` on playback with Stability Strong at 1080p, A without the variable, B with
    `mixed`, then with `f32`.
 

@@ -628,13 +628,13 @@ TEST_CASE("The menu that opens with the home screen shows its pages whole", "[ap
     static_cast<void>(home.card());
     if (!home.ui().settings_open()) continue;
     const ImGuiID categories = menu_window("/##categories_").ID;
-    const ImGuiID tabs = ImHashStr("##onglets", 0, ImGui::FindWindowByName("###settings")->ID);
+    const ImGuiID tabs = ImHashStr("##tabs", 0, ImGui::FindWindowByName("###settings")->ID);
     int category = -1;
     const char* shown = "";
     for (const SettingsPage& page : settings_pages()) {
       if (std::string_view(page.category) != std::exchange(shown, page.category)) {
         ++category;
-        press_in_menu(home, ImHashStr("##categorie", 0, ImHashData(&category, sizeof(category), categories)));
+        press_in_menu(home, ImHashStr("##category", 0, ImHashData(&category, sizeof(category), categories)));
       }
       press_in_menu(home, ImHashStr(i18n::tr(page.name), 0, tabs));
       INFO(at.width << " x " << at.height << " at " << at.scale << " %, " << page.category << " > "
