@@ -79,7 +79,7 @@ kirari::lower::Graph conv_graph(std::int64_t channels = 8, std::int64_t side = 1
 }  // namespace
 
 TEST_CASE("Preset tables: recorded card, another card, neighbour and stale tables",
-          "[vk_backend][autotune]") {
+          "[vk_backend][autotune][no_device]") {
   const std::array<net::PresetEntry, 0> none{};
   constexpr std::string_view k4070Ti = "10de:2782:NVIDIA";
   const std::array<net::PresetTable, 4> tables{{
@@ -147,7 +147,7 @@ TEST_CASE("Preset tables: recorded card, another card, neighbour and stale table
 }
 
 TEST_CASE("Preset tables: the shipped tables serve the cards they were recorded on",
-          "[vk_backend][autotune]") {
+          "[vk_backend][autotune][no_device]") {
   for (const net::PresetTable& table : net::preset_tables()) {
     INFO(name(table.family) << ": " << table.cards);
     CHECK_FALSE(table.cards.empty());
@@ -163,11 +163,11 @@ TEST_CASE("Preset tables: the shipped tables serve the cards they were recorded 
 
 // The shipped tables and the users' caches are looked up by signature: a change of this value loses them all,
 // without another test seeing it.
-TEST_CASE("Preset tables: the signature of a layer does not move", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: the signature of a layer does not move", "[vk_backend][autotune][no_device]") {
   CHECK(net::layer_signature(conv_graph(), 0) == 0x7f8f4f71e72678c3ULL);
 }
 
-TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backend][autotune][no_device]") {
   const std::array<net::PresetEntry, 1> entries{{
       {.signature = 7, .ranked = {{{"coopmat", "64,2", 1.0}, {"absent", "", 1.1}, {"pix", "x", 1.2}}}},
   }};
@@ -183,7 +183,8 @@ TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backe
   CHECK(net::ranked_choices(table, 8, candidates).empty());
 }
 
-TEST_CASE("Preset tables: the gain a table recorded for an announced choice", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: the gain a table recorded for an announced choice",
+          "[vk_backend][autotune][no_device]") {
   const std::array<net::PresetEntry, 2> entries{{
       {.signature = 7,
        .ranked = {{{"c96_wino_f32", "1,6", 1.0}, {"coopmat", "2,4,1", 1.3}, {"coopmat", "1,2", 1.2}}}},
@@ -204,7 +205,8 @@ TEST_CASE("Preset tables: the gain a table recorded for an announced choice", "[
   CHECK_FALSE(net::table_gain(table, 9, wino, net::announced_precision));
 }
 
-TEST_CASE("Preset tables: a neighbour without matrices does not remove them", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: a neighbour without matrices does not remove them",
+          "[vk_backend][autotune][no_device]") {
   // A Radeon 860M (RDNA 3.5, matrices allowed and first) that only has the table of an RX 6500 (RDNA 2).
   const std::vector<net::KernelChoice> matrices{{.variant = "coopmat", .tuning = {1, 8}},
                                                 {.variant = "coopmat", .tuning = {2, 4}},
@@ -333,7 +335,7 @@ TEST_CASE("Autotuner: off the tables, the deduced choice keeps the float16 sums"
 }
 
 // The float-sum candidates: none of the reduced precision variants, coopmat_acc16 kept only on request.
-TEST_CASE("Deduced choice: float sums on a card with matrices", "[vk_backend][autotune]") {
+TEST_CASE("Deduced choice: float sums on a card with matrices", "[vk_backend][autotune][no_device]") {
   const net::Target target{.matrix_units = true};
   const std::vector<net::KernelChoice> candidates{
       {.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}},
@@ -487,7 +489,7 @@ TEST_CASE("Autotuner: short list of a card without a table", "[vk_backend][autot
   std::filesystem::remove(file);
 }
 
-TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend][autotune]") {
+TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend][autotune][no_device]") {
   using net::KernelChoice;
   const KernelChoice direct{.variant = "direct", .tuning = {2, 64}};
   const KernelChoice packed{.variant = "direct_f16p", .tuning = {2, 64}};

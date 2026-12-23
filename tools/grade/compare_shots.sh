@@ -1,7 +1,7 @@
 #!/bin/bash
 # The gate of the ring's grade: each shot of shots30.tsv captured twice in 16-bit PQ (real HDR10 output), with
 # options A then B, then compared in ΔE_ITP (de_itp.py).
-#   compare_shots.sh "A" "B" OUTPUT        e.g. compare_shots.sh "" "--grade-ring" ~/kirari-reports/gate
+#   compare_shots.sh "A" "B" OUTPUT        e.g. compare_shots.sh "" "--debug --no-emitters" ~/kirari-reports/gate
 # Environment: L (the launcher, lancer.sh), CAL (calibration.mkv), STILLS (the excerpts of make_stills.sh),
 # BASE (settings folder copied for each capture, the user's grade and looks), WINDOW (size of the snapshots,
 # default 1920x1080; the ring's size for "at equal size", 3840x2160 for 4K), SNAP_AT (second of the capture
@@ -16,7 +16,7 @@ a_opts=${1?options A expected (an empty string is allowed)}
 b_opts=${2?options B expected}
 out=${3:?output folder expected}
 L=${L:-$HOME/kirari-test/lancer.sh}
-CAL=${CAL:-$HOME/kirari-test/kirari-linux-x64/calibration/calibration.mkv}
+CAL=${CAL:-$here/../../data/calibration/calibration.mkv}
 STILLS=${STILLS:-$HOME/kirari-test/stills}
 BASE=${BASE:-}
 WINDOW=${WINDOW:-1920x1080}
@@ -102,7 +102,7 @@ print("\t".join(f"{s[k]:.3f}" for k in ("mean", "p95", "p99", "p99.9", "max")) +
 PY
 )
   fi
-  if [[ "$verdict" != *passe && "$verdict" != *ÉCHEC ]]; then
+  if [[ "$verdict" != *pass && "$verdict" != *FAIL ]]; then
     # The measurement returned nothing (truncated PPM, de_itp.py in error): a shot without a verdict is a
     # failure.
     echo "$name: measurement failed, no verdict"
@@ -112,7 +112,7 @@ PY
   fi
   printf '%s\t%s\t%s\n' "$name" "$kind" "$verdict" >> "$summary"
   echo "$name ($kind): $verdict"
-  [[ "$verdict" == *ÉCHEC ]] && failed=1
+  [[ "$verdict" == *FAIL ]] && failed=1
 done < "$SHOTS"
 echo "summary: $summary (p95 ≤ $MAX_P95, p99.9 ≤ $MAX_P999 per shot)"
 exit $failed

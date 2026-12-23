@@ -23,6 +23,7 @@ extern "C" {
 }
 
 #include "../../support/eventually.h"
+#include "../../support/machine_lag.h"
 #include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "kernels/ref/transfer.h"
@@ -379,9 +380,10 @@ TEST_CASE("shots: closing does not wait for the cache write (C42-06)", "[media][
   auto probe = ShotProbe::start("nonexistent.mkv", std::make_shared<ShotTimeline>(), 0, options);
   for (int i = 0; i < 400 && !writing->load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   REQUIRE(writing->load());
+  const kirari::test::MachineLag lag;
   const auto before = std::chrono::steady_clock::now();
   probe.reset();
-  CHECK(std::chrono::steady_clock::now() - before < std::chrono::milliseconds(700));
+  CHECK(std::chrono::steady_clock::now() - before < std::chrono::milliseconds(700) + lag.total());
   REQUIRE(abandoned.joinable());
   abandoned.join();
   CHECK(abandoned_stopped());

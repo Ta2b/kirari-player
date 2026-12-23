@@ -112,7 +112,7 @@ kirari::lower::test::ModelBuilder input_conv(bool half) {
 }  // namespace
 
 TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float",
-          "[vk_backend][net][passes]") {
+          "[vk_backend][net][passes][no_device]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
     // In float, only the rewrites play: the difference is that of the order of the sums.
@@ -123,7 +123,7 @@ TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float",
 }
 
 TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float16",
-          "[vk_backend][net][passes]") {
+          "[vk_backend][net][passes][no_device]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
     // In float16, the fused or rewritten weights are rounded once (pass_fuse.cpp): above the step of an 8-bit
@@ -137,7 +137,7 @@ TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float16
 }
 
 TEST_CASE("Network: the engine's passes rewrite the ConvTranspose, with or without cooperative matrices",
-          "[vk_backend][net][passes]") {
+          "[vk_backend][net][passes][no_device]") {
   kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(graph, "trial", false, {.f16_storage = true, .matrix_units = true}));
   CHECK(kirari::lower::test::count_ops(graph, kirari::lower::OpKind::ConvTranspose) == 0);
@@ -153,7 +153,7 @@ TEST_CASE("Network: the engine's passes rewrite the ConvTranspose, with or witho
 
 TEST_CASE(
     "Vulkan RIFE: the weights and the computation go to float before the passes, FP16 interfaces unchanged",
-    "[vk_backend][net][passes]") {
+    "[vk_backend][net][passes][no_device]") {
   const auto model = scaled_blocks(true, 11);
   const auto before = kirari::lower::test::build(model);
   auto stable = before;

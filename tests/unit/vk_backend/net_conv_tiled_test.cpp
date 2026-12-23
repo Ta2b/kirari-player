@@ -163,7 +163,7 @@ TEST_CASE("Tiled Conv: the 1 × 1 on Nhwc16, each tuning gives back the interpre
 }
 
 TEST_CASE("Tiled Conv: Target::f16_dot2 takes the paired float16 products module",
-          "[vk_backend][net][conv][tiled]") {
+          "[vk_backend][net][conv][tiled][no_device]") {
   const kirari::lower::Graph graph = tiled_graph();
   vk::net::Target target{
       .f16_storage = true, .f16_math = true, .max_shared_memory = 65536, .max_workgroup_invocations = 1024};
@@ -221,7 +221,7 @@ TEST_CASE("Tiled Conv with paired float16 products: each tuning gives back the i
 }
 
 TEST_CASE("Tiled Conv: blocks of 12 quads without matrices, for 48 and 96 channels only",
-          "[vk_backend][net][conv][tiled]") {
+          "[vk_backend][net][conv][tiled][no_device]") {
   const kirari::lower::Graph graph = quads12_graph();
   vk::net::Target target{
       .f16_storage = true, .f16_math = true, .max_shared_memory = 65536, .max_workgroup_invocations = 1024};

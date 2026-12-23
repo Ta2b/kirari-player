@@ -11,6 +11,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/machine_lag.h"
 #include "../../support/scratch_dir.h"
 #include "app/play/player/single_instance.h"
 
@@ -135,14 +136,15 @@ TEST_CASE("The window closed during a job without a timeout takes no more videos
 
 TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {
   // Ten jobs that return at once: a 16 ms sleeping poll cost at least 160 ms; woken by the body, a few
-  // thread starts. The bound leaves room for a loaded machine.
+  // thread starts. A loaded machine starts them later: what it loses goes on top of the bound.
+  const kirari::test::MachineLag lag;
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < 10; ++i) {
     const auto quick = run_pumped_for<int>("quick", std::chrono::seconds(5), false, [i] { return i; });
     REQUIRE(quick);
     CHECK(*quick == i);
   }
-  CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(80));
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(80) + lag.total());
 }
 
 TEST_CASE("PumpedTask: a loop that keeps turning asks for the answer without waiting for it",

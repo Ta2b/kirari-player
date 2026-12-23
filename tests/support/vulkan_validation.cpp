@@ -79,6 +79,16 @@ bool layer_missing(const Refusal& refusal) {
          refusal.detail.find("VK_LAYER_KHRONOS_validation") != std::string::npos;
 }
 
+bool driver_missing(const Refusal& refusal) {
+  return refusal.code == RefusalCode::DeviceUnavailable &&
+         refusal.detail.find("VK_ERROR_INCOMPATIBLE_DRIVER") != std::string::npos;
+}
+
+void forget_validation_errors(std::size_t kept) {
+  const std::lock_guard lock(errors_mutex());
+  if (errors_store().size() > kept) errors_store().resize(kept);
+}
+
 void warn_without_layer(std::string_view why) {
   static std::once_flag once;
   std::call_once(once, [why] {

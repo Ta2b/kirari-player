@@ -12,7 +12,7 @@ its own noise (two runs of the module before).
 Each export must have run on the expected engine (--engine, cuda by default): otherwise, if the kernel verdict
 sends the chain to Vulkan, both exports are Vulkan and "bit-identical" proves nothing. The run's log must name
 that engine in the "export: " line (the chain's SPAN, " · cuda · ", or DistilDRBA "Direct CUDA") and not say
-"kernel verdict: the chain moves to": the settings' chain therefore keeps SPAN, or direct DistilDRBA.
+"the chain moves to" (a refused kernel verdict): the settings' chain therefore keeps SPAN, or direct DistilDRBA.
 
 The settings folder is copied for each run (play.toml, settings.toml: the wanted chain). The native RIFE verdict is
 kept by code identity (verdict/rife_native_verdict.h): a change that does not touch RIFE's code reuses it as is.
@@ -29,7 +29,7 @@ import tempfile
 
 def engine_refusal(log_text, engine):
     """The reason why this log does not prove an export on the wanted engine, or None."""
-    if "kernel verdict: the chain moves to" in log_text:
+    if "the chain moves to" in log_text:
         return "the kernel verdict sent the chain to Vulkan"
     lines = [l for l in log_text.splitlines() if "export: " in l and "; " in l]
     if not lines:

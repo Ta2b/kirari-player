@@ -549,7 +549,7 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
 }
 
 TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared memory",
-          "[vk_backend][rife_fused]") {
+          "[vk_backend][rife_fused][no_device]") {
   constexpr std::uint32_t kAmdWindows = 32768;
   CHECK(rife_fused_project_shared_bytes(192, 4) == 34000);  // block 0 of RIFE 4.22 lite and 4.25
   CHECK(rife_fused_project_pad(192, 49152) == 4U);
@@ -559,7 +559,7 @@ TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared
   CHECK_FALSE(rife_fused_project_pad(192, 16384));
 }
 
-TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused]") {
+TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused][no_device]") {
   const RifeFusedKey key{
       .height = 1088,
       .width = 1920,

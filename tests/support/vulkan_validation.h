@@ -6,6 +6,7 @@
 // the test passed.
 #pragma once
 
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <string>
@@ -31,6 +32,10 @@ std::vector<std::string> validation_errors();
 
 // The refusal that says the layer is missing (FeatureUnavailable naming VK_LAYER_KHRONOS_validation).
 bool layer_missing(const Refusal& refusal);
+// The refusal of a loader without any driver.
+bool driver_missing(const Refusal& refusal);
+// Forgets the errors recorded after the first `kept`.
+void forget_validation_errors(std::size_t kept);
 // Says once, on stderr, that the tests run without the layer.
 void warn_without_layer(std::string_view why);
 
@@ -40,8 +45,12 @@ template <class Create>
 auto with_validation(Create&& create) {
   const ValidationMode mode = validation_mode();
   if (mode == ValidationMode::Off) return create(false, ValidationSink{});
+  const std::size_t recorded = validation_errors().size();
   auto made = create(true, validation_sink());
-  if (made || mode == ValidationMode::Require || !layer_missing(made.error())) return made;
+  if (made || mode == ValidationMode::Require) return made;
+  // The loader says through the layer that it found no driver: the reason of the skip, not a failure.
+  if (driver_missing(made.error())) forget_validation_errors(recorded);
+  if (!layer_missing(made.error())) return made;
   warn_without_layer(made.error().detail);
   return create(false, ValidationSink{});
 }

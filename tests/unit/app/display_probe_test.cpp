@@ -10,6 +10,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
+#include "../../support/machine_lag.h"
 #include "app/play/screen/display_follow.h"
 
 namespace kirari::app::play {
@@ -19,6 +21,7 @@ using namespace std::chrono_literals;
 
 struct Gate {
   std::atomic<bool> open{false};
+  std::atomic<bool> held{false};  // a reading has started and waits
   std::atomic<int> hz_reads{0};
   std::atomic<int> peak_reads{0};
   std::atomic<int> vrr_reads{0};
@@ -29,6 +32,7 @@ struct Gate {
 DisplayReaders slow_readers(Gate& gate) {
   return {.hz =
               [&gate](SDL_Window*, const DisplaySdl&) {
+                gate.held = true;
                 while (!gate.open.load()) std::this_thread::sleep_for(1ms);
                 ++gate.hz_reads;
                 return 144.0;
@@ -49,6 +53,11 @@ DisplayReaders slow_readers(Gate& gate) {
                 ++gate.display_reads;
                 return std::optional<DisplayFacts>(DisplayFacts{.name = sdl.name});
               }};
+}
+
+// A reading runs, held back until the gate opens.
+bool reading_held(const Gate& gate) {
+  return kirari::test::eventually([&gate] { return gate.held.load(); });
 }
 
 std::optional<DisplayReading> wait_reading(DisplayProbe& probe) {
@@ -93,10 +102,11 @@ TEST_CASE("F22-01: the chain reopened by a move to another screen reads the new 
 TEST_CASE("B11-05: a slow display probe does not hold back the thread that requests it", "[display_probe]") {
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), &wake_count, &gate);
+  const kirari::test::MachineLag lag;
   const auto start = std::chrono::steady_clock::now();
   probe.ask({.hz = 60.0, .name = "x"}, true, false, std::string());
   CHECK_FALSE(probe.take().has_value());  // the reading is not finished: nothing, without waiting
-  CHECK(std::chrono::steady_clock::now() - start < 50ms);
+  CHECK(std::chrono::steady_clock::now() - start < 50ms + lag.total());
   CHECK(probe.busy());
   gate.open = true;
   const auto reading = wait_reading(probe);
@@ -116,7 +126,7 @@ TEST_CASE("B11-05: requests made during a probe merge without losing the peak", 
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
   probe.ask({}, false, false, std::string());
-  std::this_thread::sleep_for(5ms);           // the first reading runs, held back
+  REQUIRE(reading_held(gate));                // the first reading runs, held back
   probe.ask({}, true, false, std::string());  // the requested peak
   probe.ask({}, false, true, "DP-1");         // then the VRR: the peak stays wanted
   gate.open = true;
@@ -136,7 +146,7 @@ TEST_CASE("C11-06: the window's display is read again on the thread, not on the 
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
   probe.ask({.name = "MAG 272U E16"}, false, false, std::string());
-  std::this_thread::sleep_for(5ms);                                       // the first reading runs, held back
+  REQUIRE(reading_held(gate));                                            // the first reading runs, held back
   probe.ask({.name = "MAG 272U E16"}, true, false, std::string(), true);  // full screen: the screen and the
                                                                           // peak
   probe.ask({.name = "MAG 272U E16"}, false, false, std::string());       // the next round does not lose them
@@ -156,7 +166,7 @@ TEST_CASE("D22-04: a screen read running before a move does not answer the move'
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
   const std::uint64_t before = probe.ask({.name = "OLED"}, false, false, std::string(), true);
-  std::this_thread::sleep_for(5ms);  // the read of the old screen runs, held back
+  REQUIRE(reading_held(gate));  // the read of the old screen runs, held back
   const std::uint64_t moved = probe.ask({.name = "LCD"}, true, false, std::string(), true);
   CHECK(moved > before);
   // The first read finishes and is taken before the second one starts: it answers the first ask only.

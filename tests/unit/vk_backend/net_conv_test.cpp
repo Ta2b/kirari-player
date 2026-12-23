@@ -312,7 +312,7 @@ TEST_CASE("Network: RIFE-like graph end to end", "[vk_backend][net][graph]") {
 // subgroups, TM = 2 and KC = 32 make exactly 48 KiB without B, and the tile_b uvec4 that the kernel declares
 // anyway made them exceed it by 32 bytes (device lost, Xid 13).
 TEST_CASE("Network: shared memory of the coopmat variant as the kernel declares it",
-          "[vk_backend][net][conv]") {
+          "[vk_backend][net][conv][no_device]") {
   for (const std::uint32_t subgroups : {1U, 2U, 4U, 8U}) {
     for (const std::uint32_t tm : {1U, 2U, 4U}) {
       for (const std::uint32_t kc : {16U, 32U, 64U}) {

@@ -108,9 +108,9 @@ struct TimelinePoint {
 
 class VkContext {
  public:
-  // Refusal: LibraryUnavailable (loader or function missing), DeviceUnavailable (no device, UUID not found,
-  // no compute queue), FeatureUnavailable (Vulkan < 1.2, timeline semaphores, extension or validation layer
-  // missing), VulkanCallFailed.
+  // Refusal: LibraryUnavailable (loader or function missing), DeviceUnavailable (no driver, no device, UUID
+  // not found, no compute queue), FeatureUnavailable (Vulkan < 1.2, timeline semaphores, extension or
+  // validation layer missing), VulkanCallFailed.
   static std::expected<std::unique_ptr<VkContext>, Refusal> create(const CreateOptions& options = {});
   static std::expected<std::unique_ptr<VkContext>, Refusal> adopt(AdoptedDevice adopted);
 

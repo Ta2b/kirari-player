@@ -38,7 +38,7 @@ wrap_pem() {  # base64 body -> PEM PKCS#8
 found=""
 # 1. A PEM (possibly on a single line, the line breaks lost when pasting).
 if printf '%s' "$text" | grep -q -- '-----BEGIN'; then
-  header="$(printf '%s' "$text" | grep -o -- '-----BEGIN [A-Z ]*-----' | head -1)"
+  header="$(grep -o -m1 -- '-----BEGIN [A-Z ]*-----' <<<"$text" || true)"  # empty: damaged, said at the end
   case "$header" in
     *"OPENSSH PRIVATE KEY"*) echo "::error::AJP_UPDATE_KEY is an OpenSSH key (ssh-keygen): the file from 'openssl genpkey -algorithm ed25519' is needed"; exit 1 ;;
     *"ENCRYPTED PRIVATE KEY"*) echo "::error::AJP_UPDATE_KEY is encrypted with a password: the plain key is needed (openssl genpkey without -aes)"; exit 1 ;;
@@ -73,7 +73,8 @@ fi
 if [ -z "$found" ]; then
   lines="$(printf '%s\n' "$raw" | wc -l)"
   first="$(printf '%s\n' "$raw" | head -1 | tr -d '\r')"
-  case "$first" in -----*) shown="$first" ;; *) shown="(no -----BEGIN header)" ;; esac
+  # The header alone: on a key pasted on one line, the body follows it.
+  shown="$(grep -o -- '^-----BEGIN [A-Z ]*-----' <<<"$first" || echo "(no whole -----BEGIN header)")"
   cr=non; printf '%s' "$raw" | grep -q $'\r' && cr=oui
   echo "::error::AJP_UPDATE_KEY unreadable: ${#raw} characters, $lines line(s), CR: $cr, first line: $shown. Expected: the file from 'openssl genpkey -algorithm ed25519' (BEGIN PRIVATE KEY), or its 'base64 -w0' form."
   exit 1

@@ -81,12 +81,17 @@ for pair in "tomlplusplus:tomlplusplus" "spdlog:spdlog" "SDL3:sdl3"; do
   package="${pair%%:*}" dep="${pair##*:}"
   have="$(dep_version "$dep")"
   want="$(sed -n -E "s/^find_package\($package ([0-9.]+) .*/\1/p" cmake/Dependencies.cmake)"
-  # The minimum is a prefix of the pinned version (3.4 for 3.4.0, 3.4.20 for 3.4.20).
-  if [[ -z "$want" || "$have" != "$want"* ]]; then
+  # The minimum gives the first numbers of the pinned version, whole (3.4 or 3.4.20 for 3.4.20, not 3.4.2).
+  if [[ -z "$want" || "$have." != "$want."* ]]; then
     echo "$package: cmake/Dependencies.cmake requires '$want', DEPS pins '$have'" >&2
     bad=1
   fi
 done
+libass="$(dep_version libass)"
+grep -qF "libass>=$libass)" cmake/Dependencies.cmake || {
+  echo "libass: cmake/Dependencies.cmake does not require libass>=$libass" >&2
+  bad=1
+}
 imgui="$(sed -n 's/^set(KIRARI_IMGUI_VERSION_WANTED "\([0-9.]*\)").*/\1/p' cmake/Dependencies.cmake)"
 [[ "$imgui" == "$(dep_version imgui)" ]] || {
   echo "imgui: cmake/Dependencies.cmake expects '$imgui', DEPS pins '$(dep_version imgui)'" >&2

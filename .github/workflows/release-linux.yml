@@ -233,8 +233,8 @@ jobs:
             ${{ runner.temp }}/package/SHA256SUMS
           compression-level: 0
       # Attached to the tag's release, created as a prerelease if it does not exist. It stays a prerelease:
-      # only release.yml's "publish" job makes it a final release and "latest", once the three platforms and
-      # the signed manifest are attached.
+      # only release.yml's "publish" job makes it a final release and "latest", once the Linux and
+      # Windows archives and the signed manifest are attached.
       - name: Attach to the release
         if: env.KIRARI_TAG != ''
         env:

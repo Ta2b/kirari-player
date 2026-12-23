@@ -316,7 +316,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
-          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
+          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'tools/release/versions.env', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
           restore-keys: deps-player-gcc-13-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -325,11 +325,12 @@ jobs:
           restore-keys: ccache-fuzz-
       # libass instrumented by ASan: the ass_render target reads forged scripts and renders them on four
       # threads; the player's instrumentation stops at the library's boundary, which, without it, sees no
-      # write outside a buffer.
+      # write outside a buffer. By clang-20, like the targets: a program holds one ASan runtime.
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
         env:
           CC: gcc-13
           CXX: g++-13
+          KIRARI_LIBASS_CC: clang-20
           KIRARI_LIBASS_CFLAGS: -fsanitize=address -fno-omit-frame-pointer -g -O1
       - name: Build
         env:
@@ -340,24 +341,15 @@ jobs:
             "-DCMAKE_CXX_FLAGS=-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
           # All declared targets, over several lines and several set() calls; check-fuzz-targets.sh, in the
           # rules, checks that the extraction loses nothing.
-          targets="$(python3 -I tools/ci/fuzz-targets.py | tr '\n' ' ')"
-          echo "TARGETS=$targets" >>"$GITHUB_ENV"
-          cmake --build build/fuzz --target $(printf 'kirari_fuzz_%s ' $targets)
+          cmake --build build/fuzz --target $(python3 -I tools/ci/fuzz-targets.py | sed 's/^/kirari_fuzz_/')
       - name: Campaign
         env:
           SECONDS_PER_TARGET: ${{ inputs.seconds || '600' }}
-        run: |
-          mkdir -p crashes
-          # The repository's corpus is read, new inputs go into a throwaway folder.
-          printf '%s\n' $TARGETS | xargs -P 4 -I{} sh -c '
-            mkdir -p "work/{}" &&
-            build/fuzz/tests/fuzz/kirari_fuzz_{} "work/{}" "tests/fuzz/corpus/{}" \
-              -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb=4096 -artifact_prefix="crashes/{}-" \
-              -print_final_stats=1 >"work/{}.log" 2>&1 || { echo "::error::target {}: see its log"; tail -40 "work/{}.log"; exit 1; }'
+        run: tools/ci/run-fuzz-targets.sh build/fuzz work -max_total_time="$SECONDS_PER_TARGET"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-crashes
           path: |
-            crashes/
+            work/crashes/
             work/*.log

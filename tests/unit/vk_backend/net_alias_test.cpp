@@ -221,7 +221,7 @@ TEST_CASE("Network: Concat, Split and Reshape without a copy", "[vk_backend][net
   for (const bool concat_out : {false, true}) check_copies(rig, kirari::lower::DataType::F16, concat_out);
 }
 
-TEST_CASE("Network: alias plan", "[vk_backend][net][alias]") {
+TEST_CASE("Network: alias plan", "[vk_backend][net][alias][no_device]") {
   const kirari::lower::Graph graph = build(copies(kirari::lower::onnx::kFloat, false));
   const auto id = [&](std::string_view name) {
     return static_cast<kirari::lower::TensorId>(

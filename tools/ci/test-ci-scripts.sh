@@ -318,10 +318,11 @@ hardware_build() {  # name parity-cases-of-backend_cuda
   echo "$dir"
 }
 if command -v ctest >/dev/null; then
+  parity_floor="$(sed -n 's|^backend_cuda/kirari_backend_cuda_tests ||p' "$here/check-hardware-tests.sh")"
   expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 26)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw "$parity_floor")"
   expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 25)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl $((parity_floor - 1)))"
 fi
 
 # check-parity-tags: a CUDA case that compares a kernel with its reference carries [parity].
@@ -340,6 +341,27 @@ dir="$(parity_repo pt2 'TEST_CASE("CUDA backend: the ring write follows the spec
 expect 0 "check-parity-tags: a comparison tagged [parity] passes" "" python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
 dir="$(parity_repo pt3 'TEST_CASE("CUDA backend: ABI and named refusals", "[backend_cuda][cuda]") {}')"
 expect 0 "check-parity-tags: a case that compares nothing passes" "" python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+# A name that says nothing: the body, or a helper it calls, computes the reference.
+dir="$(parity_repo pt4 'TEST_CASE("CUDA backend: the 4:4:4 keeps its chroma", "[backend_cuda][cuda]") {
+  const auto expected = kernels::ref::yuv_to_rgb(image);
+}')"
+expect 1 "check-parity-tags: a body that computes a reference without [parity] refused" "without [parity]" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+dir="$(parity_repo pt5 'using namespace kirari;
+std::vector<float> wanted(const Image& image) {
+  return lower::run(image);
+}
+
+TEST_CASE("CUDA backend: native ArtCNN renders its frame", "[backend_cuda][cuda]") {
+  CHECK(got == wanted(image));
+}')"
+expect 1 "check-parity-tags: a helper that computes the reference without [parity] refused" "without [parity]" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+dir="$(parity_repo pt6 'TEST_CASE("CUDA backend: a refused target", "[backend_cuda][cuda]") {
+  upload(kernels::ref::float_to_half(0.5F));  // not kernels::ref::yuv_to_rgb(image)
+}')"
+expect 0 "check-parity-tags: an input converted to FP16 is not a comparison" "" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
 
 # A checkout that keeps the token on disk is refused, unless the step says why.
 pinned_repo() {  # name checkout-step-lines
@@ -476,7 +498,7 @@ deps_repo() {  # name commit-of-the-libplacebo-port
 expect 1 "check-deps-versions: a port behind the Linux prefix refused" "is not at commit" \
   "$(deps_repo da "$(printf '3%.0s' {1..40})")"
 # NVIDIA's headers: another SDK on Windows than in the Linux prefix asks for another driver.
-nvenc_repo() {  # name ffnvcodec-of-vcpkg.json
+nvenc_repo() {  # name ffnvcodec-of-vcpkg.json [file sed]
   local dir="$work/$1" root="$here/../.."
   mkdir -p "$dir/tools/ci" "$dir/tools/release"
   cp -r "$root/ports" "$root/cmake" "$root/vcpkg.json" "$dir/"
@@ -484,12 +506,18 @@ nvenc_repo() {  # name ffnvcodec-of-vcpkg.json
   cp -r "$here/requirements" "$here/check-deps-versions.sh" "$dir/tools/ci/"
   cp "$root/tools/release/versions.env" "$dir/tools/release/"
   sed -i '/"ffnvcodec"/{n;s/"version": "[^"]*"/"version": "'"$2"'"/}' "$dir/vcpkg.json"
+  [[ -z "${3:-}" ]] || sed -i -E "$4" "$dir/$3"
   echo "$dir/tools/ci/check-deps-versions.sh"
 }
 sdk="$(sed -n 's/^  "nv-codec-headers [^ ]* n\([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p' "$here/../deps/linux-from-source.sh")"
 expect 0 "check-deps-versions: another revision of the same NVIDIA headers passes" "" "$(nvenc_repo na "$sdk.9")"
 expect 1 "check-deps-versions: another NVIDIA SDK on Windows refused" "ffnvcodec: vcpkg.json overrides = 99.1.0.0" \
   "$(nvenc_repo nb 99.1.0.0)"
+# The minimums asked at configure time: 3.4.2 is not one of 3.4.20, and libass has its own.
+expect 1 "check-deps-versions: a minimum cut inside a number refused" "SDL3: cmake/Dependencies.cmake requires" \
+  "$(nvenc_repo nc "$sdk.9" tools/deps/linux-from-source.sh 's/^(  "sdl3 [^ ]* [^ ]*)/\10/')"
+expect 1 "check-deps-versions: libass without its minimum refused" "libass: cmake/Dependencies.cmake does not" \
+  "$(nvenc_repo nd "$sdk.9" cmake/Dependencies.cmake 's/ libass>=[0-9.]*\)/ libass)/')"
 # prune-caches: one kind per Windows cache across the weekly versions of the runner image.
 expect 0 "prune-caches: the runner image version is not a kind of its own" "" python3 -I -c '
 import importlib.util, sys
@@ -500,6 +528,41 @@ assert prune.kind(f"vcpkg-windows-x64-win25-20251215.1.0-{h}") == prune.kind(f"v
 assert prune.kind("sccache-windows-ci-win25-20251215.1.0-" + "b" * 40) == "sccache-windows-ci-win25"
 assert prune.kind("ccache-linux-" + "c" * 40) == "ccache-linux"
 ' "$here/prune-caches.py"
+# check-shadow: a constant of the file hidden by a local of a test, which g++ lets through and MSVC refuses. The
+# choice of the files, shared with clang-tidy-src.sh, is tried on the same repository.
+if ! command -v clang-tidy-20 >/dev/null; then
+  echo "FAIL: check-shadow not tried: clang-tidy-20 missing" >&2
+  fail=1
+else
+  dir="$work/sh"
+  mkdir -p "$dir/tools/ci" "$dir/tests/support" "$dir/tests/unit"
+  cp "$here"/{check-shadow.sh,compiled-sources.sh,tidy-includers.py} "$dir/tools/ci/"
+  cp "$here/../../.clang-tidy" "$dir/"
+  printf '#pragma once\nnamespace { constexpr int kWidth = 3; }\n' > "$dir/tests/support/size.h"
+  printf '#include "size.h"\nint f() { return kWidth; }\n' > "$dir/tests/unit/a_test.cpp"
+  printf 'int g() { return 0; }\n' > "$dir/tests/unit/b_test.cpp"
+  printf '[%s, %s]\n' \
+    "$(printf '{"directory": "%s", "command": "g++-13 -std=c++23 -Itests/support -Wall -Wshadow -Werror -c tests/unit/%s", "file": "tests/unit/%s"}' "$dir" a_test.cpp a_test.cpp)" \
+    "$(printf '{"directory": "%s", "command": "g++-13 -std=c++23 -Wall -Werror -c tests/unit/%s", "file": "tests/unit/%s"}' "$dir" b_test.cpp b_test.cpp)" \
+    > "$dir/compile_commands.json"
+  shadow_git() { git -C "$dir" -c user.name=t -c user.email=t@t "$@"; }
+  shadow_git init -q -b main && shadow_git add -A && shadow_git commit -q -m base
+  shadow_in() { bash -c "cd '$dir' && KIRARI_TIDY_BASE=${1:-} tools/ci/check-shadow.sh ."; }
+  expect 0 "check-shadow: tests that hide nothing pass" "" shadow_in
+  shadow_git checkout -q -b unrelated
+  printf 'int g() { const int kUnused = 1, x = 0; return x; }\n' > "$dir/tests/unit/b_test.cpp"
+  shadow_git commit -q -am "Another test"
+  expect 0 "check-shadow: clang's other warnings are not its business" "" shadow_in
+  printf '#include "size.h"\nint f(int x) { const int kWidth = x; return kWidth; }\n' > "$dir/tests/unit/a_test.cpp"
+  expect 1 "check-shadow: a constant hidden by a local refused" "clang-diagnostic-shadow" shadow_in
+  expect 0 "check-shadow: a test the branch did not change is not analysed" "" shadow_in main
+  shadow_git checkout -q --force main && shadow_git checkout -q -b header
+  printf '#include "size.h"\nint f(int x) { const int kHeight = x; return kHeight * kWidth; }\n' > "$dir/tests/unit/a_test.cpp"
+  shadow_git commit -q -am "A local" && shadow_git branch -q -f main
+  echo 'namespace { constexpr int kHeight = 2; }' >> "$dir/tests/support/size.h"
+  shadow_git commit -q -am "A constant in the header"
+  expect 1 "check-shadow: a changed header sends the tests that include it" "clang-diagnostic-shadow" shadow_in main
+fi
 # check-complexity: a new function beyond the bounds. lizard is installed by rules.yml before this script
 # (tools/ci/requirements/regles.txt): without it the rule is not tried, which is a failure, not a skip.
 if ! python3 -c 'import lizard' 2>/dev/null; then
@@ -522,5 +585,82 @@ else
   expect 0 "check-complexity: --update lowers the entry" "" python3 "$dir/tools/ci/check-complexity.py" --update
   expect 0 "check-complexity: an entry equal to the measurement passes" "" python3 "$dir/tools/ci/check-complexity.py"
 fi
+
+# run-fuzz-targets: a target that stops, at start-up or on an input, fails the run and shows its log.
+fuzz_build() {  # name exit-code-of-the-settings-target
+  local dir="$work/$1/tests/fuzz" target
+  mkdir -p "$dir"
+  for target in $(python3 -I "$here/fuzz-targets.py"); do
+    printf '#!/bin/sh\nexit 0\n' > "$dir/kirari_fuzz_$target"
+  done
+  printf '#!/bin/sh\necho "incompatible ASan runtimes"\nexit %s\n' "$2" > "$dir/kirari_fuzz_settings"
+  chmod +x "$dir"/kirari_fuzz_*
+  echo "$work/$1"
+}
+expect 0 "run-fuzz-targets: every target runs" "" "$here/run-fuzz-targets.sh" "$(fuzz_build fa 0)" "$work/fa-work" -runs=1
+expect 1 "run-fuzz-targets: a target that does not start refused" "incompatible ASan runtimes" \
+  "$here/run-fuzz-targets.sh" "$(fuzz_build fb 1)" "$work/fb-work" -runs=1
+# check-shaders: a shader that does not compile, alone or in its float16 variant. The generator of the constants
+# header is a stand-in: this repository only has the shaders to try.
+shader_repo() {  # name body-of-a.comp
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/src/kernels/glsl" "$dir/src/gpu/vulkan/compute"
+  cp "$here/check-shaders.sh" "$dir/tools/ci/"
+  echo 'inline constexpr unsigned kMinApiVersion = VK_API_VERSION_1_2;' > "$dir/src/gpu/vulkan/compute/vulkan.h"
+  : > "$dir/src/kernels/glsl.cpp"
+  printf '#include <fstream>\nint main(int, char** argv) { std::ofstream(argv[1]) << "// spec\\n"; }\n' > "$dir/src/kernels/glsl_main.cpp"
+  : > "$dir/src/kernels/glsl/tensor.glsl"
+  printf '#version 450\n#extension GL_GOOGLE_include_directive : require\nlayout(local_size_x = 1) in;\n%s\n' "$2" \
+    > "$dir/src/kernels/glsl/a.comp"
+  echo "$dir/tools/ci/check-shaders.sh"
+}
+export CXX="${CXX:-g++-13}"  # as in rules.yml's step
+expect 0 "check-shaders: a shader that compiles passes" "" "$(shader_repo ga 'void main() {}')"
+expect 1 "check-shaders: a shader that does not compile refused" "a.comp::does not compile" \
+  "$(shader_repo gb 'void main() { undeclared = 1; }')"
+expect 1 "check-shaders: a float16 variant that does not compile refused" "does not compile in float16" \
+  "$(shader_repo gc '#include "tensor.glsl"
+#ifdef KIRARI_TENSOR_F16
+#error no float16
+#endif
+void main() {}')"
+# check-third-party-provenance: an embedded file altered, then PROVENANCE.md files whose list is no longer read.
+provenance_repo() {  # name
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/third_party"
+  cp "$here/check-third-party-provenance.sh" "$dir/tools/ci/"
+  cp -r "$here/../../third_party"/{gandhi-sans,inter,wayland-protocols,appimage-runtime} "$dir/third_party/"
+  echo "$dir/tools/ci/check-third-party-provenance.sh"
+}
+expect 0 "check-third-party-provenance: the embedded files as they are pass" "" "$(provenance_repo oa)"
+script="$(provenance_repo ob)"
+for font in "$work"/ob/third_party/inter/*.[ot]tf; do echo >> "$font"; done
+expect 1 "check-third-party-provenance: an altered font refused" "PROVENANCE.md records" "$script"
+script="$(provenance_repo oc)"
+sed -i 's/^  - `/  * `/' "$work"/oc/third_party/*/PROVENANCE.md
+expect 1 "check-third-party-provenance: an unread list refused" "files found in the PROVENANCE.md files" "$script"
+# check-vk-presets: tables recorded under another lowering are none.
+presets_repo() {  # name lowering-version
+  local dir="$work/$1/src/gpu/vulkan/backend"
+  mkdir -p "$dir/net" "$dir/tune"
+  echo "inline constexpr int kLoweringVersion = $2;" > "$dir/net/lower.h"
+  echo 'constexpr std::string_view kCandidateSet = "c1";' > "$dir/tune/autotune.cpp"
+  printf 'Table{.candidates = "c1m8",\n      .lowering = 7,\n};\n' > "$dir/tune/presets.cpp"
+  echo "$work/$1"
+}
+expect 0 "check-vk-presets: a table of the current lowering passes" "" "$here/check-vk-presets.sh" "$(presets_repo wa 7)"
+expect 1 "check-vk-presets: tables of another lowering refused" "no Vulkan table collected" \
+  "$here/check-vk-presets.sh" "$(presets_repo wb 8)"
+expect 0 "check-vk-presets: the repository's own tables are read" "" "$here/check-vk-presets.sh"
+
+# Every check of tools/ci is tried here or in check-release-scripts.sh. Left out: check-cuda.sh and check-msl.sh,
+# which need nvcc and Apple's compiler, and check-release-scripts.sh, itself a list of refusals.
+for script in "$here"/check-*; do
+  name="$(basename "$script")"
+  case "$name" in check-cuda.sh|check-msl.sh|check-release-scripts.sh) continue;; esac
+  if ! grep -qF "$name" "$here/test-ci-scripts.sh" "$here/check-release-scripts.sh"; then
+    echo "FAIL: $name: no refusal tried (tools/ci/test-ci-scripts.sh)" >&2; fail=1
+  fi
+done
 
 exit "$fail"

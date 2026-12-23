@@ -17,6 +17,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/machine_lag.h"
 #include "app/play/player/player_probe.h"
 #include "app/play/player/source_return.h"
 #include "app/play/player/wiring.h"
@@ -76,6 +77,7 @@ std::filesystem::path silent_clip() {
 }
 
 struct Playing {
+  kirari::test::MachineLag lag;
   std::unique_ptr<Pipeline> pipeline;
   RealtimeScreen screen;
   std::optional<Session> session;
@@ -101,6 +103,9 @@ struct Playing {
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
   }
 
+  // Five frames, plus those a loaded machine may have made late: the clip plays in real time, at 25 fps.
+  int most_dropped() const { return 5 + static_cast<int>(lag.total() / 40ms); }
+
   // Main rounds until the end, or until until(); false if the timeout passes.
   template <class Until>
   bool run(Until until, std::chrono::seconds limit = 20s) {
@@ -110,6 +115,9 @@ struct Playing {
       pipeline->pump();
       while (auto message = try_take(pipeline->inbox())) session->handle(std::move(*message));
       REQUIRE(session->tick(host_now_us()));
+      // The player's loop waits too: one that spins is the first the scheduler makes wait on a loaded
+      // machine.
+      std::this_thread::sleep_for(1ms);
     }
     return true;
   }
@@ -149,7 +157,7 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   const auto frames = shown_frames(playing.screen);
   const auto& stats = playing.session->stats();
   CHECK(frames.size() + static_cast<std::size_t>(stats.dropped) == 50);
-  CHECK(stats.dropped <= 5);
+  CHECK(stats.dropped <= playing.most_dropped());
   for (std::size_t i = 1; i < frames.size(); ++i) CHECK(frames[i].pts_us > frames[i - 1].pts_us);
   bool subtitled = false;
   for (const auto& shown : playing.screen.record.shown)
@@ -157,7 +165,7 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   CHECK(subtitled);
   // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
-  CHECK(stats.frame_interval.median() < 50'000);
+  CHECK(stats.frame_interval.median() < 50'000 + playing.lag.total().count());
 }
 
 // A delay that reached the sound after its first block would move the clock under the first frames.
@@ -167,7 +175,7 @@ TEST_CASE("A positive audio delay lets the picture start at its pace", "[app][pi
   const auto frames = shown_frames(playing.screen);
   REQUIRE(frames.size() > 1);
   CHECK(frames.front().pts_us == 0);
-  CHECK(playing.session->stats().dropped <= 5);
+  CHECK(playing.session->stats().dropped <= playing.most_dropped());
   // 50 frames at 25 fps: nothing is caught up.
   const std::vector<std::int64_t>& at_us = playing.screen.shown_at_us;
   std::int64_t first_us = 0;
@@ -177,7 +185,7 @@ TEST_CASE("A positive audio delay lets the picture start at its pace", "[app][pi
     if (frame && frame->pts_us == frames.front().pts_us && first_us == 0) first_us = at_us[i];
     if (frame && frame->pts_us == frames.back().pts_us && last_us == 0) last_us = at_us[i];
   }
-  CHECK(last_us - first_us > frames.back().pts_us - 200'000);
+  CHECK(last_us - first_us > frames.back().pts_us - 200'000 - playing.lag.total().count());
 }
 
 // With the source stopped on a frame nobody takes, the packets after a hole are never read: the frame would
@@ -208,8 +216,8 @@ TEST_CASE("The picture goes on when the audio track has nothing to play", "[app]
   REQUIRE(file);
   Playing playing(*file);
   REQUIRE(playing.run([] { return false; }));
-  CHECK(longest_hold_us(playing.screen) < 300'000);
-  CHECK(playing.session->stats().dropped <= 5);
+  CHECK(longest_hold_us(playing.screen) < 300'000 + playing.lag.total().count());
+  CHECK(playing.session->stats().dropped <= playing.most_dropped());
   CHECK(playing.session->refusals().empty());  // nothing failed: no message
   // A sound that comes back is found, and still leads.
   const auto* clock = dynamic_cast<const LeadClock*>(&playing.pipeline->clock());

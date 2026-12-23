@@ -100,7 +100,7 @@ TEST_CASE("Entry: kirari_backend_vulkan loads and checks its ABI", "[vk_backend]
   destroy(backend);
 }
 
-TEST_CASE("Entry: a library of another ABI is refused", "[vk_backend][entry]") {
+TEST_CASE("Entry: a library of another ABI is refused", "[vk_backend][entry][no_device]") {
   const Library library(KIRARI_TEST_FAKE_BACKEND);
   REQUIRE(library.open());
   const auto abi = library.symbol<BackendAbiFn>("kirari_backend_abi");

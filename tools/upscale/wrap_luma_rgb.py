@@ -5,7 +5,8 @@
   python3 -I tools/upscale/wrap_luma_rgb.py ArtCNN_C4F16.onnx 2x_ArtCNN_C4F16_rgb_fp16.onnx [--chroma cubic]
 
 The two shipped models come from Artoriuz/ArtCNN at commit 0837e53 (ONNX folder), wrapped with the default chroma;
-the wrapper is deterministic: run again with onnx 1.23, it gives back the files of tools/upscale/models bit for bit.
+the wrapper is deterministic: run again with onnx 1.23, it gives back the files of tools/upscale/models bit for bit
+but for the producer's name, "ajp wrap_luma_rgb" in the shipped ones; their SHA-256 is therefore another.
 
 Input and output like AnimeJaNai's SPANs: [1, 3, H, W] in FP16, R'G'B' between 0 and 1. Inside, in FP32: the luma
 Y' (BT.709) goes through the network; the difference R'G'B' − Y' (the colour, without fine detail) is upscaled

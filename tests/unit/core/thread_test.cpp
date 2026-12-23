@@ -1,5 +1,6 @@
 #include "core/thread.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -257,37 +258,41 @@ int own_nice() {
 }  // namespace
 
 // A negative nice value needs permissions that CI jobs do not have: the base is therefore set lower (nice 15,
-// which a thread can always take), and the test thread, left at its nice, plays the raised thread. Before the
-// fix, a thread created by it kept its nice: the raise passed to all.
+// which a thread can always take, or halfway to the lowest when the suite itself runs under nice), and the
+// test thread, left at its nice, plays the raised thread. Before the fix, a thread created by it kept its
+// nice: the raise passed to all.
 TEST_CASE("Linux: the main thread's raise does not pass to the threads created afterwards (C34-01)",
           "[thread][core]") {
   kirari::install_system_thread_names();
+  constexpr int kLowest = 19;
   const int raised = own_nice();
-  std::thread([] {
-    REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 15) == 0);
+  if (raised == kLowest) SKIP("run at nice 19: no lower level is left for the base");
+  const int base = std::max(15, (raised + kLowest + 1) / 2);
+  std::thread([base] {
+    REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), base) == 0);
     // The hook reads the base before raising; this one raises nothing.
     CHECK(kirari::set_thread_priority_raiser([]() noexcept { return true; }));
   }).join();
-  REQUIRE(raised < 15);
+  REQUIRE(raised < base);
   std::promise<int> seen;
   auto future = seen.get_future();
   auto thread =
       start_thread("trial", ThreadReport([](const Refusal&) {}),
                    [&seen](const std::stop_token&, const ThreadReport&) { seen.set_value(own_nice()); });
   REQUIRE(thread);
-  CHECK(future.get() == 15);
+  CHECK(future.get() == base);
   thread->join();
-  CHECK(kirari::start_task<int>("trial", [] { return own_nice(); })->get() == 15);
+  CHECK(kirari::start_task<int>("trial", [] { return own_nice(); })->get() == base);
   // A background thread, lower than the base, stays so: only the raise is given back.
   std::thread([] {
-    REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 19) == 0);
+    REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), kLowest) == 0);
     std::promise<int> below;
     auto got = below.get_future();
     auto inner =
         start_thread("background", ThreadReport([](const Refusal&) {}),
                      [&below](const std::stop_token&, const ThreadReport&) { below.set_value(own_nice()); });
     REQUIRE(inner);
-    CHECK(got.get() == 19);
+    CHECK(got.get() == kLowest);
   }).join();
   CHECK(kirari::set_thread_priority_raiser(nullptr) == false);
   kirari::thread_start().store(nullptr);

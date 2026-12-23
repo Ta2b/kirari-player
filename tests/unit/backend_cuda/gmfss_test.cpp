@@ -68,7 +68,7 @@ float worst_of(const std::vector<float>& got, const std::vector<float>& expected
 }  // namespace
 
 TEST_CASE("GMFSS: normalization of the splats directly in the GridNet's groups of eight channels",
-          "[backend_cuda][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -328,7 +328,7 @@ TEST_CASE("CUDA backend: the splats of an instant in one pass, the instant fille
 }
 
 TEST_CASE("CUDA backend: the input of the GMFSS pair, a then b in their window, edges copied",
-          "[backend_cuda][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

@@ -122,7 +122,8 @@ MotionPair motion_of(vk::VulkanBackend& backend, TensorType type, std::uint32_t 
 
 }  // namespace
 
-TEST_CASE("Fused reduction: normalized tables, window inside the source", "[vk_backend][kernels]") {
+TEST_CASE("Fused reduction: normalized tables, window inside the source",
+          "[vk_backend][kernels][no_device]") {
   for (const Reduction r : {Reduction{.kind = ReduceKind::Triangle}, Reduction{.kind = ReduceKind::Spline36},
                             Reduction{.kind = ReduceKind::Cubic, .b = 0.0F, .c = 0.5F}}) {
     for (const auto [src, dst] :

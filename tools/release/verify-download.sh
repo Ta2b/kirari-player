@@ -43,7 +43,7 @@ if grep -E '^revoked_keys = ' "$manifest" | tr 'A-F' 'a-f' | grep -q "\"$signed_
 fi
 expires=$(sed -n 's/^expires = "\([0-9-]*\)".*/\1/p' "$manifest")
 if [ -n "$expires" ] && [[ "$(date -u +%F)" > "$expires" ]]; then
-  echo "warning: this manifest expired on $expires; the player would refuse it (a newer one is re-signed weekly)" >&2
+  echo "warning: this manifest expired on $expires; the player would refuse it (only the latest release has its manifest signed again)" >&2
 fi
 
 name=$(basename "$archive")

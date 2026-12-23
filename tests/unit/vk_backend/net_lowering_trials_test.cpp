@@ -99,7 +99,7 @@ bool has_variant(std::span<const vk::net::KernelChoice> options, const std::stri
 // --- Choice of a trial in place of the table or the deduced choice ---
 
 TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced choice",
-          "[vk_backend][tune][trials]") {
+          "[vk_backend][tune][trials][no_device]") {
   const kirari::lower::Graph graph = build(tail_model(64));
   vk::net::Target target = rtx_target();
   // A ResConv (64 → 64, 3 × 3): coopmat, its "_tb" twins and c64_wino.
@@ -164,7 +164,8 @@ TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced ch
   CHECK_FALSE(vk::net::cn_wino_choice({.variant = "coopmat"}));
 }
 
-TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate", "[vk_backend][tune][trials]") {
+TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate",
+          "[vk_backend][tune][trials][no_device]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   target.tile_weights = true;
@@ -181,7 +182,8 @@ TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate", "[vk_
 
 // --- cN_wino at 96 channels and in float sums ---
 
-TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates",
+          "[vk_backend][conv][trials][no_device]") {
   for (const std::int64_t c : {48, 64, 96}) {
     INFO(c << " channels");
     const kirari::lower::Graph graph = build(tail_model(c));
@@ -194,7 +196,8 @@ TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates", "[vk_ba
   }
 }
 
-TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums",
+          "[vk_backend][conv][trials][no_device]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
@@ -227,7 +230,8 @@ TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums", "
   CHECK(f32 == 2);
 }
 
-TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes",
+          "[vk_backend][conv][trials][no_device]") {
   using namespace vk::net::detail;
   CHECK(cn_wino_variant(96) == "c96_wino");
   CHECK(cn_wino_variant(96, true) == "c96_wino_f32");
@@ -251,7 +255,8 @@ TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes", "[vk_b
   for (const std::uint32_t c : kWinoFloatChannels) check_module(c, true);
 }
 
-TEST_CASE("Vulkan trials: c96_wino_f32 lowered without a fused gate", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: c96_wino_f32 lowered without a fused gate",
+          "[vk_backend][conv][trials][no_device]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   const kirari::lower::Graph graph = build(tail_model(96));
@@ -276,7 +281,7 @@ TEST_CASE("Vulkan trials: c96_wino_f32 lowered without a fused gate", "[vk_backe
 // --- coopmat epilogue in 16-byte writes ---
 
 TEST_CASE("Vulkan trials: --vk-store16 adds its constants to the coopmat only",
-          "[vk_backend][conv][trials]") {
+          "[vk_backend][conv][trials][no_device]") {
   const kirari::lower::Graph graph = build(tail_model(64));
   const vk::net::Target off = rtx_target();
   vk::net::Target on = off;
@@ -312,7 +317,7 @@ TEST_CASE("Vulkan trials: --vk-store16 adds its constants to the coopmat only",
   }
 }
 
-TEST_CASE("Vulkan trials: separate keys under a lowering trial", "[vk_backend][trials]") {
+TEST_CASE("Vulkan trials: separate keys under a lowering trial", "[vk_backend][trials][no_device]") {
   vk::DeviceProfile profile{.key = "10de:2782:NVIDIA:620", .stable_key = "10de:2782:NVIDIA"};
   vk::set_lowering_trial(profile, &vk::net::Target::wino_cn, "wino-cn");
   CHECK(profile.target.wino_cn);

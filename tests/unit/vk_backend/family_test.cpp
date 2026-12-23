@@ -34,7 +34,7 @@ using namespace kirari::gpu;
 using namespace kirari::gpu::vk;
 using namespace kirari::gpu::vk::test;
 
-TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
+TEST_CASE("Families: known PCI identifiers", "[vk_backend][family][no_device]") {
   CHECK(detect_family(pci::kNvidia, 0x2782, false) == GpuFamily::NvidiaAda);        // RTX 4070 Ti
   CHECK(detect_family(pci::kNvidia, 0x2684, false) == GpuFamily::NvidiaAda);        // RTX 4090
   CHECK(detect_family(pci::kNvidia, 0x2206, false) == GpuFamily::NvidiaAmpere);     // RTX 3080
@@ -64,7 +64,7 @@ TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
 }
 
-TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_backend][family]") {
+TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_backend][family][no_device]") {
   // AMD's Windows driver, identifier unknown to the tables: FP8 tiles only exist from RDNA 4 on.
   const GpuFamily unlisted = detect_family(pci::kAmd, 0x7600, false, "AMD Radeon RX 9050");
   REQUIRE(unlisted == GpuFamily::AmdBeforeRdna3);
@@ -84,7 +84,7 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
         GpuFamily::IntelXeLp);
 }
 
-TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
+TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family][no_device]") {
   CHECK(driver_kind("NVIDIA") == DriverKind::NvidiaProprietary);
   CHECK(driver_kind("radv") == DriverKind::Radv);
   CHECK(driver_kind("llvmpipe") == DriverKind::Other);
@@ -127,7 +127,7 @@ TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
 
 // cN_wino goes first only where an ABBA measured it (Ada, RTX 4070 Ti): Winograd is not bit-identical, a
 // path of the reference card does not serve another family without its measurement.
-TEST_CASE("Families: cN_wino first only where measured", "[vk_backend][family]") {
+TEST_CASE("Families: cN_wino first only where measured", "[vk_backend][family][no_device]") {
   CHECK(cn_wino_first_suited(GpuFamily::NvidiaAda));
   for (const GpuFamily family : {GpuFamily::NvidiaTuring, GpuFamily::NvidiaAmpere, GpuFamily::NvidiaBlackwell,
                                  GpuFamily::AmdRdna3, GpuFamily::AmdRdna4, GpuFamily::IntelXe2}) {
@@ -273,7 +273,7 @@ TEST_CASE("Autotuner: measurement, per-device cache and read-back", "[vk_backend
   CHECK(narrow.pruned() + narrow.rejected() < options.size());
 }
 
-TEST_CASE("Autotuner: pseudo-random and periodic input pattern", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: pseudo-random and periodic input pattern", "[vk_backend][autotune][no_device]") {
   for (const auto& [type, period] : {std::pair{kirari::lower::DataType::F16, net::kPatternPeriodF16},
                                      std::pair{kirari::lower::DataType::F32, net::kPatternPeriodF32}}) {
     std::set<float> distinct;
@@ -378,7 +378,7 @@ TEST_CASE("Autotuner: each candidate against the host, pseudo-random inputs", "[
 
 // Equal timestamps (small node, coarse clock) do not incriminate the clock; reversed, they do.
 TEST_CASE("Autotuner: equal timestamps lengthen the pass, reversed ones blame the clock",
-          "[vk_backend][autotune]") {
+          "[vk_backend][autotune][no_device]") {
   using vk::net::check_stamps;
   using vk::net::StampCheck;
   CHECK(check_stamps(std::vector<std::uint64_t>{10, 20, 35}) == StampCheck::Ok);

@@ -118,6 +118,56 @@ TEST_CASE("broad name rules no longer catch dedicated cards", "[gpu_tier]") {
   CHECK(meteor.integrated);
 }
 
+// A name takes the rank of its chip: a rule for a longer or a shorter name must not put a card above one that
+// has as many units, or more.
+TEST_CASE("cards of the same chip, or a smaller one, do not rank above", "[gpu_tier]") {
+  kirari::app::play::FrenchUi french;
+  const auto amd = [](std::string name, bool wmma = false) {
+    return of(std::move(name), GpuVendor::Amd, 8, false, wmma);
+  };
+  // Navi 33, whatever the product: the RX 7600's.
+  const Tier navi33 = amd("AMD Radeon RX 7600", true).tier;
+  CHECK(navi33 == Tier::Fast);
+  for (const char* name : {"AMD Radeon RX 7700S", "AMD Radeon RX 7650 GRE", "AMD Radeon RX 7400",
+                           "AMD Radeon RX 7300", "AMD Radeon RX 7700S (RADV NAVI33)"}) {
+    INFO(name);
+    CHECK(amd(name, true).tier == navi33);
+  }
+  CHECK(amd("AMD Radeon RX 7700 XT", true).tier == Tier::Normal);
+  // The Radeon 700M and 800M by their units: 12 on the 780M and the 880M, fewer on the others.
+  const Tier radeon_780m = amd("AMD Radeon 780M Graphics").tier;
+  for (const char* name : {"AMD Radeon(TM) 820M Graphics", "AMD Radeon 840M Graphics",
+                           "AMD Radeon(TM) 860M Graphics", "AMD Radeon 880M Graphics"}) {
+    INFO(name);
+    const TierEstimate estimate = amd(name);
+    CHECK(estimate.tier == radeon_780m);
+    CHECK(estimate.integrated);
+  }
+  // Panther Lake (12 and 10 Xe3 cores) and the Arc 130T (7) against the Arc 140V (8) and 130V (7).
+  const auto intel = [](std::string name) { return of(std::move(name), GpuVendor::Intel, 16); };
+  CHECK(intel("Intel(R) Arc(TM) 140V GPU (16GB)").tier == Tier::Fast);
+  for (const char* name :
+       {"Intel(R) Arc(TM) B390 GPU", "Intel(R) Arc(TM) B370 Graphics", "Intel(R) Arc(TM) Pro B390 GPU",
+        "Intel(R) Arc(TM) 130V GPU", "Intel(R) Arc(TM) 130T GPU", "Intel(R) Arc(TM) 140T GPU"}) {
+    INFO(name);
+    CHECK(intel(name).tier == Tier::Fast);
+    CHECK(intel(name).integrated);
+  }
+  // AD103, as in the RTX 4090 Laptop.
+  CHECK(of("NVIDIA RTX 5000 Ada Generation Laptop GPU", GpuVendor::Nvidia, 16, true).tier == Tier::Quality);
+  // TU117, as in the GTX 1650, without Tensor cores.
+  const auto turing = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 4).tier; };
+  CHECK(turing("NVIDIA GeForce GTX 1650") == Tier::Economy);
+  for (const char* name :
+       {"Quadro T1000", "Quadro T2000", "NVIDIA T400 4GB", "NVIDIA T500", "NVIDIA T550 Laptop GPU",
+        "NVIDIA T600 Laptop GPU", "NVIDIA T1000 8GB", "NVIDIA T1200 Laptop GPU"}) {
+    INFO(name);
+    CHECK(turing(name) == Tier::Economy);
+  }
+  // The Tesla T4 (TU104) has them: no rule of the T series takes it.
+  CHECK(of("NVIDIA T4", GpuVendor::Nvidia, 16, true).tier > Tier::Economy);
+}
+
 TEST_CASE("laptop RTX cards without a rule for their name go under the desktop card (A07-08)", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   const auto nvidia = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 8, true).tier; };

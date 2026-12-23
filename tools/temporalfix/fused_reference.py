@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # numpy reference of fused TemporalFix (docs/temporalfix.md, "Fused"): the same decomposition as the kernels
-# of src/gpu/nvidia/tfix_*_kernels.cu, the convolutions run through onnxruntime on the chunks
+# of src/gpu/nvidia/nets/tfix/tfix_*_kernels.cu, the convolutions run through onnxruntime on the chunks
 # onnx/tfix_split.cpp cuts, compared with the whole graph. Usage: fused_reference.py s2.onnx 64 96 Expected:
 # about 78 dB (s1, s2, s3), pixel (0, 0) aside (corner term left out).
 import sys
