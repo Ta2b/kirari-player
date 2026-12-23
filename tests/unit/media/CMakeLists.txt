@@ -5,7 +5,7 @@ kirari_add_unit_tests(media
     live_scenes_test.cpp
     gpu_decode_test.cpp hw_test.cpp language_test.cpp packet_queue.cpp packet_reserve_test.cpp packet_test.cpp seek_test.cpp
     film_grain_av_test.cpp selection_test.cpp shot_test.cpp shot_rhythm_test.cpp shot_edges_test.cpp shot_measure_test.cpp source_test.cpp keyframe_preview_test.cpp telecine_test.cpp pulldown_test.cpp tag_frame_rate_test.cpp track_language_test.cpp mkv_chapters_test.cpp read_retry_test.cpp encoded_clips.cpp
-  DEPS kirari::dep::ffmpeg kirari::dep::vulkan)
+  DEPS kirari::core_log kirari::dep::ffmpeg kirari::dep::vulkan)
 target_compile_definitions(kirari_media_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips"
                                            KIRARI_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 

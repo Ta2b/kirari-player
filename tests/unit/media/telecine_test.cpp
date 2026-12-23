@@ -12,9 +12,13 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <spdlog/sinks/callback_sink.h>
+#include <spdlog/sinks/null_sink.h>
 
 #include "../../support/eventually.h"
 #include "clips.h"
+#include "core/log.h"
 #include "media/demuxer.h"
 #include "media/shot_probe.h"
 #include "media/shot_timeline.h"
@@ -296,6 +300,29 @@ TEST_CASE("shots: a telecined strobe is dimmed wherever playback starts", "[medi
       CHECK(shots->dim_at(image.at_us));
     }
   }
+}
+
+// fieldmatch reads 8 bits: what a deeper source loses is said, and only then.
+TEST_CASE("telecine: a source reduced to 8 bits is written in the log", "[media][telecine]") {
+  using kirari::media::test::Fields;
+  const bool deep = GENERATE(false, true);
+  CAPTURE(deep);
+  kirari::media::test::ClipSpec spec =
+      interlaced_shots(deep ? "telecined-ten-bits.mkv" : "telecined-eight-bits.mkv", Fields::Telecined, 60);
+  if (deep) spec.pixel_format = AV_PIX_FMT_YUV420P10LE;
+  const std::filesystem::path clip = kirari::media::test::require_clip(spec);
+  std::vector<std::string> lines;
+  kirari::install_log_sinks(
+      {std::make_shared<spdlog::sinks::callback_sink_mt>([&](const spdlog::details::log_msg& msg) {
+        lines.emplace_back(msg.payload.begin(), msg.payload.end());
+      })},
+      spdlog::level::info);
+  const std::vector<Seen> seen = play(clip, spec.shot_lumas, 0);
+  kirari::install_log_sinks({std::make_shared<spdlog::sinks::null_sink_mt>()}, spdlog::level::info);
+  CHECK(seen.size() == 48);  // four fifths of the clip
+  const auto said = std::ranges::count_if(
+      lines, [](const std::string& line) { return line.contains("matched in 8 bits, yuv420p10le"); });
+  CHECK(said == (deep ? 1 : 0));
 }
 
 TEST_CASE("measure_interlace: a decoder outside the allow list does not open", "[media][telecine]") {

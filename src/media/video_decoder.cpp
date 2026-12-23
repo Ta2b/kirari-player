@@ -57,6 +57,15 @@ FieldMode field_mode_of(const TrackInfo& track) {
   return track.field_match ? FieldMode::MatchFields : FieldMode::Deinterlace;
 }
 
+// fieldmatch only reads 8 bits, and FFmpeg reduces the images to them without a word. A second input (ppsrc)
+// takes them untouched, but FFmpeg 9.1 then sizes its copies of the first by the depth of the second, and
+// sews lines of the wrong field.
+void warn_if_reduced(const AVFrame& frame, FieldMode mode, spdlog::logger& log) {
+  const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame.format));
+  if (mode == FieldMode::Deinterlace || desc == nullptr || desc->comp[0].depth <= 8) return;
+  log.warn("interlaced frames: their fields are matched in 8 bits, {} loses the others", desc->name);
+}
+
 }  // namespace
 
 int background_decoder_threads() {
@@ -859,12 +868,14 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   // An interlaced image in host memory goes through bwdif, with one image of delay.
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
-    if (!s.deinterlacer.active())
+    if (!s.deinterlacer.active()) {
       s.log->info("interlaced frames: {}", s.opened.soft_telecine ? "telecine or true video, by their fields"
                                            : s.opened.inverse_telecine
                                                ? "inverse telecine (fieldmatch, decimate)"
                                            : s.opened.field_match ? "same-instant fields (fieldmatch, bwdif)"
                                                                   : "bwdif deinterlacing");
+      warn_if_reduced(*frame, field_mode_of(s.opened), *s.log);
+    }
     if (auto pushed = s.deinterlacer.push(std::move(frame)); !pushed) return std::unexpected(pushed.error());
     auto out = s.deinterlacer.pull();
     if (!out) return std::unexpected(out.error());
