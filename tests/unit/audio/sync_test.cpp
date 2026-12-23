@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -14,11 +15,13 @@
 
 using kirari::Command;
 using namespace kirari::audio;
+using kirari::audio::test::channel;
 using kirari::audio::test::encode_sine;
 using kirari::audio::test::EncodedClip;
 using kirari::audio::test::FakeMaster;
 using kirari::audio::test::kLatency;
 using kirari::audio::test::Rig;
+using kirari::audio::test::tone_amplitude;
 namespace cmd = kirari::cmd;
 
 TEST_CASE("AudioPlayer: display master, late audio is cut up to the frame", "[audio][sync]") {
@@ -103,14 +106,41 @@ TEST_CASE("AudioPlayer: display master not yet valid, the audio waits without pu
   CHECK(std::abs(rig.clock().media_us - 100'000) <= 21);
 }
 
-TEST_CASE("AudioPlayer: display master, the 1.001 drift is followed through the ratio, bounded",
+// The screen says its speed: libswresample takes it with the decoding, and the shorter filter of SDL's ratio
+// has nothing left to make up for.
+TEST_CASE("AudioPlayer: display master at 1.001, the decoding takes the speed, SDL does not resample",
+          "[audio][sync]") {
+  Rig rig;
+  const auto clip = encode_sine({.hz = 1'000.0, .seconds = 62.0});
+  auto master = std::make_shared<FakeMaster>();
+  const std::int64_t t0 = rig.now_us();
+  master->set({.media_us = 0, .host_us = t0, .rate = 1.001, .valid = true});
+  rig.player->handle(SyncTo{master});
+  rig.feed(clip);
+  rig.player->handle(Command{cmd::Play{}});
+  std::int64_t error_us = 0;
+  for (std::int64_t k = 1; k <= 60'000 / 20; ++k) {
+    const std::int64_t host = t0 + k * 20'000;
+    rig.player->handle(rig.fake->play(960, host));
+    REQUIRE(rig.fake->ratio() == 1.0);
+    error_us = rig.clock().media_at(host) - master->snapshot().media_at(host);
+  }
+  CHECK(std::abs(error_us) < 1'000);
+  CHECK(rig.fake->clears() == 1);  // the only flush is the one of the switch to screen master
+  // The device hears the tone 1.001 times higher, as it would through SDL's ratio.
+  const std::vector<float> left = channel(rig.fake->data(), 2, 0);
+  const std::vector<float> steady(left.begin() + 48'000, left.begin() + 10 * 48'000);
+  CHECK(std::abs(tone_amplitude(steady, 48'000, 1'001.0) - 0.5) < 0.01);
+}
+
+TEST_CASE("AudioPlayer: display master, the device's own drift is followed through the ratio, bounded",
           "[audio][sync]") {
   // 8 kHz mono for a light one-minute simulation; the device plays 256 frames every 32 ms.
   Rig rig({}, {.sample_rate = 8'000, .channels = 1}, 0);
   const auto clip = encode_sine({.sample_rate = 8'000, .channels = 1, .hz = 440.0, .seconds = 70.0});
   auto master = std::make_shared<FakeMaster>();
   const std::int64_t t0 = rig.now_us();
-  master->set({.media_us = 0, .host_us = t0, .rate = 1.001, .valid = true});
+  master->set({.media_us = 0, .host_us = t0, .rate = 1.0, .valid = true});
   rig.player->handle(SyncTo{master});
   rig.feed(clip);
   rig.player->handle(Command{cmd::Play{}});
@@ -118,13 +148,13 @@ TEST_CASE("AudioPlayer: display master, the 1.001 drift is followed through the 
   double worst = 0.0;
   std::int64_t error_us = 0;
   for (std::int64_t k = 1; k <= 60'000 / 32; ++k) {
-    const std::int64_t host = t0 + k * 32'000;
+    const std::int64_t host = t0 + k * 32'032;  // a sound card 0.1% slow
     rig.player->handle(rig.fake->play(256, host));
     worst = std::max(worst, std::abs(rig.fake->ratio() - 1.0));
     error_us = rig.clock().media_at(host) - master->snapshot().media_at(host);
   }
   CHECK(worst <= limits::kMaxDriftCorrection + 1e-12);
-  CHECK(rig.fake->ratio() > 1.0005);  // audio reads faster to follow the screen
+  CHECK(rig.fake->ratio() > 1.0005);  // the queue is read faster to follow the screen
   CHECK(std::abs(error_us) < 5'000);
   CHECK(rig.fake->clears() == 1);  // the only flush is the one of the switch to screen master
 }
@@ -174,22 +204,22 @@ TEST_CASE("AudioPlayer: back to audio master, the ratio returns to 1 without a f
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   const std::int64_t t0 = rig.now_us();
-  master->set({.media_us = 0, .host_us = t0, .rate = 1.001, .valid = true});
+  master->set({.media_us = 0, .host_us = t0, .rate = 1.0, .valid = true});
   rig.player->handle(SyncTo{master});
   rig.feed(encode_sine({.seconds = 12.0}));
   rig.player->handle(Command{cmd::Play{}});
-  // The 1 ms per second deviation first stays in the dead zone (ratio exactly 1, SDL does not resample), then
-  // the regulator leaves it and learns the 1.001.
-  for (std::int64_t k = 1; k <= 20; ++k) rig.player->handle(rig.fake->play(1'024, t0 + k * 21'333));
+  // A sound card 0.1% slow. The 1 ms per second deviation first stays in the dead zone (ratio exactly 1, SDL
+  // does not resample), then the regulator leaves it and learns the 1.001.
+  for (std::int64_t k = 1; k <= 20; ++k) rig.player->handle(rig.fake->play(1'024, t0 + k * 21'354));
   CHECK(rig.fake->ratio() == 1.0);
-  for (std::int64_t k = 21; k <= 400; ++k) rig.player->handle(rig.fake->play(1'024, t0 + k * 21'333));
+  for (std::int64_t k = 21; k <= 400; ++k) rig.player->handle(rig.fake->play(1'024, t0 + k * 21'354));
   CHECK(rig.fake->ratio() > 1.0);
   const int clears = rig.fake->clears();
 
   rig.player->handle(SyncTo{});  // VRR screen: audio becomes master again
   CHECK(rig.fake->ratio() == 1.0);
   CHECK(rig.fake->clears() == clears);
-  const DeviceReading reading = rig.fake->play(1'024, t0 + 401 * 21'333);
+  const DeviceReading reading = rig.fake->play(1'024, t0 + 401 * 21'354);
   rig.player->handle(reading);
   CHECK(std::abs(rig.clock().rate - 1.0) <= kirari::core::ClockPll::kMaxSpeed + 1e-9);  // the product's PLL
   CHECK(rig.clock().host_us == reading.host_us);

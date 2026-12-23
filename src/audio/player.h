@@ -6,8 +6,8 @@
 //   the heard position in clock(), which present and gpu read.
 // - The host leads only under screen alignment (speed other than 1), lost audio, or sound too far ahead:
 //   present publishes the master clock, received through SyncTo. Audio aligns on it (silence added or frames
-//   cut), then follows its drift by changing its playback speed by at most
-//   limits::kMaxDriftCorrection (pcm.h).
+//   cut), decodes at its speed, then follows its drift by reading the queue at most
+//   limits::kMaxDriftCorrection (pcm.h) faster or slower.
 //
 // The present instant is the output's (AudioOutput::reading): the host clock with SDL, the simulated time of
 // the fake device in the tests.
@@ -131,6 +131,7 @@ class AudioPlayer {
   void follow_device_delay();
   double with_dead_zone(double ratio);
   void decode_next();
+  void follow_speed();
   void note_lost_packet(const Refusal& refusal);
   void open_decoder(const AudioTrack& track);
   void queue(std::vector<PcmBlock>&& blocks);
@@ -190,6 +191,7 @@ class AudioPlayer {
   bool ended_ = false;                           // all of the track's frames are pushed
   std::optional<std::int64_t> chosen_delay_us_;  // the chosen device's delay, kept during the fallback
   bool resampling_ = false;                      // the rate ratio is outside the dead zone: SDL resamples
+  double speed_ = 1.0;                           // the master's, given to the decoding (follow_speed)
 };
 
 }  // namespace kirari::audio

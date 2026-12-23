@@ -128,6 +128,7 @@ void AudioPlayer::open_decoder(const AudioTrack& track) {
     return;
   }
   decoder_ = std::move(*decoder);
+  decoder_->set_speed(speed_);
   log_->info("track \"{}\" ({} Hz, {} channels) to {} Hz, {} channels", track.codec.codec,
              track.codec.sample_rate, track.codec.channels, wanted.sample_rate, wanted.channels);
 }
@@ -394,6 +395,7 @@ void AudioPlayer::pump() {
 void AudioPlayer::decode_next() {
   const AudioPacket packet = std::move(held_.front());
   held_.pop_front();
+  follow_speed();
   if (decoder_) {
     auto blocks = decoder_->decode(packet);
     last_packet_lost_ = !blocks;
@@ -404,6 +406,23 @@ void AudioPlayer::decode_next() {
     }
   }
   release(1);
+}
+
+// The speed of the screen's clock, constant for a display mode, goes to libswresample with the decoding:
+// SDL's ratio, whose filter is shorter, only makes up for the drift. A change under kSpeedStep (the phase
+// trim, core/phase_trim.h) does not restart the resampler, the ratio follows it.
+void AudioPlayer::follow_speed() {
+  constexpr double kSpeedStep = 1e-4;
+  double speed = 1.0;
+  if (master_) {
+    const ClockSnapshot master = master_->snapshot();
+    if (!master.valid || master.rate <= 0.0) return;  // stopped: it says nothing of its speed
+    speed = std::clamp(master.rate, 1.0 - limits::kMaxDriftCorrection, 1.0 + limits::kMaxDriftCorrection);
+    if (std::abs(speed - speed_) < kSpeedStep) return;
+  }
+  if (speed == speed_) return;
+  speed_ = speed;
+  if (decoder_) decoder_->set_speed(speed);
 }
 
 // A damaged file loses dozens of packets per second: at most one line per second, with the count, instead of
@@ -584,8 +603,8 @@ void AudioPlayer::follow(std::int64_t heard_us, const DeviceReading& reading) {
 
 // Any ratio other than 1 makes SDL resample the whole signal (short filter, attenuated highs, aliasing). A
 // clock deviation of a few tens of ppm, the common case, is therefore kept at 1: the difference grows by 0.3
-// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A real
-// ratio (1.001 from a screen alignment) passes, and is logged.
+// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A
+// screen alignment (1.001) never comes here: the decoding takes it (follow_speed).
 double AudioPlayer::with_dead_zone(double ratio) {
   constexpr double kEnter = 0.0003;  // 300 ppm
   constexpr double kLeave = 0.0001;  // 100 ppm: the hysteresis avoids toggling at each reading
