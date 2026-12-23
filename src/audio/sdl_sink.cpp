@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_audio.h>
@@ -165,6 +166,8 @@ class SdlSink final : public AudioSink {
   void list_devices() {
     if (kOpensAtQueueChannels && on_default_) listed_ = playback_devices();
   }
+  // The device the queue is on, to the log, when it differs from the last one told.
+  void tell_output(bool on_default);
   // The name of the physical device under the queue now; empty: none.
   std::string device_name() const;
   bool left_its_device() const {
@@ -187,6 +190,7 @@ class SdlSink final : public AudioSink {
   std::function<void(const DeviceReading&)> demand_;
   std::atomic<SDL_AudioDeviceID> device_{0};  // the stream's logical device, read by on_event; 0: none open
   std::string opened_on_;                     // the name of its physical device at the opening
+  std::string told_;                          // tell_output's last line
   std::vector<AudioDevice> listed_;           // each device's own channels, read while it was closed
   std::atomic<float> gain_{1.0F};             // gain target, read by the postmix callback
   std::atomic<Flow> flow_{Flow::Paused};      // what the device does, written by both threads
@@ -364,7 +368,24 @@ std::expected<void, Refusal> SdlSink::attach(SDL_AudioStream* stream, SDL_AudioD
   flow_.store(Flow::Paused);
   cut_.store(false);
   fade_in_.store(true);  // the sound fades in
+  tell_output(device_id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
   return {};
+}
+
+void SdlSink::tell_output(bool on_default) {
+  SDL_AudioSpec device{};
+  int buffer_frames = 0;
+  if (!SDL_GetAudioDeviceFormat(device_.load(), &device, &buffer_frames)) return;
+  const char* driver = SDL_GetCurrentAudioDriver();
+  std::string line = describe_output({.driver = driver != nullptr ? driver : "",
+                                      .sample_rate = device.freq,
+                                      .channels = device.channels,
+                                      .buffer_frames = buffer_frames,
+                                      .on_default = on_default,
+                                      .chosen = !request_.device.empty()});
+  if (line == told_) return;
+  told_ = std::move(line);
+  make_logger()->info("audio output: {}", told_);
 }
 
 bool SdlSink::take_device_back() {
@@ -489,9 +510,13 @@ std::expected<void, Refusal> SdlSink::reopen_in_place() {
   const bool was_paused = paused_;
   if (kOpensAtQueueChannels && on_default_) {
     opened_on_ = device_name();
-    if (!listed_with_other_channels(listed_, opened_on_, format_.channels)) return refused;
+    if (!listed_with_other_channels(listed_, opened_on_, format_.channels)) {
+      tell_output(on_default_);
+      return refused;
+    }
     close_device();  // reopen() reads them again
   } else if (!other_channels(device_id)) {
+    tell_output(on_default_);
     return refused;
   }
   auto reopened = reopen(device_id);

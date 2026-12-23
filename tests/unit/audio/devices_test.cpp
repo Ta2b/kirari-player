@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 using kirari::audio::AudioDevice;
+using kirari::audio::describe_output;
 using kirari::audio::listed_with_other_channels;
 using kirari::audio::mark_default_device;
 using kirari::audio::queue_channels;
@@ -79,4 +80,20 @@ TEST_CASE("listed_with_other_channels: only a device known to differ from the qu
   CHECK_FALSE(listed_with_other_channels(listed, "Twin", 6));
   CHECK_FALSE(listed_with_other_channels(listed, "Silent", 6));
   CHECK_FALSE(listed_with_other_channels(listed, "Just plugged in", 6));
+}
+
+TEST_CASE("describe_output: the interface, the device's own format and why it is this one",
+          "[audio][devices]") {
+  CHECK(
+      describe_output({.driver = "pipewire", .sample_rate = 48'000, .channels = 2, .buffer_frames = 1'024}) ==
+      "pipewire, 48000 Hz, 2 channels, buffer of 1024 frames (21.3 ms), system output");
+  CHECK(describe_output({.driver = "wasapi",
+                         .sample_rate = 44'100,
+                         .channels = 6,
+                         .buffer_frames = 441,
+                         .on_default = false,
+                         .chosen = true}) ==
+        "wasapi, 44100 Hz, 6 channels, buffer of 441 frames (10.0 ms), chosen device");
+  CHECK(describe_output({.driver = "alsa", .on_default = true, .chosen = true}) ==
+        "alsa, system output (chosen device missing)");
 }
