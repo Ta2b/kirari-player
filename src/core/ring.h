@@ -154,6 +154,14 @@ constexpr bool shows_past(const RingFrame& frame, std::int64_t at_us, std::uint3
   return frame.epoch != epoch || content_us(frame) == kNoPts || content_us(frame) > at_us;
 }
 
+// From this frame on, the picture takes a change decided after the last frame received (shows_past): or as
+// soon as the shot that starts at shot_start_us (shot_us, kNoPts: none), which that frame may already show, a
+// held drawing before a cut being not sent.
+constexpr bool takes_change(const RingFrame& frame, std::int64_t after_us, std::uint32_t epoch,
+                            std::int64_t shot_start_us) {
+  return shows_past(frame, after_us, epoch) || (shot_start_us != kNoPts && shot_us(frame) >= shot_start_us);
+}
+
 // The SlotFree that returns the slot of a received frame, presented or dropped (step 2 of the protocol).
 constexpr SlotFree release_of(const RingFrame& frame) {
   return SlotFree{

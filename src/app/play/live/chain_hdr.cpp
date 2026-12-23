@@ -169,7 +169,7 @@ void apply_oled_care(Chain& to, const PlaySettings& s) {
 }
 
 // The chain's grade with its true black thresholds.
-void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) {
+void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame, std::int64_t shot_start_us) {
   PlaySettings s = wanted;
   s.grade_values.scene_light = to.scene_light;
   s.grade_values.series_apl_nits = to.series_apl_shown;
@@ -179,7 +179,7 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   const RingFrame* newest =
       from_measured_frame && !to.session.view().paused ? to.session.newest_frame() : nullptr;
   if (newest != nullptr) {
-    to.screen.set_grade_after(choice, *newest);
+    to.screen.set_grade_after(choice, *newest, shot_start_us);
   } else {
     to.screen.set_grade(choice);
   }
@@ -219,8 +219,9 @@ bool light_moved(const render::SceneLight& now, const render::SceneLight& was) {
 void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t now_us, bool cut,
                 bool planned) {
   if (!scene || !to.running.grade) return;
+  const std::int64_t start_us = cut && planned && scene->cut_before ? scene->start_us : kNoPts;
   // The series changes at the cut: a change at the cut is masked by it.
-  if (series_at_cut(to.anime_series_apl, to.series_apl_shown, cut)) set_grade(to, to.running, true);
+  if (series_at_cut(to.anime_series_apl, to.series_apl_shown, cut)) set_grade(to, to.running, true, start_us);
   if (to.screen.hdr_output()) {
     to.scene_light.reset();  // back in SDR, the output receives its scene's light at once
     return;
@@ -236,7 +237,7 @@ void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t n
     if (!moved || (!cut && to.scene_light && now_us - to.scene_light_at_us < kSceneLightEveryUs)) return;
     to.scene_light = shown.light;
     to.scene_light_at_us = now_us;
-    set_grade(to, to.running, true);
+    set_grade(to, to.running, true, start_us);
     return;
   }
   if (to.scene_light) {
@@ -245,7 +246,7 @@ void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t n
   }
   to.scene_light = light;
   to.scene_light_at_us = now_us;
-  set_grade(to, to.running, true);
+  set_grade(to, to.running, true, start_us);
 }
 
 }  // namespace

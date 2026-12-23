@@ -302,6 +302,7 @@ struct PlaceboScreen::Impl {
   std::optional<render::GradeChoice> grade_next;
   std::int64_t grade_next_us = 0;
   std::uint32_t grade_next_epoch = 0;
+  std::int64_t grade_next_shot_us = kNoPts;
   std::int64_t grade_next_since_us = 0;
   // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: plain HDR10).
   std::optional<double> kde_sdr_nits;

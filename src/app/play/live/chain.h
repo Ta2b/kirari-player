@@ -174,8 +174,10 @@ double fps_of(const media::Rational& rate);
 
 // OLED care, grade with the true black thresholds, and readjustment of these thresholds on the measured ramp.
 void apply_oled_care(Chain& to, const PlaySettings& s);
-// from_measured_frame: the grade, applied from the frame following the last one received from the GPU.
-void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false);
+// from_measured_frame: the grade, applied from the frame following the last one received from the GPU, or
+// from the start of its shot (PlaceboScreen::set_grade_after).
+void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false,
+               std::int64_t shot_start_us = kNoPts);
 void refresh_black(Chain& to);
 // The screen has changed, or its peak: the automatic peak, OLED care and true black follow the current screen
 // (Chain::display) and the peak read again, without reopening the chain.

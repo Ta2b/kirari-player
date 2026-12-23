@@ -120,13 +120,18 @@ void PlaceboScreen::set_grade(const render::GradeChoice& choice) {
   impl_->select_grade(impl_->target_color);
 }
 
-void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const RingFrame& after) {
+void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const RingFrame& after,
+                                    std::int64_t shot_start_us) {
   if (after.pts_us == kNoPts) {
     set_grade(choice);
     return;
   }
   Impl& s = *impl_;
-  if (!s.grade_next) s.grade_next_since_us = host_now_us();  // a series of changes keeps its start
+  if (!s.grade_next) {  // a series of changes keeps its start
+    s.grade_next_since_us = host_now_us();
+    s.grade_next_shot_us = kNoPts;
+  }
+  if (shot_start_us != kNoPts) s.grade_next_shot_us = shot_start_us;
   s.grade_next = choice;
   s.grade_next_us = content_us(after);
   s.grade_next_epoch = after.epoch;
@@ -135,7 +140,8 @@ void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const Rin
 void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
   if (!grade_next) return;
   constexpr std::int64_t kWaitUs = 250'000;
-  const bool due = frame == nullptr || shows_past(*frame, grade_next_us, grade_next_epoch) ||
+  const bool due = frame == nullptr ||
+                   takes_change(*frame, grade_next_us, grade_next_epoch, grade_next_shot_us) ||
                    host_now_us() - grade_next_since_us > kWaitUs;
   if (!due) return;
   grade_choice = *grade_next;
