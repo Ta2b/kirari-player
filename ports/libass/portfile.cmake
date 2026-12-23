@@ -1,10 +1,10 @@
 # Upstream libass (0.17.5), plus multithreaded rendering from the the-database/libass fork
 # (ass_set_render_thread_count, the only non-upstream function the player calls) and two bounds, on a glyph's
 # image (four times the video image's area) and on all the pixel buffers alive at once (512 MiB, or 128 bytes
-# per pixel of the frame): an oversized subtitle, or a hundred large ones at once, took GBs. In one patch:
-# multithreaded-rendering.patch, the same as tools/deps/linux-from-source.sh. An upstream security fix
-# therefore arrives by changing REF (tools/ci/deps_vulns.py reports it). The fork's deferred GPU rendering
-# modes, unused here, are not in it.
+# per pixel of the frame): an oversized subtitle, or a hundred large ones at once, took GBs. A cache is cut on
+# the size of all its shards together (ass_cache_cut). In one patch: multithreaded-rendering.patch, the same
+# as tools/deps/linux-from-source.sh. An upstream security fix therefore arrives by changing REF
+# (tools/ci/deps_vulns.py reports it). The fork's deferred GPU rendering modes, unused here, are not in it.
 #
 # Regenerating the patch on a new upstream version: clone libass, start from the tag, apply the current patch
 # (or, if it no longer applies, take the fork's commits 8354eaf 7180665 218cf48 4a32722 3b4f4b9 4e6e7d1
