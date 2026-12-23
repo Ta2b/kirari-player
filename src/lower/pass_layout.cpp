@@ -116,6 +116,10 @@ bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, T
   });
 }
 
+// Nodes the fusions accept. Each fusion rereads the whole graph, so their time grows with the square of the
+// node count: about a second at this bound. The largest graph the player runs, GMFSS's pair, has 1,900 here.
+constexpr std::size_t kMaxFusedNodes = std::size_t{1} << 13U;
+
 }  // namespace
 
 int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
@@ -219,6 +223,11 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.folded = *folded;
   stats.dead = eliminate_dead_code(graph);
   stats.identities = eliminate_identities(graph);
+  if (graph.nodes.size() > kMaxFusedNodes) {
+    return std::unexpected(Refusal{
+        RefusalCode::FieldOutOfRange,
+        std::format("{} nodes after constant folding, {} at most", graph.nodes.size(), kMaxFusedNodes)});
+  }
   stats.gathers = gathers_as_slices(graph);
   stats.tiles = tiles_as_expands(graph);
   stats.ranks = squeeze_unit_batch(graph);

@@ -1,6 +1,9 @@
 // Constant folding, dead-code elimination and removal of no-op nodes.
 #include <algorithm>
+#include <numeric>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include "lower/graph.h"
 #include "lower/ops.h"
@@ -54,40 +57,42 @@ bool absent_or_all(const Graph& graph, const Node& node, std::size_t index, Pred
 }
 
 // Values all 0 or 1: a constant that has only those, or the output of a comparison or of a logic operator,
-// possibly carried. Linear search of the producer: only a Cast to bool asks.
-bool boolean_values(const Graph& graph, TensorId id) {
-  if (id == kNoTensor) return false;
-  const Tensor& t = graph.tensors[id];
-  if (t.kind == TensorKind::Constant) {
-    return t.value.type == DataType::I64 &&
-           std::ranges::all_of(t.value.i, [](auto v) { return v == 0 || v == 1; });
-  }
-  const auto node =
-      std::ranges::find_if(graph.nodes, [&](const Node& n) { return std::ranges::contains(n.outputs, id); });
-  if (node == graph.nodes.end() || node->inputs.empty()) return false;
-  switch (node->op) {
-    case OpKind::Equal:
-    case OpKind::Less:
-    case OpKind::Greater:
-    case OpKind::GreaterOrEqual:
-    case OpKind::Not:
-    case OpKind::And:
-      return true;
-    case OpKind::Cast:
-      if (const auto* cast = std::get_if<CastAttrs>(&node->attrs); cast != nullptr && cast->boolean)
+// possibly carried. producer: the node that writes each tensor (producers).
+bool boolean_values(const Graph& graph, std::span<const std::size_t> producer, TensorId id) {
+  while (id != kNoTensor) {
+    const Tensor& t = graph.tensors[id];
+    if (t.kind == TensorKind::Constant) {
+      return t.value.type == DataType::I64 &&
+             std::ranges::all_of(t.value.i, [](auto v) { return v == 0 || v == 1; });
+    }
+    if (producer[id] == kNoNode || graph.nodes[producer[id]].inputs.empty()) return false;
+    const Node& node = graph.nodes[producer[id]];
+    switch (node.op) {
+      case OpKind::Equal:
+      case OpKind::Less:
+      case OpKind::Greater:
+      case OpKind::GreaterOrEqual:
+      case OpKind::Not:
+      case OpKind::And:
         return true;
-      return t.type == DataType::I64 && graph.tensors[node->inputs[0]].type == DataType::I64 &&
-             boolean_values(graph, node->inputs[0]);
-    case OpKind::Identity:
-    case OpKind::Reshape:
-    case OpKind::Squeeze:
-    case OpKind::Unsqueeze:
-    case OpKind::Expand:
-    case OpKind::Tile:
-      return boolean_values(graph, node->inputs[0]);
-    default:
-      return false;
+      case OpKind::Cast:
+        if (const auto* cast = std::get_if<CastAttrs>(&node.attrs); cast != nullptr && cast->boolean)
+          return true;
+        if (t.type != DataType::I64 || graph.tensors[node.inputs[0]].type != DataType::I64) return false;
+        break;
+      case OpKind::Identity:
+      case OpKind::Reshape:
+      case OpKind::Squeeze:
+      case OpKind::Unsqueeze:
+      case OpKind::Expand:
+      case OpKind::Tile:
+        break;
+      default:
+        return false;
+    }
+    id = node.inputs[0];
   }
+  return false;
 }
 
 bool identity_perm(const Node& node) {
@@ -100,7 +105,7 @@ bool identity_perm(const Node& node) {
 }
 
 // Does the node copy its first input to its output, unchanged?
-bool is_noop(const Graph& graph, const Node& node) {
+bool is_noop(const Graph& graph, std::span<const std::size_t> producer, const Node& node) {
   if (node.inputs.empty() || node.outputs.size() != 1 || node.inputs[0] == kNoTensor) return false;
   const Tensor& in = graph.tensors[node.inputs[0]];
   const Tensor& out = graph.tensors[node.outputs[0]];
@@ -113,7 +118,7 @@ bool is_noop(const Graph& graph, const Node& node) {
       // The interpreter computes in FP32: a Cast to F16 rounds, it is not neutral. A Cast to bool only keeps
       // values that are already 0 or 1.
       if (const auto* cast = std::get_if<CastAttrs>(&node.attrs); cast != nullptr && cast->boolean)
-        return boolean_values(graph, node.inputs[0]);
+        return boolean_values(graph, producer, node.inputs[0]);
       return in.type != DataType::F16;
     case OpKind::Reshape:
     case OpKind::Unsqueeze:
@@ -156,6 +161,44 @@ void fill_as_expand(Graph& graph, Node& node) {
   node.op = OpKind::Expand;
   node.inputs = {id, shape};
   node.attrs = {};
+}
+
+// Tensors that stand for others, applied to the inputs of the nodes as they are visited.
+class Substitution {
+ public:
+  explicit Substitution(std::size_t tensors) : stands_(tensors) {
+    std::iota(stands_.begin(), stands_.end(), TensorId{0});
+  }
+  // to, then whatever replaces it later, stands for from.
+  void replace(TensorId from, TensorId to) { stands_[from] = to; }
+  void apply(std::vector<TensorId>& ids) {
+    for (TensorId& id : ids) {
+      if (id != kNoTensor) id = resolve(id);
+    }
+  }
+
+ private:
+  TensorId resolve(TensorId id) {
+    TensorId last = id;
+    while (stands_[last] != last) last = stands_[last];
+    // The path shortened: the next lookup is direct.
+    while (stands_[id] != last) id = std::exchange(stands_[id], last);
+    return last;
+  }
+  std::vector<TensorId> stands_;
+};
+
+// Removes the marked nodes; returns their number.
+int remove_marked(Graph& graph, const std::vector<bool>& gone) {
+  std::size_t kept = 0;
+  for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
+    if (gone[n]) continue;
+    if (kept != n) graph.nodes[kept] = std::move(graph.nodes[n]);
+    ++kept;
+  }
+  const auto removed = static_cast<int>(graph.nodes.size() - kept);
+  graph.nodes.resize(kept);
+  return removed;
 }
 
 }  // namespace
@@ -207,51 +250,46 @@ std::expected<int, Refusal> fold_constants(Graph& graph) {
 int eliminate_dead_code(Graph& graph) {
   std::vector<bool> live(graph.tensors.size(), false);
   for (const TensorId id : graph.outputs) live[id] = true;
-  std::vector<bool> keep(graph.nodes.size(), false);
+  std::vector<bool> gone(graph.nodes.size(), false);
   for (std::size_t n = graph.nodes.size(); n-- > 0;) {
     const Node& node = graph.nodes[n];
-    if (std::ranges::none_of(node.outputs, [&](TensorId id) { return live[id]; })) continue;
-    keep[n] = true;
+    gone[n] = std::ranges::none_of(node.outputs, [&](TensorId id) { return live[id]; });
+    if (gone[n]) continue;
     for (const TensorId id : node.inputs) {
       if (id != kNoTensor) live[id] = true;
     }
   }
-  std::vector<Node> kept;
-  for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
-    if (keep[n]) kept.push_back(std::move(graph.nodes[n]));
-  }
-  const auto removed = static_cast<int>(graph.nodes.size() - kept.size());
-  graph.nodes = std::move(kept);
+  const int removed = remove_marked(graph, gone);
   compact(graph);
   return removed;
 }
 
 int eliminate_identities(Graph& graph) {
-  int removed = 0;
-  for (std::size_t n = 0; n < graph.nodes.size();) {
-    const Node& node = graph.nodes[n];
-    if (!is_noop(graph, node)) {
-      ++n;
-      continue;
-    }
+  // Marked along the way and removed at once at the end: a long chain of no-op nodes stays linear.
+  std::vector<std::size_t> producer = producers(graph);
+  Substitution uses(graph.tensors.size());
+  std::vector<bool> gone(graph.nodes.size(), false);
+  for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
+    Node& node = graph.nodes[n];
+    uses.apply(node.inputs);
+    if (!is_noop(graph, producer, node)) continue;
     const TensorId in = node.inputs[0];
     const TensorId out = node.outputs[0];
     if (!is_graph_output(graph, out)) {
-      replace_uses(graph, out, in);
+      uses.replace(out, in);
     } else {
       // The graph output keeps its name: its producer writes it directly.
-      const std::size_t producer = producers(graph)[in];
-      if (producer == kNoNode || is_graph_output(graph, in)) {
-        ++n;
-        continue;
-      }
-      std::ranges::replace(graph.nodes[producer].outputs, in, out);
-      replace_uses(graph, in, out);
+      const std::size_t maker = producer[in];
+      if (maker == kNoNode || is_graph_output(graph, in)) continue;
+      std::ranges::replace(graph.nodes[maker].outputs, in, out);
+      producer[out] = maker;
+      uses.replace(in, out);
     }
-    graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(n));
-    ++removed;
+    gone[n] = true;
   }
-  return removed;
+  // A tensor renamed after its first readers.
+  for (Node& node : graph.nodes) uses.apply(node.inputs);
+  return remove_marked(graph, gone);
 }
 
 }  // namespace kirari::lower

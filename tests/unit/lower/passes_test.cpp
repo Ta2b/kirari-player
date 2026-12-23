@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -413,6 +415,41 @@ TEST_CASE("passes: dead code, no-op node between input and output", "[lower][pas
   REQUIRE(optimize(kept));
   CHECK(kept.nodes.size() == 1);
   CHECK(execute1(kept, {{.name = "x", .value = floats({2}, {1, 2})}}).f == std::vector<float>{1, 2});
+}
+
+TEST_CASE("passes: a long chain of no-op nodes disappears in linear time", "[lower][passes]") {
+  // One removal per node over 100,000 nodes: rereading the graph each time made ten billion visits.
+  constexpr int kCount = 100'000;
+  ModelBuilder m;
+  m.input("t0", {3});
+  for (int n = 1; n <= kCount; ++n) m.node("Identity", {std::format("t{}", n - 1)}, {std::format("t{}", n)});
+  m.node("Relu", {std::format("t{}", kCount)}, {"r"}).node("Identity", {"r"}, {"y"});
+  m.node("Sigmoid", {"r"}, {"z"}).output("y").output("z");
+  Graph graph = build(m);
+  const auto started = std::chrono::steady_clock::now();
+  const auto stats = optimize(graph);
+  const auto spent = std::chrono::steady_clock::now() - started;
+  REQUIRE(stats);
+  CHECK(stats->identities == kCount + 1);
+  REQUIRE(graph.nodes.size() == 2);
+  // The Relu writes the graph output, which its other reader now reads.
+  CHECK(graph.tensors[graph.nodes[0].inputs[0]].name == "t0");
+  CHECK(graph.tensors[graph.nodes[0].outputs[0]].name == "y");
+  CHECK(graph.tensors[graph.nodes[1].inputs[0]].name == "y");
+  INFO("passes: " << std::chrono::duration_cast<std::chrono::milliseconds>(spent).count() << " ms");
+  CHECK(spent < std::chrono::seconds(10));
+}
+
+TEST_CASE("passes: a graph of too many nodes is refused before the fusions", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("t0", {3});
+  constexpr int kCount = 20'000;
+  for (int n = 1; n <= kCount; ++n) m.node("Relu", {std::format("t{}", n - 1)}, {std::format("t{}", n)});
+  m.output(std::format("t{}", kCount));
+  Graph graph = build(m);
+  const auto stats = optimize(graph);
+  REQUIRE_FALSE(stats);
+  CHECK(stats.error().code == RefusalCode::FieldOutOfRange);
 }
 
 TEST_CASE("passes: a fully constant graph folds", "[lower][passes]") {

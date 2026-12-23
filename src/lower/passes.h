@@ -163,7 +163,8 @@ struct OptimizeOptions {
   bool float16 = true;                           // false: computed in float, fused weights not rounded
 };
 
-// All passes, in order. Requires known shapes (infer_shapes).
+// All passes, in order. Requires known shapes (infer_shapes). Refuses a graph of too many nodes once its
+// constants are folded (kMaxFusedNodes): the fusions would hold up the opening of the video.
 std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& options = {});
 
 }  // namespace kirari::lower
