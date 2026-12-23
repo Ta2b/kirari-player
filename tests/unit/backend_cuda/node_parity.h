@@ -16,6 +16,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/worse.h"
+
 namespace kirari::test {
 
 struct NodeParity {
@@ -47,7 +49,7 @@ NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
     const double d = static_cast<double>(got[i]) - w;
     error += d * d;
     energy += w * w;
-    p.worst = std::max(p.worst, std::abs(d));
+    p.worst = worse(p.worst, std::abs(d));
   }
   p.nmse = energy > 0.0 ? error / energy : error;
   const double mean_energy = got.empty() ? 0.0 : energy / static_cast<double>(got.size());

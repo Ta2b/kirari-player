@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/worse.h"
 #include "backend_fixture.h"
 #include "backend_frames.h"
 #include "core/sha256.h"
@@ -137,7 +138,7 @@ void check_warp(const WarpCase& wc) {
           for (int x = 0; x < w; ++x) {
             const auto i = static_cast<std::size_t>((c * h + y) * w + x);
             wanted[i] = want->planes[static_cast<std::size_t>(c)].at(x, y);
-            worst = std::max(worst, static_cast<double>(std::fabs(wanted[i] - got[i])));
+            worst = worse(worst, static_cast<double>(std::fabs(wanted[i] - got[i])));
           }
         }
       }
@@ -176,7 +177,7 @@ void check_warp(const WarpCase& wc) {
           for (int x = 0; x < w; ++x) {
             const auto i = static_cast<std::size_t>((c * h + y) * w + x);
             wanted[i] = want->planes[static_cast<std::size_t>(c)].at(x, y);
-            worst = std::max(worst, static_cast<double>(std::fabs(wanted[i] - got[i])));
+            worst = worse(worst, static_cast<double>(std::fabs(wanted[i] - got[i])));
           }
         }
       }
@@ -275,7 +276,7 @@ TEST_CASE("CUDA backend: RIFE input, 11 planes filled, then crop of the window",
   const auto cropped = download((*back)->tensor());
   double worst = 0.0;
   for (std::size_t i = 0; i < cropped.size(); ++i) {
-    worst = std::max(worst, static_cast<double>(std::fabs(cropped[i] - kernels::ref::round_to_half(va[i]))));
+    worst = worse(worst, static_cast<double>(std::fabs(cropped[i] - kernels::ref::round_to_half(va[i]))));
   }
   CHECK(worst == 0.0);
 
@@ -428,7 +429,7 @@ TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP3
     for (std::size_t i = c * plane; i < (c + 1) * plane; ++i) {
       const double gap = static_cast<double>(got[i]) - static_cast<double>(want.f[i]);
       squares += gap * gap;
-      worst = std::max(worst, std::fabs(gap));
+      worst = worse(worst, std::fabs(gap));
     }
     const double mse = std::max(squares / static_cast<double>(plane), 1e-12);
     const double psnr = 10.0 * std::log10(1.0 / mse);

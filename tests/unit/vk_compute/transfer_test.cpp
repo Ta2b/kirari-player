@@ -15,10 +15,12 @@
 #include "kernels/spec.h"
 #include "rig.h"
 #include "transfer_kernel.h"
+#include "worse.h"
 
 using namespace kirari;
 using namespace kirari::gpu::vk;
 using namespace kirari::gpu::vk::test;
+using kirari::test::worse;
 namespace k = kirari::kernels;
 
 namespace {
@@ -269,8 +271,8 @@ TEST_CASE("transfer: each operation in float against the formula in double", "[v
           const double bound =
               k::tolerance::kTransferRelative * std::fabs(d[i]) + k::tolerance::kTransferAbsolute * op.peak;
           const double error = std::fabs(f[i] - d[i]);
-          worst = std::max(worst, error / bound);
-          if (error > bound) FAIL_CHECK("input " << c[i] << ": " << f[i] << " against " << d[i]);
+          worst = worse(worst, error / bound);
+          if (!(error <= bound)) FAIL_CHECK("input " << c[i] << ": " << f[i] << " against " << d[i]);
         }
       }
     }
@@ -296,7 +298,8 @@ TEST_CASE("transfer: float16 variant against the reference stored in float16", "
           const double bound = std::fabs(stored) / 1024.0 +
                                k::tolerance::kTransferRelative * std::fabs(stored) +
                                k::tolerance::kTransferAbsolute * op.peak;
-          if (std::fabs(got[i] - stored) > bound) FAIL_CHECK(got[i] << " against " << stored);
+          const bool close = std::isnan(stored) ? std::isnan(got[i]) : std::fabs(got[i] - stored) <= bound;
+          if (!close) FAIL_CHECK(got[i] << " against " << stored);
         }
       }
     }

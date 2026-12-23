@@ -37,6 +37,7 @@ using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
 using kirari::lower::test::attr_ints;
 using kirari::lower::test::ModelBuilder;
+using kirari::test::worse;
 
 namespace {
 
