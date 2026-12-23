@@ -468,6 +468,60 @@ TEST_CASE("passes: a fully constant graph folds", "[lower][passes]") {
   CHECK(graph.tensors[graph.nodes[0].inputs[1]].value.f == std::vector<float>{4, 10, 18});
 }
 
+TEST_CASE("passes: a chain of constant nodes written twice is computed once", "[lower][passes]") {
+  // GMFlow's window mask: each attention layer expands it to its own shape, then repeats it for its images,
+  // with shapes of its own. Beyond the folding's size, so the nodes stay.
+  ModelBuilder m;
+  m.input("x", {1, 1, 1000})
+      .weight("rows", {1, 1200, 1}, sequence(1200, -1, 1, 1))
+      .weight("columns", {1, 1, 1000}, sequence(1000, -1, 1, 2))
+      .ints("windows", {4, 1200, 1000})
+      .node("Sub", {"rows", "columns"}, {"offsets"})
+      .node("Expand", {"offsets", "windows"}, {"mask"});
+  std::string sum = "x";
+  for (const std::string layer : {"1", "3"}) {
+    m.ints("shape" + layer, {4, 1200, 1000}).ints("repeats" + layer, {2, 1, 1});
+    m.node("Expand", {"mask", "shape" + layer}, {"same" + layer});
+    m.node("Tile", {"same" + layer, "repeats" + layer}, {"tiled" + layer});
+    m.node("Add", {sum, "tiled" + layer}, {"sum" + layer});
+    sum = "sum" + layer;
+  }
+  m.node("Relu", {sum}, {"y"}).output("y");
+  const Graph before = build(m);
+  Graph after = before;
+  REQUIRE(optimize(after));
+  CHECK(count_ops(after, OpKind::Expand) == 1);
+  CHECK(count_ops(after, OpKind::Tile) == 1);
+  CHECK(count_ops(after, OpKind::Add) == 2);
+  CHECK(constant_nodes_first(after) == 2);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 1, 1000}, 3)}};
+  CHECK(execute1(after, inputs).f == execute1(before, inputs).f);
+}
+
+TEST_CASE("passes: constants of the same bits are one tensor", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {3})
+      .weight("a", {3}, {0, 1, 2})
+      .weight("b", {3}, {0, 1, 2})
+      .weight("c", {3}, {-0.0F, 1, 2})
+      .weight("d", {1, 3}, {0, 1, 2})
+      .node("Mul", {"x", "a"}, {"xa"})
+      .node("Mul", {"xa", "b"}, {"xb"})
+      .node("Mul", {"xb", "c"}, {"xc"})
+      .node("Mul", {"xc", "d"}, {"y"})
+      .output("y");
+  Graph graph = build(m);
+  const Graph before = graph;
+  CHECK(merge_constants(graph) == 1);
+  CHECK(graph.nodes[0].inputs[1] == graph.nodes[1].inputs[1]);
+  CHECK(graph.nodes[2].inputs[1] != graph.nodes[1].inputs[1]);  // -0 is not 0
+  CHECK(graph.nodes[3].inputs[1] != graph.nodes[1].inputs[1]);  // nor [1, 3] the shape [3]
+  CHECK(std::ranges::count(graph.tensors, TensorKind::Constant, &Tensor::kind) == 3);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({3}, 5)}};
+  CHECK(execute1(graph, inputs).f == execute1(before, inputs).f);
+  CHECK(merge_constants(graph) == 0);
+}
+
 TEST_CASE("passes: optimize requires inferred shapes", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, -1}).node("Relu", {"x"}, {"y"}).output("y");

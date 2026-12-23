@@ -20,6 +20,32 @@ std::unexpected<Refusal> mismatch(std::string detail) {
   return std::unexpected(Refusal{.code = RefusalCode::InputMismatch, .detail = std::move(detail)});
 }
 
+// The dispatches of the constant nodes, at the head of the program. None if one of them also writes for a
+// later node (Lowerer::fuse_across_nodes) or in a tensor of the caller: it then belongs to every run, where
+// it all stays right, only slower.
+std::size_t leading_constant_dispatches(const lower::Graph& graph, const Program& program) {
+  const std::size_t prefix = lower::constant_prefix(graph);
+  if (prefix == 0) return 0;
+  const std::vector<std::size_t> producer = lower::producers(graph);
+  const auto computed_once = [&](const Binding& b) {
+    if (b.kind != BindingKind::Tensor) return true;
+    if (b.index >= producer.size() || producer[b.index] >= prefix) return false;
+    lower::TensorId root = b.index;
+    for (std::size_t hops = 0; root < program.aliases.size() &&
+                               program.aliases[root].parent != lower::kNoTensor && hops < producer.size();
+         ++hops)
+      root = program.aliases[root].parent;
+    return !lower::is_graph_input(graph, root) && !lower::is_graph_output(graph, root);
+  };
+  std::size_t count = 0;
+  for (const Dispatch& d : program.dispatches) {
+    if (d.node >= prefix) break;
+    if (!std::ranges::all_of(d.bindings, computed_once)) return 0;
+    ++count;
+  }
+  return count;
+}
+
 }  // namespace
 
 // --- Creation and upload of the weights ---
@@ -141,7 +167,8 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     if (!pipeline) return std::unexpected(pipeline.error());
     pipelines_.push_back(*pipeline);
   }
-  return {};
+  constant_dispatches_ = leading_constant_dispatches(graph_, program_);
+  return run_slices(0, constant_dispatches_, {}, {});
 }
 
 // --- Tensor views ---
@@ -210,14 +237,15 @@ std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
 std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<const BufferView> inputs,
                                                                      std::span<const BufferView> outputs,
                                                                      QueryPool*& stamps) {
+  const std::span<const Dispatch> dispatches = run_dispatches();
   std::uint32_t buffers = 0;
-  for (const Dispatch& d : program_.dispatches) buffers += static_cast<std::uint32_t>(d.bindings.size());
+  for (const Dispatch& d : dispatches) buffers += static_cast<std::uint32_t>(d.bindings.size());
   auto recorder = Recorder::begin(
       context_, memory_,
-      {.sets = static_cast<std::uint32_t>(program_.dispatches.size()), .buffers = buffers, .images = 1});
+      {.sets = static_cast<std::uint32_t>(dispatches.size()), .buffers = buffers, .images = 1});
   if (!recorder) return std::unexpected(recorder.error());
   if (profiling_) {
-    const auto count = static_cast<std::uint32_t>(2 * program_.dispatches.size());
+    const auto count = static_cast<std::uint32_t>(2 * dispatches.size());
     auto pool = std::make_unique<QueryPool>(context_, query_functions(context_), count);
     if (auto ok = pool->create(); !ok) return std::unexpected(ok.error());
     stamps = stamp_pools_.emplace_back(std::move(pool)).get();
@@ -230,8 +258,8 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
     });
   };
   std::vector<BufferView> views;
-  for (std::size_t k = 0; k < program_.dispatches.size(); ++k) {
-    const Dispatch& d = program_.dispatches[k];
+  for (std::size_t k = 0; k < dispatches.size(); ++k) {
+    const Dispatch& d = dispatches[k];
     views.clear();
     for (const Binding& b : d.bindings) {
       auto view = resolve(b, inputs, outputs);
@@ -242,7 +270,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
     if (stamps != nullptr) {
       if (auto ok = stamp(static_cast<std::uint32_t>(2 * k)); !ok) return std::unexpected(ok.error());
     }
-    if (auto ok = recorder->dispatch(*pipelines_[k], views, {}, push, d.groups); !ok) {
+    if (auto ok = recorder->dispatch(*pipelines_[constant_dispatches_ + k], views, {}, push, d.groups); !ok) {
       return std::unexpected(ok.error());
     }
     if (stamps != nullptr) {
@@ -255,11 +283,16 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
 std::expected<void, Refusal> NetEngine::run_stepwise(std::span<const BufferView> inputs,
                                                      std::span<const BufferView> outputs) {
   if (auto ok = check_views(inputs, outputs); !ok) return std::unexpected(ok.error());
-  const std::size_t count = program_.dispatches.size();
+  return run_slices(constant_dispatches_, program_.dispatches.size(), inputs, outputs);
+}
+
+std::expected<void, Refusal> NetEngine::run_slices(std::size_t first, std::size_t end,
+                                                   std::span<const BufferView> inputs,
+                                                   std::span<const BufferView> outputs) {
   std::size_t step = 1;
   std::vector<BufferView> views;
-  for (std::size_t first = 0; first < count;) {
-    const std::size_t last = std::min(count, first + step);
+  while (first < end) {
+    const std::size_t last = std::min(end, first + step);
     std::uint32_t buffers = 0;
     for (std::size_t k = first; k < last; ++k)
       buffers += static_cast<std::uint32_t>(program_.dispatches[k].bindings.size());
@@ -309,8 +342,9 @@ std::expected<void, Refusal> NetEngine::read_stamps(Cached& cached) {
   cached.collected = recording.submitted();
   if (profile_runs_.size() >= kMaxProfileRuns) return {};
   ProfileRun run;
-  run.dispatch_ms.reserve(program_.dispatches.size());
-  for (std::size_t k = 0; k < program_.dispatches.size(); ++k) {
+  const std::size_t count = run_dispatches().size();
+  run.dispatch_ms.reserve(count);
+  for (std::size_t k = 0; k < count; ++k) {
     run.dispatch_ms.push_back(ticks_to_ns(ticks[2 * k], ticks[(2 * k) + 1], timestamps_) / 1.0e6);
   }
   run.span_ms = ticks_to_ns(ticks.front(), ticks.back(), timestamps_) / 1.0e6;

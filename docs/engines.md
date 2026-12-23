@@ -222,6 +222,10 @@ where they pay off:
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
   instant to the next; the tail reads Z through shared memory.
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
+- **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
+  the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
+  longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
+  takes 70 MiB less. Counted on the graph, the time not measured on a card.
 - **ArtCNN**: the color difference, its ×2 bilinear resize, the clips and the final add run in one pass
   (`fuse_luma_chroma`, `net_luma_chroma.comp`): 15 dispatches become 9.
 

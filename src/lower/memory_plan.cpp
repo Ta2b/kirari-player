@@ -75,6 +75,12 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
     last[root] = std::max(last[root], last[id]);
   }
 
+  // What the constant nodes leave to the others serves every run: nothing else takes its place.
+  const std::size_t prefix = constant_prefix(graph);
+  for (TensorId id = 0; id < count; ++id) {
+    if (first[id] < prefix && last[id] >= prefix) last[id] = graph.nodes.size();
+  }
+
   for (TensorId id = 0; id < count; ++id) {
     const Tensor& tensor = graph.tensors[id];
     if (aliased[id]) continue;
@@ -86,6 +92,7 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
       const std::uint64_t bytes = round_up(storage_bytes(tensor), alignment);
       plan.allocations.push_back({.tensor = id, .bytes = bytes, .first = first[id], .last = last[id]});
       plan.unshared_bytes += bytes;
+      if (last[id] == graph.nodes.size()) plan.held_bytes += bytes;
     }
   }
 

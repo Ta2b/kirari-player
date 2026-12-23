@@ -218,6 +218,9 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     restore_rife_interface(graph);
     if (auto ok = lower::validate(graph); !ok) return ok;
   }
+  // What depends on no image (GMFlow's window masks, TemporalFix's grids) runs once, when the network is
+  // loaded (net/engine.h).
+  (void)lower::constant_nodes_first(graph);
   return check_interface(graph);
 }
 

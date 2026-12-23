@@ -1,10 +1,15 @@
-// Constant folding, dead-code elimination and removal of no-op nodes.
+// Constant folding, nodes and constants that repeat, dead-code elimination and removal of no-op nodes.
 #include <algorithm>
+#include <cstdint>
+#include <iterator>
+#include <map>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
 
+#include "lower/constant_pool.h"
 #include "lower/graph.h"
 #include "lower/ops.h"
 #include "lower/passes.h"
@@ -123,6 +128,8 @@ bool is_noop(const Graph& graph, std::span<const std::size_t> producer, const No
     case OpKind::Reshape:
     case OpKind::Unsqueeze:
     case OpKind::Squeeze:
+    case OpKind::Expand:
+    case OpKind::Tile:
       return same_dims;
     case OpKind::Transpose:
       return identity_perm(node) || in.dims.size() <= 1;
@@ -188,6 +195,51 @@ class Substitution {
   std::vector<TensorId> stands_;
 };
 
+// Nodes that depend on no graph input, kept once each: GMFlow writes the same window mask for every one of
+// its attention layers (Expand, Cast, Tile), too large for folding on a large frame. Their equal constants
+// are one tensor, so that two chains written apart are recognized from their first node on.
+class RepeatedNodes {
+ public:
+  explicit RepeatedNodes(const Graph& graph)
+      : graph_(&graph), pool_(graph), uses_(graph.tensors.size()), fixed_(graph.tensors.size(), false) {}
+
+  // To call on each node in order: rewires its inputs. True if an earlier node computes the same thing: its
+  // outputs stand for this node's.
+  bool absorb(Node& node) {
+    uses_.apply(node.inputs);
+    // A folded output is a constant by now.
+    if (!std::ranges::all_of(node.inputs, [&](TensorId id) { return constant(*graph_, id) || fixed_[id]; }))
+      return false;
+    for (TensorId& id : node.inputs) id = pool_.canonical(id);
+    for (const TensorId id : node.outputs) fixed_[id] = true;
+    const std::optional<std::uint64_t> attrs = attrs_key(node.attrs);
+    if (!attrs ||
+        std::ranges::any_of(node.outputs, [&](TensorId id) { return is_graph_output(*graph_, id); }))
+      return false;
+    std::vector<std::uint64_t> key{static_cast<std::uint64_t>(node.op), *attrs, node.outputs.size()};
+    key.insert(key.end(), node.inputs.begin(), node.inputs.end());
+    const auto [met, first] = met_.try_emplace(std::move(key), node.outputs);
+    if (first) return false;
+    for (std::size_t k = 0; k < node.outputs.size(); ++k) uses_.replace(node.outputs[k], met->second[k]);
+    return true;
+  }
+
+ private:
+  // The operations that repeat in the networks of the player have no attributes, or a Cast's.
+  static std::optional<std::uint64_t> attrs_key(const Attrs& attrs) {
+    if (std::holds_alternative<NoAttrs>(attrs)) return 0;
+    const auto* cast = std::get_if<CastAttrs>(&attrs);
+    if (cast == nullptr) return std::nullopt;
+    return 1 + (static_cast<std::uint64_t>(cast->to) * 2) + (cast->boolean ? 1 : 0);
+  }
+
+  const Graph* graph_;
+  ConstantPool pool_;
+  Substitution uses_;
+  std::vector<bool> fixed_;                                          // same value at every run
+  std::map<std::vector<std::uint64_t>, std::vector<TensorId>> met_;  // a node's key, its outputs
+};
+
 // Removes the marked nodes; returns their number.
 int remove_marked(Graph& graph, const std::vector<bool>& gone) {
   std::size_t kept = 0;
@@ -205,8 +257,13 @@ int remove_marked(Graph& graph, const std::vector<bool>& gone) {
 
 std::expected<int, Refusal> fold_constants(Graph& graph) {
   int folded = 0;
+  RepeatedNodes repeated(graph);
   std::vector<Node> kept;
   for (Node& node : graph.nodes) {
+    if (repeated.absorb(node)) {
+      ++folded;
+      continue;
+    }
     const bool shape_of_known = node.op == OpKind::Shape && !node.inputs.empty() &&
                                 node.inputs[0] != kNoTensor && graph.tensors[node.inputs[0]].known;
     const bool inputs_constant =
@@ -290,6 +347,42 @@ int eliminate_identities(Graph& graph) {
   // A tensor renamed after its first readers.
   for (Node& node : graph.nodes) uses.apply(node.inputs);
   return remove_marked(graph, gone);
+}
+
+int merge_constants(Graph& graph) {
+  ConstantPool pool(graph);
+  std::vector<bool> merged(graph.tensors.size(), false);
+  for (Node& node : graph.nodes) {
+    for (TensorId& id : node.inputs) {
+      const TensorId kept = pool.canonical(id);
+      if (kept != id) merged[id] = true;
+      id = kept;
+    }
+  }
+  if (std::ranges::none_of(merged, [](bool m) { return m; })) return 0;
+  compact(graph);
+  return static_cast<int>(std::ranges::count(merged, true));
+}
+
+int constant_nodes_first(Graph& graph) {
+  std::vector<bool> fixed(graph.tensors.size(), false);
+  for (std::size_t id = 0; id < fixed.size(); ++id)
+    fixed[id] = graph.tensors[id].kind == TensorKind::Constant;
+  std::vector<Node> first;
+  std::vector<Node> rest;
+  for (Node& node : graph.nodes) {
+    const bool constant_node =
+        std::ranges::all_of(node.inputs, [&](TensorId id) { return id == kNoTensor || fixed[id]; }) &&
+        std::ranges::none_of(node.outputs, [&](TensorId id) { return is_graph_output(graph, id); });
+    if (constant_node) {
+      for (const TensorId id : node.outputs) fixed[id] = true;
+    }
+    (constant_node ? first : rest).push_back(std::move(node));
+  }
+  const auto count = static_cast<int>(first.size());
+  std::ranges::move(rest, std::back_inserter(first));
+  graph.nodes = std::move(first);
+  return count;
 }
 
 }  // namespace kirari::lower

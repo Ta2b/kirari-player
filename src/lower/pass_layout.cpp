@@ -245,6 +245,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.spaces = fuse_spaces(graph);
   stats.luma_chroma = fuse_luma_chroma(graph);
   stats.dead += eliminate_dead_code(graph);
+  stats.constants = merge_constants(graph);
   if (options.input_nhwc && !options.input_nhwc_external)
     stats.input_copies = inputs_as_nhwc(graph, options.input_nhwc_min_channels);
   stats.nhwc = assign_layout(graph);
@@ -257,12 +258,12 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
       "residuals, "
       "{} activations, {} gates, {} DepthToSpace fused, {} luma and colour ends, {} grids folded, {} "
       "ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs cancelled, {} Gathers as Slices, {} "
-      "rank-5 tensors brought down, {} Tiles as Expands, {} inputs copied to NHWC16, {} NHWC16 tensors; {} "
-      "nodes left",
+      "rank-5 tensors brought down, {} Tiles as Expands, {} repeated constants, {} inputs copied to NHWC16, "
+      "{} NHWC16 tensors; {} nodes left",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.residuals,
       stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
-      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.input_copies,
-      stats.nhwc, graph.nodes.size());
+      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.constants,
+      stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;
 }
 

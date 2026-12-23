@@ -114,6 +114,23 @@ std::vector<std::size_t> producers(const Graph& graph) {
   return out;
 }
 
+std::size_t constant_prefix(const Graph& graph) {
+  std::vector<bool> fixed(graph.tensors.size(), false);
+  for (std::size_t id = 0; id < fixed.size(); ++id)
+    fixed[id] = graph.tensors[id].kind == TensorKind::Constant;
+  std::size_t count = 0;
+  for (const Node& node : graph.nodes) {
+    const bool reads_fixed =
+        std::ranges::all_of(node.inputs, [&](TensorId id) { return id == kNoTensor || fixed[id]; });
+    if (!reads_fixed ||
+        std::ranges::any_of(node.outputs, [&](TensorId id) { return is_graph_output(graph, id); }))
+      break;
+    for (const TensorId id : node.outputs) fixed[id] = true;
+    ++count;
+  }
+  return count;
+}
+
 const Value* constant_operand(const Graph& graph, const Node& node, std::size_t index) {
   if (index >= node.inputs.size() || node.inputs[index] == kNoTensor) return nullptr;
   const Tensor& tensor = graph.tensors[node.inputs[index]];

@@ -11,16 +11,25 @@
 
 namespace kirari::lower {
 
-// Constant folding: a node whose inputs are all constant, or a Shape of a known shape, becomes a constant.
-// Returns the number of folded nodes.
+// Constant folding: a node whose inputs are all constant, or a Shape of a known shape, becomes a constant,
+// unless its value would be too large. Such nodes that compute the same thing are one. Returns the number of
+// nodes folded or repeated.
 std::expected<int, Refusal> fold_constants(Graph& graph);
+
+// Constants of the same type, shape and bits: a single tensor, for all their readers. Returns the number of
+// constants removed. After the fusions, which write new weights.
+int merge_constants(Graph& graph);
+
+// The nodes that depend on no graph input and write no graph output, first and in the same order: an engine
+// runs them once (graph.h, constant_prefix). Returns their number.
+int constant_nodes_first(Graph& graph);
 
 // Removes the nodes none of whose outputs reaches a graph output, then the orphan tensors.
 int eliminate_dead_code(Graph& graph);
 
 // Removes Identity and no-op nodes: Cast to the same type (except F16, where it rounds), Reshape, Unsqueeze
-// or Squeeze that keep the shape, identity Transpose, whole Slice, zero Pad, Resize of scale 1, Concat of one
-// input, Split of one output.
+// or Squeeze that keep the shape, Expand or Tile that repeat nothing, identity Transpose, whole Slice, zero
+// Pad, Resize of scale 1, Concat of one input, Split of one output.
 int eliminate_identities(Graph& graph);
 
 // Recognizes rank-6 Reshape, Transpose, Reshape: PyTorch's pixel_shuffle and pixel_unshuffle (CRD), or their
@@ -150,6 +159,7 @@ struct PassStats {
   int ranks = 0;
   int tiles = 0;
   int space_pairs = 0;
+  int constants = 0;
 };
 
 struct OptimizeOptions {

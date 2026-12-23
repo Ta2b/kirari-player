@@ -116,18 +116,20 @@ std::string describe_stats(const PassStats& stats) {
       "  folded {}, dead {}, no-op {}, rearrangements {}, biases {}, residuals {}, "
       "activations {}, gates {}, DepthToSpace fused {}, luma and colour ends {}, grids folded {}, "
       "ConvTranspose as Conv {}, DepthToSpace and SpaceToDepth pairs cancelled {}, Gathers as Slices {}, "
-      "rank-5 tensors brought down {}, Tiles as Expands {}, inputs copied to NHWC16 {}, NHWC16 tensors {}\n",
+      "rank-5 tensors brought down {}, Tiles as Expands {}, repeated constants {}, inputs copied to NHWC16 "
+      "{}, NHWC16 tensors {}\n",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.residuals,
       stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
-      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.input_copies,
-      stats.nhwc);
+      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.constants,
+      stats.input_copies, stats.nhwc);
 }
 
 std::string describe_memory(const MemoryPlan& plan) {
   return std::format(
-      "  arena {} for {} buffers (without reuse: {})\n  constants {}\n  inputs and outputs {}\n",
+      "  arena {} for {} buffers (without reuse: {}; kept from run to run: {})\n  constants {}\n  inputs and "
+      "outputs {}\n",
       format_bytes(plan.arena_bytes), plan.allocations.size(), format_bytes(plan.unshared_bytes),
-      format_bytes(plan.constant_bytes), format_bytes(plan.io_bytes));
+      format_bytes(plan.held_bytes), format_bytes(plan.constant_bytes), format_bytes(plan.io_bytes));
 }
 
 }  // namespace kirari::lower

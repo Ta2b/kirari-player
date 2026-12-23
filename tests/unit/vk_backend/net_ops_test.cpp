@@ -7,6 +7,7 @@
 #include <cstring>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -448,6 +449,62 @@ TEST_CASE("Network: operator without a kernel refused at lowering", "[vk_backend
   const kirari::lower::Graph graph = build(m, false);
   const auto refused = vk::net::candidates(graph, 0, {});
   require_refusal(refused, kirari::RefusalCode::OperatorUnknown);
+}
+
+TEST_CASE("Network: the nodes that depend on no input run once, at load time", "[vk_backend][net]") {
+  NetRig rig = make_net_rig();
+  ModelBuilder m;
+  m.input("x", {1, 3, 8, 8}).weight("w", {1, 3, 8, 8}, weights(192, 41));
+  m.node("Sigmoid", {"w"}, {"half"}).node("Tanh", {"half"}, {"kept"});
+  // More tensors of the same size than the arena has places: they pass over any place left free.
+  m.node("Mul", {"x", "kept"}, {"a"}).node("Tanh", {"a"}, {"b"}).node("Add", {"b", "x"}, {"c"});
+  m.node("Sigmoid", {"c"}, {"d"}).node("Mul", {"d", "a"}, {"y"}).output("y");
+  const kirari::lower::Graph graph = build(m, false);
+  const std::vector<vk::net::KernelChoice> choices =
+      require_value(vk::net::default_choices(graph, rig.target));
+  vk::net::Program program = require_value(vk::net::lower(graph, choices, rig.target));
+  auto engine = require_value(
+      vk::net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph, std::move(program)));
+  CHECK(engine->constant_dispatches() == 2);
+  const vk::Buffer in = require_value(
+      vk::Buffer::create(*rig.context, *rig.memory, engine->input_bytes(0), vk::MemoryUse::Device));
+  const vk::Buffer out = require_value(
+      vk::Buffer::create(*rig.context, *rig.memory, engine->output_bytes(0), vk::MemoryUse::Device));
+  // Two images through the same engine, by the recording then by slices: each reads what the load computed.
+  for (const std::size_t seed : {std::size_t{7}, std::size_t{8}, std::size_t{9}}) {
+    INFO(seed);
+    const kirari::lower::Value x = test_values(kirari::lower::DataType::F32, {1, 3, 8, 8}, seed);
+    require_ok(vk::upload(*rig.context, *rig.memory, in, 0, std::as_bytes(std::span(x.f))));
+    if (seed == 9) {
+      require_ok(engine->run_stepwise({{in.view()}}, {{out.view()}}));
+    } else {
+      vk::Recording* recording = require_value(engine->recording({{in.view()}}, {{out.view()}}));
+      require_ok(rig.context->submit(*recording));
+      require_ok(rig.context->wait_on_host(recording->last_run()));
+    }
+    kirari::lower::Value got{.type = kirari::lower::DataType::F32, .dims = x.dims};
+    got.f.resize(x.f.size());
+    require_ok(vk::download(*rig.context, *rig.memory, out, 0, std::as_writable_bytes(std::span(got.f))));
+    const std::vector<kirari::lower::NamedValue> inputs{{"x", x}};
+    require_close(got, run_reference(graph, inputs)[0], kFp32, "y");
+  }
+}
+
+TEST_CASE("Network: a constant dispatch that writes for a later node stays in every run",
+          "[vk_backend][net]") {
+  // The comparison writes straight into the output of the Cast that alone reads it (Lowerer::compare): here
+  // the output of the graph, which only the caller's buffer holds.
+  NetRig rig = make_net_rig();
+  ModelBuilder m;
+  m.input("x", {2, 3}).weight("w", {2, 3}, weights(6, 42)).weight("zero", {1}, {0.0F});
+  m.node("Greater", {"w", "zero"}, {"above"});
+  m.node("Cast", {"above"}, {"mask"}, {attr_int("to", kirari::lower::onnx::kFloat)}).output("mask");
+  m.node("Relu", {"x"}, {"y"}).output("y");
+  const kirari::lower::Graph graph = build(m, false);
+  CHECK(kirari::lower::constant_prefix(graph) == 1);
+  const kirari::lower::Value x = test_values(kirari::lower::DataType::F32, {2, 3}, 11);
+  const std::vector<kirari::lower::NamedValue> inputs{{"x", x}};
+  check_graph(rig, graph, inputs, kFp32);
 }
 
 TEST_CASE("Network: a destroyed buffer makes its set forgotten", "[vk_backend][net]") {
