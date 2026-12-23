@@ -15,7 +15,7 @@
 
 namespace kirari {
 
-enum class GpuApi : std::uint8_t { Vulkan, Cuda, D3d11, Metal };
+enum class GpuApi : std::uint8_t { Vulkan, Cuda };
 enum class GpuVendor : std::uint8_t { Nvidia, Amd, Intel, Apple, Other };
 
 // PCI identifiers of the vendors (VkPhysicalDeviceProperties::vendorID, DXGI_ADAPTER_DESC).
