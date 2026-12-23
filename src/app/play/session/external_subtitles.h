@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -14,6 +15,9 @@ struct ExternalSubtitle {
   std::string label;     // "External · French · Épisode 01.fr.srt"
   std::string language;  // the tag read in the name ("fr", "eng"); empty without a known language
   bool forced = false;   // "forced" in the name: signs and foreign lines only, never the dialogue track
+  // What the name adds to the video's (".fr.forced"), without a word of the title; nothing: the file is not
+  // named after the video, or was added by hand.
+  std::optional<std::string> tags = std::nullopt;
 };
 
 // Menu index of the first external track: beyond any container stream.

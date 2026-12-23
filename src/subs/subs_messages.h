@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -40,6 +41,8 @@ struct TextStream {
 };
 struct ExternalFile {
   std::filesystem::path path;  // external_script(path)
+  // What the name adds to the video's (".fr.forced"), where the encoding is read; nothing: not known.
+  std::optional<std::string> tags = std::nullopt;
 };
 using TrackSource = std::variant<NoTrack, AssStream, TextStream, ExternalFile>;
 

@@ -112,6 +112,50 @@ TEST_CASE("SubtitleTrack::load: refuses an unknown extension, a missing file or 
   CHECK(SubtitleTrack::load(*library, broken.path()).error().code == RefusalCode::SubtitleFormat);
 }
 
+namespace {
+std::string first_line(const SubtitleTrack& track) {
+  return track.event_count() > 0 ? track.get()->events[0].Text : std::string();
+}
+}  // namespace
+
+// "et" is Estonian and "Ko" Korean as suffixes; in a title they are words.
+TEST_CASE("SubtitleTrack::load: a word of the title is not an encoding", "[track][encoding]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  const auto load = [&](std::string_view name, std::string_view line) {
+    const kirari::subs::test::TempFile file(name,
+                                            "1\n00:00:01,000 --> 00:00:02,000\n" + std::string(line) + "\n");
+    auto track = SubtitleTrack::load(*library, file.path());
+    return track ? first_line(*track) : track.error().detail;
+  };
+  constexpr std::string_view kFrench = "Tr\xE8s bien, d\xE9j\xE0 vu";
+  for (const char* name :
+       {".Garcon.et.le.Heron.2023.fr.srt", ".To.Be.Hero.X.S01E01.VOSTFR.srt", ".El.Viaje.El.Chihiro.es.srt",
+        ".Oshi.no.Ko.S03E01.fr.forced.srt", ".Garcon.et.le.Heron.srt"}) {
+    INFO(name);
+    CHECK(load(name, kFrench) == "Très bien, déjà vu");
+  }
+  CHECK(load(".Oshi.no.Ko.S03E01.en.srt", "I don\x92t know. It\x92s fine.") == "I don’t know. It’s fine.");
+  // The suffixes that end the name still say the encoding, through the marks of the track.
+  CHECK(load(".Garcon.et.le.Heron.pl.forced.srt", "za\xBF\xF3\xB3\xE6") == "zażółć");
+}
+
+// What follows the video's name holds no word of the title: every suffix of it is read.
+TEST_CASE("SubtitleTrack::load: the suffixes after the video's name say the encoding", "[track][encoding]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  const std::string cue = "1\n00:00:01,000 --> 00:00:02,000\n";
+  const kirari::subs::test::TempFile polish(".Show.01.pl.Group.srt", cue + "za\xBF\xF3\xB3\xE6\n");
+  auto track = SubtitleTrack::load(*library, polish.path(), {}, ".pl.group");
+  REQUIRE(track);
+  CHECK(first_line(*track) == "zażółć");
+  // The video is itself called "Oshi.no.Ko": the name of the file ends with a word of the title.
+  const kirari::subs::test::TempFile french(".Oshi.no.El.srt", cue + "Tr\xE8s bien\n");
+  track = SubtitleTrack::load(*library, french.path(), {}, "");
+  REQUIRE(track);
+  CHECK(first_line(*track) == "Très bien");
+}
+
 TEST_CASE("AssLibrary::add_font: refuses an empty font or one without a name", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
