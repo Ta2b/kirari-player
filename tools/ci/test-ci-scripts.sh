@@ -638,7 +638,7 @@ provenance_repo() {  # name
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/third_party"
   cp "$here/check-third-party-provenance.sh" "$dir/tools/ci/"
-  cp -r "$here/../../third_party"/{gandhi-sans,inter,wayland-protocols} "$dir/third_party/"
+  cp -r "$here/../../third_party"/{gandhi-sans,inter,wayland-protocols,appimage-runtime} "$dir/third_party/"
   echo "$dir/tools/ci/check-third-party-provenance.sh"
 }
 expect 0 "check-third-party-provenance: the embedded files as they are pass" "" "$(provenance_repo oa)"

@@ -26,6 +26,9 @@ STAGE="$WORK/kirari-linux-x64"
 [ -x "$STAGE/kirari" ] || { echo "$ARCHIVE: no kirari executable at the root" >&2; exit 1; }
 python3 "$HERE/check-production-package.py" --stage "$STAGE" linux
 cp -a "$STAGE"/. "$APPDIR/usr/lib/kirari/"
+# The licences of the runtime at the head of the file, which the archive does not have.
+mkdir -p "$APPDIR/usr/lib/kirari/licenses/appimage-runtime"
+cp "$HERE/../../third_party/appimage-runtime"/*.txt "$APPDIR/usr/lib/kirari/licenses/appimage-runtime/"
 
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh

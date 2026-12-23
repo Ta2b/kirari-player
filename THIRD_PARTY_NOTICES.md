@@ -23,8 +23,11 @@ Note: the vs-mlrt conversion tool (AmusementClub) is GPL-3.0 for its code; it is
 | libass, with the-database/libass multi-threaded rendering | ISC | 0.17.5 and `ports/libass/multithreaded-rendering.patch` |
 | dav1d | BSD-2-Clause | the system's under Linux (copied into `lib/`), vcpkg under Windows |
 | SVT-AV1 (AV1 encoder of the export, through FFmpeg's libsvtav1) | BSD-3-Clause-Clear, and the Alliance for Open Media Patent License 1.0 | shared library shipped with the player: the system's under Linux (copied into `lib/`), vcpkg's `svt-av1` under Windows. https://gitlab.com/AOMediaCodec/SVT-AV1 |
+| FAST corner detectors (`fastfeat.dll`, E. Rosten) | BSD-3-Clause | Windows only: vcpkg's `svt-av1` uses its `fastfeat` port. https://github.com/edrosten/fast-C-src |
 | SDL3 | zlib | 3.4.20: `tools/deps/linux-from-source.sh` under Linux, vcpkg under Windows |
-| Dear ImGui, spdlog, toml++ | MIT | linked statically: `tools/deps/linux-from-source.sh` under Linux, vcpkg under Windows |
+| Dear ImGui, toml++ | MIT | linked statically: `tools/deps/linux-from-source.sh` under Linux, vcpkg under Windows |
+| spdlog | MIT | linked statically under Linux (`tools/deps/linux-from-source.sh`); under Windows, vcpkg's `spdlog.dll` |
+| Microsoft Visual C++ runtime | Microsoft's terms for the redistributable files of Visual Studio | Windows only: `msvcp140*.dll`, `vcruntime140*.dll` and the other DLLs of its folder, copied unmodified from the Visual Studio that builds the player |
 | shaderc, with glslang and SPIRV-Tools | Apache 2.0 (glslang: BSD-3-Clause and others) | via libplacebo: the system's `libshaderc` under Linux (copied into `lib/`), vcpkg under Windows |
 | Intel VPL (`libvpl`, FFmpeg's `qsv`) | MIT | Windows only, vcpkg |
 | zlib, libpng, brotli, bzip2 | zlib, libpng, MIT, bzip2 | via FFmpeg and FreeType: vcpkg under Windows; the system's under Linux |
@@ -33,7 +36,7 @@ Note: the vs-mlrt conversion tool (AmusementClub) is GPL-3.0 for its code; it is
 | wayland-client | MIT | system library, linked on Linux when present |
 | FreeType (FTL), HarfBuzz, FriBidi (LGPL-2.1), Fontconfig, lcms2 | their projects' licenses | via libplacebo and libass |
 | libunibreak | zlib and Unicode-3.0 (tables) | 8.0.1, via libass |
-| AppImage type2 runtime (head of `kirari-linux-x86_64.AppImage`) | MIT; it links squashfuse (BSD-2-Clause) and libfuse 3 (LGPL-2.1) statically | `APPIMAGE_RUNTIME_URL` and its SHA-256 in `tools/release/versions.env`. https://github.com/AppImage/type2-runtime |
+| AppImage type2 runtime (head of `kirari-linux-x86_64.AppImage`) | MIT; it links statically libfuse 3 (LGPL-2.1), squashfuse (BSD-2-Clause), musl (MIT), zstd (BSD-3-Clause), zlib (zlib) and mimalloc (MIT) | `APPIMAGE_RUNTIME_URL` and its SHA-256 in `tools/release/versions.env`; versions, sources and texts in `third_party/appimage-runtime/`. https://github.com/AppImage/type2-runtime |
 
 ## Reused code
 
@@ -42,7 +45,7 @@ Note: the vs-mlrt conversion tool (AmusementClub) is GPL-3.0 for its code; it is
 | TweetNaCl (D. J. Bernstein, W. Janssen, T. Lange, P. Schwabe, S. Smetsers, B. van Gastel) | **public domain** | Arithmetic of the Ed25519 update verification, rewritten in C++ (`src/app/play/system/ed25519.cpp`); SHA-512 comes from libavutil (FFmpeg). https://tweetnacl.cr.yp.to |
 | Luminance measurements of a 27" 4K QD-OLED panel (RTINGS, PG27UCDM) | measured facts, cited | Limiter curve of the display model (`src/render/display_model.cpp`). https://www.rtings.com |
 
-FFmpeg, libplacebo and FriBidi are shared libraries (`lib/`): you can replace them with a modified version of the same interface. Their sources are available at the addresses and versions above.
+FFmpeg, libplacebo and FriBidi are shared libraries (in `lib/` under Linux, next to `kirari.exe` under Windows): you can replace them with a modified version of the same interface. Their sources are available at the addresses and versions above.
 
 ## HDR LUTs (data/luts)
 
@@ -332,7 +335,8 @@ SOFTWARE.
 The archives carry the license text of every shipped library in `licenses/`: under Windows, the `copyright` file vcpkg
 installs for each port (`licenses/<port>.txt`); under Linux, the texts of the libraries built by
 `tools/deps/linux-from-source.sh` (`licenses/<name>/`) and the Debian `copyright` file of each library copied from the
-system into `lib/` (`licenses/<package>.copyright`). The packaging scripts stop when a text is missing.
+system into `lib/` (`licenses/<package>.copyright`). The packaging scripts stop when a text is missing. The AppImage
+adds the texts of its runtime (`licenses/appimage-runtime/`). The Microsoft runtime comes without a text of its own.
 
 ## Status of this survey
-Model licenses and the FFmpeg configuration: checked in the upstream repositories and in the build scripts. The other lines are those announced by their projects; their full texts are in `licenses/`. The full texts of the AppImage runtime's components are still to be added. The CUDA runtime linked statically into the CUDA module (cudart_static) falls under the redistribution terms of NVIDIA's CUDA EULA: to be stated at that survey.
+Model licenses and the FFmpeg configuration: checked in the upstream repositories and in the build scripts. The other lines are those announced by their projects; their full texts are in `licenses/`. The CUDA runtime linked statically into the CUDA module (cudart_static) falls under the redistribution terms of NVIDIA's CUDA EULA: to be stated at that survey.
