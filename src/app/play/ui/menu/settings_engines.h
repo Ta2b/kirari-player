@@ -20,6 +20,9 @@ std::string clean_folder_text(std::string_view typed);
 // exists (or its parent) and is writable, which the disk says a few frames later; otherwise folder.problem
 // says so under the field. id tells apart the fields of the same screen.
 void folder_field(const char* id, std::string& value, FolderField& folder);
+// Takes the input once the disk has answered, or says why not: folder_field in the menu, the panel for a
+// question left behind by a page or a menu that is gone (SettingsPanel::folder_answer).
+void take_folder(std::string& value, FolderField& folder);
 
 // Video > General, the Engine box: the network engine (draft: chosen and not yet applied, nothing: the one in
 // service; the panel's footer pushes UseEngine on "Apply") and the playback card (gpu).

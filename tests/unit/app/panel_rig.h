@@ -69,6 +69,18 @@ class PanelRig {
     press(line);
   }
 
+  // Types text in the field of this identifier, then Enter: the menu is left in the frame that takes it.
+  void type(const char* field, const char* text) {
+    ImGui::GetCurrentContext()->NavInputSource = ImGuiInputSource_Keyboard;  // a field only opens to a key
+    press(field);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddInputCharactersUTF8(text);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Enter, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Enter, false);
+  }
+
   // Drags the handle of the slider named label with the mouse, a pixel at a time, from the right end of its
   // rail to the left end or until seen, called after each step, returns false.
   template <class Seen>
@@ -106,6 +118,9 @@ class PanelRig {
   std::optional<PlaySettings> reopen;   // the last "Apply (reloads the video)"
   std::optional<PlaySettings> restart;  // the last "Apply (restarts the player)"
 
+  // One round of the player: its menu, open or not.
+  void round() { frame(); }
+
  private:
   static std::string& logged() {
     static std::string text;
@@ -125,6 +140,7 @@ class PanelRig {
   }
 
   void frame(ImGuiID pressed = 0, bool log = false) {
+    if (auto answered = panel.folder_answer(running)) running = std::move(*answered);
     ImGui::NewFrame();
     if (pressed != 0) ImGui::ActivateItemByID(pressed);
     if (log) ImGui::LogToClipboard();
