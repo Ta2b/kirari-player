@@ -18,11 +18,11 @@ struct ExternalSubtitle {
   // What the name adds to the video's (".fr.forced"), without a word of the title; nothing: the file is not
   // named after the video.
   std::optional<std::string> tags = std::nullopt;
+  std::string groups;  // its [ ] and ( ) tags that the video's name does not have (" [english]")
 };
 
-// What the choice of a dialogue track reads as the file's title (media::is_full_dialogue): its tags, without
-// the video's name, whose words ("Song", "Sign") say nothing of the track; the whole name for the other
-// files.
+// What the choice of a dialogue track reads as the file's title (media::is_full_dialogue): what its name adds
+// to the video's, whose words ("Song", "Sign") say nothing of the track; the whole name for the other files.
 std::string choice_title(const ExternalSubtitle& subtitle);
 
 // Menu index of the first external track: beyond any container stream.

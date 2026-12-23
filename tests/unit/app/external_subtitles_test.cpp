@@ -184,6 +184,64 @@ TEST_CASE("External subtitles: a word of the video's title says nothing of the t
   std::filesystem::remove_all(dir);
 }
 
+// The title of the video says nothing of the track; the tags around it and after it do, whether they are
+// written between brackets or between dots. Those of the video's own name, which tell of the release, only
+// name the language, and only when the file adds none.
+TEST_CASE("External subtitles: the language and the kind of a file, by its name", "[subtitles]") {
+  struct Named {
+    const char* video;
+    const char* file;
+    const char* language;
+    bool dialogue = true;
+  };
+  constexpr Named kNames[] = {
+      // Tags in brackets, which the video's name does not have.
+      {.video = "Show - 01", .file = "[G] Show - 01 [English]", .language = "eng"},
+      {.video = "Show - 01", .file = "Show - 01 (English)", .language = "eng"},
+      {.video = "Show - 01", .file = "[VOSTFR] Show - 01", .language = "fre"},
+      {.video = "[SubsPlease] Show - 01 (1080p) [ABCD1234]",
+       .file = "[Team] Show - 01 [VOSTFR]",
+       .language = "fre"},
+      {.video = "[G] Show [05][1080p]", .file = "[G] Show [05][1080p][ITA]", .language = "ita"},
+      {.video = "Show - 01", .file = "[G] Show - 01 [Subtitles]", .language = ""},
+      {.video = "Show - 01", .file = "[G] Show - 01 [Signs]", .language = "", .dialogue = false},
+      {.video = "Show - 01", .file = "Show - 01 [English][Forced]", .language = "eng", .dialogue = false},
+      // Two letters in brackets are rather a format than a language.
+      {.video = "Show - 01", .file = "[G] Show - 01 [BD SD HE-AAC]", .language = ""},
+      // What follows the title goes before what is in brackets.
+      {.video = "Show - 01", .file = "[French Team] Show - 01.en", .language = "en"},
+      // Words of the title.
+      {.video = "Vivy Song - 01", .file = "Vivy Song - 01.en", .language = "en"},
+      {.video = "Vivy Song - 01", .file = "Vivy Song - 01.en.signs", .language = "en", .dialogue = false},
+      {.video = "[G] Vivy Song - 01 [1080p]", .file = "[H] Vivy Song - 01 [English]", .language = "eng"},
+      {.video = "[G][Vivy Song][01][1080p]", .file = "[H][Vivy Song][01]", .language = ""},
+      {.video = "The French Song - 01", .file = "The French Song - 01", .language = ""},
+      {.video = "Show.S01E05.He.Came.Back", .file = "Show.S01E05.He.Came.Back", .language = ""},
+      // Other words after the language.
+      {.video = "Show.S01E01", .file = "Show.S01E01.pl.Group", .language = "pl"},
+      // The tags of the release, the same for the video.
+      {.video = "[G] Show - 01 [VOSTFR]", .file = "[G] Show - 01 [VOSTFR]", .language = "fre"},
+      {.video = "[G] Show - 01 [VOSTFR]", .file = "[G] Show - 01 [VOSTFR].en", .language = "en"},
+      {.video = "[G] Show - 01 [VOSTFR]", .file = "[H] Show - 01 [VOSTFR][English]", .language = "eng"},
+      {.video = "Film.2010.POL.BDRip.x264-GRP", .file = "Film.2010.POL.BDRip.x264-GRP", .language = "pol"},
+      {.video = "Show.S01E05.VOSTFR.1080p.WEB", .file = "Show.S01E05.VOSTFR.1080p.WEB", .language = "fre"},
+      {.video = "Show.S01E05.GERMAN.DL.1080p.WEB",
+       .file = "Show.S01E05.GERMAN.DL.1080p.WEB",
+       .language = "ger"},
+  };
+  for (const Named& one : kNames) {
+    CAPTURE(one.video, one.file);
+    const kirari::test::ScratchDir scratch("external-subs-names");
+    touch(scratch.path() / (std::string(one.video) + ".mkv"));
+    touch(scratch.path() / (std::string(one.file) + ".srt"));
+    const auto found = find_external_subtitles(scratch.path() / (std::string(one.video) + ".mkv"));
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].language == one.language);
+    CHECK((!found[0].forced && kirari::media::is_full_dialogue({.title = choice_title(found[0])})) ==
+          one.dialogue);
+  }
+}
+
 TEST_CASE("External subtitles: a recap episode or another part is not the video's (E32-03)", "[subtitles]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-recap";
   std::filesystem::remove_all(dir);

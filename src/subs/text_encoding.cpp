@@ -326,11 +326,12 @@ Suffix suffix_word(std::string_view word) {
   for (const char c : word) h.push_back(c == '_' ? '-' : core::ascii_lower(c));
   const std::string_view base = std::string_view(h).substr(0, h.find('-'));  // "pt" of "pt-br"
   constexpr std::string_view kWestern[] = {
-      "en",  "eng", "english", "vo",  "fr",  "fra", "fre", "french", "vf",  "vff", "vfq", "vostfr",
-      "es",  "spa", "esp",     "lat", "de",  "deu", "ger", "it",     "ita", "pt",  "por", "pob",
-      "nl",  "nld", "dut",     "sv",  "swe", "no",  "nor", "nb",     "nob", "nn",  "nno", "da",
-      "dan", "fi",  "fin",     "is",  "isl", "ice", "ca",  "cat",    "eu",  "eus", "baq", "gl",
-      "glg", "id",  "ind",     "ms",  "msa", "may", "und", "mul"};
+      "en",     "eng",    "english", "vo",      "fr",         "fra",  "fre", "french", "vf",  "vff", "vfq",
+      "vostfr", "es",     "spa",     "esp",     "lat",        "de",   "deu", "ger",    "it",  "ita", "pt",
+      "por",    "pob",    "nl",      "nld",     "dut",        "sv",   "swe", "no",     "nor", "nb",  "nob",
+      "nn",     "nno",    "da",      "dan",     "fi",         "fin",  "is",  "isl",    "ice", "ca",  "cat",
+      "eu",     "eus",    "baq",     "gl",      "glg",        "id",   "ind", "ms",     "msa", "may", "und",
+      "mul",    "german", "italian", "spanish", "portuguese", "dutch"};
   constexpr std::string_view kMarks[] = {"forced", "default", "sdh",   "cc",  "hi",  "full", "signs",
                                          "songs",  "utf8",    "utf-8", "ass", "ssa", "srt",  "vtt"};
   if (hint_word(h) || std::ranges::contains(kWestern, base)) return Suffix::Language;
@@ -375,9 +376,9 @@ constexpr std::string_view kDigits = "0123456789";
 bool release_word(std::string_view word) {
   if (word.find_first_of(kDigits) != std::string_view::npos) return true;
   constexpr std::string_view kWords[] = {
-      "bd",   "bdrip", "bluray", "blu",  "brrip", "dvd",   "dvdrip", "hdrip", "hdtv",   "tv",
-      "uhd",  "web",   "webrip", "amzn", "nf",    "cr",    "hdr",    "hevc",  "avc",    "xvid",
-      "divx", "aac",   "flac",   "opus", "dts",   "remux", "multi",  "dual",  "proper", "repack"};
+      "bd",   "bdrip",  "bluray", "blu",   "brrip", "dvd",  "dvdrip", "hdrip",  "hdtv", "tv",   "uhd",
+      "web",  "webrip", "amzn",   "nf",    "cr",    "hdr",  "hevc",   "avc",    "xvid", "divx", "aac",
+      "flac", "opus",   "dts",    "remux", "multi", "dual", "proper", "repack", "dl"};
   std::string base;
   for (const char c : word.substr(0, word.find('-'))) base.push_back(core::ascii_lower(c));
   return std::ranges::contains(kWords, std::string_view(base));
