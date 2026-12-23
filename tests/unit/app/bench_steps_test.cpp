@@ -203,6 +203,7 @@ TEST_CASE("the evaluation tries no other RIFE model where no interpolation playe
   REQUIRE(still);
   CHECK(still->result.level == Tier::Normal);
   CHECK(still->result.rife_model.empty());
+  CHECK(still->result.work_height == 0);
   // The same on a 60 Hz display, interpolated: the model above is tried and holds.
   reading.run.presents = 480;
   reading.run.period_us = 16'667;
@@ -214,6 +215,44 @@ TEST_CASE("the evaluation tries no other RIFE model where no interpolation playe
   REQUIRE(moving);
   CHECK(moving->result.level == Tier::Normal);
   CHECK(moving->result.rife_model == "rife_v4.25.onnx");
+}
+
+TEST_CASE("a display that shows no interpolation never raises the level above the estimate",
+          "[bench_steps]") {
+  // bench.toml serves every display of the card: the level above plays RIFE on a faster one.
+  const FakePlayer fake(4);
+  BenchReading reading{.gpu = "RTX 4050 Laptop",
+                       .driver = "580",
+                       .run = {.presents = 240, .lag_p95_us = 1000, .period_us = 33'333},
+                       .interval_mean_us = 41'667,
+                       .work_height = 1080,
+                       .new_frames = 240,
+                       .played = PlayedStages{.span = true, .rife = false}};
+  for (int level = 0; level < kTierCount; ++level) {
+    reading.run.level = static_cast<Tier>(level);
+    std::ofstream(fake.dir / std::format("lecture-{}.toml", level)) << format_reading(reading);
+  }
+  const BenchPlan plan{.executable = fake.exe, .video = "/v/a.mkv", .work_dir = fake.dir / "w"};
+  const auto outcome = run_bench(plan, std::stop_token{});
+  REQUIRE(outcome);
+  CHECK(outcome->estimated == Tier::Normal);
+  CHECK(outcome->result.level == Tier::Normal);
+  CHECK(outcome->runs.size() == 1);
+  CHECK(outcome->notes.size() == 1);
+  // Estimated Economy, which asks for no interpolation anywhere: the level above is played, not kept.
+  const fs::path small = fake.dir / "small";
+  std::ofstream(small)
+      << "#!/bin/sh\n"
+      << "for a in \"$@\"; do case \"$a\" in *=auto) set -- \"$@\" --bench-level=0;; esac; done\n"
+      << "exec '" << fake.exe.string() << "' \"$@\"\n";
+  fs::permissions(small, fs::perms::owner_all);
+  BenchPlan economy = plan;
+  economy.executable = small;
+  const auto low = run_bench(economy, std::stop_token{});
+  REQUIRE(low);
+  CHECK(low->estimated == Tier::Economy);
+  CHECK(low->result.level == Tier::Economy);
+  CHECK(low->runs.size() == 2);
 }
 
 TEST_CASE("a first failing trial gives a refusal that quotes the last error line", "[bench_steps]") {
