@@ -90,7 +90,7 @@ class StubBackend final : public Backend {
     return refuse(RefusalCode::BuilderFailed);
   }
   std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact&) override {
-    return refuse(RefusalCode::ModelUnavailable);
+    return refuse(RefusalCode::ModelMismatch);
   }
   std::expected<std::unique_ptr<TensorBuffer>, Refusal> alloc_tensor(TensorType type,
                                                                      const Shape& shape) override {
