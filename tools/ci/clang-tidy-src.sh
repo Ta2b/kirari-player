@@ -6,12 +6,12 @@
 # with HEAD, and those that include (even through another header) a changed header; all of src/ if
 # .clang-tidy, cmake/, CMakePresets.json or the root CMakeLists.txt changes, or if the difference cannot be
 # computed. Headers are followed by their #include "…", relative to src/ or to the includer's folder: a
-# changed src/core header no longer sends all of src/ (13 min) to analysis. The nightly run analyses
-# everything, which an unusual macro or include path would have hidden. KIRARI_TIDY_ONLY (a regular expression
-# on the path, "^src/gpu/nvidia/"): only those files. The CUDA and macOS jobs only analyse what the Linux job
-# does not compile. KIRARI_TIDY_SHARD ("2/3"): only the 2nd share out of 3 of the selected files, to spread
-# the analysis over several jobs (all of src/ took 20 min on a single one, run 46803487430). Usage:
-# tools/ci/clang-tidy-src.sh <build folder> [clang-tidy executable]
+# changed src/core header no longer sends all of src/ (13 min) to analysis. What an unusual macro or include
+# path hides from this choice, only a ci.yml run on main sees: it leaves the variable empty and analyses
+# everything. KIRARI_TIDY_ONLY (a regular expression on the path, "^src/gpu/nvidia/"): only those files. The
+# CUDA job only analyses what the Linux job does not compile. KIRARI_TIDY_SHARD ("2/3"): only the 2nd share out
+# of 3 of the selected files, to spread the analysis over several jobs (all of src/ took 20 min on a single one,
+# run 46803487430). Usage: tools/ci/clang-tidy-src.sh <build folder> [clang-tidy executable]
 set -euo pipefail
 
 build=${1:?build folder expected}
