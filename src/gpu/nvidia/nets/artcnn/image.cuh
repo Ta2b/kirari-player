@@ -110,21 +110,71 @@ struct ImageWorker {
       *at = pixels;
   }
 
-  __device__ __forceinline__ void write(const Stage& s, int n, int g) const {
-    const Params& p = b.p;
-    const int across = S::kUnit * side + 32 * g + b.lane, x = s.x - S::kReach + across;
-    __half2 colour[kRows + 2][3];
+  // The colour around the pixels of a lane, by row.
+  using Around = __half2[kRows + 2][3];
+  __device__ __forceinline__ void around(Around& to, int n, int across) const {
     if (S::kColours)
 #pragma unroll
       for (int r = 0; r < kRows + 2; ++r)
 #pragma unroll
         for (int c = 0; c < 3; ++c)
-          colour[r][c] = as_half2(lds32(luma.rings.colour(n, r - 8, max(across - 4 + c, -S::kBefore))));
+          // kBrief: two addresses for the twelve. The lanes that find nothing on their left give no pixel.
+          to[r][c] = as_half2(
+              lds32(S::kBrief ? luma.rings.colour(n, r / 2 * 2 - 8, across - 4) + r % 2 * S::kColour + 4 * c
+                              : luma.rings.colour(n, r - 8, max(across - 4 + c, -S::kBefore))));
     else
-      colours.get(colour);
-    // Of the two warps of the last layer, or of one: a word per row, of the upper phases, then the lower
-    // ones.
-    uint4 sums[S::kChunks];
+      colours.get(to);
+  }
+  // Of the two warps of the last layer, or of one: a word per row, of the upper phases, then the lower ones.
+  using Sums = uint4[S::kChunks];
+  // The four pixels of the image that the row `row` of the stage gives in the columns of the lane. r: where
+  // it is in what the lane has read.
+  __device__ __forceinline__ void phases(const Stage& s, const Around& colour, const Sums& sums, int row,
+                                         int r, int x) const {
+    const Params& p = b.p;
+#pragma unroll
+    for (int i = 0; i < 2; ++i) {
+      __half2 v[3];
+#pragma unroll
+      for (int c = 0; c < 3; ++c)
+        v[c] = __hfma2(__float2half2_rn(.25F), colour[r + 2 * i][c],
+                       __hmul2(__float2half2_rn(.75F), colour[r + 1][c]));
+      const auto word = [&](const uint4& u) { return i == 0 ? r == 0 ? u.x : u.y : r == 0 ? u.z : u.w; };
+      float2 light = __half22float2(as_half2(word(sums[0])));
+      if (S::kChunks == 2) {
+        const float2 more = __half22float2(as_half2(word(sums[S::kChunks - 1])));
+        light = {light.x + more.x, light.y + more.y};
+      }
+      const __half2 middle = __hmul2(__float2half2_rn(.75F), v[1]);
+      float out[3][2];
+#pragma unroll
+      for (int e = 0; e < 2; ++e) {
+        const float2 rb = __half22float2(__hfma2(__float2half2_rn(.25F), v[2 * e], middle));
+        const float l = fminf(fmaxf(e == 0 ? light.x : light.y, p.low), p.high);
+        out[0][e] = __saturatef(l + rb.x);
+        out[1][e] = __saturatef(fmaf(p.blue, rb.y, fmaf(p.red, rb.x, l)));
+        out[2][e] = __saturatef(l + rb.y);
+      }
+      char* const to = p.out + (static_cast<long>(2 * (s.y + row) + i) * p.width + x) * 4;
+#pragma unroll
+      for (int c = 0; c < 3; ++c) store(to + 4 * c * p.plane, __floats2half2_rn(out[c][0], out[c][1]));
+    }
+  }
+  // kBrief: the second row where the first one was.
+  __device__ __forceinline__ static void turn(Around& colour, Sums& sums) {
+#pragma unroll
+    for (int r = 1; r < kRows + 2; ++r)
+#pragma unroll
+      for (int c = 0; c < 3; ++c) colour[r - 1][c] = colour[r][c];
+#pragma unroll
+    for (uint4& u : sums) u.x = u.y, u.z = u.w;
+  }
+
+  __device__ __forceinline__ void write(const Stage& s, int n, int g) const {
+    const int across = S::kUnit * side + 32 * g + b.lane, x = s.x - S::kReach + across;
+    Around colour;
+    around(colour, n, across);
+    Sums sums;
     const std::uint32_t from = b.sums(n, side) + b.lane * (S::kPart / 64);
     if (S::kGroups == 2) {
       Frag light[kRows];
@@ -145,37 +195,12 @@ struct ImageWorker {
     for (int w = 0; w < S::kChunks; ++w)
       sums[w] = ptx::lds128(from + (S::kGroups == 2 ? g : w) * (S::kPart / 2));
     if (g == S::kGroups - 1) done();
-    if (x < first(s) || x >= p.width) return;
-#pragma unroll
-    for (int r = 0; r < kRows; ++r) {
-      if (s.y + r >= p.height) break;
-#pragma unroll
-      for (int i = 0; i < 2; ++i) {
-        __half2 v[3];
-#pragma unroll
-        for (int c = 0; c < 3; ++c)
-          v[c] = __hfma2(__float2half2_rn(.25F), colour[r + 2 * i][c],
-                         __hmul2(__float2half2_rn(.75F), colour[r + 1][c]));
-        const auto word = [&](const uint4& u) { return i == 0 ? r == 0 ? u.x : u.y : r == 0 ? u.z : u.w; };
-        float2 light = __half22float2(as_half2(word(sums[0])));
-        if (S::kChunks == 2) {
-          const float2 more = __half22float2(as_half2(word(sums[S::kChunks - 1])));
-          light = {light.x + more.x, light.y + more.y};
-        }
-        const __half2 middle = __hmul2(__float2half2_rn(.75F), v[1]);
-        float out[3][2];
-#pragma unroll
-        for (int e = 0; e < 2; ++e) {
-          const float2 rb = __half22float2(__hfma2(__float2half2_rn(.25F), v[2 * e], middle));
-          const float l = fminf(fmaxf(e == 0 ? light.x : light.y, p.low), p.high);
-          out[0][e] = __saturatef(l + rb.x);
-          out[1][e] = __saturatef(fmaf(p.blue, rb.y, fmaf(p.red, rb.x, l)));
-          out[2][e] = __saturatef(l + rb.y);
-        }
-        char* const to = p.out + (static_cast<long>(2 * (s.y + r) + i) * p.width + x) * 4;
-#pragma unroll
-        for (int c = 0; c < 3; ++c) store(to + 4 * c * p.plane, __floats2half2_rn(out[c][0], out[c][1]));
-      }
+    if (x < first(s) || x >= b.p.width) return;
+#pragma unroll(S::kBrief ? 1 : kRows)
+    for (int row = 0; row < kRows; ++row) {
+      if (s.y + row >= b.p.height) break;
+      phases(s, colour, sums, row, S::kBrief ? 0 : row, x);
+      if (S::kBrief) turn(colour, sums);
     }
   }
 };

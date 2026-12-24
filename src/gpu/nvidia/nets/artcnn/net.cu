@@ -57,6 +57,8 @@ class Net final : public ArtcnnNet {
   cudaError_t launch(cudaStream_t stream, const void* input, void* output) const override {
     artcnn::Params p = params_;
     p.in = static_cast<const char*>(input);
+    p.second = p.in + p.plane;
+    p.third = p.second + p.plane;
     p.out = static_cast<char*>(output);
     artcnn::stream<S><<<blocks_, artcnn::kThreads, S::kShared, stream>>>(p);
     return cudaGetLastError();
