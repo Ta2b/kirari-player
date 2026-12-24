@@ -10,8 +10,10 @@
 #include <memory>
 #include <ranges>
 
+#include "core/parallel.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/agreement.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
@@ -83,15 +85,10 @@ float drawing(Place at) {
   return line ? 0.04F : std::min(1.0F, (0.9F * level) + shade);
 }
 
-// The input's value at this element. 7 or 11 planes: the input of an interpolation network, two images of
+// The input's value at this place. 7 or 11 planes: the input of an interpolation network, two images of
 // which the second has slid by two pixels, the instant, then the v1 grid (kernels/spec/rife.h); without it,
 // the network's warps would read anywhere and the slightest rounding error would shift the whole output.
-float gate_value(const lower::Dims& dims, std::uint64_t index) {
-  const std::int64_t w = dims[3];
-  const std::int64_t h = dims[2];
-  const Place at{.c = static_cast<std::int64_t>(index / static_cast<std::uint64_t>(h * w)) % dims[1],
-                 .y = static_cast<std::int64_t>(index / static_cast<std::uint64_t>(w)) % h,
-                 .x = static_cast<std::int64_t>(index % static_cast<std::uint64_t>(w))};
+float gate_value(const lower::Dims& dims, Place at) {
   if (dims[1] != 7 && dims[1] != 11) return drawing(at);
   if (at.c < 3) return drawing(at);
   if (at.c < 6) return drawing({.c = at.c - 3, .y = at.y, .x = at.x + 2});
@@ -99,13 +96,13 @@ float gate_value(const lower::Dims& dims, std::uint64_t index) {
     case 6:
       return dims[1] == 11 ? 0.5F : 0.25F;
     case 7:
-      return kernels::rife_mesh(static_cast<int>(at.x), static_cast<int>(w));
+      return kernels::rife_mesh(static_cast<int>(at.x), static_cast<int>(dims[3]));
     case 8:
-      return kernels::rife_mesh(static_cast<int>(at.y), static_cast<int>(h));
+      return kernels::rife_mesh(static_cast<int>(at.y), static_cast<int>(dims[2]));
     case 9:
-      return kernels::rife_mesh_step(static_cast<int>(w));
+      return kernels::rife_mesh_step(static_cast<int>(dims[3]));
     default:
-      return kernels::rife_mesh_step(static_cast<int>(h));
+      return kernels::rife_mesh_step(static_cast<int>(dims[2]));
   }
 }
 
@@ -121,51 +118,45 @@ std::vector<std::byte> gate_bytes(const lower::Tensor& tensor) {
     return input_bytes(tensor);
   std::vector<std::byte> out(lower::storage_bytes(tensor), std::byte{0});
   if (tensor.type != lower::DataType::F16 && tensor.type != lower::DataType::F32) return out;
-  const std::uint64_t size = tensor.type == lower::DataType::F16 ? 2 : 4;
-  const auto channels = static_cast<std::uint64_t>(tensor.dims[1]);
-  const auto plane = static_cast<std::uint64_t>(tensor.dims[2] * tensor.dims[3]);
-  const auto cp = static_cast<std::uint64_t>(lower::align_up(tensor.dims[1], 16));
-  const std::uint64_t count = lower::element_count(tensor.dims);
-  for (std::uint64_t i = 0; i < count; ++i) {
-    // i in [N, C, H, W] order; at, its place in the tensor's layout.
-    const std::uint64_t n = i / (channels * plane);
-    const std::uint64_t at = nhwc ? ((n * plane + (i % plane)) * cp) + ((i / plane) % channels) : i;
-    const std::uint16_t h = kernels::ref::float_to_half(gate_value(tensor.dims, i));
-    const float v = kernels::ref::half_to_float(h);
-    if (size == 2) {
-      std::memcpy(out.data() + (2 * at), &h, 2);
-    } else {
-      std::memcpy(out.data() + (4 * at), &v, 4);
+  const std::size_t size = tensor.type == lower::DataType::F16 ? 2 : 4;
+  const auto batch = static_cast<std::size_t>(tensor.dims[0]);
+  const auto channels = static_cast<std::size_t>(tensor.dims[1]);
+  const auto height = static_cast<std::size_t>(tensor.dims[2]);
+  const auto width = static_cast<std::size_t>(tensor.dims[3]);
+  const auto stored = static_cast<std::size_t>(lower::align_up(tensor.dims[1], 16));  // Nhwc16's channels
+  // A row of the image on each thread, all its channels.
+  in_parallel("gate-input", batch * height, working_threads(4), [&](std::size_t k) {
+    std::vector<float> values(width);
+    std::vector<std::uint16_t> halves(width);
+    for (std::size_t c = 0; c < channels; ++c) {
+      Place at{.c = static_cast<std::int64_t>(c), .y = static_cast<std::int64_t>(k % height)};
+      for (float& value : values) {
+        value = gate_value(tensor.dims, at);
+        ++at.x;
+      }
+      kernels::ref::floats_to_halves(values, halves);
+      kernels::ref::halves_to_floats(halves, values);
+      const auto row = size == 2 ? std::as_bytes(std::span(halves)) : std::as_bytes(std::span(values));
+      const std::size_t first =
+          nhwc ? (k * width * stored) + c : ((((k / height) * channels) + c) * height + k % height) * width;
+      for (std::size_t x = 0; x < width; ++x)
+        std::memcpy(out.data() + (size * (first + (nhwc ? x * stored : x))), row.data() + (size * x), size);
     }
-  }
+  });
   return out;
 }
 
 // --- Run and fidelity ---
 
-double value_at(const std::byte* data, lower::DataType type, std::uint64_t i) {
-  if (type == lower::DataType::F16) {
-    std::uint16_t h = 0;
-    std::memcpy(&h, data + (2 * i), 2);
-    return kernels::ref::half_to_float(h);
-  }
-  float v = 0.0F;
-  std::memcpy(&v, data + (4 * i), 4);
-  return v;
-}
-
 struct Outputs {
   std::vector<Buffer> buffers;
 };
 
-// The network with the given choices, once, on the inputs: its outputs, readable by the host.
+// The program of a network, once, on the inputs: its outputs, readable by the host.
 std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& memory,
-                                         PipelineCache& pipelines, const lower::Graph& graph,
-                                         std::span<const KernelChoice> choices, const Target& target,
+                                         PipelineCache& pipelines, const lower::Graph& graph, Program program,
                                          std::span<const Buffer> inputs) {
-  auto program = lower(graph, choices, target);
-  if (!program) return std::unexpected(program.error());
-  auto engine = NetEngine::create(context, memory, pipelines, graph, std::move(*program));
+  auto engine = NetEngine::create(context, memory, pipelines, graph, std::move(program));
   if (!engine) return std::unexpected(engine.error());
   Outputs out;
   std::vector<BufferView> in_views;
@@ -181,6 +172,15 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
   // By slices: the float twin of a large network lasts several seconds on a small card.
   if (auto ok = (*engine)->run_stepwise(in_views, out_views); !ok) return std::unexpected(ok.error());
   return out;
+}
+
+// The bytes of the output k; without values outside float16 and float.
+std::expected<OutputBytes, Refusal> output_bytes(const lower::Graph& graph, const Outputs& outputs,
+                                                 std::size_t k) {
+  const lower::Tensor& tensor = graph.tensors[graph.outputs[k]];
+  const std::byte* mapped = outputs.buffers[k].mapped();
+  if (mapped == nullptr) return refuse(RefusalCode::InputMismatch, "output not readable");
+  return OutputBytes{.bytes = {mapped, lower::storage_bytes(tensor)}, .type = tensor.type};
 }
 
 std::expected<std::vector<Buffer>, Refusal> upload_inputs(VkContext& context, MemoryAllocator& memory,
@@ -204,23 +204,17 @@ std::expected<double, Refusal> fidelity_db(const lower::Graph& graph, const Outp
                                            const lower::Graph& twin, const Outputs& truth) {
   double diff = 0.0;
   double peak = 0.0;
-  std::uint64_t total = 0;
+  std::size_t total = 0;
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
-    const lower::Tensor& t = graph.tensors[graph.outputs[k]];
-    const lower::Tensor& u = twin.tensors[twin.outputs[k]];
-    if (t.type != lower::DataType::F16 && t.type != lower::DataType::F32) continue;
-    const std::uint64_t count = lower::storage_bytes(t) / (t.type == lower::DataType::F16 ? 2 : 4);
-    const std::byte* pa = got.buffers[k].mapped();
-    const std::byte* pb = truth.buffers[k].mapped();
-    if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "output not readable");
-    for (std::uint64_t i = 0; i < count; ++i) {
-      const double va = value_at(pa, t.type, i);
-      const double vb = value_at(pb, u.type, i);
-      if (!std::isfinite(va) || !std::isfinite(vb)) return -std::numeric_limits<double>::infinity();
-      diff += (va - vb) * (va - vb);
-      peak = std::max(peak, std::abs(vb));
-    }
-    total += count;
+    const auto mine = output_bytes(graph, got, k);
+    const auto exact = output_bytes(twin, truth, k);
+    if (!mine) return std::unexpected(mine.error());
+    if (!exact) return std::unexpected(exact.error());
+    const Gap gap = output_gap(*mine, *exact);
+    if (!gap.out_finite || !gap.reference_finite) return -std::numeric_limits<double>::infinity();
+    diff += gap.squared;
+    peak = std::max(peak, gap.peak);
+    total += mine->values();
   }
   if (diff <= 0.0 || total == 0) return kGateExactDb;
   // An all-zero truth with a difference: nothing to compare in dB, the worst finite score (the value stays
@@ -304,26 +298,25 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
   auto uploaded = upload_inputs(context, memory, graph, false);
   if (!uploaded) return std::unexpected(uploaded.error());
   const std::vector<Buffer>& inputs = *uploaded;
-  auto a = run_once(context, memory, pipelines, graph, tuned, target, inputs);
+  auto tuned_program = lower(graph, tuned, target);
+  if (!tuned_program) return std::unexpected(tuned_program.error());
+  auto a = run_once(context, memory, pipelines, graph, std::move(*tuned_program), inputs);
   if (!a) return std::unexpected(a.error());
-  auto b = run_once(context, memory, pipelines, graph, reference, target, inputs);
+  auto reference_program = lower(graph, reference, target);
+  if (!reference_program) return std::unexpected(reference_program.error());
+  auto b = run_once(context, memory, pipelines, graph, std::move(*reference_program), inputs);
   if (!b) return std::unexpected(b.error());
   double diff = 0.0;
   double energy = 0.0;
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
-    const lower::Tensor& t = graph.tensors[graph.outputs[k]];
-    if (t.type != lower::DataType::F16 && t.type != lower::DataType::F32) continue;
-    const std::uint64_t count = lower::storage_bytes(t) / (t.type == lower::DataType::F16 ? 2 : 4);
-    const std::byte* pa = a->buffers[k].mapped();
-    const std::byte* pb = b->buffers[k].mapped();
-    if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "output not readable");
-    for (std::uint64_t i = 0; i < count; ++i) {
-      const double va = value_at(pa, t.type, i);
-      const double vb = value_at(pb, t.type, i);
-      if (!std::isfinite(va)) return std::numeric_limits<double>::infinity();
-      diff += (va - vb) * (va - vb);
-      energy += vb * vb;
-    }
+    const auto mine = output_bytes(graph, *a, k);
+    const auto exact = output_bytes(graph, *b, k);
+    if (!mine) return std::unexpected(mine.error());
+    if (!exact) return std::unexpected(exact.error());
+    const Gap gap = output_gap(*mine, *exact);
+    if (!gap.out_finite) return std::numeric_limits<double>::infinity();
+    diff += gap.squared;
+    energy += gap.energy;
   }
   if (energy <= 0.0) return diff > 0.0 ? std::numeric_limits<double>::infinity() : 0.0;
   return std::sqrt(diff / energy);
@@ -347,18 +340,26 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
   const lower::Graph twin = float_twin(graph);
   auto twin_reference = reference_choices(twin, target);
   if (!twin_reference) return std::unexpected(twin_reference.error());
+  // The twin's program, then one per set: all their pipelines are created together.
+  std::vector<Program> programs;
+  for (std::size_t k = 0; k <= sets.size(); ++k) {
+    auto program = k == 0 ? lower(twin, *twin_reference, target) : lower(graph, sets[k - 1], target);
+    if (!program) return std::unexpected(program.error());
+    programs.push_back(std::move(*program));
+  }
+  prepare_pipelines(pipelines, programs);
   auto twin_inputs = upload_inputs(context, memory, twin, true);
   if (!twin_inputs) return std::unexpected(twin_inputs.error());
-  auto truth = run_once(context, memory, pipelines, twin, *twin_reference, target, *twin_inputs);
+  auto truth = run_once(context, memory, pipelines, twin, std::move(programs[0]), *twin_inputs);
   if (!truth) return std::unexpected(truth.error());
   twin_inputs->clear();
   report(1, "gate: float twin");
   auto inputs = upload_inputs(context, memory, graph, true);
   if (!inputs) return std::unexpected(inputs.error());
   Fidelity out;
-  for (const std::vector<KernelChoice>& choices : sets) {
+  for (Program& program : std::span(programs).subspan(1)) {
     if (auto stop = cancelled()) return std::unexpected(*stop);
-    auto got = run_once(context, memory, pipelines, graph, choices, target, *inputs);
+    auto got = run_once(context, memory, pipelines, graph, std::move(program), *inputs);
     if (!got) return std::unexpected(got.error());
     auto db = fidelity_db(graph, *got, twin, *truth);
     if (!db) return std::unexpected(db.error());

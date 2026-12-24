@@ -10,7 +10,6 @@
 #include <format>
 #include <fstream>
 #include <functional>
-#include <future>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -24,7 +23,7 @@
 #include <vector>
 
 #include "core/file_sync.h"
-#include "core/thread.h"
+#include "core/parallel.h"
 #include "core/utf8_path.h"
 #include "kernels/ref/half.h"
 #include "onnx/key_lock.h"
@@ -472,23 +471,18 @@ VerdictMeasure measure_verdict(const TensorImage& reference, const TensorImage& 
   if (!m.same_size) return m;
   const Tiles tiles(width, height, kKernelVerdictTile);
   const std::size_t area = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-  PlaneSums all;
-  int levels_want = 0;
-  int levels_got = 0;
-  const auto compared = [&](std::size_t c) {
+  std::array<PlaneSums, 3> planes;
+  in_parallel("verdict-plane", planes.size(), working_threads(planes.size()), [&](std::size_t c) {
     const Rows wants(reference, c, clamped);
     const Rows gots(output, c, false);
-    PlaneSums plane = walk_plane<true>(wants, gots, width, height, tiles);
-    if (std::isfinite(plane.squared() + plane.detail_want + plane.detail_got)) return plane;
-    return walk_plane<false>(wants, gots, width, height, tiles);
-  };
-  // Each plane on its thread; here, if the system refuses it one.
-  std::array<std::shared_ptr<std::future<std::expected<PlaneSums, Refusal>>>, 3> walks;
-  for (std::size_t c = 0; c < walks.size(); ++c)
-    walks[c] = start_task<PlaneSums>("verdict-plane", [&compared, c] { return compared(c); });
-  for (std::size_t c = 0; c < walks.size(); ++c) {
-    auto walked = walks[c] ? walks[c]->get() : refuse(RefusalCode::ThreadUnavailable, {});
-    PlaneSums plane = walked ? std::move(*walked) : compared(c);
+    planes[c] = walk_plane<true>(wants, gots, width, height, tiles);
+    if (!std::isfinite(planes[c].squared() + planes[c].detail_want + planes[c].detail_got))
+      planes[c] = walk_plane<false>(wants, gots, width, height, tiles);
+  });
+  PlaneSums& all = planes[0];
+  int levels_want = 0;
+  int levels_got = 0;
+  for (const PlaneSums& plane : planes) {
     const double shift = std::accumulate(plane.shifts.begin(), plane.shifts.end(), 0.0);
     m.plane_bias = std::max(m.plane_bias, std::abs(shift / static_cast<double>(area)));
     for (std::size_t tile = 0; tile < tiles.count(); ++tile)
@@ -496,10 +490,7 @@ VerdictMeasure measure_verdict(const TensorImage& reference, const TensorImage& 
           std::max(m.tile_bias, std::abs(plane.shifts[tile] / static_cast<double>(tiles.area(tile))));
     levels_want += level_count(plane.levels_want);
     levels_got += level_count(plane.levels_got);
-    if (c == 0) {
-      all = std::move(plane);
-      continue;
-    }
+    if (&plane == &all) continue;
     std::ranges::transform(all.rows, plane.rows, all.rows.begin(), std::plus{});
     std::ranges::transform(all.columns, plane.columns, all.columns.begin(), std::plus{});
     std::ranges::transform(all.squares, plane.squares, all.squares.begin(), std::plus{});

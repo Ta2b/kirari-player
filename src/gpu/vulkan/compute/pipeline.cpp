@@ -5,10 +5,13 @@
 #include <cstring>
 #include <format>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <spdlog/logger.h>
 
+#include "core/parallel.h"
 #include "core/xxh64.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "gpu/vulkan/compute/spirv_access.h"
@@ -45,6 +48,11 @@ std::uint32_t word_at(std::span<const std::byte> bytes, std::size_t at) {
   std::uint32_t word = 0;
   std::memcpy(&word, bytes.data() + at, sizeof(word));
   return word;
+}
+
+bool has_statistics(const VkContext& context) {
+  return std::ranges::contains(context.caps().extensions,
+                               std::string_view(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME));
 }
 
 // The compiler statistics of a pipeline (KIRARI_AB_VK_PIPELINE_STATS, context_create.cpp), one line in the
@@ -203,7 +211,7 @@ std::expected<VkShaderModule, Refusal> PipelineCache::module(std::string_view sh
 // --- Pipeline construction ---
 
 std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const PipelineDesc& desc,
-                                                                       VkShaderModule module) {
+                                                                       VkShaderModule module) const {
   const DeviceFunctions& fn = context_.fn();
   const VkDevice device = context_.device();
   std::unique_ptr<Pipeline> pipeline(new Pipeline(context_));
@@ -215,12 +223,6 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
   if (const auto found = readonly_.find(desc.shader); found != readonly_.end())
     pipeline->readonly_ = found->second;
 
-  VkSampler immutable = VK_NULL_HANDLE;
-  if (desc.sampled > 0) {
-    auto made = sampler();
-    if (!made) return std::unexpected(made.error());
-    immutable = *made;
-  }
   std::vector<VkDescriptorSetLayoutBinding> bindings;
   bindings.reserve(std::size_t{desc.buffers} + desc.images + desc.sampled);
   for (std::uint32_t i = 0; i < desc.buffers + desc.images + desc.sampled; ++i) {
@@ -231,7 +233,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
                                                            : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                         .descriptorCount = 1,
                         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-                        .pImmutableSamplers = sampled ? &immutable : nullptr});
+                        .pImmutableSamplers = sampled ? &sampler_ : nullptr});
   }
   const VkDescriptorSetLayoutCreateInfo set_info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
                                                  .bindingCount = static_cast<std::uint32_t>(bindings.size()),
@@ -282,34 +284,25 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
            .pName = "main",
            .pSpecializationInfo = entries.empty() ? nullptr : &specialization},
       .layout = pipeline->layout_};
-  const bool statistics =
-      std::ranges::find(context_.caps().extensions, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) !=
-      context_.caps().extensions.end();
-  info.flags = statistics ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0;
+  info.flags = has_statistics(context_) ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0;
+  VkPipelineCreationFeedback feedback{};
+  const VkPipelineCreationFeedbackCreateInfo told{
+      .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
+      .pPipelineCreationFeedback = &feedback};
+  if (context_.caps().api_version >= VK_API_VERSION_1_3) info.pNext = &told;
   if (auto ok = check(fn.vkCreateComputePipelines(device, cache_, 1, &info, nullptr, &pipeline->pipeline_),
                       std::format("vkCreateComputePipelines({})", desc.shader));
       !ok) {
     return std::unexpected(ok.error());
   }
-  if (statistics) log_statistics(context_, pipeline->pipeline_, desc.shader, desc.constants);
+  constexpr VkPipelineCreationFeedbackFlags kFound =
+      VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT |
+      VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
+  pipeline->found_ = (feedback.flags & kFound) == kFound;
   return pipeline;
 }
 
-std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& desc) {
-  Key key{std::string(desc.shader), std::vector<std::uint32_t>(desc.constants.begin(), desc.constants.end()),
-          desc.subgroup_size};
-  if (const auto found = pipelines_.find(key); found != pipelines_.end()) {
-    const Pipeline& p = *found->second;
-    if (p.buffers() != desc.buffers || p.images() != desc.images || p.sampled() != desc.sampled ||
-        p.push_bytes() != desc.push_bytes) {
-      return refuse(RefusalCode::InputMismatch,
-                    std::format("{}: {} buffers, {} images, {} sampled and {} B of push requested, "
-                                "{}, {}, {} and {} already created",
-                                desc.shader, desc.buffers, desc.images, desc.sampled, desc.push_bytes,
-                                p.buffers(), p.images(), p.sampled(), p.push_bytes()));
-    }
-    return &p;
-  }
+std::expected<VkShaderModule, Refusal> PipelineCache::needs(const PipelineDesc& desc) {
   if (desc.push_bytes % 4 != 0) {
     return refuse(RefusalCode::InputMismatch,
                   std::format("{}: push of {} B, multiple of 4 expected", desc.shader, desc.push_bytes));
@@ -328,14 +321,68 @@ std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& d
                   std::format("{}: subgroups of {} required, the device allows {} to {}", desc.shader,
                               desc.subgroup_size, caps.min_subgroup_size, caps.max_subgroup_size));
   }
-  auto shader = module(desc.shader, desc.spirv);
-  if (!shader) return std::unexpected(shader.error());
-  auto pipeline = build(desc, *shader);
-  if (!pipeline) return std::unexpected(pipeline.error());
-  const Pipeline* created = pipeline->get();
-  pipelines_.emplace(std::move(key), std::move(*pipeline));
+  if (desc.sampled > 0) {
+    if (auto made = sampler(); !made) return std::unexpected(made.error());
+  }
+  return module(desc.shader, desc.spirv);
+}
+
+const Pipeline* PipelineCache::add(Key key, std::unique_ptr<Pipeline> pipeline, const PipelineDesc& desc) {
+  if (has_statistics(context_)) log_statistics(context_, pipeline->handle(), desc.shader, desc.constants);
   context_.log().debug("pipeline {} created ({} constants)", desc.shader, desc.constants.size());
-  return created;
+  if (!pipeline->found_) ++compiled_;
+  return pipelines_.emplace(std::move(key), std::move(pipeline)).first->second.get();
+}
+
+// --- Requests ---
+
+PipelineCache::Key PipelineCache::key_of(const PipelineDesc& desc) {
+  return {std::string(desc.shader), std::vector<std::uint32_t>(desc.constants.begin(), desc.constants.end()),
+          desc.subgroup_size};
+}
+
+std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& desc) {
+  Key key = key_of(desc);
+  if (const auto found = pipelines_.find(key); found != pipelines_.end()) {
+    const Pipeline& p = *found->second;
+    if (p.buffers() != desc.buffers || p.images() != desc.images || p.sampled() != desc.sampled ||
+        p.push_bytes() != desc.push_bytes) {
+      return refuse(RefusalCode::InputMismatch,
+                    std::format("{}: {} buffers, {} images, {} sampled and {} B of push requested, "
+                                "{}, {}, {} and {} already created",
+                                desc.shader, desc.buffers, desc.images, desc.sampled, desc.push_bytes,
+                                p.buffers(), p.images(), p.sampled(), p.push_bytes()));
+    }
+    return &p;
+  }
+  auto module = needs(desc);
+  if (!module) return std::unexpected(module.error());
+  auto pipeline = build(desc, *module);
+  if (!pipeline) return std::unexpected(pipeline.error());
+  return add(std::move(key), std::move(*pipeline), desc);
+}
+
+void PipelineCache::prepare(std::span<const PipelineDesc> descs) {
+  struct Missing {
+    const PipelineDesc* desc = nullptr;
+    VkShaderModule module = VK_NULL_HANDLE;
+    std::unique_ptr<Pipeline> pipeline;
+  };
+  std::map<Key, Missing> missing;
+  std::vector<Missing*> order;
+  for (const PipelineDesc& desc : descs) {
+    Key key = key_of(desc);
+    if (pipelines_.contains(key) || missing.contains(key)) continue;
+    const auto module = needs(desc);
+    if (!module) continue;
+    order.push_back(
+        &missing.emplace(std::move(key), Missing{.desc = &desc, .module = *module}).first->second);
+  }
+  in_parallel("pipelines", order.size(), working_threads(kPipelineThreads), [&](std::size_t k) {
+    if (auto made = build(*order[k]->desc, order[k]->module)) order[k]->pipeline = std::move(*made);
+  });
+  for (auto& [key, one] : missing)
+    if (one.pipeline) add(key, std::move(one.pipeline), *one.desc);
 }
 
 }  // namespace kirari::gpu::vk

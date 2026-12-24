@@ -68,5 +68,8 @@ Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, V
 // Device usage: a submission awaited on the host.
 Done download(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, VkDeviceSize offset,
               std::span<std::byte> out);
+// The same bytes in a buffer that the host reads where it is mapped (MemoryUse::Readback).
+std::expected<Buffer, Refusal> read_back(VkContext& context, MemoryAllocator& memory, const Buffer& buffer,
+                                         VkDeviceSize offset, VkDeviceSize size);
 
 }  // namespace kirari::gpu::vk

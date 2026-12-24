@@ -126,6 +126,23 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
   return out;
 }
 
+std::vector<float> measured_output(const kirari::lower::Graph& graph, std::size_t node,
+                                   const net::Measured& measured) {
+  REQUIRE(measured.output.has_value());
+  const std::span<const std::byte> bytes(measured.output->mapped(), measured.output->size());
+  std::vector<float> out;
+  if (graph.tensors[graph.nodes[node].outputs[0]].type == kirari::lower::DataType::F16) {
+    std::vector<std::uint16_t> halves(bytes.size() / 2);
+    std::memcpy(halves.data(), bytes.data(), bytes.size());
+    out.resize(halves.size());
+    kernels::ref::halves_to_floats(halves, out);
+  } else {
+    out.resize(bytes.size() / 4);
+    std::memcpy(out.data(), bytes.data(), bytes.size());
+  }
+  return out;
+}
+
 std::vector<kirari::lower::Value> run_reference(const kirari::lower::Graph& graph,
                                                 std::span<const kirari::lower::NamedValue> inputs) {
   std::vector<kirari::lower::NamedValue> outputs = require_value(kirari::lower::run(graph, inputs));

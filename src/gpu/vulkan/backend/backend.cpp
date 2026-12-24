@@ -302,13 +302,19 @@ std::vector<std::byte> VulkanBackend::saved_pipelines() {
 void VulkanBackend::save_pipelines() {
   if (!pipelines_ || pipeline_cache_file_.empty()) return;
   const std::scoped_lock lock(pipelines_saved_mutex_);
+  // All from the file, as for a network opened before: asking the driver for its cache takes milliseconds.
+  const std::size_t compiled = pipelines_->compiled();
+  if (pipelines_saved_ > 0 && compiled == pipelines_compiled_) return;
   const std::vector<std::byte> bytes = seal_pipeline_cache(pipelines_->serialize());
   // Written as soon as it has grown, not only at closing: a crash after an autotune does not lose it.
-  if (bytes.size() <= pipelines_saved_) return;
-  if (net::write_file(pipeline_cache_file_, bytes))
+  if (bytes.size() > pipelines_saved_) {
+    if (!net::write_file(pipeline_cache_file_, bytes)) {
+      log(BackendLogLevel::Warn, "pipeline cache not written");  // a lost cache is rebuilt
+      return;
+    }
     pipelines_saved_ = bytes.size();
-  else
-    log(BackendLogLevel::Warn, "pipeline cache not written");  // a lost cache is rebuilt
+  }
+  pipelines_compiled_ = compiled;
 }
 
 std::expected<std::unique_ptr<VulkanBackend>, Refusal> VulkanBackend::create(const BackendInit& init,

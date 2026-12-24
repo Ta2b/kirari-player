@@ -106,21 +106,29 @@ Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, V
 
 Done download(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, VkDeviceSize offset,
               std::span<std::byte> out) {
-  if (auto ok = check_range(buffer, offset, out.size(), "host read"); !ok) return ok;
   if (buffer.mapped() != nullptr) {
+    if (auto ok = check_range(buffer, offset, out.size(), "host read"); !ok) return ok;
     std::memcpy(out.data(), buffer.mapped() + offset, out.size());
     return {};
   }
-  auto staging = Buffer::create(context, memory, out.size(), MemoryUse::Readback);
+  const auto staging = read_back(context, memory, buffer, offset, out.size());
   if (!staging) return std::unexpected(staging.error());
-  const DeviceFunctions& fn = context.fn();
-  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once places the barriers
-    const VkBufferCopy region{.srcOffset = offset, .dstOffset = 0, .size = out.size()};
-    fn.vkCmdCopyBuffer(cb, buffer.handle(), staging->handle(), 1, &region);
-  });
-  if (!copied) return copied;
   std::memcpy(out.data(), staging->mapped(), out.size());
   return {};
+}
+
+std::expected<Buffer, Refusal> read_back(VkContext& context, MemoryAllocator& memory, const Buffer& buffer,
+                                         VkDeviceSize offset, VkDeviceSize size) {
+  if (auto ok = check_range(buffer, offset, size, "host read"); !ok) return std::unexpected(ok.error());
+  auto staging = Buffer::create(context, memory, size, MemoryUse::Readback);
+  if (!staging) return staging;
+  const DeviceFunctions& fn = context.fn();
+  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once places the barriers
+    const VkBufferCopy region{.srcOffset = offset, .dstOffset = 0, .size = size};
+    fn.vkCmdCopyBuffer(cb, buffer.handle(), staging->handle(), 1, &region);
+  });
+  if (!copied) return std::unexpected(copied.error());
+  return staging;
 }
 
 }  // namespace kirari::gpu::vk

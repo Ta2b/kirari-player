@@ -2,7 +2,10 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <set>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -479,4 +482,39 @@ TEST_CASE("pipelines: in-memory cache by shader and constants", "[vk_compute][ex
                              .push_bytes = over,
                              .spirv = transfer_spirv("transfer_f16")}),
                   RefusalCode::FeatureUnavailable);
+}
+
+TEST_CASE("pipelines: created together, those refused left to get", "[vk_compute][execution]") {
+  Rig rig = make_rig();
+  PipelineCache& cache = *rig.pipelines;
+  const std::array<std::uint32_t, 8> operations{0, 1, 2, 3, 4, 5, 6, 7};
+  std::vector<PipelineDesc> descs;
+  for (const std::uint32_t& operation : operations) {
+    descs.push_back({.shader = "transfer",
+                     .constants = std::span(&operation, 1),
+                     .buffers = 2,
+                     .push_bytes = 32,
+                     .spirv = transfer_spirv("transfer")});
+  }
+  const Pipeline* before = require_value(cache.get(descs[3]));
+  std::vector<PipelineDesc> asked = descs;
+  asked.push_back(descs[5]);
+  asked.push_back({.shader = "absent", .buffers = 1});
+  cache.prepare(asked);
+  CHECK(cache.size() == descs.size());
+  CHECK(cache.compiled() == descs.size());  // nothing was given to this cache
+  CHECK(cache.shader_modules() == 1);
+  std::set<const Pipeline*> distinct;
+  for (const PipelineDesc& desc : descs) distinct.insert(require_value(cache.get(desc)));
+  CHECK(distinct.size() == descs.size());
+  CHECK(require_value(cache.get(descs[3])) == before);
+  CHECK(cache.size() == descs.size());
+  require_refusal(cache.get(asked.back()), RefusalCode::FeatureUnavailable);
+  // They compute: an image goes to PQ and back.
+  const kernels::RgbImage image = synthetic_rgb(33, 17, 5, 0.0F, 1000.0F);
+  TensorBuffer src = upload_rgb(rig, image, Precision::F32);
+  TensorBuffer middle = tensor_target(rig, 33, 17, 3, Precision::F32);
+  TensorBuffer dst = tensor_target(rig, 33, 17, 3, Precision::F32);
+  run(rig, *round_trip(rig, src.view, middle.view, dst.view));
+  CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
 }

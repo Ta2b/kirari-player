@@ -21,6 +21,7 @@
 #include "core/types.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
@@ -71,6 +72,10 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
                                                 std::span<const kirari::lower::NamedValue> inputs,
                                                 std::span<const net::KernelChoice> choices = {},
                                                 std::chrono::nanoseconds timeout = std::chrono::seconds(10));
+
+// The output of this node with a choice that the autotuner measured, in float.
+std::vector<float> measured_output(const kirari::lower::Graph& graph, std::size_t node,
+                                   const net::Measured& measured);
 
 // The interpreter on the same graph.
 std::vector<kirari::lower::Value> run_reference(const kirari::lower::Graph& graph,

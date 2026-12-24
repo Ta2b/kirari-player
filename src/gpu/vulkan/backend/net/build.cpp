@@ -326,6 +326,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
     weights[k] = static_cast<double>(options[k].size()) *
                  static_cast<double>(std::max<std::size_t>(1, y.known ? lower::element_count(y.dims) : 1));
   }
+  if (tuner != nullptr) tuner->prepare(*graph, options, scope);
   const double total = std::max(std::accumulate(weights.begin(), weights.end(), 0.0), 1.0);
   double done = 0.0;
   std::vector<KernelChoice> choices;

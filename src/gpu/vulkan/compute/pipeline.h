@@ -69,6 +69,7 @@ class Pipeline {
   std::uint32_t sampled_ = 0;
   std::uint32_t push_bytes_ = 0;
   std::uint64_t readonly_ = 0;
+  bool found_ = false;  // in the VkPipelineCache, says the driver
   VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
   VkPipelineLayout layout_ = VK_NULL_HANDLE;
   VkPipeline pipeline_ = VK_NULL_HANDLE;
@@ -82,6 +83,9 @@ std::vector<std::byte> seal_pipeline_cache(std::vector<std::byte> driver);
 // otherwise: the cache starts from nothing. Some drivers crashed on the cache of another of their versions.
 std::span<const std::byte> open_pipeline_cache(std::span<const std::byte> file, std::uint32_t vendor_id,
                                                std::uint32_t device_id, const DeviceUuid& cache_uuid);
+
+// The threads that create pipelines together (PipelineCache::prepare), the calling one included.
+inline constexpr unsigned kPipelineThreads = 8;
 
 class PipelineCache {
  public:
@@ -103,24 +107,41 @@ class PipelineCache {
   // (layout different from that of a previous request, or push not a multiple of 4), VulkanCallFailed.
   std::expected<const Pipeline*, Refusal> get(const PipelineDesc& desc);
 
+  // Creates together, on kPipelineThreads threads at the most, the pipelines of this list that the cache does
+  // not have: a driver takes tenths of a second for each at the first opening of a network. One that fails is
+  // left out: get() creates it again, and says why.
+  void prepare(std::span<const PipelineDesc> descs);
+
   std::size_t size() const { return pipelines_.size(); }
+  // Those that the driver did not find in its cache: serialize() has nothing more to say as long as this
+  // number stays.
+  std::size_t compiled() const { return compiled_; }
   std::size_t shader_modules() const { return modules_.size(); }
 
  private:
+  using Key = std::tuple<std::string, std::vector<std::uint32_t>, std::uint32_t>;
+  static Key key_of(const PipelineDesc& desc);
+
   explicit PipelineCache(const VkContext& context) : context_(context) {}
   // The immutable sampler of the sampled images (nearest, repeated edges), created at the first request.
   std::expected<VkSampler, Refusal> sampler();
   std::expected<VkShaderModule, Refusal> module(std::string_view shader,
                                                 std::span<const std::uint32_t> spirv);
-  std::expected<std::unique_ptr<Pipeline>, Refusal> build(const PipelineDesc& desc, VkShaderModule module);
+  // What build() reads of the cache, created here: the shader's module and the sampler. Refusal: those of
+  // get() before any pipeline is created.
+  std::expected<VkShaderModule, Refusal> needs(const PipelineDesc& desc);
+  // Reads the cache without changing it: several can run at once.
+  std::expected<std::unique_ptr<Pipeline>, Refusal> build(const PipelineDesc& desc,
+                                                          VkShaderModule module) const;
+  const Pipeline* add(Key key, std::unique_ptr<Pipeline> pipeline, const PipelineDesc& desc);
 
-  using Key = std::tuple<std::string, std::vector<std::uint32_t>, std::uint32_t>;
   const VkContext& context_;
   VkPipelineCache cache_ = VK_NULL_HANDLE;
   VkSampler sampler_ = VK_NULL_HANDLE;
   std::map<std::string, VkShaderModule, std::less<>> modules_;
   std::map<std::string, std::uint64_t, std::less<>> readonly_;  // per module, spirv_readonly_bindings
   std::map<Key, std::unique_ptr<Pipeline>> pipelines_;
+  std::size_t compiled_ = 0;
 };
 
 }  // namespace kirari::gpu::vk

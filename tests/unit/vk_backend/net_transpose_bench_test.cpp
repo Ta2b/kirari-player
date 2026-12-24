@@ -159,7 +159,7 @@ TEST_CASE("Bench: candidates of a 3 × 3 without cooperative matrices", "[.wino_
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
       std::cout << std::format("{:<22} {:<10} {:>10.1f} ± {:.1f} µs  {:016x}\n", c.variant, tuning,
-                               m.median_us, m.spread_us, fingerprint(m.output));
+                               m.median_us, m.spread_us, fingerprint(measured_output(graph, node, m)));
     }
   };
   struct Square {
@@ -264,14 +264,16 @@ TEST_CASE("Bench: candidates of a 3 × 3 on cooperative matrices", "[.coopmat_gr
     // a correct output.
     const auto direct = std::ranges::find(all, std::string("direct"), &net::KernelChoice::variant);
     REQUIRE(direct != all.end());
-    const std::vector<float> truth = require_value(tuner.measure(graph, 1, *direct)).output;
+    const std::vector<float> truth =
+        measured_output(graph, 1, require_value(tuner.measure(graph, 1, *direct)));
     float peak = 0.0F;
     for (const float v : truth) peak = std::max(peak, std::abs(v));
     for (const net::KernelChoice& c : all) {
       const net::Measured r = require_value(tuner.measure(graph, 1, c));
-      float worst = r.output.size() == truth.size() ? 0.0F : std::numeric_limits<float>::infinity();
-      for (std::size_t i = 0; i < truth.size() && i < r.output.size(); ++i)
-        worst = std::max(worst, std::abs(r.output[i] - truth[i]));
+      const std::vector<float> got = measured_output(graph, 1, r);
+      float worst = got.size() == truth.size() ? 0.0F : std::numeric_limits<float>::infinity();
+      for (std::size_t i = 0; i < truth.size() && i < got.size(); ++i)
+        worst = std::max(worst, std::abs(got[i] - truth[i]));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
       std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs  deviation {:.2e}{}{}\n", c.variant,

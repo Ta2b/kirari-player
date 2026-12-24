@@ -1,7 +1,6 @@
 // What the autotuner finds without timing anything (tune/autotune.h): its text cache, the ranks of a preset
 // table and the default candidate, each checked against the direct kernel before being reused.
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <cstdint>
 #include <format>
@@ -177,38 +176,42 @@ std::uint32_t Autotuner::conv_stride(const lower::Graph& graph, std::size_t node
   return static_cast<std::uint32_t>(std::max<std::int64_t>(1, std::ranges::max(conv->strides)));
 }
 
+std::uint64_t Autotuner::output_pixels(const lower::Graph& graph, std::size_t node) {
+  const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
+  return out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3]))
+                         : 0;
+}
+
+// The rule is the same on a card that no table records, float16 sums included: on the reference card, float
+// sums double SPAN (Autotuner::choose). The layer check, the gate and the notice judge them here too.
+std::vector<KernelChoice> Autotuner::default_order(const lower::Graph& graph, std::size_t node,
+                                                   std::span<const KernelChoice> candidates) const {
+  // The rule without matrices and cN_wino at 64 channels depend on the grid (tune/deduced.h).
+  const std::uint64_t pixels = output_pixels(graph, node);
+  const KernelChoice& deduced =
+      deduced_choice(profile_.target, candidates, pixels, input_channels(graph, node),
+                     conv_outputs(graph, node), pointwise_channels(graph, node), conv_stride(graph, node));
+  const Target target = recipe_target();
+  const KernelChoice& recipe = recipe_choice(target, deduced, candidates, pixels);
+  if (&recipe == &deduced) return {deduced};
+  return {recipe, deduced};
+}
+
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
-  // The rule is the same on a card that no table records, float16 sums included: on the reference card, float
-  // sums double SPAN (Autotuner::choose). The layer check, the gate and the notice judge them here too.
-  // The output pixels of the layer: the rule without matrices and cN_wino at 64 channels on a small grid
-  // (tune/deduced.h).
-  const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
-  const std::uint64_t pixels =
-      out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3])) : 0;
-  const std::uint32_t channels = input_channels(graph, node);
-  const KernelChoice& deduced =
-      deduced_choice(profile_.target, candidates, pixels, channels, conv_outputs(graph, node),
-                     pointwise_channels(graph, node), conv_stride(graph, node));
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  // What a lowering recipe takes first in its place (tune/deduced.h), then the deduced choice. Without a
-  // direct kernel, nothing to check it: the first, which the end-to-end gate then judges.
-  const Target target = recipe_target();
-  const KernelChoice& recipe = recipe_choice(target, deduced, candidates, pixels);
-  const std::size_t tries = &recipe == &deduced ? 1 : 2;
-  const std::array<const KernelChoice*, 2> order{&recipe, &deduced};
-  for (std::size_t i = 0; i < tries; ++i) {
-    const KernelChoice* first = order[i];
-    if (options_.verify && first->variant != "direct" && direct != candidates.end()) {
-      const auto same = agrees_with_direct(graph, node, *first, candidates);
+  // Without a direct kernel, nothing to check it: the first, which the end-to-end gate then judges.
+  for (const KernelChoice& first : default_order(graph, node, candidates)) {
+    if (options_.verify && first.variant != "direct" && direct != candidates.end()) {
+      const auto same = agrees_with_direct(graph, node, first, candidates);
       if (!same || !*same) {
-        note_rejected(graph, node, *first, same);
+        note_rejected(graph, node, first, same);
         continue;
       }
     }
-    if (announced_precision(*first)) reduced_.push_back({.node = node, .variant = first->variant});
-    return *first;
+    if (announced_precision(first)) reduced_.push_back({.node = node, .variant = first.variant});
+    return first;
   }
   decisions_.push_back(
       std::format("node {} ({}): direct, deduced choice refused", node, graph.nodes[node].name));
