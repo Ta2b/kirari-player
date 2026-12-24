@@ -152,6 +152,8 @@ constexpr std::array kMessages{
         "--vk-autotune ne mesure rien sous CUDA : choisissez d'abord Vulkan (Paramètres > Vidéo > Général)"},
     Entry{"{} unavailable: {} is used, slower (Settings > Video > General)",
           "{} indisponible : {} à sa place, plus lent (Paramètres > Vidéo > Général)"},
+    Entry{"{} plays with Vulkan; CUDA needs the RTX card (Settings > Video > General)",
+          "{} joue avec Vulkan ; CUDA demande la carte RTX (Paramètres > Vidéo > Général)"},
     Entry{"The player could not start with these options: {}",
           "Le lecteur n'a pas pu démarrer avec ces options : {}"},
     Entry{"{} needs a newer graphics driver: {} is used, slower",

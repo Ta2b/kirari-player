@@ -21,6 +21,17 @@ inline constexpr std::chrono::milliseconds kLoopWatchTick{500};
 // loop.
 void loop_turned();
 
+// The window's thread waits for what is not a freeze: the user's answer to a system box, a swapchain call
+// that may last as long as the window is hidden. Nothing is counted meanwhile, and the count starts over
+// after it.
+class LoopPause {
+ public:
+  LoopPause();
+  ~LoopPause();
+  LoopPause(const LoopPause&) = delete;
+  LoopPause& operator=(const LoopPause&) = delete;
+};
+
 class LoopWatch {
  public:
   // On the watch's thread, once per freeze: its duration when it is seen, then when it ends.

@@ -92,12 +92,13 @@ Features features_from_chain(const VkPhysicalDeviceFeatures2* chain);
 bool has_extension(std::span<const VkExtensionProperties> extensions, const char* name);
 std::vector<VkExtensionProperties> device_extensions(const InstanceFunctions& fn, VkPhysicalDevice device);
 
-// "llvmpipe (Mesa 25.2.8), Vulkan 1.3, UUID 6d65…, timeline, 16-bit storage…": the report of the capabilities
-// found, one line.
+// "llvmpipe (Mesa 25.2.8), Vulkan 1.3, device 10005:0000, timeline, 16-bit storage…": the report of the
+// capabilities found, one line.
 std::string describe(const DeviceCaps& caps);
 
-// UUID in hexadecimal, 32 digits.
-std::string uuid_text(const DeviceUuid& uuid);
+// "10de:2782": the vendor and the model, like lspci -n. What a log says of a card: its UUID, which an NVIDIA
+// card has to itself, would name the machine on the public page where the log is pasted.
+std::string model_text(const DeviceCaps& caps);
 
 // "0000:03:00.0": domain, bus, device and function, like lspci -D.
 std::string pci_text(const PciAddress& pci);

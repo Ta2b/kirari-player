@@ -568,14 +568,16 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   return true;
 }
 
-std::string fallback_note(const core::Settings& engines, const std::filesystem::path& library,
+std::string fallback_note(const core::Settings& engines, std::optional<core::EngineId> in_use,
                           const GpuFacts& gpu, std::optional<RefusalCode> refused) {
   const std::optional<core::EngineId> preferred = engines.preferred[usage(core::Usage::Upscale)];
-  const std::optional<core::EngineId> in_use = engine_of_library(library);
   if (!preferred || !in_use || preferred == in_use) return {};
   if (*preferred == core::EngineId::Cuda) {
     if (const std::string problem = cuda_driver_problem(gpu); !problem.empty())
       return i18n::tr_format("{}: {} replaces it.", problem, engine_label(*in_use));
+    if (!gpu.tensor_cores)
+      return i18n::tr_format("CUDA is chosen but needs an NVIDIA RTX card: {} replaces it.",
+                             engine_label(*in_use));
   }
   // The driver refused by the engine's runtime (cudaErrorInsufficientDriver): the action that helps.
   if (refused == RefusalCode::SdkRejected)

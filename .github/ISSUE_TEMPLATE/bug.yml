@@ -1,6 +1,7 @@
 # The fields a bug report needs. The log comes from the menu's "Report a problem" button (General), which copies it
-# cleaned up: version, system, card, driver and preset first, paths reduced to the file name. After a crash, the
-# report also includes the previous session.
+# cleaned up: version, system, card, driver and preset first, paths reduced to the file name. The report also
+# includes the previous session after a crash, an error or a restart, otherwise the last one that crashed, up to three
+# sessions back.
 name: Bug report
 description: Report a bug, crash, visual glitch, or unexpected behavior.
 labels: [bug]
@@ -62,7 +63,7 @@ body:
     attributes:
       label: Crash details (if applicable)
       description: |-
-        After a crash, "Report a problem" already includes the previous session and build ID.
+        "Report a problem" already includes the build ID and the last session that crashed, up to three sessions back.
         Windows: keep the `.dmp` from `%LOCALAPPDATA%\kirari\crashes` (it may contain local paths; see `docs/support.md`); we will ask for it privately if needed.
         Linux: do NOT paste the raw output of `coredumpctl info kirari` (it includes your username and file paths). Strip paths with:
         `coredumpctl info kirari | grep -E 'Signal:|Timestamp:|build-id' | sed -E 's#/[^ ]*/##g'`

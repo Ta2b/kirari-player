@@ -152,6 +152,8 @@ constexpr std::array kWizardTexts{
     Entry{"never", "jamais"},
     Entry{"{} is chosen but does not open on this GPU (see log): {} replaces it.",
           "{} est choisi mais ne s'ouvre pas sur ce GPU (journal) : {} le remplace."},
+    Entry{"CUDA is chosen but needs an NVIDIA RTX card: {} replaces it.",
+          "CUDA est choisi mais demande une carte NVIDIA RTX : {} le remplace."},
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",
           "{} demande un pilote graphique plus récent : mettez-le à jour. {} le remplace d'ici là."},
     Entry{"Original (marked by the file)", "Originale (indiquée par le fichier)"},

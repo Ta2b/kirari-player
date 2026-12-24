@@ -32,7 +32,6 @@ using kirari::Command;
 using kirari::Credit;
 using kirari::DecodedFrame;
 using kirari::Flush;
-using kirari::kNoPts;
 using kirari::RefusalCode;
 using kirari::test::eventually;
 namespace cmd = kirari::cmd;
@@ -398,116 +397,6 @@ TEST_CASE("SourceThread: a part of the file with an earlier origin keeps its sou
   REQUIRE(sound.has_value());
   CHECK(sound->pts_us < -1'900'000);
   CHECK_FALSE(sound->discard_before_us.has_value());
-}
-
-// The parts of a recording put end to end, in transport streams.
-ClipSpec recording(std::string name, int from_ms, int frames, bool sound = true) {
-  ClipSpec spec{.name = std::move(name),
-                .container = "mpegts",
-                .codec = VideoCodec::Mpeg4,
-                .frames = frames,
-                .video_delay = from_ms / 40,
-                .audio_start_ms = from_ms};
-  if (sound) spec.audio = {{.encoder = "aac"}};
-  return spec;
-}
-
-// A source that nothing holds back, with its sound.
-struct Recording {
-  SourceInbox inbox{kSourceInboxBounds};
-  TestSink sink{1'000};
-  TestListener listener;
-  FollowedSink audio;
-  std::unique_ptr<SourceThread> thread;
-
-  explicit Recording(const std::filesystem::path& path, bool restarts = true) {
-    audio.followed = false;
-    auto started = SourceThread::start(open_media(path),
-                                       {.frames = &sink,
-                                        .listener = &listener,
-                                        .packets = {{.track = 1, .sink = &audio}},
-                                        .restarts = restarts},
-                                       inbox);
-    REQUIRE(started.has_value());
-    thread = std::move(*started);
-  }
-  // The dates of an epoch, to its end of stream.
-  std::vector<std::int64_t> pictures(std::uint32_t epoch) {
-    REQUIRE(listener.wait_end(epoch));
-    std::vector<std::int64_t> pts;
-    while (sink.queued() > 0) {
-      const auto frame = sink.pop(inbox);
-      REQUIRE(frame.has_value());
-      if (frame->epoch == epoch) pts.push_back(frame->pts_us);
-    }
-    return pts;
-  }
-  std::vector<std::int64_t> sound(std::uint32_t epoch) const {
-    const std::scoped_lock lock(audio.mutex);
-    std::vector<std::int64_t> pts;
-    for (const auto& [of, at_us] : audio.got) {
-      if (of == epoch) pts.push_back(at_us);
-    }
-    return pts;
-  }
-};
-
-TEST_CASE("SourceThread: the stream stops where the timestamps start over, and goes on after a ReadOn",
-          "[media][source]") {
-  const auto joined = join_clips("source-splice.ts", recording("source-splice-1.ts", 0, 50),
-                                 recording("source-splice-2.ts", 0, 60));
-  REQUIRE(joined.has_value());
-  Recording whole(*joined, false);
-  const std::vector<std::int64_t> all_pictures = whole.pictures(0);
-  const std::vector<std::int64_t> all_sound = whole.sound(0);
-  REQUIRE(all_pictures.size() == 110);
-  CHECK(whole.listener.read().restarts_us == kNoPts);
-
-  Recording source(*joined);
-  const std::vector<std::int64_t> first = source.pictures(0);
-  const std::vector<std::int64_t> first_sound = source.sound(0);
-  CHECK(first == std::vector(all_pictures.begin(), all_pictures.begin() + 50));
-  CHECK(std::ranges::is_sorted(first_sound));
-  CHECK(source.listener.read().played_us >= 2'000'000);
-  CHECK(source.listener.read().played_us < 2'100'000);
-  CHECK(source.listener.read().restarts_us == std::min(all_sound.front(), all_pictures.front()));
-
-  REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
-  SECTION("read on") {
-    REQUIRE(source.inbox.try_push(ReadOn{}));
-    CHECK(source.pictures(1) == std::vector(all_pictures.begin() + 50, all_pictures.end()));
-    // Nothing lost, nothing twice, each side with its own.
-    std::vector<std::int64_t> heard = first_sound;
-    std::ranges::copy(source.sound(1), std::back_inserter(heard));
-    CHECK(heard == all_sound);
-    CHECK(std::ranges::is_sorted(source.sound(1)));
-    CHECK(source.listener.read().restarts_us == kNoPts);
-    CHECK(source.listener.read().played_us >= 2'400'000);
-  }
-  SECTION("a seek instead") {
-    REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = first[10], .exact = true}}));
-    CHECK(source.pictures(1) == std::vector(first.begin() + 10, first.end()));
-    CHECK(source.listener.read().restarts_us != kNoPts);
-  }
-  CHECK(source.listener.failure_count() == 0);
-}
-
-TEST_CASE("SourceThread: a picture that goes back alone leaves in the order of the file", "[media][source]") {
-  const std::filesystem::path path = std::filesystem::path(KIRARI_MEDIA_CLIP_DIR) / "source-stray.ts";
-  {
-    std::ofstream out(path, std::ios::binary);
-    for (const ClipSpec& part :
-         {recording("source-stray-1.ts", 0, 50), recording("source-stray-2.ts", 0, 5, false),
-          recording("source-stray-3.ts", 2'200, 50)})
-      out << std::ifstream(require_clip(part), std::ios::binary).rdbuf();
-  }
-  Recording plain(path, false);
-  Recording source(path);
-  const std::vector<std::int64_t> pictures = source.pictures(0);
-  CHECK(pictures == plain.pictures(0));
-  CHECK_FALSE(std::ranges::is_sorted(pictures));
-  CHECK(source.sound(0) == plain.sound(0));
-  CHECK(source.listener.read().restarts_us == kNoPts);
 }
 
 TEST_CASE("SourceThread: a keyframe that repeats a field keeps its place in the file", "[media][source]") {

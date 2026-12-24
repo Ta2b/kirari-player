@@ -484,7 +484,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     return;
   }
   if (choices.no_video && engine_draft_) {
-    if (engine_draft_ != choices.engine_in_use) actions.emplace_back(UseEngine{.id = *engine_draft_});
+    actions.emplace_back(UseEngine{.id = *engine_draft_});
     engine_draft_.reset();
   }
   // Each delay realigns the sound (it takes back the queued blocks): a drag would chop the sound at each

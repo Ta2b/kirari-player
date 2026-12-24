@@ -101,7 +101,10 @@ void PresentWatch::start() {
 PresentWatch::~PresentWatch() = default;  // std::jthread requests the stop and waits for the thread
 
 PresentWatch::Scope::Scope(PresentWatch* watch, const char* stage) : watch_(watch) {
-  if (watch_ == nullptr) return;
+  if (watch_ == nullptr) {
+    unguarded_.emplace();
+    return;
+  }
   watch_->stage_.store(stage, std::memory_order_relaxed);
   watch_->since_us_.store(watch_->clock_(), std::memory_order_release);
 }

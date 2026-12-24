@@ -2,6 +2,12 @@
 // a download. The picture and the sound then stop together and start again together, further on. One of the
 // two alone says nothing: an image held for long has its sound, and a long silence its images. Pure, part of
 // core_types.
+//
+// Timestamps that go back, two recordings joined by a plain copy, are not followed: the second one plays
+// after a short hold when the sound leads, and runs past without sound when the screen does. Searching the
+// packets for such a place cut ordinary files: with B-frames at a variable rate or several edits in an MP4,
+// the decoding dates and the durations contradict each other in the same way, and an image lost there is
+// worse.
 #pragma once
 
 #include <algorithm>

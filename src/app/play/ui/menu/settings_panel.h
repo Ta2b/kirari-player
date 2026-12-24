@@ -89,8 +89,8 @@ struct SettingsChoices {
   int auto_peak = 0;                            // the screen's automatic peak, in nits
   bool kde_session = false;                     // KDE brightens a PQ picture (system_peak.h)
   std::vector<core::EngineId> switchable;       // installed SPAN and RIFE engines (engine_switch.h)
-  std::optional<core::EngineId> engine_in_use;  // the loaded library's
-  std::string engine_note;                      // the preferred engine refused this GPU: why
+  std::optional<core::EngineId> engine_in_use;  // the loaded library's; without a video, the next one's
+  std::string engine_note;                      // the preferred engine does not run on this GPU: why
   std::string display_text;                     // the screen according to its EDID (display_edid.h: describe)
   std::filesystem::path source_file;            // the file being played: the export is offered next to it
   // By exporter::Container, the tracks of this file an export leaves out (export_left_out).
