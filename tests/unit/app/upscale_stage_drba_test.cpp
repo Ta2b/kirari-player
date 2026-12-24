@@ -41,6 +41,7 @@ TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the p
   for (const bool fused : {false, true}) {
     for (const bool motion : {false, true}) {
       Rig rig;
+      rig.backend.offer_rife_frames(fused);
       UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
       s.rife = nullptr;
       s.drba_fused = fused;
@@ -58,6 +59,8 @@ TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the p
             std::vector<std::string>{"1", "1-2", "1-2", "2", "2-3", "2-3", "3", "3-4", "3-4", "4"});
       CHECK(rig.backend.rife_pairs() == std::vector<std::pair<std::uint32_t, std::uint32_t>>{
                                             {1, 1}, {1, 2}, {1, 2}, {2, 3}, {2, 3}, {3, 4}, {3, 4}, {4, 5}});
+      // An image is made from the frames of the input.
+      CHECK(rig.backend.count(fused && motion ? "rife_frames" : "rife_input") == 8);
       // At the first instants of (2,3) and (3,4), only the whole model also reads pair12's time.
       CHECK(rig.backend.count("rife_time") == (fused ? 2 : 4));
       // Trios (1,1,2), (1,2,3) twice, (2,3,4) twice, (3,4,5): the same again, or one frame further.

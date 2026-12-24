@@ -10,6 +10,7 @@
 #include <span>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "kernels/spec/warp.h"
 
 namespace kirari::gpu::cuda::rife {
 
@@ -20,6 +21,13 @@ struct Encoded {
   std::uint32_t* colours[3] = {};
   std::uint32_t* pairs[2] = {};  // at the size of the encoding, then reduced by 2
   // NOLINTEND(modernize-avoid-c-arrays)
+};
+
+// An image to encode: three planes in FP16 at the size of window, its place in what the network reads, zeros
+// around it. Even: its sides, and what is above it and at its left.
+struct Source {
+  const void* planes = nullptr;
+  kernels::Window window;
 };
 
 class Encoder {
@@ -33,8 +41,7 @@ class Encoder {
                                          int reduce, cudaStream_t stream, cudaError_t& error);
 
   virtual std::int64_t workspace_bytes() const = 0;
-  // image: three planes in FP16.
-  virtual cudaError_t run(cudaStream_t stream, const void* image, const Encoded& to,
+  virtual cudaError_t run(cudaStream_t stream, const Source& image, const Encoded& to,
                           void* workspace) const = 0;
 };
 

@@ -10,6 +10,33 @@
 #include "kernels/spec/rife_fused.h"
 
 namespace kirari::gpu::cuda {
+namespace {
+
+// The input and the place in it of an image, in the order of time.
+struct Place {
+  std::size_t input, of;
+};
+constexpr Place place(unsigned image) {
+  return image == 0 ? Place{0, 0} : Place{image - 1, 1};
+}
+
+rife::Ring::Inputs addresses(std::span<const Tensor> inputs) {
+  const auto at = [inputs](std::size_t i) {
+    return i < inputs.size() ? inputs[i].handle + inputs[i].offset : 0;
+  };
+  return {at(0), at(1)};
+}
+
+// The windows of the inputs as one graph key word, like fused_key.
+std::uintptr_t windows_key(std::span<const rife::Filled> filled) {
+  std::uint64_t h = 14695981039346656037ULL;
+  for (const rife::Filled& input : filled)
+    for (const int side : {input.window.x, input.window.y, input.window.width, input.window.height})
+      h = (h ^ static_cast<std::uint32_t>(side)) * 1099511628211ULL;
+  return static_cast<std::uintptr_t>(h);
+}
+
+}  // namespace
 
 // --- Loading ---
 
@@ -67,6 +94,28 @@ std::expected<void, Refusal> InterpolationEngine::try_out(const std::shared_ptr<
       forget);
 }
 
+// --- Images ---
+
+rife::Source InterpolationEngine::source(std::span<const Tensor> inputs, std::span<const rife::Filled> filled,
+                                         unsigned image) const {
+  const auto [input, of] = place(image);
+  if (input < filled.size() && filled[input].in_place())
+    return {.planes = tensor_address(filled[input].frames[of]), .window = filled[input].window};
+  return {.planes = static_cast<const std::byte*>(tensor_address(inputs[input])) + 3 * of * plane(),
+          .window = {.x = 0, .y = 0, .width = is_.width, .height = is_.height}};
+}
+
+InterpolationEngine::Frames InterpolationEngine::frames_read(std::span<const Tensor> inputs,
+                                                             std::span<const rife::Filled> filled) const {
+  Frames read;
+  const rife::Ring::Pass pass = ring_.coming(addresses(inputs));
+  for (unsigned i = 0; i < is_.images; ++i) {
+    const auto [input, of] = place(i);
+    if (input < filled.size() && ring_.encodes(pass, i)) read[i] = filled[input].frames[of];
+  }
+  return read;
+}
+
 // --- Calls ---
 
 std::expected<bool, Refusal> InterpolationEngine::gives_motion(std::span<const Tensor> inputs,
@@ -89,8 +138,9 @@ std::expected<bool, Refusal> InterpolationEngine::gives_motion(std::span<const T
 std::expected<void, Refusal> InterpolationEngine::enqueue(cudaStream_t stream,
                                                           const std::shared_ptr<SharedActivations>& arena,
                                                           std::span<const Tensor> inputs,
-                                                          std::span<const Tensor> outputs) {
-  auto queued = queue(stream, arena, inputs, outputs);
+                                                          std::span<const Tensor> outputs,
+                                                          std::span<const rife::Filled> filled) {
+  auto queued = queue(stream, arena, inputs, outputs, filled);
   // After a refusal, even before the chain, its announcement does not go to the next call.
   if (!queued) ring_.forget();
   return queued;
@@ -99,10 +149,14 @@ std::expected<void, Refusal> InterpolationEngine::enqueue(cudaStream_t stream,
 std::expected<void, Refusal> InterpolationEngine::queue(cudaStream_t stream,
                                                         const std::shared_ptr<SharedActivations>& arena,
                                                         std::span<const Tensor> inputs,
-                                                        std::span<const Tensor> outputs) {
+                                                        std::span<const Tensor> outputs,
+                                                        std::span<const rife::Filled> filled) {
   if (!arena) return refuse(RefusalCode::GraphInvalid, std::format("{}: activation area missing", is_.name));
   const auto motion = gives_motion(inputs, outputs);
   if (!motion) return std::unexpected(motion.error());
+  if (!*motion && std::ranges::any_of(filled, &rife::Filled::in_place))
+    return refuse(RefusalCode::FormatUnsupported,
+                  std::format("{}: an image is made from the planes of the input", is_.name));
   // The motion of an image, which goes from the last block to the warp, after the rest.
   const std::int64_t bytes = work_bytes_ + (*motion ? 0 : static_cast<std::int64_t>(5 * plane()));
   if (auto ok = arena->reserve(bytes); !ok) return ok;
@@ -111,7 +165,12 @@ std::expected<void, Refusal> InterpolationEngine::queue(cudaStream_t stream,
     zone_generation_ = arena->generation();
     graphs_.clear();  // captured on another address
   }
-  Call call{.inputs = inputs, .area = static_cast<std::byte*>(arena->data())};
+  Call call{.inputs = inputs,
+            .window = filled.empty()
+                          ? kernels::Window{.x = 0, .y = 0, .width = is_.width, .height = is_.height}
+                          : filled[0].window,
+            .area = static_cast<std::byte*>(arena->data())};
+  for (unsigned i = 0; i < is_.images; ++i) call.images[i] = source(inputs, filled, i);
   if (*motion) {
     call.motion = {.flow = tensor_address(outputs[0]), .mask = tensor_address(outputs[1])};
   } else {
@@ -119,18 +178,16 @@ std::expected<void, Refusal> InterpolationEngine::queue(cudaStream_t stream,
     call.motion = {.flow = after, .mask = after + 4 * plane()};
     call.image = tensor_address(outputs[0]);
   }
-  const auto at = [inputs](std::size_t i) {
-    return i < inputs.size() ? inputs[i].handle + inputs[i].offset : 0;
-  };
-  call.pass = ring_.next({at(0), at(1)});
+  const Frames frames = frames_read(inputs, filled);
+  call.pass = ring_.next(addresses(inputs));
   const FusedGraphs::Key key{
       fused_key(inputs),
       fused_key(outputs),
-      variant(),
+      windows_key(filled),
       reinterpret_cast<std::uintptr_t>(arena->data()),
       static_cast<std::uintptr_t>(arena->generation()),
       static_cast<std::uintptr_t>(call.pass.encode) | static_cast<std::uintptr_t>(call.pass.first) << 8U,
-      0};
+      fused_key(frames)};
   return graphs_.launch(stream, key, [&] { return chain(stream, call); });
 }
 
