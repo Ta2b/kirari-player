@@ -20,7 +20,6 @@
 #include "gpu/nvidia/nets/rife/interpolation.h"
 #include "gpu/nvidia/nets/rife/trunk.h"
 #include "gpu/nvidia/verdict/keys.h"
-#include "kernels/spec/drba_fused.h"
 
 namespace kirari::gpu::cuda {
 
@@ -43,7 +42,6 @@ class DrbaFusedEngine final : public InterpolationEngine {
 
   std::expected<void, Refusal> chain(cudaStream_t stream, const Call& call) const override;
 
-  kernels::DrbaFusedPlan plan_;
   std::unique_ptr<drba::Frames> frames_;
   std::unique_ptr<rife::Encoder> encoder_;
   std::vector<Block> blocks_;

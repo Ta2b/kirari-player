@@ -52,7 +52,6 @@ std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
     return refuse(RefusalCode::Cancelled, "direct CUDA DistilDRBA cancelled");
   const DrbaFusedKey key{.height = manifest.height,
                          .width = manifest.width,
-                         .plan = manifest.plan,
                          .engines = std::vector<std::string>(4, std::string(kCudaDirect))};
   return Artifact{.cache_key = drba_fused_artifact_key(key), .path = model.onnx_path};
 }

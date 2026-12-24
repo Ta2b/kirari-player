@@ -1,7 +1,7 @@
 // The kernels that link the blocks of DistilDRBA in the CUDA backend (docs/engines.md, "DistilDRBA"), without
-// a model, at the two scales of the network (kernels/spec/drba_fused.h): the assembly of each block in its
-// two parts, the head of the last one, the enlarged motion, the created image. Random data, against the same
-// steps in double (kernels/ref/drba_fused.h, conv_reference.h). The encoder: encoder_test.cpp.
+// a model (kernels/spec/drba_fused.h): the assembly of each block in its two parts, the head of the last one,
+// the enlarged motion, the created image. Random data, against the same steps in double
+// (kernels/ref/drba_fused.h, conv_reference.h). The encoder: encoder_test.cpp.
 #include "kernels/ref/drba_fused.h"
 
 #include <algorithm>
@@ -42,7 +42,7 @@ namespace {
 namespace cuda = gpu::cuda;
 namespace drba = gpu::cuda::drba;
 namespace rife = gpu::cuda::rife;
-using kernels::DrbaFusedPlan;
+using kernels::kDrbaFusedReduce;
 using kernels::ref::DrbaFusedState;
 
 constexpr std::size_t kImages = drba::kImages, kColours = 3, kChannels = kernels::kDrbaFusedEncodeChannels;
@@ -63,16 +63,16 @@ std::size_t area_of(int height, int width) {
 // Three random images, their encodings, and random outputs of the blocks: flows of a few pixels. Reduced to
 // the size of a block, the images have values that a texture holds, on ten bits: the three sizes do not read
 // the same pixels.
-DrbaFusedState random_state(const DrbaFusedPlan& plan, int h, int w, double instant, std::uint32_t seed) {
+DrbaFusedState random_state(int h, int w, double instant, std::uint32_t seed) {
   std::mt19937 rng(seed);
   std::uniform_int_distribution<int> colour(0, 1023);
   std::uniform_real_distribution<double> encoding(-1., 1.), spread(-1.5, 1.5);
-  DrbaFusedState state{.plan = plan, .height = h, .width = w, .instant = instant};
+  DrbaFusedState state{.height = h, .width = w, .instant = instant};
   const std::size_t area = area_of(h, w);
   state.images.resize(kImages * kColours * area);
   std::ranges::generate(state.images, [&] { return colour(rng) / 1023.; });
   for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k) {
-    const int s = kernels::drba_fused_reduce(plan, k);
+    const int s = kernels::drba_fused_reduce(k);
     for (std::size_t c = 0; c < kImages * kColours; ++c)
       for (int y = s / 2 - 1; y < h; y += s)
         for (int x = s / 2 - 1; x < w; x += s) {
@@ -80,11 +80,11 @@ DrbaFusedState random_state(const DrbaFusedPlan& plan, int h, int w, double inst
           at[1] = at[w] = at[w + 1] = at[0];
         }
   }
-  state.encode.resize(kImages * kChannels * area_of(h / plan.tail, w / plan.tail));
+  state.encode.resize(kImages * kChannels * area_of(h / kDrbaFusedReduce, w / kDrbaFusedReduce));
   std::ranges::generate(state.encode, [&] { return as_half(encoding(rng)); });
   for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k) {
     std::vector<double>& y =
-        state.y.emplace_back(static_cast<std::size_t>(kernels::drba_fused_y(plan, k, h, w).elements()));
+        state.y.emplace_back(static_cast<std::size_t>(kernels::drba_fused_y(k, h, w).elements()));
     std::ranges::generate(y, [&] { return as_half(spread(rng)); });
   }
   return state;
@@ -107,9 +107,9 @@ std::vector<double> halved(std::span<const double> planes, int h, int w) {
 
 // The texels of the image n of a state and of its encoding, at every size.
 void store(const rife::Encoded& to, const DrbaFusedState& s, std::size_t n) {
-  const int t = s.plan.tail, h = s.height / t, w = s.width / t;
+  const int h = s.height / kDrbaFusedReduce, w = s.width / kDrbaFusedReduce;
   for (int size = 0; size < drba::kLevels; ++size) {
-    const std::vector<double> images = kernels::ref::drba_fused_images(s, t << size);
+    const std::vector<double> images = kernels::ref::drba_fused_images(s, kDrbaFusedReduce << size);
     send_colours(to.colours[size], std::span(images).subspan(n * kColours * area_of(h >> size, w >> size)),
                  h >> size, w >> size);
   }
@@ -124,17 +124,17 @@ void store(const rife::Encoded& to, const DrbaFusedState& s, std::size_t n) {
 }
 
 Given given_by(const DrbaFusedState& s, int k) {
-  const kernels::DrbaFusedDims dims = kernels::drba_fused_y(s.plan, k, s.height, s.width);
+  const kernels::DrbaFusedDims dims = kernels::drba_fused_y(k, s.height, s.width);
   return given(by_pixels(s.y[static_cast<std::size_t>(k)], dims.height, dims.width, dims.channels));
 }
 
 // --- Assembly ---
 
-void check_assembly(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed) {
+void check_assembly(int h, int w, std::uint32_t seed) {
   constexpr std::array kOutputs{96, 64, 48};
-  DrbaFusedState state = random_state(plan, h, w, .25, seed);
+  DrbaFusedState state = random_state(h, w, .25, seed);
   cudaError_t error = cudaSuccess;
-  const auto frames = drba::Frames::create(h / plan.tail, w / plan.tail, error);
+  const auto frames = drba::Frames::create(h / kDrbaFusedReduce, w / kDrbaFusedReduce, error);
   REQUIRE(frames != nullptr);
   drba::Glue::Trio trio{};
   for (std::size_t n = 0; n < kImages; ++n) {
@@ -142,10 +142,10 @@ void check_assembly(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed)
     store(trio[n]->texels, state, n);
   }
   const Device time(sizeof(std::uint16_t));
-  TablesOnCard tables(h / plan.tail, w / plan.tail);
+  TablesOnCard tables(h / kDrbaFusedReduce, w / kDrbaFusedReduce);
   Draw draw(seed);
   for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k) {
-    const kernels::DrbaFusedDims dims = kernels::drba_fused_x(plan, k, h, w);
+    const kernels::DrbaFusedDims dims = kernels::drba_fused_x(k, h, w);
     const auto input = [&] {
       return by_pixels(kernels::ref::drba_fused_block_input(state, k), dims.height, dims.width,
                        dims.channels);
@@ -158,7 +158,7 @@ void check_assembly(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed)
     REQUIRE(glue->prepare(nullptr, trio) == cudaSuccess);
     // The instants of a trio, on both sides of ½, on what the glue made once for all of them.
     for (const double instant : {.375, .5, .75}) {
-      INFO(std::format("{}x{} / {}, block {}, instant {}", w, h, plan.tail, k, instant));
+      INFO(std::format("{}x{}, block {}, instant {}", w, h, k, instant));
       state.instant = instant;
       upload_half(time.get(), {instant});
       const Values want = convolved(conv, input(), nullptr);
@@ -173,11 +173,11 @@ void check_assembly(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed)
 // --- The end ---
 
 // The head of the last block, then the motion at the size of the images and the image that it gives.
-void check_end(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed) {
-  INFO(std::format("{}x{} / {}", w, h, plan.tail));
-  DrbaFusedState state = random_state(plan, h, w, 0., seed);
+void check_end(int h, int w, std::uint32_t seed) {
+  INFO(std::format("{}x{}", w, h));
+  DrbaFusedState state = random_state(h, w, 0., seed);
   std::ranges::transform(state.images, state.images.begin(), as_half);
-  const int eh = h / plan.tail, ew = w / plan.tail;
+  const int eh = h / kDrbaFusedReduce, ew = w / kDrbaFusedReduce;
   Draw draw(seed);
   const Values in = draw.values(eh / 4, ew / 4, 96, 1.F);
   const onnx::GmfssGridConv conv = draw.conv(96, kernels::kDrbaFusedOutChannels, 2, true);
@@ -201,8 +201,8 @@ void check_end(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed) {
       images(state.images.size() * sizeof(std::uint16_t)), image(3 * area * sizeof(std::uint16_t)),
       time(sizeof(std::uint16_t));
   const rife::Motion motion{.flow = whole_flow.get(), .mask = whole_mask.get()};
-  REQUIRE(drba::launch_end({.flow = flow, .mask = tables.get().mask, .scale = plan.tail, .motion = motion},
-                           nullptr) == cudaSuccess);
+  REQUIRE(drba::launch_end({.flow = flow, .mask = tables.get().mask, .motion = motion}, nullptr) ==
+          cudaSuccess);
   const kernels::ref::DrbaFusedMotion got{.flow = flow_in_planes(download_half(whole_flow.get(), 4 * area)),
                                           .mask = download_half(whole_mask.get(), area)},
       end = kernels::ref::drba_fused_motion(state);
@@ -230,24 +230,22 @@ void check_end(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed) {
   }
 }
 
-constexpr DrbaFusedPlan kNormal{.tail = 4}, kHalfFlow{.tail = 8};
-
 }  // namespace
 
 TEST_CASE("Fused DistilDRBA: the CUDA assembly of each block follows the double-precision reference",
           "[backend_cuda][cuda][drba_fused][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  check_assembly(kNormal, 256, 512, 1);
-  check_assembly(kNormal, 704, 1216, 2);
-  check_assembly(kHalfFlow, 512, 256, 3);
+  check_assembly(256, 512, 1);
+  check_assembly(704, 1216, 2);
+  check_assembly(512, 256, 3);
 }
 
 TEST_CASE("Fused DistilDRBA: the end of the network on CUDA follows the double-precision reference",
           "[backend_cuda][cuda][drba_fused][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  check_end(kNormal, 256, 512, 1);
-  check_end(kNormal, 704, 1216, 2);
-  check_end(kHalfFlow, 512, 256, 3);
+  check_end(256, 512, 1);
+  check_end(704, 1216, 2);
+  check_end(512, 256, 3);
 }
 
 TEST_CASE("Fused DistilDRBA: a layer no CUDA kernel does is refused", "[backend_cuda][cuda][drba_fused]") {

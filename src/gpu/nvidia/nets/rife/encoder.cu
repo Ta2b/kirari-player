@@ -350,7 +350,7 @@ std::unique_ptr<Encoder> loaded(std::span<const RifeNativeConv> layers, int heig
 std::unique_ptr<Encoder> Encoder::create(std::span<const RifeNativeConv> layers, int height, int width,
                                          int reduce, cudaStream_t stream, cudaError_t& error) {
   if (height <= 0 || width <= 0 || height % 2 != 0 || width % 2 != 0 ||
-      (reduce != 1 && (reduce % 4 != 0 || height % 4 != 0 || width % 4 != 0))) {
+      (reduce != 1 && (reduce != 4 || height % 4 != 0 || width % 4 != 0))) {
     error = cudaErrorInvalidValue;
     return nullptr;
   }
