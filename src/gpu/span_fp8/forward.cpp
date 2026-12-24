@@ -1,6 +1,7 @@
 #include "gpu/span_fp8/forward.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 
@@ -33,7 +34,7 @@ struct Map {
   }
 };
 
-// A convolution of the package in f32, stored [output][position][input] over the real inputs only.
+// A convolution of the package in f32, stored [position][input][output] over the real inputs only.
 struct Dense {
   int outs = 0;
   int side = 1;  // 1 or 3
@@ -49,10 +50,10 @@ Dense dense(const Conv& conv, int outs, int side, int groups, int stored, int re
   const int taps = side * side;
   d.weights.reserve(static_cast<std::size_t>(outs) * static_cast<std::size_t>(taps) *
                     static_cast<std::size_t>(d.inputs));
-  for (int o = 0; o < outs; ++o)
-    for (int t = 0; t < taps; ++t)
-      for (int g = 0; g < groups; ++g)
-        for (int c = 0; c < real; ++c) {
+  for (int t = 0; t < taps; ++t)
+    for (int g = 0; g < groups; ++g)
+      for (int c = 0; c < real; ++c)
+        for (int o = 0; o < outs; ++o) {
           const std::size_t from =
               (static_cast<std::size_t>(o * taps + t) * static_cast<std::size_t>(groups) +
                static_cast<std::size_t>(g)) *
@@ -64,25 +65,30 @@ Dense dense(const Conv& conv, int outs, int side, int groups, int stored, int re
   return d;
 }
 
+// The outputs of a pixel are summed side by side, one input after the other: each sum keeps the order of a
+// loop over its own inputs, hence its bits, and the inner loop is one that compilers turn into vectors.
 Map convolve(const Map& in, const Dense& d, bool relu) {
   Map out(in.height, in.width, d.outs);
   const int r = d.side / 2;
-  const auto n = static_cast<std::size_t>(d.inputs);
+  const auto inputs = static_cast<std::size_t>(d.inputs), outs = static_cast<std::size_t>(d.outs);
+  std::array<float, std::max(kChannels, kPixelChannels)> sums{};
   for (int y = 0; y < in.height; ++y)
     for (int x = 0; x < in.width; ++x) {
-      float* o = out.at(y, x);
-      for (int oc = 0; oc < d.outs; ++oc) {
-        float acc = d.bias[static_cast<std::size_t>(oc)];
-        const float* w = d.weights.data() + static_cast<std::size_t>(oc * d.side * d.side) * n;
-        for (int ky = 0; ky < d.side; ++ky)
-          for (int kx = 0; kx < d.side; ++kx, w += n) {
-            const int yy = y + ky - r, xx = x + kx - r;
-            if (yy < 0 || xx < 0 || yy >= in.height || xx >= in.width) continue;
-            const float* p = in.at(yy, xx);
-            for (std::size_t c = 0; c < n; ++c) acc += w[c] * p[c];
+      std::ranges::copy(d.bias, sums.begin());
+      const float* w = d.weights.data();
+      for (int ky = 0; ky < d.side; ++ky)
+        for (int kx = 0; kx < d.side; ++kx, w += inputs * outs) {
+          const int yy = y + ky - r, xx = x + kx - r;
+          if (yy < 0 || xx < 0 || yy >= in.height || xx >= in.width) continue;
+          const float* p = in.at(yy, xx);
+          for (std::size_t c = 0; c < inputs; ++c) {
+            const float value = p[c];
+            const float* tap = w + c * outs;
+            for (std::size_t o = 0; o < outs; ++o) sums[o] += tap[o] * value;
           }
-        o[oc] = relu ? std::max(acc, 0.0F) : acc;
-      }
+        }
+      float* to = out.at(y, x);
+      for (std::size_t o = 0; o < outs; ++o) to[o] = relu ? std::max(sums[o], 0.0F) : sums[o];
     }
   return out;
 }

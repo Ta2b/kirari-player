@@ -24,9 +24,10 @@
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/view.h"
 #include "gpu/nvidia/sched/activations.h"
-#include "gpu/span_fp8/package.h"
 
 namespace kirari::gpu::cuda {
+
+struct NativeReference;  // verdict/span_fp8_check.h
 
 // The key of an Artifact of this engine: image_key.h, prefix kSpanKeyPrefix. The file of a package, whole.
 // Refusal FileUnreadable.
@@ -100,17 +101,17 @@ class SpanFp8Engine final : public Engine {
  private:
   SpanFp8Engine() = default;
   // A Winograd net against the one in place: true if it takes its place.
-  std::expected<bool, Refusal> try_winograd_net(const span_fp8::Package& package, SpanFp8Weights weights,
+  std::expected<bool, Refusal> try_winograd_net(const NativeReference& reference, SpanFp8Weights weights,
                                                 void* workspace, SpanWinograd winograd);
   // The resident Winograd, on every card that can hold its weights and at every size, then its f16 sums
   // around the blocks: true if either takes the place of the direct kernels.
-  std::expected<bool, Refusal> try_resident(const span_fp8::Package& package, const SpanFp8Weights& weights,
+  std::expected<bool, Refusal> try_resident(const NativeReference& reference, const SpanFp8Weights& weights,
                                             void* workspace);
   std::expected<void, Refusal> try_direct_relu(SpanFp8Weights weights, void* workspace, int height,
                                                int width);
-  std::expected<void, Refusal> validate_nets(const span_fp8::Package& package, const SpanFp8Weights& weights,
+  std::expected<void, Refusal> validate_nets(const NativeReference& reference, const SpanFp8Weights& weights,
                                              void* workspace, bool vertical_winograd);
-  std::expected<void, Refusal> place_for_load(const span_fp8::Package& package, const SpanFp8Weights& weights,
+  std::expected<void, Refusal> place_for_load(const NativeReference& reference, const SpanFp8Weights& weights,
                                               const std::shared_ptr<SharedActivations>& shared,
                                               bool vertical_winograd, bool& allocation_refused);
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);

@@ -99,14 +99,22 @@ float native_check_pattern(int c, int y, int x) {
   return std::clamp(0.4F + wave + step + ramp, 0.0F, 1.0F);
 }
 
-std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, const span_fp8::Package& package,
-                                                           int height, int width) {
-  const int side = std::min({kNativeCheckSide, height, width}) / 2 * 2;
-  const int exact = std::min(span_fp8::exact_side(side, static_cast<int>(package.blocks.size())), 2 * side);
-  if (exact <= 0) return std::nullopt;
-  std::vector<std::uint16_t> image;
+NativeReference native_reference(const span_fp8::Package& package, int height, int width) {
+  NativeReference reference;
+  reference.side = std::min({kNativeCheckSide, height, width}) / 2 * 2;
+  reference.exact = std::min(span_fp8::exact_side(reference.side, static_cast<int>(package.blocks.size())),
+                             2 * reference.side);
+  if (reference.exact <= 0) return {};
   std::vector<float> crop;
-  make_input(side, image, crop);
+  make_input(reference.side, reference.crop, crop);
+  reference.output = span_fp8::forward(package, crop, reference.side, reference.side);
+  return reference;
+}
+
+std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, const NativeReference& reference,
+                                                           int height, int width) {
+  const auto& [side, exact, image, cpu] = reference;
+  if (exact <= 0) return std::nullopt;
   Buffers buffers;
   const std::size_t in_bytes =
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width) * 2;
@@ -132,7 +140,6 @@ std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, cons
   if (cudaError_t e = cudaStreamSynchronize(buffers.stream); e != cudaSuccess) return failed(e, "run");
   auto gpu = read_corner(buffers.output, height, width, exact);
   if (!gpu) return std::unexpected(std::move(gpu.error()));
-  const std::vector<float> cpu = span_fp8::forward(package, crop, side, side);
   const double psnr = corner_psnr(*gpu, cpu, side, exact);
   if (!(psnr >= kNativeCheckDb))
     return refuse(
