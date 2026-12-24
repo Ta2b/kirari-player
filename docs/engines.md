@@ -95,7 +95,8 @@ the L2 (3 to 6 MB) cannot hold the rings of the waves.
 - The tensors are in the order of the operand of a product (`nets/span/lines.h`): a line of 128 bytes is a fragment
   of sixteen rows by eight columns, loaded and stored whole. A load costs the memory pipe of an SM two cycles per
   line that it touches, whatever it takes there (measured on a T4).
-- conv_1, conv_cat and to_pixel share one kernel, in f32 sums.
+- conv_1, conv_cat and to_pixel share one kernel, in f32 sums. to_pixel writes whole lines, to its output as to the
+  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row.
 - Each layer goes through the whole image, and the memory sets the pace: 5.1 GB for a 1080p picture at 64 channels, at
   237 GB/s (T4, `ncu`). Two things keep more of it in the L2: the SMs go down neighbouring strips side by side
   (`nets/span/shares.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
@@ -108,6 +109,10 @@ most:
 |---|---|---|
 | b8f64 | 41.5 → 10.9 ms (−74 %) | 92.1 → 24.2 ms (−74 %) |
 | b5f48 | 18.4 → 5.3 ms (−71 %) | 40.0 → 12.0 ms (−70 %) |
+
+The whole lines of to_pixel, and conv_1, conv_cat and to_pixel in strips side by side like the blocks, came after this
+table: 1.5 ± 0.7 % less at 1080p for b8f64 and 3.4 ± 0.6 % for b5f48, 0.9 ± 0.3 % and 2.0 ± 0.9 % at 720p (T4, five
+rounds).
 
 A T4 is held at 70 W, which SPAN reaches: its clock then falls to about 735 MHz, whatever is asked for. A desktop RTX 20
 has 160 W or more; its speed is still to be measured. The f32 sums of the direct kernels take three times as long as
