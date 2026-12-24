@@ -62,12 +62,20 @@ TEST_CASE("The Vulkan builder's steps make the bar and the countdown follow", "[
   // 150 real seconds against 60 expected: at twice the planned time, the bar still shows the step.
   CHECK_THAT(progress.fraction(120 * kS), WithinAbs(0.40, 1e-6));
   CHECK(progress.remaining_seconds(120 * kS) > 0.0);
+  CHECK(build_stage_text("pipelines: 5 / 12") == "Compiling the kernels");
   CHECK(build_stage_text("kernels: 12 / 37") == "Measuring kernels");
   CHECK(build_stage_text("gate: 2 / 3") == "Checking quality");
   // F38-11: the builder's other words are translated too, an unknown one is not shown raw.
   CHECK(build_stage_text("import") == "Reading the model");
   CHECK(build_stage_text("lowered") == "Writing the kernels");
   CHECK(build_stage_text("something new").empty());
+}
+
+TEST_CASE("The pipelines created move the bar too", "[app][build]") {
+  BuildProgress progress(60.0, 0);
+  progress.marker(0.20F, "pipelines: 6 / 12");
+  CHECK(progress.stepped());
+  CHECK_THAT(progress.fraction(kS), WithinAbs(0.20, 1e-6));
 }
 
 TEST_CASE("The bar does not go back when the builder's steps take over from the time", "[app][build]") {

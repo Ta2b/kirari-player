@@ -20,6 +20,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     kernel_ops_test.cpp
     pan_warp_test.cpp
     kernel_planes_test.cpp
+    net_agreement_test.cpp
     net_alias_test.cpp
     net_artcnn_test.cpp
     net_conv_cn_wino_test.cpp

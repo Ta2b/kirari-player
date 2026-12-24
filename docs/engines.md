@@ -793,6 +793,11 @@ The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Wi
 in FP16. Kernel variants are chosen at load time and checked twice: each layer against the direct kernel, then
 the whole network by the end-to-end gate.
 
+A network's pipelines are created together (`PipelineCache::prepare`), on eight threads at most, the caller's included,
+one processor left to the player; what a check compares is read as the tensors hold it (`tune/agreement.h`). First
+opening at 1080p on an L4 with 12 processors: 4.2 s for SPAN b5f48 and 4.6 s for RIFE 4.25 with nothing cached, 2.8 and
+2.3 s when the driver already holds the shaders.
+
 A module that does not say how it rounds its float16 results leaves the choice to the driver. NVIDIA's (580.82)
 rounds a float stored in float16 to the nearest value on Ada and toward zero on Turing (RTX 20, GTX 16), where
 every tensor of every network then lost half a step on average. On a Tesla T4, against the exact network, GMFSS's

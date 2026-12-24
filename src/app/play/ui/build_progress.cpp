@@ -16,6 +16,7 @@ std::string build_stage_text(std::string_view stage) {
   // The Vulkan builder's steps (gpu/vulkan/backend/net/build.cpp, tune/gate.cpp) are worded for the log: the
   // screen shows their meaning.
   if (stage == "import") return i18n::tr("Reading the model");
+  if (stage.starts_with("pipelines: ")) return i18n::tr("Compiling the kernels");
   if (stage.starts_with("kernels: ")) return i18n::tr("Measuring kernels");
   if (stage == "lowered") return i18n::tr("Writing the kernels");
   if (stage.starts_with("gate: ")) return i18n::tr("Checking quality");
@@ -51,9 +52,10 @@ BuildProgress::BuildProgress(double expected_seconds, std::int64_t started_us)
     : expected_s_(expected_seconds > 1.0 ? expected_seconds : 1.0), started_us_(started_us) {}
 
 void BuildProgress::marker(float fraction, std::string_view stage) {
-  // The steps that tell the real progress: the kernel measurement and Vulkan's quality gate (weighted by the
-  // cost of the measured layers).
-  const bool vulkan = stage.starts_with("kernels: ") || stage.starts_with("gate: ");
+  // The steps that tell the real progress: the pipelines created, the kernel measurement and Vulkan's quality
+  // gate (weighted by the cost of the measured layers).
+  const bool vulkan =
+      stage.starts_with("pipelines: ") || stage.starts_with("kernels: ") || stage.starts_with("gate: ");
   if (vulkan && fraction > 0.10F) stepped_ = true;
   // Without them, only the start and end markers serve as a floor.
   if (!stepped_ && fraction > 0.10F && fraction < 0.95F) return;

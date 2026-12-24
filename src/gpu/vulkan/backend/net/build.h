@@ -57,6 +57,12 @@ struct BuildRequest {
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
 
+// Where the bar stands once the layers are chosen: the end-to-end gate has the rest. By the time of a first
+// opening on an L4 (SPAN b5f48 and RIFE 4.25 at 1080p): 33 % for the pipelines of the layer checks, 22 % for
+// the checks, 45 % for the gate. A tuner that measures the layers spends minutes on them, seconds on the
+// gate.
+float layers_share(const Autotuner* tuner);
+
 // Refusal: those of lower (import, shapes, passes), InputMismatch (model with several inputs),
 // FeatureUnavailable (float16 without 16-bit storage), OperatorUnknown and ShapeInvalid of the lowering,
 // Cancelled (stop requested), those of the autotuner. Null tuner: default choices. The caller saves the

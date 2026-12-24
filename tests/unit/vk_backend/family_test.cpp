@@ -383,11 +383,12 @@ TEST_CASE("Autotuner: each candidate against the host, pseudo-random inputs", "[
   for (const net::KernelChoice& choice : options) {
     INFO(choice.variant);
     const net::Measured measured = require_value(tuner.measure(graph, 0, choice));
-    REQUIRE(measured.output.size() == expected.size());
+    const std::vector<float> got = measured_output(graph, 0, measured);
+    REQUIRE(got.size() == expected.size());
     std::size_t wrong = 0;
     for (std::size_t i = 0; i < expected.size(); ++i) {
       const float slack = (tolerance * peak) + (tolerance * std::abs(expected[i]));
-      wrong += static_cast<std::size_t>(!(std::abs(measured.output[i] - expected[i]) <= slack));
+      wrong += static_cast<std::size_t>(!(std::abs(got[i] - expected[i]) <= slack));
     }
     CHECK(wrong == 0);
     CHECK(measured.median_us > 0.0);

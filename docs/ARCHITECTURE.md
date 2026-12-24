@@ -100,7 +100,8 @@ window can hold a call as long as a freeze does.
 
 A thread is started by `start_thread()` (`core/thread.h`); an exception escaping it becomes `ThreadFailed` without
 taking the process down. Each thread only waits on its `Inbox`. Threads: main (SDL, interface, rendering), source,
-audio, subtitles, onnx (the GPU chain), and those of the backends.
+audio, subtitles, onnx (the GPU chain), and those of the backends. A computation that the player waits for, such as a
+check at opening, is shared between the processors by `in_parallel()` (`core/parallel.h`).
 
 ## Log
 

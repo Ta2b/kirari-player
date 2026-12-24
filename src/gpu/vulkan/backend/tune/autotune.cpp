@@ -20,14 +20,15 @@
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/agreement.h"
 #include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/measure.h"
 #include "gpu/vulkan/backend/tune/query.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
-#include "kirari_vk_backend_spirv.h"
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
@@ -45,7 +46,7 @@ namespace {
 // not see (candidate_set).
 constexpr std::string_view kCandidateSet = "c13";
 
-// --- Signatures and output comparisons ---
+// --- Signatures and outputs ---
 
 // Incremental hash of integers, FNV-1a over their eight bytes.
 class Signature {
@@ -89,46 +90,11 @@ std::size_t pattern_bytes(lower::DataType type) {
   return type == lower::DataType::F32 ? std::size_t{kPatternPeriodF32} * 4 : 0;
 }
 
-std::vector<float> as_floats(std::span<const std::byte> bytes, lower::DataType type) {
-  std::vector<float> out;
-  if (type == lower::DataType::F16) {
-    out.resize(bytes.size() / 2);
-    for (std::size_t i = 0; i < out.size(); ++i) {
-      std::uint16_t bits = 0;
-      std::memcpy(&bits, bytes.data() + (2 * i), 2);
-      out[i] = kernels::ref::half_to_float(bits);
-    }
-  } else if (type == lower::DataType::F32) {
-    out.resize(bytes.size() / 4);
-    std::memcpy(out.data(), bytes.data(), out.size() * 4);
-  }
+// The output of a measurement, on the host.
+OutputBytes output_bytes(const lower::Graph& graph, std::size_t node, const Measured& measured) {
+  OutputBytes out{.type = graph.tensors[graph.nodes[node].outputs[0]].type};
+  if (measured.output) out.bytes = {measured.output->mapped(), measured.output->size()};
   return out;
-}
-
-// The output of a measurement returned to the allocator, capacity included.
-void give_back(std::vector<float>& output) {
-  std::vector<float>().swap(output);
-}
-
-// Does a candidate's output agree with the reference's? Allowed difference: 3 % of the largest value of the
-// reference plus 2 % of the value (float16 sums of direct_f16p). The output of a variant against the
-// reference, at the tolerance of its precision: float sums at 1 % of the peak plus 1 % of the value, reduced
-// precision (low_precision) at 3 % plus 2 %.
-bool agrees(const std::vector<float>& out, const std::vector<float>& ref, bool low) {
-  if (out.size() != ref.size()) return false;
-  const float of_peak = low ? 0.03F : 0.01F;
-  const float of_value = low ? 0.02F : 0.01F;
-  float peak = 0.0F;
-  for (const float v : ref) {
-    if (std::isfinite(v)) peak = std::max(peak, std::abs(v));
-  }
-  for (std::size_t i = 0; i < out.size(); ++i) {
-    if (std::isnan(out[i]) != std::isnan(ref[i])) return false;
-    if (std::isnan(ref[i])) continue;
-    if (!(std::abs(out[i] - ref[i]) <= (of_peak * peak) + (of_value * std::abs(ref[i])) + 1e-3F))
-      return false;
-  }
-  return true;
 }
 
 // Returns the trial pipelines when leaving the scope, whatever the outcome: those of one layer no longer
@@ -235,7 +201,7 @@ std::optional<Measured> pick_best(std::vector<Measured>& measured, std::optional
       full_precision_us = m.median_us;
   }
   if (measured.empty()) return best;
-  const Measured& quick = std::ranges::min(measured, {}, &Measured::median_us);
+  const Measured& quick = *std::ranges::min_element(measured, {}, &Measured::median_us);
   const double noise = std::min(2.0 * quick.spread_us, kNoiseTieCap * quick.median_us);
   const double tie = std::max(kPrecisionTie * quick.median_us, quick.median_us + noise);
   for (Measured& m : measured) {
@@ -270,6 +236,12 @@ std::vector<KernelChoice> gated(const TunerOptions& options, std::span<const Ker
 
 }  // namespace
 
+std::string Autotuner::cache_key(std::string_view scope, std::uint64_t signature) const {
+  return std::format("{}|{}|{:016x}|{}{}{}", profile_.stable_key, scope, signature,
+                     candidate_set(profile_.target), options_.strict ? "|strict" : "",
+                     options_.verify ? "" : "|unverified");
+}
+
 std::string candidate_set(const Target& target) {
   const bool matrices = target.matrix_units || target.matrix_m8;
   return std::format("{}{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "", matrices ? "" : "q12");
@@ -284,43 +256,13 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "no candidate"});
   if (candidates.size() == 1) return candidates.front();
   const std::uint64_t signature = layer_signature(graph, node);
-  // The card and the driver's name, not its version: a driver update re-measures nothing. The version of the
-  // candidates: an entry decided before a variant was added is measured again. An entry decided without the
-  // check against the direct kernel (--no-kernel-check) keeps to itself: never taken back unchecked once the
-  // check is on again.
-  const std::string key = std::format("{}|{}|{:016x}|{}{}{}", profile_.stable_key, scope, signature,
-                                      candidate_set(profile_.target), options_.strict ? "|strict" : "",
-                                      options_.verify ? "" : "|unverified");
+  const std::string key = cache_key(scope, signature);
   if (auto hit = from_cache(graph, node, key, candidates)) return *hit;
   // The full autotuner measures everything, tables included: its ranks go to the cache, from which the tables
   // are rebuilt.
   if (options_.mode == TuneMode::Full) return measure_candidates(graph, node, candidates, key, stop);
-  // The family's table: its ranks, in order, up to the first whose output agrees. A reduced precision rank is
-  // taken again: recorded on the family itself, it only leads there if it beat the float sums by more than
-  // kPrecisionTie, and the end-to-end gate judges its loss. A rank that no longer agrees or is no longer
-  // among the candidates (variant removed, ineligible here) is skipped. In float sums only, on a small grid
-  // (coopmat K split, detail::kMatrixSplitMaxPixels), a table whose first rank is reduced precision only
-  // ranks its float ranks against it: the deduced choice, which splits K, goes first. DistilDRBA at 1080p,
-  // RTX 4070 Ti, fresh cache: 3 × 3 192 → 192 at 30 × 17, ranks "coopmat_acc16 1,2" then "coopmat 1,2", the
-  // latter at 192 µs alone and 335 in the engine, against 29 and 68 for the first coopmat
-  // ([.coopmat_grids_bench], [.drba_fused_bench]). On large grids, the same rule doubled SPAN (19.4 → 38.0 ms
-  // per pass): it stops there.
-  const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
-  const std::uint64_t pixels =
-      out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3])) : 0;
-  const bool table_low_first = [&] {
-    if (kept.empty() || tables_.own == nullptr || pixels == 0 || pixels > detail::kMatrixSplitMaxPixels)
-      return false;
-    const std::vector<KernelChoice> ranked = ranked_choices(*tables_.own, signature, all);
-    return !ranked.empty() && low_precision(ranked.front());
-  }();
-  const HaloAhead ahead = halo_ahead(graph, node, candidates, pixels);
-  if (ahead.all_tables) return default_choice(graph, node, candidates);
-  if (tables_.own != nullptr && !table_low_first && !ahead.own_table) {
-    // A lowering recipe puts its variant ahead of each rank (tune/deduced.h, with_recipes).
-    std::vector<KernelChoice> ranks =
-        with_recipes(recipe_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
-    if (auto chosen = from_ranks(graph, node, ranks, candidates, *tables_.own, signature)) {
+  if (const auto ranks = table_ranks(graph, node, candidates, all)) {
+    if (auto chosen = from_ranks(graph, node, *ranks, candidates, *tables_.own, signature)) {
       ++from_table_;
       return *chosen;
     }
@@ -331,6 +273,66 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                       node, signature));
   }
   return default_choice(graph, node, candidates);
+}
+
+// The family's table: its ranks, in order, up to the first whose output agrees. A reduced precision rank is
+// taken again: recorded on the family itself, it only leads there if it beat the float sums by more than
+// kPrecisionTie, and the end-to-end gate judges its loss. A rank that no longer agrees or is no longer among
+// the candidates (variant removed, ineligible here) is skipped. In float sums only, on a small grid (coopmat
+// K split, detail::kMatrixSplitMaxPixels), a table whose first rank is reduced precision only ranks its float
+// ranks against it: the deduced choice, which splits K, goes first. DistilDRBA at 1080p, RTX 4070 Ti, fresh
+// cache: 3 × 3 192 → 192 at 30 × 17, ranks "coopmat_acc16 1,2" then "coopmat 1,2", the latter at 192 µs alone
+// and 335 in the engine, against 29 and 68 for the first coopmat ([.coopmat_grids_bench],
+// [.drba_fused_bench]). On large grids, the same rule doubled SPAN (19.4 → 38.0 ms per pass): it stops there.
+std::optional<std::vector<KernelChoice>> Autotuner::table_ranks(const lower::Graph& graph, std::size_t node,
+                                                                std::span<const KernelChoice> candidates,
+                                                                std::span<const KernelChoice> all) const {
+  if (tables_.own == nullptr) return std::nullopt;
+  const std::uint64_t signature = layer_signature(graph, node);
+  const std::uint64_t pixels = output_pixels(graph, node);
+  const HaloAhead ahead = halo_ahead(graph, node, candidates, pixels);
+  if (ahead.all_tables || ahead.own_table) return std::nullopt;
+  if (candidates.size() < all.size() && pixels > 0 && pixels <= detail::kMatrixSplitMaxPixels) {
+    const std::vector<KernelChoice> ranked = ranked_choices(*tables_.own, signature, all);
+    if (!ranked.empty() && low_precision(ranked.front())) return std::nullopt;
+  }
+  // A lowering recipe puts its variant ahead of each rank (tune/deduced.h, with_recipes).
+  return with_recipes(recipe_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
+}
+
+std::optional<KernelChoice> Autotuner::first_checked(const lower::Graph& graph, std::size_t node,
+                                                     std::span<const KernelChoice> candidates,
+                                                     std::string_view scope) const {
+  if (!only_checks()) return std::nullopt;
+  const std::span<const KernelChoice> all = candidates;
+  const std::vector<KernelChoice> kept = gated(options_, candidates);
+  if (!kept.empty()) candidates = kept;
+  if (candidates.size() < 2) return std::nullopt;
+  const std::string key = cache_key(scope, layer_signature(graph, node));
+  if (const auto found = cache_.find(key);
+      found != cache_.end() && std::ranges::contains(candidates, found->second.choice)) {
+    if (found->second.driver == profile_.driver_build) return std::nullopt;
+    if (!low_precision(found->second.choice)) return found->second.choice;
+  }
+  if (const auto ranks = table_ranks(graph, node, candidates, all); ranks && !ranks->empty())
+    return ranks->front();
+  return default_order(graph, node, candidates).front();
+}
+
+void Autotuner::prepare(const lower::Graph& graph, std::span<const std::vector<KernelChoice>> candidates,
+                        std::string_view scope, const PipelineWatch& watch) {
+  std::vector<Program> programs;
+  for (std::size_t node = 0; node < candidates.size(); ++node) {
+    const std::optional<KernelChoice> first = first_checked(graph, node, candidates[node], scope);
+    const auto direct =
+        std::ranges::find(candidates[node], std::string_view("direct"), &KernelChoice::variant);
+    if (!first || first->variant == "direct" || direct == candidates[node].end()) continue;
+    for (const KernelChoice& choice : {*direct, *first}) {
+      Lowerer lowerer(graph, profile_.target);
+      if (lowerer.node(node, choice)) programs.push_back(lowerer.take());
+    }
+  }
+  prepare_pipelines(pipelines_, programs, watch);
 }
 
 Autotuner::HaloAhead Autotuner::halo_ahead(const lower::Graph& graph, std::size_t node,
@@ -379,8 +381,8 @@ std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
   std::ranges::stable_partition(order, [](const KernelChoice& c) { return c.variant == "direct"; });
   std::vector<Measured> probes;
   std::optional<Refusal> last_error;
-  std::optional<std::vector<float>> reference;
-  bool direct_reference = false;  // the reference comes from the direct kernel, not from a single variant
+  bool referenced = false;        // reference_ holds the output of this layer
+  bool direct_reference = false;  // it comes from the direct kernel, not from a single variant
   const TunerOptions probe{.warmup = options_.warmup, .passes = 1, .repeats = 1};
   for (const KernelChoice& c : order) {
     if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner stopped"});
@@ -389,20 +391,20 @@ std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
       last_error = m.error();
       continue;
     }
-    if (!reference) {
-      reference = std::move(m->output);
+    if (const OutputBytes out = output_bytes(graph, node, *m); !referenced) {
+      reference_.assign(out.bytes.begin(), out.bytes.end());
+      referenced = true;
       direct_reference = c.variant == "direct";
-    } else if (!agrees(m->output, *reference, low_precision(c))) {
+    } else if (!agrees(out, {.bytes = reference_, .type = out.type}, low_precision(c))) {
       ++rejected_;
       last_error =
           Refusal{RefusalCode::InputMismatch,
                   std::format("{} {}: mismatching output from the direct kernel", c.variant, tuning_text(c))};
       continue;
     }
-    // Returned, not emptied: clear(), like "= {}" (assignment of an empty initializer_list), keeps the
-    // capacity, that is the layer's whole output per kept candidate (127 MB at 1080p), and the measurement of
-    // a chain went up to 37 GiB of RAM (RTX 4070 Ti, 65 live outputs at 20 s on SPAN b8f64).
-    give_back(m->output);
+    // Given back at once: a layer's whole output per kept candidate (127 MB at 1080p) took the measurement of
+    // a chain up to 37 GiB of RAM (RTX 4070 Ti, 65 live outputs at 20 s on SPAN b8f64).
+    m->output.reset();
     probes.push_back(std::move(*m));
   }
   if (probes.empty()) {
@@ -441,7 +443,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
                    .ranking = ranking_text(only, {})};
     return only;
   }
-  const double fastest = std::ranges::min(probes, {}, &Measured::median_us).median_us;
+  const double fastest = std::ranges::min_element(probes, {}, &Measured::median_us)->median_us;
   std::vector<Measured> measured;
   std::optional<Refusal> last_error;
   for (const Measured& p : probes) {
@@ -455,7 +457,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
       last_error = m.error();
       continue;
     }
-    give_back(m->output);  // already compared at the probe
+    m->output.reset();  // already compared at the probe
     measured.push_back(std::move(*m));
   }
   if (!remeasure_noisy(graph, node, measured, stop))
@@ -491,14 +493,14 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
 bool Autotuner::remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
                                 const std::stop_token& stop) {
   if (measured.empty()) return true;
-  const Measured& quick = std::ranges::min(measured, {}, &Measured::median_us);
+  const Measured& quick = *std::ranges::min_element(measured, {}, &Measured::median_us);
   if (quick.spread_us <= kNoisy * quick.median_us) return true;
   const TunerOptions longer{
       .warmup = options_.warmup, .passes = options_.passes * 2, .repeats = options_.repeats};
   for (Measured& m : measured) {
     if (stop.stop_requested()) return false;
     if (auto again = timed(graph, node, m.choice, longer)) {
-      give_back(again->output);
+      again->output.reset();
       m = std::move(*again);
     }
   }
@@ -517,11 +519,16 @@ std::expected<bool, Refusal> Autotuner::agrees_with_direct(const lower::Graph& g
   // on TemporalFix's depthwise Convs (autotune of the RX 6500).
   if (direct == candidates.end()) return true;
   const TunerOptions once{.warmup = 0, .passes = 1, .repeats = 1};
-  auto reference = measure_with(pipelines_, graph, node, *direct, once);
-  if (!reference) return std::unexpected(reference.error());
-  auto mine = measure_with(pipelines_, graph, node, choice, once);
+  {
+    const auto reference = measure_with(pipelines_, graph, node, *direct, once);
+    if (!reference) return std::unexpected(reference.error());
+    const OutputBytes wanted = output_bytes(graph, node, *reference);
+    reference_.assign(wanted.bytes.begin(), wanted.bytes.end());
+  }
+  const auto mine = measure_with(pipelines_, graph, node, choice, once);
   if (!mine) return std::unexpected(mine.error());
-  return agrees(mine->output, reference->output, low_precision(choice));
+  const OutputBytes out = output_bytes(graph, node, *mine);
+  return agrees(out, {.bytes = reference_, .type = out.type}, low_precision(choice));
 }
 
 std::expected<const Buffer*, Refusal> Autotuner::pattern(lower::DataType type) {
@@ -611,7 +618,6 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
     if (!buffer) return std::unexpected(buffer.error());
     scratch = std::move(*buffer);
   }
-  std::vector<const Pipeline*> pipelines;
   std::uint32_t buffers = 0;
   for (const Dispatch& d : program.dispatches) {
     for (const Binding& b : d.bindings) {
@@ -621,16 +627,10 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
       if (!buffer) return std::unexpected(buffer.error());
       tensors.emplace(b.index, std::move(*buffer));
     }
-    auto pipeline = cache.get({.shader = d.shader,
-                               .constants = d.constants,
-                               .buffers = static_cast<std::uint32_t>(d.bindings.size()),
-                               .push_bytes = static_cast<std::uint32_t>(d.push.size() * 4),
-                               .spirv = spirv::words(d.shader),
-                               .subgroup_size = d.subgroup});
-    if (!pipeline) return std::unexpected(pipeline.error());
-    pipelines.push_back(*pipeline);
     buffers += static_cast<std::uint32_t>(d.bindings.size());
   }
+  const auto pipelines = pipelines_of(cache, program);
+  if (!pipelines) return std::unexpected(pipelines.error());
   const auto view = [&](const Binding& b) {
     if (b.kind == BindingKind::Tensor) return tensors.at(b.index).view();
     if (b.kind == BindingKind::Blob) return blobs[b.index].view();
@@ -691,7 +691,8 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
         const Dispatch& d = program.dispatches[k];
         views.clear();
         for (const Binding& b : d.bindings) views.push_back(view(b));
-        if (auto ok = recorder.dispatch(*pipelines[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
+        if (auto ok =
+                recorder.dispatch(*(*pipelines)[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
             !ok)
           return ok;
       }
@@ -707,9 +708,10 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
   const std::vector<double>& samples = times->samples;
   Measured result{.choice = choice, .median_us = median(samples), .spread_us = deviation(samples)};
   if (const auto out = tensors.find(n.outputs[0]); out != tensors.end()) {
-    std::vector<std::byte> bytes(lower::storage_bytes(graph.tensors[n.outputs[0]]));
-    if (auto ok = download(context_, memory_, out->second, 0, bytes); !ok) return std::unexpected(ok.error());
-    result.output = as_floats(bytes, graph.tensors[n.outputs[0]].type);
+    auto output =
+        read_back(context_, memory_, out->second, 0, lower::storage_bytes(graph.tensors[n.outputs[0]]));
+    if (!output) return std::unexpected(output.error());
+    result.output = std::move(*output);
   }
   return result;
 }

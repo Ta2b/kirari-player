@@ -133,8 +133,8 @@ struct Measured {
   KernelChoice choice;
   double median_us = 0.0;
   double spread_us = 0.0;  // standard deviation of the passes
-  // The node's output on the tuning_input inputs: choose() compares it with the direct kernel's.
-  std::vector<float> output;
+  // The node's output on the tuning_input inputs, read back: choose() compares it with the direct kernel's.
+  std::optional<Buffer> output;
 };
 
 // A layer whose kept choice is announced (announced_precision), with its time gain: the median of the choice
@@ -170,6 +170,15 @@ class Autotuner {
                                               std::span<const KernelChoice> candidates,
                                               std::string_view scope, const std::stop_token& stop = {});
 
+  // Creates together the pipelines that choose() will ask for to check these layers of a network, one list of
+  // candidates per node (net/build.cpp): those of the direct kernel and of the choice tried first.
+  void prepare(const lower::Graph& graph, std::span<const std::vector<KernelChoice>> candidates,
+               std::string_view scope, const PipelineWatch& watch = {});
+
+  // The layers are checked without any being measured: the player's openings (TuneMode::Tables), "Check
+  // kernels" on.
+  bool only_checks() const { return options_.verify && options_.mode == TuneMode::Tables; }
+
   // Measures a single choice (bench, tests). Refusal: those of the lowering and of the run.
   std::expected<Measured, Refusal> measure(const lower::Graph& graph, std::size_t node,
                                            const KernelChoice& choice);
@@ -202,6 +211,15 @@ class Autotuner {
 
  private:
   // --- Lookup without measurement (tune/autotune_lookup.cpp) ---
+  // The layer's line in the user cache: the card and the driver's name, not its version, since a driver
+  // update re-measures nothing; the version of the candidates, since an entry decided before a variant was
+  // added is measured again. An entry decided without the check against the direct kernel (--no-kernel-check)
+  // keeps to itself: never taken back unchecked once the check is on again.
+  std::string cache_key(std::string_view scope, std::uint64_t signature) const;
+  // The choice that choose() compares first with the direct kernel. Nothing: it compares none.
+  std::optional<KernelChoice> first_checked(const lower::Graph& graph, std::size_t node,
+                                            std::span<const KernelChoice> candidates,
+                                            std::string_view scope) const;
   // The user cache's choice: as is under the same driver version; under another, its output checked again,
   // and nothing if it is reduced precision (its gain does not carry over from one driver to another).
   std::optional<KernelChoice> from_cache(const lower::Graph& graph, std::size_t node, const std::string& key,
@@ -218,6 +236,8 @@ class Autotuner {
   static std::uint32_t pointwise_channels(const lower::Graph& graph, std::size_t node);
   // The largest stride of a Conv (1: another layer).
   static std::uint32_t conv_stride(const lower::Graph& graph, std::size_t node);
+  // The output pixels of a layer, batch included (0: not an image).
+  static std::uint64_t output_pixels(const lower::Graph& graph, std::size_t node);
   // The halo tiles of the deduced choice that go ahead of the tables, recorded without them: ahead of the
   // family's (own_table), or ahead of all (all_tables).
   struct HaloAhead {
@@ -226,6 +246,15 @@ class Autotuner {
   };
   HaloAhead halo_ahead(const lower::Graph& graph, std::size_t node, std::span<const KernelChoice> candidates,
                        std::uint64_t pixels) const;
+  // The ranks of the family's table to try, in order; nothing when the default choice goes ahead of them.
+  // all: the candidates before `gated` set some aside.
+  std::optional<std::vector<KernelChoice>> table_ranks(const lower::Graph& graph, std::size_t node,
+                                                       std::span<const KernelChoice> candidates,
+                                                       std::span<const KernelChoice> all) const;
+  // What default_choice tries, in order: what a lowering recipe takes first in its place (tune/deduced.h),
+  // then the deduced choice.
+  std::vector<KernelChoice> default_order(const lower::Graph& graph, std::size_t node,
+                                          std::span<const KernelChoice> candidates) const;
   // The default candidate (the first); if its output differs from the direct kernel's, the direct kernel.
   KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
                               std::span<const KernelChoice> candidates);
@@ -330,6 +359,9 @@ class Autotuner {
   std::unique_ptr<PipelineCache> trials_;
   std::optional<Buffer> pattern_f16_;
   std::optional<Buffer> pattern_f32_;
+  // The direct kernel's output, kept while the others of its layer run: on the host, out of the card's
+  // budget, in memory that the next layers use again.
+  std::vector<std::byte> reference_;
 };
 
 }  // namespace kirari::gpu::vk::net

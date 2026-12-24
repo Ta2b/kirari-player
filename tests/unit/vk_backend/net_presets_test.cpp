@@ -9,6 +9,7 @@
 #include <format>
 #include <fstream>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -284,6 +285,68 @@ TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]
     CHECK(require_value(tuner.choose(graph, 0, options, "test")) == floats[1]);
     CHECK(tuner.from_table() == 1);
   }
+}
+
+// prepare() foresees what choose() compares first with the direct kernel, from the deduced rule, the card's
+// table or the user cache: choose() is left no pipeline to create by itself.
+TEST_CASE("Autotuner: the pipelines of the layer checks are ready before the choice",
+          "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const DeviceProfile profile = profile_device(*rig.context);
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, 16, 32, 32}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w", {16, 16, 3, 3}, true, 91, 0.05F);
+  m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
+  m.output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  const std::array<std::vector<net::KernelChoice>, 1> options{
+      require_value(net::candidates(graph, 0, profile.target))};
+  std::vector<net::KernelChoice> checked;  // the direct kernel is its own reference
+  std::ranges::copy_if(options[0], std::back_inserter(checked),
+                       [](const net::KernelChoice& c) { return c.variant != "direct"; });
+  REQUIRE(checked.size() >= 2);
+  const std::uint64_t signature = net::layer_signature(graph, 0);
+  const std::string cset = net::candidate_set(profile.target);
+  const OneLayerTable own(profile.family, signature, {checked[0]}, cset, net::kLoweringVersion,
+                          profile.stable_key);
+  const std::span table(&own.table, 1);
+  const std::filesystem::path file =
+      kirari::test::scratch_root() /
+      std::format("kirari-ready-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
+  const auto cached_under = [&](std::string_view driver) {
+    std::ofstream(file) << std::format("{}|test|{:016x}|{}\t{}\t{}\t{}\n", profile.stable_key, signature,
+                                       cset, checked[1].variant, net::tuning_text(checked[1]), driver);
+    return file;
+  };
+  // The choice, and the pipelines created before it.
+  const auto chosen = [&](const std::filesystem::path& cache, std::span<const net::PresetTable> tables,
+                          bool verify = true) {
+    release_pipelines(rig);
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, cache,
+                         {.verify = verify, .mode = net::TuneMode::Tables}, tables);
+    tuner.prepare(graph, options, "test");
+    const std::size_t ready = rig.pipelines->size();
+    net::KernelChoice choice = require_value(tuner.choose(graph, 0, options[0], "test"));
+    CHECK(tuner.rejected() == 0);
+    CHECK(rig.pipelines->size() == ready);
+    return std::pair(std::move(choice), ready);
+  };
+  const auto deduced = chosen({}, {});
+  CHECK((deduced.second >= 2) == (deduced.first.variant != "direct"));
+  const auto ranked = chosen({}, table);
+  CHECK(ranked.first == checked[0]);
+  CHECK(ranked.second >= 2);
+  // Under another driver, a cached choice is checked again, but a reduced precision one is not taken back.
+  const auto updated = chosen(cached_under("another driver"), table);
+  CHECK(updated.first == (net::low_precision(checked[1]) ? checked[0] : checked[1]));
+  CHECK(updated.second >= 2);
+  // Nothing to compare: nothing to create.
+  CHECK(chosen(cached_under(profile.driver_build), table) == std::pair(checked[1], std::size_t{0}));
+  CHECK(chosen({}, table, false).second == 0);
+  std::filesystem::remove(file);
 }
 
 // A card that no table records takes the family's rule as it is, float16 sums included: without them, SPAN

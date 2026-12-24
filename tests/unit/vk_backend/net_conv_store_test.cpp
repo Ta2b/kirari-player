@@ -136,7 +136,7 @@ TEST_CASE("Bench: wide writes of the direct Conv", "[.conv_writes_bench]") {
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
       std::cout << std::format("{:<12} {:<10} {:>10.1f} ± {:.1f} µs  {:016x}\n", c.variant, tuning,
-                               m.median_us, m.spread_us, fingerprint(m.output));
+                               m.median_us, m.spread_us, fingerprint(measured_output(graph, node, m)));
     }
   }
 }

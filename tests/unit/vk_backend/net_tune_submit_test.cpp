@@ -50,7 +50,7 @@ std::uint64_t submits_of(NetRig& rig, const kirari::lower::Graph& graph, const n
   const std::uint64_t before = rig.context->queue_submits();
   const net::Measured measured = require_value(tuner.measure(graph, node, candidates.front()));
   CHECK(measured.median_us > 0.0);
-  CHECK(measured.output.size() == 16U * 32U * 32U);
+  CHECK(measured_output(graph, node, measured).size() == 16U * 32U * 32U);
   return rig.context->queue_submits() - before;
 }
 

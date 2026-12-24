@@ -204,7 +204,8 @@ class VulkanBackend final : public Backend {
   // at closing).
   void save_pipelines();
   std::mutex pipelines_saved_mutex_;
-  std::size_t pipelines_saved_ = 0;  // size of the file read or written
+  std::size_t pipelines_saved_ = 0;     // size of the file read or written
+  std::size_t pipelines_compiled_ = 0;  // PipelineCache::compiled() then
   BackendOptions options_;
   void take_trials(std::uint32_t trials);         // --vk-no-matrix, --vk-autotune (open)
   void take_f16_dot2(std::optional<bool> bench);  // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
