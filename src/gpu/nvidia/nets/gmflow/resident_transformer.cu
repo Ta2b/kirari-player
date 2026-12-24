@@ -241,8 +241,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
         most = std::max(most, w.tiles);
       }
     }
-    const Shares s = share(std::vector<int>(at((images_ * tokens_ + kGroup - 1) / kGroup), kHidden / kSlice),
-                           kDenseCosts, card.sms);
+    const Shares s = share_tokens(images_, tokens_, kHidden / kSlice, kDenseCosts, card.sms);
     parts_ = {static_cast<int>(s.blocks.size()), {book.add(s.blocks), book.add(s.parts)}};
     sms_ = card.sms;
 
