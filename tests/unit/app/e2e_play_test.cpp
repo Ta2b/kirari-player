@@ -612,8 +612,6 @@ std::optional<fs::path> wizard_clip(const std::string& name) {
 
 }  // namespace
 
-// run_engine_screen end to end, keyboard only. "q" no longer closes the player there, Enter means "Next", Tab
-// leads to "Apply and start"; the choices are written and playback follows.
 TEST_CASE("End to end: a video of the home screen is resumed with the arrows and Enter", "[.e2e][app]") {
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-resumed.mkv",
                                                                                   .width = 320,
@@ -640,6 +638,8 @@ TEST_CASE("End to end: a video of the home screen is resumed with the arrows and
   CHECK(run.output.contains("home: Show - 02.mkv"));
 }
 
+// run_engine_screen end to end, keyboard only. "q" no longer closes the player there, Enter means "Next", Tab
+// leads to "Apply and start"; the choices are written and playback follows.
 TEST_CASE("End to end: the wizard is walked through with the keyboard, \"q\" does not close it",
           "[.e2e][app]") {
   const auto clip = wizard_clip("e2e-assistant.mkv");

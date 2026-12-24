@@ -236,6 +236,43 @@ TEST_CASE("Home: the pointer takes the choice of a video back from the arrows wh
   CHECK_FALSE(view.chosen_recent);
 }
 
+TEST_CASE("Home: the arrows leave the videos to resume alone behind an open list or the menu", "[app][ui]") {
+  const auto [width, beside] = GENERATE(std::pair{1280, true}, std::pair{560, false});
+  CAPTURE(width);
+  const HiddenWindow hidden(width, 720);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  HomeView view;
+  view.recent = {RecentRow{.file = "/a/1.mkv", .title = "One"}};
+  const auto compose = [&] {
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->home(host_now_us(), view, actions));
+  };
+  compose();
+  CHECK_FALSE(view.behind);
+  (*ui)->open_settings();
+  compose();
+  CHECK(view.behind == !beside);
+  if (!beside) return;
+  // Down the menu's right column, under its tabs, the first of its lists that a click opens.
+  const float x = 0.854F * static_cast<float>(width);
+  for (float y = 108.0F; y < 600.0F && open_popup() == nullptr; y += 12.0F) {
+    point_at(**ui, x, y, host_now_us(), actions);
+    compose();
+    click_at(**ui, x, y, host_now_us(), actions);
+    compose();
+  }
+  REQUIRE(open_popup() != nullptr);
+  CHECK(view.behind);
+  SDL_Event escape{};
+  escape.type = SDL_EVENT_KEY_DOWN;
+  escape.key.key = SDLK_ESCAPE;
+  (*ui)->handle(escape, host_now_us(), actions);
+  compose();
+  CHECK_FALSE(view.behind);
+}
+
 // Whether this frame draws over the windows, where the short messages and the notices go.
 bool drawn_over(const ImDrawData* data) {
   const ImDrawList* over = ImGui::GetForegroundDrawList();

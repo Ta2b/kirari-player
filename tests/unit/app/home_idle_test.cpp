@@ -107,10 +107,7 @@ TEST_CASE("Home: the arrows go through the videos to resume, Enter opens one", "
     key.repeat = repeat;
     return recent_key(view, key);
   };
-  // Without a list, the arrows do nothing, the volume included; Enter is not taken.
-  CHECK(press(SDLK_DOWN));
-  CHECK(press(SDLK_UP));
-  CHECK_FALSE(view.chosen_recent);
+  CHECK_FALSE(press(SDLK_DOWN));  // no list
   CHECK_FALSE(press(SDLK_RETURN));
 
   view.recent = {RecentRow{.file = "/a/1.mkv"}, RecentRow{.file = "/a/2.mkv"}, RecentRow{.file = "/a/3.mkv"}};
@@ -130,6 +127,13 @@ TEST_CASE("Home: the arrows go through the videos to resume, Enter opens one", "
   CHECK_FALSE(view.open_recent);
   CHECK(press(SDLK_RETURN));
   CHECK(recent_actions(view, RecentStore{}) == std::filesystem::path("/a/3.mkv"));
+
+  view.behind = true;
+  CHECK_FALSE(press(SDLK_UP));
+  CHECK_FALSE(press(SDLK_RETURN));
+  CHECK(view.chosen_recent == 2U);
+  CHECK_FALSE(view.open_recent);
+  view.behind = false;
 
   view.chosen_recent.reset();
   CHECK(press(SDLK_UP));  // from the end

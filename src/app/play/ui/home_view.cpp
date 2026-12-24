@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <imgui.h>
@@ -20,6 +21,15 @@ using panel::kWarn;
 using panel::note;
 
 namespace {
+
+// The mouse on a line or on its ×: moved, it takes the choice back from the arrows. At rest there while they
+// choose, its tip would hide the lines around.
+void follow_pointer(HomeView& view, std::string_view tip) {
+  if (!ImGui::IsItemHovered()) return;
+  const ImVec2 moved = ImGui::GetIO().MouseDelta;
+  if (moved.x != 0.0F || moved.y != 0.0F) view.chosen_recent.reset();
+  if (!view.chosen_recent && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(tip);
+}
 
 // A "Resume" line: the title on the left, the remaining time on the right, a thin progress bar at the bottom;
 // the × on the right removes it from the list.
@@ -39,11 +49,7 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
     view.open_recent = index;
   if (dark) ImGui::PopStyleColor();
   if (chosen && std::exchange(view.reveal_chosen, false)) ImGui::ScrollToItem();
-  if (ImGui::IsItemHovered()) {
-    const ImVec2 moved = ImGui::GetIO().MouseDelta;
-    if (moved.x != 0.0F || moved.y != 0.0F) view.chosen_recent.reset();  // the mouse chooses again
-  }
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(core::to_utf8(row.file));
+  follow_pointer(view, core::to_utf8(row.file));
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
   const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
@@ -63,7 +69,7 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   ImGui::SameLine();
   ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ((height - cross) * 0.5F));
   if (ImGui::Button("\u00d7", {cross, cross})) view.forget_recent = index;
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(i18n::tr("Remove from the list"));
+  follow_pointer(view, i18n::tr("Remove from the list"));
   ImGui::PopID();
 }
 
@@ -103,6 +109,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   // Next to the settings menu, in the larger of the two places it leaves; too narrow, it overlaps it.
   float from = 0.0F;
   float room = io.DisplaySize.x;
+  view.behind = false;
   if (settings) {
     const float left = settings->left;
     const float right = io.DisplaySize.x - settings->right;
@@ -110,6 +117,8 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     if (best >= kHomeCardRoom * scale) {
       from = left >= right ? 0.0F : settings->right;
       room = best;
+    } else {
+      view.behind = true;
     }
   }
   const float width = std::max(std::min(560.0F * scale * grow, room - 2.0F * pad), 120.0F * scale);
@@ -157,7 +166,8 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::Spacing();
     if (!settings && ImGui::Button(i18n::tr("Settings (p)"))) view.show_settings = true;
     if (!settings) ImGui::SameLine();
-    note(view.recent.empty() ? i18n::tr("q: quit") : i18n::tr("↑ ↓ then Enter: resume, q: quit"));
+    note(view.recent.empty() || view.behind ? i18n::tr("q: quit")
+                                            : i18n::tr("↑ ↓ then Enter: resume, q: quit"));
   }
   ImGui::End();
 }

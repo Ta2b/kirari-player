@@ -32,6 +32,7 @@ RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& vie
 }
 
 bool recent_key(HomeView& view, const SDL_KeyboardEvent& key) {
+  if (view.recent.empty() || view.behind) return false;
   if (!key.down || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0) return false;
   std::optional<std::size_t>& chosen = view.chosen_recent;
   if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
@@ -40,7 +41,6 @@ bool recent_key(HomeView& view, const SDL_KeyboardEvent& key) {
     return true;
   }
   if (key.key != SDLK_UP && key.key != SDLK_DOWN) return false;
-  if (view.recent.empty()) return true;
   const std::size_t last = view.recent.size() - 1;
   if (key.key == SDLK_DOWN)
     chosen = chosen ? std::min(*chosen + 1, last) : 0;

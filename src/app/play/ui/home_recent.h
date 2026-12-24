@@ -24,8 +24,8 @@ struct RecentStore {
 // The home screen's resume memory (resume.tsv next to play.toml), and view's list filled from it.
 RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& view);
 
-// A key of the list: ↑ and ↓ go through it, Enter opens the line they are on. False for another key. The
-// arrows are always the list's, even empty: they turn the volume during playback, which nothing shows here.
+// A key of the list: ↑ and ↓ go through it, Enter opens the line they are on. False for another key, for an
+// empty list and for a card behind something: Enter would open a video for who chooses a setting.
 bool recent_key(HomeView& view, const SDL_KeyboardEvent& key);
 
 // The video of a line opened; a requested removal or clearing changes the memory and the list. Does not
