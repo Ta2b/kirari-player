@@ -92,11 +92,11 @@ class Block final : public GmfssIfnetBlock {
     work_bytes_ = static_cast<std::size_t>(height / 2) * static_cast<std::size_t>(width / 2) *
                   static_cast<std::size_t>(first.cout) * sizeof(__half);
     cudaError_t error = first_.create(first, height, width, first.cout, 0, stream);
-    if (error == cudaSuccess) second_ = Down::create(piece[1], height / 4, width / 4, stream, error);
+    if (error == cudaSuccess) second_ = Down::create(piece[1], height / 2, width / 2, 1, stream, error);
     if (second_ == nullptr) return error;
-    chain_ = residual::Chain::create(residuals(piece), height / 4, width / 4, stream, error);
+    chain_ = residual::Chain::create(residuals(piece), height / 4, width / 4, 1, stream, error);
     if (chain_ == nullptr) return error;
-    return last_.create(piece.back(), height / 4, width / 4, kPitchOut, chain_->gap(), stream);
+    return last_.create(piece.back(), height / 4, width / 4, kPitchOut, chain_->gaps().pixels, stream);
   }
 
   // Of a piece of at least three layers, those between the second and the last.
@@ -108,7 +108,7 @@ class Block final : public GmfssIfnetBlock {
 
   cudaError_t run(cudaStream_t stream, const void* in, void* work, void* out) const override {
     cudaError_t error = first_.run(stream, in, work);
-    if (error == cudaSuccess) error = second_->run(stream, work, chain_->input(), chain_->gap());
+    if (error == cudaSuccess) error = second_->run(stream, work, chain_->input(), chain_->gaps());
     if (error == cudaSuccess) error = chain_->run(stream);
     return error == cudaSuccess ? last_.run(stream, chain_->output(), out) : error;
   }

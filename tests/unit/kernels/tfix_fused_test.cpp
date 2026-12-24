@@ -73,11 +73,11 @@ TEST_CASE("TemporalFix: the texels of a kept frame follow one another where a te
       CHECK((planes - 1) * plane < t.bytes + kTfixTexelBase);
     }
   }
-  // 1080p: 4 planes instead of 7, and 1 instead of 3 at half size.
+  // 1080p: 5 planes instead of 7, and 2 instead of 3 at half size.
   CHECK(tfix_packed_planes(1080, 1920, false, false) == 7);
-  CHECK(tfix_packed_planes(1080, 1920, false, true) == 4);
+  CHECK(tfix_packed_planes(1080, 1920, false, true) == 5);
   CHECK(tfix_packed_planes(540, 960, true, false) == 3);
-  CHECK(tfix_packed_planes(540, 960, true, true) == 1);
+  CHECK(tfix_packed_planes(540, 960, true, true) == 2);
 }
 
 // --- The reference ---

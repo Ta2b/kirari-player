@@ -2,7 +2,7 @@
 // atomic addition per block, whose order follows the block scheduling and changes the last bit from one run
 // to the next, each block writes its share and a single block then adds them, always in the same order (each
 // thread a fixed sequence of shares, in double, then a fixed tree in shared memory). Same principle as
-// reduce_kernel of the K split (kernels/conv/conv.cuh) and as GMFlow's statistics (nets/gmflow/backbone.cuh).
+// GMFlow's statistics (nets/gmflow/backbone.cuh).
 #pragma once
 
 namespace kirari::gpu::cuda {

@@ -22,8 +22,8 @@ std::span<const BenchVariable> cuda_bench_variables();
 // The others: the presentation's and the Vulkan backend's.
 std::span<const BenchVariable> other_bench_variables();
 
-// "KIRARI_AB_ORDERED_REDUCTIONS=1,KIRARI_AB_TFIX_SUMS=f32": the variables set, in their order; empty if none
-// is.
+// "KIRARI_AB_SPAN_L1_INPUT=0,KIRARI_AB_ORDERED_REDUCTIONS=1": the variables set, in their order; empty if
+// none is.
 std::string bench_text(std::span<const BenchVariable> variables);
 
 // bench_text of cuda_bench_variables.

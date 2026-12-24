@@ -86,6 +86,14 @@ inline std::expected<void, Refusal> cuda_check(cudaError_t error, std::string_vi
   return std::unexpected(cuda_refusal(error, call));
 }
 
+// The refusal of a part of a network that was not made: no kernel takes its layers (cudaErrorInvalidValue),
+// or CUDA refused.
+inline std::unexpected<Refusal> not_made(cudaError_t error, std::string_view part) {
+  if (error == cudaErrorInvalidValue)
+    return refuse(RefusalCode::FormatUnsupported, std::format("CUDA {}: outside the kernels", part));
+  return std::unexpected(cuda_refusal(error, std::format("CUDA {}", part)));
+}
+
 // When a trial fails, keep the initial sticky code before reading the runtime state.
 inline Refusal trial_cuda_refusal(cudaError_t error, std::string_view call) {
   if (sticky(error)) return cuda_refusal(error, call);

@@ -1,7 +1,7 @@
 #version 450
 // Fused TemporalFix, X_level (26 channels, level 1 or 2): the previous block's flow upscaled ×2 (doubled
 // values), the tap displaced by it, mask, attributes and time; one thread per point and per tap
-// (gl_WorkGroupID.z). Port of glue_kernel and tfix_glue.cuh (gpu/nvidia/nets/tfix), with the same roundings.
+// (gl_WorkGroupID.z). See tfix_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"

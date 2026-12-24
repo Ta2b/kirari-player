@@ -17,10 +17,6 @@
 
 namespace kirari::gpu::cuda::rife {
 
-// The refusal of a part of a network that was not made: no kernel takes its layers (cudaErrorInvalidValue),
-// or CUDA refused.
-std::unexpected<Refusal> not_made(cudaError_t error, std::string_view part);
-
 class Trunk {
  public:
   // piece: the layers of the block, the first of which is the assembly's. height × width: after the first

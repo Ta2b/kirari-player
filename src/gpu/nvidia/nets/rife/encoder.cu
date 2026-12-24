@@ -115,8 +115,13 @@ __global__ void __launch_bounds__(kThreads, 2)
 // (dy, dx) serves it if dy is py or py + 1, dx px or px + 1.
 RifeNativeConv by_fours(const RifeNativeConv& conv) {
   const int channels = conv.cout;
-  RifeNativeConv out{
-      .cin = conv.cin, .cout = 4 * channels, .weights = {}, .bias = {}, .slope = {}, .scale = {}};
+  RifeNativeConv out{.cin = conv.cin,
+                     .cout = 4 * channels,
+                     .weights = {},
+                     .depth = {},
+                     .bias = {},
+                     .slope = {},
+                     .scale = {}};
   const auto inputs = static_cast<std::size_t>(conv.cin);
   out.weights.resize(static_cast<std::size_t>(out.cout) * 9 * inputs);
   for (int o = 0; o < out.cout; ++o) {

@@ -1,6 +1,6 @@
 #version 450
 // Fused TemporalFix, half-size encoder: the working image (3 × 2H × 2W) averaged 2 × 2 into the kept buffer
-// (3 × H × W at the image offset). Port of pool_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
+// (3 × H × W at the image offset).
 #extension GL_EXT_shader_16bit_storage : require
 
 layout(local_size_x = 16, local_size_y = 16) in;
