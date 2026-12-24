@@ -1,7 +1,7 @@
 // The waves and the rings of the resident Winograd of SPAN (nets/span/band_plan.h), without CUDA: the
 // launches of ResidentBody (nets/span/resident.cu) replayed row by row. Each row read must come from the
-// expected layer, at this frame, in a ring where others take its place; every row must be written once. Then
-// the rule that cuts the waves for a card.
+// expected layer, at this frame, in a ring where others take its place; every row must be written once; no
+// cell may see a row thrown away since. Then the rule that cuts the waves for a card.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -38,6 +38,7 @@ class Rig {
   const std::string& first_failure() const { return failure_; }
 
  private:
+  static constexpr int kUndefined = -2;  // thrown away, not written since
   struct Row {
     int layer = -1, y = -1, frame = 0;
   };
@@ -50,7 +51,9 @@ class Rig {
         const Rows rows = front.rows(layer);
         const Link to = link(b, i);
         if (rows.from >= rows.to) continue;
+        drop(dropped(front, b, i, blocks_));
         read(to.from, b, {rows.from - 1, rows.to + 1}, layer - 1);
+        see(to.from, b, rows, layer);
         if (i == 2) read(link(b, 0).from, b, rows, 3 * b);  // the gate's x
         write(to.to, b, rows, layer);
       }
@@ -75,6 +78,16 @@ class Rig {
         fail("row " + std::to_string(y) + " of layer " + std::to_string(layer) + ": found row " +
              std::to_string(have.y) + " of layer " + std::to_string(have.layer));
     }
+  }
+  void drop(const Dropped& of) {
+    for (int y = of.rows.from; y < of.rows.to; ++y) at(of.tensor, of.block, y).layer = kUndefined;
+  }
+  // The rows of the image that the cells of these rows read, whatever they hold.
+  void see(Tensor tensor, int block, Rows rows, int layer) {
+    const int top = rows.from - (rows.from + layer) % kCell, cells = (rows.to - top + kCell - 1) / kCell;
+    for (int y = std::max(0, top - 1); y < std::min(height_, top + cells * kCell + 1); ++y)
+      if (at(tensor, block, y).layer == kUndefined)
+        fail("a cell of layer " + std::to_string(layer) + " sees row " + std::to_string(y) + ", thrown away");
   }
   void write(Tensor tensor, int block, Rows rows, int layer) {
     for (int y = rows.from; y < rows.to; ++y)
@@ -137,11 +150,11 @@ TEST_CASE("SPAN rings: the default waves for each card", "[gpu][span]") {
   constexpr Card kRtx3080{5, 68}, kRtx4060{24, 24}, kRtx4070Ti{48, 60}, kRtx4090{72, 128};
   CHECK(band(kRtx3080, 540, 64) == 0);  // no wave fits
   CHECK(band(kRtx3080, 360, 48) == 0);  // eight rows would, less than a tile per SM
-  CHECK(band(kRtx4060, 540, 64) == 24);
-  CHECK(band(kRtx4070Ti, 540, 64) == 64);
-  CHECK(band(kRtx4070Ti, 540, 48) == 96);
+  CHECK(band(kRtx4060, 540, 64) == 32);
+  CHECK(band(kRtx4070Ti, 540, 64) == 80);
+  CHECK(band(kRtx4070Ti, 540, 48) == 112);
   CHECK(band(kRtx4070Ti, 240, 48) == 0);  // the image fits
-  CHECK(band(kRtx4090, 540, 64) == 96);
+  CHECK(band(kRtx4090, 540, 64) == 136);
 
   for (const int height : {120, 240, 360, 540, 720})
     for (const int channels : {48, 64})

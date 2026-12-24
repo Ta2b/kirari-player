@@ -44,10 +44,10 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   on saturated drawings with sharp edges, the images where the network amplifies roundings most, for 1 % more time;
 - conv_1 is linear: its share of conv_cat is computed again from the image, ten times smaller than conv_1;
 - the network goes down the image in waves, each layer one row behind the one it reads, on rings of a few more
-  rows than a wave (`nets/span/band_plan.h`, replayed row by row by `span_ring_plan_test.cpp`). They stay in the
-  L2: the memory only carries the image, the first block's output, conv_cat and the result, and the work area is a
-  third of the former one. The height of a wave comes from the L2, the SMs and the image; on an RTX 30, whose L2
-  holds a few rows, a single wave;
+  rows than a wave (`nets/span/band_plan.h`, replayed row by row by `span_ring_plan_test.cpp`). A layer finds its
+  input in the L2, and throws away the rows that nobody reads after it ("What the L2 keeps", below); the work area
+  is a third of the former one. The height of a wave comes from the L2, the SMs and the image; on an RTX 30, whose
+  L2 holds a few rows, a single wave;
 - f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
 
 At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
@@ -67,6 +67,9 @@ limit: `kirari_span_fp8_run --bench 20`, 1080p → 4K, five ABBA rounds, 95 % in
 
 At the other sizes, resident then direct, one run each: b8f64 1.85 and 3.70 ms at 480p, 4.03 and 8.03 at 720p,
 6.30 and 12.7 at 900p, 16.1 and 32.9 at 1440p; b5f48 0.93 and 1.75, 1.96 and 3.77, 3.13 and 5.87, 7.92 and 14.8.
+Measured since, in the module, five ABBA rounds: the rows thrown away, and waves that take the whole L2 instead of
+0.8 of it, save 3.1 ± 0.5 % on b8f64 and 1.7 ± 0.3 % on b5f48 at 1080p (4.4 and 1.5 % at 900 MHz), 2.5 % and
+nothing at 720p (1.3 and 3.7 %). Larger waves alone lose 4 to 5 % at this clock.
 An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
 to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
 --bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
@@ -74,6 +77,19 @@ to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN
 Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
 every read of the warp, so the lanes need no `__syncwarp()` between them.
+
+### What the L2 keeps
+
+A result written in the L2 goes to the memory sooner or later, even if nobody reads it again. An L4 (48 MB,
+measured with Nsight Compute) spares this only to a buffer rewritten again and again in less than half of its L2:
+nothing goes out up to 20 MB, 12 MB per pass at 28, all of it from 40 on. Lines that are only read may take the
+rest.
+
+`discard.global.L2` (PTX, RTX 30 and later) throws a line of 128 bytes away; what it holds is then undefined until
+something is written there. Two buffers of 16 MB made from each other in turn send out 17.5 MB per pass, 9.7 if
+each launch first throws away what the one before has finished with (`kernels/discard.h`), 0.4 if each thread
+throws away the lines that it has just read. It costs about 0.4 µs per MB at 900 MHz. Never thrown away: a line that
+another launch still reads, or another tile of the same launch.
 
 ### Kernel verdict
 
