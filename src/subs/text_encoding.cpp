@@ -496,21 +496,38 @@ struct Before {
   bool in_release = false;  // the previous word is a number or a word of the release
 };
 
+// What comes after a word that names a language, and the other languages behind it.
+struct After {
+  std::string_view word;  // the next one, empty at the end
+  std::string_view then;  // and the one that follows it
+  bool last = false;      // the next one is the last, behind a dot ("pl.Group")
+};
+
+// Whether a language spelled out is the release's: "The.Title.German.DL", and the German names that put the
+// year behind it ("S01E05.The.Title.German.2020", "German.2016.ANiME.DL"). A word of the title in
+// "Feelings.in.Russian.S01E05", "Johnny English 2003".
+bool spelled_by_release(const Before& before, const After& after) {
+  if (before.in_release) return true;
+  if (after.word.empty()) return false;
+  return before.numbered || !ends_title(after.word) || core::iequal(after.then, "anime") ||
+         core::iequal(after.then, "dl");
+}
+
 // Whether a word that names a language is the release's, and not one of a title: among the words of the
-// release, or written otherwise than the title. `after`: the word that follows it and the other languages,
-// empty at the end; `last`: it is the last one, behind a dot ("pl.Group").
-bool said_by_release(std::string_view word, const Before& before, std::string_view after, bool last) {
-  const bool ends = after.empty() || release_word(after) || suffix_of(after) == Suffix::Mark;
+// release, or written otherwise than the title.
+bool said_by_release(std::string_view word, const Before& before, const After& after) {
+  const bool ends = after.word.empty() || release_word(after.word) || suffix_of(after.word) == Suffix::Mark;
   const std::string_view base = base_of(word);
   const bool capitals = in_capitals(base);
-  if (base.size() > 3) {  // spelled out
-    // "Feelings.in.Russian.S01E05": of the title. "The.Title.German.DL": of the release.
-    const bool released = ends && (before.in_release || !(after.empty() || ends_title(after)));
-    return released || track_word(after) || (capitals && before.letters);
-  }
-  // A code is also a word of many titles ("He", "Est", "it", "NO").
+  if (base.size() > 3)
+    return (ends && spelled_by_release(before, after)) || track_word(after.word) ||
+           (capitals && before.letters);
+  // A code is also a word of many titles ("He", "Est", "it", "NO"), but not behind "Sub". Before it, it can
+  // be one: "Dan Da Dan Dub", "Black Cat Dubbed".
+  if (base.size() == 3 && track_word(before.word)) return true;
   if (before.in_release)
-    return capitalized(base) ? ends && !after.empty() && base.size() == 3 : ends || (last && before.numbered);
+    return capitalized(base) ? ends && !after.word.empty() && base.size() == 3
+                             : ends || (after.last && before.numbered);
   if (!ends || capitalized(base)) return false;
   return (before.numbered && capitalized(before.word)) ||
          (capitals && before.letters && (base.size() == 3 || base == "VF"));
@@ -536,9 +553,10 @@ std::string_view release_language(std::string_view name) {
     }
     std::size_t next = i + 1;
     while (next < words.size() && suffix_of(words[next].text) == Suffix::Language) ++next;
-    const std::string_view after = next < words.size() ? words[next].text : std::string_view{};
-    const bool last = next + 1 == words.size() && words[next].cut == '.';
-    if (said_by_release(word, before, after, last)) {
+    const auto at = [&words](std::size_t w) { return w < words.size() ? words[w].text : std::string_view{}; };
+    const After after{
+        .word = at(next), .then = at(next + 1), .last = next + 1 == words.size() && words[next].cut == '.'};
+    if (said_by_release(word, before, after)) {
       if (before.numbered) return word;
       if (early.empty()) early = word;
     }

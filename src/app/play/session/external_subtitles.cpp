@@ -174,11 +174,13 @@ bool forced_in(std::string_view tags) {
 // "Film.2010.VOSTFR.BDRip", "Show - 05 VOSTFR").
 std::pair<std::string, std::string> language_beside(const std::filesystem::path& path, const Tags& tags) {
   if (auto named = language_of(tags.rest); !named.first.empty()) return named;
-  for (const std::string& groups : {tags.groups, tags.shared}) {
-    if (const std::string_view named = media::language_from_title(groups); !named.empty())
-      return {std::string(named), language_name(named)};
-  }
+  if (const std::string_view named = media::language_from_title(tags.groups); !named.empty())
+    return {std::string(named), language_name(named)};
   const std::string stem = core::to_utf8(path.stem());
+  // It names the subtitles, whatever the group beside it says of the sound ("161 VOSTFR (JAP)").
+  if (core::ascii_lower(stem).contains("vostfr")) return {"fre", language_name("fre")};
+  if (const std::string_view named = media::language_from_title(tags.shared); !named.empty())
+    return {std::string(named), language_name(named)};
   return language_of(core::ascii_lower(subs::name_hint(stem, tags.rest)));
 }
 
