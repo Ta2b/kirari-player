@@ -144,7 +144,7 @@ through the memory of the card, where a layer of 32 channels wrote 133 MB at 108
   two.
 
 Five ABBA rounds each time (L4: 58 SMs, T4: 40, driver 580.82.07): the layers one by one, then a first version in one
-launch, then this one, not timed on a T4 yet; 95 % interval of 2 points at most:
+launch, then this one; 95 % interval of 2 points at most:
 
 | Card, clock, image | 32 channels | 16 channels |
 |---|---|---|
@@ -152,15 +152,15 @@ launch, then this one, not timed on a T4 yet; 95 % interval of 2 points at most:
 | L4, 900 MHz, 1920 × 1080 | 7.84 → 2.80 → 2.12 ms | 4.32 → 1.09 → 0.79 ms |
 | L4, 900 MHz, 2560 × 1440 | 13.83 → 4.82 → 3.64 ms | 7.61 → 1.79 → 1.27 ms |
 | L4, 1,620 MHz, 1920 × 1080 | 7.92 → 1.60 → 1.25 ms | 4.28 → 0.65 → 0.50 ms |
-| T4, 900 MHz, 1280 × 720 | 6.91 → 3.30 ms | 2.96 → 1.39 ms |
-| T4, 900 MHz, 1920 × 1080 | 15.40 → 7.13 ms | 6.25 → 2.89 ms |
-| T4, 900 MHz, 2560 × 1440 | 27.21 → 12.55 ms | 11.06 → 4.76 ms |
+| T4, 900 MHz, 1280 × 720 | 6.91 → 3.30 → 3.20 ms | 2.96 → 1.39 → 1.29 ms |
+| T4, 900 MHz, 1920 × 1080 | 15.40 → 7.13 → 6.85 ms | 6.25 → 2.89 → 2.75 ms |
+| T4, 900 MHz, 2560 × 1440 | 27.21 → 12.55 → 11.96 ms | 11.06 → 4.76 → 4.56 ms |
 
 The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
 and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time
 with 32 channels, two thirds with 16. Not measured on a GeForce.
 
-Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck does not follow an order made
+Compute Sanitizer finds no error in it (L4 and T4: memcheck, synccheck, racecheck). racecheck does not follow an order made
 by atomics: it judges the kernel with a barrier in the waits of its counts.
 
 ### What the L2 keeps
