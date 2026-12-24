@@ -39,6 +39,26 @@ class Unit {
                       float* sums) const = 0;
 };
 
+// The end of a residual block and the two convolutions of stride 2 that alone read it, in one launch
+// (backbone_down.cuh).
+class Down {
+ public:
+  struct Output {
+    __half* to = nullptr;
+    float* sums = nullptr;  // [parts()][Σx, Σx²][outputs]
+  };
+  virtual ~Down() = default;
+  virtual int parts() const = 0;
+  // skip: a sum of rectified values; in: normalized by its statistics, rectified, then added to it.
+  virtual void launch(cudaStream_t stream, const __half* skip, const __half* in, const float2* in_stats,
+                      Output wide, Output narrow) const = 0;
+};
+
+// Null, with an empty error, if the kernel is not that of these convolutions, of kernels 3 and 1, or of this
+// card.
+std::unique_ptr<Down> make_down(const onnx::GmflowConv& wide, const onnx::GmflowConv& narrow, const Size& in,
+                                const Size& out, const Card& card, std::string& error);
+
 // Null, and error filled, if no kernel does it or on a CUDA error.
 std::unique_ptr<Unit> make_unit(const onnx::GmflowBackbone& backbone, const onnx::GmflowConv& conv,
                                 const Use& use, const Card& card, std::string& error);

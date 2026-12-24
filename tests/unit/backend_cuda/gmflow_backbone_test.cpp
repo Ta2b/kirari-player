@@ -242,7 +242,7 @@ TEST_CASE("Native GMFlow: the backbone at random weights against its convolution
       want[i] = replay(encoder.b, images[i], height, width);
     }
     for (const bool direct : {false, true}) {
-      // Measured at these weights: 5.0e-5 at most by Winograd on an L4, 1.2e-5 by direct sums on a T4.
+      // Measured at these weights: 5.3e-5 at most by Winograd on an L4, 1.2e-5 by direct sums on a T4.
       const double most = direct ? 3e-5 : 1e-4;
       std::string error;
       const auto net = GmflowBackboneNet::create(encoder.b, height, width, error, direct);

@@ -467,7 +467,10 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 **GMFlow's backbone**, from the RTX 30 on, makes its 3 × 3 by the same resident Winograd, an image at a time
 (`nets/gmflow/backbone_units.cu`). A layer normalizes and rectifies its input as it enters, and adds up what it writes
 for the InstanceNorm that follows (`backbone_winograd.cuh`): the tensors go through the memory once, and those that do
-not live together share their place in it (`backbone_net.cu`). The other layers are direct, as all of them on an RTX 20.
+not live together share their place in it (`backbone_net.cu`). The 7 × 7 (`backbone_stem.cuh`) and the layers of
+stride 2 (`backbone_down.cuh`) go down strips, their weights in registers; the end of a residual block, which a 3 × 3
+and a 1 × 1 of stride 2 alone read, is made with them in one launch and never goes to memory. The last 1 × 1 and the
+3 × 3 that reads it, without an activation in between, are one 3 × 3. On an RTX 20 every layer is direct.
 
 Its local matcher keeps in registers the tokens of four half rows, whose neighbours, nearly all the same, come once
 through shared memory (`local_kernels.cu`): 1.80 → 0.23 ms at 1080p on an L4 (CUPTI). It weighs the displacements to

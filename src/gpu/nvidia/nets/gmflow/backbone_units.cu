@@ -1,8 +1,10 @@
 // The convolutions of GMFlow's backbone (backbone_units.h): for each, the kernel that does it, its weights
-// packed for it, its launches. From the RTX 30 on, a 3 × 3 of stride 1 goes to the resident Winograd
-// (nets/gmflow/backbone_winograd.cuh); the others, and all of them on an RTX 20, to the direct kernels
-// (nets/gmflow/backbone.cuh), whose products are in f16 and whose sums go from one tap to the next in f32.
+// packed for it, its launches. From the RTX 30 on, the 7 × 7 and the 3 × 3 of stride 1 go to resident kernels
+// (nets/gmflow/backbone_stem.cuh, backbone_winograd.cuh); the others, and all of them on an RTX 20, to the
+// direct kernels (nets/gmflow/backbone.cuh), whose products are in f16 and whose sums go from one tap to the
+// next in f32.
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -11,6 +13,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/gmflow/backbone.cuh"
+#include "gpu/nvidia/nets/gmflow/backbone_stem.cuh"
 #include "gpu/nvidia/nets/gmflow/backbone_units.h"
 #include "gpu/nvidia/nets/gmflow/backbone_winograd.cuh"
 
@@ -37,6 +40,85 @@ template <class T>
 bool load(DeviceBuffer& to, const std::vector<T>& from, std::string& error) {
   return sent(to.upload(from.data(), from.size() * sizeof(T)), error);
 }
+
+// --- The 7 × 7 ---
+
+class Stem final : public Unit {
+ public:
+  static bool takes(const GmflowConv& c, const Use& use) {
+    return c.kernel == 7 && c.cout == stem::kOut && use.stride == 2 && use.summed && use.in.width % 8 == 0;
+  }
+
+  Stem(const Use& use, const Card& card) : grid_(stem::Way::blocks(use.out.width, use.out.height, card.sms)) {
+    p_.ih = use.in.height;
+    p_.iw = use.in.width;
+    p_.oh = use.out.height;
+    p_.ow = use.out.width;
+  }
+
+  bool load(const GmflowBackbone& b, const GmflowConv& c, std::string& error) {
+    const bool normalizes = b.stem_input == onnx::GmflowStemInput::kNormalizeF16;
+    std::vector<__half> outside;
+    std::array<float, stem::kPlanes> rest{};  // what the gain, in f16, leaves to the weights
+    for (int plane = 0; plane < stem::kPlanes; ++plane) {
+      const float gain = normalizes ? 1.F / b.deviation[static_cast<std::size_t>(plane)] : 1.F;
+      p_.shift[plane] = normalizes ? b.pad[static_cast<std::size_t>(plane)] : 0.F;
+      p_.gain[plane] = __half2float(__float2half_rn(gain));
+      rest[static_cast<std::size_t>(plane)] = gain / p_.gain[plane];
+      outside.insert(outside.end(), 8, __float2half_rn(b.pad[static_cast<std::size_t>(plane)]));
+    }
+    if (!gmflow_backbone::load(weights_, packed(c, rest), error) ||
+        !gmflow_backbone::load(bias_, c.bias, error) || !gmflow_backbone::load(outside_, outside, error))
+      return false;
+    p_.w = weights_.as<const uint4>();
+    p_.bias = bias_.as<const float>();
+    p_.outside = outside_.as<const __half>();
+    return true;
+  }
+
+  int parts() const override { return static_cast<int>(grid_); }
+  void launch(cudaStream_t stream, const __half* in, const float2*, __half* out, float* sums) const override {
+    stem::Params p = p_;
+    p.in = in;
+    p.out = out;
+    p.sums = sums;
+    stem::stem_kernel<<<grid_, stem::kThreads, stem::kShared, stream>>>(p);
+  }
+
+ private:
+  // In the order of Worker::weights: a lane has one output of each tile, two inputs out of eight.
+  static std::vector<std::uint32_t> packed(const GmflowConv& c,
+                                           const std::array<float, stem::kPlanes>& rest) {
+    std::vector<std::uint32_t> out(static_cast<std::size_t>(stem::kWords) * stem::kThreads);
+    for (int tid = 0; tid < stem::kThreads; ++tid) {
+      int n = 0;
+      for (int after = 0; after <= stem::kUnder; ++after)
+        for (int step = 0; step < stem::kSteps; ++step) {
+          if (stem::skipped(after, step)) continue;
+          for (int tile = 0; tile < stem::kTiles; ++tile)
+            for (int half = 0; half < 2; ++half, ++n) {
+              const stem::Line line = stem::line(2 * step + half);
+              const int o = stem::output(tid / 32 / stem::kGroup, tile, tid >> 2 & 7);
+              const int row = stem::tap(after, line.row);
+              const auto weight = [&](int column) -> std::uint32_t {
+                if (row < 0 || column < 0) return 0U;
+                const int at = ((o * stem::kTaps + row) * stem::kTaps + column) * stem::kPlanes + line.plane;
+                return __half_as_ushort(__float2half_rn(c.weights[static_cast<std::size_t>(at)] *
+                                                        rest[static_cast<std::size_t>(line.plane)]));
+              };
+              const int column = 2 * (tid & 3) - 1;  // the first of the eight columns is not in the kernel
+              out[static_cast<std::size_t>((n / 4 * stem::kThreads + tid) * 4 + n % 4)] =
+                  weight(column) | weight(column + 1) << 16U;
+            }
+        }
+    }
+    return out;
+  }
+
+  unsigned grid_;
+  stem::Params p_;
+  DeviceBuffer weights_, bias_, outside_;
+};
 
 // --- Winograd ---
 
@@ -281,6 +363,11 @@ std::unique_ptr<Unit> resident(const GmflowConv& c, const Use& use, const Card& 
 std::unique_ptr<Unit> make_unit(const GmflowBackbone& backbone, const GmflowConv& conv, const Use& use,
                                 const Card& card, std::string& error) {
   if (card.resident) {
+    if (Stem::takes(conv, use)) {
+      auto unit = std::make_unique<Stem>(use, card);
+      if (!unit->load(backbone, conv, error)) return nullptr;
+      return unit;
+    }
     if (Winograd<48>::takes(conv, use)) return resident<48>(conv, use, card, error);
     if (Winograd<64>::takes(conv, use)) return resident<64>(conv, use, card, error);
   }
