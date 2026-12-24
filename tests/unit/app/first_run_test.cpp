@@ -333,7 +333,9 @@ TEST_CASE("CUDA refused by an old driver stays chosen and is said on the result"
   const FirstRunView refused = first_run_view(old, kHere);
   const core::Settings after = settings_after(refused, {});
   CHECK(chosen(after, core::EngineId::Cuda));
-  CHECK_FALSE(std::ranges::contains(after.installed_engines, core::EngineId::Cuda));
+  // Refused by settings.toml, the assistant's choices were lost, and it came back at each launch.
+  CHECK(core::validate_settings(after));
+  CHECK(engine_to_open(old, kHere, after) == core::EngineId::Vulkan);
   const auto summary = engines_summary(refused.engines);
   CHECK(std::ranges::any_of(summary, [](const std::string& line) { return line.contains("575.64"); }));
   // Driver updated: the next look at the engines offers CUDA as chosen and usable.
@@ -561,6 +563,7 @@ TEST_CASE("the assistant run again keeps a CUDA this machine cannot play today",
     const core::Settings after = settings_after(view, cuda);
     CHECK(chosen(after, core::EngineId::Cuda));
     CHECK(after.preferred == cuda.preferred);
+    CHECK(core::validate_settings(after));  // settings.toml takes it, and the calibration's players with it
     CHECK(engine_to_open(gpu, here, after) == core::EngineId::Vulkan);
     CHECK(engine_to_open(kRtx, kHere, after) == core::EngineId::Cuda);
     // Vulkan picked in the Engine box stays the engine that plays.

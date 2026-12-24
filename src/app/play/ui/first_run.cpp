@@ -205,6 +205,9 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
       if (!offered && !chosen(settings, id)) settings.chosen_engines.push_back(id);
     }
   }
+  // settings.toml refuses a preferred engine that is not listed as installed (validate_settings).
+  for (const core::EngineId id : settings.chosen_engines)
+    if (!std::ranges::contains(settings.installed_engines, id)) settings.installed_engines.push_back(id);
   prefer_chosen(settings);
   if (!again) return settings;
   for (const core::Usage u : {core::Usage::Upscale, core::Usage::Interpolate}) {
