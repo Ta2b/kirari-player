@@ -1,12 +1,41 @@
 #pragma once
-// Device memory owned by a native engine or by the convolution bench: weights, biases and tables stored at
-// load time, bench buffers. At least 256 bytes: an empty buffer keeps a valid address.
+// Device memory: how it is taken, and the buffer that owns it.
 #include <cstddef>
 #include <cuda_runtime_api.h>
 #include <utility>
 
 namespace kirari::gpu::cuda {
 
+// What the pool no longer lends, given back to the driver.
+inline cudaError_t trim_pool() {
+  int device = 0;
+  cudaMemPool_t pool = nullptr;
+  if (const cudaError_t e = cudaGetDevice(&device); e != cudaSuccess) return e;
+  if (const cudaError_t e = cudaDeviceGetMemPool(&pool, device); e != cudaSuccess) return e;
+  return cudaMemPoolTrimTo(pool, 0);
+}
+
+// take(), and again when CUDA refuses. Memory freed behind work in flight (cudaFreeAsync) goes neither to
+// cudaMalloc nor to another queue before that work ends: when one engine replaces another on a card nearly
+// full, CUDA refuses at once what the next milliseconds give back. The second attempt therefore waits for the
+// device. The third trims the pool, which the Linux driver does by itself (Windows: not measured).
+template <typename Take>
+cudaError_t take_memory(const Take& take) {
+  cudaError_t error = take();
+  for (int attempt = 1; attempt < 3 && error == cudaErrorMemoryAllocation; ++attempt) {
+    static_cast<void>(cudaGetLastError());
+    error = attempt == 1 ? cudaDeviceSynchronize() : trim_pool();
+    if (error == cudaSuccess) error = take();
+  }
+  return error;
+}
+
+inline cudaError_t device_malloc(void** memory, std::size_t bytes) {
+  return take_memory([&] { return cudaMalloc(memory, bytes); });
+}
+
+// Memory of a native engine or of the convolution bench: weights, biases and tables stored at load time,
+// bench buffers. At least 256 bytes: an empty buffer keeps a valid address.
 class DeviceBuffer {
  public:
   DeviceBuffer() = default;
@@ -19,7 +48,7 @@ class DeviceBuffer {
   // Replaces the previous allocation.
   cudaError_t allocate(std::size_t bytes) {
     release();
-    const cudaError_t error = cudaMalloc(&ptr_, bytes < 256 ? 256 : bytes);
+    const cudaError_t error = device_malloc(&ptr_, bytes < 256 ? 256 : bytes);
     if (error != cudaSuccess) ptr_ = nullptr;
     return error;
   }

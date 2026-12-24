@@ -12,6 +12,7 @@
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/sched/pool.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "kernels/spec/color.h"
 
@@ -183,10 +184,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
     if (ingest_rows_ != nullptr) free_after_lanes(ingest_rows_);
     ingest_rows_ = nullptr;
     ingest_rows_size_ = 0;
-    if (auto ok = cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&ingest_rows_), rows, stream_),
-                             "cudaMallocAsync");
-        !ok)
-      return ok;
+    if (auto ok = pool_malloc(ingest_rows_, rows, stream_); !ok) return ok;
     ingest_rows_size_ = rows;
   }
   params.rows = ingest_rows_;
@@ -221,7 +219,6 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
         reinterpret_cast<cudaEvent_t>(frame.data->ready_event());  // NOLINT(performance-no-int-to-ptr)
     if (auto ok = cuda_check(cudaStreamWaitEvent(stream_, ready, 0), "cudaStreamWaitEvent"); !ok) return ok;
   }
-  chain_span_->start(rgb.handle, stream_);  // the source, until the end of its SPAN
   GpuTiming& timing = stage("ingestion");
   timing.begin(stream_);
   const auto launched = cuda_check(launch_ingest(params, stream_), "ingest<<<>>>");
@@ -251,7 +248,7 @@ std::expected<void, Refusal> CudaBackend::reserve_deband(std::size_t bytes) {
   if (deband_out_ != nullptr) free_after_lanes(deband_out_);
   deband_out_ = nullptr;
   deband_out_size_ = 0;
-  if (auto ok = cuda_check(cudaMallocAsync(&deband_out_, bytes, stream_), "cudaMallocAsync"); !ok) return ok;
+  if (auto ok = pool_malloc(deband_out_, bytes, stream_); !ok) return ok;
   deband_out_size_ = bytes;
   return {};
 }
@@ -363,11 +360,8 @@ std::expected<void, Refusal> CudaBackend::write_ring(const Tensor& rgb, const Ri
                            .width = desc.width,
                            .height = desc.height,
                            .surface = (*imported)->surface()};
-  GpuTiming& timing = stage("ring write");
-  timing.begin(stream_);
-  if (auto ok = cuda_check(launch_write_rgba16(params, stream_), "write_rgba16<<<>>>"); !ok) return ok;
-  timing.end(stream_);
-  return finish_slot(**imported, sync);
+  return launch_on(*imported, sync, "ring write",
+                   [&] { return cuda_check(launch_write_rgba16(params, stream_), "write_rgba16<<<>>>"); });
 }
 
 // The counterpart of write_ring (the grade before the warp, chain/run/source_grade.h): waits for wait_value
@@ -395,11 +389,8 @@ std::expected<void, Refusal> CudaBackend::read_ring(const RingSlotDesc& desc, co
                           .width = desc.width,
                           .height = desc.height,
                           .surface = (*imported)->surface().object};
-  GpuTiming& timing = stage("ring readback");
-  timing.begin(stream_);
-  if (auto ok = cuda_check(launch_read_rgba16(params, stream_), "read_rgba16<<<>>>"); !ok) return ok;
-  timing.end(stream_);
-  return finish_slot(**imported, sync);
+  return launch_on(*imported, sync, "ring readback",
+                   [&] { return cuda_check(launch_read_rgba16(params, stream_), "read_rgba16<<<>>>"); });
 }
 
 std::expected<void, Refusal> CudaBackend::finish_slot(const ImportedSlot& slot, const RingWrite& sync) {

@@ -10,6 +10,7 @@
 
 #include "core/trace.h"
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
@@ -68,7 +69,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
     engine->contract_.output_shapes.push_back(output_shape_of(o, h, w));
   const auto bytes = static_cast<std::size_t>(onnx::kGmfssMetricPlanes) * static_cast<std::size_t>(h) *
                      static_cast<std::size_t>(w) * sizeof(std::uint16_t);
-  if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "CUDA GMFSS: MetricNet input"); !ok)
+  if (auto ok = cuda_check(device_malloc(&engine->metric_in_, bytes), "CUDA GMFSS: MetricNet input"); !ok)
     return std::unexpected(std::move(ok.error()));
   return engine;
 }

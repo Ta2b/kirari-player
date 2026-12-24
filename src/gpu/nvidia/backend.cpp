@@ -27,6 +27,7 @@
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/sched/activations.h"
+#include "gpu/nvidia/sched/pool.h"
 #include "onnx/drba_split.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_pair_split.h"
@@ -143,7 +144,6 @@ std::expected<void, Refusal> CudaBackend::create_events() {
 std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const BackendInit& init) {
   std::unique_ptr<CudaBackend> backend(new CudaBackend());
   backend->log_ = init.log;
-  backend->cache_dir_ = init.cache_dir;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
   // A bench trial, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
   const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: bench
@@ -184,16 +184,12 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   cuda_warn(cudaDriverGetVersion(&backend->driver_version_), "cudaDriverGetVersion");
   if (auto ok = backend->create_lanes(); !ok) return std::unexpected(ok.error());
   if (auto ok = backend->create_events(); !ok) return std::unexpected(ok.error());
-  const GpuTiming::Report report = [log = init.log](std::string_view text) {
-    if (log) log(BackendLogLevel::Info, text);
-  };
-  backend->role_timing_ = {std::make_unique<GpuTiming>("upscale", report),
-                           std::make_unique<GpuTiming>("interpolation", report),
-                           std::make_unique<GpuTiming>("measurement", nullptr)};
-  backend->span_parts_ = {std::make_unique<GpuTiming>("SPAN, body", nullptr),
-                          std::make_unique<GpuTiming>("SPAN, waiting for the ring slot", nullptr),
-                          std::make_unique<GpuTiming>("SPAN, tail (to_pixel, ring)", nullptr)};
-  backend->chain_span_ = std::make_unique<GpuSpan>("source up to its SPAN");
+  backend->role_timing_ = {
+      std::make_unique<GpuTiming>("role upscale"), std::make_unique<GpuTiming>("role TemporalFix"),
+      std::make_unique<GpuTiming>("role interpolation"), std::make_unique<GpuTiming>("role measurement")};
+  backend->span_parts_ = {std::make_unique<GpuTiming>("SPAN, body"),
+                          std::make_unique<GpuTiming>("SPAN, waiting for the ring slot"),
+                          std::make_unique<GpuTiming>("SPAN, tail (to_pixel, ring)")};
   backend->log(BackendLogLevel::Info,
                std::format("CUDA {}.{} on {} (sm {}.{}), {} compute lane{}", backend->runtime_version_ / 1000,
                            backend->runtime_version_ % 1000 / 10, backend->properties_.name,
@@ -236,7 +232,6 @@ CudaBackend::~CudaBackend() {
   slots_.clear();
   for (auto& timing : role_timing_) timing.reset();
   for (auto& timing : span_parts_) timing.reset();
-  chain_span_.reset();
   if (retired_done_ != nullptr) cudaEventDestroy(retired_done_);
   free_reads(pair_reads_);
   for (const PairRead& read : pair_reads_) {
@@ -267,29 +262,20 @@ CudaBackend::~CudaBackend() {
   destroy_lanes();   // and returns the CUDA reserve to the driver
 }
 
-// The session's GPU profile in the log, at destruction (--one-lane for each engine's own cost).
+// At destruction, in the log, what the profile the player has just read (gpu_profile) leaves out.
 void CudaBackend::log_profile() noexcept try {
   if (const int used = std::popcount(used_lanes_); used > 1 && !stages_.empty()) {
     log(BackendLogLevel::Info,
-        std::format("GPU profile · {} lanes in parallel: each time runs on its step's queue, "
+        std::format("GPU profile: {} lanes in parallel, each time runs on its step's queue, "
                     "overlap with the other lanes included (--one-lane: each engine's own cost)",
                     used));
   }
-  for (auto& [name, timing] : stages_) {
-    if (const std::string line = timing->summary(); !line.empty())
-      log(BackendLogLevel::Info, "GPU profile · " + line);
-  }
-  for (const auto& timing : role_timing_) {
-    if (const std::string line = timing ? timing->summary() : std::string(); !line.empty())
-      log(BackendLogLevel::Info, "GPU profile · role " + line);
-  }
   for (const auto& timing : span_parts_) {
-    if (const std::string line = timing ? timing->summary() : std::string(); !line.empty())
-      log(BackendLogLevel::Info, "GPU profile · " + line);
-  }
-  if (chain_span_) {
-    if (const std::string line = chain_span_->summary(); !line.empty())
-      log(BackendLogLevel::Info, "GPU profile · " + line);
+    const GpuStageSummary s = timing ? timing->profile() : GpuStageSummary{};
+    if (s.count == 0) continue;
+    log(BackendLogLevel::Info,
+        std::format("GPU profile: {} · {} measurements, total {:.0f} ms, median {:.2f} ms, p95 {:.2f} ms",
+                    s.name, s.count, s.total_ms, s.median_ms, s.p95_ms));
   }
 } catch (...) {  // NOLINT(bugprone-empty-catch): the profile log is optional at closing
 }
@@ -372,8 +358,7 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> CudaBackend::alloc_tensor(
   void* memory = nullptr;
   // In the pool, on the current stream, then this stream waited for: the tensor is at once valid for all
   // lanes. An allocation happens at preparation, rarely during playback.
-  if (auto ok = cuda_check(cudaMallocAsync(&memory, bytes, stream_), "cudaMallocAsync"); !ok)
-    return std::unexpected(ok.error());
+  if (auto ok = pool_malloc(memory, bytes, stream_); !ok) return std::unexpected(ok.error());
   if (auto ok = cuda_check(cudaStreamSynchronize(stream_), "cudaStreamSynchronize"); !ok) {
     cudaFree(memory);
     return std::unexpected(ok.error());
@@ -443,7 +428,7 @@ GpuTiming& CudaBackend::stage(std::string_view name) {
   push_launches();
   auto found = stages_.find(name);
   if (found == stages_.end())
-    found = stages_.emplace(std::string(name), std::make_unique<GpuTiming>(std::string(name), nullptr)).first;
+    found = stages_.emplace(std::string(name), std::make_unique<GpuTiming>(std::string(name))).first;
   return *found->second;
 }
 
@@ -495,13 +480,8 @@ std::vector<GpuStageSummary> CudaBackend::gpu_profile() {
   std::vector<GpuStageSummary> out;
   out.reserve(stages_.size() + role_timing_.size());
   for (auto& [name, timing] : stages_) out.push_back(timing->profile());
-  for (const auto& timing : role_timing_) {
-    if (!timing) continue;
-    GpuStageSummary s = timing->profile();
-    s.name = "role " + s.name;
-    out.push_back(std::move(s));
-  }
-  if (chain_span_) out.push_back(chain_span_->profile());
+  for (const auto& timing : role_timing_)
+    if (timing) out.push_back(timing->profile());
   std::erase_if(out, [](const GpuStageSummary& s) { return s.count == 0; });
   return out;
 }

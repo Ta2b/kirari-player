@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "gpu/nvidia/nets/gmfss/pair_flow_glue.h"
@@ -112,7 +113,7 @@ class Net final : public GmflowPairFlowNet {
                    gmflow_position_bytes(g_.h(2), g_.w(2), splits_[1]),
                    std::max({eighth_->scratch_bytes(), quarter_->scratch_bytes(),
                              static_cast<std::size_t>(convex_->workspace_bytes())}));
-    if (auto ok = cuda_check(cudaMalloc(&buffer_, layout_.size), "GMFlow: buffers"); !ok) return ok;
+    if (auto ok = cuda_check(device_malloc(&buffer_, layout_.size), "GMFlow: buffers"); !ok) return ok;
     if (auto ok = cuda_check(launch_gmflow_position(nullptr, g_.h(3), g_.w(3), splits_[0], at(layout_.pos8)),
                              "GMFlow: positions at an eighth");
         !ok)

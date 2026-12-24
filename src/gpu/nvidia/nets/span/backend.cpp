@@ -150,7 +150,6 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
                     });
   timing.end(stream_);
   role(Role::Upscale).end(stream_);
-  if (!inputs.empty()) chain_span_->finish(inputs[0].handle, stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
     log(BackendLogLevel::Warn, std::format("{} {}×{}: {}", precision, shape.dims[3], shape.dims[2], notice));
   if (imported == nullptr) return queued;

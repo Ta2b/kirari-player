@@ -23,7 +23,6 @@
 #include "backend_fixture.h"
 #include "backend_frames.h"
 #include "core/sha256.h"
-#include "gpu/nvidia/io/deband_kernels.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/deband.h"
@@ -177,19 +176,7 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
     CHECK(changed > 0.0);
     // Debanded in the ingestion itself, the result is that of the separate debanding kernel on the ingested
     // image, within 1e-3 (expected: to the bit).
-    auto apart_out = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
-    REQUIRE(apart_out);
-    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
-    const auto pointer = [](const gpu::Tensor& t) {
-      return reinterpret_cast<void*>(t.handle + t.offset);  // NOLINT(performance-no-int-to-ptr)
-    };
-    REQUIRE(gpu::cuda::launch_deband({.in = pointer((*plain)->tensor()),
-                                      .out = pointer((*apart_out)->tensor()),
-                                      .width = w,
-                                      .height = h},
-                                     nullptr) == cudaSuccess);
-    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
-    const auto separate = download((*apart_out)->tensor());
+    const auto separate = debanded_apart(*loaded.backend, (*plain)->tensor());
     double apart = 0.0;
     for (std::size_t i = 0; i < separate.size(); ++i)
       apart = worse(apart, std::fabs(static_cast<double>(separate[i]) - static_cast<double>(got[i])));

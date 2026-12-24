@@ -184,4 +184,16 @@ TEST_CASE("CUDA backend: the 4:2:2 of software decoding is upsampled in width on
   frame.color = ColorInfo{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited, .siting = siting};
   for (int i = 0; i < 4; ++i) REQUIRE(loaded.backend->kernels()->ingest(frame, {}, (*rgb)->tensor()));
   CHECK(worst_gap(download((*rgb)->tensor()), expected, w, h) < 2e-3);
+
+  // Debanded in the same pass, the chroma of the whole frame is computed ahead of the five points
+  // (IngestParams::chroma_full).
+  auto banded = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
+  REQUIRE(banded);
+  REQUIRE(loaded.backend->kernels()->ingest(frame, gpu::IngestSpec{.deband = true}, (*banded)->tensor()));
+  const std::vector<float> got = download((*banded)->tensor());
+  const std::vector<float> apart = debanded_apart(*loaded.backend, (*rgb)->tensor());
+  double worst = 0.0;
+  for (std::size_t i = 0; i < apart.size(); ++i)
+    worst = worse(worst, std::fabs(static_cast<double>(apart[i]) - static_cast<double>(got[i])));
+  CHECK(worst <= 1e-3);
 }

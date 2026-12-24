@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
@@ -18,7 +19,7 @@ std::expected<void, Refusal> trial_on_zeros(std::string_view who, std::span<cons
   if (bytes.size() > scratch.buffers.size())
     return refuse(RefusalCode::GraphInvalid, std::format("{}: too many buffers for the trial at load", who));
   for (std::size_t i = 0; i < bytes.size(); ++i) {
-    if (const cudaError_t e = cudaMalloc(&scratch.buffers[i], bytes[i]); e != cudaSuccess)
+    if (const cudaError_t e = device_malloc(&scratch.buffers[i], bytes[i]); e != cudaSuccess)
       return failed(e, "cudaMalloc");
     if (const cudaError_t e = cudaMemset(scratch.buffers[i], 0, bytes[i]); e != cudaSuccess)
       return failed(e, "cudaMemset");

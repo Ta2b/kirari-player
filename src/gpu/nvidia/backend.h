@@ -12,9 +12,7 @@
 #include <cstdint>
 #include <cuda_runtime_api.h>
 #include <expected>
-#include <filesystem>
 #include <format>
-#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -147,14 +145,14 @@ class CudaBackend final : public Backend, public KernelOps {
   // Events per lane, placed in turn after each operation (lanes.cpp).
   static constexpr std::size_t kLaneMarks = 64;
   // Below this memory, a single lane and a single activation area: the 6 GB mobile RTX 4050 does not pay for
-  // the extra area (an 8 GB card, which reports a little less, keeps the lanes).
+  // the others (an 8 GB card, which reports a little less, keeps the lanes). The player only takes several
+  // for GMFSS alone (settle_chain, app/play/live/chain_setup.cpp).
   static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7.5 GiB
  public:
   // And below this free memory when the backend opens: an 8 GB card under Windows with the desktop and a
-  // browser has 6 to 7; below that (a game, another player), the second area would overflow. Measurement (RTX
-  // 4070 Ti, Linux, TFix + SPAN + RIFE 4.25 to 3840×2160): the chain takes 3.7 GiB after opening on one lane.
-  // The second area is of 32 MiB with RIFE and 60 with DistilDRBA; it was of 312 with RIFE when the threshold
-  // of 4.4 GiB was chosen, for a margin of 400 MiB then.
+  // browser has 6 to 7; below that (a game, another player), the other areas would overflow. The threshold
+  // was chosen on TemporalFix, SPAN and RIFE 4.25 to 3840×2160 (RTX 4070 Ti, Linux), a chain that has since
+  // moved to one lane: 3.7 GiB after opening, 312 MiB for RIFE's own area, and a margin of 400 MiB.
   static constexpr std::size_t kLaneFreeMemory = std::size_t{4506} << 20;
   // The compute lanes for this total and free memory (create_lanes); pure, for the tests.
   static constexpr int lane_count(std::size_t total, std::size_t free) {
@@ -188,13 +186,12 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> create_events();
   void destroy_lanes();         // and gives back to the driver what the CUDA pool no longer lends
   bool any_lane() const;        // at least one queue created, even by an interrupted creation
-  void log_profile() noexcept;  // the session's GPU profile to the log
+  void log_profile() noexcept;  // what gpu_profile leaves out, to the log
   void release_arenas();        // the activation areas given back to the pool before it is trimmed
   // Host wait on an event: polled for a few hundred µs first, then waited on (a context in blocking wait
   // wakes the thread 50 to 200 µs after the event).
   static std::expected<void, Refusal> wait_event(cudaEvent_t event);
-  // The activation area of the current lane: upscaling has its own, interpolation and measurement the other;
-  // only one with a single lane.
+  // The activation area of the current lane, one of three (arenas_); only one with a single lane.
   const std::shared_ptr<SharedActivations>& arena();
   // The native SPAN (nets/span/backend.cpp): a ".span8" package instead of the ONNX, in FP16 in the player.
   std::expected<Artifact, Refusal> build_span_fp8(const ModelSpec& model, const ShapeSet& shapes);
@@ -285,6 +282,19 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<ImportedSlot*, Refusal> begin_slot(const RingSlotDesc& desc, const RingWrite& sync);
   // The end of a slot write: the signal of signal_value.
   std::expected<void, Refusal> finish_slot(const ImportedSlot& slot, const RingWrite& sync);
+  // launch() timed under name, then slot given back, if there is one: even when the launch failed, otherwise
+  // the display waits for it forever.
+  template <typename Launch>
+  std::expected<void, Refusal> launch_on(const ImportedSlot* slot, const RingWrite& sync,
+                                         std::string_view name, Launch&& launch) {
+    GpuTiming& timing = stage(name);
+    timing.begin(stream_);
+    std::expected<void, Refusal> launched = launch();
+    timing.end(stream_);
+    if (slot == nullptr) return launched;
+    auto finished = finish_slot(*slot, sync);
+    return launched ? std::move(finished) : std::move(launched);
+  }
   // Where a warp or a composition writes: the out tensor, or directly the ring slot.
   struct Target {
     const Tensor* out = nullptr;
@@ -309,25 +319,16 @@ class CudaBackend final : public Backend, public KernelOps {
   // before and the signal after, like write_ring.
   template <typename Launch>
   std::expected<void, Refusal> launch_into(const Target& target, std::string_view name, Launch&& launch) {
-    const ImportedSlot* imported = nullptr;
-    if (target.ring != nullptr) {
-      auto begun = begin_slot(*target.ring->slot, target.ring->sync);
-      if (!begun) return std::unexpected(std::move(begun.error()));
-      imported = *begun;
-    }
-    GpuTiming& timing = stage(name);
-    timing.begin(stream_);
-    std::expected<void, Refusal> launched = launch(imported != nullptr ? imported->surface() : RingSurface{});
-    timing.end(stream_);
-    if (!launched || imported == nullptr) return launched;
-    return finish_slot(*imported, target.ring->sync);
+    if (target.ring == nullptr) return launch_on(nullptr, {}, name, [&] { return launch(RingSurface{}); });
+    auto begun = begin_slot(*target.ring->slot, target.ring->sync);
+    if (!begun) return std::unexpected(std::move(begun.error()));
+    return launch_on(*begun, target.ring->sync, name, [&] { return launch((*begun)->surface()); });
   }
 
   int device_ = 0;
   cudaDeviceProp properties_{};
   int runtime_version_ = 0;
   int driver_version_ = 0;
-  std::filesystem::path cache_dir_;
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
   bool sharp1_winograd_ = true;
@@ -365,10 +366,10 @@ class CudaBackend final : public Backend, public KernelOps {
   std::uint64_t held_sequence_ = 0;
   std::array<cudaEvent_t, kFences> fences_{};
   std::uint64_t fence_count_ = 0;
-  // The time of the engines by role: upscaling, interpolation, measurement; kept apart, even on a single lane
-  // (--one-lane), so that the profile does not mix SPAN and RIFE.
-  enum class Role : unsigned char { Upscale, Interpolation, Measure };
-  static constexpr std::size_t kRoles = 3;
+  // The time of the engines by role, kept apart even on a single lane (--one-lane). TemporalFix has its own,
+  // as under Vulkan: counted with the upscaler, the median of "role upscale" would no longer be a SPAN.
+  enum class Role : unsigned char { Upscale, TemporalFix, Interpolation, Measure };
+  static constexpr std::size_t kRoles = 4;
   std::array<std::unique_ptr<GpuTiming>, kRoles> role_timing_;
   GpuTiming& role(Role which) { return *role_timing_.at(static_cast<std::size_t>(which)); }
   // The native or FP8 SPAN in three parts (enqueue_span_fp8): body, wait for the ring slot, tail. In the
@@ -378,8 +379,7 @@ class CudaBackend final : public Backend, public KernelOps {
   static constexpr std::size_t kSpanParts = 3;
   std::array<std::unique_ptr<GpuTiming>, kSpanParts> span_parts_;
   GpuTiming& span_part(SpanPart which) { return *span_parts_.at(static_cast<std::size_t>(which)); }
-  // GPU profile per stage (ingestion, measurements, RIFE, each engine, write), summed up in the log when the
-  // backend is destroyed.
+  // GPU profile per stage (ingestion, measurements, RIFE, each engine, write), for gpu_profile.
   std::map<std::string, std::unique_ptr<GpuTiming>, std::less<>> stages_;
   // How each RIFE input was filled, by its address: the inputs alive together (the pair, its half size, the
   // verdict's probes) stay well under this count. Of a forgotten one, the engines take the whole planes: only
@@ -403,7 +403,6 @@ class CudaBackend final : public Backend, public KernelOps {
     const auto length = static_cast<std::size_t>(std::min<std::ptrdiff_t>(written.size, text.size()));
     return stage(std::string_view(text.data(), length));
   }
-  std::unique_ptr<GpuSpan> chain_span_;               // from the ingestion of a source to the end of its SPAN
   std::vector<std::unique_ptr<ImportedSlot>> slots_;  // current generation, by index
   std::uint32_t generation_ = 0;
   // Placed at a generation change on the lane that writes the ring: the host waits for it before releasing
@@ -509,7 +508,7 @@ class CudaBackend final : public Backend, public KernelOps {
     float* y_weights = nullptr;
     int y_taps = 0;
     float* rows = nullptr;
-    float* full = nullptr;  // the vertical pass ahead of the debanding (chroma_full)
+    float* full = nullptr;  // the whole chroma, ahead of the debanding (chroma_full)
   };
   ChromaTables chroma_;
   // Sets in params the chroma layout (layout, slice_kernels.h) and its tables, params.width, params.height
@@ -517,8 +516,8 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> chroma_tables(IngestParams& params, int layout, kernels::Siting siting,
                                              kernels::Filter filter);
   void release_chroma_tables(bool behind_lanes = false);  // true when reading: behind the lanes
-  // The 4:2:0 chroma at the image's pixel, which only the debanding in the ingestion reads: allocated at its
-  // first use, not for every 4:2:0 source (16.6 MB at 1080p, 66 MB in 4K).
+  // The chroma at the image's pixel, which only the debanding in the ingestion reads: allocated at its first
+  // use, not for every source (16.6 MB at 1080p, 66 MB in 4K).
   std::expected<void, Refusal> chroma_full_for_deband(IngestParams& params);
   // write_yuv: the chroma downscale tables for a size and a siting, in device memory, and the rows reduced in
   // width (export_kernels.h); redone on a change.

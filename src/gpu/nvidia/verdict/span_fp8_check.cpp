@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/span_fp8/forward.h"
 #include "kernels/ref/half.h"
 
@@ -110,8 +111,9 @@ std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, cons
   const std::size_t in_bytes =
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width) * 2;
   const std::size_t out_bytes = in_bytes * 4;
-  if (cudaError_t e = cudaMalloc(&buffers.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
-  if (cudaError_t e = cudaMalloc(&buffers.output, out_bytes); e != cudaSuccess)
+  if (cudaError_t e = device_malloc(&buffers.input, in_bytes); e != cudaSuccess)
+    return failed(e, "cudaMalloc");
+  if (cudaError_t e = device_malloc(&buffers.output, out_bytes); e != cudaSuccess)
     return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaStreamCreateWithFlags(&buffers.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");

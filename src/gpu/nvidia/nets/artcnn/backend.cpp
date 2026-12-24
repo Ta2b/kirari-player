@@ -59,7 +59,6 @@ std::expected<void, Refusal> CudaBackend::enqueue_artcnn(ArtcnnEngine& engine, s
   auto queued = engine.enqueue(stream_, inputs, outputs);
   timing.end(stream_);
   role(Role::Upscale).end(stream_);
-  if (!inputs.empty()) chain_span_->finish(inputs[0].handle, stream_);
   return queued;
 }
 

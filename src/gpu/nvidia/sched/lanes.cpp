@@ -14,6 +14,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/sched/activations.h"
+#include "gpu/nvidia/sched/pool.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -53,7 +54,7 @@ void CudaBackend::release_arenas() {
 std::expected<void, Refusal> CudaBackend::create_lanes() {
   // 8 GB and more, with enough of it free at opening: the four lanes (gpu/lanes.h); otherwise all go through
   // the upscaling queue, with a single activation zone. Free memory counts: an 8 GB card of which the
-  // desktop, a browser or a game already holds a share does not pay for the second zone (under WDDM, the
+  // desktop, a browser or a game already holds a share does not pay for the other zones (under WDDM, the
   // driver would overflow into system memory without an error, and playback would stutter).
   std::size_t free = 0;
   std::size_t total = 0;
@@ -148,26 +149,12 @@ const std::shared_ptr<SharedActivations>& CudaBackend::arena() {
     // before its queues).
     arenas_[zone]->set_pool(
         [this](std::size_t bytes) -> void* {
-          const auto attempt = [this, bytes]() -> void* {
-            void* memory = nullptr;
-            if (cudaMallocAsync(&memory, bytes, stream_) != cudaSuccess ||
-                cudaStreamSynchronize(stream_) != cudaSuccess) {
-              if (memory != nullptr) cudaFree(memory);
-              static_cast<void>(clear_error());
-              return nullptr;
-            }
-            return memory;
-          };
-          if (void* memory = attempt(); memory != nullptr) return memory;
-          // Refusal: the reserve may hold free memory (infinite threshold, tune_pool), including a zone just
-          // returned behind the lanes. Once the lanes are finished, it goes back to the driver, then one last
-          // attempt; only on refusal, rare, when an engine loads.
-          cudaMemPool_t pool = nullptr;
-          if (cudaDeviceSynchronize() == cudaSuccess &&
-              cudaDeviceGetDefaultMemPool(&pool, device_) == cudaSuccess)
-            cudaMemPoolTrimTo(pool, 0);
+          void* memory = nullptr;
+          if (!pool_malloc(memory, bytes, stream_)) return nullptr;
+          if (cudaStreamSynchronize(stream_) == cudaSuccess) return memory;
+          cudaFree(memory);
           static_cast<void>(clear_error());
-          return attempt();
+          return nullptr;
         },
         [this](void* memory) { free_after_lanes(memory); });
   }

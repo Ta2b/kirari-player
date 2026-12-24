@@ -17,6 +17,7 @@
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/nets/span/kernel_trial.h"
 #include "gpu/nvidia/sched/activations.h"
@@ -55,8 +56,9 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
   const auto failed = [](cudaError_t error, const char* step) {
     return std::unexpected(trial_cuda_refusal(error, std::format("SPAN: trial at load ({})", step)));
   };
-  if (cudaError_t e = cudaMalloc(&scratch.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
-  if (cudaError_t e = cudaMalloc(&scratch.output, out_bytes); e != cudaSuccess)
+  if (cudaError_t e = device_malloc(&scratch.input, in_bytes); e != cudaSuccess)
+    return failed(e, "cudaMalloc");
+  if (cudaError_t e = device_malloc(&scratch.output, out_bytes); e != cudaSuccess)
     return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
@@ -198,9 +200,9 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
   const auto image = trial_image(height, width);
   const std::size_t in_bytes = image.size() * sizeof(image[0]), out_bytes = 4 * in_bytes;
   const auto step = [label](cudaError_t e, const char* what) { return trial_step(e, what, label); };
-  if (auto ok = step(cudaMalloc(&scratch.input, in_bytes), "input"); !ok)
+  if (auto ok = step(device_malloc(&scratch.input, in_bytes), "input"); !ok)
     return std::unexpected(std::move(ok.error()));
-  if (auto ok = step(cudaMalloc(&scratch.output, out_bytes), "output"); !ok)
+  if (auto ok = step(device_malloc(&scratch.output, out_bytes), "output"); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok = step(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "stream"); !ok)
     return std::unexpected(std::move(ok.error()));
@@ -465,7 +467,7 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
   if (shared->bytes() < need) {
     // Try on a private zone before enlarging the whole lane's zone.
     void* own = nullptr;
-    if (cudaError_t e = cudaMalloc(&own, static_cast<std::size_t>(need)); e != cudaSuccess) {
+    if (cudaError_t e = device_malloc(&own, static_cast<std::size_t>(need)); e != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
       allocation_refused = e == cudaErrorMemoryAllocation;
       return refuse(allocation_refused ? RefusalCode::GpuMemoryExhausted : RefusalCode::VendorCallFailed,
@@ -721,7 +723,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
 bool SpanFp8Engine::allocate_tiles() {
   const std::size_t bytes = (kSpanBodyMaskWords + kernels::kSpanTileMaskWords) * sizeof(std::uint32_t);
   void* device = nullptr;
-  bool ok = cudaMalloc(&device, bytes) == cudaSuccess;
+  bool ok = device_malloc(&device, bytes) == cudaSuccess;
   tile_masks_ = ok ? static_cast<std::uint32_t*>(device) : nullptr;
   for (std::size_t i = 0; ok && i < tile_staging_.size(); ++i) {
     void* host = nullptr;

@@ -5,6 +5,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
+#include "gpu/nvidia/device_buffer.h"
 
 namespace kirari::gpu::cuda {
 
@@ -20,7 +21,7 @@ SharedActivations::~SharedActivations() {
 void* SharedActivations::allocate(std::size_t bytes) {
   if (alloc_) return alloc_(bytes);
   void* memory = nullptr;
-  if (cudaMalloc(&memory, bytes) != cudaSuccess) {
+  if (device_malloc(&memory, bytes) != cudaSuccess) {
     static_cast<void>(clear_error());
     return nullptr;
   }

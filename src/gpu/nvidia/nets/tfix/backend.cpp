@@ -119,7 +119,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
   GpuTiming& timing = stage_named("fused TemporalFix {} {}×{}", window != nullptr ? "window" : "encoder",
                                   shape.dims[3], shape.dims[2]);
-  role(Role::Upscale).begin(stream_);
+  role(Role::TemporalFix).begin(stream_);
   timing.begin(stream_);
   std::expected<void, Refusal> queued;
   if (window != nullptr) {
@@ -128,7 +128,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std
     queued = dynamic_cast<TfixEncoderEngine&>(engine).enqueue(stream_, zone, inputs, outputs);
   }
   timing.end(stream_);
-  role(Role::Upscale).end(stream_);
+  role(Role::TemporalFix).end(stream_);
   if (window != nullptr) {
     if (std::string notice = window->take_notice(); !notice.empty())
       log(BackendLogLevel::Warn, std::format("fused TemporalFix: {}", notice));

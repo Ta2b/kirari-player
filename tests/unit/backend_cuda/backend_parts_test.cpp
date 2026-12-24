@@ -1,12 +1,14 @@
 // The CUDA backend's pieces tested alone: the shared activation zone with a simulated pool (without a card),
-// the layout of the planes uploaded from the host, the artifact key of the image networks, and the timing
-// pairs (with a card).
+// the layout of the planes uploaded from the host, the artifact key of the image networks, the memory taken
+// on a queue and the timing pairs (with a card).
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
 #include <memory>
 #include <span>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -18,6 +20,7 @@
 #include "gpu/nvidia/nets/image_key.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
+#include "gpu/nvidia/sched/pool.h"
 
 namespace {
 
@@ -195,7 +198,7 @@ TEST_CASE("Host uploads: the same source ingested twice is uploaded only once (C
     };
     const DecodedFrame a = frame(1, 0, std::make_shared<HostNv12>(w, h, std::byte{7}));
     const DecodedFrame b = frame(2, 0, std::make_shared<HostNv12>(w, h, std::byte{9}));
-    GpuTiming timing("send", {});
+    GpuTiming timing("send");
     HostUploads uploads;
     const auto read_luma = [](const HostUploads::Planes& planes) {
       std::byte got{};
@@ -254,7 +257,7 @@ TEST_CASE("GPU timing: a pair left open or finished on another queue does not co
   REQUIRE(cudaStreamCreateWithFlags(&one, cudaStreamNonBlocking) == cudaSuccess);
   REQUIRE(cudaStreamCreateWithFlags(&other, cudaStreamNonBlocking) == cudaSuccess);
   {
-    GpuTiming timing("trial", {});
+    GpuTiming timing("trial");
     timing.begin(one);  // step exited with an error: never closed
     timing.begin(one);
     timing.end(one);
@@ -266,6 +269,67 @@ TEST_CASE("GPU timing: a pair left open or finished on another queue does not co
     REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
     CHECK(timing.profile().count == 2);
   }
+  CHECK(cudaStreamDestroy(one) == cudaSuccess);
+  CHECK(cudaStreamDestroy(other) == cudaSuccess);
+}
+
+// The device's pool replaced by one of 64 MiB that, like the backend's (tune_pool), keeps what it is given
+// back and lends nothing from one queue to another before the work ends.
+struct SmallPool {
+  SmallPool() {
+    cudaMemPoolProps props{};
+    props.allocType = cudaMemAllocationTypePinned;
+    props.handleTypes = cudaMemHandleTypeNone;
+    props.location.type = cudaMemLocationTypeDevice;
+    props.location.id = 0;
+    props.maxSize = std::size_t{64} << 20;
+    std::uint64_t keep = UINT64_MAX;
+    int internal = 0;
+    REQUIRE(cudaDeviceGetMemPool(&before, 0) == cudaSuccess);
+    REQUIRE(cudaMemPoolCreate(&pool, &props) == cudaSuccess);
+    REQUIRE(cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &keep) == cudaSuccess);
+    REQUIRE(cudaMemPoolSetAttribute(pool, cudaMemPoolReuseAllowInternalDependencies, &internal) ==
+            cudaSuccess);
+    REQUIRE(cudaDeviceSetMemPool(0, pool) == cudaSuccess);
+  }
+  ~SmallPool() {
+    cudaDeviceSynchronize();
+    cudaDeviceSetMemPool(0, before);
+    cudaMemPoolDestroy(pool);
+  }
+  SmallPool(const SmallPool&) = delete;
+  SmallPool& operator=(const SmallPool&) = delete;
+
+  cudaMemPool_t before = nullptr;
+  cudaMemPool_t pool = nullptr;
+};
+
+TEST_CASE("Pool: memory freed behind work in flight serves another queue instead of a refusal",
+          "[backend_cuda][cuda]") {
+  if (!test::has_cuda()) SKIP("no NVIDIA GPU");
+  constexpr std::size_t kBlock = std::size_t{48} << 20;
+  const SmallPool small;
+  cudaStream_t one = nullptr;
+  cudaStream_t other = nullptr;
+  REQUIRE(cudaStreamCreateWithFlags(&one, cudaStreamNonBlocking) == cudaSuccess);
+  REQUIRE(cudaStreamCreateWithFlags(&other, cudaStreamNonBlocking) == cudaSuccess);
+  std::byte* block = nullptr;
+  REQUIRE(pool_malloc(block, kBlock, one));
+  const auto work = [](void*) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); };
+  REQUIRE(cudaLaunchHostFunc(one, work, nullptr) == cudaSuccess);
+  REQUIRE(cudaFreeAsync(block, one) == cudaSuccess);
+  // No room for a second block: CUDA refuses at once what it will have in 50 ms.
+  void* refused = nullptr;
+  CHECK(cudaMallocAsync(&refused, kBlock, other) == cudaErrorMemoryAllocation);
+  static_cast<void>(clear_error());
+  REQUIRE(pool_malloc(block, kBlock, other));
+  CHECK(block != nullptr);
+  CHECK(cudaFreeAsync(block, other) == cudaSuccess);
+  // Too large for the pool: refused, as full memory.
+  const auto large = pool_malloc(block, 2 * kBlock, other);
+  REQUIRE_FALSE(large);
+  CHECK(large.error().code == RefusalCode::GpuMemoryExhausted);
+  CHECK(block == nullptr);
   CHECK(cudaStreamDestroy(one) == cudaSuccess);
   CHECK(cudaStreamDestroy(other) == cudaSuccess);
 }
