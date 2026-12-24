@@ -22,11 +22,10 @@ kernels (`src/gpu/nvidia/nets/<network>`), with no engine build at first launch.
 from measurements, with no bench at load except SPAN's (below). An engine that interpolates runs once on zeros when it
 is loaded: a card that refuses one of its kernels says so there. A model without native kernels is refused at load time.
 
-- **SPAN**: native FP16, built for `75-real;86-real;89-real;120`. From the RTX 30 on, the resident Winograd
-  (below); on an RTX 20, and for the f32 sums of the Quality notch, direct kernels. About 8.3 ms for 1080p → 4K on
-  an RTX 4070 Ti before the resident Winograd, not measured on it yet. Turing through `mma` m16n8k8 without
-  `cp.async` (correctness checked, speed not measured on an RTX 20); Ampere and Blackwell are deduced, not measured
-  (`nvidia_generations.cpp`).
+- **SPAN**: native FP16, built for `75-real;86-real;89-real;120`. The resident Winograd (below), which an RTX 20
+  computes with its own kernels; direct kernels for the f32 sums of the Quality notch. About 8.3 ms for 1080p → 4K
+  on an RTX 4070 Ti before the resident Winograd, not measured on it yet. Turing is measured on a T4, not on an RTX
+  20; Ampere and Blackwell are deduced, not measured (`nvidia_generations.cpp`).
 - **ArtCNN** (`nets/artcnn`): the seven convolutions through `conv_native`, then one kernel for the end of the
   RGB envelope; the player passes an ".artcnn" copy of the ONNX. Its speed is still to be measured under nsys.
 - **RIFE, DistilDRBA, GMFSS, TemporalFix**: native only, with glue and tails fused into the convolutions, and
@@ -77,6 +76,39 @@ to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN
 Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
 every read of the warp, so the lanes need no `__syncwarp()` between them.
+
+### SPAN on an RTX 20
+
+`nets/span/turing_block.cuh`, `turing_linear.cuh` and `turing.cu`: the same network by other means, as a block of
+threads has 64 KB of shared memory there, a product of the tensor cores takes eight inputs instead of sixteen, and
+the L2 (3 to 6 MB) cannot hold the rings of the waves.
+
+- The 3 × 3 of the blocks by F(4, 3) on the rows alone, at the same points: half of the products of a direct one.
+  The transformed weights, 147 KB at 64 channels and 83 at 48, stay in the registers of one block per SM.
+- Two kinds of warps: twelve that only multiply (nine at 48 channels), and three or four that only move: they take
+  the sums of a tile of 32 × 3 pixels out, compute the gate, and bring the next tile in. Three buffers take turns.
+  Each kind waits for the other at a barrier of its own, where the other says that it is done and goes on
+  (`bar.arrive` and `bar.sync`): the products of a tile overlap the gate of the one before.
+- The tensors are in the order of the operand of a product (`nets/span/lines.h`): a line of 128 bytes is a fragment
+  of sixteen rows by eight columns, loaded and stored whole. A load costs the memory pipe of an SM two cycles per
+  line that it touches, whatever it takes there (measured on a T4).
+- conv_1, conv_cat and to_pixel share one kernel, in f32 sums.
+- Each layer goes through the whole image, and the memory sets the pace: 5.1 GB for a 1080p picture at 64 channels, at
+  237 GB/s (T4, `ncu`). Two things keep more of it in the L2: the SMs go down neighbouring strips side by side
+  (`nets/span/shares.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
+  other layer goes back up, so that it starts on what the one before wrote last, 2.3 % less time on the whole network.
+
+T4 (40 SMs) at 900 MHz, driver 580.82.07, five ABBA rounds, direct kernels → these, 95 % interval of 0.3 points at
+most:
+
+| Per frame | 1280 × 720 | 1920 × 1080 |
+|---|---|---|
+| b8f64 | 41.5 → 10.9 ms (−74 %) | 92.1 → 24.2 ms (−74 %) |
+| b5f48 | 18.4 → 5.3 ms (−71 %) | 40.0 → 12.0 ms (−70 %) |
+
+A T4 is held at 70 W, which SPAN reaches: its clock then falls to about 735 MHz, whatever is asked for. A desktop RTX 20
+has 160 W or more; its speed is still to be measured. The f32 sums of the direct kernels take three times as long as
+these (T4). Compute Sanitizer finds no error (T4: memcheck, synccheck, racecheck).
 
 ### What the L2 keeps
 
@@ -456,7 +488,8 @@ f16 elsewhere.
 | Where | Sums | Loss | Gain | At the Quality notch |
 |---|---|---|---|---|
 | SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
-| SPAN, direct kernels, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
+| SPAN on an RTX 20, Balance notch (`nets/span/turing_block.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on the same three pictures (T4), against ONNX Runtime in FP32: b8f64 74.8, 75.4 and 76.9 dB, b5f48 75.7, 76.6 and 78.1 | above | the Quality notch: direct kernels, f32 |
+| SPAN, direct kernels, Balance notch, where the trial at load refuses the resident Winograd (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
 | TemporalFix (`nets/tfix`) | f16 | against the Vulkan reference, 1080p (L4): 53.6 to 58.2 dB at full size, 66.0 to 70.5 at half size | with dense layers in the place of the separable ones, f32 sums gave up to 8 dB more, for +17 % on the window at the rate of a GeForce (L4, docs/temporalfix.md) | the same |
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | the same |

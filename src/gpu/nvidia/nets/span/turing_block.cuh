@@ -97,7 +97,7 @@ struct Params {
 // --- The rows of a block ---
 
 // The rows y0 to y1 of a strip take the rows y0 - 1 to y1 in, three at a time; a tile completes the rows from
-// the one above it to the one before its last.
+// the one above it to the one before its last. A launch that goes back up does the same from below.
 struct Work {
   span_lines::Run run;
   int tiles;
