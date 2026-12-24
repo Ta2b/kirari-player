@@ -132,8 +132,7 @@ class Winograd final : public Loaded {
     p.fw = width_;
     p.y0 = p.top = rows.from / kStep;
     p.y1 = (rows.to + kStep - 1) / kStep;
-    const dim3 grid(winograd::blocks_for(winograd::tiles_for<kTaps>(width_, p.y1 - p.y0), sms_),
-                    static_cast<unsigned>(pieces_));
+    const dim3 grid(winograd::share_tiles<kTaps>(p, sms_), static_cast<unsigned>(pieces_));
     for (int g = 0; g < groups_; ++g) {
       const Place* const before = g > 0 ? &to : more;
       p.in = from.data + std::int64_t{g} * (kC / 8) * from.at.piece;

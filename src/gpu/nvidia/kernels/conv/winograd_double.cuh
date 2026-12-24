@@ -46,9 +46,16 @@ struct Double : Worker<64, Double<In, More, Out>, LayerParams, 2> {
     const unsigned id = piece();
     return make_int2(static_cast<int>(id & 1), static_cast<int>(id >> 1 & 1));
   }
-  __device__ __forceinline__ void constants() const {
-    if (!More && tid < 64)
-      *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(__ldg(p.bias + tid));
+  // blockIdx.y: four phases for each piece of 64 outputs; the weights of a phase follow those of the one
+  // before.
+  __device__ __forceinline__ const uint4* taps() const {
+    return p.w + blockIdx.y * static_cast<unsigned>(S::kTapWords / 4 * S::kOut * 32);
+  }
+  __device__ __forceinline__ float ask_constants() const {
+    return !More && tid < 64 ? __ldg(p.bias + blockIdx.y / kPhases * 64 + tid) : 0.F;
+  }
+  __device__ __forceinline__ void put_constants(float read) const {
+    if (!More && tid < 64) *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(read);
   }
   __device__ __forceinline__ const char* source(int x, int y, int piece) const {
     return p.in + static_cast<unsigned long>(p.in_ring.at(y)) * static_cast<unsigned>(p.in_at.row) +
@@ -166,15 +173,10 @@ struct Double : Worker<64, Double<In, More, Out>, LayerParams, 2> {
   }
 };
 
-// blockIdx.y: four phases for each piece of 64 outputs; the weights of a phase follow those of the one
-// before.
 template <bool In, bool More, bool Out>
-__global__ void __launch_bounds__(kThreads, 1) transposed(LayerParams p) {
+__global__ void __launch_bounds__(kThreads, 1) transposed(const LayerParams p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ __align__(128) unsigned char raw[];
-  using S = Shape<64, 2>;
-  p.w += blockIdx.y * static_cast<unsigned>(S::kTapWords / 4 * S::kOut * 32);
-  p.bias += blockIdx.y / kPhases * 64;
   Double<In, More, Out> block(p, raw, static_cast<int>(threadIdx.x));
   run<1113, 3334>(block);
 #endif

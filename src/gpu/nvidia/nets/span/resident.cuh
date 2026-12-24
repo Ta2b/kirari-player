@@ -90,12 +90,15 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
   __device__ __forceinline__ Block(const Params& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}
 
-  __device__ __forceinline__ void constants() const {
+  __device__ __forceinline__ float2 ask_constants() const {
+    if (tid >= C) return make_float2(0.F, 0.F);
+    return make_float2(__ldg(p.bias + (Gate ? winograd::order(tid) : tid)), Gate ? __ldg(p.b1 + tid) : 0.F);
+  }
+  __device__ __forceinline__ void put_constants(float2 read) const {
     if (tid >= C) return;
-    const float bias = __ldg(p.bias + (Gate ? winograd::order(tid) : tid));
-    *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(bias);
+    *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(read.x);
     if constexpr (Gate)
-      *reinterpret_cast<__half*>(raw + S::kBias + S::kLine + 2 * tid) = __float2half_rn(__ldg(p.b1 + tid));
+      *reinterpret_cast<__half*>(raw + S::kBias + S::kLine + 2 * tid) = __float2half_rn(read.y);
   }
   __device__ __forceinline__ unsigned long pixel_at(Ring ring, int x, int y) const {
     return static_cast<unsigned long>(ring.at(y)) * static_cast<unsigned>(p.fw * S::kLine) +

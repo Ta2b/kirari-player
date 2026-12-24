@@ -131,12 +131,14 @@ class Winograd final : public Unit {
   }
 
   Winograd(const GmflowConv& c, const Use& use, const Card& card)
-      : use_(use),
-        groups_(static_cast<int>(rounded_up(c.cin, C))),
-        last_piece_(last_piece(c)),
-        grid_(winograd::blocks_for(winograd::tiles_for(use.out.width, use.out.height),
-                                   std::max(card.sms / (c.cout / C), 1)),
-              static_cast<unsigned>(c.cout / C)) {}
+      : use_(use), groups_(static_cast<int>(rounded_up(c.cin, C))), last_piece_(last_piece(c)) {
+    p_.in_pixel = use.in.channels * 2;
+    p_.out_pixel = use.out.channels * 2;
+    p_.fh = p_.y1 = use.out.height;
+    p_.fw = use.out.width;
+    const int pieces = c.cout / C;
+    grid_ = dim3(winograd::share_tiles(p_, std::max(card.sms / pieces, 1)), static_cast<unsigned>(pieces));
+  }
 
   bool load(const GmflowConv& c, std::string& error) {
     const auto weight = [&](int o, int tap, int i) -> std::uint32_t {
@@ -168,12 +170,8 @@ class Winograd final : public Unit {
   int parts() const override { return static_cast<int>(grid_.x); }
   void launch(cudaStream_t stream, const __half* in, const float2* stats, __half* out,
               float* sums) const override {
-    WinogradParams p;
+    WinogradParams p = p_;
     p.out = reinterpret_cast<char*>(out);
-    p.in_pixel = use_.in.channels * 2;
-    p.out_pixel = use_.out.channels * 2;
-    p.fh = p.y1 = use_.out.height;
-    p.fw = use_.out.width;
     p.sums = sums;
     p.outside = outside_.as<const char>();
     for (int g = 0; g < groups_; ++g) {
@@ -212,6 +210,7 @@ class Winograd final : public Unit {
   Use use_;
   int groups_, last_piece_;
   dim3 grid_;
+  WinogradParams p_;  // what does not change from a launch to the next
   std::vector<DeviceBuffer> weights_;
   DeviceBuffer bias_, zeros_, outside_;
 };
