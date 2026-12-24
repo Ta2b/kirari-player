@@ -108,6 +108,32 @@ TEST_CASE("GMFSS: MatMul with broadcast batches", "[vk_backend][net][gmfss]") {
   }
 }
 
+TEST_CASE("GMFSS: MatMul by rows of four, two or one values, in order or by tiles",
+          "[vk_backend][net][gmfss]") {
+  struct Product {
+    std::int64_t rows, terms, columns;
+  };
+  // A tile holds 16 rows and 16 invocations along them: the first three fill more than one, by 19, 17 and 19.
+  for (const Product& p : {Product{37, 8, 76}, {33, 6, 34}, {20, 5, 19}, {3, 8, 76}, {37, 8, 24}}) {
+    for (const auto type : {kirari::lower::DataType::F32, kirari::lower::DataType::F16}) {
+      INFO(p.rows << " x " << p.terms << " x " << p.columns << ", "
+                  << (type == kirari::lower::DataType::F16 ? "float16" : "float32"));
+      const bool half = type == kirari::lower::DataType::F16;
+      const std::int32_t stored = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
+      const Dims a{2, 1, p.rows, p.terms};
+      const Dims b{1, 3, p.terms, p.columns};
+      ModelBuilder m;
+      m.input("x", a, stored).input("z", b, stored).node("MatMul", {"x", "z"}, {"y"}).output("y", stored);
+      kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+      require_ok(kirari::lower::infer_shapes(graph));
+      const std::vector<kirari::lower::NamedValue> values{{"x", test_values(type, a, 51)},
+                                                          {"z", test_values(type, b, 52)}};
+      NetRig rig = make_net_rig();
+      check_graph(rig, graph, values, half ? kFp16 : kFp32);
+    }
+  }
+}
+
 TEST_CASE("GMFSS: Softmax, LayerNormalization, InstanceNormalization", "[vk_backend][net][gmfss]") {
   // Rows longer than the group (300 > 256), then an inner axis.
   for (const std::int64_t axis : {-1, 1}) {

@@ -129,8 +129,19 @@ std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
   put(push, a->desc);
   put(push, b->desc);
   put(push, y->desc);
-  emit_linear(index, *name, {a->type, b->type, y->type}, {a->binding, b->binding, y->binding}, push,
-              count_of(y->desc));
+  // Rows are read by four values, or two, where their length allows it. A group computes a tile of 16 rows by
+  // 16 invocations, where the product fills one: its rows then share the columns of b that a group per row
+  // would read again.
+  constexpr std::uint32_t kSide = 16;
+  const auto by = [](std::uint32_t length) { return length % 4 == 0 ? 4U : (length % 2 == 0 ? 2U : 1U); };
+  const auto whole = [](std::uint32_t length) { return std::uint64_t{(length + kSide - 1) / kSide} * kSide; };
+  const std::uint32_t outputs = by(y->desc.w);
+  const std::uint32_t across = y->desc.w / outputs;
+  const bool tiles = across >= kSide && y->desc.h >= kSide;
+  const std::uint64_t invocations =
+      tiles ? whole(across) * whole(y->desc.h) * y->desc.c * y->desc.n : count_of(y->desc) / outputs;
+  emit_linear(index, *name, {a->type, b->type, y->type, outputs, by(a->desc.w), tiles ? kSide : 1U},
+              {a->binding, b->binding, y->binding}, push, invocations);
   return {};
 }
 
