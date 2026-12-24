@@ -30,6 +30,10 @@ inline Dead::Run lines_in(const char* from, std::int64_t bytes) {
   return {from + skipped, static_cast<int>(left / Dead::kLine)};
 }
 
+inline Dead dead_bytes(const void* from, std::int64_t bytes) {
+  return {{lines_in(static_cast<const char*>(from), bytes), {}}};
+}
+
 // `count` rows, of `row` bytes, of a ring that has `rows`, from the place `first` on.
 inline Dead dead_rows(const char* ring, std::int64_t row, int rows, int first, int count) {
   const int before = std::min(count, rows - first);

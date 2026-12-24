@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/discard.h"
 
 namespace kirari::gpu::cuda {
 
@@ -20,8 +21,8 @@ class Separable {
   static std::unique_ptr<Separable> create(const RifeNativeConv& layer, int height, int width, int images,
                                            cudaStream_t stream, cudaError_t& error);
   // in and out: halves by pixel, all the channels; two different places. in is read as far as kReadAround
-  // bytes around.
-  virtual cudaError_t run(cudaStream_t stream, const void* in, void* out) const = 0;
+  // bytes around. dead: what the launches before have finished with, and this one does not touch.
+  virtual cudaError_t run(cudaStream_t stream, const void* in, void* out, const Dead& dead) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

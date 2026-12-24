@@ -9,9 +9,11 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/strips.cuh"
 #include "gpu/nvidia/kernels/texel.cuh"
+#include "gpu/nvidia/nets/tfix/bands.h"
 #include "gpu/nvidia/nets/tfix/blend.h"
 #include "gpu/nvidia/nets/tfix/flow.cuh"
 
@@ -23,7 +25,8 @@ using resident::as_word;
 using resident::within;
 
 constexpr int kSupports = kernels::kTfixSupports, kColours = kernels::kTfixImage;
-constexpr int kSide = 1, kUseful = 32 - 2 * kSide;  // columns of a strip
+constexpr int kSide = 1, kUseful = kBlendStrip;  // columns of a strip
+static_assert(kUseful + 2 * kSide == 32);
 constexpr int kWarps = 8, kThreads = kWarps * 32;
 // The lanes of a warp exchange lines of sixteen bytes each. Those of the ends read the free places next to
 // them: nothing of what they make of that is kept. An exchange takes two lines, other ones than the exchange
@@ -35,7 +38,9 @@ struct Params {
   const Table* table = nullptr;
   BlockFlow flow;
   const __half* confidence = nullptr;
+  int first = 0;       // the strip that the launch begins with
   StripShares shares;  // a strip has one row more than the flow
+  Dead dead;
 };
 
 // A lane: its point in the flow, and the sixteen bytes that are its own in shared memory.
@@ -372,10 +377,11 @@ class Strip {
 
 template <class Image>
 __global__ void __launch_bounds__(kThreads, 1) blend(const Params p) {
+  discard(p.dead);
   extern __shared__ __align__(16) unsigned char raw[];
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   each_strip(p.shares, static_cast<int>(blockIdx.x) * kWarps + warp, [&](int strip, int from, int end) {
-    const int x = strip * kUseful - kSide + lane;
+    const int x = (p.first + strip) * kUseful - kSide + lane;
     const Lane at = {x, lane >= kSide && lane < kSide + kUseful && x < p.flow.width,
                      ptx::smem_u32(raw) + static_cast<std::uint32_t>(warp * kLines + (kSide + lane) * 16)};
     Strip<Image>(p, at).run(from, end);
@@ -387,11 +393,14 @@ __global__ void __launch_bounds__(kThreads, 1) blend(const Params p) {
 // --- Launch ---
 
 cudaError_t launch_blend(const BlendParams& params, int blocks, cudaStream_t stream) {
+  if (params.strips == 0) return cudaSuccess;
   Params p;
   p.table = params.table;
   p.flow = params.flow;
   p.confidence = static_cast<const __half*>(params.confidence);
-  p.shares = share_strips((p.flow.width + kUseful - 1) / kUseful, p.flow.height + 1, blocks * kWarps);
+  p.first = params.first;
+  p.shares = share_strips(params.strips, p.flow.height + 1, blocks * kWarps, 2);
+  p.dead = params.dead;
   if (params.half)
     blend<Halved><<<blocks, kThreads, kWarps * kLines, stream>>>(p);
   else

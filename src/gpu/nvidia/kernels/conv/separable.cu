@@ -61,10 +61,11 @@ class Loaded final : public Separable {
     return cudaSuccess;
   }
 
-  cudaError_t run(cudaStream_t stream, const void* in, void* out) const override {
+  cudaError_t run(cudaStream_t stream, const void* in, void* out, const Dead& dead) const override {
     separable::Params p = params_;
     p.in = static_cast<const char*>(in);
     p.out = static_cast<char*>(out);
+    p.dead = dead;
     make_.kernel<<<static_cast<unsigned>(blocks_), separable::kThreads, 0, stream>>>(p);
     return cudaGetLastError();
   }

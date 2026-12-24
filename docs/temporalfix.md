@@ -34,17 +34,19 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
   and the four convolutions. The second makes the three reduced sizes (`frame.cu`): a blur, then a resize, which weigh six
   pixels in a row and in a column. For the largest, a block sums along the rows first, in whole numbers, and keeps
   these sums in shared memory for the columns; the texture units do the two others, on SMs that take turns with it;
-- **the blocks** (`blocks.h`), each for the six frames of a window at once. One kernel makes the input of a block and
-  its first convolution (`assembly.h`): of that input, only the flow it was given goes through the memory. The second
-  convolution is that of RIFE's blocks (`kernels/conv/down.h`), and so are the dense residual layers of block 0, on a
-  chain of six images (`kernels/conv/residual.h`). Those of blocks 1 and 2 are separable, and computed as such: one
-  launch per layer, where each warp holds all the weights and hands the sums of the 3 × 3 to the 1 × 1 without leaving
-  its registers (`kernels/conv/separable.h`). The last convolution (`kernels/conv/plain.h`) gives the flow, the mask and
-  the features;
+- **the blocks** (`blocks.h`), each for the six frames of a window, by turns of as many as the L2 cache holds the
+  results of (`bands.h`): at full size on an RTX 4070 Ti, two at 1080p for block 2, one at 1440p, where block 1 goes by
+  three; six elsewhere, at half size always. One kernel makes the input of a block and its first convolution
+  (`assembly.h`): of that input, only the flow it was given goes through the memory. The second convolution is that of
+  RIFE's blocks (`kernels/conv/down.h`), and so are the dense residual layers of block 0, on a chain of six images
+  (`kernels/conv/residual.h`). Those of blocks 1 and 2 are separable, and computed as such: one launch per layer, where
+  each warp holds all the weights and hands the sums of the 3 × 3 to the 1 × 1 without leaving its registers
+  (`kernels/conv/separable.h`). The last convolution (`kernels/conv/plain.h`) gives the flow, the mask and the features;
 - **the confidence** (`confidence.h`): one kernel puts a moved frame next to the middle one, 25 channels per point; one
   other makes the three convolutions of the head, going down strips of 26 columns: the first two by Winograd, F(4, 3) on
-  the rows and F(2, 3) on the columns, the third as it is, and nothing between them leaves the shared memory. Each
-  launch takes as many frames as the L2 cache holds: one at 1080p on an RTX 4070 Ti, six at half size;
+  the rows and F(2, 3) on the columns, the third as it is, and nothing between them leaves the shared memory. These two
+  launches and the blend go over the image by bands of columns that the L2 holds, for the six frames together: seven at
+  full size at 1080p on an RTX 4070 Ti, two at half size;
 - **the blend** (`blend.h`): the same flow, computed again from the output of block 2, the frames sampled again, their
   weights, and at half size the correction enlarged onto the whole frame.
 
@@ -54,15 +56,19 @@ the encoder has one step more, the kernel above:
 
 | Network, frame | window | encoder |
 |---|---|---|
-| full size, 1280 × 720 | 7.91 → 3.86 → 2.17 | 0.49 → 0.36 → 0.33 |
-| full size, 1920 × 1080 | 17.36 → 8.37 → 4.81 | 1.06 → 0.78 → 0.71 → 0.30 |
-| full size, 2560 × 1440 | 30.35 → 15.56 → 10.40 | 2.07 → 1.41 → 1.32 |
+| full size, 1280 × 720 | 7.91 → 3.86 → 2.01 | 0.49 → 0.36 → 0.33 |
+| full size, 1920 × 1080 | 17.36 → 8.37 → 4.35 | 1.06 → 0.78 → 0.71 → 0.30 |
+| full size, 2560 × 1440 | 30.35 → 15.56 → 7.86 | 2.07 → 1.41 → 1.32 |
 | half size, 1280 × 720 | 2.43 → 1.31 → 0.70 | 0.18 → 0.15 → 0.14 |
-| half size, 1920 × 1080 | 4.82 → 2.44 → 1.30 | 0.33 → 0.25 → 0.23 → 0.11 |
-| half size, 2560 × 1440 | 8.06 → 4.02 → 2.34 | 0.61 → 0.43 → 0.37 |
+| half size, 1920 × 1080 | 4.82 → 2.44 → 1.27 | 0.33 → 0.25 → 0.23 → 0.11 |
+| half size, 2560 × 1440 | 8.06 → 4.02 → 2.12 | 0.61 → 0.43 → 0.37 |
 
-At 1,620 MHz, where the memory of an L4 is as slow next to its SMs as that of an RTX 4070 Ti, the last step takes 1080p
-from 5.58 to 3.70 ms at full size, from 1.60 to 0.96 at half size.
+The turns, the bands and the lines thrown away ([`engines.md`](engines.md), "What the L2 keeps") count more where the
+memory is slower next to the SMs. Asked for 1,620 MHz, where the memory of an L4 gives as many bytes per cycle as that
+of an RTX 4070 Ti (its 72 W do not always hold that clock), they alone take a full-size window from 3.69 to 2.83 ms at
+1080p and from 8.92 to 5.14 at 1440p; at half size, from 0.95 to 0.82 and from 1.75 to 1.43. An RTX 20, whose L2 is too
+small for them, only gains what its strips no longer do twice and what its assemblies no longer wait for: 11.15 → 10.12
+ms at 1080p on a T4 at 900 MHz.
 
 On ten bits and at positions rounded to 1/256 of a pixel, the image stays 77 to 78 dB from the same window in FP32 (Light
 and Strong, 640 × 352, simulated); the sums in f16 below set the precision. The head by Winograd leaves 90 dB alone.

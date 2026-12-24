@@ -14,6 +14,7 @@
 #include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/kernels/conv/operand.cuh"
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/strips.cuh"
 
@@ -39,6 +40,7 @@ struct Params {
   StripShares shares;         // of the strips of all the images
   const uint2* w = nullptr;   // pack
   float slope = 1.F;          // at most 1
+  Dead dead;                  // what the launches before have finished with
 };
 
 inline void cut(Params& p, int height, int width, int images, int point, int blocks) {
@@ -48,7 +50,7 @@ inline void cut(Params& p, int height, int width, int images, int point, int blo
   p.by_strips = residual::inverse(p.strips);
   p.row = width * point;
   p.image = static_cast<long>(height) * p.row;
-  p.shares = share_strips(images * p.strips, height, blocks * kWarps);
+  p.shares = share_strips(images * p.strips, height, blocks * kWarps, 2);
 }
 
 // --- Worker ---
@@ -192,6 +194,7 @@ struct Worker {
 
 template <int C>
 __global__ void __launch_bounds__(kThreads, 1) layer(const Params p) {
+  discard(p.dead);
   const int warp = static_cast<int>(threadIdx.x) >> 5, rank = static_cast<int>(blockIdx.x) * kWarps + warp;
   const Worker<C> worker{p, static_cast<int>(threadIdx.x) & 31};
   typename Worker<C>::Held weights;

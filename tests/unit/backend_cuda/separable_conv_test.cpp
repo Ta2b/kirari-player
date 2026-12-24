@@ -47,7 +47,7 @@ void check_layer(int channels, const Size& size, unsigned seed) {
                                 .gaps = {},
                                 .around = cuda::kReadAround};
   const CardImages source(shape, images), target(shape);
-  REQUIRE(separable->run(nullptr, source.first(), target.first()) == cudaSuccess);
+  REQUIRE(separable->run(nullptr, source.first(), target.first(), {}) == cudaSuccess);
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
   target.check(std::format("conv.separable.{}", channels), expected, kTolerance);
 }

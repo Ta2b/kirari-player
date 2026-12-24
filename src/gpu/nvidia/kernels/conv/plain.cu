@@ -62,19 +62,21 @@ class Loaded final : public Plain {
     params_.by_strips = residual::inverse(params_.strips);
     params_.out_row = width * make_.eights * 16;
     params_.next_out = static_cast<long>(height) * params_.out_row;
-    params_.shares = share_strips(images * params_.strips, height, blocks_ * plain::kWarps / make_.eights);
+    params_.shares = share_strips(images * params_.strips, height, blocks_ * plain::kWarps / make_.eights, 2);
     const std::vector<uint2> words = make_.packed(layer, order);
     const cudaError_t error = weights_.upload(words.data(), words.size() * sizeof(uint2), stream);
     params_.w = weights_.as<const uint2>();
     return error;
   }
 
-  cudaError_t run(cudaStream_t stream, const void* in, const Gaps& gaps, void* out) const override {
+  cudaError_t run(cudaStream_t stream, const void* in, const Gaps& gaps, void* out,
+                  const Dead& dead) const override {
     plain::Params p = params_;
     p.in = static_cast<const char*>(in);
     p.out = static_cast<char*>(out);
     p.in_row = (p.width + gaps.pixels) * make_.channels * 2;
     p.next_in = static_cast<long>(p.height + gaps.rows) * p.in_row;
+    p.dead = dead;
     make_.kernel<<<static_cast<unsigned>(blocks_), plain::kThreads, 0, stream>>>(p);
     return cudaGetLastError();
   }

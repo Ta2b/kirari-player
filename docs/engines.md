@@ -91,6 +91,10 @@ each launch first throws away what the one before has finished with (`kernels/di
 throws away the lines that it has just read. It costs about 0.4 µs per MB at 900 MHz. Never thrown away: a line that
 another launch still reads, or another tile of the same launch.
 
+SPAN's waves and TemporalFix's windows are cut after this rule (`nets/tfix/bands.h`): the launch that follows throws away
+what nobody reads any more, since a launch of its own for that costs 8 µs. A full-size window at 1080p on an L4 took 314
+MB from the memory and sent 286 back; it now takes 251 and sends 82.
+
 ### Kernel verdict
 
 When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) and the
