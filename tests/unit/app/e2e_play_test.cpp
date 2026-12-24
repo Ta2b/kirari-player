@@ -19,6 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/session/resume.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/system/discord_ipc.h"
 #include "clip_writer.h"
@@ -610,6 +611,32 @@ std::optional<fs::path> wizard_clip(const std::string& name) {
 }
 
 }  // namespace
+
+TEST_CASE("End to end: a video of the home screen is resumed with the arrows and Enter", "[.e2e][app]") {
+  const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-resumed.mkv",
+                                                                                  .width = 320,
+                                                                                  .height = 180,
+                                                                                  .frames = 72,
+                                                                                  .shot_frames = 72,
+                                                                                  .shot_lumas = {200}});
+  REQUIRE(clip);
+  const fs::path dir = fresh_dir("kirari-e2e-resumed");
+  fs::create_directories(dir / "settings");
+  for (const char* name : {"Show - 01.mkv", "Show - 02.mkv", "Show - 03.mkv"}) {
+    fs::copy_file(*clip, dir / name);
+    const auto video = kirari::app::play::video_identity(dir / name);
+    REQUIRE(video);
+    REQUIRE(kirari::app::play::remember_position(dir / "settings" / "resume.tsv", *video, 60'000'000,
+                                                 1'440'000'000));
+  }
+  // The latest first: 03, 02, 01. The last "q" falls during the playback or after it, on the home screen.
+  const Run run = run_player({"play", "--software-gpu", "--mute", "--no-upscale", "--rife=0",
+                              "--window=640x360", "--data-dir=" + kirari::core::to_utf8(dir / "settings"),
+                              "--keys=0.5:down,0.7:down,0.9:Return,1.5:q"});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  CHECK(run.output.contains("home: Show - 02.mkv"));
+}
 
 // run_engine_screen end to end, keyboard only. "q" no longer closes the player there, Enter means "Next", Tab
 // leads to "Apply and start"; the choices are written and playback follows.

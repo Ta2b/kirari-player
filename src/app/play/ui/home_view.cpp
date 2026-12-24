@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include <imgui.h>
 
@@ -20,6 +22,15 @@ using panel::note;
 
 namespace {
 
+// The mouse on a line or on its ×: moved, it takes the choice back from the arrows. At rest there while they
+// choose, its tip would hide the lines around.
+void follow_pointer(HomeView& view, std::string_view tip) {
+  if (!ImGui::IsItemHovered()) return;
+  const ImVec2 moved = ImGui::GetIO().MouseDelta;
+  if (moved.x != 0.0F || moved.y != 0.0F) view.chosen_recent.reset();
+  if (!view.chosen_recent && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(tip);
+}
+
 // A "Resume" line: the title on the left, the remaining time on the right, a thin progress bar at the bottom;
 // the × on the right removes it from the list.
 void draw_recent_row(HomeView& view, std::size_t index, float scale) {
@@ -30,17 +41,23 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const float height = ImGui::GetFrameHeight() * 1.3F;
   const float width = ImGui::GetContentRegionAvail().x - cross - style.ItemSpacing.x;
   const ImVec2 at = ImGui::GetCursorScreenPos();
-  if (ImGui::Selectable("##resume", false, ImGuiSelectableFlags_None, {width, height}))
+  const bool chosen = view.chosen_recent == index;
+  // A single line lit: the pointer left on another one does not light it while the arrows choose.
+  const bool dark = view.chosen_recent && !chosen;
+  if (dark) ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4{});
+  if (ImGui::Selectable("##resume", chosen, ImGuiSelectableFlags_None, {width, height}))
     view.open_recent = index;
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(core::to_utf8(row.file));
+  if (dark) ImGui::PopStyleColor();
+  if (chosen && std::exchange(view.reveal_chosen, false)) ImGui::ScrollToItem();
+  follow_pointer(view, core::to_utf8(row.file));
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
   const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
   const float pad = style.FramePadding.x;
   const std::string title = ellipsize_title(row.title, width - left_w - (3.0F * pad));
   draw->AddText({at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), title.c_str());
-  draw->AddText({at.x + width - left_w - pad, text_y}, ImGui::GetColorU32(ImGuiCol_TextDisabled),
-                row.remaining.c_str());
+  draw->AddText({at.x + width - left_w - pad, text_y},
+                ImGui::GetColorU32(chosen ? ImGuiCol_Text : ImGuiCol_TextDisabled), row.remaining.c_str());
   if (row.progress >= 0.0F) {
     const float bar = std::max(2.0F * scale, 1.0F);
     const ImVec2 from{at.x + pad, at.y + height - bar - (2.0F * scale)};
@@ -52,7 +69,7 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   ImGui::SameLine();
   ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ((height - cross) * 0.5F));
   if (ImGui::Button("\u00d7", {cross, cross})) view.forget_recent = index;
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(i18n::tr("Remove from the list"));
+  follow_pointer(view, i18n::tr("Remove from the list"));
   ImGui::PopID();
 }
 
@@ -92,6 +109,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   // Next to the settings menu, in the larger of the two places it leaves; too narrow, it overlaps it.
   float from = 0.0F;
   float room = io.DisplaySize.x;
+  view.behind = false;
   if (settings) {
     const float left = settings->left;
     const float right = io.DisplaySize.x - settings->right;
@@ -99,6 +117,8 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     if (best >= kHomeCardRoom * scale) {
       from = left >= right ? 0.0F : settings->right;
       room = best;
+    } else {
+      view.behind = true;
     }
   }
   const float width = std::max(std::min(560.0F * scale * grow, room - 2.0F * pad), 120.0F * scale);
@@ -146,7 +166,8 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::Spacing();
     if (!settings && ImGui::Button(i18n::tr("Settings (p)"))) view.show_settings = true;
     if (!settings) ImGui::SameLine();
-    note(i18n::tr("q: quit"));
+    note(view.recent.empty() || view.behind ? i18n::tr("q: quit")
+                                            : i18n::tr("↑ ↓ then Enter: resume, q: quit"));
   }
   ImGui::End();
 }

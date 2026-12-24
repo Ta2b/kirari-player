@@ -96,6 +96,53 @@ TEST_CASE("Home: a dropped video or a clicked line opens without asking the disk
   CHECK_FALSE(view.open_recent);
 }
 
+TEST_CASE("Home: the arrows go through the videos to resume, Enter opens one", "[app][home]") {
+  HomeView view;
+  const auto press = [&view](SDL_Keycode code, SDL_Keymod mod = SDL_KMOD_NONE, bool repeat = false) {
+    SDL_KeyboardEvent key{};
+    key.type = SDL_EVENT_KEY_DOWN;
+    key.key = code;
+    key.mod = mod;
+    key.down = true;
+    key.repeat = repeat;
+    return recent_key(view, key);
+  };
+  CHECK_FALSE(press(SDLK_DOWN));  // no list
+  CHECK_FALSE(press(SDLK_RETURN));
+
+  view.recent = {RecentRow{.file = "/a/1.mkv"}, RecentRow{.file = "/a/2.mkv"}, RecentRow{.file = "/a/3.mkv"}};
+  CHECK_FALSE(press(SDLK_RETURN));  // no line chosen yet
+  CHECK(press(SDLK_DOWN));
+  CHECK(view.chosen_recent == 0U);
+  CHECK(press(SDLK_UP));  // the first one stays
+  CHECK(view.chosen_recent == 0U);
+  CHECK(press(SDLK_DOWN));
+  CHECK(press(SDLK_DOWN, SDL_KMOD_NONE, true));  // held
+  CHECK(press(SDLK_DOWN));
+  CHECK(view.chosen_recent == 2U);  // and the last one
+  CHECK_FALSE(press(SDLK_UP, SDL_KMOD_CTRL));
+  CHECK_FALSE(press(SDLK_RETURN, SDL_KMOD_ALT));  // full screen
+  CHECK_FALSE(press(SDLK_Q));
+  CHECK(press(SDLK_RETURN, SDL_KMOD_NONE, true));  // held since the video before
+  CHECK_FALSE(view.open_recent);
+  CHECK(press(SDLK_RETURN));
+  CHECK(recent_actions(view, RecentStore{}) == std::filesystem::path("/a/3.mkv"));
+
+  view.behind = true;
+  CHECK_FALSE(press(SDLK_UP));
+  CHECK_FALSE(press(SDLK_RETURN));
+  CHECK(view.chosen_recent == 2U);
+  CHECK_FALSE(view.open_recent);
+  view.behind = false;
+
+  view.chosen_recent.reset();
+  CHECK(press(SDLK_UP));  // from the end
+  CHECK(view.chosen_recent == 2U);
+  // A line removed with the mouse: the choice does not slide to another video.
+  RecentStore{}.load(view);
+  CHECK_FALSE(view.chosen_recent);
+}
+
 TEST_CASE("Home: what is dropped and does not play is named on the card", "[app][home]") {
   i18n::set_language(i18n::Language::English);
   HomeView view;

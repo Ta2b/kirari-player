@@ -20,6 +20,9 @@ struct HomeView {
   bool open_file = false;                    // returned: "Open a video" clicked
   bool show_settings = false;                // returned: "Settings" clicked (menu closed)
   std::vector<RecentRow> recent;             // "Resume", empty if the resume memory is off
+  std::optional<std::size_t> chosen_recent;  // the "Resume" line the arrows are on (recent_key)
+  bool reveal_chosen = false;                // it has just moved: the card scrolls to it
+  bool behind = false;                       // the menu covers the card, or a list is open: no arrows
   std::optional<std::size_t> open_recent;    // returned: a "Resume" line clicked
   std::optional<std::size_t> forget_recent;  // returned: its × clicked
   bool forget_all = false;                   // returned: "Clear history" confirmed
