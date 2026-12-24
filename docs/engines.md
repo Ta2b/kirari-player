@@ -476,6 +476,10 @@ through shared memory, the scores are products of 8-bit numbers and the softmax 
 reference serves every row. Rounding a key e adds q · e to its score, and the keys that count in a matching resemble the
 query: k · e is taken off beforehand (`global_tokens.cuh`), which costs nothing in the loop and halves the error.
 
+**Its convex upsampling** (`nets/gmflow/convex_mask.cuh`), from the RTX 30 on, goes from the hidden layer to the
+enlarged flow without leaving the registers, sixteen cells per warp: what the flow gives to that layer, its ReLU, the
+nine logits of a pixel, their softmax in f32. What the features give to it comes from the resident Winograd.
+
 L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
 of the former kernels for every card, then with the resident convolutions, then with GMFlow's transformer, then with its
 backbone and its local matching (two rounds at 1440p, three at 1920 × 800), 95 % interval of 0.1 point at most (0.8 on

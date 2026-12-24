@@ -107,6 +107,13 @@ class GmflowConvexNet {
                           float* output) const = 0;
 };
 
+// The version of resident_convex.cu, for weights already checked, its launches cut for a card.
+std::unique_ptr<GmflowConvexNet> make_resident_convex(const onnx::GmflowUpsampler& weights, int height,
+                                                      int width, const bands::Card& card, std::string& error);
+// The version of an RTX 20.
+std::unique_ptr<GmflowConvexNet> make_layer_convex(const onnx::GmflowUpsampler& weights, int height,
+                                                   int width, std::string& error);
+
 }  // namespace kirari::gpu::cuda
 
 // --- Global matching ---
