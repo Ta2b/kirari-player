@@ -256,7 +256,7 @@ checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.
 
-**The floors of the networks that interpolate** (L4, driver 580.82.07) lie between right kernels, at 28 sizes from
+**The floors of the networks that interpolate** (L4, driver 580.82.07) lie between right kernels, at 29 sizes from
 320 × 240 to 2560 × 1600, and fifteen faults put on purpose in one residual layer of eight, from 480 × 360 to
 1920 × 1080: a weight lost for sixteen channels, a channel 10 % too strong, the biases of other channels, a slope lost,
 mirrored weights, the last column, row or cell not written, a cell at zero, the image read two pixels too far, the wrong
@@ -265,16 +265,17 @@ tensor, a layer not run. The lowest that right kernels keep, then the floor:
 | | RIFE 4.25 | RIFE 4.22 lite | DistilDRBA |
 |---|---|---|---|
 | Over the image | 54.2 dB, 50 | 54.1 dB, 50 | 65.2 dB, 58 |
-| Worst tile | 37.7 dB, 32 | 36.1 dB, 32 | 49.8 dB, 40 |
+| Worst tile | 36.5 dB, 32 | 36.1 dB, 32 | 49.8 dB, 40 |
 | Worst row or column | 33.3 dB, 28 | 31.4 dB, 28 | 48.2 dB, 40 |
-| Faults refused at each size | 14 or 15 of 15 | 14 of 15 | 12 to 15 of 15 |
+| Faults refused at each size | 14 or 15 of 15 | 14 or 15 of 15 | 12 to 14 of 15 |
 
-- Two faults pass, neither of them visible: a channel 10 % too strong, in RIFE 4.22 lite, leaves 50 dB over the image,
-  and eight channels of a single pixel at zero 32 dB on a tile. At 480 × 360, two more change nothing in DistilDRBA.
+- Two faults pass: a channel 10 % too strong in RIFE 4.22 lite, which leaves 51.6 dB over the image and 33.2 on a tile,
+  and eight channels of a single pixel at zero, 51.6 and 35.0. At 480 × 360, two more change nothing in DistilDRBA.
 - 25 dB on a tile let a wrong one through in a large image: among the two thousand tiles of a 4K one, it leaves 58 dB.
 - After SPAN, a motion warps frames twice as large: the check enlarges the pair's own. It drew the scene at that size,
-  another image, whose cells and lines are elsewhere: a motion that changes nothing on the pair changed it, and right
-  kernels of RIFE 4.25 kept 50.5 dB there, 29.0 on a tile and 25.9 on a row or a column (720 × 576, 640 × 480).
+  another image, whose cells and lines are elsewhere: two motions that differ where the pair is flat give the same image
+  of it, and not of that one. Right kernels of RIFE 4.25 kept 50.5 dB there, 29.0 on a tile and 25.9 on a row or a
+  column; they keep 59.3, 36.5 and 35.4 on the pair enlarged.
 - A strip narrower than half a tile, at the right or at the bottom, is judged with the tile beside it, for every
   network. At 800 × 450, 32 × 2 pixels were a tile of their own, on which right kernels of GMFSS kept 32.05 dB.
 - Counting only the deviation that a shift of one pixel does not explain separates them no better: not kept.
