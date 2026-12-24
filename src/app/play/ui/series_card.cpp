@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <format>
 #include <string>
+#include <vector>
 
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/card_button.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/menu/panel_tip.h"
 #include "app/play/ui/theme.h"
 
@@ -77,8 +79,8 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;
   ImGui::Begin("##folder-series", nullptr, motion_.wanted() ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
-  ImGui::TextColored(kDim, "%s", i18n::tr("Update my lists with this series?"));
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
+  ImGui::TextColored(kDim, "%s", i18n::tr("Update my lists with this series?"));
   ImGui::TextUnformatted(series.title.c_str());
   ImGui::PopTextWrapPos();
   if (const std::string more = details(series); !more.empty()) ImGui::TextColored(kDim, "%s", more.c_str());
@@ -86,28 +88,30 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
 
   std::optional<SeriesAnswer> answer;
   const bool others = question_->candidates.size() > 1;
-  const float spacing = ImGui::GetStyle().ItemSpacing.x;
-  const float third = (inner - 2.0F * spacing) / 3.0F;
-  const float half = (inner - spacing) * 0.5F;
-  if (card_button(i18n::tr("Yes"), others ? third : half, true))
+  std::vector<float> needs{card_button_width(i18n::tr("Yes"))};
+  if (others) needs.push_back(card_button_width(i18n::tr("Other season")));
+  needs.push_back(card_button_width(i18n::tr("Not this folder")));
+  const std::vector<CardSlot> slots = card_row(needs, inner, ImGui::GetStyle().ItemSpacing.x);
+  if (card_button(i18n::tr("Yes"), slots.front().width, true))
     answer = SeriesAnswer{.folder = question_->folder, .chosen = series};
   panel::tip(i18n::tr("Yes"), i18n::tr("The episodes of this folder advance this series in your lists, from "
                                        "85% of each episode on."));
   if (others) {
-    ImGui::SameLine();
-    if (card_button(i18n::tr("Other season"), third, false)) choosing_ = !choosing_;
+    if (!slots[1].new_line) ImGui::SameLine();
+    if (card_button(i18n::tr("Other season"), slots[1].width, false)) choosing_ = !choosing_;
     panel::tip(i18n::tr("Other season"),
                i18n::tr("Shows the other seasons and specials AniList knows under this title."));
   }
-  ImGui::SameLine();
-  if (card_button(i18n::tr("Not this folder"), others ? third : half, false))
+  if (!slots.back().new_line) ImGui::SameLine();
+  if (card_button(i18n::tr("Not this folder"), slots.back().width, false))
     answer = SeriesAnswer{.folder = question_->folder, .chosen = std::nullopt};
   panel::tip(i18n::tr("Not this folder"),
              i18n::tr("Nothing from this folder goes to your lists, and the card does not ask again. "
                       "Settings > General > Online > Change asks again."));
   if (choosing_) {
     ImGui::Dummy({0.0F, pad * 0.25F});
-    // One line per candidate: its title, then the year and the episodes in a paler tone; cut at the width.
+    // One line per candidate: its title, cut in its middle (its end tells the season), then the year and the
+    // episodes in a paler tone.
     const float line = ImGui::GetFontSize();
     const float row = 2.0F * line + 6.0F * s;
     for (std::size_t i = 0; i < question_->candidates.size(); ++i) {
@@ -118,13 +122,11 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
         choosing_ = false;
       }
       ImDrawList* list = ImGui::GetWindowDrawList();
-      const ImVec4 clip(at.x, at.y, at.x + inner - 4.0F * s, at.y + row);
+      const float room = inner - 8.0F * s;
       const ImVec2 text_at(at.x + 4.0F * s, at.y + 3.0F * s);
-      list->AddText(nullptr, 0.0F, text_at, ImGui::GetColorU32(ImGuiCol_Text), one.title.c_str(), nullptr,
-                    0.0F, &clip);
+      list->AddText(text_at, ImGui::GetColorU32(ImGuiCol_Text), ellipsize_title(one.title, room).c_str());
       if (const std::string more = details(one); !more.empty())
-        list->AddText(nullptr, 0.0F, {text_at.x, text_at.y + line}, ImGui::GetColorU32(kDim), more.c_str(),
-                      nullptr, 0.0F, &clip);
+        list->AddText({text_at.x, text_at.y + line}, ImGui::GetColorU32(kDim), ellipsize(more, room).c_str());
     }
   }
   hovered_ = motion_.wanted() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);

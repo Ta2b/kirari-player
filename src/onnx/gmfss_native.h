@@ -16,12 +16,12 @@
 namespace kirari::onnx {
 
 // The network: inputs x0 to x3, then 21 blocks of two convolutions and the tail (three convolutions).
-// Refused: ModelUnreadable (unreadable ONNX), FieldMissing (a weight, a node or a link is missing, or does
+// Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (a weight, a node or a link is missing, or does
 // not have the expected shape, with its name).
 std::expected<GmfssGrid, Refusal> gmfss_grid(std::span<const std::byte> fusion);
 
 // Does the network hold? Each convolution reads a tensor already written, with its channels (padded to 16),
-// at the size its stride requires; the residual has the output's size and channels. FieldMissing refusal.
+// at the size its stride requires; the residual has the output's size and channels. ModelMismatch refusal.
 std::expected<void, Refusal> gmfss_grid_check(const GmfssGrid& grid);
 
 }  // namespace kirari::onnx

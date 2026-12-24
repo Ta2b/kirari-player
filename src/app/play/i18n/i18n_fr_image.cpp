@@ -103,6 +103,16 @@ constexpr std::array kImageTabs{
           "Des traits plus nets, un peu plus durs ; affaire de goût."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans l'étalonnage anime."},
+    Entry{"Greyed out: the anime grade is off, the video keeps its own colors.",
+          "Grisé : l'étalonnage anime est désactivé, la vidéo garde ses propres couleurs."},
+    Entry{"Anime grade", "Étalonnage anime"},
+    Entry{"the anime grade is off", "l'étalonnage anime est désactivé"},
+    Entry{
+        "Denser colors, deeper blacks and brighter highlights, on an HDR display as on an SDR one: the "
+        "\"HDR colours\" of the wizard. Off, the video keeps its own colors. Recommended: on.",
+        "Des couleurs plus denses, des noirs plus profonds et des lumières plus vives, sur un écran HDR "
+        "comme sur un écran SDR : les « Couleurs HDR » de l'assistant. Désactivé, la vidéo garde ses propres "
+        "couleurs. Recommandé : activé."},
     Entry{"Auto", "Auto"},
     Entry{"Frame rate", "Images par seconde"},
     Entry{"HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.",
@@ -114,8 +124,8 @@ constexpr std::array kImageTabs{
     Entry{"DistilDRBA model not found in {} ({}); RIFE is used instead.",
           "Modèle DistilDRBA introuvable dans {} ({}) ; RIFE prend la place."},
     Entry{"Downscaler", "Réduction"},
-    Entry{"Export skips no frames: each created frame costs a pass.",
-          "L'export ne saute aucune image : chaque image créée coûte une passe."},
+    Entry{"Export skips no frame: a moving pair costs one pass per created frame.",
+          "L'export ne saute aucune image : une paire qui bouge coûte une passe par image créée."},
     Entry{"Fused DistilDRBA", "DistilDRBA fusionné"},
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
@@ -137,11 +147,11 @@ constexpr std::array kImageTabs{
         "désactivé. RIFE avec Garder les poses seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
-        "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
-        "One frame of delay.",
+        "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; on "
+        "calm scenes, up to ×5. One frame of delay.",
         "Garde le rythme de l'animation : les personnages dessinés une image sur deux tiennent leur pose "
         "pendant que le décor bouge. Solide sur les motifs fins répétés (barreaux, grilles). Plus léger que "
-        "RIFE jusqu'à ×5, plus lourd au-delà. Une image de retard."},
+        "RIFE quand l'image bouge ; sur les scènes calmes, jusqu'à ×5. Une image de retard."},
     Entry{"The lightest RIFE, with fine lines.", "Le RIFE le plus léger, aux traits fins."},
     Entry{"The most precise RIFE, slightly heavier than RIFE 4.22 lite.",
           "Le RIFE le plus précis, un peu plus lourd que RIFE 4.22 lite."},
@@ -187,8 +197,10 @@ constexpr std::array kImageTabs{
     Entry{"speed {:+.0f} % on the reference card", "vitesse {:+.0f} % sur la carte de référence"},
     Entry{"{} engine: float32 network computed in FP16 for speed (loss and gain not measured)",
           "Moteur {} : réseau float32 calculé en FP16 pour gagner en vitesse (perte et gain non mesurés)"},
-    Entry{"Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter.",
-          "Au-delà de ×5, DistilDRBA calcule plus que RIFE : RIFE 4.22 lite est plus léger."},
+    Entry{"On calm scenes, RIFE is lighter above ×5; when the picture moves, DistilDRBA is lighter at any "
+          "multiplier.",
+          "Sur les scènes calmes, RIFE est plus léger au-delà de ×5 ; quand l'image bouge, DistilDRBA est "
+          "plus léger à tous les multiplicateurs."},
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
     Entry{"Precision", "Précision"},
@@ -233,12 +245,14 @@ constexpr std::array kImageTabs{
     Entry{"VRR only works in full screen here: motion may judder in a window.",
           "Ici, le VRR ne marche qu'en plein écran : le mouvement peut saccader en fenêtre."},
     Entry{"VRR is turned off by the system: motion may judder.",
-          "VRR coupé par le système : le mouvement peut vibrer."},
+          "VRR coupé par le système : le mouvement peut saccader."},
     Entry{"VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder.",
           "VRR indisponible : activez G-Sync / FreeSync / Adaptive Sync pour éviter les saccades."},
     Entry{"Without VRR, motion may judder at a fixed refresh rate.",
-          "Sans VRR, le mouvement peut vibrer à fréquence fixe."},
+          "Sans VRR, le mouvement peut saccader à fréquence fixe."},
     Entry{"Off##stabilization", "Désactivée##stabilization"},
+    Entry{"Off##interpolation", "Désactivée##interpolation"},
+    Entry{"Off##sharpness", "Désactivée##sharpness"},
     Entry{"Light", "Légère"},
     Entry{"Normal##stabilization", "Normale##stabilization"},
     Entry{"Strong", "Forte"},

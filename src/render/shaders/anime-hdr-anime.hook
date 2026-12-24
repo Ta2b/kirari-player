@@ -1,11 +1,12 @@
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!SAVE AJG_EMIT_Q
-//!WIDTH HOOKED.w 1920 > 480 * 1 HOOKED.w 1920 > - HOOKED.w 4 / * +
-//!HEIGHT HOOKED.h 1080 > 270 * 1 HOOKED.h 1080 > - HOOKED.h 4 / * +
+//!WIDTH HOOKED.w 1920 > 480 * 1 HOOKED.w 1920 > - HOOKED.w 4 / * + HOOKED.w 2 < +
+//!HEIGHT HOOKED.h 1080 > 270 * 1 HOOKED.h 1080 > - HOOKED.h 4 / * + HOOKED.h 2 < +
 //!COMPONENTS 4
 //!DESC Kirari HDR anime - emitter detector, source features at 1/4 (480 x 270 at most)
 
+// Each size of the pyramid is at least 1 ("< +"): libplacebo stops the process on an empty texture.
 // Multi-scale Gaussian pyramid + smooth mask field at 1/4 (no 8x8 grid, no temporal memory). Computed on the
 // clean SDR BT.709 signal before the LUT stack:
 //   .r: perceptual maxRGB level [0, 1]
@@ -154,8 +155,8 @@ vec4 hook() {
 //!HOOK OUTPUT
 //!BIND AJG_EMIT_MED
 //!SAVE AJG_EMIT_WH
-//!WIDTH AJG_EMIT_MED.w 4 /
-//!HEIGHT AJG_EMIT_MED.h 4 /
+//!WIDTH AJG_EMIT_MED.w 4 / AJG_EMIT_MED.w 2 < +
+//!HEIGHT AJG_EMIT_MED.h 4 / AJG_EMIT_MED.h 2 < +
 //!COMPONENTS 4
 //!DESC Kirari HDR anime - emitter detector, wide blur H
 
@@ -186,8 +187,8 @@ vec4 hook() {
 //!HOOK OUTPUT
 //!BIND AJG_EMIT_WIDE
 //!SAVE AJG_EMIT_FARH
-//!WIDTH AJG_EMIT_WIDE.w 4 /
-//!HEIGHT AJG_EMIT_WIDE.h 4 /
+//!WIDTH AJG_EMIT_WIDE.w 4 / AJG_EMIT_WIDE.w 2 < +
+//!HEIGHT AJG_EMIT_WIDE.h 4 / AJG_EMIT_WIDE.h 2 < +
 //!COMPONENTS 4
 //!DESC Kirari HDR anime - emitter detector, scene ambience H
 

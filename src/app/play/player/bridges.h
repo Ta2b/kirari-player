@@ -3,6 +3,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -13,6 +14,7 @@
 
 #include "audio/audio_thread.h"
 #include "audio/packet.h"
+#include "core/timestamp_jump.h"
 #include "core/types.h"
 #include "media/packet.h"
 #include "media/track.h"
@@ -49,13 +51,22 @@ class AudioBridge final : public media::PacketSink {
 
   bool try_push(media::Packet&& packet) override;
   bool lacks(std::uint32_t epoch, std::int64_t pts_us) const override;
+  // Where the sound given for this epoch starts, then its last jumps, in order. Read from main, ahead of the
+  // clock by the sound that waits: more than one jump can be on its way.
+  std::vector<core::SoundJump> jumps(std::uint32_t epoch) const;
 
  private:
+  static constexpr std::size_t kMaxJumps = 16;
+  void note_given(const media::Packet& packet);
+
   audio::AudioThread& audio_;
   // The last packet given to the audio. Source thread only.
   std::int64_t given_pts_us_ = kNoPts;
+  std::int64_t given_end_us_ = kNoPts;
   std::optional<std::uint32_t> given_epoch_;
   mutable std::mutex mutex_;
+  std::vector<core::SoundJump> jumps_;
+  std::uint32_t jumps_epoch_ = 0;
   int track_;
   int previous_;
   std::uint32_t switch_epoch_ = 0;

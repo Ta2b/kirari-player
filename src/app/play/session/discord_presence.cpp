@@ -2,7 +2,6 @@
 #include "app/play/session/discord_presence.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #include <format>
 #include <tuple>
@@ -32,12 +31,6 @@ constexpr int kActivityWatching = 3;              // "Watching" activity type
 constexpr int kStatusShowsDetails = 2;            // the member list shows the series, not "Kirari"
 constexpr std::size_t kLoggedAnswerBytes = 200;   // of a refusal, in the log
 
-std::string roman(int n) {
-  constexpr std::array<std::string_view, 10> kRoman{"",  "i",  "ii",  "iii",  "iv",
-                                                    "v", "vi", "vii", "viii", "ix"};
-  return n >= 1 && n <= 9 ? std::string(kRoman[static_cast<std::size_t>(n)]) : std::string();
-}
-
 bool within_drift(const std::optional<std::int64_t>& a, const std::optional<std::int64_t>& b) {
   if (a.has_value() != b.has_value()) return false;
   return !a || std::llabs(*a - *b) < kDriftMs;
@@ -65,7 +58,7 @@ bool title_says_season(std::string_view title, int season) {
   // Whole words only: "Encourage" or "Counterpart" say nothing of a season. A single word can also be worth
   // the number: "Mushoku Tensei II: …", "Oshi no Ko 2".
   const std::string number = std::to_string(season);
-  const std::string numeral = roman(season);
+  const std::string_view numeral = core::roman_numeral(season);
   std::string word;
   for (const char c : t + " ") {
     if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
@@ -97,14 +90,19 @@ DiscordLines discord_lines(const std::filesystem::path& file, const std::optiona
 }
 
 std::string discord_field(std::string_view text) {
+  text = core::trim(text);
   std::size_t end = 0;
+  int characters = 0;
   for (std::size_t i = 0; i < text.size();) {
     const std::size_t length = std::max<std::size_t>(core::utf8_sequence_length(text, i), 1);
     if (i + length > kDiscordFieldBytes) break;
     i += length;
     end = i;
+    ++characters;
   }
-  return std::string(text.substr(0, end));
+  std::string field(text.substr(0, end));
+  if (characters == 1) field += "\xE2\x80\x8B";  // a zero-width space, which nobody sees
+  return field;
 }
 
 std::string discord_activity_command(const std::optional<DiscordShown>& shown, long pid,

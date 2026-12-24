@@ -23,7 +23,6 @@ struct SourceId {
   X(FieldMissing)      /* missing mandatory key */                                                           \
   X(FieldType)         /* key of the wrong type */                                                           \
   X(FieldOutOfRange)   /* value outside its constexpr range */                                               \
-  X(ModelUnavailable)  /* model missing from the capabilities */                                             \
   X(HdrUnavailable)    /* no HDR route on this system or this display */                                     \
   X(SequenceOrder) /* out of sequence: source before the start, after the end or resume, epoch going back */ \
   X(FileUnreadable)      /* non-profile file missing, unreadable or invalid TOML */                          \
@@ -32,7 +31,6 @@ struct SourceId {
                             is left) */                                                                      \
   X(FormatVersion)       /* unknown version of settings.toml, or of an index */                              \
   X(KeyUnknown)          /* unknown key or action name */                                                    \
-  X(KeyConflict)         /* two actions on the same shortcut */                                              \
   X(OptionUnknown)       /* unknown command-line option */                                                   \
   X(HashMismatch)        /* size or SHA-256 different from the index */                                      \
   X(MediaUnreadable)     /* file missing or unreadable container */                                          \
@@ -56,10 +54,9 @@ struct SourceId {
   X(CacheBusy)              /* key lock held by another builder */                                           \
   X(Cancelled)              /* build cancelled by its request or by the thread stopping */                   \
   X(BuilderFailed)          /* builder not found, exited with an error, or empty engine */                   \
-  X(BuilderCrashed)         /* builder killed by a signal or a crash */                                      \
   X(BuilderTimeout)         /* build longer than its timeout */                                              \
   X(ModelUnreadable)        /* ONNX missing, truncated or malformed */                                       \
-  X(ModelMismatch)          /* hash, precision or shape different from ModelSpec */                          \
+  X(ModelMismatch)          /* structure, precision or shape other than expected */                          \
   X(ReceiptInvalid)         /* qualification receipt unreadable, incomplete or with a wrong hash */          \
   /* External libraries: dynamic loading, calls, input contract */                                           \
   X(SdkRejected)        /* SDK refused: file missing or empty, architecture, version, ABI, driver too old */ \

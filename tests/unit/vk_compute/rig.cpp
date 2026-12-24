@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <limits>
 #include <string>
 
 #include "kernels/ref/half.h"
 #include "vulkan_validation.h"
+#include "worse.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -294,11 +294,8 @@ float max_abs_diff(const kernels::PlaneF& a, const kernels::PlaneF& b) {
   REQUIRE(a.width == b.width);
   REQUIRE(a.height == b.height);
   float worst = 0.0F;
-  for (std::size_t i = 0; i < a.data.size(); ++i) {
-    const float d = std::fabs(a.data[i] - b.data[i]);
-    // NaN counts as the largest difference.
-    worst = std::isnan(d) ? std::numeric_limits<float>::infinity() : std::max(worst, d);
-  }
+  for (std::size_t i = 0; i < a.data.size(); ++i)
+    worst = kirari::test::worse(worst, std::fabs(a.data[i] - b.data[i]));
   return worst;
 }
 

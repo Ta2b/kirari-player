@@ -18,7 +18,7 @@ namespace kirari::onnx {
 
 // The backbone and its plan: the stride-2 7 × 7, the six residual blocks (64, 96, 128 channels), the 1 × 1
 // and the trident with shared weights (stride 1 toward the quarter, stride 2 toward the eighth). The pair can
-// be in FP16 or in FP32. Refused: ModelUnreadable (unreadable ONNX), FieldMissing (a name, a shape or an
+// be in FP16 or in FP32. Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (a name, a shape or an
 // attribute the kernels do not do, with its name).
 std::expected<GmflowBackbone, Refusal> gmflow_backbone(std::span<const std::byte> pair,
                                                        GmflowStemInput input = GmflowStemInput::kFolded);
@@ -29,7 +29,7 @@ std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(std::span<const std::by
 // Does the plan hold for the kernels? Each operation reads tensors already written and statistics already
 // made on that tensor, writes a new tensor of the size its stride requires, and only asks for what the
 // kernels do: the 7 × 7 on the image alone, input channels by 32, output by 16 (128 at most), normalization
-// at read time for stride-1 3 × 3s only. FieldMissing refusal.
+// at read time for stride-1 3 × 3s only. ModelMismatch refusal.
 std::expected<void, Refusal> gmflow_backbone_check(const GmflowBackbone& backbone);
 
 }  // namespace kirari::onnx

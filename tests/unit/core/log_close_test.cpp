@@ -34,6 +34,23 @@ TEST_CASE("Log: close_log flushes the file, and a log call after it does not cra
   std::filesystem::remove(file);
 }
 
+TEST_CASE("Log: sinks installed after close_log start a new log", "[log]") {
+  int lines = 0;
+  const auto counted = [&lines] {
+    return std::make_shared<spdlog::sinks::callback_sink_mt>(
+        [&lines](const spdlog::details::log_msg&) { ++lines; });
+  };
+  kirari::install_log_sinks({counted()}, spdlog::level::info);
+  kirari::log_channel("app")->info("first log");
+  kirari::close_log();
+  kirari::log_channel("app")->info("line after closing");
+  CHECK(lines == 1);
+  kirari::install_log_sinks({counted()}, spdlog::level::info, true);
+  kirari::log_channel("app")->info("second log");
+  kirari::close_log();  // writes the queue
+  CHECK(lines == 2);
+}
+
 // std::_Exit after a stuck closing skips close_log: the cause line must be in the file before it (E60-01).
 // A slow writer shows that flush_log waits for the queue instead of only posting a flush request.
 TEST_CASE("Log: flush_log writes the asynchronous queue without closing the log (E60-01)", "[log]") {

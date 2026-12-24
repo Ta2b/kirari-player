@@ -102,6 +102,91 @@ TEST_CASE("A chapter's color on the bar comes from its title", "[app][chapters]"
     CHECK(kind(title) == ChapterKind::Other);
 }
 
+TEST_CASE("A scene after the credits is not an ending", "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title : {"Post-credits scene",
+                            "Post-Credits",
+                            "After the credits",
+                            "After the end credits",
+                            "Mid-credits scene",
+                            "Credits scene",
+                            "Post-ED",
+                            "Post-OP",
+                            "Scène post-générique",
+                            "Après le générique",
+                            "APRÈS LE GÉNÉRIQUE",
+                            "Apres le generique",
+                            "Scène pendant le générique",
+                            "Pendant le générique de fin",
+                            "Scène mi-générique",
+                            "Mi-générique",
+                            "Scène du générique",
+                            "Sce\xCC\x80ne du ge\xCC\x81ne\xCC\x81rique",
+                            "Après l'ending",
+                            "Après l’ending",
+                            "Part B (after OP)",
+                            "Mid ED",
+                            "Post - Credits",
+                            "Prégénérique",
+                            "ED + Post-credits"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Other);
+  }
+  // The same words in the title of the song.
+  CHECK(kind("ED - After the Rain") == ChapterKind::Ending);
+  CHECK(kind("OP: Midnight, After Dark") == ChapterKind::Opening);
+  CHECK(kind("Opening: The Day After Ending") == ChapterKind::Opening);
+  CHECK(kind("After Dark (Opening 5)") == ChapterKind::Opening);
+  CHECK(kind("After Story - Opening") == ChapterKind::Opening);
+  for (const char* title : {"After the Rain (ED)", "Ever After - Ending", "Après la pluie (Ending)",
+                            "Un après-midi - Générique de fin", "Do Re Mi (ED)"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Ending);
+  }
+  CHECK(kind("End credits") == ChapterKind::Ending);
+  CHECK(kind("Crédits de fin") == ChapterKind::Ending);
+  CHECK(kind("Crédits d’ouverture") == ChapterKind::Opening);
+  // The ending leads to the scene, which plays.
+  constexpr std::int64_t kDuration = 100'000'000;
+  const std::vector<ChapterMark> chapters{
+      {.start_us = 0, .title = "Part A"},
+      {.start_us = 40'000'000, .title = "ED"},
+      {.start_us = 60'000'000, .title = "Post-credits scene"},
+  };
+  CHECK(credits_skip_target(chapters, 45'000'000, kDuration) == 60'000'000);
+  CHECK_FALSE(credits_skip_target(chapters, 65'000'000, kDuration));
+}
+
+TEST_CASE("The opening credits are read without their accents", "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title :
+       {"GENERIQUE DE DEBUT", "Generique debut", "Générique de debut", "Generique de début"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Opening);
+  }
+  for (const char* title : {"GENERIQUE DE FIN", "Generique", "Générique"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Ending);
+  }
+}
+
+TEST_CASE("The opening credits keep their name in French, whatever the word for the start",
+          "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title : {"Générique d'ouverture", "GÉNÉRIQUE D'OUVERTURE", "Generique d'ouverture",
+                            "Générique d’ouverture", "Générique d'introduction"}) {
+    INFO(title);
+    CHECK(kind(title) == ChapterKind::Opening);
+  }
+  // Both in one file: the opening is one, and the ending is not searched for in its place.
+  const std::vector<ChapterMark> both{{.start_us = 0, .title = "Générique d'intro"},
+                                      {.start_us = 90'000'000, .title = "Opening"},
+                                      {.start_us = 180'000'000, .title = "Partie A"}};
+  CHECK(chapter_kind(both, 0) == ChapterKind::Opening);
+  CHECK(themes_missing_from(both).ending);
+  CHECK(kind("Scène d'ouverture") == ChapterKind::Other);  // without the credits, a part of the episode
+}
+
 TEST_CASE("The found opening and ending become chapters", "[app][chapters]") {
   const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
                              .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};

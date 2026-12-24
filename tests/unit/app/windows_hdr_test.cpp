@@ -4,6 +4,10 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -129,4 +133,84 @@ TEST_CASE("Windows HDR: kept from one episode to the next, restored on the home 
   }
   CHECK(display.turned_off == 2);  // the player closes
   std::filesystem::remove_all(dir);
+}
+
+namespace {
+
+// Two screens, the window on `here`; an unplugged screen refuses its switch.
+struct TwoDisplays {
+  std::map<std::string, bool> hdr{{"tv", false}, {"desk", false}};
+  std::string here = "tv";
+  std::string unplugged;
+  HdrSystem system() {
+    return {
+        .screen =
+            [this](SDL_Window*) {
+              return std::optional(HdrScreen{.monitor = here, .supported = true, .active = hdr.at(here)});
+            },
+        .set = [this](const std::string& monitor, bool on, std::optional<HdrApi>) -> std::optional<HdrApi> {
+          if (monitor == unplugged) return std::nullopt;
+          hdr.at(monitor) = on;
+          return HdrApi::HdrState;
+        }};
+  }
+};
+
+std::vector<std::string> marked(const std::filesystem::path& dir) {
+  std::ifstream in(hdr_marker(dir));
+  std::vector<std::string> lines;
+  for (std::string line; std::getline(in, line);) lines.push_back(line);
+  return lines;
+}
+
+}  // namespace
+
+// The television is unplugged during playback, the window moves to the desktop's screen.
+TEST_CASE("Windows HDR: a screen not set back is not forgotten when another one is turned on",
+          "[windows_hdr]") {
+  const kirari::test::ScratchDir scratch("windows-hdr-two");
+  const std::filesystem::path dir = scratch.path();
+  TwoDisplays displays;
+  int window_stand_in = 0;
+  auto* window = reinterpret_cast<SDL_Window*>(&window_stand_in);  // never dereferenced by the double
+  {
+    WindowsHdr hdr(displays.system());
+    hdr.follow(window, true, dir);
+    hdr.settle();
+    CHECK(marked(dir) == std::vector<std::string>{"tv"});
+    displays.unplugged = "tv";
+    displays.here = "desk";
+    hdr.follow(window, true, dir);
+    hdr.settle();
+    CHECK(marked(dir) == std::vector<std::string>{"tv", "desk"});
+  }
+  CHECK_FALSE(displays.hdr.at("desk"));
+  CHECK(displays.hdr.at("tv"));
+  CHECK(marked(dir) == std::vector<std::string>{"tv"});
+  // Still away at the next launch, then there.
+  restore_left_hdr(dir, displays.system());
+  CHECK(marked(dir) == std::vector<std::string>{"tv"});
+  displays.unplugged.clear();
+  restore_left_hdr(dir, displays.system());
+  CHECK_FALSE(displays.hdr.at("tv"));
+  CHECK_FALSE(std::filesystem::exists(hdr_marker(dir)));
+}
+
+TEST_CASE("Windows HDR: after a crash, each marked screen is tried on its own", "[windows_hdr]") {
+  const kirari::test::ScratchDir scratch("windows-hdr-left");
+  const std::filesystem::path dir = scratch.path();
+  TwoDisplays displays{.hdr = {{"tv", true}, {"desk", true}}, .unplugged = "tv"};
+  std::ofstream(hdr_marker(dir), std::ios::binary) << "tv\ndesk\n";
+  // The file keeps the date of the screen that waits: it is given up a month after it, whatever the others
+  // do.
+  const auto written = std::filesystem::file_time_type::clock::now() - std::chrono::days(20);
+  std::filesystem::last_write_time(hdr_marker(dir), written);
+  restore_left_hdr(dir, displays.system());
+  CHECK_FALSE(displays.hdr.at("desk"));
+  CHECK(marked(dir) == std::vector<std::string>{"tv"});
+  CHECK(std::chrono::abs(std::filesystem::last_write_time(hdr_marker(dir)) - written) <
+        std::chrono::hours(1));
+  std::filesystem::last_write_time(hdr_marker(dir), written - std::chrono::days(11));
+  restore_left_hdr(dir, displays.system());
+  CHECK_FALSE(std::filesystem::exists(hdr_marker(dir)));
 }

@@ -61,7 +61,7 @@ struct Target {
   // Cooperative matrices in 16 × 16 × 16 tiles offered (family and driver, see device/family.h).
   bool matrix_units = false;
   // And first among the candidates, default choice without the autotuner, and in the glues of the fused
-  // networks: family of the allow list; false for a device outside the list (matrix_units_unlisted), whose
+  // networks: an identified family; false for a device whose family is unknown (matrix_units_unlisted), whose
   // layers still take them by the deduced choice, under the autotuner's check.
   bool matrix_first = false;
   // 16 × 16 × 16 tiles with float16 sums also advertised (coopmat_acc16 variant, twice as fast on GeForce,
@@ -79,10 +79,10 @@ struct Target {
   // each lane reads one column of B (device/family.h, matrix_b_columns_suited).
   bool weights_columns = false;
   // Lowering recipes (docs/engines.md), set by the backend on cooperative matrices (take_lowering_recipes);
-  // separate artifacts and measurements (device/profile.h, set_lowering_trial). Off here: the tests compare
+  // separate artifacts and measurements (device/profile.h, set_lowering_recipe). Off here: the tests compare
   // with and without. tile_weights: the coopmat variant that the table or the deduced choice takes gives way
-  // to its twin with weights by tiles (tune/deduced.h, trial_choice). wino_cn (NVIDIA): the cN_wino widths at
-  // 96 channels and in float sums offered, and cN_wino taken instead of the table or the deduced choice,
+  // to its twin with weights by tiles (tune/deduced.h, recipe_choice). wino_cn (NVIDIA): the cN_wino widths
+  // at 96 channels and in float sums offered, and cN_wino taken instead of the table or the deduced choice,
   // except at 64 channels. store16: the coopmat epilogue through shared memory writes eight channels at once
   // (constant 42).
   bool tile_weights = false;

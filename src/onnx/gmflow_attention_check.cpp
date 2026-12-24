@@ -18,7 +18,7 @@ constexpr float kFp16Max = 65504.0F;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native GMFlow: attention plan: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native GMFlow: attention plan: " + std::move(detail)});
 }
 
 // Weights at their size, which the kernels store in FP16 without making them infinite, and a finite
@@ -76,6 +76,9 @@ const char* op_problem(const GmflowAttention& a, std::size_t index, std::vector<
 std::expected<void, Refusal> gmflow_attention_check(const GmflowAttention& a) {
   if (!(a.scale > 0.F) || !(a.epsilon > 0.F) || !(a.mask < 0.F) || !std::isfinite(a.mask))
     return missing("factor, ε or mask");
+  for (const auto& block : a.centres)
+    if (!std::ranges::all_of(block, [](float v) { return std::abs(v) <= kFp16Max; }))
+      return missing("centres");
   for (const int s : a.splits) {
     if (s < 1 || s > 64) return missing("windows per side");
   }

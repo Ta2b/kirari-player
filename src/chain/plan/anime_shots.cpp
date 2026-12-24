@@ -13,7 +13,7 @@ double series_apl_of(const std::vector<media::Shot>& shots) {
   std::vector<double> apl;
   apl.reserve(shots.size());
   for (const media::Shot& s : shots)
-    if (s.meta.apl_mean_nits > 0.0) apl.push_back(s.meta.apl_mean_nits);
+    if (s.apl_mean_nits > 0.0F) apl.push_back(s.apl_mean_nits);
   if (apl.empty()) return 0.0;
   const auto mid = apl.begin() + static_cast<std::ptrdiff_t>(apl.size() / 2);
   std::nth_element(apl.begin(), mid, apl.end());

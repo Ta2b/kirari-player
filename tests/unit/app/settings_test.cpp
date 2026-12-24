@@ -112,6 +112,26 @@ TEST_CASE("HDR follows the system: an HDR display that is too dark stays in SDR"
   CHECK(system_hdr(1000.0));
 }
 
+TEST_CASE("HDR output: the screen opens in what playback will ask for", "[app][settings]") {
+  const auto opens = [](HdrMode mode, bool sdr, std::optional<double> peak) {
+    return opening_hdr(mode, sdr, [peak] { return peak; });
+  };
+  CHECK(opens(HdrMode::Auto, false, 1000.0));
+  CHECK_FALSE(opens(HdrMode::Auto, false, std::nullopt));  // the system's HDR is off
+  CHECK_FALSE(opens(HdrMode::Auto, false, 300.0));
+  CHECK(opens(HdrMode::On, false, 300.0));
+  CHECK_FALSE(opens(HdrMode::On, false, std::nullopt));
+  // The peak is not read when it changes nothing.
+  bool read = false;
+  const auto peak = [&read] {
+    read = true;
+    return std::optional(1000.0);
+  };
+  CHECK_FALSE(opening_hdr(HdrMode::Off, false, peak));
+  CHECK_FALSE(opening_hdr(HdrMode::On, true, peak));
+  CHECK_FALSE(read);
+}
+
 TEST_CASE("HDR output: Auto, On, Off and --sdr", "[app][settings]") {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   // On: HDR as soon as the system receives it, even under the Auto threshold; never on an SDR display.
@@ -337,6 +357,52 @@ TEST_CASE("A trial option does not enter play.toml, a menu change does", "[app][
   CHECK(saved.volume == 0.4F);
 }
 
+TEST_CASE("An option that sets several fields: a menu change of one saves them all", "[app][settings]") {
+  PlaySettings file;  // Auto, DistilDRBA
+  file.rife_auto = true;
+  file.motion_engine = MotionEngine::DistilDrba;
+  file.rife_model = "rife_v4.22_lite.onnx";
+  const std::array<std::string_view, 2> twice{"film.mkv", "--rife=2"};
+  const auto rife = parse_play_options(twice);
+  REQUIRE(rife);
+  PlaySettings started = settings_for(file, *rife);
+  PlaySettings running = started;
+  running.rife_factor = 4;  // x4 in the menu, already off Auto
+  PlaySettings saved = settings_to_save(running, file, started, *rife);
+  CHECK(saved.rife_factor == 4);
+  CHECK_FALSE(saved.rife_auto);
+
+  const std::array<std::string_view, 2> model{"film.mkv", "--rife-model=/models/rife_v4.22_lite.onnx"};
+  const auto lite = parse_play_options(model);
+  REQUIRE(lite);
+  started = settings_for(file, *lite);
+  running = started;
+  running.rife_model = "rife_v4.25.onnx";  // RIFE 4.25 in the menu
+  saved = settings_to_save(running, file, started, *lite);
+  CHECK(saved.rife_model == "rife_v4.25.onnx");
+  CHECK(saved.motion_engine == MotionEngine::Rife);
+  // --motion chose the engine: a RIFE model taken in the menu makes it a choice too.
+  const std::array<std::string_view, 2> motion{"film.mkv", "--motion=rife"};
+  const auto by_engine = parse_play_options(motion);
+  REQUIRE(by_engine);
+  started = settings_for(file, *by_engine);
+  running = started;
+  running.rife_model = "rife_v4.25.onnx";
+  saved = settings_to_save(running, file, started, *by_engine);
+  CHECK(saved.rife_model == "rife_v4.25.onnx");
+  CHECK(saved.motion_engine == MotionEngine::Rife);
+  // Nothing changed in the menu: the option stays the launch's.
+  CHECK(settings_to_save(started, file, started, *by_engine).motion_engine == MotionEngine::DistilDrba);
+  // Another engine: the option's RIFE model, which it does not play, does not enter the file.
+  file.rife_model = "rife_v4.25.onnx";
+  started = settings_for(file, *lite);
+  running = started;
+  running.motion_engine = MotionEngine::Gmfss;
+  saved = settings_to_save(running, file, started, *lite);
+  CHECK(saved.motion_engine == MotionEngine::Gmfss);
+  CHECK(saved.rife_model == "rife_v4.25.onnx");
+}
+
 TEST_CASE(
     "Engine options: --rife-model and --motion, the menu shows the loaded engine, play.toml keeps "
     "none of them (A18-17, A18-09)",
@@ -383,7 +449,7 @@ TEST_CASE("What a change requires: live or reopening, stated before applying", "
   live.downscale = Downscale::Mitchell;
   live.volume = 0.5F;
   live.stats.all = true;
-  live.grade_values = render::GradeSettings{};
+  live.grade_values.shadows = 0.15;
   CHECK(change_between(running, live, true).cost == ChangeCost::Live);
   CHECK(live_part(running, live, true) == live);
   PlaySettings height = running;

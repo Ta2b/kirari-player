@@ -1,8 +1,8 @@
-// The trials of the lowering recipes (docs/engines.md): --vk-tile-weights (the "_tb" twin of a coopmat in
-// place of the table or the deduced choice), --vk-wino-cn (cN_wino first, 96 channels and float sums),
-// --vk-store16 (coopmat epilogue in 16-byte writes). Without a trial, the earlier candidates and programs;
-// under a trial, the names, the shared memory of each module, the lowering; on a device with cooperative
-// matrices, the outputs against the interpreter or to the bit against the earlier path.
+// The lowering recipes (docs/engines.md): Target::tile_weights (the "_tb" twin of a coopmat in place of the
+// table or the deduced choice), wino_cn (cN_wino first, 96 channels and float sums), store16 (coopmat
+// epilogue in 16-byte writes). Without a recipe, the earlier candidates and programs; under a recipe, the
+// names, the shared memory of each module, the lowering; on a device with cooperative matrices, the outputs
+// against the interpreter or to the bit against the earlier path.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -96,10 +96,10 @@ bool has_variant(std::span<const vk::net::KernelChoice> options, const std::stri
 
 }  // namespace
 
-// --- Choice of a trial in place of the table or the deduced choice ---
+// --- Choice of a recipe in place of the table or the deduced choice ---
 
-TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced choice",
-          "[vk_backend][tune][trials][no_device]") {
+TEST_CASE("Vulkan recipes: replacement of the table's choice or of the deduced choice",
+          "[vk_backend][tune][recipes][no_device]") {
   const kirari::lower::Graph graph = build(tail_model(64));
   vk::net::Target target = rtx_target();
   // A ResConv (64 → 64, 3 × 3): coopmat, its "_tb" twins and c64_wino.
@@ -117,12 +117,12 @@ TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced ch
   });
   REQUIRE(unsplit != options.end());
   const vk::net::KernelChoice& first = *unsplit;
-  CHECK(&vk::net::trial_choice(target, options.front(), options) == &options.front());
-  // Without a trial, nothing changes.
-  CHECK(&vk::net::trial_choice(target, first, options) == &first);
+  CHECK(&vk::net::recipe_choice(target, options.front(), options) == &options.front());
+  // Without a recipe, nothing changes.
+  CHECK(&vk::net::recipe_choice(target, first, options) == &first);
   // Weights by tiles: the twin, same settings, seventh and eighth at 1.
   target.tile_weights = true;
-  const vk::net::KernelChoice& twin = vk::net::trial_choice(target, first, options);
+  const vk::net::KernelChoice& twin = vk::net::recipe_choice(target, first, options);
   REQUIRE(twin.tuning.size() == 8);
   CHECK(twin.variant == first.variant);
   CHECK(twin.tuning[6] == 1);
@@ -130,16 +130,16 @@ TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced ch
   std::vector<std::uint32_t> padded = first.tuning;
   padded.resize(6, 0);
   CHECK(std::ranges::equal(std::span(twin.tuning).first(6), padded));
-  CHECK(&vk::net::trial_choice(target, twin, options) == &twin);  // already by tiles
+  CHECK(&vk::net::recipe_choice(target, twin, options) == &twin);  // already by tiles
   // Vertical Winograd in float16 sums first, at 64 channels too (SPAN, fused gate), large grid included, one
   // row pair and four channel parts first.
   target.wino_cn = true;
-  CHECK(vk::net::trial_choice(target, first, options).variant == "c64_wino");
-  const vk::net::KernelChoice& large = vk::net::trial_choice(target, first, options, 1920ULL * 1088ULL);
+  CHECK(vk::net::recipe_choice(target, first, options).variant == "c64_wino");
+  const vk::net::KernelChoice& large = vk::net::recipe_choice(target, first, options, 1920ULL * 1088ULL);
   CHECK(large.variant == "c64_wino");
   CHECK(std::ranges::equal(large.tuning, std::array<std::uint32_t, 2>{1, 4}));
   // On a small grid, c64_wino wins there: it goes first.
-  CHECK(vk::net::trial_choice(target, first, options, 13ULL * 37ULL).variant.starts_with("c64_wino"));
+  CHECK(vk::net::recipe_choice(target, first, options, 13ULL * 37ULL).variant.starts_with("c64_wino"));
   // At 48 channels, cN_wino whatever the choice; the ranks of a table, each preceded by its replacement,
   // without duplicates.
   const kirari::lower::Graph narrow = build(tail_model(48));
@@ -151,9 +151,9 @@ TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced ch
   REQUIRE_FALSE(options48.empty());
   const vk::net::KernelChoice& first48 = options48.front();
   REQUIRE(first48.variant.starts_with("coopmat"));
-  CHECK(vk::net::trial_choice(target, first48, options48).variant == "c48_wino");
+  CHECK(vk::net::recipe_choice(target, first48, options48).variant == "c48_wino");
   const std::vector<vk::net::KernelChoice> ranks{first48, options48.back()};
-  const std::vector<vk::net::KernelChoice> tried = vk::net::with_trials(target, ranks, options48);
+  const std::vector<vk::net::KernelChoice> tried = vk::net::with_recipes(target, ranks, options48);
   REQUIRE(tried.size() == 3);
   CHECK(tried[0].variant == "c48_wino");
   CHECK(tried[1] == first48);
@@ -164,14 +164,14 @@ TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced ch
   CHECK_FALSE(vk::net::cn_wino_choice({.variant = "coopmat"}));
 }
 
-TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate",
-          "[vk_backend][tune][trials][no_device]") {
+TEST_CASE("Vulkan recipes: no cN_wino first under the checked strict gate",
+          "[vk_backend][tune][recipes][no_device]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   target.tile_weights = true;
   target.store16 = true;
   const auto with = [&](bool strict, bool verify) {
-    return vk::net::lowering_trial_target(target, {.strict = strict, .verify = verify});
+    return vk::net::lowering_recipe_target(target, {.strict = strict, .verify = verify});
   };
   CHECK_FALSE(with(true, true).wino_cn);
   CHECK(with(true, true).tile_weights);  // to the bit, kept
@@ -182,8 +182,8 @@ TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate",
 
 // --- cN_wino at 96 channels and in float sums ---
 
-TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates",
-          "[vk_backend][conv][trials][no_device]") {
+TEST_CASE("Vulkan recipes: without cN_wino first, the earlier candidates",
+          "[vk_backend][conv][recipes][no_device]") {
   for (const std::int64_t c : {48, 64, 96}) {
     INFO(c << " channels");
     const kirari::lower::Graph graph = build(tail_model(c));
@@ -196,8 +196,8 @@ TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates",
   }
 }
 
-TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums",
-          "[vk_backend][conv][trials][no_device]") {
+TEST_CASE("Vulkan recipes: cN_wino first offers 96 channels and the float sums",
+          "[vk_backend][conv][recipes][no_device]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
@@ -230,8 +230,8 @@ TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums",
   CHECK(f32 == 2);
 }
 
-TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes",
-          "[vk_backend][conv][trials][no_device]") {
+TEST_CASE("Vulkan recipes: names and modules of the cN_wino recipe shapes",
+          "[vk_backend][conv][recipes][no_device]") {
   using namespace vk::net::detail;
   CHECK(cn_wino_variant(96) == "c96_wino");
   CHECK(cn_wino_variant(96, true) == "c96_wino_f32");
@@ -255,8 +255,8 @@ TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes",
   for (const std::uint32_t c : kWinoFloatChannels) check_module(c, true);
 }
 
-TEST_CASE("Vulkan trials: c96_wino_f32 lowered without a fused gate",
-          "[vk_backend][conv][trials][no_device]") {
+TEST_CASE("Vulkan recipes: c96_wino_f32 lowered without a fused gate",
+          "[vk_backend][conv][recipes][no_device]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   const kirari::lower::Graph graph = build(tail_model(96));
@@ -280,8 +280,8 @@ TEST_CASE("Vulkan trials: c96_wino_f32 lowered without a fused gate",
 
 // --- coopmat epilogue in 16-byte writes ---
 
-TEST_CASE("Vulkan trials: --vk-store16 adds its constants to the coopmat only",
-          "[vk_backend][conv][trials][no_device]") {
+TEST_CASE("Vulkan recipes: 16-byte writes add their constants to the coopmat only",
+          "[vk_backend][conv][recipes][no_device]") {
   const kirari::lower::Graph graph = build(tail_model(64));
   const vk::net::Target off = rtx_target();
   vk::net::Target on = off;
@@ -317,9 +317,9 @@ TEST_CASE("Vulkan trials: --vk-store16 adds its constants to the coopmat only",
   }
 }
 
-TEST_CASE("Vulkan trials: separate keys under a lowering trial", "[vk_backend][trials][no_device]") {
+TEST_CASE("Vulkan recipes: separate keys under a lowering recipe", "[vk_backend][recipes][no_device]") {
   vk::DeviceProfile profile{.key = "10de:2782:NVIDIA:620", .stable_key = "10de:2782:NVIDIA"};
-  vk::set_lowering_trial(profile, &vk::net::Target::wino_cn, "wino-cn");
+  vk::set_lowering_recipe(profile, &vk::net::Target::wino_cn, "wino-cn");
   CHECK(profile.target.wino_cn);
   CHECK(profile.stable_key == "10de:2782:NVIDIA:wino-cn");
   CHECK(profile.key == "10de:2782:NVIDIA:620:wino-cn");
@@ -327,14 +327,14 @@ TEST_CASE("Vulkan trials: separate keys under a lowering trial", "[vk_backend][t
 
 // --- On the device ---
 
-// cN_wino trial forms against the interpreter; c96_wino requires float16 sums, the float forms do not.
+// cN_wino recipe forms against the interpreter; c96_wino requires float16 sums, the float forms do not.
 // Hidden, in the "coopmat" group of the hardware tests (`ctest -L gpu`), like the one below.
-TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the interpreter",
-          "[.coopmat][vk_backend][net][conv][trials]") {
+TEST_CASE("Vulkan recipes: cN_wino at 96 channels and with float sums against the interpreter",
+          "[.coopmat][vk_backend][net][conv][recipes]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units)
     SKIP("no cooperative matrices on " << rig.context->caps().device_name
-                                       << ": cN_wino trial shapes not run here");
+                                       << ": cN_wino recipe shapes not run here");
   rig.target.wino_cn = true;
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
@@ -346,8 +346,8 @@ TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the
       const auto defaults = require_value(vk::net::default_choices(graph, rig.target));
       for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
         for (const vk::net::KernelChoice& option : require_value(vk::net::candidates(graph, k, rig.target))) {
-          const bool trial = option.variant.ends_with("_wino_f32") || option.variant == "c96_wino";
-          if (!trial) continue;
+          const bool recipe = option.variant.ends_with("_wino_f32") || option.variant == "c96_wino";
+          if (!recipe) continue;
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[k] = option;
           INFO("node " << k << ": " << option.variant << " " << option.tuning[0] << "," << option.tuning[1]);
@@ -358,9 +358,9 @@ TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the
   }
 }
 
-// STORE16: each coopmat variant, output bit-identical to the one from before the trial.
-TEST_CASE("Vulkan trials: 16-byte epilogue identical to the bit on the device",
-          "[.coopmat][vk_backend][net][conv][trials]") {
+// STORE16: each coopmat variant, output bit-identical to the one from before the recipe.
+TEST_CASE("Vulkan recipes: 16-byte epilogue identical to the bit on the device",
+          "[.coopmat][vk_backend][net][conv][recipes]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units)
     SKIP("no cooperative matrices on " << rig.context->caps().device_name

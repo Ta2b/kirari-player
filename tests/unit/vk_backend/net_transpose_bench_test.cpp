@@ -233,8 +233,8 @@ TEST_CASE("Bench: candidates of a 3 × 3 on cooperative matrices", "[.coopmat_gr
     std::vector<net::KernelChoice> kept;
     for (const net::KernelChoice& k : all)
       if (!strict || !net::low_precision(k) || k.variant == "coopmat_acc16") kept.push_back(k);
-    const net::Target tried = net::lowering_trial_target(rig.target, {.strict = strict, .verify = true});
-    return net::trial_choice(tried, net::deduced_choice(rig.target, kept, pixels, c, c), kept, pixels);
+    const net::Target tried = net::lowering_recipe_target(rig.target, {.strict = strict, .verify = true});
+    return net::recipe_choice(tried, net::deduced_choice(rig.target, kept, pixels, c, c), kept, pixels);
   };
   struct Square {
     std::int64_t c, h, w;

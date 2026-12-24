@@ -1,7 +1,10 @@
 #include "audio/converter.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 extern "C" {
@@ -155,6 +158,37 @@ TEST_CASE("PcmConverter: a NaN or an infinity from the decoder comes out as sile
   REQUIRE(block);
   for (const float sample : block->samples) CHECK(std::isfinite(sample));
   CHECK(block->samples[10] == 0.0F);
+}
+
+TEST_CASE("PcmConverter: a change of speed leaves neither a step in the sound nor a gap in its time",
+          "[audio][converter]") {
+  constexpr double kHz = 1'000.0;
+  constexpr int kFrames = 1'024;
+  PcmConverter converter({.sample_rate = 48'000, .channels = 1});
+  std::vector<float> heard;
+  std::array<std::size_t, 3> made{};
+  for (std::size_t part = 0; part < made.size(); ++part) {
+    converter.set_speed(part == 1 ? 1.001 : 1.0);
+    for (int i = 0; i < 100; ++i) {
+      const std::int64_t first = (static_cast<std::int64_t>(part) * 100 + i) * kFrames;
+      const std::int64_t pts_us = frames_to_us(first, 48'000);
+      const auto block =
+          converter.convert(*sine_frame(AV_SAMPLE_FMT_FLT, 48'000, 1, kFrames, kHz, 0.5, first), pts_us);
+      REQUIRE(block);
+      // The first frame returned is at most what the resampler holds before the input.
+      CHECK(block->pts_us <= pts_us + 21);
+      CHECK(block->pts_us > pts_us - 1'000);
+      heard.insert(heard.end(), block->samples.begin(), block->samples.end());
+      made.at(part) += block->samples.size();
+    }
+  }
+  CHECK(made[0] == 102'400);
+  // 1.001 times fewer frames for the device, which plays them at the nominal rate.
+  CHECK(std::abs(static_cast<double>(made[1]) - (102'400 / 1.001)) < 40.0);
+  CHECK(std::abs(static_cast<double>(made[2]) - 102'400) < 40.0);
+  float step = 0.0F;
+  for (std::size_t i = 1; i < heard.size(); ++i) step = std::max(step, std::abs(heard[i] - heard[i - 1]));
+  CHECK(step < 0.0654F * 1.05F);  // the steepest slope of the tone
 }
 
 TEST_CASE("PcmConverter: resampling gives back its tail at the drain", "[audio][converter]") {

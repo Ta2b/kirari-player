@@ -24,10 +24,12 @@
 #include "kernels/ref/warp.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/tolerance.h"
+#include "worse.h"
 
 using namespace kirari;
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
+using kirari::test::worse;
 namespace k = kirari::kernels;
 
 namespace {
@@ -234,8 +236,7 @@ TEST_CASE("KernelOps: RIFE input from two RGB frames, then the next pair, agains
           float worst = 0.0F;
           const k::PlaneF stored_plane = stored(expect, type).planes[0];
           for (std::size_t i = 0; i < plane; ++i)
-            worst =
-                std::max(worst, std::fabs(got[static_cast<std::size_t>(c)].data[i] - stored_plane.data[i]));
+            worst = worse(worst, std::fabs(got[static_cast<std::size_t>(c)].data[i] - stored_plane.data[i]));
           CHECK(worst <= k::tolerance::kRgbF16);
         }
       };
@@ -318,7 +319,7 @@ TEST_CASE("KernelOps: a thousand instants, a handful of recordings", "[vk_backen
     const std::size_t ci = static_cast<std::size_t>(c);
     float worst = 0.0F;
     for (std::size_t i = 0; i < plane; ++i)
-      worst = std::max(worst, std::fabs(planes[ci].data[i] - (*want)[ci].data[i]));
+      worst = worse(worst, std::fabs(planes[ci].data[i] - (*want)[ci].data[i]));
     CHECK(worst <= 1e-6F);
   }
   // Outside ]0, 1[: refused before reusing a recording.

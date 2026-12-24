@@ -10,6 +10,9 @@
 //   rollback) and the new version starts, on the same video, in trial (update_trial.h). A copy the player
 //   cannot replace (system package) gets no screen, only playback's notice. Nothing in "Never", and nothing
 //   on a restart of the player (a setting, a lost GPU, an update installed or undone).
+//
+//   "Restart to install" (General > Application) on a download that a video left unprepared shows the same
+//   screen before the restart: the window does not go for the seconds the unpacking takes.
 #pragma once
 
 #include <cstdint>
@@ -42,5 +45,10 @@ enum class LaunchUpdate : std::uint8_t {
 // Only for the user's player (PlayerPaths::updates); the caller leaves out scripted runs. news.offered is set
 // when a version was put in front of the user, so playback does not announce it again.
 LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news);
+
+// Before a restart, the window still open and no video playing: prepares the download it was asked to install
+// (update_install.h, prepare_asked), with the same bar. Nothing to prepare: no screen. Cancelled or failed,
+// the restart goes on without the installation. False: the window closed, the player does not come back.
+bool prepare_asked_update(const UpdateScreen& s);
 
 }  // namespace kirari::app::play

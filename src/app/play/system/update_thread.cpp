@@ -106,8 +106,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
       [=, &playing, &news](const std::stop_token& stop, const ThreadReport&) {
         // A launch that does not hold the instance only announces: for it, this copy updates nothing.
         const InstallPlace install = installer ? launch_install_place(paths_executable) : InstallPlace{};
-        if (installer)
-          clean_install_leftovers(install, update_file.parent_path(), load_update_state(update_file));
+        if (installer) clean_install_leftovers(install, update_file);
         std::mutex mutex;
         std::condition_variable_any wake;
         bool checks = true;  // "at every launch" checks once, until the server answers

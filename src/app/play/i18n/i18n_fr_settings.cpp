@@ -52,7 +52,7 @@ constexpr std::array kSettingsPages{
     Entry{"lighter interpolation model (RIFE 4.22 lite)",
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
     Entry{"nothing to measure: upscaling and interpolation are both off",
-          "rien à mesurer : la mise à l'échelle et l'interpolation sont toutes deux coupées"},
+          "rien à mesurer : l'agrandissement et l'interpolation sont tous deux coupés"},
     Entry{"Interpolation runs in Auto mode. The working resolution goes up to the 1080p of the test "
           "sequence; SPAN doubles it.",
           "L'interpolation tourne en mode Auto. La résolution de travail monte jusqu'à 1080p, la "
@@ -68,6 +68,8 @@ constexpr std::array kSettingsPages{
           "machine cannot keep up.",
           "Vert : recommandé, avec de la marge. Orange : tient de justesse, ou rate de peu. Rouge : la "
           "machine ne suit pas."},
+    Entry{"Incomplete: could not run in full on this PC ({}).",
+          "Incomplet : n'a pas pu tourner en entier sur ce PC ({})."},
     Entry{" ; playback resumes at the same spot", " ; la lecture reprend au même endroit"},
     Entry{"All statistics", "Toutes les statistiques"},
     Entry{"All statistics ({})", "Toutes les statistiques ({})"},
@@ -141,22 +143,27 @@ constexpr std::array kSettingsPages{
     Entry{"Openings and endings", "Génériques"},
     Entry{"Discord", "Discord"},
     Entry{"Ask AniSkip", "Demander à AniSkip"},
-    Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
-          "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
+    Entry{"When the chapters do not mark them, the player asks AniSkip, a shared database of skip times, "
+          "before it compares episodes. The series title read from the file name goes to AniList, then its "
+          "MyAnimeList number, the "
           "episode number and the video length go to AniSkip; nothing else leaves the computer. Recommended: "
           "off, it uses the Internet.",
-          "Quand les chapitres et la comparaison ne trouvent rien, le lecteur demande à AniSkip, une base "
-          "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
+          "Quand les chapitres ne les marquent pas, le lecteur demande à AniSkip, une base partagée de "
+          "génériques à passer, avant de comparer les épisodes. Le titre de la série, lu dans le nom du "
+          "fichier, part vers "
           "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
           "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Ask AnimeThemes", "Demander à AnimeThemes"},
     Entry{
-        "When the rest finds nothing, the player downloads the opening and ending music of the series from "
-        "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
+        "When the chapters and AniSkip do not give them, the player downloads the opening and ending music "
+        "of "
+        "the series from AnimeThemes (a few MB each) and finds it in the sound of the episode, before it "
+        "compares episodes. Only the series title (to "
         "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Recommended: off, it uses "
         "the Internet.",
-        "Quand le reste ne trouve rien, le lecteur télécharge la musique de l'opening et de l'ending de la "
-        "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
+        "Quand les chapitres et AniSkip ne les donnent pas, le lecteur télécharge la musique de l'opening et "
+        "de l'ending de la série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de "
+        "l'épisode, avant de comparer les épisodes. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Show what I watch", "Montrer ce que je regarde"},
@@ -172,11 +179,11 @@ constexpr std::array kSettingsPages{
     Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
     Entry{
         "When you have watched 85% of an episode, its number goes to your AniList list (never backwards: an "
-        "episode watched again changes nothing). The series of a folder is asked once, on a small card at "
+        "episode watched again changes nothing). Each series of a folder is asked once, on a small card at "
         "the top left. Recommended: off, it uses the Internet.",
         "Quand 85 % d'un épisode est vu, son numéro part dans votre liste AniList (jamais en arrière : un "
-        "épisode revu ne change rien). La série d'un dossier est demandée une fois, sur une petite carte en "
-        "haut à gauche. Recommandé : désactivé, il passe par Internet."},
+        "épisode revu ne change rien). Chaque série d'un dossier est demandée une fois, sur une petite carte "
+        "en haut à gauche. Recommandé : désactivé, il passe par Internet."},
     Entry{"Connect AniList first.", "Connectez d'abord AniList."},
     Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},
     Entry{
@@ -209,8 +216,8 @@ constexpr std::array kSettingsPages{
     Entry{"This folder: {}.", "Ce dossier : {}."},
     Entry{"This folder is not tracked.", "Ce dossier n'est pas suivi."},
     Entry{"Change", "Changer"},
-    Entry{"Forgets the series of this folder: the card asks again.",
-          "Oublie la série de ce dossier : la carte la redemande."},
+    Entry{"Forgets the answer given for this video: the card asks again.",
+          "Oublie la réponse donnée pour cette vidéo : la carte redemande la série."},
     Entry{"the service refused the key; connect again", "le service a refusé la clé ; reconnectez-vous"},
     Entry{"this is not the code AniList shows", "ce n'est pas le code que montre AniList"},
     Entry{"this address has no answer from MyAnimeList",
@@ -293,15 +300,20 @@ constexpr std::array kSettingsPages{
     Entry{"Run the wizard again", "Relancer l'assistant"},
     Entry{"Report a problem", "Signaler un problème"},
     Entry{"Copy the report and open the page", "Copier le rapport et ouvrir la page"},
-    Entry{"Copies the version, the system, the graphics card, the preset and the end of the log (and the one "
-          "before it after a crash), with only the file names of your videos, then opens the report page. "
-          "Paste the report there.",
-          "Copie la version, le système, la carte graphique, le préréglage et la fin du journal (et celui "
-          "d'avant après un plantage), avec le seul nom des fichiers de vos vidéos, puis ouvre la page de "
-          "signalement. Collez-y le rapport."},
+    Entry{
+        "Copies the version, the system, the graphics card, the preset, the settings you changed, and the "
+        "start and the end of the log (and of the one before it after a crash, an error or a restart, "
+        "otherwise of the last session that crashed, up to three sessions back), with only the file names of "
+        "your videos, then opens the report page. Paste the report there.",
+        "Copie la version, le système, la carte graphique, le préréglage, les réglages que vous avez "
+        "changés, le début et la fin du journal (et de celui d'avant après un plantage, une erreur ou un "
+        "redémarrage, sinon de la dernière session qui a planté, jusqu'à trois sessions en arrière), avec le "
+        "seul nom des fichiers de vos vidéos, puis ouvre la page de signalement. Collez-y le rapport."},
     Entry{"Report copied. Paste it into the page that opened.",
           "Rapport copié. Collez-le dans la page qui s'est ouverte."},
     Entry{"Report copied. Open {} and paste it there.", "Rapport copié. Ouvrez {} et collez-le."},
+    Entry{"Open the log folder", "Ouvrir le dossier du journal"},
+    Entry{"This folder could not be opened: {}", "Ce dossier n'a pas pu être ouvert : {}"},
     Entry{"SDR", "SDR"},
     Entry{"SPAN reloads (prepared the first time for this size)",
           "SPAN est rechargé (préparé la première fois pour cette taille)"},
@@ -375,7 +387,6 @@ constexpr std::array kSettingsPages{
     Entry{"the audio and subtitle tracks are chosen again",
           "les pistes audio et de sous-titres sont choisies à nouveau"},
     Entry{"the subtitle style changes", "l'allure des sous-titres change"},
-    Entry{"the working resolution changes", "la résolution de travail change"},
     Entry{"warp order follows the output", "l'ordre du warp suit la sortie"},
     Entry{"warp runs after SPAN", "le warp passe après SPAN"},
     Entry{"warp runs before SPAN", "le warp passe avant SPAN"},

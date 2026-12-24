@@ -27,18 +27,6 @@ bool FlashGuard::push(std::int64_t pts_us, const FlashCells& cells) {
   return judge(pts_us);
 }
 
-bool FlashGuard::push(std::int64_t pts_us, std::span<const float, kFlashZones> zone_nits) {
-  FlashCells cells;
-  cells.w = 4;
-  cells.h = 4;
-  cells.nits.assign(zone_nits.begin(), zone_nits.end());
-  return push(pts_us, cells);
-}
-
-bool FlashGuard::push(std::int64_t pts_us, double nits) {
-  return push(pts_us, flat_cells(4, 4, static_cast<float>(nits)));
-}
-
 void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> values, bool luminance) {
   double sum = 0.0;
   for (const float v : values) sum += v;

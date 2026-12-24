@@ -73,9 +73,9 @@ struct Machine {
   // CUDA plays SPAN (CalibrationHost::on_cuda), otherwise Vulkan: the SPAN-only budget of a source that is
   // not interpolated follows the engine's measured time (auto_config.cpp: span_alone_height).
   bool on_cuda = false;
-  // The card is ranked by its CUDA throughput (TierEstimate::cuda_ranked): under Vulkan its tier is already
-  // one lower (estimate_for_engine), so span_alone_height does not count the Vulkan time a second time.
-  bool cuda_ranked = false;
+  // Under Vulkan the card's tier is already one lower (gpu_tier.h: lowered_under_vulkan), so
+  // span_alone_height does not count the Vulkan time a second time.
+  bool vulkan_lowered = false;
 };
 
 // The working height of a level on this display, before exploration and the source (0: unknown display,
@@ -128,36 +128,11 @@ bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b);
 // auto_smoother) are Auto's own: the chain they rebuild keeps Auto.
 Preset preset_after_edit(const ChainSettings& before, const ChainSettings& after);
 
-// The window moved to a display of another height reopens a preset's chain (the working height follows the
-// current display); Custom keeps its own. A display of another refresh rate too, when interpolation turns on
-// or off (refresh rate / source frame rate goes from ×1 to ×2 or more); beyond that, Auto follows the display
-// during playback. Unknown refresh rates or frame rate (0): only the height counts.
-struct DisplayMove {
-  int opened_height = 0;  // the display at opening
-  double opened_hz = 0.0;
-  double source_fps = 0.0;
-  int now_height = 0;  // the current display
-  double now_hz = 0.0;
-  Tier level = Tier::Normal;  // the card's detected level, which Auto follows
-  int source_height = 0;      // 0: unknown, the working height is not bounded by the source
-  // The widths, for the height the image takes on the display (a portrait display, a 21:9 one); 0: unknown,
-  // the image takes the whole height.
-  int opened_width = 0;
-  int now_width = 0;
-  int source_width = 0;
-  // The same opening, seen on the current display.
-  DisplayMove now(int height, double hz, int width = 0) const {
-    DisplayMove out = *this;
-    out.now_height = height;
-    out.now_hz = hz;
-    out.now_width = width;
-    return out;
-  }
-};
-bool display_moves_chain(Preset preset, const DisplayMove& move);
-// The same for calibrated Auto: each display has its own profile, which can hold another chain where the
-// level's stays the same. opened: what the chain in use was derived for; now: the card on the current
-// display, with the profile Auto follows there (none: it plays the estimate).
-bool calibration_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now);
+// The window moved to another display: does the preset give another chain there? The working height follows
+// the height the image takes, interpolation turns on or off with the refresh rate (from ×2 up, Auto follows
+// it without reopening), and each display has its own calibration. opened: what the chain in use was derived
+// for; now: the card on the current display, with the profile Auto follows there (none: it plays the
+// estimate). A display that says nothing (turned off, waking up) moves nothing.
+bool display_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now);
 
 }  // namespace kirari::app::play

@@ -81,9 +81,11 @@ std::optional<core::Key> chord_key(const SDL_KeyboardEvent& event, bool& shift) 
 }
 
 // The audio delay on the keyboard, Ctrl + "-" and Ctrl + "+" (100 ms), like mpv. The key's character without
-// modifier also counts: on AZERTY, SDL returns "6" for the "-" key.
+// modifier also counts: on AZERTY, SDL returns "6" for the "-" key. With Alt or Meta too, the shortcut is
+// free for [keys] (core::fixed_chord).
 std::optional<Input> audio_delay_step(const SDL_KeyboardEvent& event) {
-  if ((event.mod & SDL_KMOD_CTRL) == 0) return std::nullopt;
+  if ((event.mod & SDL_KMOD_CTRL) == 0 || (event.mod & (SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0)
+    return std::nullopt;
   const SDL_Keycode typed = SDL_GetKeyFromScancode(event.scancode, SDL_KMOD_NONE, false);
   for (const SDL_Keycode k : {event.key, typed}) {
     if (k == SDLK_MINUS || k == SDLK_KP_MINUS) return SubtitleDelayStep{.delta_ms = -100, .audio = true};

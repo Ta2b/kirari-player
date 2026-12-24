@@ -273,7 +273,6 @@ TEST_CASE("free rate: the announced strong motion is planned on its own service 
   rate.cost(6, 6 * 9'000, now, true);  // RIFE at every instant
   CHECK(rate.step_us(now, true) == 9'900);
   CHECK(rate.step_us(now) == 3'300);  // calm pairs keep their time
-  CHECK(rate.info(now).heavy_service_us == 9'000);
   // A heavy pair is never planned tighter than a calm one.
   FreeRate odd;
   odd.cost(2, 2 * 8'000, now);
@@ -417,6 +416,30 @@ TEST_CASE("free grid vsync: instants multiple of the display period up to the ph
       previous = pts;
     }
   }
+}
+
+// Matroska rounds its dates to the millisecond: a tenth of a pair of 42 ms is longer than a period at 240 Hz.
+TEST_CASE("free grid vsync: dates rounded to the ms still give a frame per vsync at 240 Hz",
+          "[free][vsync]") {
+  constexpr std::int64_t k240 = 4'167;
+  constexpr double kSeconds = 120.0;
+  FreeGrid grid;
+  grid.push(stamp(1, 0), {});
+  const FreeInputs inputs{
+      .min_gap_us = k240, .step_us = k240, .need_us = 3'000, .vsync_period_us = k240, .vsync_origin_us = 0};
+  std::int64_t previous = -1;
+  std::int64_t held = 0;
+  const auto pairs = static_cast<std::uint32_t>(kSeconds * 24'000.0 / 1'001.0);
+  for (std::uint32_t k = 1; k <= pairs; ++k) {
+    const auto pts = static_cast<std::int64_t>(std::llround(k * 1'001.0 / 24.0)) * 1'000;
+    const CadenceStep step = grid.push(stamp(k + 1, pts), inputs);
+    for (const OutputInstant& at : step.instants()) {
+      if (previous >= 0) held += (*at.pts_us - previous + k240 / 2) / k240 - 1;
+      previous = *at.pts_us;
+    }
+  }
+  CAPTURE(held);
+  CHECK(held < 40);
 }
 
 TEST_CASE("free grid vsync: a slower GPU leaves the held frame more vsyncs", "[free][vsync]") {

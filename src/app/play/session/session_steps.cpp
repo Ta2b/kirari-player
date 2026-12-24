@@ -5,14 +5,19 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/session.h"
+#include "core/saturated.h"
+#include "core/timestamp_jump.h"
 
 namespace kirari::app::play {
 namespace {
 
 // End of stream: nothing has arrived for this long, playback is over (if the clock has passed the end).
 constexpr std::int64_t kEndGraceUs = 1'000'000;
-// At most this long after the last new frame, even if the clock has not reached the announced duration.
+// This long after the last new frame, the announced duration no longer counts.
 constexpr std::int64_t kEndWaitMaxUs = 60'000'000;
+// How long the end waits for the sound to restart the clock after a resume: a device given back during a long
+// pause can take more than a second to open again (a wireless headset).
+constexpr std::int64_t kResumeWaitUs = 5'000'000;
 // Frames have been waiting for the audio clock for 1.5 s (Session::audio_stall_grace_us_): the host clock
 // takes over. After a first loss, the delay is shorter: the track is probably unreadable.
 constexpr std::int64_t kAudioStallRepeatUs = 400'000;
@@ -25,6 +30,7 @@ constexpr std::int64_t kAssumedFramePeriodUs = 41'667;  // a source frame at 24 
 void Session::resume() {
   if (!paused_) return;
   paused_ = false;
+  resumed_at_us_ = last_tick_us_;
   stats_.hold(false);
   // Steps taken from the queue did not move the audio, which stayed paused. Playback restarts with an exact
   // seek on the shown frame, as after a step back.
@@ -136,6 +142,20 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
               .fatal = false});
 }
 
+// The timestamps of the file jump after the frame on screen: a leading host clock would live through the gap,
+// the picture frozen and the sound mute. True: it went to the other side.
+bool Session::follow_jump() {
+  const RingFrame* next = queue_.first_of(epoch_);
+  if (!current_ || current_->pts_us == kNoPts || next == nullptr || next->pts_us == kNoPts ||
+      !core::jumps(current_->pts_us, next->pts_us) || content_us(*next) >= plan_.end_us() ||
+      !screen_.ready(*next))
+    return false;
+  if (!stages_.follow_jump(epoch_, add_saturated(current_->pts_us, source_period()), next->pts_us))
+    return false;
+  phase_trim_.reset();  // like a seek: the clock restarts at an arbitrary phase of the vblank grid
+  return true;
+}
+
 void Session::check_end(std::int64_t host_now) {
   if (playing_since_us_) {
     const std::int64_t played = host_now - *playing_since_us_;
@@ -177,14 +197,15 @@ void Session::follow_plan(const EditionPlan::Step& step) {
 // The end falls when the clock has passed the last frame (its pts and its duration) and the file's duration,
 // which covers a sound longer than the video or an end card held for several seconds. A file that stops well
 // before it ends with what it holds, and one the source gave up with the sound already read: nothing else is
-// coming. Clock
-// stopped or from another epoch: the one-second grace is enough. A wrong announced duration does not hold
-// back the end for more than kEndWaitMaxUs.
+// coming. Clock from another epoch: the one-second grace is enough. Stopped before the end: just after a
+// resume, the sound has not restarted it yet; otherwise, the grace is enough too. Without a new frame for
+// kEndWaitMaxUs, only a sound still playing holds back the end: neither a wrong announced duration nor a line
+// of subtitles.
 bool Session::media_over(std::int64_t host_now) const {
-  if (host_now - last_fresh_host_us_ > kEndWaitMaxUs) return true;
   const ClockSnapshot now = clock_.snapshot();
-  if (!now.valid || now.epoch != epoch_ || now.rate <= 0.0 || !current_ || current_->pts_us == kNoPts)
-    return true;
+  if (!now.valid || now.epoch != epoch_ || !current_ || current_->pts_us == kNoPts) return true;
+  const bool resuming = resumed_at_us_ && host_now - *resumed_at_us_ <= kResumeWaitUs;
+  if (now.rate <= 0.0 && !resuming) return true;
   std::int64_t end_us = current_->pts_us + source_period();
   if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
@@ -194,6 +215,7 @@ bool Session::media_over(std::int64_t host_now) const {
         read_.stops_short_of(config_.duration_us) ? read_.all_us : config_.duration_us;
     end_us = std::max(end_us, std::min(file_end_us, plan_.end_us()));
   }
+  if (host_now - last_fresh_host_us_ > kEndWaitMaxUs) end_us = std::min(end_us, read_.played_us);
   return now.media_at(host_now) >= end_us;
 }
 

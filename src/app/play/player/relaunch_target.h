@@ -18,6 +18,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,6 +59,8 @@ RelaunchTracks tracks_after_wizard(RelaunchTracks tracks);
 // hand before it no longer count either: the last gesture wins.
 RelaunchTracks tracks_for_settings(RelaunchTracks tracks, const PlaySettings& running,
                                    const PlaySettings& wanted);
+// What of them goes to another video: what holds for the session, not the tracks of the one they are from.
+RelaunchTracks session_tracks(const RelaunchTracks& tracks);
 
 struct RelaunchTarget {
   std::filesystem::path file;
@@ -106,6 +109,17 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
 // installed for longer than kRelaunchFreshS on a slow disk. Nothing without a target.
 void redate_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
 
+// The video among files (take_left_files) that the user opened last, while the player was leaving to start
+// again: the relaunched player opens it in place of the target's, at its own resume point, as the open player
+// would have. What holds for the session stays. Nothing without a video.
+void reopen_left_video(const std::filesystem::path& store, std::span<const std::string> files,
+                       std::int64_t now_s);
+// The player leaves for good, its instance let go: a video that another launch handed over once the loop had
+// read its last event was answered "ok", and that launch has ended. One received before the user closed the
+// window, while a video was loading, does not count. True: the target names it, and the player starts again
+// on it.
+bool start_again_on_left_video(const std::filesystem::path& store, std::int64_t now_s);
+
 // The card the screen opened on, for the relaunches asked from here on.
 void set_relaunch_card(std::string name);
 // After a loss, is the card that answered (open) the one to wait for? The one asked for in the settings, or,
@@ -114,20 +128,32 @@ void set_relaunch_card(std::string name);
 bool card_back(std::string_view asked, std::string_view lost, std::string_view open);
 
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
-// is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.
+// is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file. The files of other
+// launches are kept for the relaunched player from here on (keep_files_for_relaunch).
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
                   const RelaunchTracks& tracks = {});
+// The end of a closing that nothing bounds and that the user did not ask for: a relaunch on the video wanted
+// in place of the one that closes, otherwise on the one received meanwhile (another launch, a drop), which
+// was acknowledged and that no loop will read. A relaunch already asked for takes the latter itself. False:
+// nothing to relaunch on. session: session_tracks of the video that closes.
+bool ask_stuck_relaunch(const PlayerPaths& paths, const std::optional<RelaunchTarget>& wanted,
+                        const RelaunchTracks& session);
+// The user closed the window before the relaunch asked for: the player stops as from any other closing.
+void withdraw_relaunch(const PlayerPaths& paths);
 
 // The relaunch of a guard that sees the window's thread frozen in the driver (present_watch.h): a TDR or a
 // wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The
-// player names the video it plays (set_stall_relaunch, when a loss may relaunch: not a scripted run, not a
-// second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at its last remembered instant
-// (resume.h), and exit_stuck relaunches. update_stall_relaunch: the tracks and the pause that changed since,
-// nothing when no video is set. clear_stall_relaunch: the video is over. ask_stall_relaunch: false when
-// nothing is set.
+// player names the video it plays (set_stall_relaunch, not in a scripted run) and from when on, in seconds
+// since the epoch, a loss may relaunch (from_s: not a second one within kRelaunchAgainS); the guard then asks
+// a relaunch on it, at the last instant followed (its resume point before the first frame), and exit_stuck
+// relaunches. follow_stall_position: that instant, stored at every round without a lock; the smallest value
+// (no frame yet) keeps the previous one.
+// update_stall_relaunch: the tracks and the pause that changed since, nothing when no video is set.
+// clear_stall_relaunch: the video is over. ask_stall_relaunch: false when nothing is set, or before from_s.
 void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                        const RelaunchTracks& tracks, bool paused);
+                        const RelaunchTracks& tracks, bool paused, std::int64_t from_s = 0);
+void follow_stall_position(std::int64_t position_us);
 void update_stall_relaunch(const RelaunchTracks& tracks, bool paused);
 void clear_stall_relaunch();
 bool ask_stall_relaunch();

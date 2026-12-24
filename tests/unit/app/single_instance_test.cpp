@@ -256,6 +256,105 @@ TEST_CASE("C31-03: a relaunched player does not pass its video to the old one th
   SDL_Quit();
 }
 
+TEST_CASE("Single instance: a launch that waits for an installation keeps the videos it receives",
+          "[app][instance]") {
+  REQUIRE(SDL_WasInit(SDL_INIT_EVENTS) == 0);  // nothing is loaded before the installation is over
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-installing";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto waiting = claim_instance(dir, key, {"/x/a.mkv"});
+  REQUIRE(waiting.listener != nullptr);
+  std::vector<std::string> expected{"/films/b.mkv"};
+  CHECK(claim_instance(dir, key, {"/films/b.mkv"}).forwarded);
+  keep_files_for_relaunch();
+  SECTION("The next ones too, one after the other, however long the installation lasts") {
+    CHECK(claim_instance(dir, key, {"/series/c.mkv"}).forwarded);
+    CHECK(claim_instance(dir, key, {"/films/d.mkv"}).forwarded);
+    expected.insert(expected.end(), {"/series/c.mkv", "/films/d.mkv"});
+  }
+  SECTION("Received as the wait ends") {}
+  waiting.listener.reset();
+  CHECK(take_left_files() == expected);
+  CHECK(take_left_files().empty());
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Single instance: a video received just before the wait for an installation is kept at once",
+          "[app][instance]") {
+  REQUIRE(SDL_WasInit(SDL_INIT_EVENTS) == 0);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-install-starts";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  // A folder no other test opens: the process keeps the last gesture, whose videos would lead this one.
+  auto waiting = claim_instance(dir, key, {"/install/ep1.mkv"});
+  REQUIRE(waiting.listener != nullptr);
+  auto next = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/install/ep2.mkv"}); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  keep_files_for_relaunch();
+  // Later than a second after the first, it would play in its place (opened_together.h).
+  CHECK(next.wait_for(std::chrono::milliseconds(700)) == std::future_status::ready);
+  CHECK(next.get().forwarded);
+  waiting.listener.reset();
+  CHECK(take_left_files() == std::vector<std::string>{"/install/ep2.mkv"});
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Single instance: a relaunched player gives way to the one the user opened in between",
+          "[app][instance]") {
+  // The channel went free between the old player and this one, and a double click took it: started alone
+  // after ten seconds, the relaunched player was a second window on the same settings.
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-gives-way";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto opened = claim_instance(dir, key, {});
+  REQUIRE(opened.listener != nullptr);
+  const auto start = std::chrono::steady_clock::now();
+  const auto relaunched = claim_instance(dir, key, {"/x/a.mkv"}, /*take_over=*/true);
+  CHECK(relaunched.forwarded);
+  CHECK(relaunched.listener == nullptr);
+  CHECK(std::chrono::steady_clock::now() - start < kTakeOverWait);
+  // The window comes to the front; its video is not replaced.
+  CHECK(take_left_files().empty());
+  opened.listener.reset();
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Single instance: a player that leaves to start again keeps the files it receives",
+          "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-restarts";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto leaving = claim_instance(dir, key, {});
+  REQUIRE(leaving.listener != nullptr);
+  REQUIRE(push_forwarded_files({"/x/ep2.mkv"}));  // in the queue of a loop that has just ended
+  keep_files_for_relaunch();
+  mark_instance_closing();
+  // Before: "closing", and the launch became a second player beside the one that came back.
+  const auto next = claim_instance(dir, key, {"/x/ep1.mkv"});
+  CHECK(next.forwarded);
+  // A season opened with one gesture: the last file left is the one that comes back, its first episode.
+  CHECK(claim_instance(dir, key, {"/x/ep3.mkv"}).forwarded);
+  CHECK(claim_instance(dir, key, {"/x/ep1.ass"}).forwarded);
+  // The channel is still held when a frozen closing takes them: nobody would take a later one.
+  CHECK(take_left_files() == std::vector<std::string>{"/x/ep2.mkv", "/x/ep1.mkv", "/x/ep1.ass"});
+  auto later = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/x/c.mkv"}); });
+  CHECK(later.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+  leaving.listener.reset();
+  CHECK_FALSE(later.get().forwarded);
+  CHECK(take_left_files().empty());
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
 // The player leaves its loop (closing, relaunch) but holds the channel through its teardown: a file sent then
 // went into a queue nobody reads, answered "ok" (E19-01, E51-01, E52-05). Now the launch waits for the
 // channel and opens its own window.
@@ -295,7 +394,76 @@ TEST_CASE("Single instance: a launch after the player left its loop is not ackno
   std::filesystem::remove_all(dir);
 }
 
+// The holder's destruction joins its listening thread: a launch that connects meanwhile is cut without an
+// answer.
+TEST_CASE("Single instance: a launch during the listener's destruction claims the channel",
+          "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-destroyed";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  for (int attempt = 0; attempt < 6; ++attempt) {
+    auto closing = claim_instance(dir, key, {});
+    REQUIRE(closing.listener != nullptr);
+    mark_instance_closing();
+    auto leaving = std::async(std::launch::async, [&closing] { closing.listener.reset(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(10 * attempt));
+    auto next = claim_instance(dir, key, {"/x/b.mkv"});
+    leaving.get();
+    CHECK_FALSE(next.forwarded);
+    CHECK(next.listener != nullptr);
+    CHECK(next.alone.empty());
+  }
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
 #ifndef _WIN32
+// Several launches during an update: the one that took the channel first restarts on the new files, and cuts
+// the others as the old player did.
+TEST_CASE("Single instance: a launch cut by two players in turn still claims the channel",
+          "[app][instance]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-cut-twice";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string text = (dir / "instance.sock").string();
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  REQUIRE(fd >= 0);
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  REQUIRE(text.size() < sizeof(address.sun_path));
+  std::memcpy(static_cast<char*>(address.sun_path), text.c_str(), text.size() + 1);
+  REQUIRE(::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+  REQUIRE(::listen(fd, 4) == 0);
+  auto leaving = std::async(std::launch::async, [fd, &text] {
+    for (int player = 0; player < 2; ++player) ::close(::accept(fd, nullptr, nullptr));
+    ::unlink(text.c_str());
+    ::close(fd);
+  });
+  auto next = claim_instance(dir, instance_key(dir), {"/x/b.mkv"});
+  CHECK_FALSE(next.forwarded);
+  CHECK(next.listener != nullptr);
+  CHECK(next.alone.empty());
+  if (next.listener == nullptr) {  // the second player still waits for a connection
+    const int unblock = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    ::connect(unblock, reinterpret_cast<const sockaddr*>(&address), sizeof(address));
+    ::close(unblock);
+  }
+  leaving.get();
+  next.listener.reset();
+  std::filesystem::remove_all(dir);
+}
+
+// The claim comes before the log file: the caller writes the reason there.
+TEST_CASE("Single instance: a launch that cannot take the channel says why", "[app][instance]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / std::string(120, 'k');
+  const auto claim = claim_instance(dir, instance_key(dir), {});
+  CHECK_FALSE(claim.forwarded);
+  CHECK(claim.listener == nullptr);
+  CHECK(claim.alone.contains("socket path too long"));
+}
+
 // A message cut (size limit, sender gone mid-way) loses the paths after the cut: it is not acknowledged, the
 // sender opens its own window (E19-04).
 TEST_CASE("Single instance: a cut message is not acknowledged (E19-04)", "[app][instance]") {

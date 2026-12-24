@@ -47,13 +47,10 @@ constexpr float red_saturation(float r, float g, float b) {
 }
 
 // The pre-analysis cells, from the points of the analysis grid in R'G'B' (three planes of frame_stats::kGridW
-// × kGridH), transfer as the source's. SDR: IRIS's relative luminance times SDR white. PQ and HLG: apl_nits,
-// the image's measured average luminance, to which the shape of the cells is brought back, as for the zones
-// (zone_nits_of).
+// × kGridH), transfer as the source's: the light of the whole image, black bars included. The measured
+// average luminance does not enter it: it leaves out what it takes for bars, a point of light at the edge
+// would move the light of every cell.
 FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, std::span<const float> b,
-                          kernels::FrameTransfer transfer, float apl_nits);
-
-// Cells of any grid, all at the same luminance, without red (the tests).
-FlashCells flat_cells(int w, int h, float nits);
+                          kernels::FrameTransfer transfer);
 
 }  // namespace kirari::media

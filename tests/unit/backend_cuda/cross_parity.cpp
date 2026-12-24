@@ -48,7 +48,7 @@ std::unique_ptr<Loaded> open_side(Side side, std::uint32_t trials) {
 }
 
 fs::path derived_dir() {
-  const fs::path dir = scratch_root() / "kirari-parite-croisee";
+  const fs::path dir = scratch_root() / "kirari-cross-parity";
   fs::create_directories(dir);
   return dir;
 }
@@ -137,8 +137,8 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
   INFO("cross parity " << network << ": " << shown(measure.psnr_db) << " dB (threshold " << floors.image_db
                        << "), worst tile " << shown(measure.tile_db) << " dB (threshold " << floors.tile_db
                        << "), maximal deviation " << worst);
-#ifdef KIRARI_PARITE_REPORT
-  std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
+#ifdef KIRARI_PARITY_REPORT
+  std::ofstream(KIRARI_PARITY_REPORT, std::ios::app)
       << "croisee." << network << '\t' << shown(measure.psnr_db) << '\t' << floors.image_db << '\t' << worst
       << '\t' << reference.planes[0].area() << '\t' << shown(measure.tile_db) << '\n';
 #endif

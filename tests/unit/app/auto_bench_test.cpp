@@ -19,11 +19,12 @@ using namespace kirari::app::play;
 
 namespace {
 
+// lost: the missed frames, half of them skipped at presentation (a skipped frame leaves a hole too).
 BenchRun run(Tier level, std::int64_t lost = 0, std::int64_t presents = 2000, std::int64_t lag_us = 3000) {
   return BenchRun{.level = level,
                   .presents = presents,
                   .dropped = lost / 2,
-                  .missing = lost - lost / 2,
+                  .missing = lost,
                   .lag_p95_us = lag_us,
                   .period_us = 6060};
 }
@@ -96,7 +97,11 @@ TEST_CASE("bench.toml: round trip, refusals, missing file", "[auto_bench]") {
   // A bench.toml from an older version (other chains) no longer decides.
   CHECK_FALSE(parse_bench("version = 1\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("level = 3\ngpu = \"x\""));
-  CHECK(parse_bench("version = 8\nlevel = 3\ngpu = \"x\""));
+  CHECK(parse_bench("version = 9\nlevel = 3\ngpu = \"x\""));
+  // A skipped frame counted twice: a version 8 Vulkan and a version 6 CUDA measurement judged too harshly.
+  CHECK_FALSE(parse_bench("version = 8\nlevel = 3\ngpu = \"x\""));
+  CHECK_FALSE(parse_bench("version = 8\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
+  CHECK_FALSE(parse_bench("version = 6\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
   // The native recipes under Vulkan, ArtCNN without matrices: a version 7 Vulkan measurement no longer
   // decides.
   CHECK_FALSE(parse_bench("version = 7\nlevel = 3\ngpu = \"x\""));
@@ -106,17 +111,17 @@ TEST_CASE("bench.toml: round trip, refusals, missing file", "[auto_bench]") {
   CHECK_FALSE(parse_bench("version = 6\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
-  // A version 5 CUDA measurement dates from TensorRT; version 6 follows the native kernels.
+  // A version 5 CUDA measurement dates from TensorRT.
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
-  CHECK(parse_bench("version = 6\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
+  CHECK(parse_bench("version = 7\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
   // Measured under TensorRT, from before the native CUDA module: to redo.
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
   auto trt = result;
   trt.engine = "cuda";
-  CHECK(format_bench(trt).find("version = 6") != std::string::npos);
+  CHECK(format_bench(trt).find("version = 7") != std::string::npos);
   auto vulkan = result;
   vulkan.engine = "vulkan";
-  CHECK(format_bench(vulkan).find("version = 8") != std::string::npos);
+  CHECK(format_bench(vulkan).find("version = 9") != std::string::npos);
   // The stable FP16 chains are no longer those of the old benches, on any engine.
   CHECK_FALSE(parse_bench("version = 4\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 3\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
@@ -192,7 +197,8 @@ TEST_CASE("reading a trial: round trip and refusals", "[auto_bench]") {
   CHECK(read->driver == "7");
   CHECK(read->run.level == Tier::Quality);
   CHECK(read->run.presents == 2000);
-  CHECK(read->run.dropped + read->run.missing == 10);
+  CHECK(read->run.dropped == 5);
+  CHECK(read->run.missing == 10);
   CHECK(read->run.lag_p95_us == 3000);
   CHECK(read->run.period_us == 6060);
   CHECK(read->span_variant == "FP16 natif");
@@ -244,6 +250,23 @@ TEST_CASE("the command line of a trial: sound off, throwaway folder, level", "[a
   CHECK(parsed->bench_level == 1);
   CHECK(parsed->data_dir == std::filesystem::path("/tmp/w/d"));
   CHECK(parsed->bench_out == std::filesystem::path("/tmp/w/o.toml"));
+}
+
+TEST_CASE("a hidden trial plays in the calibrated screen's HDR", "[auto_bench]") {
+  BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .display_peak = 800.0};
+  const auto on_hdr = bench_child_args(plan, Tier::Fast, "/d", "/o");
+  CHECK(std::ranges::contains(on_hdr, "--display-peak=800"));
+  CHECK_FALSE(std::ranges::contains(on_hdr, "--sdr"));
+  plan.display_hdr = false;
+  const auto on_sdr = bench_child_args(plan, Tier::Fast, "/d", "/o");
+  CHECK(std::ranges::contains(on_sdr, "--sdr"));
+  CHECK(
+      std::ranges::none_of(on_sdr, [](const std::string& arg) { return arg.starts_with("--display-peak"); }));
+  // Its peak unknown, the hidden window's screen decides.
+  plan = {.executable = "/x/kirari", .video = "/v/a.mkv"};
+  const auto unknown = bench_child_args(plan, Tier::Fast, "/d", "/o");
+  CHECK_FALSE(std::ranges::contains(unknown, "--sdr"));
+  CHECK(std::ranges::none_of(unknown, [](const std::string& arg) { return arg.starts_with("--display-"); }));
 }
 
 TEST_CASE("kirari bench: options and refusals", "[auto_bench]") {
@@ -333,13 +356,13 @@ TEST_CASE("bench.toml keeps the exploration and reads old files", "[auto_bench][
   CHECK(back->rife_model == "rife_v4.25.onnx");
   // A bench.toml without exploration: nothing explored.
   const auto bare =
-      parse_bench("version = 8\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
+      parse_bench("version = 9\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
   REQUIRE(bare);
   CHECK(bare->work_height == 0);
   CHECK(bare->rife_model.empty());
   // One from an earlier version (other chains) reads without crashing, but no longer decides.
   CHECK_FALSE(parse_bench("version = 1\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\n").has_value());
-  CHECK_FALSE(parse_bench("version = 8\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
+  CHECK_FALSE(parse_bench("version = 9\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
 }
 
 TEST_CASE("reading a trial keeps the played height and model", "[auto_bench][exploration]") {
@@ -380,6 +403,25 @@ TEST_CASE("the bench judges a level as the calibration judges its trials (C07-06
   BenchReading economy = cut;
   economy.run.level = Tier::Economy;
   CHECK(holds(judged_run(economy)));
+}
+
+TEST_CASE("a run is judged on the stages it played", "[auto_bench]") {
+  // A 30 Hz display shows no frame in between: SPAN alone, at the source's 24 fps, without a loss.
+  BenchReading reading{
+      .gpu = "x",
+      .run = {.level = Tier::Normal, .presents = 240, .lag_p95_us = 3000, .period_us = 33'333},
+      .interval_mean_us = 41'667,
+      .work_height = 720,
+      .rife_model = "rife_v4.22_lite.onnx",  // the model of the settings, even at --rife=0
+      .new_frames = 240};
+  reading.played = PlayedStages{.span = true, .rife = false};
+  CHECK(holds(judged_run(reading)));
+  const CompareOutcome outcome{
+      .a = {.name = "one"}, .b = {.name = "two"}, .reading_a = reading, .reading_b = reading};
+  CHECK_FALSE(format_compare_report(outcome).contains(i18n::tr("does not hold")));
+  // Interpolation that ran at the source's rate does not hold.
+  reading.played->rife = true;
+  CHECK_FALSE(holds(judged_run(reading)));
 }
 
 TEST_CASE("bench.toml notes the engine and only applies to it (C07-06)", "[auto_bench]") {
@@ -453,7 +495,7 @@ TEST_CASE("a trial that crashes keeps its log's end and its minidumps", "[auto_b
   const auto root = kirari::test::scratch_root() / "kirari-trial-traces";
   std::filesystem::remove_all(root);
   const auto child = root / "trial-3" / "settings";
-  const auto data = root / "data";
+  const auto crashes = root / "data" / "crashes";
   std::filesystem::create_directories(child / "crashes");
   {
     std::ofstream log(child / "kirari.log");
@@ -462,10 +504,10 @@ TEST_CASE("a trial that crashes keeps its log's end and its minidumps", "[auto_b
     std::ofstream dump(child / "crashes" / "kirari-1.dmp");
     dump << "dump";
   }
-  const std::string tail = keep_trial_traces(child, data, 3);
+  const std::string tail = keep_trial_traces(child, crashes, 3);
   CHECK(tail.contains("[critical] crash in SPAN"));
   CHECK_FALSE(tail.contains("line 0\n"));
-  CHECK(std::filesystem::is_regular_file(data / "crashes" / "trial-3-kirari-1.dmp"));
+  CHECK(std::filesystem::is_regular_file(crashes / "trial-3-kirari-1.dmp"));
   CHECK_FALSE(std::filesystem::exists(child / "crashes" / "kirari-1.dmp"));
   // Without a data folder (kirari bench), nothing moves; without a log, nothing to say.
   CHECK(keep_trial_traces(root / "none", {}, 4).empty());

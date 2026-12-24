@@ -89,13 +89,6 @@ struct StatsSettings {
 
 // --- Defaults, write pace and trials ---
 
-// The default settings of the grade and the look: the reference configuration, tuned by eye on episodes.
-inline render::GradeSettings default_grade_values() {
-  render::GradeSettings g;
-  g.shadows = 0.50;  // the maximum of the dynamic deep blacks
-  return g;
-}
-
 // A LUT of the look stack beyond the first: its name (like PlaySettings::look) and its strength from 0 to 1.
 struct LookLayer {
   std::string key;
@@ -115,7 +108,7 @@ struct PlaySettings : ChainSettings {
   // export), and debanding of flat areas and gradients (the export too); live.
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
-  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [picture]
+  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [upscaling]
   // sharpness in play.toml.
   int sharpness = 0;
   // The sources' AV1 grain (docs/av1-grain.md), from 0 to 100 %. It is always removed at decoding, the chain
@@ -195,7 +188,7 @@ struct PlaySettings : ChainSettings {
   LanguageVersion language_version = LanguageVersion::Original;
   // HDR grade on the PQ output (render/grade_params.h), on both routes; live.
   bool grade = true;
-  render::GradeSettings grade_values = default_grade_values();
+  render::GradeSettings grade_values;
   // The look of the anime HDR method: the base LUT and "skin fix", fixed, and two sliders from -100 to 100 on
   // the contrast and bright-light LUTs; 0: the reference stack (contrast ×7, bright lights ×1.5), the
   // default. -100: the LUT removed; 100: its strength doubled. The look, look_mix, looks and looks_mix keys
@@ -271,7 +264,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& settings);
 // out-of-range value (FieldOutOfRange) is refused, invalid TOML (ProfileUnreadable) too.
 std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text);
 // Like parse_settings, but a faulty value only invalidates its key: it is set aside (the default replaces
-// it), reported in `dropped` ("section.key: reason"), and the rest of the file stays in force. Invalid TOML:
+// it), reported in `dropped` ("section.key (reason)"), and the rest of the file stays in force. Invalid TOML:
 // refused.
 std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view toml_text,
                                                             std::vector<std::string>* dropped = nullptr);
@@ -283,10 +276,15 @@ std::string settings_changes_text(const PlaySettings& settings);
 void note_preset_facts(const PlaySettings& settings);
 
 // Missing file: the default settings. A file that exists without being readable (transient lock retried,
-// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it. ignored receives
-// the faulty values set aside ("section.key (reason)"), the default replaces them: the caller reports them.
+// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it until it reads
+// again. A file this process already read or wrote is not refused: the settings it last knew come back. What
+// a refused write (disk full, file held) could not put in the file comes back in any case, over what it says.
+// ignored receives the faulty values set aside ("section.key (reason)"), the default replaces them: the
+// caller reports them.
 std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& path,
                                                    std::vector<std::string>* ignored = nullptr);
+// A write of this file was refused and none has gone through since: the caller writes the settings again.
+bool settings_unwritten(const std::filesystem::path& path);
 // Like load_settings, without logging anything or touching save_settings's merge base: for a thread that
 // reads a setting again without taking the others back (the updates thread). An edit of the file made while
 // the player is running thus stays protected.
@@ -306,9 +304,11 @@ void note_engines_unread(const std::filesystem::path& path);
 // core::save_settings for the player's settings.toml. A file that still cannot be read is refused.
 std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& path,
                                                   const core::Settings& settings);
-// The settings this session started with, after the preset and the options: the merge base when play.toml
-// could not be read at launch, so that the chain Auto chose for this screen does not count as a change of the
-// user once the file reads again. No effect on a file that was read.
+// The settings a video opens with, after the preset and the options. As long as play.toml could not be read,
+// the merge base is not the file but what nobody chose: the defaults, from the refused reading on, then this,
+// so that the chain Auto chose for this screen does not count as a change of the user once the file reads
+// again. What the user changed before (a refused write) still does. No effect on a file that was read.
+// started: what play.toml would keep of them (settings_to_save), without the options of this launch.
 void note_session_start(const std::filesystem::path& path, const PlaySettings& started);
 // Writes alongside then replaces (FileUnwritable if impossible): never a half-written file. An existing file
 // that cannot be read is not overwritten (FileUnreadable); an invalid TOML is kept as a copy first. A value
@@ -344,7 +344,8 @@ struct Change {
   std::string reason;  // for Reopen and Restart: what will be rebuilt or reloaded, shown before applying
 };
 struct OpenedChain;  // chain_shape.h
-// A language setting changed: the reopened video chooses its audio and subtitle tracks again.
+// The language choices changed: the reopened video chooses its audio and subtitle tracks again. "My language"
+// and the version only count through the choices they make.
 bool languages_changed(const PlaySettings& running, const PlaySettings& wanted);
 // rife_loaded: a RIFE engine is loaded (going from 0 to ×N is then live). opened: the open chain; a factor,
 // Auto, Fast or cap that requires a deeper ring or another warp order reopens it. nullptr: no open chain,
@@ -364,6 +365,12 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
 // (×8 chosen without RIFE loaded, another model) stays, and a change from elsewhere (the keys, the assistant,
 // the calibration) is not undone by the panel.
 PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen, const PlaySettings& running);
+
+// The delay of the device that plays in a state of the panel, which may show another device waiting for
+// "Apply": the playing one's was then put aside (switch_device_delay). Not aside, both names are the same
+// card. take_playing_delay: running's put there.
+int playing_delay_ms(const PlaySettings& shown, const std::string& playing_device);
+void take_playing_delay(PlaySettings& shown, const PlaySettings& running);
 
 // The delay the system output takes back when the chosen device disappears: the one remembered for it, 0
 // without a memory. Nothing when already following the system: its delay is the session's.

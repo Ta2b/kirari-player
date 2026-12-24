@@ -54,8 +54,8 @@ struct SceneLight {
 // An HDR source is not graded; the native route puts the source's white at 203 nits; SDR mode on an HDR10
 // output puts it at a fixed paper white of 203 nits, clamped to 75% of the peak.
 struct GradeSettings {
-  bool grade = true;  // grade on
-  double shadows = 0.15;
+  bool grade = true;      // grade on
+  double shadows = 0.50;  // the maximum of the dynamic deep blacks
   // The scene light of the coming frame; empty, unknown. Never written into play.toml.
   std::optional<SceneLight> scene_light;
   // The median of the known shots' average luminances (nits at the 203 white; 0: unknown), for deep blacks.

@@ -202,7 +202,7 @@ TEST_CASE("native GMFlow: the MLP of the fake transformer is read, laid out for 
 TEST_CASE("native GMFlow: the faults of the fake MLP are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeMlp& f) {
     const auto mlp = gmflow_mlp(fake_mlp(f));
-    return !mlp && mlp.error().code == RefusalCode::FieldMissing;
+    return !mlp && mlp.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.sqrt2 = 1.5F}));  // another GELU
   CHECK(refused({.add_one = 2.0F}));
@@ -232,7 +232,7 @@ TEST_CASE("native GMFlow: the MLP holds, its faults are refused", "[onnx][gmflow
     GmflowMlp m = *read;
     change(m);
     const auto ok = gmflow_mlp_check(m);
-    return !ok && ok.error().code == RefusalCode::FieldMissing;
+    return !ok && ok.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(broken([](GmflowMlp& m) { m.channels = 64; }));
   CHECK(broken([](GmflowMlp& m) { m.hidden = 0; }));

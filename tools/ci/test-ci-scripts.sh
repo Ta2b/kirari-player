@@ -133,6 +133,8 @@ expect 1 "check-pr-measurement: src/gpu without a measurement refused" "without 
   bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"
 n=0
 measured() { bash -c "cd '$1' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"; }
+expect 1 "check-pr-measurement: refused from a subfolder too" "without a measurement cited" \
+  bash -c "cd '$dir/tools' && KIRARI_BASE_REF=main ci/check-pr-measurement.sh"
 # A keyword alone is no measurement: "parity", "bench", "3 users" or "100%" said to admit nothing was run.
 for refused in "Do not measure, 3 users" "Rewrite warp kernel for 3 users, parity not run yet" \
   "Do not run parity yet, 100% unmeasured" "Speed up the kernel: 1.42 → 1.15 ms on the bench" \
@@ -244,7 +246,7 @@ sed -i '1i // Measure: bench.sh with and without it.' "$work/tu/src/app/play/pla
 expect 0 "check-trial-options: unmeasured entry with its recipe accepted" "" python3 -I "$unmeasured" --today=2026-12-02
 
 # check-raw-threads refuses a constructed std::thread, lets a declared member through.
-threads_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-raw-threads.sh' _ "$1"; }
+threads_in() { bash -c 'cd "$(dirname "$1")" && "$1"' _ "$1"; }  # from a subfolder: the whole src/ all the same
 script="$(repo tr check-raw-threads.sh 'auto t = std::thread([] {});')"
 expect 1 "check-raw-threads: constructed std::thread refused" "not with std::thread" threads_in "$script"
 script="$(repo tm check-raw-threads.sh 'std::jthread thread_;  // std::jthread([]{}) en commentaire')"
@@ -272,9 +274,14 @@ expect 0 "check-raw-threads: a member initialised by background_thread passes" "
 script="$(repo ta check-raw-threads.sh 'auto f = std::async(std::launch::async, [] {});')"
 expect 1 "check-raw-threads: std::async refused" "not with std::thread or std::async" threads_in "$script"
 
+# check-no-atoi, from a subfolder too.
+script="$(repo at check-no-atoi.sh 'int n = atoi(text);')"
+expect 1 "check-no-atoi: atoi refused from a subfolder" "a number is read with from_chars" \
+  bash -c 'cd "$(dirname "$1")" && "$1"' _ "$script"
+
 # check-no-getenv's "env:" markers only exempt the variable they name (the script reads the src/ of the
 # current folder).
-getenv_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-no-getenv.sh' _ "$1"; }
+getenv_in() { bash -c 'cd "$(dirname "$1")" && "$1"' _ "$1"; }
 script="$(repo ge check-no-getenv.sh 'const char* h = std::getenv("HOME");  // env: system')"
 expect 1 "check-no-getenv: HOME marked system refused" "does not read the environment" getenv_in "$script"
 script="$(repo gl check-no-getenv.sh 'const char* p = getenv("PATH");  // env: launcher')"
@@ -310,6 +317,17 @@ expect 1 "check-hidden-tests: a case hidden by a lone [.] without registration r
 printf 'run: build/tests/unit/m/kirari_m_tests \\\n  "[forgotten]"\n' > "$(dirname "$script")/../../.github/workflows/w.yml"
 expect 0 "check-hidden-tests: a workflow command continued on the next line runs it" "" python3 -I "$script"
 
+# The fuzz campaign bounds an input like the corpus replay (tests/fuzz/replay_main.cpp): without -timeout,
+# libFuzzer only refuses one that takes 20 minutes.
+mkdir -p "$work/fuzz/tests/fuzz"
+printf '#!/bin/sh\ncase " $* " in *" -timeout=%s "*) exit 0 ;; esac\necho "no bound: $*"\nexit 1\n' \
+  "$(sed -n 's/^constexpr unsigned kMaxSeconds = \([0-9]*\);$/\1/p' "$here/../../tests/fuzz/replay_main.cpp")" \
+  > "$work/fuzz/target.sh"
+chmod +x "$work/fuzz/target.sh"
+for target in $(python3 -I "$here/fuzz-targets.py"); do ln -s "$work/fuzz/target.sh" "$work/fuzz/tests/fuzz/kirari_fuzz_$target"; done
+expect 0 "run-fuzz-targets: an input is bounded like in the corpus replay" "" \
+  "$here/run-fuzz-targets.sh" "$work/fuzz" "$work/fuzz-work" -runs=1
+
 # The hardware tests and the parity are counted down to their Catch2 cases: a lost [parity] tag is refused.
 hardware_build() {  # name parity-cases-of-backend_cuda
   local dir="$work/$1"
@@ -319,17 +337,39 @@ hardware_build() {  # name parity-cases-of-backend_cuda
     for t in nodes span; do echo "add_test(p$t true)"; echo "set_tests_properties(p$t PROPERTIES LABELS \"nvidia;parity\")"; done
   } > "$dir/CTestTestfile.cmake"
   printf '#!/bin/sh\nseq 1 %s\n' "$2" > "$dir/tests/unit/backend_cuda/kirari_backend_cuda_tests"
-  printf '#!/bin/sh\nseq 1 8\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
+  printf '#!/bin/sh\nseq 1 %s\n' "$span_floor" > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
   chmod +x "$dir"/tests/unit/*/kirari_*
   echo "$dir"
 }
 if command -v ctest >/dev/null; then
   parity_floor="$(sed -n 's|^backend_cuda/kirari_backend_cuda_tests ||p' "$here/check-hardware-tests.sh")"
+  span_floor="$(sed -n 's|^backend_span_fp16_kernels/kirari_span_native_kernel_tests ||p' "$here/check-hardware-tests.sh")"
   expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
     "$here/check-hardware-tests.sh" --cases "$(hardware_build hw "$parity_floor")"
   expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
     "$here/check-hardware-tests.sh" --cases "$(hardware_build hl $((parity_floor - 1)))"
+  expect 1 "check-hardware-tests: a parity floor far under the count refused" "raise it to $((parity_floor * 5 / 4))" \
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hg $((parity_floor * 5 / 4)))"
 fi
+
+# check-tests-floor: floors left behind the cases of the sources, before a whole CI run says it.
+floor_repo() {  # name floor cases-of-the-player: as many cases, one of core among them, one of a session
+  local dir="$work/$1" i
+  mkdir -p "$dir/tools/ci" "$dir/tests/unit/app" "$dir/tests/unit/core" "$dir/tests/unit/backend_cuda" \
+           "$dir/tests/fuzz/corpus/srt"
+  cp "$here/check-tests-floor.py" "$dir/tools/ci/"
+  cp "$here/../../CMakePresets.json" "$dir/"
+  for job in lavapipe asan-ubsan tsan arch-player linux-release; do echo "$job $2"; done > "$dir/tools/ci/tests-floor.txt"
+  for job in core-gcc-13 core-clang-20 core-asan-ubsan arch tsan-pr asan-fuzz; do echo "$job 1"; done >> "$dir/tools/ci/tests-floor.txt"
+  echo 'TEST_CASE("alone", "[core]") {}' > "$dir/tests/unit/core/a_test.cpp"
+  echo 'TEST_CASE("session: one", "[app]") {}' > "$dir/tests/unit/app/a_test.cpp"
+  for ((i = 2; i < $3; ++i)); do echo "TEST_CASE(\"case $i\", \"[app]\") {}"; done >> "$dir/tests/unit/app/a_test.cpp"
+  echo 'TEST_CASE("on a card", "[cuda]") {}' > "$dir/tests/unit/backend_cuda/a_test.cpp"
+  echo "$dir/tools/ci/check-tests-floor.py"
+}
+expect 0 "check-tests-floor: a floor at 95 % of the sources passes" "" python3 -I "$(floor_repo fl1 95 100)"
+expect 1 "check-tests-floor: a floor left behind refused" "lavapipe: floor 89 for 100 cases" python3 -I "$(floor_repo fl2 89 100)"
+expect 1 "check-tests-floor: a floor above the cases refused" "floor 101 for 100 cases" python3 -I "$(floor_repo fl3 101 100)"
 
 # check-parity-tags: a CUDA case that compares a kernel with its reference carries [parity].
 parity_repo() {  # name test-file-content
@@ -658,6 +698,27 @@ expect 0 "check-vk-presets: a table of the current lowering passes" "" "$here/ch
 expect 1 "check-vk-presets: tables of another lowering refused" "no Vulkan table collected" \
   "$here/check-vk-presets.sh" "$(presets_repo wb 8)"
 expect 0 "check-vk-presets: the repository's own tables are read" "" "$here/check-vk-presets.sh"
+
+# linux-from-source.sh copies the licence texts again when a dependency changes version: a prefix or a CI cache that
+# is kept would ship the old text. The script's own block, with a clone and a reference that are stand-ins.
+licences() {  # reference expected-text: a pass at this reference, then what the prefix ships
+  (
+    # shellcheck disable=SC2034  # read by the block
+    PREFIX="$work/prefix" WORK="$work/clones" ref="$1"
+    ref_of() { echo "$ref"; }
+    fetch_dep() {
+      mkdir -p "$WORK/$1"
+      local file
+      for file in LICENSE.md COPYING.LGPLv2.1 LICENSE COPYING LICENCE LICENSE.txt; do echo "text of $ref" > "$WORK/$1/$file"; done
+    }
+    set -euo pipefail
+    eval "$(sed -n '/^LICENCES=($/,/^done$/p' "$here/../deps/linux-from-source.sh")"
+    grep -qx "text of $2" "$PREFIX/share/licenses/libass/COPYING" || { cat "$PREFIX/share/licenses/libass/COPYING"; exit 1; }
+    [ "$(ls -A "$PREFIX/share/licenses/libass")" = COPYING ] || { ls -A "$PREFIX/share/licenses/libass"; exit 1; }
+  )
+}
+expect 0 "linux-from-source: the licence texts are copied" "" licences 1.0 1.0
+expect 0 "linux-from-source: a new version brings its licence texts" "" licences 2.0 2.0
 
 # Every check of tools/ci is tried here or in check-release-scripts.sh. Left out: check-cuda.sh and check-msl.sh,
 # which need nvcc and Apple's compiler, and check-release-scripts.sh, itself a list of refusals.

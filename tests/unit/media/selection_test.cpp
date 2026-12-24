@@ -39,6 +39,93 @@ TEST_CASE("selection: the default video, never a cover", "[media][selection]") {
   const std::vector<TrackInfo> no_default{cover, track(3, TrackKind::Video, ""),
                                           track(4, TrackKind::Video, "")};
   CHECK(choose_tracks(no_default, {}).video == 3);
+
+  // A broadcast's mobile picture written before the main one; the default flag still goes first.
+  std::vector<TrackInfo> broadcast{track(0, TrackKind::Video, ""), track(1, TrackKind::Video, "")};
+  broadcast[0].width = 320;
+  broadcast[0].height = 180;
+  broadcast[1].width = 1440;
+  broadcast[1].height = 1080;
+  CHECK(choose_tracks(broadcast, {}).video == 1);
+  broadcast[0].is_default = true;
+  CHECK(choose_tracks(broadcast, {}).video == 0);
+}
+
+TEST_CASE("selection: the sound and the subtitles come from the program of the picture",
+          "[media][selection]") {
+  const auto in = [](TrackInfo info, std::vector<int> programs) {
+    info.programs = std::move(programs);
+    return info;
+  };
+  const auto picture = [&](int index, int width, int height, std::vector<int> programs) {
+    TrackInfo info = in(track(index, TrackKind::Video, ""), std::move(programs));
+    info.width = width;
+    info.height = height;
+    return info;
+  };
+  const auto sound = [&](int index, const char* language, std::vector<int> programs) {
+    return in(track(index, TrackKind::Audio, language), std::move(programs));
+  };
+  const auto text = [&](int index, const char* language, std::vector<int> programs) {
+    return in(track(index, TrackKind::Subtitle, language), std::move(programs));
+  };
+  const auto coded = [&](TrackInfo info, AVCodecID codec) {
+    AVCodecParameters* raw = avcodec_parameters_alloc();
+    raw->codec_type = AVMEDIA_TYPE_AUDIO;
+    raw->codec_id = codec;
+    auto copy = kirari::media::CodecParameters::copy_of(*raw);
+    avcodec_parameters_free(&raw);
+    REQUIRE(copy);
+    info.parameters = *copy;
+    return info;
+  };
+
+  // The mobile picture first, then the main one.
+  std::vector<TrackInfo> broadcast{picture(0, 320, 180, {1}),   sound(1, "jpn", {1}), text(2, "fre", {1}),
+                                   picture(3, 1440, 1080, {2}), sound(4, "", {2}),    sound(5, "eng", {2}),
+                                   text(6, "eng", {2})};
+  const LanguagePriorities japanese{.audio = {"jpn"}, .subtitles = {"fre", "eng"}};
+  const LanguagePriorities preset{.presets = {{.audio = "jpn", .subtitles = "fre"}}};
+  const auto chosen = [](const std::vector<TrackInfo>& tracks, const LanguagePriorities& wanted) {
+    const auto choice = choose_tracks(tracks, wanted);
+    return std::vector<int>{choice.video.value_or(-1), choice.audio.value_or(-1),
+                            choice.subtitle.value_or(-1)};
+  };
+  CHECK(chosen(broadcast, {}) == std::vector<int>{3, 4, -1});
+  CHECK(chosen(broadcast, japanese) == std::vector<int>{3, 4, 6});  // before the language
+  CHECK(chosen(broadcast, preset) == std::vector<int>{3, 4, -1});
+  CHECK(chosen(broadcast, LanguagePriorities{.audio = {"eng"}}) == std::vector<int>{3, 5, -1});
+
+  // The larger picture in the first program, then in the middle one of three.
+  broadcast[0].width = 1920;
+  broadcast[0].height = 1080;
+  CHECK(chosen(broadcast, japanese) == std::vector<int>{0, 1, 2});
+  const std::vector<TrackInfo> three{picture(0, 720, 576, {1}),   sound(1, "", {1}),
+                                     picture(2, 1280, 720, {2}),  sound(3, "", {2}),
+                                     picture(4, 1024, 576, {40}), sound(5, "", {40})};
+  CHECK(chosen(three, {}) == std::vector<int>{2, 3, -1});
+
+  // A sound that two programs share, and one that no program names, are the picture's too.
+  const std::vector<TrackInfo> shared{picture(0, 720, 576, {1}), sound(1, "", {1, 2}),
+                                      picture(2, 1280, 720, {2}), sound(3, "eng", {2})};
+  CHECK(chosen(shared, {}) == std::vector<int>{2, 1, -1});
+  const std::vector<TrackInfo> unnamed{picture(0, 720, 576, {1}), sound(1, "", {1}),
+                                       picture(2, 1280, 720, {2}), sound(3, "", {})};
+  CHECK(chosen(unnamed, {}) == std::vector<int>{2, 3, -1});
+
+  // Nothing of the picture's program is left to hear: the other sound rather than silence.
+  const std::vector<TrackInfo> silent{picture(0, 720, 576, {1}), sound(1, "", {1}),
+                                      picture(2, 1280, 720, {2})};
+  CHECK(chosen(silent, {}) == std::vector<int>{2, 1, -1});
+  const std::vector<TrackInfo> unread{picture(0, 720, 576, {1}), coded(sound(1, "", {1}), AV_CODEC_ID_MP2),
+                                      picture(2, 1280, 720, {2}), coded(sound(3, "", {2}), AV_CODEC_ID_COOK)};
+  CHECK(chosen(unread, {}) == std::vector<int>{2, 1, -1});
+
+  // One program, or a picture no program names: as in a file without programs.
+  const std::vector<TrackInfo> single{picture(0, 1280, 720, {1}), sound(1, "", {1}), sound(2, "jpn", {})};
+  CHECK(chosen(single, japanese) == std::vector<int>{0, 2, -1});
+  const std::vector<TrackInfo> outside{picture(0, 1280, 720, {}), sound(1, "", {1}), sound(2, "jpn", {2})};
+  CHECK(chosen(outside, japanese) == std::vector<int>{0, 2, -1});
 }
 
 TEST_CASE("selection: audio follows the language before the default flag", "[media][selection]") {
@@ -210,9 +297,11 @@ TEST_CASE("selection: S&S and Forced titles are not the dialogue track (F27-03)"
   CHECK(kirari::media::is_full_dialogue(inside));
 }
 
-TEST_CASE("selection: karaoke and commentaries by their French and plural titles", "[media][selection]") {
+TEST_CASE("selection: lyrics, karaoke and commentaries by their French and plural titles",
+          "[media][selection]") {
   const LanguagePriorities fr{.audio = {"jpn"}, .subtitles = {"fr"}};
-  for (const char* title : {"Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
+  for (const char* title :
+       {"Lyric", "Lyrics", "Paroles", "Karaoké", "Karaokés", "Commentaires", "Commentaries"}) {
     INFO(title);
     TrackInfo partial = track(2, TrackKind::Subtitle, "fre", true);
     partial.title = title;

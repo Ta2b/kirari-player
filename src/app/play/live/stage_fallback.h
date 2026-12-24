@@ -39,8 +39,10 @@ bool watch_now(const Refusal& refusal);
 bool engine_may_retry(const Refusal& refusal);
 // For the video only, without colliding with the permanent refusal of a SPAN at the same size.
 std::string temporal_cancel_signature(std::string_view library);
-// A TemporalFix refusal during playback (kTemporalRefusalKey): it retires TemporalFix alone, SPAN stays.
-std::string temporal_refusal_signature(std::string_view library, int source_width, int source_height);
+// A TemporalFix refusal during playback (kTemporalRefusalKey): it retires TemporalFix alone, SPAN stays. Its
+// size and its strength change what is built and its memory: another one is tried.
+std::string temporal_refusal_signature(std::string_view library, const PlaySettings& settings,
+                                       int source_width, int source_height);
 
 // The screen and the source frame rate of an opening: in Auto, they fix the warp order (order_factor,
 // chain_shape.h). 0: unknown.
@@ -63,6 +65,11 @@ enum class StageChange : std::uint8_t { Cancelled, Dropped, Fallback };
 // What a fallback leaves aside within its stage: the stage's own engine, TemporalFix (SPAN plays without
 // it) or GMFSS (RIFE plays in its place). Their notes have their own text, said on screen at the refusal.
 enum class StagePart : std::uint8_t { Engine, TemporalFix, Gmfss };
+// The part a refusal of the fused TemporalFix leaves aside: nothing but an engine as long as the graph with
+// the encoder's cache plays in its place (Vulkan), TemporalFix itself without one (native CUDA).
+constexpr StagePart fused_temporal_part(bool graph_follows) {
+  return graph_follows ? StagePart::Engine : StagePart::TemporalFix;
+}
 struct StageNote {
   ChainStage stage = ChainStage::Upscale;
   StageChange change = StageChange::Dropped;
@@ -73,15 +80,18 @@ struct StageNote {
 
 class StageMemory {
  public:
-  // A full video memory passes (a game open for a while): it only holds for its video, the next one tries
-  // again, whose engine loads in a few seconds.
-  static bool passing(const Refusal& refusal) { return refusal.code == RefusalCode::GpuMemoryExhausted; }
+  // A full video memory passes (a game open for a while), and a full disk too: they only hold for their
+  // video, the next one tries again, whose engine loads in a few seconds.
+  static bool passing(const Refusal& refusal) {
+    return refusal.code == RefusalCode::GpuMemoryExhausted || refusal.code == RefusalCode::InsufficientSpace;
+  }
   struct Entry {
     ChainStage stage = ChainStage::Upscale;
     std::string signature;
     Refusal refusal;
     bool cancelled = false;      // "Cancel and watch": for this video only
     std::filesystem::path file;  // the video of the cancellation or of the passing refusal
+    bool said = false;           // note_said
     // Only holds for its video, like a passing refusal.
     bool for_file_only() const { return cancelled || passing(refusal); }
   };
@@ -89,11 +99,9 @@ class StageMemory {
   // The refusal remembered for this stage and this signature; a cancellation only holds for its video.
   const Entry* find(ChainStage stage, std::string_view signature, const std::filesystem::path& file) const;
   void remember(Entry entry);
-  // A refusal of this stage remembered for the session, whatever its signature (a cancellation or a full
-  // video memory, for its video only, like find).
-  bool holds(ChainStage stage, const std::filesystem::path& file) const {
-    return std::ranges::any_of(
-        entries_, [&](const Entry& e) { return e.stage == stage && (!e.for_file_only() || e.file == file); });
+  // The screen has said the refusals kept so far (stage_notice): the panel alone repeats them.
+  void note_said() {
+    for (Entry& e : entries_) e.said = true;
   }
   // An internal fallback remembered under its key (inner_key); the next reopening does not redo the refused
   // build, it takes the fallback at once.
@@ -152,6 +160,12 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                                      int source_height, std::string_view library,
                                      const std::filesystem::path& file, bool allow_drop,
                                      const StageRates& rates = {});
+
+// Would a chain reopened with these settings, which interpolate, play without interpolation because of a kept
+// refusal (plan_stages)?
+bool motion_refused(const PlaySettings& wanted, const StageMemory& memory, int source_width,
+                    int source_height, std::string_view library, const std::filesystem::path& file,
+                    const StageRates& rates = {});
 
 // A display refusal that can come from the video memory taken by the stages (allocation or call refused by
 // libplacebo, Vulkan or the driver), without a stage key: it retires a stage like the refused ring

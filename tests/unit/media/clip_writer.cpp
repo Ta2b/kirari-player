@@ -234,9 +234,12 @@ int shot_value(const ClipSpec& spec, int plane, int x, int y, int n) {
   n = filmed_at(spec.fields, y, n);
   const auto at = static_cast<std::size_t>(n / spec.shot_frames) % spec.shot_lumas.size();
   const int shot = static_cast<int>(at);
-  if (plane == 0 && spec.fields != Fields::Progressive)
+  if (plane == 0 && spec.fields != Fields::Progressive) {
+    n -= n % spec.shot_frames % spec.drawing_instants;
     return std::clamp(spec.shot_lumas[at] + ((x + 5 * n) * 11 + y * 3) % 40 - 20, 16, 235);
+  }
   if (plane == 0) {
+    if (std::ranges::contains(spec.flash_images, n)) return 235;
     const int ramp = (x + y) * 24 / std::max(1, spec.width + spec.height) - 12;
     return std::clamp(spec.shot_lumas[at] + ramp, 16, 235);
   }
@@ -296,6 +299,7 @@ class Writer {
     for (const SubtitleSpec& subs : spec_.subtitles) add_subtitles(subs);
     for (const AttachmentSpec& attachment : spec_.attachments) add_attachment(attachment);
     add_chapters();
+    add_programs();
     if (const int err = avio_open(&out_.ctx->pb, file.c_str(), AVIO_FLAG_WRITE); err < 0)
       return fail("avio", err);
     // No wait bound between tracks: the video is written before the sound, the muxer keeps everything and
@@ -423,6 +427,14 @@ class Writer {
       chapter->end = spec.end_ms;
       av_dict_set(&chapter->metadata, "title", spec.title.c_str(), 0);
       out_.ctx->chapters[out_.ctx->nb_chapters++] = chapter;
+    }
+  }
+
+  void add_programs() {
+    for (int id = 1; const std::vector<unsigned>& tracks : spec_.programs) {
+      static_cast<void>(av_new_program(out_.ctx, id));
+      for (const unsigned track : tracks) av_program_add_stream_index(out_.ctx, id, track);
+      ++id;
     }
   }
 

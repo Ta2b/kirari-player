@@ -5,7 +5,7 @@
 # (Linux, CI) or macos-from-source.sh. What the repository pins itself is at the same references there
 # (tools/ci/check-deps-versions.sh checks it, including vcpkg.json's "overrides"). The rest is not: on Linux,
 # dav1d, lcms2, shaderc, FriBidi, FreeType and HarfBuzz come from the distribution (Ubuntu 24.04 for the
-# package), on Windows from vcpkg's baseline, which is newer (dav1d from ports/dav1d). A measured difference
+# package), on Windows from vcpkg's baseline, which is newer. A measured difference
 # between the two systems can therefore come from these libraries.
 include_guard(GLOBAL)
 
@@ -58,11 +58,21 @@ find_package(PkgConfig REQUIRED)
 # The image and decoding libraries the repository does not pin (dav1d, shaderc, lcms2, FreeType, HarfBuzz,
 # FriBidi: the distribution's on Linux, vcpkg's baseline's on Windows): their versions at build time go into
 # the "Report a problem" report, so that a rendering or speed difference between Windows and CachyOS can be
-# read without investigation.
+# read without investigation. The Linux package leaves FreeType and HarfBuzz to the system: problem_report.cpp
+# reads those two there when it runs. pkg-config gives FreeType's libtool number (26.1.20), hence the header.
 set(kirari_lib_versions "")
 foreach(kirari_lib IN ITEMS dav1d shaderc lcms2 freetype2 harfbuzz fribidi)
   pkg_check_modules(KIRARI_VERSION_${kirari_lib} QUIET ${kirari_lib})
   if(KIRARI_VERSION_${kirari_lib}_FOUND)
+    if(kirari_lib STREQUAL "freetype2")
+      find_file(KIRARI_FREETYPE_HEADER freetype/freetype.h NO_DEFAULT_PATH
+                HINTS ${KIRARI_VERSION_freetype2_INCLUDE_DIRS} "${KIRARI_VERSION_freetype2_INCLUDEDIR}")
+      if(KIRARI_FREETYPE_HEADER)
+        file(STRINGS "${KIRARI_FREETYPE_HEADER}" kirari_ft REGEX "^#define FREETYPE_(MAJOR|MINOR|PATCH) ")
+        string(REGEX MATCHALL "[0-9]+" kirari_ft "${kirari_ft}")
+        list(JOIN kirari_ft "." KIRARI_VERSION_freetype2_VERSION)
+      endif()
+    endif()
     list(APPEND kirari_lib_versions "${kirari_lib} ${KIRARI_VERSION_${kirari_lib}_VERSION}")
   endif()
 endforeach()

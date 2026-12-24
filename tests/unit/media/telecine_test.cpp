@@ -12,9 +12,13 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <spdlog/sinks/callback_sink.h>
+#include <spdlog/sinks/null_sink.h>
 
 #include "../../support/eventually.h"
 #include "clips.h"
+#include "core/log.h"
 #include "media/demuxer.h"
 #include "media/shot_probe.h"
 #include "media/shot_timeline.h"
@@ -163,9 +167,10 @@ TEST_CASE("measure_interlace: a stream without an index starts again from its fi
 // codec outside the list (rawvideo) does not open it: nothing is read or removed from the demuxer, whose
 // audio remains.
 // The images a playback from from_us shows of an interlaced track, once its fields are measured: the instant
-// of each and its shot, told by its luma.
+// each is shown at, the one that dates it among the shots, and its shot, told by its luma.
 struct Seen {
   std::int64_t pts_us = 0;
+  std::int64_t at_us = 0;
   int shot = 0;
 };
 
@@ -177,19 +182,24 @@ std::vector<Seen> play(const std::filesystem::path& clip, const std::vector<int>
   settle_fields(*demuxer, 0);
   auto decoder = VideoDecoder::open(*demuxer->track(0), {.attempts = {HwApi::Software}, .threads = 1});
   REQUIRE(decoder.has_value());
+  // Only the film taken out of a telecine is shown at other instants than the file's.
+  const bool telecined = demuxer->track(0)->telecined();
   REQUIRE(demuxer->seek(from_us, 0, SeekTarget::PreviousKeyframe).has_value());
   std::vector<Seen> seen;
   while (!decoder->drained()) {
     auto frame = decoder->receive();
     REQUIRE(frame.has_value());
     if (*frame) {
+      REQUIRE(((*frame)->file_us != kirari::kNoPts) == telecined);
       const auto shot = measure_frame(**frame);
       REQUIRE(shot.has_value());
       const auto far = [&](int luma) {
         return std::abs(shot->mean * 219.0F + 16.0F - static_cast<float>(luma));
       };
       const auto nearest = std::ranges::min_element(lumas, {}, far);
-      seen.push_back({.pts_us = (*frame)->pts_us, .shot = static_cast<int>(nearest - lumas.begin())});
+      seen.push_back({.pts_us = (*frame)->pts_us,
+                      .at_us = shot_us(**frame),
+                      .shot = static_cast<int>(nearest - lumas.begin())});
       continue;
     }
     if (decoder->drained()) break;
@@ -225,6 +235,12 @@ TEST_CASE("shots: the cuts of an interlaced video hold after a seek", "[media][t
   SECTION("a film at 23.976 in a 2:3 pulldown") {
     spec = interlaced_shots("telecined-shots.mkv", Fields::Telecined, 255);
   }
+  // The inverse telecine then has several duplicates to choose from, and playback does not drop the same ones
+  // as the analysis.
+  SECTION("drawings held three images") {
+    spec = interlaced_shots("telecined-held-shots.mkv", Fields::Telecined, 255);
+    spec.drawing_instants = 3;
+  }
   SECTION("filmed at 29.97 i/s") {
     spec = interlaced_shots("native-shots.mkv", Fields::Native, 100);
   }
@@ -245,8 +261,8 @@ TEST_CASE("shots: the cuts of an interlaced video hold after a seek", "[media][t
     }
     for (const std::vector<Seen>& seen : played) {
       for (std::size_t i = 1; i < seen.size(); ++i) {
-        const auto before = shots->at(seen[i - 1].pts_us);
-        const auto after = shots->at(seen[i].pts_us);
+        const auto before = shots->at(seen[i - 1].at_us);
+        const auto after = shots->at(seen[i].at_us);
         if (!before || !after) continue;
         const bool cut = seen[i].shot != seen[i - 1].shot;
         const bool known = before->serial != after->serial;
@@ -262,26 +278,51 @@ TEST_CASE("shots: the cuts of an interlaced video hold after a seek", "[media][t
   CHECK(invented == 0);
 }
 
-// The same difference of instants at the edges of a dimming: its first and last gains reach half an image
-// out.
-TEST_CASE("shots: the gains of a telecined strobe hold around its ends", "[media][telecine][shots]") {
+// The flash limiter reads its gains with the same instants: whatever duplicates playback keeps of a drawing,
+// they are dimmed.
+TEST_CASE("shots: a telecined strobe is dimmed wherever playback starts", "[media][telecine][shots]") {
   using kirari::media::test::Fields;
   kirari::media::test::ClipSpec spec = interlaced_shots("telecined-strobe.mkv", Fields::Telecined, 150);
   spec.shot_frames = 3;  // eight changes of light per second
   spec.shot_lumas = {16, 235};
+  spec.drawing_instants = 3;
+  const std::filesystem::path clip = kirari::media::test::require_clip(spec);
   const auto shots = std::make_shared<kirari::media::ShotTimeline>();
-  const auto probe =
-      kirari::media::ShotProbe::start(kirari::media::test::require_clip(spec), shots, 0, {.pace = 0.0});
+  const auto probe = kirari::media::ShotProbe::start(clip, shots, 0, {.pace = 0.0});
   REQUIRE(kirari::test::eventually([&] { return probe->finished(); }, std::chrono::seconds(60)));
   REQUIRE_FALSE(probe->failure());
   const std::vector<kirari::media::FlashDim> dims = shots->dims();
   REQUIRE(dims.size() > 24);
-  constexpr std::int64_t kHalfImageUs = 20'854;  // at 23.976
-  CHECK(dims[1].pts_us - dims[0].pts_us == kHalfImageUs);
-  CHECK(dims[1].gains == dims[0].gains);
-  const std::size_t last = dims.size() - 1;
-  CHECK(dims[last].pts_us - dims[last - 1].pts_us == kHalfImageUs);
-  CHECK(dims[last].gains == dims[last - 1].gains);
+  for (std::int64_t from_us = 0; from_us <= 500'000; from_us += 100'000) {
+    CAPTURE(from_us);
+    for (const Seen& image : play(clip, spec.shot_lumas, from_us)) {
+      CAPTURE(image.at_us, image.pts_us);
+      CHECK(shots->dim_at(image.at_us));
+    }
+  }
+}
+
+// fieldmatch reads 8 bits: what a deeper source loses is said, and only then.
+TEST_CASE("telecine: a source reduced to 8 bits is written in the log", "[media][telecine]") {
+  using kirari::media::test::Fields;
+  const bool deep = GENERATE(false, true);
+  CAPTURE(deep);
+  kirari::media::test::ClipSpec spec =
+      interlaced_shots(deep ? "telecined-ten-bits.mkv" : "telecined-eight-bits.mkv", Fields::Telecined, 60);
+  if (deep) spec.pixel_format = AV_PIX_FMT_YUV420P10LE;
+  const std::filesystem::path clip = kirari::media::test::require_clip(spec);
+  std::vector<std::string> lines;
+  kirari::install_log_sinks(
+      {std::make_shared<spdlog::sinks::callback_sink_mt>([&](const spdlog::details::log_msg& msg) {
+        lines.emplace_back(msg.payload.begin(), msg.payload.end());
+      })},
+      spdlog::level::info);
+  const std::vector<Seen> seen = play(clip, spec.shot_lumas, 0);
+  kirari::install_log_sinks({std::make_shared<spdlog::sinks::null_sink_mt>()}, spdlog::level::info);
+  CHECK(seen.size() == 48);  // four fifths of the clip
+  const auto said = std::ranges::count_if(
+      lines, [](const std::string& line) { return line.contains("matched in 8 bits, yuv420p10le"); });
+  CHECK(said == (deep ? 1 : 0));
 }
 
 TEST_CASE("measure_interlace: a decoder outside the allow list does not open", "[media][telecine]") {

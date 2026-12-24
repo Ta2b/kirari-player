@@ -40,7 +40,7 @@ struct ComposeKey {
   int primaries = 0;
   float max_luma = 0.0F;
   double grain = 0.0;                    // the strength of the AV1 grain put back at display; 0: none
-  std::optional<media::FlashDim> flash;  // the flash limiter's gains on this image
+  std::optional<media::FlashDim> flash;  // the flash limiter's gain on this image
   friend bool operator==(const ComposeKey&, const ComposeKey&) = default;
 };
 

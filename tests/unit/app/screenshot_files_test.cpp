@@ -4,6 +4,7 @@
 
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,38 @@ TEST_CASE("Screenshot: long names bounded, Windows device names avoided", "[app]
   const std::filesystem::path long_video = core::path_from_utf8("/anime/" + japanese + ".mkv");
   const std::filesystem::path file = screenshot_path("/pictures", long_video, 3'723'250'000);
   CHECK(core::to_utf8(file.filename()).size() + 4 <= 255);  // room left for " (2)"
+}
+
+TEST_CASE("Screenshot: the whole path stays within what the system opens", "[app][screenshot]") {
+  constexpr std::size_t kWindows = 259;
+  const std::filesystem::path pictures = "C:/Users/Jean/OneDrive/Images/Kirari";
+  const auto shot = [&](const std::string& title, const std::string& extra = "") {
+    return screenshot_path(pictures,
+                           core::path_from_utf8("/anime/[Group] " + title + " - 07" + extra + ".mkv"),
+                           723'250'000, kWindows);
+  };
+  // A path that fits keeps its whole folder and name.
+  const std::string usual(60, 't');
+  CHECK(shot(usual).parent_path().filename() == usual);
+  CHECK(shot(usual).filename() == "[Group] " + usual + " - 07 12-03.250.png");
+  // A longer title: the folder gives way first, the name still says the episode.
+  const std::string title(100, 't');
+  const std::filesystem::path file = shot(title);
+  CHECK(file.native().size() + 6 <= kWindows);  // room left for " (999)"
+  CHECK(file.filename() == "[Group] " + title + " - 07 12-03.250.png");
+  CHECK(title.starts_with(file.parent_path().filename().string()));
+  CHECK(shot(title, "v2").parent_path() == file.parent_path());  // one folder per series
+  // Both too long: the name is cut too, its instant stays.
+  const std::filesystem::path deep = screenshot_path(
+      pictures / std::string(60, 'd'), core::path_from_utf8("/anime/" + std::string(200, 't') + " - 07.mkv"),
+      723'250'000, kWindows);
+  CHECK(deep.native().size() + 6 <= kWindows);
+  CHECK(deep.filename().string().ends_with("t 12-03.250.png"));
+  // Without that limit, nothing changes.
+  CHECK(screenshot_path("/pictures", core::path_from_utf8("/anime/" + title + " - 07.mkv"), 0,
+                        std::numeric_limits<std::size_t>::max())
+            .parent_path()
+            .filename() == title);
 }
 
 TEST_CASE("Screenshot: a name already taken is not handed out again", "[app][screenshot]") {

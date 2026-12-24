@@ -25,7 +25,7 @@ TEST_CASE("C04-02: a Resize with antialias is refused (RIFE)", "[onnx][rife_fuse
 TEST_CASE("RIFE split: a Cast that reads itself is refused, not followed forever", "[onnx][rife_fused]") {
   Fake looped;
   looped.looped_cast = true;
-  CHECK(test::refusal(analyze_rife(fake_rife(looped))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(looped))) == RefusalCode::ModelMismatch);
 }
 
 // The attribute walk looked for nested graphs without checking that the attribute itself read to its end.

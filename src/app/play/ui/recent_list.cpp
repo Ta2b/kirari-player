@@ -68,10 +68,12 @@ std::string without_tags(const std::string& stem) {
   return title;
 }
 
-// "05", "12.5", "01-02" for a file of several episodes, "SP01" for a special.
+// "05", "12.5", "05B", "01-02" for a file of several episodes, "SP01" for a special.
 std::string episode_text(const EpisodePlace& place) {
   std::string text = std::format("{}{:02}", place.season == 0 ? "SP" : "", place.episode);
-  if (place.part > 0) {
+  if (place.part > 0 && place.part <= 3) {
+    text += static_cast<char>('A' + place.part - 1);  // thousandths too small for a half episode
+  } else if (place.part > 0) {
     std::string decimals = std::format(".{:03}", place.part);
     while (decimals.ends_with('0')) decimals.pop_back();
     text += decimals;
@@ -94,7 +96,7 @@ bool reads_as(std::string_view title, std::string_view folder, const EpisodePlac
 
 std::string recent_title(const std::filesystem::path& file) {
   std::string stem = core::to_utf8(file.stem());
-  const std::string folder = core::to_utf8(file.parent_path().filename());
+  const std::string folder = naming_folder(file.parent_path());
   std::string title = without_tags(stem);
   const std::optional<EpisodePlace> place = episode_place(stem, folder);
   if (!place) return title.empty() ? stem : title;

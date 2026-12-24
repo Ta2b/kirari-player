@@ -136,6 +136,7 @@ jobs:
   # 90 days left (signed more than 30 days ago): well before the 60 days after which GitHub stops the
   # schedules of a public repository without activity. The archives are those the old manifest names, checked
   # against it before being signed again (resign-manifest.sh). By hand, it is signed again unconditionally.
+  # A swap that an earlier run left halfway is finished first, and nothing else that time (manifest-swap.sh).
   # Each scheduled pass also re-arms the schedule of this whole workflow ("Schedule" step).
   manifest:
     if: ${{ github.event.schedule == '17 6 * * 1' || inputs.job == 'manifest' }}
@@ -170,11 +171,25 @@ jobs:
           echo "TAG=$tag" >>"$GITHUB_ENV"
           dir="$RUNNER_TEMP/release"
           mkdir -p "$dir"
-          gh release download "$tag" -R "$KIRARI_RELEASE_REPO" -D "$dir" -p manifest.toml -p manifest.toml.sig
+          gh release download "$tag" -R "$KIRARI_RELEASE_REPO" -D "$dir" -p manifest.toml -p manifest.toml.sig \
+            -p manifest.toml.next -p manifest.toml.sig.next
+          # The date alone says nothing of a manifest whose signature belongs to another one.
+          state="$(tools/release/manifest-swap.sh state "$dir")"
+          if [ "$state" = interrupted ]; then
+            echo "::warning::$tag: the swap of the manifest had stopped halfway, finished now" | tee -a "$GITHUB_STEP_SUMMARY"
+            { echo "SKIP=1"; echo "FINISH_SWAP=1"; } >>"$GITHUB_ENV"
+            exit 0
+          fi
+          [ "$state" = whole ] || { echo "::error::$tag: the manifest does not carry a valid signature"; exit 1; }
           expires="$(sed -n 's/^expires = "\(.*\)"$/\1/p' "$dir/manifest.toml")"
           left=$(( ( $(date -u -d "$expires" +%s) - $(date -u +%s) ) / 86400 ))
           echo "$tag: the manifest expires on $expires ($left days)" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$EVENT" = schedule ] && [ "$left" -ge 90 ]; then echo "SKIP=1" >>"$GITHUB_ENV"; fi
+      - name: Finish an interrupted swap
+        if: env.FINISH_SWAP == '1'
+        env:
+          GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
+        run: tools/release/manifest-swap.sh finish "$KIRARI_RELEASE_REPO" "$TAG" "$RUNNER_TEMP/release"
       - name: Signature
         if: env.SKIP != '1'
         env:
@@ -214,15 +229,7 @@ jobs:
           cp "$dir/manifest.toml" "$staged/manifest.toml.next"
           cp "$dir/manifest.toml.sig" "$staged/manifest.toml.sig.next"
           gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$staged/manifest.toml.next" "$staged/manifest.toml.sig.next"
-          assets="$(gh api "repos/$KIRARI_RELEASE_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.id) \(.name)"')"
-          id_of() { awk -v name="$1" '$2 == name { print $1 }' <<<"$assets"; }
-          for name in manifest.toml manifest.toml.sig; do
-            old="$(id_of "$name")"
-            new="$(id_of "$name.next")"
-            [ -n "$new" ] || { echo "::error::$name.next missing from $TAG after the upload"; exit 1; }
-            [ -z "$old" ] || gh api -X DELETE "repos/$KIRARI_RELEASE_REPO/releases/assets/$old" >/dev/null
-            gh api -X PATCH "repos/$KIRARI_RELEASE_REPO/releases/assets/$new" -f name="$name" >/dev/null
-          done
+          tools/release/manifest-swap.sh finish "$KIRARI_RELEASE_REPO" "$TAG" "$staged"
           echo "manifest of $TAG signed again" | tee -a "$GITHUB_STEP_SUMMARY"
       # GitHub disables the schedules of a public repository without activity for 60 days: "enable" on an
       # already active workflow costs nothing, and on a disabled workflow re-enables it.
@@ -251,9 +258,9 @@ jobs:
           title="Signing the update manifest again failed"
           open="$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number -q length)"
           if [ "${open:-0}" -gt 0 ]; then echo "an issue is already open"; exit 0; fi
-          gh issue create -R "$REPO" --title "$title" --body "The latest release's manifest expires in less than 90 days and signing it again failed: $RUN_URL
+          gh issue create -R "$REPO" --title "$title" --body "The latest release's manifest expires in less than 90 days or has no valid signature, and the job that signs it again failed: $RUN_URL
 
-          Without a valid manifest, every player shows an update error. Run Actions > Watch again, job \"manifest\", once the cause is fixed (secret AJP_UPDATE_KEY, token AJP_RELEASE_TOKEN, release environment)."
+          Without a valid manifest, every player shows an update error. Run Actions > Watch again, job \"manifest\", once the cause is fixed (secret AJP_UPDATE_KEY, token AJP_RELEASE_TOKEN, release environment). If the run stopped while it replaced the two files, that new run finishes the replacement from the manifest.toml.next and manifest.toml.sig.next left in the release."
 
   # --- CodeQL ---
   # C++ without building (build-mode none: the player's dependencies are not installed here) and the

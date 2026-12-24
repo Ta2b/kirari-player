@@ -43,8 +43,8 @@ def estimate_at(sess, names, a, b, t, align, motion_height=rt.REFERENCE):
     else:
         sa, sb = rt.resize(a, sw, sh, rt._area_axis), rt.resize(b, sw, sh, rt._area_axis)
     (pa, (top, left)), (pb, _) = models.pad(sa, align), models.pad(sb, align)
-    x = models.rife_input(pa, pb, t, 11).astype(np.float16)
-    _, flow, mask = sess.run(names, {sess.get_inputs()[0].name: x})
+    x = models.rife_input(pa, pb, t, 11)
+    _, flow, mask = sess.run(names, models.rife_feeds(sess, x))
     window = (slice(None), slice(top, top + sh), slice(left, left + sw))
     flow = flow[0].astype(np.float32)[window]
     mask = 1.0 / (1.0 + np.exp(-mask[0].astype(np.float32)[window]))

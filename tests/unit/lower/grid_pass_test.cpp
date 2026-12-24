@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/worse.h"
 #include "kernels/ref/half.h"
 #include "lower/interpreter.h"
 #include "lower/passes.h"
@@ -17,6 +18,7 @@
 
 using namespace kirari::lower;
 using namespace kirari::lower::test;
+using kirari::test::worse;
 
 namespace {
 
@@ -85,7 +87,7 @@ float worst_position_error(const Graph& graph) {
       const float want = std::min(static_cast<float>(x) + kFlowX, static_cast<float>(kWidth - 1));
       const float got =
           out.f[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] * (kWidth - 1);
-      worst = std::max(worst, std::abs(got - want));
+      worst = worse(worst, std::abs(got - want));
     }
   }
   return worst;

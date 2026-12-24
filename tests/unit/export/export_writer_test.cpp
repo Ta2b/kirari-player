@@ -641,6 +641,48 @@ TEST_CASE("Writer: abandoned during the end, the destination is not touched", "[
   std::filesystem::remove(output, error);
 }
 
+// A software encoder holds a hundred images of a 4K film: cancelled, the export does not wait for them all.
+TEST_CASE("Writer: abandoned during the flush, the encoder is not emptied to the end", "[export][writer]") {
+  static constexpr int kHeld = 500;
+  class LongFlush final : public HoldingEncoder {
+   public:
+    explicit LongFlush(std::atomic<int>& flushed) : HoldingEncoder(1), flushed_(flushed) {}
+    std::expected<void, Refusal> encode(AVFrame* frame, const PacketSink& sink) override {
+      if (frame != nullptr) return HoldingEncoder::encode(frame, sink);
+      const PacketPtr packet(av_packet_alloc());
+      for (int n = 1; n <= kHeld; ++n) {
+        std::this_thread::sleep_for(10ms);
+        if (av_new_packet(packet.get(), 16) < 0) return refuse(RefusalCode::EncodeFailed, "fake packet");
+        packet->pts = packet->dts = n * kFrameUs;
+        packet->flags = AV_PKT_FLAG_KEY;
+        auto sunk = sink(*packet);
+        av_packet_unref(packet.get());
+        if (!sunk) return sunk;
+        flushed_.fetch_add(1);
+      }
+      return {};
+    }
+
+   private:
+    std::atomic<int>& flushed_;
+  };
+  const std::filesystem::path output = output_path("kirari-export-writer-cancel-flush.mkv");
+  std::filesystem::remove(output);
+  std::atomic<int> flushed{0};
+  auto writer = ExportWriter::open(config_for(output), std::make_unique<LongFlush>(flushed));
+  REQUIRE(writer);
+  Buffers buffers;
+  push(**writer, buffers.in_place(0, 0));
+  (*writer)->begin_finish();
+  for (int i = 0; i < 5000 && flushed.load() == 0; ++i) std::this_thread::sleep_for(1ms);
+  REQUIRE(flushed.load() > 0);
+  CHECK_FALSE((*writer)->abandon());
+  CHECK(flushed.load() < kHeld);
+  CHECK_FALSE((*writer)->failure());  // the stop is not a failure of the export
+  writer->reset();
+  CHECK_FALSE(std::filesystem::exists(output));
+}
+
 TEST_CASE("Writer: abandoning a finished export says it was too late", "[export][writer]") {
   const std::filesystem::path output = output_path("kirari-export-writer-late-cancel.mkv");
   auto writer = ExportWriter::open(config_for(output), std::make_unique<HoldingEncoder>(1));

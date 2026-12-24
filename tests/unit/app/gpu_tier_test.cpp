@@ -10,6 +10,7 @@
 #include "app/play/engines/nvidia_generations.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
+#include "chain/plan/gpu_facts.h"
 #include "french_ui.h"
 
 using namespace kirari;
@@ -153,8 +154,43 @@ TEST_CASE("cards of the same chip, or a smaller one, do not rank above", "[gpu_t
     CHECK(intel(name).tier == Tier::Fast);
     CHECK(intel(name).integrated);
   }
-  // AD103, as in the RTX 4090 Laptop.
-  CHECK(of("NVIDIA RTX 5000 Ada Generation Laptop GPU", GpuVendor::Nvidia, 16, true).tier == Tier::Quality);
+  // The professional laptops go with the GeForce laptop of as many cores.
+  const auto laptop = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 12, true).tier; };
+  struct Pair {
+    const char* professional;
+    const char* geforce;
+  };
+  for (const Pair& pair : {
+           Pair{"NVIDIA RTX 5000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4090 Laptop GPU"},
+           Pair{"NVIDIA RTX 4000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4080 Laptop GPU"},
+           Pair{"NVIDIA RTX 3000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4070 Laptop GPU"},
+           Pair{"NVIDIA RTX 2000 Ada Generation Laptop GPU", "NVIDIA GeForce RTX 4060 Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU", "NVIDIA GeForce RTX 5090 Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 4000 Blackwell Generation Laptop GPU", "NVIDIA GeForce RTX 5080 Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 3000 Blackwell Generation Laptop GPU",
+                "NVIDIA GeForce RTX 5070 Ti Laptop GPU"},
+           Pair{"NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU", "NVIDIA GeForce RTX 5060 Laptop GPU"},
+           Pair{"NVIDIA RTX A5500 Laptop GPU", "NVIDIA GeForce RTX 3080 Ti Laptop GPU"},
+           Pair{"NVIDIA RTX A5000 Laptop GPU", "NVIDIA GeForce RTX 3080 Laptop GPU"},
+           Pair{"NVIDIA RTX A4500 Laptop GPU", "NVIDIA GeForce RTX 3070 Ti Laptop GPU"},
+       }) {
+    INFO(pair.professional << " / " << pair.geforce);
+    CHECK(laptop(pair.professional) == laptop(pair.geforce));
+  }
+  // 5120 cores: between the RTX 4070 Laptop's 4608 and the RTX 4080 Laptop's 7424.
+  CHECK(laptop("NVIDIA RTX 3500 Ada Generation Laptop GPU") == Tier::Normal);
+  // 48 units of RDNA 4, as in the RX 9070 GRE.
+  const Tier rx9070gre = amd("AMD Radeon RX 9070 GRE", true).tier;
+  for (const char* name :
+       {"AMD Radeon AI PRO R9600D", "AMD Radeon AI PRO R9600", "AMD Radeon AI PRO R9600D (RADV GFX1201)"}) {
+    INFO(name);
+    CHECK(amd(name, true).tier == rx9070gre);
+    CHECK(amd_matrix_cores(name));
+  }
+  // Mesa names Lunar Lake after its generation: the Arc 140V or 130V of Windows.
+  const TierEstimate lunar = intel("Intel(R) Graphics (LNL)");
+  CHECK(lunar.tier == intel("Intel(R) Arc(TM) 140V GPU (16GB)").tier);
+  CHECK(lunar.integrated);
   // TU117, as in the GTX 1650, without Tensor cores.
   const auto turing = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 4).tier; };
   CHECK(turing("NVIDIA GeForce GTX 1650") == Tier::Economy);
@@ -344,3 +380,26 @@ TEST_CASE("The level summary only names what Auto plays with the choices made", 
 
 }  // namespace
 }  // namespace kirari::app::play
+
+TEST_CASE("with several cards the RTX renders, unless a discrete one is stronger", "[gpu_tier]") {
+  const GpuFacts uhd{.name = "Intel(R) UHD Graphics 770", .vendor = GpuVendor::Intel, .integrated = true};
+  const GpuFacts rtx3050{.name = "NVIDIA GeForce RTX 3050", .vendor = GpuVendor::Nvidia};
+  const GpuFacts rtx4070{.name = "NVIDIA GeForce RTX 4070", .vendor = GpuVendor::Nvidia};
+  const GpuFacts rx9070{.name = "AMD Radeon RX 9070 XT", .vendor = GpuVendor::Amd};
+  const GpuFacts rx6600{.name = "AMD Radeon RX 6600", .vendor = GpuVendor::Amd};
+  const GpuFacts gtx{.name = "NVIDIA GeForce GTX 1660", .vendor = GpuVendor::Nvidia};
+  const auto chosen = [](std::vector<GpuFacts> cards) { return preferred_card(cards); };
+  // A laptop, whichever comes first: the system often gives the iGPU.
+  CHECK(chosen({uhd, rtx4070}) == rtx4070.name);
+  CHECK(chosen({rtx4070, uhd}) == rtx4070.name);
+  // An old RTX kept for encoding does not take over a card of a higher tier.
+  CHECK(chosen({rx9070, rtx3050}) == rx9070.name);
+  CHECK(chosen({rtx3050, rx9070}) == rx9070.name);
+  CHECK(chosen({rx6600, rtx3050}) == rtx3050.name);  // the same tier: CUDA decides
+  CHECK(chosen({rx6600, rtx4070}) == rtx4070.name);
+  CHECK(chosen({rtx3050, rtx4070}) == rtx4070.name);
+  // Left to libplacebo: a single card, or no RTX.
+  CHECK(chosen({rtx4070}).empty());
+  CHECK(chosen({uhd, rx9070}).empty());
+  CHECK(chosen({gtx, rx6600}).empty());
+}

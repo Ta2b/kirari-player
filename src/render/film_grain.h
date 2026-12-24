@@ -20,13 +20,6 @@
 
 namespace kirari::render {
 
-// The seed of a frame at instant t = t_num / t_den in its pair: 0 for a source frame (the decoder's own
-// grain), fresh grain for an intermediate frame, the same for the same instant of the same pair. The display
-// and the export compute it the same way.
-inline std::uint64_t grain_salt(std::int64_t t_num, std::int64_t t_den) {
-  return t_num != 0 ? (static_cast<std::uint64_t>(t_num) << 32U) ^ static_cast<std::uint64_t>(t_den) : 0;
-}
-
 // The parameters for libplacebo; salt as for FilmGrain::hook_for.
 pl_film_grain_data film_grain_data(const Av1Grain& grain, std::uint64_t salt);
 
@@ -39,9 +32,9 @@ class FilmGrain {
   FilmGrain& operator=(FilmGrain&&) = delete;
   ~FilmGrain();
 
-  // The hook of the coming frame, nullptr without grain. salt changes the seed: 0 for a source frame (the
-  // decoder's own grain), another value for each intermediate frame, so that grain does not freeze over
-  // several shown frames.
+  // The hook of the coming frame, nullptr without grain. salt changes the seed (core/film_grain.h,
+  // grain_salt): 0 for a source frame (the decoder's own grain), another value for each intermediate frame,
+  // so that grain does not freeze over several shown frames.
   const pl_hook* hook_for(const Av1Grain* grain, std::uint64_t salt);
 
   // The strength of the added grain, from 0 (none: hook_for returns nullptr) to 1 (the encoder's); the menu's

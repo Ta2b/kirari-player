@@ -53,18 +53,18 @@ const KernelChoice* strided_halo(const Target& target, std::span<const KernelCho
 // A vertical Winograd cN_wino variant ("c64_wino", "c96_wino_f32"…).
 bool cn_wino_choice(const KernelChoice& choice);
 
-// What a trial takes in place of chosen, among the candidates; chosen without a trial or without a
+// What a lowering recipe takes in place of chosen, among the candidates; chosen without a recipe or without a
 // replacement. Target::wino_cn: the first cN_wino of the layer (its usually fastest settings first; on a
 // large grid, one row pair and four channel parts). The float16-sum forms are taken on every grid; the
 // float-sum forms on a large grid (more than detail::kMatrixSplitMaxPixels output pixels) only when the
 // deduced choice is not a halo tile and the layer has other than 64 channels. Target::tile_weights: the twin
 // of a coopmat with weights by tiles (same settings, the eighth at 1).
-const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
-                                 std::span<const KernelChoice> candidates, std::uint64_t pixels = 0);
+const KernelChoice& recipe_choice(const Target& target, const KernelChoice& chosen,
+                                  std::span<const KernelChoice> candidates, std::uint64_t pixels = 0);
 
-// The ranks of a table, each preceded by what the trial takes in its place (without duplicates): a
+// The ranks of a table, each preceded by what the recipe takes in its place (without duplicates): a
 // replacement that does not agree leaves the original rank.
-std::vector<KernelChoice> with_trials(const Target& target, std::span<const KernelChoice> ranks,
-                                      std::span<const KernelChoice> candidates);
+std::vector<KernelChoice> with_recipes(const Target& target, std::span<const KernelChoice> ranks,
+                                       std::span<const KernelChoice> candidates);
 
 }  // namespace kirari::gpu::vk::net

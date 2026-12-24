@@ -454,6 +454,8 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
   if (auto refused = video_out_of_bounds(frame->width, frame->height)) return std::unexpected(*refused);
   const std::optional<FrameMemory> memory = memory_of(*frame);
   if (!memory) return refuse(RefusalCode::FormatUnsupported, "frame from an unknown device type");
+  // The grain counts in the decoder's bits, which a conversion for the chain may widen to 16.
+  const int coded_depth = luma_depth(sw_format_of(*frame));
   const auto native = map_pixel_format(static_cast<AVPixelFormat>(frame->format));
   if (*memory == FrameMemory::Host && (!native || !chain_reads(*native, full_host_formats, host_422))) {
     auto converted =
@@ -496,7 +498,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
       .corrupt = (frame->flags & AV_FRAME_FLAG_CORRUPT) != 0 || frame->decode_error_flags != 0,
       .grain = exported_grain(*frame, ExportedGrainFrame{.width = chain_dimension(frame->width),
                                                          .height = chain_dimension(frame->height),
-                                                         .bit_depth = luma_depth(sw_format),
+                                                         .bit_depth = coded_depth,
                                                          .matrix = color->matrix,
                                                          .range = color->range}),
   };

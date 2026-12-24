@@ -1,16 +1,19 @@
-// The neighbouring episode in the folder; the contract is in episodes.h. This file adds the reading of names:
-// episode number, extras (NCOP, PV, menu) and version ("01v2").
+// The neighbouring episode in the folder; the contract is in episodes.h. The names are read by episode_name.h
+// and extra_name.h; this file adds their version ("01v2").
 #include "app/play/session/episodes.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <fstream>
 #include <functional>
 #include <map>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <tuple>
@@ -18,6 +21,7 @@
 #include <vector>
 
 #include "app/play/session/episode_name.h"
+#include "app/play/session/extra_name.h"
 #include "app/play/session/folder_scan.h"
 #include "app/play/system/default_player.h"
 #include "core/text.h"
@@ -25,7 +29,7 @@
 
 namespace kirari::app::play {
 
-// --- Words of the name: number, extra, version ---
+// --- Version of the name ---
 
 namespace {
 
@@ -35,70 +39,6 @@ bool digit(char c) {
 
 char folded(char c) {
   return core::ascii_lower(c);
-}
-
-// The words of a name (letters and digits), in uppercase.
-std::vector<std::string> words_of(std::string_view name) {
-  std::vector<std::string> words;
-  std::string word;
-  for (const char c : name) {
-    if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
-      word.push_back(core::ascii_upper(c));
-    } else if (!word.empty()) {
-      words.push_back(std::exchange(word, {}));
-    }
-  }
-  if (!word.empty()) words.push_back(word);
-  return words;
-}
-
-bool pure_number(const std::string& word) {
-  return !word.empty() && std::ranges::all_of(word, digit);
-}
-
-// An episode number: a number alone that is neither a year ("(2008)"), nor the rank of a volume or a disc
-// ("Vol 1 Menu", "BD 2 Menu").
-bool episode_number(const std::vector<std::string>& words, std::size_t i) {
-  const std::string& word = words[i];
-  if (!pure_number(word)) return false;
-  if (word.size() == 4 && (word.starts_with("19") || word.starts_with("20"))) return false;
-  if (i == 0) return true;
-  const std::string& before = words[i - 1];
-  return before != "VOL" && before != "VOLUME" && before != "DISC" && before != "DISK" && before != "BD" &&
-         before != "DVD";
-}
-
-// An extra and not an episode: textless theme (NCOP, NCED), trailer, commercial, menu. NCOP, NCED and
-// CREDITLESS say so everywhere. The other words are also title words ("Soma - 05 - The Menu"): they only
-// count if no episode number precedes them. The extra's word, alone or stuck to its number ("CM01", "PV2",
-// "Menu01": words_of keeps letters and digits together).
-bool extra_word(std::string_view w) {
-  for (const std::string_view tag : {"PV", "CM", "MENU", "TRAILER", "TEASER", "PREVIEW"}) {
-    if (w.starts_with(tag) && std::ranges::all_of(w.substr(tag.size()), digit)) return true;
-  }
-  return false;
-}
-
-// The extra's word alone in a bracket ("[Menu]", "[PV01]"): not a word of the title, wherever the number is.
-bool bracketed_extra(std::string_view stem) {
-  for (std::size_t open = stem.find('['); open != std::string_view::npos; open = stem.find('[', open + 1)) {
-    const std::vector<std::string> words = words_of(stem.substr(open + 1, stem.find(']', open) - open - 1));
-    if (words.size() == 1 && extra_word(words[0])) return true;
-  }
-  return false;
-}
-
-bool extra(std::string_view stem) {
-  if (bracketed_extra(stem)) return true;
-  const std::vector<std::string> words = words_of(stem);
-  bool numbered = false;
-  for (std::size_t i = 0; i < words.size(); ++i) {
-    const std::string& w = words[i];
-    if (w.starts_with("NCOP") || w.starts_with("NCED") || w == "CREDITLESS") return true;
-    if (!numbered && extra_word(w)) return true;
-    numbered = numbered || episode_number(words, i);
-  }
-  return false;
 }
 
 // The trailing groups of a release name ("[1080p][A1B2C3D4]", "(BD 1080p)") after the episode number: they
@@ -215,14 +155,20 @@ int natural_compare(std::string_view a, std::string_view b) {
 
 namespace {
 
+// What plays one after the other: the episodes, the specials of season 0 and the extras are three lists, and
+// nothing goes from one to another by itself.
+enum class Shelf : std::uint8_t { Episodes, Specials, Extras };
+
 struct Video {
   std::filesystem::path path;
+  Shelf shelf = Shelf::Episodes;
   std::string key;  // the name without extension or version: "12" before "12.5"
   int version = 1;
   // The episode read in the name (episode_name.h): a folder that mixes release groups ("[A] Show - 01",
   // "[B] Show - 02", "Show S01E03") follows the episodes, not the groups' names.
   std::optional<EpisodePlace> place;
   std::optional<EpisodePlace> by_picture;  // the same, by a number like a height or a codec ("Conan 2 264")
+  std::optional<EpisodePlace> by_title;  // the same, by the number before the episode's title ("12 - Jazz 1")
   std::string group;  // "[A]": the release group, preferred among the copies of the next episode
 };
 
@@ -233,13 +179,26 @@ std::string group_of(std::string_view stem) {
   return end == std::string_view::npos ? std::string() : core::ascii_lower(stem.substr(0, end + 1));
 }
 
-// What plays one after the other: the episodes, the specials of season 0 and the extras are three lists, and
-// nothing goes from one to another by itself.
-enum class Shelf : std::uint8_t { Episodes, Specials, Extras };
-
 Shelf shelf_of(std::string_view stem, const std::optional<EpisodePlace>& place) {
   if (extra(stem)) return Shelf::Extras;
   return place && place->season == 0 ? Shelf::Specials : Shelf::Episodes;
+}
+
+// The video as its name alone says it. folder: naming_folder.
+Video video_named(const std::filesystem::path& path, const std::string& folder) {
+  const std::string stem = core::to_utf8(path.stem());
+  std::optional<EpisodePlace> place = episode_place(stem, folder);
+  const Shelf shelf = shelf_of(stem, place);
+  const bool episodes = shelf != Shelf::Extras;
+  auto [key, version] = without_version(stem);
+  return {.path = path,
+          .shelf = shelf,
+          .key = std::move(key),
+          .version = version,
+          .place = episodes ? std::move(place) : std::nullopt,
+          .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
+          .by_title = episodes ? place_before_title(stem, folder) : std::nullopt,
+          .group = group_of(stem)};
 }
 
 // The order of the folder: by series, season, episode when the name reads, by natural name otherwise (a
@@ -299,6 +258,53 @@ void share_picture_numbers(std::vector<Video>& videos) {
       video.place = video.by_picture;
 }
 
+// Whether a number starts the name: "[Group] 12 - Jupiter Jazz 1", but not "Show 2 - Phantom Bullet 01",
+// where it is more likely the season's.
+bool leads_name(const Video& video) {
+  const std::size_t at = video.key.find_first_not_of(' ', video.group.size());
+  return at != std::string::npos && digit(video.key[at]);
+}
+
+// "12 - Jupiter Jazz 1" beside "11 - Toys in the Attic" and "13 - Jupiter Jazz 2": the numbers before the
+// titles follow each other, they are the episodes. The same one before several numbers is the title's: "86 -
+// Eighty Six 10", "86 - Eighty Six 11". The neighbours may be missing (a few episodes opened together, or
+// kept in the folder): at the head of the names, several numbers are enough.
+void share_title_numbers(std::vector<Video>& videos) {
+  struct Series {
+    using Number = std::pair<int, int>;           // with its part: "12.5" is not episode 12
+    std::set<Number> held;                        // the episodes read without a doubt
+    std::map<Number, EpisodePlace> before_title;  // and the others, with what the name alone says
+    bool distinct = true;
+  };
+  std::map<std::pair<std::string, int>, Series> all;
+  for (const Video& video : videos) {
+    if (!video.place) continue;
+    const EpisodePlace& place = video.by_title ? *video.by_title : *video.place;
+    Series& series = all[{place.series, place.season}];
+    if (!video.by_title) {
+      series.held.emplace(place.episode, place.part);
+      continue;
+    }
+    const auto [other, first] = series.before_title.try_emplace({place.episode, place.part}, *video.place);
+    series.distinct = series.distinct && (first || other->second == *video.place);
+  }
+  for (Video& video : videos) {
+    if (!video.place || !video.by_title) continue;
+    const Series& series = all[{video.by_title->series, video.by_title->season}];
+    const auto known = [&](int episode) {
+      const auto it = [episode](const auto& number) { return number.first == episode; };
+      return std::ranges::any_of(series.held, it) ||
+             std::ranges::any_of(std::views::keys(series.before_title), it);
+    };
+    const int episode = video.by_title->episode;
+    if (series.distinct && !series.held.contains({episode, video.by_title->part}) &&
+        (known(episode - 1) || known(episode + 1) ||
+         (leads_name(video) && !all.contains({video.place->series, video.place->season}) &&
+          series.held.size() + series.before_title.size() > 1)))
+      video.place = video.by_title;
+  }
+}
+
 // What the joined numbers of one series mean, from all of them. The files of several episodes never share
 // one: "01-02" then "01-03" are a season and its episodes, unless all end on the same number, the total.
 PairMeaning meaning_of(const std::set<NumberPair>& pairs) {
@@ -337,10 +343,18 @@ void share_pairs(std::vector<Video>& videos) {
   }
 }
 
+// The places the names say together.
+void share_places(std::vector<Video>& videos) {
+  share_picture_numbers(videos);
+  share_title_numbers(videos);
+  share_pairs(videos);
+  share_years(videos);
+}
+
 // The videos of one shelf of the folder, in the folder's order; nothing past the scan cap or if the folder
 // does not read.
 std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, Shelf shelf) {
-  const std::string folder = core::to_utf8(dir.filename());
+  const std::string folder = naming_folder(dir);
   std::vector<Video> videos;
   std::error_code error;
   std::size_t scanned = 0;
@@ -354,22 +368,11 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
     // "._Show - 02.mkv": the AppleDouble metadata a Mac leaves on a removable drive, not a video.
     if (core::to_utf8(it->path().filename()).starts_with("._")) continue;
     if (!it->is_regular_file(error)) continue;  // a broken link is not a file: skipped
-    const std::string stem = core::to_utf8(it->path().stem());
-    std::optional<EpisodePlace> place = episode_place(stem, folder);
-    if (shelf_of(stem, place) != shelf) continue;
-    auto [key, version] = without_version(stem);
-    const bool episodes = shelf != Shelf::Extras;
-    videos.push_back({.path = it->path(),
-                      .key = std::move(key),
-                      .version = version,
-                      .place = episodes ? std::move(place) : std::nullopt,
-                      .by_picture = episodes ? place_by_picture_number(stem, folder) : std::nullopt,
-                      .group = group_of(stem)});
+    if (Video video = video_named(it->path(), folder); video.shelf == shelf)
+      videos.push_back(std::move(video));
   }
   if (error) return std::nullopt;
-  share_picture_numbers(videos);
-  share_pairs(videos);
-  share_years(videos);
+  share_places(videos);
   std::ranges::sort(videos, before);
   return videos;
 }
@@ -422,7 +425,7 @@ std::optional<Place> place_of(const std::filesystem::path& current) {
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
   const std::string stem = core::to_utf8(current.stem());
-  const Shelf shelf = shelf_of(stem, episode_place(stem, core::to_utf8(dir.filename())));
+  const Shelf shelf = shelf_of(stem, episode_place(stem, naming_folder(dir)));
   std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
   if (!videos) return std::nullopt;
   auto here =
@@ -441,6 +444,25 @@ std::optional<Place> place_of(const std::filesystem::path& current) {
 }
 
 }  // namespace
+
+std::filesystem::path first_to_play(std::span<const std::filesystem::path> videos) {
+  const std::string folder = naming_folder(videos.front().parent_path());
+  std::vector<Video> shelf;
+  for (const std::filesystem::path& path : videos) {
+    Video video = video_named(path, folder);
+    if (!shelf.empty() && video.shelf > shelf.front().shelf) continue;
+    if (!shelf.empty() && video.shelf < shelf.front().shelf) shelf.clear();
+    shelf.push_back(std::move(video));
+  }
+  share_places(shelf);
+  const auto name = [](const Video& video) { return core::to_utf8(video.path.filename()); };
+  return std::ranges::min_element(shelf,
+                                  [&](const Video& a, const Video& b) {
+                                    return before(a, b) ||
+                                           (!before(b, a) && natural_compare(name(a), name(b)) < 0);
+                                  })
+      ->path;
+}
 
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
   const std::optional<Place> place = place_of(current);

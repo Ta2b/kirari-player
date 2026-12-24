@@ -139,6 +139,59 @@ TEST_CASE("Frames overtaken by the clock are skipped and their slots returned", 
   CHECK(rig.stages.freed[2].slot == 0);
 }
 
+// The clock itself, and the sound, decide (core/timestamp_jump.h): the session says where the frames are.
+TEST_CASE("A frame far ahead of the one on screen is asked about, and nothing else is", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig;
+  const auto asked = [&] {
+    std::vector<std::string> jumps = rig.stages.log;
+    std::erase_if(jumps, [](const std::string& line) { return !line.starts_with("jump "); });
+    return jumps;
+  };
+  rig.session.handle(ring_frame(0, 0));
+  rig.tick();
+  rig.run_clock(20'000);
+  SECTION("a held image of a variable rate file, up to ten seconds") {
+    rig.session.handle(ring_frame(1, 9'000'000));
+    rig.tick();
+    CHECK(asked().empty());
+  }
+  SECTION("timestamps that go back") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.run_clock(30'000'000);
+    rig.tick();
+    rig.stages.log.clear();
+    rig.session.handle(ring_frame(2, 40'000));
+    rig.tick();
+    CHECK(asked().empty());
+  }
+  SECTION("a frame not written yet") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.screen.unwritten = {1};
+    rig.tick();
+    CHECK(asked().empty());
+    rig.screen.write(1);
+    rig.tick();
+    CHECK(asked().size() == 1);
+  }
+  SECTION("a pause") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.session.command(cmd::Pause{});
+    rig.tick();
+    CHECK(asked().empty());
+  }
+  SECTION("a jump: the frame shows in the round where the clock follows") {
+    rig.session.handle(ring_frame(1, 30'000'000));
+    rig.tick();
+    CHECK(asked() == std::vector<std::string>{"jump 0 41667 30000000"});
+    CHECK(rig.shown_pts() == 0);
+    rig.stages.follow_jumps = true;
+    rig.run_clock(30'000'000);
+    rig.tick();
+    CHECK(rig.shown_pts() == 30'000'000);
+  }
+}
+
 TEST_CASE("A frame not yet written is neither shown nor returned: the screen keeps its own",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
@@ -651,6 +704,36 @@ TEST_CASE("Statistics hidden by default; refusals only go to the statistics", "[
   rig.tick();
   REQUIRE_FALSE(rig.screen.shown.back().osd.empty());
   CHECK(rig.screen.shown.back().osd.back() == "audio: AudioDecodeFailed paquet");
+}
+
+// The digits cannot be read faster, and each new text costs a libass render and an upload.
+TEST_CASE("C24-08: statistics that change on every frame are renewed every 250 ms", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig;
+  rig.session.set_stats(StatsSettings{.all = true});
+  rig.session.handle(ring_frame(0, 0));
+  rig.tick();
+  REQUIRE_FALSE(rig.screen.shown.back().osd.empty());  // the first text: at once
+  std::vector<std::string> text = rig.screen.shown.back().osd;
+  std::int64_t renewed_at_us = rig.screen.now_us;
+  int renewed = 0;
+  for (int i = 1; i <= 60; ++i) {
+    // The position changes with each frame, and so does a refusal of each.
+    const std::int64_t media_us = i * 16'667;
+    rig.session.handle(ring_frame(static_cast<std::uint32_t>(i % 8), media_us));
+    rig.session.handle(
+        StageRefusal{.stage = "audio", .refusal = {RefusalCode::AudioDecodeFailed, std::to_string(i)}});
+    rig.screen.now_us += 16'667;
+    rig.run_clock(media_us);
+    const std::int64_t now_us = rig.screen.now_us;
+    rig.tick();
+    if (rig.screen.shown.back().osd == text) continue;
+    text = rig.screen.shown.back().osd;
+    CHECK(now_us - renewed_at_us >= 230'000);
+    renewed_at_us = now_us;
+    ++renewed;
+  }
+  CHECK(renewed >= 3);
 }
 
 TEST_CASE("Measurements show one by one, in the OSD's order", "[app][session]") {

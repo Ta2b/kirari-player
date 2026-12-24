@@ -57,6 +57,9 @@ class VrrWatch {
     return sure ? observe_sure(sure) : observe(reading);
   }
 
+  // The screen no longer reads: nothing is armed, and the reads of the next one start over.
+  void forget() { armed_ = pending_ = known_ = false; }
+
   bool armed() const { return armed_; }
   // The armed state as a read gave it; nothing as long as no read said it.
   std::optional<bool> known_armed() const { return known_ ? std::optional<bool>(armed_) : std::nullopt; }

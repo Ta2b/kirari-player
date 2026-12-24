@@ -78,6 +78,30 @@ TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work si
   CHECK(label.find("motion estimated at") == std::string::npos);
 }
 
+TEST_CASE("the chain's header names the reduction filter that plays, not the opening's", "[app][chain]") {
+  ChainEngines chain;
+  chain.source_size = "3840x2160";
+  chain.work = {.width = 1920, .height = 1080};
+  chain.reduced = true;
+  PlaySettings settings;
+  for (const Downscale filter : {Downscale::Area, Downscale::Spline36}) {
+    settings.downscale = filter;
+    CHECK(chain.span_label(settings).contains(std::format("3840x2160 → {} 1920x1080", label(filter))));
+  }
+  chain.reduced = false;
+  CHECK_FALSE(chain.span_label(settings).contains(label(settings.downscale)));
+}
+
+TEST_CASE("the first frame reads the Debanding box and the reduction filter", "[app][chain]") {
+  LiveSettings live;
+  PlaySettings settings;
+  settings.deband = true;
+  settings.downscale = Downscale::Spline36;
+  set_live_picture(live, settings);
+  CHECK(live.deband_source());
+  CHECK(live.reduction() == reduction_of(Downscale::Spline36));
+}
+
 TEST_CASE("the option --vk-autotune under CUDA is announced as without effect", "[app][chain]") {
   CHECK(idle_autotune_notice(true, "cuda").str().contains("measures nothing under CUDA"));
   CHECK(idle_autotune_notice(true, "vulkan").empty());
@@ -407,6 +431,36 @@ TEST_CASE("The report follows a setting applied live", "[app][chain]") {
   CHECK(fact("Changed settings").contains("subtitle_size"));
   CHECK(fact("Output") == "HDR10");
   CHECK(fact("Chain played") == "SPAN ×2 · RIFE ×3");
+  clear_report_facts();
+}
+
+// "graded" while the grade is off sent a report of dull colours after the wrong cause.
+TEST_CASE("The report says graded only when the grade plays", "[app][chain]") {
+  clear_report_facts();
+  const auto output = [] {
+    for (const auto& [key, value] : report_facts())
+      if (key == "Output") return value;
+    return std::string();
+  };
+  PlaySettings settings;
+  REQUIRE(settings.grade);
+  note_running_facts(settings, "SPAN ×2");
+  CHECK(output() == "SDR (graded picture)");
+  note_running_facts(settings, "SPAN ×2", true);  // an HDR source is not graded
+  CHECK(output() == "SDR (no anime grade)");
+  settings.grade = false;
+  note_running_facts(settings, "SPAN ×2");
+  CHECK(output() == "SDR (no anime grade)");
+  // The same at the opening of a video.
+  const auto opened = [&](Transfer transfer) {
+    note_playback_facts(media::TrackInfo{}, ColorInfo{.transfer = transfer}, "screen", settings, "SPAN ×2",
+                        "ep01.mkv");
+    return output();
+  };
+  CHECK(opened(Transfer::Bt1886) == "SDR (no anime grade)");
+  settings.grade = true;
+  CHECK(opened(Transfer::Bt1886) == "SDR (graded picture)");
+  CHECK(opened(Transfer::Pq) == "SDR (no anime grade)");
   clear_report_facts();
 }
 

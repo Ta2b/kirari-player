@@ -1,8 +1,7 @@
 #version 450
 // Fused RIFE, the final ConvTranspose (4 × 4, stride 2, pad 1) of a block that a glue reads, by phases and
-// with 16 × 16 × 16 cooperative matrices: the counterpart of the CUDA backend's tails (one Conv per phase in
-// a single kernel, nets/rife/net.cu), instead of the chunk's four Convs per phase (net/head_split.h,
-// output_by_phase). As in rife_fused_finish_matrix.comp, each spatial phase (py, px) of Y has only four
+// with 16 × 16 × 16 cooperative matrices, in a single kernel instead of the chunk's four Convs per phase
+// (net/head_split.h, output_by_phase). As in rife_fused_finish_matrix.comp, each spatial phase (py, px) of Y has only four
 // useful taps: point (2m + py, 2n + px) of Y sums the points of F (m + py − ty, n + px − tx), ty and tx in
 // {0, 1}, with weight (2ty + 1 − py, 2tx + 1 − px); a phase is a matrix product with K = 4 × CIN. F, the
 // output of the block's body, is read in Nhwc16; Y is written stored by phase as the glue reads it

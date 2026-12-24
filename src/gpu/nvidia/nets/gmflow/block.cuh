@@ -1,7 +1,7 @@
 // What the kernels of GMFlow's transformer that keep one block per SM share
 // (nets/gmflow/window_attention.cuh, nets/gmflow/project.cuh, nets/gmflow/dense.cuh): where 16 bytes of a row
-// go in shared memory, the products of what other products left, the norm and the residual, and the sums that
-// an SM leaves to another (nets/gmflow/shares.h).
+// go in shared memory, the products of what other products left, the eight bits of a row, the norm and the
+// residual, and the sums that an SM leaves to another (nets/gmflow/shares.h).
 //
 // The 128 outputs of a product that a norm follows are not in the order of the channels: those of a thread,
 // by eights in memory, are two of each of four n8 tiles (nets/gmflow/resident_transformer.cu lays the weights
@@ -46,6 +46,27 @@ __device__ __forceinline__ void multiply(std::uint32_t (&to)[2], const Tiles& a,
                                          std::uint32_t b1) {
   const std::uint32_t fragment[4] = {a[2 * k][0], a[2 * k][1], a[2 * k + 1][0], a[2 * k + 1][1]};
   ptx::mma_f16(to, fragment, b0, b1);
+}
+
+// --- Eight bits ---
+//
+// From −127 to 127, by the largest value of a row.
+
+__device__ __forceinline__ __half2 size(std::uint32_t v) {
+  return resident::as_half2(v & 0x7fff7fffU);
+}
+// 127 / the largest value, of two rows. That of a row of nearly nothing must stay a half.
+__device__ __forceinline__ __half2 to_bytes(__half2 largest) {
+  const float2 of = __half22float2(__hmax2(largest, __float2half2_rn(1.F / 256.F)));
+  return __floats2half2_rn(127.F * ptx::inverse_fast(of.x), 127.F * ptx::inverse_fast(of.y));
+}
+// Four channels of a row, out of two words, times to_bytes() of the row. What a half between 1,024 and 2,048
+// adds to 1,536 is an integer, whose last byte is that of its last bits.
+__device__ __forceinline__ std::uint32_t bytes(std::uint32_t a, std::uint32_t b, __half2 by) {
+  const auto rounded = [&](std::uint32_t v) {
+    return resident::as_word(__hfma2(resident::as_half2(v), by, __float2half2_rn(1536.F)));
+  };
+  return __byte_perm(rounded(a), rounded(b), 0x6420);
 }
 
 // --- Norm and residual ---

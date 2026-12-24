@@ -116,8 +116,8 @@ void rotate_session_logs(const fs::path& file, int kept, std::size_t parts) {
       to += std::format(".{}", i + 1);
       if (fs::exists(from, error)) {
         fs::rename(from, to, error);
-      } else if (i == 0) {
-        fs::remove(to, error);  // kirari.1.log.1 from a session older than kirari.log.1
+      } else {
+        fs::remove(to, error);  // that session had no such part: the place would keep an older session's
       }
     }
   }

@@ -40,9 +40,9 @@ struct FrameSplit {
   std::string_view output = "output";
 };
 
-// Refused: ModelUnreadable (malformed protobuf, no graph), FieldMissing (no input input, no output output at
-// half size), FormatUnsupported (input of rank other than 4, with free channels or channels that do not
-// divide into frames, name already taken), FieldOutOfRange (frames < 2, center outside the images).
+// Refused: ModelUnreadable (malformed protobuf, no graph), ModelMismatch (no input input, no output output at
+// half size, input of rank other than 4, with free channels or channels that do not divide into frames, name
+// already taken), FieldOutOfRange (frames < 2, center outside the images).
 std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const std::byte> model,
                                                                  const FrameSplit& split);
 inline std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const std::byte> model,

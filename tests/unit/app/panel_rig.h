@@ -2,6 +2,9 @@
 // label, its direct settings applied as the player does, and the text it draws read back through ImGui's log.
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,12 +18,20 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/ui_fonts.h"
 
 namespace kirari::app::play::test {
 
+// The window behind the menu and the interface scale. A rig given one draws with the interface's own font and
+// measurements (ui.cpp: apply_theme), so that a text takes the width it has on screen.
+struct RigWindow {
+  ImVec2 size;
+  float scale = 1.0F;
+};
+
 class PanelRig {
  public:
-  PanelRig(PlaySettings playing, SettingsChoices offered)
+  PanelRig(PlaySettings playing, SettingsChoices offered, std::optional<RigWindow> window = std::nullopt)
       : running(std::move(playing)), choices(std::move(offered)) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -28,6 +39,7 @@ class PanelRig {
     io.DisplaySize = ImVec2(1920.0F, 1080.0F);
     io.DeltaTime = 1.0F / 60.0F;
     io.UserData = &state_;
+    if (window) dress(*window);
     unsigned char* pixels = nullptr;
     int width = 0;
     int height = 0;
@@ -60,13 +72,63 @@ class PanelRig {
   // Another category of the left column, counted from 0 (General).
   void category(int index) {
     for (const ImGuiID seed : windows())
-      frame(ImHashStr("##categorie", 0, ImHashData(&index, sizeof(index), seed)));
+      frame(ImHashStr("##category", 0, ImHashData(&index, sizeof(index), seed)));
     settle();
   }
   // Presses the list named label, then one of its lines.
   void choose(const char* label, const char* line) {
     press(("##" + std::string(label)).c_str());
     press(line);
+  }
+
+  // "Reset to default" in the right-click menu of the list named label, when it has one.
+  void reset(const char* label) {
+    ImGuiContext& context = *ImGui::GetCurrentContext();
+    for (const ImGuiID seed : windows()) {
+      context_menu_ = ImHashStr(("##" + std::string(label)).c_str(), 0, seed);
+      context.NavId = context_menu_;
+      frame();
+    }
+    context_menu_ = 0;
+    settle();                       // the menu is a window of its own from the next frame
+    press("", "Reset to default");  // ImGui names a menu's line by its parent
+  }
+
+  // A tab, by its category (counted from 0) and its English name; null: a category without tabs.
+  void page(int category_index, const char* tab) {
+    category(category_index);
+    if (tab != nullptr) press(i18n::tr(tab), "##tabs");
+  }
+
+  // The windows and the table cells of the menu whose content goes past their right edge, where it is cut,
+  // and the tabs whose name is. A box scrolled out of the page is not drawn, hence not read: the window of
+  // the rig must be tall.
+  std::vector<std::string> cut() const {
+    std::vector<std::string> found;
+    ImGuiContext& context = *ImGui::GetCurrentContext();
+    const auto note = [&](const char* where, float past) {
+      if (past > 1.0F) found.push_back(std::format("{}: {:.0f} px too wide", where, past));
+    };
+    for (const ImGuiWindow* window : context.Windows)
+      if (window->WasActive && !window->SkipItems)
+        note(window->Name,
+             window->ContentSize.x + 2.0F * window->WindowPadding.x - window->InnerRect.GetWidth());
+    for (int i = 0; i < context.Tables.GetMapSize(); ++i) {
+      const ImGuiTable* table = context.Tables.TryGetMapData(i);
+      if (table == nullptr || table->LastFrameActive < context.FrameCount) continue;
+      for (int column = 0; column < table->ColumnsCount; ++column)
+        note(std::format("{}, table column {}", table->OuterWindow->Name, column).c_str(),
+             table->Columns[column].ContentMaxXUnfrozen - table->Columns[column].WorkMaxX);
+    }
+    // A tab narrower than its name shows it with "…".
+    for (int i = 0; i < context.TabBars.GetMapSize(); ++i) {
+      ImGuiTabBar* bar = context.TabBars.TryGetMapData(i);
+      if (bar == nullptr || bar->CurrFrameVisible < context.FrameCount) continue;
+      for (ImGuiTabItem& tab : bar->Tabs)
+        note(std::format("the tab {}", ImGui::TabBarGetTabName(bar, &tab)).c_str(),
+             tab.ContentWidth - tab.Width);
+    }
+    return found;
   }
 
   // Types text in the field of this identifier, then Enter: the menu is left in the frame that takes it.
@@ -117,6 +179,7 @@ class PanelRig {
   std::vector<Input> actions;
   std::optional<PlaySettings> reopen;   // the last "Apply (reloads the video)"
   std::optional<PlaySettings> restart;  // the last "Apply (restarts the player)"
+  bool asked_frames = false;            // busy after one of the frames: drawn again even while paused
 
   // One round of the player: its menu, open or not.
   void round() { frame(); }
@@ -139,20 +202,41 @@ class PanelRig {
     for (int i = 0; i < 4; ++i) frame();
   }
 
+  void dress(const RigWindow& window) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = window.size;
+    scale_ = window.scale;
+    io.Fonts->Clear();
+    load_fonts(*io.Fonts, fallbacks_, state_.bold);
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowPadding = {14.0F, 12.0F};
+    style.FramePadding = {10.0F, 6.0F};
+    style.ItemSpacing = {10.0F, 8.0F};
+    style.ItemInnerSpacing = {8.0F, 6.0F};
+    style.ScaleAllSizes(scale_);
+    style.FontSizeBase = kUiFontSize;
+    style.FontScaleDpi = scale_;
+  }
+
   void frame(ImGuiID pressed = 0, bool log = false) {
     if (auto answered = panel.folder_answer(running)) running = std::move(*answered);
     ImGui::NewFrame();
     if (pressed != 0) ImGui::ActivateItemByID(pressed);
+    if (context_menu_ != 0) ImGui::GetCurrentContext()->NavOpenContextMenuItemId = context_menu_;
     if (log) ImGui::LogToClipboard();
-    SettingsPanel::Result result = panel.draw(running, choices, 1.0F, actions, PanelBackdrop::Video);
+    SettingsPanel::Result result = panel.draw(running, choices, scale_, actions, PanelBackdrop::Video);
     if (log) ImGui::LogFinish();
     ImGui::Render();
+    asked_frames = asked_frames || panel.busy();
     if (result.live) running = std::move(*result.live);
     if (result.reopen) reopen = std::move(result.reopen);
     if (result.restart) restart = std::move(result.restart);
   }
 
   panel::State state_;
+  ImGuiID context_menu_ = 0;  // the item whose right-click menu the next frame opens
+  float scale_ = 1.0F;
+  std::vector<FontFile> fallbacks_;
 };
 
 }  // namespace kirari::app::play::test

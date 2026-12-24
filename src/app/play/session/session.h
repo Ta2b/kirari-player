@@ -208,8 +208,8 @@ class Session {
   // otherwise only if the held frame was graded or debanded before the ring.
   void refresh_held(std::int64_t host_now, bool chain);
   void set_video_latency(std::int64_t latency_us) { config_.video_latency_us = latency_us; }
-  // The opening and the ending found without chapters (theme_finder.h), put once into the chapters. The
-  // themes found, put onto the file's chapters (a new search replaces the previous one).
+  // The opening and the ending found without chapters (theme_finder.h), put onto the file's chapters: a new
+  // search replaces the previous one.
   void set_themes(const EpisodeThemes& themes) {
     if (!themes_) file_chapters_ = config_.chapters;
     config_.chapters = with_themes(file_chapters_, themes);
@@ -333,6 +333,7 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
+  bool follow_jump();
   // The file was read to its end, in its own order: read_ then says how far it goes.
   bool read_whole() const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
@@ -410,6 +411,7 @@ class Session {
   std::int64_t input_at_us_ = 0;   // the oldest input not yet presented (UiFrame::input_at_us)
   std::optional<std::int64_t> clock_stalled_since_us_;  // frames are waiting for a stopped clock
   std::int64_t audio_stall_grace_us_ = 1'500'000;
+  std::optional<std::int64_t> resumed_at_us_;  // the last resume, whose clock may still be stopped
 
   FrameQueue queue_;
   std::optional<RingFrame> newest_;   // newest_frame

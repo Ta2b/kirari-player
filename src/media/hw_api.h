@@ -67,12 +67,12 @@ struct DecoderOptions {
   // map, and the image would be lost. The price: about 25 more surfaces than with the copy, ~80 MB at 1080p 8
   // bits; beyond kMaxDirectSurfacePixels, the copy stays.
   int direct_surfaces = 0;
-  // Software decoding through FFmpeg's NVDEC decoder (<codec>_cuvid), which returns the image reduced to this
+  // Software decoding through FFmpeg's NVDEC decoder (cuvid_decoder), which returns the image reduced to this
   // size ("256x144", its resize option) in host memory: the shot pre-analysis only needs a few points. Empty,
   // or cuvid decoder missing or refused (no NVIDIA GPU): the ordinary software decoder, the logged fallback.
+  // So does a track in fields (TrackInfo::in_fields): reduced, its lines mix the two, and FFmpeg's decoder
+  // drops the repeated fields.
   std::string cuvid_resize;
-  // The shot pre-analysis's inverse telecine (Deinterlacer): its instants are compared with playback's.
-  bool centred_telecine = false;
   // AV1 grain is not applied at decoding but exported (DecodedFrame::grain), so that the chain works on the
   // clean image; the screen resynthesizes it at the Grain setting (docs/av1-grain.md). The player always sets
   // it; the export sets it when libplacebo renders (no sink), which resynthesizes it too. No effect outside

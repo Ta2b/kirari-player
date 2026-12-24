@@ -62,3 +62,28 @@ def has_fp16(model):
 def promoted_bytes(path):
     """The FP32 graph of this file, serialised for ONNX Runtime."""
     return promote(onnx.load(path)).SerializeToString()
+
+
+GRID, STEP = "grid_fp32", "step_fp32"  # the inputs split_grid adds
+
+
+def split_grid(model):
+    """The shipped v1 RIFE, whose warp grid (input planes 7 to 10: base and step) enters in FP32, by two inputs of
+    its own. The graph casts these planes to FP32 before it warps, but after they came in with the FP16 frames:
+    rounded, they move the picture by up to 0.16 px. The player's kernels recompute them in FP32
+    (src/kernels/glsl/rife_fused.glsl). A graph of another shape comes back as is."""
+    out = onnx.ModelProto()
+    out.CopyFrom(model)
+    g = out.graph
+    split = next((n for n in g.node if n.op_type == "Split" and n.input[0] == g.input[0].name), None)
+    if split is None or len(split.output) != 4:
+        return out
+    casts = [next((n for n in g.node if n.op_type == "Cast" and n.input[0] == plane), None)
+             for plane in split.output[2:]]
+    if any(c is None or c.attribute[0].i != F32 for c in casts):
+        return out
+    for cast, name in zip(casts, (GRID, STEP)):
+        g.input.append(onnx.helper.make_tensor_value_info(name, F32, [1, 2, None, None]))
+        cast.op_type, cast.input[0] = "Identity", name
+        del cast.attribute[:]
+    return out

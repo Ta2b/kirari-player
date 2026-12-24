@@ -26,17 +26,17 @@ namespace kirari::app::play {
 // slider). SDL's headroom is relative to it: the peak is headroom × this white; headroom × 203 would be wrong
 // as soon as the slider leaves its default value. 0: unknown. system_peak: under Windows, the peak the grade
 // aims at (content_peak, DXGI's MaxLuminance set by the "HDR Calibration" app, otherwise its estimate), with
-// its source; it goes before headroom × white, so that a single source states the screen's peak. Nothing
-// elsewhere. The limiter's curve goes from the peak to the full field the screen reports, in order: DXGI
-// (MaxFullFrameLuminance, with the calibrated peak), DisplayID, the EDID's MaxFALL; otherwise the QD-OLED
-// table.
+// its source; it goes before headroom × white, so that a single source states the screen's peak. Elsewhere,
+// only what replaces PQ's ceiling (pq_ceiling_peak). The limiter's curve goes from the peak to the full field
+// the screen reports, in order: DXGI (MaxFullFrameLuminance, with the calibrated peak), DisplayID, the EDID's
+// MaxFALL; otherwise the QD-OLED table.
 render::DisplayContract contract_of(const DisplayFacts& facts, const std::optional<KwinOutput>& kwin,
                                     double headroom, double sdr_white_nits = 0.0,
                                     const std::optional<ContentPeak>& system_peak = {});
-// The system's SDR white according to SDL's property (1.0 = 80 nits in scRGB, under Windows only); 0
-// elsewhere or when SDL says nothing. Pure.
+// The SDR white Windows adds to the contract, from SDL's property; 0 when SDL says nothing, and elsewhere:
+// Wayland's reference white is not needed there, the peak is wanted in content units (white of 203). Pure.
 constexpr double sdr_white_nits_of(float sdl_white_level, bool windows) {
-  return windows && sdl_white_level > 0.0F ? static_cast<double>(sdl_white_level) * 80.0 : 0.0;
+  return windows && sdl_white_level > 0.0F ? static_cast<double>(sdl_white_level) * kNitsPerSdlWhite : 0.0;
 }
 
 // "reference 265 nits (k 1.305), peak 1000 nits (766 for content), MaxFALL 261 (200 for content), black

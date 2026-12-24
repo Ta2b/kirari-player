@@ -1,20 +1,25 @@
 // The file a demuxer reads, with its input-output failures retried underneath the demuxer (av/read_retry.h).
 // Above av_read_frame a retry comes too late: at the first failure, matroska drops everything up to the next
 // cluster, or holds the file finished if the failure lasts, and mov has already stepped past the sample it
-// was reading. Header only, module av.
+// was reading. The file itself may answer again while its handle never will (an SMB connection lost under
+// Windows, a disk unplugged then plugged back in): it is opened again where it was. Header only, module av.
 #pragma once
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 
 extern "C" {
 #include <libavformat/avio.h>
 #include <libavutil/dict.h>
 #include <libavutil/mem.h>
+#include <libavutil/time.h>
 }
 
 #include "av/read_retry.h"
@@ -36,10 +41,11 @@ inline int open_file(AVIOContext** io, const std::string& url, int flags, const 
 // The AVFormatContext takes context() as its pb before avformat_open_input, and is closed before this object.
 class FileInput {
  public:
-  // The refusal is an AVERROR code.
+  // url: path as FFmpeg takes it. The refusal is an AVERROR code.
   static std::expected<std::unique_ptr<FileInput>, int> open(const std::string& url,
+                                                             const std::filesystem::path& path,
                                                              const AVIOInterruptCB& interrupt) {
-    std::unique_ptr<FileInput> input(new FileInput(interrupt));
+    std::unique_ptr<FileInput> input(new FileInput(url, path, interrupt));
     // Direct: the only buffer is context()'s, and a large packet is still read in one system call.
     if (const int err = open_file(&input->file_, url, AVIO_FLAG_DIRECT, interrupt); err < 0)
       return std::unexpected(err);
@@ -51,6 +57,7 @@ class FileInput {
       return std::unexpected(AVERROR(ENOMEM));
     }
     input->context_->seekable = input->file_->seekable;
+    input->stamp_ = stamp_of(path);
     return input;
   }
 
@@ -81,6 +88,7 @@ class FileInput {
   int attempts() const { return attempts_; }  // reads tried before giving up
   // Before a seek: the file is tried again, and an error already met no longer passes for the next one.
   void resume() {
+    if (lost_ < 0) reopen();
     lost_ = 0;
     context_->error = 0;
     context_->eof_reached = 0;
@@ -91,13 +99,32 @@ class FileInput {
     failing_reads_ = count;
     failure_ = error;
   }
+  // For the tests: every read of the handle now open fails with `error`, and it no longer knows its size.
+  void fail_handle(int error) { handle_failure_ = error; }
 
  private:
   static constexpr int kBufferBytes = 32 * 1024;  // FFmpeg's own for a file
 
-  explicit FileInput(const AVIOInterruptCB& interrupt) : interrupt_(interrupt) {}
+  // Recognizes the file at its path.
+  struct Stamp {
+    std::uintmax_t bytes = 0;
+    std::filesystem::file_time_type written;
+    bool operator==(const Stamp&) const = default;
+  };
+  static std::optional<Stamp> stamp_of(const std::filesystem::path& path) {
+    std::error_code size_error;
+    std::error_code date_error;
+    const Stamp stamp{.bytes = std::filesystem::file_size(path, size_error),
+                      .written = std::filesystem::last_write_time(path, date_error)};
+    if (size_error || date_error) return std::nullopt;
+    return stamp;
+  }
+
+  FileInput(std::string url, std::filesystem::path path, const AVIOInterruptCB& interrupt)
+      : url_(std::move(url)), path_(std::move(path)), interrupt_(interrupt) {}
 
   int read_once(std::uint8_t* out, int size) {
+    if (handle_failure_ < 0) return handle_failure_;
     if (failing_reads_ > 0) {
       --failing_reads_;
       return failure_;
@@ -106,6 +133,22 @@ class FileInput {
     int got = 0;
     while (got == 0) got = avio_read(file_, out, size);
     return got;
+  }
+
+  // The same file through a new handle, at the same place. The old one stays if the file does not open, or
+  // is no longer the one that was being read.
+  bool reopen() {
+    if (!stamp_ || stamp_of(path_) != stamp_) return false;
+    AVIOContext* fresh = nullptr;
+    if (open_file(&fresh, url_, AVIO_FLAG_DIRECT, interrupt_) < 0) return false;
+    if (avio_seek(fresh, avio_tell(file_), SEEK_SET) < 0) {
+      avio_closep(&fresh);
+      return false;
+    }
+    avio_closep(&file_);
+    file_ = fresh;
+    handle_failure_ = 0;
+    return true;
   }
 
   int read_retried(std::uint8_t* out, int size) {
@@ -121,9 +164,13 @@ class FileInput {
       if (retry.attempts(got) == 0 && on_failure_) on_failure_(got);
       if (!retry.wait(got, [this] { return interrupt_.callback(interrupt_.opaque) != 0; }))
         return AVERROR_EXIT;
-      // The error would come out again at the end of the file, and a failed read can move the position.
-      file_->error = 0;
-      avio_seek(file_, avio_tell(file_), SEEK_SET);
+      const std::int64_t reopening_us = av_gettime_relative();
+      if (!reopen()) {
+        // The error would come out again at the end of the file, and a failed read can move the position.
+        file_->error = 0;
+        avio_seek(file_, avio_tell(file_), SEEK_SET);
+      }
+      retry.spend((av_gettime_relative() - reopening_us) / 1000);
     }
   }
 
@@ -132,10 +179,14 @@ class FileInput {
   }
 
   static std::int64_t seek(void* opaque, std::int64_t offset, int whence) {
-    AVIOContext* file = static_cast<FileInput*>(opaque)->file_;
-    return (whence & AVSEEK_SIZE) != 0 ? avio_size(file) : avio_seek(file, offset, whence);
+    const auto* input = static_cast<FileInput*>(opaque);
+    if ((whence & AVSEEK_SIZE) == 0) return avio_seek(input->file_, offset, whence);
+    return input->handle_failure_ < 0 ? input->handle_failure_ : avio_size(input->file_);
   }
 
+  std::string url_;
+  std::filesystem::path path_;
+  std::optional<Stamp> stamp_;  // of the file as opened
   AVIOInterruptCB interrupt_;
   AVIOContext* file_ = nullptr;
   AVIOContext* context_ = nullptr;
@@ -146,6 +197,7 @@ class FileInput {
   int attempts_ = 0;
   int failing_reads_ = 0;  // for the tests
   int failure_ = 0;
+  int handle_failure_ = 0;
 };
 
 }  // namespace kirari::av

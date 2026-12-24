@@ -3,6 +3,7 @@
 #include "core/file_sync.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -23,7 +24,6 @@
 #endif
 #include <windows.h>
 #else
-#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 #endif
@@ -136,16 +136,20 @@ namespace {
 // one another process is writing right now.
 constexpr auto kOrphanAge = std::chrono::hours(1);
 
-// Beyond this, a file name gives its temporary files a fixed-length prefix: ".<name>.<instant>-<thread>.tmp"
-// adds up to 40 bytes, and a name of 216 to 255 bytes (a screenshot named after a Japanese title) would pass
-// NAME_MAX (255 bytes on ext4, btrfs, xfs) once the temporary file is named.
+// ".<name>.<instant>-<thread>.tmp" adds up to 40 bytes to the file's name. Beyond these two lengths, the
+// temporary file takes a fixed-length name: it would pass a limit that the file itself respects, NAME_MAX
+// (255 bytes on ext4, btrfs, xfs) or the 259 characters of a whole path on a Windows without long paths.
 constexpr std::size_t kLongName = 160;
+constexpr std::size_t kLongPath = 259;
 
-// The start of the temporary files' names of path: ".<name>." or, for a long name, ".<xxh64 of the name>.".
-std::string temp_prefix(const std::filesystem::path& path) {
+// The temporary file that a write to path fills: ".<name>.<suffix>" or, when that is too long, ".<xxh64 of
+// the name>.<suffix>".
+std::filesystem::path temp_file(const std::filesystem::path& path) {
   const std::string name = to_utf8(path.filename());
-  if (name.size() <= kLongName) return "." + name + ".";
-  return std::format(".{:016x}.", xxh64(std::as_bytes(std::span(name))));
+  const std::string suffix = temp_suffix() + ".tmp";
+  std::filesystem::path named = path.parent_path() / path_from_utf8("." + name + "." + suffix);
+  if (name.size() <= kLongName && named.native().size() <= kLongPath) return named;
+  return path.parent_path() / std::format(".{:016x}.{}", xxh64(std::as_bytes(std::span(name))), suffix);
 }
 
 // A name temp_suffix ends: ".<anything>.<instant>-<thread>.tmp", both in lower-case hexadecimal and never
@@ -228,17 +232,20 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
   const std::filesystem::path path = real_destination(given);
   std::error_code error;
   if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), error);
-  const std::filesystem::path temp =
-      path.parent_path() / path_from_utf8(temp_prefix(path) + temp_suffix() + ".tmp");
+  const std::filesystem::path temp = temp_file(path);
   {
+    errno = 0;  // the streams say that they failed, errno alone says why
     std::ofstream out(temp, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     out.close();  // closing flushes the buffer: its failure counts too
     if (!out) {
+      const std::error_code cause(errno, std::generic_category());
       std::filesystem::remove(temp, error);
       if (auto full = lacking_space(path.parent_path(), bytes.size()))
         return std::unexpected(std::move(*full));
-      return std::unexpected(Refusal{RefusalCode::FileUnwritable, to_utf8(temp)});
+      return std::unexpected(
+          Refusal{RefusalCode::FileUnwritable,
+                  cause ? std::format("{}: {}", to_utf8(temp), cause.message()) : to_utf8(temp)});
     }
   }
   // On disk before the rename: a power cut right after does not leave an empty file.

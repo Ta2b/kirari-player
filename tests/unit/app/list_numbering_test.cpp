@@ -119,8 +119,8 @@ TEST_CASE("Numbering: the offset is kept with the folder", "[app][list_numbering
   const std::filesystem::path store = dir / "series.tsv";
   FolderSeries series{.anilist_id = 142838, .episodes = 13, .title = "Part 2", .name_title = "Spy x Family"};
   REQUIRE(remember_folder_series(store, dir.path(), series));
-  CHECK(folder_series(store, dir.path()) == series);
+  CHECK(folder_series(store, dir.path(), {.title = "Spy x Family", .episode = 13}) == series);
   series.offset = 12;
   REQUIRE(remember_folder_series(store, dir.path(), series));
-  CHECK(folder_series(store, dir.path()) == series);
+  CHECK(folder_series(store, dir.path(), {.title = "Spy x Family", .episode = 13}) == series);
 }

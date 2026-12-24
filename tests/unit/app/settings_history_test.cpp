@@ -2,6 +2,9 @@
 #include "app/play/ui/menu/settings_history.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include "app/play/ui/menu/settings_sound.h"
 
 namespace kirari::app::play {
 namespace {
@@ -154,6 +157,43 @@ TEST_CASE("F36-05: a setting changed outside the panel (click on the duration, C
   history.adopt(external, running);
   history.settle(draft);
   CHECK_FALSE(history.can_undo());
+}
+
+// The keys change the delay of the device that plays while another one waits for "Apply" in the draft.
+TEST_CASE("Undo: a delay key follows the device that plays in every kept state", "[app][settings]") {
+  PlaySettings running;
+  running.audio_device = "Headset";
+  running.audio_delay_ms = 50;
+  running.audio_device_delays_ms = {{"", 60}};
+  SettingsHistory history;
+  history.reset(running);
+  PlaySettings draft = running;
+  draft.audio_device.clear();  // "The system's"
+  switch_device_delay(draft, "Headset", {});
+  REQUIRE(draft.audio_delay_ms == 60);
+  REQUIRE(draft.audio_device_delays_ms.at("Headset") == 50);
+  history.settle(draft, "Output device");
+  // One value of the key is the waiting device's own delay: it still is a change of the playing one.
+  const int pressed = GENERATE(60, 70);
+  CAPTURE(pressed);
+  const PlaySettings seen = running;
+  running.audio_delay_ms = pressed;
+  const ExternalChange external = external_changes(seen, running, draft);
+  CHECK(external.has("audio", "delay_ms"));
+  draft = follow_running(draft, seen, running);
+  history.adopt(external, running);
+  history.settle(draft);
+  CHECK(draft.audio_delay_ms == 60);
+  CHECK(draft.audio_device_delays_ms.at("Headset") == pressed);
+  CHECK(history.undo_label() == "Output device");  // no entry of its own
+  const PlaySettings back = history.undo(draft);
+  CHECK(back.audio_device == "Headset");
+  CHECK(back.audio_delay_ms == pressed);
+  CHECK_FALSE(history.can_undo());
+  const PlaySettings again = history.redo(back);
+  CHECK(again.audio_device.empty());
+  CHECK(again.audio_delay_ms == 60);
+  CHECK(again.audio_device_delays_ms.at("Headset") == pressed);
 }
 
 }  // namespace

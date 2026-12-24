@@ -99,8 +99,9 @@ class WindowsHdr {
   std::jthread thread_;                  // started at the first request
 };
 
-// At launch: a screen the previous player turned on without restoring it (crash) is restored, and the file
-// removed.
-void restore_left_hdr(const std::filesystem::path& settings_dir);
+// At launch: the screens the previous player turned on without restoring them (crash, screen unplugged) are
+// restored, each on its own; the file goes with the last one.
+void restore_left_hdr(const std::filesystem::path& settings_dir,
+                      const HdrSystem& system = windows_hdr_system());
 
 }  // namespace kirari::app::play

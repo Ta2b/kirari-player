@@ -9,7 +9,9 @@
 
 namespace kirari::app::play {
 
-SeekPreviews::SeekPreviews() : texture_(kWidth) {}
+SeekPreviews::SeekPreviews() : texture_(preview_pixels(kPreviewWidth, kPreviewMaxScale)) {
+  shared_->width = preview_pixels(kPreviewWidth, 1.0F);
+}
 
 SeekPreviews::~SeekPreviews() {
   stop_reading();
@@ -20,16 +22,29 @@ void SeekPreviews::stop_reading() {
   stop_or_abandon("thumbnails", std::move(thread_), exited_.finished(), shared_);
 }
 
+void SeekPreviews::forget(Shared& shared) {
+  ++shared.generation;
+  shared.cache.clear();
+  shared.wanted.reset();
+  shared.fresh = false;
+}
+
+// The reading thread opens the file again at the new size with the next request.
+void SeekPreviews::set_scale(float scale) {
+  const int width = preview_pixels(kPreviewWidth, scale);
+  const std::scoped_lock lock(shared_->mutex);
+  if (width == shared_->width) return;
+  shared_->width = width;
+  forget(*shared_);
+}
+
 void SeekPreviews::set_file(std::filesystem::path file) {
   {
     const std::scoped_lock lock(shared_->mutex);
     if (file == shared_->file) return;
     shared_->file = std::move(file);
-    ++shared_->generation;
-    shared_->cache.clear();
-    shared_->wanted.reset();
     shared_->failed = false;
-    shared_->fresh = false;
+    forget(*shared_);
   }
   // A thread still reading the previous file (stuck on a share) does not serve the new one: the next hover
   // starts another.
@@ -58,11 +73,12 @@ void SeekPreviews::run(const std::stop_token& stop, Shared& shared) {
     const std::int64_t slice = *shared.wanted;
     const std::uint64_t generation = shared.generation;
     const std::filesystem::path file = shared.file;
+    const int width = shared.width;
     lock.unlock();
 
     if (!reader || opened != generation) {
       reader.reset();
-      auto made = media::KeyframePreview::open(file, kWidth, stop);
+      auto made = media::KeyframePreview::open(file, width, stop);
       if (stop.stop_requested()) return;
       if (!made) {
         log_channel("app")->info("seek bar thumbnails: {}", made.error().detail);
@@ -79,9 +95,13 @@ void SeekPreviews::run(const std::stop_token& stop, Shared& shared) {
     const std::scoped_lock done(shared.mutex);
     if (shared.generation != generation) continue;
     if (shared.wanted == slice) shared.wanted.reset();
-    if (shared.cache.size() >= kCached) {  // the one furthest from the requested slice goes
+    // The ones furthest from the requested slice make room for it.
+    std::size_t bytes = image ? image->rgba.size() : 0;
+    for (const auto& [at, kept] : shared.cache) bytes += kept ? kept->rgba.size() : 0;
+    while (!shared.cache.empty() && (shared.cache.size() >= kCached || bytes > kCachedBytes)) {
       const auto far = std::ranges::max_element(
           shared.cache, {}, [&](const auto& entry) { return std::abs(entry.first - slice); });
+      bytes -= far->second ? far->second->rgba.size() : 0;
       shared.cache.erase(far);
     }
     // An unreadable frame stays noted (null): it is not requested again at each interface frame.

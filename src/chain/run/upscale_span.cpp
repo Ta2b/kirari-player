@@ -303,7 +303,7 @@ std::expected<bool, Refusal> SpanStage::reuses(const DecodedFrame& frame, const 
                          .ungraded_kept = reuse_.ungraded_of == before,
                          .output_has_source = output_has_source_,
                          .intermediates = pair.intermediates,
-                         .debanded = frames_.debanded,
+                         .debanded = frames_.head.debanded,
                          .reduce = pair.reduce},
              facts);
   const bool candidate = rf.same_epoch && !rf.corrupt && rf.has_output && rf.pair_held;
@@ -344,6 +344,7 @@ std::expected<bool, Refusal> SpanStage::settle(const DecodedFrame& frame, const 
   const std::uint32_t before = span_of_[frames_.current() ^ 1U];
   span_of_[frames_.current()] = reused_ ? before : before ^ 1U;
   done_ = false;
+  source_written_ = false;
   body_queued_ = false;
   body_enqueued_us_ = 0;
   return reused_;
@@ -410,7 +411,7 @@ std::expected<void, Refusal> SpanStage::current() {
   lane_.use(gpu::Lane::Upscale);
   if (setup_.engine == nullptr) {  // graded copies (ShotEngines): the source copied, then graded
     auto ok = upscale(frames_.now().rgb->tensor(), span_of_[frames_.current()]);
-    if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.debanded);
+    if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.head.debanded);
     lane_.use(back);
     return ok;
   }
@@ -420,7 +421,7 @@ std::expected<void, Refusal> SpanStage::current() {
   // same queue.
   if (body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) lane_.use(back);
   auto ok = body_queued_ ? std::expected<void, Refusal>{} : body();
-  if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.debanded);
+  if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.head.debanded);
   lane_.use(back);
   return ok;
 }
@@ -507,18 +508,19 @@ std::expected<void, Refusal> SpanStage::write_source(std::uint32_t slot, const g
   std::expected<void, Refusal> ok;
   if (engines_.warps_spanned()) {
     ok = current().and_then([&] { return writer_.write(spanned(frames_.current()), slot, sync); });
-  } else if (reused_ && output_has_source_) {
-    ok = writer_.write(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
+  } else if (output_has_source_ && (reused_ || source_written_)) {
+    ok = writer_.write(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical, or its own
   } else {
     ok = finish(frames_.now().rgb->tensor(), true, slot, sync);
   }
-  if (ok) output_has_source_ = setup_.engine != nullptr;
+  if (ok) output_has_source_ = source_written_ = setup_.engine != nullptr;
   return ok;
 }
 
 std::expected<void, Refusal> SpanStage::write_before(std::uint32_t slot, const gpu::RingWrite& sync) {
   // Its SPAN was done by its own pair, for the warps of this one.
   if (engines_.warps_spanned()) return writer_.write(spanned(frames_.current() ^ 1U), slot, sync);
+  if (setup_.engine != nullptr && before_ready()) return writer_.write(output_->tensor(), slot, sync);
   drop_plan(reuse_);  // output_ is about to change
   return write_created(frames_.before().rgb->tensor(), slot, sync);
 }
@@ -541,7 +543,7 @@ std::expected<void, Refusal> SpanStage::finish(const gpu::Tensor& rgb, bool sour
   if (source && send_tiles(reuse_, *setup_.engine, nullptr)) {
     // Without YUV export: the tail writes its tiles into the slot too, the backend copies the rest there; no
     // more whole 4K copy afterwards (10 to 15% of the GPU in SPAN playback by tiles).
-    const bool ring = !writer_.yuv() && setup_.backend->capabilities().ring_targets;
+    const bool ring = writer_.ring_targets();
     const gpu::RingTarget target = writer_.target(slot, sync);
     auto ok = ring ? setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target)
                    : setup_.backend->enqueue(*setup_.engine, inputs, outputs);
@@ -555,7 +557,7 @@ std::expected<void, Refusal> SpanStage::finish(const gpu::Tensor& rgb, bool sour
   // keep a tensor cache to reuse.
   if (!writer_.yuv()) {
     const gpu::RingTarget target = writer_.target(slot, sync);
-    if (!source && setup_.backend->capabilities().ring_targets && setup_.engine->span_tile_grid().usable()) {
+    if (!source && writer_.ring_targets() && setup_.engine->span_tile_grid().usable()) {
       auto only = setup_.backend->enqueue_ring(*setup_.engine, inputs, {}, target);
       // Older modules reject the empty list with InputMismatch, before any queuing.
       if (only || (only.error().code != RefusalCode::FormatUnsupported &&

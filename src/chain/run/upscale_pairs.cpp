@@ -20,10 +20,11 @@ void PairJudge::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
   if (!setup_.live || !frames_.previous || !facts.scores || frames_.previous->pts_us == kNoPts ||
       frame.pts_us == kNoPts)
     return;
-  facts.known_cut = setup_.live->cuts().cut_between(frames_.previous->pts_us, frame.pts_us);
-  facts.cut_burst = cut_burst_.after_cut(frames_.previous->pts_us);
+  const std::int64_t left_us = shot_us(*frames_.previous);
+  facts.known_cut = setup_.live->cuts().cut_between(left_us, shot_us(frame));
+  facts.cut_burst = cut_burst_.after_cut(left_us);
   const bool measured = measured_cut(facts);
-  cut_burst_.note(frames_.previous->pts_us, measured);
+  cut_burst_.note(left_us, measured);
   if (!facts.known_cut || *facts.known_cut == measured) return;
   if (!*facts.known_cut && facts.cut_burst) ++burst_cuts_;  // "same shot" against a cut in a burst: dropped
   // The first ones in the log: enough to judge frame by frame which one is right.
@@ -34,12 +35,12 @@ void PairJudge::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
                              *facts.known_cut ? "shot" : "cut", facts.scores->scene_score);
 }
 
-bool PairJudge::cut_between(const gpu::PairScores& scores, std::int64_t left_pts_us,
-                            std::int64_t right_pts_us) const {
+bool PairJudge::cut_between(const gpu::PairScores& scores, std::int64_t left_us,
+                            std::int64_t right_us) const {
   PairFacts facts{.scores = scores, .useful_area = analysis_.useful_area()};
-  if (setup_.live && left_pts_us != kNoPts && right_pts_us != kNoPts) {
-    facts.known_cut = setup_.live->cuts().cut_between(left_pts_us, right_pts_us);
-    facts.cut_burst = cut_burst_.after_cut(left_pts_us);
+  if (setup_.live && left_us != kNoPts && right_us != kNoPts) {
+    facts.known_cut = setup_.live->cuts().cut_between(left_us, right_us);
+    facts.cut_burst = cut_burst_.after_cut(left_us);
   }
   return pair_cut(facts);
 }

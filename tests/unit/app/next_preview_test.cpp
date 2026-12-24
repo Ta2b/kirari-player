@@ -7,16 +7,20 @@
 #include <chrono>
 #include <fcntl.h>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <imgui.h>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/ui/seek_previews.h"
 #include "core/utf8_path.h"
+#include "media/bench_clip.h"
 
 namespace kirari::app::play {
 namespace {
@@ -67,6 +71,38 @@ TEST_CASE("Seek bar thumbnails: a reader stuck in open does not hold the closing
     std::this_thread::sleep_for(100ms);
   }
   CHECK(std::chrono::steady_clock::now() - start < 3s);
+}
+
+TEST_CASE("The thumbnails are read at the size they are drawn", "[app][threads]") {
+  const kirari::test::ScratchDir scratch("preview-sizes");
+  const std::filesystem::path clip = scratch.path() / "clip.mkv";
+  REQUIRE(media::write_bench_clip(clip, {.width = 1280, .height = 720, .fps = 24, .seconds = 1}));
+  ImGui::CreateContext();
+  const auto width_of = [](const auto& tile) {
+    for (const auto until = std::chrono::steady_clock::now() + 20s;
+         std::chrono::steady_clock::now() < until;) {
+      if (const std::optional<PreviewTile> shown = tile()) return shown->width;
+      std::this_thread::sleep_for(5ms);
+    }
+    return 0.0F;
+  };
+  {
+    SeekPreviews previews;
+    previews.set_file(clip);
+    const auto thumbnail = [&] { return previews.tile(0); };
+    CHECK(width_of(thumbnail) == kPreviewWidth);
+    // A 4K display at 200 %: the interface's scale changes with the video open.
+    previews.set_scale(2.0F);
+    CHECK(width_of(thumbnail) == 2.0F * kPreviewWidth);
+    previews.release_texture();
+    NextPreview next;
+    next.set_scale(1.5F);
+    next.set(clip, scratch.path() / "themes.tsv");
+    const auto image = [&] { return next.tile(); };
+    CHECK(width_of(image) == 1.5F * kNextImageWidth);
+    next.release_texture();
+  }
+  ImGui::DestroyContext();
 }
 
 }  // namespace kirari::app::play

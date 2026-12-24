@@ -5,10 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
-#include <sstream>
 
 #include "app/play/session/tsv_store.h"
-#include "core/charconv.h"
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
@@ -20,21 +18,7 @@ constexpr std::string_view kFileName = "build-times.tsv";
 // Like expected_build_seconds: more pixels lengthen preparation as pixels^0.8; fewer hardly shorten it.
 constexpr double kPixelExponent = 0.8;
 
-std::vector<std::string_view> fields(std::string_view line) {
-  std::vector<std::string_view> out;
-  while (true) {
-    const std::size_t tab = line.find('\t');
-    out.push_back(line.substr(0, tab));
-    if (tab == std::string_view::npos) break;
-    line.remove_prefix(tab + 1);
-  }
-  return out;
-}
-
-template <class T>
-bool number(std::string_view text, T& out) {
-  return !text.empty() && core::from_chars(text.data(), text.data() + text.size(), out).ec == std::errc{};
-}
+constexpr std::size_t kFields = 5;
 
 bool same_key(const BuildKey& a, const BuildKey& b) {
   return a.model == b.model && a.width == b.width && a.height == b.height && a.backend == b.backend;
@@ -44,19 +28,16 @@ bool same_key(const BuildKey& a, const BuildKey& b) {
 
 std::vector<BuildRecord> parse_build_history(std::string_view text) {
   std::vector<BuildRecord> records;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    std::string_view line = text.substr(0, end);
-    text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
-    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+  for (const std::string_view line : tsv::lines(text)) {
     if (line.empty() || line.front() == '#') continue;
-    const auto f = fields(line);
-    if (f.size() != 5) continue;
+    const std::vector<std::string_view> f = tsv::fields(line);
+    if (f.size() < kFields) continue;
     BuildRecord r;
     r.key.model = std::string(f[0]);
     r.key.backend = std::string(f[3]);
-    if (r.key.model.empty() || !number(f[1], r.key.width) || !number(f[2], r.key.height) ||
-        !number(f[4], r.seconds) || r.key.width <= 0 || r.key.height <= 0 || !std::isfinite(r.seconds) ||
+    r.later = tsv::later_fields(line, kFields);
+    if (r.key.model.empty() || !tsv::number(f[1], r.key.width) || !tsv::number(f[2], r.key.height) ||
+        !tsv::number(f[4], r.seconds) || r.key.width <= 0 || r.key.height <= 0 || !std::isfinite(r.seconds) ||
         r.seconds <= 0.0 || r.seconds > 24.0 * 3600.0)
       continue;
     records.push_back(std::move(r));
@@ -73,8 +54,8 @@ std::string format_build_history(const std::vector<BuildRecord>& records) {
   std::ranges::reverse(kept);
   std::string text = "# Real durations of engine preparations: model, width, height, backend, s\n";
   for (const BuildRecord& r : kept)
-    text += std::format("{}\t{}\t{}\t{}\t{:.1f}\n", r.key.model, r.key.width, r.key.height, r.key.backend,
-                        r.seconds);
+    text += std::format("{}\t{}\t{}\t{}\t{:.1f}{}\n", r.key.model, r.key.width, r.key.height, r.key.backend,
+                        r.seconds, r.later);
   return text;
 }
 

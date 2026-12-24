@@ -7,6 +7,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/live/chain.h"
 #include "app/play/settings/settings.h"
@@ -19,7 +20,7 @@ using Catch::Approx;
 
 media::Shot shot_of(float apl) {
   media::Shot s;
-  s.meta.apl_mean_nits = apl;
+  s.apl_mean_nits = apl;
   return s;
 }
 
@@ -132,6 +133,26 @@ TEST_CASE("anime: SDR output cuts the LUT stack, PQ output keeps it", "[app][ani
   const render::GradeChoice hdr_source = grade_of(s, 1000, {}, {}, true);
   CHECK_FALSE(hdr_source.pq.has_value());
   CHECK_FALSE(hdr_source.sdr_anime.has_value());
+}
+
+TEST_CASE("anime: the SDR output does not follow the display's HDR peak", "[app][anime]") {
+  // A display in HDR in the system, whose peak the content sees falls to 203 nits (KDE's SDR brightness at
+  // the panel's peak): its shoulder started under the lifted white, and the SDR image lost its whites.
+  PlaySettings s;
+  s.hdr_native = GENERATE(false, true);
+  const render::GradeChoice reference = grade_of(s, 1000);
+  REQUIRE(reference.sdr_anime.has_value());
+  CHECK(reference.sdr_anime->peak == render::grade_limits::kDefaultPeakNits);
+  for (const int peak : {203, 250, 400, 1600}) {
+    CAPTURE(peak);
+    const render::GradeChoice choice = grade_of(s, peak);
+    REQUIRE(choice.sdr_anime.has_value());
+    CHECK(*choice.sdr_anime == *reference.sdr_anime);
+    REQUIRE(choice.pq.has_value());
+    CHECK(choice.pq->peak == peak);
+  }
+  s.true_hdr_peak = 250;  // set by hand: the HDR output's too
+  CHECK(*grade_of(s, 1000).sdr_anime == *reference.sdr_anime);
 }
 
 TEST_CASE("anime: the pep in % becomes the grade's contrast and saturation", "[app][anime]") {

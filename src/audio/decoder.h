@@ -31,6 +31,8 @@ class AudioDecoder {
   std::expected<std::vector<PcmBlock>, Refusal> drain();
   // Seek: forgets the current packets and the resampler's state.
   void flush();
+  // The speed of the frames to come (PcmConverter::set_speed).
+  void set_speed(double speed) { converter_.set_speed(speed); }
   PcmFormat output() const { return converter_.output(); }
 
  private:

@@ -42,13 +42,6 @@ namespace kirari::app::play {
 
 namespace {
 
-// What the "Report a problem" report says about the card and the played preset.
-void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const GpuDevice& device) {
-  note_report_fact("GPU", gpu_line(gpu));
-  note_preset_facts(settings);  // preset and changed settings
-  if (device.vendor() == GpuVendor::Nvidia) note_report_fact("NVIDIA driver", device.driver_version);
-}
-
 // The Quality level's f32 sums are not held (span_variant_order): the log and the report say so.
 void warn_span_fallback(spdlog::logger& log) {
   log.warn("SPAN: no usable package with f32 sums, f16 sums instead");
@@ -83,14 +76,16 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
   return {};
 }
 
-std::string ChainEngines::span_label() const {
+std::string ChainEngines::span_label(const PlaySettings& settings) const {
+  std::string sizes = source_size;
+  if (reduced) sizes += std::format(" → {} {}x{}", label(settings.downscale), work.width, work.height);
   if (anime4k)
     return std::format("Anime4K ×2 · {} · mode {} · libplacebo · {} → {}x{}", render::name(anime4k->size),
-                       render::name(anime4k->mode), reduce, work.width * 2, work.height * 2);
-  if (!model) return i18n::tr_format("no upscaling · {}", reduce);
+                       render::name(anime4k->mode), sizes, work.width * 2, work.height * 2);
+  if (!model) return i18n::tr_format("no upscaling · {}", sizes);
   return std::format("SPAN ×{} · {} {} · {} · {} → {}x{}", factor, core::to_utf8(model->path.stem()),
                      span_variant ? std::string(variant_text(span_variant->kind)) : std::string("FP16"),
-                     backend_name, reduce, work.width * factor, work.height * factor);
+                     backend_name, sizes, work.width * factor, work.height * factor);
 }
 
 UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr<LiveSettings> live,
@@ -154,6 +149,7 @@ void note_opened(ChainEngines& c, const Player& p, const PlaySettings& settings)
               .output_height = c.work.height * kSpanFactor,
               .span = c.engine != nullptr,
               .rife_loaded = c.interpolates()};
+  c.opened.gmfss = c.gmfss_use == GmfssUse::Only;
   c.opened.drba = c.use_drba();  // shot by shot: RIFE stays the chain's engine
   c.opened.drba_fused = c.opened.drba && c.drba_fused;
   c.opened.drba_motion = c.opened.drba && c.drba_motion;
@@ -310,7 +306,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     const std::string signature =
         !failure.temporal_fix        ? stage_signature(stage, plan->settings, width, height, library, rates)
         : watch_now(failure.refusal) ? temporal_cancel_signature(library)
-                                     : temporal_refusal_signature(library, width, height);
+                                     : temporal_refusal_signature(library, plan->settings, width, height);
     refused.remember({.stage = stage,
                       .signature = signature,
                       .refusal = failure.refusal,
@@ -673,18 +669,17 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   }
   c.factor = c.model ? kSpanFactor : 1;
   c.order_factor = order_factor(settings, display_refresh_hz(p.screen.window()), fps_of(p.video.frame_rate));
-  const bool reduced = c.work != decoded;
-  c.reduce = video.decoded_crop() ? i18n::tr_format("{}x{} → {}x{} (decoder crop)", video.width, video.height,
-                                                    decoded.width, decoded.height)
-                                  : std::format("{}x{}", video.width, video.height);
-  if (reduced) c.reduce += std::format(" → {} {}x{}", label(settings.downscale), c.work.width, c.work.height);
+  c.reduced = c.work != decoded;
+  c.source_size = video.decoded_crop() ? i18n::tr_format("{}x{} → {}x{} (decoder crop)", video.width,
+                                                         video.height, decoded.width, decoded.height)
+                                       : std::format("{}x{}", video.width, video.height);
   const GpuFacts gpu = gpu_facts(p.screen);
   log->info("GPU: {}", gpu_line(gpu));
-  note_gpu_facts(gpu, settings, p.screen.device());
-  if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
-                                     p.screen.device());
-      told)
-    p.add_notice(*told);
+  note_card_facts(gpu, p.screen.device());
+  note_preset_facts(settings);
+  p.add_notice(note_render_device(
+      p.screen.window(), p.display ? p.display->connector : std::string(), p.screen.device(),
+      scripted_run(p.options) ? std::filesystem::path() : paths::notices(p.settings_path.parent_path())));
   const std::span<const std::string_view> rife_order = rife_preference(gpu);
   auto rife_found = choose_rife_model(p.options, p.paths.home, settings, rife_order, p.paths.models);
   if (rife_found) c.rife_choice = std::move(*rife_found);

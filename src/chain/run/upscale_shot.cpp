@@ -54,16 +54,17 @@ std::expected<void, Refusal> ShotEngines::follow(const DecodedFrame& frame,
                                                  const std::function<std::expected<void, Refusal>()>& leave) {
   if (!setup_.drba_by_shot || setup_.live == nullptr || frame.pts_us == kNoPts) return {};
   const ShotPlanBook& book = setup_.live->shot_plan();
-  const std::optional<ShotChoice> choice = book.at(frame.pts_us);
+  const std::int64_t at_us = shot_us(frame);
+  const std::optional<ShotChoice> choice = book.at(at_us);
   if (!choice) {  // not analyzed yet: the engine stays
     ++play_.unknown_frames;
   } else if (const bool want = choice->motion == ShotMotion::Drba; want != play_.drba) {
     const bool fresh = !previous || previous->epoch != frame.epoch || previous->pts_us == kNoPts;
-    const bool cut = !fresh && book.cut_between(previous->pts_us, frame.pts_us).value_or(false);
+    const bool cut = !fresh && book.cut_between(shot_us(*previous), at_us).value_or(false);
     if (fresh || cut) {
       if (auto ok = leave(); !ok) return ok;
       log_channel("gpu")->info("shot by shot: {} at {:.1f} s, {}", want ? "DistilDRBA" : "RIFE",
-                               static_cast<double>(frame.pts_us) / 1e6, book.describe(frame.pts_us));
+                               static_cast<double>(frame.pts_us) / 1e6, book.describe(at_us));
       play_.drba = want;
       ++(want ? play_.to_drba : play_.to_rife);
     } else {
@@ -77,7 +78,7 @@ std::expected<void, Refusal> ShotEngines::follow(const DecodedFrame& frame,
 bool ShotEngines::temporal_wanted(const DecodedFrame& frame) {
   if (!setup_.temporal_by_shot || setup_.live == nullptr) return true;
   // A shot not analyzed yet keeps TemporalFix: flicker costs more than one pass too many.
-  const std::optional<ShotChoice> choice = setup_.live->shot_plan().at(frame.pts_us);
+  const std::optional<ShotChoice> choice = setup_.live->shot_plan().at(shot_us(frame));
   const bool wanted = !choice || choice->temporal;
   ++(wanted ? play_.temporal_frames : play_.temporal_skipped);
   return wanted;

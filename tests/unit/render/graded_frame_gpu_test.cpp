@@ -216,11 +216,10 @@ TEST_CASE("frame graded before the warp: what is left of a flash is what the lim
         std::array<double, 2> graded_first{};
         for (std::size_t i = 0; i < 2; ++i) {
           const Pixels source = flat(i == 0 ? flash.low : flash.high);
-          const std::array gains{i == 0 ? flash.low_gain : flash.high_gain};
-          source_first.at(i) =
-              light(nits_at(output.before_grade(source, dim.hook_for(1, 1, gains)), kSide / 2));
-          graded_first.at(i) = light(
-              nits_at(output.after_grade(source, dim.hook_for(1, 1, gains, gpu.grade->curve())), kSide / 2));
+          const float gain = i == 0 ? flash.low_gain : flash.high_gain;
+          source_first.at(i) = light(nits_at(output.before_grade(source, dim.hook_for(gain)), kSide / 2));
+          graded_first.at(i) =
+              light(nits_at(output.after_grade(source, dim.hook_for(gain, gpu.grade->curve())), kSide / 2));
         }
         CAPTURE(peak, white, flash.high, source_first, graded_first);
         CHECK(graded_first[0] == Catch::Approx(source_first[0]).margin(1.5));

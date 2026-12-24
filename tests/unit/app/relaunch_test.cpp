@@ -5,12 +5,18 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <vector>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_timer.h>
 #include <catch2/catch_test_macros.hpp>
 #include <spdlog/sinks/basic_file_sink.h>
 
@@ -23,9 +29,11 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/single_instance.h"
 #include "app/play/session/external_subtitles.h"
 #include "app/play/session/tracks.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/home_screen.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
 #include "core/log.h"
@@ -78,6 +86,8 @@ TEST_CASE("Stuck closing: the cause is in the log file before the exit (E60-01)"
   std::ifstream in(file);
   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   CHECK(text.contains("closing the chain blocked for 60 s"));
+  // The subtitles' thread is waited for too: a script it takes minutes to draw is not a silent card.
+  CHECK(text.contains("subtitles"));
 }
 #endif
 
@@ -295,13 +305,16 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   REQUIRE(target);
   CHECK(target->file == dir / "e01.mkv");
   CHECK(target->reason == RelaunchReason::GpuLost);
-  CHECK_FALSE(target->start_us);  // the remembered resume point applies
+  CHECK_FALSE(target->start_us);  // no frame shown yet: the remembered resume point applies
   CHECK(target->tracks.audio == 1);
   CHECK_FALSE(target->paused);
   // Another audio track, subtitles dropped and shifted, a pause since the opening: the relaunch gives those
   // back.
   update_stall_relaunch(
       RelaunchTracks{.audio = 2, .dropped_subtitles = {dir / "e01.ass"}, .subtitle_delay_ms = -250}, true);
+  // The last instant shown: near the end, nothing is remembered to resume at.
+  follow_stall_position(1'350'000'000);
+  follow_stall_position(std::numeric_limits<std::int64_t>::min());  // a chain that reopens, no frame yet
   CHECK(ask_stall_relaunch());
   const auto changed = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   REQUIRE(changed);
@@ -310,6 +323,22 @@ TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playin
   CHECK(changed->tracks.dropped_subtitles == std::vector<std::filesystem::path>{dir / "e01.ass"});
   CHECK(changed->tracks.subtitle_delay_ms == -250);
   CHECK(changed->paused);
+  CHECK(changed->start_us == 1'350'000'000);
+  // Another video starts without the instant of the previous one.
+  set_stall_relaunch(paths, dir / "e02.mkv", RelaunchTracks{}, false);
+  CHECK(ask_stall_relaunch());
+  const auto next = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(next);
+  CHECK_FALSE(next->start_us);
+  // Within the minute of a first loss, the guard exits; the same video relaunches once the minute is over.
+  relaunch = false;
+  set_stall_relaunch(paths, dir / "e02.mkv", RelaunchTracks{}, false, core::unix_now_s() + 60);
+  CHECK_FALSE(ask_stall_relaunch());
+  CHECK_FALSE(relaunch);
+  set_stall_relaunch(paths, dir / "e02.mkv", RelaunchTracks{}, false, core::unix_now_s());
+  CHECK(ask_stall_relaunch());
+  CHECK(relaunch);
+  std::ignore = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
   clear_stall_relaunch();
   relaunch = false;
   CHECK_FALSE(ask_stall_relaunch());
@@ -578,6 +607,199 @@ TEST_CASE("Relaunch: the arguments replayed, without the previous --relaunched="
   CHECK(kept[0] == "C:\\Mes vidéos\\a.mkv");
   CHECK(kept[1] == "--fullscreen");
   CHECK(kept[2] == "--relaunched=gpu-lost");
+}
+
+TEST_CASE("Relaunch: a launch that waited for an installation keeps its own video", "[app][relaunch]") {
+  // The player that installed restarts on its video (relaunch.txt); the launch that waited starts over beside
+  // it, as the user's: said to be a restart, it took that video in place of its own.
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-waited");
+  const PlayerPaths paths{.data = dir};
+  const auto options_of = [](std::span<const std::string_view> launched) {
+    const std::vector<std::string> kept =
+        relaunch_arguments(launched, parse_play_options(launched).value().relaunched);
+    const std::vector<std::string_view> replayed(kept.begin(), kept.end());
+    return parse_play_options(replayed).value();
+  };
+  const auto store = relaunch_target_file(dir);
+  REQUIRE(write_relaunch_target(store, {.file = "/v/a.mkv", .written_s = core::unix_now_s()}));
+  PlayOptions waited = options_of(std::array<std::string_view, 1>{"/v/b.mkv"});
+  CHECK(waited.relaunched == RelaunchedFor::None);
+  CHECK_FALSE(take_relaunch(waited, paths, core::unix_now_s()));
+  CHECK(waited.file == "/v/b.mkv");
+  // A restart that starts over (a version undone at launch) still reopens its video.
+  REQUIRE(write_relaunch_target(store, {.file = "/v/a.mkv", .written_s = core::unix_now_s()}));
+  PlayOptions restarted = options_of(std::array<std::string_view, 2>{"/v/x.mkv", "--relaunched=gpu-lost"});
+  CHECK(restarted.relaunched == RelaunchedFor::GpuLost);
+  CHECK(take_relaunch(restarted, paths, core::unix_now_s()));
+  CHECK(restarted.file == "/v/a.mkv");
+}
+
+TEST_CASE("Relaunch: the video opened while the player leaves is the one that comes back",
+          "[app][relaunch]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-left");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch};
+  const auto store = relaunch_target_file(dir);
+  const RelaunchTracks tracks{.audio = 2, .subtitle_delay_ms = 250, .muted = true};
+  REQUIRE(ask_relaunch(paths, "/v/a.mkv", 5'000'000, true, RelaunchReason::Settings, tracks));
+  {
+    // Dropped on the update screen, which opens nothing: given back to the queue when it ends.
+    DeferredDrops drops;
+    SDL_Event event{};
+    REQUIRE(push_forwarded_files({"/v/b.mkv", "/v/notes.txt"}));
+    while (SDL_PollEvent(&event)) CHECK(drops.keep(event) == (event.type == SDL_EVENT_DROP_FILE));
+  }
+  reopen_left_video(store, take_left_files(), core::unix_now_s());
+  PlayOptions options;
+  options.relaunched = RelaunchedFor::Settings;
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(options.file == "/v/b.mkv");
+  // At its own resume point, playing, with what holds for the session.
+  CHECK_FALSE(taken->start_us);
+  CHECK_FALSE(taken->paused);
+  CHECK_FALSE(taken->tracks.audio);
+  CHECK(taken->tracks.subtitle_delay_ms == 250);
+  CHECK(taken->tracks.muted);
+  CHECK(taken->reason == RelaunchReason::Settings);
+  // Nothing received, or not a video: the target stays.
+  REQUIRE(ask_relaunch(paths, "/v/a.mkv", 5'000'000, true, RelaunchReason::Settings, tracks));
+  reopen_left_video(store, take_left_files(), core::unix_now_s());
+  reopen_left_video(store, std::array<std::string, 1>{"/v/a.ass"}, core::unix_now_s());
+  const auto kept = take_relaunch_target(store, core::unix_now_s());
+  REQUIRE(kept);
+  CHECK(kept->file == std::filesystem::absolute("/v/a.mkv"));
+  CHECK(kept->start_us == 5'000'000);
+  SDL_Quit();
+}
+
+// "Loading" stays: the same video reopens and its share no longer answers. Another launch hands a video over,
+// answered "ok", and nothing reads the queue any more.
+TEST_CASE("Relaunch: a closing that never ends opens the video received meanwhile", "[app][relaunch]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-stuck");
+  bool relaunch = false;
+  RelaunchedFor reason = RelaunchedFor::EngineUpdated;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch, .relaunch_reason = &reason};
+  const auto store = relaunch_target_file(dir);
+  const RelaunchTracks session{.subtitle_delay_ms = 250, .muted = true};
+  withdraw_relaunch(paths);  // another test's
+  // Nothing received, or not a video: the player says that it closes.
+  CHECK_FALSE(ask_stuck_relaunch(paths, std::nullopt, session));
+  REQUIRE(push_forwarded_files({"/home/notes.txt"}));
+  CHECK_FALSE(ask_stuck_relaunch(paths, std::nullopt, session));
+  CHECK_FALSE(relaunch);
+  CHECK_FALSE(std::filesystem::exists(store));
+  REQUIRE(push_forwarded_files({"/home/b.mkv"}));
+  CHECK(ask_stuck_relaunch(paths, std::nullopt, session));
+  CHECK(relaunch);
+  CHECK(reason == RelaunchedFor::Settings);
+  // One more, before the process goes: the relaunch itself takes it (main.cpp).
+  REQUIRE(push_forwarded_files({"/films/c.mkv"}));
+  CHECK(ask_stuck_relaunch(paths, std::nullopt, session));
+  auto taken = take_relaunch_target(store, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(taken->file == std::filesystem::absolute("/home/b.mkv"));
+  CHECK_FALSE(taken->start_us);
+  CHECK_FALSE(taken->paused);
+  CHECK(taken->tracks.subtitle_delay_ms == 250);
+  CHECK(taken->tracks.muted);
+  CHECK(take_left_files() == std::vector<std::string>{"/films/c.mkv"});
+  withdraw_relaunch(paths);
+  // The video asked for in place of the one that closes comes first; the relaunch takes the other.
+  REQUIRE(push_forwarded_files({"/home/b.mkv"}));
+  CHECK(ask_stuck_relaunch(paths, RelaunchTarget{.file = "/home/next.mkv", .start_us = 5}, session));
+  taken = take_relaunch_target(store, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(taken->file == std::filesystem::absolute("/home/next.mkv"));
+  CHECK(taken->start_us == 5);
+  CHECK(take_left_files() == std::vector<std::string>{"/home/b.mkv"});
+  withdraw_relaunch(paths);
+  SDL_Quit();
+}
+
+TEST_CASE("Relaunch: a video acknowledged once the loop has ended starts the player again",
+          "[app][relaunch][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-acknowledged");
+  const PlayerPaths paths{.data = dir};
+  const auto store = relaunch_target_file(dir);
+  // The video has ended, its folder is still searched for a next one: the channel answers "ok", and nobody
+  // reads the queue any more.
+  auto leaving = claim_instance(dir, instance_key(dir), {});
+  REQUIRE(leaving.listener != nullptr);
+  REQUIRE(claim_instance(dir, instance_key(dir), {"/v/b.mkv"}).forwarded);
+  leaving.listener.reset();
+  CHECK(start_again_on_left_video(store, core::unix_now_s()));
+  PlayOptions options;
+  options.relaunched = RelaunchedFor::Settings;
+  options.file = "/v/a.mkv";
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(options.file == "/v/b.mkv");
+  CHECK_FALSE(taken->start_us);
+  CHECK_FALSE(taken->paused);
+  // Nothing left, or not a video: the player closes.
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  REQUIRE(push_forwarded_files({"/v/notes.txt"}));
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  // Neither a drop on the window nor a video that waited behind the wizard reopens the player the user
+  // closes.
+  SDL_Event drop{};
+  drop.type = SDL_EVENT_DROP_FILE;
+  drop.drop.data = "/v/c.mkv";
+  REQUIRE(SDL_PushEvent(&drop));
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  {
+    DeferredDrops drops;
+    SDL_Event event{};
+    REQUIRE(push_forwarded_files({"/v/d.mkv"}));
+    while (SDL_PollEvent(&event)) drops.keep(event);
+  }
+  CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+  CHECK_FALSE(std::filesystem::exists(store));
+  SDL_Quit();
+}
+
+// "Loading" lasts: a video opened from another launch waits in SDL's queue, and so does the closing of the
+// window, which the wait only looks at (pumped_task.h).
+TEST_CASE("Relaunch: a video received before the window is closed does not bring the player back",
+          "[app][relaunch]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const auto store = relaunch_target_file(fresh_dir("kirari-relaunch-closed-loading"));
+  const auto later = [] { SDL_Delay(2); };  // the clock of the events has moved on
+  const auto close = [&](SDL_EventType type) {
+    later();
+    SDL_Event event{};
+    event.type = type;
+    REQUIRE(SDL_PushEvent(&event));
+    later();
+  };
+  for (const SDL_EventType type : {SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_QUIT}) {
+    CAPTURE(type);
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    // The video that loads, opened again, then another one: the user has seen that nothing came, and closes.
+    REQUIRE(push_forwarded_files({"/loading/a.mkv"}));
+    REQUIRE(push_forwarded_files({"/before/b.mkv"}));
+    close(type);
+    CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+    CHECK_FALSE(std::filesystem::exists(store));
+    // Opened after the closing, the player still tearing down: it opens, even after an older one.
+    REQUIRE(push_forwarded_files({"/before/c.mkv"}));
+    SDL_FlushEvent(type);
+    close(type);
+    REQUIRE(push_forwarded_files({"/loading/a.mkv"}));
+    CHECK(start_again_on_left_video(store, core::unix_now_s()));
+    const auto taken = take_relaunch_target(store, core::unix_now_s());
+    REQUIRE(taken);
+    CHECK(taken->file == "/loading/a.mkv");
+  }
+  SDL_Quit();
 }
 
 TEST_CASE("F19-04: --relaunched= goes before \"--\", where it is still read as an option",

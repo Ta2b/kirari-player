@@ -55,7 +55,7 @@
 0.0
 
 //!PARAM adapt
-//!DESC 1 = source white at sdr_white, flat areas at half the peak (native route); 0 = paper white
+//!DESC 1 = source white at sdr_white (native route); 0 = at paper white
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0

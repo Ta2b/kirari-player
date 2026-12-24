@@ -52,14 +52,14 @@ struct DrbaExpectedWiring {
 DrbaExpectedWiring drba_expected_wiring(int tail);
 
 // Recognizes the graph. Refused: ModelUnreadable, InputMismatch (inputs that are not "pair01" and "pair12" in
-// 1 × 7 × H × W FP16), FormatUnsupported (external weights, nested graphs), FieldMissing (unknown structure).
+// 1 × 7 × H × W FP16), ModelMismatch (external weights, nested graphs, unknown structure).
 std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model);
 
 // "Motion" DistilDRBA: the same graph, which outputs the full-resolution flow (1 × 4, "/Mul_59") and the mask
 // after sigmoid (1 × 1, "/Sigmoid") instead of the blended image. The graph's final warp reads the center
 // image (flow 0-1, mask weight) and that of the chosen side (flow 2-3), which are always a and b of the pair:
 // the warp and blend of kernels/spec/warp.h redo them, on the upscaled images. Refused: ModelUnreadable,
-// FieldMissing (absent tensors: another export).
+// ModelMismatch (absent tensors: another export).
 inline constexpr std::string_view kDrbaFlowTensor = "/Mul_59_output_0";
 inline constexpr std::string_view kDrbaMaskTensor = "/Sigmoid_output_0";
 std::expected<std::vector<std::byte>, Refusal> with_drba_motion_outputs(std::span<const std::byte> model);
@@ -95,7 +95,7 @@ struct DrbaFusedManifest {
 };
 
 std::string format_drba_manifest(const DrbaFusedManifest& manifest);
-// Refused: FieldMissing, FieldOutOfRange (absent or unknown field, or split/size the kernels do not accept).
+// Refused: ModelMismatch, FieldOutOfRange (absent or unknown field, or split/size the kernels do not accept).
 std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view text);
 // The manifest of file path, read then parsed. Refused: FileUnreadable, those of parse_drba_manifest.
 std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesystem::path& path);

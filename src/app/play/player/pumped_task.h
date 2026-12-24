@@ -155,11 +155,18 @@ class PumpedTask {
                      }),
                      [shared, fn = std::move(fn)](const std::stop_token&, const ThreadReport&) mutable {
                        std::optional<std::expected<T, Refusal>> done{fn()};
-                       const std::scoped_lock lock(shared->mutex);
-                       if (!shared->abandoned) shared->result = std::move(done);
+                       std::unique_lock lock(shared->mutex);
+                       if (!shared->abandoned) {
+                         shared->result = std::move(done);
+                       } else {
+                         // Nobody waits for it any more: it goes on this thread, before finished. Whoever
+                         // reads finished joins the thread, and closing a file can wait for its share.
+                         lock.unlock();
+                         done.reset();
+                         lock.lock();
+                       }
                        shared->finished = true;
                        shared->done.notify_all();
-                       // abandoned: done is destroyed here, on this thread, under the lock
                      });
     if (!started) return std::unexpected(std::move(started.error()));
     return PumpedTask(std::string(name), std::move(shared), std::move(*started));
@@ -184,12 +191,13 @@ class PumpedTask {
     constexpr auto kSlice = std::chrono::milliseconds(16);
     bool closed = false;
     while (true) {
-      const auto now = std::chrono::steady_clock::now();
-      if (limit && now - from_ >= *limit) break;
+      // Before the limit: a task that ended in time may be waited for only after it.
       if (auto done = take()) {
         thread_.join();  // the body returned its result: immediate join
         return std::move(*done);
       }
+      const auto now = std::chrono::steady_clock::now();
+      if (limit && now - from_ >= *limit) break;
       if (pump) pump_window_events();
       if (closable && window_close_requested()) {
         closed = true;

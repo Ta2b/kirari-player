@@ -91,6 +91,48 @@ TEST_CASE("C13-03: clock stopped, the end comes after a one-second grace", "[app
   CHECK(screen.now_us < 1'100'000);
 }
 
+// The sound goes on under the last image. Resumed, the clock is still stopped until the device plays.
+TEST_CASE("A pause on the last image does not cut the sound that goes on", "[app][session]") {
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.duration_us = 12'000'000, .display_period_us = 16'667}, stages, screen,
+                  clock);
+  session.handle(ring_frame(0, 0));
+  session.handle(ring_frame(1, kSourceUs));
+  session.handle(StreamEnded{.epoch = 0, .read = {.played_us = 12'000'000, .all_us = 12'000'000}});
+  std::int64_t media = 0;
+  double rate = 1.0;
+  const auto run = [&](std::int64_t for_us) {
+    for (const std::int64_t until = screen.now_us + for_us; screen.now_us < until && !session.finished();) {
+      clock.value = {.media_us = media, .host_us = screen.now_us, .rate = rate, .valid = true};
+      REQUIRE(session.tick(screen.now_us));
+      screen.now_us += 10'000;
+      if (rate > 0.0) media += 10'000;
+    }
+  };
+  run(8'000'000);
+  REQUIRE_FALSE(session.finished());
+  session.command(cmd::Pause{});
+  rate = 0.0;
+  run(12'000'000);
+  session.command(cmd::Play{});
+  SECTION("the device opens again, then the sound is heard to its end") {
+    run(2'000'000);
+    CHECK_FALSE(session.finished());
+    rate = 1.0;
+    run(3'900'000);
+    CHECK_FALSE(session.finished());
+    run(1'000'000);
+    CHECK(session.finished());
+    CHECK(media < 12'100'000);
+  }
+  SECTION("a sound that never restarts does not hold the image") {
+    run(6'000'000);
+    CHECK(session.finished());
+  }
+}
+
 namespace {
 
 // The media time where playback ends, for a file of duration_us whose stream ended after two frames, `read`
@@ -119,7 +161,7 @@ Ending ending(std::int64_t duration_us, const media::ReadExtent& read, bool lost
             .code = RefusalCode::IoFailed, .detail = "packet read, after 24 attempts", .recoverable = true}});
   session.handle(StreamEnded{.epoch = 0, .read = read});
   std::int64_t media = 0;
-  for (; !session.finished() && media < 90'000'000; media += 10'000, screen.now_us += 10'000) {
+  for (; !session.finished() && media < 200'000'000; media += 10'000, screen.now_us += 10'000) {
     clock.value = {.media_us = media, .host_us = screen.now_us, .rate = 1.0, .valid = true};
     (void)session.tick(screen.now_us);
   }
@@ -178,6 +220,20 @@ TEST_CASE("A held end card or a longer track is not a cut file", "[app][session]
   const Ending credits = ending(31'000'000, {.played_us = 1'000'000, .all_us = 31'000'000});
   CHECK(credits.at_us >= 31'000'000);
   CHECK_FALSE(credits.cut_at_us);
+}
+
+TEST_CASE("The sound of a picture that ended long before is heard to its end", "[app][session]") {
+  const Ending heard = ending(100'000'000, {.played_us = 100'000'000, .all_us = 100'000'000});
+  CHECK(heard.at_us >= 100'000'000);
+  CHECK(heard.at_us < 100'200'000);
+  // The file given up by the source: the sound it read, all the same.
+  const Ending lost = ending(600'000'000, {.played_us = 100'000'000, .all_us = 100'000'000}, true);
+  CHECK(lost.at_us >= 100'000'000);
+  CHECK(lost.at_us < 100'200'000);
+  // Without a sound, a line of subtitles or an announced duration holds the last image one minute at most.
+  const Ending held = ending(150'000'000, {.played_us = 1'000'000, .all_us = 150'000'000});
+  CHECK(held.at_us >= 59'000'000);
+  CHECK(held.at_us < 62'000'000);
 }
 
 // A sign left open to five minutes in a file of eight seconds: the container's duration is the sign's.

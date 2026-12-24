@@ -26,6 +26,8 @@ TEST_CASE("an episode number in brackets stays in the title", "[recent]") {
   CHECK(recent_title("/a/[VCB-Studio] Fate Zero [00][Hi10p_1080p].mkv") == "Fate Zero - 00");
   CHECK(recent_title("/a/[Group] Show [12.5][1080p].mkv") == "Show - 12.5");
   CHECK(recent_title("/a/[Group] Show [01-02][1080p].mkv") == "Show - 01-02");
+  CHECK(recent_title("/a/[Group] Show [05A][1080p].mkv") == "Show - 05A");
+  CHECK(recent_title("/a/[Group][Show][05b][1080p].mkv") == "Show - 05B");
   // The title in brackets too, and the season that a tag held.
   CHECK(recent_title("/a/[Nekomoe kissaten][Sousou no Frieren][05][1080p][JPSC].mkv") ==
         "Sousou no Frieren - 05");

@@ -115,7 +115,7 @@ TEST_CASE("A tensor that nobody produces is refused by its name", "[onnx][onnx]"
   const std::vector<OnnxOutput> wanted{{.name = "/Add_7_output_0"}};
   const auto derived = with_outputs(model(), wanted);
   REQUIRE_FALSE(derived);
-  REQUIRE(test::refusal(derived) == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(derived) == RefusalCode::ModelMismatch);
   CHECK(derived.error().detail.find("/Add_7_output_0") != std::string::npos);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK(test::refusal(with_outputs(broken, wanted)) == RefusalCode::ModelUnreadable);

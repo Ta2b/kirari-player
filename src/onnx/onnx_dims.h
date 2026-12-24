@@ -21,7 +21,7 @@ struct NamedDim {
 };
 
 // The model where each named dimension of dims takes its value, in the inputs, the outputs and the value_info
-// of the main graph. Refused: ModelUnreadable (malformed protobuf, no graph), FieldMissing (an input or an
+// of the main graph. Refused: ModelUnreadable (malformed protobuf, no graph), ModelMismatch (an input or an
 // output keeps a named dimension absent from dims), FieldOutOfRange (a zero or negative value).
 std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const std::byte> model,
                                                                std::span<const NamedDim> dims);

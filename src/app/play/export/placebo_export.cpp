@@ -400,15 +400,14 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, double shape,
   };
   // AV1 grain first, on the clean frame, as on screen (placebo_screen.cpp); not on a frame already graded in
   // the ring.
-  if (const pl_hook* grain =
-          frame.graded ? nullptr
-                       : grain_->hook_for(frame.grain.get(), render::grain_salt(frame.t_num, frame.t_den));
+  if (const pl_hook* grain = frame.graded ? nullptr : grain_->hook_for(frame.grain.get(), frame.grain_salt);
       grain != nullptr)
     add(std::array{grain});
   // Anime4K on an SDR source only, as on screen: an HDR one would reach its networks PQ-encoded (halos, wrong
   // contrast). The frame is then enlarged by libplacebo's scaling to the same size.
   const bool sdr_source = !pl_color_space_is_hdr(&image.color);
-  if (sdr_source) add(screen_.anime4k_hooks());
+  if (const pl_hook* anime4k = sdr_source ? screen_.anime4k_hook() : nullptr; anime4k != nullptr)
+    add(std::array{anime4k});
   if (const pl_hook* sharp = sharpen_ ? sharpen_->hook_for(sdr_source) : nullptr; sharp != nullptr)
     add(std::array{sharp});
   if (grade_) add(grade_->hooks());

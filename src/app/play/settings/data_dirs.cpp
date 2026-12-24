@@ -17,7 +17,13 @@
 #include <SDL3/SDL_stdinc.h>
 
 #include "app/play/bench/machine_calibration.h"
+#include "core/text_file.h"
 #include "core/utf8_path.h"
+
+#ifndef TOML_EXCEPTIONS
+#define TOML_EXCEPTIONS 0
+#endif
+#include <toml++/toml.hpp>
 
 #ifdef _WIN32
 #include <shlobj.h>
@@ -107,6 +113,41 @@ std::filesystem::path prefs_dir() {
   const std::filesystem::path data = pref != nullptr ? core::path_from_utf8(pref) : std::filesystem::path();
   SDL_free(pref);
   return data;
+}
+
+// --- The data of the player's first name ---
+
+namespace {
+
+void adopt_ajp_dir(std::filesystem::path folder, std::vector<std::string>& said) {
+  namespace fs = std::filesystem;
+  constexpr std::string_view kFirstName = "ajp";
+  if (!folder.empty() && !folder.has_filename()) folder = folder.parent_path();  // SDL's trailing separator
+  if (folder.empty()) return;
+  const fs::path old_parent = folder.parent_path() / kFirstName;
+  const fs::path old = old_parent / kFirstName;
+  std::error_code error;
+  if (!fs::is_directory(old, error) || !fs::is_empty(folder, error) || error) return;
+  fs::remove(folder, error);  // Windows does not rename over a folder, even empty
+  if (!error) fs::rename(old, folder, error);
+  if (error) {
+    std::error_code made;
+    fs::create_directories(folder, made);                           // the player expects it
+    constexpr std::string_view kKept = "{}: not moved to {} ({})";  // i18n-ok: log
+    said.push_back(std::format(kKept, core::to_utf8(old), core::to_utf8(folder), error.message()));
+    return;
+  }
+  said.push_back(std::format("{} moved to {}", core::to_utf8(old), core::to_utf8(folder)));  // i18n-ok: log
+  if (fs::is_empty(old_parent, error) && !error) fs::remove(old_parent, error);
+}
+
+}  // namespace
+
+std::vector<std::string> adopt_ajp_data(const std::filesystem::path& data) {
+  std::vector<std::string> said;
+  adopt_ajp_dir(data, said);
+  if (const std::filesystem::path local = local_data(data); local != data) adopt_ajp_dir(local, said);
+  return said;
 }
 
 // --- Moves to the local folder and the cache ---
@@ -344,10 +385,109 @@ int purge_bench_leftovers(const std::filesystem::path& data,
   return removed;
 }
 
+namespace {
+
+// "<sha256>.part" and "<sha256>.morceau", written by the engine installation of earlier versions.
+bool engine_download(const std::filesystem::path& file) {
+  const std::string name = core::to_utf8(file.filename());
+  constexpr std::size_t kDigest = 64;
+  return name.size() > kDigest && (name.substr(kDigest) == ".part" || name.substr(kDigest) == ".morceau") &&
+         std::ranges::all_of(std::string_view(name).substr(0, kDigest),
+                             [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
+}
+
+void purge_engine_downloads(const std::filesystem::path& downloads,
+                            const std::function<void(const std::string&)>& said) {
+  namespace fs = std::filesystem;
+  int removed = 0;
+  std::error_code error;
+  fs::directory_iterator it(downloads, error);
+  for (; !error && it != fs::directory_iterator(); it.increment(error)) {
+    std::error_code gone;
+    if (engine_download(it->path()) && it->is_regular_file(gone) && fs::remove(it->path(), gone)) ++removed;
+  }
+  if (said && removed > 0)
+    said(std::format("{}: {} unfinished engine download(s) removed",  // i18n-ok: log
+                     core::to_utf8(downloads), removed));
+}
+
+void remove_if_empty(const std::filesystem::path& folder) {
+  std::error_code error;
+  if (std::filesystem::is_directory(folder, error) && std::filesystem::is_empty(folder, error) && !error)
+    std::filesystem::remove(folder, error);
+}
+
+constexpr std::array<std::string_view, 4> kTensorRtModules{
+    "kirari_backend_tensorrt.dll", "kirari_backend_tensorrt.so", "ajp_backend_tensorrt.dll",
+    "ajp_backend_tensorrt.so"};
+
+// The module goes last: an interrupted removal is recognised, and finished, at the next launch.
+bool remove_package_version(const std::filesystem::path& version) {
+  namespace fs = std::filesystem;
+  std::error_code error;
+  if (std::ranges::none_of(kTensorRtModules, [&](std::string_view module) {
+        return fs::is_regular_file(version / module, error);
+      }))
+    return false;
+  fs::directory_iterator it(version, error);
+  for (; !error && it != fs::directory_iterator(); it.increment(error)) {
+    if (std::ranges::contains(kTensorRtModules, core::to_utf8(it->path().filename()))) continue;
+    std::error_code gone;
+    fs::remove_all(it->path(), gone);
+    if (gone) return false;
+  }
+  return !error && fs::remove_all(version, error) > 0 && !error;
+}
+
+}  // namespace
+
+std::filesystem::path chosen_packages_dir(const std::filesystem::path& settings_dir) {
+  for (const std::string_view name : {"play.toml", "play.toml.v1", "play.toml.v0"}) {
+    const auto text = core::read_text_file_if_present(settings_dir / name);
+    if (!text || !*text) continue;
+    const toml::parse_result parsed = toml::parse(**text);
+    if (!parsed) continue;
+    const auto chosen = parsed["engines"]["install_dir"].value<std::string>();
+    if (!chosen) continue;
+    if (std::filesystem::path dir = core::path_from_utf8(*chosen); dir.is_absolute()) return dir;
+  }
+  return {};
+}
+
+int purge_chosen_packages(const std::filesystem::path& chosen,
+                          const std::function<void(const std::string&)>& said) {
+  namespace fs = std::filesystem;
+  if (chosen.empty()) return 0;
+  purge_engine_downloads(chosen / "downloads", said);
+  const fs::path packages = chosen / "backends" / "tensorrt";
+  std::vector<fs::path> versions;
+  std::error_code error;
+  fs::directory_iterator it(packages, error);
+  for (; !error && it != fs::directory_iterator(); it.increment(error)) {
+    std::error_code kind;
+    if (!it->is_symlink(kind) && !kind) versions.push_back(it->path());  // the player made real folders
+  }
+  int removed = 0;
+  for (const fs::path& version : versions) {
+    if (!remove_package_version(version)) continue;
+    ++removed;
+    if (said)
+      said(std::format("{} removed, TensorRT package from an earlier version",  // i18n-ok: log
+                       core::to_utf8(version)));
+  }
+  if (removed > 0) {
+    remove_if_empty(packages);
+    remove_if_empty(packages.parent_path());
+  }
+  return removed;
+}
+
 int purge_tensorrt_packages(const std::filesystem::path& data,
                             const std::function<void(const std::string&)>& said) {
   namespace fs = std::filesystem;
   if (data.empty()) return 0;
+  purge_engine_downloads(data / "downloads", said);
+  remove_if_empty(data / "downloads");
   const fs::path backends = data / "backends";
   const fs::path packages = backends / "tensorrt";
   std::error_code error;
@@ -357,7 +497,7 @@ int purge_tensorrt_packages(const std::filesystem::path& data,
     if (said) said(std::format("{}: {}", core::to_utf8(packages), error.message()));  // i18n-ok: log
     return 0;
   }
-  if (fs::is_empty(backends, error) && !error) fs::remove(backends, error);
+  remove_if_empty(backends);
   if (said && count > 0)
     said(std::format("{} removed, TensorRT package from an earlier version",  // i18n-ok: log
                      core::to_utf8(packages)));

@@ -1,25 +1,24 @@
 # Floor of the number of cases per JUnit report, per job (check-skips.sh): a shorter report is a missing
-# target or a filter that removed everything, not a success. At 95 % of the number of cases, counted in the
-# sources (the filter of each job, CMakePresets.json) and checked against ctest's list for lavapipe, tsan-pr and
-# asan-fuzz. The count goes up when tests are added, never the reverse: check-skips.sh refuses a floor that has
-# fallen below 90 % of it, under which the tests of a whole module could go without a word. Raise it to the number
-# that message gives.
-#   lavapipe 3506 cases. asan-ubsan, tsan, arch-player and linux-release run the same whole player under
+# target or a filter that removed everything, not a success. At 95 % of the number of cases of ctest's list
+# (ctest --show-only=json-v1, the filter of each job in CMakePresets.json). The count goes up when tests are added,
+# never the reverse: check-skips.sh refuses a floor that has fallen below 90 % of it, under which the tests of a
+# whole module could go without a word. check-tests-floor.py says it from the sources, before a CI run does.
+#   lavapipe 3873 cases. asan-ubsan, tsan, arch-player and linux-release run the same whole player under
 #     lavapipe, with no ctest filter (linux-release only leaves out the CUDA tests, not built there).
-#   windows about 3206, without the cases compiled only outside Windows (2,938 of 3,325 in run 51208664417), and
-#     with the Vulkan cases that open no device (vk_backend 78, vk_compute 14).
-#   tsan-pr 313, asan-fuzz 24.
-#   core-* and arch 337; core-tsan only the 7 of its filter.
-lavapipe 3330
-asan-ubsan 3330
-tsan 3330
-tsan-pr 297
-asan-fuzz 22
-windows 3045
-core-gcc-13 320
-core-clang-20 320
-core-asan-ubsan 320
+#   windows about 3578, not counted: the 295 cases fewer than lavapipe's that its last counted run gives
+#     (2,938 of 3,325 in run 51208664417, before the 92 Vulkan cases that open no device joined it).
+#   tsan-pr 340, asan-fuzz 27.
+#   core-* and arch 367; core-tsan only the 7 of its filter.
+lavapipe 3679
+asan-ubsan 3679
+tsan 3679
+tsan-pr 323
+asan-fuzz 25
+windows 3399
+core-gcc-13 348
+core-clang-20 348
+core-asan-ubsan 348
 core-tsan 6
-arch 320
-arch-player 3330
-linux-release 3330
+arch 348
+arch-player 3679
+linux-release 3679

@@ -25,6 +25,7 @@
 #include "onnx/gmflow_propagation.h"
 #include "onnx/model_source.h"
 #include "rife_fake.h"
+#include "support.h"
 
 #ifndef KIRARI_RIFE_MODEL_DIR
 #define KIRARI_RIFE_MODEL_DIR ""
@@ -246,10 +247,38 @@ TEST_CASE("native GMFlow: the fake backbone is read, laid out for the kernels", 
   CHECK((quarter.out == b.quarter && eighth.out == b.eighth));
 }
 
+TEST_CASE("native GMFlow: normalized at read time, the 7 × 7 keeps its weights", "[onnx][gmflow]") {
+  // What the player asks for (pair_flow_net.cpp): only the 7 × 7 and the constants of the image change.
+  const Bytes pair = fake_backbone(FakeBackbone{});
+  const auto folded = gmflow_backbone(pair);
+  const auto played = gmflow_backbone(pair, GmflowStemInput::kNormalizeF16);
+  REQUIRE(folded);
+  REQUIRE(played);
+  CHECK(played->stem_input == GmflowStemInput::kNormalizeF16);
+  for (std::size_t c = 0; c < 3; ++c) {
+    CHECK(played->pad[c] == as_half(kMean[c]));
+    CHECK(played->deviation[c] == as_half(kDeviation[c]));
+  }
+  const GmflowConv& stem = played->convs[0];
+  CHECK(stem.weights[(3 * 49 + 10) * 3 + 2] == weight(3, 2, 1, 3));
+  CHECK(stem.bias == std::vector<float>(stem.bias.size(), 0.0F));
+  REQUIRE(played->convs.size() == folded->convs.size());
+  for (std::size_t i = 1; i < played->convs.size(); ++i) {
+    CHECK(played->convs[i].weights == folded->convs[i].weights);
+    CHECK(played->convs[i].bias == folded->convs[i].bias);
+  }
+  CHECK(played->ops.size() == folded->ops.size());
+  CHECK((played->quarter == folded->quarter && played->eighth == folded->eighth));
+
+  GmflowBackbone broken = *played;
+  broken.deviation[1] = 0.0F;
+  CHECK(test::refusal(gmflow_backbone_check(broken)) == RefusalCode::ModelMismatch);
+}
+
 TEST_CASE("native GMFlow: the faults of the fake backbone are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeBackbone& f) {
-    const auto backbone = gmflow_backbone(fake_backbone(f));
-    return !backbone && backbone.error().code == RefusalCode::FieldMissing;
+    const auto backbone = gmflow_backbone(fake_backbone(f), GmflowStemInput::kNormalizeF16);
+    return !backbone && backbone.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.trident_stride = 1}));  // the trident no longer outputs the eighth
   CHECK(refused({.layer1_pads = 0}));
@@ -275,7 +304,7 @@ TEST_CASE("native GMFlow: the plan holds, its faults are refused", "[onnx][gmflo
     GmflowBackbone b = *read;
     change(b);
     const auto ok = gmflow_backbone_check(b);
-    return !ok && ok.error().code == RefusalCode::FieldMissing;
+    return !ok && ok.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(broken([](GmflowBackbone& b) { b.ops[1].in.tensor = b.ops[2].out; }));  // not written yet
   CHECK(broken([](GmflowBackbone& b) { b.ops[2].in.stats = 0; }));           // statistics of another tensor

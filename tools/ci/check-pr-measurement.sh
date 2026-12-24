@@ -9,6 +9,7 @@
 # native kernel (the cuda job only compiles): this line is the only barrier before a merge. On main, or
 # without main's history, nothing to do.
 set -euo pipefail
+cd "$(dirname "$0")/../.."
 base_ref="${KIRARI_BASE_REF:-origin/main}"
 if ! git rev-parse --verify -q "$base_ref" >/dev/null; then
   git fetch -q --no-tags origin main 2>/dev/null || { echo "measurement: no $base_ref, check skipped"; exit 0; }

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -14,7 +15,10 @@
 #include <vector>
 
 #include "core/types.h"
+#include "subs/ass_library.h"
+#include "subs/srt.h"
 #include "subs/subtitle_frame.h"
+#include "subs/subtitle_track.h"
 
 namespace kirari::subs::test {
 
@@ -112,5 +116,9 @@ class TempFile {
  private:
   std::filesystem::path path_;
 };
+
+// The track of an .srt file with these contents, read as the player reads it.
+std::expected<SubtitleTrack, Refusal> srt_track(const AssLibrary& library, std::string_view contents,
+                                                TextLook look = TextLook::Outline);
 
 }  // namespace kirari::subs::test

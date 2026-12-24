@@ -34,9 +34,7 @@ enum class FieldMode {
 
 class Deinterlacer {
  public:
-  // centred: an inverse telecine keeps its images around their source's instants instead of spacing them
-  // evenly from the first one read, for a reader (the shot pre-analysis) whose instants serve another.
-  explicit Deinterlacer(FieldMode mode = FieldMode::Deinterlace, bool centred = false);
+  explicit Deinterlacer(FieldMode mode = FieldMode::Deinterlace);
   ~Deinterlacer();
   Deinterlacer(Deinterlacer&&) noexcept;
   Deinterlacer& operator=(Deinterlacer&&) noexcept;
@@ -46,7 +44,8 @@ class Deinterlacer {
   std::expected<void, Refusal> push(FramePtr frame);
   // The end of the stream: the retained images come out through pull().
   std::expected<void, Refusal> flush();
-  // A deinterlaced image, or nothing while the filters wait for the next ones.
+  // A deinterlaced image, or nothing while the filters wait for the next ones: shown at its
+  // best_effort_timestamp, pts being the instant the file gives it (as PulldownClock leaves them).
   std::expected<FramePtr, Refusal> pull();
   // A jump: the graphs are thrown away, rebuilt at the next image.
   void reset();
@@ -85,7 +84,6 @@ class Deinterlacer {
   FilmPassages passages_;  // FieldMode::FilmPassages
   FieldMode mode_ = FieldMode::Deinterlace;
   FieldMode graph_mode_ = FieldMode::Deinterlace;  // of graph_: never FilmPassages
-  bool centred_ = false;
   bool active_ = false;
   bool after_repeat_ = false;                  // the last image repeats a field
   std::vector<Held> cycle_;                    // the images decimate holds
@@ -93,10 +91,6 @@ class Deinterlacer {
   std::int64_t placed_ = 0;                    // film images since decimate_ was built
   std::optional<std::int64_t> offset_us_;      // source instant minus even one, since the last realignment
   std::optional<std::int64_t> last_whole_us_;  // the instant of the last image that went around decimate
-  // centred_: offset_us_ of the last images, a cycle of the pulldown at most, and how many since a
-  // realignment.
-  std::array<std::int64_t, 4> offsets_us_{};
-  std::size_t offsets_seen_ = 0;
 };
 
 }  // namespace kirari::media

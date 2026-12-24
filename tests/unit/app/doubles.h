@@ -59,6 +59,11 @@ struct FakeStages final : Stages {
     log.push_back(std::format("audio lost {} {}", epoch, media_us));
     return true;
   }
+  bool follow_jumps = false;  // follow_jump
+  bool follow_jump(std::uint32_t epoch, std::int64_t shown_end_us, std::int64_t next_us) override {
+    log.push_back(std::format("jump {} {} {}", epoch, shown_end_us, next_us));
+    return follow_jumps;
+  }
   bool exhausted = false;  // sound_exhausted
   bool sound_exhausted() const override { return exhausted; }
   void quit() override { quit_called = true; }
@@ -89,6 +94,8 @@ struct FakeScreen final : Screen {
   std::vector<std::uint32_t> unwritten;  // slots whose write is not finished (ready false)
 
   OutputSize size() const override { return output; }
+  int texture_side = 0;
+  int max_texture_side() const override { return texture_side; }
   std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) override;
   SlotFree retire(const RingFrame& frame) override;
   bool ready(const RingFrame& frame) const override {

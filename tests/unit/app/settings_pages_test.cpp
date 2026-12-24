@@ -20,6 +20,7 @@
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
@@ -135,6 +136,47 @@ TEST_CASE("Menu: under --no-kernel-check, the profile is compared with the check
   CHECK_FALSE(auto_follows(choices, {}));
   choices.profile->kernel_check = false;
   CHECK(auto_follows(choices, {}));
+}
+
+// "kirari bench" may put the card on another level than its name: a calibration starts from the name's.
+TEST_CASE("Menu: a calibration trial applies the models it was played with", "[settings][pages]") {
+  SettingsChoices choices;
+  choices.estimated_tier = static_cast<int>(Tier::Normal);
+  choices.machine_tier = static_cast<int>(Tier::Quality);
+  const CalibrationModels level = calibration_models(Tier::Normal, true);
+  REQUIRE(level != calibration_models(Tier::Quality, true));
+  MachineCalibration profile{.chosen = {.finer = true},
+                             .models = {.span = "played.onnx", .rife = "too.onnx"}};
+  CHECK(trial_models({.finer = false}, profile, choices) == level);
+  CHECK(trial_models({.finer = true}, profile, choices) == profile.models);
+  profile.chosen.finer = false;
+  CHECK(trial_models({.finer = true}, profile, choices) == finer_models(true));
+}
+
+// A chain whose stage did not run read as a machine that cannot keep up.
+TEST_CASE("Menu: a trial that left a stage out is incomplete, not slow", "[settings][pages]") {
+  CandidateTrial slow{.chain = {.span = true, .rife = true, .height = 720},
+                      .lost_percent = 50.0,
+                      .fps = 20.0,
+                      .low_fps = 15.0,
+                      .target_fps = 48.0};
+  CHECK(trial_rating(slow, false) == TrialRating::Poor);
+  CandidateTrial partial = slow;
+  partial.unplayed = std::string(kUnplayedMotion);
+  CHECK(trial_rating(partial, false) == TrialRating::Incomplete);
+  // A run that returned nothing did not play at all.
+  partial.lost_percent = -1.0;
+  CHECK(trial_rating(partial, false) == TrialRating::Poor);
+  slow.holds = true;
+  CHECK(trial_rating(slow, true) == TrialRating::Good);
+  CHECK(trial_rating(slow, false) == TrialRating::Fair);
+
+  MachineCalibration profile{.tried = {slow}};
+  CHECK(unplayed_parts(profile).empty());
+  profile.tried.insert(profile.tried.end(), {partial, partial});
+  profile.tried.push_back(slow);
+  profile.tried.back().unplayed = "SPAN";
+  CHECK(unplayed_parts(profile) == std::string(i18n::tr("interpolation")) + ", SPAN");
 }
 
 TEST_CASE("notes keep quotation marks and high punctuation with their word", "[settings][typo]") {

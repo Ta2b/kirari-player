@@ -35,6 +35,7 @@ struct AudioThreadOptions {
   PlayerConfig player;
   std::function<void(Credit)> credit;           // returns a slot to the producer
   std::function<void(const Refusal&)> refused;  // track or setting refused, for the OSD
+  std::function<void()> resumed;                // PlayerEvents::resumed, on the audio thread
 };
 
 class AudioThread {
@@ -62,6 +63,8 @@ class AudioThread {
   bool dry() const { return in_flight_.load() == 0 && dry_.load(); }
   // No sound is heard for want of an output (AudioPlayer::output_lost). Any thread.
   bool output_lost() const { return output_lost_.load(); }
+  // A long pause gave the device back (AudioPlayer::released). Any thread.
+  bool device_released() const { return player_->released(); }
 
   // Audio clock, master except when the host leads (alignment on the screen, host_must_lead in wiring.h).
   std::shared_ptr<const MasterClock> clock() const { return clock_; }

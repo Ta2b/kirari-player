@@ -20,20 +20,7 @@
 namespace kirari::media {
 
 inline constexpr int kShotBins = 64;
-inline constexpr int kShotGrid = 4;              // kShotGrid × kShotGrid grid of average luminances
-inline constexpr std::size_t kShotLumBins = 32;  // histogram of I (ICtCp) per PQ code, for the curve
-
-// The light of an image in cd/m² (kernels/spec/frame_stats.h, linear scale).
-struct ShotLight {
-  std::array<float, kernels::frame_stats::kPercentiles.size()> maxrgb_nits{};  // percentiles of maxRGB
-  float apl_nits = 0.0F;
-  float maxrgb_mean_nits = 0.0F;
-  float bright = 0.0F;                         // share of bright area
-  float highlights = 0.0F;                     // share of isolated highlights
-  float skin = 0.0F;                           // share of skin
-  std::array<float, kShotLumBins> lum_hist{};  // shares of the image per PQ code of I (sum 1)
-  friend bool operator==(const ShotLight&, const ShotLight&) = default;
-};
+inline constexpr int kShotGrid = 4;  // kShotGrid × kShotGrid grid of average luminances
 
 // The measurements of an image.
 struct ShotFrame {
@@ -41,9 +28,12 @@ struct ShotFrame {
   std::array<float, kShotBins> histogram{};  // shares of the image (sum 1)
   std::array<float, kShotGrid * kShotGrid> grid{};
   float mean = 0.0F;
-  float blue = 0.0F;    // average of max(0, B - max(R, G))
-  float chroma = 0.0F;  // average of max(R, G, B) - min(R, G, B)
-  ShotLight light;
+  float blue = 0.0F;      // average of max(0, B - max(R, G))
+  float chroma = 0.0F;    // average of max(R, G, B) - min(R, G, B)
+  float apl_nits = 0.0F;  // average luminance outside bars, in cd/m² (kernels/spec/frame_stats.h)
+  // The average light of the whole image, black bars included, for the flash limiter (zone_nits_of): a scene
+  // whose edges are near the bars' threshold sees them come and go, not its light. SDR: IRIS's sRGB curve.
+  float screen_nits = 0.0F;
   // The source's transfer: the grid is the luma of its encoded signal (zone_nits_of).
   kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;
   // The pair (previous image of the analysis, this one) for the shot's rhythm (media/shot_rhythm.h); nothing
@@ -54,33 +44,21 @@ struct ShotFrame {
   FlashCells flash;
 };
 
-// The values of a shot, on SceneStats's scale.
+// The light the grade reads of a shot (or of an image).
 struct ShotStats {
   float mean = 0.0F;
-  float p05 = 0.0F;
-  float p50 = 0.0F;
-  float p95 = 0.0F;
-  float p995 = 0.0F;
-  float dark = 0.0F;    // share below 10 %
-  float bright = 0.0F;  // share above 80%
-  float blue = 0.0F;
-  float chroma = 0.0F;
   float lit = 0.0F;       // share above 70% of white in light (gamma 2.4): the large bright flat areas
   float apl_nits = 0.0F;  // average luminance, in cd/m² at an SDR white of 203 (kernels/spec/frame_stats.h)
 };
 
-// The percentiles and shares of a histogram of kShotBins bins (apl_nits left at 0).
-ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, float blue, float chroma);
+ShotStats stats_of(const ShotFrame& frame);
 
-// The light of a shot (ShotMeta): minimum, average and maximum APL, maxSCL (the largest 99.9th
-// percentile of maxRGB of its images), and the averages of its images' measurements.
-struct ShotMeta {
-  float apl_min_nits = 0.0F;
-  float apl_mean_nits = 0.0F;
-  float apl_max_nits = 0.0F;
-  float max_scl_nits = 0.0F;
-  ShotLight mean;
-  friend bool operator==(const ShotMeta&, const ShotMeta&) = default;
+// Images that jump out of a shot as far as a cut and are kept in it (ShotCutter::advance): from the first of
+// them to the image that comes back.
+struct ShotImpact {
+  std::int64_t from_us = 0;
+  std::int64_t until_us = 0;
+  friend bool operator==(const ShotImpact&, const ShotImpact&) = default;
 };
 
 // A shot: from start_us (first image) to end_us (first image of the next shot, or end of the video). A shot
@@ -93,7 +71,7 @@ struct Shot {
   ShotStats last;
   bool fade = false;
   // A fade: the part of the shot where the light changes. Before ramp_from_us, first; after ramp_to_us, last;
-  // linear in between. 0 and 0: the whole shot (a fade that covers it, or whose start or end was not seen).
+  // linear in between. 0 and 0: the whole shot.
   std::int64_t ramp_from_us = 0;
   std::int64_t ramp_to_us = 0;
   // True if the shot starts at a real cut; false for the first shot analyzed after a start mid-video (the
@@ -103,8 +81,11 @@ struct Shot {
   // of two-image shots). The grade wants one shot there; the interpolation must not take it for "same shot"
   // (chain/plan/cut_book.h): its own measurement decides.
   bool cut_inside = false;
-  ShotMeta meta;
-  ShotRhythm rhythm;  // the shot's rhythm, for shot-by-shot Auto (chain/plan/shot_plan.h)
+  // The same around these images only: elsewhere in the shot, "same shot" still sets aside the cuts motion
+  // makes the interpolation measure (CutBurst, chain/run/rife_plan.h).
+  std::vector<ShotImpact> impacts;
+  float apl_mean_nits = 0.0F;  // the average of its images, even in a fade: the light of the series
+  ShotRhythm rhythm;           // the shot's rhythm, for shot-by-shot Auto (chain/plan/shot_plan.h)
 };
 
 // The measurements of an image at pts_us, taken from the analysis (kernels/spec/frame_stats.h).
@@ -113,10 +94,9 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
 
 // The sixteen zones of an image in cd/m², for the flash limiter (media/flash_guard.h): the average luma of
 // each zone turned into light by the source's transfer (ST 2084 in PQ, inverse OETF and OOTF in HLG, without
-// which an HDR source would see the differences between zones crushed), brought back to the image's measured
-// average luminance. SDR: IRIS's sRGB curve, as the pre-analysis cells (media/flash_cells.h); the measured
-// light over the 2.4-gamma light of the zone codes (the measure's curve) only sets the scale, which corrects
-// what a mean code underestimates (texture, saturated colors) without the 2.4 gamma's crushed dark grays.
+// which an HDR source would see the differences between zones crushed; IRIS's sRGB curve in SDR), brought to
+// the light of the whole image (screen_nits), which corrects what a mean code underestimates (texture,
+// saturated colors).
 std::array<float, kShotGrid * kShotGrid> zone_nits_of(const ShotFrame& frame);
 // The same zones as flash limiter cells, 4 × 4 without red.
 FlashCells zone_cells_of(const ShotFrame& frame);
@@ -147,27 +127,31 @@ class ShotCutter {
   // End of the video (or of the analysis) at end_us: returns the shots still kept, in order (two at most).
   std::vector<Shot> finish(std::int64_t end_us);
   // The analysis stops at end_us before the end of the video, in a zone already known or at a playback jump.
-  // A jump still pending has its next images elsewhere: it is a cut, and its images are left out.
+  // A cut seen in the last images, or a jump still pending, has its next images elsewhere: the last shot ends
+  // there, and these images are left out.
   struct Stopped {
     std::vector<Shot> shots;             // as finish
-    std::optional<std::int64_t> cut_us;  // the pending cut; the last shot ends there
+    std::optional<std::int64_t> cut_us;  // that cut
   };
   Stopped stop(std::int64_t end_us);
+  // The first image of the jump that waits to be judged.
+  std::optional<std::int64_t> jump_us() const {
+    return jumped_.empty() ? std::nullopt : std::optional(jumped_.front().pts_us);
+  }
 
  private:
-  // The sums of a shot (or of one of its edges): the current shot does not keep its images, a two-hour stream
-  // without a cut would hold 88 MB of them.
+  // The sums of a shot, or of one of its edges.
   struct Totals {
     std::size_t count = 0;
-    std::array<double, kShotBins> histogram{};
-    double mean = 0.0, blue = 0.0, chroma = 0.0;
-    std::array<double, kernels::frame_stats::kPercentiles.size()> maxrgb{};
-    double apl = 0.0, maxrgb_mean = 0.0, bright = 0.0, highlights = 0.0, skin = 0.0;
-    std::array<double, kShotLumBins> lum_hist{};
-    float apl_min = 0.0F, apl_max = 0.0F, max_scl = 0.0F;
-    void add(const ShotFrame& frame);
+    double mean = 0.0, lit = 0.0, apl = 0.0;
+    void add(const ShotStats& image);
     ShotStats stats() const;
-    ShotMeta meta() const;
+  };
+  // What the current shot keeps of each image, to place a fade: 24 bytes, 4 MB for a two-hour stream without
+  // a cut at 24 images per second.
+  struct Level {
+    std::int64_t pts_us = 0;
+    ShotStats stats;
   };
   struct Motion {
     std::int64_t pts_us = 0;
@@ -177,6 +161,7 @@ class ShotCutter {
 
   std::optional<Shot> advance(const ShotFrame& frame);
   std::optional<Shot> confirm_jump();
+  void keep_impact(std::int64_t until_us);
   std::optional<Shot> judge(const ShotFrame& anchor, const ShotFrame& frame);
   std::optional<Shot> cut_at(std::int64_t end_us, float jump);
   void discard_shot();
@@ -187,12 +172,11 @@ class ShotCutter {
 
   bool starts_at_cut_ = true;
   bool first_shot_ = true;
-  // The current shot: its sums, its start, and its first and last images (the edges of a fade).
+  // The current shot: its sums, its start and its images.
   Totals totals_;
   RhythmTotals rhythm_;  // the pairs of the current shot, its first image excluded (it straddles the cut)
   std::int64_t start_us_ = 0;
-  std::vector<ShotFrame> head_;
-  std::deque<ShotFrame> tail_;
+  std::vector<Level> levels_;
   std::optional<ShotFrame> anchor_;  // the last image of the shot that is not a flash
   // The images that jumped far from the anchor and wait to be judged: cut or flash.
   std::vector<ShotFrame> jumped_;
@@ -203,6 +187,7 @@ class ShotCutter {
   std::optional<Shot> held_;   // the finished shot waiting to know whether the next one merges into it
   float start_jump_ = 0.0F;    // the jump of the cut that opened the current shot
   bool cut_inside_ = false;    // a cut erased inside the current shot (Shot::cut_inside)
+  std::vector<ShotImpact> impacts_;  // those of the current shot
 };
 
 }  // namespace kirari::media

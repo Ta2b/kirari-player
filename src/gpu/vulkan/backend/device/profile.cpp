@@ -154,7 +154,7 @@ bool allow_weights_columns(DeviceProfile& profile) {
   return true;
 }
 
-void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix) {
+void set_lowering_recipe(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix) {
   profile.target.*flag = true;
   const std::string tail = std::format(":{}", suffix);
   profile.stable_key += tail;
@@ -163,16 +163,16 @@ void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::s
 
 void take_lowering_recipes(DeviceProfile& profile) {
   if (!profile.target.matrix_units) return;
-  set_lowering_trial(profile, &net::Target::store16, "ecritures-16o");
-  set_lowering_trial(profile, &net::Target::tile_weights, "poids-tuiles");
+  set_lowering_recipe(profile, &net::Target::store16, "ecritures-16o");
+  set_lowering_recipe(profile, &net::Target::tile_weights, "poids-tuiles");
   if (cn_wino_first_suited(profile.family))
-    set_lowering_trial(profile, &net::Target::wino_cn, "wino-cn-hors64");
+    set_lowering_recipe(profile, &net::Target::wino_cn, "wino-cn-hors64");
 }
 
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
   if (!profile.target.f16_math || (!extension && !glsl)) return false;
-  set_lowering_trial(profile, &net::Target::f16_dot2, "dot2-f16");
-  if (glsl) set_lowering_trial(profile, &net::Target::f16_dot2_glsl, "glsl");
+  set_lowering_recipe(profile, &net::Target::f16_dot2, "dot2-f16");
+  if (glsl) set_lowering_recipe(profile, &net::Target::f16_dot2_glsl, "glsl");
   return true;
 }
 

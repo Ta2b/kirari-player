@@ -56,6 +56,18 @@ TEST_CASE("Dialogue raise: the share of the height the bar takes", "[app][sessio
   CHECK(line_lift(900, 1080) == subs::kMaxLineLift);  // never more than half
 }
 
+// Two full-screen drawings at 4K exceed the 4096 every card has: the subtitles were rendered at half size.
+TEST_CASE("Subtitles: the atlas grows with what the card's textures allow", "[app][session]") {
+  FrenchUi french;
+  for (const auto& [card, side] :
+       {std::pair{0, 4096}, std::pair{4096, 4096}, std::pair{6000, 6000}, std::pair{32768, 8192}}) {
+    Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+    rig.screen.texture_side = card;
+    rig.show_first();
+    CHECK(rig.stages.requests.back().target.atlas_side == side);
+  }
+}
+
 TEST_CASE("Subtitles: the window changes size, the frame on screen requests its own again (A24-20)",
           "[app][session]") {
   FrenchUi french;

@@ -122,7 +122,6 @@ FreeInfo FreeRate::info(std::int64_t now_us) const {
   const int produced = produced_in(now_us - kBucketUs, kInfoWindowUs);
   out.fps = static_cast<double>(produced) * 1e6 / static_cast<double>(kInfoWindowUs);
   out.service_us = static_cast<std::int64_t>(std::llround(service_us_));
-  out.heavy_service_us = static_cast<std::int64_t>(std::llround(heavy_us_));
   out.step_us = step_us(now_us);
   out.pressure = pressure(now_us);
   out.lost = lost_total_;

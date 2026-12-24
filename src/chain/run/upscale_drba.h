@@ -68,6 +68,8 @@ class DrbaStage {
   std::expected<void, Refusal> interpolate(std::uint32_t output, const WarpSources& from, const Target& out);
   bool copied() const { return copied_; }  // the last one made is the copy of a held side
 
+  // An instant of a held side the stage wrote without interpolate, for the log.
+  void shown_again() { ++held_; }
   void log() const;
 
  private:
@@ -119,8 +121,8 @@ class DrbaStage {
   // the arrival of the frame after.
   bool bridge_ = false;
   std::optional<std::uint64_t> bridge_ticket_;
-  std::int64_t bridge_left_pts_us_ = kNoPts;
-  std::int64_t bridge_right_pts_us_ = kNoPts;
+  std::int64_t bridge_left_us_ = kNoPts;  // the instants of the two among the shots (shot_us)
+  std::int64_t bridge_right_us_ = kNoPts;
 
   Input pair01_;
   Input pair12_;

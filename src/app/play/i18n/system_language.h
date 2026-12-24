@@ -1,7 +1,8 @@
 // The system's language, for the default preferred languages (Japanese audio and subtitles in the system's
-// language, then audio in the system's language without subtitles). Read once at startup
-// (set_system_language): under KDE Plasma in plasma-localerc (System Settings > Language), then through SDL
-// (Windows: the user's display languages; Linux and macOS: the session's).
+// language, then audio in the system's language without subtitles) and for the interface. Read once at
+// startup (set_system_language): on Linux the session's variables, in gettext's order, then everywhere SDL
+// (Windows: the user's display languages); KDE Plasma's own setting only when those say nothing more precise
+// than English.
 #pragma once
 
 #include <cstdint>
@@ -16,8 +17,10 @@
 
 namespace kirari::app::play {
 
-// The user's languages, the preferred one first, as tags ("fr_FR", "en-US", "fr"). config: the user's
-// configuration folder (config_home), where KDE stores plasma-localerc; empty, only SDL is read.
+// The user's languages, the preferred one first, as tags ("fr_FR", "en-US", "fr"): the session's
+// (gettext_locales, Linux only), then SDL's. config: the user's configuration folder (config_home), where KDE
+// stores plasma-localerc; empty, KDE's files are not read. KDE's languages go first, and only if the others
+// are all "C" or English: a plasma-localerc left over from another session does not win over LANG.
 std::vector<std::string> system_locales(const std::filesystem::path& config);
 
 // KDE Plasma's languages read from the text of plasma-localerc ([Translations] LANGUAGE, "fr:en_US") or,

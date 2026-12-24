@@ -3,6 +3,7 @@
 # 0 on "abc" without saying anything, sscanf reads beyond what one expects. Forbidden under src/, outside
 # comments and strings.
 set -euo pipefail
+cd "$(dirname "$0")/../.."
 names='atoi|atol|atoll|atof|sscanf|swscanf|vsscanf|strtod|strtof|strtold|strtol|strtoll|strtoul|strtoull|stoi|stol|stoll|stoul|stoull|stof|stod|stold'
 # The stream, wide and Microsoft variants too.
 names+='|scanf|fscanf|vscanf|vfscanf|wscanf|fwscanf|strtoimax|strtoumax|wcstol|wcstoll|wcstoul|wcstoull|wcstod|wcstof'

@@ -39,11 +39,13 @@ SINGLE_RUN_720 = 15.0  # kSingleRunMotion720
 
 
 def motion_session(path):
-    """The shipped graph, with the flow (input pixels) and the mask's logit as extra outputs."""
+    """The shipped graph, with the flow (input pixels) and the mask's logit as extra outputs, and the warp grid in
+    FP32 (models.rife_feeds)."""
+    import fp32
     import onnx
     import onnxruntime as ort
 
-    model = onnx.load(path)
+    model = fp32.split_grid(onnx.load(path))
     graph = model.graph
     mask = [n for n in graph.node if n.op_type == "Sigmoid"][-1].input[0]
     flow = [n for n in graph.node if n.op_type == "Reshape"][-1].input[0]
@@ -99,8 +101,8 @@ def warp(img, fx, fy):
 def estimate(sess, names, a, b, align):
     """The graph's output, the pair's flow (4 planes, pixels of a) and mask (after the sigmoid), in the window."""
     (pa, (top, left)), (pb, _) = models.pad(a, align), models.pad(b, align)
-    x = models.rife_input(pa, pb, 0.5, 11).astype(np.float16)
-    out, flow, mask = sess.run(names, {sess.get_inputs()[0].name: x})
+    x = models.rife_input(pa, pb, 0.5, 11)
+    out, flow, mask = sess.run(names, models.rife_feeds(sess, x))
     _, h, w = a.shape
     window = (slice(None), slice(top, top + h), slice(left, left + w))
     mask = mask[0].astype(np.float32)[window]

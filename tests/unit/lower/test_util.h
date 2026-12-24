@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/worse.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/interpreter.h"
@@ -80,12 +81,11 @@ inline Value execute1(const Graph& graph, const std::vector<NamedValue>& inputs)
 
 inline float max_abs_diff(const std::vector<float>& a, const std::vector<float>& b) {
   REQUIRE(a.size() == b.size());
-  // A NaN on one side only is an infinite gap; std::max would ignore it otherwise.
+  // A NaN on one side only is an infinite gap.
   float worst = 0.0F;
   for (std::size_t k = 0; k < a.size(); ++k) {
     if (std::isnan(a[k]) && std::isnan(b[k])) continue;
-    const float diff = std::abs(a[k] - b[k]);
-    worst = std::isnan(diff) ? std::numeric_limits<float>::infinity() : std::max(worst, diff);
+    worst = kirari::test::worse(worst, std::abs(a[k] - b[k]));
   }
   return worst;
 }

@@ -24,16 +24,19 @@ std::vector<std::string> relaunch_arguments(std::span<const std::string_view> la
   // the wizard's first step. After "--", only files: kept as they are, and --relaunched= goes before them,
   // where it is still read as an option.
   const std::string relaunched = "--relaunched=" + std::string(relaunched_name(reason));
+  const auto say_why = [&] {
+    if (reason != RelaunchedFor::None) arguments.push_back(relaunched);
+  };
   bool files_only = false;
   for (const std::string_view argument : launched) {
     if (!files_only && argument == "--") {
-      arguments.push_back(relaunched);
+      say_why();
       files_only = true;
     }
     const bool dropped = !files_only && (argument.starts_with("--relaunched=") || argument == "--first-run");
     if (!dropped) arguments.emplace_back(argument);
   }
-  if (!files_only) arguments.push_back(relaunched);
+  if (!files_only) say_why();
   return arguments;
 }
 

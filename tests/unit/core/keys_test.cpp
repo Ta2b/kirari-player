@@ -155,7 +155,6 @@ TEST_CASE("Key bindings: a conflict, an unknown action or key are left out and n
   CHECK(ignored_entry("[keys]\npause = \"Ctrl+Nope\"\n") == "pause = Ctrl+Nope");
   CHECK(ignored_entry("[keys]\npause = 3\n") == "pause");
   CHECK(ignored_entry("keys = 1\n") == "keys");
-  CHECK_FALSE(ignored_entry("[keys\n").empty());
 }
 
 TEST_CASE("Key bindings: the lenient read loses only the faulty entry (A24-07)", "[keys]") {
@@ -189,10 +188,15 @@ toggle_grade = "Space"
   CHECK(swapped.map.action_for(key(Key::Left)) == Action::SeekForward);
   CHECK(read_keys("version = 5\n").map == KeyMap::defaults());
 
-  // Unreadable: the default shortcuts, and the reason.
-  const KeysRead broken = read_keys("[keys\n");
+  // Not TOML: the default shortcuts, where and why; not an entry among others, all are lost.
+  const KeysRead broken = read_keys("[keys]\ntoggle_osd = \"F1\"\npause = \"F2\nzoom = 1\n");
   CHECK(broken.map == KeyMap::defaults());
-  CHECK(broken.ignored.size() == 1);
+  CHECK(broken.ignored.empty());
+  REQUIRE(broken.invalid);
+  CHECK(broken.invalid->line == 3);
+  CHECK_FALSE(broken.invalid->reason.empty());
+  CHECK(read_keys("[keys\n").invalid);
+  CHECK_FALSE(read.invalid);
 }
 
 TEST_CASE("Key bindings: a key kept by the player is not given to an action (A24-06)", "[keys]") {

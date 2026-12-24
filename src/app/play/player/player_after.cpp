@@ -127,7 +127,7 @@ void follow_series(Player& p, const Chain& chain) {
     return;
   }
   if (!p.series || p.series->file() != p.options.file)
-    p.series = std::make_shared<SeriesLookup>(p.options.file);
+    p.series = std::make_shared<SeriesLookup>(p.options.file, p.settings_path.parent_path() / "series.tsv");
 }
 
 void follow_lists(Player& p, const Chain& chain) {
@@ -153,8 +153,9 @@ void follow_discord(Player& p, const Chain& chain) {
     return;
   }
   const ControlsView view = chain.session.view();
-  DiscordShown shown{.lines =
-                         discord_lines(p.options.file, p.series->name(), p.series->series(), view.paused)};
+  const std::optional<AniListSeries> series =
+      p.series->series().transform([](const FoundSeries& found) { return found.series; });
+  DiscordShown shown{.lines = discord_lines(p.options.file, p.series->name(), series, view.paused)};
   // The remaining time Discord counts by itself: the episode's start and end in Unix time, at this position.
   if (!view.paused && view.position_us != kNoPts && view.duration_us > 0) {
     const std::int64_t now_ms = core::unix_now_ms();

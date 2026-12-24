@@ -1,7 +1,7 @@
 #version 450
 // Fused DistilDRBA, the first Conv of block 2 (3 × 3, stride 2, pad 1, 112 → 48 channels, bias, LeakyRelu) on
-// X_2 computed on the fly, with 16 × 16 × 16 cooperative matrices: the counterpart of conv_glue in the CUDA
-// backend (gpu/nvidia/nets/drba/tail.cuh, hot path). X_2 is never written. Its first 48 channels (downscaled
+// X_2 computed on the fly, with 16 × 16 × 16 cooperative matrices: the counterpart of the assembly of the
+// CUDA backend (gpu/nvidia/nets/drba/glue.cuh). X_2 is never written. Its first 48 channels (downscaled
 // images and encodings) do not change from one instant to the next of the same pair: their sums, bias
 // included, are kept in float from one call to the next (COLD = 1 computes and writes them, COLD = 0 reads
 // them back), like conv_with_cache. The following 64 (channels 48 to 108 of X_2, then three zeros) are those

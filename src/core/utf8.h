@@ -37,6 +37,24 @@ constexpr std::size_t utf8_sequence_length(std::string_view text, std::size_t i)
   return extra + 1;
 }
 
+// The code point of one conforming sequence (utf8_sequence_length has checked it).
+constexpr char32_t utf8_code_point(std::string_view sequence) {
+  const auto byte = [&](std::size_t k) {
+    return static_cast<char32_t>(static_cast<unsigned char>(sequence[k]));
+  };
+  switch (sequence.size()) {
+    case 2:
+      return ((byte(0) & 0x1FU) << 6U) | (byte(1) & 0x3FU);
+    case 3:
+      return ((byte(0) & 0x0FU) << 12U) | ((byte(1) & 0x3FU) << 6U) | (byte(2) & 0x3FU);
+    case 4:
+      return ((byte(0) & 0x07U) << 18U) | ((byte(1) & 0x3FU) << 12U) | ((byte(2) & 0x3FU) << 6U) |
+             (byte(3) & 0x3FU);
+    default:
+      return byte(0);
+  }
+}
+
 // True if all of text is conforming UTF-8.
 constexpr bool is_utf8(std::string_view text) {
   for (std::size_t i = 0; i < text.size();) {

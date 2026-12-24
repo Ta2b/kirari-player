@@ -6,11 +6,11 @@
 #include <cmath>
 #include <limits>
 
-namespace kirari::gpu::vk::test {
+namespace kirari::test {
 
 template <class T>
 T worse(T worst, T d) {
   return std::isnan(d) ? std::numeric_limits<T>::infinity() : std::max(worst, d);
 }
 
-}  // namespace kirari::gpu::vk::test
+}  // namespace kirari::test

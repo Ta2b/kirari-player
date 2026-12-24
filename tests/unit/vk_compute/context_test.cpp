@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -158,6 +159,21 @@ TEST_CASE("context: a loader without a driver is a missing device", "[vk_compute
   CHECK(refused.error().detail.find("VK_ERROR_INCOMPATIBLE_DRIVER") != std::string::npos);
 }
 
+namespace {
+
+// A text that reaches kirari.log, which a user pastes on a public page: the card's model, never the UUID,
+// which an NVIDIA card has to itself.
+void check_names_the_model(const std::string& text, const DeviceCaps& caps) {
+  INFO(text);
+  std::string uuid;
+  for (const std::uint8_t byte : caps.uuid) uuid += std::format("{:02x}", byte);
+  CHECK(text.contains(caps.device_name));
+  CHECK(text.contains(std::format("{:04x}:{:04x}", caps.vendor_id, caps.device_id)));
+  CHECK_FALSE(text.contains(uuid));
+}
+
+}  // namespace
+
 TEST_CASE("context: device created, compute queue, capabilities reported", "[vk_compute][context]") {
   Rig rig = make_rig();
   const VkContext& ctx = *rig.context;
@@ -171,8 +187,7 @@ TEST_CASE("context: device created, compute queue, capabilities reported", "[vk_
   CHECK(caps.max_workgroup_invocations >= 256);
   const std::string report = describe(caps);
   INFO(report);
-  CHECK(report.find(caps.device_name) != std::string::npos);
-  CHECK(report.find(uuid_text(caps.uuid)) != std::string::npos);
+  check_names_the_model(report, caps);
   CHECK(report.find("timeline") != std::string::npos);
   if (caps.pci) CHECK(report.find(pci_text(*caps.pci)) != std::string::npos);
   CHECK(ctx.host_waits() == 0);
@@ -189,7 +204,7 @@ TEST_CASE("context: device chosen by UUID, unknown UUID refused", "[vk_compute][
   unknown.fill(0xEE);
   const auto refused = VkContext::create({.device = unknown});
   require_refusal(refused, RefusalCode::DeviceUnavailable);
-  CHECK(refused.error().detail.find(uuid_text(uuid)) != std::string::npos);
+  check_names_the_model(refused.error().detail, rig.context->caps());
 }
 
 TEST_CASE("context: validation layer requested", "[vk_compute][context]") {

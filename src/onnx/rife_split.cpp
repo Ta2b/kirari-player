@@ -26,7 +26,7 @@ using split::block_name;
 using split::Index;
 
 std::unexpected<Refusal> unknown(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::FieldMissing,
+  return std::unexpected(Refusal{RefusalCode::ModelMismatch,
                                  "RIFE: structure not recognized for the split: " + std::move(detail)});
 }
 
@@ -192,7 +192,7 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_subgraphs)
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "RIFE: nested graphs not split"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "RIFE: nested graphs not split"});
   const Index index(*graph);
   RifeSplit split;
   split.elem_type = summary->inputs[0].elem_type;

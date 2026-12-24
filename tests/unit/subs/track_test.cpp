@@ -1,9 +1,13 @@
+#include <algorithm>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include <ass/ass.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../app/captured_log.h"
 #include "subs/ass_library.h"
 #include "subs/srt.h"
 #include "subs/subtitle_track.h"
@@ -112,6 +116,109 @@ TEST_CASE("SubtitleTrack::load: refuses an unknown extension, a missing file or 
   CHECK(SubtitleTrack::load(*library, broken.path()).error().code == RefusalCode::SubtitleFormat);
 }
 
+namespace {
+std::string first_line(const SubtitleTrack& track) {
+  return track.event_count() > 0 ? track.get()->events[0].Text : std::string();
+}
+}  // namespace
+
+// "et" is Estonian and "Ko" Korean as suffixes; in a title they are words.
+TEST_CASE("SubtitleTrack::load: a word of the title is not an encoding", "[track][encoding]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  const auto load = [&](std::string_view name, std::string_view line) {
+    const kirari::subs::test::TempFile file(name,
+                                            "1\n00:00:01,000 --> 00:00:02,000\n" + std::string(line) + "\n");
+    auto track = SubtitleTrack::load(*library, file.path());
+    return track ? first_line(*track) : track.error().detail;
+  };
+  constexpr std::string_view kFrench = "Tr\xE8s bien, d\xE9j\xE0 vu";
+  for (const char* name :
+       {".Garcon.et.le.Heron.2023.fr.srt", ".To.Be.Hero.X.S01E01.VOSTFR.srt", ".El.Viaje.El.Chihiro.es.srt",
+        ".Oshi.no.Ko.S03E01.fr.forced.srt", ".Garcon.et.le.Heron.srt"}) {
+    INFO(name);
+    CHECK(load(name, kFrench) == "Très bien, déjà vu");
+  }
+  CHECK(load(".Oshi.no.Ko.S03E01.en.srt", "I don\x92t know. It\x92s fine.") == "I don’t know. It’s fine.");
+  // The suffixes that end the name still say the encoding, through the marks of the track.
+  CHECK(load(".Garcon.et.le.Heron.pl.forced.srt", "za\xBF\xF3\xB3\xE6") == "zażółć");
+}
+
+// What follows the video's name holds no word of the title: every suffix of it is read.
+TEST_CASE("SubtitleTrack::load: the suffixes after the video's name say the encoding", "[track][encoding]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  const std::string cue = "1\n00:00:01,000 --> 00:00:02,000\n";
+  const kirari::subs::test::TempFile polish(".Show.01.pl.Group.srt", cue + "za\xBF\xF3\xB3\xE6\n");
+  auto track = SubtitleTrack::load(*library, polish.path(), {}, ".pl.group");
+  REQUIRE(track);
+  CHECK(first_line(*track) == "zażółć");
+  // The video is itself called "Oshi.no.Ko": the name of the file ends with a word of the title.
+  const kirari::subs::test::TempFile french(".Oshi.no.El.srt", cue + "Tr\xE8s bien\n");
+  track = SubtitleTrack::load(*library, french.path(), {}, "");
+  REQUIRE(track);
+  CHECK(first_line(*track) == "Très bien");
+}
+
+// A file dropped by hand, or one that carries the whole name of the video, says its language among the words
+// of the release.
+TEST_CASE("SubtitleTrack::load: the language after the episode or the year", "[track][encoding]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  const auto load = [&](std::string_view name, std::string_view line, std::optional<std::string_view> tags) {
+    const kirari::subs::test::TempFile file(name,
+                                            "1\n00:00:01,000 --> 00:00:02,000\n" + std::string(line) + "\n");
+    auto track = SubtitleTrack::load(*library, file.path(), {}, tags);
+    return track ? first_line(*track) : track.error().detail;
+  };
+  constexpr std::string_view kPolish = "Za\xBF\xF3\xB3\xE6 g\xEA\x9Cl\xB9 ja\x9F\xF1";
+  constexpr std::string_view kTurkish =
+      "\xDEim\xFE"
+      "ek \xE7ok g\xFCzel";
+  constexpr std::string_view kHungarian = "\xC1rv\xEDzt\xFBr\xF5";
+  CHECK(load(".S01E01.pl.Group.srt", kPolish, {}) == "Zażółć gęślą jaźń");
+  CHECK(load(".S01E01.tr.1.srt", kTurkish, {}) == "Şimşek çok güzel");
+  // Spelled out, or between spaces.
+  for (const char* name : {".Film.2010.POLISH.1080p.srt", " Film (2010) POLISH 1080p.srt",
+                           " Show S01E05 PL 1080p.srt", " Show - 05 [PL].srt", " Show - 05 Napisy PL.srt"}) {
+    INFO(name);
+    CHECK(load(name, kPolish, "") == "Zażółć gęślą jaźń");
+  }
+  for (const std::optional<std::string_view> tags :
+       {std::optional<std::string_view>(), std::optional<std::string_view>("")}) {
+    for (const char* name :
+         {".2010.HUN.BDRip.x264-GRP.srt", ".2010.Hun.BDRip.XviD-GRP.srt",
+          ".2010.1080p.hun.BluRay.x264-GRP.srt", ".2010.HUN.ENG.WEB-DL.srt",
+          ".S01E05.The.Title.HUN.1080p.WEB.srt", ".S01E05.The.Title.1080p.WEB.hun.H264-GRP.srt"}) {
+      INFO(name);
+      CHECK(load(name, kHungarian, tags) == "Árvíztűrő");
+    }
+    // The title of an episode, or of the film, is not read.
+    for (const char* name :
+         {".S01E05.Le.Garcon.et.le.Heron.srt", ".S01E05.He.Came.Back.1080p.WEB.srt",
+          ".S01E05.C.Est.La.Vie.1080p.WEB.x264-GRP.srt", ".S01E05.Les.Gens.Et.Lit.1080p.srt",
+          ".Garcon.et.le.Heron.2023.1080p.srt", ".S01E05.Et.Cetera.srt", " Garcon et le Heron 2023 1080p.srt",
+          ".Hides.Her.Feelings.in.Russian.S01E05.1080p.srt",
+          " Hides Her Feelings in Russian - 05 (1080p).srt"}) {
+      INFO(name);
+      CHECK(load(name, "Tr\xE8s bien, d\xE9j\xE0 vu", tags) == "Très bien, déjà vu");
+    }
+  }
+  // Another language after the name of the video: that one.
+  CHECK(load(".2010.HUN.BDRip.x264-GRP.fr.srt", "Tr\xE8s bien", ".fr") == "Très bien");
+  CHECK(load(".Oshi.no.Ko.srt", "Tr\xE8s bien, d\xE9j\xE0 vu", "") == "Très bien, déjà vu");
+}
+
+TEST_CASE("SubtitleTrack::load: a WebVTT file named .srt", "[track][webvtt]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  auto track = kirari::subs::test::srt_track(
+      *library, "WEBVTT\n\n00:01.000 --> 00:02.000\n<v Anna>Hi\n\n00:03.000 --> 00:04.000\nBye\n");
+  REQUIRE(track);
+  CHECK(track->event_count() == 2);
+  CHECK(first_line(*track) == "Hi");
+}
+
 TEST_CASE("AssLibrary::add_font: refuses an empty font or one without a name", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
@@ -131,16 +238,38 @@ TEST_CASE("to_ms: nearest millisecond, half toward +∞", "[track]") {
   STATIC_REQUIRE(kirari::subs::to_ms(-1500) == -1);
 }
 
-TEST_CASE("SubtitleTrack::from_srt: an out-of-bounds cue is discarded, not the file (A17-07)", "[track]") {
+TEST_CASE("SubtitleTrack::load: an out-of-bounds cue is discarded, not the file (A17-07)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   const std::string srt =
       "1\n00:00:01,000 --> 00:00:03,000\nFirst line of dialogue\n\n"
       "2\n00:00:00,000 --> 30:00:00,000\nsubs by Group\n\n"
       "3\n00:00:05,000 --> 00:00:07,000\nThird line of dialogue\n";
-  auto track = SubtitleTrack::from_srt(*library, srt);
+  auto track = kirari::subs::test::srt_track(*library, srt);
   REQUIRE(track);
   CHECK(track->event_count() == 2);
+}
+
+TEST_CASE("SubtitleTrack::load: the cues of a badly converted file do not fill the log", "[track][log]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  std::string srt = "1\n00:00:01,000 --> 00:00:03,000\nFirst line of dialogue\n\n";
+  for (int n = 0; n < 1'000; ++n) {
+    srt += std::format("{}\n00:00:0{} --> 00:00:07,000\nUnreadable {}\n\n", (2 * n) + 2, n % 10, n);
+    srt += std::format("{}\n00:00:05,000 --> 3{}:00:00,000\nToo long {}\n\n", (2 * n) + 3, n % 10, n);
+  }
+  const kirari::app::play::test::CapturedLog log;
+  const auto track = kirari::subs::test::srt_track(*library, srt);
+  REQUIRE(track);
+  CHECK(track->event_count() == 1);
+  // Both faults are still said, with the line of the first cue and how many there are.
+  const auto says = [&](std::string_view text) {
+    return std::ranges::any_of(log.lines, [&](const std::string& line) { return line.contains(text); });
+  };
+  CHECK(says("line 6"));
+  CHECK(says("set aside"));
+  CHECK(says("more times"));
+  CHECK(log.lines.size() <= 20);
 }
 
 TEST_CASE("SubtitleTrack: cumulative packet ceiling, reported once (A17-14)", "[track]") {
@@ -211,10 +340,10 @@ TEST_CASE("SubtitleTrack: substitute_font replaces the font of the styles that n
 TEST_CASE("SubtitleTrack: the previous and the next line (Ctrl+← and Ctrl+→)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  auto track = SubtitleTrack::from_srt(*library,
-                                       "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
-                                       "2\n00:00:04,000 --> 00:00:05,000\nTwo\n\n"
-                                       "3\n00:00:08,000 --> 00:00:09,000\nThree\n");
+  auto track = kirari::subs::test::srt_track(*library,
+                                             "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                             "2\n00:00:04,000 --> 00:00:05,000\nTwo\n\n"
+                                             "3\n00:00:08,000 --> 00:00:09,000\nThree\n");
   REQUIRE(track);
   // Between two lines, at 6.5 s: the previous one starts at 4 s, the next one at 8 s.
   CHECK(track->step_us(6'500'000, -1) == -2'500'000);
@@ -227,9 +356,9 @@ TEST_CASE("SubtitleTrack: the previous and the next line (Ctrl+← and Ctrl+→)
 TEST_CASE("SubtitleTrack: the next change, start or end of a line", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  auto track = SubtitleTrack::from_srt(*library,
-                                       "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
-                                       "2\n00:00:01,500 --> 00:00:05,000\nTwo\n");
+  auto track = kirari::subs::test::srt_track(*library,
+                                             "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                             "2\n00:00:01,500 --> 00:00:05,000\nTwo\n");
   REQUIRE(track);
   CHECK(track->change_us(250'500) == 749'500);      // the start of "One", to the µs
   CHECK(track->change_us(1'200'000) == 300'000);    // the start of "Two", during "One"

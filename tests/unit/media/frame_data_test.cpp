@@ -11,6 +11,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 extern "C" {
+#include <libavutil/film_grain_params.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
 #include <libavutil/pixdesc.h>
@@ -255,6 +256,27 @@ TEST_CASE("frame_data: the chain that reads them keeps full 4:4:4 and 12 bits", 
   CHECK(luma(63) >= 65536 - step);
   // 4:4:4: the chroma plane has the image's size.
   if (c.to == kirari::PixelFormat::Yuv444p16) CHECK(out->linesize[1] >= 2 * 64);
+}
+
+TEST_CASE("frame_data: a conversion for the chain leaves the grain its source's depth",
+          "[media][frame_data][grain]") {
+  struct Case {
+    AVPixelFormat from;
+    int bits;
+  };
+  const Case c = GENERATE(Case{AV_PIX_FMT_YUV444P, 8}, Case{AV_PIX_FMT_YUV444P10LE, 10},
+                          Case{AV_PIX_FMT_YUV420P12LE, 12}, Case{AV_PIX_FMT_YUV420P10LE, 10});
+  CAPTURE(av_get_pix_fmt_name(c.from));
+  FramePtr frame = host_frame(c.from, c.bits);
+  AVFilmGrainParams* params = av_film_grain_params_create_side_data(frame.get());
+  REQUIRE(params != nullptr);
+  params->type = AV_FILM_GRAIN_PARAMS_AV1;
+  params->codec.aom.num_y_points = 1;
+  params->codec.aom.y_points[0][1] = 20;
+  const auto decoded = to_decoded_frame(std::move(frame), 0, 40'000, {}, true);
+  REQUIRE(decoded);
+  REQUIRE(decoded->grain);
+  CHECK(decoded->grain->bit_depth == c.bits);
 }
 
 TEST_CASE("frame_data: host_422, 4:2:2 keeps its chroma and siting in 16 bits", "[media][frame_data]") {

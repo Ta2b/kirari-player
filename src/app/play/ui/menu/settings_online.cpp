@@ -26,15 +26,13 @@ void warn(const std::string& text) {
 
 // The field where the token or the address is pasted, and its button: true on click (or Enter) with a text.
 bool pasted_field(const char* id, std::array<char, 2048>& text, const char* hint) {
-  const ImGuiStyle& style = ImGui::GetStyle();
-  ImGui::SetNextItemWidth(
-      -(ImGui::CalcTextSize(i18n::tr("OK")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
+  ImGui::SetNextItemWidth(-(panel::button_width(i18n::tr("OK")) + ImGui::GetStyle().ItemSpacing.x));
   const bool entered =
       ImGui::InputTextWithHint(id, hint, text.data(), text.size(),
                                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_Password);
   ImGui::SameLine();
   ImGui::BeginDisabled(text[0] == '\0');
-  const bool clicked = ImGui::Button(i18n::tr("OK"));
+  const bool clicked = panel::button(i18n::tr("OK"));
   ImGui::EndDisabled();
   return (entered || clicked) && text[0] != '\0';
 }
@@ -46,7 +44,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
   const bool anilist = service == ListService::AniList;
   if (account) {
     note(i18n::tr_format("Connected as {}.", account->user));
-    ImGui::SameLine();
+    panel::same_line_if_fits(i18n::tr("Disconnect"));
     if (ImGui::SmallButton(i18n::tr("Disconnect"))) lists.job->disconnect(service);
   } else if (state.busy == service && (anilist || !state.waiting_browser)) {
     note(i18n::tr("Checking with the service…"));
@@ -74,7 +72,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       lists.job->cancel();
     }
   } else {
-    if (ImGui::Button(anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"))) {
+    if (panel::button(anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"))) {
       if (anilist) {
         lists.anilist_opened = true;
         SDL_OpenURL(anilist_login_url().c_str());
@@ -108,9 +106,9 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::check(
       i18n::tr("Update my AniList list"), d.anilist_list, panel::defaults().anilist_list,
       {.body = i18n::tr("When you have watched 85% of an episode, its number goes to your AniList list "
-                        "(never backwards: an episode watched again changes nothing). The series of "
-                        "a folder is asked once, on a small card at the top left. Recommended: off, "
-                        "it uses the Internet."),
+                        "(never backwards: an episode watched again changes nothing). Each series "
+                        "of a folder is asked once, on a small card at the top left. Recommended: "
+                        "off, it uses the Internet."),
        .unavailable = accounts.anilist ? std::string_view() : i18n::tr("Connect AniList first.")});
   ImGui::Spacing();
   account_line(ListService::MyAnimeList, lists, state, accounts.mal);
@@ -124,9 +122,9 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   if (!folder) return;
   note(folder->track ? i18n::tr_format("This folder: {}.", folder->title)
                      : i18n::tr("This folder is not tracked."));
-  ImGui::SameLine();
+  panel::same_line_if_fits(i18n::tr("Change"));
   if (ImGui::SmallButton(i18n::tr("Change"))) tracker->forget_folder();
-  panel::tip(i18n::tr("Change"), i18n::tr("Forgets the series of this folder: the card asks again."));
+  panel::tip(i18n::tr("Change"), i18n::tr("Forgets the answer given for this video: the card asks again."));
 }
 
 }  // namespace
@@ -138,20 +136,22 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::next_box();
   lists_box(d, lists, tracker, settings_dir);
   panel::next_box();
-  // The themes requested online when the chapters and the episode comparison are not enough.
+  // The themes requested online when the chapters do not mark them, before the episode comparison
+  // (ThemeFinder::ask_online_first).
   section(i18n::tr("Openings and endings"));
-  panel::check(
-      i18n::tr("Ask AniSkip"), d.online_themes, panel::defaults().online_themes,
-      {.body = i18n::tr(
-           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
-           "of skip times. The series title read from the file name goes to AniList, then its "
-           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
-           "leaves the computer. Recommended: off, it uses the Internet.")});
+  panel::check(i18n::tr("Ask AniSkip"), d.online_themes, panel::defaults().online_themes,
+               {.body = i18n::tr(
+                    "When the chapters do not mark them, the player asks AniSkip, a shared database of skip "
+                    "times, before it compares episodes. The series title read from the file name goes to "
+                    "AniList, then its "
+                    "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
+                    "leaves the computer. Recommended: off, it uses the Internet.")});
   panel::check(
       i18n::tr("Ask AnimeThemes"), d.animethemes, panel::defaults().animethemes,
       {.body = i18n::tr(
-           "When the rest finds nothing, the player downloads the opening and ending music of the "
-           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
+           "When the chapters and AniSkip do not give them, the player downloads the opening and ending "
+           "music of the series from AnimeThemes (a few MB each) and finds it in the sound of the "
+           "episode, before it compares episodes. Only the "
            "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
            "Recommended: off, it uses the Internet.")});
   panel::next_box();

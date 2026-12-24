@@ -1,7 +1,10 @@
 // The CNN backbone of native GMFlow (nets/gmflow/net.h): the operations of the onnx/gmflow_backbone.h plan,
-// one image after the other. A tensor has a place in a zone that both images share, by lifetime: two tensors
-// that live together do not overlap, two that follow each other share the memory, and the end of a residual
-// block takes the place of what it reads. So the L2 holds as much of them as it can.
+// one image after the other. A step does one of them, or one and those that alone read what it writes, which
+// then has no place in memory: the end of a residual block with the two convolutions of stride 2 after it,
+// and the last 1 × 1 with the 3 × 3 that follows, joined into one 3 × 3. A tensor has a place in a zone that
+// both images share, by lifetime: two tensors that live together do not overlap, two that follow each other
+// share the memory, and the end of a residual block takes the place of what it reads. So the L2 holds as much
+// of them as it can.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -106,6 +109,35 @@ __global__ void __launch_bounds__(256) block_end_kernel(EndParams p) {
   *reinterpret_cast<uint4*>(p.out + i * 8) = make_uint4(w[0], w[1], w[2], w[3]);
 }
 
+// A 1 × 1 joined to the 3 × 3 that reads it gives its bias to the nine taps, those outside the image too: the
+// pixels of the border give it back. taps: [tap][channels], what the bias gives by each.
+struct EdgeParams {
+  __half* out = nullptr;
+  const float* taps = nullptr;
+  int height = 0, width = 0, channels = 0;  // two rows and two columns at least; channels by 8
+};
+constexpr int border(int height, int width) {
+  return 2 * (width + height - 2);
+}
+
+__global__ void __launch_bounds__(256) edge_kernel(EdgeParams p, int pixels) {
+  const int groups = p.channels / 8, i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int pixel = i / groups, c0 = i % groups * 8, side = pixel - 2 * p.width;
+  if (pixel >= pixels) return;
+  const int y = side >= 0 ? 1 + side / 2 : pixel < p.width ? 0 : p.height - 1;
+  const int x = side >= 0 ? (side & 1) * (p.width - 1) : pixel % p.width;
+  float given[8] = {};
+  for (int tap = 0; tap < 9; ++tap) {
+    const int row = y + tap / 3 - 1, column = x + tap % 3 - 1;
+    if (row >= 0 && row < p.height && column >= 0 && column < p.width) continue;
+#pragma unroll
+    for (int j = 0; j < 8; ++j) given[j] += p.taps[tap * p.channels + c0 + j];
+  }
+  __half* const to = p.out + (static_cast<long>(y) * p.width + x) * p.channels + c0;
+#pragma unroll
+  for (int j = 0; j < 8; ++j) to[j] = __float2half_rn(__half2float(to[j]) - given[j]);
+}
+
 }  // namespace
 }  // namespace kirari::gpu::cuda::gmflow_backbone
 
@@ -136,15 +168,84 @@ bool same_trident(const GmflowBackbone& b) {
          a.in.relu == c.in.relu && a.stats < 0 && c.stats < 0;
 }
 
+// --- Steps ---
+
+// The operations of a step, in order: the first one, then those that alone read what it writes.
+using Group = std::vector<int>;
+
+bool plain(const onnx::GmflowRead& read) {
+  return read.stats < 0 && !read.relu;
+}
+std::vector<int> readers(const GmflowBackbone& b, int tensor, int ops) {
+  std::vector<int> found;
+  for (int i = 0; i < ops; ++i) {
+    const GmflowOp& op = b.ops[at(i)];
+    if (op.in.tensor == tensor || (op.kind == GmflowOpKind::kBlockEnd && op.skip.tensor == tensor))
+      found.push_back(i);
+  }
+  return found;
+}
+bool is_conv(const GmflowBackbone& b, const GmflowOp& op, int kernel, int stride) {
+  return op.kind == GmflowOpKind::kConv && b.convs[at(op.conv)].kernel == kernel && op.stride == stride;
+}
+// The end of a block whose shortcut is itself the end of a block, a sum of rectified values, and that two
+// convolutions of stride 2 read alone, each before an InstanceNorm: the 3 × 3 first.
+bool shrinks(const GmflowBackbone& b, const Group& group) {
+  if (group.size() != 3) return false;
+  const GmflowOp &end = b.ops[at(group[0])], &wide = b.ops[at(group[1])], &narrow = b.ops[at(group[2])];
+  const auto same = [&](const GmflowOp& op) {
+    return op.kind == GmflowOpKind::kBlockEnd && op.out == end.skip.tensor;
+  };
+  return end.kind == GmflowOpKind::kBlockEnd && end.in.stats >= 0 && end.in.relu && plain(end.skip) &&
+         std::ranges::any_of(b.ops, same) && is_conv(b, wide, 3, 2) && is_conv(b, narrow, 1, 2) &&
+         plain(wide.in) && plain(narrow.in) && wide.stats >= 0 && narrow.stats >= 0;
+}
+// A 1 × 1 that a 3 × 3 reads as it is.
+bool joins(const GmflowBackbone& b, const Group& group) {
+  if (group.size() != 2) return false;
+  const GmflowOp &point = b.ops[at(group[0])], &wide = b.ops[at(group[1])];
+  return is_conv(b, point, 1, 1) && is_conv(b, wide, 3, 1) && plain(point.in) && plain(wide.in) &&
+         point.stats < 0;
+}
+
+// The two of them in one 3 × 3; taps: what the bias of the first gives by each tap (gb::edge_kernel).
+GmflowConv joined(const GmflowConv& point, const GmflowConv& wide, std::vector<float>& taps) {
+  constexpr std::size_t kTaps = 9;
+  const auto inputs = static_cast<std::size_t>(point.cin), middle = static_cast<std::size_t>(point.cout),
+             outputs = static_cast<std::size_t>(wide.cout);
+  GmflowConv both{.kernel = 3, .cin = point.cin, .cout = wide.cout, .weights = {}, .bias = {}};
+  taps.assign(kTaps * outputs, 0.F);
+  std::vector<double> row(inputs);
+  for (std::size_t o = 0; o < outputs; ++o) {
+    double bias = static_cast<double>(wide.bias[o]);
+    for (std::size_t tap = 0; tap < kTaps; ++tap) {
+      std::ranges::fill(row, 0.);
+      double given = 0.;
+      for (std::size_t m = 0; m < middle; ++m) {
+        const auto w = static_cast<double>(wide.weights[(o * kTaps + tap) * middle + m]);
+        const float* const from = point.weights.data() + m * inputs;
+        for (std::size_t i = 0; i < inputs; ++i) row[i] += w * static_cast<double>(from[i]);
+        given += w * static_cast<double>(point.bias[m]);
+      }
+      for (const double v : row) both.weights.push_back(static_cast<float>(v));
+      taps[tap * outputs + o] = static_cast<float>(given);
+      bias += given;
+    }
+    both.bias.push_back(static_cast<float>(bias));
+  }
+  return both;
+}
+
 constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
 
 // --- Places ---
 
-// A tensor of an image: its size, its place in the zone, its life (operations of the first write and the
-// last read), and whether it is given at launch (the images, the two outputs). shares: the tensor whose
-// place it takes, which nobody reads after it is written; its life then goes on in that one.
+// A tensor of an image: its size, its place in the zone, its life (steps of the first write and the last
+// read), and whether it has none: given at launch (the images, the two outputs), or passed on within a step.
+// shares: the tensor whose place it takes, which nobody reads after it is written; its life then goes on in
+// that one.
 struct Placed {
   gb::Size size;
   std::int64_t bytes = 0;
@@ -159,7 +260,7 @@ class Places {
  public:
   // The largest first, each as low as possible in the zone without overlapping an already placed tensor that
   // lives at the same time.
-  void plan(const GmflowBackbone& b, int height, int width) {
+  void plan(const GmflowBackbone& b, const std::vector<Group>& steps, int height, int width) {
     tensors_.assign(b.tensors.size(), Placed{});
     for (std::size_t i = 0; i < tensors_.size(); ++i) {
       Placed& t = tensors_[i];
@@ -167,11 +268,11 @@ class Places {
                 .width = width >> b.tensors[i].level,
                 .channels = b.tensors[i].channels};
       t.bytes = align256(std::int64_t{t.size.height} * t.size.width * t.size.channels * 2);
-      t.first = static_cast<int>(b.ops.size());
+      t.first = static_cast<int>(steps.size());
       const auto id = static_cast<int>(i);
       t.external = id == b.image || id == b.quarter || id == b.eighth;
     }
-    live(b);
+    live(b, steps);
     std::vector<std::size_t> order;
     for (std::size_t i = 0; i < tensors_.size(); ++i)
       if (!tensors_[i].external && tensors_[i].shares < 0) order.push_back(i);
@@ -205,19 +306,23 @@ class Places {
     return id;
   }
 
-  void live(const GmflowBackbone& b) {
-    for (std::size_t s = 0; s < b.ops.size(); ++s) {
-      const GmflowOp& op = b.ops[s];
+  void live(const GmflowBackbone& b, const std::vector<Group>& steps) {
+    for (std::size_t s = 0; s < steps.size(); ++s) {
       const auto now = static_cast<int>(s);
-      Placed& out = tensors_[at(op.out)];
-      out.first = std::min(out.first, now);
-      out.last = std::max(out.last, now);
-      tensors_[at(op.in.tensor)].last = now;
-      if (op.kind == GmflowOpKind::kBlockEnd) tensors_[at(op.skip.tensor)].last = now;
+      const bool passes = steps[s].size() > 1;
+      for (const int i : steps[s]) {
+        const GmflowOp& op = b.ops[at(i)];
+        Placed& out = tensors_[at(op.out)];
+        out.first = std::min(out.first, now);
+        out.last = std::max(out.last, now);
+        if (passes && i == steps[s].front()) out.external = true;
+        tensors_[at(op.in.tensor)].last = now;
+        if (op.kind == GmflowOpKind::kBlockEnd) tensors_[at(op.skip.tensor)].last = now;
+      }
     }
-    for (std::size_t s = 0; s < b.ops.size(); ++s) {
-      const GmflowOp& op = b.ops[s];
-      if (op.kind != GmflowOpKind::kBlockEnd) continue;
+    for (std::size_t s = 0; s < steps.size(); ++s) {
+      const GmflowOp& op = b.ops[at(steps[s].front())];
+      if (op.kind != GmflowOpKind::kBlockEnd || steps[s].size() > 1) continue;
       Placed& out = tensors_[at(op.out)];
       Placed& in = tensors_[at(home(op.in.tensor))];
       if (out.external || in.external || out.bytes != in.bytes ||
@@ -234,14 +339,21 @@ class Places {
 
 // --- Network ---
 
-struct Step {
-  std::unique_ptr<gb::Unit> unit;  // none: the end of a residual block
-  gb::EndParams end;
-  int from = -1, skip = -1, to = -1;
-  const float2* in_stats = nullptr;
-  float2* out_stats = nullptr;
+// What a convolution writes: the tensor, and its statistics if an InstanceNorm follows.
+struct Written {
+  int tensor = -1;
+  float2* stats = nullptr;
   int outputs = 0;
-  float inv_pixels = 0.F;  // of the output
+  float inv_pixels = 0.F;
+};
+struct Step {
+  std::unique_ptr<gb::Unit> unit;  // a convolution
+  std::unique_ptr<gb::Down> down;  // the end of a residual block with the two convolutions that read it
+  gb::EndParams end;               // neither: the end of a residual block
+  int from = -1, skip = -1;
+  const float2* in_stats = nullptr;
+  Written out, narrow;
+  gb::EdgeParams edge;  // of a joined convolution
 };
 
 class Net final : public GmflowBackboneNet {
@@ -258,21 +370,19 @@ class Net final : public GmflowBackboneNet {
     quarter_ = b.quarter;
     eighth_ = b.eighth;
     epsilon_ = b.epsilon;
-    places_.plan(b, height, width);
+    decimates_ = same_trident(b) && halves(b, height, width);
+    const std::vector<Group> groups = grouped(b, on.resident);
+    places_.plan(b, groups, height, width);
     stats_bytes_ =
         align256(std::int64_t{std::max(b.stats, 1)} * gb::kChannels * static_cast<int>(sizeof(float2)));
     // The steps keep the statistics' addresses.
     if (!sent(stats_.allocate(static_cast<std::size_t>(stats_bytes_)), error)) return false;
-    decimates_ = same_trident(b) && halves(places_.size(b.eighth), places_.size(b.quarter));
-    steps_ = std::vector<Step>(b.ops.size() - (decimates_ ? 1 : 0));
-    for (std::size_t i = 0; i < steps_.size(); ++i) {
-      const bool ok = b.ops[i].kind == GmflowOpKind::kConv ? build_conv(b, b.ops[i], on, steps_[i], error)
-                                                           : build_end(b.ops[i], steps_[i], error);
-      if (!ok) {
-        error = "operation " + std::to_string(i) + ": " + error;
+    steps_ = std::vector<Step>(groups.size());
+    for (std::size_t i = 0; i < steps_.size(); ++i)
+      if (!build(b, groups[i], on, steps_[i], error)) {
+        error = "operation " + std::to_string(groups[i].front()) + ": " + error;
         return false;
       }
-    }
     return sent(sums_.allocate(static_cast<std::size_t>(sums_bytes_)), error) &&
            sent(zone_.allocate(static_cast<std::size_t>(places_.bytes())), error);
   }
@@ -311,9 +421,29 @@ class Net final : public GmflowBackboneNet {
     return false;
   }
 
-  static bool halves(const gb::Size& eighth, const gb::Size& quarter) {
-    return eighth.width * 2 == quarter.width && eighth.height * 2 == quarter.height &&
-           eighth.channels == quarter.channels;
+  static bool halves(const GmflowBackbone& b, int height, int width) {
+    const onnx::GmflowTensor &eighth = b.tensors[at(b.eighth)], &quarter = b.tensors[at(b.quarter)];
+    return (height >> eighth.level) * 2 == height >> quarter.level &&
+           (width >> eighth.level) * 2 == width >> quarter.level && eighth.channels == quarter.channels;
+  }
+  // The operations by steps; the second trident, which the first one contains, in none.
+  std::vector<Group> grouped(const GmflowBackbone& b, bool resident) const {
+    const int ops = static_cast<int>(b.ops.size()) - (decimates_ ? 1 : 0);
+    std::vector<Group> groups;
+    std::vector<bool> done(b.ops.size(), false);
+    for (int i = 0; i < ops; ++i) {
+      if (done[at(i)]) continue;
+      const int out = b.ops[at(i)].out;
+      Group group{i};
+      if (out != b.quarter && out != b.eighth) {
+        const std::vector<int> next = readers(b, out, ops);
+        group.insert(group.end(), next.begin(), next.end());
+      }
+      if (!(resident && shrinks(b, group)) && !joins(b, group)) group.resize(1);
+      for (const int op : group) done[at(op)] = true;
+      groups.push_back(std::move(group));
+    }
+    return groups;
   }
 
   __half* of(const void* pair, int id, int channels, int image) const {
@@ -333,22 +463,40 @@ class Net final : public GmflowBackboneNet {
 
   void launch(cudaStream_t stream, const Step& step, const Given& given) const {
     const __half* const in = address(step.from, given);
-    __half* const out = address(step.to, given);
-    if (!step.unit) {
-      gb::EndParams e = step.end;
-      e.in = in;
-      e.skip = address(step.skip, given);
-      e.out = out;
-      const long threads = e.pixels * (e.channels / 8);
-      gb::block_end_kernel<<<static_cast<unsigned>((threads + 255) / 256), 256, 0, stream>>>(e);
+    float* const sums = sums_.as<float>();
+    if (step.down) {
+      const int parts = step.down->parts();
+      float* const others = sums + std::int64_t{parts} * 2 * step.out.outputs;
+      step.down->launch(stream, address(step.skip, given), in, step.in_stats,
+                        {address(step.out.tensor, given), sums},
+                        {address(step.narrow.tensor, given), others});
+      statistics(stream, sums, parts, step.out);
+      statistics(stream, others, parts, step.narrow);
       return;
     }
-    float* const sums = step.out_stats != nullptr ? sums_.as<float>() : nullptr;
-    step.unit->launch(stream, in, step.in_stats, out, sums);
-    if (sums == nullptr) return;
-    gb::norm_stats_kernel<<<static_cast<unsigned>(step.outputs / gb::kNormChannels),
+    __half* const out = address(step.out.tensor, given);
+    if (step.unit) {
+      step.unit->launch(stream, in, step.in_stats, out, step.out.stats != nullptr ? sums : nullptr);
+      if (step.out.stats != nullptr) statistics(stream, sums, step.unit->parts(), step.out);
+      if (step.edge.taps == nullptr) return;
+      gb::EdgeParams e = step.edge;
+      e.out = out;
+      const int pixels = gb::border(e.height, e.width);
+      gb::edge_kernel<<<static_cast<unsigned>((pixels * (e.channels / 8) + 255) / 256), 256, 0, stream>>>(
+          e, pixels);
+      return;
+    }
+    gb::EndParams e = step.end;
+    e.in = in;
+    e.skip = address(step.skip, given);
+    e.out = out;
+    const long threads = e.pixels * (e.channels / 8);
+    gb::block_end_kernel<<<static_cast<unsigned>((threads + 255) / 256), 256, 0, stream>>>(e);
+  }
+  void statistics(cudaStream_t stream, const float* sums, int parts, const Written& of) const {
+    gb::norm_stats_kernel<<<static_cast<unsigned>(of.outputs / gb::kNormChannels),
                             gb::kNormChannels * gb::kNormGroups, 0, stream>>>(
-        sums, step.out_stats, step.unit->parts(), step.outputs, step.inv_pixels, epsilon_);
+        sums, of.stats, parts, of.outputs, of.inv_pixels, epsilon_);
   }
 
   static bool valid(const GmflowBackbone& b, const GmflowOp& op) {
@@ -360,32 +508,81 @@ class Net final : public GmflowBackboneNet {
            op.skip.stats < b.stats && op.stats < b.stats;
   }
 
-  bool build_conv(const GmflowBackbone& b, const GmflowOp& op, const gb::Card& card, Step& step,
-                  std::string& error) {
-    const GmflowConv& c = b.convs[at(op.conv)];
-    const gb::Use use{.in = places_.size(op.in.tensor),
+  bool build(const GmflowBackbone& b, const Group& group, const gb::Card& card, Step& step,
+             std::string& error) {
+    const GmflowOp& op = b.ops[at(group.front())];
+    if (group.size() == 3)
+      return build_down(b, op, b.ops[at(group[1])], b.ops[at(group[2])], card, step, error);
+    if (op.kind == GmflowOpKind::kBlockEnd) return build_end(op, step, error);
+    if (group.size() == 1) return build_conv(b, b.convs[at(op.conv)], op.in, op, card, step, error);
+    const GmflowOp& wide = b.ops[at(group[1])];
+    std::vector<float> taps;
+    const GmflowConv both = joined(b.convs[at(op.conv)], b.convs[at(wide.conv)], taps);
+    if (!sent(edge_.upload(taps.data(), taps.size() * sizeof(float)), error)) return false;
+    const gb::Size& out = places_.size(wide.out);
+    step.edge = {
+        .taps = edge_.as<const float>(), .height = out.height, .width = out.width, .channels = out.channels};
+    return build_conv(b, both, op.in, wide, card, step, error);
+  }
+
+  Written written(const GmflowOp& op) const {
+    const gb::Size& s = places_.size(op.out);
+    return {.tensor = op.out,
+            .stats = stats_at(op.stats),
+            .outputs = s.channels,
+            .inv_pixels = 1.F / static_cast<float>(static_cast<long>(s.height) * s.width)};
+  }
+  // The sums of a launch: its blocks, its outputs.
+  void holds(int parts, int outputs) {
+    sums_bytes_ = std::max(sums_bytes_, std::int64_t{parts} * 2 * outputs * static_cast<int>(sizeof(float)));
+  }
+  static bool strides(const gb::Size& in, const gb::Size& out, int stride) {
+    return out.height * stride == in.height && out.width * stride == in.width;
+  }
+
+  // c on what `read` reads, written as op says.
+  bool build_conv(const GmflowBackbone& b, const GmflowConv& c, const onnx::GmflowRead& read,
+                  const GmflowOp& op, const gb::Card& card, Step& step, std::string& error) {
+    const gb::Use use{.in = places_.size(read.tensor),
                       .out = places_.size(op.out),
                       .stride = op.stride,
-                      .normalized = op.in.stats >= 0,
+                      .normalized = read.stats >= 0,
                       .summed = op.stats >= 0};
     if (c.cout != use.out.channels || c.cout > gb::kChannels || c.cout % gb::kNormChannels != 0 ||
-        (c.kernel == 7 ? op.in.tensor != image_ : c.cin != use.in.channels) ||
-        use.out.height * op.stride != use.in.height || use.out.width * op.stride != use.in.width ||
-        op.in.relu != use.normalized) {
+        (c.kernel == 7 ? read.tensor != image_ : c.cin != use.in.channels) ||
+        !strides(use.in, use.out, op.stride) || read.relu != use.normalized) {
       error = "convolution: shapes";
       return false;
     }
     step.unit = gb::make_unit(b, c, use, card, error);
     if (!step.unit) return false;
-    step.from = op.in.tensor;
-    step.to = op.out;
-    step.in_stats = stats_at(op.in.stats);
-    step.out_stats = stats_at(op.stats);
-    step.outputs = c.cout;
-    step.inv_pixels = 1.F / static_cast<float>(static_cast<long>(use.out.height) * use.out.width);
-    if (use.summed)
-      sums_bytes_ = std::max(sums_bytes_, std::int64_t{step.unit->parts()} * 2 * c.cout *
-                                              static_cast<std::int64_t>(sizeof(float)));
+    step.from = read.tensor;
+    step.in_stats = stats_at(read.stats);
+    step.out = written(op);
+    if (use.summed) holds(step.unit->parts(), c.cout);
+    return true;
+  }
+
+  bool build_down(const GmflowBackbone& b, const GmflowOp& end, const GmflowOp& wide, const GmflowOp& narrow,
+                  const gb::Card& card, Step& step, std::string& error) {
+    const gb::Size &in = places_.size(end.in.tensor), &skip = places_.size(end.skip.tensor),
+                   &out = places_.size(wide.out);
+    if (skip.channels != in.channels || skip.height != in.height || skip.width != in.width ||
+        !strides(in, out, 2) || !strides(in, places_.size(narrow.out), 2)) {
+      error = "block end and its convolutions: shapes";
+      return false;
+    }
+    step.down = gb::make_down(b.convs[at(wide.conv)], b.convs[at(narrow.conv)], in, out, card, error);
+    if (!step.down) {
+      if (error.empty()) error = "no kernel for the end of a block and its convolutions";
+      return false;
+    }
+    step.from = end.in.tensor;
+    step.skip = end.skip.tensor;
+    step.in_stats = stats_at(end.in.stats);
+    step.out = written(wide);
+    step.narrow = written(narrow);
+    holds(step.down->parts(), step.out.outputs + step.narrow.outputs);
     return true;
   }
 
@@ -399,7 +596,7 @@ class Net final : public GmflowBackboneNet {
     }
     step.from = op.in.tensor;
     step.skip = op.skip.tensor;
-    step.to = op.out;
+    step.out = written(op);
     step.end.in_stats = stats_at(op.in.stats);
     step.end.in_relu = op.in.relu;
     step.end.skip_stats = stats_at(op.skip.stats);
@@ -416,7 +613,7 @@ class Net final : public GmflowBackboneNet {
   std::vector<Step> steps_;
   std::int64_t stats_bytes_ = 0;
   std::int64_t sums_bytes_ = 1;
-  DeviceBuffer zone_, stats_, sums_;
+  DeviceBuffer zone_, stats_, sums_, edge_;
 };
 
 }  // namespace

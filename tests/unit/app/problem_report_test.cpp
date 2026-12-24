@@ -10,11 +10,14 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/live/chain_setup.h"
 #include "app/play/settings/settings.h"
+#include "core/log_file.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -279,6 +282,55 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   clear_report_facts();
 }
 
+// The crash in the evening, the episode finished after it, the report the next day.
+TEST_CASE("Report: a crash is attached as long as its log is kept", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-older-crash");
+  const fs::path log = dir / "kirari.log";
+  const auto launch = [&](const std::string& text) {
+    end_session();
+    kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+    write(log, text);
+    return begin_session(dir);
+  };
+  set_report_log_file(log);
+  clear_report_facts();
+  CHECK_FALSE(launch("segfault in nvinfer\n"));
+  note_session_step("playing ep.mkv");
+  fs::create_directories(dir / "crashes");
+  write(dir / "crashes" / "kirari-1.dmp", "x");
+  // Killed: its mark stays.
+  kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+  write(log, "the launch after\n");
+  REQUIRE(begin_session(dir));
+
+  for (int sessions = 2; sessions <= kKeptSessionLogs; ++sessions) {
+    CHECK_FALSE(launch("an ordinary session\n"));
+    CHECK_FALSE(previous_session_crashed());
+    const std::string report = current_report("");
+    CHECK(report.contains(std::format("previous session (stopped abruptly, {} sessions ago)", sessions)));
+    CHECK(report.contains("segfault in nvinfer"));
+    CHECK(report.contains("Last step before the crash: playing ep.mkv"));
+    CHECK(report.contains("kirari-1.dmp"));
+  }
+  CHECK_FALSE(launch("an ordinary session\n"));  // its log has just been dropped
+  const std::string report = current_report("");
+  CHECK_FALSE(report.contains("segfault"));
+  CHECK_FALSE(report.contains("ep.mkv"));
+  CHECK_FALSE(report.contains("kirari-1.dmp"));
+  CHECK_FALSE(fs::exists(dir / "session.crashed"));
+
+  // The session just before, when it went wrong itself, comes first.
+  write(log, "segfault in nvinfer\n");
+  kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+  REQUIRE(begin_session(dir));
+  write(log, "DeviceLost\n");
+  end_session(true);
+  kirari::rotate_session_logs(log, kKeptSessionLogs, 2);
+  CHECK_FALSE(begin_session(dir));
+  CHECK(current_report("").contains("previous session (stopped on an error)"));
+  end_session();
+}
+
 TEST_CASE("Report: the last step of a session that stopped abruptly survives it, a clean one leaves none",
           "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-step");
@@ -363,6 +415,38 @@ TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused 
   clear_report_facts();
 }
 
+// A player opened again after a crash stays on the home screen: the report is sent from there.
+TEST_CASE("the report knows the card and the chosen engine before any video", "[problem_report]") {
+  clear_report_facts();
+  const auto value = [](std::string_view name) {
+    const auto facts = report_facts();
+    const auto found = std::ranges::find(facts, name, &std::pair<std::string, std::string>::first);
+    return found == facts.end() ? std::string("(absent)") : found->second;
+  };
+  kirari::GpuDevice device;
+  note_card_facts({.name = "AMD Radeon 860M"}, device);
+  CHECK(value("GPU") == "AMD Radeon 860M");
+  CHECK(value("Driver") == "(absent)");
+  device.driver_version = "Mesa 26.1";
+  note_card_facts({.name = "AMD Radeon 860M"}, device);
+  CHECK(value("Driver") == "Mesa 26.1");
+  note_chosen_engine("CUDA");
+  note_chosen_engine("Vulkan");  // chosen in the menu since
+  CHECK(value("Engine") == "Vulkan (chosen, not opened yet)");
+  CHECK(issue_page_url("1", "", report_facts()).ends_with("&driver=Mesa%2026.1&engine=Vulkan"));
+  note_engine_facts("libkirari_backend_vulkan.so", "");
+  note_chosen_engine("CUDA");  // back on the home screen: the one that played
+  CHECK(value("Engine") == "libkirari_backend_vulkan.so");
+  clear_report_facts();
+}
+
+TEST_CASE("the desktop and its session, when they say so", "[problem_report]") {
+  CHECK(desktop_description("KDE", "wayland") == "KDE, wayland");
+  CHECK(desktop_description("Hyprland", nullptr) == "Hyprland");
+  CHECK(desktop_description("", "x11") == "x11");
+  CHECK(desktop_description(nullptr, nullptr).empty());
+}
+
 // A refused verdict moves the chain to Vulkan, and the chain is prepared again there without a verdict: the
 // reason must outlive that opening, and the next videos'.
 TEST_CASE("the \"Kernel verdict\" fact stays while CUDA is set aside", "[problem_report]") {
@@ -413,6 +497,25 @@ TEST_CASE("changed settings are listed, defaults are not", "[problem_report]") {
 }
 
 // F35-05: a long list (the language presets) stays after its key, on one line.
+TEST_CASE("the libraries line gives the version that is loaded, not the build machine's",
+          "[problem_report]") {
+  const std::string built = "dav1d 1.4.1, freetype2 2.13.2, harfbuzz 8.3.0, fribidi 1.0.13";
+  CHECK(with_loaded_version(built, "harfbuzz", "14.1.0") ==
+        "dav1d 1.4.1, freetype2 2.13.2, harfbuzz 14.1.0, fribidi 1.0.13");
+  CHECK(with_loaded_version("fribidi 1.0.13", "fribidi", "1.0.16") == "fribidi 1.0.16");
+  // Not read at run time, or not in the build: as it was.
+  CHECK(with_loaded_version(built, "harfbuzz", "") == built);
+  CHECK(with_loaded_version(built, "buzz", "1") == built);
+}
+
+#if defined(__linux__)
+TEST_CASE("the system's FreeType and HarfBuzz are read at run time", "[problem_report]") {
+  const LoadedVersions loaded = loaded_versions();
+  CHECK(loaded.freetype.starts_with("2."));  // not the libtool number, 26.1.20
+  CHECK_FALSE(loaded.harfbuzz.empty());
+}
+#endif
+
 TEST_CASE("changed settings keep a long list whole, after its key", "[problem_report]") {
   PlaySettings s;
   s.language_version = LanguageVersion::Custom;
@@ -447,7 +550,7 @@ TEST_CASE("the issue page opens with what the report knows", "[problem_report]")
   const std::string nvidia =
       issue_page_url("0.13.1", "NVIDIA GeForce RTX 4070 Ti",
                      Facts{{"System", "Windows 10.0.26100"},
-                           {"NVIDIA driver", "620.85.02"},
+                           {"Driver", "620.85.02"},
                            {"Backend", "cuda on NVIDIA GeForce RTX 4070 Ti · CUDA 13.0"}});
   CHECK(
       nvidia.ends_with("&version=0.13.1&gpu=NVIDIA%20GeForce%20RTX%204070%20Ti&driver=620.85.02&engine=CUDA"
@@ -457,7 +560,11 @@ TEST_CASE("the issue page opens with what the report knows", "[problem_report]")
                                                 {"Backend", "vulkan on AMD Radeon 860M (RADV) · Mesa 26.1"}});
   CHECK(mesa.ends_with("&driver=Mesa%2026.1&engine=Vulkan&os=Linux"));
   CHECK(issue_page_url("0.13.1", "", Facts{{"System", "Windows 10.0.19045"}}).ends_with("&os=Windows%2010"));
-  // On the home screen no chain has said its driver: the user fills the field.
+  // On the home screen, no video has opened an engine: the chosen one.
+  CHECK(issue_page_url("0.13.1", "",
+                       Facts{{"Driver", "Mesa 26.1"}, {"Engine", "Vulkan (chosen, not opened yet)"}})
+            .ends_with("&driver=Mesa%2026.1&engine=Vulkan"));
+  // Nothing known: the user fills the fields.
   const std::string home = issue_page_url("0.13.1", "", Facts{});
   CHECK(home.ends_with("template=bug.yml&version=0.13.1"));
 }

@@ -1,18 +1,24 @@
 #include "app/play/player/pumped_task.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <future>
+#include <memory>
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/machine_lag.h"
 #include "../../support/scratch_dir.h"
+#include "app/play/player/player_engines.h"
 #include "app/play/player/single_instance.h"
 
 using namespace kirari;
@@ -55,6 +61,32 @@ TEST_CASE("run_pumped_for: abandoned probes are kept, bounded, then awaited (A30
   CHECK(abandoned_running() == 0);
 }
 
+// A file opened on a share that fell silent: closing it waits for the share too.
+TEST_CASE("An abandoned probe whose result is slow to close does not hold the window's thread",
+          "[app][pumped]") {
+  REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
+  using File = std::shared_ptr<const int>;
+  const auto late = run_pumped_for<File>("share", std::chrono::milliseconds(20), false, [] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    return File(new int(1), [](const int* file) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+      delete file;
+    });
+  });
+  REQUIRE_FALSE(late);
+  const kirari::test::MachineLag lag;
+  auto longest = std::chrono::steady_clock::duration::zero();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  for (bool running = true; running && std::chrono::steady_clock::now() < until;) {
+    const auto asked = std::chrono::steady_clock::now();
+    running = abandoned_running() != 0;
+    longest = std::max(longest, std::chrono::steady_clock::now() - asked);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  CHECK(abandoned_running() == 0);
+  CHECK(longest < std::chrono::milliseconds(500) + lag.total());
+}
+
 TEST_CASE("C30-02, C33-05: a blocked background thread does not make a file probe be refused",
           "[app][pumped]") {
   REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
@@ -89,6 +121,13 @@ TEST_CASE("C18-01: a probe started early is awaited later, its timeout counted f
   REQUIRE(got);
   CHECK(*got == 9);
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));
+  // Awaited past its timeout, it had ended before: its result, not a refusal.
+  auto late = PumpedTask<int>::start("probe", true, [] { return 7; });
+  REQUIRE(late);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto kept = late->wait(std::chrono::milliseconds(200), false, false);
+  REQUIRE(kept);
+  CHECK(*kept == 7);
   // Never awaited: left to its fate like a probe, its result destroyed on its own thread.
   {
     auto dropped = PumpedTask<std::vector<int>>::start("probe", true, [] {
@@ -132,6 +171,34 @@ TEST_CASE("The window closed during a job without a timeout takes no more videos
   CHECK_FALSE(opened.get().forwarded);
   SDL_Quit();
   std::filesystem::remove_all(dir);
+}
+
+// The lock of the derived models, held by another player, froze the window for as long as it was held.
+TEST_CASE("Cutting a model leaves the window's thread, and a closed window stops the opening",
+          "[app][pumped]") {
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");  // no screen needed
+  REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+  std::thread::id worker;
+  const auto cut = derive_pumped([&worker]() -> std::expected<std::filesystem::path, Refusal> {
+    worker = std::this_thread::get_id();
+    return "x.rifefused";
+  });
+  REQUIRE(cut);
+  CHECK(*cut == "x.rifefused");
+  CHECK(worker != std::this_thread::get_id());
+
+  SDL_Event quit{};
+  quit.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&quit));
+  const auto closed = derive_pumped([]() -> std::expected<std::filesystem::path, Refusal> {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));  // the lock released later
+    return "x.rifefused";
+  });
+  REQUIRE_FALSE(closed);
+  CHECK(closed.error().code == RefusalCode::Cancelled);
+  CHECK(closed.error().key == kWindowClosedKey);
+  SDL_Quit();
+  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
 
 TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {

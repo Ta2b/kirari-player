@@ -17,6 +17,7 @@
 #include "app/play/session/resume.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/session/theme_cache.h"
+#include "app/play/ui/build_history.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 
@@ -130,7 +131,7 @@ TEST_CASE("Tab-separated files: a memory with Windows line endings reads back", 
   const std::filesystem::path folders = dir.path / "folders.tsv";
   std::ofstream(folders, std::ios::binary)
       << "1\t154587\t52991\t28\tSousou no Frieren\t" << *tsv::path_field(dir.path) << "\r\n";
-  const auto series = folder_series(folders, dir.path);
+  const auto series = folder_series(folders, dir.path, {.title = "Sousou no Frieren", .episode = 2});
   REQUIRE(series);
   CHECK(series->anilist_id == 154587);
   CHECK(series->title == "Sousou no Frieren");
@@ -156,7 +157,7 @@ TEST_CASE("Tab-separated files: a line with a field of a later version reads bac
   const std::filesystem::path folders = dir.path / "folders.tsv";
   std::ofstream(folders, std::ios::binary)
       << "1\t154587\t52991\t28\tSousou no Frieren\t" << *tsv::path_field(dir.path) << "\tlater\n";
-  const auto series = folder_series(folders, dir.path);
+  const auto series = folder_series(folders, dir.path, {.title = "Sousou no Frieren", .episode = 2});
   REQUIRE(series);
   CHECK(series->anilist_id == 154587);
 }
@@ -184,12 +185,13 @@ TEST_CASE("Tab-separated files: rewriting keeps the fields of a later version", 
   CHECK(text(themes).starts_with(other_themes));
 
   const std::filesystem::path folders = dir.path / "folders.tsv";
-  const std::string other_folder = "1\t154587\t52991\t28\tFrieren\t/videos/Frieren\tFrieren\t1\t12\tlater\n";
+  const std::string other_folder =
+      "1\t154587\t52991\t28\tFrieren\t/videos/Frieren\tFrieren\t1\t12\t2023\tlater\n";
   // Written before the last fields: they are filled in, nothing is added after them.
   const std::string old_folder = "0\t1\t-1\t12\tOld\t/videos/Old\n";
   std::ofstream(folders, std::ios::binary) << other_folder << old_folder;
   REQUIRE(remember_folder_series(folders, dir.path, {.anilist_id = 5, .episodes = 13, .title = "New"}));
-  CHECK(text(folders).starts_with(other_folder + "0\t1\t-1\t12\tOld\t/videos/Old\t\t0\t-1\n"));
+  CHECK(text(folders).starts_with(other_folder + "0\t1\t-1\t12\tOld\t/videos/Old\t\t0\t-1\t0\n"));
 
   const std::filesystem::path accounts = dir.path / "accounts.tsv";
   std::ofstream(accounts, std::ios::binary) << "anilist\tabc\t\t10\tMe\tlater\n"
@@ -199,6 +201,12 @@ TEST_CASE("Tab-separated files: rewriting keeps the fields of a later version", 
   REQUIRE(left);
   CHECK(text(accounts) == "anilist\tabc\t\t10\tMe\tlater\nkitsu\tdef\tghi\t20\tMe\n");
   CHECK(read_list_accounts(accounts) == *left);
+
+  const std::filesystem::path builds = dir.path / "build-times.tsv";
+  const std::string other_build = "rife.onnx\t1920\t1080\tvulkan\t90.0\tlater\t\tlast\n";
+  std::ofstream(builds, std::ios::binary) << other_build;
+  record_build(dir.path, {.model = "span.onnx", .width = 1280, .height = 720, .backend = "vulkan"}, 60.0);
+  CHECK(text(builds).ends_with(other_build + "span.onnx\t1280\t720\tvulkan\t60.0\n"));
 }
 
 TEST_CASE("Tab-separated files: the fields after the known ones", "[app][tsv]") {

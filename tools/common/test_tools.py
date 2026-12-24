@@ -188,6 +188,25 @@ class BenchSummary(unittest.TestCase):
             self.assertEqual(stats["no_feedback"], 1)
             self.assertIsNone(resume.visible_stats(Path(tmp, "old.tsv"), rows))
 
+    def test_a_skipped_frame_counts_once(self):
+        # A skipped frame raises both counters of --stats, as lost_frames (frame_stats.h) reads them.
+        row = {"fresh": "1", "interval_us": "41667", "visible_us": "0", "acquire_us": "0", "render_us": "0",
+               "why": "i", "input_us": "0"}
+        rows = [{**row, "host_us": "0", "pts_us": "0", "dropped": "2", "missing": "0"},
+                {**row, "host_us": "41667", "pts_us": "41667", "dropped": "3", "missing": "1"}]
+        self.assertEqual(load("bench_summary", "bench/bench_summary.py").summarize(rows)["drops"], 3)
+        interface = load("interface_bench", "bench/interface/interface_bench.py")
+        self.assertEqual(interface.measure(rows)["lost"], [1])
+        small = load("small_gpus", "bench/small_gpus.py")
+        columns = [*rows[0], "display_gpu_us"]
+        columns += [f"other{i}" for i in range(small.STATS_COLUMNS - len(columns))]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "stats.tsv")
+            path.write_text("".join("\t".join(line) + "\n" for line in
+                                    [columns, *([r.get(c, "0") for c in columns] for r in rows)]),
+                            encoding="utf-8")
+            self.assertEqual(small.read_stats(path)[1], 3)
+
     def test_noise_on_both_sides_and_round_count(self):
         resume = load("bench_summary", "bench/bench_summary.py")
         calm = [10.0, 10.1, 10.0, 9.9, 10.0]

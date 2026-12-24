@@ -66,8 +66,8 @@ std::string motion_description(const InterpChoice& choice) {
     case InterpLevel::DistilDrba:
       return i18n::tr(
           "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
-          "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
-          "One frame of delay.");
+          "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; "
+          "on calm scenes, up to ×5. One frame of delay.");
     case InterpLevel::Rife422Lite:
       // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
       return i18n::tr("The lightest RIFE, with fine lines.");
@@ -226,10 +226,10 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const bool available = interpolation_available(choices) && (!exporting || anime_rate(choices.source_fps));
   if (!on || !available ||
       (!choices.rife_available && !choices.rife_loaded && d.motion_engine != MotionEngine::Gmfss))
-    shown = i18n::tr("Off");
+    shown = i18n::tr("Off##interpolation");
   ImGui::BeginDisabled(!available);
   if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
-    if (panel::option(i18n::tr("Off"), !on)) {
+    if (panel::option(i18n::tr("Off##interpolation"), !on)) {
       d.rife_auto = false;
       d.rife_factor = 0;
       d.rife_factor_den = 1;
@@ -294,7 +294,7 @@ void held_drawings_combo(PlaySettings& d) {
   bool open = false;
   {
     const panel::BoldIf bold(now != reference);
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
+    open = panel::begin_combo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
   }
   if (open) {
     for (const HeldDrawings held : {HeldDrawings::Keep, HeldDrawings::Smooth, HeldDrawings::Plain})
@@ -387,7 +387,7 @@ void vrr_notes(const SettingsChoices& choices) {
 // another mode.
 void fixed_combo(PlaySettings& d) {
   const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
+  if (panel::begin_combo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
     if (panel::option(i18n::tr("Auto"), false)) {
       d.rife_auto = true;
       d.rife_factor = core::kAutoMaxStep;
@@ -444,7 +444,7 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
   };
   const Factor now = export_factor(d, source_fps);
   const std::string factor_shown = factor_label(now);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Multiplier")).c_str(), factor_shown.c_str())) {
+  if (panel::begin_combo(panel::left(i18n::tr("Multiplier")).c_str(), factor_shown.c_str())) {
     for (const Factor factor : kFactors) {
       const bool chosen = now == factor || (factor.num == 0 && now.num <= now.den);
       if (panel::option(factor_label(factor).c_str(), chosen)) {
@@ -458,7 +458,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
   panel::tip(
       i18n::tr("Multiplier"),
       i18n::tr("How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
-               "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24)."));
+               "skips no frame: a moving pair costs one pass per created frame. Recommended: ×3 (72 fps from "
+               "24)."));
 }
 
 }  // namespace
@@ -467,7 +468,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 namespace {
 
-// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output; RIFE's single pass on calm pairs.
+// What the card will struggle to hold: DistilDRBA beyond ×5 on calm pairs, which RIFE plays in one pass, and
+// 4K output; what that single pass costs.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
   // In Auto, rife_factor is only a switch: the notes judge the factor the display really takes.
   if (d.rife_auto && !exporting)
@@ -476,7 +478,9 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
   const bool four_k = d.upscale && (d.work_height == 0 || d.work_height >= choices.source_height) &&
                       choices.source_height >= 1080;
   if (d.motion_engine == MotionEngine::DistilDrba && now.num > 5 * now.den) {
-    note(i18n::tr("Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter."));
+    note(
+        i18n::tr("On calm scenes, RIFE is lighter above ×5; when the picture moves, DistilDRBA is lighter at "
+                 "any multiplier."));
   }
   // The limits of live playback do not apply at export.
   if (!exporting && four_k && now.num >= 3 * now.den) {
@@ -554,7 +558,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     auto_limit_note(d, choices);
   if (on && !exporting) vrr_notes(choices);
   if (exporting && on) {
-    note(i18n::tr("Export skips no frames: each created frame costs a pass."));
+    note(i18n::tr("Export skips no frame: a moving pair costs one pass per created frame."));
   } else if (now.num > 4 * now.den && !d.rife_auto && d.motion_engine == MotionEngine::Rife) {
     note(
         i18n::tr("Above ×4 a pair that moves fast needs a RIFE pass per created frame; a fast GPU is needed "

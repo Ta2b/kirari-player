@@ -64,6 +64,7 @@ struct OpenedChain {
   int output_height = 0;     // lines after SPAN
   bool span = false;         // SPAN loaded: without it, the warp order changes nothing
   bool rife_loaded = false;  // without an interpolation engine, the ring stays at 4
+  bool gmfss = false;        // GMFSS is the loaded motion engine: refused, RIFE plays under the same choice
   // DistilDRBA as the chain took it: the panel says so, instead of letting one believe the "fused" checkbox
   // decides alone.
   bool drba = false;                // DistilDRBA is the loaded motion engine

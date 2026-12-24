@@ -94,7 +94,8 @@ single compute queue for GMFSS alone too, so the GPU profile gives each engine i
 (`present_watch.h`) relaunches the player on its video, as after a GPU loss, when a swapchain call holds more
 than 4 s (it closes it on the home screen or after a second loss within the minute), timed on a clock that stops
 during sleep; a second freeze with the same card and driver within a week turns presentation feedback off there
-(`present-stall.txt`).
+(`present-stall.txt`). Without feedback, the guard waits 30 s; under Wayland it is then off, because a hidden window
+can hold a call as long as a freeze does.
 
 ## Threads
 

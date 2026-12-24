@@ -3,6 +3,7 @@
 // files.
 #include "core/file_sync.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -21,6 +22,10 @@
 #endif
 #include <windows.h>
 
+#endif
+#ifdef __linux__
+#include <sys/inotify.h>
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -175,4 +180,47 @@ TEST_CASE("Atomic write: a 240-byte file name (D34-01)", "[core]") {
   CHECK(read_all(file) == "y");
   CHECK(entries(dir) == 1);
   fs::remove_all(dir);
+}
+
+#ifdef __linux__
+TEST_CASE("Atomic write: the temporary stays within the longest path of Windows", "[core]") {
+  // The name the temporary file takes, seen as it is created: a folder already written to is not swept, only
+  // the write itself touches it.
+  const kirari::test::ScratchDir scratch("write-long-path");
+  const fs::path dir = scratch / std::string(140, 'd');
+  const auto temporary_of = [&](const fs::path& file) {
+    const int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    REQUIRE(watch >= 0);
+    REQUIRE(inotify_add_watch(watch, file.parent_path().c_str(), IN_CREATE) >= 0);
+    REQUIRE(kirari::core::write_text_atomically(file, "x"));
+    alignas(inotify_event) std::array<char, 4096> buffer{};
+    const ssize_t size = read(watch, buffer.data(), buffer.size());
+    close(watch);
+    REQUIRE(size > 0);
+    return file.parent_path() / reinterpret_cast<const inotify_event*>(buffer.data())->name;
+  };
+  fs::create_directories(dir);
+  // A path of 250 characters, and a name of 160 at most.
+  const std::size_t name = 250 - dir.native().size() - 1;
+  REQUIRE(name > 20);
+  REQUIRE(name <= 160);
+  const fs::path file = dir / (std::string(name - 4, 'a') + ".png");
+  REQUIRE(file.native().size() == 250);
+  CHECK(temporary_of(file).native().size() <= 259);
+  CHECK(read_all(file) == "x");
+  // A path with room for it keeps the name: whoever finds the leftover of a hard stop knows its file.
+  CHECK(temporary_of(scratch / "play.toml").filename().string().starts_with(".play.toml."));
+}
+#endif
+
+TEST_CASE("Atomic write: a refusal says why", "[core]") {
+  const kirari::test::ScratchDir dir("write-refused-why");
+  std::ofstream(dir / "file") << "x";
+  // The parent is a file: the temporary file cannot be created.
+  const auto written = kirari::core::write_text_atomically(dir / "file" / "play.toml", "x");
+  REQUIRE_FALSE(written);
+  CHECK(written.error().code == kirari::RefusalCode::FileUnwritable);
+#ifdef __linux__
+  CHECK(written.error().detail.ends_with(": Not a directory"));
+#endif
 }

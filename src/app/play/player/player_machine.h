@@ -13,6 +13,7 @@
 #include "app/play/engines/backend_library.h"
 #include "app/play/live/chain.h"
 #include "app/play/player/options.h"
+#include "app/play/player/relaunch_target.h"
 #include "app/play/settings/settings.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/calibrated_chain.h"
@@ -49,10 +50,24 @@ Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
 Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::optional<BenchResult>& measured,
                         const OpeningMachine& opening, const std::filesystem::path& data_dir,
                         const CalibrationHost& now);
-// The engine settings.toml asks for: CUDA when it is the preferred one and shipped with the player.
-bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths);
-// The relaunch after a GPU loss, except for a second one within the minute.
-bool relaunch_allowed(bool lost_recently, std::int64_t launched_s);
+// What this launch may still relaunch after a device loss. Asked when the loss comes, not when the video
+// opens: a second loss is only refused for kRelaunchAgainS, and the video plays on past it.
+struct LossRight {
+  bool scripted = false;        // a scripted run never relaunches
+  bool after_loss = false;      // this launch is itself the relaunch of a loss (relaunched_after_loss)
+  bool after_crash = false;     // of one that moved its chain to Vulkan (RelaunchReason::CudaCrash)
+  std::int64_t launched_s = 0;  // seconds since the epoch
+
+  // When a loss for this reason relaunches again, in seconds since the epoch. A chain that moves to Vulkan is
+  // no repetition of the loss that brought here: its relaunch changes the engine. Once only: a chain that
+  // would crash again under a kept crash must not loop.
+  std::int64_t from_s(RelaunchReason reason) const;
+  bool allows(RelaunchReason reason, std::int64_t now_s) const {
+    return !scripted && now_s >= from_s(reason);
+  }
+};
+LossRight loss_right(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
+                     std::int64_t launched_s);
 // weakly_canonical and file_size on a slow share, off the window's thread.
 std::optional<std::int64_t> resume_from(const std::filesystem::path& store,
                                         const std::filesystem::path& file);

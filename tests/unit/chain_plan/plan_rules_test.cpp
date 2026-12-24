@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -77,14 +78,50 @@ TEST_CASE("plan: a 50 fps source keeps the height SPAN alone holds", "[chain_pla
   CHECK(apply_preset(automatic, calibrated, pal50).work_height == 720);
 }
 
+TEST_CASE("plan: a source between two steps is not reduced when a taller one is kept whole", "[chain_plan]") {
+  const ChainSettings automatic;
+  const double fps = 60000.0 / 1001.0;
+  Machine cuda{.tier = Tier::Quality, .display_height = 2160, .display_hz = 144.0};
+  cuda.on_cuda = true;
+  for (const auto& [width, height] :
+       {std::pair{1920, 1078}, std::pair{1920, 1036}, std::pair{1920, 800}, std::pair{1280, 718}}) {
+    CAPTURE(width, height);
+    CHECK(apply_preset(automatic, cuda, {.width = width, .height = height, .fps = fps}).work_height ==
+          height);
+  }
+  CHECK(apply_preset(automatic, cuda, {.width = 720, .height = 576, .fps = 50.0}).work_height == 576);
+  // Without matrix units, the level's 1080 lines at 24 fps are worth 763 at 59.94: a source under that is
+  // whole, one above goes down to the step below.
+  Machine plain = cuda;
+  plain.on_cuda = false;
+  plain.matrices = false;
+  CHECK(apply_preset(automatic, plain, {.width = 1280, .height = 720, .fps = fps}).work_height == 720);
+  CHECK(apply_preset(automatic, plain, {.width = 1280, .height = 718, .fps = fps}).work_height == 718);
+  CHECK(apply_preset(automatic, plain, {.width = 1920, .height = 800, .fps = fps}).work_height == 720);
+  // The same under a calibration that held 1080 lines at 24 fps.
+  plain.calibrated = CalibratedChain{.span = true, .rife = true, .height = 1080};
+  CHECK(apply_preset(automatic, plain, {.width = 1000, .height = 750, .fps = fps}).work_height == 750);
+  CHECK(apply_preset(automatic, plain, {.width = 1920, .height = 800, .fps = fps}).work_height == 720);
+}
+
+TEST_CASE("plan: the working height does not drop at the edge of the anime rates", "[chain_plan]") {
+  const ChainSettings automatic;
+  const Machine machine{.tier = Tier::Quality, .display_height = 1080, .display_hz = 144.0};
+  for (const double fps : {30.0, 30.05, 30.14}) {
+    CAPTURE(fps);
+    REQUIRE(anime_rate(fps));
+    CHECK(apply_preset(automatic, machine, {.width = 1920, .height = 1080, .fps = fps}).work_height == 1080);
+  }
+}
+
 namespace {
 
 // The machine the player builds (player_machine.cpp: machine_playing): the tier for the engine that plays,
-// and whether the card is ranked by its CUDA throughput.
+// and whether it was lowered for Vulkan.
 Machine playing_on(const GpuFacts& gpu, bool on_cuda) {
   Machine machine{.tier = estimate_for_engine(gpu, on_cuda), .display_height = 1440, .display_hz = 144.0};
   machine.on_cuda = on_cuda;
-  machine.cuda_ranked = estimate_tier(gpu).cuda_ranked;
+  machine.vulkan_lowered = lowered_under_vulkan(estimate_tier(gpu));
   return machine;
 }
 
@@ -110,7 +147,7 @@ TEST_CASE("plan: an RTX under Vulkan keeps the height SPAN alone holds (F09-01)"
                      .vendor = GpuVendor::Amd,
                      .vram_bytes = std::uint64_t{24} << 30U,
                      .wmma = true};
-  REQUIRE_FALSE(estimate_tier(amd).cuda_ranked);
+  REQUIRE_FALSE(lowered_under_vulkan(estimate_tier(amd)));
 }
 
 TEST_CASE("plan: Auto does not ask a source outside the anime rates to be interpolated (F09-03)",
@@ -130,16 +167,50 @@ TEST_CASE("plan: Auto does not ask a source outside the anime rates to be interp
 
 TEST_CASE("plan: a display move that keeps the same chain does not reopen it (F09-04)", "[chain_plan]") {
   // 60 Hz to 144 Hz: a 60 fps source is never interpolated, Economy never interpolates.
-  const DisplayMove sixty{
-      .opened_height = 1080, .opened_hz = 60.0, .source_fps = 60.0, .level = Tier::Quality};
-  CHECK_FALSE(display_moves_chain(Preset::Auto, sixty.now(1080, 144.0)));
-  const DisplayMove economy{
-      .opened_height = 1080, .opened_hz = 30.0, .source_fps = 23.976, .level = Tier::Economy};
-  CHECK_FALSE(display_moves_chain(Preset::Auto, economy.now(1080, 144.0)));
+  const auto to_144hz = [](Tier tier, double hz, double fps) {
+    const Machine opened{.tier = tier, .display_height = 1080, .display_hz = hz};
+    Machine now = opened;
+    now.display_hz = 144.0;
+    return display_moves_chain({}, {.machine = opened, .source = {.fps = fps}}, now);
+  };
+  CHECK_FALSE(to_144hz(Tier::Quality, 60.0, 60.0));
+  CHECK_FALSE(to_144hz(Tier::Economy, 30.0, 23.976));
   // An anime source from ×1 to ×2 or more on an interpolating level: reopened.
-  const DisplayMove anime{
-      .opened_height = 1080, .opened_hz = 24.0, .source_fps = 23.976, .level = Tier::Normal};
-  CHECK(display_moves_chain(Preset::Auto, anime.now(1080, 144.0)));
+  CHECK(to_144hz(Tier::Normal, 24.0, 23.976));
+}
+
+TEST_CASE("plan: a level without a working height does not reopen on another display", "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
+  const auto to_1440p = [&](Tier tier, const ChainSettings& settings) {
+    const Machine opened{.tier = tier, .display_height = 1080, .display_hz = 60.0};
+    Machine now = opened;
+    now.display_height = 1440;
+    return display_moves_chain(settings, {.machine = opened, .source = source}, now);
+  };
+  ChainSettings settings;
+  REQUIRE(to_1440p(Tier::Normal, settings));  // 540 then 720 lines
+  CHECK_FALSE(to_1440p(Tier::Economy, settings));
+  settings.auto_sharper = false;
+  CHECK_FALSE(to_1440p(Tier::Normal, settings));
+  settings.preset = Preset::Economy;
+  CHECK_FALSE(to_1440p(Tier::Normal, settings));
+}
+
+TEST_CASE("plan: a calibrated Economy card reopens when the display starts to show interpolation",
+          "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 30000.0 / 1001.0};
+  const PresetFit slow{.preset = Preset::Auto,
+                       .machine = {.tier = Tier::Economy,
+                                   .display_height = 1080,
+                                   .display_hz = 50.0,
+                                   .calibrated = CalibratedChain{.span = false, .rife = true}},
+                       .source = source};
+  Machine fast = slow.machine;
+  fast.display_hz = 120.0;
+  const ChainSettings automatic;
+  REQUIRE(apply_preset(automatic, slow.machine, source).rife_factor == 0);
+  REQUIRE(apply_preset(automatic, fast, source).rife_factor == 4);
+  CHECK(display_moves_chain(automatic, slow, fast));
 }
 
 TEST_CASE("plan: a display with another calibration reopens the Auto chain it changes", "[chain_plan]") {
@@ -157,41 +228,43 @@ TEST_CASE("plan: a display with another calibration reopens the Auto chain it ch
   tv.display_hz = 60.0;
   tv.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720};
   const ChainSettings automatic;
-  const DisplayMove level_only{
-      .opened_height = 1080, .opened_hz = 144.0, .source_fps = source.fps, .level = Tier::Quality};
-  REQUIRE_FALSE(display_moves_chain(Preset::Auto, level_only.now(2160, 60.0)));
-  CHECK(calibration_moves_chain(automatic, desk, tv));
-  CHECK(calibration_moves_chain(automatic, {.machine = tv, .source = source}, desk.machine));
+  PresetFit estimated = desk;
+  estimated.machine.calibrated.reset();
+  Machine estimated_tv = tv;
+  estimated_tv.calibrated.reset();
+  REQUIRE_FALSE(display_moves_chain(automatic, estimated, estimated_tv));
+  CHECK(display_moves_chain(automatic, desk, tv));
+  CHECK(display_moves_chain(automatic, {.machine = tv, .source = source}, desk.machine));
 
   // A display never measured plays the estimate: here RIFE, which the television did not hold.
   Machine unmeasured = tv;
   unmeasured.calibrated.reset();
-  CHECK(calibration_moves_chain(automatic, {.machine = tv, .source = source}, unmeasured));
+  CHECK(display_moves_chain(automatic, {.machine = tv, .source = source}, unmeasured));
 
   // Only the multiplier differs: Auto follows the display without reopening.
   Machine slower = desk.machine;
   slower.display_hz = 60.0;
   slower.calibrated->rife_model = kLightRifeModel;  // the one an empty name stands for
-  CHECK_FALSE(calibration_moves_chain(automatic, desk, slower));
+  CHECK_FALSE(display_moves_chain(automatic, desk, slower));
   slower.calibrated->height = 720;
-  CHECK(calibration_moves_chain(automatic, desk, slower));
+  CHECK(display_moves_chain(automatic, desk, slower));
 
   // Two profiles that give this source the same chain.
   Machine alike = desk.machine;
   alike.calibrated->height = 720;
   const core::SourceInfo small{.width = 1280, .height = 720, .fps = source.fps};
-  CHECK_FALSE(calibration_moves_chain(automatic, {.machine = desk.machine, .source = small}, alike));
+  CHECK_FALSE(display_moves_chain(automatic, {.machine = desk.machine, .source = small}, alike));
 
   // The profile is Auto's: the other presets and Custom do not follow it.
   for (const Preset preset : {Preset::Quality, Preset::Custom}) {
     ChainSettings chosen;
     chosen.preset = preset;
-    CHECK_FALSE(calibration_moves_chain(chosen, desk, tv));
+    CHECK_FALSE(display_moves_chain(chosen, desk, tv));
   }
   // A display that says nothing (turned off, waking up) moves nothing.
   Machine asleep = tv;
   asleep.display_height = 0;
-  CHECK_FALSE(calibration_moves_chain(automatic, desk, asleep));
+  CHECK_FALSE(display_moves_chain(automatic, desk, asleep));
 }
 
 TEST_CASE("plan: without Restore line art, the Source height keeps a tall source as is (F09-05)",
@@ -243,13 +316,20 @@ TEST_CASE("plan: the Vulkan rows of NVIDIA cards are not lowered under Vulkan (E
   CHECK(estimate_for_engine(gtx, true) == Tier::Fast);
   const GpuFacts titan{.name = "NVIDIA TITAN Xp", .vendor = GpuVendor::Nvidia, .vram_bytes = 12 * kGiB};
   CHECK(estimate_for_engine(titan, false) == Tier::Fast);
-  // A row ranked by its CUDA throughput goes one tier lower under Vulkan.
+  // A row ranked by its CUDA throughput goes one tier lower under Vulkan, down to Fast: Economy would turn
+  // off the upscaling and the interpolation the GTX 1080 Ti keeps there.
+  const GpuFacts rtx4070ti{.name = "NVIDIA GeForce RTX 4070 Ti",
+                           .vendor = GpuVendor::Nvidia,
+                           .vram_bytes = 12 * kGiB,
+                           .tensor_cores = true};
+  CHECK(estimate_for_engine(rtx4070ti, true) == Tier::Quality);
+  CHECK(estimate_for_engine(rtx4070ti, false) == Tier::Normal);
   const GpuFacts rtx{.name = "NVIDIA GeForce RTX 3060",
                      .vendor = GpuVendor::Nvidia,
                      .vram_bytes = 12 * kGiB,
                      .tensor_cores = true};
   CHECK(estimate_for_engine(rtx, true) == Tier::Fast);
-  CHECK(estimate_for_engine(rtx, false) == Tier::Economy);
+  CHECK(estimate_for_engine(rtx, false) == Tier::Fast);
   // An unknown NVIDIA card: lowered when its estimate comes from its Tensor cores, not otherwise.
   const GpuFacts unknown_rtx{.name = "NVIDIA GeForce RTX 9090",
                              .vendor = GpuVendor::Nvidia,
@@ -264,6 +344,23 @@ TEST_CASE("plan: the Vulkan rows of NVIDIA cards are not lowered under Vulkan (E
   const GpuFacts amd{
       .name = "AMD Radeon RX 7900 XTX", .vendor = GpuVendor::Amd, .vram_bytes = 24 * kGiB, .wmma = true};
   CHECK(estimate_for_engine(amd, false) == estimate_tier(amd).tier);
+}
+
+TEST_CASE("plan: an RTX ranked Fast keeps upscaling and interpolation under Vulkan", "[chain_plan]") {
+  const GpuFacts rtx4060{.name = "NVIDIA GeForce RTX 4060",
+                         .vendor = GpuVendor::Nvidia,
+                         .vram_bytes = 8 * kGiB,
+                         .tensor_cores = true};
+  const Machine vulkan = playing_on(rtx4060, false);
+  const ChainSettings automatic;
+  const ChainSettings out =
+      apply_preset(automatic, vulkan, {.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0});
+  CHECK(out.upscale);
+  CHECK(out.rife_factor >= 2);
+  // Not lowered, it pays Vulkan's time for SPAN alone at 60 fps, unlike a card lowered to the same tier.
+  const core::SourceInfo sixty{.width = 1920, .height = 1080, .fps = 60000.0 / 1001.0};
+  CHECK(apply_preset(automatic, vulkan, sixty).work_height == 480);
+  CHECK(apply_preset(automatic, playing_on(rtx4060, true), sixty).work_height == 540);
 }
 
 TEST_CASE("plan: a discrete card whose VRAM is unread is not taken for an iGPU (E09-09)", "[chain_plan]") {

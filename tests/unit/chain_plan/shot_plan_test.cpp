@@ -54,10 +54,8 @@ TEST_CASE("shot by shot: choice, inheritance and book", "[chain_plan][shots]") {
   CHECK(plan[4] == ShotChoice{.judged = false});
 
   ShotPlanBook book;
-  CHECK_FALSE(book.active());
   CHECK_FALSE(book.at(1'000'000));
   book.set_shots(shots);
-  CHECK(book.active());
   CHECK(book.at(1'000'000)->motion == ShotMotion::Drba);
   CHECK(book.at(3'000'000)->motion == ShotMotion::Rife);
   CHECK_FALSE(book.at(7'000'000));  // the gap

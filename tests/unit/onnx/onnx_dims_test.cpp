@@ -152,7 +152,7 @@ TEST_CASE("An input or output that keeps a name without a value is refused", "[o
   const std::vector<NamedDim> partial{{"H", 192}, {"W", 256}};
   const auto fixed = with_fixed_dims(model(), partial);
   REQUIRE_FALSE(fixed);
-  REQUIRE(test::refusal(fixed) == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(fixed) == RefusalCode::ModelMismatch);
   CHECK(fixed.error().detail.find("H/2") != std::string::npos);
   const std::vector<NamedDim> zero{{"H", 0}};
   CHECK(test::refusal(with_fixed_dims(model(), zero)) == RefusalCode::FieldOutOfRange);

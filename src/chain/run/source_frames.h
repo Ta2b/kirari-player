@@ -1,7 +1,8 @@
 // The two working frames of the current pair in the gpu stage (upscale_stage.h): their tensors, and what the
-// decisions know of each source (its date, its identifier, its epoch).
+// stage knows of each source (its date, its identifier, its epoch, and what the display needs to show it).
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -38,12 +39,35 @@ struct WorkFrame {
   std::uint64_t serial = 0;
 };
 
-// A source as the decisions know it.
+// A source as the stage knows it.
 struct SourceAt {
   std::int64_t pts_us = 0;
   SourceId id;
   std::uint32_t epoch = 0;
+  std::int64_t file_us = kNoPts;  // DecodedFrame::file_us
+  std::shared_ptr<const Av1Grain> grain;
+  double sample_aspect = 0.0;  // its pixel shape (width / height); 0: it does not say
+  bool debanded = false;       // at ingestion, which follows source_at
 };
+inline SourceAt source_at(const DecodedFrame& frame) {
+  return {.pts_us = frame.pts_us,
+          .id = frame.id,
+          .epoch = frame.epoch,
+          .file_us = frame.file_us,
+          .grain = frame.grain,
+          .sample_aspect = frame.sar_num > 0 ? static_cast<double>(frame.sar_num) / frame.sar_den : 0.0};
+}
+// The instant that dates it among the shots (core/frame.h).
+constexpr std::int64_t shot_us(const SourceAt& source) {
+  return source.file_us != kNoPts ? source.file_us : source.pts_us;
+}
+// The instant of the file shown at pts_us between a and b; kNoPts if they have none.
+constexpr std::int64_t file_between(const SourceAt& a, const SourceAt& b, std::int64_t pts_us) {
+  if (a.file_us == kNoPts || b.file_us == kNoPts || b.pts_us <= a.pts_us) return kNoPts;
+  const double t = static_cast<double>(pts_us - a.pts_us) / static_cast<double>(b.pts_us - a.pts_us);
+  return a.file_us +
+         static_cast<std::int64_t>(std::clamp(t, 0.0, 1.0) * static_cast<double>(b.file_us - a.file_us));
+}
 
 // Two working frames, in turn: the current one has just been ingested, the other is the previous one (valid
 // if previous is set).
@@ -52,7 +76,7 @@ class SourceFrames {
   // The other buffer becomes the current one, for a new frame at the head.
   void arrive(const DecodedFrame& frame) {
     current_ ^= 1U;
-    head = SourceAt{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+    head = source_at(frame);
   }
   // The tensor of frame, one of these or a frame ahead, for the ingestion of another source: a new number.
   const gpu::Tensor& renew(WorkFrame& frame) {
@@ -71,7 +95,6 @@ class SourceFrames {
   std::array<WorkFrame, 2>& both() { return frames_; }
 
   SourceAt head;                     // the current frame
-  bool debanded = false;             // it was debanded
   std::optional<SourceAt> previous;  // the frame before it, if the pair exists
 
  private:

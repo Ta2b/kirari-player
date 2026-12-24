@@ -1,22 +1,9 @@
-// The export's FFmpeg tools (av_handles.h): UTF-8 paths, named refusals, colors to FFmpeg, and a source's
-// color, guessed like mpv when its tags are missing.
+// The export's layouts and colors in FFmpeg's terms (av_handles.h).
 #include "export/av_handles.h"
-
-#include <array>
-#include <format>
-#include <utility>
-
-#include "core/utf8_path.h"
-
-extern "C" {
-#include <libavutil/error.h>
-#include <libavutil/mastering_display_metadata.h>
-#include <libavutil/rational.h>
-}
 
 namespace kirari::exporter {
 
-// --- Paths, refusals and formats ---
+// --- Formats ---
 
 AVPixelFormat pixel_format(Layout layout) {
   switch (layout) {

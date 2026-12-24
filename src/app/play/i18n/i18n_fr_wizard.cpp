@@ -46,6 +46,10 @@ constexpr std::array kWizardTexts{
     Entry{"HDR colours", "Couleurs HDR"},
     Entry{"Played during every trial: the measures above include it.",
           "Joué pendant chaque essai : les mesures ci-dessus le comprennent."},
+    Entry{"Could not run in every trial: the measures above do not all include it.",
+          "N'a pas pu jouer dans chaque essai : les mesures ci-dessus ne la comprennent pas toutes."},
+    Entry{"Its trials could not run in full on this PC ({}).",
+          "Ses essais n'ont pas pu jouer en entier sur ce PC ({})."},
     Entry{"The card does not keep up with it alongside the rest.", "La carte ne le tient pas avec le reste."},
     Entry{"The card does not keep up with it on top of the rest.",
           "La carte ne le tient pas en plus du reste."},
@@ -92,6 +96,13 @@ constexpr std::array kWizardTexts{
           "Recommended: your choice.",
           "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
           "les cas. Recommandé : à votre choix."},
+    Entry{
+        "Videos open in Kirari on a double click. Windows asks you to confirm: at the end, its settings "
+        "open, and \"Set default\" is at the top of the page. Kirari is added to \"Open with\" in any case. "
+        "Recommended: your choice.",
+        "Les vidéos s'ouvrent dans Kirari d'un double clic. Windows demande une confirmation : à la fin, "
+        "ses paramètres s'ouvrent, et « Définir par défaut » est en haut de la page. Kirari s'ajoute à "
+        "« Ouvrir avec » dans tous les cas. Recommandé : à votre choix."},
     Entry{"skipping is off", "le bouton Passer est désactivé"},
     Entry{"Default video player: asked at the end of the wizard (General > Application)",
           "Lecteur vidéo par défaut : demandé à la fin de l'assistant (Général > Application)"},
@@ -141,6 +152,8 @@ constexpr std::array kWizardTexts{
     Entry{"never", "jamais"},
     Entry{"{} is chosen but does not open on this GPU (see log): {} replaces it.",
           "{} est choisi mais ne s'ouvre pas sur ce GPU (journal) : {} le remplace."},
+    Entry{"CUDA is chosen but needs an NVIDIA RTX card: {} replaces it.",
+          "CUDA est choisi mais demande une carte NVIDIA RTX : {} le remplace."},
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",
           "{} demande un pilote graphique plus récent : mettez-le à jour. {} le remplace d'ici là."},
     Entry{"Original (marked by the file)", "Originale (indiquée par le fichier)"},
@@ -153,10 +166,10 @@ constexpr std::array kWizardTexts{
     Entry{"4th choice", "4e choix"},
     Entry{"5th choice", "5e choix"},
     Entry{"My language", "Ma langue"},
-    Entry{"The language of your subtitles, or of the dub. Recommended: the system language, which is "
-          "the default.",
-          "La langue de vos sous-titres, ou du doublage. Recommandé : la langue du système, qui est le "
-          "défaut."},
+    Entry{"The language of your subtitles, or of the dub. Recommended: the default, which is the system "
+          "language if the list has it, otherwise English.",
+          "La langue de vos sous-titres, ou du doublage. Recommandé : le choix par défaut, qui est la "
+          "langue du système si la liste l'a, sinon l'anglais."},
     Entry{"I prefer", "Je préfère"},
     Entry{"Original version: the audio the file marks as original, else Japanese, else Chinese, with "
           "subtitles in your language, else Japanese with English subtitles, else your dub.\n"
@@ -254,6 +267,8 @@ constexpr std::array kWizardTexts{
     Entry{"{} · {} · display {}: {}", "{} · {} · écran {} : {}"},
     Entry{"Holds", "Tient"},
     Entry{"Does not hold", "Ne tient pas"},
+    Entry{"Incomplete", "Incomplet"},
+    Entry{"{} · could not run in full ({})", "{} · n'a pas pu jouer en entier ({})"},
     Entry{"{} · {:.1f} frames per second for {:.0f}", "{} · {:.1f} images par seconde pour {:.0f}"},
     Entry{"Calibrate now", "Calibrer maintenant"},
     Entry{"Stop", "Arrêter"},
@@ -289,6 +304,9 @@ constexpr std::array kWizardTexts{
     Entry{" · on battery", " · sur batterie"},
     Entry{"Kept: {}\n\n", "Gardé : {}\n\n"},
     Entry{"did not play", "n'a pas joué"},
+    Entry{"could not run in full ({})", "n'a pas pu jouer en entier ({})"},
+    Entry{"stabilization", "stabilisation"},
+    Entry{"interpolation", "interpolation"},
     Entry{"Copy the results", "Copier les résultats"},
     Entry{"Copied: paste them in a message, a forum post or a bug report.",
           "Copiés : collez-les dans un message, sur un forum ou dans un rapport de bug."},

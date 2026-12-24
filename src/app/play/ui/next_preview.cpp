@@ -17,6 +17,19 @@ void NextPreview::stop_reading() {
   stop_or_abandon("next preview", std::move(thread_), exited_.finished(), shared_);
 }
 
+void NextPreview::set_scale(float scale) {
+  const int width = preview_pixels(kNextImageWidth, scale);
+  if (width == width_) return;
+  width_ = width;
+  std::optional<std::filesystem::path> next;
+  {
+    const std::scoped_lock lock(shared_->mutex);
+    next = shared_->next;
+  }
+  stop_reading();
+  if (next) start_reading(std::move(*next));  // the image already read stays until then
+}
+
 void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem::path store) {
   {
     const std::scoped_lock lock(shared_->mutex);
@@ -26,12 +39,16 @@ void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem
     shared_->fresh = false;
   }
   stop_reading();
-  if (!next) return;
+  store_ = std::move(store);
+  if (next) start_reading(std::move(*next));
+}
+
+void NextPreview::start_reading(std::filesystem::path next) {
   exited_ = ExitFlag{};
-  thread_ = background_thread("next preview", [shared = shared_, exited = exited_, file = std::move(*next),
-                                               store = std::move(store)](const std::stop_token& stop) {
+  thread_ = background_thread("next preview", [shared = shared_, exited = exited_, file = std::move(next),
+                                               store = store_, width = width_](const std::stop_token& stop) {
     const ExitFlag::Mark mark = exited.mark();
-    run(stop, *shared, file, store);
+    run(stop, *shared, file, store, width);
   });
 }
 
@@ -51,8 +68,8 @@ std::optional<PreviewTile> NextPreview::tile() {
 }
 
 void NextPreview::run(const std::stop_token& stop, Shared& shared, const std::filesystem::path& next,
-                      const std::filesystem::path& store) {
-  auto reader = media::KeyframePreview::open(next, kWidth, stop);
+                      const std::filesystem::path& store, int width) {
+  auto reader = media::KeyframePreview::open(next, width, stop);
   if (stop.stop_requested()) return;
   if (!reader) {
     log_channel("app")->info("next episode preview: {}", reader.error().detail);

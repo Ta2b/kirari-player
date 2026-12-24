@@ -19,6 +19,7 @@
 #include "core/process.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/bench_clip.h"
 
 namespace kirari::app::play {
@@ -43,9 +44,13 @@ void window_args(const BenchPlan& plan, std::vector<std::string>& args) {
     args.emplace_back("--hidden");
     args.push_back(std::format("--window={}x{}", plan.display_width > 0 ? plan.display_width : 1920,
                                plan.display_height > 0 ? plan.display_height : 1080));
-    if (!plan.display_hdr) args.emplace_back("--sdr");
-    // The calibrated screen's refresh rate: the hidden window lands on the main screen, whose rate can differ
-    // (a 60 Hz main screen, the player on a 144 Hz one), and Auto's multiplier follows the rate.
+    // The calibrated screen's HDR and refresh rate: the hidden window lands on the main screen, which can be
+    // another one (SDR at 60 Hz, the player on an HDR screen at 144 Hz). The grade only plays in HDR, and
+    // Auto's multiplier follows the rate.
+    if (!plan.display_hdr)
+      args.emplace_back("--sdr");
+    else if (plan.display_peak > 0.0)
+      args.push_back(std::format("--display-peak={}", plan.display_peak));
     if (plan.display_hz > 0.0) args.push_back(std::format("--display-hz={:.3f}", plan.display_hz));
     return;
   }
@@ -104,19 +109,18 @@ Trial unprepared(const std::string& what, const std::error_code& error) {
 
 }  // namespace
 
-std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& data,
+std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& crashes,
                               int index) {
   std::error_code error;
-  // The child's minidumps (crash_dump.cpp) move to the user's crashes folder, which "Report a problem"
-  // reads, named after the run so that two runs never overwrite each other.
-  if (!data.empty()) {
+  // The child's minidumps (crash_dump.cpp) go beside the player's own, named after the run so that two runs
+  // never overwrite each other.
+  if (!crashes.empty()) {
     for (const auto& entry : std::filesystem::directory_iterator(child_data / "crashes", error)) {
       if (!entry.is_regular_file(error)) continue;
-      const std::filesystem::path kept = data / "crashes";
-      std::filesystem::create_directories(kept, error);
+      std::filesystem::create_directories(crashes, error);
       std::filesystem::path name(std::format("trial-{}-", index));
       name += entry.path().filename();
-      const std::filesystem::path to = kept / name;
+      const std::filesystem::path to = crashes / name;
       std::filesystem::rename(entry.path(), to, error);
       if (error) {
         std::filesystem::copy_file(entry.path(), to, std::filesystem::copy_options::overwrite_existing,
@@ -236,7 +240,9 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   if (!trial.why.empty()) log->warn("{}", trial.why);
   // Its folder goes; a run that failed leaves its trace first (keep_trial_traces).
   if (!trial.reading && !trial.cancelled) {
-    if (const std::string kept = keep_trial_traces(dir / "settings", plan.data, index); !kept.empty())
+    const std::filesystem::path crashes =
+        plan.diagnostics.empty() ? std::filesystem::path{} : plan.diagnostics / "crashes";
+    if (const std::string kept = keep_trial_traces(dir / "settings", crashes, index); !kept.empty())
       log->warn("trial {}: end of the child's log:\n{}", what, kept);
   }
   std::filesystem::remove_all(dir, error);
@@ -262,6 +268,54 @@ void keep_engine(Trial& trial, const std::string& engine, std::vector<std::strin
   if (!trial.reading && !trial.why.empty()) notes.push_back(trial.why);
 }
 
+// The chain a run is judged on: the stages it played. An older player does not say them: asked stands for it.
+ChainCandidate played_chain(const BenchReading& reading, ChainCandidate asked) {
+  if (reading.played) {
+    asked.span = reading.played->span;
+    asked.rife = reading.played->rife;
+  }
+  return asked;
+}
+
+// A level's chain: Economy asks for neither SPAN nor RIFE (auto_config.cpp), the other levels for both, RIFE
+// only where the display shows it.
+ChainCandidate level_chain(const BenchReading& reading) {
+  const bool full = reading.run.level != Tier::Economy;
+  return played_chain(reading, {.span = full, .rife = full, .height = reading.work_height});
+}
+
+// A level whose interpolation this display showed nothing of: the run does not tell what the level costs on a
+// faster display, which reads the same bench.toml.
+bool still_level(const std::optional<BenchReading>& reading) {
+  return reading && reading->run.level != Tier::Economy && !level_chain(*reading).rife;
+}
+
+// The next level to run after this reading; nothing: the climb stops.
+std::optional<Tier> level_to_run(const BenchOutcome& outcome, const std::optional<BenchReading>& last) {
+  const std::optional<Tier> level = next_level(outcome.runs, outcome.estimated);
+  if (level && *level > outcome.estimated && still_level(last)) return std::nullopt;
+  return level;
+}
+
+// Keeps the best level the runs held. Returned: its reading, which the exploration starts from; none on a
+// display that shows no interpolated frame, where nothing above the estimate is kept.
+std::optional<BenchReading> settle_level(BenchOutcome& outcome,
+                                         const std::vector<std::optional<BenchReading>>& readings) {
+  outcome.result.level = best_level(outcome.runs);
+  if (std::ranges::any_of(readings, still_level)) {
+    outcome.result.level = std::min(outcome.result.level, outcome.estimated);
+    outcome.notes.push_back(
+        i18n::tr("This display shows no interpolated frame: nothing above the card's estimate is kept."));
+    return std::nullopt;
+  }
+  std::optional<BenchReading> base;
+  for (std::size_t i = 0; i < readings.size(); ++i) {
+    if (readings[i] && outcome.runs[i].level == outcome.result.level && holds(outcome.runs[i]))
+      base = readings[i];
+  }
+  return base;
+}
+
 bool explore_held(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
   keep_engine(trial, engine, notes);
   return trial.reading && holds(judged_run(*trial.reading));
@@ -271,9 +325,7 @@ bool explore_held(Trial& trial, const std::string& engine, std::vector<std::stri
 
 BenchRun judged_run(const BenchReading& reading) {
   BenchRun run = reading.run;
-  // Economy plays neither SPAN nor RIFE (auto_config.cpp); the other levels play both.
-  const bool full = run.level != Tier::Economy;
-  const ChainCandidate chain{.span = full, .rife = full, .height = reading.work_height};
+  const ChainCandidate chain = level_chain(reading);
   run.short_of_target = !trial_holds(chain, reading, trial_target_fps(chain, run.period_us));
   return run;
 }
@@ -299,17 +351,11 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
 namespace {
 
 // A compared variant's verdict, the calibration's (trial_holds): its losses per target frame, and with RIFE
-// its credited frame rate. The chain is read from what the variant played.
+// its credited frame rate.
 bool compare_holds(const BenchReading& r) {
-  const ChainCandidate chain{
-      .span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height};
+  const ChainCandidate chain =
+      played_chain(r, {.span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height});
   return trial_holds(chain, r, trial_target_fps(chain, r.run.period_us));
-}
-
-double loss_rate(const BenchReading& r) {
-  return r.run.presents > 0
-             ? static_cast<double>(r.run.dropped + r.run.missing) / static_cast<double>(r.run.presents)
-             : 1.0;
 }
 
 }  // namespace
@@ -320,7 +366,7 @@ BenchReading worse_pass(const BenchReading& x, const BenchReading& y) {
   // only.
   const bool x_holds = compare_holds(x);
   if (x_holds != compare_holds(y)) return x_holds ? y : x;
-  BenchReading out = loss_rate(y) > loss_rate(x) ? y : x;
+  BenchReading out = loss_rate(y.run) > loss_rate(x.run) ? y : x;
   // Shown side by side in the report: the longer of each.
   out.run.lag_p95_us = std::max(x.run.lag_p95_us, y.run.lag_p95_us);
   out.interval_median_us = std::max(x.interval_median_us, y.interval_median_us);
@@ -356,13 +402,10 @@ std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const 
 
 std::string format_compare_report(const CompareOutcome& outcome) {
   const auto line = [](const Variant& variant, const BenchReading& r) {
-    const double lost = r.run.presents > 0 ? 100.0 * static_cast<double>(r.run.dropped + r.run.missing) /
-                                                 static_cast<double>(r.run.presents)
-                                           : 100.0;
     return i18n::tr_format(
         "  {:<24} {:>5.1f} % lost, p95 delay {:>6.1f} ms, frame {:>6.1f} ms (p95 {:>6.1f}), compositing "
         "{:>5.1f} ms: {}\n",
-        variant.name, lost, static_cast<double>(r.run.lag_p95_us) / 1000.0,
+        variant.name, 100.0 * loss_rate(r.run), static_cast<double>(r.run.lag_p95_us) / 1000.0,
         static_cast<double>(r.interval_median_us) / 1000.0, static_cast<double>(r.interval_p95_us) / 1000.0,
         static_cast<double>(r.render_median_us) / 1000.0,
         compare_holds(r) ? i18n::tr("holds") : i18n::tr("does not hold"));
@@ -434,20 +477,15 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
                                          : BenchRun{.level = current});  // empty: does not hold
     readings.push_back(trial.reading);
     if (holds(outcome.runs.back())) any_held = true;
-    level = next_level(outcome.runs, outcome.estimated);
+    level = level_to_run(outcome, readings.back());
     if (!level) break;
   }
-  outcome.result.level = best_level(outcome.runs);
+  const std::optional<BenchReading> base = settle_level(outcome, readings);
 
   // The exploration, once the level is known: the work height above the level's as long as the machine holds,
   // then the RIFE model above the light one. The multiplier stays in Auto mode, which sets it live. A run
   // that returns nothing or does not hold stops the track. A new height builds its engine
   // (explore_allowance); if the level's engines have just been built, it waits for the next one.
-  std::optional<BenchReading> base;
-  for (std::size_t i = 0; i < readings.size(); ++i) {
-    if (readings[i] && outcome.runs[i].level == outcome.result.level && holds(outcome.runs[i]))
-      base = readings[i];
-  }
   if (base && outcome.result.level != Tier::Economy && base->work_height > 0) {
     if (first_elapsed > std::chrono::seconds(plan.seconds) + std::chrono::seconds(90)) {
       outcome.notes.push_back(i18n::tr(
@@ -509,8 +547,7 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
   if (!outcome) return std::unexpected(std::move(outcome.error()));
   Evaluation done;
   done.result = outcome->result;
-  done.result.date =
-      std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+  done.result.date = core::local_today();
   done.report = format_bench_report(*outcome);
   if (const auto saved = save_bench(paths::bench(data_dir), done.result); !saved)
     done.report += i18n::tr("bench.toml: ") + saved.error().detail + "\n";
@@ -526,11 +563,8 @@ std::string format_bench_report(const BenchOutcome& outcome) {
       outcome.result.driver.empty() ? std::string(i18n::tr("unknown")) : outcome.result.driver,
       tier_label(outcome.estimated));
   for (const BenchRun& run : outcome.runs) {
-    const double lost = run.presents > 0 ? 100.0 * static_cast<double>(run.dropped + run.missing) /
-                                               static_cast<double>(run.presents)
-                                         : 100.0;
     out += i18n::tr_format("  {:<8} {:>5} presentations, {:>5.1f} % lost, p95 delay {:>6.1f} ms: {}\n",
-                           tier_label(run.level), run.presents, lost,
+                           tier_label(run.level), run.presents, 100.0 * loss_rate(run),
                            static_cast<double>(run.lag_p95_us) / 1000.0,
                            holds(run) ? i18n::tr("holds") : i18n::tr("does not hold"));
   }

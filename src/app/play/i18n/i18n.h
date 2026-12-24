@@ -13,7 +13,8 @@
 
 namespace kirari::app::play::i18n {
 
-// Interface language: English by default, without detection; French through the "Language" setting.
+// Interface language. This module detects nothing and starts in English; the "Language" setting, which
+// follows the system by default, is resolved by interface_language (system_language.h).
 enum class Language { English, French };
 
 Language language();

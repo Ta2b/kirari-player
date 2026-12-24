@@ -8,10 +8,10 @@ kirari_add_module(app
     # player/: the process and its threads (launch, options, wiring, loop)
     play/player/after_gap.cpp play/player/bench_env.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/drop_check.cpp play/player/episode_search.cpp play/player/gpu_profile_out.cpp
     play/player/gpu_telemetry.cpp play/player/gpu_counters.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
-    play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
+    play/player/mapped_file.cpp play/player/opened_together.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/list_notices.cpp play/player/player_engines.cpp
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
-    play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
+    play/player/chain_teardown.cpp play/player/loop_watch.cpp play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
     play/player/relaunch_args.cpp play/player/relaunch_target.cpp play/player/resource_usage.cpp
     play/player/modal_repaint.cpp play/player/session_end.cpp play/player/single_instance.cpp
     play/player/sleep_notice.cpp play/player/sleep_watch.cpp
@@ -24,7 +24,7 @@ kirari_add_module(app
     play/session/scripted_input.cpp play/session/session.cpp play/session/session_display.cpp
     play/session/session_osd.cpp play/session/session_steps.cpp play/session/session_subtitles.cpp
     play/session/subtitle_fonts.cpp play/session/subtitle_lead.cpp play/session/subtitle_queue.cpp
-    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/series_folders.cpp play/session/list_sync.cpp play/session/list_accounts.cpp play/session/list_login.cpp play/session/list_client.cpp play/session/list_tracker.cpp play/session/list_news.cpp play/session/list_send.cpp play/session/list_numbering.cpp play/session/anilist_parts.cpp play/session/list_queue.cpp play/session/list_login_job.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tsv_store.cpp play/session/audio_read.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
+    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/series_match.cpp play/session/series_folders.cpp play/session/list_sync.cpp play/session/list_accounts.cpp play/session/list_login.cpp play/session/list_client.cpp play/session/list_tracker.cpp play/session/list_news.cpp play/session/list_send.cpp play/session/list_numbering.cpp play/session/anilist_parts.cpp play/session/list_queue.cpp play/session/list_login_job.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/extra_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tsv_store.cpp play/session/audio_read.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # ui/menu, screen, player, engines: what surrounds the chain plan (src/chain, kirari::chain_plan)
@@ -41,14 +41,14 @@ kirari_add_module(app
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
     play/screen/graded_outputs.cpp play/screen/output_announcement.cpp play/screen/placebo_cache.cpp play/screen/placebo_feedback.cpp
-    play/screen/placebo_grade.cpp play/screen/placebo_peak.cpp
+    play/screen/placebo_color.cpp play/screen/placebo_grade.cpp play/screen/placebo_peak.cpp
     play/screen/placebo_imgui.cpp play/screen/placebo_offscreen.cpp play/screen/placebo_open.cpp
     play/screen/placebo_overlays.cpp play/screen/placebo_present.cpp play/screen/placebo_ring.cpp
     play/screen/placebo_screen.cpp play/screen/placebo_snapshot.cpp play/screen/placebo_source_grade.cpp
     play/screen/placebo_wayland.cpp play/screen/ring_watcher.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/: what is drawn (controls, home screen, wizard, visible errors)
-    play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/bar_layout.cpp play/ui/ellipsis.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
+    play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/bar_layout.cpp play/ui/ellipsis.cpp play/ui/field_room.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/window_tip.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/wizard_screens.cpp play/ui/calibration_run.cpp play/ui/calibration_screen.cpp play/ui/home_screen.cpp play/ui/update_screen.cpp
     play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
@@ -83,7 +83,7 @@ kirari_add_module(app
     play/export/export_checks.cpp play/export/export_events.cpp play/export/export_grade.cpp play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/: default player and updates
-    play/system/config_home.cpp play/system/console.cpp play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/config_home.cpp play/system/console.cpp play/system/default_player.cpp play/system/mime_names.cpp play/system/mimeapps.cpp play/system/player_registry.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp play/system/update_install.cpp play/system/update_swap.cpp
     play/system/update_selftest.cpp play/system/update_trial.cpp
     play/system/update_record.cpp play/system/update_outcome.cpp
@@ -125,7 +125,7 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
     VERBATIM)
 endforeach()
 # The displays' EDID under Windows (display_edid.cpp): SetupAPI. The registry and SHChangeNotify of the
-# registration as default player (default_player.cpp): advapi32 and shell32. The crash minidumps
+# registration as default player (player_registry.cpp): advapi32 and shell32. The crash minidumps
 # (crash_dump.cpp): dbghelp. The MyAnimeList sign-in return on 127.0.0.1 (loopback_http.cpp): ws2_32.
 if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)

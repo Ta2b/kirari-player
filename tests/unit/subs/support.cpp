@@ -164,8 +164,8 @@ void check_atlas(const SubtitleFrame& frame) {
   const SubtitleAtlas& atlas = *frame.atlas;
   REQUIRE(atlas.width >= 1);
   REQUIRE(atlas.height >= 1);
-  REQUIRE(atlas.width <= kMaxAtlasSide);
-  REQUIRE(atlas.height <= kMaxAtlasSide);
+  REQUIRE(atlas.width <= kGuaranteedAtlasSide);
+  REQUIRE(atlas.height <= kGuaranteedAtlasSide);
   REQUIRE(atlas.pixels.size() == index(0, atlas.height, atlas.width));
   std::vector<bool> inside(atlas.pixels.size(), false);
   bool any_coverage = false;
@@ -279,6 +279,12 @@ TempFile::TempFile(std::string_view name, std::string_view contents)
 TempFile::~TempFile() {
   std::error_code ignored;
   std::filesystem::remove(path_, ignored);
+}
+
+std::expected<SubtitleTrack, Refusal> srt_track(const AssLibrary& library, std::string_view contents,
+                                                TextLook look) {
+  const TempFile file("track.srt", contents);
+  return SubtitleTrack::load(library, file.path(), look);
 }
 
 }  // namespace kirari::subs::test

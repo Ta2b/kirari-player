@@ -10,6 +10,8 @@
 #include <variant>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/player_run.h"
+#include "app/play/player/relaunch_target.h"
 #include "app/play/session/input.h"
 #include "app/play/session/session.h"
 #include "core/engines.h"
@@ -31,6 +33,40 @@ constexpr AfterChain after_chain(bool reopens, bool quit, bool failed, bool back
   if (failed) return AfterChain::Fails;
   // Opened on a file, the player closes at its end as if q had been pressed.
   return back_home ? AfterChain::Home : AfterChain::Leaves;
+}
+
+// A reopening asked for (the next episode, a setting, another engine) in the round where the user quits: the
+// player closes.
+constexpr bool chain_reopens(bool asked, bool quit) {
+  return asked && !quit;
+}
+
+// What a teardown that never ends relaunches the player on: the video asked for in place of this one, or the
+// home screen, which would be lost with the process. Nothing when this video reopens: its file may be what
+// holds the teardown; only a video received meanwhile then relaunches (ask_stuck_relaunch).
+inline std::optional<RelaunchTarget> relaunch_from_stuck(const std::optional<Reopen>& reopen,
+                                                         const RelaunchTracks& tracks) {
+  if (!reopen || !reopen->next_file) return std::nullopt;
+  // Settings: the reason that says nothing on screen, neither the card nor the display being known at fault.
+  return RelaunchTarget{.file = *reopen->next_file,
+                        .start_us = reopen->next_start_us,
+                        .paused = reopen->next_paused,
+                        .reason = RelaunchReason::Settings,
+                        .tracks = session_tracks(tracks)};
+}
+
+// The end of an export, as the end of a chain. The window closed during it: the player closes, and opens
+// nothing. Otherwise playback comes back, on the video that waited for the end of the export (held, null
+// without one) or on the exported one.
+struct ExportClosing {
+  AfterChain after = AfterChain::Reopens;
+  std::optional<Reopen> reopen;
+};
+inline ExportClosing export_closing(bool quit, const std::filesystem::path* held) {
+  if (quit) return {.after = AfterChain::Leaves, .reopen = std::nullopt};
+  ExportClosing closing{.after = AfterChain::Reopens, .reopen = Reopen{}};
+  if (held != nullptr) closing.reopen->next_file = *held;
+  return closing;
 }
 
 // Where the chain that reopens starts: at asked (a change of size), otherwise on the source on screen.

@@ -1,5 +1,6 @@
 // The player's registration (interface in default_player.h): .desktop entry and xdg-mime under Linux, the
-// user's registry under Windows, and the question "is it the default player?" asked on a thread.
+// user's registry (player_registry.h) under Windows, and the question "is it the default player?" asked on a
+// thread.
 #include "app/play/system/default_player.h"
 
 #include <algorithm>
@@ -23,6 +24,10 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_args.h"
+#include "app/play/system/mime_names.h"
+#include "app/play/system/mimeapps.h"
+#include "app/play/system/player_registry.h"
+#include "app/play/ui/visible_error.h"
 #include "core/ansi_path.h"
 #include "core/binary_file.h"
 #include "core/file_sync.h"
@@ -42,7 +47,6 @@
 #endif
 #include <windows.h>
 // The shell after windows.h.
-#include <shlobj.h>
 #include <shlwapi.h>
 
 #include <SDL3/SDL_misc.h>
@@ -53,23 +57,21 @@ namespace {
 
 // --- Video types and .desktop texts ---
 
-// The common video containers, all read by FFmpeg. AVI has two names in shared-mime-info, and so has
-// Matroska since shared-mime-info 2.5 (Arch, CachyOS), which made video/matroska (RFC 9559) the canonical
-// one: both are declared, associated and asked.
-constexpr std::array<std::string_view, 17> kMimeTypes{
-    "video/matroska",     "video/x-matroska", "video/webm",    "video/mp4",  "video/x-m4v",
-    "video/quicktime",    "video/x-msvideo",  "video/vnd.avi", "video/mpeg", "video/mp2t",
-    "video/x-flv",        "video/x-ms-wmv",   "video/ogg",     "video/3gpp", "video/x-ogm+ogg",
-    "video/x-theora+ogg", "video/x-ms-asf"};
+// The common video containers, all read by FFmpeg, under the names shared-mime-info gave them from one
+// version to the next (video/matroska, of RFC 9559, since 2.5). The .desktop entry declares them all; the
+// system's canonical ones alone are made default (mime_names.h).
+constexpr std::array<std::string_view, 18> kMimeTypes{
+    "video/matroska",     "video/x-matroska", "video/webm",
+    "video/mp4",          "video/x-m4v",      "video/quicktime",
+    "video/x-msvideo",    "video/vnd.avi",    "video/mpeg",
+    "video/mp2t",         "video/x-flv",      "video/x-ms-wmv",
+    "video/ogg",          "video/3gpp",       "video/x-ogm+ogg",
+    "video/x-theora+ogg", "video/x-ms-asf",   "application/vnd.ms-asf"};
 // The only table of video extensions: registration, episodes, dropped files, "Open" dialog. .ogm (declared
 // x-ogm+ogg type), .vob, .asf and .divx: old anime files that FFmpeg reads.
 constexpr std::array<std::string_view, 19> kExtensions{
     ".mkv", ".webm", ".mp4", ".m4v", ".mov", ".avi", ".mpg", ".mpeg", ".ts",  ".m2ts",
     ".mts", ".flv",  ".wmv", ".ogv", ".3gp", ".ogm", ".vob", ".asf",  ".divx"};
-
-constexpr std::string_view kClasses = "Software\\Classes\\";
-constexpr std::string_view kCapabilities = "Software\\Kirari\\Capabilities";
-constexpr std::string_view kRegisteredApplications = "Software\\RegisteredApplications";
 
 // A string value of a .desktop: "\" is written "\\". The other escapes (\n, \t, \r, \s) are not used: control
 // characters are refused before.
@@ -97,84 +99,27 @@ std::string exec_argument(std::string_view text) {
   return desktop_string(quoted ? std::format("\"{}\"", argument) : argument);
 }
 
-std::string_view file_name(std::string_view windows_path) {
-  const std::size_t slash = windows_path.find_last_of("\\/");
-  return slash == std::string_view::npos ? windows_path : windows_path.substr(slash + 1);
+// --- The system's types ---
+
+// What the user's and the system's data folders call the types.
+MimeNames mime_names_of(const PlayerPlace& place) {
+  std::vector<std::filesystem::path> dirs{desktop_file(place).parent_path().parent_path()};
+  dirs.insert(dirs.end(), place.data_dirs.begin(), place.data_dirs.end());
+  return read_mime_names(dirs);
 }
 
-[[maybe_unused]] std::string mime_list() {
-  std::string text;
-  for (const std::string_view mime : kMimeTypes) text += std::format(" {}", mime);
-  return text;
+// The user's mimeapps.list through change; true if that changed it.
+template <class Change>
+bool rewrite_mimeapps(const PlayerPlace& place, Change change) {
+  const std::filesystem::path file = mimeapps_file(place);
+  if (file.empty()) return false;
+  const auto text = core::read_text_file_if_present(file);
+  if (!text || !*text) return false;
+  const std::string changed = change(std::string_view(**text));
+  return changed != **text && core::write_text_atomically(file, changed).has_value();
 }
 
-// --- Registry and type cache ---
-
-#if defined(_WIN32)
-
-std::wstring wide(std::string_view utf8) {
-  if (utf8.empty()) return {};
-  const auto size = static_cast<int>(utf8.size());
-  const int count = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, nullptr, 0);
-  std::wstring text(static_cast<std::size_t>(count), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, text.data(), count);
-  return text;
-}
-
-std::expected<void, Refusal> write_registry(std::span<const RegistryValue> values) {
-  for (const RegistryValue& value : values) {
-    const std::wstring key = wide(value.key);
-    const std::wstring name = wide(value.name);
-    const std::wstring data = wide(value.data);
-    const LSTATUS status =
-        RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), value.name.empty() ? nullptr : name.c_str(), REG_SZ,
-                        data.c_str(), static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t)));
-    if (status != ERROR_SUCCESS)
-      return refuse(RefusalCode::FileUnwritable,
-                    i18n::tr_format("registry: HKCU\\{} (error {})", value.key, status));
-  }
-  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
-  return {};
-}
-
-// The value in the user's registry is the one this version writes? A missing or different one (an extension
-// or an icon a newer version adds) asks for the registration to be written again.
-bool registry_holds(const RegistryValue& value) {
-  std::array<wchar_t, 2048> data{};
-  DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
-  const std::wstring key = wide(value.key);
-  const std::wstring name = wide(value.name);
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), value.name.empty() ? nullptr : name.c_str(), RRF_RT_REG_SZ,
-                   nullptr, data.data(), &size) != ERROR_SUCCESS)
-    return false;
-  return std::wstring(data.data()) == wide(value.data);
-}
-
-// A key or a value already missing is not an error.
-bool removed(LSTATUS status) {
-  return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND;
-}
-
-std::expected<void, Refusal> erase_registry(std::string_view executable) {
-  for (const std::string& tree : registry_trees(executable)) {
-    const LSTATUS status = RegDeleteTreeW(HKEY_CURRENT_USER, wide(tree).c_str());  // the key and its subkeys
-    if (!removed(status))
-      return refuse(RefusalCode::FileUnwritable,
-                    i18n::tr_format("registry: HKCU\\{} (error {})", tree, status));
-  }
-  RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Kirari");  // only empty: nothing else in it is ours
-  for (const RegistryValue& value : registry_shared_values()) {
-    const LSTATUS status =
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(value.key).c_str(), wide(value.name).c_str());
-    if (!removed(status))
-      return refuse(RefusalCode::FileUnwritable,
-                    i18n::tr_format("registry: HKCU\\{}: {} (error {})", value.key, value.name, status));
-  }
-  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
-  return {};
-}
-
-#elif !defined(__APPLE__)
+#if !defined(_WIN32) && !defined(__APPLE__)
 
 // update-desktop-database recomputes the folder's type cache, which some desktops read rather than the
 // .desktop files; without it, those wait for their own pass. Best effort: nothing depends on its success.
@@ -194,7 +139,7 @@ void refresh_desktop_database(const std::filesystem::path& dir) {
 
 }  // namespace
 
-// --- .desktop entry, icon and registry keys ---
+// --- .desktop entry and icon ---
 
 std::span<const std::string_view> video_mime_types() {
   return kMimeTypes;
@@ -280,116 +225,6 @@ std::filesystem::path mimeapps_file(const PlayerPlace& place) {
   return place.home / ".config" / "mimeapps.list";
 }
 
-std::string without_desktop_id(std::string_view mimeapps, std::string_view id) {
-  std::string out;
-  out.reserve(mimeapps.size());
-  while (!mimeapps.empty()) {
-    const std::size_t end = mimeapps.find('\n');
-    std::string_view line = mimeapps.substr(0, end);
-    mimeapps.remove_prefix(end == std::string_view::npos ? mimeapps.size() : end + 1);
-    const std::size_t equal = line.find('=');
-    if (equal == std::string_view::npos || line.starts_with('[') || line.starts_with('#')) {
-      out.append(line);
-      if (end != std::string_view::npos) out += '\n';
-      continue;
-    }
-    // "video/x-matroska=kirari.desktop;vlc.desktop;": the list without the player's entry.
-    std::string kept;
-    std::string_view values = line.substr(equal + 1);
-    bool removed = false;
-    while (!values.empty()) {
-      const std::size_t semi = values.find(';');
-      const std::string_view value = core::trim(values.substr(0, semi));
-      values.remove_prefix(semi == std::string_view::npos ? values.size() : semi + 1);
-      if (value == id) {
-        removed = true;
-      } else if (!value.empty()) {
-        kept.append(value);
-        kept += ';';
-      }
-    }
-    if (!removed) {
-      out.append(line);
-    } else if (!kept.empty()) {
-      out.append(line.substr(0, equal + 1));
-      out += kept;
-    } else {
-      continue;  // nothing left for this type: the line goes
-    }
-    if (end != std::string_view::npos) out += '\n';
-  }
-  return out;
-}
-
-namespace {
-
-constexpr std::string_view kDefaultsSection = "[Default Applications]";
-
-// One line of mimeapps.list, "video/mp4=kirari.desktop;vlc.desktop;"; no type for the others.
-struct AssociationLine {
-  std::string_view type;
-  std::vector<std::string_view> applications;
-};
-
-AssociationLine association_line(std::string_view line) {
-  const std::size_t equal = line.find('=');
-  if (equal == std::string_view::npos || line.starts_with('#')) return {};
-  AssociationLine read{.type = core::trim(line.substr(0, equal))};
-  for (const std::string_view value : core::split(line.substr(equal + 1), ';'))
-    if (const std::string_view application = core::trim(value); !application.empty())
-      read.applications.push_back(application);
-  return read;
-}
-
-}  // namespace
-
-std::string default_application(std::string_view mimeapps, std::span<const std::string_view> types) {
-  std::vector<std::string> found(types.size());
-  bool defaults = false;
-  for (std::string_view line : core::split(mimeapps, '\n')) {
-    line = core::trim(line);
-    if (line.starts_with('[')) defaults = line == kDefaultsSection;
-    if (!defaults) continue;
-    const AssociationLine read = association_line(line);
-    const auto type = std::ranges::find(types, read.type);
-    if (type != types.end() && !read.applications.empty())
-      found[static_cast<std::size_t>(type - types.begin())] = std::string(read.applications.front());
-  }
-  const auto first = std::ranges::find_if(found, [](const std::string& one) { return !one.empty(); });
-  return first == found.end() ? std::string() : *first;
-}
-
-std::string with_default_id(std::string_view mimeapps, std::string_view id,
-                            std::span<const std::string_view> types) {
-  std::vector<std::string> lines;
-  if (!mimeapps.empty() && mimeapps.back() == '\n') mimeapps.remove_suffix(1);
-  if (!mimeapps.empty())
-    for (const std::string_view line : core::split(mimeapps, '\n')) lines.emplace_back(line);
-  auto section =
-      std::ranges::find_if(lines, [](const std::string& l) { return core::trim(l) == kDefaultsSection; });
-  if (section == lines.end()) section = lines.insert(lines.end(), std::string(kDefaultsSection));
-  auto at = section + 1;
-  std::vector<std::string_view> missing(types.begin(), types.end());
-  // The types are added after the last line of the section, before the blank line that follows it.
-  auto last = at;
-  for (; at != lines.end() && !at->starts_with('['); ++at) {
-    const AssociationLine read = association_line(*at);
-    if (!core::trim(*at).empty()) last = at + 1;
-    if (std::erase(missing, read.type) == 0) continue;
-    std::string line = std::format("{}={};", read.type, id);
-    for (const std::string_view application : read.applications)
-      if (application != id) line += std::format("{};", application);
-    *at = std::move(line);
-  }
-  std::vector<std::string> added;
-  added.reserve(missing.size());
-  for (const std::string_view type : missing) added.push_back(std::format("{}={};", type, id));
-  lines.insert(last, added.begin(), added.end());
-  std::string text;
-  for (const std::string& line : lines) text += line + '\n';
-  return text;
-}
-
 std::filesystem::path desktop_file(const PlayerPlace& place) {
   const std::filesystem::path data = place.data.empty() ? place.home / ".local" / "share" : place.data;
   return data / "applications" / std::string(kDesktopId);
@@ -445,82 +280,10 @@ bool names_other_live_launcher(const std::string& current, const std::string& wa
 }
 #endif
 
-#if defined(_WIN32)
-// Does the executable a registry command names ("C:\\x\\kirari.exe" "%1", or without quotes) exist?
-bool names_other_live_executable(const std::string& command) {
-  if (command.empty()) return false;
-  std::string executable;
-  if (command.front() == '"') {
-    const std::size_t end = command.find('"', 1);
-    executable = command.substr(1, end == std::string::npos ? std::string::npos : end - 1);
-  } else {
-    executable = command.substr(0, command.find(' '));
-  }
-  if (executable.empty()) return false;
-  std::error_code error;
-  return std::filesystem::is_regular_file(core::path_from_utf8(executable), error);
-}
-#endif
-
-#ifdef _WIN32
-// The command the ProgId opens videos with, as registered (any copy's); empty if there is none.
-std::string registered_command() {
-  const std::wstring key = wide(std::format("{}{}\\shell\\open\\command", kClasses, kProgId));
-  std::array<wchar_t, 2048> data{};
-  DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, data.data(), &size) !=
-      ERROR_SUCCESS)
-    return {};
-  return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
-}
-#endif
-
 std::filesystem::path user_data(std::filesystem::path pref) {
   if (pref.empty()) return {};
   if (!pref.has_filename()) pref = pref.parent_path();  // SDL's trailing separator
   return pref.parent_path();
-}
-
-std::vector<RegistryValue> registry_values(std::string_view executable) {
-  const std::string command = std::format("\"{}\" \"%1\"", executable);
-  const std::string prog = std::format("{}{}", kClasses, kProgId);
-  const std::string app = std::format("{}Applications\\{}", kClasses, file_name(executable));
-  std::vector<RegistryValue> values{
-      {prog, "", i18n::tr_format("Video ({})", kAppName)},
-      {prog + "\\DefaultIcon", "", std::format("\"{}\",0", executable)},
-      {prog + "\\shell\\open", "FriendlyAppName", std::string(kAppName)},
-      {prog + "\\shell\\open\\command", "", command},
-      {app, "FriendlyAppName", std::string(kAppName)},
-      {app + "\\shell\\open\\command", "", command},
-      {std::string(kCapabilities), "ApplicationName", std::string(kAppName)},
-      {std::string(kCapabilities), "ApplicationDescription",
-       i18n::tr("Upscaled and interpolated anime in real time")},
-      // Settings > Default apps shows this icon rather than a generic one.
-      {std::string(kCapabilities), "ApplicationIcon", std::format("\"{}\",0", executable)},
-  };
-  for (const std::string_view extension : kExtensions) {
-    values.push_back({app + "\\SupportedTypes", std::string(extension), ""});
-    values.push_back(
-        {std::format("{}\\FileAssociations", kCapabilities), std::string(extension), std::string(kProgId)});
-    values.push_back({std::format("{}{}\\OpenWithProgids", kClasses, extension), std::string(kProgId), ""});
-  }
-  values.push_back(
-      {std::string(kRegisteredApplications), std::string(kRegisteredName), std::string(kCapabilities)});
-  return values;
-}
-
-std::vector<std::string> registry_trees(std::string_view executable) {
-  return {std::format("{}{}", kClasses, kProgId),
-          std::format("{}Applications\\{}", kClasses, file_name(executable)), std::string(kCapabilities)};
-}
-
-std::vector<RegistryValue> registry_shared_values() {
-  std::vector<RegistryValue> values;
-  values.reserve(kExtensions.size() + 1);
-  for (const std::string_view extension : kExtensions)
-    values.push_back({std::format("{}{}\\OpenWithProgids", kClasses, extension), std::string(kProgId), ""});
-  values.push_back({std::string(kRegisteredApplications), std::string(kRegisteredName), ""});
-  return values;
 }
 
 // --- Registration and removal ---
@@ -585,37 +348,36 @@ std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
   std::error_code ignored;
   std::filesystem::remove(window_desktop_file(place), ignored);  // the registration entry replaces it
   refresh_desktop_database(file.parent_path());
+  const MimeNames names = mime_names_of(place);
+  std::string types;
+  for (const std::string_view type : system_types(kMimeTypes, names)) types += std::format(" {}", type);
   return i18n::tr_format(
       "Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in Settings "
       "> "
       "General > Application, or xdg-mime default {}{}",
-      core::to_utf8(file), kDesktopId, mime_list());
+      core::to_utf8(file), kDesktopId, types);
 #endif
 }
 
 bool refresh_registration(const PlayerPlace& place) {
 #if defined(_WIN32)
-  // Registered if the ProgId has its command; to redo if it names another executable.
-  const std::vector<RegistryValue> values = registry_values(core::to_utf8(place.executable));
-  const auto command = std::ranges::find_if(values, [](const RegistryValue& value) {
-    return value.key.ends_with("Kirari.Video\\shell\\open\\command");
-  });
-  if (command == values.end()) return false;
+  // Registered if the ProgId has its command. One that names another present kirari.exe (a published version
+  // and a development folder) is not taken over: two installations that alternate would rewrite it, and
+  // Explorer would reload its icons and associations (SHCNE_ASSOCCHANGED), at each launch. Only a command
+  // whose executable has disappeared follows this one, like the Linux entry.
   const std::string current = registered_command();
-  if (current.empty()) return false;
-  // The same executable: written again only if this version's Capabilities differ (an extension, the icon),
-  // like the Linux entry compared whole. Not on the translated description: this runs at launch, before the
-  // interface's language is set, and would rewrite a French registration in English at each launch.
-  if (current == command->data)
-    return !std::ranges::all_of(values, [](const RegistryValue& value) {
-      return !value.key.starts_with(kCapabilities) || value.name == "ApplicationDescription" ||
-             registry_holds(value);
-    }) && write_registry(values).has_value();
-  // A command that still names another present kirari.exe (a published version and a development folder) is
-  // not taken over: two installations that alternate would rewrite it, and Explorer would reload its icons
-  // and associations (SHCNE_ASSOCCHANGED), at each launch. Only a command whose executable has disappeared
-  // follows this one, like the Linux entry.
-  if (names_other_live_executable(current)) return false;
+  if (current.empty() || names_other_live_executable(current, place.executable)) return false;
+  // This very file keeps the path it was registered under: launched under another one (a terminal, another
+  // letter case), it would otherwise be registered again at each launch.
+  const bool here = opens_executable(current, place.executable);
+  const std::vector<RegistryValue> values =
+      registry_values(here ? command_executable(current) : core::to_utf8(place.executable));
+  // Written again only if this version's Capabilities differ (an extension, the icon, the description), like
+  // the Linux entry compared whole.
+  if (here && std::ranges::all_of(values, [](const RegistryValue& value) {
+        return !value.key.starts_with(kCapabilities) || registry_holds(value);
+      }))
+    return false;
   return write_registry(values).has_value();
 #elif defined(__APPLE__)
   static_cast<void>(place);
@@ -664,9 +426,7 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
 #if defined(_WIN32)
   // Another copy registered and still there (a portable one beside the installed one): its "Open with" and
   // default app stay; the uninstaller of this copy does not take them away.
-  const std::string registered = registered_command();
-  const std::string mine = std::format("\"{}\" \"%1\"", core::to_utf8(place.executable));
-  if (!registered.empty() && registered != mine && names_other_live_executable(registered))
+  if (names_other_live_executable(registered_command(), place.executable))
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   if (auto erased = erase_registry(core::to_utf8(place.executable)); !erased)
     return std::unexpected(std::move(erased.error()));
@@ -694,13 +454,8 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   std::filesystem::remove(icon_file(place), error);
   // The lines xdg-mime default wrote no longer point to anything; removed, even when the entry was already
   // gone (deleted by hand): the desktop would otherwise keep a default that no longer exists.
-  bool cleaned_mimeapps = false;
-  if (const std::filesystem::path mimeapps = mimeapps_file(place); !mimeapps.empty()) {
-    if (auto text = core::read_text_file_if_present(mimeapps); text && *text) {
-      if (const std::string cleaned = without_desktop_id(**text, kDesktopId); cleaned != **text)
-        cleaned_mimeapps = core::write_text_atomically(mimeapps, cleaned).has_value();
-    }
-  }
+  const bool cleaned_mimeapps =
+      rewrite_mimeapps(place, [](std::string_view text) { return without_desktop_id(text, kDesktopId); });
   if (!registered && !cleaned_mimeapps)
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   refresh_desktop_database(file.parent_path());
@@ -712,11 +467,18 @@ std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_m
                                               const PlayerPlace& place) {
   core::ProcessSpec spec{
       .program = xdg_mime, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
-  for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
+  const MimeNames names = mime_names_of(place);
+  const std::vector<std::string_view> types = system_types(kMimeTypes, names);
+  for (const std::string_view type : types) spec.args.emplace_back(type);
   std::string last;
   auto run = core::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
   if (!run) return std::unexpected(std::move(run.error()));
-  if (run->kind == core::ExitKind::Exited && run->code == 0) return {};
+  // The lines another player keeps under the other names of these types would stand beside the new ones.
+  const auto others_out = [&](std::string_view text) { return without_other_names(text, types, names); };
+  if (run->kind == core::ExitKind::Exited && run->code == 0) {
+    std::ignore = rewrite_mimeapps(place, others_out);
+    return {};
+  }
   log_channel("app")->info("xdg-mime: {} {}; mimeapps.list written by the player", core::describe(*run),
                            last);
   const std::filesystem::path mimeapps = mimeapps_file(place);
@@ -724,8 +486,18 @@ std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_m
     return refuse(RefusalCode::FieldMissing, i18n::tr("default player: home folder unknown"));
   const auto text = core::read_text_file_if_present(mimeapps);
   if (!text) return std::unexpected(text.error());
-  return core::write_text_atomically(mimeapps,
-                                     with_default_id(text->value_or(std::string()), kDesktopId, kMimeTypes));
+  return core::write_text_atomically(
+      mimeapps, with_default_id(others_out(text->value_or(std::string())), kDesktopId, types));
+}
+
+bool settle_default_names([[maybe_unused]] const PlayerPlace& place) {
+#if defined(_WIN32) || defined(__APPLE__)
+  return false;
+#else
+  const MimeNames names = mime_names_of(place);
+  return rewrite_mimeapps(
+      place, [&names](std::string_view text) { return under_canonical_names(text, kDesktopId, names); });
+#endif
 }
 
 bool player_registered(const PlayerPlace& place) {
@@ -767,10 +539,9 @@ std::expected<std::string, Refusal> make_default([[maybe_unused]] const PlayerPl
     if (auto set = set_default_with(tool, place); !set) return std::unexpected(std::move(set.error()));
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }
-  return refuse(
-      RefusalCode::LibraryUnavailable,
-      i18n::tr("xdg-mime not found (xdg-utils package): right-click a video > Open with > Kirari and "
-               "tick \"always\""));
+  return std::unexpected(Refusal{.code = RefusalCode::LibraryUnavailable,
+                                 .detail = "xdg-mime not found",
+                                 .key = std::string(kNoXdgMimeKey)});
 #endif
 }
 }  // namespace
@@ -802,20 +573,17 @@ constexpr std::array<std::string_view, 2> kAskedExtensions{".mkv", ".mp4"};
 
 // The user's choice, which Windows keeps under FileExts\<extension>\UserChoice (ProgId).
 std::string user_choice(std::string_view extension) {
-  const std::wstring key = wide(std::format(
-      "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\{}\\UserChoice", extension));
-  std::array<wchar_t, 256> data{};
-  DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"ProgId", RRF_RT_REG_SZ, nullptr, data.data(), &size) !=
-      ERROR_SUCCESS)
-    return {};
-  return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
+  return read_registry_text(
+             std::format("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\{}\\UserChoice",
+                         extension),
+             "ProgId")
+      .value_or(std::string());
 }
 
 // The executable Windows associates with the extension for "open", by the system's rule (UserChoice,
 // UserChoiceLatest of recent Windows 11, machine rules) and not by the UserChoice key alone.
 std::string associated_executable(std::string_view extension) {
-  const std::wstring name = wide(std::string(extension));
+  const std::wstring name = core::path_from_utf8(extension).native();
   std::array<wchar_t, 1024> data{};
   DWORD size = static_cast<DWORD>(data.size());
   if (FAILED(AssocQueryStringW(ASSOCF_NOTRUNCATE, ASSOCSTR_EXECUTABLE, name.c_str(), L"open", data.data(),
@@ -824,14 +592,6 @@ std::string associated_executable(std::string_view extension) {
   return core::to_utf8(std::filesystem::path(std::wstring(data.data())));
 }
 #elif !defined(__APPLE__)
-// The names of Matroska, the one of this system's files first: a desktop records the user's choice under it.
-std::array<std::string_view, 2> matroska_types() {
-  std::error_code error;
-  if (std::filesystem::exists("/usr/share/mime/video/matroska.xml", error))
-    return {"video/matroska", "video/x-matroska"};
-  return {"video/x-matroska", "video/matroska"};
-}
-
 bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
   const core::ProcessSpec spec{
       .program = tool, .args = {"query", "default", std::string(mime)}, .timeout = std::chrono::seconds(10)};
@@ -845,7 +605,7 @@ bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
 }
 #endif
 
-bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps) {
+bool query_default_player([[maybe_unused]] const PlayerPlace& place) {
 #if defined(_WIN32)
   // The system's answer first (it follows UserChoiceLatest on recent Windows 11): a UserChoice key left on
   // Kirari after the user chose another player does not win over it. UserChoice only without an answer.
@@ -859,8 +619,13 @@ bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps
 #else
   // The user's own choice first, read where the desktops read it: xdg-mime skips an entry whose Exec it does
   // not parse (a path with a space). It answers for the types the user never chose.
-  const std::string chosen = core::read_text_file(mimeapps).value_or(std::string());
-  const auto opens = [&chosen](std::span<const std::string_view> types) {
+  const std::string chosen = core::read_text_file(mimeapps_file(place)).value_or(std::string());
+  const MimeNames names = mime_names_of(place);
+  const auto opens = [&chosen, &names](std::string_view type) {
+    // The system's name of the type first: a desktop records the user's choice under it.
+    std::vector<std::string_view> types{names.canonical(type)};
+    for (const std::string_view other : kMimeTypes)
+      if (other != types.front() && names.canonical(other) == types.front()) types.push_back(other);
     if (const std::string application = default_application(chosen, types); !application.empty())
       return application == kDesktopId;
     for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
@@ -869,8 +634,7 @@ bool query_default_player([[maybe_unused]] const std::filesystem::path& mimeapps
     }
     return false;
   };
-  constexpr std::array<std::string_view, 1> kMp4{"video/mp4"};
-  return opens(matroska_types()) && opens(kMp4);
+  return opens("video/x-matroska") && opens("video/mp4");
 #endif
 }
 }  // namespace
@@ -901,24 +665,24 @@ bool is_default_player(const PlayerPlace& place) {
     // Through start_thread, guarded by abandon_thread: the question (xdg-mime, 10 s at most, twice) does not
     // hold back the exit and is not a detached thread outside core/thread.h.
     const auto finished = std::make_shared<std::atomic<bool>>(false);
-    auto started = start_thread(
-        "default-player", ThreadReport([](const Refusal&) {}),
-        [generation, finished, mimeapps = mimeapps_file(place)](const std::stop_token&, const ThreadReport&) {
-          bool answer = false;
-          try {
-            answer = query_default_player(mimeapps);
-          } catch (...) {  // NOLINT(bugprone-empty-catch): without an answer, not default
-          }
-          {
-            const std::scoped_lock done(g_default_mutex);
-            if (generation == g_default_generation) {
-              g_default_known = answer;
-              g_default_known_at = std::chrono::steady_clock::now();
-              g_default_asking = false;
-            }
-          }
-          finished->store(true);
-        });
+    auto started =
+        start_thread("default-player", ThreadReport([](const Refusal&) {}),
+                     [generation, finished, place](const std::stop_token&, const ThreadReport&) {
+                       bool answer = false;
+                       try {
+                         answer = query_default_player(place);
+                       } catch (...) {  // NOLINT(bugprone-empty-catch): without an answer, not default
+                       }
+                       {
+                         const std::scoped_lock done(g_default_mutex);
+                         if (generation == g_default_generation) {
+                           g_default_known = answer;
+                           g_default_known_at = std::chrono::steady_clock::now();
+                           g_default_asking = false;
+                         }
+                       }
+                       finished->store(true);
+                     });
     if (started) {
       abandon_thread(std::move(*started), [finished] { return finished->load(); });
     } else {  // no thread: the question is not asked, the player is not called default

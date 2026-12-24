@@ -32,6 +32,17 @@ bool reread_display(std::optional<DisplayFacts>& display, std::uint32_t& read_on
 // The same for the player's window (SDL, EDID, NVAPI), said in the log.
 void follow_window_display(Player& p);
 
+// What the periodic sample reads besides the refresh rate. due: kPeakPollUs has passed, or the system
+// announced a change. known: the screen's EDID was read; until then it is asked again, for its OLED care and
+// its VRR. No peak for --sdr: the graded SDR picture does not depend on the screen's. Pure.
+struct PeriodicReads {
+  bool peak = false;
+  bool display = false;
+};
+constexpr PeriodicReads periodic_reads(bool due, bool sdr, bool known) {
+  return {.peak = due && !sdr, .display = due && !known};
+}
+
 // What Auto mode reads from the screen (run_chain: apply_auto).
 struct DisplayState {
   // The screen's refresh rate, kept when the system no longer gives it: a screen turned back on spends a
@@ -47,8 +58,8 @@ class DisplayFollow {
     std::function<void()> apply_auto;   // Auto's ceiling and mode follow the screen
     std::function<void()> apply_floor;  // the VRR floor follows its arming
   };
-  DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state, double source_fps,
-                Hooks hooks, std::shared_ptr<spdlog::logger> log, void (*wake)(void*), void* context);
+  DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state, Hooks hooks,
+                std::shared_ptr<spdlog::logger> log, void (*wake)(void*), void* context);
 
   // Every kDisplayPollUs (or when VRR changes): the screen contract, a sample requested from the thread, and
   // the screen change.
@@ -66,8 +77,6 @@ class DisplayFollow {
   // Windows HDR for the duration of playback (windows_hdr.h): reviewed on the first round, when the option or
   // the HDR output change, and when the window changes screen.
   void follow_windows_hdr(bool display_changed);
-  // The opening as seen on a screen of this height, with the card's level and the source.
-  DisplayMove moved_to(int height, int width) const;
   // The preset gives another chain on the window's screen: its height, its refresh rate or its calibration.
   // After show_in_menu, which reads that calibration.
   bool chain_moves() const;
@@ -80,7 +89,6 @@ class DisplayFollow {
   std::shared_ptr<spdlog::logger> log_;
   SDL_DisplayID known_display_ = 0;
   double session_hz_seen_ = 0.0;
-  DisplayMove opened_;
   ContractWatch contract_watch_;
   VrrWatch vrr_watch_;
   bool vrr_fullscreen_ = true;  // read again at the first sample: VRR, compositor

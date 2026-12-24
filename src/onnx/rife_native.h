@@ -34,20 +34,20 @@ struct RifeNativeLayer {
   std::vector<float> scale;
 };
 
-// The piece's layers, in order. Refused: ModelUnreadable (unreadable ONNX), FieldMissing (structure other
+// The piece's layers, in order. Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (structure other
 // than a recognized chain of convolutions, with the node that stops it).
 std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::span<const std::byte> piece);
 
 // Do the layers form what the kernels can do? One or more 3 × 3 convolutions (the first with in_channels
 // channels), none of them separable, then a single transposed one with out_channels channels, without
 // activation or residual; each layer reads the previous one's channels, a residual keeps its channels.
-// FieldMissing refusal.
+// ModelMismatch refusal.
 std::expected<void, Refusal> rife_native_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                                int out_channels);
 
 // The same check for a TemporalFix piece (tfix_split.h): 3 × 3 convolutions only, the first with in_channels
 // channels, the last with out_channels; each layer reads the previous one's channels, a residual keeps its
-// channels. FieldMissing refusal.
+// channels. ModelMismatch refusal.
 std::expected<void, Refusal> conv_chain_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                               int out_channels);
 

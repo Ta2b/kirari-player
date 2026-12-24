@@ -30,28 +30,17 @@ __device__ __forceinline__ float power(float n) {
 // The rows of a lane go by [below 16, then the others][g, then g + 8].
 using PerRow = float[2][2];
 
+// 32 rows × 128 channels, as the products leave them.
+using Rows = std::uint32_t[2][16][2];
+
 // --- Queries and sums ---
 
-struct Queries {
+// Those of a tile (nets/gmflow/windows.h).
+struct QueryTile {
   std::uint32_t q[2][4][4];  // the A fragments of 32 queries, in 8 bits
   PerRow scale;
-  std::uint32_t o[2][16][2];  // Σ 2^(s − ref) · v, 32 rows × 128 channels as the products leave them
-  PerRow total;               // Σ 2^(s − ref), over the keys of the lane
-  PerRow ref;
 
-  __device__ __forceinline__ void clear() {
-#pragma unroll
-    for (int m = 0; m < 2; ++m) {
-#pragma unroll
-      for (int n = 0; n < 16; ++n) o[m][n][0] = o[m][n][1] = 0;
-#pragma unroll
-      for (int r = 0; r < 2; ++r) {
-        total[m][r] = 0.F;
-        ref[m][r] = -1024.F;
-      }
-    }
-  }
-  // The queries of a tile (nets/gmflow/project.cuh). None: those of the first one, which are not read.
+  // Tile −1, none: the first one is loaded, and must not be used.
   __device__ __forceinline__ void load(const uint4* tiles, int tile, unsigned lane) {
     const uint4* const from = tiles + static_cast<std::int64_t>(max(tile, 0)) * (kPackedBytes / 16);
 #pragma unroll
@@ -68,6 +57,56 @@ struct Queries {
     scale[0][1] = __uint_as_float(v.y);
     scale[1][0] = __uint_as_float(v.z);
     scale[1][1] = __uint_as_float(v.w);
+  }
+  // Writes a tile. score: of a query by a key.
+  __device__ __forceinline__ static void write(uint4* tiles, int tile, const Rows& rows, float score) {
+    const unsigned lane = threadIdx.x & 31;
+    uint4* const to = tiles + static_cast<std::int64_t>(tile) * (kPackedBytes / 16);
+    float scales[4];
+#pragma unroll
+    for (int m = 0; m < 2; ++m) {
+      __half2 top[2] = {size(rows[m][0][0]), size(rows[m][0][1])};
+#pragma unroll
+      for (int n = 1; n < 16; ++n)
+#pragma unroll
+        for (int r = 0; r < 2; ++r) top[r] = __hmax2(top[r], size(rows[m][n][r]));
+      __half2 both = __hmax2(low(top[0], top[1]), high(top[0], top[1]));
+      both = __hmax2(both, other(both, 1));
+      both = __hmax2(both, other(both, 2));
+      const __half2 by = to_bytes(both), of_row[2] = {low(by, by), high(by, by)};
+      const float2 inverse = __half22float2(by);
+      scales[2 * m] = score * ptx::inverse_fast(inverse.x);
+      scales[2 * m + 1] = score * ptx::inverse_fast(inverse.y);
+#pragma unroll
+      for (int c = 0; c < 4; ++c) {
+        const auto four = [&](int half, int r) {
+          return bytes(rows[m][4 * c + 2 * half][r], rows[m][4 * c + 2 * half + 1][r], of_row[r]);
+        };
+        to[(4 * m + c) * 32 + lane] = make_uint4(four(0, 0), four(0, 1), four(1, 0), four(1, 1));
+      }
+    }
+    if (lane % 4 == 0)
+      to[kPackedScales + lane / 4] = make_uint4(__float_as_uint(scales[0]), __float_as_uint(scales[1]),
+                                                __float_as_uint(scales[2]), __float_as_uint(scales[3]));
+  }
+};
+
+struct Queries : QueryTile {
+  Rows o;        // Σ 2^(s − ref) · v
+  PerRow total;  // Σ 2^(s − ref), over the keys of the lane
+  PerRow ref;
+
+  __device__ __forceinline__ void clear() {
+#pragma unroll
+    for (int m = 0; m < 2; ++m) {
+#pragma unroll
+      for (int n = 0; n < 16; ++n) o[m][n][0] = o[m][n][1] = 0;
+#pragma unroll
+      for (int r = 0; r < 2; ++r) {
+        total[m][r] = 0.F;
+        ref[m][r] = -1024.F;
+      }
+    }
   }
   // Moves the sums over the values to a higher reference.
   __device__ __forceinline__ void move(const __half2 (&by)[2]) {

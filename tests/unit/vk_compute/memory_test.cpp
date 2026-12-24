@@ -128,17 +128,19 @@ TEST_CASE("memory: own blocks kept spare up to large_spares", "[vk_compute][memo
 
 namespace {
 
-// A driver whose heap holds a single block at a time, whatever the budget says: another program took the
-// rest of the video memory.
+// A driver whose heap holds a single block at a time (`room` of them), of `largest` at most, whatever the
+// budget says: another program took the rest of the video memory.
 struct OneBlockHeap {
   static inline PFN_vkAllocateMemory allocate = nullptr;
   static inline PFN_vkFreeMemory free = nullptr;
   static inline int live = 0;
+  static inline int room = 1;
+  static inline VkDeviceSize largest = VK_WHOLE_SIZE;
 
   static VKAPI_ATTR VkResult VKAPI_CALL allocate_memory(VkDevice device, const VkMemoryAllocateInfo* info,
                                                         const VkAllocationCallbacks* callbacks,
                                                         VkDeviceMemory* memory) {
-    if (live >= 1) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (live >= room || info->allocationSize > largest) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     const VkResult result = allocate(device, info, callbacks, memory);
     if (result == VK_SUCCESS) ++live;
     return result;
@@ -155,6 +157,8 @@ struct OneBlockHeap {
     allocate = table.vkAllocateMemory;
     free = table.vkFreeMemory;
     live = 0;
+    room = 1;
+    largest = VK_WHOLE_SIZE;
     table.vkAllocateMemory = &allocate_memory;
     table.vkFreeMemory = &free_memory;
   }
@@ -188,6 +192,41 @@ TEST_CASE("memory: a driver out of memory gives back the reserve before refusing
     REQUIRE(bigger.has_value());
     CHECK(memory->spare_count() == 0);
     CHECK(memory->reserved() == 6 * kMiB);
+  }
+  CHECK(OneBlockHeap::live == 0);
+}
+
+// Another program holds the card's memory: what is left is smaller than a block, and the bare chain only asks
+// for a few MiB.
+TEST_CASE("memory: a small request fits where a whole block does not", "[vk_compute][memory]") {
+  Rig rig = make_rig();
+  OneBlockHeap heap(*rig.context);
+  OneBlockHeap::room = 8;
+  {
+    auto memory =
+        require_value(MemoryAllocator::create(*rig.context, {.block_size = 16 * kMiB, .budget = 64 * kMiB}));
+    OneBlockHeap::largest = 5 * kMiB;
+    {
+      // A quarter of a block, which the next small request shares.
+      const Buffer first = require_value(Buffer::create(*rig.context, *memory, kMiB, MemoryUse::Device));
+      CHECK(memory->reserved() == 4 * kMiB);
+      const Buffer second = require_value(Buffer::create(*rig.context, *memory, kMiB, MemoryUse::Device));
+      CHECK(memory->reserved() == 4 * kMiB);
+      // Larger than a quarter of a block, or less left than that: its own size.
+      const Buffer third = require_value(Buffer::create(*rig.context, *memory, 5 * kMiB, MemoryUse::Device));
+      CHECK(memory->reserved() == 9 * kMiB);
+      OneBlockHeap::largest = 3 * kMiB;
+      const Buffer fourth = require_value(Buffer::create(*rig.context, *memory, 3 * kMiB, MemoryUse::Device));
+      CHECK(memory->reserved() == 12 * kMiB);
+      // What no heap holds stays refused by its name.
+      require_refusal(Buffer::create(*rig.context, *memory, 6 * kMiB, MemoryUse::Device),
+                      RefusalCode::GpuMemoryExhausted);
+    }
+    CHECK(memory->reserved() == 0);
+    // Room again: whole blocks.
+    OneBlockHeap::largest = VK_WHOLE_SIZE;
+    const Buffer after = require_value(Buffer::create(*rig.context, *memory, kMiB, MemoryUse::Device));
+    CHECK(memory->reserved() == 16 * kMiB);
   }
   CHECK(OneBlockHeap::live == 0);
 }

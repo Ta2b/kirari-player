@@ -150,7 +150,7 @@ void PresentFeedback::fall_back(std::string_view why) {
 
 // Present timing that returns nothing (NVIDIA 615 under KDE Wayland: 0 frames returned) falls back.
 void PresentFeedback::drop_if_silent() {
-  if (timing_level(level_) && feedback_silent(ledger_.issued(), ledger_.returned()))
+  if (timing_level(level_) && feedback_silent(ledger_.issued(), ledger_.returned() - discarded_))
     fall_back(std::format("no feedback after {} presentations", ledger_.issued()));
 }
 
@@ -360,9 +360,17 @@ void PresentFeedback::read_back(VkSwapchainKHR swapchain, std::int64_t now_us) {
   if (props.timeDomainsCounter != domains_counter_) choose_domain(swapchain);
   for (std::uint32_t i = 0; i < props.presentationTimingCount && i < kQueueSize; ++i) {
     const VkPastPresentationTimingEXT& p = t.past[i];
-    if (p.presentStageCount == 0 || p.pPresentStages[0].time == 0) continue;  // not timestamped yet
-    const std::uint64_t ns = p.pPresentStages[0].time;
-    accept(p.presentId, host_us_of(p.timeDomain, ns, now_us), true);
+    const std::uint64_t time = p.presentStageCount > 0 ? p.pPresentStages[0].time : 0;
+    switch (timing_report(p.reportComplete == VK_TRUE, p.presentStageCount, time)) {
+      case TimingReport::Waiting:
+        break;
+      case TimingReport::Dropped:
+        if (ledger_.report(p.presentId, 0)) ++discarded_;
+        break;
+      case TimingReport::Dated:
+        accept(p.presentId, host_us_of(p.timeDomain, time, now_us), true);
+        break;
+    }
   }
 #else
   (void)swapchain;

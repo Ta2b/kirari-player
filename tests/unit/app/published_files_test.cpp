@@ -199,13 +199,14 @@ TEST_CASE("files of the published versions: update.toml keeps the update under w
 TEST_CASE("files of the published versions: series.tsv keeps the folders' answers",
           "[app][list][published]") {
   FolderSeries expected = written_series();
-  CHECK(folder_series(published("v0.13.0", "series.tsv"), "/videos/Frieren") == expected);
+  const EpisodeName frieren{.title = "Frieren", .season = 1, .episode = 5};
+  CHECK(folder_series(published("v0.13.0", "series.tsv"), "/videos/Frieren", frieren) == expected);
   expected.name_title = "Frieren";
   expected.name_season = 1;
-  CHECK(folder_series(published("v0.13.1", "series.tsv"), "/videos/Frieren") == expected);
+  CHECK(folder_series(published("v0.13.1", "series.tsv"), "/videos/Frieren", frieren) == expected);
   for (const std::string_view version : {"v0.13.0", "v0.13.1"}) {
     CAPTURE(version);
-    CHECK(folder_series(published(version, "series.tsv"), "/videos/Holidays") ==
+    CHECK(folder_series(published(version, "series.tsv"), "/videos/Holidays", frieren) ==
           FolderSeries{.track = false});
   }
 }

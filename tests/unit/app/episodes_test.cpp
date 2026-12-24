@@ -131,6 +131,63 @@ TEST_CASE("Neighbouring episode: an extra stuck to its number is not an episode 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Neighbouring episode: a theme or an extra written otherwise is not an episode",
+          "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-extras";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const auto touch = [&](const char* name) { std::ofstream(dir / name) << "x"; };
+  touch("Show - 12.mkv");
+  for (const char* name :
+       {"Show - Clean Opening.mkv", "Show - Textless Ending.mkv", "Show - Clean ED2.mkv", "Show - OP01.mkv",
+        "Show - ED01.mkv", "Show ED2 [1080p].mkv", "Show - OP 1.mkv", "Show - Extra 1.mkv", "Extra1.mkv"}) {
+    INFO(name);
+    touch(name);
+    CHECK_FALSE(sibling_episode(dir / "Show - 12.mkv", 1));
+    CHECK(sibling_episode(dir / name, -1) != dir / "Show - 12.mkv");
+    std::filesystem::remove(dir / name);
+  }
+  // The same words in a title.
+  for (const char* name : {"Show - 13 - Clean Opening.mkv", "Show - Clean Freak.mkv", "Show - Opening.mkv",
+                           "Show - Ed and Al.mkv"}) {
+    INFO(name);
+    touch(name);
+    CHECK(sibling_episode(dir / "Show - 12.mkv", 1) == dir / name);
+    std::filesystem::remove(dir / name);
+  }
+  touch("Fate Extra - 05.mkv");
+  touch("Fate Extra - 06.mkv");
+  CHECK(sibling_episode(dir / "Fate Extra - 05.mkv", 1) == dir / "Fate Extra - 06.mkv");
+  touch("Fate Extra 07.mkv");
+  CHECK(sibling_episode(dir / "Fate Extra - 06.mkv", 1) == dir / "Fate Extra 07.mkv");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Neighbouring episode: an extra's word after an episode's mark is in its title",
+          "[app][episodes]") {
+  for (const Names& all : {Names{"Show S01E03", "Show S01E04 - Extra 1", "Show S01E05"},
+                           Names{"Show S02E01", "Show S02E02 - Op 3", "Show S02E03"},
+                           Names{"Show S01E01", "Show S01E02 - Clean Ending", "Show S01E03"},
+                           Names{"Show EP01", "Show EP02 - The Menu", "Show EP03"},
+                           Names{"Show E01", "Show E02 - Preview", "Show E03"},
+                           Names{"Show 1x01", "Show 1x02 - Trailer 1", "Show 1x03"},
+                           Names{"Show - 01v2", "Show - 02v2 - Extra 1", "Show - 03v2"},
+                           Names{"Show - 05A", "Show - 05B - Extra 1", "Show - 06"},
+                           Names{"Show S00E01 - Prologue", "Show S00E02 - Extra 1", "Show S00E03"}}) {
+    INFO(all[1]);
+    const Shelf shelf("extra-word-title", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // Right after the mark, it is the extra of that episode.
+  const Shelf preview("extra-word-preview", {"Show Ep01", "Show Ep01 Preview (Uncut)", "Show Ep02"});
+  CHECK(preview.played("Show Ep01") == Names{"Show Ep01", "Show Ep02"});
+  CHECK(preview.played("Show Ep01 Preview (Uncut)") == Names{"Show Ep01 Preview (Uncut)"});
+  // A season is not an episode.
+  const Shelf shelf("extra-word-season", {"Show S2 - 12", "Show S2 - Extra 1", "Show S2 Menu 2"});
+  CHECK(shelf.played("Show S2 - 12") == Names{"Show S2 - 12"});
+}
+
 TEST_CASE("Neighbouring episode: a folder past the scan cap names no wrong neighbour (D50-10)",
           "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-d5010";
@@ -328,6 +385,59 @@ TEST_CASE("Neighbouring episode: a number in the title of an episode", "[app][ep
         Names{"Naruto 02 - Kakashi", "Naruto 03 - Room 10", "Naruto 04 - Zabuza"});
 }
 
+TEST_CASE("Neighbouring episode: the number first, a title that ends with another one", "[app][episodes]") {
+  const std::vector<Names> folders{
+      {"11 - Toys in the Attic", "12 - Jupiter Jazz 1", "13 - Jupiter Jazz 2", "14 - Bohemian Rhapsody"},
+      {"12 - Jupiter Jazz 1", "13 - Jupiter Jazz 2"},
+      {"002 - My Name is Konohamaru", "003 - Team 7", "004 - Pass or Fail"},
+      {"23 - The Long Night", "24 - Apollo 13", "25 - The Return"},
+      {"11 - Prologue [1080p]", "12 - Agent 47 [1080p]", "13 - Epilogue [1080p]"},
+      {"101 - Arrival VOSTFR", "102 - Zone 51 VOSTFR", "103 - Departure VOSTFR"},
+      {"Naruto 011 - Haku", "Naruto 012 - Room 10", "Naruto 013 - Zabuza"},
+      {"11 - The Duel", "12 - 7 Blades", "13 - The Return"},
+      {"11 - The Duel [10][1080p]", "12 - The Return [10][1080p]", "13 - The End [10][1080p]"},
+  };
+  for (const Names& all : folders) {
+    INFO(all.front());
+    const Shelf shelf("title-ends-with-number", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // The recap between two episodes is not the episode it follows.
+  const std::vector<Names> recaps{
+      {"11 - Toys in the Attic", "12 - Jupiter Jazz 1", "12.5 - Recap", "13 - Jupiter Jazz 2",
+       "14 - Bohemian Rhapsody"},
+      {"11 - Toys in the Attic", "12 - Jupiter Jazz 1", "12.5 - Digest 2", "13 - Jupiter Jazz 2",
+       "14 - Bohemian Rhapsody"},
+  };
+  for (const Names& all : recaps) {
+    INFO(all[2]);
+    const Shelf shelf("title-number-recap", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // The first number repeats: it is the title's.
+  const std::vector<Names> series{
+      {"86 - Eighty Six 09", "86 - Eighty Six 10", "86 - Eighty Six 11"},
+      {"Zom 100 - Bucket List of the Dead 9", "Zom 100 - Bucket List of the Dead 10",
+       "Zom 100 - Bucket List of the Dead 11"},
+      {"Mob Psycho 100 - 11", "Mob Psycho 100 - 12"},
+      // A single episode of the second season, the first beside it.
+      {"Show - 01", "Show - 02", "Show - 03", "Show 2 - Phantom Bullet 01"},
+      {"Show - 01", "Show - 02", "Show - 03", "Show 2 - 01"},
+  };
+  for (const Names& all : series) {
+    INFO(all.front());
+    const Shelf shelf("title-starts-with-number", all);
+    CHECK(shelf.played(all.front()) == all);
+    CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+  }
+  // Beside the 85th episode of the folder too.
+  const Shelf mixed("title-number-mixed", {"85 - Prologue", "86 - Eighty Six 10", "86 - Eighty Six 11"});
+  CHECK(mixed.played("86 - Eighty Six 10") ==
+        Names{"86 - Eighty Six 10", "86 - Eighty Six 11", "85 - Prologue"});
+}
+
 TEST_CASE("Neighbouring episode: files of two episodes in a season named by its rank", "[app][episodes]") {
   for (const char* const season : {"Final Season", "2nd Season"}) {
     INFO(season);
@@ -362,6 +472,14 @@ TEST_CASE("Neighbouring episode: a part out of the total in an episode's title",
                   "Cowboy Bebop - 13 - Jupiter Jazz Part 2 of 2", "Cowboy Bebop - 14 - Bohemian Rhapsody",
                   "Cowboy Bebop - 15 - My Funny Valentine"};
   const Shelf shelf("part-of-total", all);
+  CHECK(shelf.played(all.front()) == all);
+  CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
+}
+
+TEST_CASE("Neighbouring episode: a number in the title after \"02 of 12\" (P72-01)", "[app][episodes]") {
+  const Names all{"[Grp]_Show_01_of_12_Awakening", "[Grp]_Show_02_of_12_The_War_Part_1",
+                  "[Grp]_Show_03_of_12_The_War_Part_2", "[Grp]_Show_04_of_12_Farewell"};
+  const Shelf shelf("counted-title-number", all);
   CHECK(shelf.played(all.front()) == all);
   CHECK(shelf.played(all.back(), -1) == Names(all.rbegin(), all.rend()));
 }

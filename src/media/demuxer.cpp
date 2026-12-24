@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 extern "C" {
 #include <libavcodec/packet.h>
@@ -234,10 +235,10 @@ void load_cues(AVFormatContext& format, int first, int played, std::int64_t star
 }
 
 Rational frame_rate_of(const AVStream& stream) {
-  AVRational rate = stream.avg_frame_rate;
-  if (rate.num <= 0 || rate.den <= 0) rate = stream.r_frame_rate;
-  if (rate.num <= 0 || rate.den <= 0) return {};
-  return standard_frame_rate({rate.num, rate.den});
+  const auto said = [](AVRational rate) { return Rational{rate.num, rate.den}; };
+  return track_frame_rate({.average = said(stream.avg_frame_rate),
+                           .coded = said(stream.codecpar->framerate),
+                           .base = said(stream.r_frame_rate)});
 }
 
 // The number of chapters kept.
@@ -368,6 +369,16 @@ void Demuxer::State::note_chapter_layout(std::string_view shown) {
     log->warn("{}: chapters linked to other files are not supported, they are not played", shown);
 }
 
+// The programs that name a stream.
+static std::vector<int> programs_of(const AVFormatContext& format, const AVStream& stream) {
+  std::vector<int> ids;
+  for (const AVProgram* program : std::span(format.programs, format.nb_programs)) {
+    const std::span streams(program->stream_index, program->nb_stream_indexes);
+    if (std::ranges::contains(streams, static_cast<unsigned>(stream.index))) ids.push_back(program->id);
+  }
+  return ids;
+}
+
 // The file's tracks, in state->tracks.
 static std::expected<void, Refusal> describe_streams(const AVFormatContext& format,
                                                      std::vector<TrackInfo>& tracks, spdlog::logger& log,
@@ -402,6 +413,7 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
       log.warn("{}: constant-luminance BT.2020 matrix not supported, guessed from the size", shown);
     auto info = describe(stream, *kind, fonts);
     if (!info) return std::unexpected(info.error());
+    info->programs = programs_of(format, stream);
     tracks.push_back(std::move(*info));
   }
   if (dropped_video && !has_video) return std::unexpected(std::move(*dropped_video));
@@ -426,7 +438,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   const AVIOInterruptCB interrupt{
       .callback = [](void* opaque) { return static_cast<State*>(opaque)->interrupted.load() ? 1 : 0; },
       .opaque = state.get()};
-  auto input = av::FileInput::open(where, interrupt);
+  auto input = av::FileInput::open(where, path, interrupt);
   if (!input) return failed(input.error());
   state->input = std::move(*input);
   AVFormatContext* raw = avformat_alloc_context();
@@ -580,7 +592,11 @@ int Demuxer::State::read_frame(AVPacket* packet) {
       --fault.count;
       return fault.error;
     }
-    input->fail_reads(std::exchange(fault.count, 0), fault.error);
+    const int count = std::exchange(fault.count, 0);
+    if (fault.handle)
+      input->fail_handle(fault.error);
+    else
+      input->fail_reads(count, fault.error);
   }
   const int err = av_read_frame(format.get(), packet);
   if (err >= 0) ++packets_read;

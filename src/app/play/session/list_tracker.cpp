@@ -2,12 +2,14 @@
 #include "app/play/session/list_tracker.h"
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 #include "app/play/session/list_client.h"
 #include "app/play/session/list_send.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
+#include "app/play/session/series_match.h"
 #include "app/play/system/background_thread.h"
 #include "core/log.h"
 #include "core/text.h"
@@ -34,18 +36,6 @@ void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const List
     log_channel("app")->warn("lists: renewed token not kept: {}", saved.error().detail);
 }
 
-// AniList's candidates for a name, by its title alone when nothing carries its season: a sequel is often
-// named by its arc, and the card offers the seasons it finds.
-std::expected<std::vector<AniListSeries>, Refusal> candidates_of(const EpisodeName& name,
-                                                                 const WebQueries& web,
-                                                                 const std::stop_token& stop) {
-  const std::string search = series_search(name);
-  auto found = ask_candidates(search, web, stop);
-  if (!found || !found->empty() || search == name.title) return found;
-  log_channel("app")->info("lists: AniList has no \"{}\", asking for \"{}\"", search, name.title);
-  return ask_candidates(name.title, web, stop);
-}
-
 }  // namespace
 
 ListTracker::ListTracker(fs::path settings_dir, WebQueries web)
@@ -64,8 +54,9 @@ ListTracker::~ListTracker() {
 bool ListTracker::follows(const ListWatch& watch) const {
   if (!folder_known_ || !folder_ || !folder_->track || !watch.name || !tracks_file(*folder_, *watch.name))
     return false;
+  if (watch.name->film && !can_be_film(folder_->episodes)) return false;  // "Show (2019) [Interview]"
   return counts_in_list(
-      episode_place(core::to_utf8(watch.file.stem()), core::to_utf8(watch.file.parent_path().filename())));
+      episode_place(core::to_utf8(watch.file.stem()), naming_folder(watch.file.parent_path())));
 }
 
 void ListTracker::follow(const ListWatch& watch) {
@@ -75,10 +66,11 @@ void ListTracker::follow(const ListWatch& watch) {
   const bool new_folder = wanted && (!was_wanted || watch.file.parent_path() != watch_.file.parent_path() ||
                                      watch.anilist != watch_.anilist || watch.mal != watch_.mal);
   const bool new_file = watch.file != watch_.file;
-  // Another anime in the same folder (Downloads): its series is read again, the kept one may not be its own.
+  // Another anime in the same folder (Downloads) has its own series.
   const bool new_title =
       new_file && was_wanted && wanted &&
-      (watch.name->season != watch_.name->season || !core::iequal(watch.name->title, watch_.name->title));
+      (watch.name->season != watch_.name->season || watch.name->year != watch_.name->year ||
+       !core::iequal(watch.name->title, watch_.name->title));
   watch_ = watch;
   // A file that is not an episode leaves the queue alone.
   queue_.keep_to(watch.anilist, watch.mal);
@@ -91,7 +83,7 @@ void ListTracker::follow(const ListWatch& watch) {
   if (new_folder || new_title) {
     folder_due_ = true;
     folder_known_ = false;
-    if (new_folder) reask_ = false;
+    reask_ = false;
     folder_.reset();
     question_.reset();
     forget_folder_troubles();
@@ -148,12 +140,14 @@ void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeri
   if (current && question_name_) {
     series.name_title = question_name_->title;
     series.name_season = question_name_->season;
+    series.name_year = question_name_->year;
   }
   answered_ = Answer{.folder = folder, .series = series};
   changed_.notify_all();
   if (!current) return;
   forget_folder_troubles();
   question_.reset();
+  queued_file_.clear();  // the corrected series has not had this episode
   folder_ = series;
   folder_known_ = true;
   reask_ = false;
@@ -179,6 +173,8 @@ void ListTracker::accounts_changed() {
   const std::scoped_lock lock(mutex_);
   std::erase_if(troubles_, [](const ListSent& one) { return one.outcome == ListOutcome::SignedOut; });
   folder_due_ = true;
+  // An episode the old key was refused for goes again: a list that has it already does not move.
+  queued_file_.clear();
   failures_ = 0;
   changed_.notify_all();
 }
@@ -247,14 +243,12 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   folder_due_ = false;
   lock.unlock();
   std::optional<FolderSeries> kept;
-  std::optional<std::vector<AniListSeries>> candidates;
+  std::optional<std::vector<SeriesCandidate>> candidates;
   std::optional<Refusal> failed;
   if (has_account(read_list_accounts(accounts_file_), watch) && watch.name) {
-    if (!reask) kept = play::folder_series(folders_file_, folder);
-    // The series kept for another anime of the folder is not this file's: the question comes back for it.
-    if (kept && kept->track && !tracks_file(*kept, *watch.name)) kept.reset();
+    if (!reask) kept = play::folder_series(folders_file_, folder, *watch.name);
     if (!kept) {
-      auto asked = candidates_of(*watch.name, web_, stop);
+      auto asked = series_candidates(*watch.name, web_, stop);
       if (asked)
         candidates = std::move(*asked);
       else
@@ -282,15 +276,20 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
                              list_outcome_name(ListOutcome::UnknownSeries));
     forget_folder_troubles();
     const ListSent unknown{.outcome = ListOutcome::UnknownSeries, .title = watch.name->title};
-    sent_.push_back(unknown);
+    if (unknown_said_.emplace(core::ascii_lower(watch.name->title), watch.name->season).second)
+      sent_.push_back(unknown);
     troubles_.push_back(unknown);
     return;
   }
-  question_ = SeriesQuestion{.folder = folder, .candidates = *candidates};
+  question_ = SeriesQuestion{.folder = folder, .candidates = {}};
+  // As many as one search gives: the card has no room for those of several.
+  for (SeriesCandidate& one : *candidates | std::views::take(kCandidates))
+    question_->candidates.push_back(std::move(one.series));
   question_name_ = watch.name;
 }
 
 void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
+  if (!queued.watch.name) return;
   const fs::path folder = queued.watch.file.parent_path();
   FolderSeries series = queued.series;
   series.offset = offset;
@@ -299,7 +298,7 @@ void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
     if (folder_ == queued.series) folder_ = series;
   }
   // Only over the answer it was deduced for: "Change" may have replaced it meanwhile.
-  if (play::folder_series(folders_file_, folder) != queued.series) return;
+  if (play::folder_series(folders_file_, folder, *queued.watch.name) != queued.series) return;
   if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
     log_channel("app")->warn("lists: folder numbering not kept: {}", kept.error().detail);
 }

@@ -38,7 +38,6 @@ class RingWatcher {
   // No semaphore watched any more, and the thread no longer waits for any: they can be destroyed.
   void forget_all();
 
-  std::uint64_t wakes() const;  // wake-ups of main sent
   // False once the thread has exited on a vkWaitSemaphores error (device lost, memory): main then probes the
   // ring as without a watcher.
   bool alive() const;
@@ -75,7 +74,7 @@ class RingWatcher {
   std::uint64_t wake_value_ = 0;  // last signaled value of the wake-up semaphore
   std::uint64_t forget_epoch_ = 0;
   std::uint64_t seen_epoch_ = 0;  // forget_epoch_ seen by the thread outside any wait
-  std::uint64_t wakes_ = 0;
+  std::uint64_t wakes_ = 0;       // wake-ups of main sent, for the log
   bool stopping_ = false;
   bool dead_ = false;  // the thread exited on an error: nobody advances seen_epoch_ any more
   std::jthread thread_;

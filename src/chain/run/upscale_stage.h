@@ -93,8 +93,13 @@ class UpscaleStage final : public RingStage {
   // --- Its outputs ---
 
   std::int64_t planned_gap_us(std::uint32_t output) const override { return plan_.at(output).gap_us; }
+  std::int64_t spacing_us() const override { return plan_.spacing_us; }
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
+  // The output repeats a source already on screen: left there, or written again for its AV1 grain to move.
+  enum class Again : std::uint8_t { No, Before, Source };
+  Fate on_screen(Again source);
+  Fate writes_b(std::uint32_t output);  // an output of the side of b: the one that writes it, or b again
   // The instant is past, and leaving it costs the screen nothing (Fate::Late).
   bool left_late(const DecodedFrame& frame, std::uint32_t output) const;
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
@@ -106,6 +111,9 @@ class UpscaleStage final : public RingStage {
   // The source before the pair, which nothing showed (OutputPlan::Instant::left).
   std::expected<Output, Refusal> produce_before(std::int64_t pts_us, std::uint32_t slot,
                                                 const gpu::RingWrite& sync);
+  // The source of again_, from SPAN's kept output.
+  std::expected<Output, Refusal> produce_again(const DecodedFrame& frame, const OutputPlan::Instant& instant,
+                                               std::uint32_t slot, const gpu::RingWrite& sync);
   // The intermediate frame of output `output` of the plan, into out.
   std::expected<void, Refusal> interpolate(std::uint32_t output, const Target& out);
 
@@ -155,6 +163,12 @@ class UpscaleStage final : public RingStage {
   // slot, and must then return Write again, not Same.
   std::uint32_t b_output_ = 0;
   bool held_same_ = false;  // source of a held drawing, already on screen: Same
+  // The display puts AV1 grain back on this pair: an image already on screen is written again at each
+  // instant, as the export does, or its grain would freeze with it. Only in playback
+  // (UpscaleSetup::skip_held).
+  bool grain_moves_ = false;
+  bool moves_grain(const DecodedFrame& frame) const;
+  Again again_ = Again::No;  // what the output fate() judged last repeats; produce follows it
   // The source on screen: the last frame written, or a source left because it repeats it; none after an
   // interpolated frame. A source dropped for being late never gets here.
   std::optional<SourceId> shown_;

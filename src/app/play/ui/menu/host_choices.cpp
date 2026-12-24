@@ -7,8 +7,8 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
-#include "app/play/player/player_machine.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/system_peak.h"
@@ -29,17 +29,14 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   std::optional<BenchResult> measured;
   if (auto bench = load_bench(paths::bench(settings_dir))) measured = std::move(*bench);
   const GpuFacts machine = gpu_facts(screen);
-  const auto engines = load_engine_settings(paths::engine_settings(settings_dir));
-  // The engine in service: the loaded library's, or on the home screen the preferred one if it is installed.
   choices.calibration_host = {
       .gpu = machine.name,
       .on_cuda = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
-      .driver = machine.driver,
-      .asks_cuda = engines ? std::optional<bool>(cuda_asked(*engines, paths)) : std::nullopt};
+      .driver = machine.driver};
   const bool on_cuda = choices.calibration_host.on_cuda;
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
   choices.estimated_tier = static_cast<int>(estimate_for_engine(machine, on_cuda));
-  choices.cuda_ranked = estimate_tier(machine).cuda_ranked;
+  choices.vulkan_lowered = lowered_under_vulkan(estimate_tier(machine));
   const bool explored = measured && measured_here(*measured, machine, on_cuda);
   // The machine the player passes to apply_preset when a video opens (player.cpp), so that "Auto" chosen in
   // the panel gives the same chain.
@@ -50,7 +47,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   choices.gpus = screen.device_names();
   choices.tensor_cores = machine.tensor_cores;
   choices.slow_networks = !matrix_units(machine);
-  choices.switchable = installed_switchable(paths);
+  choices.switchable = offered_engines(installed_switchable(paths), machine.tensor_cores, choices.gpus);
   choices.place = place_of(paths);
   choices.settings_dir = settings_dir;
   choices.bench_clip = paths::bench_clip(paths);

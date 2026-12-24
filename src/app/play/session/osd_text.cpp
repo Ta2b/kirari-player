@@ -10,7 +10,6 @@
 
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/ui/ui_fonts.h"
-#include "core/clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -46,8 +45,10 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
     if (i > 0) text += "\\N";
     text += escaped(lines[i]);
   }
-  // A translucent navy box (BorderStyle 3) behind each line, the colour of the menu: on a bright scene, an
-  // outline alone left the digits unreadable. Its margin follows the font.
+  // A translucent navy box behind the lines, the colour of the menu: on a bright scene, an outline alone left
+  // the digits unreadable. libass's BorderStyle 4, one box in the shadow's colour for the whole text, as for
+  // the text subtitles (subs/srt.cpp): BorderStyle 3 draws one per line, darker where two overlap. Its
+  // margin, an outline nobody sees, follows the font.
   return std::format(
       "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 0\nScaledBorderAndShadow: "
       "yes\n\n"
@@ -55,16 +56,11 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
       "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
       "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
       "Style: "
-      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&H40211310,&H40211310,0,0,0,0,100,100,0,0,3,{},0,7,{},{},{},"
+      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&HFF000000,&H40211310,0,0,0,0,100,100,0,0,4,{},0,7,{},{},{},"
       "1\n\n"
       "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
       "Dialogue: 0,0:00:00.00,9:59:59.99,Osd,,0,0,0,,{}\n",
       size.width, size.height, kUiFontFamily, font, std::max(2, font / 4), font, font, font, text);
-}
-
-bool osd_refresh_due(bool had_text, bool has_text, bool size_changed, std::int64_t since_render_us) {
-  if (size_changed || had_text != has_text || !had_text) return true;
-  return since_render_us >= kOsdRefreshUs;
 }
 
 OsdText::OsdText(subs::AssLibrary library, subs::SubtitleRenderer renderer)
@@ -96,12 +92,7 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
 std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<const std::string> lines,
                                                                    OutputSize size) {
   if (size.width <= 0 || size.height <= 0) return nullptr;  // window minimised
-  bool same = size == size_ && std::ranges::equal(lines, lines_);
-  const std::int64_t now_us = host_now_us();
-  if (!same && !osd_refresh_due(!lines_.empty(), !lines.empty(), size != size_, now_us - rendered_at_us_))
-    same = true;  // the previous text stays displayed until the next render
-  if (!same) {
-    rendered_at_us_ = now_us;
+  if (size != size_ || !std::ranges::equal(lines, lines_)) {
     auto track = subs::SubtitleTrack::from_ass(library_, osd_script(lines, size));
     if (!track) return std::unexpected(std::move(track.error()));
     track_.emplace(std::move(*track));

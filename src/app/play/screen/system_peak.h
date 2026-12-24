@@ -20,6 +20,7 @@ struct KwinOutput {
   std::optional<double> reference;
   bool hdr = false;          // "highDynamicRange": KWin sends HDR to this output
   bool this_screen = false;  // the entry of the connected screen (edid), not of another one seen on this port
+  bool other_screen = false;  // the entry names another screen than the connected one
 };
 // The peak seen by content on the window's screen (content_peak, host_facts.h) and where it comes from:
 // Compositor only for the peak the system calibrated (DXGI, KDE), Headroom for SDL's headroom (× white), Edid
@@ -31,6 +32,19 @@ struct ContentPeak {
   std::optional<double> full_frame_nits;  // Windows: DXGI's MaxFullFrameLuminance, with the calibrated peak
   friend bool operator==(const ContentPeak&, const ContentPeak&) = default;
 };
+
+// SDL's SDR white property: 1.0 = 80 nits (scRGB), under Windows and Wayland.
+inline constexpr double kNitsPerSdlWhite = 80.0;
+
+// Mutter publishes PQ's own range as the screen's, 10,000 nits over its reference white, whatever the EDID
+// says; Hyprland does it for a screen whose EDID gives no peak. headroom × white (SDL's headroom and the
+// compositor's white, in nits; 0: not said) is then a limit of the signal, not a peak: the EDID's peak
+// replaces it, otherwise kUnknownPeakNits, in the units of a PQ shown as is (output_announcement.cpp).
+// Nothing when the headroom describes a screen. Pure.
+std::optional<ContentPeak> pq_ceiling_peak(double headroom, double white_nits,
+                                           std::optional<double> edid_peak);
+// The peak of an HDR screen that says none: a common HDR10 screen, cautious (too high lights too much).
+inline constexpr double kUnknownPeakNits = 600.0;
 
 // connector: "DP-1" (DRM's "card1-" prefix is removed). Nothing if the output is not there. edid: the start
 // of the connected screen's "edidIdentifier" (kwin_edid_key), empty if unknown. KWin keeps one entry per
@@ -45,7 +59,9 @@ std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product);
 // PQ picture brightened by the desktop's SDR brightness.
 bool kde_session();
 // The output of this DRM connector ("card1-DP-1") read from ~/.config/kwinoutputconfig.json; nothing outside
-// Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output.
+// Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output. Another
+// screen's entry (just replaced on the port, KWin has not written its own yet) only keeps `hdr`: its peak and
+// its white are not this screen's.
 std::optional<KwinOutput> read_kwin_output(std::string_view connector, std::string_view edid = {});
 // This file's modification time (ns), to read it again when KDE rewrites it; nothing without it.
 std::optional<std::int64_t> kwin_config_stamp();
@@ -57,7 +73,8 @@ std::optional<std::int64_t> kwin_config_stamp();
 // counts. Without it, the brightest of the outputs in HDR. edid: under Linux, the connected screen's
 // kwin_edid_key, like the screen contract: the KWin entry of an old screen on the same port does not count.
 // Outside KDE (GNOME, Hyprland, Sway), nothing: the log says so once, and the peak stays SDL's headroom ×
-// 203. KDE's file is looked for in config_home ($XDG_CONFIG_HOME, otherwise ~/.config).
+// 203, or what pq_ceiling_peak puts in its place. KDE's file is looked for in config_home ($XDG_CONFIG_HOME,
+// otherwise ~/.config).
 std::optional<double> system_peak_nits(std::string_view connector, double headroom,
                                        const void* monitor = nullptr, std::string_view edid = {},
                                        double* full_frame_nits = nullptr);

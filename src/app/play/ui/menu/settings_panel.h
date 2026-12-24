@@ -89,8 +89,8 @@ struct SettingsChoices {
   int auto_peak = 0;                            // the screen's automatic peak, in nits
   bool kde_session = false;                     // KDE brightens a PQ picture (system_peak.h)
   std::vector<core::EngineId> switchable;       // installed SPAN and RIFE engines (engine_switch.h)
-  std::optional<core::EngineId> engine_in_use;  // the loaded library's
-  std::string engine_note;                      // the preferred engine refused this GPU: why
+  std::optional<core::EngineId> engine_in_use;  // the loaded library's; without a video, the next one's
+  std::string engine_note;                      // the preferred engine does not run on this GPU: why
   std::string display_text;                     // the screen according to its EDID (display_edid.h: describe)
   std::filesystem::path source_file;            // the file being played: the export is offered next to it
   // By exporter::Container, the tracks of this file an export leaves out (export_left_out).
@@ -104,9 +104,9 @@ struct SettingsChoices {
   // The tier estimated from the card's name (estimate_tier), without bench.toml: the one a calibration takes
   // its models from, whatever the button that starts it (assistant, playback, panel).
   int estimated_tier = 2;
-  bool cuda_ranked = false;  // TierEstimate::cuda_ranked, for Machine::cuda_ranked
-  int display_height = 0;    // screen height in pixels; 0: unknown
-  int display_width = 0;     // its width; 0: unknown (16:9 assumed)
+  bool vulkan_lowered = false;  // Machine::vulkan_lowered
+  int display_height = 0;       // screen height in pixels; 0: unknown
+  int display_width = 0;        // its width; 0: unknown (16:9 assumed)
   // What the machine measured, as the player passes it to apply_preset when a video opens: choosing "Auto" in
   // the panel must give the same chain. profile: this display's calibration, read with the choices
   // (read_calibration), nothing if it was never measured; Auto follows it when auto_follows says so.
@@ -207,7 +207,7 @@ class SettingsPanel {
   std::optional<ToastSlot> toast_slot() const {
     return open_ && toast_slot_.right > toast_slot_.left ? std::optional(toast_slot_) : std::nullopt;
   }
-  // A task is running in the panel (optimisation, preparation): regular frames, even while paused.
+  // A task is running in the panel, or its answer is not shown yet: regular frames, even while paused.
   bool busy() const;
   // There is something to draw: the panel open, or fading out after closing.
   bool wants_draw() const { return open_ || appear_.moving(host_now_us()); }
@@ -250,14 +250,19 @@ class SettingsPanel {
                          std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
                          float footer, float scale, std::int64_t now);
   void grow(bool fixed, float appeared) const;
-  // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h).
-  void draw_undo_redo();
+  // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h), within width.
+  void draw_undo_redo(float width);
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
                    bool delay_held, bool sub_delay_held, std::vector<Input>& actions, Result& result);
   // What goes through without "Apply" (without a video: almost everything).
   PlaySettings applied_now(const PlaySettings& running, const SettingsChoices& choices) const;
   // The text of the "Apply" banner and what the button will do; empty when nothing is waiting.
   void measure_pending(const PlaySettings& running, const SettingsChoices& choices);
+
+  // A task of one of the pages has not answered yet.
+  bool task_running() const;
+  // One ran when the last frame was drawn: its answer, if it has come since, is not on screen.
+  bool task_drawn_ = false;
 
   bool open_ = false;
   Appear appear_{380'000, 200'000};      // opening (it grows) and closing (it goes back in)

@@ -8,6 +8,7 @@
 #include <deque>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -27,6 +28,7 @@
 #include "app/play/player/episode_search.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
+#include "app/play/player/player_machine.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/told_once.h"
 #include "app/play/screen/display_edid.h"
@@ -64,17 +66,23 @@ struct EngineLabel {
   std::string name;     // "SPAN", "RIFE"
   std::string model;    // model name
   std::string backend;  // "cuda", "vulkan"
-  int width = 0;        // engine input
+  gpu::EngineRole role = gpu::EngineRole::Upscale;
+  int width = 0;  // engine input
   int height = 0;
   double expected_s = kDefaultBuildSeconds;
-  // Duration announced without a measured preparation of the same model (expected_build_seconds): GMFSS lasts
-  // much longer than the others.
+  // Without a measured preparation of the same model, what the bar advances on until the builder reports its
+  // steps (expected_build_seconds); never announced.
   double first_build_s = kDefaultBuildSeconds;
   // expected_s comes from a measured preparation of this model on this machine (build_history.h): the
-  // remaining time is said; otherwise, the screen announces a first preparation, with an approximate
-  // duration.
+  // remaining time is said; otherwise, the screen announces a first preparation and the time elapsed.
   bool expected_known = false;
 };
+
+// The preparation screen's title. After a measured preparation, with a countdown
+// (BuildProgress::remaining_seconds) that corrects itself on the observed speed when the builder reports its
+// steps; exhausted: "finishing" if the steps still advance, otherwise the elapsed time rather than an
+// invented figure. The first time, the elapsed time too: nothing measured says how long it lasts.
+i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress, std::int64_t now);
 
 // Requested snapshot (--snapshot): taken during the first engine build that lasts until at_us, otherwise
 // during playback.
@@ -190,9 +198,9 @@ struct Player {
     if (at_us != std::numeric_limits<std::int64_t>::min()) stopped_at_us = at_us < 0 ? 0 : at_us;
     stopped_paused = paused;
   }
-  // A GPU loss will relaunch the player (not a second loss within the minute, not a scripted run); the
-  // relaunch is then requested before the teardown, which the closing guard can cut short.
-  bool relaunch_on_loss = false;
+  // Whether a GPU loss relaunches the player; the relaunch is then requested before the teardown, which the
+  // closing guard can cut short.
+  LossRight loss_right;
   // The last waking from a sleep (suspend_aware_now_us, 0: none): a GPU loss soon after is the sleep's, not
   // our CUDA kernels' (keep_cuda_loss). It survives the chain reopened on waking.
   std::int64_t woke_us = 0;
@@ -216,7 +224,9 @@ struct Player {
       theme_neighbour;          // the episode to compare: the next one, otherwise the previous one
   EpisodeSearch episodes;       // the folder's neighbours, asked once per video, and again by a step to them
   bool episodes_shown = false;  // the bar has them
-  DiscordPresence discord;      // the episode shown on Discord, if the setting wants it
+  // The episode shown on Discord, if the setting wants it: play()'s, so that the activity goes from one
+  // episode to the next without leaving the profile.
+  DiscordPresence& discord;
   // The tracking of AniList and MyAnimeList lists (list_tracker.h): play()'s, created when the first setting
   // is turned on and shared with the interface (its card and the menu). The episodes it could not send yet
   // wait from one video to the next.
@@ -255,6 +265,11 @@ inline bool preparation_stopped(const Refusal& refusal) {
   return refusal.key == kDroppedVideoKey || refusal.key == kSettingsChangedKey;
 }
 Refusal settings_changed_refusal();
+
+// Cutting a model (onnx::derive_*), the window pumped meanwhile: a cut waits for the lock of its folder, held
+// by another instance that cuts there too. derive captures by value. Cancelled if the window closes.
+std::expected<std::filesystem::path, Refusal> derive_pumped(
+    std::function<std::expected<std::filesystem::path, Refusal>()> derive);
 
 // --- Preparing the engines: SPAN, RIFE, DistilDRBA ---
 

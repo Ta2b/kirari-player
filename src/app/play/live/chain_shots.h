@@ -32,7 +32,8 @@ struct ShotJob {
   std::filesystem::path cache_dir;  // empty: no cache
   std::filesystem::path file;
   // What the analysis thread read from the cache before analysing: the video's fingerprint, and whether it
-  // was there whole. Read by the window's thread once `read` is raised.
+  // was there whole. Read by the window's thread once `read` is raised, and shared with the next analysis of
+  // the video from then on only (start_probe).
   struct Cache {
     std::string key;
     std::atomic<bool> read{false};
@@ -71,15 +72,19 @@ struct ShotWork {
   LatestWriter* writer = nullptr;
 };
 
+struct GpuFacts;     // chain/plan/gpu_facts.h
 struct PlayOptions;  // options.h
 // What the player keeps from one video to the next, according to its options. A calibration run (--bench-out)
-// does not use it: the pre-analysis's decoding bursts would distort the machine's measurement.
-ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options);
+// does not use it: the pre-analysis's decoding bursts would distort the machine's measurement. gpu: the
+// rendering card; NVDEC is only asked of an NVIDIA one.
+ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options, const GpuFacts& gpu);
 
-// What the opening knows of the output: an HDR source (PQ, HLG), an HDR output.
+// What the opening knows of the output: an HDR source (PQ, HLG), an HDR output. And of the video: its fields,
+// for the cache's variant (null: none).
 struct ShotOutput {
   bool source_hdr = false;
   bool hdr_output = false;
+  const media::TrackInfo* video = nullptr;
 };
 // Whether anything reads the shots at this output: the flash limiter, the interpolation (its cuts), the grade
 // of an SDR source in SDR output, the shot-by-shot Auto (--shot-plan).
@@ -103,7 +108,7 @@ void tend_shots(ShotWork& work);
 
 // An export has no playhead: the analysis of the file, taken over from playback or from the cache, otherwise
 // started, runs to its end at full speed. The next open_shots gives it back to a playhead.
-void open_whole_shots(ShotWork& work, const std::filesystem::path& file);
+void open_whole_shots(ShotWork& work, const std::filesystem::path& file, const media::TrackInfo& video);
 // Nothing more to expect: known whole, or stopped on a refusal. Keeps the finished analysis in the cache.
 bool shots_settled(ShotWork& work);
 // The part of the video the running analysis has cut into shots, from 0 to 1; nothing if its duration is not
@@ -145,24 +150,32 @@ inline bool continues_shot(const ShotScene& shot, std::int64_t previous_end_us) 
 // The number of a scene seen at ingestion: never that of a shot.
 inline constexpr std::uint64_t kLiveSerialBit = std::uint64_t{1} << 62U;
 // The instant of the frame that follows the last prepared one: its own plus the gap between the last two (the
-// output frame rate, interpolation included). By what the frames show (content_us): their vsyncs would put
-// the first source of a shot before it.
+// output frame rate, interpolation included). After a source, the gap between the last two sources: a cut
+// leaves no intermediate frame, and one output frame later would still be in the shot that ends. In a shot,
+// the next source gives the same one. By what the frames show (content_us): their vsyncs would put the first
+// source of a shot before it.
 struct ComingFrame {
   std::int64_t newest_us = kNoPts;
   std::int64_t step_us = 41'667;
+  std::int64_t source_us = kNoPts;
+  std::int64_t source_step_us = 41'667;
   void note(const RingFrame& newest);
+  std::int64_t step_after(const RingFrame& newest) const;
   std::int64_t after(const RingFrame& newest) const;
+  // The same among the shots (shot_us). At a cut, the frame that follows is the next source: its own instant
+  // where the stage knew it, the film of a telecine coming unevenly out of the file.
+  std::int64_t shot_after(const RingFrame& newest) const;
 };
 std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us);
 // The scene of this same frame seen at ingestion alone (media/live_scenes.h), without the pre-analysis.
 std::optional<ShotScene> next_live(Chain& to);
-// The flash limiter's gains for the frame shown at pts_us (render/flash_dim.h): those of the pre-analysis
-// where it has passed, which dims before the first flash; otherwise those of ingestion, one or two flashes
-// late. Nothing if the limiter is unticked.
-std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us);
-// The choice behind flash_dim_at, between the pre-analysis's timeline (null: none for this video) and the
-// ingestion's gains `live`.
-std::optional<media::FlashDim> chosen_dim(const media::ShotTimeline* timeline, std::int64_t pts_us,
+// The flash limiter's gains for the frame that shows pts_us (content_us), at_us among the shots (shot_us;
+// render/flash_dim.h): those of the pre-analysis where it has passed, which dims before the first flash;
+// otherwise those of ingestion, one or two flashes late. Nothing if the limiter is unticked.
+std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us, std::int64_t at_us);
+// The choice behind flash_dim_at, between the pre-analysis's timeline (null: none for this video) at at_us
+// and the ingestion's gains `live`.
+std::optional<media::FlashDim> chosen_dim(const media::ShotTimeline* timeline, std::int64_t at_us,
                                           const std::optional<media::FlashDim>& live);
 // Dangerous flashes around the upcoming frame (media/flash_guard.h): marked ahead by the pre-analysis,
 // otherwise seen at ingestion. For the log: the dimming happens at display time (flash_dim.h).

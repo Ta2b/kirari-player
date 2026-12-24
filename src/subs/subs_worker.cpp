@@ -38,7 +38,8 @@ OpenedTrack open_track(const AssLibrary& library, const TrackSource& source, Tex
   if (const auto* text = std::get_if<TextStream>(&source)) {
     return opened(SubtitleTrack::text(library, look, text->markup));
   }
-  return opened(SubtitleTrack::load(library, std::get<ExternalFile>(source).path, look));
+  const auto& external = std::get<ExternalFile>(source);
+  return opened(SubtitleTrack::load(library, external.path, look, external.tags));
 }
 
 }  // namespace

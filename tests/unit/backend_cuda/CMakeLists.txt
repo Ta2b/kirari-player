@@ -9,11 +9,11 @@ set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the playe
 # The module's pieces tested alone (backend_parts_test.cpp): compiled here, since the module is not linked.
 set(kirari_cuda_src "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
 add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp artcnn_stream_test.cpp backend_fixture.cpp backend_motion_test.cpp conv_reference.cpp
-  cross_bench_test.cpp cross_parity.cpp cross_parity_gmfss_test.cpp cross_parity_rife_test.cpp cross_parity_temporal_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp card_images.cpp cuda_status_test.cpp down_conv_test.cpp drba_fused_test.cpp encoder_test.cpp export_test.cpp frame_stats_test.cpp gmflow_backbone_test.cpp gmflow_matching_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_test.cpp
+  cross_bench_test.cpp cross_parity.cpp cross_parity_gmfss_test.cpp cross_parity_rife_test.cpp cross_parity_temporal_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp card_images.cpp cuda_status_test.cpp down_conv_test.cpp drba_fused_test.cpp encoder_test.cpp export_test.cpp frame_stats_test.cpp gmflow_backbone_test.cpp gmflow_convex_test.cpp gmflow_matching_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_test.cpp
   ingest_chroma_test.cpp interpolation_rig.cpp ordered_reductions_test.cpp plain_conv_test.cpp residual_chain_test.cpp resident_conv_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp separable_conv_test.cpp span_native_test.cpp tfix_fused_test.cpp tfix_kernels_test.cpp
   ${kirari_cuda_src}/sched/gpu_timing.cpp ${kirari_cuda_src}/io/host_upload.cpp ${kirari_cuda_src}/sched/activations.cpp ${kirari_cuda_src}/nets/image_key.cpp
   # GMFlow's transformer (gmflow_native_test.cpp).
-  ${kirari_cuda_src}/nets/gmflow/transformer_net.cpp
+  ${kirari_cuda_src}/nets/gmflow/global_net.cpp ${kirari_cuda_src}/nets/gmflow/transformer_net.cpp
   # The measurement and the passes of the native kernels' verdict, taken over by the cross parity without
   # linking the player.
   ${PROJECT_SOURCE_DIR}/src/app/play/engines/kernel_verdict.cpp
@@ -27,7 +27,7 @@ target_compile_definitions(kirari_backend_cuda_tests PRIVATE
   KIRARI_ARTCNN_MODEL_DIR="${PROJECT_SOURCE_DIR}/tools/upscale/models"
   KIRARI_RIFE_MODEL_DIR="${KIRARI_RIFE_MODEL_DIR}"
   KIRARI_TFIX_MODEL_DIR="${KIRARI_TFIX_MODEL_DIR}"
-  KIRARI_PARITE_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
+  KIRARI_PARITY_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parity.tsv")
 add_dependencies(kirari_backend_cuda_tests kirari_backend_cuda)
 # The cross parity (cross_parity.h) also loads the Vulkan module, its reference; absent, it is skipped.
 if(TARGET kirari_backend_vulkan)
@@ -48,7 +48,7 @@ catch_discover_tests(kirari_backend_cuda_tests TEST_PREFIX "backend_cuda: " DISC
 # reason.
 kirari_add_hardware_tests(kirari_backend_cuda_tests nvidia 3600 rife_fused tfix_fused cross_parity)
 # Per-node parity (node_parity.h): each native kernel against its reference, under an NMSE threshold, in a
-# single launch; the parite.tsv report tracks the margins. `ctest -L parity` on a CUDA machine.
+# single launch; the parity.tsv report tracks the margins. `ctest -L parity` on a CUDA machine.
 if(KIRARI_HARDWARE_TESTS)
   kirari_hardware_reporter(reporter "parity: native nodes")
   add_test(NAME "parity: native nodes" COMMAND kirari_backend_cuda_tests "[parity]" ${reporter})
@@ -59,9 +59,9 @@ if(KIRARI_HARDWARE_TESTS)
   # The margins of this run only: the report is appended to case by case, so it is emptied before the hardware
   # tests (a ctest fixture, pulled in by any of them) and attached to the hardware report as it stands.
   add_test(NAME "parity: empty the backend_cuda margins" COMMAND "${CMAKE_COMMAND}" -E rm -f
-           "${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
-  set_tests_properties("parity: empty the backend_cuda margins" PROPERTIES FIXTURES_SETUP backend_cuda_parite)
+           "${CMAKE_CURRENT_BINARY_DIR}/parity.tsv")
+  set_tests_properties("parity: empty the backend_cuda margins" PROPERTIES FIXTURES_SETUP backend_cuda_parity)
   set_tests_properties("parity: native nodes" "nvidia: kirari_backend_cuda_tests rife_fused"
                        "nvidia: kirari_backend_cuda_tests tfix_fused" "nvidia: kirari_backend_cuda_tests cross_parity"
-                       PROPERTIES FIXTURES_REQUIRED backend_cuda_parite)
+                       PROPERTIES FIXTURES_REQUIRED backend_cuda_parity)
 endif()

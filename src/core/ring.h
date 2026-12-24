@@ -85,14 +85,22 @@ struct RingFrame {
   // A source shown as is: its own pts, which pts_us leaves for a vsync in Fast mode at a fixed rate, or for
   // an earlier instant of its pair (a pose copied). kNoPts: an interpolated frame. See content_us.
   std::int64_t source_us = kNoPts;
+  // The film taken out of a telecine: the instant of the file the frame shows (DecodedFrame::file_us), in
+  // proportion between two sources, and that of the source that follows, if the stage already has it. kNoPts:
+  // content_us is the file's. See shot_us.
+  std::int64_t file_us = kNoPts;
+  std::int64_t next_file_us = kNoPts;
   // The pair the frame comes from: left == right for a source shown as is.
   SourceId left;
   SourceId right;
+  // The arriving frame whose pair made this one, under which its cost is counted (LiveSettings::auto_expect);
+  // not always right: a held drawing blended into the motion goes toward a later source. A source shown
+  // before its pair carries its own number: it does not count there.
+  SourceId pair;
   // Instant in the pair, t = t_num / t_den in [0, 1[: 0 is the left source.
   std::int64_t t_num = 0;
   std::int64_t t_den = 1;
-  bool repeated = false;   // REPEATED: the frame of an instant already computed, nothing recomputed
-  bool scene_cut = false;  // scene cut between left and right: no interpolation
+  bool repeated = false;  // REPEATED: the frame of an instant already computed, nothing recomputed
   // The pair that ends on this frame was left without intermediate frames on purpose (scene cut, held
   // drawing): the pts gap before it is not a missing frame.
   bool uninterpolated = false;
@@ -100,6 +108,10 @@ struct RingFrame {
   // being late); 0: unknown, the expected gap is then the output period. A heavy step, a starved pair or one
   // more vsync wanted by the free grid are not missed frames.
   std::int64_t planned_gap_us = 0;
+  // Outside Fast mode: the pts gap between two outputs that the dates of the frame's own pair give; 0:
+  // unknown. On a slow passage of a variable-rate file it is longer than the announced rate says, and no
+  // frame is missing.
+  std::int64_t spacing_us = 0;
   // The frame's sources were debanded before SPAN (KernelOps::deband): the display no longer debands.
   bool debanded = false;
   // The frame's sources were graded at the output of SPAN (chain/run/source_grade.h): the display shows it
@@ -112,18 +124,41 @@ struct RingFrame {
   // Host instant (host_now_us) when gpu submitted the write of the slot; 0: unknown. main derives the frame
   // latency from it (chain/run/frame_latency.h).
   std::int64_t submitted_us = 0;
-  // The pixel shape (SAR, width / height) of the source that ends the pair; 0: it does not say.
+  // The pixel shape (SAR, width / height) of the source shown as is, or that ends the pair; 0: it does not
+  // say.
   double sample_aspect = 0.0;
-  // The AV1 grain of the source that ends the pair, set aside at decoding (DecodedFrame::grain): the display
-  // resynthesizes it on the shown frame, with a seed of its own at each instant (render/film_grain.h).
-  // Nothing without grain.
+  // The AV1 grain of the source shown as is, or that ends the pair, set aside at decoding
+  // (DecodedFrame::grain): the display resynthesizes it on the shown frame, with a seed of its own at each
+  // instant (render/film_grain.h). Nothing without grain.
   std::shared_ptr<const Av1Grain> grain;
+  // That seed (core/film_grain.h, grain_salt): the frame's instant in its pair, or the instant where a source
+  // already on screen is shown again, whose t is 0.
+  std::uint64_t grain_salt = 0;
 };
 
 // The instant of the video the frame shows, for what goes with the picture (flash limiter, subtitles, shots,
 // position, seeks). pts_us is when it is due on screen, for what paces it.
 constexpr std::int64_t content_us(const RingFrame& frame) {
   return frame.source_us != kNoPts ? frame.source_us : frame.pts_us;
+}
+
+// The same among the shots of the pre-analysis and their gains (core/frame.h).
+constexpr std::int64_t shot_us(const RingFrame& frame) {
+  return frame.file_us != kNoPts ? frame.file_us : content_us(frame);
+}
+
+// The frame shows the video past at_us, the content_us of a frame of that epoch: the same source shown again
+// at another vsync does not.
+constexpr bool shows_past(const RingFrame& frame, std::int64_t at_us, std::uint32_t epoch) {
+  return frame.epoch != epoch || content_us(frame) == kNoPts || content_us(frame) > at_us;
+}
+
+// From this frame on, the picture takes a change decided after the last frame received (shows_past): or as
+// soon as the shot that starts at shot_start_us (shot_us, kNoPts: none), which that frame may already show, a
+// held drawing before a cut being not sent.
+constexpr bool takes_change(const RingFrame& frame, std::int64_t after_us, std::uint32_t epoch,
+                            std::int64_t shot_start_us) {
+  return shows_past(frame, after_us, epoch) || (shot_start_us != kNoPts && shot_us(frame) >= shot_start_us);
 }
 
 // The SlotFree that returns the slot of a received frame, presented or dropped (step 2 of the protocol).

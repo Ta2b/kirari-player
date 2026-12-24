@@ -2,7 +2,6 @@
 // on the main thread.
 #include "app/play/screen/display_follow.h"
 
-#include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -52,9 +51,8 @@ void follow_window_display(Player& p) {
   }
 }
 
-DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state,
-                             double source_fps, Hooks hooks, std::shared_ptr<spdlog::logger> log,
-                             void (*wake)(void*), void* context)
+DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state, Hooks hooks,
+                             std::shared_ptr<spdlog::logger> log, void (*wake)(void*), void* context)
     : p_(p),
       chain_(chain),
       session_(session),
@@ -63,10 +61,6 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
       log_(std::move(log)),
       known_display_(SDL_GetDisplayForWindow(p.screen.window())),
       session_hz_seen_(state.known_hz),
-      opened_{.opened_height = display_height(p.screen.window()),
-              .opened_hz = state.known_hz,
-              .source_fps = source_fps,
-              .opened_width = display_width(p.screen.window())},
       contract_watch_(p.screen.window(), p.display, log_),  // read again on HDR_STATE_CHANGED and KWin
       vrr_watch_(state.vrr_armed, p.display && p.display->vrr_armed.has_value()),
       hdr_polled_at_(host_now_us() - kPeakPollUs),  // the first round reads the peak again, for the contract
@@ -79,12 +73,13 @@ void DisplayFollow::poll() {
   // HDR and peak follow the system and the screen (Windows, KDE): read again on an event, otherwise by
   // polling (kPeakPollUs).
   const bool changed = contract_watch_.take_peak_change();
-  const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kPeakPollUs);
-  if (peak) hdr_polled_at_ = host_now_us();
+  const bool due = changed || host_now_us() - hdr_polled_at_ >= kPeakPollUs;
+  if (due) hdr_polled_at_ = host_now_us();
+  const PeriodicReads reads = periodic_reads(due, p_.options.sdr, p_.display.has_value());
   // Read again even without a connector (window_vrr_armed can read it another way).
   const bool vrr = p_.display.has_value();
   const DisplaySdl sdl = display_sdl(out.window());
-  probe_.ask(sdl, peak, vrr, vrr ? p_.display->connector : std::string());
+  probe_.ask(sdl, reads.peak, vrr, vrr ? p_.display->connector : std::string(), reads.display);
   // The screen changes (off, another output, new mode): its refresh rate (the last sample), its VRR and its
   // state are read again.
   const SDL_DisplayID display_id = SDL_GetDisplayForWindow(out.window());
@@ -113,16 +108,14 @@ void DisplayFollow::take() {
     state_.known_period_us = std::llround(1e6 / reading->hz);
   }
   // The screen first: its contract and its OLED care before the peak that follows them.
-  if (reading->display_read) follow_display_facts(reading->display, reading->display_serial);
+  if (reading->display_read) {
+    follow_display_facts(reading->display, reading->display_serial);
+    if (p_.options.sdr) follow_display(chain_, chain_.auto_peak);
+  }
   if (reading->peak_read) {
     contract_watch_.set_system_peak(reading->peak);
-    const std::optional<double> nits = reading->peak ? std::optional(reading->peak->nits) : std::nullopt;
-    // --sdr: the peak is only read again on a screen change, for the grade, without turning HDR back on.
-    if (p_.options.sdr) {
-      follow_display(chain_, nits);
-    } else {
-      follow_peak(nits);
-    }
+    // --sdr: the peak, read again on a screen change, only serves the contract; HDR is not turned back on.
+    if (!p_.options.sdr) follow_peak(reading->peak ? std::optional(reading->peak->nits) : std::nullopt);
   }
   if (reading->vrr_read) follow_vrr(reading->vrr_armed);
 }
@@ -135,10 +128,10 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
     switched.hdr_native = !switched.hdr_native;
     chain_.auto_peak = auto_peak_nits(peak_now);
     log_->info("HDR {} (setting {}): output {}", switched.hdr_native ? "on" : "off",
-               name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "graded SDR");
+               name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "SDR");
     apply(Input{ApplySettings{.settings = switched}}, chain_, host_now_us());
   } else {
-    follow_display(chain_, peak_now);
+    follow_display(chain_, auto_peak_nits(peak_now));
   }
   // The menu's Output section follows the system's HDR and the screen's peak; unticking "peak: auto" does not
   // freeze the opening's peak.
@@ -175,25 +168,15 @@ void DisplayFollow::follow_vrr(std::optional<bool> reading) {
   }
 }
 
-DisplayMove DisplayFollow::moved_to(int height, int width) const {
-  DisplayMove move = opened_.now(height, state_.known_hz, width);
-  move.level = static_cast<Tier>(std::clamp(p_.ui.machine_tier(), 0, kTierCount - 1));
-  move.source_height = p_.video.height;
-  move.source_width = p_.video.width;
-  return move;
-}
-
 bool DisplayFollow::chain_moves() const {
-  SDL_Window* window = p_.screen.window();
-  const DisplayMove move = moved_to(display_height(window), display_width(window));
-  if (display_moves_chain(chain_.running.preset, move)) return true;
   if (!p_.kept.fit) return false;
+  SDL_Window* window = p_.screen.window();
   Machine now = p_.kept.fit->machine;
-  now.display_height = move.now_height;
-  now.display_width = move.now_width;
-  now.display_hz = move.now_hz;
+  now.display_height = display_height(window);
+  now.display_width = display_width(window);
+  now.display_hz = state_.known_hz;
   now.calibrated = p_.ui.followed_profile(chain_.running);
-  return calibration_moves_chain(chain_.running, *p_.kept.fit, now);
+  return display_moves_chain(chain_.running, *p_.kept.fit, now);
 }
 
 void DisplayFollow::show_in_menu() {
@@ -231,8 +214,7 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   vrr_fullscreen_ = fullscreen;
   session_.set_composited(!fullscreen);
   // The EDID, the registry and NVAPI are read on the probe's thread: under Windows, at each full-screen
-  // toggle, they would otherwise hold up the presenting thread. On a screen change, its peak with it, in SDR
-  // too.
+  // toggle, they would otherwise hold up the presenting thread. On a screen change, its peak with it.
   display_moved_ = display_moved_ || display_changed;
   const bool vrr = p_.display.has_value();
   const std::uint64_t serial =
@@ -248,6 +230,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
     // The new screen does not read (dock, virtual screen): unknown rather than the previous screen's black,
     // OLED and primaries.
     if (moved) {
+      vrr_watch_.forget();
       contract_watch_.set_display(p_.display = std::nullopt);
       p_.display_of = known_display_;
       // Nothing to read VRR from any more (follow_vrr needs the screen): the previous screen's arming goes.
@@ -261,9 +244,9 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
     }
     return;
   }
-  // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
-  // same sample. An EDID that did not read at the opening (dock, screen waking slowly) is taken as soon as it
-  // reads, without waiting for the window to move.
+  // The new screen: its contract; its peak, its OLED care and its true black follow (follow_display). An EDID
+  // that did not read at the opening (dock, screen waking slowly) is taken as soon as it reads, without
+  // waiting for the window to move.
   const bool replaced = moved || !p_.display;
   if (replaced) {
     contract_watch_.set_display(p_.display = display);

@@ -2,8 +2,9 @@
 // libplacebo.
 #include "render/anime4k.h"
 
+#include <cstddef>
 #include <format>
-#include <string>
+#include <utility>
 
 #include "render/anime4k_shaders.h"
 
@@ -37,64 +38,61 @@ Anime4kMode anime4k_mode(int source_height, int work_height) {
   return Anime4kMode::A;
 }
 
-std::vector<std::string_view> anime4k_texts(Anime4kChoice choice) {
+std::string anime4k_text(Anime4kChoice choice) {
   const bool vl = choice.size == Anime4kSize::Quality;
-  std::vector<std::string_view> texts{shaders::Anime4K_Clamp_Highlights};
+  // Clamp_Highlights holds two parts: the local maximum of the image, then the ceiling. Upstream puts the
+  // ceiling on PREKERNEL, where libplacebo has the image in linear light, on a sigmoid when it enlarges:
+  // against a maximum measured on the encoded image, the ceiling lowered the flat areas or never acted,
+  // unless the window was exactly twice the image. At the end of MAIN, nothing of Anime4K remains to come and
+  // the image is still encoded.
+  const std::string_view clamp = shaders::Anime4K_Clamp_Highlights;
+  constexpr std::string_view kStage = "PREKERNEL";
+  const std::size_t at = clamp.find("//!DESC Anime4K-v4.0-De-Ring-Clamp");
+  std::string ceiling(clamp.substr(at));
+  ceiling.replace(ceiling.find(kStage), kStage.size(), "MAIN");
+  std::string text(clamp.substr(0, at));
+  const auto add = [&text](std::string_view part) { text.append(part).append("\n"); };
   switch (choice.mode) {
     case Anime4kMode::A:
-      texts.push_back(vl ? shaders::Anime4K_Restore_CNN_VL : shaders::Anime4K_Restore_CNN_M);
-      texts.push_back(vl ? shaders::Anime4K_Upscale_CNN_x2_VL : shaders::Anime4K_Upscale_CNN_x2_M);
+      add(vl ? shaders::Anime4K_Restore_CNN_VL : shaders::Anime4K_Restore_CNN_M);
+      add(vl ? shaders::Anime4K_Upscale_CNN_x2_VL : shaders::Anime4K_Upscale_CNN_x2_M);
       break;
     case Anime4kMode::B:
-      texts.push_back(vl ? shaders::Anime4K_Restore_CNN_Soft_VL : shaders::Anime4K_Restore_CNN_Soft_M);
-      texts.push_back(vl ? shaders::Anime4K_Upscale_CNN_x2_VL : shaders::Anime4K_Upscale_CNN_x2_M);
+      add(vl ? shaders::Anime4K_Restore_CNN_Soft_VL : shaders::Anime4K_Restore_CNN_Soft_M);
+      add(vl ? shaders::Anime4K_Upscale_CNN_x2_VL : shaders::Anime4K_Upscale_CNN_x2_M);
       break;
     case Anime4kMode::C:
-      texts.push_back(vl ? shaders::Anime4K_Upscale_Denoise_CNN_x2_VL
-                         : shaders::Anime4K_Upscale_Denoise_CNN_x2_M);
+      add(vl ? shaders::Anime4K_Upscale_Denoise_CNN_x2_VL : shaders::Anime4K_Upscale_Denoise_CNN_x2_M);
       break;
   }
-  return texts;
+  add(ceiling);
+  return text;
 }
 
 std::expected<Anime4k, Refusal> Anime4k::create(pl_gpu gpu, Anime4kChoice choice) {
-  std::vector<const pl_hook*> hooks;
-  for (const std::string_view text : anime4k_texts(choice)) {
-    const pl_hook* hook = pl_mpv_user_shader_parse(gpu, text.data(), text.size());
-    if (hook == nullptr) {
-      for (const pl_hook*& made : hooks) pl_mpv_user_shader_destroy(&made);
-      // The first //!DESC line of the refused shader names it.
-      const std::size_t at = text.find("//!DESC ");
-      const std::string_view desc = at == std::string_view::npos
-                                        ? text.substr(0, 0)
-                                        : text.substr(at + 8, text.find('\n', at) - at - 8);
-      return std::unexpected(Refusal{RefusalCode::VendorCallFailed,
-                                     std::format("pl_mpv_user_shader_parse (Anime4K, {})", desc)});
-    }
-    hooks.push_back(hook);
-  }
-  return Anime4k(choice, std::move(hooks));
+  const std::string text = anime4k_text(choice);
+  const pl_hook* hook = pl_mpv_user_shader_parse(gpu, text.data(), text.size());
+  if (hook == nullptr)
+    return std::unexpected(Refusal{
+        RefusalCode::VendorCallFailed,
+        std::format("pl_mpv_user_shader_parse (Anime4K {}, {})", name(choice.mode), name(choice.size))});
+  return Anime4k(choice, hook);
 }
 
 Anime4k::Anime4k(Anime4k&& other) noexcept
-    : choice_(other.choice_), hooks_(std::exchange(other.hooks_, {})) {}
+    : choice_(other.choice_), hook_(std::exchange(other.hook_, nullptr)) {}
 
 Anime4k& Anime4k::operator=(Anime4k&& other) noexcept {
   if (this != &other) {
-    destroy();
+    pl_mpv_user_shader_destroy(&hook_);
     choice_ = other.choice_;
-    hooks_ = std::exchange(other.hooks_, {});
+    hook_ = std::exchange(other.hook_, nullptr);
   }
   return *this;
 }
 
 Anime4k::~Anime4k() {
-  destroy();
-}
-
-void Anime4k::destroy() {
-  for (const pl_hook*& hook : hooks_) pl_mpv_user_shader_destroy(&hook);
-  hooks_.clear();
+  pl_mpv_user_shader_destroy(&hook_);
 }
 
 bool is_anime4k_pass(std::string_view description) {

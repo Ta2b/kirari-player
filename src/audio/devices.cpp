@@ -2,6 +2,7 @@
 #include "audio/devices.h"
 
 #include <algorithm>
+#include <format>
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
@@ -61,6 +62,31 @@ std::vector<AudioDevice> playback_devices() {
 
 int queue_channels(int device_channels) {
   return std::clamp(device_channels, 2, limits::kMaxChannels);
+}
+
+bool listed_with_other_channels(const std::vector<AudioDevice>& devices, std::string_view name,
+                                int queue_channels) {
+  int channels = 0;
+  for (const AudioDevice& device : devices) {
+    if (device.name != name || device.channels == 0) continue;
+    if (channels != 0 && device.channels != channels) return false;
+    channels = device.channels;
+  }
+  return channels != 0 && audio::queue_channels(channels) != queue_channels;
+}
+
+std::string describe_output(const OutputFacts& facts) {
+  std::string out(facts.driver.empty() ? "unknown driver" : facts.driver);
+  if (facts.sample_rate > 0) out += std::format(", {} Hz", facts.sample_rate);
+  if (facts.channels > 0) out += std::format(", {} channels", facts.channels);
+  if (facts.sample_rate > 0 && facts.buffer_frames > 0) {
+    out += std::format(", buffer of {} frames ({:.1f} ms)", facts.buffer_frames,
+                       1e3 * facts.buffer_frames / facts.sample_rate);
+  }
+  out += !facts.on_default ? ", chosen device"
+         : facts.chosen    ? ", system output (chosen device missing)"
+                           : ", system output";
+  return out;
 }
 
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name) {

@@ -48,15 +48,14 @@ std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
     // The frame before is the skipped frame: kept if nothing cuts it from the resume frame.
     auto bridged = setup_.backend->kernels()->scores_take(*ticket);
     if (!bridged) return std::unexpected(std::move(bridged.error()));
-    before_ok_ =
-        frames_.follows(frame) && !pairs_.cut_between(*bridged, bridge_left_pts_us_, bridge_right_pts_us_);
+    before_ok_ = frames_.follows(frame) && !pairs_.cut_between(*bridged, bridge_left_us_, bridge_right_us_);
   }
   // b is already ingested if it arrived behind the previous frame, with the current downscale: a downscale
   // changed in the menu meanwhile makes it be ingested again, like LookAhead::take.
   if (after_id_ == frame.id && after_epoch_ == frame.epoch && after_reduce_ == spec.reduce) {
     std::swap(frames_.now(), after_);
     after_id_.reset();
-    frames_.debanded = after_debanded_;
+    frames_.head.debanded = after_debanded_;
     return {};
   }
   after_id_.reset();
@@ -64,7 +63,7 @@ std::expected<void, Refusal> DrbaStage::arrive(const DecodedFrame& frame, const 
   after_ticket_.reset();
   auto debanded = ingest_.ingest(frame, spec, frames_.renew(frames_.now()));
   if (!debanded) return std::unexpected(std::move(debanded.error()));
-  frames_.debanded = *debanded;
+  frames_.head.debanded = *debanded;
   return {};
 }
 
@@ -74,7 +73,7 @@ void DrbaStage::keep_scores(const gpu::PairScores& scores) {
   after_scores_ = scores;
   after_scores_->left = b_at_.id;
   after_scores_->right = after_at_.id;
-  after_ok_ = !pairs_.cut_between(scores, b_at_.pts_us, after_at_.pts_us);
+  after_ok_ = !pairs_.cut_between(scores, shot_us(b_at_), shot_us(after_at_));
   after_held_ = after_ok_ && kernels::is_held(scores.worst_block);
 }
 
@@ -120,7 +119,7 @@ std::expected<void, Refusal> DrbaStage::next(const DecodedFrame& frame, const gp
     if (auto ticket = ops.scores_start(ingest_.decision_source(frames_.before().rgb->tensor()),
                                        ingest_.decision_source(b))) {
       bridge_ticket_ = *ticket;
-      bridge_right_pts_us_ = frame.pts_us;
+      bridge_right_us_ = shot_us(frame);
     }
   }
   const DecodedFrame* after = shared_.next(1);
@@ -135,8 +134,8 @@ std::expected<void, Refusal> DrbaStage::next(const DecodedFrame& frame, const gp
   after_epoch_ = after->epoch;
   after_reduce_ = spec.reduce;
   if (!pair.measured) return {};
-  b_at_ = SourceAt{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
-  after_at_ = SourceAt{.pts_us = after->pts_us, .id = after->id, .epoch = after->epoch};
+  b_at_ = source_at(frame);
+  after_at_ = source_at(*after);
   const gpu::Tensor& left = ingest_.decision_source(b);
   const gpu::Tensor& right = ingest_.decision_source(after_.rgb->tensor());
   if (auto ticket = ops.scores_start(left, right)) {
@@ -165,7 +164,7 @@ void DrbaStage::skipped(const DecodedFrame& frame) {
   // moves into before_ as the frame before the pair.
   std::swap(frames_.now(), after_);
   bridge_ = true;
-  bridge_left_pts_us_ = frame.pts_us;
+  bridge_left_us_ = shot_us(frame);
 }
 
 std::expected<void, Refusal> DrbaStage::forget_next() {

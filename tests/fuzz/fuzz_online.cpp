@@ -8,12 +8,14 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "app/play/session/anilist.h"
 #include "app/play/session/anilist_parts.h"
 #include "app/play/session/animethemes.h"
 #include "app/play/session/aniskip.h"
 #include "app/play/session/list_login.h"
+#include "app/play/session/series_match.h"
 #include "app/play/system/discord_ipc.h"
 #include "app/play/system/json_scan.h"
 #include "app/play/system/loopback_http.h"
@@ -49,8 +51,16 @@ int kirari::fuzz::web_answers(const std::uint8_t* data, std::size_t size) {
     (void)play::json_enclosing_object(answer, at);
   if (const auto series = play::anilist_series(answer))
     kirari::fuzz::require(kirari::core::is_utf8(series->title), "a title is UTF-8");
-  for (const play::AniListSeries& series : play::anilist_candidates(answer))
-    kirari::fuzz::require(kirari::core::is_utf8(series.title) && series.id > 0, "a candidate is valid");
+  const std::vector<play::SeriesCandidate> candidates = play::anilist_candidates(answer);
+  for (const play::SeriesCandidate& one : candidates)
+    kirari::fuzz::require(kirari::core::is_utf8(one.series.title) && one.series.id > 0,
+                          "a candidate is valid");
+  // The answer against itself, then against a title none of its series is called.
+  if (!candidates.empty()) {
+    const auto match =
+        play::match_series({.title = candidates.front().series.title, .episode = 1}, candidates);
+    kirari::fuzz::require(!match || match->series.id > 0, "a match is one of the candidates");
+  }
   if (const auto prequel = play::anilist_prequel(answer))
     kirari::fuzz::require(prequel->id > 0 && prequel->episodes >= 0, "a prequel is valid");
   kirari::fuzz::require(play::anilist_aired(answer) >= 0, "a number of episodes aired is not negative");

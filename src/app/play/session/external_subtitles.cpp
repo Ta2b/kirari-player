@@ -23,6 +23,7 @@
 #include "media/track.h"
 #include "media/track_language.h"
 #include "subs/subtitle_track.h"
+#include "subs/text_encoding.h"
 
 namespace kirari::app::play {
 namespace {
@@ -68,9 +69,15 @@ std::string_view episode_group(std::string_view group) {
 
 // The name without the tags in brackets or parentheses ("[Group]", "[1080p]", "(BD)") but with their episode
 // numbers, underscores as spaces, spaces merged: "[G] Show_-_01 [1080p]" and "Show - 01" are equal, and
-// "[G] Show [05][1080p]" is "show 05", never "show".
-std::string loose(std::string_view name) {
-  std::string out;
+// "[G] Show [05][1080p]" is "show 05", never "show". The other tags go to `groups`.
+struct Loose {
+  std::string name;
+  std::vector<std::string> groups;
+};
+
+Loose loose(std::string_view name) {
+  Loose read;
+  std::string& out = read.name;
   int depth = 0;
   std::size_t open = 0;
   bool after_group = false;
@@ -83,8 +90,11 @@ std::string loose(std::string_view name) {
       if (depth++ == 0) open = i + 1;
     } else if ((c == ']' || c == ')') && depth > 0) {
       if (--depth == 0) {
-        const std::string_view number = episode_group(name.substr(open, i - open));
-        if (!number.empty()) {
+        const std::string_view group = name.substr(open, i - open);
+        const std::string_view number = episode_group(group);
+        if (number.empty()) {
+          read.groups.emplace_back(group);
+        } else {
           space();
           out += number;
           after_group = true;
@@ -98,7 +108,7 @@ std::string loose(std::string_view name) {
     }
   }
   while (!out.empty() && out.back() == ' ') out.pop_back();
-  return out;
+  return read;
 }
 
 // The first tag after the name names another video: the number goes on ("Episode 01" then ".5", the recap
@@ -115,21 +125,30 @@ bool names_another_video(std::string_view video, std::string_view rest) {
   return false;
 }
 
-// What follows the video's name in the subtitle's name (".fr"), or nothing if it is not its own; `exact` says
-// whether the name matched as it is or only without its tags.
+// What the subtitle's name says besides the title: what follows the video's name (".fr"), then its groups,
+// those the video's name does not have (" [english]") and those it has too. `exact` says whether the name
+// matched as it is or only without its groups.
 struct Tags {
   std::string rest;
+  std::string groups;
+  std::string shared;
   bool exact = true;
 };
 
+// Nothing if the file is not named after the video.
 std::optional<Tags> tags_after(const std::string& name, const std::string& stem) {
+  const Loose own = loose(name);
+  const Loose video = loose(stem);
   bool exact = true;
-  for (const auto& [n, v] : {std::pair{name, stem}, std::pair{loose(name), loose(stem)}}) {
+  for (const auto& [n, v] : {std::pair{name, stem}, std::pair{own.name, video.name}}) {
     if (!v.empty() && n.starts_with(v)) {
-      std::string rest = n.substr(v.size());
+      Tags tags{.rest = n.substr(v.size()), .groups = {}, .shared = {}, .exact = exact};
       // "Épisode 010.srt" is not "Épisode 01", nor "Épisode 01.5.srt".
-      if (rest.empty() || (rest.front() == '.' && !names_another_video(v, rest)))
-        return Tags{.rest = std::move(rest), .exact = exact};
+      if (tags.rest.empty() || (tags.rest.front() == '.' && !names_another_video(v, tags.rest))) {
+        for (const std::string& group : own.groups)
+          (std::ranges::contains(video.groups, group) ? tags.shared : tags.groups) += " [" + group + "]";
+        return tags;
+      }
     }
     exact = false;
   }
@@ -150,15 +169,35 @@ bool forced_in(std::string_view tags) {
   return false;
 }
 
-void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path, std::string_view tags) {
-  const auto [tag, language] = language_of(tags);
+// The language of a file named after the video. A word of the title ("It Came…") is not one: it is read in
+// what the file adds to the video's name, then in the tags of the release, which both names have ("[VOSTFR]",
+// "Film.2010.VOSTFR.BDRip", "Show - 05 VOSTFR").
+std::pair<std::string, std::string> language_beside(const std::filesystem::path& path, const Tags& tags) {
+  if (auto named = language_of(tags.rest); !named.first.empty()) return named;
+  if (const std::string_view named = media::language_from_title(tags.groups); !named.empty())
+    return {std::string(named), language_name(named)};
+  const std::string stem = core::to_utf8(path.stem());
+  // These name the subtitles, whatever the group beside them says of the sound ("161 VOSTFR (JAP)").
+  const std::string lower = core::ascii_lower(stem);
+  if (lower.contains("vostfr") || lower.contains("subfrench")) return {"fre", language_name("fre")};
+  if (const std::string_view named = media::language_from_title(tags.shared); !named.empty())
+    return {std::string(named), language_name(named)};
+  return language_of(core::ascii_lower(subs::name_hint(stem, tags.rest)));
+}
+
+// name: the file's, without its extension.
+void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path, const std::string& name,
+         const std::optional<Tags>& after_video) {
+  const auto [tag, language] = after_video ? language_beside(path, *after_video) : language_of(name);
   found.push_back(
       {.path = path,
        .label = language.empty()
                     ? i18n::tr_format("External · {}", core::to_utf8(path.filename()))
                     : i18n::tr_format("External · {} · {}", language, core::to_utf8(path.filename())),
        .language = tag,
-       .forced = forced_in(tags)});
+       .forced = forced_in(after_video ? after_video->rest + after_video->groups : name),
+       .tags = after_video ? std::optional(after_video->rest) : std::nullopt,
+       .groups = after_video ? after_video->groups : std::string()});
 }
 
 bool is_subs_dir(const std::string& name) {
@@ -190,23 +229,26 @@ void scan_folder(const std::filesystem::path& dir, bool subs, const std::string&
              !inner && sub != stop && ++inside <= kMaxScannedEntries; sub.increment(inner)) {
           std::error_code file_error;
           if (!sub->is_regular_file(file_error) || !subs::external_script(sub->path())) continue;
-          // A word of the video's title ("It Came…") is not a language.
           const std::string name = core::ascii_lower(core::to_utf8(sub->path().stem()));
-          const auto tags = tags_after(name, stem);
-          add(folder->exact ? exact : close, sub->path(), tags ? tags->rest : name);
+          add(folder->exact ? exact : close, sub->path(), name, tags_after(name, stem));
         }
       }
       continue;
     }
     // The name first, a stat per entry only for what starts like the video.
     if (!subs::external_script(path)) continue;
-    const auto tags = tags_after(core::ascii_lower(core::to_utf8(path.stem())), stem);
-    if (tags && it->is_regular_file(entry)) add(tags->exact ? exact : close, path, tags->rest);
+    const std::string name = core::ascii_lower(core::to_utf8(path.stem()));
+    const auto tags = tags_after(name, stem);
+    if (tags && it->is_regular_file(entry)) add(tags->exact ? exact : close, path, name, tags);
   }
   std::ranges::move(exact.empty() ? close : exact, std::back_inserter(found));
 }
 
 }  // namespace
+
+std::string choice_title(const ExternalSubtitle& subtitle) {
+  return subtitle.tags ? *subtitle.tags + subtitle.groups : core::to_utf8(subtitle.path.filename());
+}
 
 std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::path& video,
                                                       std::span<const std::string> wanted) {
@@ -235,12 +277,21 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
   // dialogue before a forced, signs or SDH track, which the name order would put first (".en.forced" before
   // ".en.srt"): the first file is the one played when the container has no readable track.
   std::ranges::sort(found, {}, [&](const ExternalSubtitle& s) {
-    const std::string name = core::to_utf8(s.path.filename());
-    const bool dialogue = !s.forced && media::is_full_dialogue(media::TrackInfo{.title = name});
-    return std::tuple(-media::language_score(wanted, s.language), !dialogue, name);
+    const bool dialogue = !s.forced && media::is_full_dialogue(media::TrackInfo{.title = choice_title(s)});
+    return std::tuple(-media::language_score(wanted, s.language), !dialogue,
+                      core::to_utf8(s.path.filename()));
   });
   if (found.size() > kMaxExternalSubtitles) found.resize(kMaxExternalSubtitles);
   return found;
+}
+
+std::optional<std::string> tags_after_video(const std::filesystem::path& subtitles,
+                                            const std::filesystem::path& video) {
+  const auto stem = [](const std::filesystem::path& path) {
+    return core::ascii_lower(core::to_utf8(path.stem()));
+  };
+  auto tags = tags_after(stem(subtitles), stem(video));
+  return tags ? std::optional(std::move(tags->rest)) : std::nullopt;
 }
 
 }  // namespace kirari::app::play

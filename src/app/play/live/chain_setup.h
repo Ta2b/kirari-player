@@ -42,6 +42,10 @@ namespace kirari::app::play {
 
 // --- Playback facts, for the report ---
 
+// What the "Report a problem" report says about the card: its line and its driver. Before any video too: a
+// player opened again after a crash stays on the home screen to send it.
+void note_card_facts(const GpuFacts& gpu, const GpuDevice& device);
+
 // What the "Report a problem" report says about the current playback: the video (name, codec, size, frame
 // rate, source transfer), the screen, the HDR10 or SDR output, the played chain. The facts are replaced at
 // each new video, and placed at the top of the report: the end of the log loses them after a long session.
@@ -54,17 +58,20 @@ struct PlaybackFacts {
   std::string transfer;   // "SDR", "PQ", "HLG"
   std::string screen;     // describe_hdr: peak, system HDR, refresh rate
   bool hdr_output = false;
-  std::string chain;  // the chain's label: SPAN, RIFE, factor
+  bool graded = false;  // the anime grade plays: on, and the source is SDR
+  std::string chain;    // the chain's label: SPAN, RIFE, factor
 };
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts);
 // The facts of the playback that opens, kept for the report.
 void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source, const std::string& screen,
-                         bool hdr_output, const std::string& chain, const std::filesystem::path& file);
+                         const PlaySettings& running, const std::string& chain,
+                         const std::filesystem::path& file);
 // The chain that plays: in the log with the file name, and in the report's facts.
-void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain);
+void announce_playback(const Player& p, const ColorInfo& source, const PlaySettings& running,
+                       const std::string& chain);
 // The facts a setting applied live changes (apply_live): "Preset", "Changed settings", "Output" and, when
 // given, "Chain played", so that a report sent after the change does not describe the opening's.
-void note_running_facts(const PlaySettings& running, const std::string& chain);
+void note_running_facts(const PlaySettings& running, const std::string& chain, bool source_hdr = false);
 
 // --- Decoder ---
 
@@ -154,8 +161,9 @@ struct ChainEngines {
   // This opening's shape (ring, warp order) and its measurements: what a setting changed live must find
   // again, otherwise the chain reopens (chain_shape.h).
   OpenedChain opened;
-  WorkSize work;       // the engines' input for the playback's video
-  std::string reduce;  // "1920x1080 → Area 1280x720", or "1920x1080"
+  WorkSize work;            // the engines' input for the playback's video
+  std::string source_size;  // "1920x1080", with the decoder's crop
+  bool reduced = false;     // work is smaller: span_label names the filter, which changes live
   // RIFE looked up even without interpolation: the menu can turn it on.
   std::optional<ModelChoice> rife_choice;
   std::optional<std::filesystem::path> rife_model;
@@ -209,7 +217,7 @@ struct ChainEngines {
   std::string motion_label(const PlaySettings& settings) const;
   // "SPAN ×2 · model · vulkan · 1920x1080 → 3840x2160", "Anime4K ×2 · M · mode A · …", or "without upscaling
   // · …".
-  std::string span_label() const;
+  std::string span_label(const PlaySettings& settings) const;
 
   // The gpu stage for source frames of width × height written into slots. clock nullptr: no pair skipped for
   // lateness (export).

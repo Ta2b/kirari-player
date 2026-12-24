@@ -2,7 +2,9 @@
 
 The player runs SPAN or ArtCNN (upscaling), TemporalFix (stabilization) and interpolation (RIFE, DistilDRBA,
 GMFSS) on one of two backends, chosen at first launch or in Video > General and kept in `settings.toml`. An RTX
-that arrives after the first launch is offered CUDA once, on the first video (`engine_offer`).
+that arrives after the first launch is offered CUDA once, on the first video (`engine_offer`). The other way round,
+a CUDA chosen on a machine where no RTX renders any more stays in `settings.toml` until the assistant is run again:
+Vulkan plays, the menu and the report say so (`engine_to_open`), and CUDA plays again as soon as an RTX renders.
 
 | Backend | Cards | Code |
 |---|---|---|
@@ -11,8 +13,9 @@ that arrives after the first launch is offered CUDA once, on the first video (`e
 
 An NVIDIA RTX card takes CUDA, any other card Vulkan. Vulkan is also the fallback: when the CUDA module does not
 load, and when the verdict refuses its kernels. A native kernel that fails on a card is a bug to fix, not a
-reason to keep another engine. An old `settings.toml` that says `tensorrt` reads as CUDA;
-`<data>/backends/tensorrt` is purged at launch.
+reason to keep another engine. An old `settings.toml` that says `tensorrt` reads as CUDA; the TensorRT packages of
+earlier versions are purged at launch, in `<data>/backends/tensorrt` and in the folder chosen for them, with their
+unfinished downloads.
 
 ## CUDA: our own kernels only
 
@@ -191,8 +194,11 @@ the playback paths: the ingestion of NV12 and P010 host frames (and of planar on
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter,
-global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
-call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
+global motion, the law from the middle, the poses, frames at twice the flow's size when SPAN plays, the ring write),
+DistilDRBA's call that only changes the instant and GMFSS's second pair. Not judged: the other formats a CPU decoder
+hands over (8-bit planar 4:2:0, 4:2:2, 12-bit 4:2:0), among them an AV1 source on a card whose NVDEC does not take it;
+the poses written straight into a ring slot, as playback does (`warp_blend_poses_ring`), seen towards a tensor only;
+a pair after a still one. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
 holds the `KIRARI_AB_*` bench variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image
 must pass every criterion: PSNR, worst 64×64 tile, worst row or column, mean shift of a plane and of a tile (level
@@ -480,8 +486,12 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
   and the values come through shared memory. It goes by turns (`attention_order.h`): the products by a tile of keys, then
   those by the values of the tile before, amid which the softmax is done, then the norm and the residual in the same
   kernel (`window_attention.cuh`). The queries and the keys are compared in 8 bits, each token with its own scale: twice
-  as many products at a time as in FP16. The merge, which follows a sum of values, is in the weights that make them.
-  q, k and v are computed for as many regions as the L2 holds, read, then replaced (`project.cuh`);
+  as many products at a time as in FP16. The merge, which follows a sum of values, is in the weights that make them;
+- q · Wk t is Wkᵀ q · t: the tokens themselves are the keys of both attentions, and the weights of the queries have Wkᵀ
+  in them. Fourteen channels, far from zero in every picture, first lose a constant (`gmflow_attention_native.cpp`),
+  which changes no softmax and leaves the 8 bits to the rest. The first attention of a block writes the queries of the
+  second in the place of its own. What the two read is computed for as many regions as the L2 holds, read, then
+  replaced (`project.cuh`);
 - the MLP keeps 128 tokens in shared memory, fewer in its last pass if the image does not fill it, and brings them the
   weights by stages of 8 KB, the GELU of a slice between the products of the next one (`dense.cuh`, `stages.h`);
 - the work of a launch is cut so that the SMs finish together (`shares.h`): a pass begun by one is finished by a later
@@ -493,30 +503,42 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 **GMFlow's backbone**, from the RTX 30 on, makes its 3 × 3 by the same resident Winograd, an image at a time
 (`nets/gmflow/backbone_units.cu`). A layer normalizes and rectifies its input as it enters, and adds up what it writes
 for the InstanceNorm that follows (`backbone_winograd.cuh`): the tensors go through the memory once, and those that do
-not live together share their place in it (`backbone_net.cu`). The other layers are direct, as all of them on an RTX 20.
+not live together share their place in it (`backbone_net.cu`). The 7 × 7 (`backbone_stem.cuh`) and the layers of
+stride 2 (`backbone_down.cuh`) go down strips, their weights in registers; the end of a residual block, which a 3 × 3
+and a 1 × 1 of stride 2 alone read, is made with them in one launch and never goes to memory. The last 1 × 1 and the
+3 × 3 that reads it, without an activation in between, are one 3 × 3. On an RTX 20 every layer is direct.
 
 Its local matcher keeps in registers the tokens of four half rows, whose neighbours, nearly all the same, come once
 through shared memory (`local_kernels.cu`): 1.80 → 0.23 ms at 1080p on an L4 (CUPTI). It weighs the displacements to
 the neighbours, in f32. The graph weighs their positions, then subtracts the token's: in FP16, a position beyond 128 is
 known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan, which runs the graph, still does.
 
-L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
-of the former kernels for every card, then with the resident convolutions, then with GMFlow's transformer, then with its
-backbone and its local matching (two rounds at 1440p, three at 1920 × 800), 95 % interval of 0.1 point at most (0.8 on
-the fusion at 1440p):
+**Its global matching and the propagation of its flow** (`nets/gmflow/resident_global.cu`), from the RTX 30 on, compare
+each token with all those of an image as the transformer does: a warp keeps 32 queries and their sums, the keys come
+through shared memory, the scores are products of 8-bit numbers and the softmax goes among them. A single exponent
+reference serves every row. Rounding a key e adds q · e to its score, and the keys that count in a matching resemble the
+query: k · e is taken off beforehand (`global_tokens.cuh`), which costs nothing in the loop and halves the error.
+
+**Its convex upsampling** (`nets/gmflow/convex_mask.cuh`), from the RTX 30 on, goes from the hidden layer to the
+enlarged flow without leaving the registers, sixteen cells per warp: what the flow gives to that layer, its ReLU, the
+nine logits of a pixel, their softmax in f32. What the features give to it comes from the resident Winograd.
+
+L4 (58 SMs, 900 MHz), two to five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first (at 1440p, one
+version later), then now. 95 % interval of 0.1 point at most, 0.2 on the fusion at 1920 × 800, 1.2 on the pair that
+follows:
 
 | Source | Pair (GMFlow, FeatureNet, MetricNet) | Pair that follows the one before | Splats and fusion, per created frame |
 |---|---|---|---|
-| 1280 × 720 | 43.97 → 37.04 → 33.95 → 26.67 → 25.07 ms | 23.38 → 21.94 ms | 45.21 → 27.27 → 16.52 ms |
-| 1920 × 800 | 85.87 → 71.32 → 65.53 → 49.52 → 45.83 ms | 43.21 → 40.74 ms | 78.76 → 44.99 → 26.76 ms |
-| 1920 × 1080 | 120.15 → 99.68 → 92.46 → 65.59 → 60.33 ms | 57.18 → 53.94 ms | 108.06 → 57.15 → 33.47 ms |
-| 2560 × 1440 | 221.49 → 208.48 → 136.81 → 126.68 ms (the last four) | 121.72 → 115.53 ms | 108.29 → 58.49 ms (the last two) |
+| 1280 × 720 | 43.97 → 21.13 ms | 18.20 ms | 45.21 → 14.98 ms |
+| 1920 × 800 | 85.87 → 35.87 ms | 31.33 ms | 78.76 → 23.42 ms |
+| 1920 × 1080 | 120.15 → 47.60 ms | 41.91 ms | 108.06 → 30.17 ms |
+| 2560 × 1440 | 221.49 → 99.99 ms | | 108.29 → 54.01 ms |
 
-A pair that follows takes back the features of the image they share: the usual case in playback. At 1,620 MHz, where
-the L4's memory gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 64.43 → 42.38 ms, 35.93
-for one that follows, splats and fusion 40.90 → 21.87 ms; layer by layer, without the bands, the resident kernels of the
-fusion take 29.9 ms. A GeForce sums f32 at half the rate of that data-centre card; at that rate, 900 MHz, 1080p: pair
-122.78 → 108.74 → 71.52 ms, 61.53 for one that follows, splats and fusion 86.38 → 35.49 ms.
+A pair that follows takes back the features of the image they share: the usual case in playback. At 1080p the networks
+work on 1,088 lines, 1,152 at first: 6 % less for the pair, 5 % for the fusion. At 1,620 MHz, where the L4's memory
+gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 33.3 ms, 28.3 ms for one that follows,
+splats and fusion 40.90 → 20.1 ms. A GeForce sums f32 at half the rate of that data-centre card: at that rate the pair
+took 9 % longer, the fusion 6 %, when GMFlow's backbone still summed in f32.
 
 Compute Sanitizer finds no error in them (L4). racecheck warns, as for SPAN's, about the steps of the Winograd that
 write over what the same warp has just read. It does not follow an order made by atomics: GMFlow's transformer passes it
@@ -578,8 +600,7 @@ f16 elsewhere.
 | The encoder of RIFE, DistilDRBA and TemporalFix (`kernels/conv/encoder.cuh`) | f16; f32 in its first layer, whose products cancel each other the most: colours are all positive | against the Vulkan reference, the worst image of the verdict at eight sizes, 640 × 360 to 2560 × 1440 (L4): RIFE 4.25 51.8 dB, against 51.7 with f32 sums everywhere; 4.22 lite 55.7, against 57.5; DistilDRBA 63.5, against 65.1 | above; an f16 first layer too would take 7 % off the encoder at the f32 rate of a GeForce (deduced), and leave 49.8 dB in 4K on RIFE 4.25, for a floor of 50: not kept | the same |
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce. Here alone, +0.7 % for 4.25 at that rate, for 0.1 dB on average over six real 720p pairs: not kept | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
-| GMFlow's backbone from the RTX 30 on (`nets/gmflow/backbone_units.cu`) | f16, input transform and transformed weights in f16; the layers of stride 2, a tap in f16, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 72.3 to 73.6 dB, against 72.3 to 73.5 with every layer a tap in f16, then f32 | above | the same |
-| GMFlow's transformer from the RTX 30 on (`nets/gmflow/resident_transformer.cu`) | f16, the MLP's second layer over 64 hidden channels at most, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 67.7 to 73.1 dB, against 70.0 to 73.3 with f32 sums | above; the former layers in f32 sums, +47 % on the pair at 1080p (L4) | the same |
+| GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.2 to 72.3 dB, the flow wrong by 0.007 to 0.017 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
@@ -739,7 +760,8 @@ float input to the fused engine, to measure on the card first.
   register spill; they do not rank two choices.
 
 Never tried on a real Intel card. Measured on an RTX 4070 Ti at 1080p, Vulkan is still behind the native CUDA
-path (SPAN b8f64 15.4 ms against 8.3 ms, in playback, driver 620.85.02; RIFE 4.25 10.9 ms per pair against 3.8 ms).
+path (SPAN b8f64 15.4 ms against 8.3 ms before the resident Winograd, in playback, driver 620.85.02; RIFE 4.25
+10.9 ms per pair against 3.8 ms).
 
 ## Scheduling
 
@@ -766,7 +788,10 @@ the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a
 grade before the warp is done in place on that output: another grade setting ends the run, the light of the scene does
 not (`same_settings`, `src/chain/run/source_grade.h`).
 Each reused frame skips a SPAN pass (its times on an RTX 4070 Ti are above, under Vulkan and CUDA) without
-changing the picture; the playback total is not measured. The Upscaling panel says so.
+changing the picture; the playback total is not measured. The Upscaling panel says so. In playback, a reused frame
+already on screen is not even written. The exception is an AV1 source whose grain the display puts back
+([`av1-grain.md`](av1-grain.md)): the frame is then copied to a slot from the kept output, still without a SPAN pass,
+because grain left on a held drawing would freeze with it.
 
 Decision (audit 6, H04): the former threshold, `kHeldThreshold` (0.70 level, the held drawings of interpolation),
 gave up a precision never measured: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85

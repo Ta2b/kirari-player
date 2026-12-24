@@ -23,6 +23,7 @@
 
 #include "app/play/player/options.h"
 #include "app/play/screen/output_announcement.h"
+#include "app/play/screen/placebo_color.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
@@ -69,54 +70,6 @@ std::optional<render::GradeParams> grade_for(const render::GradeChoice& choice, 
   return params;
 }
 
-pl_color_space color_space_of(const ColorInfo& color) {
-  pl_color_space space{};
-  switch (color.primaries) {
-    case Primaries::Bt709:
-      space.primaries = PL_COLOR_PRIM_BT_709;
-      break;
-    case Primaries::Bt601_625:
-      space.primaries = PL_COLOR_PRIM_BT_601_625;
-      break;
-    case Primaries::Bt601_525:
-      space.primaries = PL_COLOR_PRIM_BT_601_525;
-      break;
-    case Primaries::Bt2020:
-      space.primaries = PL_COLOR_PRIM_BT_2020;
-      break;
-    case Primaries::DciP3:
-      space.primaries = PL_COLOR_PRIM_DCI_P3;
-      break;
-    case Primaries::DisplayP3:
-      space.primaries = PL_COLOR_PRIM_DISPLAY_P3;
-      break;
-  }
-  switch (color.transfer) {
-    case Transfer::Bt1886:
-      space.transfer = PL_COLOR_TRC_BT_1886;
-      break;
-    case Transfer::Srgb:
-      space.transfer = PL_COLOR_TRC_SRGB;
-      break;
-    case Transfer::Linear:
-      space.transfer = PL_COLOR_TRC_LINEAR;
-      break;
-    case Transfer::Pq:
-      space.transfer = PL_COLOR_TRC_PQ;
-      break;
-    case Transfer::Hlg:
-      space.transfer = PL_COLOR_TRC_HLG;
-      break;
-  }
-  if (color.hdr) {  // the source's peak and light (TrueHDR: the peak it was given)
-    space.hdr.max_luma = color.hdr->max_luminance;
-    space.hdr.min_luma = color.hdr->min_luminance;
-    space.hdr.max_cll = color.hdr->max_cll;
-    space.hdr.max_fall = color.hdr->max_fall;
-  }
-  return space;
-}
-
 }  // namespace
 
 // --- Source, finishing and Anime4K ---
@@ -155,9 +108,8 @@ std::expected<void, Refusal> PlaceboScreen::set_anime4k(const std::optional<rend
   return {};
 }
 
-std::span<const pl_hook* const> PlaceboScreen::anime4k_hooks() const {
-  if (!impl_->anime4k) return {};
-  return impl_->anime4k->hooks();
+const pl_hook* PlaceboScreen::anime4k_hook() const {
+  return impl_->anime4k ? impl_->anime4k->hook() : nullptr;
 }
 
 // --- Choosing the grade ---
@@ -168,26 +120,37 @@ void PlaceboScreen::set_grade(const render::GradeChoice& choice) {
   impl_->select_grade(impl_->target_color);
 }
 
-void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const RingFrame& after) {
+void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const RingFrame& after,
+                                    std::int64_t shot_start_us) {
   if (after.pts_us == kNoPts) {
     set_grade(choice);
     return;
   }
   Impl& s = *impl_;
-  if (!s.grade_next) s.grade_next_since_us = host_now_us();  // a series of changes keeps its start
+  if (!s.grade_next) {  // a series of changes keeps its start
+    s.grade_next_since_us = host_now_us();
+    s.grade_next_shot_us = kNoPts;
+  }
+  if (shot_start_us != kNoPts) s.grade_next_shot_us = shot_start_us;
   s.grade_next = choice;
-  s.grade_next_pts = after.pts_us;
+  s.grade_next_us = content_us(after);
   s.grade_next_epoch = after.epoch;
 }
 
 void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
   if (!grade_next) return;
   constexpr std::int64_t kWaitUs = 250'000;
-  const bool due = frame == nullptr || frame->epoch != grade_next_epoch || frame->pts_us == kNoPts ||
-                   frame->pts_us > grade_next_pts || host_now_us() - grade_next_since_us > kWaitUs;
+  const bool due = frame == nullptr ||
+                   takes_change(*frame, grade_next_us, grade_next_epoch, grade_next_shot_us) ||
+                   host_now_us() - grade_next_since_us > kWaitUs;
   if (!due) return;
   grade_choice = *grade_next;
   grade_next.reset();
+}
+
+bool PlaceboScreen::has_looks() const {
+  return impl_->grade &&
+         std::ranges::any_of(impl_->grade->shared_looks(), [](const auto& lut) { return lut != nullptr; });
 }
 
 std::expected<void, Refusal> PlaceboScreen::set_looks(
@@ -218,9 +181,9 @@ void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
 // LUT, and why. The end profile only says it through the pass's name, and the stack is expensive (measured at
 // 165 Hz: 3.2 ms per frame in 4K out of the grade's 3.7).
 void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
-  if (std::ranges::none_of(params.look_mixes, [](double mix) { return mix > 0.0; })) return;
+  if (!grade || !grade->look_active()) return;
   const bool wanted = params.look_table > 0.5;
-  const bool active = grade && grade->look_table_active();  // called under "if (grade && params)"
+  const bool active = grade->look_table_active();
   const int path = active ? 0 : wanted ? 1 : 2;
   if (std::exchange(look_path_noted, path) == path) return;
   if (active) {
@@ -263,8 +226,8 @@ bool PlaceboScreen::Impl::kwin_metadata() const {
 void PlaceboScreen::Impl::match_kwin() {
   // Offscreen (bench runs): the same grade and the same announced space as the swapchain would have.
   if (!grade || (swapchain == nullptr && !offscreen)) return;
-  if (sdr_forced) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
-                     // HDR10
+  if (!hdr_wanted) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
+                      // HDR10
     if (kwin_applied) ++grade_serial;
     kwin_applied.reset();
     grade->set_kwin_match(std::nullopt);
@@ -296,15 +259,14 @@ void PlaceboScreen::Impl::match_kwin() {
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
   hinted_max_fall = max_fall;
-  const pl_color_space space = hinted_hdr10(max_nits, max_fall);
-  if (swapchain != nullptr) pl_swapchain_colorspace_hint(swapchain, &space);
+  announce(hinted_hdr10(max_nits, max_fall));
   channel->info(
       "--hdr-metadata: announced maximum {:.0f} nits, MaxFALL {:.0f} (peak {:.0f}, SDR white {:.0f})",
       max_nits, max_fall, peak, reference);
 }
 
 double PlaceboScreen::Impl::announced_fall(double max_nits) {
-  const double contract_fall = contract ? render::contract_metadata(*contract).max_fall : 0.0;
+  const double contract_fall = contract ? contract->content_frame_average_nits() : 0.0;
   if (contract_fall > 0.0) return std::min(max_nits, contract_fall);
   if (!grade) return 0.0;  // without a grade, the rendered white is not known: MaxFALL not announced
   const std::optional<render::OutputTune> tune = grade->output();
@@ -313,8 +275,13 @@ double PlaceboScreen::Impl::announced_fall(double max_nits) {
 
 // --- Grade of each presentation ---
 
-void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
+void PlaceboScreen::Impl::announce_grade(const RingFrame* frame) {
   take_next_grade(frame);
+  select_grade(target_color);
+  match_kwin();
+}
+
+void PlaceboScreen::Impl::ready_grade() {
   select_grade(target_color);
   match_kwin();
   publish_source_grade(target_color);
@@ -382,7 +349,8 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
   // thresholds would crush the first eight steps a second time. The same LUTs, at the same intensities.
   // Shared with the screen and compared by identity: neither a copy nor an 8 MB comparison at each ramp.
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks = s.grade->shared_looks();
-  if (s.last_ramp && s.last_ramp->params == params && s.last_ramp->hdr == s.hdr_output &&
+  const bool pq = s.target_color.transfer == PL_COLOR_TRC_PQ;
+  if (s.last_ramp && s.last_ramp->params == params && s.last_ramp->hdr == pq &&
       std::ranges::equal(s.last_ramp->levels, levels) && s.last_ramp->looks == looks)
     return s.last_ramp->nits;
   if (s.ramp_looks != looks) {
@@ -390,7 +358,7 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
     s.ramp_looks = looks;
   }
   s.ramp_grade->set_params(params);
-  // A 16 px band per step, 128 rows: enough for the grade's 1/8 and 1/32 maps.
+  // A 16 px band per step, 128 rows: enough for the grade's 1/16 and 1/64 maps.
   constexpr int kBand = 16;
   constexpr int kRows = 128;
   const int width = kBand * static_cast<int>(levels.size());
@@ -455,11 +423,11 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
     const std::size_t at = (middle + i * kBand + kBand / 2) * 4;
     const std::uint16_t peak = std::max({pixels[at], pixels[at + 1], pixels[at + 2]});
     const double code = peak / 65535.0;
-    nits.push_back(s.hdr_output ? pq_nits(code) : sdr_code_nits(params, code));
+    nits.push_back(pq ? pq_nits(code) : sdr_code_nits(params, code));
   }
   s.last_ramp = Impl::RampMeasure{.params = params,
                                   .levels = {levels.begin(), levels.end()},
-                                  .hdr = s.hdr_output,
+                                  .hdr = pq,
                                   .nits = nits,
                                   .looks = std::move(looks)};
   return nits;

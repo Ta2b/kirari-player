@@ -14,7 +14,8 @@ std::expected<void, Refusal> SlotWriter::open(bool warp_at_output) {
     return refuse(RefusalCode::FormatUnsupported,
                   std::format("gpu stage: backend {} does not write YUV for the encoder", caps.name));
   }
-  direct_ = caps.ring_targets && !yuv() && warp_at_output;
+  ring_targets_ = caps.ring_targets && !yuv();
+  direct_ = ring_targets_ && warp_at_output;
   if (direct_) log_channel("gpu")->info("intermediate frames written directly into the ring slot");
   if (!yuv()) return {};
   // The export: the signals of its YUV frames written by the GPU, if it can.

@@ -19,6 +19,11 @@ bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits) 
   return system_hdr(peak_nits);
 }
 
+bool opening_hdr(HdrMode mode, bool forced_sdr, const std::function<std::optional<double>()>& read_peak) {
+  if (forced_sdr || mode == HdrMode::Off) return false;
+  return hdr_wanted(mode, forced_sdr, read_peak());
+}
+
 std::string sdr_cause(HdrMode mode, bool forced_sdr) {
   if (forced_sdr) return "--sdr";
   if (mode == HdrMode::Off) return "setting off";

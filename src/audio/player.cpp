@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <format>
 #include <iterator>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -20,6 +21,7 @@ extern "C" {
 #include "audio/converter.h"
 #include "audio/log.h"
 #include "core/clock.h"
+#include "core/timestamp_jump.h"
 #include "core/types.h"
 
 namespace kirari::audio {
@@ -34,9 +36,10 @@ constexpr std::int64_t kMinResyncUs = 10'000;
 constexpr std::int64_t kMaxResyncUs = 1'000'000;
 // A gap in the audio timestamps, under audio master, is filled with a dated silence: the clock advances at
 // the sound's pace instead of jumping, and the image shows the gap. Under the threshold, packet jitter;
-// beyond the bound, an intended jump in the stream (program change) that the clock follows.
+// beyond core::kMaxPlayedGapUs, an intended jump in the stream (program change) that the clock follows.
 constexpr std::int64_t kGapFillUs = 100'000;
-constexpr std::int64_t kMaxGapFillUs = 10'000'000;
+// After a packet the decoder refused, the gap is that packet and not jitter: a FLAC frame lasts 85 ms.
+constexpr std::int64_t kLostGapFillUs = 10'000;
 // Three refused blocks in a row: a dead device, not a hiccup.
 constexpr int kPushFailuresBeforeLoss = 3;
 
@@ -55,6 +58,10 @@ std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config) {
   if (config.reopen_retry_us < 0) {
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("audio.reopen_retry_us = {}, expected positive", config.reopen_retry_us));
+  }
+  if (config.pause_release_us < 0) {
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("audio.pause_release_us = {}, expected positive", config.pause_release_us));
   }
   if (config.resync_us < kMinResyncUs || config.resync_us > kMaxResyncUs) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("audio.resync_us = {}, expected {} to {}",
@@ -83,6 +90,7 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
   } else {
     if (output_->on_fallback()) log_->info("chosen audio device missing: sound on the system output");
     follow_device_delay();
+    hold_paused();
   }
 }
 
@@ -123,6 +131,7 @@ void AudioPlayer::open_decoder(const AudioTrack& track) {
     return;
   }
   decoder_ = std::move(*decoder);
+  decoder_->set_speed(speed_);
   log_->info("track \"{}\" ({} Hz, {} channels) to {} Hz, {} channels", track.codec.codec,
              track.codec.sample_rate, track.codec.channels, wanted.sample_rate, wanted.channels);
 }
@@ -170,8 +179,18 @@ void AudioPlayer::handle(const DeviceReading& reading) {
       publish(*heard, reading);
       follow(*heard, reading);
     }
+    follow_default(reading);
   }
   pump();
+}
+
+// SDL does not say that the queue moved to another default output when it opened that one with the queue's
+// own channels: asked once a second, the answer costs a listing of the devices.
+void AudioPlayer::follow_default(const DeviceReading& reading) {
+  constexpr std::int64_t kCheckEveryUs = 1'000'000;
+  if (reading.host_us - moved_checked_us_ < kCheckEveryUs) return;
+  moved_checked_us_ = reading.host_us;
+  if (output_->moved()) handle(DeviceReformatted{});
 }
 
 // A device with other channels: the decoder mixes to them from now on, and what was decoded for the old one
@@ -196,7 +215,16 @@ void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
   last_follow_us_.reset();
   resampling_ = false;
   restart_pll();
-  if (!paused_) output_->resume();
+  play_reopened();
+}
+
+// A queue reopens paused.
+void AudioPlayer::play_reopened() {
+  if (paused_) {
+    hold_paused();
+  } else {
+    output_->resume();
+  }
 }
 
 void AudioPlayer::follow_device_delay() {
@@ -250,15 +278,21 @@ void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
 // SDL converts the queue to the device's new format, but its mix to fewer channels lowers everything by about
 // 10 dB: the queue is opened again with the device's channels, without a message, since no device was lost.
 void AudioPlayer::handle(const DeviceReformatted& /*reformatted*/) {
-  if (output_retry_us_) return;  // no output: its reopening takes the device's channels
-  auto back = output_->reopen_in_place();
-  if (!back) {
-    log_->info("audio device format changed, queue kept: {}", back.error().detail);
+  // No output, or given back: opening it takes the device's channels.
+  if (output_retry_us_ || released_.load()) return;
+  if (const auto followed = follow_channels(); !followed) {
+    log_->info("audio device format changed, queue kept: {}", followed.error().detail);
     return;
   }
+  pump();
+}
+
+std::expected<void, Refusal> AudioPlayer::follow_channels() {
+  auto back = output_->reopen_in_place();
+  if (!back) return std::unexpected(std::move(back.error()));
   adopt_output(std::move(*back));
   log_->info("audio device format changed: queue reopened in {} channels", output_->format().channels);
-  pump();
+  return {};
 }
 
 void AudioPlayer::handle(const SyncTo& sync) {
@@ -291,6 +325,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
   trim_before_us_.reset();
   pushed_end_us_.reset();
   last_packet_lost_ = false;
+  lost_before_next_ = false;
   epoch_begun_ = false;
   end_pending_ = false;
   ended_ = false;
@@ -303,6 +338,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
 
 void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
+  held_since_us_.reset();
   log_->warn("no audio output ({}): playing without sound, retrying every {} ms", why.detail,
              config_.reopen_retry_us / 1000);
   // One refusal, not one per block (47 per second).
@@ -334,7 +370,7 @@ bool AudioPlayer::output_back() {
   regulator_.restart();
   last_follow_us_.reset();
   restart_pll();
-  if (!paused_) output_->resume();
+  play_reopened();
   log_->info("audio output found again: sound resumes{}",
              output_->on_fallback() ? " on the system output, the chosen device missing" : "");
   follow_device_delay();
@@ -369,9 +405,11 @@ void AudioPlayer::pump() {
 void AudioPlayer::decode_next() {
   const AudioPacket packet = std::move(held_.front());
   held_.pop_front();
+  follow_speed();
   if (decoder_) {
     auto blocks = decoder_->decode(packet);
     last_packet_lost_ = !blocks;
+    lost_before_next_ = lost_before_next_ || !blocks;
     if (blocks) {
       queue(std::move(*blocks));
     } else {
@@ -379,6 +417,23 @@ void AudioPlayer::decode_next() {
     }
   }
   release(1);
+}
+
+// The speed of the screen's clock, constant for a display mode, goes to libswresample with the decoding:
+// SDL's ratio, whose filter is shorter, only makes up for the drift. A change under kSpeedStep (the phase
+// trim, core/phase_trim.h) does not restart the resampler, the ratio follows it.
+void AudioPlayer::follow_speed() {
+  constexpr double kSpeedStep = 1e-4;
+  double speed = 1.0;
+  if (master_) {
+    const ClockSnapshot master = master_->snapshot();
+    if (!master.valid || master.rate <= 0.0) return;  // stopped: it says nothing of its speed
+    speed = std::clamp(master.rate, 1.0 - limits::kMaxDriftCorrection, 1.0 + limits::kMaxDriftCorrection);
+    if (std::abs(speed - speed_) < kSpeedStep) return;
+  }
+  if (speed == speed_) return;
+  speed_ = speed;
+  if (decoder_) decoder_->set_speed(speed);
 }
 
 // A damaged file loses dozens of packets per second: at most one line per second, with the count, instead of
@@ -435,9 +490,10 @@ bool AudioPlayer::push(PcmBlock& block) {
 }
 
 void AudioPlayer::fill_gap(std::int64_t pts_us) {
+  const std::int64_t jitter_us = std::exchange(lost_before_next_, false) ? kLostGapFillUs : kGapFillUs;
   if (master_ || !pushed_end_us_) return;  // screen master: align() already aligns each block
   const std::int64_t gap_us = av_sat_sub64(pts_us, *pushed_end_us_);
-  if (gap_us <= kGapFillUs || gap_us > kMaxGapFillUs) return;
+  if (gap_us <= jitter_us || gap_us > core::kMaxPlayedGapUs) return;
   log_->info("{} ms gap in the audio: filled with silence", gap_us / 1000);
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
@@ -451,7 +507,7 @@ std::int64_t AudioPlayer::lead_in(std::int64_t pts_us) {
   if (master_) return pts_us;  // align() has placed the block
   const std::int64_t playback_us = trim_before_us_.value_or(pts_us);
   const std::int64_t silence_us = av_sat_sub64(av_sat_add64(pts_us, output_->delay_us()), playback_us);
-  if (silence_us <= 0 || silence_us > kMaxGapFillUs) return pts_us;
+  if (silence_us <= 0 || silence_us > core::kMaxPlayedGapUs) return pts_us;
   const std::int64_t from_us = pts_us - silence_us;
   if (auto silence = output_->push_silence(us_to_frames(silence_us, output_->format().sample_rate), from_us);
       !silence) {
@@ -559,8 +615,8 @@ void AudioPlayer::follow(std::int64_t heard_us, const DeviceReading& reading) {
 
 // Any ratio other than 1 makes SDL resample the whole signal (short filter, attenuated highs, aliasing). A
 // clock deviation of a few tens of ppm, the common case, is therefore kept at 1: the difference grows by 0.3
-// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A real
-// ratio (1.001 from a screen alignment) passes, and is logged.
+// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A
+// screen alignment (1.001) never comes here: the decoding takes it (follow_speed).
 double AudioPlayer::with_dead_zone(double ratio) {
   constexpr double kEnter = 0.0003;  // 300 ppm
   constexpr double kLeave = 0.0001;  // 100 ppm: the hysteresis avoids toggling at each reading
@@ -595,6 +651,7 @@ void AudioPlayer::pause() {
   if (paused_) return;
   paused_ = true;
   output_->pause();
+  if (!output_retry_us_) hold_paused();
   const ClockSnapshot now = clock_->snapshot();
   const std::int64_t host = output_->reading().host_us;
   clock_->publish({.media_us = now.media_at(host), .host_us = host, .epoch = now.epoch, .valid = now.valid});
@@ -603,10 +660,37 @@ void AudioPlayer::pause() {
 // The clock stays stopped until the first reading: the device has not played anything yet, and a clock
 // restarted right away would go back at that reading by the device's startup time.
 void AudioPlayer::resume() {
-  if (!paused_) return;
-  paused_ = false;
-  output_->resume();
-  pump();
+  const bool was_paused = std::exchange(paused_, false);
+  if (was_paused) {
+    held_since_us_.reset();
+    // The default output may have changed while the device was given back. Its channels are followed here: a
+    // leading clock starts at events_.resumed, and opening the device once more would then cost the sound.
+    const bool given_back = released_.load() && !output_retry_us_;
+    if (!given_back || !follow_channels()) {
+      output_->resume();
+      // PulseAudio under SDL: the change is sometimes only known once the device opens.
+      if (given_back && output_->moved()) std::ignore = follow_channels();
+    }
+    released_.store(false);
+  }
+  if (events_.resumed) events_.resumed();
+  if (was_paused) pump();
+}
+
+// Paused with the device open: release_idle counts from here.
+void AudioPlayer::hold_paused() {
+  held_since_us_ = output_->reading().host_us;
+}
+
+std::optional<std::int64_t> AudioPlayer::release_idle() {
+  if (!held_since_us_) return std::nullopt;
+  const std::int64_t left_us = *held_since_us_ + config_.pause_release_us - output_->reading().host_us;
+  if (left_us > 0) return left_us;
+  held_since_us_.reset();
+  released_.store(true);
+  output_->release();
+  log_->info("paused for {} s: audio device released until the resume", config_.pause_release_us / 1'000'000);
+  return std::nullopt;
 }
 
 void AudioPlayer::set_delay(std::int64_t delay_us) {

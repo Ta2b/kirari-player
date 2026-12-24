@@ -10,6 +10,7 @@
 
 #include "lower/onnx_model.h"
 #include "onnx/conv_weights.h"
+#include "onnx/onnx_scan.h"
 
 namespace kirari::onnx {
 namespace {
@@ -18,7 +19,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native RIFE: piece not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native RIFE: piece not recognized: " + std::move(detail)});
 }
 
 // The integers of an INTS attribute, or fallback if it is missing.
@@ -255,7 +256,7 @@ std::expected<void, Refusal> step(Walk& walk, const ir::Node& node, const std::s
 
 std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::span<const std::byte> piece) {
   auto model = ir::read_onnx(piece);
-  if (!model) return std::unexpected(std::move(model.error()));
+  if (!model) return std::unexpected(decoder_refusal(std::move(model.error())));
   const ir::Graph& graph = model->graph;
   Walk walk;
   index_graph(graph, walk);

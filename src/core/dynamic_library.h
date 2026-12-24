@@ -3,7 +3,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -26,16 +25,11 @@ inline std::string library_path_text(const std::filesystem::path& path) {
   return text;
 }
 
-enum class SymbolScope : std::uint8_t {
-  Local,   // RTLD_LOCAL: symbols reserved to the libraries that depend on it
-  Global,  // RTLD_GLOBAL: visible to the libraries opened afterwards
-};
-
 class DynamicLibrary {
  public:
-  // Refuses (LibraryUnavailable) a relative path, or with the system loader's message.
-  static std::expected<DynamicLibrary, Refusal> open(const std::filesystem::path& path,
-                                                     SymbolScope scope = SymbolScope::Local);
+  // Refuses (LibraryUnavailable) a relative path, or with the system loader's message. Its symbols stay
+  // reserved to the libraries that depend on it (RTLD_LOCAL).
+  static std::expected<DynamicLibrary, Refusal> open(const std::filesystem::path& path);
   // A system library, by its bare name ("libvulkan.so.1", "vulkan-1.dll"): the system loader searches its own
   // directories (on Windows, System32 only: neither PATH, nor the player directory, nor those of libraries
   // already open). Reserved for names fixed in the code: a name read from a file goes through open.

@@ -5,11 +5,8 @@ lowest allowed mean truth PSNR. Thresholds only hold for the configuration they 
 
 What the gates judge: they are relative, written from one measurement plus a margin (write_gates), on the
 configuration of thresholds.json (synthetic 1280x720 scenes, not the anime clips of tools/bench/clips.toml).
-They catch a regression of SPAN, ArtCNN and DistilDRBA, whose worst difference to FP32 stays within two codes.
-RIFE 4.25 and 4.22 lite are NOT judged on their worst difference: their FP16 graphs already differ from FP32 by
-tens of codes on these scenes, so their gate (52.29 and 32.08 codes in thresholds.json) lets through any
-regression below that. Judging them needs absolute gates set on the reference clips (quality.sh on the
-extracts of clips.toml), which no measurement has set yet.
+They catch a regression of every network: the worst difference to FP32 stays within two codes for SPAN, ArtCNN
+and DistilDRBA, within four for RIFE 4.25 and 4.22 lite, whose warp grid enters in FP32 (fp32.split_grid).
 """
 import json
 import os

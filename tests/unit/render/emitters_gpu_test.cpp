@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -337,6 +338,27 @@ TEST_CASE("measure: 4K GPU cost of the emitter detector", "[.measure][gpu][emitt
   pl_tex_destroy(g, &in);
   pl_tex_destroy(g, &out);
   gpu.grade->set_kwin_match(std::nullopt);
+}
+
+// The detector halves its image down to 1/64: the textures of a tiny video keep at least one pixel, without
+// which libplacebo stops the process.
+TEST_CASE("HDR emitters: an image smaller than the detector's reduction is graded",
+          "[render][gpu][emitters]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  GradeParams params = player_params(1000.0);
+  params.emit_strength = 1.0;
+  for (const auto& [width, height] :
+       {std::pair{40, 20}, std::pair{20, 40}, std::pair{16, 16}, std::pair{4, 2}, std::pair{1, 1}}) {
+    INFO(width << "x" << height);
+    std::vector<std::uint16_t> source(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
+    const auto grey = sdr709_to_pq16(0.5, 0.5, 0.5);
+    for (std::size_t i = 0; i < source.size(); i += 4)
+      std::ranges::copy(grey, source.begin() + static_cast<long>(i));
+    const std::vector<std::uint16_t> out = graded_image(gpu, source, params, false, width, height);
+    CHECK(out.front() > 0);
+  }
 }
 
 }  // namespace kirari::render

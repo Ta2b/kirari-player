@@ -91,7 +91,8 @@ void PcmConverter::SwrFree::operator()(SwrContext* swr) const {
   swr_free(&swr);
 }
 
-PcmConverter::PcmConverter(PcmFormat output) : output_(output) {}
+PcmConverter::PcmConverter(PcmFormat output)
+    : output_(output), rate_(output.sample_rate), wanted_rate_(output.sample_rate) {}
 PcmConverter::PcmConverter(PcmConverter&&) noexcept = default;
 PcmConverter& PcmConverter::operator=(PcmConverter&&) noexcept = default;
 PcmConverter::~PcmConverter() = default;
@@ -103,8 +104,9 @@ std::expected<PcmBlock, Refusal> PcmConverter::convert(const AVFrame& frame,
   // the file: it is left out until a timed one places the stream. At the very start, 0 is its place.
   if (pts_us) sought_ = false;
   if (!pts_us && !next_pts_us_ && sought_) return block;
-  if (const std::string input = describe(frame); input != input_) {
-    block = drain();  // the tail of the old format goes before the new one
+  if (const std::string input = describe(frame); input != input_ || wanted_rate_ != rate_) {
+    block = drain();  // the tail of the old format or speed goes before the new one
+    rate_ = wanted_rate_;
     if (auto configured = configure(frame); !configured) return std::unexpected(configured.error());
     input_ = input;
   }
@@ -116,15 +118,19 @@ std::expected<PcmBlock, Refusal> PcmConverter::convert(const AVFrame& frame,
   if (const int error = append(block, &frame); error < 0) {
     return refuse(RefusalCode::AudioDecodeFailed, std::format("swr_convert: {}", av_error_text(error)));
   }
-  next_pts_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_.sample_rate));
+  next_pts_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), rate_));
   return block;
+}
+
+void PcmConverter::set_speed(double speed) {
+  wanted_rate_ = static_cast<int>(std::lround(output_.sample_rate / speed));
 }
 
 PcmBlock PcmConverter::drain() {
   PcmBlock block{.pts_us = next_pts_us_.value_or(0), .channels = output_.channels};
   if (!swr_) return block;
   append(block, nullptr);
-  next_pts_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_.sample_rate));
+  next_pts_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), rate_));
   return block;
 }
 
@@ -149,7 +155,7 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
   AVChannelLayout out_layout{};
   av_channel_layout_from_mask(&out_layout, sdl_channel_mask(output_.channels));
   SwrContext* swr = nullptr;
-  int error = swr_alloc_set_opts2(&swr, &out_layout, AV_SAMPLE_FMT_FLT, output_.sample_rate, &in_layout,
+  int error = swr_alloc_set_opts2(&swr, &out_layout, AV_SAMPLE_FMT_FLT, rate_, &in_layout,
                                   static_cast<AVSampleFormat>(frame.format), frame.sample_rate, 0, nullptr);
   av_channel_layout_uninit(&in_layout);
   av_channel_layout_uninit(&out_layout);

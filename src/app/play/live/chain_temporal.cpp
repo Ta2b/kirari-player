@@ -29,14 +29,6 @@
 namespace kirari::app::play {
 namespace {
 
-// First build announced as long as no past one gives it: 79 s for the full-size graph in 1080p on an RTX 4070
-// Ti (level 3, without tiling).
-constexpr double kTemporalFixFirstBuildS = 80.0;
-// The encoder alone: four convolutions and a Resize, built in a few seconds.
-constexpr double kTemporalFixEncoderFirstBuildS = 10.0;
-// The fused window: four small fixed-shape engines (blocks and head, batches of six).
-constexpr double kTemporalFixFusedFirstBuildS = 40.0;
-
 // --- Fused version ---
 
 enum class FusedLoad : std::uint8_t { Loaded, Declined, Stopped, Closed };
@@ -56,16 +48,18 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
               net_width, net_height);
     return FusedLoad::Declined;
   }
-  if (inner.refused(ChainStage::Upscale, key, StagePart::TemporalFix) != nullptr) {
+  const StagePart part = fused_temporal_part(c.backend_name != "cuda");
+  if (inner.refused(ChainStage::Upscale, key, part) != nullptr) {
     log->info("fused temporal stabilization refused earlier in the session: encoder cache graph");
     return FusedLoad::Declined;
   }
   const gpu::Shape shape{.dims = {1, kernels::kTfixImage, c.work.height, c.work.width}};
   const auto build =
-      [&](onnx::TfixRole role,
-          double first_build_s) -> std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> {
-    auto manifest =
-        onnx::derive_tfix_fused(onnx, paths::derived_models(p.paths), role, net_height, net_width, half);
+      [&](onnx::TfixRole role) -> std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> {
+    auto manifest = derive_pumped(
+        [model = onnx, dir = paths::derived_models(p.paths), role, net_height, net_width, half] {
+          return onnx::derive_tfix_fused(model, dir, role, net_height, net_width, half);
+        });
     if (!manifest) return std::unexpected(std::move(manifest.error()));
     // One set of pieces per role, size and half size: only the last sizes served stay.
     purge_sized_derivatives(paths::derived_models(p.paths), onnx::tfix_fused_family(onnx, role, half),
@@ -73,9 +67,9 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
     return prepare_engine(p, init, *c.backend, *manifest, shape,
                           EngineLabel{.name = i18n::tr("Temporal stabilization"),
                                       .model = core::to_utf8(onnx.stem()),
+                                      .role = gpu::EngineRole::TemporalFix,
                                       .width = c.work.width,
-                                      .height = c.work.height,
-                                      .first_build_s = first_build_s},
+                                      .height = c.work.height},
                           gpu::Lane::Upscale);
   };
   const auto declined = [&](Refusal refusal) {
@@ -85,13 +79,13 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
       return FusedLoad::Stopped;
     }
     log->warn("fused temporal stabilization refused ({}): encoder cache graph", refusal.detail);
-    inner.failed(ChainStage::Upscale, key, refusal, StagePart::TemporalFix);
+    inner.failed(ChainStage::Upscale, key, refusal, part);
     return FusedLoad::Declined;
   };
-  auto encoder = build(onnx::TfixRole::Encoder, kTemporalFixEncoderFirstBuildS);
+  auto encoder = build(onnx::TfixRole::Encoder);
   if (!encoder) return declined(std::move(encoder.error()));
   if (!*encoder) return FusedLoad::Closed;
-  auto window = build(onnx::TfixRole::Window, kTemporalFixFusedFirstBuildS);
+  auto window = build(onnx::TfixRole::Window);
   if (!window) return declined(std::move(window.error()));
   if (!*window) return FusedLoad::Closed;
   const std::size_t frames = 2 * static_cast<std::size_t>(kTemporalFixFrames);
@@ -125,16 +119,16 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   if (!graph) return refused(graph.error());
   // The shape of a frame.
   const gpu::Shape shape{.dims = {1, 3, c.work.height, c.work.width}};
-  const auto build = [&](const std::filesystem::path& onnx, double first_build_s) {
+  const auto build = [&](const std::filesystem::path& onnx) {
     return prepare_engine(p, init, *c.backend, onnx, shape,
                           EngineLabel{.name = i18n::tr("Temporal stabilization"),
                                       .model = core::to_utf8(found.stem()),
+                                      .role = gpu::EngineRole::TemporalFix,
                                       .width = c.work.width,
-                                      .height = c.work.height,
-                                      .first_build_s = first_build_s},
+                                      .height = c.work.height},
                           gpu::Lane::Upscale);
   };
-  auto engine = build(*graph, kTemporalFixFirstBuildS);
+  auto engine = build(*graph);
   if (!engine) return refused(engine.error());
   if (!*engine) return false;  // window closed during the build
   const int inputs = 2 * kTemporalFixFrames;
@@ -144,7 +138,7 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   }
   auto encoder_graph = temporal_fix_encoder(found, half, paths::derived_models(p.paths));
   if (!encoder_graph) return refused(encoder_graph.error());
-  auto encoder = build(*encoder_graph, kTemporalFixEncoderFirstBuildS);
+  auto encoder = build(*encoder_graph);
   if (!encoder) return refused(encoder.error());
   if (!*encoder) return false;
   if ((**encoder)->input_names().size() != 1) {

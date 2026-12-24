@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../../support/worse.h"
 #include "gpu/nvidia/kernels/texel.h"
 #include "kernels/ref/half.h"
 
@@ -102,7 +103,7 @@ double colours_apart(const std::uint32_t* device, std::span<const double> planes
   double apart = 0.0;
   for (std::size_t i = 0; i < 3 * texels.size(); ++i) {
     const std::uint32_t level = texels[i % texels.size()] >> (10U * (i / texels.size())) & 1023U;
-    apart = std::max(apart, std::abs(static_cast<double>(level) - std::clamp(planes[i], 0., 1.) * 1023.));
+    apart = worse(apart, std::abs(static_cast<double>(level) - std::clamp(planes[i], 0., 1.) * 1023.));
   }
   return apart;
 }

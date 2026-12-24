@@ -14,6 +14,7 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/gpu_telemetry.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/look_catalog.h"
 #include "app/play/session/chapters.h"
 #include "app/play/session/present_stats.h"
@@ -33,11 +34,6 @@ namespace kirari::app::play {
 namespace {
 
 using core::Overloaded;
-
-i18n::Translated volume_text(const Controls& controls) {
-  if (controls.muted()) return i18n::ui_tr("Muted");
-  return i18n::ui_tr_format("Volume {} %", std::lround(controls.volume() * 100.0F));
-}
 
 // A file in the log: its name only, the public report says neither the folder nor the user.
 std::string file_for_log(const std::filesystem::path& file) {
@@ -72,6 +68,12 @@ PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
 
 PlaySettings with_kept_choices(const Chain& to, PlaySettings settings) {
   return with_kept_choices(to.kept, std::move(settings));
+}
+
+void set_live_picture(LiveSettings& live, const PlaySettings& settings) {
+  live.set_reduction(reduction_of(settings.downscale));
+  live.set_deband_source(settings.deband);
+  set_live_motion(live, settings);
 }
 
 namespace {
@@ -181,6 +183,7 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const bool filter = wanted.final_scaler != r.final_scaler || wanted.deband != r.deband;
   if (wanted.grain != r.grain) {
     to.screen.set_grain(wanted.grain);
+    to.live.set_film_grain(wanted.grain > 0);
     to.ui.controls().notify(i18n::ui_tr_format("Film grain: {} %", wanted.grain), now_us);
   }
   if (!sharpness && !filter) return;
@@ -195,10 +198,9 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
 }
 
-// The requested interpolation is refused for the session and this file (StageMemory): turning it back on
-// would reopen the chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's
-// "Retry" forgets it. A source outside the anime frame rates (source_fit.h): reopening would leave it without
-// interpolation too.
+// The requested interpolation is refused for this chain (motion_refused): turning it back on would reopen the
+// chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's "Retry" forgets it. A
+// source outside the anime frame rates (source_fit.h): reopening would leave it without interpolation too.
 bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (!to.opened.rife_loaded && motion_off_for_rate(wanted, to.opened.source_fps)) {
     to.ui.controls().notify(
@@ -207,9 +209,12 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
     return true;
   }
   if (wanted.rife_factor < 2 || to.opened.rife_loaded || to.stages == nullptr ||
-      !to.stages->holds(ChainStage::Motion, to.file))
+      !motion_refused(
+          fit_upscaling(wanted, to.source_hdr), *to.stages, to.video.width, to.video.height, to.library,
+          to.file,
+          {.display_hz = display_refresh_hz(to.screen.window()), .source_fps = to.opened.source_fps}))
     return false;
-  to.ui.controls().notify(i18n::ui_tr("Smoothing unavailable: playing without it"), now_us);
+  to.ui.controls().notify(i18n::ui_tr("Interpolation unavailable: playing without it"), now_us);
   return true;
 }
 
@@ -219,7 +224,7 @@ void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
   if (wanted.rife_factor >= 2 && !to.opened.rife_loaded) {
     log_channel("app")->info("interpolation {} requested, no engine loaded", factor_text(factor_of(wanted)));
-    controls.notify(i18n::ui_tr("Smoothing unavailable: playing without it"), now_us);
+    controls.notify(i18n::ui_tr("Interpolation unavailable: playing without it"), now_us);
     return;
   }
   log_channel("app")->info("live interpolation: {}", factor_text(factor_of(wanted)));
@@ -274,7 +279,7 @@ void show_held(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
 
 // The report's facts after a live change: the settings and the chain that play now.
 void note_live_facts(const Chain& to) {
-  note_running_facts(to.running, to.header_text ? to.header_text(to.running) : std::string());
+  note_running_facts(to.running, to.header_text ? to.header_text(to.running) : std::string(), to.source_hdr);
 }
 
 }  // namespace
@@ -288,10 +293,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (wanted.rife_auto != r.rife_auto) {
     if (wanted.rife_auto) controls.notify(i18n::ui_tr("Interpolation: Auto"), now_us);
   }
-  if (to.header_text && (factor_of(wanted) != factor_of(r) || wanted.downscale != r.downscale ||
-                         wanted.hdr_native != r.hdr_native)) {
-    to.session.set_header({to.header_text(wanted)});
-  }
+  if (to.header_text) to.session.set_header({to.header_text(wanted)});
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
     log_channel("app")->info("live downscale: {}", label(wanted.downscale));
@@ -301,7 +303,10 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const bool grade_moved = grade_changed(wanted, r);
   if (grade_moved) {
     // SDR or HDR live: the swapchain changes colour space at the next present.
-    if (wanted.hdr_native != r.hdr_native) to.screen.set_sdr_output(!wanted.hdr_native);
+    if (wanted.hdr_native != r.hdr_native) {
+      to.screen.set_sdr_output(!wanted.hdr_native);
+      apply_looks(to.screen, wanted, to.luts_dir);
+    }
     set_grade(to, wanted);
     to.black_dirty = true;
     to.session.set_output(output_text(to.screen, wanted, to.source_hdr));
@@ -362,6 +367,28 @@ bool must_reopen(const Chain& to, const ApplySettings& apply) {
 // Another engine, a calibration or "Retry": an interpolation cut for lack of a card is tried again.
 void try_motion_again(Chain& to) {
   if (to.motion != nullptr) *to.motion = {};
+}
+
+// The settings of a cut interpolation still say on: Ctrl+I asks for it again, and the guard's next round
+// brings it back (MotionGuard::held).
+bool motion_asked_again(Chain& to, std::int64_t now_us) {
+  if (to.motion == nullptr || !cut_holds(*to.motion, to.running)) return false;
+  try_motion_again(to);
+  to.ui.controls().notify(to.running.rife_auto
+                              ? i18n::ui_tr("Interpolation: Auto")
+                              : i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(to.running))),
+                          now_us);
+  return true;
+}
+
+// Ctrl+I.
+void toggle_motion(Chain& to, std::int64_t now_us) {
+  if (motion_asked_again(to, now_us)) return;
+  PlaySettings wanted = to.running;
+  keep_for_file(to, false, true);
+  std::tie(wanted.rife_factor, wanted.rife_factor_den) =
+      toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
+  if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
 }
 
 // Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
@@ -515,6 +542,14 @@ void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   }
 }
 
+// A volume key: the volume changes and play.toml keeps it (dirty).
+void apply_volume(const Input& key, Chain& to, std::int64_t now_us) {
+  if (const auto volume = change_volume(to.ui.controls(), key, now_us)) to.session.command(Command{*volume});
+  to.running.volume = to.ui.controls().volume();
+  to.ui.set_running(to.running);
+  to.dirty = true;
+}
+
 // Another file to open (home, drag and drop, chosen episode): the chain reopens with it.
 void play_file(Chain& to, const PlayFile& play) {
   log_channel("app")->info("playing {}", file_for_log(play.file));
@@ -532,12 +567,6 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
   Session& session = to.session;
   PlaceboScreen& screen = to.screen;
   Controls& controls = to.ui.controls();
-  const auto volume_changed = [&] {
-    to.running.volume = controls.volume();
-    to.ui.set_running(to.running);
-    to.dirty = true;
-    controls.notify(volume_text(controls), now_us);
-  };
   std::visit(
       Overloaded{
           [&](const Command& command) {
@@ -549,11 +578,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               return;
             }
             if (std::holds_alternative<cmd::ToggleInterpolation>(command)) {
-              PlaySettings wanted = to.running;
-              keep_for_file(to, false, true);
-              std::tie(wanted.rife_factor, wanted.rife_factor_den) =
-                  toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
-              if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
+              toggle_motion(to, now_us);
               return;
             }
             if (std::holds_alternative<cmd::ProcessingOff>(command)) {  // SPAN and finishing stay
@@ -601,10 +626,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               session.toggle_fullscreen();
             }
           },
-          [&](const ToggleMute&) {
-            session.command(Command{controls.toggle_mute()});
-            volume_changed();
-          },
+          [&](const ToggleMute& mute) { apply_volume(mute, to, now_us); },
           [&](const SubtitleDelayStep& step) {
             PlaySettings wanted = to.running;
             if (step.audio) {
@@ -616,10 +638,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
             apply_live(to, wanted, now_us);
           },
-          [&](const VolumeStep& step) {
-            session.command(Command{controls.step_volume(step.delta)});
-            volume_changed();
-          },
+          [&](const VolumeStep& step) { apply_volume(step, to, now_us); },
           [&](const SelectAudio& select) { switch_audio(to, select.track, now_us); },
           [&](const SelectSubtitles& select) { switch_subtitles(to, select.track, now_us); },
           [&](const CycleAudio&) {

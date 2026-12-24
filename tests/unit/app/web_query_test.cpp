@@ -13,9 +13,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/engines/engine_tools.h"
 #include "app/play/session/anilist.h"
 #include "app/play/system/json_scan.h"
 #include "app/play/system/private_file.h"
+#include "app/play/system/updater.h"
 
 using namespace kirari::app::play;
 
@@ -40,7 +42,7 @@ std::filesystem::path scratch_dir(std::string_view name) {
 TEST_CASE("curl: only ASCII on the command line", "[app][web_query]") {
   // U+FF02 becomes '"' and U+00A5 '\' through Windows' best-fit mapping (cp1252, cp932).
   const std::string title = "Show\uFF02 x \u00A5 \u9032\u6483";
-  const std::string body = anilist_request(title);
+  const std::string body = anilist_candidates_request(title);
   const auto args = query_https_args("https://graphql.anilist.co", body, 10);
   REQUIRE(args);
   CHECK(ascii_only(*args));
@@ -62,6 +64,20 @@ TEST_CASE("curl: a private question does not follow redirects", "[app][web_query
   REQUIRE(config != args.end());
   REQUIRE(config + 1 != args.end());
   CHECK(*(config + 1) == "c");
+}
+
+// The settings folder of an account whose name is outside the ANSI code page.
+TEST_CASE("curl: the configuration of a private question is read from its folder", "[app][web_query]") {
+  if (!system_tool("curl")) SKIP("curl not found");
+  const auto dir = scratch_dir("config") / std::filesystem::path(u8"\u65E5\u672C");
+  std::filesystem::create_directories(dir);
+  // Nobody listens on this port: curl went as far as the connection, past the reading of its configuration
+  // (which it leaves with the code 26).
+  const auto got = query_https_private({.url = "https://127.0.0.1:1/", .bearer = "secret"}, dir, 5, {});
+  REQUIRE_FALSE(got);
+  CHECK(got.error().detail == curl_failure(7, 0).detail);
+  CHECK(std::filesystem::is_empty(dir));
+  std::filesystem::remove_all(dir.parent_path());
 }
 
 TEST_CASE("JSON: a request is printable ASCII, its title read back exactly", "[app][web_query]") {

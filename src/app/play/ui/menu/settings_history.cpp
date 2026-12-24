@@ -9,8 +9,17 @@ namespace {
 
 constexpr std::size_t kMaxUndo = 100;
 
+// The A/V delay, whose value belongs to a device: a state may show another one than the device that plays.
+bool is_delay(const SettingKey& key) {
+  return key.section == "audio" && key.name == "delay_ms";
+}
+
 void take(PlaySettings& s, const ExternalChange& changed, const PlaySettings& from) {
-  for (const SettingKey& key : changed.keys) copy_setting(key, from, s);
+  for (const SettingKey& key : changed.keys)
+    if (is_delay(key))
+      take_playing_delay(s, from);
+    else
+      copy_setting(key, from, s);
   if (changed.subtitle_delay) s.subtitle_delay_ms = from.subtitle_delay_ms;
   if (changed.pairs) s.stats.pairs = from.stats.pairs;
 }
@@ -25,9 +34,12 @@ bool ExternalChange::has(std::string_view section, std::string_view name) const 
 ExternalChange external_changes(const PlaySettings& seen, const PlaySettings& running,
                                 const PlaySettings& draft) {
   ExternalChange changed;
+  const auto shown = [&](const SettingKey& key) {
+    if (is_delay(key)) return playing_delay_ms(draft, running.audio_device) == running.audio_delay_ms;
+    return !setting_differs(key, running, draft);
+  };
   for (const SettingKey& key : setting_keys())
-    if (setting_differs(key, seen, running) && setting_differs(key, running, draft))
-      changed.keys.push_back(key);
+    if (setting_differs(key, seen, running) && !shown(key)) changed.keys.push_back(key);
   changed.subtitle_delay = running.subtitle_delay_ms != seen.subtitle_delay_ms &&
                            running.subtitle_delay_ms != draft.subtitle_delay_ms;
   changed.pairs = running.stats.pairs != seen.stats.pairs && running.stats.pairs != draft.stats.pairs;

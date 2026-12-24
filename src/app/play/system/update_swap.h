@@ -50,8 +50,10 @@ std::filesystem::path appimage_backup(const std::filesystem::path& appimage);
 // Is a swap kept, waiting for the new version to prove itself?
 bool swap_kept(const InstallPlace& place);
 // The kept swap undone: the old files back in place, the new ones removed (or, running, set aside). True when
-// something came back.
-std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place);
+// something came back. give_back: the prepared folder the new files came from (a swap cut in the middle),
+// where they return instead, for the next attempt.
+std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place,
+                                            const std::filesystem::path& give_back = {});
 // The new version proved itself: the old files kept aside go; those that do not go now join kirari-files.txt,
 // for remove_set_aside.
 void settle_swap(const InstallPlace& place);

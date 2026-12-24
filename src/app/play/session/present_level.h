@@ -144,12 +144,21 @@ constexpr bool timing_level(PresentLevel level) {
   return level == PresentLevel::Timing || level == PresentLevel::TimingAbsolute;
 }
 
+// What present timing says of a presentation read back: without a date yet, it is asked again; complete
+// without a date, it was dropped before the display and will not be returned any more. Its place in the
+// driver's queue is free again: kept in flight, a few of them would stop the date requests for good.
+enum class TimingReport : std::uint8_t { Waiting, Dropped, Dated };
+constexpr TimingReport timing_report(bool complete, std::uint32_t stages, std::uint64_t time) {
+  if (stages > 0 && time != 0) return TimingReport::Dated;
+  return complete ? TimingReport::Dropped : TimingReport::Waiting;
+}
+
 // Present timing stays silent: kSilentPresents presentations sent, no date returned. The level then falls
 // back to fallback_level: wp_presentation if it is open, otherwise sampling if it is offered, otherwise
 // nothing (a "wait" level without present_wait2 would sample nothing and mislead the log).
 inline constexpr std::uint64_t kSilentPresents = 120;
-constexpr bool feedback_silent(std::uint64_t issued, std::uint64_t returned) {
-  return returned == 0 && issued >= kSilentPresents;
+constexpr bool feedback_silent(std::uint64_t issued, std::uint64_t dated) {
+  return dated == 0 && issued >= kSilentPresents;
 }
 constexpr PresentLevel fallback_level(bool wayland_open, const PresentCaps& caps) {
   if (wayland_open) return PresentLevel::Wayland;
@@ -236,19 +245,20 @@ constexpr bool host_stamp_in_ticks(std::uint64_t value, std::uint64_t per_second
 
 // --- Lost surface, snapshot ---
 
-// The swapchain image acquisitions that fail in a row on a visible window, with a healthy device: lost
-// surface (VK_ERROR_SURFACE_LOST_KHR, unplugged screen that the compositor destroyed). Nothing brings it back
-// in this process: beyond kLostSurfaceUs, the screen says so and playback restarts (as for a lost GPU),
-// instead of an endlessly frozen image under the continuing sound.
+// The images that fail in a row on a visible window, with a healthy device, at their acquisition or at their
+// presentation (a driver says a lost surface first to either): lost surface (VK_ERROR_SURFACE_LOST_KHR,
+// unplugged screen that the compositor destroyed). Nothing brings it back in this process: beyond
+// kLostSurfaceUs, the screen says so and playback restarts (as for a lost GPU), instead of an endlessly
+// frozen image under the continuing sound.
 inline constexpr std::int64_t kLostSurfaceUs = 3'000'000;
 class AcquireStreak {
  public:
-  // A failure at now_us; true when the failures have lasted kLostSurfaceUs without a success.
+  // A failure at now_us; true when the failures have lasted kLostSurfaceUs without an image presented.
   constexpr bool failed(std::int64_t now_us) {
     if (since_us_ == 0) since_us_ = now_us;
     return now_us - since_us_ >= kLostSurfaceUs;
   }
-  // An image acquired, or a hidden window (nothing is requested there): the series stops.
+  // An image presented, or a hidden window (nothing is requested there): the series stops.
   constexpr void reset() { since_us_ = 0; }
 
  private:

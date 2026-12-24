@@ -57,6 +57,15 @@ FieldMode field_mode_of(const TrackInfo& track) {
   return track.field_match ? FieldMode::MatchFields : FieldMode::Deinterlace;
 }
 
+// fieldmatch only reads 8 bits, and FFmpeg reduces the images to them without a word. A second input (ppsrc)
+// takes them untouched, but FFmpeg 9.1 then sizes its copies of the first by the depth of the second, and
+// sews lines of the wrong field.
+void warn_if_reduced(const AVFrame& frame, FieldMode mode, spdlog::logger& log) {
+  const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame.format));
+  if (mode == FieldMode::Deinterlace || desc == nullptr || desc->comp[0].depth <= 8) return;
+  log.warn("interlaced frames: their fields are matched in 8 bits, {} loses the others", desc->name);
+}
+
 }  // namespace
 
 int background_decoder_threads() {
@@ -391,10 +400,12 @@ struct VideoDecoder::State {
       if (!recorded) return std::unexpected(recorded.error());
       ready = std::move(*recorded);
     }
+    const std::int64_t file_us = opened.telecined() ? frame->pts : AV_NOPTS_VALUE;
     bool fallback_used = false;
     auto decoded = to_decoded_frame(std::move(frame), pts, duration, std::move(ready), full_host_formats,
                                     host_422, last_color ? &*last_color : nullptr, &fallback_used);
     if (!decoded) return std::unexpected(std::move(decoded.error()));
+    decoded->file_us = file_us;
     if (fallback_used) {
       if (!color_fallback_logged)
         log->warn("frame colour tag outside the vocabulary: the previous colour stays");
@@ -472,15 +483,17 @@ struct VideoDecoder::State {
         return refuse(RefusalCode::DecoderUnavailable, std::format("no {} decoder", avcodec_get_name(id)));
       }
       // The image reduced by NVDEC, otherwise the ordinary software decoder.
-      if (!options.cuvid_resize.empty()) {
-        const std::string cuvid = std::format("{}_cuvid", avcodec_get_name(id));
-        if (const AVCodec* reduced = avcodec_find_decoder_by_name(cuvid.c_str()); reduced == nullptr) {
-          log->info("{} missing from FFmpeg: full-size software decoding", cuvid);
+      if (!options.cuvid_resize.empty() && track.in_fields()) {
+        log->info("track in fields: full-size software decoding");
+      } else if (!options.cuvid_resize.empty()) {
+        if (const AVCodec* reduced = cuvid_decoder(id); reduced == nullptr) {
+          log->info("no NVDEC decoder of {} in FFmpeg: full-size software decoding", avcodec_get_name(id));
         } else if (auto opened_reduced = open_codec(*reduced, track, 1, options.cuvid_resize);
                    !opened_reduced) {
-          log->info("{} refused ({}): full-size software decoding", cuvid, opened_reduced.error().detail);
+          log->info("{} refused ({}): full-size software decoding", reduced->name,
+                    opened_reduced.error().detail);
         } else {
-          log->info("{}: frames reduced to {}", cuvid, options.cuvid_resize);
+          log->info("{}: frames reduced to {}", reduced->name, options.cuvid_resize);
           return {};
         }
       }
@@ -555,7 +568,7 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   state->host_422 = options.host_422;
   state->grain_split = options.grain_split;
   state->pulldown = PulldownClock(track);
-  state->deinterlacer = Deinterlacer(field_mode_of(track), options.centred_telecine);
+  state->deinterlacer = Deinterlacer(field_mode_of(track));
   if (track.frame_rate.num > 0 && track.frame_rate.den > 0) {
     state->nominal_duration_us = av_rescale(1'000'000, track.frame_rate.den, track.frame_rate.num);
   }
@@ -855,12 +868,14 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   // An interlaced image in host memory goes through bwdif, with one image of delay.
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
-    if (!s.deinterlacer.active())
+    if (!s.deinterlacer.active()) {
       s.log->info("interlaced frames: {}", s.opened.soft_telecine ? "telecine or true video, by their fields"
                                            : s.opened.inverse_telecine
                                                ? "inverse telecine (fieldmatch, decimate)"
                                            : s.opened.field_match ? "same-instant fields (fieldmatch, bwdif)"
                                                                   : "bwdif deinterlacing");
+      warn_if_reduced(*frame, field_mode_of(s.opened), *s.log);
+    }
     if (auto pushed = s.deinterlacer.push(std::move(frame)); !pushed) return std::unexpected(pushed.error());
     auto out = s.deinterlacer.pull();
     if (!out) return std::unexpected(out.error());

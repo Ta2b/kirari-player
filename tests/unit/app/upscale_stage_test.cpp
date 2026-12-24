@@ -23,6 +23,7 @@
 #include "chain/run/live_settings.h"
 #include "core/clock.h"
 #include "doubles.h"
+#include "media/shot_cutter.h"
 #include "stage_rig.h"
 #include "upscale_rig.h"
 
@@ -90,6 +91,32 @@ TEST_CASE("gpu stage: without interpolation, one output per frame, slots and sem
   CHECK(rig.reported().empty());
 }
 
+// The dates of the pair, not the announced rate, say how far apart its outputs are (RingFrame::spacing_us).
+TEST_CASE("gpu stage: each output carries the spacing of its own pair", "[app][stage]") {
+  const bool interpolated = GENERATE(false, true);
+  CAPTURE(interpolated);
+  Rig rig;
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.5, 1000);  // scene cut
+  rig.start(rig.setup(interpolated));
+  // 25 fps, a slow pair of 200 ms, one of 500 ms (too long to interpolate), then 25 fps again.
+  const std::vector<std::int64_t> pts{40'000, 80'000, 280'000, 780'000, 820'000, 860'000};
+  for (std::uint32_t id = 1; id <= pts.size(); ++id)
+    REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, pts[id - 1], 0)));
+  REQUIRE(rig.collect(interpolated ? 9 : 6));
+  rig.stage.reset();
+  std::vector<std::int64_t> spacings;
+  for (const RingFrame& frame : rig.sink.frames()) spacings.push_back(frame.spacing_us);
+  if (interpolated) {
+    // Nothing before the first; the cut, left without its middle on purpose, keeps the ×2 spacing.
+    CHECK(shape_of(rig.sink.frames()) ==
+          std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "5", "5-6", "6"});
+    CHECK(spacings ==
+          std::vector<std::int64_t>{0, 20'000, 20'000, 100'000, 100'000, 500'000, 20'000, 20'000, 20'000});
+  } else {
+    CHECK(spacings == std::vector<std::int64_t>{0, 40'000, 200'000, 500'000, 40'000, 40'000});
+  }
+}
+
 TEST_CASE("×1: the upscaled frame leaves through enqueue_ring, only once", "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(false));
@@ -143,6 +170,49 @@ TEST_CASE("gpu stage: RIFE ×2, one intermediate frame per pair; cut and held dr
   CHECK(counts.held == 1);
   CHECK(counts.late == 0);
   CHECK(rig.reported().empty());
+}
+
+// Source 4 opens a shot. Playback shows the film evenly, 15 ms before the instants the file gives its
+// pictures, which date the shots: on its own instants, the cut would fall between 4 and 5.
+TEST_CASE("gpu stage: a telecined source finds its cuts at the file's instants", "[app][stage]") {
+  constexpr std::int64_t kFileLeadUs = 15'000;
+  const auto drba = GENERATE(false, true);
+  CAPTURE(drba);
+  Rig rig;
+  // RIFE's measurement alone sees no cut there; with the shots', either would do.
+  rig.backend.score(SourceId{3}, SourceId{4}, 0.10, 1000);
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.10, 1000);
+  media::Shot first;
+  first.end_us = 4 * kPeriodUs + kFileLeadUs;
+  first.cut_before = false;
+  media::Shot second;
+  second.start_us = first.end_us;
+  second.end_us = 1'000'000;
+  rig.live->cuts().set_shots(std::vector<media::Shot>{first, second});
+  UpscaleSetup s = rig.setup(true);
+  if (drba) {
+    s.rife = nullptr;
+    s.distil_drba = &rig.drba;
+  }
+  rig.start(std::move(s));
+  const auto telecined = [](std::uint32_t id) {
+    DecodedFrame frame = test::host_frame(id, kWidth, kHeight, id * kPeriodUs, 0);
+    frame.file_us = frame.pts_us + kFileLeadUs;
+    return frame;
+  };
+  for (std::uint32_t id = 1; id <= 6; ++id) REQUIRE(rig.push(telecined(id)));
+  rig.stage->post(StreamEnd{.epoch = 0});
+  REQUIRE(rig.collect(10));
+  rig.stage.reset();
+
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  CHECK(shape_of(frames) ==
+        std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "4-5", "5", "5-6", "6"});
+  CHECK(rig.live->counts().cuts == 1);
+  for (const RingFrame& f : frames) {
+    CAPTURE(f.pts_us, f.left.value, f.right.value);
+    CHECK(shot_us(f) == f.pts_us + kFileLeadUs);
+  }
 }
 
 TEST_CASE("gpu stage: during playback, the source of a held drawing is neither written nor presented",
@@ -602,6 +672,37 @@ TEST_CASE("gpu stage: late on the master clock, the pair comes out without inter
   CHECK(rig.backend.count("engine rife") == 0);
   CHECK(rig.live->counts().late == 3);
   CHECK(rig.live->counts().pairs == 0);  // not measured: nothing to interpolate
+}
+
+TEST_CASE("gpu stage: a late pair reads the measurement launched ahead for it", "[app][stage]") {
+  // A single slot paces the stage: 3 and 4 wait behind the pair (1, 2), so (3, 4) is measured during (2, 3).
+  Rig rig;
+  MovingClock clock;
+  clock.value =
+      ClockSnapshot{.media_us = 0, .host_us = host_now_us(), .rate = 1e-6, .epoch = 0, .valid = true};
+  UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
+  s.clock = &clock;
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1, false));
+  rig.feed(2, 2);
+  REQUIRE(logged(rig, "rife_input"));
+  rig.feed(3, 4);
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  while (rig.backend.count("scores_start 3 4") == 0 && std::chrono::steady_clock::now() < deadline) {
+    rig.release_all();
+    std::this_thread::sleep_for(1ms);
+  }
+  // An output period later, 3.5 is past, 4 is not.
+  clock.jump(4 * kPeriodUs - 15'000);
+  REQUIRE(rig.collect(6));
+  rig.stage.reset();
+
+  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4"});
+  CHECK(rig.live->counts().late == 1);
+  CHECK(rig.backend.count("scores_start 3 4") == 1);
+  CHECK(rig.backend.count("scores_now 3 4") == 0);  // the host does not wait for a second one
+  CHECK(rig.live->counts().pairs == 2);             // nothing to interpolate in the late one
 }
 
 TEST_CASE("gpu stage: GPU overwhelmed, the frames' measured delay skips the whole pair", "[app][stage]") {

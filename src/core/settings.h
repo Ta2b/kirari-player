@@ -51,7 +51,8 @@ struct Settings {
 std::expected<void, Refusal> validate_settings(const Settings& settings);
 
 // Tolerant reading: a wrong value (type, unknown engine, out of range, duplicate) is dropped alone and named
-// in skipped; the rest holds. Refusal only for the whole file: TOML syntax, missing or newer version.
+// in skipped; the rest holds. Refusal only for the whole file: TOML syntax, version missing or below
+// 1. A newer version is read with the keys this one knows, and named in skipped.
 std::expected<Settings, Refusal> parse_settings(std::string_view toml_text,
                                                 std::vector<std::string>* skipped = nullptr);
 // Missing file: default settings. Unreadable file: refusal, never a silent default.

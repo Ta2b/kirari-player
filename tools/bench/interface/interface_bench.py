@@ -89,8 +89,8 @@ def measure(rows, launched_us=None):
     out["render_resize_ms"] = [num(r, "render_us") / 1000 for r in rows if "t" in r["why"]]
     hosts = [num(r, "host_us") for r in rows]
     out["gap_max_ms"] = [max((b - a for a, b in zip(hosts, hosts[1:])), default=0) / 1000]
-    lost = lambda r: num(r, "missing") + num(r, "dropped")  # noqa: E731
-    out["lost"] = [lost(rows[-1]) - lost(rows[0])]
+    # A skipped frame raises both counters: the larger rise, as the player counts (lost_frames, frame_stats.h).
+    out["lost"] = [max(num(rows[-1], key) - num(rows[0], key) for key in ("missing", "dropped"))]
     # The seek: the input seen by input_us dates the key; the arrival is the first new frame, within
     # SEEK_WINDOW_US, whose pts moved at least SEEK_JUMP_US more than the elapsed time (playback alone does
     # not count).

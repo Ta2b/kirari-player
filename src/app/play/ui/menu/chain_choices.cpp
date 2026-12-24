@@ -76,6 +76,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(c.model_places) : GmfssAvailability{};
   // The machine's models, whether SPAN runs or not: a disabled upscaling does not empty the menu.
   const std::optional<ModelChoice>& span = c.model ? c.model : c.span_list;
+  const std::optional<core::EngineId> in_use = engine_of_library(p.library->path());
   return SettingsChoices{
       .models = span ? span->available : std::vector<std::string>{},
       .default_model = span ? span->default_name : std::string(),
@@ -101,9 +102,8 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
           motion_models_refresh(p.options, p.paths, gpu_facts(p.screen), gmfss_supported, std::move(probe)),
       .hdr_output = p.screen.hdr_output(),
       .auto_peak = auto_peak,
-      .engine_in_use = engine_of_library(p.library->path()),
-      .engine_note =
-          fallback_note(p.engines, p.library->path(), gpu_facts(p.screen), p.library->passed_over_code()),
+      .engine_in_use = in_use,
+      .engine_note = fallback_note(p.engines, in_use, gpu_facts(p.screen), p.library->passed_over_code()),
       .source_file = p.options.file,
       .kernel_check_allowed = p.options.kernel_check,
       .stage_note = with_cuda_note(stage_panel_note(c.stage_notes), p.cuda_set_aside)};

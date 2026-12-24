@@ -2,12 +2,14 @@
 #include "app/play/system/update_install.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
 #include <fstream>
 #include <mutex>
 #include <optional>
 #include <system_error>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -638,10 +640,7 @@ bool located_here(const fs::path& ready, const InstallPlace& place) {
 }
 
 bool ready_for(const UpdateState& state, const InstallPlace& place) {
-  if (state.ready_path.empty()) return false;
-  const fs::path ready = core::path_from_utf8(state.ready_path);
-  std::error_code error;
-  return fs::exists(ready, error) && located_here(ready, place);
+  return !prepared_here(state, place).empty();
 }
 
 // Why this round does not download version: an answer for the page, or nothing.
@@ -707,7 +706,7 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
   // closing (prepare_late) and the launch screen no longer skip it. A new failure sets it aside again.
   if (when.manual && state.refused_version == version)
     std::ignore = change_update_state(state_file, [](UpdateState& s) { s.refused_version.clear(); });
-  // During a video, the unpacking waits: the closing of the restart does it.
+  // During a video, the unpacking waits: the end of the video, or the restart, does it (prepare_asked).
   if (playing_now(when)) return ready_message(version);
   auto prepared = prepare_fetched(state_file, place, **file, sha256, version, unpack, stop);
   if (!prepared) note_failure(state_file, version, prepared.error());
@@ -736,13 +735,31 @@ void clean_set_aside(const InstallPlace& place) {
   if (!swap_kept(place)) remove_set_aside(place.target);
 }
 
-void clean_copied_appimages(const fs::path& appimage, const UpdateState& state) {
+// ".<name>.kirari-old", ".<name>.kirari-trial", ".<name>.<version>.kirari-new": a file of the update whose
+// .AppImage is no longer in the folder. A name and a version both hold dots: every reading is tried.
+bool orphan_of_appimage(const fs::path& path) {
+  std::string name = core::to_utf8(path.filename());
+  const std::size_t kind = name.rfind(".kirari-");
+  if (!name.starts_with('.') || kind == std::string::npos || kind == 0) return false;
+  constexpr std::array<std::string_view, 4> kKinds{".kirari-old", ".kirari-trial", ".kirari-new",
+                                                   ".kirari-part"};
+  if (!std::ranges::contains(kKinds, std::string_view(name).substr(kind))) return false;
+  for (std::size_t end = kind; end != std::string::npos && end > 1; end = name.rfind('.', end - 1)) {
+    std::error_code error;
+    const fs::path image = path.parent_path() / core::path_from_utf8(name.substr(1, end - 1));
+    if (fs::symlink_status(image, error).type() != fs::file_type::not_found) return false;
+  }
+  return true;
+}
+
+void clean_beside_appimage(const fs::path& appimage, const UpdateState& state) {
   const fs::path ready = core::path_from_utf8(state.ready_path);
   std::error_code error;
   std::vector<fs::path> gone;
   for (fs::directory_iterator it(appimage.parent_path(), error), end; !error && it != end;
        it.increment(error))
-    if (is_copied_appimage(it->path(), appimage) && it->path() != ready) gone.push_back(it->path());
+    if ((is_copied_appimage(it->path(), appimage) && it->path() != ready) || orphan_of_appimage(it->path()))
+      gone.push_back(it->path());
   for (const fs::path& path : gone) remove_quietly(path);
 }
 
@@ -763,18 +780,23 @@ void clean_downloads(const fs::path& app_data, const UpdateState& state) {
 
 }  // namespace
 
-void clean_install_leftovers(const InstallPlace& place, const fs::path& app_data, const UpdateState& state) {
+void clean_install_leftovers(const InstallPlace& place, const fs::path& state_file) {
   const std::unique_lock busy(install_mutex(), std::try_to_lock);
   if (!busy.owns_lock()) return;
   // Another process of the player installing: its files are not leftovers.
-  const auto locked = lock_install(app_data, false);
+  const auto locked = lock_install(state_file.parent_path(), false);
   if (!locked) return;
+  const auto state = read_update_state(state_file);
+  if (!state) {
+    log_channel("app")->info("update: {}; no clean-up", state.error().detail);  // i18n-ok: log
+    return;
+  }
   if (folder_kind(place.kind)) {
-    clean_unpacked(place.target, state);
+    clean_unpacked(place.target, *state);
     clean_set_aside(place);
   }
-  if (place.kind == InstallKind::AppImage) clean_copied_appimages(place.target, state);
-  clean_downloads(app_data, state);
+  if (place.kind == InstallKind::AppImage) clean_beside_appimage(place.target, *state);
+  clean_downloads(state_file.parent_path(), *state);
 }
 
 // --- Installation ---
@@ -790,7 +812,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
 
 namespace {
 
-// The video left no time to prepare the download: it is checked again and prepared now, the window closed.
+// The video left no time to prepare the download: it is checked again and prepared now.
 std::expected<void, Refusal> prepare_late(const fs::path& state_file, const InstallPlace& place,
                                           const UpdateState& state, const Unpack& unpack,
                                           const std::stop_token& stop = {}) {
@@ -838,14 +860,21 @@ std::expected<void, Refusal> swap_in(const fs::path& ready, const InstallPlace& 
 #endif
 }
 
-// After a swap that failed: is the prepared update still whole, for the next attempt?
-bool still_prepared(const fs::path& ready, const InstallPlace& place) {
+}  // namespace
+
+fs::path prepared_here(const UpdateState& state, const InstallPlace& place) {
+  if (state.ready_path.empty()) return {};
+  fs::path ready = core::path_from_utf8(state.ready_path);
+  std::error_code error;
+  if (!fs::exists(ready, error) || !located_here(ready, place)) return {};
+  return ready;
+}
+
+bool prepared_whole(const fs::path& ready, const InstallPlace& place) {
   if (folder_kind(place.kind)) return prepared_complete(ready);
   std::error_code error;
   return fs::is_regular_file(ready, error);
 }
-
-}  // namespace
 
 std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, const InstallPlace& place,
                                                 const std::stop_token& stop) {
@@ -867,6 +896,32 @@ std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, cons
   if (read->attempt_version == read->fetched_version && core::unix_now_s() < read->retry_after_unix)
     return {};
   // Another process of the player installing or cleaning: the next round.
+  const auto locked = lock_install(state_file.parent_path(), false);
+  if (!locked) return {};
+  return prepare_late(state_file, place, *read, unpack, stop);
+}
+
+bool asked_unprepared(const UpdateState& state, const InstallPlace& place) {
+  return state.install_asked && state.ready_version.empty() && !state.fetched_version.empty() &&
+         state.refused_version != state.fetched_version && installs_at_close(state, place);
+}
+
+std::expected<void, Refusal> prepare_asked(const fs::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop) {
+  return prepare_asked(state_file, place, stop, Unpack(system_unpack));
+}
+
+std::expected<void, Refusal> prepare_asked(const fs::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop, const Unpack& unpack) {
+  std::unique_lock busy(install_mutex(), std::try_to_lock);
+  while (!busy.owns_lock()) {
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::ignore = busy.try_lock();
+  }
+  const auto read = read_update_state(state_file);
+  if (!read) return std::unexpected(read.error());
+  if (!asked_unprepared(*read, place)) return {};
   const auto locked = lock_install(state_file.parent_path(), false);
   if (!locked) return {};
   return prepare_late(state_file, place, *read, unpack, stop);
@@ -958,7 +1013,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (auto marked = write_copy_record(place, swapping); !marked) return failed(marked.error(), true);
   if (auto swapped = swap_in(ready, place); !swapped) {
     if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
-    return failed(swapped.error(), still_prepared(ready, place));
+    return failed(swapped.error(), prepared_whole(ready, place));
   }
   remove_quietly(unpack_folder(place.target));
 
@@ -1023,12 +1078,14 @@ std::expected<bool, Refusal> install_if_asked(const fs::path& state_file, const 
   return install_at_close(state_file, place, held, self_test, unpack);
 }
 
-void install_held_back(const fs::path& state_file, bool restarting, const Refusal& why) {
+void install_held_back(const fs::path& state_file, bool restarting, const Refusal& why, std::string version) {
   const UpdateState state = load_update_state(state_file);
   if (!state.install_asked) return;
   std::ignore = change_update_state(state_file, [](UpdateState& s) { s.install_asked = false; });
-  const std::string& version = state.ready_version.empty() ? state.fetched_version : state.ready_version;
-  if (restarting && !version.empty()) say_not_installed(state_file, version, why);
+  if (version.empty()) version = state.ready_version.empty() ? state.fetched_version : state.ready_version;
+  if (!restarting || version.empty()) return;
+  log_channel("app")->warn("update: {} not installed: {}", version, why.detail);  // i18n-ok: log
+  say_not_installed(state_file, version, why);
 }
 
 }  // namespace kirari::app::play

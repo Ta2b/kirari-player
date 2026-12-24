@@ -3,6 +3,7 @@
 // missed frames, lag behind the clock.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,12 @@ class Window {
   mutable std::array<std::int64_t, kSize> sorted_{};
   mutable bool sorted_valid_ = false;
 };
+
+// The frames lost, from the two counters below: a skipped frame (dropped) also leaves a hole in the pts
+// (missing), and counts once.
+constexpr std::int64_t lost_frames(std::int64_t missing, std::int64_t dropped) {
+  return std::max(missing, dropped);
+}
 
 struct FrameStats {
   std::int64_t presents = 0;    // presentations, redraws included

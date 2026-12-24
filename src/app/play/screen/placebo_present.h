@@ -1,14 +1,16 @@
 // What placebo_open.cpp asks of Vulkan for the presentation feedback and what it reads back: the extensions
 // and features of present_id2, present_wait2, present_timing and calibrated timestamps, the surface's
 // capabilities, the swapchain's flags. The choice itself is pure (present_level.h). Nothing is requested with
-// --present=open: the device is created without them.
+// --present=open: the device is created without them. And what an image that did not reach the screen means.
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include <libplacebo/vulkan.h>
 
 #include "app/play/session/present_level.h"
+#include "core/types.h"
 
 namespace spdlog {
 class logger;
@@ -48,8 +50,21 @@ PresentCaps read_present_caps(pl_vulkan vk, VkSurfaceKHR surface);
 // The swapchain's creation flags at the chosen level (0 at Open and Wayland).
 VkSwapchainCreateFlagsKHR present_flags(PresentLevel level, const PresentCaps& caps);
 
-// In the log: the surface's colour formats, and the capabilities behind the chosen level.
-void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface);
+// Does the surface offer HDR10? Its colour formats go in the log.
+bool surface_offers_hdr10(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface);
+// The capabilities behind the chosen level, in the log.
 void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCaps& caps);
+
+// An image that did not reach the screen: refused is the answer of vkQueuePresentKHR, VK_SUCCESS for an image
+// that was not acquired. lasting: no image has been presented for kLostSurfaceUs (AcquireStreak). Nothing:
+// this image alone is lost, the next one is tried. A lost device is said at once. A refusal that lasts is a
+// lost surface, which the relaunch creates again, or the driver's own (its memory, an internal error), which
+// lightens the chain (display_retreats). Pure.
+std::optional<Refusal> unshown_refusal(VkResult refused, bool lasting);
+
+// Does the driver say the device lost? libplacebo only marks its own lost on a refused submission, and an
+// image that is not acquired submits nothing: asked when an image is not shown, of a semaphore of its own
+// (the home screen has no ring). False too when nothing can be asked.
+bool driver_lost_device(VkInstance instance, VkDevice device, PFN_vkGetInstanceProcAddr get_proc_addr);
 
 }  // namespace kirari::app::play

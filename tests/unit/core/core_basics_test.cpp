@@ -1,5 +1,7 @@
 // The building blocks of the base that only the GPU tests exercised: DynamicLibrary, text.h, the permissions
 // kept by the atomic write and the slot returned by an inbox whose message throws.
+#include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -11,6 +13,7 @@
 #include "core/file_sync.h"
 #include "core/inbox.h"
 #include "core/text.h"
+#include "core/wall_clock.h"
 
 namespace fs = std::filesystem;
 
@@ -80,4 +83,28 @@ TEST_CASE("Inbox: a message that throws does not keep its place (C20-07)", "[cor
   CHECK(inbox.pending<Fragile>() == 0);
   const Fragile good;
   CHECK(inbox.try_push(good));
+}
+
+TEST_CASE("the day of a file is the user's, not UTC's", "[core]") {
+  // The process's time zone, given back at the end.
+  const auto live_in = [](const std::string& zone) {
+#ifdef _WIN32
+    _putenv_s("TZ", zone.c_str());
+    _tzset();
+#else
+    if (zone.empty())
+      unsetenv("TZ");
+    else
+      setenv("TZ", zone.c_str(), 1);
+    tzset();
+#endif
+  };
+  const char* set = std::getenv("TZ");
+  const std::string before = set != nullptr ? set : "";
+  constexpr std::int64_t kHalfPastEleven = 1'798'068'600;  // 2026-12-23 23:30 UTC
+  live_in("UTC0");
+  CHECK(kirari::core::local_day(kHalfPastEleven) == "2026-12-23");
+  live_in("CET-1");  // half past midnight in France
+  CHECK(kirari::core::local_day(kHalfPastEleven) == "2026-12-24");
+  live_in(before);
 }

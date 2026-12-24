@@ -81,6 +81,8 @@ struct RenderTarget {
   // (ass_set_line_position, like mpv's sub-pos): libass only moves events without an explicit position, each
   // one whole. A \pos or \move sign stays on its signboard.
   float line_lift = 0.0F;
+  // Largest side of an atlas: what the textures of the card that draws it allow, kMaxAtlasSide at most.
+  int atlas_side = kGuaranteedAtlasSide;
   friend bool operator==(const RenderTarget&, const RenderTarget&) = default;
 };
 
@@ -137,12 +139,18 @@ class SubtitleRenderer {
   std::expected<RenderOutcome, Refusal> render_at(const SubtitleTrack& track, const RenderRequest& request,
                                                   AtlasPool& pool, bool use_margins, bool may_grow);
   // The pieces of the last reduced render, enlarged by shrink_, would fit in an atlas.
-  bool fits_unshrunk() const;
+  bool fits_unshrunk(int atlas_side) const;
+  // The color of a piece on screen, converted like VSFilter if the track asks for it.
+  Rgba8 shown_color(const ass_image& image) const;
+  // The pieces are those of current_ and rects_, wherever they are on screen.
+  bool same_content() const;
+  // Renders into pieces_ and says what changed. 0: same images; 1: same coverages, moved; 2: new content.
+  int render_pieces(const SubtitleTrack& track, long long now_ms);
   // Nothing on screen: back to full size (`full`) and a quiet window until the next event.
   void clear_screen(const RenderTarget& full, bool use_margins, const ass_track& events, long long now_ms);
   static RenderTarget shrunk(RenderTarget target, int shrink);
   static constexpr int kMaxShrink = 4;
-  std::expected<RenderOutcome, Refusal> build(SubtitleFrame frame, AtlasPool& pool);
+  std::expected<RenderOutcome, Refusal> build(SubtitleFrame frame, AtlasPool& pool, int atlas_side);
   std::unexpected<Refusal> refuse_content(Refusal refusal);
 
   Handle renderer_;

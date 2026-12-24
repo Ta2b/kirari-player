@@ -73,6 +73,20 @@ TEST_CASE("Settings: without settings.toml, the first launch defaults", "[settin
   CHECK(validate_settings(Settings{}));
 }
 
+// Cut to 0 bytes by a power cut, or emptied by hand: nothing to set aside.
+TEST_CASE("Settings: a blank settings.toml reads as absent, and is written again", "[settings]") {
+  const fs::path dir = scratch("settings-blank");
+  const fs::path path = dir / "settings.toml";
+  for (const std::string_view blank : {"", " \r\n\t\n"}) {
+    write(path, std::string(blank));
+    const auto settings = load_settings(path);
+    REQUIRE(settings);
+    CHECK(*settings == Settings{});
+    REQUIRE(save_settings(path, full()));
+    CHECK(load_settings(path) == full());
+  }
+}
+
 TEST_CASE("Settings: the RTX HDR SDKs of an old settings.toml are forgotten", "[settings]") {
   auto settings = parse_settings(
       "version = 1\n[engines]\nchosen = [\"vulkan\", \"tensorrt\", \"maxine_vfx\"]\n"

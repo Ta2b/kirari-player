@@ -22,6 +22,19 @@ TEST_CASE("VRR read back: a change is kept only after two equal reads", "[app][d
   CHECK_FALSE(watch.observe(false));
 }
 
+// The window goes through a screen whose EDID does not read (dock, virtual screen) and comes back.
+TEST_CASE("VRR read back: a screen forgotten says its arming again when it comes back", "[app][display]") {
+  VrrWatch watch(true);
+  CHECK_FALSE(watch.observe(false));  // waiting for its confirmation
+  watch.forget();
+  CHECK_FALSE(watch.armed());
+  CHECK_FALSE(watch.known_armed());
+  CHECK_FALSE(watch.observe(true));
+  CHECK(watch.observe(true) == std::optional<bool>(true));
+  watch.forget();
+  CHECK(watch.observe_sure(true) == std::optional<bool>(true));
+}
+
 TEST_CASE("VRR read back: present timing prevails over the ioctl and switches at once", "[app][present]") {
   VrrWatch watch(false);
   // The ioctl says armed once: to be confirmed; present timing says armed: kept at the first reading.

@@ -61,6 +61,10 @@ constexpr std::array kMessages{
     Entry{"Settings opened on {}: \"Set default\" at the top of the page, or one type at a time.",
           "Paramètres ouverts sur {} : « Définir par défaut » en haut de la page, ou un type à la fois."},
     Entry{"Shortcut ignored: {}", "Raccourci ignoré : {}"},
+    Entry{"user.toml is invalid (line {}): default shortcuts",
+          "user.toml est invalide (ligne {}) : raccourcis par défaut"},
+    Entry{"user.toml cannot be read: default shortcuts",
+          "user.toml ne peut pas être lu : raccourcis par défaut"},
     Entry{"Step {} of {}: {}", "Étape {} sur {} : {}"},
     Entry{"Test {} could not start: {}", "L'essai {} n'a pas pu démarrer : {}"},
     Entry{"Test {} produced nothing: it ended without readable measurements{}{}",
@@ -74,6 +78,9 @@ constexpr std::array kMessages{
     Entry{"The player is up to date", "Le lecteur est à jour"},
     Entry{"A test ran on another engine than the first one: it is not counted.",
           "Un essai a joué sur un autre moteur que le premier : il n'est pas compté."},
+    Entry{"This display shows no interpolated frame: nothing above the card's estimate is kept.",
+          "Cet écran ne montre aucune image interpolée : rien n'est retenu au-dessus de l'estimation de la "
+          "carte."},
     Entry{"The search for a finer picture is left to the next optimization: the engines were just built.",
           "La recherche d'une image plus fine est remise à la prochaine optimisation : les moteurs viennent "
           "d'être construits."},
@@ -85,10 +92,13 @@ constexpr std::array kMessages{
           "frames without presentation feedback on this driver.",
           "Kirari ne répond plus dans le pilote graphique et va se fermer. Relancez-le : il présentera les "
           "images sans retour de présentation sur ce pilote."},
-    Entry{"Closing the video blocked for a minute (graphics driver, or a file on a disk or share that no "
-          "longer answers). Kirari will close: start it again.",
-          "La fermeture de la vidéo bloque depuis une minute (pilote graphique, ou fichier sur un disque ou "
-          "un partage qui ne répond plus). Kirari va se fermer : relancez-le."},
+    Entry{"Closing the video blocked for a minute (graphics driver, a file on a disk or share that no longer "
+          "answers, or subtitles too heavy to draw). Kirari will close: start it again.",
+          "La fermeture de la vidéo bloque depuis une minute (pilote graphique, fichier sur un disque ou un "
+          "partage qui ne répond plus, ou sous-titres trop lourds à dessiner). Kirari va se fermer : "
+          "relancez-le."},
+    Entry{"Kirari stopped responding inside the graphics driver and will close. Start it again.",
+          "Kirari ne répond plus dans le pilote graphique et va se fermer. Relancez-le."},
     Entry{
         "Kirari stopped responding inside the graphics driver and will close. Start it again: if it freezes "
         "there once more, it will present frames without presentation feedback on this driver.",
@@ -101,12 +111,12 @@ constexpr std::array kMessages{
     Entry{"engine build cancelled", "construction du moteur annulée"},
     Entry{"Engine build cancelled: playing without upscaling",
           "Construction annulée : lecture sans agrandissement"},
-    Entry{"Engine build cancelled: playing without smoothing",
-          "Construction annulée : lecture sans fluidité"},
+    Entry{"Engine build cancelled: playing without interpolation",
+          "Construction annulée : lecture sans interpolation"},
     Entry{"Engine build cancelled: playing without temporal stabilization",
           "Construction annulée : lecture sans stabilisation temporelle"},
     Entry{"Upscaling unavailable: playing without it", "Agrandissement indisponible : lecture sans lui"},
-    Entry{"Smoothing unavailable: playing without it", "Fluidité indisponible : lecture sans elle"},
+    Entry{"Interpolation unavailable: playing without it", "Interpolation indisponible : lecture sans elle"},
     Entry{"Interpolation off: {:.2f} fps is not an anime frame rate",
           "Interpolation coupée : {:.2f} i/s n'est pas une cadence d'anime"},
     Entry{"Source {}x{}: playback crops to {}x{}; export unavailable",
@@ -125,7 +135,7 @@ constexpr std::array kMessages{
           "L'interpolation est coupée pour cette vidéo : la carte ne suivait pas. Elle revient à la vidéo "
           "suivante, avec Réessayer, ou quand un réglage de l'interpolation change."},
     Entry{"Upscaling: a fallback engine runs", "Agrandissement : un moteur de repli tourne"},
-    Entry{"Smoothing: a fallback engine runs", "Fluidité : un moteur de repli tourne"},
+    Entry{"Interpolation: a fallback engine runs", "Interpolation : un moteur de repli tourne"},
     Entry{"Temporal stabilization unavailable: playing without it",
           "Stabilisation temporelle indisponible : lecture sans elle"},
     Entry{"Temporal stabilization: model not found, playing without it",
@@ -142,6 +152,8 @@ constexpr std::array kMessages{
         "--vk-autotune ne mesure rien sous CUDA : choisissez d'abord Vulkan (Paramètres > Vidéo > Général)"},
     Entry{"{} unavailable: {} is used, slower (Settings > Video > General)",
           "{} indisponible : {} à sa place, plus lent (Paramètres > Vidéo > Général)"},
+    Entry{"{} plays with Vulkan; CUDA needs the RTX card (Settings > Video > General)",
+          "{} joue avec Vulkan ; CUDA demande la carte RTX (Paramètres > Vidéo > Général)"},
     Entry{"The player could not start with these options: {}",
           "Le lecteur n'a pas pu démarrer avec ces options : {}"},
     Entry{"{} needs a newer graphics driver: {} is used, slower",
@@ -190,7 +202,7 @@ constexpr std::array kMessages{
     Entry{"the file is larger than expected", "le fichier est plus gros que prévu"},
     Entry{"address refused", "adresse refusée"},
     Entry{"the update manifest is unreadable or incomplete",
-          "le manifeste de mise à jour est illisible ou incomplet : mise à jour ignorée"},
+          "le manifeste de mise à jour est illisible ou incomplet"},
     Entry{"the manifest signature is wrong: update ignored",
           "la signature du manifeste est fausse : mise à jour ignorée"},
     Entry{"the update manifest has expired: update ignored",
@@ -209,6 +221,7 @@ constexpr std::array kMessages{
           "\"always\"",
           "xdg-mime introuvable (paquet xdg-utils) : clic droit sur une vidéo > Ouvrir avec > Kirari, en "
           "cochant « toujours »"},
+    Entry{"Kirari is not the default video player: {}", "Kirari n'est pas le lecteur vidéo par défaut : {}"},
     Entry{"{} is available", "{} est disponible"},
 };
 

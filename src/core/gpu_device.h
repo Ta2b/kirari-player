@@ -56,14 +56,6 @@ using VoidFunction = void (*)();
 // with the same context.
 using QueueLock = void (*)(void* context, std::uint32_t family, std::uint32_t index);
 
-// VkQueueFlagBits, copied to stay free of vulkan.h.
-namespace queue_flags {
-inline constexpr std::uint32_t kGraphics = 0x1;
-inline constexpr std::uint32_t kCompute = 0x2;
-inline constexpr std::uint32_t kTransfer = 0x4;
-inline constexpr std::uint32_t kVideoDecode = 0x20;  // VK_QUEUE_VIDEO_DECODE_BIT_KHR
-}  // namespace queue_flags
-
 struct QueueFamily {
   std::uint32_t index = 0;       // index of the family in the physical device
   std::uint32_t count = 0;       // queues created in this family
@@ -83,8 +75,7 @@ struct VulkanDevice {
   void* device = nullptr;                         // VkDevice
   VoidFunction get_instance_proc_addr = nullptr;  // PFN_vkGetInstanceProcAddr
   std::uint32_t api_version = 0;                  // VK_MAKE_API_VERSION of the instance
-  std::vector<std::string> instance_extensions;   // enabled at creation
-  std::vector<std::string> device_extensions;
+  std::vector<std::string> device_extensions;     // enabled at creation
   // Enabled VkPhysicalDeviceFeatures2 chain, owned by present for the lifetime of the device.
   const void* enabled_features = nullptr;
   std::vector<QueueFamily> families;  // only those where queues were created
@@ -93,8 +84,7 @@ struct VulkanDevice {
   // Created and free queues that follow compute.index in its family (extra compute lanes, without a lock); 0
   // when their existence is not guaranteed.
   std::uint32_t compute_lanes = 0;
-  std::optional<QueueRef> video_decode;  // absent: no shared Vulkan decoding
-  QueueLock lock_queue = nullptr;        // nullptr: queues not shared, no lock
+  QueueLock lock_queue = nullptr;  // nullptr: queues not shared, no lock
   QueueLock unlock_queue = nullptr;
   void* queue_context = nullptr;  // first argument of lock_queue and unlock_queue
 };

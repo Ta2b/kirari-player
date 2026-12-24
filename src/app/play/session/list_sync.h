@@ -47,9 +47,9 @@ struct ListUpdate {
 std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes,
                                       bool numbering_known = false);
 
-// The folder's series follows this file: the title and the season read in the name when the series was
-// confirmed are this file's, regardless of case. A series kept before that was noted (no title) follows every
-// file of its folder, as it did. Another anime in the same folder is not sent to the confirmed series.
+// The folder's series follows this file: the name read when the series was confirmed is of the same series
+// (same_series, episode_name.h). A series kept before that was noted (no title) follows every file of its
+// folder, as it did. Another anime in the same folder is not sent to the confirmed series.
 bool tracks_file(const FolderSeries& series, const EpisodeName& name);
 
 // The number of the name counts in the list: a part ("12.5", a recap) is not its episode 12, nor a special

@@ -350,7 +350,14 @@ void note_verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) {
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
   return {.warp = settings.cubic_warp && c.rife_motion ? kernels::RifeWarp::CatmullRom
                                                        : kernels::RifeWarp::Bilinear,
-          .pan_lock = c.rife_motion || c.drba_motion};
+          .pan_lock = c.rife_motion || c.drba_motion,
+          .doubled = c.engine != nullptr};
+}
+
+WarpPlay cuda_side(const WarpPlay& reference, const RingSlotDesc* slot) {
+  WarpPlay play = reference;
+  play.slot = slot;
+  return play;
 }
 
 IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
@@ -378,6 +385,8 @@ VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, co
     key.network = network_name(n);
     // The warp's filter is judged with the motion: switching cubic_warp replays the verdict.
     if (n.motion && play.warp == kernels::RifeWarp::CatmullRom) key.network += "-cubic";
+    // Judged without the frames of SPAN: turning SPAN on judges them.
+    if (n.motion && !play.doubled) key.network += "-x1";
     // RIFE's image output read through Catmull-Rom is another split; GMFSS's fusion is another model.
     if (n.role == NativeRole::RifeImage && n.output == onnx::RifeFusedOutput::ImageCubic)
       key.network += "-cubic";
@@ -581,7 +590,7 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
         return run_pumped_borrowing<VerdictShots>(
             "verdict-cuda",
             [&c, network = judged.networks[i], play, slot]() -> std::expected<VerdictShots, Refusal> {
-              return cuda_pass(c, network, {.warp = play.warp, .pan_lock = play.pan_lock, .slot = slot});
+              return cuda_pass(c, network, cuda_side(play, slot));
             });
       },
       // Five sweeps of each shot, four 4K shots for SPAN to 4K: seconds of work, off the window's thread.

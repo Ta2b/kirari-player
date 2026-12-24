@@ -73,12 +73,12 @@ TEST_CASE("A graph piece is extracted with its constants and weights", "[onnx][o
   // An output nobody produces, a tensor no input or constant provides.
   const SplitTensor nothing{.name = "nothing", .elem_type = 10};
   CHECK(test::refusal(extract_subgraph(model, std::span(&in, 1), std::span(&nothing, 1), "p")) ==
-        RefusalCode::FieldMissing);
+        RefusalCode::ModelMismatch);
   const SplitTensor other{.name = "x", .elem_type = 10, .dims = {1}};
   CHECK(extract_subgraph(model, std::span(&other, 1), std::span(&out, 1), "p").has_value());
   const SplitTensor lost{.name = "zzz", .elem_type = 10, .dims = {1}};
   CHECK(test::refusal(extract_subgraph(model, std::span(&lost, 1), std::span(&out, 1), "p")) ==
-        RefusalCode::FieldMissing);
+        RefusalCode::ModelMismatch);
 
   // Several pieces from one decoding: those of as many extractions, and none if one is refused.
   std::vector<SplitPiece> pieces{{.name = "piece", .inputs = {in}, .outputs = {out}},
@@ -89,7 +89,7 @@ TEST_CASE("A graph piece is extracted with its constants and weights", "[onnx][o
   CHECK(both->at(0) == *cut);
   CHECK(both->at(1) == extract_subgraph(model, std::span(&other, 1), std::span(&out, 1), "p"));
   pieces.push_back({.name = "p", .inputs = {in}, .outputs = {nothing}});
-  CHECK(test::refusal(extract_subgraphs(model, pieces)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(extract_subgraphs(model, pieces)) == RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("A graph with the structure of RIFE is recognized and split", "[onnx][onnx][rife_fused]") {
@@ -128,20 +128,20 @@ TEST_CASE("A graph with the structure of RIFE is recognized and split", "[onnx][
 TEST_CASE("A graph that departs from RIFE is not split", "[onnx][onnx][rife_fused]") {
   Fake wrong_scale;
   wrong_scale.resize_in_scale_override = 0.3;
-  CHECK(test::refusal(analyze_rife(fake_rife(wrong_scale))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_scale))) == RefusalCode::ModelMismatch);
   Fake wrong_grid;
   wrong_grid.align_corners = 0;
-  CHECK(test::refusal(analyze_rife(fake_rife(wrong_grid))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_grid))) == RefusalCode::ModelMismatch);
   Fake wrong_sizes;
   wrong_sizes.wrong_split_sizes = true;
-  CHECK(test::refusal(analyze_rife(fake_rife(wrong_sizes))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_sizes))) == RefusalCode::ModelMismatch);
   Fake last_reduces;
   last_reduces.reduce = {8, 4, 2};  // the last block must get back to full resolution
   CHECK_FALSE(analyze_rife(fake_rife(last_reduces)).has_value());
   // A wrong FP16 constant on the flow (1/8 instead of 1/4 in front of block 1) is seen.
   Fake wrong_flow;
   wrong_flow.flow_scale_override = 0.125;
-  CHECK(test::refusal(analyze_rife(fake_rife(wrong_flow))) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_flow))) == RefusalCode::ModelMismatch);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK_FALSE(analyze_rife(broken).has_value());
 }
@@ -172,7 +172,7 @@ TEST_CASE("A graph with RIFE's names but another glue is not split (B04-01)", "[
   }
   const auto split = analyze_rife(fake_rife(fake));
   REQUIRE_FALSE(split.has_value());
-  REQUIRE(test::refusal(split) == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(split) == RefusalCode::ModelMismatch);
   if (by_glue_check) CHECK(split.error().detail.find("kernel glue") != std::string::npos);
   CHECK(split.error().detail.find(which) != std::string::npos);
   // The same graph, without a defect, is recognized (the check does not refuse everything).
@@ -409,7 +409,7 @@ TEST_CASE("The derivation writes six pieces and their manifest once, then reads 
   }
   const auto refused = derive_rife_fused(strange_file, folder, 128, 256, RifeFusedOutput::Image);
   REQUIRE_FALSE(refused);
-  REQUIRE(test::refusal(refused) == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(refused) == RefusalCode::ModelMismatch);
   CHECK_FALSE(derive_rife_fused(dir / "absent.onnx", folder, 128, 256, RifeFusedOutput::Image));
   std::error_code ignored;
   fs::remove_all(dir, ignored);

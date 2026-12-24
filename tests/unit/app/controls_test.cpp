@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -255,6 +256,24 @@ TEST_CASE("Volume: the saved volume applied when a video opens keeps mute", "[ap
   CHECK_FALSE(controls.muted());
 }
 
+TEST_CASE("The volume keys change the volume and say it", "[app][controls]") {
+  Controls controls;
+  const auto said = [&](std::int64_t now) { return std::string(controls.toast(now).value_or("")); };
+  const auto lower = change_volume(controls, VolumeStep{.delta = -kVolumeStep}, kS);
+  REQUIRE(lower);
+  CHECK_THAT(lower->gain, WithinAbs(0.95, 1e-5));
+  CHECK(said(kS) == "Volume 95 %");
+  const auto muted = change_volume(controls, ToggleMute{}, 2 * kS);
+  REQUIRE(muted);
+  CHECK(muted->gain == 0.0F);
+  CHECK(said(2 * kS) == "Muted");
+  CHECK(change_volume(controls, ToggleMute{}, 3 * kS));
+  CHECK(said(3 * kS) == "Volume 95 %");
+  // Another key neither changes nor says anything.
+  CHECK_FALSE(change_volume(controls, ToggleSettings{}, 10 * kS));
+  CHECK_FALSE(controls.toast(10 * kS));
+}
+
 TEST_CASE("Click on the frame: a single one asks for a pause, a double one for full screen (P3.77)",
           "[app][controls]") {
   CHECK(Controls::click(1) == Controls::VideoClick::TogglePause);
@@ -271,6 +290,29 @@ TEST_CASE("Brief message: visible then faded out", "[app][controls]") {
   CHECK(controls.toast_opacity(kS) == 1.0F);
   CHECK_THAT(controls.toast_opacity(kS + kToastUs - kFadeUs / 2), WithinAbs(0.5, 1e-3));
   CHECK_FALSE(controls.toast(kS + kToastUs));
+}
+
+TEST_CASE("A long brief message stays long enough to be read", "[app][controls]") {
+  Controls controls;
+  // A file refused: the reason comes after its name.
+  const std::string refusal =
+      "Cannot open " + std::string(90, 'a') + ".mkv: the file is damaged or incomplete";
+  controls.notify(i18n::Translated::data(refusal), kS);
+  CHECK(controls.toast(kS + kNoticeUs) == refusal);
+  CHECK_FALSE(controls.toast(kS + kNoticeMaxUs));
+  // A notice waits for its end, whether it came before or after.
+  controls.warn(i18n::Translated::data("Quality lost"), kS + 1);
+  CHECK(controls.toast(kS + kNoticeUs) == refusal);
+  CHECK(controls.toast(kS + kNoticeMaxUs) == "Quality lost");
+  Controls before;
+  before.warn(i18n::Translated::data("Quality lost"), kS);
+  before.notify(i18n::Translated::data(refusal), kS + 1);
+  CHECK(before.toast(kS + kNoticeUs) == refusal);
+  CHECK(before.toast(kS + kNoticeMaxUs + 1) == "Quality lost");
+  // A short one keeps its time.
+  controls.notify(i18n::Translated::data("Reuse the middle frame on long pans: on"), 100 * kS);
+  CHECK(controls.toast_opacity(100 * kS + kToastUs - kFadeUs) == 1.0F);
+  CHECK_FALSE(controls.toast(100 * kS + kToastUs));
 }
 
 TEST_CASE("Notices to read: queued, never replaced by the next one (A24-01)", "[app][controls]") {

@@ -149,6 +149,12 @@ TEST_CASE("Matroska chapters: the parts of the played ordered edition, in its or
   CHECK(layout.parts[1].start_us == 0);
   CHECK(layout.parts[2].end_us == 10'000'000);
 
+  // Links of an edition that is not played hide nothing: the whole file plays.
+  const Bytes other_linked = element({0x10, 0x43, 0xA7, 0x70},
+                                     join({edition(false, true, {atom(0, 10)}),
+                                           edition(true, false, {atom(0, 90, false, true), atom(0, 10)})}));
+  CHECK_FALSE(read_chapter_file(write("kirari-chap-other.mkv", other_linked)).linked);
+
   // Without a default edition, the first is played: simple, it gives no part.
   const Bytes first_plain =
       element({0x10, 0x43, 0xA7, 0x70},

@@ -82,6 +82,7 @@ struct FakeTfix {
   std::string resize_mode = "linear";
   std::int64_t align_corners = 0;
   bool fp32 = false;
+  bool uniform_blur = false;  // 1/25 everywhere in place of the binomial kernel
 };
 
 Bytes fake_tfix(const FakeTfix& f) {
@@ -129,6 +130,15 @@ Bytes fake_tfix(const FakeTfix& f) {
     delimited(graph, 5, tensor(constant, 1, 1, f32(std::span(&value, 1))));
     add(node(name, std::string(name).substr(1, 3), {"x", constant}, {std::string(name) + "_output_0"}));
   }
+  // The blurs before the reductions: one 5 × 5 kernel per channel.
+  std::array<float, 25> blur{};
+  constexpr std::array<float, 5> kTaps{1.0F, 4.0F, 6.0F, 4.0F, 1.0F};
+  for (std::size_t i = 0; i < blur.size(); ++i)
+    blur[i] = f.uniform_blur ? 1.0F / 25.0F : kTaps[i / 5] * kTaps[i % 5] / 256.0F;
+  delimited(graph, 5, tensor_dims("blur", {1, 1, 5, 5}, f32(blur)));
+  for (const char* name : {"/aligner/Conv", "/aligner/Conv_1", "/aligner/Conv_2", "/aligner/Conv_3", "/Conv",
+                           "/Conv_1", "/Conv_2", "/Conv_3"})
+    add(node(name, "Conv", {"x", "blur"}, {std::string(name) + "_output_0"}));
   for (int g = 0; g < f.grids; ++g) {
     add(node(std::format("/GridSample_{}", g), "GridSample", {"x", "x"}, {std::format("/grid_{}", g)},
              {{.name = "mode", .str = "bilinear", .is_text = true},
@@ -195,6 +205,7 @@ TEST_CASE("Miniature TemporalFix: recognized, split into five pieces, each devia
   refused({.sub_6 = 0.6F}, "/Sub_6");
   refused({.resize_mode = "nearest"}, "Resize");
   refused({.align_corners = 1}, "GridSample other");
+  refused({.uniform_blur = true}, "blur other");
   CHECK(test::refusal(analyze_tfix(fake_tfix({.fp32 = true}))) == RefusalCode::InputMismatch);
 }
 

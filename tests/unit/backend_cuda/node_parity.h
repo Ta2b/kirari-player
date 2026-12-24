@@ -3,7 +3,7 @@
 // squared error NMSE = Σ (got − want)² / Σ want², under a threshold specific to the node. The cases carry the
 // [parity] tag: `kirari_backend_cuda_tests "[parity]"` runs them all on a CUDA machine, and the CTest test
 // "parity: native nodes" does the same. Each measurement is also written to the test's log (INFO) and to the
-// KIRARI_PARITE_REPORT report, one TSV row per node, to track the margins from one version to the next.
+// KIRARI_PARITY_REPORT report, one TSV row per node, to track the margins from one version to the next.
 #pragma once
 
 #include <algorithm>
@@ -15,6 +15,8 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "../../support/worse.h"
 
 namespace kirari::test {
 
@@ -31,7 +33,7 @@ struct NodeParity {
 inline constexpr std::size_t kLocalSpan = 4096;
 
 // The cap of the local NMSE, as a multiple of the node's global threshold. Measured on an RTX 4070 Ti (driver
-// 620.85, ctest -L parite): the highest local NMSE is 0.29 of the global threshold (warp.poses.flot), 0.21
+// 620.85, ctest -L parity): the highest local NMSE is 0.29 of the global threshold (warp.poses), 0.21
 // for RIFE's X2 glue; 4 keeps more than ten times the margin and refuses a wrong tile that the tensor's mean
 // diluted under the global threshold.
 inline constexpr double kLocalFactor = 4.0;
@@ -47,7 +49,7 @@ NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
     const double d = static_cast<double>(got[i]) - w;
     error += d * d;
     energy += w * w;
-    p.worst = std::max(p.worst, std::abs(d));
+    p.worst = worse(p.worst, std::abs(d));
   }
   p.nmse = energy > 0.0 ? error / energy : error;
   const double mean_energy = got.empty() ? 0.0 : energy / static_cast<double>(got.size());
@@ -74,8 +76,8 @@ void check_node(const std::string& node, const std::vector<A>& got, const std::v
   const NodeParity p = node_parity(std::span<const A>(got), std::span<const B>(want));
   INFO("parity " << node << ": NMSE " << p.nmse << " (threshold " << max_nmse << "), maximal deviation "
                  << p.worst << ", local NMSE " << p.local_nmse);
-#ifdef KIRARI_PARITE_REPORT
-  std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
+#ifdef KIRARI_PARITY_REPORT
+  std::ofstream(KIRARI_PARITY_REPORT, std::ios::app)
       << node << '\t' << p.nmse << '\t' << max_nmse << '\t' << p.worst << '\t' << p.count << '\t'
       << p.local_nmse << '\n';
 #endif
