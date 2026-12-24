@@ -280,6 +280,26 @@ TEST_CASE("Single instance: a launch that waits for an installation keeps the vi
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Single instance: a video received just before the wait for an installation is kept at once",
+          "[app][instance]") {
+  REQUIRE(SDL_WasInit(SDL_INIT_EVENTS) == 0);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-install-starts";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto waiting = claim_instance(dir, key, {"/x/ep1.mkv"});
+  REQUIRE(waiting.listener != nullptr);
+  auto next = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/x/ep2.mkv"}); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  keep_files_for_relaunch();
+  // Later than a second after the first, it would play in its place (opened_together.h).
+  CHECK(next.wait_for(std::chrono::milliseconds(700)) == std::future_status::ready);
+  CHECK(next.get().forwarded);
+  waiting.listener.reset();
+  CHECK(take_left_files() == std::vector<std::string>{"/x/ep2.mkv"});
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Single instance: a relaunched player gives way to the one the user opened in between",
           "[app][instance]") {
   // The channel went free between the old player and this one, and a double click took it: started alone

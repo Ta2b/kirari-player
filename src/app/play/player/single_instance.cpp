@@ -304,15 +304,18 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
     for (const std::string& file : files) g_kept.push_back({.path = file, .at_ns = SDL_GetTicksNS()});
     return true;
   };
-  if (kept()) {
-    received();
-    reply(kAck);
-    return;
-  }
+  // Asked during the wait too: videos opened with one gesture are told by their dates (opened_together.h),
+  // and one kept only after the wait would no longer be of the gesture.
   const auto until = std::chrono::steady_clock::now() + kAckWait / 2;
-  while (!stop.stop_requested() && SDL_WasInit(SDL_INIT_EVENTS) == 0 &&
-         std::chrono::steady_clock::now() < until)
+  do {
+    if (kept()) {
+      received();
+      reply(kAck);
+      return;
+    }
+    if (SDL_WasInit(SDL_INIT_EVENTS) != 0) break;
     std::this_thread::sleep_for(kSlice);
+  } while (!stop.stop_requested() && std::chrono::steady_clock::now() < until);
   bool leaving = false;
   bool pushed = false;
   if (SDL_WasInit(SDL_INIT_EVENTS) != 0) {
