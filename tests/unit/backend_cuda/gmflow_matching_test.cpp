@@ -309,7 +309,7 @@ TEST_CASE("Native GMFlow: global matching and propagation of scores too large",
   CHECK(out.read() == std::vector<float>(flows.size(), 0.F));
   REQUIRE(v.net->propagate(nullptr, tokens.get(), flow.get(), scratch.get(), out.get()) == cudaSuccess);
   const std::vector<float> propagated = out.read();
-  CHECK(std::ranges::all_of(propagated, [](float v) { return std::isfinite(v); }));
+  CHECK(std::ranges::all_of(propagated, [](float f) { return std::isfinite(f); }));
 }
 
 }  // namespace kirari::test
