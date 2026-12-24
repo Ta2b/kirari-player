@@ -61,7 +61,7 @@ TEST_CASE("Opened together: the first is the one the others follow, in any order
   struct Folder {
     std::string_view name;
     std::vector<std::string_view> played;  // one after the other, from the first
-    std::vector<std::string_view> left;    // their own lists (sibling_episode)
+    std::vector<std::string_view> left;    // their own lists (EpisodesBeside)
   };
   const std::vector<Folder> folders{
       {"groups", {"[B] Show - 01.mkv", "[A] Show - 02.mkv", "[B] Show - 03.mkv"}, {}},
@@ -83,6 +83,7 @@ TEST_CASE("Opened together: the first is the one the others follow, in any order
        {}},
       {"gaps", {"03 - Honky Tonk Women.mkv", "12 - Jupiter Jazz 1.mkv"}, {}},
       {"next-season", {"Show - 11.mkv", "Show - 12.mkv", "Show 2 - Phantom Bullet 01.mkv"}, {}},
+      {"three-series", {"Akira Quest - 12.mkv", "Banana Fish - 01.mkv", "Zeta - 03.mkv"}, {}},
   };
   const std::filesystem::path root = kirari::test::scratch_root() / "kirari-opened-together";
   std::filesystem::remove_all(root);
@@ -101,9 +102,11 @@ TEST_CASE("Opened together: the first is the one the others follow, in any order
     do {
       const std::vector<std::string_view> arrivals(files.begin(), files.end());
       std::vector<std::string> chain;
-      for (std::optional next = played(together, arrivals, at_ms, 300); next;
-           next = sibling_episode(*next, 1))
+      for (std::optional next = played(together, arrivals, at_ms, 300); next;) {
         chain.push_back(next->filename().string());
+        const EpisodesBeside beside = episodes_beside(*next, together.videos());
+        next = beside.goes_on ? beside.next : std::nullopt;
+      }
       CAPTURE(folder.name, files);
       CHECK(chain == std::vector<std::string>(folder.played.begin(), folder.played.end()));
       at_ms += 60'000;  // another gesture

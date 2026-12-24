@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "app/play/player/list_notices.h"
+#include "app/play/player/opened_together.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/source_resize.h"
@@ -88,8 +89,8 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipel
   if (const auto neighbour = run_pumped_for<std::optional<std::filesystem::path>>(
                                  "next-episode", kFolderIoLimit, true,
                                  [file = p.options.file, asked]() -> std::optional<std::filesystem::path> {
-                                   if (asked) return sibling_episode(file, *asked);
-                                   const EpisodesBeside beside = episodes_beside(file);
+                                   const EpisodesBeside beside = episodes_beside(file, opened_with(file));
+                                   if (asked) return *asked > 0 ? beside.next : beside.previous;
                                    return beside.goes_on ? beside.next : std::nullopt;
                                  })
                                  .value_or(std::nullopt)) {
@@ -107,6 +108,10 @@ void clear_episodes(const Player& p) {
 }
 
 void follow_episodes(Player& p, Chain& chain) {
+  if (const std::uint64_t received = videos_received(); received != p.videos_received) {
+    p.videos_received = received;
+    p.episodes_shown = false;  // asked again: EpisodeSearch::follow
+  }
   if (!p.episodes_shown && !p.options.file.empty() && !p.options.bench_out) {
     if (const EpisodesBeside* beside = p.episodes.follow(p.options.file)) {
       p.ui.set_episodes(beside->previous ? recent_title(*beside->previous) : std::string(),

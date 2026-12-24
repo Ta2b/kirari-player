@@ -452,8 +452,20 @@ std::optional<Place> place_of(const std::filesystem::path& current) {
 // The title of the story a video belongs to; one without an episode number gives its whole name.
 std::string story_of(const Video& video) {
   if (video.place) return story_title(video.place->series);
-  const std::string_view name = std::string_view(video.key).substr(video.group.size());
+  std::string_view name = video.key;
+  if (const std::size_t end = name.find(']'); name.starts_with('[') && end != std::string_view::npos)
+    name.remove_prefix(end + 1);  // not the size of the group, which keeps the version: "[Show_01v2]"
   return story_title(name.substr(0, name.find_first_of("([")));
+}
+
+// A number in a title counts something else than its story: the date of a recording, a volume, or the episode
+// when a later number was read as such ("Show 01 1080p 10 bit").
+std::string without_digits(std::string_view title) {
+  std::string out;
+  for (const char c : title)
+    if (!digit(c) && !(c == ' ' && (out.empty() || out.back() == ' '))) out.push_back(c);
+  if (out.ends_with(' ')) out.pop_back();
+  return out;
 }
 
 // Whether a title is this one, or goes on after it: "K" does not begin "Kanon". Japanese writes no space:
@@ -466,26 +478,55 @@ bool begins(std::string_view title, std::string_view head) {
          (head.size() >= 3 && wide(head[head.size() - 3]));
 }
 
+// "Dan Da Dan" and "Dandadan".
+bool same_letters(std::string_view a, std::string_view b) {
+  const auto letters = std::views::filter([](char c) { return c != ' '; });
+  return std::ranges::equal(a | letters, b | letters);
+}
+
+// Two versions of one title, each from its first episode: "Show (1999) - 62", "Show (2011) - 01". The years
+// of the films, the seasons or the episodes of one series go up with their numbers.
+bool another_version(const EpisodePlace& here, const EpisodePlace& next) {
+  return here.series == next.series && here.year != 0 && next.year != 0 && here.year != next.year &&
+         std::pair(next.season, next.episode) <= std::pair(here.season, here.episode);
+}
+
 // EpisodesBeside::goes_on, for the videos `here` and `next` of the folder `dir`.
 bool same_story(std::span<const Video> videos, const Video& here, const Video& next,
                 const std::filesystem::path& dir) {
   if (!here.place && !next.place) return true;
-  if (here.place && next.place && here.place->year != 0 && next.place->year != 0 &&
-      here.place->year != next.place->year)
-    return false;
-  const std::string a = story_of(here);
-  const std::string b = story_of(next);
-  if (a.empty() || b.empty() || begins(a, b) || begins(b, a)) return true;
+  if (here.place && next.place && another_version(*here.place, *next.place)) return false;
+  std::string a = without_digits(story_of(here));
+  std::string b = without_digits(story_of(next));
+  if (a.empty() != b.empty()) {  // "86" and "91 Days"
+    a = story_of(here);
+    b = story_of(next);
+  }
+  if (a.empty() || b.empty() || begins(a, b) || begins(b, a) || same_letters(a, b)) return true;
   // Two arcs of one series, each under its title: the folder has that name, or holds the series too.
-  const auto begins_both = [&](const std::string& head) { return begins(a, head) && begins(b, head); };
+  const auto begins_both = [&](std::string_view series) {
+    const std::string head = without_digits(story_title(series));
+    return begins(a, head) && begins(b, head);
+  };
   const std::optional<EpisodePlace> named = episode_place("01", naming_folder(dir));
-  if (named && begins_both(story_title(named->series))) return true;
+  if (named && begins_both(named->series)) return true;
   std::string_view read;  // the episodes of a series follow each other
   return std::ranges::any_of(videos, [&](const Video& video) {
     if (!video.place || video.place->series == read) return false;
     read = video.place->series;
-    return begins_both(story_title(read));
+    return begins_both(read);
   });
+}
+
+// The first video after `here` among these ones of its folder.
+const Video* next_among(const Place& place, std::span<const std::filesystem::path> together) {
+  const Video& here = place.videos[place.here];
+  for (const Video& video : std::span(place.videos).subspan(place.here + 1)) {
+    const bool chosen =
+        std::ranges::contains(together, video.path.filename(), &std::filesystem::path::filename);
+    if (chosen && !same_episode(video, here) && pick(std::span(&video, 1), {}) != nullptr) return &video;
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -509,19 +550,22 @@ std::filesystem::path first_to_play(std::span<const std::filesystem::path> video
       ->path;
 }
 
-std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
-  const std::optional<Place> place = place_of(current);
-  return place ? path_of(neighbour(place->videos, place->here, direction)) : std::nullopt;
-}
-
-EpisodesBeside episodes_beside(const std::filesystem::path& current) {
+EpisodesBeside episodes_beside(const std::filesystem::path& current,
+                               std::span<const std::filesystem::path> together) {
   const std::optional<Place> place = place_of(current);
   if (!place) return {};
   const Video* next = neighbour(place->videos, place->here, 1);
+  bool goes_on =
+      next != nullptr && same_story(place->videos, place->videos[place->here], *next, current.parent_path());
+  if (!goes_on) {
+    if (const Video* chosen = next_among(*place, together)) {
+      next = chosen;
+      goes_on = true;
+    }
+  }
   return {.previous = path_of(neighbour(place->videos, place->here, -1)),
           .next = path_of(next),
-          .goes_on = next != nullptr &&
-                     same_story(place->videos, place->videos[place->here], *next, current.parent_path())};
+          .goes_on = goes_on};
 }
 
 // --- File being downloaded ---

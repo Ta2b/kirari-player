@@ -187,6 +187,29 @@ TEST_CASE("End to end: --start places the first video only", "[.e2e][app]") {
   CHECK(first_pts_us(stats) < 1'000'000);
 }
 
+// The next file of the folder is of another series: the end of the video leaves it there, the key N opens it.
+TEST_CASE("End to end: continuous playback stops at the end of a series", "[.e2e][app]") {
+  const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-series.mkv",
+                                                                                  .width = 320,
+                                                                                  .height = 180,
+                                                                                  .frames = 72,
+                                                                                  .shot_frames = 72,
+                                                                                  .shot_lumas = {200}});
+  REQUIRE(clip);
+  const fs::path dir = fresh_dir("kirari-e2e-series");
+  for (const char* name : {"Akira Quest - 11.mkv", "Akira Quest - 12.mkv", "Banana Fish - 01.mkv"})
+    fs::copy_file(*clip, dir / name);
+  const Run whole = play(dir / "Akira Quest - 11.mkv", dir, {});
+  INFO(whole.output);
+  CHECK(whole.code == 0);
+  CHECK(whole.output.contains("next episode: Akira Quest - 12.mkv"));
+  CHECK_FALSE(whole.output.contains("Banana Fish"));
+  const Run stepped = play(dir / "Akira Quest - 12.mkv", dir, {"--keys=1:n"});
+  INFO(stepped.output);
+  CHECK(stepped.code == 0);
+  CHECK(stepped.output.contains("next episode: Banana Fish - 01.mkv"));
+}
+
 #ifndef _WIN32
 // A Discord that answers every command, one connection after the other, and keeps the activities received:
 // the line of the episode, or "none" for a cleared one.

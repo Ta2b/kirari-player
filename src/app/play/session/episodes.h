@@ -15,18 +15,15 @@ namespace kirari::app::play {
 // zero or positive like strcmp.
 int natural_compare(std::string_view a, std::string_view b);
 
-// The video next to `current` in its folder (direction +1: the next one, −1: the previous one), or nothing at
-// the end of the list or if the folder cannot be read. Only known video extensions enter (default_player.h).
-// The specials of season 0 and the extras (NCOP, PV, menu) have their own lists: the last episode of a season
-// is not followed by them, nor one of them by an episode.
-std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction);
-
 // The first to play of videos of one folder (at least one): the others follow it in the order of
-// sibling_episode. The episodes come first, then the specials, then the extras. Their names are read
+// EpisodesBeside. The episodes come first, then the specials, then the extras. Their names are read
 // together, as the folder's are, without touching the disk.
 std::filesystem::path first_to_play(std::span<const std::filesystem::path> videos);
 
-// Both neighbours of `current`, for one reading of its folder.
+// The videos on both sides of `current` in its folder; nothing at the ends of the list or if the folder
+// cannot be read. Only known video extensions enter (default_player.h). The specials of season 0 and the
+// extras (NCOP, PV, menu) have their own lists: the last episode of a season is not followed by them, nor one
+// of them by an episode.
 struct EpisodesBeside {
   std::optional<std::filesystem::path> previous;
   std::optional<std::filesystem::path> next;
@@ -35,7 +32,10 @@ struct EpisodesBeside {
   // another one, which only a key opens. Names without an episode number do not tell: true.
   bool goes_on = false;
 };
-EpisodesBeside episodes_beside(const std::filesystem::path& current);
+// together: the videos opened by the gesture that opened current (opened_together.h). After the last episode
+// of a series, the next of them follows, whatever its series.
+EpisodesBeside episodes_beside(const std::filesystem::path& current,
+                               std::span<const std::filesystem::path> together = {});
 
 // A file still being downloaded. Its read end is not the end of the video: if it has grown since opening, or
 // grows during a short wait (written in the last 10 seconds), playback reopens it at the same place, duration
