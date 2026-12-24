@@ -77,6 +77,8 @@ TEST_CASE("Opened together: the first is the one the others follow, in any order
        {"11 - Toys in the Attic.mkv", "12 - Jupiter Jazz 1.mkv", "13 - Jupiter Jazz 2.mkv",
         "14 - Bohemian Rhapsody.mkv"},
        {}},
+      {"gaps", {"03 - Honky Tonk Women.mkv", "12 - Jupiter Jazz 1.mkv"}, {}},
+      {"next-season", {"Show - 11.mkv", "Show - 12.mkv", "Show 2 - Phantom Bullet 01.mkv"}, {}},
   };
   const std::filesystem::path root = kirari::test::scratch_root() / "kirari-opened-together";
   std::filesystem::remove_all(root);
