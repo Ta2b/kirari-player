@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 
 constexpr auto kFrames = static_cast<std::size_t>(kernels::kTfixFrames);
 
-kernels::RgbImage tfix_side(Side side, const fs::path& onnx, bool half, int width, int height) {
+app::play::TensorImage tfix_side(Side side, const fs::path& onnx, bool half, int width, int height) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
   backend.use_lane(gpu::Lane::Upscale);
@@ -69,8 +69,8 @@ void tfix_parity(const std::string& file, const std::string& strength) {
   for (const auto [width, height] : {std::array{kWidth, kHeight}, std::array{1920, 1080}}) {
     for (const bool half : {false, true}) {
       INFO(width << " x " << height << ", half size: " << half);
-      const kernels::RgbImage reference = tfix_side(Side::VulkanReference, onnx, half, width, height);
-      const kernels::RgbImage cuda = tfix_side(Side::Cuda, onnx, half, width, height);
+      const app::play::TensorImage reference = tfix_side(Side::VulkanReference, onnx, half, width, height);
+      const app::play::TensorImage cuda = tfix_side(Side::Cuda, onnx, half, width, height);
       const std::string at = width == kWidth ? std::string() : std::format(".{}p", height);
       judge(std::format("temporalfix_{}.{}{}", strength, half ? "half" : "full", at), reference, cuda);
     }

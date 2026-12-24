@@ -1,10 +1,13 @@
 #include "kernels/ref/half.h"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <random>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -49,6 +52,36 @@ TEST_CASE("fp16: exact round trip of every finite code", "[half]") {
     const auto bits = static_cast<std::uint16_t>(code);
     if ((bits & 0x7C00U) == 0x7C00U) continue;  // infinities and NaN
     REQUIRE(ref::float_to_half(ref::half_to_float(bits)) == bits);
+  }
+}
+
+// The processor's conversion against ours, over every code, and over the floats around each of them and
+// halfway to the next one, where the rounding changes. The lengths leave a rest to the last group.
+TEST_CASE("fp16: a plane converted at once like each of its values", "[half]") {
+  std::vector<std::uint16_t> codes(0x10000U);
+  std::ranges::iota(codes, std::uint16_t{0});
+  codes.push_back(0x3C00);
+  std::vector<float> wide(codes.size());
+  ref::halves_to_floats(codes, wide);
+  std::vector<float> values;
+  for (std::size_t i = 0; i < codes.size(); ++i) {
+    const float one = ref::half_to_float(codes[i]);
+    if (std::isnan(one))
+      REQUIRE(std::isnan(wide[i]));
+    else
+      REQUIRE(std::bit_cast<std::uint32_t>(wide[i]) == std::bit_cast<std::uint32_t>(one));
+    const float next = ref::half_to_float(static_cast<std::uint16_t>(codes[i] + 1U));
+    const float half_way = one + (next - one) / 2.0F;
+    for (const float v : {one, half_way})
+      values.insert(values.end(), {std::nextafter(v, -INFINITY), v, std::nextafter(v, INFINITY)});
+  }
+  std::vector<std::uint16_t> halves(values.size());
+  ref::floats_to_halves(values, halves);
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (std::isnan(values[i]))
+      REQUIRE(std::isnan(ref::half_to_float(halves[i])));
+    else
+      REQUIRE(halves[i] == ref::float_to_half(values[i]));
   }
 }
 

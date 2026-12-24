@@ -248,7 +248,8 @@ a pair after a still one. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
 holds the `KIRARI_AB_*` bench variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image
 must pass every criterion: PSNR, worst 64×64 tile, worst row or column, mean shift of a plane and of a tile (level
-shift, colour cast) and detail ratio (blur or added noise), and the distinct levels of the sky gradient (banding).
+shift, colour cast) and detail ratio (blur or added noise), and the distinct levels of the sky gradient (banding). All
+come from one reading of the two images, as their tensors hold them (`measure_verdict`, one thread per plane).
 The floors in `kernel_verdict.h` are 40 dB over the image and 25 on a tile, a row or a column, deduced for SPAN and
 TemporalFix, measured for the networks that interpolate (below). A refusal moves the whole chain to Vulkan, with a
 notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there. A
@@ -265,10 +266,10 @@ that says so; "Retry" in Video > General forgets the kept refusals and reopens C
 driver, CUDA and Vulkan modules, network, model, size and trials (`kernel-verdicts.tsv`; a full file drops its
 passed verdicts, the least recently opened first, before its refusals and crashes); a missing Vulkan reference is
 retried after a day, and a reference out of video memory, like a CUDA pass out of memory, is not kept (said on
-screen). Opening cost: the SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not
-measured yet and are paid once per key. A kept refusal applies even with the check turned off, which is done by
-`--no-kernel-check` or the Advanced checkbox "Check the kernels" (on by default), which also turns off the Vulkan
-checks below. Code:
+screen). Opening cost, paid once per key: the build of each Vulkan reference, then, for RIFE 4.25 at 1080p on an L4 with
+12 processors, 1.2 s of frames, passes and comparison. A kept refusal applies even with the check turned off, which is
+done by `--no-kernel-check` or the Advanced checkbox "Check the kernels" (on by default), which also turns off the
+Vulkan checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.
 

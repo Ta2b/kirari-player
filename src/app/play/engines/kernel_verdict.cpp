@@ -10,16 +10,21 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <ranges>
 #include <sstream>
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/thread.h"
 #include "core/utf8_path.h"
 #include "kernels/ref/half.h"
 #include "onnx/key_lock.h"
@@ -60,14 +65,15 @@ kernels::RgbImage verdict_image(int width, int height, VerdictCells cells) {
   constexpr int kCell = 48;
   const int band = height - std::max(1, height / 8);  // the saturated band: the last eighth of the rows
   std::uint32_t noise = 0x9E3779B9U;
+  constexpr std::array<float, 3> kDark{0.06F, 0.05F, 0.08F};
   for (int y = 0; y < height; ++y) {
-    std::size_t flat = 0;  // the colours of the cell
-    std::size_t pure = 0;
-    float shade = 0.0F;
+    const bool saturated = y >= band && height >= 16;
+    std::array<float, 3> cell{};  // the colour of the cell on this row
     for (int x = 0; x < width; ++x) {
       if (x % kCell == 0) {
-        flat = static_cast<std::size_t>((x / kCell) * 3 + (y / kCell) * 7) % kPalette.size();
-        pure = static_cast<std::size_t>(x / kCell) % kSaturated.size();
+        auto flat = static_cast<std::size_t>((x / kCell) * 3 + (y / kCell) * 7) % kPalette.size();
+        auto pure = static_cast<std::size_t>(x / kCell) % kSaturated.size();
+        float shade = 0.0F;
         if (cells == VerdictCells::kApart) {
           const float own = cell_number(x / kCell, y / kCell);
           const float place = own * static_cast<float>(kPalette.size());
@@ -75,27 +81,44 @@ kernels::RgbImage verdict_image(int width, int height, VerdictCells cells) {
           pure = static_cast<std::size_t>(own * static_cast<float>(kSaturated.size()));
           shade = 0.2F * (place - static_cast<float>(flat));
         }
+        cell = kPalette[flat];
+        // A sky gradient over the first third, like a painted background.
+        if (y < height / 3) {
+          const float t = static_cast<float>(y) / static_cast<float>(std::max(1, height / 3));
+          cell = {0.35F + 0.4F * t, 0.55F + 0.3F * t, 0.90F};
+        }
+        // A light cell is darker by its shade, a dark one lighter.
+        for (const float by = cell[1] < 0.5F ? shade : -shade; float& c : cell) c += by;
+        if (saturated) cell = kSaturated[pure];
       }
-      std::array<float, 3> rgb = kPalette[flat];
-      // A sky gradient over the first third, like a painted background.
-      if (y < height / 3) {
-        const float t = static_cast<float>(y) / static_cast<float>(std::max(1, height / 3));
-        rgb = {0.35F + 0.4F * t, 0.55F + 0.3F * t, 0.90F};
-      }
-      // A light cell is darker by its shade, a dark one lighter.
-      for (const float by = rgb[1] < 0.5F ? shade : -shade; float& c : rgb) c += by;
-      const bool saturated = y >= band && height >= 16;
-      if (saturated) rgb = kSaturated[pure];
       // A one-pixel dark line at the edge of the flat areas, and thin diagonals.
-      if (x % kCell == 0 || y % kCell == 0 || (x + y) % 97 == 0) rgb = {0.06F, 0.05F, 0.08F};
+      const bool line = x % kCell == 0 || y % kCell == 0 || (x + y) % 97 == 0;
       noise = noise * 1664525U + 1013904223U;
       // The saturated flats stay pure: no grain lifts them off 0 or 1.
       const float grain = saturated ? 0.0F : (static_cast<float>(noise >> 24U) / 255.0F - 0.5F) * 0.02F;
       for (std::size_t c = 0; c < 3; ++c)
-        image.planes[c].data[image.planes[c].index(x, y)] = std::clamp(rgb[c] + grain, 0.0F, 1.0F);
+        image.planes[c].at(x, y) = std::clamp((line ? kDark : cell)[c] + grain, 0.0F, 1.0F);
     }
   }
   return image;
+}
+
+void draw_disc(kernels::RgbImage& image, const Disc& disc) {
+  constexpr std::array<float, 3> kSkin{0.97F, 0.80F, 0.70F};
+  constexpr float kLine = 2.0F;
+  // The pixels of the disc's box: a square root for each of the image's would take most of a frame's time.
+  const auto first = [&](float centre) { return std::max(0, static_cast<int>(centre - disc.radius)); };
+  const auto end = [&](float centre, int size) {
+    return std::min(size, static_cast<int>(centre + disc.radius) + 2);
+  };
+  for (int y = first(disc.cy); y < end(disc.cy, image.height()); ++y) {
+    for (int x = first(disc.cx); x < end(disc.cx, image.width()); ++x) {
+      const float d = std::hypot(static_cast<float>(x) - disc.cx, static_cast<float>(y) - disc.cy);
+      if (d >= disc.radius) continue;
+      for (std::size_t c = 0; c < 3; ++c)
+        image.planes[c].at(x, y) = d < disc.radius - kLine ? kSkin[c] : 0.05F;
+    }
+  }
 }
 
 namespace {
@@ -107,27 +130,23 @@ constexpr int kSceneMargin = 8 * kSlideX;
 // Frame index of the scene over its background (verdict_image of the size plus the margin).
 kernels::RgbImage scene_over(const kernels::RgbImage& back, int index, int width, int height) {
   kernels::RgbImage image(width, height);
-  // The shape: a bright disc ringed with black, which crosses from right to left, 11 pixels per frame.
-  const float radius = static_cast<float>(height) / 6.0F;
-  const float cx = static_cast<float>(width) * 0.6F - 11.0F * static_cast<float>(index);
-  const float cy = static_cast<float>(height) * 0.55F;
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const int bx = std::clamp(x + kSceneMargin / 2 - kSlideX * index, 0, width + kSceneMargin - 1);
+  // Read a little to the left of the margin's middle at each frame, never outside the background.
+  std::vector<std::size_t> from(static_cast<std::size_t>(width));
+  for (int x = 0; x < width; ++x)
+    from[static_cast<std::size_t>(x)] = static_cast<std::size_t>(
+        std::clamp(x + kSceneMargin / 2 - kSlideX * index, 0, width + kSceneMargin - 1));
+  for (std::size_t c = 0; c < 3; ++c) {
+    for (int y = 0; y < height; ++y) {
       const int by = std::clamp(y + kSceneMargin / 2 - kSlideY * index, 0, height + kSceneMargin - 1);
-      const float d = std::hypot(static_cast<float>(x) - cx, static_cast<float>(y) - cy);
-      for (std::size_t c = 0; c < 3; ++c) {
-        float v = back.planes[c].at(bx, by);
-        if (d < radius - 2.0F) {
-          constexpr std::array<float, 3> kSkin{0.97F, 0.80F, 0.70F};
-          v = kSkin[c];
-        } else if (d < radius) {
-          v = 0.05F;  // the line
-        }
-        image.planes[c].at(x, y) = v;
-      }
+      const float* const row = &back.planes[c].data[back.planes[c].index(0, by)];
+      float* const to = &image.planes[c].data[image.planes[c].index(0, y)];
+      for (std::size_t x = 0; x < from.size(); ++x) to[x] = row[from[x]];
     }
   }
+  // The shape crosses from right to left, 11 pixels per frame.
+  draw_disc(image, {.cx = static_cast<float>(width) * 0.6F - 11.0F * static_cast<float>(index),
+                    .cy = static_cast<float>(height) * 0.55F,
+                    .radius = static_cast<float>(height) / 6.0F});
   return image;
 }
 
@@ -148,55 +167,131 @@ std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int wi
 }
 
 kernels::RgbImage verdict_slow_pan(const kernels::RgbImage& next) {
-  const int width = next.width();
-  const int height = next.height();
-  kernels::RgbImage slow(width, height);
+  kernels::RgbImage slow(next.width(), next.height());
+  const std::ptrdiff_t right = std::min(kSlideX - 1, next.width() - 1);
   for (std::size_t c = 0; c < 3; ++c) {
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width; ++x)
-        slow.planes[c].at(x, y) =
-            next.planes[c].at(std::min(x + kSlideX - 1, width - 1), std::min(y + kSlideY - 1, height - 1));
+    for (int y = 0; y < next.height(); ++y) {
+      const int below = std::min(y + kSlideY - 1, next.height() - 1);
+      const float* const row = &next.planes[c].data[next.planes[c].index(0, below)];
+      const float* const end = row + next.width();
+      float* const rest = std::copy(row + right, end, &slow.planes[c].at(0, y));
+      std::fill_n(rest, right, end[-1]);
     }
   }
   return slow;
+}
+
+// --- Images of tensors ---
+
+namespace {
+
+// count values of type from bytes, as floats; and the reverse.
+void read_values(const std::byte* bytes, gpu::TensorType type, float* values, std::size_t count) {
+  if (type == gpu::TensorType::F16)
+    kernels::ref::halves_to_floats({reinterpret_cast<const std::uint16_t*>(bytes), count}, {values, count});
+  else
+    std::memcpy(values, bytes, count * sizeof(float));
+}
+void write_values(const float* values, gpu::TensorType type, std::byte* bytes, std::size_t count) {
+  if (type == gpu::TensorType::F16)
+    kernels::ref::floats_to_halves({values, count}, {reinterpret_cast<std::uint16_t*>(bytes), count});
+  else
+    std::memcpy(bytes, values, count * sizeof(float));
+}
+
+// The rows of a plane as floats, limited to [0, 1] if clamped. The last two read stay in place, for those who
+// read a row and the next one.
+class Rows {
+ public:
+  Rows(const TensorImage& image, std::size_t plane, bool clamped)
+      : plane_(std::span(image.bytes).subspan(plane * image.plane_bytes(), image.plane_bytes())),
+        type_(image.type),
+        clamped_(clamped),
+        stride_(image.plane_bytes() / static_cast<std::size_t>(image.height)) {
+    kept_.fill(std::vector<float>(static_cast<std::size_t>(image.width)));
+  }
+  const float* read(int y) {
+    std::vector<float>& row = kept_[static_cast<std::size_t>(y % 2)];
+    read_values(&plane_[static_cast<std::size_t>(y) * stride_], type_, row.data(), row.size());
+    if (clamped_)
+      for (float& v : row) v = std::clamp(v, 0.0F, 1.0F);
+    return row.data();
+  }
+
+ private:
+  std::span<const std::byte> plane_;
+  gpu::TensorType type_;
+  bool clamped_;
+  std::size_t stride_;
+  std::array<std::vector<float>, 2> kept_;
+};
+
+}  // namespace
+
+TensorImage tensor_image(const kernels::RgbImage& image, gpu::TensorType type) {
+  TensorImage out{.width = image.width(), .height = image.height(), .type = type};
+  out.bytes.resize(3 * out.plane_bytes());
+  for (std::size_t c = 0; c < 3; ++c)
+    write_values(image.planes[c].data.data(), type, out.bytes.data() + c * out.plane_bytes(),
+                 image.planes[c].area());
+  return out;
+}
+
+kernels::RgbImage float_image(const TensorImage& image) {
+  if (!image.sound()) return {};
+  kernels::RgbImage out(image.width, image.height);
+  for (std::size_t c = 0; c < 3; ++c)
+    read_values(image.bytes.data() + c * image.plane_bytes(), image.type, out.planes[c].data.data(),
+                out.planes[c].area());
+  return out;
+}
+
+TensorImage doubled_image(const TensorImage& image) {
+  TensorImage out{.width = 2 * image.width, .height = 2 * image.height, .type = image.type};
+  if (!image.sound()) return out;
+  out.bytes.resize(3 * out.plane_bytes());
+  const auto width = static_cast<std::size_t>(image.width);
+  const std::size_t stride = out.plane_bytes() / static_cast<std::size_t>(out.height);
+  // The two rows of the image, already wide, between which a row of the output lies.
+  std::array<std::vector<float>, 2> wide;
+  wide.fill(std::vector<float>(2 * width));
+  std::vector<float> mixed(2 * width);
+  std::byte* to = out.bytes.data();
+  for (std::size_t c = 0; c < 3; ++c) {
+    Rows rows(image, c, false);
+    std::array<int, 2> held{-2, -2};
+    // Row y; past an edge, the edge's.
+    const auto widened = [&](int y) -> const std::vector<float>& {
+      const auto place = static_cast<std::size_t>(y & 1);
+      std::vector<float>& into = wide[place];
+      if (std::exchange(held[place], y) == y) return into;
+      const float* const row = rows.read(std::clamp(y, 0, image.height - 1));
+      into.front() = row[0];
+      into.back() = row[width - 1];
+      for (std::size_t x = 0; x + 1 < width; ++x) {
+        into[2 * x + 1] = 0.75F * row[x] + 0.25F * row[x + 1];
+        into[2 * x + 2] = 0.25F * row[x] + 0.75F * row[x + 1];
+      }
+      return into;
+    };
+    for (int y = 0; y < out.height; ++y, to += stride) {
+      const std::vector<float>& above = widened((y + 1) / 2 - 1);
+      const std::vector<float>& below = widened((y + 1) / 2);
+      const float share = y % 2 == 0 ? 0.25F : 0.75F;
+      for (std::size_t x = 0; x < mixed.size(); ++x) mixed[x] = share * above[x] + (1.0F - share) * below[x];
+      write_values(mixed.data(), out.type, to, mixed.size());
+    }
+  }
+  return out;
 }
 
 // --- Measurement ---
 
 namespace {
 
-bool same_shape(const kernels::RgbImage& a, const kernels::RgbImage& b) {
-  return a.width() == b.width() && a.height() == b.height() && a.width() > 0 && a.height() > 0;
-}
-
-// A NaN or an infinity in the output is a whole error, not a difference that disappears from the sum.
-double squared(double d) {
-  return std::isfinite(d) ? d * d : 1.0;
-}
-
 double psnr_of(double sum, std::size_t count) {
   if (sum == 0.0) return std::numeric_limits<double>::infinity();
   return 10.0 * std::log10(static_cast<double>(count) / sum);
-}
-
-// The energy of the differences between horizontal and vertical neighbours of one plane, the non-finite
-// values left out (the PSNR counts them).
-double detail_energy(const kernels::PlaneF& plane) {
-  double sum = 0.0;
-  for (int y = 0; y < plane.height; ++y) {
-    for (int x = 0; x < plane.width; ++x) {
-      const double v = plane.at(x, y);
-      if (x + 1 < plane.width) {
-        const double d = static_cast<double>(plane.at(x + 1, y)) - v;
-        if (std::isfinite(d)) sum += d * d;
-      }
-      if (y + 1 < plane.height) {
-        const double d = static_cast<double>(plane.at(x, y + 1)) - v;
-        if (std::isfinite(d)) sum += d * d;
-      }
-    }
-  }
-  return sum;
 }
 
 // The tiles of an image, each pixel in one of them. A strip narrower than half a tile, at the right or at the
@@ -204,135 +299,225 @@ double detail_energy(const kernels::PlaneF& plane) {
 class Tiles {
  public:
   Tiles(int width, int height, int size)
-      : size_(size), across_(along(width, size)), down_(along(height, size)) {}
+      : width_(width),
+        height_(height),
+        size_(size),
+        across_(along(width, size)),
+        down_(along(height, size)) {}
   std::size_t count() const { return static_cast<std::size_t>(across_) * static_cast<std::size_t>(down_); }
   std::size_t of(int x, int y) const {
     return static_cast<std::size_t>(std::min(y / size_, down_ - 1)) * static_cast<std::size_t>(across_) +
            static_cast<std::size_t>(std::min(x / size_, across_ - 1));
   }
+  // The pixels of one of them.
+  std::size_t area(std::size_t tile) const {
+    const int column = static_cast<int>(tile % static_cast<std::size_t>(across_));
+    const int row = static_cast<int>(tile / static_cast<std::size_t>(across_));
+    const int width = column + 1 < across_ ? size_ : width_ - column * size_;
+    const int height = row + 1 < down_ ? size_ : height_ - row * size_;
+    return static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+  }
 
  private:
   static int along(int length, int size) { return std::max(1, (length + size / 2) / size); }
 
+  int width_;
+  int height_;
   int size_;
   int across_;
   int down_;
 };
 
-// The distinct 10-bit levels of each plane over the top third of the rows, summed over the planes; a
-// non-finite value counts for nothing.
-int top_levels(const kernels::RgbImage& image) {
-  constexpr int kLevels = 1024;
-  int total = 0;
-  const int rows = std::max(1, image.height() / 3);
-  for (const kernels::PlaneF& plane : image.planes) {
-    std::array<bool, kLevels> seen{};
-    for (int y = 0; y < rows && y < plane.height; ++y) {
-      for (int x = 0; x < plane.width; ++x) {
-        const float v = plane.at(x, y);
-        if (!std::isfinite(v)) continue;
-        const auto level = static_cast<std::size_t>(std::lround(std::clamp(v, 0.0F, 1.0F) * (kLevels - 1)));
-        seen[level] = true;
+// The walk over a plane adds in single precision, with a sum for each place in a run of kRun pixels: a
+// compiler does not reorder the additions of one sum of floats, and would make no vectors of it.
+constexpr std::size_t kRun = 32;
+using Run = std::array<float, kRun>;
+
+double total(const Run& sums) {
+  return std::accumulate(sums.begin(), sums.end(), 0.0);
+}
+
+// part(x, n) for each run of count pixels, n a constant but for the last one.
+template <class Part>
+void by_runs(std::size_t count, const Part& part) {
+  std::size_t x = 0;
+  for (; x + kRun <= count; x += kRun) part(x, std::integral_constant<std::size_t, kRun>{});
+  if (x < count) part(x, count - x);
+}
+
+// a − b. kFinite: the values of the two images are known to be finite; otherwise instead, for a NaN or an
+// infinity.
+template <bool kFinite>
+float difference(float a, float b, float instead) {
+  const float d = a - b;
+  if constexpr (kFinite)
+    return d;
+  else
+    return std::isfinite(d) ? d : instead;
+}
+
+// The energy of the differences between neighbours, a row against the same one shifted or the next one; those
+// that are not finite left out (the PSNR counts them).
+template <bool kFinite>
+double detail_energy(const float* row, const float* next, std::size_t count) {
+  Run sums{};
+  by_runs(count, [&](std::size_t x, auto n) {
+    Run d;
+    for (std::size_t k = 0; k < n; ++k) d[k] = difference<kFinite>(next[x + k], row[x + k], 0.0F);
+    for (std::size_t k = 0; k < n; ++k) sums[k] += d[k] * d[k];
+  });
+  return total(sums);
+}
+
+// The 10-bit levels that a plane holds. The last place is that of the values that are not finite, which count
+// for nothing.
+constexpr int kLevels = 1024;
+using Levels = std::array<bool, kLevels + 1>;
+
+template <bool kFinite>
+void mark_levels(const float* row, std::size_t count, Levels& seen) {
+  by_runs(count, [&](std::size_t x, auto n) {
+    Run code;
+    for (std::size_t k = 0; k < n; ++k) {
+      const float low = row[x + k] > 0.0F ? row[x + k] : 0.0F;
+      code[k] = (low < 1.0F ? low : 1.0F) * (kLevels - 1) + 0.5F;  // cut, the nearest level
+    }
+    std::array<int, kRun> level;
+    for (std::size_t k = 0; k < n; ++k) {
+      level[k] = static_cast<int>(code[k]);
+      if constexpr (!kFinite) level[k] = std::isfinite(row[x + k]) ? level[k] : kLevels;
+    }
+    for (std::size_t k = 0; k < n; ++k) seen[static_cast<std::size_t>(level[k])] = true;
+  });
+}
+
+int level_count(const Levels& seen) {
+  return static_cast<int>(std::count(seen.begin(), seen.end() - 1, true));
+}
+
+// What the walk over one plane of the two images adds up.
+struct PlaneSums {
+  std::vector<double> rows;     // squared deviations of each row,
+  std::vector<double> columns;  // of each column,
+  std::vector<double> squares;  // and of each tile
+  std::vector<double> shifts;   // signed deviations of each tile
+  double detail_want = 0.0;
+  double detail_got = 0.0;
+  Levels levels_want{};  // over the top third of the rows
+  Levels levels_got{};
+
+  double squared() const { return std::accumulate(rows.begin(), rows.end(), 0.0); }
+};
+
+// One walk over a plane, a row of the two images at a time. A NaN or an infinity in the output is a whole
+// error of sign +1, not a difference that disappears from the sums.
+template <bool kFinite>
+PlaneSums walk_plane(Rows wants, Rows gots, int width, int height, const Tiles& tiles) {
+  const auto count = static_cast<std::size_t>(width);
+  PlaneSums sums;
+  sums.rows.resize(static_cast<std::size_t>(height));
+  sums.columns.resize(count);
+  sums.squares.resize(tiles.count());
+  sums.shifts.resize(tiles.count());
+  // By column, over a row of tiles.
+  std::vector<float> squares(count);
+  std::vector<float> shifts(count);
+  const float* want = wants.read(0);
+  const float* got = gots.read(0);
+  for (int y = 0; y < height; ++y) {
+    Run row{};
+    by_runs(count, [&](std::size_t x, auto n) {
+      Run d;
+      Run square;
+      for (std::size_t k = 0; k < n; ++k) d[k] = difference<kFinite>(got[x + k], want[x + k], 1.0F);
+      for (std::size_t k = 0; k < n; ++k) square[k] = d[k] * d[k];
+      for (std::size_t k = 0; k < n; ++k) row[k] += square[k];
+      for (std::size_t k = 0; k < n; ++k) squares[x + k] += square[k];
+      for (std::size_t k = 0; k < n; ++k) shifts[x + k] += d[k];
+    });
+    sums.rows[static_cast<std::size_t>(y)] = total(row);
+    sums.detail_want += detail_energy<kFinite>(want, want + 1, count - 1);
+    sums.detail_got += detail_energy<kFinite>(got, got + 1, count - 1);
+    if (y < std::max(1, height / 3)) {
+      mark_levels<kFinite>(want, count, sums.levels_want);
+      mark_levels<kFinite>(got, count, sums.levels_got);
+    }
+    const bool last = y + 1 == height;
+    if (last || tiles.of(0, y + 1) != tiles.of(0, y)) {
+      for (int x = 0; x < width; ++x) {
+        const auto column = static_cast<std::size_t>(x);
+        sums.columns[column] += squares[column];
+        sums.squares[tiles.of(x, y)] += std::exchange(squares[column], 0.0F);
+        sums.shifts[tiles.of(x, y)] += std::exchange(shifts[column], 0.0F);
       }
     }
-    total += static_cast<int>(std::ranges::count(seen, true));
+    if (last) break;
+    const float* const want_below = wants.read(y + 1);
+    const float* const got_below = gots.read(y + 1);
+    sums.detail_want += detail_energy<kFinite>(want, want_below, count);
+    sums.detail_got += detail_energy<kFinite>(got, got_below, count);
+    want = want_below;
+    got = got_below;
   }
-  return total;
+  return sums;
 }
 
 }  // namespace
 
-double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b) {
-  if (!same_shape(a, b)) return 0.0;
-  double sum = 0.0;
-  std::size_t count = 0;
-  for (std::size_t c = 0; c < 3; ++c) {
-    const auto& pa = a.planes[c].data;
-    const auto& pb = b.planes[c].data;
-    for (std::size_t i = 0; i < pa.size(); ++i)
-      sum += squared(static_cast<double>(pa[i]) - static_cast<double>(pb[i]));
-    count += pa.size();
-  }
-  return psnr_of(sum, count);
-}
-
-double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b, int tile) {
-  if (!same_shape(a, b) || tile <= 0) return 0.0;
-  const Tiles tiles(a.width(), a.height(), tile);
-  std::vector<double> sums(tiles.count(), 0.0);
-  std::vector<std::size_t> counts(sums.size(), 0);
-  for (std::size_t c = 0; c < 3; ++c) {
-    for (int y = 0; y < a.height(); ++y) {
-      for (int x = 0; x < a.width(); ++x) {
-        const std::size_t i = a.planes[c].index(x, y);
-        const double d = static_cast<double>(a.planes[c].data[i]) - static_cast<double>(b.planes[c].data[i]);
-        const std::size_t cell = tiles.of(x, y);
-        sums[cell] += squared(d);
-        ++counts[cell];
-      }
-    }
-  }
-  double worst = std::numeric_limits<double>::infinity();
-  for (std::size_t cell = 0; cell < sums.size(); ++cell) {
-    if (sums[cell] == 0.0) continue;
-    worst = std::min(worst, psnr_of(sums[cell], counts[cell]));
-  }
-  return worst;
-}
-
-VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output) {
+VerdictMeasure measure_verdict(const TensorImage& reference, const TensorImage& output, bool clamped) {
   VerdictMeasure m;
-  if (!same_shape(reference, output)) return m;
-  m.same_size = true;
-  m.psnr_db = verdict_psnr(reference, output);
-  m.tile_db = verdict_worst_tile_psnr(reference, output);
-  const int width = reference.width();
-  const int height = reference.height();
+  const int width = reference.width;
+  const int height = reference.height;
+  m.same_size = reference.sound() && output.sound() && output.width == width && output.height == height;
+  if (!m.same_size) return m;
   const Tiles tiles(width, height, kKernelVerdictTile);
-  std::vector<double> rows(static_cast<std::size_t>(height), 0.0);
-  std::vector<double> columns(static_cast<std::size_t>(width), 0.0);
-  double detail_ref = 0.0;
-  double detail_out = 0.0;
-  for (std::size_t c = 0; c < 3; ++c) {
-    const kernels::PlaneF& want = reference.planes[c];
-    const kernels::PlaneF& got = output.planes[c];
-    std::vector<double> tile_sums(tiles.count(), 0.0);
-    std::vector<std::size_t> tile_counts(tile_sums.size(), 0);
-    double plane_sum = 0.0;
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width; ++x) {
-        const double d = static_cast<double>(got.at(x, y)) - static_cast<double>(want.at(x, y));
-        const double sq = squared(d);
-        rows[static_cast<std::size_t>(y)] += sq;
-        columns[static_cast<std::size_t>(x)] += sq;
-        // A non-finite value is a whole error of sign +1 in the bias too.
-        const double signed_d = std::isfinite(d) ? d : 1.0;
-        plane_sum += signed_d;
-        const std::size_t cell = tiles.of(x, y);
-        tile_sums[cell] += signed_d;
-        ++tile_counts[cell];
-      }
+  const std::size_t area = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+  PlaneSums all;
+  int levels_want = 0;
+  int levels_got = 0;
+  const auto compared = [&](std::size_t c) {
+    const Rows wants(reference, c, clamped);
+    const Rows gots(output, c, false);
+    PlaneSums plane = walk_plane<true>(wants, gots, width, height, tiles);
+    if (std::isfinite(plane.squared() + plane.detail_want + plane.detail_got)) return plane;
+    return walk_plane<false>(wants, gots, width, height, tiles);
+  };
+  // Each plane on its thread; here, if the system refuses it one.
+  std::array<std::shared_ptr<std::future<std::expected<PlaneSums, Refusal>>>, 3> walks;
+  for (std::size_t c = 0; c < walks.size(); ++c)
+    walks[c] = start_task<PlaneSums>("verdict-plane", [&compared, c] { return compared(c); });
+  for (std::size_t c = 0; c < walks.size(); ++c) {
+    auto walked = walks[c] ? walks[c]->get() : refuse(RefusalCode::ThreadUnavailable, {});
+    PlaneSums plane = walked ? std::move(*walked) : compared(c);
+    const double shift = std::accumulate(plane.shifts.begin(), plane.shifts.end(), 0.0);
+    m.plane_bias = std::max(m.plane_bias, std::abs(shift / static_cast<double>(area)));
+    for (std::size_t tile = 0; tile < tiles.count(); ++tile)
+      m.tile_bias =
+          std::max(m.tile_bias, std::abs(plane.shifts[tile] / static_cast<double>(tiles.area(tile))));
+    levels_want += level_count(plane.levels_want);
+    levels_got += level_count(plane.levels_got);
+    if (c == 0) {
+      all = std::move(plane);
+      continue;
     }
-    m.plane_bias = std::max(m.plane_bias, std::abs(plane_sum / static_cast<double>(want.area())));
-    for (std::size_t cell = 0; cell < tile_sums.size(); ++cell)
-      m.tile_bias = std::max(
-          m.tile_bias,
-          std::abs(tile_sums[cell] / static_cast<double>(std::max<std::size_t>(1, tile_counts[cell]))));
-    detail_ref += detail_energy(want);
-    detail_out += detail_energy(got);
+    std::ranges::transform(all.rows, plane.rows, all.rows.begin(), std::plus{});
+    std::ranges::transform(all.columns, plane.columns, all.columns.begin(), std::plus{});
+    std::ranges::transform(all.squares, plane.squares, all.squares.begin(), std::plus{});
+    all.detail_want += plane.detail_want;
+    all.detail_got += plane.detail_got;
   }
-  double worst_line = std::numeric_limits<double>::infinity();
-  for (const double sum : rows)
-    worst_line = std::min(worst_line, psnr_of(sum, 3 * static_cast<std::size_t>(width)));
-  for (const double sum : columns)
-    worst_line = std::min(worst_line, psnr_of(sum, 3 * static_cast<std::size_t>(height)));
-  m.line_db = worst_line;
+  m.psnr_db = psnr_of(all.squared(), 3 * area);
+  m.tile_db = std::numeric_limits<double>::infinity();
+  for (std::size_t tile = 0; tile < tiles.count(); ++tile)
+    m.tile_db = std::min(m.tile_db, psnr_of(all.squares[tile], 3 * tiles.area(tile)));
+  m.line_db = std::min(psnr_of(std::ranges::max(all.rows), 3 * all.columns.size()),
+                       psnr_of(std::ranges::max(all.columns), 3 * all.rows.size()));
   // A flat reference has no detail to lose: only a noisy output, which the PSNR already sees, raises it.
-  m.detail =
-      detail_ref > 0.0 ? detail_out / detail_ref : (detail_out > 0.0 ? kKernelVerdictMaxDetail * 2 : 1.0);
+  m.detail = all.detail_want > 0.0 ? all.detail_got / all.detail_want
+                                   : (all.detail_got > 0.0 ? kKernelVerdictMaxDetail * 2 : 1.0);
   // Too few levels in the reference (a flat frame, a small crop) to tell banding: not judged.
-  if (const int want = top_levels(reference); want >= 3 * kKernelVerdictLevelsFrom)
-    m.levels = static_cast<double>(top_levels(output)) / static_cast<double>(want);
+  if (levels_want >= 3 * kKernelVerdictLevelsFrom)
+    m.levels = static_cast<double>(levels_got) / static_cast<double>(levels_want);
   return m;
 }
 
@@ -372,48 +557,6 @@ std::string verdict_measure_text(const VerdictMeasure& m) {
   return std::format("{:.1f} dB, tile {:.1f}, line {:.1f}, bias {:.4f}/{:.4f}, detail {:.3f}, levels {:.3f}",
                      shown(m.psnr_db), shown(m.tile_db), shown(m.line_db), m.plane_bias, m.tile_bias,
                      m.detail, m.levels);
-}
-
-// --- Tensor bytes ---
-
-std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type) {
-  const std::size_t area = image.planes[0].area();
-  const std::size_t size = type == gpu::TensorType::F16 ? 2U : 4U;
-  std::vector<std::byte> out(3 * area * size);
-  std::byte* at = out.data();
-  for (const kernels::PlaneF& plane : image.planes) {
-    for (const float value : plane.data) {
-      if (type == gpu::TensorType::F16) {
-        const std::uint16_t half = kernels::ref::float_to_half(value);
-        std::memcpy(at, &half, sizeof half);
-      } else {
-        std::memcpy(at, &value, sizeof value);
-      }
-      at += size;
-    }
-  }
-  return out;
-}
-
-kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, int height,
-                                   gpu::TensorType type) {
-  kernels::RgbImage image(width, height);
-  const std::size_t size = type == gpu::TensorType::F16 ? 2U : 4U;
-  if (bytes.size() != 3 * image.planes[0].area() * size) return {};
-  const std::byte* at = bytes.data();
-  for (kernels::PlaneF& plane : image.planes) {
-    for (float& value : plane.data) {
-      if (type == gpu::TensorType::F16) {
-        std::uint16_t half = 0;
-        std::memcpy(&half, at, sizeof half);
-        value = kernels::ref::half_to_float(half);
-      } else {
-        std::memcpy(&value, at, sizeof value);
-      }
-      at += size;
-    }
-  }
-  return image;
 }
 
 // --- Cache ---

@@ -100,6 +100,15 @@ enum class VerdictCells : std::uint8_t { kAlike, kApart };
 // at each call for a given size.
 kernels::RgbImage verdict_image(int width, int height, VerdictCells cells = VerdictCells::kAlike);
 
+// A bright disc ringed with a dark line two pixels wide, drawn over an image: the shape that moves in the
+// scenes.
+struct Disc {
+  float cx = 0;
+  float cy = 0;
+  float radius = 0;
+};
+void draw_disc(kernels::RgbImage& image, const Disc& disc);
+
 // Image index of a short anime scene: verdict_image's background sliding, a ringed shape crossing it in the
 // opposite direction (two motions, occlusions, thin lines). The interpolation and stabilization networks
 // read consecutive frames of it.
@@ -114,39 +123,52 @@ std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int wi
 // follows such a slow pan, and its estimate finds nothing sound in the scene's own slide.
 kernels::RgbImage verdict_slow_pan(const kernels::RgbImage& next);
 
+// --- Images of tensors ---
+
+// An image as its tensor holds it: three planes one after another (NCHW, a batch of 1), in F16 or F32. The
+// passes keep their images so, and the comparison reads them so: in floats, those of a chain up to 4K take
+// more than a gigabyte, and the system half a second to give it.
+struct TensorImage {
+  int width = 0;
+  int height = 0;
+  gpu::TensorType type = gpu::TensorType::F16;
+  std::vector<std::byte> bytes;
+
+  std::size_t plane_bytes() const {
+    return static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
+           (type == gpu::TensorType::F16 ? 2U : 4U);
+  }
+  // The size said is that of the bytes.
+  bool sound() const { return width > 0 && height > 0 && bytes.size() == 3 * plane_bytes(); }
+};
+TensorImage tensor_image(const kernels::RgbImage& image, gpu::TensorType type);
+kernels::RgbImage float_image(const TensorImage& image);  // empty if it is not sound
+// The image at twice its size, as kernels::ref::resize makes it with the bilinear filter, but row by row: a
+// quarter of the time.
+TensorImage doubled_image(const TensorImage& image);
+
 // --- Measurement ---
 
-// PSNR of b against a (peak 1.0); infinite if equal. Different sizes: 0.
-double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b);
-// The lowest PSNR of the tile × tile pixel tiles (from half a tile to one and a half at the border).
-double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b,
-                               int tile = kKernelVerdictTile);
-
-// Every criterion of output against reference. A NaN or an infinity counts as a whole error.
+// Every criterion of output against reference. A NaN or an infinity counts as a whole error. The PSNRs have a
+// peak of 1.0, and are infinite for equal images; images of different sizes leave them at 0.
 struct VerdictMeasure {
   double psnr_db = 0.0;
-  double tile_db = 0.0;     // worst kKernelVerdictTile tile
-  double line_db = 0.0;     // worst whole row or column
+  double tile_db = 0.0;  // worst kKernelVerdictTile tile (from half a tile to one and a half at the border)
+  double line_db = 0.0;  // worst whole row or column
   double plane_bias = 0.0;  // largest |mean signed deviation| of a plane
   double tile_bias = 0.0;   // largest |mean signed deviation| of a plane on one tile
   double detail = 1.0;      // energy of the neighbour differences, output / reference
   double levels = 1.0;      // distinct levels of the top third, output / reference (banding)
   bool same_size = false;
 };
-VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output);
+// clamped: the reference limited to [0, 1] first, for an output read back from a ring slot.
+VerdictMeasure measure_verdict(const TensorImage& reference, const TensorImage& output, bool clamped = false);
 // The first criterion that refuses, in words for the log; empty: the output passes.
 std::string verdict_failure(const VerdictMeasure& m, const VerdictFloors& floors = {});
 // The lowest of the three PSNR, the number the cache and the log keep.
 double verdict_score_db(const VerdictMeasure& m);
 // "41.2 dB, tile 33.0, line 36.4, bias 0.0003/0.0011, detail 1.002", for the log and the report.
 std::string verdict_measure_text(const VerdictMeasure& m);
-
-// --- Tensor bytes ---
-
-// The bytes of an NCHW tensor (batch 1) of the image, in F16 or F32; and the reverse.
-std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type);
-kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, int height,
-                                   gpu::TensorType type);
 
 // --- Cache ---
 
