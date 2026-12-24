@@ -50,6 +50,11 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   input in the L2, and throws away the rows that nobody reads after it ("What the L2 keeps", below); the work area
   is a third of the former one. The height of a wave comes from the L2, the SMs and the image; on an RTX 30, whose
   L2 holds a few rows, a single wave;
+- its warps wait for the memory pipe more than for the products. So a launch asks for its weights in the order they
+  are used, while its first tile comes in; the sums of a point are stored during the products of the next one; the
+  copies go along the rows of the rings, where one address is enough; the end of a block asks for the weights of its
+  1 × 1 a step early and takes half of its hyperbolic tangents during the products of the other half. The product that
+  each move of a tile comes before was chosen on an L4 (`kPlans`);
 - f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
 
 At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
@@ -72,6 +77,11 @@ At the other sizes, resident then direct, one run each: b8f64 1.85 and 3.70 ms a
 Measured since, in the module, five ABBA rounds: the rows thrown away, and waves that take the whole L2 instead of
 0.8 of it, save 3.1 ± 0.5 % on b8f64 and 1.7 ± 0.3 % on b5f48 at 1080p (4.4 and 1.5 % at 900 MHz), 2.5 % and
 nothing at 720p (1.3 and 3.7 %). Larger waves alone lose 4 to 5 % at this clock.
+The shorter waits between the warps, measured after that, save 4.3 % on b8f64 and 4.9 % on b5f48 at 900 MHz (body of
+the network at 1080p, 14.38 → 13.77 ms and 6.65 → 6.33 ms, five ABBA rounds), 4.2 to 5.0 % at 720p and 1440p (one
+round); 1.8 ± 1.5 % and 3.2 ± 0.6 % at 1,620 MHz, with rests too short to keep the card off its power limit.
+Dropped: all the blocks in one launch, by teams of SMs that follow each other down the image (5.7 % faster at 900 MHz,
+17 to 24 % slower at 1,620), and named barriers between the warps instead of one for all (10 to 22 % slower).
 An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
 to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
 --bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
