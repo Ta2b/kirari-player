@@ -10,8 +10,11 @@ The player creates frames between two source frames to follow the display's refr
 
 RIFE 4.26 and 4.25 lite are retired: a `rife_model` naming them falls back to 4.25 or 4.22 lite
 (`src/chain/plan/interp_retired.h`). Fused RIFE no longer takes a block reduced beyond 1/8, nor 4.25 lite's
-interleaved glue; `--rife-model` reads another file with padding to 64. RIFE/GMFSS blends are abandoned (variable
-cadence).
+interleaved glue; `--rife-model` reads another file if padding to 32 is enough for it. RIFE/GMFSS blends are
+abandoned (variable cadence).
+
+The picture is padded to the multiple that the coarsest scale of each network asks for: 32 for RIFE (`kRifeAlign`), 64
+for DistilDRBA and GMFSS (`kDrbaAlign`, `kGmfssAlign`).
 
 Retired for a loss without a measured gain (audit 5, G04):
 

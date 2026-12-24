@@ -89,17 +89,17 @@ constexpr std::array kMenuTexts{
         "évite une passe de SPAN sans changer l'image. Une image n'est "
         "jamais reprise en partie, tuile par tuile."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
-    Entry{
-        "Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the exact "
-        "model, AnimeJaNai then gives 78 to 82 dB, instead of 75 to 78 on an RTX 30 or later and 66 to 69 on "
-        "an RTX 20: no difference shows, the rounding of a 10-bit screen alone is worth 71 dB. Speed: about "
-        "twice the time per frame on an RTX 30 or later (1080p to 4K, measured on an L4, the chip of the RTX "
-        "4070 Ti). Recommended: Balance.",
-        "Qualité fait les sommes en pleine précision (FP32) au lieu de FP16, avec les mêmes poids. Face au "
-        "modèle exact, AnimeJaNai donne alors 78 à 82 dB, au lieu de 75 à 78 sur une RTX 30 ou plus récente "
-        "et de 66 à 69 sur une RTX 20 : aucune différence ne se voit, l'arrondi d'un écran 10 bits vaut "
-        "71 dB à lui seul. Vitesse : environ le double de temps par image sur une RTX 30 ou plus récente "
-        "(1080p vers 4K, mesuré sur une L4, la puce de la RTX 4070 Ti). Recommandé : Équilibre."},
+    Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
+          "exact model, AnimeJaNai then gives 78 to 82 dB, instead of 74 to 78: no difference shows, "
+          "the rounding of a 10-bit screen alone is worth 71 dB. Speed: about twice the time per frame "
+          "on an RTX 30 or later, three times on an RTX 20 (1080p to 4K, measured on an L4 and a T4, "
+          "the chips of the RTX 4070 Ti and of the RTX 2080). Recommended: Balance.",
+          "Qualité fait les sommes en pleine précision (FP32) au lieu de FP16, avec les mêmes poids. "
+          "Face au modèle exact, AnimeJaNai donne alors 78 à 82 dB, au lieu de 74 à 78 : aucune "
+          "différence ne se voit, l'arrondi d'un écran 10 bits vaut 71 dB à lui seul. Vitesse : "
+          "environ le double de temps par image sur une RTX 30 ou plus récente, le triple sur une RTX "
+          "20 (1080p vers 4K, mesuré sur une L4 et une T4, les puces de la RTX 4070 Ti et de la RTX "
+          "2080). Recommandé : Équilibre."},
     Entry{"Restore line art", "Restaurer les traits"},
     Entry{"Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, firmer "
           "lines, redrawn by the upscaler. Off: such a video is shown as is, with its grain and textures, "

@@ -63,10 +63,11 @@ constexpr int drba_fused_reduce(const DrbaFusedPlan& plan, int k) {
   return plan.tail << (2 - k);
 }
 
-// A padded size the split accepts: each Y_k is whole, hence a multiple of 2 s_0 (32 or 64).
+// A padded size the split accepts: the residual layers of each block, at a quarter of X_k, are whole, hence a
+// multiple of 4 s_0 (64 or 128).
 constexpr bool drba_fused_size_valid(const DrbaFusedPlan& plan, int height, int width) {
   if (!drba_fused_plan_valid(plan) || height <= 0 || width <= 0) return false;
-  const int d = 2 * drba_fused_reduce(plan, 0);
+  const int d = 4 * drba_fused_reduce(plan, 0);
   return height % d == 0 && width % d == 0;
 }
 

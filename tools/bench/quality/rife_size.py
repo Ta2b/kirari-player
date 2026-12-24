@@ -203,7 +203,7 @@ def main():
     for path in args.network:
         name = os.path.basename(path)
         sess, names = motion_session(path)
-        align = models.ALIGN
+        align = models.RIFE_ALIGN
         rows = []
         for label, win in wins:
             rows.append({"case": label, **measure(sess, names, align, win, heights)})

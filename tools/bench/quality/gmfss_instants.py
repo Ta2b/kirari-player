@@ -222,7 +222,7 @@ class Gmfss:
 # RIFE (ONNX Runtime, like rife_instants.py but at the working size)
 
 def rife_flow(sess, names, a, b, t):
-    (pa, (top, left)), (pb, _) = models.pad(a, models.ALIGN), models.pad(b, models.ALIGN)
+    (pa, (top, left)), (pb, _) = models.pad(a, models.RIFE_ALIGN), models.pad(b, models.RIFE_ALIGN)
     x = models.rife_input(pa, pb, t, 11)
     _, flow, mask = sess.run(names, models.rife_feeds(sess, x))
     _, h, w = a.shape
@@ -233,7 +233,7 @@ def rife_flow(sess, names, a, b, t):
 
 
 def rife_at(sess, names, a, b, t):
-    (pa, (top, left)), (pb, _) = models.pad(a, models.ALIGN), models.pad(b, models.ALIGN)
+    (pa, (top, left)), (pb, _) = models.pad(a, models.RIFE_ALIGN), models.pad(b, models.RIFE_ALIGN)
     x = models.rife_input(pa, pb, t, 11)
     _, flow, mask = sess.run(names, models.rife_feeds(sess, x))
     _, h, w = a.shape

@@ -128,7 +128,7 @@ def main():
     for path in args.network:
         name = os.path.basename(path)
         sess, names = rt.motion_session(path)
-        align = models.ALIGN
+        align = models.RIFE_ALIGN
         rows = []
         for k, win in wins:
             rows.append({"image": k, **measure(sess, names, align, win)})

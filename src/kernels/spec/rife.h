@@ -17,9 +17,9 @@
 
 namespace kirari::kernels {
 
-// RIFE works on dimensions that are multiples of 64 (vsmlrt.py, tilesize_requirement, for 4.25 and 4.22
-// lite).
-inline constexpr int kRifeAlign = 64;
+// Multiple of the padded planes: the coarsest blocks of RIFE 4.25 and 4.22 lite read them at 1/8 and halve
+// them twice.
+inline constexpr int kRifeAlign = 32;
 
 // The image's window in the padded tensors.
 struct RifeGeometry {
@@ -49,7 +49,7 @@ constexpr RifeGeometry rife_geometry(int width, int height, int align = kRifeAli
                      (height + align - 1) / align * align);
 }
 
-// A pw × ph tensor can receive the w × h image: multiples of 64, at least as large.
+// A pw × ph tensor can receive the w × h image: multiples of kRifeAlign, at least as large.
 constexpr bool rife_fits(int width, int height, int padded_width, int padded_height) {
   return width > 0 && height > 0 && padded_width >= width && padded_height >= height &&
          padded_width % kRifeAlign == 0 && padded_height % kRifeAlign == 0;

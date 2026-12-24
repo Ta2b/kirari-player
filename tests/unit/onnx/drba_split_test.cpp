@@ -360,13 +360,12 @@ TEST_CASE("The manifest of a fused DistilDRBA is written, read back and refuses 
   DrbaFusedManifest odd_tail = manifest;
   odd_tail.plan.tail = 5;
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(odd_tail)));
-  // Reduction 8 (flow at scale 0.5) wants a multiple of 64.
+  // Reduction 8 (flow at scale 0.5) wants a multiple of 128.
   DrbaFusedManifest wide = manifest;
   wide.plan.tail = 8;
-  wide.height = 160;  // multiple of 32, not of 64
-  CHECK_FALSE(parse_drba_manifest(format_drba_manifest(wide)));
-  wide.height = 128;  // 128 = 2 × 64
-  wide.width = 320;
+  wide.width = 384;
+  CHECK_FALSE(parse_drba_manifest(format_drba_manifest(wide)));  // 192 rows
+  wide.height = 128;
   CHECK(parse_drba_manifest(format_drba_manifest(wide)));
   CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 2\nsize 192 320\ntail 4\n"));
   // Trailing text after a number: refused, as the TemporalFix and GMFSS manifests refuse it.

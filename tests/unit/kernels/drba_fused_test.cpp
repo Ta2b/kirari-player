@@ -11,6 +11,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "kernels/spec/distil_drba.h"
 #include "kernels/spec/drba_fused.h"
 
 namespace kirari::kernels {
@@ -34,17 +35,20 @@ TEST_CASE("The splits of DistilDRBA v2 lite are valid, others are not", "[kernel
   CHECK(drba_fused_reduce(kHalfFlow, 2) == 8);
 }
 
-TEST_CASE("Fused DRBA: a padded size is taken when each block output is whole", "[kernels][drba_fused]") {
+TEST_CASE("Fused DRBA: a padded size is taken when the residual layers of each block are whole",
+          "[kernels][drba_fused]") {
   CHECK(drba_fused_size_valid(kNormal, 1088, 1920));
   CHECK(drba_fused_size_valid(kNormal, 576, 960));
-  CHECK(drba_fused_size_valid(kNormal, 32, 32));
-  CHECK_FALSE(drba_fused_size_valid(kNormal, 16, 32));
+  CHECK(drba_fused_size_valid(kNormal, kDrbaAlign, kDrbaAlign));
+  // RIFE's multiple is not enough: 736 rows would be 11.5 for the layers of block 0.
+  CHECK_FALSE(drba_fused_size_valid(kNormal, 736, 1280));
+  CHECK_FALSE(drba_fused_size_valid(kNormal, 32, 64));
   CHECK_FALSE(drba_fused_size_valid(kNormal, 100, 128));
   CHECK_FALSE(drba_fused_size_valid(kNormal, 0, 64));
   CHECK_FALSE(drba_fused_size_valid({.tail = 3}, 64, 64));
-  // The flow at scale 0.5 pads to a multiple of 128: 64 is enough for the kernels, 32 is not.
+  // The flow at scale 0.5 pads to a multiple of 128.
   CHECK(drba_fused_size_valid(kHalfFlow, 2176, 3840));
-  CHECK_FALSE(drba_fused_size_valid(kHalfFlow, 96, 64));
+  CHECK_FALSE(drba_fused_size_valid(kHalfFlow, 192, 128));
 }
 
 TEST_CASE("The shapes of the block inputs and outputs are those of the graph at 1088 × 1920",

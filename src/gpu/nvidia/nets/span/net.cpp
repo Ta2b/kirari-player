@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/kernels/card.h"
+
 namespace kirari::gpu::cuda {
 namespace {
 
@@ -55,11 +57,22 @@ SpanFp8Net::SpanFp8Net(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 SpanFp8Net::~SpanFp8Net() = default;
 
 // Ampere (sm 8.6 and 8.7, RTX 30) without measurement: enabled so that other cards can try it; parity at load
-// time judges. The 8.6 binary does not run on sm 8.0 (A100). Turing (sm 7.5, RTX 20 and GTX 16) not measured
-// either: two m16n8k8 mma and synchronous copies (native.cuh), judged the same way by parity at load time.
+// time judges. The 8.6 binary does not run on sm 8.0 (A100). Turing (sm 7.5) is measured on a T4: its own
+// kernels (turing.cu), and for the f32 sums the direct ones, by two m16n8k8 mma and synchronous copies.
 bool SpanFp8Net::supported_fp16_device(int major, int minor) {
   return ((major == 7 && minor == 5) || (major == 8 && (minor == 6 || minor == 7 || minor == 9)) ||
           (major == 12 && minor == 0));
+}
+
+bool SpanFp8Net::resident_winograd(int channels) {
+  Card card;
+  int device = 0, shared = 0;
+  if (read_card(card) != cudaSuccess || cudaGetDevice(&device) != cudaSuccess ||
+      cudaDeviceGetAttribute(&shared, cudaDevAttrMaxSharedMemoryPerBlockOptin, device) != cudaSuccess) {
+    static_cast<void>(cudaGetLastError());
+    return false;
+  }
+  return shared >= (card.turing ? span_turing_shared(channels) : span_resident_shared(channels));
 }
 
 std::int64_t SpanFp8Net::workspace_bytes() const {
@@ -87,11 +100,12 @@ std::unique_ptr<SpanFp8Net> SpanFp8Net::create(const SpanFp8Weights& weights, in
   auto impl = std::make_unique<Impl>();
   if (weights.winograd != SpanWinograd::Resident) {
     impl->body = make_span_fp8_body16(height, width, weights.channels, weights.sums);
-  } else if (resident_winograd(weights.channels)) {
-    impl->body = make_span_resident_body(height, width, weights.channels);
+  } else if (Card card; resident_winograd(weights.channels) && read_card(card) == cudaSuccess) {
+    impl->body = card.turing ? make_span_turing_body(height, width, weights.channels)
+                             : make_span_resident_body(height, width, weights.channels);
   } else {
     status = SpanFp8Status::Failed;
-    error = "the resident Winograd needs an sm 8.6 and its shared memory";
+    error = "the resident Winograd needs more shared memory than a block has on this card";
     return nullptr;
   }
   bool sent = false;

@@ -262,12 +262,13 @@ TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playb
   RecordingBackend backend;
   Engine engine({"pair01", "pair12"}, {"flow", "mask"});
   const RingSlotDesc slot{.width = kWidth, .height = kHeight};
-  const auto shots = drba_verdict_pass(backend, engine,
-                                       {.geometry = kernels::rife_geometry(kWidth, kHeight),
-                                        .width = kWidth,
-                                        .height = kHeight,
-                                        .motion = true,
-                                        .play = {.pan_lock = true, .slot = &slot}});
+  const auto shots =
+      drba_verdict_pass(backend, engine,
+                        {.geometry = kernels::rife_geometry(kWidth, kHeight, kernels::kDrbaAlign),
+                         .width = kWidth,
+                         .height = kHeight,
+                         .motion = true,
+                         .play = {.pan_lock = true, .slot = &slot}});
   REQUIRE(shots);
   CHECK(engine.times_only == 1);
   CHECK(engine.follows == 1);
@@ -368,7 +369,7 @@ TEST_CASE("Verdict passes: the motion networks run on the lane where the chain p
   RecordingBackend drba;
   Engine drba_engine({"pair01", "pair12"}, {"flow", "mask"});
   REQUIRE(drba_verdict_pass(drba, drba_engine,
-                            {.geometry = kernels::rife_geometry(kWidth, kHeight),
+                            {.geometry = kernels::rife_geometry(kWidth, kHeight, kernels::kDrbaAlign),
                              .width = kWidth,
                              .height = kHeight,
                              .lane = lane}));

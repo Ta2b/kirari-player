@@ -164,11 +164,11 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
   require_f16(rig);
   const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
   if (!rig.target.matrix_units || subgroup == 0) SKIP("device without cooperative matrices");
-  // A full image of 160 × 288 (reduction 4): X_2 of 40 × 72, the head's output of 20 × 36, whose last tile of
-  // 16 columns overflows; Y_1 of 10 × 18.
+  // A full image of 192 × 320 (reduction 4): X_2 of 48 × 80, the head's output of 24 × 40, whose last tile of
+  // 16 columns overflows; Y_1 of 12 × 20.
   const kernels::DrbaFusedPlan plan{.tail = 4};
-  constexpr int full_h = 160;
-  constexpr int full_w = 288;
+  constexpr int full_h = 192;
+  constexpr int full_w = 320;
   REQUIRE(kernels::drba_fused_size_valid(plan, full_h, full_w));
   const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan, 2, full_h, full_w);
   const kernels::DrbaFusedDims y1 = kernels::drba_fused_y(plan, 1, full_h, full_w);

@@ -11,7 +11,8 @@ metadata "ajp.gmfss.ifnet" names the RIFE.
 GridNet is not retrained for this image. By eye (a bench episode, ×2 then ×4 slow motion), no difference shows; on
 the instants that differ most, a fast blade pales at some and strands of hair stay sharper at others.
 
-RIFE works at 1/64: the half size must be a multiple of 64, so the chain's size a multiple of 128 (kGmfssAlign).
+The half size must be a multiple of 32, the coarsest scale of these RIFEs (1/8, halved twice): the chain's size, a
+multiple of 64 (kGmfssAlign), gives it.
 
     python3 -I tools/gmfss/ifnet_rife.py gmfss/roue/vsgmfss_fortuna --rife modeles/rife/rife_v4.25.onnx \\
         --out modeles/gmfss
@@ -40,7 +41,6 @@ from gmfss_graph import (  # noqa: E402
     warped_names,
 )
 
-ALIGN = 128
 IFNET_KEY = "ajp.gmfss.ifnet"
 
 

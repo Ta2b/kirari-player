@@ -134,7 +134,7 @@ TEST_CASE(
   c.native_networks.push_back({.role = NativeRole::Drba,
                                .model = folder.model("distil_drba_v2_lite.onnx"),
                                .size = {1280, 720},
-                               .geometry = kernels::rife_geometry(1280, 720),
+                               .geometry = kernels::rife_geometry(1280, 720, kernels::kDrbaAlign),
                                .motion = true});
   const VerdictPlan plan = plan_verdict(base_key(), c);
   REQUIRE(plan.networks.size() == 3);

@@ -38,10 +38,10 @@ namespace kirari::kernels {
 //   splatted source{k}_{l};
 //   output "out", 1 × 3 × ph × pw, clamped to [0, 1].
 // The variable dimensions of both graphs are written "H", "W", "H/2", "W/8"…: the player sets them to the
-// padded size before building the engine. Multiple of the padded size: GMFlow divides by 64; a fusion whose
-// IFNet is one of the player's RIFE (tools/gmfss/ifnet_rife.py) runs it at half size, which must be a
-// multiple of 64. 1280 × 768 and 1920 × 1152 (720p and 1080p) already are.
-inline constexpr int kGmfssAlign = 128;
+// padded size before building the engine. Multiple of the padded size: 64, as in the reference
+// (vsgmfss_fortuna). Both networks read the half images: GMFlow divides them by 8, then into two windows, or
+// by 4, then into eight; the IFNet divides them by 32. 1280 × 768 and 1920 × 1088 for 720p and 1080p.
+inline constexpr int kGmfssAlign = 64;
 inline constexpr int kGmfssLevels = 3;
 inline constexpr int kGmfssFramePlanes = 6;
 inline constexpr int kGmfssImagePlanes = 3;

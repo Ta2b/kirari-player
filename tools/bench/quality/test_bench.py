@@ -158,10 +158,10 @@ class Sources(unittest.TestCase):
 
 class Models(unittest.TestCase):
     def test_window_like_rife_window(self):
-        out, (top, left) = models.pad(np.ones((3, 720, 1280), np.float32))
+        out, (top, left) = models.pad(np.ones((3, 720, 1280), np.float32), models.DRBA_ALIGN)
         self.assertEqual((out.shape, top, left), ((3, 768, 1280), 24, 0))
         self.assertEqual(float(out[:, :24].max()), 0.0)
-        _, (top, left) = models.pad(np.ones((3, 90, 150), np.float32))
+        _, (top, left) = models.pad(np.ones((3, 90, 150), np.float32), models.DRBA_ALIGN)
         self.assertEqual((top, left), (18, 20))  # (128 − 90) / 2 = 19 and (192 − 150) / 2 = 21, rounded to
                                                  # even
 

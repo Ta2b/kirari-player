@@ -31,8 +31,7 @@ gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int
   return slice;
 }
 
-// GMFSS's padded planes: the working size at a multiple of kGmfssAlign (GMFlow divides by 64, and the RIFE of
-// a fusion with IFNet replaced works at half size at 1/64).
+// GMFSS's padded planes: the working size at a multiple of kGmfssAlign.
 kernels::RifeGeometry gmfss_geometry(int width, int height) {
   return kernels::rife_geometry(width, height, kernels::kGmfssAlign);
 }

@@ -238,12 +238,15 @@ std::vector<double> run(const GmflowTransformerNet& net, const Tokens& x) {
 TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in double",
           "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  constexpr double kNmse = 2e-5;
-  const Network network = random_network({1, 4});
-  // At the eighth, the whole image, or its quarters once shifted; at the quarter, windows of twelve tokens.
-  for (const Grid& g : {Grid{2, 16, 24, 1}, Grid{4, 12, 16, 4}}) {
+  // The resident form compares the queries and the keys in 8 bits.
+  constexpr double kNmse = 2e-5, kResidentNmse = 2e-4;
+  Network network = random_network({1, 4});
+  // At the eighth, the whole image, or its quarters once shifted; at the quarter, windows of twelve tokens;
+  // then windows of an odd height, those of 1080p at the quarter.
+  for (const Grid& g : {Grid{2, 16, 24, 1}, Grid{4, 12, 16, 4}, Grid{2, 18, 20, 2}}) {
     const int scale = g.images == 2 ? 0 : 1;
-    const std::string name = scale == 0 ? "gmflow.eighth" : "gmflow.quarter";
+    const std::string name = "gmflow." + std::to_string(g.height) + "x" + std::to_string(g.width);
+    network.attention.splits[at(scale)] = g.splits;
     Tokens x(at(g.images * g.height * g.width), kModel);
     x.v = Draw(32).values(1, 1, static_cast<int>(x.v.size()), 1.5F).v;
     const Tokens want = replay(network, g, x);
@@ -253,8 +256,9 @@ TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in 
         GmflowTransformerNet::create(network.attention, network.mlp, scale, g.height, g.width, error);
     INFO(error);
     REQUIRE(net != nullptr);
-    check_node(name, run(*net, x), want.v, kNmse);
-    if (!gpu::cuda::resident::supported()) continue;
+    const bool resident = gpu::cuda::resident::supported();
+    check_node(name, run(*net, x), want.v, resident ? kResidentNmse : kNmse);
+    if (!resident) continue;
     const auto layers =
         gpu::cuda::make_layer_transformer(network.attention, network.mlp, scale, g.height, g.width, error);
     REQUIRE(layers != nullptr);
@@ -265,12 +269,12 @@ TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in 
     const auto fewer = gpu::cuda::make_resident_transformer(network.attention, network.mlp, scale, g.height,
                                                             g.width, card, error);
     REQUIRE(fewer != nullptr);
-    check_node(name + ".fewer", run(*fewer, x), want.v, kNmse);
+    check_node(name + ".fewer", run(*fewer, x), want.v, kResidentNmse);
     card.cache = 2 << 20;
     const auto waves = gpu::cuda::make_resident_transformer(network.attention, network.mlp, scale, g.height,
                                                             g.width, card, error);
     REQUIRE(waves != nullptr);
-    check_node(name + ".waves", run(*waves, x), want.v, kNmse);
+    check_node(name + ".waves", run(*waves, x), want.v, kResidentNmse);
   }
 }
 
