@@ -395,7 +395,7 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
     const NextCardView card{.title = look.next_episode,
                             .image = look.next_image,
-                            .clock = next_card_clock(view, !look.next_title.empty(), look.skips_in_us)};
+                            .clock = next_card_clock(view, look.next_starts, look.skips_in_us)};
     const float right = screen.x - kBarPad * s + (1.0F - card_shown) * 24.0F * s;
     const NextCardResult result = draw_next_card(card,
                                                  {.right = right,

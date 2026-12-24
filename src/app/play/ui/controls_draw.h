@@ -40,9 +40,9 @@ class BarPreviews {
 struct UiLook {
   float scale = 1.0F;            // screen scale (pixel density × desktop scale)
   std::string title;             // file name, at the top
-  std::string next_title;        // the next episode the end will start (chained playback), empty otherwise
   std::string previous_episode;  // the title of the previous episode in the folder, empty if there is none
   std::string next_episode;      // the next one's, even without chained playback
+  bool next_starts = false;      // the end of the video starts it (chained playback)
   bool remaining_time = false;   // the bar's time as remaining time (PlaySettings::remaining_time)
   // "Skip opening" (skip_offer.h): on screen; alone, bar hidden (1 at the start of the theme, then fades
   // out); filled from 0 to 1 during the automatic skip delay, negative without it.

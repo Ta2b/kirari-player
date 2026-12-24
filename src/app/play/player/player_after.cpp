@@ -80,18 +80,21 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipel
     chain.reopen = chain.running;  // like a reopening of the chain, tracks kept
   }
   // End of the video, without a request to quit: the neighbour a key asked for just before, otherwise the
-  // folder's next episode, if the setting wants it.
+  // next episode of the series, if the setting wants it.
   if (chain.reopen || failure || session.quit_asked() || p.options.bench_out || p.options.file.empty())
     return;
   const std::optional<int> asked = p.episodes.give_up_step();
   if (!asked && !chain.running.autoplay_next) return;
-  const int direction = asked.value_or(1);
-  if (const auto neighbour =
-          run_pumped_for<std::optional<std::filesystem::path>>(
-              "next-episode", kFolderIoLimit, true,
-              [file = p.options.file, direction] { return sibling_episode(file, direction); })
-              .value_or(std::nullopt)) {
-    log->info("{} episode: {}", direction > 0 ? "next" : "previous", core::to_utf8(neighbour->filename()));
+  if (const auto neighbour = run_pumped_for<std::optional<std::filesystem::path>>(
+                                 "next-episode", kFolderIoLimit, true,
+                                 [file = p.options.file, asked]() -> std::optional<std::filesystem::path> {
+                                   if (asked) return sibling_episode(file, *asked);
+                                   const EpisodesBeside beside = episodes_beside(file);
+                                   return beside.goes_on ? beside.next : std::nullopt;
+                                 })
+                                 .value_or(std::nullopt)) {
+    log->info("{} episode: {}", asked.value_or(1) > 0 ? "next" : "previous",
+              core::to_utf8(neighbour->filename()));
     chain.next_file = *neighbour;
     chain.reopen = chain.running;
   }
@@ -99,17 +102,15 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipel
 
 void clear_episodes(const Player& p) {
   if (p.episodes_shown) return;
-  p.ui.set_next_title({});
-  p.ui.set_episodes({}, {});
+  p.ui.set_episodes({}, {}, false);
   p.ui.set_next_file(std::nullopt, {});
 }
 
 void follow_episodes(Player& p, Chain& chain) {
   if (!p.episodes_shown && !p.options.file.empty() && !p.options.bench_out) {
     if (const EpisodesBeside* beside = p.episodes.follow(p.options.file)) {
-      const std::string next_title = beside->next ? recent_title(*beside->next) : std::string();
-      p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
-      p.ui.set_episodes(beside->previous ? recent_title(*beside->previous) : std::string(), next_title);
+      p.ui.set_episodes(beside->previous ? recent_title(*beside->previous) : std::string(),
+                        beside->next ? recent_title(*beside->next) : std::string(), beside->goes_on);
       p.ui.set_next_file(beside->next, p.settings_path.parent_path() / "themes.tsv");
       p.theme_neighbour = theme_neighbour(p.options.file, beside->next, beside->previous);
       p.episodes_shown = true;

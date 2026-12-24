@@ -281,10 +281,10 @@ constexpr std::array kMenuTexts{
         "large screen left at 100 % (1440p and up) on Linux. Recommended: Automatic.",
         "Taille des menus et de la barre de lecture. Automatique suit l'échelle du bureau, et agrandit un "
         "grand écran laissé à 100 % (1440p et plus) sous Linux. Recommandé : automatique."},
-    Entry{"Plays the next file of the folder at the end. N: next, Shift+N: previous, O: skip credits. "
-          "Recommended: on.",
-          "Lit le fichier suivant du dossier à la fin. N : suivant, Maj+N : précédent, O : passer le "
-          "générique. Recommandé : activé."},
+    Entry{"Plays the next episode of the folder at the end, and stops after the last one of the series. "
+          "N: next file, Shift+N: previous, O: skip credits. Recommended: on.",
+          "Lit l'épisode suivant du dossier à la fin, et s'arrête après le dernier de la série. "
+          "N : fichier suivant, Maj+N : précédent, O : passer le générique. Recommandé : activé."},
     Entry{"Every setting goes back to its default, except the interface language. Your anime list accounts "
           "stay connected.",
           "Chaque réglage revient à sa valeur par défaut, sauf la langue de l'interface. Vos comptes de "

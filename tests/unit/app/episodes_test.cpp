@@ -313,6 +313,74 @@ struct Joined {
   std::string (*name)(int season, int episode);
 };
 
+// The end of the last episode of a series starts nothing of another one; N still opens it.
+TEST_CASE("Neighbouring episode: continuous playback stays in the series", "[app][episodes]") {
+  struct Pair {
+    const char* from;
+    const char* to;  // the next file of the folder
+    bool goes_on = false;
+  };
+  int folder = 0;
+  for (const Pair& pair : {
+           Pair{"Akira Quest - 11", "Akira Quest - 12", true},
+           Pair{"[A] Akira Quest - 11 [1080p]", "[B] Akira.Quest.S01E12", true},
+           Pair{"Akira Quest - 12", "Banana Fish - 01"},
+           Pair{"[A] Frieren - 05 [1080p]", "[A] Oshi no Ko - 05 [1080p]"},
+           // The next season, and the sequels that keep the title.
+           Pair{"Akira Quest S01E12", "Akira Quest S02E01", true},
+           Pair{"Overlord - 13", "Overlord II - 01", true},
+           Pair{"Dragon Ball - 153", "Dragon Ball Z - 01", true},
+           Pair{"ドラゴンボール - 153", "ドラゴンボール超 - 01", true},
+           Pair{"ドラゴンボール - 153", "ドラゴンボールZ - 01", true},
+           Pair{"K - 13", "Kanon - 01"},
+           Pair{"Overlord II - 13", "Overlord III - 01", true},
+           Pair{"Haikyuu!! Second Season - 25", "Haikyuu!! Third Season - 01", true},
+           Pair{"Strike Witches 2 - 12", "Strike Witches 3 - 01", true},
+           Pair{"Akira Quest Part 2 - 12", "Akira Quest Part 3 - 01", true},
+           Pair{"Shingeki no Kyojin Season 3 Part 2 - 10", "Shingeki no Kyojin The Final Season - 01", true},
+           // Two arcs of one series.
+           Pair{"Kimetsu no Yaiba - Mugen Ressha-hen - 07", "Kimetsu no Yaiba - Yuukaku-hen - 01", true},
+           // Two versions of a series.
+           Pair{"Hunter x Hunter (1999) - 62", "Hunter x Hunter (2011) - 01"},
+           // The film of the series, and another one.
+           Pair{"Akira Quest - 12", "Akira Quest The Movie", true},
+           Pair{"Akira Quest - 12", "Your Name (2016)"},
+           Pair{"Akira (1988)", "Banana Fish - 01"},
+           // Nothing tells of names without a number.
+           Pair{"Holidays, the beach", "Holidays, the mountain", true},
+           Pair{"Akira (1988)", "Your Name (2016)", true},
+       }) {
+    INFO(pair.from << " then " << pair.to);
+    const Shelf shelf(std::format("goes-on-{}", ++folder).c_str(), {pair.from, pair.to});
+    const EpisodesBeside beside = episodes_beside(shelf.dir / (std::string(pair.from) + ".mkv"));
+    CHECK(beside.next == shelf.dir / (std::string(pair.to) + ".mkv"));
+    CHECK(beside.goes_on == pair.goes_on);
+    CHECK_FALSE(episodes_beside(shelf.dir / (std::string(pair.to) + ".mkv")).goes_on);
+  }
+}
+
+TEST_CASE("Neighbouring episode: the arcs of a series under their own titles", "[app][episodes]") {
+  const std::vector<std::string> arcs{"Kimetsu no Yaiba Mugen Ressha-hen - 07",
+                                      "Kimetsu no Yaiba Yuukaku-hen - 01"};
+  const auto goes_on = [](const std::filesystem::path& dir) {
+    return episodes_beside(dir / "Kimetsu no Yaiba Mugen Ressha-hen - 07.mkv").goes_on;
+  };
+  // The names alone do not tell them from two series that begin alike.
+  const Shelf alone("arcs-alone", arcs);
+  CHECK_FALSE(goes_on(alone.dir));
+  // The folder holds the series.
+  std::vector<std::string> with_series = arcs;
+  with_series.emplace_back("[A] Kimetsu no Yaiba - 26 [1080p]");
+  const Shelf beside("arcs-beside", with_series);
+  CHECK(goes_on(beside.dir));
+  // The folder has its name.
+  const Shelf named("arcs-named", {});
+  const std::filesystem::path dir = named.dir / "[A] Kimetsu no Yaiba (2019) [1080p]";
+  std::filesystem::create_directory(dir);
+  for (const std::string& arc : arcs) std::ofstream(dir / (arc + ".mkv")) << "x";
+  CHECK(goes_on(dir));
+}
+
 TEST_CASE("Neighbouring episode: season and number joined by a dash", "[app][episodes]") {
   static constexpr std::array kNames = {
       Joined{"Show 1-05", [](int s, int e) { return std::format("Show {}-{:02}", s, e); }},

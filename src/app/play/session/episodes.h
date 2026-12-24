@@ -30,6 +30,10 @@ std::filesystem::path first_to_play(std::span<const std::filesystem::path> video
 struct EpisodesBeside {
   std::optional<std::filesystem::path> previous;
   std::optional<std::filesystem::path> next;
+  // The next one goes on with the series of current, or with a sequel that keeps its title ("Overlord II"
+  // after "Overlord"): continuous playback starts it. After the last episode of a series, the folder can hold
+  // another one, which only a key opens. Names without an episode number do not tell: true.
+  bool goes_on = false;
 };
 EpisodesBeside episodes_beside(const std::filesystem::path& current);
 

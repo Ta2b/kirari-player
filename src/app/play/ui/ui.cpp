@@ -602,6 +602,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   begin_frame(now_us);
   route_clicks(now_us, actions);
   look_.remaining_time = running_.remaining_time;
+  look_.next_starts = running_.autoplay_next && next_goes_on_;
   look_.skip_visible = skip_.visible();
   look_.skip_offer = skip_.offer();
   look_.skip_countdown = skip_.countdown();
@@ -775,9 +776,6 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
 
 void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host) {
   const bool rescale = restyle(running, running_);
-  // The end card only announces an episode that continuous playback will start (player_after.cpp).
-  if (running.autoplay_next != running_.autoplay_next)
-    look_.next_title = running.autoplay_next ? look_.next_episode : std::string();
   running_ = running;
   if (rescale) apply_scale();
   refresh_host_ = refresh_host;
@@ -820,9 +818,6 @@ void PlayerUi::set_running(const PlaySettings& running) {
   // On the home screen too, where nothing follows a video.
   if (lists_) lists_->keep_to(running.anilist_list, running.mal_list);
   const bool rescale = restyle(running, running_);
-  // The end card only announces an episode that continuous playback will start (player_after.cpp).
-  if (running.autoplay_next != running_.autoplay_next)
-    look_.next_title = running.autoplay_next ? look_.next_episode : std::string();
   running_ = running;
   if (rescale) apply_scale();
   input_pending_ = true;
@@ -868,13 +863,10 @@ void PlayerUi::set_title(std::string title) {
   input_pending_ = true;
 }
 
-void PlayerUi::set_next_title(std::string title) {
-  look_.next_title = std::move(title);
-}
-
-void PlayerUi::set_episodes(std::string previous, std::string next) {
+void PlayerUi::set_episodes(std::string previous, std::string next, bool goes_on) {
   look_.previous_episode = std::move(previous);
   look_.next_episode = std::move(next);
+  next_goes_on_ = goes_on;
   input_pending_ = true;
 }
 

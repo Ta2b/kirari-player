@@ -131,10 +131,10 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   language_section(d);
   panel::next_box();
   section(i18n::tr("Playback"));
-  panel::check(
-      i18n::tr("Autoplay next episode"), d.autoplay_next, panel::defaults().autoplay_next,
-      {.body = i18n::tr("Plays the next file of the folder at the end. N: next, Shift+N: previous, O: "
-                        "skip credits. Recommended: on.")});
+  panel::check(i18n::tr("Autoplay next episode"), d.autoplay_next, panel::defaults().autoplay_next,
+               {.body = i18n::tr(
+                    "Plays the next episode of the folder at the end, and stops after the last one of the "
+                    "series. N: next file, Shift+N: previous, O: skip credits. Recommended: on.")});
   panel::check(i18n::tr("Offer to skip the opening and ending"), d.skip_button, panel::defaults().skip_button,
                {.body = i18n::tr(
                     "During an opening or an ending, a button offers to skip it, like Netflix. The player "
