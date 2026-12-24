@@ -81,30 +81,65 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
   using Base::turn_back;
   static constexpr bool kFree = !Gate;  // 2 % of the plain kernel's time, none of the gate's
   static constexpr bool kCloses = Gate;
+  static constexpr int kSums = 2;
   // The gate's x waits in registers; at 64 channels, for want of them, in shared memory next to its pixels.
   static constexpr bool kHeld = C == 48;
   static constexpr int kBeside = 8;  // planes further
 
   uint2 beside[kHeld ? S::kInner : 1][2];
+  uint4 ahead[2][2];  // the weights of the next two steps of the 1×1
 
   __device__ __forceinline__ Block(const Params& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}
 
-  __device__ __forceinline__ void constants() const {
+  __device__ __forceinline__ float2 ask_constants() const {
+    if (tid >= C) return make_float2(0.F, 0.F);
+    return make_float2(__ldg(p.bias + (Gate ? winograd::order(tid) : tid)), Gate ? __ldg(p.b1 + tid) : 0.F);
+  }
+  __device__ __forceinline__ void put_constants(float2 read) const {
     if (tid >= C) return;
-    const float bias = __ldg(p.bias + (Gate ? winograd::order(tid) : tid));
-    *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(bias);
+    *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(read.x);
     if constexpr (Gate)
-      *reinterpret_cast<__half*>(raw + S::kBias + S::kLine + 2 * tid) = __float2half_rn(__ldg(p.b1 + tid));
+      *reinterpret_cast<__half*>(raw + S::kBias + S::kLine + 2 * tid) = __float2half_rn(read.y);
+  }
+  __device__ __forceinline__ unsigned long row_at(Ring ring, int y) const {
+    return static_cast<unsigned long>(ring.at(y)) * static_cast<unsigned>(p.fw * S::kLine);
   }
   __device__ __forceinline__ unsigned long pixel_at(Ring ring, int x, int y) const {
-    return static_cast<unsigned long>(ring.at(y)) * static_cast<unsigned>(p.fw * S::kLine) +
-           static_cast<unsigned>(x * S::kLine);
+    return row_at(ring, y) + static_cast<unsigned>(x * S::kLine);
   }
   __device__ __forceinline__ const char* source(int x, int y, int piece) const {
     return p.in + pixel_at(p.in_ring, x, y) + 16 * piece;
   }
   __device__ __forceinline__ static Four entered(Four v) { return v; }
+  // The copies of the input into the lines of winograd::Worker, of the columns first, even, to last − 1. The
+  // rows of a ring are not at a regular distance: a lane goes along a row, where one address is enough. It
+  // has 16 bytes of every column in one of the first four rows, of every other column in one of the last two.
+  __device__ __forceinline__ void call(std::uint32_t v, int2 at, int first, int last, bool free) const {
+    const winograd::Self me = self();
+    const int piece = me.lane & 7;
+    if (C != 64 && piece >= kPieces) return;
+    const int x = at.x + winograd::kWidth / winograd::kWarps * me.warp,
+              y = at.y - 1;  // of column 1, of row 0
+    const auto along = [&](int r, int step, int next, bool inside) {
+      const char* const from = source(x, y + r, piece);
+      const std::uint32_t to = v + static_cast<std::uint32_t>(piece << 4);
+      const bool row = inside || winograd::within(y + r, p.fh);
+#pragma unroll
+      for (int c = first; c < last; c += step)
+        winograd::copy16(to + (next ? Base::park(me.warp, c + 1, r) : Base::park(me.warp, c, r)),
+                         from + (c + next - 1) * S::kLine,
+                         row && (inside || winograd::within(x + c + next - 1, p.fw)));
+    };
+    const auto copies = [&](bool inside) {
+      along(me.lane >> 3, 1, 0, inside);
+      along(4 + (me.lane >> 4), 2, me.lane >> 3 & 1, inside);
+    };
+    if (free)
+      copies(true);
+    else
+      copies(false);
+  }
 
   // --- Outputs ---
   __device__ __forceinline__ void leave(std::uint32_t m, int2 at) {
@@ -123,10 +158,11 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
     const __half2 zero = __float2half2_rn(0.F);
 #pragma unroll
     for (Four& v : o) v = {__hmax2(v.a, zero), __hmax2(v.b, zero)};
+    char* const column = p.out + static_cast<unsigned>(x * S::kLine + 8 * u);
     const auto store = [&](bool whole) {
 #pragma unroll
       for (int k = 0; k < kCellH; ++k) {
-        char* const to = p.out + pixel_at(p.out_ring, x, at.y + k) + 8 * u;
+        char* const to = column + row_at(p.out_ring, at.y + k);
         const bool written = whole || (at.y + k >= p.y0 && at.y + k < p.y1);
 #pragma unroll
         for (int c = 0; c < kCellW; ++c)
@@ -168,19 +204,35 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
             m + S::pixel(i, kPieces * (me.lane >> 4) + (u >> 1)) + static_cast<std::uint32_t>((u & 1) << 3),
             o[i]);
     if constexpr (!kHeld) {
-      __syncwarp();
+      // Into planes whose sums have been read.
+      const int row = me.lane >> 3, piece = me.lane & 7, x = at.x + 4 * me.warp, y = at.y + row;
+      const char* const from = p.skip + pixel_at(p.skip_ring, x, y) + 16 * piece;
+      const bool written = y >= p.y0 && y < p.y1;
 #pragma unroll
-      for (int k = 0; k < kPieces / 2; ++k) {
-        const int rank = 32 * k + me.lane, i = rank / kPieces, piece = rank % kPieces;
-        const int x = at.x + 4 * me.warp + 2 * (i >> 3) + (i & 1), y = at.y + (i >> 1 & 3);
-        winograd::copy16(
-            m + S::pixel(i & 7, kPieces * (i >> 3) + piece) + static_cast<std::uint32_t>(kBeside * S::kPlane),
-            p.skip + pixel_at(p.skip_ring, x, y) + 16 * piece, x < p.fw && y >= p.y0 && y < p.y1);
-      }
+      for (int k = 0; k < 4; ++k)
+        winograd::copy16(m + S::pixel(2 * row + (k & 1), kPieces * (k >> 1) + piece) +
+                             static_cast<std::uint32_t>(kBeside * S::kPlane),
+                         from + k * S::kLine, written && x + k < p.fw);
       ptx::cp_async_commit();
     }
+    ask(0);
+    ask(1);
   }
-  __device__ __forceinline__ void close(std::uint32_t m, int2 at) const {
+  // The outputs of the 1×1 advance in two groups: the hyperbolic tangents of the first, as long as its
+  // products, are taken during those of the second. A step: sixteen inputs for a group.
+  static constexpr int kSteps = 2 * S::kInner, kFirst = S::kInner - 2;  // sixteens of outputs in the first
+  __device__ __forceinline__ static constexpr int width(int step) { return step < S::kInner ? kFirst : 2; }
+  __device__ __forceinline__ static constexpr int output(int step, int i) {
+    return step < S::kInner ? i : kFirst + i;
+  }
+  // The weights of a step, asked for two steps ahead, those of the first two while the 3×3 goes on.
+  __device__ __forceinline__ void ask(int step) {
+    const uint4* const own = p.w1 + self().lane;
+#pragma unroll
+    for (int i = 0; i < width(step); ++i)
+      ahead[step & 1][i] = __ldg(own + (step % S::kInner * S::kInner + output(step, i)) * 32);
+  }
+  __device__ __forceinline__ void close(std::uint32_t m, int2 at) {
     const Self me = self();
     const int lane = me.lane, g = lane >> 2, t = lane & 3;
     m += static_cast<std::uint32_t>(2 * me.warp * S::kLine);
@@ -189,36 +241,13 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
 #pragma unroll
     for (int k = 0; k < S::kInner; ++k)
       ldmatrix4(a[k], m + S::pixel(lane & 7, kPieces * (lane >> 3 & 1) + 2 * k + (lane >> 4)));
-    // All the outputs advance together: the weights of an input step come while the products of the step
-    // before are under way.
-    const auto weights = [&](int k, int np) { return __ldg(p.w1 + (k * S::kInner + np) * 32 + lane); };
-    Frag<Acc::kF16> d[S::kInner][2];
-    uint4 w[S::kInner];
-#pragma unroll
-    for (int np = 0; np < S::kInner; ++np) {
-      const uint2 b1 = lds64_words(base + S::kBias + S::kLine + static_cast<std::uint32_t>(32 * np + 8 * t));
-      d[np][0].r[0] = d[np][0].r[1] = b1.x;
-      d[np][1].r[0] = d[np][1].r[1] = b1.y;
-      w[np] = weights(0, np);
-    }
-#pragma unroll
-    for (int k = 0; k < S::kInner; ++k)
-#pragma unroll
-      for (int np = 0; np < S::kInner; ++np) {
-        d[np][0].mma(a[k], w[np].x, w[np].y);
-        d[np][1].mma(a[k], w[np].z, w[np].w);
-        if (k + 1 < S::kInner) w[np] = weights(k + 1, np);
-      }
-    if constexpr (!kHeld) {
-      ptx::cp_async_wait<0>();
-      __syncwarp();
-    }
     const int x = at.x + 4 * me.warp + (g & 1), y = at.y + (g >> 1);
     char* const to = p.out + pixel_at(p.out_ring, x, y) + 8 * t;
-    // The stores alone are conditional: branches around the whole computation would keep the pairs apart.
-    uint2 done[S::kInner][2];
-#pragma unroll
-    for (int np = 0; np < S::kInner; ++np)
+    const bool written = y >= p.y0 && y < p.y1;
+    Frag<Acc::kF16> d[S::kInner][2];
+    const auto finish = [&](int np) {
+      // The stores alone are conditional: branches around the whole computation would keep the pairs apart.
+      uint2 done[2];
 #pragma unroll
       for (int h = 0; h < 2; ++h) {
         uint2 skip;
@@ -227,15 +256,37 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
         else
           skip = lds64_words(m + S::pixel(g, kPieces * h + 2 * np + (t >> 1)) +
                              static_cast<std::uint32_t>(kBeside * S::kPlane + ((t & 1) << 3)));
-        done[np][h] = make_uint2(resident::close(a[np][h], skip.x, d[np][0].r[h]),
-                                 resident::close(a[np][2 + h], skip.y, d[np][1].r[h]));
+        done[h] = make_uint2(resident::close(a[np][h], skip.x, d[np][0].r[h]),
+                             resident::close(a[np][2 + h], skip.y, d[np][1].r[h]));
       }
 #pragma unroll
-    for (int h = 0; h < 2; ++h)
-      if (x + 2 * h < p.fw && y >= p.y0 && y < p.y1)
+      for (int h = 0; h < 2; ++h)
+        if (written && x + 2 * h < p.fw) *reinterpret_cast<uint2*>(to + 32 * np + 2 * h * S::kLine) = done[h];
+    };
 #pragma unroll
-        for (int np = 0; np < S::kInner; ++np)
-          *reinterpret_cast<uint2*>(to + 32 * np + 2 * h * S::kLine) = done[np][h];
+    for (int step = 0; step < kSteps; ++step) {
+      const int k = step % S::kInner;
+#pragma unroll
+      for (int i = 0; i < width(step); ++i) {
+        const int np = output(step, i);
+        if (k == 0) {
+          const uint2 b1 =
+              lds64_words(base + S::kBias + S::kLine + static_cast<std::uint32_t>(32 * np + 8 * t));
+          d[np][0].r[0] = d[np][0].r[1] = b1.x;
+          d[np][1].r[0] = d[np][1].r[1] = b1.y;
+        }
+        d[np][0].mma(a[k], ahead[step & 1][i].x, ahead[step & 1][i].y);
+        d[np][1].mma(a[k], ahead[step & 1][i].z, ahead[step & 1][i].w);
+      }
+      if (step + 2 < kSteps) ask(step + 2);
+      if (!kHeld && step == S::kInner - 2) {
+        ptx::cp_async_wait<0>();
+        __syncwarp();
+      }
+      if (k == S::kInner - 1)
+#pragma unroll
+        for (int i = 0; i < width(step); ++i) finish(output(step, i));
+    }
   }
 };
 
@@ -251,7 +302,7 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
 }
 
 // The plans measured best on an AD104, among all of them.
-inline constexpr int kPlans[2][2][2]{{{1113, 3334}, {1113, 3334}}, {{1113, 2234}, {1144, 2222}}};
+inline constexpr int kPlans[2][2][2]{{{1113, 3334}, {1113, 3334}}, {{1112, 2224}, {1113, 3334}}};
 template <int C, bool Gate>
 inline constexpr Both<void(Params)> kConvolution{
     convolution<C, Gate, kPlans[Gate][C == 64][0], kPlans[Gate][C == 64][1], true>,

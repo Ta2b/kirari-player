@@ -245,7 +245,7 @@ class ResidentBody final : public SpanFp8Body {
     p.y1 = rows.to;
     p.top = top;
     if (cached_) p.dead = dead(span_bands::dropped(front, b, i, used_));
-    const unsigned blocks = winograd::blocks_for(winograd::tiles_for(fw_, p.y1 - p.top), sms_);
+    const unsigned blocks = winograd::share_tiles(p, sms_);
     sn::resident::kConvolution<C, Gate>.of(
         p.dead)<<<blocks, sn::resident::kThreads, sn::resident::Shape<C>::kShared, stream>>>(p);
   }

@@ -98,6 +98,9 @@ struct Params {
   int fh = 0, fw = 0;  // the whole image: zeros around it
   int y0 = 0, y1 = 0;  // the rows to write
   int top = 0;         // the first row of the first cells, at most y0
+  // share_tiles: the tiles of a block, one more for the first `rest` blocks; those of a column of the image,
+  // and 2^32 over them, rounded up. A block that divided would start 500 cycles later.
+  unsigned each = 0, rest = 0, high = 1, inverse = 0;
 };
 
 // --- Points ---
@@ -145,11 +148,15 @@ __host__ __device__ constexpr int step(int plan, int i) {
 // A thread of the block, and what it keeps in registers from one tile to the next. Own, the kernel's, gives:
 //   source(x, y, piece)  the address of a piece of 8 channels of a pixel of the input;
 //   entered(four)        four values of the input, once their activation is applied;
+//   call(v, at, …)       if it has one: how its input comes in, in place of the copies below;
 //   outside()            if it has one: the address of 16 bytes that stand for the input around the image, in
 //                        place of zeros;
 //   shift()              how far down and to the right the pixels that a cell reads go, none by default;
+//   taps()               the address of its weights, p.w by default;
+//   kSums                1 or 2, the points whose sums have registers of their own (multiply);
 //   kFree                whether the tiles away from the borders of the image do without the tests;
-//   constants()          its biases, in shared memory (Shape::kBias);
+//   ask_constants()      its biases, read;
+//   put_constants(read)  then left in shared memory (Shape::kBias);
 //   leave(m, at)         the outputs of the tile at `at`, whose sums are in m;
 //   close(m, at)         the second step, if kCloses.
 template <int C, class Own, class Given, int Taps = 3>
@@ -173,23 +180,23 @@ struct Worker {
         warp(thread >> 5),
         lane(thread & 31) {}
   __device__ __forceinline__ static int2 shift() { return make_int2(0, 0); }
+  __device__ __forceinline__ const uint4* taps() const { return p.w; }
   __device__ __forceinline__ const Own& own() const { return static_cast<const Own&>(*this); }
   __device__ __forceinline__ Own& own() { return static_cast<Own&>(*this); }
 
-  // The tiles of the block, one column of the image after the other: their places and the biases go to shared
-  // memory. Returns how many.
-  __device__ __forceinline__ int begin() const {
-    const int rows = (p.y1 - p.top + kHeight - 1) / kHeight;
-    const resident::Share mine = resident::share((p.fw + kWidth - 1) / kWidth * rows);
-    if (mine.count == 0) return 0;
+  // --- Places: the tiles of the block, one column of the image after the other ---
+  __device__ __forceinline__ resident::Share tiles() const {
+    return {blockIdx.x * p.each + umin(blockIdx.x, p.rest), p.each + (blockIdx.x < p.rest ? 1U : 0U)};
+  }
+  __device__ __forceinline__ int2 place(unsigned tile) const {
+    const unsigned column = p.high == 1 ? tile : __umulhi(tile, p.inverse), row = tile - column * p.high;
+    return make_int2(static_cast<int>(column) * kWidth, p.top + static_cast<int>(row) * kHeight);
+  }
+  __device__ __forceinline__ void put_places(resident::Share mine) const {
     for (unsigned i = tid; i < mine.count; i += kThreads) {
-      const unsigned column = (mine.first + i) / rows, row = mine.first + i - column * rows;
-      *reinterpret_cast<int*>(raw + S::kPlaces + 4 * i) =
-          (p.top + static_cast<int>(row) * kHeight) * 65536 + static_cast<int>(column) * kWidth;
+      const int2 at = place(mine.first + i);
+      *reinterpret_cast<int*>(raw + S::kPlaces + 4 * i) = at.y * 65536 + at.x;
     }
-    own().constants();
-    __syncthreads();
-    return static_cast<int>(mine.count);
   }
   __device__ __forceinline__ int2 where(int i) const {
     const int v = *reinterpret_cast<const int*>(raw + S::kPlaces + 4 * i);
@@ -214,7 +221,8 @@ struct Worker {
     if constexpr (Taps == 2) second = c >= 4, j = c == 6 ? 3 : c & 3;
     return static_cast<std::uint32_t>((2 * warp + second) * S::kLine + (r * kPx + j) * S::kPlane);
   }
-  __device__ __forceinline__ void call(std::uint32_t v, int2 at) const {
+  // The rows first to last − 1 of the tile; free: away from the borders of the image.
+  __device__ __forceinline__ void call(std::uint32_t v, int2 at, int first, int last, bool free) const {
     constexpr bool kHalves = Taps == 3;  // two columns over the first four, not three
     const Self me = self();
     const int piece = me.lane & 7, c0 = me.lane >> 3;
@@ -235,19 +243,23 @@ struct Worker {
       const bool ok0 = inside || within(x0 + c0, p.fw), ok1 = inside || within(x0 + c1, p.fw);
       const auto row = [&](int r) { return inside || within(y0 + r, p.fh); };
 #pragma unroll
-      for (int r = 0; r < kPy; ++r)
+      for (int r = first; r < last; ++r)
         copy(to0 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c0, r), ok0 && row(r));
       if (kHalves || c0 < 3)
 #pragma unroll
-        for (int r = 0; r < kPy; r += kHalves ? 2 : 1)
+        for (int r = first; r < last; r += kHalves ? 2 : 1)
           copy(to1 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c1, r + r1), ok1 && row(r + r1));
     };
     if (C == 64 || piece < kPieces) {
-      if (Own::kFree && at.x > 0 && at.x + kWidth < p.fw && at.y > 0 && at.y + kHeight < p.fh)
+      if (free)
         copies(true);
       else
         copies(false);
     }
+  }
+  __device__ __forceinline__ void call(std::uint32_t v, int2 at) const {
+    own().call(v, at, 0, kPy,
+               Own::kFree && at.x > 0 && at.x + kWidth < p.fw && at.y > 0 && at.y + kHeight < p.fh);
     ptx::cp_async_commit();
   }
   __device__ __forceinline__ void turn(std::uint32_t v) const {
@@ -287,11 +299,21 @@ struct Worker {
     }
   }
 
-  // --- Weights: the points of the taps ---
+  // --- Start: the points of the taps, and the first tile ---
   // The 24 points hold 2.7 times the bytes of nine taps, six times those of four, and every SM reads them at
-  // every launch: the taps alone come from L2, while the first tile does. A step of 16 inputs is as large as
-  // a buffer: each warp transforms its share of it, then takes its own points from what all the warps have
-  // left.
+  // every launch: the taps alone come from L2. A step of 16 inputs is as large as a buffer: each warp
+  // transforms its share of it, then takes its own points from what all the warps have left.
+  // An SM takes some 16 KB of global reads at a time, in their order: the taps of a step are asked for one
+  // step ahead, the first tile by thirds behind them, and it is transformed last. All asked for at once, the
+  // taps of the first step would wait behind everything else.
+  __device__ __forceinline__ bool maker() const { return S::kOut == kWarps || warp < S::kOut; }
+  __device__ __forceinline__ void ask(uint4 (&taps)[S::kTapWords / 4], int k) const {
+    const auto first = [](int step) { return (step * Taps * Taps * 2 + 3) / 4; };  // of those of a step
+    if (maker())
+#pragma unroll
+      for (int i = 0; i < S::kTapWords / 4; ++i)
+        if (i >= first(k) && i < first(k + 1)) taps[i] = ptx::ldg128(own().taps() + i * S::kOut * 32 + tid);
+  }
   __device__ __forceinline__ static void points(const uint4 (&taps)[S::kTapWords / 4], int k,
                                                 __half2 (&made)[kPoints][2]) {
 #pragma unroll
@@ -314,26 +336,29 @@ struct Worker {
       for (int j = 0; j < kPoints; ++j) made[j][i] = __floats2half2_rn(to[0][j], to[1][j]);
     }
   }
-  // With the first tile, which goes to the first buffer.
-  __device__ __forceinline__ void weights_and_first() {
-    call(base, where(0));
-    const bool maker = S::kOut == kWarps || warp < S::kOut;
+  // The first tile goes to the first buffer. Returns how many the block has.
+  __device__ __forceinline__ int start() {
+    const resident::Share mine = tiles();
+    if (mine.count == 0) return 0;
+    const auto constants = own().ask_constants();
     uint4 taps[S::kTapWords / 4];
-    if (maker)
-#pragma unroll
-      for (int i = 0; i < S::kTapWords / 4; ++i) taps[i] = __ldg(p.w + i * S::kOut * 32 + tid);
-    turn(base);
+    ask(taps, 0);
+    own().put_constants(constants);
+    put_places(mine);
     const std::uint32_t spare = base + S::kBuffer;
 #pragma unroll
     for (int k = 0; k < S::kInner; ++k) {
+      if (k + 1 < S::kInner) ask(taps, k + 1);
       __half2 made[kPoints][2];
-      if (maker) points(taps, k, made);
+      if (maker()) points(taps, k, made);
       if (k > 0) __syncthreads();
-      if (maker)
+      if (maker())
 #pragma unroll
         for (int j = 0; j < kPoints; ++j)
           sts64(spare + static_cast<std::uint32_t>(j * S::kPlane + tid * 8), as_word(made[j][0]),
                 as_word(made[j][1]));
+      if (k + 1 < S::kInner)
+        own().call(base, place(mine.first), 2 * k, k + 2 < S::kInner ? 2 * k + 2 : kPy, false);
       __syncthreads();
 #pragma unroll
       for (int q = 0; q < kOwn; ++q)
@@ -345,40 +370,55 @@ struct Worker {
           b[q][k][nt][1] = v.y;
         }
     }
+    ptx::cp_async_commit();
+    turn(base);
     __syncthreads();
+    return static_cast<int>(mine.count);
   }
 
   // --- Products: the points From to To of the warp's three, in place ---
+  // With two sets of sums, those of a point are stored during the first products of the next one: a store
+  // reads its registers late when the other warps use the memory pipe, and products that took them again
+  // would wait for it.
   template <int From, int To>
   __device__ __forceinline__ void multiply(std::uint32_t v) const {
+    constexpr bool kApart = Own::kSums == 2;
     const Self me = self();
     v += static_cast<std::uint32_t>(me.warp * kOwn * S::kPlane);
-    std::uint32_t a[2][4];
+    std::uint32_t a[2][4], acc[Own::kSums][S::kOut][2];
     const auto fetch = [&](int i) {
       ptx::ldmatrix4(
           a[i & 1], v + static_cast<std::uint32_t>(S::in(me.lane & 15, 2 * (i % S::kInner) + (me.lane >> 4)) +
                                                    i / S::kInner * S::kPlane));
     };
+    // after: what must be computed first. Left to itself, the compiler gathers the stores.
+    const auto store = [&](int q, int np, std::uint32_t after) {
+      const auto& sums = acc[q % Own::kSums];
+      const std::uint32_t none =
+          after & static_cast<std::uint32_t>(me.warp >> 3);  // 0, which it does not know
+      const std::uint32_t to = (v | none) + static_cast<std::uint32_t>(S::out(me.lane >> 2, np) +
+                                                                       (me.lane & 3) * 8 + q * S::kPlane);
+      sts64(to, sums[2 * np][0], sums[2 * np + 1][0]);
+      sts64(to + 8 * S::kLine, sums[2 * np][1], sums[2 * np + 1][1]);
+    };
     fetch(From * S::kInner);
 #pragma unroll
     for (int q = From; q < To; ++q) {
-      std::uint32_t acc[S::kOut][2];
-#pragma unroll
-      for (int nt = 0; nt < S::kOut; ++nt) acc[nt][0] = acc[nt][1] = 0U;
+      auto& sums = acc[q % Own::kSums];
 #pragma unroll
       for (int k = 0; k < S::kInner; ++k) {
         const int i = q * S::kInner + k;
         if (i + 1 < To * S::kInner) fetch(i + 1);
 #pragma unroll
-        for (int nt = 0; nt < S::kOut; ++nt) ptx::mma_f16(acc[nt], a[i & 1], b[q][k][nt][0], b[q][k][nt][1]);
+        for (int nt = 0; nt < S::kOut; ++nt) {
+          if (k == 0) sums[nt][0] = sums[nt][1] = 0U;
+          ptx::mma_f16(sums[nt], a[i & 1], b[q][k][nt][0], b[q][k][nt][1]);
+          if (kApart && k == 0 && q > From && nt % 2 == 1) store(q - 1, nt / 2, sums[nt - 1][0]);
+        }
       }
+      if (!kApart || q == To - 1)
 #pragma unroll
-      for (int np = 0; np < S::kOut / 2; ++np) {
-        const std::uint32_t to =
-            v + static_cast<std::uint32_t>(S::out(me.lane >> 2, np) + (me.lane & 3) * 8 + q * S::kPlane);
-        sts64(to, acc[2 * np][0], acc[2 * np + 1][0]);
-        sts64(to + 8 * S::kLine, acc[2 * np][1], acc[2 * np + 1][1]);
-      }
+        for (int np = 0; np < S::kOut / 2; ++np) store(q, np, 0U);
     }
   }
 
@@ -449,9 +489,8 @@ struct Worker {
 // The whole of a block, the body of a kernel. The first four warps follow plan A, the other four plan B.
 template <int A, int B, class Block>
 __device__ __forceinline__ void run(Block& block) {
-  const int n = block.begin();
+  const int n = block.start();
   if (n == 0) return;
-  block.weights_and_first();
 #pragma unroll 1
   for (int s = 1; s < n + 2; ++s) {
     if (block.warp < kWarps / 2)
@@ -462,14 +501,19 @@ __device__ __forceinline__ void run(Block& block) {
   }
 }
 
-// The blocks of a launch over so many tiles: one per SM while the table of places holds them.
-constexpr unsigned blocks_for(int tiles, int sms) {
-  return static_cast<unsigned>(sms * ((tiles - 1) / (sms * kMaxTiles) + 1));
-}
+// Shares the tiles of a launch between its blocks. Returns how many: one per SM while the table of places
+// holds their tiles.
 template <int Taps = 3>
-constexpr int tiles_for(int fw, int rows) {
+unsigned share_tiles(Params& p, int sms) {
   using Given = Cell<Taps>;
-  return (fw + Given::kAcross - 1) / Given::kAcross * ((rows + Given::kHigh - 1) / Given::kHigh);
+  p.high = static_cast<unsigned>((p.y1 - p.top + Given::kHigh - 1) / Given::kHigh);
+  p.inverse = static_cast<unsigned>((std::uint64_t{1} << 32) / p.high + 1);
+  const unsigned tiles = static_cast<unsigned>((p.fw + Given::kAcross - 1) / Given::kAcross) * p.high;
+  const auto all = static_cast<unsigned>(sms);
+  const unsigned blocks = all * ((tiles - 1) / (all * kMaxTiles) + 1);
+  p.each = tiles / blocks;
+  p.rest = tiles % blocks;
+  return blocks;
 }
 
 // --- Weights ---

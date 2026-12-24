@@ -44,6 +44,16 @@ __device__ __forceinline__ void cp_async_wait() {
 #endif
 }
 
+// 16 bytes asked for here: a load of the compiler's own may sink down to the first use of its value, behind
+// the copies and the barriers that follow it.
+__device__ __forceinline__ uint4 ldg128(const uint4* at) {
+  uint4 v;
+  asm volatile("ld.global.v4.u32 {%0,%1,%2,%3}, [%4];\n"
+               : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w)
+               : "l"(at));
+  return v;
+}
+
 // The 32 bytes around at come to the L2 in the background, if ok.
 __device__ __forceinline__ void prefetch_l2(const void* at, bool ok) {
   asm volatile("{ .reg .pred p;\n setp.ne.u32 p, %0, 0;\n @p prefetch.global.L2 [%1]; }" ::"r"(ok ? 1U : 0U),

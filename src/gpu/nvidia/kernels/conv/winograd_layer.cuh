@@ -30,12 +30,20 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
   using Base::self;
   using Base::tid;
   static constexpr bool kFree = true, kCloses = false;
+  static constexpr int kSums = 1;
 
   __device__ __forceinline__ Layer(const LayerParams& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}
 
-  __device__ __forceinline__ void constants() const {
-    if (tid < C) *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(__ldg(p.bias + tid));
+  // blockIdx.y: the piece of C outputs, whose weights and biases follow those of the piece before.
+  __device__ __forceinline__ const uint4* taps() const {
+    return p.w + blockIdx.y * static_cast<unsigned>(S::kTapWords / 4 * S::kOut * 32);
+  }
+  __device__ __forceinline__ float ask_constants() const {
+    return tid < C ? __ldg(p.bias + blockIdx.y * static_cast<unsigned>(C) + tid) : 0.F;
+  }
+  __device__ __forceinline__ void put_constants(float read) const {
+    if (tid < C) *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(read);
   }
   __device__ __forceinline__ const char* source(int x, int y, int piece) const {
     return p.in + static_cast<unsigned long>(p.in_ring.at(y)) * static_cast<unsigned>(p.in_at.row) +
@@ -94,13 +102,10 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
   }
 };
 
-// blockIdx.y: the piece of C outputs, whose weights and biases follow those of the piece before.
 template <int C, bool In, bool More, bool Out>
-__global__ void __launch_bounds__(kThreads, 1) layer(LayerParams p) {
+__global__ void __launch_bounds__(kThreads, 1) layer(const LayerParams p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ __align__(128) unsigned char raw[];
-  p.w += blockIdx.y * static_cast<unsigned>(Shape<C>::kTapWords / 4 * Shape<C>::kOut * 32);
-  p.bias += blockIdx.y * static_cast<unsigned>(C);
   Layer<C, In, More, Out> block(p, raw, static_cast<int>(threadIdx.x));
   run<1113, 3334>(block);
 #endif

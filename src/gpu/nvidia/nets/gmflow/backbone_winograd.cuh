@@ -35,6 +35,7 @@ struct WinogradLayer : winograd::Worker<C, WinogradLayer<C, Norm, More, Sums>, W
   using Base::self;
   using Base::tid;
   static constexpr bool kFree = true, kCloses = false;
+  static constexpr int kSums = 1;
   // Four gains then four offsets, for the inputs of a lane.
   static constexpr int kCoefficients = S::kBias + S::kLine, kShared = kCoefficients + 2 * S::kLine;
   static constexpr unsigned kLanes = C == 64 ? 0xffffffffU : 0x0fff0fffU;  // those that have pixels
@@ -45,14 +46,27 @@ struct WinogradLayer : winograd::Worker<C, WinogradLayer<C, Norm, More, Sums>, W
   __device__ __forceinline__ WinogradLayer(const WinogradParams& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}
 
-  __device__ __forceinline__ void constants() const {
+  struct Constants {
+    float bias;
+    float2 stats;
+  };
+  // blockIdx.y: the piece of C outputs, whose weights and biases follow those of the piece before.
+  __device__ __forceinline__ const uint4* taps() const {
+    return p.w + blockIdx.y * static_cast<unsigned>(S::kTapWords / 4 * S::kOut * 32);
+  }
+  __device__ __forceinline__ Constants ask_constants() const {
+    const float2 none = make_float2(0.F, 0.F);
+    if (tid >= C) return {0.F, none};
+    return {__ldg(p.bias + blockIdx.y * static_cast<unsigned>(C) + tid),
+            Norm ? __ldg(p.in_stats + ((tid >> 3 & p.last_piece) * 8 + (tid & 7))) : none};
+  }
+  __device__ __forceinline__ void put_constants(const Constants& read) const {
     if (tid >= C) return;
-    *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(__ldg(p.bias + tid));
+    *reinterpret_cast<__half*>(raw + S::kBias + 2 * tid) = __float2half_rn(read.bias);
     if constexpr (Norm) {
-      const float2 of = __ldg(p.in_stats + ((tid >> 3 & p.last_piece) * 8 + (tid & 7)));
       auto* const to = reinterpret_cast<__half*>(raw + kCoefficients + (tid >> 2) * 16) + (tid & 3);
-      to[0] = __float2half_rn(of.y);
-      to[4] = __float2half_rn(-of.x * of.y);
+      to[0] = __float2half_rn(read.stats.y);
+      to[4] = __float2half_rn(-read.stats.x * read.stats.y);
     }
   }
   __device__ __forceinline__ const char* source(int x, int y, int piece) const {
@@ -133,14 +147,10 @@ struct WinogradLayer : winograd::Worker<C, WinogradLayer<C, Norm, More, Sums>, W
   }
 };
 
-// blockIdx.y: the piece of C outputs, whose weights and biases follow those of the piece before.
 template <int C, bool Norm, bool More, bool Sums>
-__global__ void __launch_bounds__(winograd::kThreads, 1) winograd_kernel(WinogradParams p) {
+__global__ void __launch_bounds__(winograd::kThreads, 1) winograd_kernel(const WinogradParams p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ __align__(128) unsigned char raw[];
-  using S = winograd::Shape<C>;
-  p.w += blockIdx.y * static_cast<unsigned>(S::kTapWords / 4 * S::kOut * 32);
-  p.bias += blockIdx.y * static_cast<unsigned>(C);
   WinogradLayer<C, Norm, More, Sums> block(p, raw, static_cast<int>(threadIdx.x));
   winograd::run<1113, 3334>(block);
   block.close_sums();
