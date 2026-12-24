@@ -542,7 +542,8 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     if (exporting) {
       multiplier_combo(d, choices.source_fps);
     } else {
-      if (d.rife_auto)
+      // "Off" is a fixed factor of zero: the pacing stays there, greyed, for when it is on again.
+      if (d.rife_auto || !on)
         pacing_combo(d);
       else
         fixed_combo(d);
