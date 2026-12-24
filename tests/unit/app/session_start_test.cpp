@@ -43,6 +43,29 @@ TEST_CASE("Start: the clock starts after the first render, --seconds counts from
   CHECK(session.quit_asked());
 }
 
+// That render's time is not the delay of the next ones: taken as such, it made a frame due 0.8 s too early.
+// Those before it were thrown away, and the screen kept it until the clock came to it.
+TEST_CASE("Start: the frame after the first render is the next one, however long this render took",
+          "[app][session]") {
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  Session session(SessionConfig{.display_period_us = 16'667}, stages, screen, clock);
+  for (std::uint32_t i = 0; i < 6; ++i) session.handle(ring_frame(i, std::int64_t{i} * 16'667));
+  screen.render_us = 800'000;
+  REQUIRE(session.tick(screen.now_us));
+  clock.value = {.media_us = 0, .host_us = screen.now_us, .rate = 1.0, .valid = true};
+  CHECK(session.visible_delay_us() < 16'667);  // what the chain is told
+
+  screen.render_us = 1'000;
+  screen.now_us += 8'000;
+  REQUIRE(session.tick(screen.now_us));
+  REQUIRE(screen.shown.size() == 2);
+  REQUIRE(screen.shown.back().frame);
+  CHECK(screen.shown.back().frame->pts_us == 16'667);
+  CHECK(session.stats().dropped == 0);
+}
+
 TEST_CASE("Start: paused before the first render, the clock waits for resume", "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;

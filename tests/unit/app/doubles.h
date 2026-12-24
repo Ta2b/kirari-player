@@ -87,6 +87,7 @@ struct FakeScreen final : Screen {
   std::int64_t now_us = 0;
   std::int64_t queue_wait_us = 0;  // time spent in swap_buffers, returned at each presentation
   std::int64_t acquire_us = 0;     // acquisition wait (FIFO queue full), returned at each presentation
+  std::int64_t render_us = 1000;   // composition, returned at each presentation
   bool is_fullscreen = false;
   bool hidden = false;  // window hidden or minimized: ScreenTiming::presented false
   std::vector<Shown> shown;

@@ -41,7 +41,10 @@ std::int64_t Session::display_delay_us(std::int64_t period) const {
   const std::int64_t compositor = composited_ ? period : 0;
   if (queue_full_)
     return std::int64_t{std::max(config_.swapchain_depth - 1, 0)} * period + period / 2 + compositor;
-  return stats_.render.median() + period / 2 + compositor;
+  // The first render compiles the shaders: alone, it says nothing of the next ones. Taken as their delay, it
+  // called for the frame that far ahead, and the chain (visible_delay_us) skipped those before it.
+  const std::int64_t render = stats_.render.count() > 1 ? stats_.render.median() : 0;
+  return render + period / 2 + compositor;
 }
 
 std::int64_t Session::appear_delay_us(std::int64_t period) const {
