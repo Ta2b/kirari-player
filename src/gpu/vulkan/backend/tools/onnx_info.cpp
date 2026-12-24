@@ -161,9 +161,12 @@ int run_graph(const Graph& graph, const Options& options) {
 
 // The passes common to all engines, those of the interpreter.
 std::expected<void, kirari::Refusal> generic_passes(Graph& graph) {
-  // Like the Vulkan engine (net/build.cpp): the grid of the GridSamples in float before the passes.
+  // Like the Vulkan engine (net/build.cpp): the grid of the GridSamples and GMFlow's sums of positions in
+  // float before the passes.
   if (const int grid = promote_grid_chains(graph); grid > 0)
     std::cout << std::format("GridSample grids: {} tensors moved to float\n", grid);
+  if (const int sums = promote_position_sums(graph); sums > 0)
+    std::cout << std::format("Sums of positions: {} tensors moved to float\n", sums);
   auto stats = optimize(graph);
   if (!stats) return std::unexpected(stats.error());
   std::cout << "Passes\n" << describe_stats(*stats);
