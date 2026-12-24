@@ -171,8 +171,9 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     demote_to_half(graph);
   }
   // The grid of the GridSamples in float (DistilDRBA of the first exports), before constant folding rounds
-  // its base through its Cast. The types it changed are checked again here, before the Convs are lowered.
-  if (lower::promote_grid_chains(graph) > 0) {
+  // its base through its Cast, and GMFlow's sums of positions. The types they changed are checked again here,
+  // before the Convs are lowered.
+  if (lower::promote_grid_chains(graph) + lower::promote_position_sums(graph) > 0) {
     if (auto ok = lower::infer_shapes(graph); !ok) return std::unexpected(ok.error());
   }
   // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when

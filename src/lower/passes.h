@@ -107,6 +107,16 @@ int fold_float_casts(Graph& graph);
 // float.
 int promote_grid_chains(Graph& graph);
 
+// GMFlow's flows in float up to their last subtraction: where the softmax of a token weighs positions, minus
+// the token's own (Sub(MatMul(Softmax, positions), own)). The two are large and nearly equal: a float16 sum
+// beyond 128 is known to an eighth of a cell, half a pixel of the image that GMFlow reads, and the small
+// difference keeps all of it. The sum and the difference leave float16, and with them the weights when there
+// are few of them; the flow that comes out of it stays float16 data. GMFSS under Vulkan against ONNX Runtime
+// in FP32, the worst of three images of a drawn scene (NVIDIA T4): 45.2 → 53.9 dB at 640 × 360, 53.5 → 61.9
+// at 1280 × 720, 51.1 → 56.6 at 1920 × 1080. After infer_shapes, which it calls for again. Returns the number
+// of tensors moved to float.
+int promote_position_sums(Graph& graph);
+
 // Stride-s ConvTranspose (s ≥ 2) without groups, whose output is s times the input: stride-1 Conv with s² ×
 // cout channels (at most max_channels) followed by a DepthToSpace, into which a DepthToSpace that is the
 // output's single reader fuses. For an engine where only Convs go through cooperative matrices

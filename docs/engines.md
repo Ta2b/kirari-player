@@ -275,10 +275,10 @@ leaves on its worst image:
   pixel at zero, which leaves 45 to 65 dB.
 - 25 dB on a tile, a row or a column stay: they fall between a right image and one with a wrong cell.
 - Counting only the deviation that a shift of one pixel does not explain separates them no better: not kept.
-- GMFSS keeps 40 dB over the image, and has 16 for its rows and columns: its Vulkan reference is the less precise of
-  the two (its FP16 graph rounds positions, below), and a thin line a tenth of a pixel away is enough to go under 25.
-  Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image has 24.9 dB under Vulkan and
-  43.0 under CUDA, which the former floor refused.
+- GMFSS keeps 40 dB over the image, and has 16 for its rows and columns: measured while its Vulkan reference still
+  rounded GMFlow's positions to FP16 ("Fused networks", below), which put a thin line a tenth of a pixel away, enough
+  to go under 25. Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image had 24.9 dB under
+  Vulkan and 43.0 under CUDA, which the former floor refused.
 
 ### The encoder
 
@@ -544,7 +544,7 @@ blocks, without encodings nor features, whose masks add up as the flows do. Its 
 one of masks. `ifnet_image.cu` makes the texels of the two images from their planes, then the image of the middle.
 Before, each block had its input written in full, the common engine around its residual layers, and read again what all
 the blocks before had given. At 1080p (images of 960 × 544), by created image: L4, 2.36 → 1.40 ms at 900 MHz (−40 %),
-1.55 → 0.92 ms at 1,620 MHz (−40 %); T4, 4.46 → 2.89 ms (−35 %). Against ONNX Runtime in FP32, six pairs of real 720p
+1.55 → 0.92 ms at 1,620 MHz (−40 %); T4, 4.44 → 2.94 ms (−34 %). Against ONNX Runtime in FP32, six pairs of real 720p
 pictures at two instants (L4), its image has 71.2 to 81.3 dB, 74.2 on average, against 71.5 to 81.3, and 74.4, before.
 f16 sums in the assembly of the last two blocks, as RIFE's, would leave 73.2 on average, for no time (L4).
 
@@ -584,7 +584,8 @@ and a 1 × 1 of stride 2 alone read, is made with them in one launch and never g
 Its local matcher keeps in registers the tokens of four half rows, whose neighbours, nearly all the same, come once
 through shared memory (`local_kernels.cu`): 1.80 → 0.23 ms at 1080p on an L4 (CUPTI). It weighs the displacements to
 the neighbours, in f32. The graph weighs their positions, then subtracts the token's: in FP16, a position beyond 128 is
-known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan, which runs the graph, still does.
+known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan runs the graph, with these sums in f32
+(below).
 
 **Its global matching and the propagation of its flow** (`nets/gmflow/resident_global.cu`), from the RTX 30 on, compare
 each token with all those of an image as the transformer does: a warp keeps 32 queries and their sums, the keys come
@@ -766,6 +767,10 @@ where they pay off:
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
   longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
   takes 70 MiB less. Counted on the graph, the time not measured on a card.
+  GMFlow's two matchings weigh positions by a softmax, then subtract the token's own: these sums, and the 81 weights
+  of the local one, are in f32 (`lower::promote_position_sums`), where the graph has them in FP16. Against ONNX Runtime
+  in FP32, the worst of three images of a drawn scene (T4): 45.2 → 53.9 dB at 640 × 360, 53.5 → 61.9 at 1280 × 720,
+  51.1 → 56.6 at 1920 × 1080. Same time (T4, 720p) and same video memory.
 - **ArtCNN**: the color difference, its ×2 bilinear resize, the clips and the final add run in one pass
   (`fuse_luma_chroma`, `net_luma_chroma.comp`): 15 dispatches become 9.
 

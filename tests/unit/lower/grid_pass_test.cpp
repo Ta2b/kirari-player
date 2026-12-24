@@ -1,6 +1,7 @@
-// promote_grid_chains (passes.h): a GridSample's grid leaves float16. DistilDRBA's FP16 graph, as shipped up
-// to 0.12, computes base + flow × step there: at 1024 wide, the warp lands more than a tenth of a pixel away
-// from the flow.
+// Positions leave float16 (passes.h). promote_grid_chains: a GridSample's grid. DistilDRBA's FP16 graph, as
+// shipped up to 0.12, computes base + flow × step there: at 1024 wide, the warp lands more than a tenth of a
+// pixel away from the flow. promote_position_sums: the positions that GMFlow's softmaxes weigh, on the device
+// in tests/unit/vk_backend/net_gmfss_test.cpp, since the interpreter only rounds at Casts.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -262,4 +263,65 @@ TEST_CASE("passes: a chain Cast already to float reads the float twin of a share
   REQUIRE(infer_shapes(graph));
   CHECK(eliminate_dead_code(graph) == 0);  // the twin is read: nothing dead
   CHECK(find_tensor(graph, "sum/grid32").has_value());
+}
+
+namespace {
+
+// A flow as GMFlow computes it: the softmax of each token weighs `count` positions, minus the token's own.
+// sum_f32: the weights leave the softmax in float16 for a sum in float (its local matching); otherwise
+// everything is in float16 (its global one).
+ModelBuilder weighed_positions(std::int64_t count, bool sum_f32) {
+  constexpr std::int64_t kTokens = 6;
+  const auto positions = sequence(static_cast<std::size_t>(count) * 2, 0.0F, 240.0F);
+  const auto own = sequence(static_cast<std::size_t>(kTokens) * 2, 0.0F, 240.0F, 3);
+  ModelBuilder m(17);
+  m.input("x", {1, kTokens, count}, onnx::kFloat16)
+      .initializer(sum_f32 ? tensor_f32("positions", {1, count, 2}, positions)
+                           : tensor_f16("positions", {1, count, 2}, positions))
+      .initializer(sum_f32 ? tensor_f32("own", {1, 2, 2, 3}, own) : tensor_f16("own", {1, 2, 2, 3}, own))
+      .ints("shape", {1, 2, 3, 2})
+      .node("Softmax", {"x"}, {"weights"}, {attr_int("axis", -1)});
+  if (sum_f32) m.node("Cast", {"weights"}, {"weights32"}, {attr_int("to", onnx::kFloat)});
+  m.node("MatMul", {sum_f32 ? "weights32" : "weights", "positions"}, {"sum"})
+      .node("Reshape", {"sum", "shape"}, {"grid"})
+      .node("Transpose", {"grid"}, {"planes"}, {attr_ints("perm", {0, 3, 1, 2})})
+      .node("Sub", {"planes", "own"}, {sum_f32 ? "flow32" : "flow"});
+  if (sum_f32) m.node("Cast", {"flow32"}, {"flow"}, {attr_int("to", onnx::kFloat16)});
+  m.output("flow");
+  return m;
+}
+
+}  // namespace
+
+TEST_CASE("passes: the positions that a softmax weighs go to float", "[lower][passes][grid]") {
+  // The sum and the difference, in float16 in the graph. The weights of a whole image stay: they are its
+  // largest tensor.
+  Graph global = build(weighed_positions(300, false));
+  const Value x = floats({1, 6, 300}, sequence(1800, -4.0F, 4.0F), DataType::F16);
+  const Value before = execute1(global, {{.name = "x", .value = x}});
+  CHECK(promote_position_sums(global) == 4);
+  for (const char* name : {"sum", "grid", "planes"}) CHECK(type_of(global, name) == DataType::F32);
+  for (const char* name : {"weights", "flow"}) CHECK(type_of(global, name) == DataType::F16);
+  REQUIRE(infer_shapes(global).has_value());
+  CHECK(promote_position_sums(global) == 0);  // nothing to redo
+  CHECK(max_abs_diff(execute1(global, {{.name = "x", .value = x}}).f, before.f) <= 0.0625F);
+
+  // The weights of a neighbourhood, in front of a sum already in float.
+  Graph local = build(weighed_positions(81, true));
+  CHECK(promote_position_sums(local) == 1);
+  CHECK(type_of(local, "weights") == DataType::F32);
+  REQUIRE(infer_shapes(local).has_value());
+  CHECK(promote_position_sums(local) == 0);
+}
+
+TEST_CASE("passes: an attention keeps its float16", "[lower][passes][grid]") {
+  // Without the subtraction, no difference to lose.
+  ModelBuilder m(17);
+  m.input("x", {1, 4, 8}, onnx::kFloat16)
+      .input("v", {1, 8, 3}, onnx::kFloat16)
+      .node("Softmax", {"x"}, {"weights"}, {attr_int("axis", -1)})
+      .node("MatMul", {"weights", "v"}, {"y"})
+      .output("y");
+  Graph graph = build(m);
+  CHECK(promote_position_sums(graph) == 0);
 }

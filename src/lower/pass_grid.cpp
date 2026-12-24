@@ -1,4 +1,5 @@
-// GridSample grids in FP32 (passes.h, promote_grid_chains).
+// Positions in FP32 (passes.h): the grids of the GridSamples (promote_grid_chains) and the sums of positions
+// that a softmax weighs (promote_position_sums).
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -13,7 +14,7 @@
 namespace kirari::lower {
 namespace {
 
-// Between the grid's sum and GridSample: nodes that move or convert, without computation.
+// Nodes that move or convert values, without computation.
 bool carries(OpKind op) {
   switch (op) {
     case OpKind::Cast:
@@ -28,6 +29,59 @@ bool carries(OpKind op) {
       return false;
   }
 }
+
+// The tensor moves to float; the Cast that wrote it in float16 no longer rounds it.
+void to_float(Tensor& tensor, Node& producer) {
+  tensor.type = DataType::F32;
+  if (producer.op == OpKind::Cast) std::get<CastAttrs>(producer.attrs).to = DataType::F32;
+}
+
+// A Cast of id to type, which writes the tensor out.
+Node cast_node(const Graph& graph, TensorId id, TensorId out, DataType type) {
+  return Node{.name = graph.tensors[out].name,
+              .op = OpKind::Cast,
+              .attrs = CastAttrs{.to = type},
+              .inputs = {id},
+              .outputs = {out}};
+}
+
+// The same tensor in float, still without a producer.
+TensorId float_twin(Graph& graph, TensorId id) {
+  const Tensor& tensor = graph.tensors[id];
+  Tensor twin{.name = tensor.name + "/f32",
+              .kind = TensorKind::Activation,
+              .type = DataType::F32,
+              .dims = tensor.dims,
+              .known = tensor.known};
+  return add_tensor(graph, std::move(twin));
+}
+
+// A node only reads floats of a single type: in front of each input still in float16 of a node moved to
+// float (the flow in front of its product, a constant base), a Cast to float, exact.
+void cast_inputs(Graph& graph, std::vector<Node>& nodes, const std::vector<std::size_t>& lifted) {
+  std::vector<bool> lift(nodes.size(), false);
+  for (const std::size_t k : lifted) lift[k] = nodes[k].op != OpKind::Cast;
+  std::vector<Node> out;
+  out.reserve(nodes.size());
+  // One Cast per float16 tensor, however many lifted nodes read it: written before its first reader.
+  std::unordered_map<TensorId, TensorId> made;
+  for (std::size_t k = 0; k < nodes.size(); ++k) {
+    Node& node = nodes[k];
+    for (TensorId& in : node.inputs) {
+      if (!lift[k] || in == kNoTensor || graph.tensors[in].type != DataType::F16) continue;
+      const auto [found, fresh] = made.try_emplace(in, kNoTensor);
+      if (fresh) {
+        found->second = float_twin(graph, in);
+        out.push_back(cast_node(graph, in, found->second, DataType::F32));
+      }
+      in = found->second;
+    }
+    out.push_back(std::move(node));
+  }
+  nodes = std::move(out);
+}
+
+// --- The grids of the GridSamples ---
 
 class Chains {
  public:
@@ -118,7 +172,7 @@ class Chains {
           twin[node.inputs[1]] != kNoTensor)
         node.inputs[1] = twin[node.inputs[1]];
     }
-    cast_inputs(nodes, lifted);
+    cast_inputs(graph_, nodes, lifted);
     graph_.nodes = std::move(nodes);
     return moved;
   }
@@ -191,48 +245,6 @@ class Chains {
     return true;
   }
 
-  // The tensor moves to float; the Cast that wrote it in float16 no longer rounds it.
-  static void to_float(Tensor& tensor, Node& producer) {
-    tensor.type = DataType::F32;
-    if (producer.op == OpKind::Cast) std::get<CastAttrs>(producer.attrs).to = DataType::F32;
-  }
-
-  // A node only reads floats of a single type: in front of each input still in float16 of a node moved to
-  // float (the flow in front of its product, a constant base), a Cast to float, exact.
-  void cast_inputs(std::vector<Node>& nodes, const std::vector<std::size_t>& lifted) {
-    std::vector<bool> lift(nodes.size(), false);
-    for (const std::size_t k : lifted) lift[k] = nodes[k].op != OpKind::Cast;
-    std::vector<Node> out;
-    out.reserve(nodes.size());
-    // One Cast per float16 tensor, however many lifted nodes read it: written before its first reader.
-    std::unordered_map<TensorId, TensorId> made;
-    for (std::size_t k = 0; k < nodes.size(); ++k) {
-      Node& node = nodes[k];
-      for (TensorId& in : node.inputs) {
-        if (!lift[k] || in == kNoTensor || graph_.tensors[in].type != DataType::F16) continue;
-        if (const auto found = made.find(in); found != made.end()) {
-          in = found->second;
-          continue;
-        }
-        std::string name = graph_.tensors[in].name + "/f32";  // before add_tensor, which moves the tensors
-        const TensorId cast = add_tensor(graph_, Tensor{.name = name,
-                                                        .kind = TensorKind::Activation,
-                                                        .type = DataType::F32,
-                                                        .dims = graph_.tensors[in].dims,
-                                                        .known = graph_.tensors[in].known});
-        out.push_back(Node{.name = std::move(name),
-                           .op = OpKind::Cast,
-                           .attrs = CastAttrs{.to = DataType::F32},
-                           .inputs = {in},
-                           .outputs = {cast}});
-        made.emplace(in, cast);
-        in = cast;
-      }
-      out.push_back(std::move(node));
-    }
-    nodes = std::move(out);
-  }
-
   // Memo of from_constants, by tensor.
   class ConstantMemo {
    public:
@@ -263,6 +275,12 @@ class Chains {
   ConstantMemo constant_;
 };
 
+// --- The sums of positions ---
+
+// The most weights of a sum that move to float with it: GMFlow's local matching has 81, one per neighbour.
+// Its global one has every position of the image, 254 MiB more in float at 1080p, and gains nothing there.
+constexpr std::int64_t kFloatWeights = 256;
+
 }  // namespace
 
 int promote_grid_chains(Graph& graph) {
@@ -271,6 +289,64 @@ int promote_grid_chains(Graph& graph) {
     if (node.op == OpKind::GridSample && node.inputs.size() > 1) chains.carried(node.inputs[1]);
   }
   return chains.apply();
+}
+
+int promote_position_sums(Graph& graph) {
+  const std::vector<std::size_t> producer = producers(graph);
+  const std::vector<std::vector<std::size_t>> readers = consumers(graph);
+  // The node that computes id, upstream of those that only carry it. These, each read by the next alone, join
+  // chain.
+  const auto computed_by = [&](TensorId id, std::vector<std::size_t>& chain) {
+    while (producer[id] != kNoNode && readers[id].size() == 1 && !is_graph_output(graph, id)) {
+      const std::size_t n = producer[id];
+      const Node& node = graph.nodes[n];
+      if (!carries(node.op) || node.op == OpKind::Concat) return n;
+      chain.push_back(n);
+      id = node.inputs[0];
+    }
+    return kNoNode;
+  };
+  const auto half = [&](std::size_t n) {
+    return graph.tensors[graph.nodes[n].outputs[0]].type == DataType::F16;
+  };
+  std::vector<std::size_t> lifted;
+  std::unordered_map<TensorId, TensorId> rounded;  // a difference in float, what its readers keep in float16
+  for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
+    if (graph.nodes[n].op != OpKind::Sub) continue;
+    std::vector<std::size_t> chain;
+    const std::size_t sum = computed_by(graph.nodes[n].inputs[0], chain);
+    if (sum == kNoNode || graph.nodes[sum].op != OpKind::MatMul) continue;
+    std::vector<std::size_t> behind;
+    const std::size_t weights = computed_by(graph.nodes[sum].inputs[0], behind);
+    if (weights == kNoNode || graph.nodes[weights].op != OpKind::Softmax) continue;
+    chain.push_back(sum);
+    if (graph.tensors[graph.nodes[weights].outputs[0]].dims.back() <= kFloatWeights) {
+      chain.insert(chain.end(), behind.begin(), behind.end());
+      chain.push_back(weights);
+    }
+    for (const std::size_t k : chain) {
+      if (!half(k)) continue;
+      to_float(graph.tensors[graph.nodes[k].outputs[0]], graph.nodes[k]);
+      lifted.push_back(k);
+    }
+    if (!half(n)) continue;
+    const TensorId kept = graph.nodes[n].outputs[0];
+    const TensorId difference = float_twin(graph, kept);
+    graph.nodes[n].outputs[0] = difference;
+    rounded.emplace(difference, kept);
+    lifted.push_back(n);
+  }
+  if (lifted.empty()) return 0;
+  std::vector<Node> nodes = std::move(graph.nodes);
+  cast_inputs(graph, nodes, lifted);
+  graph.nodes.clear();
+  for (Node& node : nodes) {
+    const TensorId out = node.outputs[0];
+    graph.nodes.push_back(std::move(node));
+    if (const auto found = rounded.find(out); found != rounded.end())
+      graph.nodes.push_back(cast_node(graph, out, found->second, DataType::F16));
+  }
+  return static_cast<int>(lifted.size());
 }
 
 }  // namespace kirari::lower
