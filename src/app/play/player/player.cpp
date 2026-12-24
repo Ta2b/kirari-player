@@ -201,34 +201,37 @@ void refit(KeptChoices& kept, PresetFit fit) {
 }
 
 // The playback's settings into play.toml, without the session shortcuts.
-void save_playing(const Player& player, const PlaySettings& settings, const PlayOptions& file_options) {
-  const PlaySettings kept = with_kept_choices(player.kept, settings);
+void save_playing(const Player& player, const PlaySettings& settings) {
   if (auto written = save_settings(player.settings_path,
-                                   settings_to_save(kept, player.from_file, player.started, file_options));
+                                   settings_kept(player, with_kept_choices(player.kept, settings)));
       !written)
     log_channel("app")->warn("{}", written.error().detail);
 }
 
 // Before another video: the current chain into play.toml.
-void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
-                      const PlayOptions& file_options) {
-  if (!reopen.settings_written) save_playing(player, settings, file_options);
+void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings) {
+  if (!reopen.settings_written) save_playing(player, settings);
 }
 
 // What was applied from the menu before the chain opened (outcome: what run_chain returned) is written now
 // when the user closes the window, or opens the assistant, which starts from play.toml. A chain that does not
 // open on its own writes nothing (Player::unsaved).
 void save_before_leaving(Player& player, const std::expected<std::optional<Reopen>, Refusal>& outcome,
-                         const PlaySettings& asked, const PlayOptions& file_options) {
+                         const PlaySettings& asked) {
   if (outcome && *outcome) {
     const std::optional<EngineChange>& request = (*outcome)->engines;
     if (request && std::holds_alternative<OpenWizard>(*request))
-      save_before_next(player, **outcome, (*outcome)->settings, file_options);
+      save_before_next(player, **outcome, (*outcome)->settings);
     return;
   }
   if (!outcome && outcome.error().key != kWindowClosedKey) return;
-  if (const auto left = player.loading.left_by_close(player.unsaved, asked))
-    save_playing(player, *left, file_options);
+  if (const auto left = player.loading.left_by_close(player.unsaved, asked)) save_playing(player, *left);
+}
+
+// The options that still give their setting: a chain built again must not undo what the menu changed.
+PlayOptions holding(const Player& player, const PlaySettings& settings) {
+  return without_options(
+      player.options, options_left(with_kept_choices(player.kept, settings), player.started, player.options));
 }
 
 // The settings the video opens with, as save_playing would write them: an option of this launch is not a
@@ -251,7 +254,7 @@ bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& m
   settings =
       settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
                    file_options);
-  if (calibrated.closed) save_playing(player, settings, file_options);
+  if (calibrated.closed) save_playing(player, settings);
   return !calibrated.closed;
 }
 
@@ -283,7 +286,7 @@ std::expected<void, Refusal> leave_home(PlaceboScreen& screen, PlayerUi& ui, con
 // After a chain closed for the export or for a restart: true when the player stops there. A setting applied
 // at launch (card, engines) writes play.toml, then restarts on this video, at this instant.
 bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
-                  const std::filesystem::path& file, const PlayOptions& file_options) {
+                  const std::filesystem::path& file) {
   if (outcome.export_job) {
     player.drop_check.hold(true);
     const ExportOutcome exported = [&] {
@@ -300,7 +303,7 @@ bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
     open_held_drop(player, outcome);
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;
-  save_before_next(player, outcome, outcome.settings, file_options);
+  save_before_next(player, outcome, outcome.settings);
   player.quit = true;
   if (!prepares_update(player.screen, player.ui, paths, player.settings_path)) return true;
   ask_relaunch(paths, file, outcome.position_us, outcome.paused, RelaunchReason::Settings,
@@ -845,7 +848,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     }
     note_crash_stage(std::format("opening {}", core::to_utf8(file.filename())));
     (*ui)->set_file(file);
-    PlayOptions file_options = options;
+    PlayOptions file_options = without_options(options, options_left_so_far());
     file_options.file = file;
     file_options.start_us = take_launch_start(options.start_us, options.file, file);
     core::SourceInfo source = source_of(video);
@@ -965,7 +968,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       playing.store(true);
       auto outcome = run_chain(player, settings, start_us, start_paused);
       playing.store(false);
-      save_before_leaving(player, outcome, settings, file_options);
+      save_before_leaving(player, outcome, settings);
       if (!outcome) {
         result = std::unexpected(std::move(outcome.error()));
         break;
@@ -990,13 +993,13 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         follow_engine(player, *request, before, **outcome, library_wanted);
         follow_wizard(player, *request, **outcome, file, relaunch_tracks);
       }
-      if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
+      if (leaves_after(player, paths, **outcome, file)) break;  // export, relaunch
       settings = (*outcome)->settings;
       source = source_of(player.video);  // its size may have changed on the way (Player::resized)
       if (rebuilds_chain(**outcome, chosen.kernel_check))
-        settings = rederived(settings, machine_now(), source, file_options, player.kept);
+        settings = rederived(settings, machine_now(), source, holding(player, settings), player.kept);
       if ((*outcome)->calibrate &&
-          !calibrate_in_playback(player, settings, machine_now, source, file_options)) {
+          !calibrate_in_playback(player, settings, machine_now, source, holding(player, settings))) {
         player.quit = true;
         break;
       }
@@ -1004,7 +1007,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       start_paused = (*outcome)->paused;
       player.details = settings.stats.all;
       if ((*outcome)->next_file) {
-        save_before_next(player, **outcome, settings, file_options);
+        save_before_next(player, **outcome, settings);
         player.unsaved.reset();
         next_file = (*outcome)->next_file;
         forced_start = (*outcome)->next_start_us;

@@ -16,11 +16,13 @@
 #include <thread>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "app/play/session/resume.h"
 #include "app/play/session/series_folders.h"
+#include "app/play/settings/settings.h"
 #include "app/play/system/discord_ipc.h"
 #include "clip_writer.h"
 #include "core/process.h"
@@ -305,6 +307,32 @@ TEST_CASE("End to end: the Discord activity holds between two episodes", "[.e2e]
   CHECK(seen.back() == "none");
 }
 #endif
+
+// --mute gives the launch its volume: once raised in the player, the next episode does not start muted again.
+TEST_CASE("End to end: the volume raised after --mute holds for the next episode", "[.e2e][app]") {
+  const auto clip_of = [](const char* name, int frames) {
+    return kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = name,
+                                                                         .width = 320,
+                                                                         .height = 180,
+                                                                         .frames = frames,
+                                                                         .shot_frames = frames,
+                                                                         .shot_lumas = {120}});
+  };
+  const auto first = clip_of("e2e-muted-1.mkv", 50);
+  const auto second = clip_of("e2e-muted-2.mkv", 125);
+  REQUIRE(first);
+  REQUIRE(second);
+  const fs::path dir = fresh_dir("kirari-e2e-muted");
+  fs::copy_file(*first, dir / "Show - 01.mkv");
+  fs::copy_file(*second, dir / "Show - 02.mkv");
+  // The keys' clock starts again with each video: the second one is pressed in the second episode.
+  const Run run = play(dir / "Show - 01.mkv", dir, {"--keys=0.3:Up,3:Up"});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  const auto settings = kirari::app::play::load_settings(dir / "settings" / "play.toml");
+  REQUIRE(settings);
+  CHECK(settings->volume == Catch::Approx(0.1F));  // two steps up from 0
+}
 
 // The grade before the warp follows what the screen last published: an episode opened after another one must
 // not take the previous one's. The screen grades the first sources itself, as in the first video of a

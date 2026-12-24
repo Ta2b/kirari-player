@@ -2,6 +2,7 @@
 // the contract is in settings_options.h.
 #include "app/play/settings/settings_options.h"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -9,6 +10,48 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+namespace {
+
+template <auto... Members>
+bool moved(const PlaySettings& running, const PlaySettings& started) {
+  return ((running.*Members != started.*Members) || ...);
+}
+template <auto Member>
+bool grade_moved(const PlaySettings& running, const PlaySettings& started) {
+  return running.grade_values.*Member != started.grade_values.*Member;
+}
+
+// The options that give a setting (settings_for), and whether the player has changed it since.
+struct SettingOption {
+  std::string_view name;
+  bool (*changed)(const PlaySettings& running, const PlaySettings& started);
+};
+constexpr std::array kSettingOptions{
+    SettingOption{"--mute", &moved<&PlaySettings::volume>},
+    SettingOption{"--no-upscale", &moved<&PlaySettings::upscale>},
+    SettingOption{"--no-restore-lines", &moved<&PlaySettings::restore_lines>},
+    SettingOption{"--model", &moved<&PlaySettings::model>},
+    SettingOption{"--work-height", &moved<&PlaySettings::work_height>},
+    SettingOption{"--rife-model", &moved<&PlaySettings::rife_model, &PlaySettings::motion_engine>},
+    SettingOption{"--motion", &moved<&PlaySettings::motion_engine, &PlaySettings::rife_model>},
+    SettingOption{
+        "--rife",
+        &moved<&PlaySettings::rife_factor, &PlaySettings::rife_factor_den, &PlaySettings::rife_auto>},
+    SettingOption{"--truehdr-peak", &moved<&PlaySettings::true_hdr_peak>},
+    SettingOption{"--smooth-drawings", &moved<&PlaySettings::smooth_drawings>},
+    SettingOption{"--no-emitters", &grade_moved<&render::GradeSettings::emitters>},
+    SettingOption{"--anime-contrast", &grade_moved<&render::GradeSettings::anime_contrast>},
+    SettingOption{"--anime-saturation", &grade_moved<&render::GradeSettings::anime_saturation>},
+};
+
+// Two of them are flags, missing from `given`.
+bool gives(const PlayOptions& options, std::string_view name) {
+  if (name == "--smooth-drawings") return options.smooth_drawings;
+  if (name == "--no-emitters") return options.no_emitters;
+  return options.was_given(name);
+}
+
+}  // namespace
 
 PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options) {
   PlaySettings s = saved;
@@ -78,6 +121,32 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   keep_grade("--anime-contrast", &render::GradeSettings::anime_contrast);
   keep_grade("--anime-saturation", &render::GradeSettings::anime_saturation);
   return out;
+}
+
+std::vector<std::string> options_left(const PlaySettings& running, const PlaySettings& started,
+                                      const PlayOptions& options) {
+  std::vector<std::string> left = options.left;
+  for (const SettingOption& option : kSettingOptions)
+    if (gives(options, option.name) && option.changed(running, started)) left.emplace_back(option.name);
+  return left;
+}
+
+PlayOptions without_options(PlayOptions options, std::span<const std::string> left) {
+  const PlayOptions none;
+  for (const std::string& name : left) {
+    if (!gives(options, name)) continue;
+    std::erase(options.given, name);
+    options.left.push_back(name);
+    // The others are only read when `given` names them.
+    if (name == "--mute") options.mute = none.mute;
+    if (name == "--no-upscale") options.upscale = none.upscale;
+    if (name == "--model") options.model.reset();
+    if (name == "--rife-model") options.rife_model.reset();
+    if (name == "--motion") options.motion.reset();
+    if (name == "--smooth-drawings") options.smooth_drawings = none.smooth_drawings;
+    if (name == "--no-emitters") options.no_emitters = none.no_emitters;
+  }
+  return options;
 }
 
 PlayOptions options_for(const PlayOptions& options, const PlaySettings& s) {

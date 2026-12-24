@@ -74,6 +74,7 @@ struct RelaunchTarget {
   std::optional<bool> fullscreen;
   std::string gpu;  // the card that was playing, which a relaunch after its loss waits for; empty: unknown
   RelaunchTracks tracks;
+  std::vector<std::string> left;  // the options of the command line that no longer hold (PlayOptions::left)
 };
 
 // Older than this, the file is from another session (a relaunch that did not succeed): ignored.
@@ -122,6 +123,10 @@ bool start_again_on_left_video(const std::filesystem::path& store, std::int64_t 
 
 // The card the screen opened on, for the relaunches asked from here on.
 void set_relaunch_card(std::string name);
+// The options that no longer hold (options_left), told at each writing of play.toml, which keeps the setting
+// in their place: for the next video, and for the relaunches asked from here on.
+void set_options_left(std::vector<std::string> left);
+std::vector<std::string> options_left_so_far();
 // After a loss, is the card that answered (open) the one to wait for? The one asked for in the settings, or,
 // without a choice there, the one that was lost: with a second card in the machine, the driver being reset
 // leaves the other one alone to answer. Both empty: any card.
@@ -173,8 +178,9 @@ struct PlayingMarks {
 bool take_marks(std::optional<PlayingMarks>& kept, const PlayingMarks& now);
 
 // The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
-// and the window's full screen replaces the --fullscreen of the launch, which the relaunch replays. Nothing
-// for a benchmark, which plays its own video.
+// the window's full screen replaces the --fullscreen of the launch, which the relaunch replays, and the
+// options left (RelaunchTarget::left) no longer count either. Nothing for a benchmark, which plays its own
+// video.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,

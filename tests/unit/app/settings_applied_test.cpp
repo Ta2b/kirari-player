@@ -10,6 +10,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
+#include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "app/play/settings/settings_options.h"
 
@@ -337,6 +338,52 @@ TEST_CASE(
   PlaySettings off = from_file;
   off.grade_values.emitters = false;
   CHECK_FALSE(settings_to_save(off, from_file, off, PlayOptions{}).grade_values.emitters);
+}
+
+TEST_CASE("An option holds for the next videos until its setting is changed in the player",
+          "[app][settings]") {
+  struct Case {
+    std::string_view option;
+    void (*change)(PlaySettings& running);  // what the menu or a key does
+  };
+  const std::vector<Case> cases{
+      {"--mute", [](PlaySettings& s) { s.volume = 0.2F; }},
+      {"--no-upscale", [](PlaySettings& s) { s.upscale = true; }},
+      {"--no-restore-lines", [](PlaySettings& s) { s.restore_lines = true; }},
+      {"--model=/m/2x_a.onnx", [](PlaySettings& s) { s.model = "2x_b.onnx"; }},
+      {"--work-height=540", [](PlaySettings& s) { s.work_height = 1080; }},
+      {"--rife-model=/m/rife_a.onnx", [](PlaySettings& s) { s.rife_model = "rife_b.onnx"; }},
+      {"--rife-model=/m/rife_a.onnx", [](PlaySettings& s) { s.motion_engine = MotionEngine::Gmfss; }},
+      {"--motion=drba", [](PlaySettings& s) { s.motion_engine = MotionEngine::Gmfss; }},
+      {"--rife=2", [](PlaySettings& s) { s.rife_auto = true; }},
+      {"--truehdr-peak=600", [](PlaySettings& s) { s.true_hdr_peak = 800; }},
+      {"--smooth-drawings", [](PlaySettings& s) { s.smooth_drawings = false; }},
+      {"--no-emitters", [](PlaySettings& s) { s.grade_values.emitters = true; }},
+      {"--anime-contrast=120", [](PlaySettings& s) { s.grade_values.anime_contrast = 90; }},
+      {"--anime-saturation=120", [](PlaySettings& s) { s.grade_values.anime_saturation = 90; }},
+  };
+  for (const Case& test : cases) {
+    INFO(test.option);
+    const std::vector<std::string_view> args{"--debug", test.option, "/v/a.mkv"};
+    const PlayOptions options = parse_play_options(args).value();
+    const PlaySettings from_file;
+    const PlaySettings started = settings_for(from_file, options);
+
+    const std::vector<std::string> none = options_left(started, started, options);
+    CHECK(none.empty());
+    CHECK(settings_for(from_file, without_options(options, none)) == started);
+
+    PlaySettings running = started;
+    test.change(running);
+    const std::string name(test.option.substr(0, test.option.find('=')));
+    const std::vector<std::string> left = options_left(running, started, options);
+    REQUIRE(left == std::vector<std::string>{name});
+    // The next video plays play.toml, where the change went, and the option stays left after it.
+    const PlaySettings saved = settings_to_save(running, from_file, started, options);
+    const PlayOptions next = without_options(options, left);
+    CHECK(settings_for(saved, next) == saved);
+    CHECK(options_left(saved, saved, next) == left);
+  }
 }
 
 TEST_CASE("Refused write: save_settings says so instead of staying silent", "[app][settings]") {

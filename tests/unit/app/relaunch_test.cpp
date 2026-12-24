@@ -541,6 +541,30 @@ TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[ap
   CHECK(shortcut.fullscreen);
 }
 
+TEST_CASE("Relaunch: an option whose setting was changed in the player is not replayed", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-left");
+  const PlayerPaths paths{.data = dir};
+  const std::array<std::string_view, 4> launched{"--mute", "--rife=2", "--no-upscale", "/v/a.mkv"};
+  PlayOptions options = parse_play_options(launched).value();
+  options.relaunched = RelaunchedFor::Settings;
+  REQUIRE(write_relaunch_target(
+      relaunch_target_file(dir),
+      RelaunchTarget{.file = "/v/b.mkv", .written_s = core::unix_now_s(), .left = {"--mute", "--rife"}}));
+  REQUIRE(take_relaunch(options, paths, core::unix_now_s()));
+  CHECK_FALSE(options.mute);
+  CHECK_FALSE(options.was_given("--rife"));
+  CHECK(options.was_given("--no-upscale"));  // unchanged: it still holds
+  // Relaunched again before anything was written: they stay left.
+  CHECK(options_left_so_far() == std::vector<std::string>{"--mute", "--rife"});
+  bool relaunch = false;
+  PlayerPaths asking = paths;
+  asking.relaunch = &relaunch;
+  REQUIRE(ask_relaunch(asking, "/v/b.mkv", std::nullopt, false, RelaunchReason::Settings));
+  const auto again = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(again);
+  CHECK(again->left == std::vector<std::string>{"--mute", "--rife"});
+}
+
 TEST_CASE("Relaunch: after a loss, the card that was playing is the one waited for", "[app][relaunch]") {
   const std::filesystem::path dir = fresh_dir("kirari-relaunch-card");
   bool relaunch = false;

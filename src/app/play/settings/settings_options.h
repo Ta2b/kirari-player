@@ -3,6 +3,10 @@
 // without seeing the command line.
 #pragma once
 
+#include <span>
+#include <string>
+#include <vector>
+
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 
@@ -15,6 +19,13 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
 // option never enters it.
 PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& from_file,
                               const PlaySettings& started, const PlayOptions& options);
+// The options whose setting the player has changed since (as settings_to_save tells), those left earlier
+// first (PlayOptions::left). play.toml keeps the new value: replayed for the next video or by a restart, the
+// option would undo it.
+std::vector<std::string> options_left(const PlaySettings& running, const PlaySettings& started,
+                                      const PlayOptions& options);
+// The options as if these had not been given.
+PlayOptions without_options(PlayOptions options, std::span<const std::string> left);
 // The playback options that follow from them (model, height, RIFE, HDR).
 PlayOptions options_for(const PlayOptions& options, const PlaySettings& settings);
 
