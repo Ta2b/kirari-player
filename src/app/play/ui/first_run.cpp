@@ -9,6 +9,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
 
@@ -185,8 +186,8 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
   // picked on an RTX is not turned back into CUDA, which prefer_chosen would do.
   const bool again = settings.first_run_done;
   const auto before = settings.preferred;
+  const std::vector<core::EngineId> chosen_before = std::exchange(settings.chosen_engines, {});
   settings.first_run_done = true;
-  settings.chosen_engines.clear();
   settings.installed_engines.clear();
   for (const EngineRow& row : view.engines) {
     // An engine the driver refuses for now stays chosen: not written off as Vulkan for good.
@@ -194,6 +195,15 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
     if (!row.usable) continue;
     settings.installed_engines.push_back(row.offer.id);
     if (row.chosen || row.offer.id == core::EngineId::Vulkan) settings.chosen_engines.push_back(row.offer.id);
+  }
+  if (again) {
+    // Nor an engine this machine cannot play today (the RTX no longer renders): Vulkan plays meanwhile
+    // (engine_to_open), as before the assistant.
+    for (const core::EngineId id : chosen_before) {
+      const bool offered = std::ranges::any_of(
+          view.engines, [id](const EngineRow& row) { return row.offer.id == id && row.usable; });
+      if (!offered && !chosen(settings, id)) settings.chosen_engines.push_back(id);
+    }
   }
   prefer_chosen(settings);
   if (!again) return settings;

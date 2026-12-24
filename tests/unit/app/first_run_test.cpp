@@ -547,6 +547,31 @@ TEST_CASE("the assistant run again keeps the Engine box choice", "[app][first_ru
             .preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
 }
 
+TEST_CASE("the assistant run again keeps a CUDA this machine cannot play today", "[app][first_run]") {
+  constexpr auto kUpscale = static_cast<std::size_t>(core::Usage::Upscale);
+  const core::Settings cuda =
+      using_engine(settings_after(first_run_view(kRtx, kHere), core::Settings{}), core::EngineId::Cuda);
+  const GpuFacts radeon{.name = "AMD Radeon RX 6600", .vendor = GpuVendor::Amd, .vram_bytes = 8 * kGiB};
+  // The Radeon renders in the RTX's place, or the module is missing.
+  for (const auto& [gpu, here] :
+       {std::pair{radeon, kHere}, std::pair{kRtx, EnginesHere{.os = core::Os::Linux}}}) {
+    INFO(gpu.name);
+    const FirstRunView view = first_run_view(gpu, here, cuda);
+    CHECK_FALSE(view.facts.steady_recommended);
+    const core::Settings after = settings_after(view, cuda);
+    CHECK(chosen(after, core::EngineId::Cuda));
+    CHECK(after.preferred == cuda.preferred);
+    CHECK(engine_to_open(gpu, here, after) == core::EngineId::Vulkan);
+    CHECK(engine_to_open(kRtx, kHere, after) == core::EngineId::Cuda);
+    // Vulkan picked in the Engine box stays the engine that plays.
+    const core::Settings vulkan = using_engine(cuda, core::EngineId::Vulkan);
+    CHECK(settings_after(first_run_view(gpu, here, vulkan), vulkan).preferred[kUpscale] ==
+          core::EngineId::Vulkan);
+  }
+  // Nothing of it at a first launch on the Radeon.
+  CHECK_FALSE(chosen(settings_after(first_run_view(radeon, kHere), core::Settings{}), core::EngineId::Cuda));
+}
+
 TEST_CASE("the steadier picture is recommended when CUDA plays, not when it is only installed",
           "[app][first_run]") {
   CHECK(first_run_view(kRtx, kHere).facts.steady_recommended);
