@@ -1,6 +1,7 @@
 // The whole of ArtCNN in one launch, in f16 (docs/engines.md, "ArtCNN"). One block per SM goes down strips of
-// the image, two rows at a stage, and keeps the weights in its registers: no activation goes through the
-// memory of the card, which only sees the frame come in and the enlarged one go out.
+// the image, two rows at a stage, and keeps the weights in its registers: the activations stay in its shared
+// memory. The memory of the card only sees the frame come in, the enlarged one go out and, with 32 channels
+// on an RTX 30 or 40, the last columns of a strip for the next one.
 //
 // The network is folded first (nets/artcnn/pack.h): its linear layers go two by two into 5×5 ones. What is
 // left is a 5×5 of the luma, three 3×3 of C channels, and a last 5×5 that gives the four phases of the
@@ -12,9 +13,10 @@
 // and one column behind the one before it, so that it only needs what is already there: the last two rows of
 // the stage above, and the last pair of columns of the unit on its left.
 //
-// block.cuh: the stages, the places in shared memory, the counts by which the warps wait for each other.
-// rows.cuh: rows from a layer to the next one. wide.cuh, points.cuh: the wide layers with 16 and 32 channels.
-// luma.cuh, first.cuh, last.cuh: both ends of the network. image.cuh: the image in and out.
+// plan.h: which stages a block goes through. block.cuh: the places in shared memory, the counts by which the
+// warps wait for each other. rows.cuh: rows from a layer to the next one. seam.cuh: columns from a strip to
+// the next one. wide.cuh, points.cuh: the wide layers with 16 and 32 channels. luma.cuh, first.cuh, last.cuh:
+// both ends of the network. image.cuh: the image in and out.
 #pragma once
 
 #include <cstdint>
@@ -32,18 +34,20 @@ namespace kirari::gpu::cuda::artcnn {
 // the other one everywhere.
 template <class S, class Worker>
 __device__ __forceinline__ void every_unit(const Block<S>& b, Worker& work) {
-  std::uint32_t word = b.word(0);
+  std::uint32_t before = 0U, word = b.word(0);
 #pragma unroll 1
   for (int n = 0;; ++n) {
-    const Stage s = b.stage_of(word);
+    const Stage s(word);
     if (s.over) break;
-    word = b.word(n + 1);
+    const Words stages{before, word, b.word(n + 1)};
+    before = word;
+    word = stages.after;
     if (s.dry) {
-      work.skip(n);
+      work.skip(n, stages);
       continue;
     }
 #pragma unroll(kUnits)
-    for (int side = 0; side < 2; ++side) work.unit(n, side, s.inside(side));
+    for (int side = 0; side < 2; ++side) work.unit(n, side, s.inside(side), stages);
   }
 }
 
@@ -51,6 +55,7 @@ template <class S>
 __global__ void __launch_bounds__(kThreads, 1) stream(const Params p) {
   // Each card has its shape (net.cu): the others are not worth the time to compile them.
   if constexpr (S::kRoomy == resident::kTuring) return;
+  if constexpr (S::kFollowed && S::kRoomy && S::kKeeps != keeps_columns(kMajor)) return;
   extern __shared__ __align__(256) unsigned char raw[];
   const int warp = warp_number();
   Block<S> b{p, ptx::smem_u32(raw), static_cast<int>(threadIdx.x) & 31};
@@ -61,7 +66,6 @@ __global__ void __launch_bounds__(kThreads, 1) stream(const Params p) {
     ptx::sts128(b.base + at, make_uint4(0U, 0U, 0U, 0U));
   b.cut();
   __syncthreads();
-  if (b.stages() == 0) return;
   // Three warps to a scheduler: halves of the two first wide layers and, with 16 channels, of the first one,
   // or of the image with 32; of the last wide layer, of the last one and of what is left. About as many
   // products each.

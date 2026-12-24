@@ -6,6 +6,7 @@
 
 #include "gpu/nvidia/nets/artcnn/block.cuh"
 #include "gpu/nvidia/nets/artcnn/rows.cuh"
+#include "gpu/nvidia/nets/artcnn/seam.cuh"
 
 namespace kirari::gpu::cuda::artcnn {
 
@@ -228,9 +229,10 @@ struct Follower {
   const Block<S>& b;
   const int half, stages;
   Held held;
+  Seam<S, kLayer + 1> seam;
 
   __device__ __forceinline__ Follower(const Block<S>& block, int which)
-      : b(block), half(which), stages(block.stages()) {}
+      : b(block), half(which), stages(block.stages()), seam(block, which) {}
   // The last activation, by the warps whose products read it (Shape::kFinished).
   __device__ __forceinline__ static void finish(const Block<S>& b, int half, int n, int side, bool inside) {
     b.wait(b.done(kLayer), 2 * n + side + 1);
@@ -253,11 +255,12 @@ struct Follower {
     b.count(b.come(kWide) + half).add();
     __syncwarp();
   }
-  // Nothing before the first stage, nor after the last one.
-  __device__ __forceinline__ void unit(int n, int side) {
+  // Nothing before the first stage, nor after the last one. word: of the stage; after: of the next one.
+  __device__ __forceinline__ void unit(int n, int side, std::uint32_t word, std::uint32_t after) {
     if (!within(n, stages)) return;
+    if (side == 1) seam.ask(word, after);
     b.wait(b.done(kLayer), 2 * n + side + 1);
-    const Stage s = b.stage(n);
+    const Stage s(word);
     if (s.dry) {
       held.forget();
       __syncwarp();  // as in Block::skip
@@ -278,6 +281,7 @@ struct Follower {
         for (int i = 0; i < 4 * kRows; ++i) to.plain(i >> 1 & 1, i & 1, i >> 2, rows[i >> 1 & 1].e[i >> 2]);
       else
         to.rows(rows, held, side);
+      seam.pass(word, side, rows);
     }
     Count::settle();
     b.count(b.given(kLayer + 1) + half).add();

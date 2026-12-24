@@ -141,7 +141,8 @@ struct Giver {
   std::uint32_t to[2];  // by half of the mma: what the lane has in the first run
 
   __device__ __forceinline__ Giver(const Block<S>& b, int activation, int n, int side, int half) {
-    const int lane = again(b.lane), pair = (lane >> 2) + (S::kGroups == 2 ? 16 * half : 0),
+    // An RTX 20 has no register left for what comes from the lane.
+    const int lane = kShort ? again(b.lane) : b.lane, pair = (lane >> 2) + (S::kGroups == 2 ? 16 * half : 0),
               run = (S::kGroups == 1 ? 2 * half : 0) + (lane >> 1 & 1);
     const auto in =
         static_cast<unsigned>(run * (activation == kWide ? S::kLastRun : S::kRun) + 8 * (lane & 1));

@@ -22,6 +22,12 @@ using resident::within;
 // without.
 inline constexpr bool kShort = resident::kTuring;
 inline constexpr int kUnits = kShort ? 1 : 2;  // of a strip, in the code of a loop
+// The major number of the card's compute capability. The host has one code for all: it asks the device.
+#if defined(__CUDA_ARCH__)
+inline constexpr int kMajor = __CUDA_ARCH__ / 100;
+#else
+inline constexpr int kMajor = 8;
+#endif
 
 // --- Shared memory, by words and halves ---
 
@@ -61,35 +67,31 @@ __device__ __forceinline__ int warp_number() {
 
 // --- Stages ---
 
-// A stage adds two rows to every activation of its strip.
+// A stage adds two rows to every activation of its strip. What its word says (stream.h):
 struct Stage {
   int x, y;    // of the strip: the first column of the first activation; the first row of the image it gives
   bool gives;  // whether the block writes them
   bool dry;    // whether it only brings the image in: the first ones of a piece of strip
   bool left, right;  // by unit: whether no layer computes a pixel at a border of the image, or outside
+  bool follows;      // whether the block has kept the columns on the left of the strip
   bool over;         // after the last one
 
+  __device__ __forceinline__ explicit Stage(std::uint32_t word)
+      : x(static_cast<int>(word >> (kColumnAt - 1) & ~1U) - 1),
+        y((static_cast<int>(word >> kRowAt & kField) - kRowsAbove) * kRows),
+        gives((word & kGives) != 0),
+        dry((word & kDry) != 0),
+        left((word & kNoBorder) != 0),
+        right((word & 2 * kNoBorder) != 0),
+        follows((word & kFollows) != 0),
+        over(word == kOver) {}
   // Not an array, which an RTX 20, whose units run the same code, would keep in the memory of the card.
   __device__ __forceinline__ bool inside(int side) const { return side == 0 ? left : right; }
 };
-
-// The first of the stages with rows that a block gives, the strips one after the other: every block has as
-// much to do, the stages before the first rows of a strip included.
-template <class S>
-__host__ __device__ constexpr unsigned share(unsigned block, unsigned blocks, const Params& p) {
-  const auto strips = static_cast<unsigned>(p.strips), down = static_cast<unsigned>(p.down);
-  const unsigned stages = down + S::kTop, side = S::kAside * stages, inside = S::kInside * stages;
-  const unsigned all = strips == 1 ? side : 2 * side + (strips - 2) * inside;
-  unsigned cost = static_cast<unsigned>(static_cast<unsigned long long>(block) * all / blocks), strip = 0;
-  if (block == blocks) return strips * down;
-  if (cost >= side) {
-    cost -= side;
-    strip = 1 + (cost / inside < strips - 2 ? cost / inside : strips - 2);
-    cost -= (strip - 1) * inside;
-  }
-  const unsigned at = cost / (strip == 0 || strip + 1 == strips ? S::kAside : S::kInside);
-  return strip * down + (at > S::kTop ? at - S::kTop : 0U);
-}
+// The words of the stage that a warp is at, and of those before and after it.
+struct Words {
+  std::uint32_t before, now, after;
+};
 
 template <class S>
 struct Block {
@@ -97,59 +99,16 @@ struct Block {
   std::uint32_t base;  // shared memory
   int lane;
 
-  // Every thread, before a barrier: the stages of the block. Its share of the rows of the strips, which may
-  // end one and begin others; each piece starts with the stages that its first rows need above them.
+  // Every thread, before a barrier: the stages of the block.
   __device__ __forceinline__ void cut() {
-    const auto down = static_cast<unsigned>(p.down);
-    const unsigned first = share<S>(blockIdx.x, gridDim.x, p),
-                   count = share<S>(blockIdx.x + 1, gridDim.x, p) - first;
-    const unsigned strip = first / down, skipped = first - strip * down;
-    const unsigned head = umin(down - skipped, count), rest = count - head;
-    const unsigned warm = skipped == 0 ? S::kTop : S::kWarm;
-    const unsigned stages = count == 0 ? 0U : head + warm + rest + (rest + down - 1) / down * S::kTop;
-    // After the last one, another that computes nothing: some warps end a unit at the next one.
-    if (threadIdx.x == 0) {
-      sts32(base + S::kStagesAt, stages);
-      sts32(base + S::kTableAt + 4 * stages, kDry);
-      sts32(base + S::kTableAt + 4 * stages + 4, kOver);
-    }
-    for (unsigned i = threadIdx.x; i < stages; i += kThreads) {
-      unsigned column = strip, from = skipped, above = warm, at = i;
-      if (i >= head + warm) {
-        const unsigned j = i - head - warm, others = j / (down + S::kTop);
-        column += 1 + others;
-        at = j - others * (down + S::kTop);
-        from = 0;
-        above = S::kTop;
-      }
-      // Dry: neither the rows of the first activation nor any other one serves.
-      const int row = static_cast<int>(from + at) - static_cast<int>(above);
-      const int needed = from == 0 ? 0 : kRows * static_cast<int>(from) - S::kReach;
-      const bool dry = kRows * (row + 1) + S::kReach <= needed;
-      const int x = static_cast<int>(column) * S::kUseful - 1, y = row * kRows;
-      const bool rows = !dry && y > 0 && y + S::kReach + kRows < p.height;
-      std::uint32_t word = column << 16 | static_cast<unsigned>(row + kBias) << 4 | (dry ? kDry : 0U) |
-                           (at >= above ? 1U : 0U);
-#pragma unroll
-      for (int side = 0; side < 2; ++side)
-        if (rows && x + S::kUnit * side > S::kReach && x + S::kUnit * (side + 1) < p.width)
-          word |= 4U << side;
-      sts32(base + S::kTableAt + 4 * i, word);
-    }
+    const std::uint32_t* const words = p.words + static_cast<long>(blockIdx.x) * p.most;
+    for (int i = static_cast<int>(threadIdx.x); i < p.most; i += kThreads)
+      sts32(base + S::kStagesAt + 4 * i, words[i]);
   }
   // Read again at each stage, for the wide layers have no register to spare.
   __device__ __forceinline__ int stages() const { return static_cast<int>(lds32(base + S::kStagesAt)); }
   __device__ __forceinline__ std::uint32_t word(int n) const { return lds32(base + S::kTableAt + 4 * n); }
-  __device__ __forceinline__ Stage stage(int n) const { return stage_of(word(n)); }
-  __device__ __forceinline__ static Stage stage_of(std::uint32_t v) {
-    return {static_cast<int>(v >> 16) * S::kUseful - 1,
-            (static_cast<int>(v >> 4 & 0xfff) - kBias) * kRows,
-            (v & 1) != 0,
-            (v & kDry) != 0,
-            (v & 4) != 0,
-            (v & 8) != 0,
-            v == kOver};
-  }
+  __device__ __forceinline__ Stage stage(int n) const { return Stage(word(n)); }
   // Whether a stage computes something.
   __device__ __forceinline__ static bool runs(std::uint32_t v) { return v != kOver && (v & kDry) == 0; }
 
@@ -165,10 +124,10 @@ struct Block {
       at += S::away(activation, back);
     return base + static_cast<unsigned>(at);
   }
-  // The same for a pair before those of the unit too: of the unit on the left, or zeros.
+  // The same for a pair before those of the unit too: of the unit on the left, or what a strip has there.
   __device__ __forceinline__ std::uint32_t near_place(int activation, int n, int side, int pair) const {
     if (pair >= 0) return place(activation, n, side, pair);
-    return side == 0 ? base + S::zeros(activation) : place(activation, n, 0, pair + S::kUnitPairs);
+    return side == 0 ? base + S::before(activation, -pair) : place(activation, n, 0, pair + S::kUnitPairs);
   }
   // The sums of the last layer for a unit of the stage n.
   __device__ __forceinline__ std::uint32_t sums(int n, int side) const {
@@ -229,10 +188,6 @@ struct Block {
   __device__ __forceinline__ void owe(int i) const { count(i).owe(); }
   // How many units an activation must be done with for the unit v to take the place of one of them.
   __device__ __forceinline__ static int gone(int activation, int v) { return v + 1 - S::buffers(activation); }
-
- private:
-  static constexpr int kBias = 8;
-  static constexpr std::uint32_t kDry = 2U, kOver = ~0U;
 };
 
 }  // namespace kirari::gpu::cuda::artcnn

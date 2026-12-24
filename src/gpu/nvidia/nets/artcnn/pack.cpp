@@ -314,6 +314,7 @@ std::vector<std::uint32_t> pack(const std::array<RifeNativeConv, 7>& conv, int w
 
 template std::vector<std::uint32_t> pack<Shape<16>>(const std::array<RifeNativeConv, 7>&, int);
 template std::vector<std::uint32_t> pack<Shape<32>>(const std::array<RifeNativeConv, 7>&, int);
+template std::vector<std::uint32_t> pack<Shape<32, kFull, false>>(const std::array<RifeNativeConv, 7>&, int);
 template std::vector<std::uint32_t> pack<Shape<16, kTuring>>(const std::array<RifeNativeConv, 7>&, int);
 template std::vector<std::uint32_t> pack<Shape<32, kTuring>>(const std::array<RifeNativeConv, 7>&, int);
 

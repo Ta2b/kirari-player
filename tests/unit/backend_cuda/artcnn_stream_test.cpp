@@ -156,8 +156,8 @@ TEST_CASE("ArtCNN in one launch: networks of 16 and 32 channels against their la
 }
 
 // The blocks go through long pieces of strips here, and from the end of one to the top of the next one.
-// Without its right side, a picture has the same strips and pieces cut elsewhere: what a warp would read
-// before another one has written it is not the same any more.
+// Without its right side, a picture has pieces cut elsewhere, of other strips too with 32 channels: what a
+// warp would read before another one has written it is not the same any more.
 TEST_CASE("ArtCNN in one launch: the way the blocks share a picture does not show in its pixels",
           "[backend_cuda][cuda][artcnn][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");

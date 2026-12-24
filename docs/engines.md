@@ -147,12 +147,18 @@ these (T4). Compute Sanitizer finds no error (T4: memcheck, synccheck, racecheck
 ### ArtCNN in one launch
 
 `nets/artcnn/stream.cuh`, for the networks of 16 and 32 channels at every size, on every card. The whole network, from
-the image in RGB to the image twice as large, is one launch of one block per SM: nothing between its two ends goes
-through the memory of the card, where a layer of 32 channels wrote 133 MB at 1080p for the next one to read.
+the image in RGB to the image twice as large, is one launch of one block per SM: its layers give their rows to each
+other in the shared memory of the block, where a layer of 32 channels wrote 133 MB at 1080p for the next one to read.
 
-- The image is cut into strips of 64 columns, 54 of which are kept (128 and 118 with 16 channels), that a block goes
-  down two rows at a time. The blocks share the stages of all the strips by what they cost: those of the sides of the
-  image cost more, and how much is measured on each kind of card (`stream.h`).
+- The image is cut into strips of 64 columns (128 with 16 channels), that a block goes down two rows at a time. A strip
+  alone gives 54 of them (118): the layers lack what is beyond its sides, and the ten others are computed twice.
+- With 32 channels, an RTX 30 or 40 computes most of these only once. Strips side by side make a group, whose rows are
+  cut into pieces: a block makes its rows of a strip, then the same ones of the strip on its right, for which it has
+  kept the last columns of every activation (`seam.cuh`): 1,280 bytes for two rows, in the L2.
+- Which rows of which strips a block makes is planned on the processor when the network opens (`plan.cpp`). Wide groups
+  compute fewer columns twice, but have shorter pieces, each of which begins with seven stages that only serve the rows
+  below: 13 groups for 32 strips on an L4 at 1080p. The stages of the sides of the image cost more, and how much is
+  measured on each kind of card (`stream.h`).
 - The twelve warps of a block are all at work together, two for each task, and wait for each other through counts,
   without a barrier: a layer gives its rows to the next one through shared memory. With 16 channels the tasks are the
   five layers and the image, whose warps read the rows to come while they write those that are done.
@@ -175,29 +181,35 @@ through the memory of the card, where a layer of 32 channels wrote 133 MB at 108
 - An RTX 20 gives 64 KB of shared memory to a block instead of 99: there, some activations have one buffer instead of
   two.
 
-Five ABBA rounds each time (L4: 58 SMs, T4: 40, driver 580.82.07): the layers one by one, then a first version in one
-launch, then this one; 95 % interval of 2 points at most:
+Time of an image (L4: 58 SMs, T4: 40, driver 580.82.07): the layers one by one, then this kernel; 95 % interval of 2
+points at most:
 
 | Card, clock, image | 32 channels | 16 channels |
 |---|---|---|
-| L4, 900 MHz, 1280 × 720 | 3.50 → 1.34 → 1.00 ms | 1.65 → 0.55 → 0.41 ms |
-| L4, 900 MHz, 1920 × 1080 | 7.84 → 2.80 → 2.12 ms | 4.32 → 1.09 → 0.79 ms |
-| L4, 900 MHz, 2560 × 1440 | 13.83 → 4.82 → 3.64 ms | 7.61 → 1.79 → 1.27 ms |
-| L4, 1,620 MHz, 1920 × 1080 | 7.92 → 1.60 → 1.25 ms | 4.28 → 0.65 → 0.50 ms |
-| T4, 900 MHz, 1280 × 720 | 6.91 → 3.30 → 3.20 ms | 2.96 → 1.39 → 1.29 ms |
-| T4, 900 MHz, 1920 × 1080 | 15.40 → 7.13 → 6.85 ms | 6.25 → 2.89 → 2.75 ms |
-| T4, 900 MHz, 2560 × 1440 | 27.21 → 12.55 → 11.96 ms | 11.06 → 4.76 → 4.56 ms |
+| L4, 900 MHz, 1280 × 720 | 3.50 → 0.90 ms | 1.65 → 0.34 ms |
+| L4, 900 MHz, 1920 × 1080 | 7.84 → 1.88 ms | 4.32 → 0.72 ms |
+| L4, 900 MHz, 2560 × 1440 | 13.83 → 3.24 ms | 7.61 → 1.20 ms |
+| T4, 900 MHz, 1280 × 720 | 6.91 → 2.48 ms | 2.96 → 0.95 ms |
+| T4, 900 MHz, 1920 × 1080 | 15.40 → 5.30 ms | 6.25 → 2.05 ms |
+| T4, 900 MHz, 2560 × 1440 | 27.21 → 9.33 ms | 11.06 → 3.49 ms |
 
-The shares of the blocks measured on each card, and the last activation of an RTX 20 with 32 channels, came after this
-table. At 900 MHz the L4 takes 3.3, 1.9 and 1.5 % less with 16 channels, from the smallest image to the largest; with 32,
-0.6 % more at 720p, then 1.0 % less at both others. At 1080p the T4 takes 6.4 % less with 16 channels, 1.5 % less with 32
-(four to six ABBA rounds). Then an RTX 20 gained on its counts (below), and as the middle of the image waits less since,
-its shares were measured again with 32 channels. Two ABBA rounds, from the smallest image to the largest: 3.10 → 2.48,
-6.65 → 5.30 and 11.63 → 9.33 ms with 32 channels, 1.16 → 0.99, 2.49 → 2.14 and 4.25 → 3.62 ms with 16.
+The columns that the blocks keep are worth 5.2, 7.9 and 8.8 % of the time of an L4 with 32 channels, from the smallest
+image to the largest (900 MHz, four passes each: 0.952 → 0.902, 2.038 → 1.877 and 3.549 → 3.237 ms). The kernel of the
+others has nothing of this (`keeps_columns`, `stream.h`):
 
-The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
-and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time
-with 32 channels, two thirds with 16. Not measured on a GeForce.
+- an RTX 20 would take 11, 6 and 1 % longer (T4): its instruction cache misses twice as often;
+- with 16 channels the strips are twice as wide: 4 % less at most (computed);
+- an RTX 50: never measured. Both forms at the three sizes, on one, would tell.
+
+The memory of the card does not slow this down at 900 MHz. At its usual clock, an L4 is at the limit of its 72 W with
+this network, and goes as fast as the energy of an image lets it: there, a megabyte that leaves the L2 costs time. The
+enlarged image, 50 MB at 1080p, would drive the columns out: it is written as the first to leave (`st.global.cs`), and
+the last strip of a group throws its lines away once they are read (1 to 2 % less time there, 0.2 to 0.6 % more at 900
+MHz). At 1,620 MHz without a rest, the columns are then worth 8 % at 1080p and 3 % at 1440p, where some of them still go
+out, and nothing at 720p.
+
+The products alone would take 0.52 ms on the L4 at 1080p and 900 MHz with 16 channels (deduced from their number). Not
+measured on a GeForce.
 
 Compute Sanitizer finds no error in it (L4 and T4: memcheck, synccheck, racecheck). racecheck does not follow an order made
 by atomics: it judges the kernel with a barrier in the waits of its counts.
@@ -224,6 +236,11 @@ memory gives 182 MB and takes 59 back, instead of 208 and 114. An L4 takes 4.6 %
 time for the instant at 900 MHz, 8.4 and 8.9 % less at 1,620 MHz, where it has the ratio of compute to memory of an RTX
 4070 Ti; at 1440p 2.0 to 2.3 %, and 3.2 to 3.7 % (five ABBA rounds). DistilDRBA, whose instant writes less, throws
 nothing away. Neither does a card whose L2 has already sent these lines to the memory, an RTX 30 (`still_held`).
+
+`st.global.cs` marks what it writes as the first to leave. ArtCNN's enlarged image goes out this way where the blocks
+keep columns from a strip to the next: it leaves the L2 sooner or later, and would take these with it. Measured on an L4
+at 1080p, for an image: the memory gives 11 MB and takes 63, against 15 and 67 without these columns, and 12 and 75 when
+nobody throws them away. At 1440p some of them go out: 61 and 127, against 44 and 110.
 
 A kernel that throws lines away is compiled twice, with its discards and without (`Both`, `kernels/discard.cuh`). In a
 single version, the launches that had nothing to throw away jumped over them at their head, and took 0.3 to 0.4 µs

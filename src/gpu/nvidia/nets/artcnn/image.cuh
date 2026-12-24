@@ -96,6 +96,20 @@ struct ImageWorker {
   // The warp has read what it needs of the sums, and of the rings.
   __device__ __forceinline__ void done() const { b.count(b.kWritten + side).done(); }
 
+  // The first column that a strip gives: its first ten lack their neighbours, unless the block has kept them.
+  __device__ __forceinline__ static int first(const Stage& s) {
+    return s.x > 0 && !s.follows ? s.x + S::kReach : 0;
+  }
+  // Two pixels of a colour. They are the first to leave the L2 where they would drive out the columns that
+  // the blocks keep.
+  __device__ __forceinline__ static void store(char* to, __half2 pixels) {
+    auto* const at = reinterpret_cast<__half2*>(to);
+    if (S::kKeeps)
+      __stcs(at, pixels);
+    else
+      *at = pixels;
+  }
+
   __device__ __forceinline__ void write(const Stage& s, int n, int g) const {
     const Params& p = b.p;
     const int across = S::kUnit * side + 32 * g + b.lane, x = s.x - S::kReach + across;
@@ -105,7 +119,7 @@ struct ImageWorker {
       for (int r = 0; r < kRows + 2; ++r)
 #pragma unroll
         for (int c = 0; c < 3; ++c)
-          colour[r][c] = as_half2(lds32(luma.rings.colour(n, r - 8, max(across - 4 + c, 0))));
+          colour[r][c] = as_half2(lds32(luma.rings.colour(n, r - 8, max(across - 4 + c, -S::kBefore))));
     else
       colours.get(colour);
     // Of the two warps of the last layer, or of one: a word per row, of the upper phases, then the lower
@@ -131,7 +145,7 @@ struct ImageWorker {
     for (int w = 0; w < S::kChunks; ++w)
       sums[w] = ptx::lds128(from + (S::kGroups == 2 ? g : w) * (S::kPart / 2));
     if (g == S::kGroups - 1) done();
-    if (x < (s.x > 0 ? s.x + S::kReach : 0) || x >= p.width) return;
+    if (x < first(s) || x >= p.width) return;
 #pragma unroll
     for (int r = 0; r < kRows; ++r) {
       if (s.y + r >= p.height) break;
@@ -160,8 +174,7 @@ struct ImageWorker {
         }
         char* const to = p.out + (static_cast<long>(2 * (s.y + r) + i) * p.width + x) * 4;
 #pragma unroll
-        for (int c = 0; c < 3; ++c)
-          *reinterpret_cast<__half2*>(to + 4 * c * p.plane) = __floats2half2_rn(out[c][0], out[c][1]);
+        for (int c = 0; c < 3; ++c) store(to + 4 * c * p.plane, __floats2half2_rn(out[c][0], out[c][1]));
       }
     }
   }
@@ -176,18 +189,22 @@ __device__ __forceinline__ void image(const Block<S>& b, int half) {
   if constexpr (S::kFollowed) {
     Follower<S, 1> second(b, half);
     Follower<S, 2> third(b, half);
+    std::uint32_t words[4]{0U, 0U, 0U, b.word(0)};  // of the stages n - 3 to n
 #pragma unroll 1
     for (int n = 0; n < work.stages + S::kLag; ++n) {
       __syncwarp();  // as in Block::skip
 #pragma unroll(kUnits)
       for (int side = 0; side < 2; ++side) {
-        if (!S::kFinished) third.unit(n - 3, side);
-        second.unit(n - 2, side);
+        if (!S::kFinished) third.unit(n - 3, side, words[0], words[1]);
+        second.unit(n - 2, side, words[1], words[2]);
         if (side == 0)
           work.in(n);
         else
           work.out(n - S::kLag);
       }
+#pragma unroll
+      for (int i = 0; i < 3; ++i) words[i] = words[i + 1];
+      words[3] = n < work.stages ? b.word(n + 1) : 0U;
     }
   } else {
 #pragma unroll 1

@@ -7,6 +7,7 @@
 #include "gpu/nvidia/nets/artcnn/luma.cuh"
 #include "gpu/nvidia/nets/artcnn/points.cuh"
 #include "gpu/nvidia/nets/artcnn/rows.cuh"
+#include "gpu/nvidia/nets/artcnn/seam.cuh"
 
 namespace kirari::gpu::cuda::artcnn {
 
@@ -22,27 +23,31 @@ struct FirstWorker {
   Held held;
   Row rest[2];    // these points
   int late = -1;  // the unit that lacks them
+  Seam<S, 0> seam;
 
   __device__ __forceinline__ FirstWorker(const Block<S>& block, int which)
-      : b(block), half(which), luma(block), borders(block, which) {
+      : b(block), half(which), luma(block), borders(block, which), seam(block, which) {
     load_words(&w[0][0][0], S::kFirst, b.p.weights + static_cast<long>(S::kEndsAt + half * S::kEndFours) * 32,
                b.lane);
   }
   // inside: no border near.
-  __device__ __forceinline__ void unit(int n, int side, bool inside) {
+  __device__ __forceinline__ void unit(int n, int side, bool inside, const Words& stages) {
     const int v = 2 * n + side;
+    if (side == 1) seam.ask(stages.now, stages.after);
     end();
     b.wait(b.kLit, n + 1);
     Row to[kRows];
     rows(to, n, side, inside);
     b.wait(kApart ? b.come(0) : b.done(0), b.gone(0, v));
     Giver<S>(b, 0, n, side, half).rows(to, held, side, kApart ? rest : nullptr);
+    seam.pass(stages.now, side, to);
     b.count(b.given(0) + half).done();
     late = v;
   }
-  __device__ __forceinline__ void skip(int) {
+  __device__ __forceinline__ void skip(int, const Words& stages) {
     end();
     held.forget();
+    seam.ask(stages.now, stages.after);
     b.skip(b.given(0) + half);
     if (kApart) b.skip(b.kSecond + half);
   }
@@ -112,14 +117,14 @@ struct FirstAndFollower {
   Follower<S, 0> next;
 
   __device__ __forceinline__ FirstAndFollower(const Block<S>& b, int half) : first(b, half), next(b, half) {}
-  __device__ __forceinline__ void unit(int n, int side, bool inside) {
-    next.unit(n - 1, side);
-    first.unit(n, side, inside);
+  __device__ __forceinline__ void unit(int n, int side, bool inside, const Words& stages) {
+    next.unit(n - 1, side, stages.before, stages.now);
+    first.unit(n, side, inside, stages);
   }
-  __device__ __forceinline__ void skip(int n) {
-    first.skip(n);
-    next.unit(n - 1, 0);
-    next.unit(n - 1, 1);
+  __device__ __forceinline__ void skip(int n, const Words& stages) {
+    first.skip(n, stages);
+    next.unit(n - 1, 0, stages.before, stages.now);
+    next.unit(n - 1, 1, stages.before, stages.now);
   }
 };
 
