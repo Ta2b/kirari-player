@@ -293,8 +293,8 @@ inline Plan place(const Chain& chain, Waves waves) {
       return true;
     };
     int best = 0, least = std::numeric_limits<int>::max();
-    const int far = plan.spaces[space].rows + chain.height(i);
-    for (int k = 0; k <= 2 * far; ++k) {
+    const int most = plan.spaces[space].rows + chain.height(i);
+    for (int k = 0; k <= 2 * most; ++k) {
       const int shift = k % 2 == 0 ? k / 2 : -(k + 1) / 2;  // 0, −1, 1, −2, 2…
       int rows = plan.spaces[space].rows;
       for (std::size_t m = 0; m < all.size() && rows < least; ++m)
