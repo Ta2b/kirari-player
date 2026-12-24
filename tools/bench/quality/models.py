@@ -13,7 +13,8 @@ import time
 
 import numpy as np
 
-ALIGN = 64  # kRifeAlign; 128 for a DistilDRBA export at scale 0.5 ("_s05")
+RIFE_ALIGN = 32  # kRifeAlign
+DRBA_ALIGN = 64  # kDrbaAlign; twice as much for an export at scale 0.5 ("_s05")
 
 
 def _session(model, provider):
@@ -30,7 +31,7 @@ def session(path, provider="cpu"):
     return _session(path, provider)
 
 
-def pad(img, align=ALIGN):
+def pad(img, align):
     """The image centred in a tensor at a multiple of align, black edges: rife_window (left and top edges even).
     Returns the tensor and the window (top, left)."""
     _, h, w = img.shape
@@ -77,7 +78,7 @@ class Network:
         else:
             raise SystemExit(f"{path}: neither SPAN (3 planes), nor RIFE (7 or 11), nor DistilDRBA (two inputs of 7)")
         self.planes = planes
-        self.align = 128 if "_s05" in self.name else ALIGN
+        self.align = RIFE_ALIGN if self.kind == "rife" else DRBA_ALIGN * (2 if "_s05" in self.name else 1)
         self.seconds, self.runs = 0.0, 0
 
     def _run(self, feeds):

@@ -9,6 +9,7 @@
 #include "core/log.h"
 #include "core/trace.h"
 #include "kernels/spec/detect.h"
+#include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
@@ -17,7 +18,8 @@ namespace kirari::app::play {
 
 std::expected<void, Refusal> DrbaStage::allocate() {
   gpu::Backend& backend = *setup_.backend;
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
+  const kernels::RifeGeometry g =
+      kernels::rife_geometry(setup_.work_width, setup_.work_height, kernels::kDrbaAlign);
   for (WorkFrame* frame : {&before_, &after_}) {
     if (auto ok = alloc_planes(backend, frame->rgb, 3, setup_.work_width, setup_.work_height); !ok) return ok;
   }
@@ -264,7 +266,8 @@ std::expected<void, Refusal> DrbaStage::interpolate(std::uint32_t output, const 
   // (flow 2-3): a then b before ½, b then a from ½. The motion is that of the instant, as is; the instant
   // passed to the warp (t from a, or 1 − t from b) only serves the global motion. Estimated at the
   // working size in its padded planes: the warp scales the motion to its images.
-  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.work_width, setup_.work_height);
+  const kernels::RifeGeometry g =
+      kernels::rife_geometry(setup_.work_width, setup_.work_height, kernels::kDrbaAlign);
   const gpu::Motion motion{
       .flow = flow_->tensor(),
       .mask = mask_->tensor(),

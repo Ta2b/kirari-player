@@ -14,8 +14,8 @@ layout(std430, binding = 0) writeonly buffer Input { KIRARI_TENSOR v[]; } input_
 layout(std430, binding = 1) readonly buffer Params { float t; } params;
 
 layout(push_constant) uniform Push {
-  uint width;   // pw, multiple of 64
-  uint height;  // ph, multiple of 64
+  uint width;   // pw
+  uint height;  // ph
   uint planes;  // 11, or 7: the instant alone (v2, or rife_time)
 } pc;
 

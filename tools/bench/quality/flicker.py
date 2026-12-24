@@ -125,7 +125,7 @@ def flow_rife(model, height):
             return Aligned(flow[0:2], flow[2:4])
 
         # ONNX Runtime has its own threads: the pairs go through RIFE one after the other.
-        return [functools.partial(aligned, rife_size.estimate(sess, names, a, b, 2 * models.ALIGN)[1])
+        return [functools.partial(aligned, rife_size.estimate(sess, names, a, b, 4 * models.RIFE_ALIGN)[1])
                 for a, b in zip(imgs, imgs[1:])]
 
     return run

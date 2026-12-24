@@ -79,7 +79,7 @@ class Motion:
         self.input = self.sess.get_inputs()[0]
         self.dtype = np.float16 if "float16" in self.input.type else np.float32
         self.planes = self.input.shape[1]
-        self.align = models.ALIGN
+        self.align = models.RIFE_ALIGN
         self.names = [flow, MASK_TENSOR]
 
     def flow_mask(self, a, b):

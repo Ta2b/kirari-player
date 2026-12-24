@@ -20,8 +20,8 @@ Plane<T> window(const Plane<T>& src, int left, int top, int width, int height) {
   return out;
 }
 
-// The padded output must have the geometry's padded size, and the geometry must be a rife_window window (a
-// multiple of 64 or 128 depending on the model): a crop never leaves the plane.
+// The padded output must have the geometry's padded size, and the geometry must be a rife_window window, of
+// any network's multiple: a crop never leaves the plane.
 Result<void> check_geometry(int width, int height, const RifeGeometry& g) {
   const RifeGeometry canonical = rife_window(g.width, g.height, g.padded_width, g.padded_height);
   if (!valid_plane_dimension(g.width) || !valid_plane_dimension(g.height) ||

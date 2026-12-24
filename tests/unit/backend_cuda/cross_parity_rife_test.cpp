@@ -134,7 +134,7 @@ std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool m
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().drba_fused);
-  const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kDrbaAlign);
   const auto manifest = onnx::derive_drba_fused(onnx, derived_dir(), g.padded_height, g.padded_width);
   INFO((manifest ? "" : manifest.error().detail));
   REQUIRE(manifest);
@@ -176,7 +176,7 @@ void drba_kept_exact(bool motion, Size size, bool in_place = false) {
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const auto loaded = open_side(Side::Cuda);
   gpu::Backend& backend = *loaded->backend;
-  const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kDrbaAlign);
   const auto manifest = onnx::derive_drba_fused(onnx, derived_dir(), g.padded_height, g.padded_width);
   INFO((manifest ? "" : manifest.error().detail));
   REQUIRE(manifest);
