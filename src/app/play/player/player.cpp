@@ -1015,13 +1015,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       player.unsaved = settings;  // written when the reopened chain is open (run_chain)
       log->info("reopening at {}", format_position(start_us));
     }
-    // A video chosen on the home screen that fails brings back there with the reason, rather than closing the
-    // player; launched on a file, the failure stays the program's (exit code, message).
     std::string failed;
     if (!result) {
-      // A dropped file that does not open brings back to the home screen with the reason: the current
-      // playback is not a reason to quit. Opened by double-click, the failure does not close the window
-      // without a word; only driven launches (trials, benchmark, snapshots) keep the exit code.
+      // A video that fails brings back to the home screen with the reason, dropped, chosen there or opened by
+      // a double-click; only driven launches (trials, benchmark, snapshots) keep the exit code.
       if (scripted || player.quit) return result;
       if (result.error().key == kWindowClosedKey) return {};  // the close button during a load: quit
       // The GPU lost: a relaunch on this video, at this instant (relaunch_after_loss).
