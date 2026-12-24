@@ -55,11 +55,17 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   copies go along the rows of the rings, where one address is enough; the end of a block asks for the weights of its
   1 × 1 a step early and takes half of its hyperbolic tangents during the products of the other half. The product that
   each move of a tile comes before was chosen on an L4 (`kPlans`);
-- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
+- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from;
+- a second form of these three layers, for the cards that sum in f32 at half the rate, the GeForce ones: the products
+  of a tap, of a tensor or of the image are summed in f16, and these sums in f32. The values are taken around a middle,
+  which the biases give back: 0.5 for the colours, and for the output of conv_cat what the network answers to a flat
+  grey picture (`nets/span/centred.h`).
 
 At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
 colours and shadows, where it must give the same picture within 50 dB, kept from a gain of 2 % on, and judged
-against the CPU computation like them. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there.
+against the CPU computation like them. The second form is then timed against the first in the same way, and takes its
+place only if it gains 2 % too: no list of cards, and one that nobody has measured keeps f32 sums unless it shows that
+they cost it. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there, 57.7 in the second form.
 The edges between its pure colours are soft, like those of a picture: on a hard-edged chequerboard of them, the
 parity of two right f16 computations falls to 36 dB, and no threshold would tell a wrong one.
 
@@ -82,9 +88,12 @@ the network at 1080p, 14.38 → 13.77 ms and 6.65 → 6.33 ms, five ABBA rounds)
 round); 1.8 ± 1.5 % and 3.2 ± 0.6 % at 1,620 MHz, with rests too short to keep the card off its power limit.
 Dropped: all the blocks in one launch, by teams of SMs that follow each other down the image (5.7 % faster at 900 MHz,
 17 to 24 % slower at 1,620), and named barriers between the warps instead of one for all (10 to 22 % slower).
-An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
-to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
---bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
+The second form was measured at the f32 rate of a GeForce imitated on the L4, every f32 product issued twice, not on a
+GeForce: at 900 MHz and 1080p, to the ring, b8f64 takes 14.55 ms instead of 15.42 and b5f48 7.09 instead of 7.63 (−5.6
+and −7.1 %). Where f32 goes at the full rate it costs 0.2 and 0.7 %, and the f32 sums stay.
+Left to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
+--bench 300` against `--winograd-resident-runs`, `--winograd-unrolled` and `--no-winograd`, then
+`tools/bench/pr_bench.sh`.
 
 Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
@@ -106,7 +115,9 @@ the L2 (3 to 6 MB) cannot hold the rings of the waves.
   of sixteen rows by eight columns, loaded and stored whole. A load costs the memory pipe of an SM two cycles per
   line that it touches, whatever it takes there (measured on a T4).
 - conv_1, conv_cat and to_pixel share one kernel, in f32 sums. to_pixel writes whole lines, to its output as to the
-  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row.
+  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row. The second form above gains
+  nothing here: a product of eight inputs is too small for its additions (T4 at the f32 rate of a GeForce, 1080p: b8f64
+  +0.4 %, b5f48 −0.9 %, for 1.5 to 2.3 dB).
 - Each layer goes through the whole image, and the memory sets the pace: 5.1 GB for a 1080p picture at 64 channels, at
   237 GB/s (T4, `ncu`). Two things keep more of it in the L2: the SMs go down neighbouring strips side by side
   (`nets/span/shares.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
@@ -672,7 +683,7 @@ f16 elsewhere.
 
 | Where | Sums | Loss | Gain | At the Quality notch |
 |---|---|---|---|---|
-| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
+| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers, or, where the trial at load finds it 2 % faster, f16 by tap, by tensor or by image, then f32 (`Acc::kRuns`) | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; with the second form 72.5, 72.0 and 73.7, then 73.3, 72.9 and 74.4, 2.6 to 4.4 dB less, and 62.0 dB against 67.2 on the worst square of 64 pixels; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
 | SPAN on an RTX 20, Balance notch (`nets/span/turing_block.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on the same three pictures (T4), against ONNX Runtime in FP32: b8f64 74.8, 75.4 and 76.9 dB, b5f48 75.7, 76.6 and 78.1 | above | the Quality notch: direct kernels, f32 |
 | SPAN, direct kernels, Balance notch, where the trial at load refuses the resident Winograd (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | ArtCNN (`nets/artcnn/stream.cuh`) | f16, transformed weights in f16 | on three real 1080p pictures (L4), against ONNX Runtime in FP32: 32 channels 75.0, 75.2 and 73.5 dB, 16 channels 75.2, 76.0 and 73.9; its layers one by one, before, 78.4, 81.7 and 78.4, then 75.5, 79.3 and 77.1. The worst square of 64 pixels: 68.2 dB, against 67.2. No pixel is further than 0.7 of a level of 255 | above | the same |

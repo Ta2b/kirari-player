@@ -72,6 +72,7 @@ struct Params {
   int input_row_mask[4] = {-1, -1, -1, -1};  // full buffers: -1
   int output_row_mask = -1, skip_row_mask = -1;
   const std::uint32_t* mask = nullptr;
+  const uint4* outside = nullptr;  // kRuns: the pixel around the image, Cin halves (centred.h)
 };
 
 // The end of the written rows: y1, or the whole image.
@@ -130,9 +131,10 @@ using ptx::unpack_half2;
 // The sums of a convolution:
 //   kF16: in f16, the full Tensor Core rate of GeForce cards;
 //   kF32: in f32, half that rate: the f32 of the Quality level hits the compute limit there.
-// Promoted (each mma in f16 from zero, added in f32), they lost on the bench: 14.39 ms and 71.5 dB against
-// 14.74 ms and 77.9 dB in f32.
-enum class Acc : int { kF16, kF32 };
+//   kRuns: in f16 from zero over a run of products, then added in f32: the rate of f16, for roundings that
+//     follow the size of a run instead of that of the whole sum. For values around zero (centred.h).
+// Runs of a single mma lost on the bench: 14.39 ms and 71.5 dB against 14.74 ms and 77.9 dB in f32.
+enum class Acc : int { kF16, kF32, kRuns };
 
 // Accumulator of an m16n8 tile: 2 words (4 halves) in f16, 4 floats in f32. sm_80 and later: mma m16n8k16;
 // sm_75 (Turing): two m16n8k8 (a0 a1 / b0: k 0-7; a2 a3 / b1: k 8-15), same fragments.
@@ -147,10 +149,33 @@ struct Frag<Acc::kF16> {
   }
   // h = 0: row g, columns 2t and 2t + 1; h = 1: row g + 8.
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
+  __device__ __forceinline__ void end_run() {}
+};
+template <>
+struct Frag<Acc::kRuns> {
+  float r[4];
+  std::uint32_t part[2];  // the run
+  __device__ __forceinline__ void clear() {
+    r[0] = r[1] = r[2] = r[3] = 0.F;
+    part[0] = part[1] = 0U;
+  }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
+    mma_f16(part, a, b0, b1);
+  }
+  __device__ __forceinline__ void end_run() {
+    const float2 low = unpack_half2(part[0]), high = unpack_half2(part[1]);
+    r[0] += low.x;
+    r[1] += low.y;
+    r[2] += high.x;
+    r[3] += high.y;
+    part[0] = part[1] = 0U;
+  }
+  __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
 template <>
 struct Frag<Acc::kF32> {
   float r[4];
+  __device__ __forceinline__ void end_run() {}
   __device__ __forceinline__ void clear() { r[0] = r[1] = r[2] = r[3] = 0.F; }
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f32(r, a, b0, b1);
@@ -196,9 +221,9 @@ __device__ __forceinline__ float tanh_approx(float x) {
 // The NHWC tile of src in shared memory, stored according to Tile: (Height + 2h) × (kTW + 2h) pixels whose
 // origin is (ty0 - h, tx0 - h); zeros outside the image.
 template <int Cin, int Halo, bool Shared = false, int Height = kTH, bool Rolling = false,
-          bool Compact = false>
+          bool Compact = false, bool Outside = false>
 __device__ __forceinline__ void load_nhwc(__half* s, const __half* src, int ld, int fh, int fw, int ty0,
-                                          int tx0, int row_mask = -1) {
+                                          int tx0, int row_mask = -1, const uint4* outside = nullptr) {
   constexpr int kChunks = Cin / 8, kSW = kTW + 2 * Halo, kPix = (Height + 2 * Halo) * kSW;
   const std::uint32_t base = smem_u32(s);
   for (int i = static_cast<int>(threadIdx.x); i < kPix * kChunks; i += kThreads) {
@@ -207,6 +232,12 @@ __device__ __forceinline__ void load_nhwc(__half* s, const __half* src, int ld, 
     const bool ok = y >= 0 && y < fh && x >= 0 && x < fw;
     const int row = Rolling ? y & row_mask : y;
     const __half* from = ok ? src + (static_cast<long>(row) * fw + x) * ld + c * 8 : src;
+    if constexpr (Outside)
+      if (!ok) {
+        const int at = Tile<Cin, Shared, Compact>::at(p, c);
+        *reinterpret_cast<uint4*>(reinterpret_cast<char*>(s) + at) = __ldg(outside + c);
+        continue;
+      }
     cp_async16(base + static_cast<std::uint32_t>(Tile<Cin, Shared, Compact>::at(p, c)), from, ok);
   }
 }
@@ -281,6 +312,63 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[kMF][Cout / 8], const 
       for (int np = 0; np < kNP; ++np) bc[np] = bn[np];
     }
   }
+}
+
+// The same with sums in runs: a tap of a fragment in f16, from zero, then added in f32. One fragment after
+// the other within a tap, so that the f16 sums of one alone wait in registers; a run is added while the
+// products of the next one are under way.
+template <int Cin, int Cout, int Taps>
+__device__ __forceinline__ void accumulate_runs(Frag<Acc::kF32> (&acc)[kMF][Cout / 8], const __half* s,
+                                                const uint4* w, int warp, int lane) {
+  constexpr int kHalo = Taps == 9 ? 1 : 0, kSW = kTW + 2 * kHalo, kLds = Cin + 8;
+  constexpr int kKC = Cin / 16, kNP = Cout / 16, kNT = Cout / 8;
+  const std::uint32_t base =
+      smem_u32(s) +
+      static_cast<std::uint32_t>(((warp * kRows * kSW + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
+  const uint4* const from = w + lane;
+  const auto weights = [&](int step, uint4(&to)[kNP]) {
+#pragma unroll
+    for (int np = 0; np < kNP; ++np) to[np] = __ldg(from + (static_cast<long>(step) * kNP + np) * 32);
+  };
+  uint4 b[kKC][kNP];
+#pragma unroll
+  for (int kc = 0; kc < kKC; ++kc) weights(kc, b[kc]);
+  std::uint32_t part[kNT][2];
+#pragma unroll
+  for (auto& run : part) run[0] = run[1] = 0U;
+  const auto add = [&](int f, int nt) {
+    const float2 low = unpack_half2(part[nt][0]), high = unpack_half2(part[nt][1]);
+    acc[f][nt].r[0] += low.x;
+    acc[f][nt].r[1] += low.y;
+    acc[f][nt].r[2] += high.x;
+    acc[f][nt].r[3] += high.y;
+    part[nt][0] = part[nt][1] = 0U;
+  };
+#pragma unroll 1
+  for (int tap = 0; tap < Taps; ++tap) {
+    const int dy = tap / 3, dx = tap - dy * 3;
+#pragma unroll
+    for (int f = 0; f < kMF; ++f) {
+      const std::uint32_t at =
+          base + static_cast<std::uint32_t>((((f >> 1) + dy) * kSW + 16 * (f & 1) + dx) * kLds * 2);
+      std::uint32_t a[2][4];
+      ldmatrix4(a[0], at);
+#pragma unroll
+      for (int kc = 0; kc < kKC; ++kc) {
+        if (kc + 1 < kKC) ldmatrix4(a[(kc + 1) & 1], at + static_cast<std::uint32_t>((kc + 1) * 32));
+#pragma unroll
+        for (int nt = 0; nt < kNT; ++nt) {
+          // The run before: of the fragment before, or of the last one a tap earlier.
+          if (kc == 0) add((f + kMF - 1) % kMF, nt);
+          const uint4 v = b[kc][nt / 2];
+          mma_f16(part[nt], a[kc & 1], nt % 2 == 0 ? v.x : v.z, nt % 2 == 0 ? v.y : v.w);
+        }
+        if (f + 1 == kMF && tap + 1 < Taps) weights((tap + 1) * kKC + kc, b[kc]);
+      }
+    }
+  }
+#pragma unroll
+  for (int nt = 0; nt < kNT; ++nt) add(kMF - 1, nt);
 }
 
 // The tile's NHWC output (Cout channels), from shared memory at stride Cout + 8, in whole rows.
@@ -506,10 +594,31 @@ __device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8],
       for (int f = 0; f < kMF; ++f)
 #pragma unroll
         for (int np = 0; np < kNP; ++np) {
+          if (kc == 0) acc[f][2 * np].end_run();
           acc[f][2 * np].mma(a[f], b[np].x, b[np].y);
+          if (kc == 0) acc[f][2 * np + 1].end_run();
           acc[f][2 * np + 1].mma(a[f], b[np].z, b[np].w);
         }
     }
+  }
+#pragma unroll
+  for (int f = 0; f < kMF; ++f)
+#pragma unroll
+    for (int nt = 0; nt < Cout / 8; ++nt) acc[f][nt].end_run();
+}
+
+// The products of one source, whose weights start at step first, by the function of the kernel's sums.
+template <int Cin, int Cout, int Taps, Acc A, bool Shared, bool Compact, Acc Sum>
+__device__ __forceinline__ void products(Frag<Sum> (&acc)[kMF][Cout / 8], const __half* s, const uint4* w,
+                                         int first, int warp, int lane) {
+  if constexpr (Shared) {
+    constexpr int kHalo = Taps == 9 ? 1 : 0;
+    constexpr int kTile = (kTH + 2 * kHalo) * (kTW + 2 * kHalo) * Tile<Cin, true>::kPitch * 16;
+    accumulate_shared<Cin, Cout, Taps, A>(acc, s, w, smem_u32(s) + kTile, first, warp, lane);
+  } else if constexpr (A == Acc::kRuns) {
+    accumulate_runs<Cin, Cout, Taps>(acc, s, w + static_cast<long>(first) * (Cout / 16) * 32, warp, lane);
+  } else {
+    accumulate<Cin, Cout, Taps, A, Compact>(acc, s, w, first, warp, lane);
   }
 }
 
@@ -573,7 +682,9 @@ __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
     if (((__ldg(p.mask + (tile >> 5U)) >> (tile & 31U)) & 1U) == 0U) return;
   }
 
-  Frag<A> acc[kMF][Cout / 8];
+  constexpr Acc kSum =
+      A == Acc::kRuns && !Shared ? Acc::kF32 : A;  // accumulate_runs keeps the runs to itself
+  Frag<kSum> acc[kMF][Cout / 8];
 #pragma unroll
   for (int f = 0; f < kMF; ++f)
 #pragma unroll
@@ -593,21 +704,15 @@ __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
                    : src == 1 ? p.input_row_mask[1]
                    : src == 2 ? p.input_row_mask[2]
                               : p.input_row_mask[3];
-      load_nhwc<Cin, kHalo, Shared, kTH, Rolling, Compact>(s, from, p.in_ld != 0 ? p.in_ld : Cin, p.fh, p.fw,
-                                                           ty0, tx0, row_mask);
+      load_nhwc<Cin, kHalo, Shared, kTH, Rolling, Compact, A == Acc::kRuns>(
+          s, from, p.in_ld != 0 ? p.in_ld : Cin, p.fh, p.fw, ty0, tx0, row_mask, p.outside);
       cp_async_wait_all();
     }
     __syncthreads();
-    if constexpr (Shared) {
-      constexpr int kTile = (kTH + 2 * kHalo) * (kTW + 2 * kHalo) * Tile<Cin, true>::kPitch * 16;
-      accumulate_shared<Cin, Cout, Taps, A>(acc, s, p.w, smem_u32(s) + kTile, src * Taps * (Cin / 16), warp,
-                                            lane);
-    } else {
-      accumulate<Cin, Cout, Taps, A, Compact>(acc, s, p.w, src * Taps * (Cin / 16), warp, lane);
-    }
+    products<Cin, Cout, Taps, A, Shared, Compact>(acc, s, p.w, src * Taps * (Cin / 16), warp, lane);
   }
   __syncthreads();  // the input tile is no longer read: shared memory receives the output
-  finish<Cout, M, Relu, A, CacheV, Rolling, PackedNoStatus>(acc, s, p, ty0, tx0, warp, lane);
+  finish<Cout, M, Relu, kSum, CacheV, Rolling, PackedNoStatus>(acc, s, p, ty0, tx0, warp, lane);
 }
 
 }  // namespace kirari::gpu::cuda::span_native
