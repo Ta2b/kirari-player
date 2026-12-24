@@ -40,13 +40,15 @@ struct ExportJob {
   // The playback's audio delay compensates this output device's latency (kept per device): it goes into
   // the file only when the tab asks for it.
   bool audio_delay = false;
+  bool subtitle_delay = true;   // the playback's, which corrects the video's own subtitles
   exporter::CopyChoice copies;  // the tracks chosen during playback (export_copies)
   friend bool operator==(const ExportJob&, const ExportJob&) = default;
 };
 
 // The tracks the file copies as playback left them: the chosen audio and subtitle tracks become the default
-// ones (an external subtitle file is not copied); the audio delay shifts the sound only if job.audio_delay.
-exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks, int audio_delay_ms);
+// ones (an external subtitle file is not copied); the delays shift them if the job takes them.
+exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks,
+                                   const PlaySettings& running);
 
 // What the file of a source leaves out in this container, of the tracks the player read (video: the exported
 // one), as the end of the export says it (ExportWriter::left_out): "audio truehd, cover image". Empty:

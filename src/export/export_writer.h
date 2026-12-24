@@ -54,7 +54,7 @@ inline constexpr std::size_t kDefaultQueueDepth = 4;
 struct WriterConfig {
   std::filesystem::path source;  // the file read: its other tracks, chapters and metadata
   int source_video = -1;         // the video stream chosen by the player (Muxer::open); -1: the best
-  CopyChoice copies;             // default tracks and audio delay of playback
+  CopyChoice copies;             // default tracks and delays of playback
   std::filesystem::path output;  // .mkv, .mp4 or .mov (export/container.h), replaced if it exists
   int width = 0;                 // encoded size, even
   int height = 0;

@@ -42,12 +42,17 @@ int even(double value) {
 
 // --- Copied tracks ---
 
-exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks, int audio_delay_ms) {
-  const int subtitle = tracks.subtitle_selected.value_or(-1);
+exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks,
+                                   const PlaySettings& running) {
+  // Set on an external file, the subtitle delay says nothing of the video's own tracks.
+  const int chosen = tracks.subtitle_selected.value_or(-1);
+  const int subtitle = chosen < kExternalSubtitleBase ? chosen : -1;
+  const bool shift_subtitle = job.subtitle_delay && subtitle >= 0;
   return {.audio = tracks.audio_selected.value_or(-1),
-          .subtitle = subtitle < kExternalSubtitleBase ? subtitle : -1,
+          .subtitle = subtitle,
           .subtitles_off = !tracks.subtitle_selected,
-          .audio_delay_us = job.audio_delay ? std::int64_t{audio_delay_ms} * 1000 : 0};
+          .audio_delay_us = job.audio_delay ? std::int64_t{running.audio_delay_ms} * 1000 : 0,
+          .subtitle_delay_us = shift_subtitle ? std::int64_t{running.subtitle_delay_ms} * 1000 : 0};
 }
 
 std::string export_left_out(std::span<const media::TrackInfo> tracks, int video,

@@ -24,6 +24,7 @@
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/session/external_subtitles.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
@@ -653,6 +654,8 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   refresh_choices(now_us);
   choices_.themes_note = themes_note(view.chapters, view.duration_us);
   choices_.subtitle_file = look_.tracks.subtitle_file;
+  choices_.subtitle_in_video =
+      look_.tracks.subtitle_selected.value_or(kExternalSubtitleBase) < kExternalSubtitleBase;
   const SettingsPanel::Result result =
       panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
   if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
