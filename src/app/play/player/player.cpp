@@ -767,8 +767,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (!start_updates(engine_screen, scripted, playing, update_news, update_threads)) return {};
 
   // --- Videos, one by one ---
-  // Launched without a file, the home screen chooses the video, and it comes back at the end of each one. A
-  // video dropped on the window during playback takes the place of the current one.
+  // The home screen comes back at the end of each one (ends_at_home). A video dropped on the window during
+  // playback takes the place of the current one.
   bool from_home = !given || (reopened_after && launch_options.file.empty());
   std::filesystem::path file = unreadable.empty() ? options.file : std::filesystem::path();
   std::string problem = unreadable;  // the chosen video does not read: said on the home screen
@@ -815,7 +815,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (!*picked) return leave_home(**screen, **ui, paths, settings_path);
       file = std::move(**picked);
       relaunch_tracks.reset();
-      from_home = true;  // whatever the launch opened: the end of this one comes back here
+      from_home = true;                                      // whatever the launch opened, a driven one too
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));  // its probe may wait kProbeLimit
       if (state.start) {
         forced_start = state.start->start_us;
@@ -942,7 +942,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.stages = &stage_memory;
     player.manual_tracks = &session.manual;
     player.subtitle_delay_ms = session.subtitle_delay_ms;
-    player.back_home = from_home;
+    player.back_home = ends_at_home(from_home, scripted);
     take_relaunch_tracks(player, relaunch_tracks);
     player.loss_right = relaunch_after_loss.right;
     const StallRelaunchArmed stall_relaunch(player.loss_right, paths, file, player.relaunch_tracks(),
